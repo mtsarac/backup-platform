@@ -12,6 +12,7 @@ import { usePlatformTenantQuota, useRebuildUsage, useReconcileUsage } from './ho
 import { TechnicalDetails } from '@/components/ui/technical-details'
 import { QueryState } from '@/components/data/query-state'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
+import { WorkspaceStorageFacts } from './workspace-storage-section'
 
 export function TenantStorageSection({ tenantId, tenantName, editable: allowed = true }: { tenantId: string; tenantName: string; editable?: boolean }) {
   useLanguage()
@@ -80,6 +81,7 @@ export function TenantStorageSection({ tenantId, tenantName, editable: allowed =
             <RotateCcw className="size-3.5" />{tx("Baştan hesapla")}</Button></>}
       </>}>
       <div className="space-y-4">
+      <WorkspaceStorageFacts tenantId={tenantId} tenantName={tenantName} editable={editable} />
       {lastResult && <Notice tone="success">{lastResult}</Notice>}
 
       <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>

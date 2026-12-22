@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import { CheckField } from '@/components/ui/check-field'
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogPopup } from '@/components/ui/dialog-parts'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
-import { Section } from '@/components/ui/section'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Field } from '@/components/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -15,9 +14,9 @@ import { QueryState } from '@/components/data/query-state'
 import { platformOnlyMessage, failureMessage } from '@/lib/api/failure-messages'
 import { formatBytes } from '@/lib/format'
 import { platformKeys } from '@/features/platform/hooks'
+import { statusLabel } from '@/lib/status'
 import type { StorageArea } from './api'
 import { useRequestWorkspaceMove, useRetryMoveCleanup, useWorkspaceMove, useWorkspaceStorage } from './hooks'
-import { statusLabel } from '@/lib/status'
 
 function canAccept(area: StorageArea) {
   return area.enabled && area.capacity.available && area.capacity.allocatableBytes > 0
@@ -29,7 +28,6 @@ function areaReason(area: StorageArea) {
   if (area.capacity.allocatableBytes <= 0) return tx('Yeterli boş alan yok')
   return undefined
 }
-
 
 function MoveProgress({ moveId, onClose }: { moveId: string; onClose: () => void }) {
   useLanguage()
@@ -44,7 +42,7 @@ function MoveProgress({ moveId, onClose }: { moveId: string; onClose: () => void
   }, [completed, client])
 
   return <>
-    <DialogHeader title={tx('Depolama taşıması')} description={tx('İlerleme taşıma kaydından okunur; sayfa kendiliğinden güncellenir.')} />
+    <DialogHeader title={tx('Depolama taşıması')} description={tx('Bu pencereyi kapatabilirsiniz; taşıma arka planda sürer.')} />
     <DialogBody>
       {move.isPending && <p className="text-sm text-muted-foreground">{tx('Taşıma kaydı yükleniyor…')}</p>}
       {move.error && <ErrorNotice error={move.error} />}
@@ -66,7 +64,7 @@ function MoveProgress({ moveId, onClose }: { moveId: string; onClose: () => void
       </div>}
     </DialogBody>
     <DialogFooter>
-      <Button variant="outline" onClick={onClose} disabled={Boolean(record && record.state !== 'completed' && record.state !== 'failed' && record.cleanupState !== 'failed')}>{tx('Kapat')}</Button>
+      <Button variant="outline" onClick={onClose}>{tx('Kapat')}</Button>
     </DialogFooter>
   </>
 }
@@ -112,52 +110,78 @@ function MoveForm({ workspaceId, workspaceName, sourceArea, areas, onStarted }: 
   </>
 }
 
-export function WorkspaceMoveDialog({ workspaceId, workspaceName, sourceArea, areas, onClose }: {
-  workspaceId: string; workspaceName: string; sourceArea: StorageArea; areas: StorageArea[]; onClose: () => void
+export function WorkspaceMoveDialog({ workspaceId, workspaceName, sourceArea, areas, moveId: requestedMoveId, onStarted, onClose }: {
+  workspaceId: string; workspaceName: string; sourceArea: StorageArea; areas: StorageArea[]
+  moveId: string | null; onStarted: (moveId: string) => void; onClose: () => void
 }) {
-  const [moveId, setMoveId] = useState<string | null>(null)
+  const [startedMoveId, setStartedMoveId] = useState<string | null>(null)
+  const moveId = requestedMoveId ?? startedMoveId
+  function started(id: string) {
+    setStartedMoveId(id)
+    onStarted(id)
+  }
   return <Dialog.Root open onOpenChange={(next) => { if (!next) onClose() }}>
     <Dialog.Portal>
       <Dialog.Backdrop className="fixed inset-0 z-40 bg-scrim" />
       <DialogPopup size="lg">
         {moveId === null
-          ? <MoveForm workspaceId={workspaceId} workspaceName={workspaceName} sourceArea={sourceArea} areas={areas} onStarted={setMoveId} />
+          ? <MoveForm workspaceId={workspaceId} workspaceName={workspaceName} sourceArea={sourceArea} areas={areas} onStarted={started} />
           : <MoveProgress moveId={moveId} onClose={onClose} />}
       </DialogPopup>
     </Dialog.Portal>
   </Dialog.Root>
 }
 
-export function WorkspaceStorageSection({ tenantId, tenantName, editable }: { tenantId: string; tenantName: string; editable: boolean }) {
+export function WorkspaceStorageFacts({ tenantId, tenantName, editable }: { tenantId: string; tenantName: string; editable: boolean }) {
   useLanguage()
   const storage = useWorkspaceStorage(tenantId)
   const [moveOpen, setMoveOpen] = useState(false)
+  const [moveId, setMoveId] = useState<string | null>(null)
+  const move = useWorkspaceMove(moveId)
+  const record = move.data
   const area = storage.area
+  const moveActive = moveId !== null && (record === undefined || (record.state !== 'completed' && record.state !== 'failed'))
   const targets = storage.areas.filter((candidate) => candidate.id !== area?.id && canAccept(candidate))
 
-  return <Section title={tx('Depolama alanı')} description={tx('Çalışma alanının bağlı olduğu depolama alanı ve taşıma işlemleri.')}
-    actions={editable && area && targets.length > 0 && <Button variant="outline" size="sm" onClick={() => setMoveOpen(true)}><HardDrive className="size-3.5" />{tx('Taşı')}</Button>}>
-    <QueryState forbiddenMessage={platformOnlyMessage} isPending={storage.isPending} error={storage.error}>
-      {!area && <Notice tone="warning">{tx('Bu çalışma alanı bir depolama alanına bağlı değil. Taşıma için önce bir alan atanmalı.')}</Notice>}
-      {area && <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium text-foreground">{area.name}</span>
-          <StatusBadge variant={area.serving ? 'success' : 'warning'}>{area.serving ? tx('Hizmet veriyor') : tx('Kullanılamıyor')}</StatusBadge>
-          {!area.enabled && <StatusBadge variant="neutral">{tx('Devre dışı')}</StatusBadge>}
+  return <>
+    <div className="space-y-3">
+      <QueryState forbiddenMessage={platformOnlyMessage} isPending={storage.isPending} error={storage.error}>
+        {!area && <Notice tone="warning">{tx('Bu çalışma alanı bir depolama alanına bağlı değil. Taşıma için önce bir alan atanmalı.')}</Notice>}
+        {area && <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium text-foreground">{tx('Depolama alanı')}: <span>{area.name}</span></span>
+              <StatusBadge variant={area.serving ? 'success' : 'warning'}>{area.serving ? tx('Hizmet veriyor') : tx('Kullanılamıyor')}</StatusBadge>
+              {!area.enabled && <StatusBadge variant="neutral">{tx('Devre dışı')}</StatusBadge>}
+            </div>
+            <p className="text-sm text-muted-foreground">{tx('Bu alandaki çalışma alanı: {0}. Kullanılabilir alan: {1}.', { '0': String(area.workspaceCount), '1': formatBytes(area.capacity.allocatableBytes) })}</p>
+          </div>
+          {editable && !moveActive && targets.length > 0 && <Button variant="outline" size="sm" onClick={() => setMoveOpen(true)}><HardDrive className="size-3.5" />{tx('Taşı')}</Button>}
+        </div>}
+      </QueryState>
+      {area && <TechnicalDetails items={[
+        { label: tx('Çalışma alanı kimliği'), value: tenantId },
+        { label: tx('Alan kimliği'), value: area.id },
+        { label: tx('Kök klasör'), value: area.rootDirectory },
+        { label: tx('Birim kimliği'), value: area.volumeIdentity },
+        { label: tx('Toplam (bayt)'), value: area.capacity.totalBytes === null ? '-' : String(area.capacity.totalBytes) },
+        { label: tx('Boş (bayt)'), value: area.capacity.freeBytes === null ? '-' : String(area.capacity.freeBytes) },
+        { label: tx('Ayrılmış (bayt)'), value: String(area.reservedFreeBytes ?? 0) },
+      ]} />}
+      {editable && area && targets.length === 0 && <p className="text-sm text-muted-foreground">{tx('Şu anda taşınabilecek başka bir depolama alanı yok.')}</p>}
+      {moveId && !moveOpen && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+          {record
+            ? <>
+              <StatusBadge domain="storageMove" status={record.state} />
+              <span className="tabular-nums text-foreground">{tx('Kopyalanan: {0} / {1}', { '0': formatBytes(record.copiedBytes), '1': formatBytes(record.totalBytes) })}</span>
+            </>
+            : <span className="text-muted-foreground">{tx('Taşıma kaydı yükleniyor…')}</span>}
         </div>
-        <p className="text-sm text-muted-foreground">{tx('Bu alandaki çalışma alanı: {0}. Kullanılabilir alan: {1}.', { '0': String(area.workspaceCount), '1': formatBytes(area.capacity.allocatableBytes) })}</p>
-        <TechnicalDetails items={[
-          { label: tx('Çalışma alanı kimliği'), value: tenantId },
-          { label: tx('Alan kimliği'), value: area.id },
-          { label: tx('Kök klasör'), value: area.rootDirectory },
-          { label: tx('Birim kimliği'), value: area.volumeIdentity },
-          { label: tx('Toplam (bayt)'), value: area.capacity.totalBytes === null ? '-' : String(area.capacity.totalBytes) },
-          { label: tx('Boş (bayt)'), value: area.capacity.freeBytes === null ? '-' : String(area.capacity.freeBytes) },
-          { label: tx('Ayrılmış (bayt)'), value: String(area.reservedFreeBytes ?? 0) },
-        ]} />
-        {editable && targets.length === 0 && <p className="text-sm text-muted-foreground">{tx('Şu anda taşınabilecek başka bir depolama alanı yok.')}</p>}
+        <Button variant="outline" size="sm" onClick={() => setMoveOpen(true)}>{tx('Ayrıntıları aç')}</Button>
       </div>}
-    </QueryState>
-    {moveOpen && area && <WorkspaceMoveDialog workspaceId={tenantId} workspaceName={tenantName} sourceArea={area} areas={storage.areas} onClose={() => setMoveOpen(false)} />}
-  </Section>
+    </div>
+    {moveOpen && area && <WorkspaceMoveDialog workspaceId={tenantId} workspaceName={tenantName} sourceArea={area} areas={storage.areas}
+      moveId={moveId} onStarted={setMoveId} onClose={() => setMoveOpen(false)} />}
+  </>
 }

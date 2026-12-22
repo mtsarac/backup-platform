@@ -49,6 +49,29 @@ describe('platform storage areas', () => {
     expect(await axeViolations(container)).toEqual([])
   })
 
+  it('searches, filters, sorts and paginates the area workspaces', async () => {
+    setViewport(true)
+    mount()
+
+    await screen.findByText('Acme A.Ş.')
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Çalışma alanı ara' }), 'Beta{Enter}')
+    expect(screen.queryByText('Acme A.Ş.')).not.toBeInTheDocument()
+    expect(screen.getByText('Beta Ltd.')).toBeInTheDocument()
+
+    await userEvent.clear(screen.getByRole('searchbox', { name: 'Çalışma alanı ara' }))
+    await userEvent.click(screen.getByRole('button', { name: /^Depolama alanı/, expanded: false }))
+    await userEvent.click(await screen.findByRole('button', { name: /Hedef Alan/ }))
+    expect(await screen.findByText('Aramaya uygun çalışma alanı bulunamadı.')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
+    const table = await screen.findByRole('table', { name: 'Depolama alanı çalışma alanları' })
+    await userEvent.click(within(table).getByRole('button', { name: 'Çalışma alanı' }))
+    expect(within(table).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0]!.textContent))
+      .toEqual(['Beta Ltd.', 'Acme A.Ş.'])
+    expect(screen.getByRole('navigation', { name: 'Sayfalama' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Sayfa boyutu' })).toBeInTheDocument()
+  })
+
   it('hides the row action on small screens', async () => {
     setViewport(false)
     mount()
@@ -61,6 +84,6 @@ describe('platform storage areas', () => {
     vi.mocked(storageApi.getStorageAreas).mockResolvedValue({ items: [] })
     mount()
 
-    expect(await screen.findByText('Depolama alanında çalışma alanı yok')).toBeInTheDocument()
+    expect(await screen.findByText('Depolama alanında çalışma alanı yok.')).toBeInTheDocument()
   })
 })

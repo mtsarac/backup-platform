@@ -11,7 +11,7 @@ import { paged, renderPlatform } from '@/features/platform/test-utils'
 import type { PagedResult, PlatformAuditEntry, PlatformMembership, PlatformTenantDetail, PlatformUser } from '@/features/platform/types'
 import { ApiError } from '@/lib/api/client'
 import { PlatformTenantDetailPage } from './platform-tenant-detail-page'
-import { setViewport } from '@/test/viewport'
+import { setViewport, setViewportWidth } from '@/test/viewport'
 import { axeViolations } from '@/test/axe'
 import { actionName } from '@/lib/accessible-name'
 
@@ -418,12 +418,12 @@ describe('platform tenant detail', () => {
     const managedHeading = (await screen.findAllByText('Merkezi depolama')).find(el => el.tagName === 'SPAN')!
     const managed = within(managedHeading.closest('tr') as HTMLElement)
     await userEvent.click(managed.getAllByRole('button', { name: /^İşlemler/ })[0]!)
-    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Düzenle', 'Platform kilidi koy', 'Test et', 'Sil'])
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Düzenle', 'Platform kilidi koy', 'Test et', 'Sil', 'Teknik ayrıntılar'])
     await userEvent.keyboard('{Escape}')
     const localHeading = screen.getByText('Yerel disk')
     const local = within(localHeading.closest('tr') as HTMLElement)
     await userEvent.click(local.getAllByRole('button', { name: /^İşlemler/ })[0]!)
-    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Düzenle', 'Platform kilidi koy'])
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Düzenle', 'Platform kilidi koy', 'Teknik ayrıntılar'])
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('columnheader', { name: "Çalışma alanı" })).not.toBeInTheDocument()
 
@@ -435,6 +435,20 @@ describe('platform tenant detail', () => {
     await userEvent.type(within(dialog).getByLabelText('Hedef adı'), 'İkinci hedef')
     await userEvent.click(within(dialog).getByRole('button', { name: "Yönetilen hedef ekle" }))
     await waitFor(() => expect(connectionApi.createPlatformConnection).toHaveBeenCalledWith('tenant-a', { providerType: 'central', name: 'İkinci hedef', ownership: 'PlatformManaged' }))
+
+  })
+
+  it('keeps one row menu and hides secondary connection columns at 1024 while the Columns menu can restore them', async () => {
+    setViewportWidth(1024)
+    vi.mocked(connectionApi.getPlatformTenantConnections).mockResolvedValue({ items: [makeManaged({ permissions: { canEdit: true, canSetQuotaScope: true, canToggle: true, canDelete: true, canManageSecret: true, canTest: true } })] })
+    mount('storage')
+
+    const table = await screen.findByRole('table', { name: 'Depolama hedefleri' })
+    expect(within(table).getByRole('columnheader', { name: 'Bağlantı' })).toBeInTheDocument()
+    expect(within(table).queryByRole('columnheader', { name: 'Sahiplik' })).not.toBeInTheDocument()
+    expect(await screen.findAllByRole('button', { name: /İşlemler/ })).toHaveLength(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Sütunlar' }))
+    expect(await screen.findByRole('checkbox', { name: 'Sahiplik' })).not.toBeChecked()
   })
 
   it('shows the authorization state for the connections section on 403', async () => {
@@ -530,6 +544,10 @@ describe('workspace storage move', () => {
     expect(await within(dialog).findByText('Kopyalanan')).toBeInTheDocument()
     expect(within(dialog).getByText('Kopyalanıyor')).toBeInTheDocument()
     expect(within(dialog).getByText(/512 B/)).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Kapat' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Ayrıntıları aç' }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
     expect(await axeViolations(container)).toEqual([])
   })
 

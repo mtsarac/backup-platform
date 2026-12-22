@@ -156,7 +156,7 @@ table, [data-dense] {
   color: var(--error);
 }
 
-[data-slot="stable-text"]::before {
+[data-slot="stable-text"]::after {
   content: attr(data-alt);
   grid-area: 1 / 1;
   visibility: hidden;

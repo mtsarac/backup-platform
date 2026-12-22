@@ -1,5 +1,5 @@
 import { currentLocale, tx, useLanguage } from '@/lib/i18n'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -22,7 +22,7 @@ function secretFieldsOf(connection: ConnectionView, descriptor?: ProviderDescrip
   return descriptor?.secretFields ?? connection.secretFieldNames.map((name) => ({ name, label: name, required: false }))
 }
 
-export function ConnectionActions({ connection, descriptor, ops, show = ['edit', 'test', 'credentials', 'toggle', 'delete'], menu = false }: { connection: ConnectionView; descriptor?: ProviderDescriptor; ops: ConnectionOps; show?: readonly ActionGroup[]; menu?: boolean }) {
+export function ConnectionActions({ connection, descriptor, ops, show = ['edit', 'test', 'credentials', 'toggle', 'delete'], menu = false, extraItems }: { connection: ConnectionView; descriptor?: ProviderDescriptor; ops: ConnectionOps; show?: readonly ActionGroup[]; menu?: boolean; extraItems?: ReactNode }) {
   useLanguage()
   const large = useLargeScreen()
   const [dialog, setDialog] = useState<Dialog | null>(null)
@@ -67,6 +67,7 @@ export function ConnectionActions({ connection, descriptor, ops, show = ['edit',
         </DropdownMenuTrigger>
         <DropdownMenuContent>
           {items.map((item) => <DropdownMenuItem key={item.key} variant={item.destructive ? 'destructive' : undefined} disabled={item.disabled} title={item.title} onClick={item.run}>{item.text}</DropdownMenuItem>)}
+          {extraItems}
         </DropdownMenuContent>
       </DropdownMenu>
       : <div className="flex flex-wrap gap-2">
