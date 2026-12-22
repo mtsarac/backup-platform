@@ -469,7 +469,7 @@ describe('MultiDestinationPicker', () => {
     render(<MultiDestinationPicker configuration={config} connections={[dummyConnections[0]!, central]} providers={dummyProviders} pending={false} error={null} existingTarget={false} onChange={() => {}} onRefresh={() => {}} />)
     expect(within(screen.getByLabelText('Depolama bağlantısı')).getAllByRole('option').map(option => option.textContent)).toEqual(['Merkezi depolama · Platform yönetimli · Kullanılabilir'])
   })
-  it('shows only the connection name in the searchable field and keeps provider and status in the options', () => {
+  it('shows only the connection name in the searchable field and keeps provider and status in the options', async () => {
     const config = {
       destinations: [{ storageProvider: 'sftp', storageConnectionId: 'conn-sftp-1', storageExecutionLocation: 'Backend', isPrimary: true }],
       requiredVerifiedReplicaCount: 1,
@@ -478,7 +478,7 @@ describe('MultiDestinationPicker', () => {
     const field = screen.getByLabelText('Depolama bağlantısı')
     expect(field).toHaveValue('Secondary SFTP')
     fireEvent.click(field)
-    const option = within(document.getElementById(`${field.id}-list`)!).getByRole('option', { name: /Secondary SFTP/ })
+    const option = await within(document.getElementById(`${field.id}-list`)!).findByRole('option', { name: /Secondary SFTP/ })
     expect(option).toHaveTextContent('SFTP')
     expect(option).toHaveTextContent('Kullanılabilir')
   })

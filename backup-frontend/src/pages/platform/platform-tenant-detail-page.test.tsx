@@ -333,7 +333,7 @@ describe('platform tenant detail', () => {
     await waitFor(() => expect(api.getUsers).toHaveBeenLastCalledWith({ search: 'den', page: 1, pageSize: 20 }, expect.any(AbortSignal)))
     await userEvent.click(screen.getByRole('combobox', { name: 'Kullanıcı' }))
     expect(screen.queryByRole('option', { name: /Root/ })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('option', { name: 'Deniz Kaya (deniz)' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Deniz Kaya (deniz)' }))
     await pickUser('Deniz Kaya (deniz)')
     vi.mocked(api.getMemberships).mockResolvedValue(paged([ayse, can, { userId: 'user-3', displayName: 'Deniz Kaya', loginIdentifier: 'deniz' }]))
     await userEvent.click(screen.getByRole('button', { name: 'Üye ekle' }))

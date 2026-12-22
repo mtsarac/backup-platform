@@ -43,7 +43,7 @@ describe('SearchablePicker', () => {
   it('picks a choice with the mouse and shows its name in the box', async () => {
     render(<Harness />)
     await userEvent.click(screen.getByRole('combobox', { name: 'Yedek dosyası' }))
-    await userEvent.click(screen.getByRole('option', { name: /Satış/ }))
+    await userEvent.click(await screen.findByRole('option', { name: /Satış/ }))
     expect(screen.getByLabelText('seçili')).toHaveTextContent('b')
     expect(screen.getByRole('combobox', { name: 'Yedek dosyası' })).toHaveValue('Satış')
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()

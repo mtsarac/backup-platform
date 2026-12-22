@@ -119,7 +119,7 @@ describe('Storage connection wizard: details', () => {
     expect(screen.queryByLabelText(/Physical site|Media class|Fiziksel|Ortam/)).not.toBeInTheDocument()
     expect(screen.getByLabelText('Parola')).toHaveAttribute('type', 'password')
     await user.click(screen.getByLabelText('Giriş yöntemi'))
-    await user.click(screen.getByRole('option', { name: 'Özel anahtar' }))
+    await user.click(await screen.findByRole('option', { name: 'Özel anahtar' }))
     expect(screen.queryByLabelText('Parola')).not.toBeInTheDocument()
     expect(screen.getByLabelText('SSH özel anahtarı')).toBeInTheDocument()
   })

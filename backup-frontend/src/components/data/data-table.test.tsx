@@ -182,7 +182,7 @@ describe('DataTable toolbar and filters', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
     expect(onPage).toHaveBeenCalledWith(3)
     await userEvent.click(screen.getByRole('combobox', { name: 'Sayfa boyutu' }))
-    await userEvent.click(screen.getByRole('option', { name: '25' }))
+    await userEvent.click(await screen.findByRole('option', { name: '25' }))
     expect(onPageSize).toHaveBeenCalledWith(25)
     await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
     expect(clear).toHaveBeenCalled()
