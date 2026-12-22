@@ -33,6 +33,7 @@ public static class BackupEndpoints
         tenant.MapGet("/dashboard", GetDashboardAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<DashboardResponse>();
         tenant.MapGet("/backup-jobs/{jobId:guid}", GetJobAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupJobView>();
         tenant.MapGet("/backup-jobs/{jobId:guid}/restore-points", ListRestorePointsAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<RestorePointResolution>();
+        tenant.MapPost("/backup-jobs/{jobId:guid}/restore-precheck", PrecheckRestorePlanAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<RestorePlanPrecheckView>();
         tenant.MapPut("/backup-jobs/{jobId:guid}/plan", ChangePlanAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
         tenant.MapGet("/backup-jobs/{jobId:guid}/schedule/occurrences", ListOccurrencesAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupOccurrenceView[]>();
         tenant.MapPut("/backup-jobs/{jobId:guid}/retention", ChangeRetentionAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
@@ -137,6 +138,27 @@ public static class BackupEndpoints
         catch (ArgumentException exception)
         {
             return Results.BadRequest(new { error = "invalid_request", field = exception.ParamName ?? "range", code = "invalid_value", message = exception.Message });
+        }
+    }
+
+    private static async Task<IResult> PrecheckRestorePlanAsync(Guid jobId, RestorePlanPrecheckRequest request, ITenantContext tenant,
+        RestorePlanPrecheckService service, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Results.Ok(await service.PrecheckAsync(tenant.TenantId!, jobId, request, cancellationToken));
+        }
+        catch (JobNotFoundException)
+        {
+            return Results.NotFound();
+        }
+        catch (InvalidRestoreRequestException exception)
+        {
+            return Results.BadRequest(new { error = "invalid_request", field = exception.Field, code = exception.Code, message = "Invalid restore precheck request field." });
+        }
+        catch (ArgumentException exception)
+        {
+            return Results.BadRequest(new { error = "invalid_request", field = exception.ParamName ?? "request", code = "invalid_value", message = exception.Message });
         }
     }
 

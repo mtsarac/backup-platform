@@ -7897,6 +7897,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tenants/{tenantId}/backup-jobs/{jobId}/restore-precheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    jobId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RestorePlanPrecheckRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RestorePlanPrecheckView"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenants/{tenantId}/backup-jobs/{jobId}/plan": {
         parameters: {
             query?: never;
@@ -15530,6 +15571,50 @@ export interface components {
             /** Format: int32 */
             pageSize: number;
         };
+        /** @enum {unknown} */
+        RestorePlanCheckOutcome: "Valid" | "Invalid" | "Changed";
+        RestorePlanPartView: {
+            /** Format: int32 */
+            ordinal: number;
+            /** Format: uuid */
+            artifactId: string;
+            backupType: string;
+            /** Format: double */
+            firstLsn: number;
+            /** Format: double */
+            lastLsn: number;
+            /** Format: date-time */
+            at: string;
+        };
+        RestorePlanPrecheckRequest: {
+            /** Format: date-time */
+            at?: null | string;
+            /** @default false */
+            latest: boolean;
+            /** Format: uuid */
+            precheckId?: null | string;
+            /** Format: uuid */
+            anchorPrecheckId?: null | string;
+        };
+        RestorePlanPrecheckView: {
+            /** Format: uuid */
+            precheckId: null | string;
+            outcome: components["schemas"]["RestorePlanCheckOutcome"];
+            reason: null | string;
+            /** Format: uuid */
+            chainId: null | string;
+            /** Format: uuid */
+            anchorArtifactId: null | string;
+            databaseName: null | string;
+            /** Format: date-time */
+            requestedAt: null | string;
+            /** Format: date-time */
+            effectiveAt: null | string;
+            parts: components["schemas"]["RestorePlanPartView"][];
+            nearestBefore: null | components["schemas"]["RestorePointRange"];
+            nearestAfter: null | components["schemas"]["RestorePointRange"];
+            requiresConfirmation: boolean;
+        };
         RestorePoint: {
             /** Format: uuid */
             artifactId: string;
@@ -15559,6 +15644,7 @@ export interface components {
             /** Format: date-time */
             lastValidRestoreTime: null | string;
             hasBulkLoggedData: boolean;
+            recoveryModel?: null | string;
             isLog?: boolean;
         };
         RestorePointPath: {
