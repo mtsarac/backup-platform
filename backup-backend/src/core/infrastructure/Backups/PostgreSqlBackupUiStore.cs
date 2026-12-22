@@ -6,6 +6,9 @@ using BackupPlatform.Domain.Agents;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Infrastructure.Lists;
 using BackupPlatform.Infrastructure.Persistence;
+using BackupPlatform.Application.Restores;
+using BackupPlatform.Domain.Restores;
+using BackupPlatform.Infrastructure.Restores;
 using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
@@ -167,11 +170,24 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
             .Select(item => new BackupChainView(item.Id, item.AdmissionState.ToString(), item.AnchorArtifactId, item.DatabaseName, item.DatabaseFamilyId,
                 item.CreatedAt, item.ClosedAt, item.LastMemberAt, item.BrokenReason))
             .FirstOrDefaultAsync(cancellationToken);
+        RestorePointWindowView? window = null;
+        if (jobId is not null)
+        {
+            var windowStart = await context.BackupChains.AsNoTracking()
+                .Where(item => item.TenantId == tenantId && item.JobId == jobId)
+                .OrderByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id)
+                .Select(item => (DateTimeOffset?)item.CreatedAt).FirstOrDefaultAsync(cancellationToken);
+            if (windowStart is { } start)
+            {
+                var members = await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId.Value, start, now, now, cancellationToken);
+                window = RestorePointWindow.From(RestorePointResolver.Resolve(members, null, now).Paths);
+            }
+        }
         return rows.Select(row =>
         {
             var view = BackupOrchestrator.ToView(row.Job, now);
             var last = row.LastRun;
-            return view with { AgentName = row.AgentName, AgentRevoked = row.AgentRevoked, Chain = chain, LastRun = last is null ? null : new(last.Id, BackupOrchestrator.RunStatus(last.Status, last.CancellationRequestedAt), last.CreatedAt, last.StartedAt, last.CompletedAt, last.TerminalReason) };
+            return view with { AgentName = row.AgentName, AgentRevoked = row.AgentRevoked, Chain = chain, RestorableWindow = window, LastRun = last is null ? null : new(last.Id, BackupOrchestrator.RunStatus(last.Status, last.CancellationRequestedAt), last.CreatedAt, last.StartedAt, last.CompletedAt, last.TerminalReason) };
         }).ToArray();
     }
 

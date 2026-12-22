@@ -3,12 +3,14 @@ using BackupPlatform.Api.Databases;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Contracts.Backups;
+using BackupPlatform.Application.Restores;
 using BackupPlatform.Application.Identity;
 using BackupPlatform.Application.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Tenancy;
+using BackupPlatform.Domain.Restores;
 
 namespace BackupPlatform.Api.Endpoints;
 
@@ -30,6 +32,7 @@ public static class BackupEndpoints
         tenant.MapDelete("/backup-jobs/{jobId:guid}", ArchiveJobAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync);
         tenant.MapGet("/dashboard", GetDashboardAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<DashboardResponse>();
         tenant.MapGet("/backup-jobs/{jobId:guid}", GetJobAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupJobView>();
+        tenant.MapGet("/backup-jobs/{jobId:guid}/restore-points", ListRestorePointsAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<RestorePointResolution>();
         tenant.MapPut("/backup-jobs/{jobId:guid}/plan", ChangePlanAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
         tenant.MapGet("/backup-jobs/{jobId:guid}/schedule/occurrences", ListOccurrencesAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupOccurrenceView[]>();
         tenant.MapPut("/backup-jobs/{jobId:guid}/retention", ChangeRetentionAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
@@ -116,6 +119,25 @@ public static class BackupEndpoints
     {
         var job = await store.GetJobAsync(tenant.TenantId!, jobId, time.GetUtcNow(), cancellationToken);
         return job is null ? Results.NotFound() : Results.Ok(job);
+    }
+
+    private static async Task<IResult> ListRestorePointsAsync(Guid jobId, DateTimeOffset? from, DateTimeOffset? to, DateTimeOffset? at, ITenantContext tenant,
+        RestorePointService service, TimeProvider time, CancellationToken cancellationToken)
+    {
+        var end = to ?? time.GetUtcNow();
+        var start = from ?? end.AddDays(-30);
+        try
+        {
+            return Results.Ok(await service.ListAsync(tenant.TenantId!, new RestorePointQuery(jobId, start, end, at), cancellationToken));
+        }
+        catch (JobNotFoundException)
+        {
+            return Results.NotFound();
+        }
+        catch (ArgumentException exception)
+        {
+            return Results.BadRequest(new { error = "invalid_request", field = exception.ParamName ?? "range", code = "invalid_value", message = exception.Message });
+        }
     }
 
     private static async Task<IResult> ListJobsAsync(bool? includeArchived, bool? enabled, ITenantContext tenant, IBackupUiStore store, TimeProvider time, CancellationToken cancellationToken) =>

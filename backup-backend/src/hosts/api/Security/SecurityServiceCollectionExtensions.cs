@@ -467,6 +467,8 @@ public static class SecurityServiceCollectionExtensions
             return options;
         });
         services.AddScoped<IRestoreStore, PostgreSqlRestoreStore>();
+        services.AddScoped<IRestorePointStore, PostgreSqlRestorePointStore>();
+        services.AddScoped<RestorePointService>();
         services.AddScoped<IRestorePlatformStore, PostgreSqlRestorePlatformStore>();
         services.AddScoped<RestoreService>();
         services.AddScoped<RestoreTargetsReader>();
