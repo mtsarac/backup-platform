@@ -195,7 +195,8 @@ public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) 
         Assert.True(File.Exists(stored));
 
         var engine = scope.ServiceProvider.GetRequiredService<WorkspaceMoveEngine>();
-        while (await engine.ProcessAsync(moveId, CancellationToken.None)) { }
+        var deadline = DateTime.UtcNow.AddSeconds(90);
+        while (DateTime.UtcNow < deadline && await engine.ProcessAsync(moveId, CancellationToken.None)) { }
         var moved = Path.Combine(target.Root, "tenants", scenario.TenantId.ToString("N"), backup.Key);
         Assert.True(File.Exists(moved));
 
