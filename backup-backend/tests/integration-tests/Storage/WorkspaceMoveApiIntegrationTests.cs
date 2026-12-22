@@ -1,10 +1,17 @@
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using BackupPlatform.Api.Storage;
+using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Storage;
+using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.IntegrationTests.ManagedService;
+using BackupPlatform.IntegrationTests.Quota;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static BackupPlatform.IntegrationTests.ManagedService.ManagedServiceTestSupport;
 
@@ -66,10 +73,144 @@ public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) 
         var adminAccount = await world.SeedUserAsync(platformAdmin: true);
         var admin = await world.SignInAsync(adminAccount);
         var tenant = await world.CreateTenantAsync();
+        var (source, target) = await CreateBoundAreasAsync(admin, tenant.Tenant.Id.Value);
+        return new Scenario(world, admin, adminAccount, tenant, source, target);
+    }
+
+    private async Task<(Area Source, Area Target)> CreateBoundAreasAsync(BrowserSession admin, Guid workspaceId)
+    {
         var source = await CreateAreaAsync(admin, "source");
         var target = await CreateAreaAsync(admin, "target");
-        await BindAsync(admin, source.Id, tenant.Tenant.Id.Value);
-        return new Scenario(world, admin, adminAccount, tenant, source, target);
+        await BindAsync(admin, source.Id, workspaceId);
+        return (source, target);
+    }
+
+    private async Task AssertRefusedAsBusyAsync(BrowserSession admin, Guid workspaceId, Guid targetAreaId)
+    {
+        var reply = await RequestMoveAsync(admin, workspaceId, targetAreaId);
+
+        Assert.Equal(HttpStatusCode.Conflict, reply.Status);
+        Assert.Equal(WorkspaceMoveCodes.WorkspaceBusy, reply.Error);
+        await using var context = fixture.CreatePlatformContext();
+        var workspace = new TenantId(workspaceId);
+        Assert.False(await context.WorkspaceMoves.AnyAsync(move => move.TenantId == workspace));
+        Assert.False(await context.WorkspaceFences.AnyAsync(fence => fence.WorkspaceId == workspace));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MoveIsRefusedWhileABackupAttemptIsLeasedOrRunning(bool started)
+    {
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture, Configuration(workerEnabled: false));
+        var admin = await scenario.World.SignInAsync(await scenario.World.SeedUserAsync(platformAdmin: true));
+        var workspaceId = scenario.Setup.Tenant.Id.Value;
+        var (_, target) = await CreateBoundAreasAsync(admin, workspaceId);
+        await scenario.StartRunAsync(await scenario.CreateJobAsync());
+        var claim = await scenario.ClaimAsync();
+        if (started) await scenario.StartAttemptAsync(claim);
+
+        await AssertRefusedAsBusyAsync(admin, workspaceId, target.Id);
+    }
+
+    [Fact]
+    public async Task MoveIsRefusedWhileARestoreAttemptRuns()
+    {
+        await using var scenario = await RestoreApiScenario.CreateAsync(fixture, configuration: Configuration(workerEnabled: false));
+        var admin = await scenario.World.SignInAsync(await scenario.World.SeedUserAsync(platformAdmin: true));
+        var (source, target) = await CreateBoundAreasAsync(admin, scenario.TenantId);
+        var backup = await scenario.AcceptBackupAsync();
+        await PlaceArtifactAsync(scenario, source, backup);
+        await scenario.StartAsync(backup.ArtifactId);
+        var restore = await scenario.MustPollRestoreAsync();
+        using (var started = await scenario.StartAttemptRawAsync(restore)) Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+
+        await AssertRefusedAsBusyAsync(admin, scenario.TenantId, target.Id);
+    }
+
+    [Fact]
+    public async Task MoveIsRefusedWhileAnUploadSessionIsOpen()
+    {
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture, Configuration(workerEnabled: false));
+        var admin = await scenario.World.SignInAsync(await scenario.World.SeedUserAsync(platformAdmin: true));
+        var tenant = scenario.Setup.Tenant.Id;
+        var (_, target) = await CreateBoundAreasAsync(admin, tenant.Value);
+        await scenario.StartRunAsync(await scenario.CreateJobAsync());
+        var claim = await scenario.ClaimAsync();
+        await scenario.StartAttemptAsync(claim);
+        var now = scenario.Clock.GetUtcNow();
+        await AdmissionTestKit.InsertReservationAsync(fixture, tenant, claim.RunId, 100, now, now.AddHours(1));
+        await using (var context = fixture.CreatePlatformContext())
+            await context.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO central_upload_sessions ("Id", "TenantId", "AttemptId", "ReservationId", "State", "TemporaryKey", "FinalKey", "LeaseUntil", "CreatedAt", "UpdatedAt")
+                VALUES ({Guid.NewGuid()}, {tenant.Value}, {claim.AttemptId}, {claim.RunId}, 'Open', 'partial', 'final', {now.AddMinutes(5)}, {now}, {now})
+                """);
+        using (var failed = await scenario.FailRawAsync(claim, "backup_failed"))
+            Assert.Equal(HttpStatusCode.NoContent, failed.StatusCode);
+        await using (var context = fixture.CreatePlatformContext())
+            Assert.Equal(1, await context.Database.SqlQuery<int>(
+                $"""SELECT count(*)::int AS "Value" FROM central_upload_sessions WHERE "TenantId" = {tenant.Value} AND "State" = 'Open'""").SingleAsync());
+
+        await AssertRefusedAsBusyAsync(admin, tenant.Value, target.Id);
+    }
+
+    private static async Task<string> PlaceArtifactAsync(RestoreApiScenario scenario, Area area, AcceptedBackup backup)
+    {
+        var path = Path.Combine(area.Root, "tenants", scenario.TenantId.ToString("N"), backup.Key);
+        var content = Encoding.UTF8.GetBytes("central artifact");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllBytesAsync(path, content);
+        await scenario.ExecuteAsync("""
+            WITH artifact AS (UPDATE backup_artifacts SET "ArtifactChecksum" = @checksum, "SizeBytes" = @size WHERE "Id" = @artifact RETURNING 1)
+            UPDATE backup_replicas SET "Checksum" = @checksum, "SizeBytes" = @size WHERE "ArtifactId" = @artifact
+            """, ("checksum", Convert.ToHexStringLower(SHA256.HashData(content))), ("size", (long)content.Length), ("artifact", backup.ArtifactId));
+        return path;
+    }
+
+    [Fact]
+    public async Task RetentionWaitsWithStorageMovingDuringAMoveAndDeletesAfterIt()
+    {
+        var configuration = RetentionApiSupport.WorkerConfiguration();
+        foreach (var (key, value) in Configuration(workerEnabled: false)) configuration[key] = value;
+        await using var scenario = await RestoreApiScenario.CreateAsync(fixture, configuration: configuration);
+        var account = await scenario.World.SeedUserAsync(platformAdmin: true);
+        var admin = await scenario.World.SignInAsync(account);
+        var (source, target) = await CreateBoundAreasAsync(admin, scenario.TenantId);
+        var backup = await scenario.AcceptBackupAsync();
+        var stored = await PlaceArtifactAsync(scenario, source, backup);
+        using (var deleted = await scenario.Admin.SendAsync(HttpMethod.Delete, $"{scenario.Root}/backup-artifacts/{backup.ArtifactId}", null))
+            Assert.Equal(HttpStatusCode.Accepted, deleted.StatusCode);
+        var requested = await RequestMoveAsync(admin, scenario.TenantId, target.Id);
+        Assert.Equal(HttpStatusCode.Accepted, requested.Status);
+        var moveId = requested.Json.GetProperty("moveId").GetGuid();
+        using var scope = scenario.World.Factory.Services.CreateScope();
+        var retention = scope.ServiceProvider.GetRequiredService<BackupRetentionService>();
+
+        scenario.Clock.Advance(TimeSpan.FromDays(2));
+        await retention.RunCycleAsync(CancellationToken.None);
+
+        var waiting = await ReplicaOfAsync(backup.ArtifactId);
+        Assert.Equal(BackupDeleteFailureCodes.StorageMoving, waiting.DeleteFailureCode);
+        Assert.NotNull(waiting.DeleteNextAttemptAt);
+        Assert.Null(waiting.DeletedAt);
+        Assert.True(File.Exists(stored));
+
+        var engine = scope.ServiceProvider.GetRequiredService<WorkspaceMoveEngine>();
+        while (await engine.ProcessAsync(moveId, CancellationToken.None)) { }
+        var moved = Path.Combine(target.Root, "tenants", scenario.TenantId.ToString("N"), backup.Key);
+        Assert.True(File.Exists(moved));
+
+        scenario.Clock.Advance(TimeSpan.FromDays(2));
+        await retention.RunCycleAsync(CancellationToken.None);
+
+        Assert.Equal(BackupReplicaStatus.Deleted, (await ReplicaOfAsync(backup.ArtifactId)).Status);
+        Assert.False(File.Exists(moved));
+    }
+
+    private async Task<BackupReplica> ReplicaOfAsync(Guid artifactId)
+    {
+        await using var context = fixture.CreatePlatformContext();
+        return await context.BackupReplicas.AsNoTracking().SingleAsync(replica => replica.ArtifactId == artifactId);
     }
 
     private static void WriteWorkspace(string path, int files = 3)

@@ -206,6 +206,14 @@ public sealed class WorkspaceMoveIntegrationTests(PostgreSqlFixture fixture) : I
         Assert.False(Directory.Exists(staging));
         Assert.False(Directory.Exists(scenario.TargetPath));
         Assert.False(gate.IsFenced(scenario.Workspace.Value));
+        await using var context = fixture.CreatePlatformContext();
+        var audit = await context.AuditEvents.AsNoTracking().SingleAsync(item => item.Action == "storage_move.failed"
+            && item.TargetId == started.MoveId.ToString("D"));
+        Assert.Equal((UserId.System, BackupPlatform.Domain.Audit.AuditActorKind.System, "workspace_move"),
+            (audit.ActorUserId, audit.ActorKind, audit.TargetType));
+        using var details = System.Text.Json.JsonDocument.Parse(audit.DetailsJson);
+        Assert.Equal(WorkspaceMoveCodes.VerificationFailed, details.RootElement.GetProperty("outcome").GetString());
+        Assert.DoesNotContain(_root, audit.DetailsJson, StringComparison.Ordinal);
     }
 
     [Fact]
