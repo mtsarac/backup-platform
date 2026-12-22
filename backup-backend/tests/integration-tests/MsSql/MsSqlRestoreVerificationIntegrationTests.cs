@@ -43,7 +43,7 @@ public sealed class MsSqlRestoreVerificationIntegrationTests(MsSqlFixture fixtur
 
         var report = await VerifyAsync(name);
 
-        Assert.True(report.Passed, string.Join("; ", report.Checks.Select(check => $"{check.CheckId}={check.ReasonCode}")));
+        Assert.True(report.Passed, string.Join("; ", report.Checks.Select(check => $"{check.CheckId}={check.ReasonCode} ({check.Message})")));
         Assert.Equal([RestoreVerificationCheck.DatabaseOnline, RestoreVerificationCheck.Integrity, RestoreVerificationCheck.DataReadable], report.Checks.Select(check => check.CheckId));
         Assert.True(report.UserTableCount >= 1);
         Assert.Equal(report.UserTableCount, report.ReadableTableCount);
@@ -54,6 +54,25 @@ public sealed class MsSqlRestoreVerificationIntegrationTests(MsSqlFixture fixtur
         Assert.Null(await _harness.StateAsync(name));
         Assert.Equal(new DatabaseDropResult(DatabaseDropOutcome.NotFound), await DropAsync(name));
         Assert.Equal(MsSqlRestoreHarness.SourceRows, await _harness.CountNotesAsync(fixture.Source));
+    }
+
+    [Fact]
+    public async Task ADatabaseInUseIsNotReportedAsACorruptBackup()
+    {
+        var name = await RestoredVerificationDatabaseAsync();
+        await fixture.ExecuteAsync($"ALTER DATABASE {MsSqlRestoreHarness.Quote(name)} SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
+        RestoreVerificationReport report;
+        await using (var held = await _harness.HoldSessionAsync(name))
+        {
+            report = await VerifyAsync(name);
+        }
+
+        Assert.False(report.Passed);
+        Assert.Equal([RestoreVerificationCheck.DatabaseOnline, RestoreVerificationCheck.Integrity], report.Checks.Select(check => check.CheckId));
+        Assert.True(report.Checks[0].Passed);
+        Assert.NotEqual(SqlServerVerificationReasons.IntegrityCheckFailed, report.Checks[1].ReasonCode);
+        var drop = await DropAsync(name);
+        Assert.True(drop.Outcome == DatabaseDropOutcome.Dropped, $"drop={drop.Outcome} reason={drop.ReasonCode}");
     }
 
     [Fact]

@@ -199,18 +199,28 @@ internal sealed partial class SqlServerRestoreVerifier(ILogger logger, TimeProvi
         catch (SqlException exception) when (!cancellationToken.IsCancellationRequested)
         {
             LogCheckFailed(logger, exception, RestoreVerificationCheck.Integrity, exception.Number);
-            return SqlServerFailureClassifier.ClassifyNumber(exception.Number, SqlServerOperationPhase.Command).Kind switch
-            {
-                DatabaseFailureKind.Timeout => new RestoreVerificationCheck(RestoreVerificationCheck.Integrity, false, SqlServerVerificationReasons.IntegrityCheckTimeout, "The integrity check ran out of time."),
-                DatabaseFailureKind.PermissionDenied => new RestoreVerificationCheck(RestoreVerificationCheck.Integrity, false, SqlServerVerificationReasons.PermissionDenied, "The login may not run DBCC CHECKDB on the verification database."),
-                _ => new RestoreVerificationCheck(RestoreVerificationCheck.Integrity, false, SqlServerVerificationReasons.IntegrityCheckFailed, "DBCC CHECKDB reported errors or could not complete.")
-            };
+            return IntegrityCheckFrom(exception.Number);
         }
         catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
             throw new OperationCanceledException(cancellationToken);
         }
     }
+
+    internal static RestoreVerificationCheck IntegrityCheckFrom(int number)
+    {
+        var kind = SqlServerFailureClassifier.ClassifyNumber(number, SqlServerOperationPhase.Command).Kind;
+        return kind switch
+        {
+            DatabaseFailureKind.Timeout => new RestoreVerificationCheck(RestoreVerificationCheck.Integrity, false, SqlServerVerificationReasons.IntegrityCheckTimeout, "The integrity check ran out of time."),
+            DatabaseFailureKind.PermissionDenied => new RestoreVerificationCheck(RestoreVerificationCheck.Integrity, false, SqlServerVerificationReasons.PermissionDenied, "The login may not run DBCC CHECKDB on the verification database."),
+            _ when IsConsistencyError(number) => new RestoreVerificationCheck(RestoreVerificationCheck.Integrity, false, SqlServerVerificationReasons.IntegrityCheckFailed, "DBCC CHECKDB reported errors."),
+            _ => new RestoreVerificationCheck(RestoreVerificationCheck.Integrity, false, SqlServerVerificationReasons.ForKind(kind), $"DBCC CHECKDB could not complete (SQL error {number}).")
+        };
+    }
+
+    private static bool IsConsistencyError(int number) =>
+        number is >= 8900 and <= 8999 or 823 or 824 or 825 or 605 or 608 or >= 2511 and <= 2530;
 
     private async Task<(RestoreVerificationCheck Check, int? Total, int? Read)> ReadTablesAsync(
         SqlServerSession session, string database, Func<TimeSpan> remaining, CancellationToken cancellationToken)

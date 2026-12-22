@@ -317,4 +317,4 @@ jobs:
         if: steps.select.outputs.guarded == 'true'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: flock /tmp/bp-heavy.lock scripts/integration/run-integration.sh --base "$BASE_SHA" --no-build --exclude "FullyQualifiedName!~RealBrowserDirectDownloadSmokeTests" --exclude "FullyQualifiedName!~MsSqlRestoreVerificationIntegrationTests.ARealBackupRestoresIntoAVerificationDatabaseVerifiesAndIsDropped"
+        run: flock /tmp/bp-heavy.lock scripts/integration/run-integration.sh --base "$BASE_SHA" --no-build --exclude "FullyQualifiedName!~RealBrowserDirectDownloadSmokeTests"
