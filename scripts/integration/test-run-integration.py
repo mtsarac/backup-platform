@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 
 REPO = Path(__file__).resolve().parents[2]
@@ -336,6 +337,7 @@ class RunIntegrationTests(unittest.TestCase):
             "backup-backend/src/modules/notifications/NotificationDispatcher.cs",
             "backup-backend/src/core/infrastructure/Persistence/PlatformDbContext.cs",
         ])
+        self.integration_assembly(repo)
         result = self.invoke("--base", "main", "--no-build", cwd=repo)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = self.recorded_calls()
@@ -343,6 +345,29 @@ class RunIntegrationTests(unittest.TestCase):
         if os.uname().sysname == "Linux":
             self.assertEqual(calls[0][calls[0].index("--filter") + 1], "FullyQualifiedName!~MsSqlWindowsAuthenticationIntegrationTests")
         self.assertIn("--no-build", calls[0])
+
+    def integration_assembly(self, repo, age_seconds=0):
+        assembly = repo / "backup-backend/tests/integration-tests/bin/Release/net10.0/BackupPlatform.IntegrationTests.dll"
+        assembly.parent.mkdir(parents=True, exist_ok=True)
+        assembly.write_bytes(b"")
+        stamp = time.time() - age_seconds
+        os.utime(assembly, (stamp, stamp))
+        return assembly
+
+    def test_no_build_refuses_a_stale_integration_assembly(self):
+        repo = self.init_repo(["backup-backend/tests/integration-tests/Backup/SampleTests.cs"])
+        self.integration_assembly(repo, age_seconds=10_000)
+        result = self.invoke("--full", "--no-build", cwd=repo)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("stale", (result.stdout + result.stderr).lower())
+        self.assertEqual(self.recorded_calls(), [])
+
+    def test_no_build_runs_a_fresh_integration_assembly(self):
+        repo = self.init_repo(["backup-backend/tests/integration-tests/Backup/SampleTests.cs"])
+        self.integration_assembly(repo)
+        result = self.invoke("--full", "--no-build", cwd=repo)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("--no-build", self.recorded_calls()[0])
 
     def test_failed_partial_skip_or_empty_trx_and_bad_arguments_fail_closed(self):
         for bad_args in (("--unknown",), ("--base",), ("--base", "--full"), ("--exclude",)):
