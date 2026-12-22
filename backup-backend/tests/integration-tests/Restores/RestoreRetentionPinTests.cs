@@ -390,13 +390,11 @@ public sealed class RestoreRetentionPinTests(PostgreSqlFixture fixture) : IClass
 
     private async Task<PostgresException?> RaceGuardAsync(string firstSql, string secondSql)
     {
-        await using var first = new NpgsqlConnection(_world.Database.OwnerConnectionString);
-        await first.OpenAsync();
+        await using var first = await RuntimeSession.OpenPlatformAsync(_world.Database.OwnerConnectionString);
         await using var firstTransaction = await first.BeginTransactionAsync();
         await using (var command = new NpgsqlCommand(firstSql, first, firstTransaction)) await command.ExecuteNonQueryAsync();
 
-        await using var second = new NpgsqlConnection(_world.Database.OwnerConnectionString);
-        await second.OpenAsync();
+        await using var second = await RuntimeSession.OpenPlatformAsync(_world.Database.OwnerConnectionString);
         await using var secondTransaction = await second.BeginTransactionAsync();
         var executing = Task.Run(async () =>
         {

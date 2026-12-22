@@ -382,8 +382,7 @@ internal sealed class AgentWorld : IAsyncDisposable
 
     public async Task<string> DumpAgentTablesAsync()
     {
-        await using var connection = new NpgsqlConnection(Database.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(Database.ConnectionString);
         var text = new System.Text.StringBuilder();
         foreach (var table in new[] { "agent_enrollment_tokens", "agent_credentials", "agents", "tenant_agent_enrollment_policies" })
         {

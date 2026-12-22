@@ -357,15 +357,16 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
             """, cancellationToken);
         var leaseUntil = now + lease;
         var ids = await context.Database.SqlQuery<Guid>($"""
-            UPDATE notification_deliveries d SET "Status" = 'InProgress', "LeaseOwner" = {owner}, "LeaseExpiresAt" = {leaseUntil}, "AttemptCount" = d."AttemptCount" + 1,
-                   "LastAttemptAt" = {now}, "NextAttemptAt" = NULL, "UpdatedAt" = {now}
-            WHERE d."Id" IN (
+            WITH due AS (
                 SELECT "Id" FROM notification_deliveries
                 WHERE (("Status" = 'Pending' AND "NextAttemptAt" <= {now}) OR ("Status" = 'InProgress' AND "LeaseExpiresAt" <= {now}))
                   AND ({smsEnabled} OR "ChannelKind" <> 'Sms')
                 ORDER BY COALESCE("NextAttemptAt", "LeaseExpiresAt"), "Id"
                 LIMIT {batchSize}
                 FOR UPDATE SKIP LOCKED)
+            UPDATE notification_deliveries d SET "Status" = 'InProgress', "LeaseOwner" = {owner}, "LeaseExpiresAt" = {leaseUntil}, "AttemptCount" = d."AttemptCount" + 1,
+                   "LastAttemptAt" = {now}, "NextAttemptAt" = NULL, "UpdatedAt" = {now}
+            FROM due WHERE d."Id" = due."Id"
             RETURNING d."Id" AS "Value"
             """).ToListAsync(cancellationToken);
         if (ids.Count == 0) return [];

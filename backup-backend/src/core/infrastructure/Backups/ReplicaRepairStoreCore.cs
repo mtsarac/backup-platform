@@ -71,10 +71,18 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
         }
         if (operation.NextRetryAt > now) return null;
 
-        var active = context.PlatformSide().ReplicaRepairOperations.Where(r => r.Status == ReplicaRepairStatus.InProgress);
-        if (await active.CountAsync(cancellationToken) >= ReplicaRepairLimits.MaxGlobalConcurrentRepairs ||
-            await active.CountAsync(r => r.TenantId == tenantId, cancellationToken) >= ReplicaRepairLimits.MaxTenantConcurrentRepairs)
-            return null;
+        PlatformDbContext? capacity = context.IsPlatformOperations ? null : open(null);
+        try
+        {
+            var active = (capacity ?? context).ReplicaRepairOperations.Where(r => r.Status == ReplicaRepairStatus.InProgress);
+            if (await active.CountAsync(cancellationToken) >= ReplicaRepairLimits.MaxGlobalConcurrentRepairs ||
+                await active.CountAsync(r => r.TenantId == tenantId, cancellationToken) >= ReplicaRepairLimits.MaxTenantConcurrentRepairs)
+                return null;
+        }
+        finally
+        {
+            if (capacity is not null) await capacity.DisposeAsync();
+        }
 
         operation.Claim(leaseToken, leaseOwner, now, leaseDuration);
         await context.SaveChangesAsync(cancellationToken);

@@ -225,6 +225,19 @@ public class PlatformDbContext : DbContext
                 configureFilter.MakeGenericMethod(entityType.ClrType).Invoke(this, [modelBuilder]);
             }
         }
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            if (entityType.FindPrimaryKey() is null || entityType.GetTableName() is not { } table) continue;
+            var entry = MappedTableInventory.For(table);
+            if (entry.Access == MappedTableAccess.SharedPlatform)
+            {
+                if (typeof(ITenantOwned).IsAssignableFrom(entityType.ClrType))
+                    throw new InvalidOperationException($"Tenant-owned table \"{table}\" is classified as shared platform-only.");
+                continue;
+            }
+            if (entry.Access == MappedTableAccess.TenantPolicy && entityType.FindProperty("TenantId") is null)
+                throw new InvalidOperationException($"Tenant-policy table \"{table}\" has no tenant identifier.");
+        }
     }
 
     private void ConfigureTenantFilter<TEntity>(ModelBuilder modelBuilder) where TEntity : class, ITenantOwned

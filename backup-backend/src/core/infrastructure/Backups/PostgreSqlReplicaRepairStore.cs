@@ -9,7 +9,9 @@ namespace BackupPlatform.Infrastructure.Backups;
 
 public sealed class PostgreSqlReplicaRepairStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant) : IReplicaRepairStore
 {
-    private readonly ReplicaRepairStoreCore core = new(tenantId => PlatformDbContext.ForTenant(options, tenant, tenantId));
+    private readonly ReplicaRepairStoreCore core = new(tenantId => tenantId is null
+        ? PlatformOperationsDbContext.Create(options)
+        : PlatformDbContext.ForTenant(options, tenant, tenantId));
 
     public Task<ReplicaRepairOperation?> ClaimOperationAsync(TenantId tenantId, Guid operationId, Guid leaseToken, string leaseOwner, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken) => core.ClaimOperationAsync(tenantId, operationId, leaseToken, leaseOwner, now, leaseDuration, cancellationToken);
     public Task<ReplicaRepairOperationView?> GetOperationAsync(TenantId tenantId, Guid artifactId, Guid operationId, CancellationToken cancellationToken) => core.GetOperationAsync(tenantId, artifactId, operationId, cancellationToken);

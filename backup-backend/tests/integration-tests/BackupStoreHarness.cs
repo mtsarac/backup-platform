@@ -162,8 +162,7 @@ internal sealed class BackupStoreHarness(PostgreSqlFixture database)
 
     public static async Task<IReadOnlyList<(Guid Tenant, Guid Agent, long Count)>> LiveSlotsAsync(string connectionString, DateTimeOffset at)
     {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(connectionString);
         return await LiveSlotsAsync(connection, at);
     }
 

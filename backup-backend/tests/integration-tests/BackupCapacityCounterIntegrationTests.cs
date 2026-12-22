@@ -151,8 +151,7 @@ public sealed class BackupCapacityCounterIntegrationTests(PostgreSqlFixture fixt
         var token = Guid.NewGuid();
         var expires = T0 + Lease;
 
-        await using var connection = new NpgsqlConnection(fixture.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(fixture.ConnectionString);
         await using (var transaction = await connection.BeginTransactionAsync())
         {
             await ExecuteAsync(connection, $"UPDATE backup_run_attempts SET \"Status\" = 2, \"LeaseToken\" = '{token}', \"LeaseExpiresAt\" = '{expires:O}' WHERE \"Id\" = '{attemptId}'", transaction);
@@ -197,8 +196,7 @@ public sealed class BackupCapacityCounterIntegrationTests(PostgreSqlFixture fixt
 
             await kit.Store(limits).ReconcileCapacityAsync(T0, default);
             Assert.Equal(3, claims.Count);
-            await using var connection = new NpgsqlConnection(kit.Database.ConnectionString);
-            await connection.OpenAsync();
+            await using var connection = await RuntimeSession.OpenPlatformAsync(kit.Database.ConnectionString);
             await using var command = new NpgsqlCommand("SELECT (SELECT \"Held\" FROM backup_capacity_counters WHERE \"Scope\" = 'global'), (SELECT count(*) FROM backup_run_attempts WHERE \"Status\" IN (2, 3))", connection);
             await using var reader = await command.ExecuteReaderAsync();
             Assert.True(await reader.ReadAsync());
@@ -214,8 +212,7 @@ public sealed class BackupCapacityCounterIntegrationTests(PostgreSqlFixture fixt
         var store = kit.Store(Limits(agent: 1));
         await kit.StartRunAsync(store, job, "counter-wait", T0);
 
-        await using var connection = new NpgsqlConnection(kit.Database.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(kit.Database.ConnectionString);
         await using var transaction = await connection.BeginTransactionAsync();
         await ExecuteAsync(connection, $"""
             INSERT INTO backup_capacity_counters ("Scope", "TenantId", "AgentId", "Held", "UpdatedAt")
@@ -247,8 +244,7 @@ public sealed class BackupCapacityCounterIntegrationTests(PostgreSqlFixture fixt
         var store = kit.Store(Limits(agent: 1, tenant: 1, global: 1));
         await kit.StartRunAsync(store, job, "full-counter", T0);
 
-        await using var connection = new NpgsqlConnection(kit.Database.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(kit.Database.ConnectionString);
         await ExecuteAsync(connection, """
             INSERT INTO backup_capacity_counters ("Scope", "TenantId", "AgentId", "Held", "UpdatedAt")
             VALUES ('global', '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000', 1, now())
@@ -292,8 +288,7 @@ public sealed class BackupCapacityCounterIntegrationTests(PostgreSqlFixture fixt
         var agent = await kit.AddAgentAsync();
         var store = kit.Store(Limits(agent: 1));
 
-        await using var connection = new NpgsqlConnection(kit.Database.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(kit.Database.ConnectionString);
         await using var transaction = await connection.BeginTransactionAsync();
         await ExecuteAsync(connection, $"""
             INSERT INTO backup_capacity_counters ("Scope", "TenantId", "AgentId", "Held", "UpdatedAt")
@@ -323,8 +318,7 @@ public sealed class BackupCapacityCounterIntegrationTests(PostgreSqlFixture fixt
 
     private async Task ExecuteRuntimeAsync(string sql)
     {
-        await using var connection = new NpgsqlConnection(fixture.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(fixture.ConnectionString);
         await ExecuteAsync(connection, sql);
     }
 
@@ -336,8 +330,7 @@ public sealed class BackupCapacityCounterIntegrationTests(PostgreSqlFixture fixt
 
     private static async Task<bool> MarkerAsync(PostgreSqlFixture database, Guid attemptId)
     {
-        await using var connection = new NpgsqlConnection(database.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(database.ConnectionString);
         return await MarkerAsync(connection, attemptId);
     }
 
@@ -350,8 +343,7 @@ public sealed class BackupCapacityCounterIntegrationTests(PostgreSqlFixture fixt
 
     private static async Task<Held> HeldAsync(PostgreSqlFixture database, Guid tenantId, Guid agentId)
     {
-        await using var connection = new NpgsqlConnection(database.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(database.ConnectionString);
         return await HeldAsync(connection, null, tenantId, agentId);
     }
 

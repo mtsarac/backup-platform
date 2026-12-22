@@ -356,12 +356,9 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
             _ => throw new ArgumentOutOfRangeException(nameof(relationship))
         };
         await using var context = fixture.CreatePlatformContext();
-        var connection = (NpgsqlConnection)context.Database.GetDbConnection();
-        await connection.OpenAsync();
-        await using var command = new NpgsqlCommand($"UPDATE {table} SET \"{column}\" = $1 WHERE \"Id\" = $2", connection);
-        command.Parameters.Add(new NpgsqlParameter { Value = foreignId });
-        command.Parameters.Add(new NpgsqlParameter { Value = id });
-        var error = await Assert.ThrowsAsync<PostgresException>(async () => await command.ExecuteNonQueryAsync());
+        var sql = $"UPDATE {table} SET \"{column}\" = @foreign WHERE \"Id\" = @id";
+        var error = await Assert.ThrowsAsync<PostgresException>(() =>
+            context.Database.ExecuteSqlRawAsync(sql, new NpgsqlParameter("foreign", foreignId), new NpgsqlParameter("id", id)));
         Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, error.SqlState);
     }
     [Fact]
