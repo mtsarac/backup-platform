@@ -55,7 +55,7 @@ export function AccountPage({ embedded = false }: { embedded?: boolean }) {
     <Section title={tx('Tehlikeli bölge')} description={tx('Hesabınızı silme talebi gönderin.')} tone="danger">
       <div className="space-y-4">
         <p className="text-sm text-muted-foreground">{tx('Silme talebi gönderdiğinizde hesabınız hemen devre dışı bırakılır ve 30 gün sonra kalıcı olarak silinir.')}</p>
-        {!large && <p className="text-sm text-muted-foreground">{tx('Bu ayarı değiştirmek için masaüstü kullanın.')}</p>}
+        {!large && <p className="text-sm text-muted-foreground">{tx('Hesabınızı silmek için bilgisayar kullanın.')}</p>}
         {large && <>
         {requested ? <>
           <Facts columns={1}>

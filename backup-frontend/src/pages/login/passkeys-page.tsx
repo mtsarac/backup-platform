@@ -146,8 +146,8 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
         tabs={<AccountTabs />}
       />}
 
-      {!large && <Notice>{tx('Bu ayarı değiştirmek için masaüstü kullanın.')}</Notice>}
-      {large && recoveryCodes.length > 0 && <RecoveryCodesDialog codes={recoveryCodes} onClose={() => setRecoveryCodes([])} />}
+      {!large && <Notice>{tx('Bu ayarı değiştirmek için bilgisayar kullanın.')}</Notice>}
+      {recoveryCodes.length > 0 && <RecoveryCodesDialog codes={recoveryCodes} onClose={() => setRecoveryCodes([])} />}
 
       {large && addOpen && (
         <Card as="form" padding="lg" onSubmit={handleAdd} className="space-y-4">

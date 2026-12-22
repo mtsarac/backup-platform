@@ -43,15 +43,19 @@ const mockPasskeys: Passkey[] = [
   { id: 'cred-2', name: 'MacBook Touch ID', createdAt: '2026-01-03T10:00:00Z', lastUsedAt: null }
 ]
 
-function mount(ui: ReactNode, path = '/') {
-  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+function view(cache: QueryClient, ui: ReactNode, path = '/') {
+  return (
     <QueryClientProvider client={cache}>
       <AuthContext.Provider value={auth}>
         <MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>
       </AuthContext.Provider>
     </QueryClientProvider>
   )
+}
+
+function mount(ui: ReactNode, path = '/') {
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return { cache, ...render(view(cache, ui, path)) }
 }
 
 async function openRemove() {
@@ -263,9 +267,24 @@ describe('Passkeys management page', () => {
     } else {
       expect(screen.queryByRole('button', { name: 'Geçiş anahtarı ekle' })).not.toBeInTheDocument()
       expect(screen.queryAllByRole('button', { name: /İşlemler/ })).toHaveLength(0)
-      expect(screen.getByText('Bu ayarı değiştirmek için masaüstü kullanın.')).toBeInTheDocument()
+      expect(screen.getByText('Bu ayarı değiştirmek için bilgisayar kullanın.')).toBeInTheDocument()
     }
     expect(api).not.toHaveBeenCalledWith('auth/passkeys/register/options', expect.anything())
     expect(api.mock.calls.filter(([, options]) => options?.method === 'DELETE')).toHaveLength(0)
+  })
+
+  it('keeps issued recovery codes visible after shrinking below 1024 px', async () => {
+    setViewportWidth(1024)
+    const { cache, rerender } = mount(<PasskeysPage />)
+    await screen.findByText('Work YubiKey')
+    await userEvent.click(screen.getByRole('button', { name: 'Geçiş anahtarı ekle' }))
+    await userEvent.type(screen.getByLabelText(/^Geçiş anahtarı adı( \*)?$/), 'New Key')
+    await userEvent.type(screen.getByLabelText(/^Mevcut şifreniz( \*)?$/), 'Correct-password-123!')
+    await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
+    expect(await screen.findByText('ABCD-EFGH')).toBeInTheDocument()
+    setViewportWidth(1023)
+    rerender(view(cache, <PasskeysPage />))
+    expect(screen.getByText('ABCD-EFGH')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Kodları kopyala' })).toBeInTheDocument()
   })
 })

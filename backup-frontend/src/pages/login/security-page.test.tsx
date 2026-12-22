@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent } from '@testing-library/react'
 import { render } from '@/test/render'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -16,15 +17,19 @@ vi.mock('@/lib/api/client', async (importOriginal) => ({
   apiRequest: (...args: unknown[]) => apiMock(...args),
 }))
 
-function mount() {
-  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+function view(cache: QueryClient) {
+  return (
     <QueryClientProvider client={cache}>
       <MemoryRouter>
         <SecurityPage />
       </MemoryRouter>
     </QueryClientProvider>
   )
+}
+
+function mount() {
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return { cache, ...render(view(cache)) }
 }
 
 describe('SecurityPage', () => {
@@ -296,13 +301,54 @@ describe('SecurityPage', () => {
     if (width >= 1024) {
       expect(screen.getByRole('button', { name: 'TOTP’yi kaldır' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Kurtarma kodlarını yeniden oluştur' })).toBeInTheDocument()
-      expect(screen.getByText('Şifre değiştir')).toBeInTheDocument()
+      expect(screen.getByText('Şifre değiştir')).toBeVisible()
+      expect(screen.queryByText('Bu ayarı değiştirmek için bilgisayar kullanın.')).not.toBeInTheDocument()
     } else {
       expect(screen.queryByRole('button', { name: 'TOTP’yi kaldır' })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Kurtarma kodlarını yeniden oluştur' })).not.toBeInTheDocument()
-      expect(screen.queryByText('Şifre değiştir')).not.toBeInTheDocument()
+      expect(screen.getByText('Şifre değiştir').closest('[hidden]')).not.toBeNull()
+      expect(screen.getByText('Bu ayarı değiştirmek için bilgisayar kullanın.')).toBeInTheDocument()
     }
     expect(apiMock).not.toHaveBeenCalledWith('auth/security/totp/setup', expect.anything())
     expect(apiMock).not.toHaveBeenCalledWith('auth/change-password', expect.anything())
+  })
+
+  it('keeps issued recovery codes visible after shrinking below 1024 px', async () => {
+    setViewportWidth(1024)
+    apiMock.mockImplementation(async (path, options) => {
+      if (path === 'auth/security') return { hasTotp: false, remainingRecoveryCodes: 0 }
+      if (path === 'auth/security/totp/setup') return { setupToken: 'token', manualEntryKey: 'JBSWY3DPEHPK3PXP', qrSvg: '<svg></svg>' }
+      if (path === 'auth/security/totp/enroll' && options?.method === 'POST') return { recoveryCodes: ['CODE-1111-2222'] }
+      return {}
+    })
+    const { cache, rerender } = mount()
+    await userEvent.click(await screen.findByRole('button', { name: 'TOTP etkinleştir' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.type(within(dialog).getByLabelText(/^Mevcut şifreniz( \*)?$/), 'my-password')
+    await userEvent.type(within(dialog).getByLabelText(/^Doğrulama kodu( \*)?$/), '654321')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Doğrula ve etkinleştir' }))
+    expect(await screen.findByText('CODE-1111-2222')).toBeInTheDocument()
+    setViewportWidth(1023)
+    rerender(view(cache))
+    expect(screen.getByText('CODE-1111-2222')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Kodları kopyala' })).toBeInTheDocument()
+  })
+
+  it('keeps typed password values across a shrink and sends no request below 1024 px', async () => {
+    setViewportWidth(1024)
+    apiMock.mockImplementation(async (path) => path === 'auth/security' ? { hasTotp: false, remainingRecoveryCodes: 0 } : {})
+    const { cache, rerender, container } = mount()
+    await screen.findByRole('heading', { name: 'Güvenlik ayarları' })
+    await userEvent.type(screen.getByLabelText(/^Mevcut şifre/), 'old-password')
+    await userEvent.type(screen.getByLabelText(/^Yeni şifre$/), 'a-strong-password')
+    await userEvent.type(screen.getByLabelText(/^Yeni şifre \(tekrar\)/), 'a-strong-password')
+    setViewportWidth(1023)
+    rerender(view(cache))
+    fireEvent.submit(container.querySelector('form')!)
+    expect(apiMock).not.toHaveBeenCalledWith('auth/change-password', expect.anything())
+    setViewportWidth(1024)
+    rerender(view(cache))
+    expect(screen.getByLabelText(/^Mevcut şifre/)).toHaveValue('old-password')
+    expect(screen.getByLabelText(/^Yeni şifre$/)).toHaveValue('a-strong-password')
   })
 })

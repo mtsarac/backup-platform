@@ -429,4 +429,26 @@ describe('in-app notifications', () => {
     expect(time.textContent).toMatch(/önce/)
     expect(time.getAttribute('title')).toBeTruthy()
   })
+
+  it('ends the suspicious session from the panel at 1023 px after confirmation', async () => {
+    setViewportWidth(1023)
+    const user = userEvent.setup()
+    records = [{ ...first, id: 's1', type: 'security_suspicious_login', subjectName: 'Account security', severity: 'warning', facts: { sessionId: 'session-9', ipAddress: '85.105.22.14', device: 'Mozilla/5.0 Chrome' }, readAt: null, recognizedAt: null, subjectKind: 'user_security', subjectId: 'user-a', tenantId: null }]
+    vi.mocked(apiRequest).mockImplementation(async (path) => {
+      if (path === 'notifications/in-app') return [...records] as never
+      if (path === 'auth/sessions') return [{ id: 'session-9', device: 'Mozilla/5.0 Chrome', ipAddress: '85.105.22.14', lastActivityAt: '2026-01-01T12:00:00Z', isCurrent: false }] as never
+      if (path.endsWith('/read')) return undefined as never
+      if (path.startsWith('auth/sessions/')) return undefined as never
+      throw new Error('Unexpected request')
+    })
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Bildirimler/ }))
+    await user.click(await screen.findByRole('button', { name: 'Hesap güvenliği' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Şüpheli giriş etkinliği' })
+    await user.click(within(sheet).getByRole('button', { name: 'Oturumu sonlandır' }))
+    const confirmTitle = await screen.findByText('Oturum sonlandırılsın mı?')
+    const confirm = confirmTitle.closest('[role="alertdialog"], [role="dialog"]') as HTMLElement
+    await user.click(within(confirm).getByRole('button', { name: 'Oturumu sonlandır' }))
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('auth/sessions/session-9', { method: 'DELETE' }))
+  })
 })

@@ -112,7 +112,7 @@ describe('Account settings', () => {
       expect(screen.getByRole('button', { name: 'Hesabımı sil' })).toBeInTheDocument()
     } else {
       expect(screen.queryByRole('button', { name: 'Hesabımı sil' })).not.toBeInTheDocument()
-      expect(screen.getByText('Bu ayarı değiştirmek için masaüstü kullanın.')).toBeInTheDocument()
+      expect(screen.getByText('Hesabınızı silmek için bilgisayar kullanın.')).toBeInTheDocument()
       expect(vi.mocked(fetch).mock.calls.filter(([input, init]) => String(input).includes('/api/me/deletion') && (init?.method === 'POST' || init?.method === 'DELETE'))).toHaveLength(0)
     }
   })

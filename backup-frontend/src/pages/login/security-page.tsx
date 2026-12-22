@@ -152,6 +152,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
         description={tx('İki faktörlü kimlik doğrulama ve kurtarma kodlarınızı yönetin.')}
         tabs={<AccountTabs />}
       />}
+      {!large && <Notice>{tx('Bu ayarı değiştirmek için bilgisayar kullanın.')}</Notice>}
 
       <QueryState isPending={security.isPending} error={security.error} onRetry={() => { void security.refetch() }}>
         <div className="space-y-6">
@@ -205,7 +206,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
         </div>
       </QueryState>
 
-      {large && <ChangePasswordCard />}
+      <div hidden={!large}><ChangePasswordCard /></div>
 
       {large && setupOpen && setupData && (
         <FormDialog
@@ -260,7 +261,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
         </FormDialog>
       )}
 
-      {large && codesModalOpen && <RecoveryCodesDialog codes={issuedCodes} onClose={() => setCodesModalOpen(false)} />}
+      {codesModalOpen && <RecoveryCodesDialog codes={issuedCodes} onClose={() => setCodesModalOpen(false)} />}
 
       {large && removeOpen && (
         <FormDialog
@@ -340,6 +341,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
 
 function ChangePasswordCard() {
   useLanguage()
+  const large = useLargeScreen()
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
@@ -349,6 +351,7 @@ function ChangePasswordCard() {
   const mismatch = confirmation.length > 0 && newPassword !== confirmation
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (!large) return
     if (pending || mismatch) return
     setPending(true)
     setError(null)
