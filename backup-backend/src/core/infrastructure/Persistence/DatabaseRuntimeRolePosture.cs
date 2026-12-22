@@ -14,7 +14,7 @@ public static class DatabaseRuntimeRolePosture
         var builder = new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false };
         await using var connection = new NpgsqlConnection(builder.ConnectionString);
         await connection.OpenAsync(cancellationToken);
-        await ValidateAsync(connection, MappedTableNames(builder.ConnectionString), cancellationToken);
+        await ValidateAsync(connection, await DatabaseTableNamesAsync(connection, cancellationToken), cancellationToken);
     }
 
     public static async Task ValidateAsync(NpgsqlConnection connection, IReadOnlyCollection<string>? mappedTables = null, CancellationToken cancellationToken = default)
@@ -95,6 +95,7 @@ public static class DatabaseRuntimeRolePosture
             """;
         await using var command = new NpgsqlCommand(sql, connection);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var granted = new Dictionary<string, (string Kind, HashSet<string> Privileges)>(StringComparer.Ordinal);
         while (await reader.ReadAsync(cancellationToken))
         {
             var schema = reader.GetString(0);
@@ -110,17 +111,28 @@ public static class DatabaseRuntimeRolePosture
             };
             var owner = reader.GetString(3);
             var target = $"{kind} \"{schema}.{name}\"";
+            var key = $"{schema}.{name}";
+            if (!granted.TryGetValue(key, out var entry)) granted[key] = entry = (kind, new HashSet<string>(StringComparer.Ordinal));
             if (reachable.Contains(owner))
                 failures.Add($"runtime role \"{currentUser}\" owns {target}");
             if (reader.IsDBNull(4)) continue;
             var grantee = reader.GetString(4);
             if (grantee != "PUBLIC" && !reachable.Contains(grantee)) continue;
             var privilege = reader.GetString(5);
+            entry.Privileges.Add(privilege);
             var allowed = kind == "sequence"
                 ? privilege is "USAGE" or "SELECT"
                 : privilege is "SELECT" or "INSERT" or "UPDATE" or "DELETE";
             if (!allowed)
                 failures.Add($"runtime role \"{currentUser}\" has unexpected privilege {privilege} on {target} granted to {grantee}");
+        }
+        foreach (var (key, entry) in granted.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            if (key == "public.__EFMigrationsHistory") continue;
+            if (entry.Kind is not ("table" or "partitioned table" or "sequence")) continue;
+            var required = entry.Kind == "sequence" ? new[] { "USAGE", "SELECT" } : new[] { "SELECT", "INSERT", "UPDATE", "DELETE" };
+            foreach (var privilege in required.Where(privilege => !entry.Privileges.Contains(privilege)))
+                failures.Add($"runtime role \"{currentUser}\" is missing the {privilege} grant on {entry.Kind} \"{key}\"");
         }
     }
 
@@ -187,17 +199,22 @@ public static class DatabaseRuntimeRolePosture
         }
     }
 
-    private static IReadOnlyCollection<string> MappedTableNames(string connectionString)
+    private static async Task<IReadOnlyCollection<string>> DatabaseTableNamesAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(connectionString).Options;
-        using var context = new PlatformDbContext(options, UnresolvedTenantContext.Instance);
-        return context.Model.GetEntityTypes()
-            .Where(entity => entity.FindPrimaryKey() is not null)
-            .Select(entity => entity.GetTableName())
-            .Where(name => name is not null)
-            .Select(name => name!)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
+        const string sql = """
+            SELECT relation.relname
+            FROM pg_class relation
+            JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace
+            WHERE namespace.nspname = 'public'
+              AND relation.relkind IN ('r', 'p')
+              AND relation.relname <> '__EFMigrationsHistory'
+            ORDER BY relation.relname
+            """;
+        await using var command = new NpgsqlCommand(sql, connection);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var tables = new List<string>();
+        while (await reader.ReadAsync(cancellationToken)) tables.Add(reader.GetString(0));
+        return tables;
     }
 
     private static void CheckInventory(IReadOnlyCollection<string> mappedTables, List<string> failures)
@@ -207,7 +224,7 @@ public static class DatabaseRuntimeRolePosture
         foreach (var table in mapped.Except(inventory).Order(StringComparer.Ordinal))
             failures.Add($"mapped table \"{table}\" is missing from the inventory");
         foreach (var table in inventory.Except(mapped).Order(StringComparer.Ordinal))
-            failures.Add($"inventory table \"{table}\" is not mapped by the model");
+            failures.Add($"inventory table \"{table}\" does not exist in the database");
     }
 
     private sealed class UnresolvedTenantContext : ITenantContext
@@ -268,6 +285,7 @@ public static class DatabaseRuntimeRolePosture
                 if (actual.All(row => row.Name != expected))
                     failures.Add($"protected table \"{entry.Name}\" is missing its expected policy \"{expected}\"");
             }
+            var canonical = await ExpectedExpressionsAsync(connection, entry.Name, cancellationToken);
             foreach (var row in actual)
             {
                 if (row.Name is not (TenantPolicyConvention.ReadPolicy or TenantPolicyConvention.WritePolicy))
@@ -278,11 +296,48 @@ public static class DatabaseRuntimeRolePosture
                     failures.Add($"protected table \"{entry.Name}\" read policy is not for SELECT");
                 else if (row.Name == TenantPolicyConvention.WritePolicy && row.Command != "ALL")
                     failures.Add($"protected table \"{entry.Name}\" write policy is not for ALL");
-                else if (row.Name == TenantPolicyConvention.ReadPolicy && !DatabaseSessionSettings.ScopeExpressionUsesSessionSettings(row.Qual))
-                    failures.Add($"protected table \"{entry.Name}\" read policy does not use the tenant identity and platform bypass settings");
-                else if (row.Name == TenantPolicyConvention.WritePolicy && (!DatabaseSessionSettings.ScopeExpressionUsesSessionSettings(row.Qual) || !DatabaseSessionSettings.ScopeExpressionUsesSessionSettings(row.WithCheck)))
-                    failures.Add($"protected table \"{entry.Name}\" write policy does not use the tenant identity and platform bypass settings");
+                else if (row.Name == TenantPolicyConvention.ReadPolicy && row.Qual != canonical.Qual)
+                    failures.Add($"protected table \"{entry.Name}\" read policy expression differs from the expected tenant scope");
+                else if (row.Name == TenantPolicyConvention.WritePolicy && (row.Qual != canonical.Qual || row.WithCheck != canonical.WithCheck))
+                    failures.Add($"protected table \"{entry.Name}\" write policy expression differs from the expected tenant scope");
             }
+        }
+    }
+
+    private static async Task<(string? Qual, string? WithCheck)> ExpectedExpressionsAsync(NpgsqlConnection connection, string table, CancellationToken cancellationToken)
+    {
+        var predicate = TenantPolicyConvention.Predicate(table);
+        await using (var create = new NpgsqlCommand("""
+            CREATE TEMP TABLE rls_policy_probe (
+                "Id" uuid, "TenantId" uuid, "Scope" text, "JobId" uuid, "EventId" uuid, "WorkspaceId" uuid
+            )
+            """, connection))
+            await create.ExecuteNonQueryAsync(cancellationToken);
+        try
+        {
+            await using (var policy = new NpgsqlCommand($"""
+                CREATE POLICY probe_read ON rls_policy_probe FOR SELECT USING ({predicate});
+                CREATE POLICY probe_write ON rls_policy_probe FOR ALL USING ({predicate}) WITH CHECK ({predicate});
+                """, connection))
+                await policy.ExecuteNonQueryAsync(cancellationToken);
+            await using var read = new NpgsqlCommand("""
+                SELECT policyname, qual, with_check FROM pg_policies
+                WHERE schemaname LIKE 'pg_temp%' AND tablename = 'rls_policy_probe'
+                """, connection);
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            string? qual = null;
+            string? withCheck = null;
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                if (reader.GetString(0) == "probe_read") qual = reader.IsDBNull(1) ? null : reader.GetString(1);
+                if (reader.GetString(0) == "probe_write") withCheck = reader.IsDBNull(2) ? null : reader.GetString(2);
+            }
+            return (qual, withCheck);
+        }
+        finally
+        {
+            await using var drop = new NpgsqlCommand("DROP TABLE IF EXISTS rls_policy_probe", connection);
+            await drop.ExecuteNonQueryAsync(cancellationToken);
         }
     }
 
