@@ -12,11 +12,6 @@ public static class DatabaseSessionSettings
     public const string TenantIdSql = $"NULLIF(current_setting('{TenantId}', true), '')::uuid";
     public const string PlatformOperationSql = $"COALESCE(current_setting('{PlatformOperation}', true), '') = 'on'";
 
-    public static bool ScopeExpressionUsesSessionSettings(string? expression) =>
-        expression is not null
-        && expression.Contains(TenantId, StringComparison.Ordinal)
-        && expression.Contains(PlatformOperation, StringComparison.Ordinal);
-
     internal static IInterceptor[] Interceptors { get; } = [new Commands(), new Transactions()];
 
     private const string PrefixStart = $"SELECT set_config('{TenantId}', ";

@@ -2,7 +2,6 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using BackupPlatform.Agents.Capabilities;
 using BackupPlatform.Application.Agents;
-using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Domain.Agents;
 using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Identity;
@@ -27,7 +26,7 @@ public sealed class PostgreSqlAgentCapabilityStore(DbContextOptions<PlatformDbCo
         ArgumentNullException.ThrowIfNull(identity);
         ArgumentException.ThrowIfNullOrEmpty(revision);
         ArgumentNullException.ThrowIfNull(capabilities);
-        await using var context = new PlatformDbContext(options, new TenantScopeContext(identity.TenantId));
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, identity.TenantId);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var locked = await context.Database.SqlQueryRaw<Guid>(LockAgentSql,
             new NpgsqlParameter("agent", NpgsqlDbType.Uuid) { Value = identity.AgentId.Value },

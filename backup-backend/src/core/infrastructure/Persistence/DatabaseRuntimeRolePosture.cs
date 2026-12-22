@@ -1,6 +1,3 @@
-using BackupPlatform.Application.Tenancy;
-using BackupPlatform.Domain.Identity;
-using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace BackupPlatform.Infrastructure.Persistence;
@@ -227,15 +224,6 @@ public static class DatabaseRuntimeRolePosture
             failures.Add($"inventory table \"{table}\" does not exist in the database");
     }
 
-    private sealed class UnresolvedTenantContext : ITenantContext
-    {
-        internal static readonly UnresolvedTenantContext Instance = new();
-
-        private UnresolvedTenantContext() { }
-
-        public TenantId? TenantId => null;
-    }
-
     private static async Task CheckRowLevelSecurityAsync(NpgsqlConnection connection, List<string> failures, CancellationToken cancellationToken)
     {
         var protection = new Dictionary<string, (bool Enabled, bool Forced)>(StringComparer.Ordinal);
@@ -297,9 +285,9 @@ public static class DatabaseRuntimeRolePosture
                 else if (row.Name == TenantPolicyConvention.WritePolicy && row.Command != "ALL")
                     failures.Add($"protected table \"{entry.Name}\" write policy is not for ALL");
                 else if (row.Name == TenantPolicyConvention.ReadPolicy && row.Qual != canonical.Qual)
-                    failures.Add($"protected table \"{entry.Name}\" read policy expression differs from the expected tenant scope");
+                    failures.Add($"protected table \"{entry.Name}\" read policy expression differs from the expected tenant scope: expected {canonical.Qual}, found {row.Qual}");
                 else if (row.Name == TenantPolicyConvention.WritePolicy && (row.Qual != canonical.Qual || row.WithCheck != canonical.WithCheck))
-                    failures.Add($"protected table \"{entry.Name}\" write policy expression differs from the expected tenant scope");
+                    failures.Add($"protected table \"{entry.Name}\" write policy expression differs from the expected tenant scope: expected {canonical.Qual} / {canonical.WithCheck}, found {row.Qual} / {row.WithCheck}");
             }
         }
     }
@@ -307,8 +295,8 @@ public static class DatabaseRuntimeRolePosture
     private static async Task<(string? Qual, string? WithCheck)> ExpectedExpressionsAsync(NpgsqlConnection connection, string table, CancellationToken cancellationToken)
     {
         var predicate = TenantPolicyConvention.Predicate(table);
-        await using (var create = new NpgsqlCommand("""
-            CREATE TEMP TABLE rls_policy_probe (
+        await using (var create = new NpgsqlCommand($"""
+            CREATE TEMP TABLE "{table}" (
                 "Id" uuid, "TenantId" uuid, "Scope" text, "JobId" uuid, "EventId" uuid, "WorkspaceId" uuid
             )
             """, connection))
@@ -316,13 +304,13 @@ public static class DatabaseRuntimeRolePosture
         try
         {
             await using (var policy = new NpgsqlCommand($"""
-                CREATE POLICY probe_read ON rls_policy_probe FOR SELECT USING ({predicate});
-                CREATE POLICY probe_write ON rls_policy_probe FOR ALL USING ({predicate}) WITH CHECK ({predicate});
+                CREATE POLICY probe_read ON "{table}" FOR SELECT USING ({predicate});
+                CREATE POLICY probe_write ON "{table}" FOR ALL USING ({predicate}) WITH CHECK ({predicate});
                 """, connection))
                 await policy.ExecuteNonQueryAsync(cancellationToken);
-            await using var read = new NpgsqlCommand("""
+            await using var read = new NpgsqlCommand($"""
                 SELECT policyname, qual, with_check FROM pg_policies
-                WHERE schemaname LIKE 'pg_temp%' AND tablename = 'rls_policy_probe'
+                WHERE schemaname LIKE 'pg_temp%' AND tablename = '{table}'
                 """, connection);
             await using var reader = await read.ExecuteReaderAsync(cancellationToken);
             string? qual = null;
@@ -336,7 +324,7 @@ public static class DatabaseRuntimeRolePosture
         }
         finally
         {
-            await using var drop = new NpgsqlCommand("DROP TABLE IF EXISTS rls_policy_probe", connection);
+            await using var drop = new NpgsqlCommand($"DROP TABLE IF EXISTS \"{table}\"", connection);
             await drop.ExecuteNonQueryAsync(cancellationToken);
         }
     }

@@ -13,8 +13,20 @@ using Xunit;
 
 namespace BackupPlatform.IntegrationTests;
 
-public sealed class DatabaseSessionSettingsIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
+public sealed class DatabaseSessionSettingsIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>, IAsyncLifetime
 {
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync() =>
+        await fixture.ExecuteAsync("""
+            DROP TRIGGER IF EXISTS session_probe ON tenants;
+            DROP TRIGGER IF EXISTS session_probe ON audit_events;
+            DROP TRIGGER IF EXISTS session_probe ON backup_jobs;
+            DROP TRIGGER IF EXISTS session_probe ON agent_connectivity;
+            DROP TABLE IF EXISTS session_probe;
+            DROP TABLE IF EXISTS session_policy_probe;
+            """);
+
     public enum Ending { Commit, Rollback, Cancel }
 
     private const string Observed =
@@ -347,14 +359,8 @@ public sealed class DatabaseSessionSettingsIntegrationTests(PostgreSqlFixture fi
     }
 
     [Fact]
-    public async Task AgentLogsWrittenAndReadOutsideEfPassAPolicyOverTheSettings()
+    public async Task AgentLogsWrittenAndReadOutsideEfPassTheProtectedPolicy()
     {
-        await fixture.ExecuteAsync($"""
-            ALTER TABLE agent_logs ENABLE ROW LEVEL SECURITY;
-            ALTER TABLE agent_logs FORCE ROW LEVEL SECURITY;
-            CREATE POLICY isolation ON agent_logs
-                USING ("TenantId" = {DatabaseSessionSettings.TenantIdSql} OR {DatabaseSessionSettings.PlatformOperationSql});
-            """);
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);
         var agent = scenario.Agent;
         var id = Guid.NewGuid();
@@ -370,13 +376,13 @@ public sealed class DatabaseSessionSettingsIntegrationTests(PostgreSqlFixture fi
     [Fact]
     public async Task TheDatabaseReceivesTheTenantOfTheMembershipAndNothingTheClientSends()
     {
-        await CreateProbeAsync();
         var recorder = new CommandRecorder();
         await using var a = await BackupApiScenario.CreateAsync(fixture, configureServices: services =>
         {
             services.RemoveAll<DbContextOptions<PlatformDbContext>>();
             services.AddSingleton(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(fixture.ConnectionString).AddInterceptors(recorder).Options);
         });
+        await CreateProbeAsync();
         var b = await a.World.CreateTenantAsync();
         await ProbeAsync("backup_jobs");
         await ProbeAsync("agent_connectivity");

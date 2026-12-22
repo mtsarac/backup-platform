@@ -1,5 +1,6 @@
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Domain.Restores;
+using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -99,6 +100,50 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
         Assert.Equal(1, await ExecuteAsync(connection, null, true, "UPDATE backup_capacity_counters SET \"Held\" = \"Held\" WHERE \"Scope\" = 'global'"));
     }
 
+    [Fact]
+    public async Task TenantQueriesKeepTheirTenantIndexes()
+    {
+        var a = await _kit.AddAgentAsync();
+        var b = await _kit.AddAgentAsync();
+        var job = await _kit.AddJobAsync(a);
+        var store = _kit.Store(Limits(agent: 1000));
+        for (var index = 0; index < 100; index++)
+            await _kit.StartRunAsync(store, job, $"plan-{index}", T0.AddMinutes(index));
+        await fixture.ExecuteAsync($"""
+            INSERT INTO agent_logs ("Id", "TenantId", "AgentId", "Timestamp", "Code", "Message", "Level")
+            SELECT gen_random_uuid(), seed.tenant, seed.agent, now() - (entry || ' seconds')::interval, 'agent.heartbeat', 'plan', 'Information'
+            FROM generate_series(1, 2000) entry
+            CROSS JOIN (VALUES ('{a.TenantId.Value}'::uuid, '{a.AgentId.Value}'::uuid), ('{b.TenantId.Value}'::uuid, '{b.AgentId.Value}'::uuid)) seed(tenant, agent);
+            """);
+
+        await using var connection = await OpenRuntimeAsync();
+        var runPlan = await ExplainAsync(connection, a.TenantId.Value,
+            $"SELECT \"Id\" FROM backup_runs WHERE \"TenantId\" = '{a.TenantId.Value}' ORDER BY \"CreatedAt\" DESC LIMIT 20");
+        var logPlan = await ExplainAsync(connection, a.TenantId.Value,
+            $"SELECT \"Id\" FROM agent_logs WHERE \"TenantId\" = '{a.TenantId.Value}' ORDER BY \"Timestamp\" DESC LIMIT 50");
+
+        Assert.Contains("IX_backup_runs_TenantId_CreatedAt", runPlan, StringComparison.Ordinal);
+        Assert.Contains("IX_agent_logs_tenant_time", logPlan, StringComparison.Ordinal);
+    }
+
+    private static async Task<string> ExplainAsync(NpgsqlConnection connection, Guid tenant, string sql)
+    {
+        await using var transaction = await connection.BeginTransactionAsync();
+        try
+        {
+            await SetScopeAsync(connection, transaction, tenant, false);
+            await using var command = new NpgsqlCommand("EXPLAIN (COSTS OFF) " + sql, connection, transaction);
+            await using var reader = await command.ExecuteReaderAsync();
+            var lines = new List<string>();
+            while (await reader.ReadAsync()) lines.Add(reader.GetString(0));
+            return string.Join("\n", lines);
+        }
+        finally
+        {
+            await transaction.RollbackAsync();
+        }
+    }
+
     private async Task<(StoreAgent A, StoreAgent B)> SeedWorkflowTenantsAsync()
     {
         var a = await _kit.AddAgentAsync();
@@ -118,8 +163,9 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
             var artifact = await database.BackupArtifacts.Include(row => row.Replicas).SingleAsync(row => row.TenantId == agent.TenantId);
             var replica = Assert.Single(artifact.Replicas);
             var restore = new RestoreOperation(Guid.NewGuid(), agent.TenantId, artifact.Id, replica.Id, RestoreSourceAccess.BackendRelayed, agent.AgentId,
-                new RestoreTarget("sql-target", null, true, null, true, false), "bp_rls_" + Guid.NewGuid().ToString("N"), RestoreMode.NewDatabase, false, null,
+                new RestoreTarget("sql-target", null, true, null, true, false), "bp_verify_" + Guid.NewGuid().ToString("N"), RestoreMode.NewDatabase, false, null,
                 Guid.NewGuid().ToString("N"), "rls-fixture", null, T0, RestorePurpose.Verification);
+            restore.QueueFirstAttempt(Guid.NewGuid(), T0);
             database.RestoreOperations.Add(restore);
         }
         await database.SaveChangesAsync();
@@ -135,6 +181,8 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
             await fixture.ExecuteAsync($"""
                 INSERT INTO agent_logs ("Id", "TenantId", "AgentId", "Timestamp", "Code", "Message", "Level")
                 VALUES (gen_random_uuid(), '{agent.TenantId.Value}', '{agent.AgentId.Value}', now(), 'agent.heartbeat', 'rls', 'Information');
+                INSERT INTO quota_reservations ("RunId", "TenantId", "Bytes", "CreatedAt", "ExpiresAt")
+                VALUES ('{attempt.RunId}', '{agent.TenantId.Value}', 1024, now(), now() + interval '1 hour') ON CONFLICT DO NOTHING;
                 INSERT INTO central_upload_sessions ("Id", "TenantId", "AttemptId", "ReservationId", "State", "TemporaryKey", "FinalKey", "BytesWritten", "LeaseUntil", "CreatedAt", "UpdatedAt")
                 VALUES (gen_random_uuid(), '{agent.TenantId.Value}', '{attempt.Id}', '{attempt.RunId}', 'Open', 'tmp/rls', 'final/rls', 0, now() + interval '1 hour', now(), now());
                 """);
@@ -154,7 +202,8 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
         var move = await DeniedAsync(connection, tenantA, false, $"UPDATE public.\"{table}\" SET \"{tenantColumn}\" = '{tenantB}' WHERE \"{tenantColumn}\" = '{tenantA}'");
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, move.SqlState);
 
-        var insert = await DeniedAsync(connection, tenantA, false, await ForeignCopyInsertSqlAsync(connection, table, tenantColumn, tenantB));
+        await CopyForeignRowAsync(connection, table, tenantColumn, tenantB);
+        var insert = await DeniedAsync(connection, tenantA, false, await ForeignCopyInsertSqlAsync(connection, table, tenantColumn));
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, insert.SqlState);
     }
 
@@ -172,7 +221,24 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
         }
     }
 
-    private static async Task<string> ForeignCopyInsertSqlAsync(NpgsqlConnection connection, string table, string tenantColumn, Guid foreignTenant)
+    private static async Task CopyForeignRowAsync(NpgsqlConnection connection, string table, string tenantColumn, Guid foreignTenant)
+    {
+        await using var transaction = await connection.BeginTransactionAsync();
+        try
+        {
+            await SetScopeAsync(connection, transaction, null, true);
+            await using var command = new NpgsqlCommand($"CREATE TEMP TABLE rls_foreign_copy AS SELECT * FROM public.\"{table}\" WHERE \"{tenantColumn}\" = '{foreignTenant}' LIMIT 1", connection, transaction);
+            await command.ExecuteNonQueryAsync();
+            await transaction.CommitAsync();
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+    }
+
+    private static async Task<string> ForeignCopyInsertSqlAsync(NpgsqlConnection connection, string table, string tenantColumn)
     {
         var columns = new List<string>();
         var selected = new List<string>();
@@ -200,7 +266,7 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
                 selected.Add(primaryKey && name != tenantColumn && type == "uuid" ? "gen_random_uuid()" : $"\"{name}\"");
             }
         }
-        return $"INSERT INTO public.\"{table}\" ({string.Join(", ", columns)}) SELECT {string.Join(", ", selected)} FROM public.\"{table}\" WHERE \"{tenantColumn}\" = '{foreignTenant}' LIMIT 1";
+        return $"INSERT INTO public.\"{table}\" ({string.Join(", ", columns)}) SELECT {string.Join(", ", selected)} FROM rls_foreign_copy";
     }
 
     private async Task<NpgsqlConnection> OpenRuntimeAsync()
