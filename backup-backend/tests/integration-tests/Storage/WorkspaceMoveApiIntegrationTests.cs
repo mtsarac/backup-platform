@@ -1,0 +1,364 @@
+using System.Net;
+using System.Text.Json;
+using BackupPlatform.Application.Storage;
+using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Storage;
+using BackupPlatform.IntegrationTests.ManagedService;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+using static BackupPlatform.IntegrationTests.ManagedService.ManagedServiceTestSupport;
+
+namespace BackupPlatform.IntegrationTests.Storage;
+
+public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>, IDisposable
+{
+    private const string MovesPath = "/api/platform/storage/moves";
+    private const string AreasPath = "/api/platform/storage/areas";
+    private readonly string _root = Directory.CreateTempSubdirectory("bp-move-api-").FullName;
+
+    public void Dispose()
+    {
+        if (!Directory.Exists(_root)) return;
+        foreach (var directory in Directory.EnumerateDirectories(_root, "*", SearchOption.AllDirectories))
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Directory.Delete(_root, recursive: true);
+    }
+
+    private sealed record Area(Guid Id, string Root);
+
+    private sealed record Scenario(AgentWorld World, BrowserSession Admin, Account AdminAccount, TenantSetup Tenant, Area Source, Area Target) : IAsyncDisposable
+    {
+        public Guid WorkspaceId => Tenant.Tenant.Id.Value;
+        public string SourcePath => Path.Combine(Source.Root, "tenants", WorkspaceId.ToString("N"));
+        public string TargetPath => Path.Combine(Target.Root, "tenants", WorkspaceId.ToString("N"));
+
+        public async ValueTask DisposeAsync() => await World.DisposeAsync();
+    }
+
+    private static Dictionary<string, string?> Configuration(bool workerEnabled) => new()
+    {
+        ["Backups:Storage:Central:AllTenants"] = "true",
+        ["Storage:Move:WorkerEnabled"] = workerEnabled ? "true" : "false",
+        ["Storage:Move:PollSeconds"] = "1",
+        ["Storage:Areas:CatalogRefreshSeconds"] = "1"
+    };
+
+    private async Task<Area> CreateAreaAsync(BrowserSession admin, string name)
+    {
+        var root = Path.Combine(_root, name);
+        Directory.CreateDirectory(root);
+        var reply = await CallAsync(admin, HttpMethod.Post, AreasPath,
+            new { name = name + " " + Guid.NewGuid().ToString("N")[..8], rootDirectory = root, reservedFreeBytes = 0L });
+        Assert.Equal(HttpStatusCode.Created, reply.Status);
+        return new Area(reply.Json.GetProperty("id").GetGuid(), reply.Json.GetProperty("rootDirectory").GetString()!);
+    }
+
+    private async Task BindAsync(BrowserSession admin, Guid areaId, Guid workspaceId)
+    {
+        var reply = await CallAsync(admin, HttpMethod.Put, $"{AreasPath}/{areaId}/workspaces/{workspaceId}");
+        Assert.Equal(HttpStatusCode.OK, reply.Status);
+    }
+
+    private async Task<Scenario> CreateAsync(bool workerEnabled = false)
+    {
+        var world = await AgentWorld.CreateAsync(fixture, configuration: Configuration(workerEnabled));
+        var adminAccount = await world.SeedUserAsync(platformAdmin: true);
+        var admin = await world.SignInAsync(adminAccount);
+        var tenant = await world.CreateTenantAsync();
+        var source = await CreateAreaAsync(admin, "source");
+        var target = await CreateAreaAsync(admin, "target");
+        await BindAsync(admin, source.Id, tenant.Tenant.Id.Value);
+        return new Scenario(world, admin, adminAccount, tenant, source, target);
+    }
+
+    private static void WriteWorkspace(string path, int files = 3)
+    {
+        Directory.CreateDirectory(Path.Combine(path, "nested"));
+        File.WriteAllBytes(Path.Combine(path, "artifact-one.bpe"), Enumerable.Range(0, 4096).Select(index => (byte)(index % 251)).ToArray());
+        File.WriteAllText(Path.Combine(path, "nested", "artifact-two.bpe"), "second artifact");
+        File.WriteAllBytes(Path.Combine(path, "empty.bpe"), []);
+        for (var index = 0; index < files; index++)
+        {
+            var directory = Path.Combine(path, "bulk", (index % 20).ToString("D2"));
+            Directory.CreateDirectory(directory);
+            File.WriteAllBytes(Path.Combine(directory, $"part-{index:D5}.bpe"), Enumerable.Range(0, 1024).Select(offset => (byte)((index + offset) % 251)).ToArray());
+        }
+    }
+
+    private static Task<ApiReply> RequestMoveAsync(BrowserSession admin, Guid workspaceId, Guid targetAreaId, bool maintenanceConfirmed = true) =>
+        CallAsync(admin, HttpMethod.Post, MovesPath, new { workspaceId, targetAreaId, maintenanceConfirmed });
+
+    private static Task<ApiReply> MoveAsync(BrowserSession admin, Guid moveId) =>
+        CallAsync(admin, HttpMethod.Get, $"{MovesPath}/{moveId}");
+
+    private static async Task<ApiReply> WaitForAsync(BrowserSession admin, Guid moveId, Func<JsonElement, bool> done, Action<JsonElement>? observe = null)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(90);
+        ApiReply reply;
+        do
+        {
+            reply = await MoveAsync(admin, moveId);
+            Assert.Equal(HttpStatusCode.OK, reply.Status);
+            var move = reply.Json;
+            var total = move.GetProperty("totalBytes").GetInt64();
+            Assert.InRange(move.GetProperty("copiedBytes").GetInt64(), 0, total);
+            Assert.InRange(move.GetProperty("verifiedBytes").GetInt64(), 0, total);
+            Assert.InRange(move.GetProperty("reservedBytes").GetInt64(), 0, total);
+            observe?.Invoke(move);
+            if (done(move)) return reply;
+            await Task.Delay(10);
+        }
+        while (DateTime.UtcNow < deadline);
+        throw new TimeoutException($"The move did not reach the expected state; last reply was {reply.Json.GetRawText()}.");
+    }
+
+    private static string StateOf(JsonElement move) => move.GetProperty("state").GetString()!;
+
+    private async Task CleanUpAsync(Guid workspaceId)
+    {
+        var workspace = new TenantId(workspaceId);
+        await using var context = fixture.CreatePlatformContext();
+        await context.WorkspaceMoves.Where(move => move.TenantId == workspace).ExecuteDeleteAsync();
+        await context.WorkspaceFences.Where(fence => fence.WorkspaceId == workspace).ExecuteDeleteAsync();
+    }
+
+    private static async Task<List<BackupPlatform.Domain.Audit.AuditEvent>> AuditsAsync(PostgreSqlFixture fixture, Guid workspaceId) =>
+        await AuditOfTenantAsync(fixture, new TenantId(workspaceId));
+
+    [Fact]
+    public async Task RequestWithoutMaintenanceConfirmationIsRefusedAndAudited()
+    {
+        await using var scenario = await CreateAsync();
+        WriteWorkspace(scenario.SourcePath);
+
+        var reply = await RequestMoveAsync(scenario.Admin, scenario.WorkspaceId, scenario.Target.Id, maintenanceConfirmed: false);
+
+        Assert.Equal(HttpStatusCode.BadRequest, reply.Status);
+        Assert.Equal(WorkspaceMoveCodes.MaintenanceNotConfirmed, reply.Error);
+        var audit = Assert.Single(await AuditsAsync(fixture, scenario.WorkspaceId), item => item.Action == "storage_move.requested");
+        Assert.Equal("storage_move.requested", audit.Action);
+        Assert.Equal((scenario.AdminAccount.UserId, BackupPlatform.Domain.Audit.AuditActorKind.PlatformAdmin), (audit.ActorUserId, audit.ActorKind));
+        Assert.Equal(("workspace", scenario.WorkspaceId.ToString()), (audit.TargetType, audit.TargetId));
+        using var details = JsonDocument.Parse(audit.DetailsJson);
+        Assert.Equal("refused", details.RootElement.GetProperty("outcome").GetString());
+        Assert.Equal(WorkspaceMoveCodes.MaintenanceNotConfirmed, details.RootElement.GetProperty("code").GetString());
+        Assert.Equal(scenario.Target.Id.ToString("D"), details.RootElement.GetProperty("targetAreaId").GetString());
+        Assert.DoesNotContain(scenario.Source.Root, audit.DetailsJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("artifact", audit.DetailsJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task MoveCompletesWithTheBindingSwitchedAndProgressWithinTheTotal()
+    {
+        await using var scenario = await CreateAsync(workerEnabled: true);
+        WriteWorkspace(scenario.SourcePath, files: 3000);
+        var sourceBytes = Directory.EnumerateFiles(scenario.SourcePath, "*", SearchOption.AllDirectories)
+            .ToDictionary(file => Path.GetRelativePath(scenario.SourcePath, file), File.ReadAllBytes);
+
+        var requested = await RequestMoveAsync(scenario.Admin, scenario.WorkspaceId, scenario.Target.Id);
+        Assert.Equal(HttpStatusCode.Accepted, requested.Status);
+        var moveId = requested.Json.GetProperty("moveId").GetGuid();
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var stagingSeen = false;
+        var completed = await WaitForAsync(scenario.Admin, moveId, move => StateOf(move) == "completed", move =>
+        {
+            var state = StateOf(move);
+            seen.Add(state);
+            if (state is "copying" or "verifying")
+                stagingSeen |= Directory.Exists(Path.Combine(scenario.Target.Root, ".workspace-moves", moveId.ToString("N")));
+        });
+
+        Assert.Contains("copying", seen);
+        Assert.Contains("verifying", seen);
+        Assert.True(stagingSeen, "The staging directory was never observed while the move was copying or verifying.");
+        Assert.Equal("done", completed.Json.GetProperty("cleanupState").GetString());
+        Assert.Equal(sourceBytes.Values.Sum(content => (long)content.Length), completed.Json.GetProperty("totalBytes").GetInt64());
+        Assert.Equal(completed.Json.GetProperty("totalBytes").GetInt64(), completed.Json.GetProperty("verifiedBytes").GetInt64());
+
+        Assert.False(Directory.Exists(scenario.SourcePath));
+        Assert.True(Directory.Exists(scenario.TargetPath));
+        foreach (var (relative, content) in sourceBytes)
+            Assert.Equal(content, File.ReadAllBytes(Path.Combine(scenario.TargetPath, relative)));
+
+        var workspaces = await CallAsync(scenario.Admin, HttpMethod.Get, $"{AreasPath}/{scenario.Target.Id}/workspaces");
+        Assert.Contains(workspaces.Json.GetProperty("items").EnumerateArray(),
+            item => item.GetProperty("id").GetGuid() == scenario.WorkspaceId);
+
+        var audits = await AuditsAsync(fixture, scenario.WorkspaceId);
+        Assert.Contains(audits, audit => audit.Action == "storage_move.requested" && audit.ActorKind == BackupPlatform.Domain.Audit.AuditActorKind.PlatformAdmin);
+        Assert.Contains(audits, audit => audit.Action == "storage_move.started" && audit.ActorKind == BackupPlatform.Domain.Audit.AuditActorKind.System);
+        Assert.Contains(audits, audit => audit.Action == "storage_move.committed" && audit.ActorKind == BackupPlatform.Domain.Audit.AuditActorKind.System);
+        Assert.Contains(audits, audit => audit.Action == "storage_move.completed" && audit.ActorKind == BackupPlatform.Domain.Audit.AuditActorKind.System);
+        Assert.All(audits, audit => Assert.DoesNotContain(scenario.Source.Root, audit.DetailsJson, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task PendingMoveProtectsBothAreasAndGatesPublicPaths()
+    {
+        await using var scenario = await CreateAsync();
+        WriteWorkspace(scenario.SourcePath);
+        var agent = await scenario.World.EnrollAsync(scenario.Tenant);
+
+        var requested = await RequestMoveAsync(scenario.Admin, scenario.WorkspaceId, scenario.Target.Id);
+        Assert.Equal(HttpStatusCode.Accepted, requested.Status);
+        var moveId = requested.Json.GetProperty("moveId").GetGuid();
+        Assert.Equal("pending", (await MoveAsync(scenario.Admin, moveId)).Json.GetProperty("state").GetString());
+
+        var second = await RequestMoveAsync(scenario.Admin, scenario.WorkspaceId, scenario.Target.Id);
+        Assert.Equal(HttpStatusCode.Conflict, second.Status);
+        Assert.Equal(WorkspaceMoveCodes.MoveInProgress, second.Error);
+
+        foreach (var area in new[] { scenario.Source, scenario.Target })
+        {
+            var deleted = await CallAsync(scenario.Admin, HttpMethod.Delete, $"{AreasPath}/{area.Id}");
+            Assert.Equal(HttpStatusCode.Conflict, deleted.Status);
+            Assert.Equal("area_has_pending_move", deleted.Error);
+            var elsewhere = Path.Combine(_root, "elsewhere-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(elsewhere);
+            var retargeted = await CallAsync(scenario.Admin, HttpMethod.Put, $"{AreasPath}/{area.Id}",
+                new { rootDirectory = elsewhere });
+            Assert.Equal(HttpStatusCode.Conflict, retargeted.Status);
+            Assert.Equal("area_has_pending_move", retargeted.Error);
+        }
+
+        using var polled = await scenario.World.PollAsync(agent);
+        Assert.Equal(HttpStatusCode.Conflict, polled.StatusCode);
+        var refusal = AgentWorld.ReadJson(polled);
+        Assert.Equal(WorkspaceFenceRefusal.StorageMoving, refusal.GetProperty("error").GetString());
+        Assert.Equal(WorkspaceFenceRefusal.StorageMovingMessage, refusal.GetProperty("message").GetString());
+
+        await CleanUpAsync(scenario.WorkspaceId);
+    }
+
+    [Fact]
+    public async Task MoveToADisabledAreaIsRefusedAndAudited()
+    {
+        await using var scenario = await CreateAsync();
+        WriteWorkspace(scenario.SourcePath);
+        var disabled = await CallAsync(scenario.Admin, HttpMethod.Put, $"{AreasPath}/{scenario.Target.Id}", new { enabled = false });
+        Assert.Equal(HttpStatusCode.OK, disabled.Status);
+
+        var reply = await RequestMoveAsync(scenario.Admin, scenario.WorkspaceId, scenario.Target.Id);
+
+        Assert.Equal(HttpStatusCode.Conflict, reply.Status);
+        Assert.Equal(WorkspaceMoveCodes.AreaDisabled, reply.Error);
+        var audit = Assert.Single(await AuditsAsync(fixture, scenario.WorkspaceId), item => item.Action == "storage_move.requested");
+        using var details = JsonDocument.Parse(audit.DetailsJson);
+        Assert.Equal(("refused", WorkspaceMoveCodes.AreaDisabled),
+            (details.RootElement.GetProperty("outcome").GetString(), details.RootElement.GetProperty("code").GetString()));
+    }
+
+    [Fact]
+    public async Task FailedCleanupIsRetriedThroughTheEndpointAndIsIdempotentAfterSuccess()
+    {
+        await using var scenario = await CreateAsync(workerEnabled: true);
+        WriteWorkspace(scenario.SourcePath);
+        var locked = Path.Combine(scenario.SourcePath, "locked");
+        Directory.CreateDirectory(locked);
+        await File.WriteAllTextAsync(Path.Combine(locked, "held.bpe"), "held");
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+
+        var requested = await RequestMoveAsync(scenario.Admin, scenario.WorkspaceId, scenario.Target.Id);
+        Assert.Equal(HttpStatusCode.Accepted, requested.Status);
+        var moveId = requested.Json.GetProperty("moveId").GetGuid();
+
+        var failed = await WaitForAsync(scenario.Admin, moveId,
+            move => StateOf(move) == "cleaning" && move.GetProperty("cleanupState").GetString() == "failed");
+        Assert.Equal(WorkspaceMoveCodes.CleanupFailed, failed.Json.GetProperty("lastError").GetString());
+        Assert.True(Directory.Exists(scenario.SourcePath));
+
+        var blocked = await RequestMoveAsync(scenario.Admin, scenario.WorkspaceId, scenario.Target.Id);
+        Assert.Equal(HttpStatusCode.Conflict, blocked.Status);
+
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var retried = await CallAsync(scenario.Admin, HttpMethod.Post, $"{MovesPath}/{moveId}/retry-cleanup");
+        Assert.Equal(HttpStatusCode.Accepted, retried.Status);
+        Assert.Equal("retried", retried.Json.GetProperty("outcome").GetString());
+
+        await WaitForAsync(scenario.Admin, moveId, move => StateOf(move) == "completed");
+
+        var again = await CallAsync(scenario.Admin, HttpMethod.Post, $"{MovesPath}/{moveId}/retry-cleanup");
+        Assert.Equal(HttpStatusCode.OK, again.Status);
+        Assert.Equal("already_cleaned", again.Json.GetProperty("outcome").GetString());
+        Assert.Equal("completed", (await MoveAsync(scenario.Admin, moveId)).Json.GetProperty("state").GetString());
+        Assert.False(Directory.Exists(scenario.SourcePath));
+
+        var audits = await AuditsAsync(fixture, scenario.WorkspaceId);
+        Assert.True(audits.Any(audit => audit.Action == "storage_move.cleanup_failed" && audit.ActorKind == BackupPlatform.Domain.Audit.AuditActorKind.System),
+            string.Join(",", audits.Select(audit => audit.Action)));
+        Assert.Contains(audits, audit => audit.Action == "storage_move.cleanup_retried"
+            && audit.ActorUserId == scenario.AdminAccount.UserId && audit.ActorKind == BackupPlatform.Domain.Audit.AuditActorKind.PlatformAdmin);
+    }
+
+    [Fact]
+    public async Task AnotherWorkspaceMoveIsUnaffectedByAFailedCleanup()
+    {
+        await using var scenario = await CreateAsync(workerEnabled: true);
+        WriteWorkspace(scenario.SourcePath);
+        var locked = Path.Combine(scenario.SourcePath, "locked");
+        Directory.CreateDirectory(locked);
+        await File.WriteAllTextAsync(Path.Combine(locked, "held.bpe"), "held");
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+
+        var first = await RequestMoveAsync(scenario.Admin, scenario.WorkspaceId, scenario.Target.Id);
+        var firstId = first.Json.GetProperty("moveId").GetGuid();
+        await WaitForAsync(scenario.Admin, firstId,
+            move => StateOf(move) == "cleaning" && move.GetProperty("cleanupState").GetString() == "failed");
+
+        var other = await scenario.World.CreateTenantAsync();
+        await BindAsync(scenario.Admin, scenario.Source.Id, other.Tenant.Id.Value);
+        var otherPath = Path.Combine(scenario.Source.Root, "tenants", other.Tenant.Id.Value.ToString("N"));
+        WriteWorkspace(otherPath);
+        var second = await RequestMoveAsync(scenario.Admin, other.Tenant.Id.Value, scenario.Target.Id);
+        Assert.Equal(HttpStatusCode.Accepted, second.Status);
+        await WaitForAsync(scenario.Admin, second.Json.GetProperty("moveId").GetGuid(), move => StateOf(move) == "completed");
+
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Assert.Equal(HttpStatusCode.Accepted, (await CallAsync(scenario.Admin, HttpMethod.Post, $"{MovesPath}/{firstId}/retry-cleanup")).Status);
+        await WaitForAsync(scenario.Admin, firstId, move => StateOf(move) == "completed");
+    }
+
+    [Fact]
+    public async Task RestartResumesTheMoveAndRestoresTheFenceBeforeServingWork()
+    {
+        Guid moveId;
+        Guid workspaceId;
+        Area target;
+        string targetPath;
+        EnrolledAgent agent;
+        Dictionary<string, byte[]> sourceBytes;
+        await using (var scenario = await CreateAsync())
+        {
+            WriteWorkspace(scenario.SourcePath);
+            sourceBytes = Directory.EnumerateFiles(scenario.SourcePath, "*", SearchOption.AllDirectories)
+                .ToDictionary(file => Path.GetRelativePath(scenario.SourcePath, file), File.ReadAllBytes);
+            agent = await scenario.World.EnrollAsync(scenario.Tenant);
+            var requested = await RequestMoveAsync(scenario.Admin, scenario.WorkspaceId, scenario.Target.Id);
+            Assert.Equal(HttpStatusCode.Accepted, requested.Status);
+            moveId = requested.Json.GetProperty("moveId").GetGuid();
+            workspaceId = scenario.WorkspaceId;
+            target = scenario.Target;
+            targetPath = scenario.TargetPath;
+        }
+
+        await using var restarted = await AgentWorld.CreateAsync(fixture, configuration: Configuration(workerEnabled: true));
+        var admin = await restarted.SignInAsync(await restarted.SeedUserAsync(platformAdmin: true));
+        using (var refused = await restarted.PollAsync(agent))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+            Assert.Equal(WorkspaceFenceRefusal.StorageMoving, AgentWorld.ReadJson(refused).GetProperty("error").GetString());
+        }
+        await WaitForAsync(admin, moveId, move => StateOf(move) == "completed");
+        Assert.True(Directory.Exists(targetPath));
+        foreach (var (relative, content) in sourceBytes)
+            Assert.Equal(content, File.ReadAllBytes(Path.Combine(targetPath, relative)));
+        var workspaces = await CallAsync(admin, HttpMethod.Get, $"{AreasPath}/{target.Id}/workspaces");
+        Assert.Contains(workspaces.Json.GetProperty("items").EnumerateArray(), item => item.GetProperty("id").GetGuid() == workspaceId);
+    }
+}

@@ -5207,6 +5207,119 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/storage/moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["WorkspaceMoveRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceMoveRequestResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/storage/moves/{moveId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    moveId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceMoveView"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/storage/moves/{moveId}/retry-cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    moveId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceMoveRetryResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/platform/system-status": {
         parameters: {
             query?: never;
@@ -16319,6 +16432,55 @@ export interface components {
         };
         /** @enum {unknown} */
         UserRole: "PlatformAdmin" | "UserAdmin";
+        WorkspaceMoveRequest: {
+            /** Format: uuid */
+            workspaceId?: string;
+            /** Format: uuid */
+            targetAreaId?: string;
+            maintenanceConfirmed?: boolean;
+        };
+        WorkspaceMoveRequestResponse: {
+            /** Format: uuid */
+            moveId: string;
+            state: string;
+        };
+        WorkspaceMoveRetryResponse: {
+            outcome: string;
+        };
+        WorkspaceMoveView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workspaceId: string;
+            /** Format: uuid */
+            sourceAreaId: string;
+            /** Format: uuid */
+            targetAreaId: string;
+            state: string;
+            phase: string;
+            cleanupState: string;
+            /** Format: int64 */
+            totalBytes: number;
+            /** Format: int64 */
+            copiedBytes: number;
+            /** Format: int64 */
+            verifiedBytes: number;
+            /** Format: int64 */
+            reservedBytes: number;
+            /** Format: int32 */
+            attemptCount: number;
+            lastError: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            publishedAt: null | string;
+            /** Format: date-time */
+            committedAt: null | string;
+            /** Format: date-time */
+            completedAt: null | string;
+        };
         WrapKeyListResponse: {
             items: components["schemas"]["WrapKeyResponse"][];
         };
