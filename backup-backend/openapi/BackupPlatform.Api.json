@@ -10262,6 +10262,56 @@
         }
       }
     },
+    "/api/tenants/{tenantId}/backup-jobs/{jobId}/restores": {
+      "post": {
+        "tags": [
+          "RestoreEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartChainRestoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreView"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tenants/{tenantId}/members": {
       "get": {
         "tags": [
@@ -20842,6 +20892,78 @@
           }
         }
       },
+      "RestorePartOutcome": {
+        "enum": [
+          "Pending",
+          "Applied",
+          "Failed",
+          "Cancelled"
+        ]
+      },
+      "RestorePartView": {
+        "required": [
+          "id",
+          "ordinal",
+          "artifactId",
+          "replicaId",
+          "backupType",
+          "firstLsn",
+          "lastLsn",
+          "outcome",
+          "createdAt",
+          "completedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ordinal": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "artifactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "replicaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "backupType": {
+            "type": "string"
+          },
+          "firstLsn": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "lastLsn": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/RestorePartOutcome"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "RestorePlanCheckOutcome": {
         "enum": [
           "Valid",
@@ -22144,6 +22266,36 @@
               "null",
               "string"
             ]
+          },
+          "requestedTargetTime": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "effectiveTargetTime": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "chainId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "parts": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RestorePartView"
+            }
           }
         }
       },
@@ -22420,6 +22572,56 @@
               "string"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "StartChainRestoreRequest": {
+        "required": [
+          "precheckId",
+          "agentId",
+          "target",
+          "databaseName"
+        ],
+        "type": "object",
+        "properties": {
+          "precheckId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target": {
+            "$ref": "#/components/schemas/RestoreTargetRequest"
+          },
+          "databaseName": {
+            "type": "string"
+          },
+          "mode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "confirmOverwrite": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "options": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RestoreOptionsRequest"
+              }
+            ]
+          },
+          "shareId": {
+            "$ref": "#/components/schemas/JsonElement"
           }
         }
       },

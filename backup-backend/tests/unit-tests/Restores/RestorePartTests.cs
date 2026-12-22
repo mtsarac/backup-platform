@@ -68,4 +68,43 @@ public sealed class RestorePartTests
         Assert.Equal(replica.Id, operation.ReplicaId);
         Assert.Equal(replica.Id, part.ReplicaId);
     }
+
+    [Fact]
+    public void AChainPartTakesItsOwnArtifactAndReplica()
+    {
+        var operation = Queued();
+        var artifactId = Guid.NewGuid();
+        var replicaId = Guid.NewGuid();
+
+        var part = operation.QueuePart(Guid.NewGuid(), BackupTypes.TransactionLog, Now, artifactId: artifactId, replicaId: replicaId);
+
+        Assert.Equal(artifactId, part.ArtifactId);
+        Assert.Equal(replicaId, part.ReplicaId);
+    }
+
+    [Fact]
+    public void APartReportsItsOwnOutcomeWhileTheRestKeepTheOperationOutcome()
+    {
+        var operation = Queued();
+        var full = operation.QueuePart(Guid.NewGuid(), BackupTypes.Full, Now);
+        var differential = operation.QueuePart(Guid.NewGuid(), BackupTypes.Differential, Now);
+        var log = operation.QueuePart(Guid.NewGuid(), BackupTypes.TransactionLog, Now);
+        var token = Begin(operation);
+
+        operation.Complete(token, Now.AddSeconds(1), Failure() with { PartReports = [new(1, RestorePartOutcome.Applied), new(2, RestorePartOutcome.Applied), new(3, RestorePartOutcome.Failed)] });
+
+        Assert.Equal(RestorePartOutcome.Applied, full.Outcome);
+        Assert.Equal(RestorePartOutcome.Applied, differential.Outcome);
+        Assert.Equal(RestorePartOutcome.Failed, log.Outcome);
+    }
+
+    [Fact]
+    public void ASuccessfulRestoreCannotReportAFailedPart()
+    {
+        var operation = Queued();
+        operation.QueuePart(Guid.NewGuid(), BackupTypes.Full, Now);
+        var token = Begin(operation);
+
+        Assert.Throws<InvalidOperationException>(() => operation.Complete(token, Now.AddSeconds(1), Success() with { PartReports = [new(1, RestorePartOutcome.Failed)] }));
+    }
 }

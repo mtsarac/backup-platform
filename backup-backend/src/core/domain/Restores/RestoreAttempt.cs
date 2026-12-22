@@ -148,6 +148,7 @@ public sealed class RestoreAttempt : ITenantOwned
 public sealed record RestoreCompletion(RestoreStatus Status, string? FailureCode, RestoreTargetState TargetState, string? ResultJson,
     bool TemporaryDatabaseRemoved = false, string? RetainedDatabaseName = null)
 {
+    public IReadOnlyList<RestorePartReport> PartReports { get; init; } = [];
     internal void Validate(RestoreStatus current)
     {
         if (Status is not (RestoreStatus.Succeeded or RestoreStatus.Failed or RestoreStatus.Cancelled))

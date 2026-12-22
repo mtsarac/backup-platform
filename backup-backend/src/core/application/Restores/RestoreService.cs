@@ -14,6 +14,7 @@ public enum RestoreStartOutcome
     Started,
     Replayed,
     ArtifactNotFound,
+    JobNotFound,
     AgentNotFound,
     AgentNotActive,
     AgentCannotRestore,
@@ -22,7 +23,8 @@ public enum RestoreStartOutcome
     PrecheckRejected,
 }
 
-public sealed record RestoreStartResult(RestoreStartOutcome Outcome, RestoreView? Restore = null, string? Code = null, string? Detail = null, string? Message = null);
+public sealed record RestoreStartResult(RestoreStartOutcome Outcome, RestoreView? Restore = null, string? Code = null, string? Detail = null, string? Message = null,
+    RestorePlanPrecheckView? Precheck = null);
 
 public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore platformStore, RestoreExecutionOptions options, TimeProvider time)
 {
@@ -30,6 +32,34 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
 
     public Task<RestoreStartResult> StartAsync(TenantId tenantId, Guid artifactId, string idempotencyKey, Guid? requestedByUserId, StartRestoreRequest request, CancellationToken cancellationToken) =>
         CreateAsync(tenantId, artifactId, idempotencyKey, requestedByUserId, request, RestorePurpose.Execution, cancellationToken);
+
+    public async Task<RestoreStartResult> StartChainAsync(TenantId tenantId, Guid jobId, string idempotencyKey, Guid? requestedByUserId, StartChainRestoreRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!BackupInputValidation.IsValidKey(idempotencyKey)) throw new ArgumentException("A bounded Idempotency-Key is required.");
+        var validated = RestoreInputValidation.ValidateChain(jobId, request);
+        var command = new RestoreChainCommand(tenantId, jobId, validated.PrecheckId, new AgentId(validated.AgentId), validated.Target, validated.DatabaseName,
+            validated.Mode, validated.OverwriteConfirmed, validated.Options, idempotencyKey, validated.Fingerprint, requestedByUserId, time.GetUtcNow());
+        var result = await store.CreateChainAsync(command, cancellationToken);
+        return result.Outcome switch
+        {
+            RestoreChainCreateOutcome.Created => new RestoreStartResult(RestoreStartOutcome.Started, ToView(result.Operation!, includeResult: false, options.RollbackRetention, time.GetUtcNow())),
+            RestoreChainCreateOutcome.Replayed => new RestoreStartResult(RestoreStartOutcome.Replayed, ToView(result.Operation!, includeResult: false, options.RollbackRetention, time.GetUtcNow())),
+            RestoreChainCreateOutcome.JobNotFound => new RestoreStartResult(RestoreStartOutcome.JobNotFound),
+            RestoreChainCreateOutcome.AgentNotFound => new RestoreStartResult(RestoreStartOutcome.AgentNotFound),
+            RestoreChainCreateOutcome.AgentNotActive => new RestoreStartResult(RestoreStartOutcome.AgentNotActive, Code: "agent_cannot_restore", Detail: "agent_not_active",
+                Message: "The selected agent is not active, so it cannot run a restore."),
+            RestoreChainCreateOutcome.AgentCannotRestore => new RestoreStartResult(RestoreStartOutcome.AgentCannotRestore, Code: "agent_cannot_restore", Detail: "capability_not_supported",
+                Message: "The selected agent has not reported that it can restore this database engine."),
+            RestoreChainCreateOutcome.IdempotencyConflict => new RestoreStartResult(RestoreStartOutcome.IdempotencyConflict, Code: "idempotency_conflict",
+                Message: "This Idempotency-Key was already used for a different restore request."),
+            RestoreChainCreateOutcome.PlanChanged => new RestoreStartResult(RestoreStartOutcome.PrecheckRejected, Code: "plan_changed",
+                Message: "The restore plan changed since the precheck; confirm the fresh precheck before starting.", Precheck: result.FreshPrecheck),
+            RestoreChainCreateOutcome.PrecheckRejected => new RestoreStartResult(RestoreStartOutcome.PrecheckRejected, Code: "precheck_rejected",
+                Message: "A valid precheck for this restore plan is required.", Precheck: result.FreshPrecheck),
+            _ => new RestoreStartResult(RestoreStartOutcome.SourceRejected, Code: RejectionCode(result.Rejection!.Value), Message: RejectionMessage(result.Rejection.Value))
+        };
+    }
 
     public Task<RestoreStartResult> PrecheckAsync(TenantId tenantId, Guid artifactId, string idempotencyKey, Guid? requestedByUserId, StartRestorePrecheckRequest request, CancellationToken cancellationToken) =>
         CreateAsync(tenantId, artifactId, idempotencyKey, requestedByUserId,
@@ -172,16 +202,24 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         var operation = claim.Operation;
         var attempt = claim.Attempt;
         var replica = claim.Replica;
-        var source = new RestoreTaskSource
+        RestoreTaskSource Source(BackupReplica forReplica, RestoreSourceAccess access, string format, string sourceChecksum) => new()
         {
-            StorageProvider = replica.StorageProvider, StorageTarget = replica.StorageTarget, StorageKey = replica.Key,
-            StorageExecutionLocation = replica.ExecutionLocation.ToString(), SizeBytes = replica.SizeBytes,
-            Checksum = replica.Checksum, ChecksumAlgorithm = replica.ChecksumAlgorithm, Access = operation.SourceAccess.ToString(),
-            Format = claim.ArtifactFormat, SourceChecksum = claim.SourceChecksum
+            StorageProvider = forReplica.StorageProvider, StorageTarget = forReplica.StorageTarget, StorageKey = forReplica.Key,
+            StorageExecutionLocation = forReplica.ExecutionLocation.ToString(), SizeBytes = forReplica.SizeBytes,
+            Checksum = forReplica.Checksum, ChecksumAlgorithm = forReplica.ChecksumAlgorithm, Access = access.ToString(),
+            Format = format, SourceChecksum = sourceChecksum
         };
+        var source = Source(replica, operation.SourceAccess, claim.ArtifactFormat, claim.SourceChecksum);
+        var resolved = claim.PartReplicas?.ToDictionary(part => part.Ordinal);
         var parts = operation.Parts.Count > 0
             ? operation.Parts.OrderBy(part => part.Ordinal)
-                .Select(part => new RestoreTaskPart { Ordinal = part.Ordinal, ArtifactId = part.ArtifactId, ReplicaId = part.ReplicaId, BackupType = part.BackupType, Source = source })
+                .Select(part => new RestoreTaskPart
+                {
+                    Ordinal = part.Ordinal, ArtifactId = part.ArtifactId, ReplicaId = part.ReplicaId, BackupType = part.BackupType,
+                    Source = resolved?.TryGetValue(part.Ordinal, out var reported) == true
+                        ? Source(reported.Replica, reported.Access, reported.Format, reported.SourceChecksum)
+                        : source
+                })
                 .ToArray()
             : [new RestoreTaskPart { Ordinal = 1, ArtifactId = operation.ArtifactId, ReplicaId = operation.ReplicaId, BackupType = BackupTypes.Full, Source = source }];
         return new RestoreTaskSnapshot
@@ -227,7 +265,10 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
             operation.PinsAreActive, includeResult ? RestoreInputValidation.ReadResult(operation.ResultJson) : null,
             [.. attempts.Select(attempt => new RestoreAttemptView(attempt.Id, attempt.Number, attempt.Status, attempt.CreatedAt, attempt.LeasedAt, attempt.StartedAt,
                 attempt.CompletedAt, attempt.FailureCode, Reason(attempt.FailureCode), attempt.TargetState, attempt.ProgressStage, attempt.ProgressPercent, attempt.ProgressAt))],
-            operation.Purpose, operation.PrecheckId, ToCleanupView(operation, rollbackRetention, now), VerificationOutcome(operation));
+            operation.Purpose, operation.PrecheckId, ToCleanupView(operation, rollbackRetention, now), VerificationOutcome(operation),
+            operation.RequestedTargetTime, operation.EffectiveTargetTime, operation.ChainId,
+            [.. operation.Parts.OrderBy(part => part.Ordinal).Select(part => new RestorePartView(part.Id, part.Ordinal, part.ArtifactId, part.ReplicaId, part.BackupType,
+                part.FirstLsn, part.LastLsn, part.Outcome, part.CreatedAt, part.CompletedAt))]);
     }
 
     public static string? VerificationOutcome(RestoreOperation operation) => operation.Purpose != RestorePurpose.Verification || !operation.IsTerminal ? null : operation.Status switch
@@ -323,7 +364,7 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         RestoreSourceRejection.ReplicaNotRestorable => "The replica can no longer be restored from: it was deleted, is being deleted, or its deletion grace period is over.",
         RestoreSourceRejection.ReplicaNotVerified => "The replica has not been verified, so it is not used for a restore.",
         RestoreSourceRejection.ChecksumUnavailable => "The replica has no recorded SHA-256 checksum to verify its bytes against.",
-        RestoreSourceRejection.BackupTypeUnsupported => "Only logical full backups from a supported database engine can be restored (physical PostgreSQL base backups cannot).",
+        RestoreSourceRejection.BackupTypeUnsupported => "Only a full database backup artifact can be restored directly; restore a differential or transaction log backup through the backup job's chain restore, and a physical PostgreSQL base backup cannot be restored.",
         RestoreSourceRejection.AgentTransferRequired => "The only usable replica is stored on another agent's local disk. Transferring a backup between agents is not supported: " +
             "restore with the agent that owns the replica, or use a backup stored in central storage.",
         _ => "No replica of this backup is reachable by the selected agent."

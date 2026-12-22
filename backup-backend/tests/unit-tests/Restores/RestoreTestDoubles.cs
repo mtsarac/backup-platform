@@ -22,6 +22,9 @@ internal sealed class FakeRestoreStore : IRestoreStore, IRestorePlatformStore
     public Func<RestoreCommand, RestoreCreateResult> OnCreate { get; set; } = _ => new RestoreCreateResult(RestoreCreateOutcome.ArtifactNotFound);
     public List<RestoreCommand> Created { get; } = [];
 
+    public Func<RestoreChainCommand, RestoreChainCreateResult> OnCreateChain { get; set; } = _ => new RestoreChainCreateResult(RestoreChainCreateOutcome.JobNotFound);
+    public List<RestoreChainCommand> CreatedChains { get; } = [];
+
     public Func<TenantId, Guid, RestoreOperation?> OnGet { get; set; } = (_, _) => null;
     public List<(TenantId Tenant, Guid RestoreId)> Gets { get; } = [];
 
@@ -57,6 +60,13 @@ internal sealed class FakeRestoreStore : IRestoreStore, IRestorePlatformStore
         Calls.Add(nameof(CreateAsync));
         Created.Add(command);
         return Task.FromResult(OnCreate(command));
+    }
+
+    public Task<RestoreChainCreateResult> CreateChainAsync(RestoreChainCommand command, CancellationToken cancellationToken)
+    {
+        Calls.Add(nameof(CreateChainAsync));
+        CreatedChains.Add(command);
+        return Task.FromResult(OnCreateChain(command));
     }
 
     public Task<RestoreOperation?> GetAsync(TenantId tenantId, Guid restoreId, CancellationToken cancellationToken)

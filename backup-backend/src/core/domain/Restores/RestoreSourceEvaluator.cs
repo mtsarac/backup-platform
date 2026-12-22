@@ -13,13 +13,14 @@ public sealed record RestoreSourceDecision(RestoreSourceRejection? Rejection, Re
 
 public static class RestoreSourceEvaluator
 {
-    public static RestoreSourceDecision Evaluate(BackupArtifact artifact, BackupReplica replica, AgentId targetAgent, DateTimeOffset now, bool directStorage = false)
+    public static RestoreSourceDecision Evaluate(BackupArtifact artifact, BackupReplica replica, AgentId targetAgent, DateTimeOffset now, bool directStorage = false,
+        bool allowChainTypes = false)
     {
         ArgumentNullException.ThrowIfNull(artifact);
         ArgumentNullException.ThrowIfNull(replica);
         ArgumentNullException.ThrowIfNull(targetAgent);
         if (replica.ArtifactId != artifact.Id || replica.TenantId != artifact.TenantId) return RestoreSourceDecision.Reject(RestoreSourceRejection.ReplicaNotFound);
-        if (artifact.BackupType != "Full") return RestoreSourceDecision.Reject(RestoreSourceRejection.BackupTypeUnsupported);
+        if (!allowChainTypes && artifact.BackupType != BackupTypes.Full) return RestoreSourceDecision.Reject(RestoreSourceRejection.BackupTypeUnsupported);
         if (BackupArtifactEngine.Read(artifact.SourceMetadataJson) is null || BackupArtifactEngine.IsPhysical(artifact.SourceMetadataJson)) return RestoreSourceDecision.Reject(RestoreSourceRejection.BackupTypeUnsupported);
         if (replica.Status != BackupReplicaStatus.Available &&
             !(replica.Status == BackupReplicaStatus.DeletePending && replica.DeleteAfter > now))
@@ -44,9 +45,10 @@ public static class RestoreSourceEvaluator
             : RestoreSourceDecision.Reject(RestoreSourceRejection.NoAccessibleReplica);
     }
 
-    public static IReadOnlyList<BackupReplica> SelectCandidateReplicas(BackupArtifact artifact, AgentId targetAgent, DateTimeOffset now, bool directStorage = false) =>
+    public static IReadOnlyList<BackupReplica> SelectCandidateReplicas(BackupArtifact artifact, AgentId targetAgent, DateTimeOffset now, bool directStorage = false,
+        bool allowChainTypes = false) =>
         artifact.Replicas
-            .Select(replica => (Replica: replica, Decision: Evaluate(artifact, replica, targetAgent, now, directStorage)))
+            .Select(replica => (Replica: replica, Decision: Evaluate(artifact, replica, targetAgent, now, directStorage, allowChainTypes)))
             .Where(candidate => candidate.Decision.Eligible)
             .OrderBy(candidate => candidate.Replica.Status == BackupReplicaStatus.Available ? 0 : 1)
             .ThenBy(candidate => candidate.Decision.Access == RestoreSourceAccess.AgentLocal ? 0 : 1)
@@ -55,12 +57,12 @@ public static class RestoreSourceEvaluator
             .Select(candidate => candidate.Replica)
             .ToList();
 
-    public static BackupReplica? SelectReplica(BackupArtifact artifact, AgentId targetAgent, DateTimeOffset now, bool directStorage = false) =>
-        SelectCandidateReplicas(artifact, targetAgent, now, directStorage).FirstOrDefault();
+    public static BackupReplica? SelectReplica(BackupArtifact artifact, AgentId targetAgent, DateTimeOffset now, bool directStorage = false, bool allowChainTypes = false) =>
+        SelectCandidateReplicas(artifact, targetAgent, now, directStorage, allowChainTypes).FirstOrDefault();
 
-    public static RestoreSourceRejection Explain(BackupArtifact artifact, AgentId targetAgent, DateTimeOffset now, bool directStorage = false)
+    public static RestoreSourceRejection Explain(BackupArtifact artifact, AgentId targetAgent, DateTimeOffset now, bool directStorage = false, bool allowChainTypes = false)
     {
-        var rejections = artifact.Replicas.Select(replica => Evaluate(artifact, replica, targetAgent, now, directStorage).Rejection).Where(r => r is not null).Select(r => r!.Value).ToArray();
+        var rejections = artifact.Replicas.Select(replica => Evaluate(artifact, replica, targetAgent, now, directStorage, allowChainTypes).Rejection).Where(r => r is not null).Select(r => r!.Value).ToArray();
         if (rejections.Length == 0) return RestoreSourceRejection.NoAccessibleReplica;
         if (rejections.Contains(RestoreSourceRejection.AgentTransferRequired)) return RestoreSourceRejection.AgentTransferRequired;
         return rejections.Min();

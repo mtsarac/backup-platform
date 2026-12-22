@@ -11158,6 +11158,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tenants/{tenantId}/backup-jobs/{jobId}/restores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    jobId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StartChainRestoreRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RestoreView"];
+                    };
+                };
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RestoreView"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenants/{tenantId}/members": {
         parameters: {
             query?: never;
@@ -15572,6 +15622,28 @@ export interface components {
             pageSize: number;
         };
         /** @enum {unknown} */
+        RestorePartOutcome: "Pending" | "Applied" | "Failed" | "Cancelled";
+        RestorePartView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            ordinal: number;
+            /** Format: uuid */
+            artifactId: string;
+            /** Format: uuid */
+            replicaId: string;
+            backupType: string;
+            /** Format: double */
+            firstLsn: null | number;
+            /** Format: double */
+            lastLsn: null | number;
+            outcome: components["schemas"]["RestorePartOutcome"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            completedAt: null | string;
+        };
+        /** @enum {unknown} */
         RestorePlanCheckOutcome: "Valid" | "Invalid" | "Changed";
         RestorePlanPartView: {
             /** Format: int32 */
@@ -15903,6 +15975,13 @@ export interface components {
             precheckId?: null | string;
             cleanup?: null | components["schemas"]["RestoreCleanupView"];
             verificationOutcome?: null | string;
+            /** Format: date-time */
+            requestedTargetTime?: null | string;
+            /** Format: date-time */
+            effectiveTargetTime?: null | string;
+            /** Format: uuid */
+            chainId?: null | string;
+            parts?: null | components["schemas"]["RestorePartView"][];
         };
         RestoreWarningResult: {
             code: string;
@@ -15967,6 +16046,18 @@ export interface components {
             secretUpdatedAt: null | string;
             /** Format: date-time */
             updatedAt: null | string;
+        };
+        StartChainRestoreRequest: {
+            /** Format: uuid */
+            precheckId: string;
+            /** Format: uuid */
+            agentId: string;
+            target: components["schemas"]["RestoreTargetRequest"];
+            databaseName: string;
+            mode?: null | string;
+            confirmOverwrite?: null | string;
+            options?: null | components["schemas"]["RestoreOptionsRequest"];
+            shareId?: components["schemas"]["JsonElement"];
         };
         StartReplicaRepairRequest: {
             /** Format: uuid */
