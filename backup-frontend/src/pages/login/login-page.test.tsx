@@ -3,6 +3,7 @@ import axe from 'axe-core'
 import userEvent from '@testing-library/user-event'
 import { render } from '@/test/render'
 import { MemoryRouter } from 'react-router-dom'
+import { setViewportWidth } from '@/test/viewport'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { LoginPage } from './login-page'
 import * as client from '@/lib/api/client'
@@ -281,5 +282,14 @@ describe('Sign-in page', () => {
     await screen.findByRole('heading', { name: 'İki faktörlü doğrulama' })
     expect(screen.getByRole('button', { name: 'Kurtarma kodu kullan' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Geçiş anahtarı ile doğrula' })).toBeNull()
+  })
+  it('still signs in below the desktop breakpoint', async () => {
+    setViewportWidth(1023)
+    loginMock.mockResolvedValueOnce(undefined)
+    render(<MemoryRouter><LoginPage /></MemoryRouter>)
+    await userEvent.type(screen.getByRole('textbox', { name: /^Kullanıcı adı( \*)?$/ }), 'alice')
+    await userEvent.type(screen.getByLabelText(/^Şifre( \*)?$/), 'correct-password')
+    await userEvent.click(screen.getByRole('button', { name: 'Giriş yap' }))
+    expect(loginMock).toHaveBeenCalledWith('alice', 'correct-password', false)
   })
 })

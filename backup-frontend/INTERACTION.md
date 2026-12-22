@@ -29,7 +29,7 @@ How the behaviour rules in `DESIGN.md` are built. Outcomes stay in `DESIGN.md`; 
 ## Focus and keyboard
 
 - A modal dialog moves focus inside and keeps it there. `ConfirmDialog` starts on Cancel when no name must be typed; a typed-name dialog requires the exact name before it can confirm.
-- Closing a dialog returns focus to the control that opened it. When a menu item opened it and the menu is gone, focus goes to the row menu trigger (pending #1028).
+- Closing a dialog returns focus to the control that opened it. When a menu item opened it and the menu is gone, focus goes to the row menu trigger.
 - Escape closes only an idle dialog. It does nothing while a request runs, and an outside press never closes a confirmation.
 - Sorting keeps focus on the sorting control. Removing a row has no focus handling today, so focus falls to the document body; the target is the next row or the list heading, and no ticket covers it yet.
 - Follow the WAI-ARIA Authoring Practices modal dialog pattern for details.

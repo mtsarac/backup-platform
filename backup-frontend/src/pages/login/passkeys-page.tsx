@@ -7,11 +7,12 @@ import { Card } from '@/components/ui/card'
 import { Field } from '@/components/ui/field'
 import { PasswordInput } from '@/components/ui/password-input'
 import { TextInput } from '@/components/ui/text-input'
-import { ErrorNotice } from '@/components/ui/notice'
+import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { describePasskeyError, type ErrorDescription } from '@/lib/api/failure-messages'
 import { PageHeader } from '@/components/ui/page-header'
 import { AccountTabs } from '@/pages/account/account-layout'
 import { usePageTitle } from '@/hooks/use-page-title'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import type { Passkey, PasskeyAssertionOptions, PasskeyCreationOptions, RecoveryCodes } from '@/features/auth/types'
 import { apiRequest } from '@/lib/api/client'
 import { formatDateTime } from '@/lib/format'
@@ -26,6 +27,7 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
   useLanguage()
   usePageTitle(tx('Geçiş anahtarları'))
   const cache = useQueryClient()
+  const large = useLargeScreen()
   const passkeys = useQuery({
     queryKey: ['auth', 'passkeys'],
     queryFn: ({ signal }) => apiRequest<Passkey[]>('auth/passkeys', { signal })
@@ -55,6 +57,7 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault()
+    if (!large) return
     if (!addName.trim() || (!verifyWithPasskey && !addPassword)) return
     setAddPending(true)
     setAddError(null)
@@ -88,6 +91,7 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
 
   async function handleDelete(e: React.FormEvent) {
     e.preventDefault()
+    if (!large) return
     if (!deleteTarget || (!verifyWithPasskey && !deletePassword)) return
     setDeletePending(true)
     setDeleteError(null)
@@ -121,10 +125,11 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
   ]
   return (
     <div className="space-y-6">
-      {embedded ? <div className="flex flex-wrap items-start justify-between gap-4"><div className="space-y-1"><h2 className="text-lg font-semibold text-foreground">{tx('Geçiş anahtarları')}</h2><p className="text-sm text-muted-foreground">{tx('Geçiş anahtarlarınızı görüntüleyin ve yönetin.')}</p></div><Button disabled={addOpen || addPending} onClick={() => { setAddOpen(true); setAddError(null); setAddName(''); setAddPassword('') }}><Plus aria-hidden="true" className="size-4" />{tx('Geçiş anahtarı ekle')}</Button></div> : <PageHeader
+      {embedded ? <div className="flex flex-wrap items-start justify-between gap-4"><div className="space-y-1"><h2 className="text-lg font-semibold text-foreground">{tx('Geçiş anahtarları')}</h2><p className="text-sm text-muted-foreground">{tx('Geçiş anahtarlarınızı görüntüleyin ve yönetin.')}</p></div>{large && <Button disabled={addOpen || addPending} onClick={() => { setAddOpen(true); setAddError(null); setAddName(''); setAddPassword('') }}><Plus aria-hidden="true" className="size-4" />{tx('Geçiş anahtarı ekle')}</Button>}</div> : <PageHeader
         title={tx('Geçiş anahtarları')}
         description={tx('Geçiş anahtarlarınızı görüntüleyin ve yönetin.')}
         actions={
+          large ? (
           <Button
             disabled={addOpen || addPending}
             onClick={() => {
@@ -137,13 +142,14 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
             <Plus aria-hidden="true" className="size-4" />
             {tx('Geçiş anahtarı ekle')}
           </Button>
-        }
+          ) : undefined}
         tabs={<AccountTabs />}
       />}
 
+      {!large && <Notice>{tx('Bu ayarı değiştirmek için bilgisayar kullanın.')}</Notice>}
       {recoveryCodes.length > 0 && <RecoveryCodesDialog codes={recoveryCodes} onClose={() => setRecoveryCodes([])} />}
 
-      {addOpen && (
+      {large && addOpen && (
         <Card as="form" padding="lg" onSubmit={handleAdd} className="space-y-4">
           <h2 className="text-lg font-semibold text-foreground">{tx('Geçiş anahtarı ekle')}</h2>
           <Field label={tx('Geçiş anahtarı adı')} required>
@@ -191,7 +197,7 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
         </Card>
       )}
 
-      {deleteTarget && (
+      {large && deleteTarget && (
         <Card as="form" padding="lg" onSubmit={handleDelete} className="space-y-4">
           <h2 className="text-lg font-semibold text-foreground">{tx('Geçiş anahtarı kaldır')}</h2>
           <p className="text-sm text-muted-foreground">
@@ -238,7 +244,7 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
         pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize }}
         isPending={passkeys.isPending} error={passkeys.error} onRetry={() => void passkeys.refetch()}
         emptyMessage={tx('Henüz geçiş anahtarı eklenmedi.')}
-        rowActions={passkey => <DropdownMenuItem onClick={() => { setDeleteTarget(passkey); setDeleteError(null); setDeletePassword('') }}>{tx('Kaldır')}</DropdownMenuItem>}
+        rowActions={large ? passkey => <DropdownMenuItem onClick={() => { setDeleteTarget(passkey); setDeleteError(null); setDeletePassword('') }}>{tx('Kaldır')}</DropdownMenuItem> : undefined}
         rowActionsLabel={passkey => passkey.name} />
     </div>
   )

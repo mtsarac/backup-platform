@@ -12,12 +12,14 @@ import { useAuth } from '@/features/auth/use-auth'
 import type { components } from '@/lib/api/generated'
 import { formatDateTime } from '@/lib/format'
 import { tx, useLanguage } from '@/lib/i18n'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 
 type AccountDeletion = components['schemas']['AccountDeletionResponse']
 const deletionKey = ['auth', 'account-deletion']
 
 export function AccountPage({ embedded = false }: { embedded?: boolean }) {
   useLanguage()
+  const large = useLargeScreen()
   const { user, clearAuth } = useAuth()
   const cache = useQueryClient()
   const deletion = useQuery({ queryKey: deletionKey, queryFn: ({ signal }) => apiRequest<AccountDeletion>('me/deletion', { signal }) })
@@ -25,6 +27,7 @@ export function AccountPage({ embedded = false }: { embedded?: boolean }) {
   const [deletionPending, setDeletionPending] = useState(false)
   const [deletionError, setDeletionError] = useState<unknown>(null)
   async function requestDeletion() {
+    if (!large) return
     setDeletionPending(true); setDeletionError(null)
     try {
       const status = await apiRequest<AccountDeletion>('me/deletion', { method: 'POST' })
@@ -34,6 +37,7 @@ export function AccountPage({ embedded = false }: { embedded?: boolean }) {
     } catch (error) { setDeletionError(error) } finally { setDeletionPending(false) }
   }
   async function cancelDeletion() {
+    if (!large) return
     setDeletionPending(true); setDeletionError(null)
     try {
       await apiRequest<void>('me/deletion', { method: 'DELETE' })
@@ -51,6 +55,8 @@ export function AccountPage({ embedded = false }: { embedded?: boolean }) {
     <Section title={tx('Tehlikeli bölge')} description={tx('Hesabınızı silme talebi gönderin.')} tone="danger">
       <div className="space-y-4">
         <p className="text-sm text-muted-foreground">{tx('Silme talebi gönderdiğinizde hesabınız hemen devre dışı bırakılır ve 30 gün sonra kalıcı olarak silinir.')}</p>
+        {!large && <p className="text-sm text-muted-foreground">{tx('Hesabınızı silmek için bilgisayar kullanın.')}</p>}
+        {large && <>
         {requested ? <>
           <Facts columns={1}>
             <Fact label={tx('Talep zamanı')}>{deletion.data?.requestedAt ? formatDateTime(deletion.data.requestedAt) : tx('Bilinmiyor')}</Fact>
@@ -59,12 +65,13 @@ export function AccountPage({ embedded = false }: { embedded?: boolean }) {
           <p className="text-sm text-muted-foreground">{tx('30 gün dolmadan talebi iptal edebilirsiniz.')}</p>
           <Button variant="outline" disabled={deletionPending} onClick={() => { void cancelDeletion() }}>{tx('Silme talebini iptal et')}</Button>
         </> : <Button variant="destructive" disabled={deletion.isPending || deletionPending} onClick={() => { setDeletionError(null); setConfirming(true) }}>{tx('Hesabımı sil')}</Button>}
+        </>}
         {deletionError ? <ErrorNotice error={deletionError} /> : null}
       </div>
     </Section>
-    <ConfirmDialog destructive open={confirming} onClose={() => setConfirming(false)}
+    {large && <ConfirmDialog destructive open={confirming} onClose={() => setConfirming(false)}
       title={tx('Hesabınız silinsin mi?')}
       consequence={{ what: tx('Hesabınız devre dışı bırakılır ve tüm oturumlarınız sonlandırılır.'), who: tx('Bu işlem hesabınızı ve erişiminizi etkiler.'), reversible: tx('30 gün içinde talep iptal edilirse hesabınız geri açılır; iptal edilen paylaşımlar yeniden açılmaz.') }}
-      pending={deletionPending} error={deletionError} onConfirm={() => { void requestDeletion() }} confirmLabel={tx('Silme talebini gönder')} />
+      pending={deletionPending} error={deletionError} onConfirm={() => { void requestDeletion() }} confirmLabel={tx('Silme talebini gönder')} />}
   </div>
 }

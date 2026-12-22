@@ -10,6 +10,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { AccountTabs } from '@/pages/account/account-layout'
 import { useAuth } from '@/features/auth/use-auth'
 import { usePageTitle } from '@/hooks/use-page-title'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import type { AccountSession } from '@/features/auth/types'
 import { apiRequest } from '@/lib/api/client'
 import { formatDateTime } from '@/lib/format'
@@ -21,6 +22,7 @@ import { useClientTable } from '@/features/lists/use-client-table'
 export function SessionsPage({ embedded = false }: { embedded?: boolean }) {
   useLanguage()
   usePageTitle(tx('Oturumlarım'))
+  const large = useLargeScreen()
   const { clearAuth } = useAuth()
   const cache = useQueryClient()
   const sessions = useQuery({ queryKey: ['auth', 'sessions'], queryFn: ({ signal }) => apiRequest<AccountSession[]>('auth/sessions', { signal }) })
@@ -54,6 +56,7 @@ export function SessionsPage({ embedded = false }: { embedded?: boolean }) {
     { key: 'device', card: 'title', header: tx('Cihaz'), sortable: true, render: session => <span className="flex flex-wrap items-center gap-1"><span className="font-semibold text-foreground">{deviceName(session.device)}</span>{session.isCurrent && <span className="text-sm font-normal text-muted-foreground">· {tx('Bu oturum')}</span>}</span> },
     { key: 'ipAddress', header: tx('IP adresi'), sortable: true, render: session => session.ipAddress || tx('Bilinmiyor') },
     { key: 'lastActivityAt', header: tx('Son etkinlik'), sortable: true, render: session => formatDateTime(session.lastActivityAt) },
+    ...(large ? [] : [{ key: 'revoke', card: 'actions' as const, header: tx('İşlemler'), render: (session: AccountSession) => <Button size="sm" variant="outline" disabled={pending} onClick={() => { setError(null); setSelected(session) }}>{tx('Oturumu sonlandır')}</Button> }]),
   ]
   return <div className="space-y-6">
     {embedded ? <div className="space-y-1"><h2 className="text-lg font-semibold text-foreground">{tx('Oturumlarım')}</h2><p className="text-sm text-muted-foreground">{tx('Etkin oturumlarınızı görüntüleyin ve sonlandırın.')}</p></div> : <PageHeader title={tx('Oturumlarım')} description={tx('Etkin oturumlarınızı görüntüleyin ve sonlandırın.')} actions={<Button variant="destructive" disabled={!sessions.data?.length || pending} onClick={() => { setError(null); setSelected('all') }}>{tx('Tüm oturumları sonlandır')}</Button>} tabs={<AccountTabs />} />}
