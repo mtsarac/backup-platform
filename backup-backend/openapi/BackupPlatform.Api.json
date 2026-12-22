@@ -6929,6 +6929,60 @@
         }
       }
     },
+    "/api/tenants/{tenantId}/backup-jobs/{jobId}/restore-points": {
+      "get": {
+        "tags": [
+          "BackupEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestorePointResolution"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tenants/{tenantId}/backup-jobs/{jobId}/plan": {
       "put": {
         "tags": [
@@ -13822,6 +13876,16 @@
               },
               {
                 "$ref": "#/components/schemas/BackupChainView"
+              }
+            ]
+          },
+          "restorableWindow": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RestorePointWindowView"
               }
             ]
           }
@@ -20728,6 +20792,307 @@
           "pageSize": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "RestorePoint": {
+        "required": [
+          "artifactId",
+          "backupType",
+          "at"
+        ],
+        "type": "object",
+        "properties": {
+          "artifactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "backupType": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RestorePointMember": {
+        "required": [
+          "artifactId",
+          "backupType",
+          "ordinal",
+          "at",
+          "firstLsn",
+          "lastLsn",
+          "lastValidRestoreTime",
+          "hasBulkLoggedData"
+        ],
+        "type": "object",
+        "properties": {
+          "artifactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "backupType": {
+            "type": "string"
+          },
+          "ordinal": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "firstLsn": {
+            "type": "number",
+            "format": "double"
+          },
+          "lastLsn": {
+            "type": "number",
+            "format": "double"
+          },
+          "lastValidRestoreTime": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "hasBulkLoggedData": {
+            "type": "boolean"
+          },
+          "isLog": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RestorePointPath": {
+        "required": [
+          "chainId",
+          "anchorArtifactId",
+          "databaseName",
+          "databaseFamilyId",
+          "kind",
+          "earliestAt",
+          "latestAt",
+          "latestIsConservative",
+          "memberCount",
+          "brokenReason",
+          "members",
+          "points"
+        ],
+        "type": "object",
+        "properties": {
+          "chainId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "anchorArtifactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "databaseName": {
+            "type": "string"
+          },
+          "databaseFamilyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RestorePointPathKind"
+          },
+          "earliestAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "latestAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "latestIsConservative": {
+            "type": "boolean"
+          },
+          "memberCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "brokenReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestorePointMember"
+            }
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestorePoint"
+            }
+          }
+        }
+      },
+      "RestorePointPathKind": {
+        "enum": [
+          "LogBacked",
+          "DataOnly"
+        ]
+      },
+      "RestorePointRange": {
+        "required": [
+          "earliestAt",
+          "latestAt"
+        ],
+        "type": "object",
+        "properties": {
+          "earliestAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "latestAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RestorePointResolution": {
+        "required": [
+          "paths",
+          "target"
+        ],
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestorePointPath"
+            }
+          },
+          "target": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RestorePointTargetResolution"
+              }
+            ]
+          }
+        }
+      },
+      "RestorePointTargetOutcome": {
+        "enum": [
+          "Covered",
+          "Uncovered",
+          "NoPath"
+        ]
+      },
+      "RestorePointTargetResolution": {
+        "required": [
+          "outcome",
+          "requestedAt",
+          "effectiveAt",
+          "chainId",
+          "members",
+          "nearestBefore",
+          "nearestAfter",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/RestorePointTargetOutcome"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "effectiveAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "chainId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestorePointMember"
+            }
+          },
+          "nearestBefore": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RestorePointRange"
+              }
+            ]
+          },
+          "nearestAfter": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RestorePointRange"
+              }
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isCovered": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RestorePointWindowView": {
+        "required": [
+          "earliestAt",
+          "latestAt",
+          "latestIsConservative",
+          "pathCount",
+          "brokenReason"
+        ],
+        "type": "object",
+        "properties": {
+          "earliestAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "latestAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "latestIsConservative": {
+            "type": "boolean"
+          },
+          "pathCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "brokenReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

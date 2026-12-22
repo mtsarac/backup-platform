@@ -1,0 +1,53 @@
+using BackupPlatform.Domain.Backups;
+using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Restores;
+
+namespace BackupPlatform.Application.Restores;
+
+public sealed record RestorePointQuery(Guid JobId, DateTimeOffset From, DateTimeOffset To, DateTimeOffset? At = null)
+{
+    public const int MaximumDays = 366;
+
+    public void Validate()
+    {
+        if (JobId == Guid.Empty) throw new ArgumentException("A backup job is required.", nameof(JobId));
+        if (To <= From) throw new ArgumentException("The end of the range must be after its start.", nameof(To));
+        if (To - From > TimeSpan.FromDays(MaximumDays)) throw new ArgumentException($"The range cannot exceed {MaximumDays} days.", nameof(To));
+    }
+}
+
+public sealed record RestorePointWindowView(DateTimeOffset EarliestAt, DateTimeOffset LatestAt, bool LatestIsConservative, int PathCount, string? BrokenReason);
+
+public static class RestorePointWindow
+{
+    public static RestorePointWindowView? From(IReadOnlyList<RestorePointPath> paths)
+    {
+        if (paths.Count == 0) return null;
+        var latest = paths.MaxBy(path => path.LatestAt)!;
+        return new(paths.Min(path => path.EarliestAt), latest.LatestAt, latest.LatestIsConservative, paths.Count, latest.BrokenReason);
+    }
+}
+
+public interface IRestorePointStore
+{
+    Task<bool> ExistsAsync(TenantId tenantId, Guid jobId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<RestoreChainMember>> ListMembersAsync(TenantId tenantId, Guid jobId, DateTimeOffset from, DateTimeOffset to, DateTimeOffset now,
+        CancellationToken cancellationToken);
+}
+
+public sealed class RestorePointService(IRestorePointStore store, TimeProvider time)
+{
+    public async Task<RestorePointResolution> ListAsync(TenantId tenantId, RestorePointQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(tenantId);
+        query.Validate();
+        if (!await store.ExistsAsync(tenantId, query.JobId, cancellationToken)) throw new JobNotFoundException();
+        var now = time.GetUtcNow();
+        var members = await store.ListMembersAsync(tenantId, query.JobId, query.From, query.To, now, cancellationToken);
+        return RestorePointResolver.Resolve(members, query.At, now);
+    }
+}
+
+public sealed class JobNotFoundException : Exception
+{
+}

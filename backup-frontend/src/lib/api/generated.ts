@@ -7855,6 +7855,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tenants/{tenantId}/backup-jobs/{jobId}/restore-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    from?: string;
+                    to?: string;
+                    at?: string;
+                };
+                header?: never;
+                path: {
+                    jobId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RestorePointResolution"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenants/{tenantId}/backup-jobs/{jobId}/plan": {
         parameters: {
             query?: never;
@@ -13623,6 +13664,7 @@ export interface components {
             /** @default false */
             agentRevoked: boolean;
             chain?: null | components["schemas"]["BackupChainView"];
+            restorableWindow?: null | components["schemas"]["RestorePointWindowView"];
         };
         BackupLastRunView: {
             /** Format: uuid */
@@ -15486,6 +15528,88 @@ export interface components {
             page: number;
             /** Format: int32 */
             pageSize: number;
+        };
+        RestorePoint: {
+            /** Format: uuid */
+            artifactId: string;
+            backupType: string;
+            /** Format: date-time */
+            at: string;
+        };
+        RestorePointMember: {
+            /** Format: uuid */
+            artifactId: string;
+            backupType: string;
+            /** Format: int32 */
+            ordinal: number;
+            /** Format: date-time */
+            at: string;
+            /** Format: double */
+            firstLsn: number;
+            /** Format: double */
+            lastLsn: number;
+            /** Format: date-time */
+            lastValidRestoreTime: null | string;
+            hasBulkLoggedData: boolean;
+            isLog?: boolean;
+        };
+        RestorePointPath: {
+            /** Format: uuid */
+            chainId: string;
+            /** Format: uuid */
+            anchorArtifactId: string;
+            databaseName: string;
+            /** Format: uuid */
+            databaseFamilyId: string;
+            kind: components["schemas"]["RestorePointPathKind"];
+            /** Format: date-time */
+            earliestAt: string;
+            /** Format: date-time */
+            latestAt: string;
+            latestIsConservative: boolean;
+            /** Format: int32 */
+            memberCount: number;
+            brokenReason: null | string;
+            members: components["schemas"]["RestorePointMember"][];
+            points: components["schemas"]["RestorePoint"][];
+        };
+        /** @enum {unknown} */
+        RestorePointPathKind: "LogBacked" | "DataOnly";
+        RestorePointRange: {
+            /** Format: date-time */
+            earliestAt: string;
+            /** Format: date-time */
+            latestAt: string;
+        };
+        RestorePointResolution: {
+            paths: components["schemas"]["RestorePointPath"][];
+            target: null | components["schemas"]["RestorePointTargetResolution"];
+        };
+        /** @enum {unknown} */
+        RestorePointTargetOutcome: "Covered" | "Uncovered" | "NoPath";
+        RestorePointTargetResolution: {
+            outcome: components["schemas"]["RestorePointTargetOutcome"];
+            /** Format: date-time */
+            requestedAt: string;
+            /** Format: date-time */
+            effectiveAt: null | string;
+            /** Format: uuid */
+            chainId: null | string;
+            members: components["schemas"]["RestorePointMember"][];
+            nearestBefore: null | components["schemas"]["RestorePointRange"];
+            nearestAfter: null | components["schemas"]["RestorePointRange"];
+            reason: null | string;
+            isCovered?: boolean;
+        };
+        RestorePointWindowView: {
+            /** Format: date-time */
+            earliestAt: string;
+            /** Format: date-time */
+            latestAt: string;
+            latestIsConservative: boolean;
+            /** Format: int32 */
+            pathCount: number;
+            brokenReason: null | string;
         };
         RestorePreCheckItemResult: {
             checkId: string;
