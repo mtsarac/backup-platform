@@ -145,7 +145,7 @@ public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) 
                 INSERT INTO central_upload_sessions ("Id", "TenantId", "AttemptId", "ReservationId", "State", "TemporaryKey", "FinalKey", "LeaseUntil", "CreatedAt", "UpdatedAt")
                 VALUES ({Guid.NewGuid()}, {tenant.Value}, {claim.AttemptId}, {claim.RunId}, 'Open', 'partial', 'final', {now.AddMinutes(5)}, {now}, {now})
                 """);
-        using (var failed = await scenario.FailRawAsync(claim, "backup_failed"))
+        using (var failed = await scenario.FailRawAsync(claim, "PreCheckFailed"))
             Assert.Equal(HttpStatusCode.NoContent, failed.StatusCode);
         await using (var context = fixture.CreatePlatformContext())
             Assert.Equal(1, await context.Database.SqlQuery<int>(
