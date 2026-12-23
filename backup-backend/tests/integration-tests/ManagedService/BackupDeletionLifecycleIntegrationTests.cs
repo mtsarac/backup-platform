@@ -1,6 +1,8 @@
 #pragma warning disable EF1002
+using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Application.Lists;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Infrastructure.Platform;
 using BackupPlatform.SecretProviders.Abstractions;
@@ -279,7 +281,32 @@ public sealed class BackupDeletionLifecycleIntegrationTests
         Assert.True(await retention.FailDeletionAsync(last.ReplicaId, last.LeaseToken, stoppedAt, BackupDeleteFailureCodes.AccessDenied, null, default));
 
         var status = await platform.GetTenantDeletionAsync(s.Agent.TenantId, default);
-        Assert.Equal(first.ReplicaId, Assert.Single(status!.PendingReplicas).ReplicaId);
+        Assert.Equal((0, 0, 1, 1, 0), (status!.Deleted, status.Waiting, status.Stopped, status.Retryable, status.Unverified));
+        var stopped = Assert.Single((await platform.ListTenantDeletionReplicasAsync(s.Agent.TenantId, new ListQuery(), TenantDeletionReplicaStates.Stopped, default)).Value!.Items);
+        Assert.Equal((first.ReplicaId, true, BackupDeleteFailureCodes.AccessDenied), (stopped.ReplicaId, stopped.CanRetry, stopped.FailureCode));
+        Assert.Empty((await platform.ListTenantDeletionReplicasAsync(s.Agent.TenantId, new ListQuery(), TenantDeletionReplicaStates.Waiting, default)).Value!.Items);
+        Assert.Empty((await platform.ListTenantDeletionReplicasAsync(s.Agent.TenantId, new ListQuery(Search: "no-such-file"), null, default)).Value!.Items);
+
+        Assert.Equal(PlatformChangeOutcome.ReplicaNotFound, await platform.RetryTenantDeletionReplicaAsync(s.Agent.TenantId, Guid.NewGuid(), s.Actor, stoppedAt, default));
+        Assert.Equal(PlatformChangeOutcome.Changed, await platform.RetryTenantDeletionReplicaAsync(s.Agent.TenantId, first.ReplicaId, s.Actor, stoppedAt, default));
+        Assert.Equal(PlatformChangeOutcome.ReplicaNotRetryable, await platform.RetryTenantDeletionReplicaAsync(s.Agent.TenantId, first.ReplicaId, s.Actor, stoppedAt, default));
+        Assert.Equal(1, (await platform.GetTenantDeletionAsync(s.Agent.TenantId, default))!.Waiting);
+        await using (var context = s.Db.CreatePlatformContext())
+        {
+            var audit = await context.AuditEvents.SingleAsync(entry => entry.TenantId == s.Agent.TenantId && entry.Action == AuditActions.BackupReplicaDeleteRetryRequested);
+            Assert.Equal((s.Actor, AuditActorKind.PlatformAdmin, first.ReplicaId.ToString("D")), (audit.ActorUserId, audit.ActorKind, audit.TargetId));
+        }
+        var again = Assert.Single(await retention.ClaimDueDeletionsAsync("test", stoppedAt, TimeSpan.FromMinutes(5), 10, default));
+        Assert.True(await retention.FailDeletionAsync(again.ReplicaId, again.LeaseToken, stoppedAt, BackupDeleteFailureCodes.AccessDenied, null, default));
+        Assert.Equal(1, (await platform.RetryStoppedTenantDeletionAsync(s.Agent.TenantId, s.Actor, stoppedAt, default)).Value!.Retried);
+        await using (var context = s.Db.CreatePlatformContext())
+        {
+            var audit = await context.AuditEvents.SingleAsync(entry => entry.TenantId == s.Agent.TenantId && entry.Action == AuditActions.TenantDeletionRetryRequested);
+            Assert.Equal((s.Actor, "{\"replicas\":1}"), (audit.ActorUserId, audit.DetailsJson.Replace(" ", "")));
+        }
+        var last2 = Assert.Single(await retention.ClaimDueDeletionsAsync("test", stoppedAt, TimeSpan.FromMinutes(5), 10, default));
+        Assert.True(await retention.FailDeletionAsync(last2.ReplicaId, last2.LeaseToken, stoppedAt, BackupDeleteFailureCodes.AccessDenied, null, default));
+
         Assert.Equal(PlatformChangeOutcome.Changed, await platform.ForceFinishTenantDeletionAsync(s.Agent.TenantId, name, s.Actor, stoppedAt, default));
         Assert.NotNull((await ReplicaAsync(s)).DeleteAbandonedAt);
         Assert.Equal(TenantPurgeOutcome.Completed, await purge.CompleteAsync(s.Agent.TenantId, name, true, s.Actor, stoppedAt, default));
