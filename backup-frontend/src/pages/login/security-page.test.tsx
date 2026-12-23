@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { render } from '@/test/render'
-import { MemoryRouter } from 'react-router-dom'
+import { DataRouter } from '@/test/data-router'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { userEvent } from '@testing-library/user-event'
 import { axeViolations } from '@/test/axe'
@@ -19,9 +19,9 @@ vi.mock('@/lib/api/client', async (importOriginal) => ({
 function view(cache: QueryClient) {
   return (
     <QueryClientProvider client={cache}>
-      <MemoryRouter>
+      <DataRouter>
         <SecurityPage />
-      </MemoryRouter>
+      </DataRouter>
     </QueryClientProvider>
   )
 }
@@ -374,5 +374,18 @@ describe('SecurityPage', () => {
     await userEvent.type(screen.getByLabelText(/^Yeni şifre \(tekrar\)/), 'a-strong-password')
     await userEvent.click(screen.getByRole('button', { name: 'Şifreyi değiştir' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Mevcut şifreniz hatalı.')
+  })
+
+  it('asks before "back" throws away a typed password', async () => {
+    setViewportWidth(1024)
+    apiMock.mockImplementation(async (path) => path === 'auth/security' ? { hasTotp: false, remainingRecoveryCodes: 0 } : {})
+    mount()
+    await openPassword()
+    expect(screen.getByRole('heading', { name: 'Şifre değiştir' })).toHaveFocus()
+    await userEvent.type(screen.getByLabelText(/^Mevcut şifre/), 'old-password')
+    await userEvent.click(screen.getByRole('button', { name: 'Giriş ve kurtarmaya dön' }))
+    expect(screen.getByLabelText(/^Mevcut şifre/)).toHaveValue('old-password')
+    await userEvent.click(await screen.findByRole('button', { name: 'Değişiklikleri at' }))
+    expect(await screen.findByRole('button', { name: 'Değiştir: Şifre' })).toBeInTheDocument()
   })
 })

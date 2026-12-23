@@ -91,11 +91,21 @@ function JobDetail({ job }: { job: BackupJob }) {
   }, [active, client, tenantId])
   const next = job.enabled && !job.agentRevoked && planEntry(job, 'Full')?.schedule.enabled ? planEntry(job, 'Full')?.schedule.nextOccurrenceAt : undefined
   const lastSuccess = successes.data?.items?.[0]
+  const wasSettingOpen = useRef(settingOpen)
+  useEffect(() => {
+    if (wasSettingOpen.current && !settingOpen && requestedEdit) update({ edit: undefined }, { replace: true, state: location.state })
+    wasSettingOpen.current = settingOpen
+  }, [settingOpen, requestedEdit, update, location.state])
+  const badges = (status || !job.enabled) && <>
+    {status && <span role="status"><StatusBadge level={jobStatusLevel[status]}>{jobStatusLabel(status, lastRun.data?.attempts.at(-1)?.progressPercent)}</StatusBadge></span>}
+    {!job.enabled && status !== 'paused' && <StatusBadge level="neutral">{tx('Devre dışı')}</StatusBadge>}
+  </>
+  const subject = `${job.agentName ?? tx('Adsız bilgisayar')} · ${job.configuration.database}`
   const overlap = actionError instanceof ApiError && actionError.status === 409 && actionError.activeRunId
   return <div className="min-w-0 space-y-5">
-    <PageHeader crumbs={[{ label: tx('Yedekleme işleri'), to: `${base}/backup-jobs${listSearch}` }, { label: job.name }]} title={job.name} description={`${job.agentName ?? tx('Adsız bilgisayar')} · ${job.configuration.database}`}
+    <PageHeader crumbs={[{ label: tx('Yedekleme işleri'), to: `${base}/backup-jobs${listSearch}` }, { label: job.name }]} title={job.name} description={editing && badges ? <>{subject} {badges}</> : subject}
       tabs={<Tabs label={tx('Yedekleme işi bölümleri')} idPrefix="job" value={tab} items={tabs} onChange={value => update({ tab: value === 'overview' ? undefined : value, edit: undefined, page: undefined, q: undefined, status: undefined }, { state: location.state })} />}
-      meta={!editing && status && <span role="status"><StatusBadge level={jobStatusLevel[status]}>{jobStatusLabel(status, lastRun.data?.attempts.at(-1)?.progressPercent)}</StatusBadge></span>}
+      meta={!editing && badges}
       actions={large && <>
         {!editing && <>
           <Button disabled={run.isPending || run.blocked || !job.enabled || job.agentRevoked} onClick={event => { if (event.detail > 1) return; setActionError(null); setStartedRun(undefined); void run.run(job.id).then(result => { if (result) setStartedRun(result.id) }).catch(setActionError) }}>{tx('Şimdi yedekle')}</Button>
@@ -104,14 +114,12 @@ function JobDetail({ job }: { job: BackupJob }) {
         <DropdownMenu><DropdownMenuTrigger className={buttonVariants({ variant: 'outline' })}>{tx('Diğer')}</DropdownMenuTrigger><DropdownMenuContent><DropdownMenuItem onClick={() => setConfirm(true)}>{tx('Korunan veriyi kaldır…')}</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
       </>} />
     <div role="tabpanel" id={`job-panel-${tab}`} aria-labelledby={`job-tab-${tab}`} className="space-y-5">
-    {!editing && <>
     <PlanAccessNotice access={access} />
     {(health.isError || timeline.isError || agents.isError || successes.isError) && <ErrorNotice title={tx('Sağlık bilgisi alınamadı.')} error={health.error ?? timeline.error ?? agents.error ?? successes.error} />}
     {actionError !== null && (overlap
       ? <Notice title={tx('Zaten sürüyor')} action={<Link className={linkClass} to={`${base}/backup-runs/${overlap}`}>{tx('Süren denemeyi aç')}</Link>}>{tx('Başka bir yedekleme denemesi sürdüğü için yenisi başlatılmadı.')}</Notice>
       : <ErrorNotice title={tx('İşlem tamamlanamadı')} error={actionError} />)}
-    {startedRun && !(job.lastRun?.id === startedRun && !active) && <Notice tone="success" title={tx('Yedekleme denemesi başlatıldı')}><Link className={linkClass} to={`${base}/backup-runs/${startedRun}`}>{tx('Denemeyi aç')}</Link></Notice>}
-    </>}
+    {!editing && startedRun && !(job.lastRun?.id === startedRun && !active) && <Notice tone="success" title={tx('Yedekleme denemesi başlatıldı')}><Link className={linkClass} to={`${base}/backup-runs/${startedRun}`}>{tx('Denemeyi aç')}</Link></Notice>}
     {tab === 'overview' && <JobSections job={job} initialEdit={initialEdit} onOpenChange={setSettingOpen}>
       {(reason || offline || reasons.includes('capacity_critical')) && <p className="text-sm text-muted-foreground">
         {reason}{' '}

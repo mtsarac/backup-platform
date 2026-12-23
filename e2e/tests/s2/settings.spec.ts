@@ -318,7 +318,7 @@ test.describe('upload bandwidth (static limits, profiles, per-agent & per-job li
     await expect(page.getByText('Yedekleme bilgisayarı bulunamadı.')).toBeVisible()
     await page.getByRole('tab', { name: 'Yedekleme işleri' }).click()
     await expect(page.getByText('Yedekleme işi bulunamadı.')).toBeVisible()
-    await page.getByText('Hangi sınır geçerli?').click()
+    await page.getByText('Geçerli sınır').click()
     await expect(page.getByText(/Sınırlanmayanlar:/)).toBeVisible()
 
     // Profiles CRUD

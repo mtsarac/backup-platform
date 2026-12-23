@@ -267,3 +267,6 @@ table :is(a[href], button, summary, [role="checkbox"]):focus-visible {
   box-shadow: none;
 }
 
+html:has([data-sticky-actions]) {
+  scroll-padding-bottom: 6rem;
+}

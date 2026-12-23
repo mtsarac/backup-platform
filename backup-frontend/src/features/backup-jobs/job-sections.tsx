@@ -2,12 +2,12 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { ErrorNotice } from '@/components/ui/notice'
+import { DesktopNotice, ErrorNotice } from '@/components/ui/notice'
 import { Fact, Facts, Section, SettingRow, SettingRows } from '@/components/ui/section'
 import { BandwidthLimitSection } from '@/features/upload-bandwidth/bandwidth-limit-section'
-import { useUploadBandwidth } from '@/features/upload-bandwidth/hooks'
+import { useBandwidthProfiles, useUploadBandwidth } from '@/features/upload-bandwidth/hooks'
 import { formatBandwidth } from '@/features/upload-bandwidth/units'
-import { UnsavedChangesGuard } from '@/features/backup-jobs/discard-changes-link'
+import { DiscardDialog, UnsavedChangesGuard } from '@/features/backup-jobs/discard-changes-link'
 import { fieldKit } from '@/features/backup-jobs/job-field-kit'
 import { FormGrid } from '@/features/backup-jobs/job-form-fields'
 import { hasNonStandardSettings, initialValues } from '@/features/backup-jobs/job-form-values'
@@ -56,8 +56,10 @@ export function JobSections({ job, initialEdit, onOpenChange, children }: { job:
   useLanguage()
   const large = useLargeScreen()
   const [editing, setEditing] = useState<Setting | null>(() => large && initialEdit ? initialEdit : null)
+  const [discarding, setDiscarding] = useState(false)
   const form = useJobForm({ job, onSaved: () => setEditing(null) })
   const limits = useUploadBandwidth()
+  const profiles = useBandwidthProfiles()
   const input = summaryInput(form)
   const rows = summaryRows({ ...input, agentLabel: job.agentRevoked ? `${job.agentName ?? tx('Adsız bilgisayar')} · ${tx('Bilgisayar iptal edildi')}` : input.agentLabel, values: initialValues(job) })
     .map(row => job.agentRevoked && row.step === 'schedule' ? { ...row, value: tx('Zamanlanmadı') } : row)
@@ -76,15 +78,16 @@ export function JobSections({ job, initialEdit, onOpenChange, children }: { job:
     setEditing(setting)
   }
   function stop() {
+    setDiscarding(false)
     form.restart()
     setEditing(null)
   }
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (editing === null || editing === 'bandwidth') return
+    if (!large || editing === null || editing === 'bandwidth') return
     const found = validateEdit(editing, form.values)
     form.setClientErrors(found)
-    if (Object.keys(found).length === 0) form.submit()
+    if (Object.keys(found).length === 0) form.submit(editing)
   }
   const change = (setting: Setting, title: string) => large && <Button ref={node => { openers.current.set(setting, node) }} type="button" variant="outline" size="sm" aria-label={tx('Değiştir: {0}', { '0': title })} onClick={() => begin(setting)}>{tx('Değiştir')}</Button>
   const value = (section: EditSection) => {
@@ -92,7 +95,10 @@ export function JobSections({ job, initialEdit, onOpenChange, children }: { job:
     if (own.every(row => typeof row.value === 'string')) return own.map(row => own.length > 1 && section !== 'source' ? `${row.label}: ${row.value}` : row.value).join(' · ')
     return own.map(row => <div key={row.label}>{row.value}</div>)
   }
-  const limit = limits.data?.jobs?.find(item => item.jobId === job.id)?.bytesPerSecond
+  const limitEntry = limits.data?.jobs?.find(item => item.jobId === job.id)
+  const limit = limitEntry?.bytesPerSecond
+  const profile = limitEntry?.profileId ? tx('Atanan profil: {0}', { '0': profiles.data?.find(item => item.id === limitEntry.profileId)?.name ?? tx('Profil') }) : null
+  const limitText = limits.error ? tx('Bilinmiyor') : !limits.data ? tx('Yükleniyor') : limit == null ? tx('Sınırsız') : formatBandwidth(limit)
   if (editing === 'bandwidth') return <div className="space-y-4">
     <Button type="button" variant="ghost" onClick={() => setEditing(null)}>{tx('İş ayarlarına dön')}</Button>
     <BandwidthLimitSection target={{ scope: 'job', id: job.id }} name={job.name} headingRef={heading} />
@@ -109,19 +115,21 @@ export function JobSections({ job, initialEdit, onOpenChange, children }: { job:
           {form.cannotSave && editing === 'storage' && <StorageBlockedNotice />}
           {form.saveError && <ErrorNotice title={tx('İş kaydedilemedi')} error={form.saveError} />}
           {hasNonStandardSettings(job) && <p className="text-sm text-muted-foreground">{tx('Bu işte standart dışı gelişmiş ayarlar var; korunuyor.')}</p>}
-          <div className="sticky bottom-0 -mx-6 -mb-3 flex flex-wrap items-center gap-2 border-t border-border bg-popover px-6 py-3">
-            <Button type="submit" disabled={form.save.isPending || form.cannotSave}>{form.save.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button>
-            <Button type="button" variant="outline" disabled={form.save.isPending} onClick={stop}>{tx('Vazgeç')}</Button>
+          {!large && <DesktopNotice />}
+          <div data-sticky-actions className="sticky bottom-0 -mx-6 -mb-3 flex flex-wrap items-center gap-2 border-t border-border bg-popover px-6 py-3">
+            <Button type="submit" disabled={!large || form.save.isPending || form.cannotSave}>{form.save.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button>
+            <Button type="button" variant="outline" disabled={form.save.isPending} onClick={() => dirty ? setDiscarding(true) : stop()}>{tx('Vazgeç')}</Button>
           </div>
         </form>
       </Section>
       <UnsavedChangesGuard dirty={dirty} />
+      <DiscardDialog open={discarding} title={tx('Değişiklikler kaydedilmedi')} onClose={() => setDiscarding(false)} onDiscard={stop} />
     </>
   }
   return <>{children}<Section card title={tx('İş ayarları')}>
     <SettingRows>
       {editSections.map(section => <SettingRow key={section} name={sectionTitle(section)} value={value(section)} action={change(section, sectionTitle(section))} />)}
-      <SettingRow name={tx('Yükleme hızı sınırı')} value={limits.error ? tx('Bilinmiyor') : !limits.data ? tx('Yükleniyor') : limit == null ? tx('Sınırsız') : formatBandwidth(limit)} action={change('bandwidth', tx('Yükleme hızı sınırı'))} />
+      <SettingRow name={tx('Yükleme hızı sınırı')} value={profile ? `${limitText} · ${profile}` : limitText} action={change('bandwidth', tx('Yükleme hızı sınırı'))} />
     </SettingRows>
   </Section></>
 }

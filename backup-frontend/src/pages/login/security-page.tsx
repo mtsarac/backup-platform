@@ -19,6 +19,8 @@ import { AccountTabs } from '@/pages/account/account-layout'
 import { EmailVerificationRow } from './email-verification-card'
 import { RecoveryCodesDialog } from '@/features/auth/recovery-codes-dialog'
 import { usePageTitle } from '@/hooks/use-page-title'
+import { focusOnMount } from '@/lib/focus-on-mount'
+import { DiscardDialog, UnsavedChangesGuard } from '@/features/backup-jobs/discard-changes-link'
 import type { RecoveryCodes, SecurityStatus, TotpSetup } from '@/features/auth/types'
 import { apiRequest } from '@/lib/api/client'
 import { tx, useLanguage } from '@/lib/i18n'
@@ -31,6 +33,13 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
   usePageTitle(tx('Güvenlik ayarları'))
   const large = useLargeScreen()
   const [open, setOpen] = useState<Open | null>(null)
+  const [dirty, setDirty] = useState(false)
+  const [discarding, setDiscarding] = useState(false)
+  const close = () => {
+    setDiscarding(false)
+    setDirty(false)
+    setOpen(null)
+  }
   const cache = useQueryClient()
   const security = useQuery({
     queryKey: ['auth', 'security'],
@@ -172,8 +181,9 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
       />}
 
       {open ? <div className="space-y-4">
-        <Button type="button" variant="ghost" onClick={() => setOpen(null)}>{tx('Giriş ve kurtarmaya dön')}</Button>
-        {open === 'password' ? <ChangePasswordCard /> : <PasskeysPage embedded />}
+        <Button type="button" variant="ghost" onClick={() => dirty ? setDiscarding(true) : close()}>{tx('Giriş ve kurtarmaya dön')}</Button>
+        {open === 'password' ? <ChangePasswordCard onDirtyChange={setDirty} /> : <PasskeysPage embedded onDirtyChange={setDirty} />}
+        <DiscardDialog open={discarding} title={tx('Değişiklikler kaydedilmedi')} onClose={() => setDiscarding(false)} onDiscard={close} />
       </div> : <QueryState isPending={security.isPending} error={security.error} onRetry={() => { void security.refetch() }}>
         <Section card title={tx('Giriş ve kurtarma')}>
           <div className="space-y-4">
@@ -326,7 +336,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
   )
 }
 
-function ChangePasswordCard() {
+function ChangePasswordCard({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
   useLanguage()
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -335,6 +345,8 @@ function ChangePasswordCard() {
   const [error, setError] = useState<unknown>(null)
   const [changed, setChanged] = useState(false)
   const mismatch = confirmation.length > 0 && newPassword !== confirmation
+  const dirty = Boolean(currentPassword || newPassword || confirmation)
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (pending || mismatch) return
@@ -353,7 +365,7 @@ function ChangePasswordCard() {
       setPending(false)
     }
   }
-  return <Section card title={tx('Şifre değiştir')} description={tx('Mevcut şifrenizi doğrulayıp yeni bir şifre belirleyin.')}><form className="space-y-4" onSubmit={submit}>
+  return <Section card headingRef={focusOnMount} title={tx('Şifre değiştir')} description={tx('Mevcut şifrenizi doğrulayıp yeni bir şifre belirleyin.')}><form className="space-y-4" onSubmit={submit}>
     {changed && <Notice tone="info">{tx('Şifreniz değiştirildi.')}</Notice>}
     {error ? <ErrorNotice error={error} /> : null}
     <Field label={tx('Mevcut şifre')} required>
@@ -364,5 +376,6 @@ function ChangePasswordCard() {
       {control => <PasswordInput {...control} autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} required />}
     </Field>
     <Button type="submit" disabled={pending || mismatch}>{pending ? tx('Değiştiriliyor…') : tx('Şifreyi değiştir')}</Button>
+    {dirty && <UnsavedChangesGuard dirty />}
   </form></Section>
 }

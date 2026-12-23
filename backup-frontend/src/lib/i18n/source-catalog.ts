@@ -402,6 +402,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Silme başarısız": {"tr":"Silme başarısız","en":"Deletion failed"},
   "Silindi": {"tr":"Silindi","en":"Deleted"},
   "Fiziksel silme sürüyor": {"tr":"Fiziksel silme sürüyor","en":"Physical deletion in progress"},
+  "Bu ayar siz düzenlerken başkası tarafından değiştirildi. Girdikleriniz duruyor; güncel değeri görmek için Vazgeç deyip ayarı yeniden açın.": {"tr":"Bu ayar siz düzenlerken başkası tarafından değiştirildi. Girdikleriniz duruyor; güncel değeri görmek için Vazgeç deyip ayarı yeniden açın.","en":"Somebody else changed this setting while you were editing it. Your input is kept; choose Cancel and open the setting again to see the present value."},
   "Doğrulandı": {"tr":"Doğrulandı","en":"Verified"},
   "Toplam": {"tr":"Toplam","en":"Total"},
   "API path must be relative": {"tr":"API yolu göreli olmalıdır","en":"API path must be relative"},

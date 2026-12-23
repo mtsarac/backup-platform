@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Column } from '@/components/data/data-list'
 import { DataTable } from '@/components/data/data-table'
@@ -12,6 +12,8 @@ import { describePasskeyError, type ErrorDescription } from '@/lib/api/failure-m
 import { PageHeader } from '@/components/ui/page-header'
 import { AccountTabs } from '@/pages/account/account-layout'
 import { usePageTitle } from '@/hooks/use-page-title'
+import { focusOnMount } from '@/lib/focus-on-mount'
+import { DiscardDialog, UnsavedChangesGuard } from '@/features/backup-jobs/discard-changes-link'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import type { Passkey, PasskeyAssertionOptions, PasskeyCreationOptions, RecoveryCodes } from '@/features/auth/types'
 import { apiRequest } from '@/lib/api/client'
@@ -23,7 +25,7 @@ import { Key, Plus } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useClientTable } from '@/features/lists/use-client-table'
 
-export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
+export function PasskeysPage({ embedded = false, onDirtyChange }: { embedded?: boolean; onDirtyChange?: (dirty: boolean) => void }) {
   useLanguage()
   usePageTitle(tx('Geçiş anahtarları'))
   const cache = useQueryClient()
@@ -47,6 +49,22 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
   const [deletePassword, setDeletePassword] = useState('')
   const [deletePending, setDeletePending] = useState(false)
   const [deleteError, setDeleteError] = useState<ErrorDescription | null>(null)
+
+  const dirty = Boolean((addOpen && (addName || addPassword)) || (deleteTarget && deletePassword))
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange])
+  const [discarding, setDiscarding] = useState(false)
+  const closeForms = () => {
+    setDiscarding(false)
+    setAddOpen(false)
+    setAddName('')
+    setAddPassword('')
+    setAddError(null)
+    setDeleteTarget(null)
+    setDeletePassword('')
+    setDeleteError(null)
+  }
+  const cancel = () => dirty ? setDiscarding(true) : closeForms()
+  const securityChanged = () => Promise.all(['passkeys', 'security'].map(key => cache.invalidateQueries({ queryKey: ['auth', key] })))
 
   async function managementVerification() {
     const { options, challengeId } = await apiRequest<PasskeyAssertionOptions>(
@@ -78,7 +96,7 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
       })
 
       setRecoveryCodes(result.recoveryCodes ?? [])
-      await cache.invalidateQueries({ queryKey: ['auth', 'passkeys'] })
+      await securityChanged()
       setAddOpen(false)
       setAddName('')
       setAddPassword('')
@@ -101,7 +119,7 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
         json: verifyWithPasskey ? await managementVerification() : { currentPassword: deletePassword }
       })
 
-      await cache.invalidateQueries({ queryKey: ['auth', 'passkeys'] })
+      await securityChanged()
       setDeleteTarget(null)
       setDeletePassword('')
     } catch (err) {
@@ -125,7 +143,7 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
   ]
   const forms = <>
       {large && addOpen && (
-        <Section card title={tx('Geçiş anahtarı ekle')}><form onSubmit={handleAdd} className="space-y-4">
+        <Section card headingRef={focusOnMount} title={tx('Geçiş anahtarı ekle')}><form onSubmit={handleAdd} className="space-y-4">
           <Field label={tx('Geçiş anahtarı adı')} required>
             {(control) => (
               <TextInput
@@ -157,10 +175,7 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
               type="button"
               variant="outline"
               disabled={addPending}
-              onClick={() => {
-                setAddOpen(false)
-                setAddError(null)
-              }}
+              onClick={cancel}
             >
               {tx('Vazgeç')}
             </Button>
@@ -172,7 +187,7 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
       )}
 
       {large && deleteTarget && (
-        <Section card title={tx('Geçiş anahtarı kaldır')}><form onSubmit={handleDelete} className="space-y-4">
+        <Section card headingRef={focusOnMount} title={tx('Geçiş anahtarı kaldır')}><form onSubmit={handleDelete} className="space-y-4">
           <p className="text-sm text-muted-foreground">
             {tx('Bu geçiş anahtarını kaldırmak istediğinizden emin misiniz?')} (<strong>{deleteTarget.name}</strong>)
           </p>
@@ -196,11 +211,7 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
               type="button"
               variant="outline"
               disabled={deletePending}
-              onClick={() => {
-                setDeleteTarget(null)
-                setDeleteError(null)
-                setDeletePassword('')
-              }}
+              onClick={cancel}
             >
               {tx('Vazgeç')}
             </Button>
@@ -242,10 +253,12 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
       />}
 
       {!large && <DesktopNotice />}
+      {dirty && <UnsavedChangesGuard dirty />}
+      <DiscardDialog open={discarding} title={tx('Değişiklikler kaydedilmedi')} onClose={() => setDiscarding(false)} onDiscard={closeForms} />
       {recoveryCodes.length > 0 && <RecoveryCodesDialog codes={recoveryCodes} onClose={() => setRecoveryCodes([])} />}
     {embedded
       ? <>
-        <Section card flush title={tx('Geçiş anahtarları')} description={tx('Geçiş anahtarlarınızı görüntüleyin ve yönetin.')}
+        <Section card flush headingRef={focusOnMount} title={tx('Geçiş anahtarları')} description={tx('Geçiş anahtarlarınızı görüntüleyin ve yönetin.')}
           actions={large && <Button disabled={addOpen || addPending} onClick={() => { setAddOpen(true); setAddError(null); setAddName(''); setAddPassword('') }}><Plus aria-hidden="true" className="size-4" />{tx('Geçiş anahtarı ekle')}</Button>}>{list}</Section>
         {forms}
       </>
