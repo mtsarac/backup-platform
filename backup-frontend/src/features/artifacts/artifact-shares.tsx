@@ -18,6 +18,7 @@ import { ShareDurationSelect } from '@/features/shares/share-duration-select'
 import { ShareActionDialogs } from '@/features/shares/share-dialogs'
 import { useClientTable } from '@/features/lists/use-client-table'
 import { ShareDownload } from '@/features/shares/share-download'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import type { BackupArtifact } from './types'
 
 export function ArtifactSharesSection({
@@ -43,6 +44,7 @@ export function ArtifactSharesSection({
 
   const [statusFilter, setStatusFilter] = useState('')
   const filteredShares = statusFilter ? shares.filter(share => share.status === statusFilter) : shares
+  const large = useLargeScreen()
   const table = useClientTable<BackupShareView, 'creator' | 'expiresAt' | 'status' | 'reason'>({
     rows: filteredShares,
     searchText: share => `${share.createdByDisplayName ?? ''} ${share.createdByUserId} ${share.reason ?? ''} ${share.status}`,
@@ -61,8 +63,8 @@ export function ArtifactSharesSection({
       if (!manage && !download) return '-'
       return <div className="flex flex-col items-stretch gap-2 max-lg:flex-row max-lg:flex-wrap max-lg:justify-end">
         {download && <ShareDownload share={share} />}
-        {manage && canExtendShare(share, user?.role) && <Button size="sm" variant="outline" onClick={() => setExtendTarget(share)}>{tx('Süreyi uzat')}</Button>}
-        {manage && <Button size="sm" variant="outline" onClick={() => setRevokeTarget(share)}>{tx('İptal et')}</Button>}
+        {large && manage && canExtendShare(share, user?.role) && <Button size="sm" variant="outline" onClick={() => setExtendTarget(share)}>{tx('Süreyi uzat')}</Button>}
+        {large && manage && <Button size="sm" variant="outline" onClick={() => setRevokeTarget(share)}>{tx('İptal et')}</Button>}
       </div>
     } },
   ]
@@ -92,7 +94,7 @@ export function ArtifactSharesSection({
     <div ref={sectionRef} tabIndex={-1} className="outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
     <Section
       title={tx('Paylaşımlar')}
-      actions={readOnly ? undefined :
+      actions={readOnly || !large ? undefined :
         <Button
           size="sm"
           disabled={!canCreate}
