@@ -8,6 +8,7 @@ using BackupPlatform.Domain.Restores;
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.Infrastructure.Backups;
 using BackupPlatform.Infrastructure.Restores;
+using BackupPlatform.StorageProviders.Abstractions;
 using Completion = BackupPlatform.Application.Backups.BackupCompletion;
 using WireChain = BackupPlatform.Contracts.Backups.BackupChainMetadata;
 using Microsoft.EntityFrameworkCore;
@@ -390,6 +391,7 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
     [Fact]
     public Task Real_objects_stay_restorable_at_the_cutoff_after_the_old_end_is_deleted() => RetentionServiceWorld.RunAsync(async world =>
     {
+        world.Resolver.Add(StorageProviderId.Central, "local", null, world.Storage);
         var harness = world.Harness;
         var store = harness.Store();
         var agent = await harness.AddAgentAsync();

@@ -23,6 +23,7 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
         await sql.CreateScratchDatabaseAsync(source);
         await sql.ExecuteAsync($"ALTER DATABASE [{source}] SET RECOVERY FULL");
         await sql.ExecuteAsync($"CREATE TABLE [{source}].dbo.Rows (Value int NOT NULL)");
+        world.Resolver.Add(BackupPlatform.StorageProviders.Abstractions.StorageProviderId.Central, "local", null, world.Storage);
         var harness = world.Harness;
         var store = harness.Store();
         var agent = await harness.AddAgentAsync();

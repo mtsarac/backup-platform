@@ -31,7 +31,6 @@ internal sealed class RetentionServiceWorld : IDisposable
         Storage = new CountingStorage(Local);
         Resolver = new TestStorageResolver();
         Resolver.Add(StorageProviderId.Local, "local", null, Storage);
-        Resolver.Add(StorageProviderId.Central, "local", null, Storage);
     }
 
     public BackupStoreHarness Harness { get; }
