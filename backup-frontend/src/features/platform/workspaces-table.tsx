@@ -47,7 +47,7 @@ export function WorkspacesTable({ planId, unassigned, assignable = false, paramP
   })
   const data = query.data
   const columns: Column<PlatformTenant>[] = [
-    { key: 'name', sortable: true, card: 'title', header: tx('Çalışma alanı'), wrap: true, render: (tenant) => <Link className={`${linkClass} inline-flex min-h-6 items-center font-semibold`} to={platformPaths.tenant(tenant.tenantId)}>{tenant.name}</Link> },
+    { key: 'name', sortable: true, card: 'title', header: tx('Çalışma alanı'), wrap: true, render: (tenant) => <Link className={`${linkClass} inline-flex items-center font-semibold`} to={platformPaths.tenant(tenant.tenantId)}>{tenant.name}</Link> },
     { key: 'agentCount', sortable: true, header: tx('Bilgisayarlar'), render: (tenant) => tenant.agentCount },
     { key: 'enrollmentEnabled', sortable: true, card: 'status', header: tx('Kayıt durumu'), render: (tenant) => <StatusBadge variant={tenant.enrollmentEnabled ? 'success' : 'neutral'}>{tenant.enrollmentEnabled ? tx('Kayıt açık') : tx('Kayıt kapalı')}</StatusBadge> },
   ]

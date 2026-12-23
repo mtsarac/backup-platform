@@ -91,9 +91,9 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 
 - Every control MUST be at least 36 px with a fine pointer and 44 px on a coarse pointer. (component test)
 - A dense table row MUST be 32 px at standard text size with a fine pointer. (component test)
-- With a coarse pointer, a table row and every control in it, including the row menu, sorting headings and cell links, MUST be at least 44 px high and wide. (browser check; pending #1031)
-- The in-row menu button MUST be 32 by 32 px with a fine pointer. (component test; pending #1031)
-- A row MUST grow when larger text needs it. (browser check; pending #1031)
+- With a coarse pointer, a table row and every control in it, including the row menu, sorting headings and cell links, MUST be at least 44 px high and wide. (browser check)
+- The in-row menu button MUST be 32 by 32 px with a fine pointer. (component test)
+- A row MUST grow when larger text needs it. (browser check)
 - These are product rules. The WCAG 2.2 target size criteria (24 px AA, 44 px AAA) have their own exceptions and do not replace them. (human review)
 
 ## Mobile

@@ -58,7 +58,7 @@ export function PlatformTenantsPage() {
   const navigate = useNavigate()
   const data = query.data
   const columns: Column<PlatformTenant>[] = [
-    { key: 'name', sortable: true, card: 'title', header: tx('Çalışma alanı'), wrap: true, render: (tenant) => <Link className={`${linkClass} inline-flex min-h-6 items-center font-semibold`} to={platformPaths.tenant(tenant.tenantId)}>{tenant.name}</Link> },
+    { key: 'name', sortable: true, card: 'title', header: tx('Çalışma alanı'), wrap: true, render: (tenant) => <Link className={`${linkClass} inline-flex items-center font-semibold`} to={platformPaths.tenant(tenant.tenantId)}>{tenant.name}</Link> },
     { key: 'memberCount', sortable: true, hideBelowWide: true, header: tx('Kişiler'), render: (tenant) => tenant.memberCount },
     { key: 'agentCount', sortable: true, hideBelowWide: true, header: tx('Yedekleme bilgisayarları'), render: (tenant) => tenant.agentCount },
     { key: 'plan', header: tx('Plan'), render: (tenant) => tenant.planName ? <span className="font-medium">{tenant.planName}</span> : <StatusBadge variant="neutral">{tx('Plan yok')}</StatusBadge> },

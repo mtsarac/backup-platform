@@ -140,7 +140,7 @@
   --control-target: 2.25rem;
 }
 
-/* Standalone controls are 44 px on touch screens and phone widths; dense table rows keep the compact 32 px. */
+/* Standalone controls are 44 px on touch screens and phone widths. Dense table rows are 32 px only with a fine pointer. */
 @media (pointer: coarse), (max-width: 40rem) {
   :root {
     --control-target: 2.75rem;
@@ -148,6 +148,11 @@
 }
 table, [data-dense] {
   --control-target: 2rem;
+}
+@media (pointer: coarse), (max-width: 40rem) {
+  table, [data-dense] {
+    --control-target: 2.75rem;
+  }
 }
 
 /* The one required-field marker: the existing red asterisk, drawn in CSS so it is never part of the label text. */
@@ -254,5 +259,11 @@ body {
 :focus-visible {
   outline: 3px solid var(--ring);
   outline-offset: 2px;
+}
+
+table :is(a[href], button, summary, [role="checkbox"]):focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
+  box-shadow: none;
 }
 
