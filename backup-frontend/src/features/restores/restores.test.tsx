@@ -1518,17 +1518,17 @@ describe('Restores pages on the shared design language', () => {
     expect(screen.queryByRole('group')).not.toBeInTheDocument()
   })
 
-  it('tells a phone user in Turkish that starting a restore needs a desktop screen', async () => {
+  it('tells a phone user in Turkish that starting a restore needs a wider screen', async () => {
     setViewport(false)
     renderWithClient(wizardRoute, wizardPath)
-    expect(await screen.findByRole('status')).toHaveTextContent('Geri yüklemeyi başlatmak için masaüstü ekranı gerekir. Telefonda yalnızca durumu görüntüleyebilirsiniz.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.')
   })
 
-  it('tells a phone user in English that starting a restore needs a desktop screen', async () => {
+  it('tells a phone user in English that starting a restore needs a wider screen', async () => {
     changeLanguage('en')
     setViewport(false)
     renderWithClient(wizardRoute, wizardPath)
-    expect(await screen.findByRole('status')).toHaveTextContent('Starting a restore needs a desktop screen. On a phone you can only view status.')
+    expect(await screen.findByRole('status')).toHaveTextContent('This action needs a wider screen. Use a computer or widen the window.')
   })
 
   it('shows no desktop-required message on a desktop', async () => {

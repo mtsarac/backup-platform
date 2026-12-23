@@ -301,11 +301,11 @@ describe('SecurityPage', () => {
     if (width >= 1024) {
       expect(screen.getByRole('button', { name: 'TOTP’yi kaldır' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Kurtarma kodlarını yeniden oluştur' })).toBeInTheDocument()
-      expect(screen.queryByText('İki faktörlü doğrulamayı ve kurtarma kodlarını değiştirmek için bilgisayar kullanın.')).not.toBeInTheDocument()
+      expect(screen.queryByText('Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.')).not.toBeInTheDocument()
     } else {
       expect(screen.queryByRole('button', { name: 'TOTP’yi kaldır' })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Kurtarma kodlarını yeniden oluştur' })).not.toBeInTheDocument()
-      expect(screen.getByText('İki faktörlü doğrulamayı ve kurtarma kodlarını değiştirmek için bilgisayar kullanın.')).toBeInTheDocument()
+      expect(screen.getByText('Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.')).toBeInTheDocument()
     }
     expect(apiMock).not.toHaveBeenCalledWith('auth/security/totp/setup', expect.anything())
     expect(apiMock).not.toHaveBeenCalledWith('auth/security/totp/remove', expect.anything())

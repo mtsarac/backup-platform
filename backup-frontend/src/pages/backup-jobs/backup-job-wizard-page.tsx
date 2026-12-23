@@ -1,6 +1,8 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { useLocation, useSearchParams } from 'react-router-dom'
-import { ErrorNotice } from '@/components/ui/notice'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { DesktopNotice, ErrorNotice } from '@/components/ui/notice'
+import { linkClass } from '@/components/ui/form-styles'
+import { ArrowLeft } from 'lucide-react'
 import { PageHeader } from '@/components/ui/page-header'
 import { QueryState } from '@/components/data/query-state'
 import { useTenant } from '@/features/tenancy/use-tenant'
@@ -9,9 +11,11 @@ import { selectableNames } from '@/features/discovery/job-prefill'
 import { PlanGate } from '@/features/subscription/plan-access-notice'
 import type { JobDraft } from '@/features/backup-jobs/job-form-values'
 import { JobWizard } from '@/features/backup-jobs/job-wizard'
+import { useDesktopPage } from '@/hooks/use-large-screen'
 
 export function BackupJobWizardPage() {
   useLanguage()
+  const { large, available } = useDesktopPage()
   const { tenantId } = useTenant()
   const [params] = useSearchParams()
   const routeState = useLocation().state as { returnState?: { draft?: JobDraft }; storageConnectionId?: string } | null
@@ -26,6 +30,10 @@ export function BackupJobWizardPage() {
   </>
   return <div className="space-y-6">
     <PageHeader crumbs={[{ label: tx('Yedekleme işleri'), to: `/tenants/${tenantId}/backup-jobs` }, { label: tx('Yeni iş') }]} title={tx('Yeni yedekleme işi')} description={tx("Kaynak, depolama, zamanlama ve koruma ayarlarını adım adım belirleyin.")} />
-    <PlanGate>{body}</PlanGate>
+    {!large && <>
+      <DesktopNotice />
+      <Link to={`/tenants/${tenantId}/backup-jobs`} className={`inline-flex items-center gap-1 text-sm ${linkClass}`}><ArrowLeft aria-hidden="true" className="size-4" />{tx('Yedekleme işleri')}</Link>
+    </>}
+    {available && <div hidden={!large}><PlanGate>{body}</PlanGate></div>}
   </div>
 }

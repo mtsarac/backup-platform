@@ -1,7 +1,9 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { QueryState } from '@/components/data/query-state'
-import { ErrorNotice } from '@/components/ui/notice'
+import { DesktopNotice, ErrorNotice } from '@/components/ui/notice'
+import { linkClass } from '@/components/ui/form-styles'
 import { PageHeader } from '@/components/ui/page-header'
 import { Stepper } from '@/components/ui/stepper'
 import { useAgents } from '@/features/agents/hooks'
@@ -13,10 +15,12 @@ import { awaitingCapabilities, CAPABILITY_POLL_MS } from '@/features/first-backu
 import { ComputerStep } from '@/features/first-backup/computer-step'
 import { ProgressStep } from '@/features/first-backup/progress-step'
 import { PlanGate } from '@/features/subscription/plan-access-notice'
+import { useDesktopPage } from '@/hooks/use-large-screen'
 import { useTenant } from '@/features/tenancy/use-tenant'
 
 export function FirstBackupPage() {
   useLanguage()
+  const { large, available } = useDesktopPage()
   const { tenantId } = useTenant()
   const base = `/tenants/${tenantId}`
   const agents = useAgents(tenantId, false, list => awaitingCapabilities(list) ? CAPABILITY_POLL_MS : false)
@@ -26,7 +30,11 @@ export function FirstBackupPage() {
   const current = needComputer ? 0 : created ? jobSteps.length - 1 : wizardStep
   return <div className="space-y-6">
     <PageHeader crumbs={[{ label: tx('Ana sayfa'), to: base }, { label: tx('İlk yedek') }]} title={tx('İlk yedeğinizi alın')} description={tx('Bilgisayarınızı seçin, yedeklenecek veriyi işaretleyin ve başlayın.')} />
-    <PlanGate>
+    {!large && <>
+      <DesktopNotice />
+      <Link to={base} className={linkClass}>{tx('Ana sayfa')}</Link>
+    </>}
+    {available && <div hidden={!large}><PlanGate>
       <Stepper steps={jobSteps.map(item => stepLabel(item))} current={current} />
       <QueryState isPending={agents.isPending} error={agents.error}>
         {needComputer
@@ -35,7 +43,7 @@ export function FirstBackupPage() {
             ? <FirstBackupRun jobs={created} base={base} />
             : <JobWizard key={`${tenantId}:first-backup`} firstBackup showStepper={false} stepIndex={wizardStep} onStepIndexChange={setWizardStep} onSaved={jobs => setCreated(jobs)} />}
       </QueryState>
-    </PlanGate>
+    </PlanGate></div>}
   </div>
 }
 

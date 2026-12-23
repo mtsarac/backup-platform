@@ -98,11 +98,15 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 
 ## Mobile
 
-- Below 1024 px, a signed-in mutation MUST be hidden on pages, in dialogs and on direct links, and MUST send no request. (component test; pending #1030)
-- Below 1024 px MAY be offered: ending one session, ending all sessions, "this was not me", sign-in, password reset, changing the password and email verification. (component test)
+- Below 1024 px, a signed-in mutation MUST be hidden on pages, in dialogs and on direct links, and MUST send no request. (component test)
+- Below 1024 px MAY be offered: ending one session, ending all sessions, "this was not me", sign-in and its second-factor steps, password reset, changing your own password, email verification, sign out, and opening a notification (which marks it read). (component test)
+- Automatic requests that need no click MAY run below 1024 px: session refresh, passkey sign-in steps, and saving language or theme when the server stores them. (component test)
+- A plain export or file link that changes nothing MAY be used below 1024 px. Starting a backup download MUST NOT be offered. (component test)
+- The demo request on the public product page is not a signed-in mutation and MAY be used below 1024 px. (component test)
 - Account deletion and passkey add or remove MUST NOT be offered below 1024 px. The page MUST say to use a computer. (component test)
 - Below 1024 px, opening a notification MUST mark it as read, as on the desktop. Other notification changes, such as mark all as read, MUST stay hidden below 1024 px. (component test)
-- If a workflow crosses below 1024 px, a new submission MUST NOT be possible, typed data MUST be kept or discarded only after asking, and the result of a request already sent MUST stay visible. (component test; pending #1030)
+- If a workflow crosses below 1024 px, a new submission MUST NOT be possible, typed data MUST be kept or discarded only after asking, and the result of a request already sent MUST stay visible. When the window grows again, the workflow continues. (component test)
+- A blocked action MUST say in plain words that a wider screen is needed: "Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin." (component test)
 
 ## Actions and dialogs
 

@@ -4,7 +4,7 @@ import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { apiRequest } from '@/lib/api/client'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { ErrorNotice } from '@/components/ui/notice'
+import { DesktopNotice, ErrorNotice } from '@/components/ui/notice'
 import { PageHeader } from '@/components/ui/page-header'
 import { Fact, Facts, Section } from '@/components/ui/section'
 import { AccountTabs } from '@/pages/account/account-layout'
@@ -55,7 +55,7 @@ export function AccountPage({ embedded = false }: { embedded?: boolean }) {
     <Section title={tx('Tehlikeli bölge')} description={tx('Hesabınızı silme talebi gönderin.')} tone="danger">
       <div className="space-y-4">
         <p className="text-sm text-muted-foreground">{tx('Silme talebi gönderdiğinizde hesabınız hemen devre dışı bırakılır ve 30 gün sonra kalıcı olarak silinir.')}</p>
-        {!large && <p className="text-sm text-muted-foreground">{tx('Hesabınızı silmek için bilgisayar kullanın.')}</p>}
+        {!large && <DesktopNotice />}
         {large && <>
         {requested ? <>
           <Facts columns={1}>

@@ -267,7 +267,7 @@ describe('Passkeys management page', () => {
     } else {
       expect(screen.queryByRole('button', { name: 'Geçiş anahtarı ekle' })).not.toBeInTheDocument()
       expect(screen.queryAllByRole('button', { name: /İşlemler/ })).toHaveLength(0)
-      expect(screen.getByText('Bu ayarı değiştirmek için bilgisayar kullanın.')).toBeInTheDocument()
+      expect(screen.getByText('Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.')).toBeInTheDocument()
     }
     expect(api).not.toHaveBeenCalledWith('auth/passkeys/register/options', expect.anything())
     expect(api.mock.calls.filter(([, options]) => options?.method === 'DELETE')).toHaveLength(0)

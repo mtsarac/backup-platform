@@ -434,7 +434,7 @@ describe('Connection list states', () => {
   it('shows a view-only notice instead of the wizard on small screens', async () => {
     setViewport(false)
     mount(`${base}/connections/new`)
-    expect(await screen.findByText('Bağlantı eklemek için masaüstü ekranı gerekir')).toBeInTheDocument()
+    expect(await screen.findByText('Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'İleri' })).not.toBeInTheDocument()
   })
 })

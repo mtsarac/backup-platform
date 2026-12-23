@@ -3,7 +3,7 @@ import { chooseOption } from '@/test/select'
 import axe from 'axe-core'
 import userEvent from '@testing-library/user-event'
 import { render } from '@/test/render'
-import { setViewport } from '@/test/viewport'
+import { setViewport, setViewportWidth } from '@/test/viewport'
 import { axeViolations } from '@/test/axe'
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -1173,5 +1173,15 @@ describe('Tenant shares page design language', () => {
     await screen.findByText('Audit inspection')
     const phone = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
     expect(phone.violations).toEqual([])
+  })
+  it('offers no share download below 1024 px', async () => {
+    permissions.role = 'PlatformAdmin'
+    serve([platformAdminShare])
+    setViewportWidth(1023)
+    renderSharesPage()
+    await screen.findByText('Audit inspection')
+    expect(screen.queryByRole('button', { name: 'İndir' })).not.toBeInTheDocument()
+    expect(request.mock.calls.some(([path]) => String(path).includes('downloads'))).toBe(false)
+    setViewportWidth(1440)
   })
 })

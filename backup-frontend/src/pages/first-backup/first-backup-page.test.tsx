@@ -13,6 +13,7 @@ import { getRestore, getRestores, getRestoreTargets, startRestoreVerification } 
 import { getDiscoveryAgents, getDiscoveryInstance, getDiscoveryInstances, rescanDiscoveryAgent } from '@/features/discovery/api'
 import { makeDatabase, makeDetail, makeInstance, makeStatus, supportedAgent } from '@/features/discovery/test-fixtures'
 import { getTenantConnections, getTenantProviders } from '@/features/storage-connections/api'
+import { setViewportWidth } from '@/test/viewport'
 import { catalog, makeConnection } from '@/features/storage-connections/test-fixtures'
 import { getTenantStorageQuota } from '@/features/storage/api'
 import { makeTenantQuota, noPlanQuota } from '@/features/storage/test-data'
@@ -354,5 +355,17 @@ describe('plan access', () => {
     vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
     await act(async () => { await client.invalidateQueries({ queryKey: ['tenant', 'tenant-a', 'storage-quota'] }) })
     expect(await screen.findByRole('radio', { name: /^Veritabanı/ })).toBeInTheDocument()
+  })
+  it.each([1023, 1024])('blocks the first backup flow below 1024 px (%i)', async (width) => {
+    setViewportWidth(width)
+    mount()
+    if (width >= 1024) {
+      expect(await screen.findByRole('radio', { name: /^Veritabanı/ })).toBeInTheDocument()
+    } else {
+      expect(await screen.findByText('Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.')).toBeVisible()
+      expect(screen.queryByRole('radio', { name: /^Veritabanı/ })).not.toBeInTheDocument()
+      expect(saveBackupJob).not.toHaveBeenCalled()
+    }
+    setViewportWidth(1440)
   })
 })

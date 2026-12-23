@@ -12,7 +12,7 @@ import { catalog, makeConnection, makeManaged } from '@/features/storage-connect
 import { getAgents } from '@/features/agents/api'
 import { axeViolations } from '@/test/axe'
 import { changeLanguage } from '@/lib/i18n/runtime'
-import { setViewport } from '@/test/viewport'
+import { setViewport, setViewportWidth } from '@/test/viewport'
 import { getTenantStorageQuota } from '@/features/storage/api'
 import { makeTenantQuota, noPlanQuota } from '@/features/storage/test-data'
 
@@ -551,13 +551,26 @@ describe('adım adım sihirbaz', () => {
     expect(within(screen.getByRole('complementary', { name: 'Canlı özet' })).getByText('Adım 3 / 4: Zamanlama ve Koruma')).toBeInTheDocument()
     expect(within(screen.getByRole('complementary', { name: 'Canlı özet' })).getByText('Hiç silinmesin')).toBeInTheDocument()
   })
-  it('keeps the live summary in a closed block on a narrow screen', async () => {
+  it('blocks the wizard on a narrow screen', async () => {
     setViewport(false)
     renderPage()
+    expect(await screen.findByText('Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.')).toBeInTheDocument()
+    expect(screen.queryByRole('complementary', { name: 'Canlı özet' })).not.toBeInTheDocument()
+  })
+  it('keeps typed data when the window shrinks below 1024 px and continues when it grows', async () => {
+    setViewportWidth(1024)
+    const view = renderPageWithRouter()
     await reach(0)
-    const block = within(screen.getByRole('complementary', { name: 'Canlı özet' })).getByText('Özet', { selector: 'summary' }).closest('details')
-    expect(block).not.toHaveAttribute('open')
-    expect(block).toHaveTextContent('Adım 1 / 4: Kaynak')
+    fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'ERP backup' } })
+    setViewportWidth(1023)
+    await act(async () => { await view.router.navigate('/tenants/tenant-a/backup-jobs/new', { replace: true }) })
+    expect(screen.getByText('Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.')).toBeInTheDocument()
+    expect(screen.getByLabelText('İş adı')).toHaveValue('ERP backup')
+    expect(screen.getByLabelText('İş adı').closest('[hidden]')).not.toBeNull()
+    setViewportWidth(1024)
+    await act(async () => { await view.router.navigate('/tenants/tenant-a/backup-jobs/new', { replace: true }) })
+    expect(screen.getByLabelText('İş adı')).toHaveValue('ERP backup')
+    expect(screen.queryByText('Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.')).not.toBeInTheDocument()
   })
   it('checks every step again before saving when an earlier step was emptied on the way back', async () => {
     renderPage()

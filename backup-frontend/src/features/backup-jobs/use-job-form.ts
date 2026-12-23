@@ -15,6 +15,7 @@ import type { BackupConfiguration, BackupJob, BackupJobInput } from '@/features/
 import { ApiError } from '@/lib/api/client'
 import { isUncertainError } from '@/lib/idempotency-key'
 import { errorMessage, failureMessage } from '@/lib/api/failure-messages'
+import { beginDesktopAction } from '@/lib/desktop-only'
 
 export type CreatedJob = { id: string; name: string }
 export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }: { job?: BackupJob; prefill?: JobPrefill; draft?: JobDraft; storageConnectionId?: string; onSaved?: (created: readonly CreatedJob[]) => void }) {
@@ -140,6 +141,9 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
   async function createMany(input: BackupJobInput) {
     const outcome = { ...results }
     const created = createdJobs.current
+    const endAction = beginDesktopAction()
+    if (!endAction) { saving.current = false; return }
+    try {
     for (const database of selected.filter(item => outcome[item] !== 'ok')) {
       const request = uncertain.current.get(database) ?? { ...input, name: `${input.name} – ${database}`, configuration: { ...input.configuration, database } }
       try {
@@ -154,6 +158,7 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
       }
       setResults({ ...outcome })
     }
+    } finally { endAction() }
     setResults({ ...outcome })
     saving.current = false
     if (selected.every(item => outcome[item] === 'ok')) finish(created)

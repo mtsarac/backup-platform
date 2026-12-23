@@ -12,6 +12,17 @@ How the behaviour rules in `DESIGN.md` are built. Outcomes stay in `DESIGN.md`; 
 - Back and Forward tests cover the request mapping, sort focus and an out-of-range page, for example in `src/features/restores/restores.test.tsx`.
 - A local, ephemeral picker may keep its selection in component state instead of the URL.
 
+## Mobile
+
+- `useLargeScreen` in `src/hooks/use-large-screen.ts` is the only width source; the breakpoint is 1024 px.
+- Every mutation goes through TanStack Query. The global `MutationCache` in `src/lib/query-client.ts` refuses a mutation below 1024 px unless the mutation sets `meta: desktopException` from `src/lib/desktop-only.ts`. The exceptions are the list in `DESIGN.md`, marked at the mutation itself.
+- An action that sends several requests runs in `runDesktopAction`, so the width is decided once at the start and every request of that action can finish.
+- A refused mutation throws `DesktopRequiredError`, which renders as the desktop notice through `ErrorNotice`, never as a server failure.
+- Controls are hidden with `useLargeScreen` at the page, dialog and row level. `DataTable` already hides row menus and bulk selection below 1024 px. `ConfirmDialog` disables its confirm and shows the notice unless it sets `desktopException`.
+- A page that exists only to change data renders its header, the notice and a link back to its list, with no form.
+- A direct-link page keeps its read-only data and shows the notice where the blocked action would be.
+- Typed data stays when the window shrinks; a submission already sent keeps its result visible. When the window grows again, the controls return.
+
 ## Unsaved changes
 
 - `useLeaveGuard` in `src/features/backup-jobs/discard-changes-link.tsx` combines React Router's `useBlocker` with `beforeunload`.
