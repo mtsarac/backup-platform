@@ -28,6 +28,7 @@ public sealed class PlatformOperationsContextTests
         "core/infrastructure/Backups/PostgreSqlTenantRecoveryKeyPlatformStore.cs",
         "core/infrastructure/Backups/PostgreSqlTenantWrapKeyPlatformStore.cs",
         "core/infrastructure/Backups/PostgreSqlUploadBandwidthPlatformStore.cs",
+        "core/infrastructure/Backups/StoredLogins.cs",
         "core/infrastructure/Discovery/PostgreSqlDiscoveryPlatformStore.cs",
         "core/infrastructure/Downloads/PostgreSqlDownloadPlatformStore.cs",
         "core/infrastructure/Identity/PostgreSqlIdentityStore.cs",

@@ -38,7 +38,7 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
         await StorageTargetGate.EnsureJobTargetAsync(context, job.TenantId, job.Configuration, cancellationToken);
         if (job.IsChainEnabled && await BackupRunEligibility.AnotherChainJobAsync(context, job, cancellationToken))
             throw new InvalidBackupScheduleException("plan", "chain_job_exists", "Another chain-enabled job already protects this database on this agent.");
-        await HoldLoginAsync(context, job.Configuration, cancellationToken);
+        await using var login = await HoldLoginAsync(context, job.Configuration, cancellationToken);
         context.BackupJobs.Add(job);
         BackupAudit.AddJobEvent(context, job, actor, job.CreatedAt, AuditActions.BackupJobCreated);
         try { await context.SaveChangesAsync(cancellationToken); }
@@ -50,11 +50,10 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
         await transaction.CommitAsync(cancellationToken);
         return job;
     }
-    private static async Task HoldLoginAsync(PlatformDbContext context, BackupConfiguration configuration, CancellationToken cancellationToken)
-    {
-        if (!await StoredLogins.HoldAsync(context.PlatformSide(), configuration.DatabaseCredentialReference, cancellationToken))
-            throw new InvalidBackupJobException("configuration.databaseLogin", "login_expired");
-    }
+    private static async Task<IAsyncDisposable> HoldLoginAsync(PlatformDbContext context, BackupConfiguration configuration, CancellationToken cancellationToken) =>
+        await StoredLogins.TryHoldAsync(context, configuration.DatabaseCredentialReference, cancellationToken)
+            ?? throw new InvalidBackupJobException("configuration.databaseLogin", "login_expired");
+
     public async Task<BackupJob?> FindJobByIdempotencyKeyAsync(TenantId tenantId, string idempotencyKey, CancellationToken cancellationToken)
     {
         await using var context = Open(tenantId);
@@ -94,7 +93,7 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
         update.ObserveBeforeUpdate?.Invoke(job);
         job.Update(update.Name, update.AgentId, update.Configuration, update.RetryPolicy ?? job.RetryPolicy, update.OverlapPolicy ?? job.OverlapPolicy);
         update.ApplyUnderLock?.Invoke(job);
-        await HoldLoginAsync(context, job.Configuration, cancellationToken);
+        await using var login = await HoldLoginAsync(context, job.Configuration, cancellationToken);
         if (job.IsChainEnabled && await BackupRunEligibility.AnotherChainJobAsync(context, job, cancellationToken))
             throw new InvalidBackupScheduleException("plan", "chain_job_exists", "Another chain-enabled job already protects this database on this agent.");
         BackupAudit.RecordJobChanges(context, job, before, actor, now);

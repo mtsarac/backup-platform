@@ -6,12 +6,29 @@ internal static class StoredLogins
 {
     private const string VaultPrefix = "dbc-";
 
-    internal static async Task<bool> HoldAsync(Persistence.PlatformDbContext platform, string? reference, CancellationToken cancellationToken)
+    internal static async Task<IAsyncDisposable?> TryHoldAsync(Persistence.PlatformDbContext context, string? reference, CancellationToken cancellationToken)
     {
-        if (reference?.StartsWith(VaultPrefix, StringComparison.Ordinal) != true) return true;
-        var claimed = await platform.Database.SqlQuery<string>(
-            $"""SELECT "Reference" AS "Value" FROM job_credential_claims WHERE "Reference" = {reference} FOR UPDATE""").ToListAsync(cancellationToken);
-        return claimed.Count > 0 || await IsReferencedAsync(platform, reference, cancellationToken);
+        if (reference?.StartsWith(VaultPrefix, StringComparison.Ordinal) != true) return new Hold(null);
+        var platform = Persistence.PlatformOperationsDbContext.Create(context.Options);
+        try
+        {
+            await platform.Database.BeginTransactionAsync(cancellationToken);
+            var claimed = await platform.Database.SqlQuery<string>(
+                $"""SELECT "Reference" AS "Value" FROM job_credential_claims WHERE "Reference" = {reference} FOR UPDATE""").ToListAsync(cancellationToken);
+            if (claimed.Count > 0 || await IsReferencedAsync(platform, reference, cancellationToken)) return new Hold(platform);
+            await platform.DisposeAsync();
+            return null;
+        }
+        catch
+        {
+            await platform.DisposeAsync();
+            throw;
+        }
+    }
+
+    private sealed class Hold(Persistence.PlatformDbContext? platform) : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync() => platform?.DisposeAsync() ?? ValueTask.CompletedTask;
     }
 
     internal static Task<bool> IsReferencedAsync(Persistence.PlatformDbContext platform, string reference, CancellationToken cancellationToken) =>

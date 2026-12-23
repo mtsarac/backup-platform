@@ -122,8 +122,8 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         foreach (var part in parts)
             operation.QueuePart(Guid.NewGuid(), part.Plan.BackupType, now, part.Plan.FirstLsn, part.Plan.LastLsn, part.Plan.ArtifactId, part.Replica.Id);
         foreach (var part in parts.Skip(1)) operation.PinReplica(part.Replica.Id, now);
-        if (!await StoredLogins.HoldAsync(context.PlatformSide(), operation.Target.DatabaseCredentialReference, cancellationToken))
-            throw new InvalidRestoreRequestException("target.databaseCredentialReference", "login_expired");
+        await using var login = await StoredLogins.TryHoldAsync(context, operation.Target.DatabaseCredentialReference, cancellationToken)
+            ?? throw new InvalidRestoreRequestException("target.databaseCredentialReference", "login_expired");
         context.RestoreOperations.Add(operation);
         AddAudit(context, operation, now, command.RequestedByUserId, "restore.chain.requested");
         if (command.OverwriteConfirmed) AddAudit(context, operation, now, command.RequestedByUserId, "restore.overwrite_confirmed");
@@ -218,8 +218,8 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         if (command.Purpose == RestorePurpose.Execution) operation.QueuePart(Guid.NewGuid(), source.BackupType, command.Now);
         foreach (var part in operation.Parts)
             if (operation.Pins.All(pin => pin.Ordinal != part.Ordinal)) operation.PinReplica(part.ReplicaId, command.Now);
-        if (!await StoredLogins.HoldAsync(context.PlatformSide(), operation.Target.DatabaseCredentialReference, cancellationToken))
-            throw new InvalidRestoreRequestException("target.databaseCredentialReference", "login_expired");
+        await using var login = await StoredLogins.TryHoldAsync(context, operation.Target.DatabaseCredentialReference, cancellationToken)
+            ?? throw new InvalidRestoreRequestException("target.databaseCredentialReference", "login_expired");
         context.RestoreOperations.Add(operation);
         AddAudit(context, operation, command.Now, command.RequestedByUserId, command.Purpose switch
         {

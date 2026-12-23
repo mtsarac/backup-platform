@@ -288,7 +288,8 @@ internal sealed class DiscoveryStoreCore(Func<TenantId?, PlatformDbContext> open
         {
             return new BindOutcome(BindStatus.NotFound);
         }
-        if (!await StoredLogins.HoldAsync(context, credentialReference, cancellationToken))
+        await using var login = await StoredLogins.TryHoldAsync(context, credentialReference, cancellationToken);
+        if (login is null)
         {
             return new BindOutcome(BindStatus.LoginGone);
         }
