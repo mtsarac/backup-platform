@@ -17,6 +17,7 @@ import { AccessPill } from '@/features/discovery/access-pill'
 import { DatabaseTable } from '@/features/discovery/database-table'
 import { useDiscoveryAgents, useDiscoveryInstance, useSaveCredential, useVerifyInstance } from '@/features/discovery/hooks'
 import { useLargeScreen } from '@/hooks/use-large-screen'
+import { runDesktopAction } from '@/lib/desktop-only'
 import { canCreateJob, databaseSelectable, engineLabels, isRescanThrottled, isStaleList, plainReasonText, reasonText, sourceLabels, staleListNote, staleListTitle, TLS_UNAVAILABLE } from '@/features/discovery/status'
 import type { DiscoveryInstanceDetail } from '@/features/discovery/types'
 import { DatabaseLoginFields } from '@/features/backup-jobs/database-login-fields'
@@ -47,8 +48,10 @@ function CredentialSection({ instance, save, verify, needsLogin }: { instance: D
     if (!large) return
     setSubmitted(true)
     if (usesPassword && loginErrors(login, hasStored)) return
-    save.mutate({ credentialReference: usesPassword ? instance.credential.credentialReference : null, databaseLogin: usesPassword ? login : null, integratedSecurity: isMssql && integrated, encrypt, trustServerCertificate: instance.credential.trustServerCertificate },
-      { onSuccess: () => verify.mutate(instance.id) })
+    void runDesktopAction(async () => {
+      await save.mutateAsync({ credentialReference: usesPassword ? instance.credential.credentialReference : null, databaseLogin: usesPassword ? login : null, integratedSecurity: isMssql && integrated, encrypt, trustServerCertificate: instance.credential.trustServerCertificate })
+      await verify.mutateAsync(instance.id)
+    }).catch(() => undefined)
   }}>
     {usesPassword && <DatabaseLoginFields idPrefix="credential" login={login} hasStored={hasStored} errors={loginProblem} onChange={setLogin} />}
     {isMssql && <CheckField label={tx("Windows hesabıyla giriş yap")} checked={integrated} onChange={event => setIntegrated(event.target.checked)} />}

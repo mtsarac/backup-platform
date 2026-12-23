@@ -8,6 +8,7 @@ import { PlatformNotificationTransportsPage } from './platform-notification-tran
 import { setFeatureFlags } from '@/features/feature-flags/feature-flags'
 import { tx } from '@/lib/i18n'
 import { setViewportWidth } from '@/test/viewport'
+import { axeViolations } from '@/test/axe'
 
 vi.mock('@/features/platform/notifications/api')
 vi.mock('@/features/platform/notifications/administration', () => ({ NotificationAdministration: () => null }))
@@ -159,6 +160,7 @@ describe('platform notification transports page', () => {
       expect(screen.queryByRole('region', { name: tx('E-posta (SMTP)') })).not.toBeInTheDocument()
     }
     expect(api.updateEmailTransport).not.toHaveBeenCalled()
+    expect(await axeViolations(document.body)).toEqual([])
     setViewportWidth(1440)
   })
 })

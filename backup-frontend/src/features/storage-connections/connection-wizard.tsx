@@ -17,6 +17,7 @@ import { TechnicalDetails } from '@/components/ui/technical-details'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { activeSecretFields, buildConfiguration, buildSecretValues, configurationComplete, hasSecretInput, initialFieldValues, providerPayload, secretsComplete } from './descriptor-values'
 import type { FieldValues } from './descriptor-values'
+import { runDesktopAction } from '@/lib/desktop-only'
 import { useGoogleOAuth } from './use-google-oauth'
 import { useCreateTenantConnection, useTenantConnectionOps, useTenantConnections, useTenantProviders } from './hooks'
 import { CapabilityChips } from './connection-parts'
@@ -170,8 +171,11 @@ function ConnectionWizardForm() {
     setCreateError(null)
     setSaving(true)
     try {
-      let connection = await ops.update.mutateAsync({ connection: created, input: { name: name.trim(), configuration: buildConfiguration(descriptor.configFields, config) } })
-      if (hasSecretInput(values)) connection = await ops.setSecret.mutateAsync({ connection, values })
+      let connection = created
+      await runDesktopAction(async () => {
+        connection = await ops.update.mutateAsync({ connection, input: { name: name.trim(), configuration: buildConfiguration(descriptor.configFields, config) } })
+        if (hasSecretInput(values)) connection = await ops.setSecret.mutateAsync({ connection, values })
+      })
       setCreated(connection)
       setStep('review')
       ops.test.mutate(connection)

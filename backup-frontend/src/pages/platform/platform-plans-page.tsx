@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { useLargeScreen } from '@/hooks/use-large-screen'
+import { runDesktopAction } from '@/lib/desktop-only'
 import { PageHeader } from '@/components/ui/page-header'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
@@ -71,9 +72,11 @@ export function PlatformPlansPage() {
   const confirmBulk = () => {
     if (bulk === null) return
     const targets = selectedPlans.filter(plan => !plan.isSystem && plan.enabled !== bulk)
-    Promise.all(targets.map(plan => setEnabled.mutateAsync({ planId: plan.planId, enabled: bulk })))
-      .then(() => { setSelected([]); setBulk(null) })
-      .catch(() => undefined)
+    void runDesktopAction(async () => {
+      await Promise.all(targets.map(plan => setEnabled.mutateAsync({ planId: plan.planId, enabled: bulk })))
+      setSelected([])
+      setBulk(null)
+    }).catch(() => undefined)
   }
   return <div className="space-y-6">
     <PageHeader title={tx("Plans")} description={tx("Depolama planlarını yönetin. 1 GB = 1.000.000.000 bayt (ondalık).")} actions={large && !empty && <Button onClick={() => setCreating(true)}>{tx("Yeni plan")}</Button>} />
