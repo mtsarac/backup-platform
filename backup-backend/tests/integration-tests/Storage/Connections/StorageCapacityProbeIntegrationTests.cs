@@ -387,11 +387,12 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             Assert.Equal(HttpStatusCode.Conflict, wrongOwner.StatusCode);
             using var siblingPoll = await original.PollAsync(sibling);
             Assert.Empty(AgentWorld.ReadJson(siblingPoll).GetProperty("tasks").EnumerateArray());
+
+            clock.Advance(TimeSpan.FromSeconds(121));
+            using (await original.HeartbeatAsync(agent, AgentWorld.Heartbeat(capabilityRevision: AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(CapacityProbeProtocol.Capability)).Revision))) { }
         }
 
-        clock.Advance(TimeSpan.FromSeconds(121));
         await using var restarted = await AgentWorld.CreateAsync(fixture, clock: clock);
-        using (await restarted.HeartbeatAsync(agent, AgentWorld.Heartbeat(capabilityRevision: AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(CapacityProbeProtocol.Capability)).Revision))) { }
         var second = await ClaimAsync(restarted, agent);
         Assert.Equal(first.TaskId, second.TaskId);
         Assert.NotEqual(first.LeaseToken, second.LeaseToken);
