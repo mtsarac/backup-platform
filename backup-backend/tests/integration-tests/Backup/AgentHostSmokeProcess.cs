@@ -130,7 +130,7 @@ internal sealed class AgentHostSmokeProcess : IAsyncDisposable
         using var process = Process.Start(publish) ?? throw new InvalidOperationException("dotnet publish could not start.");
         var log = Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
         process.WaitForExit();
-        var text = log.Wait(TimeSpan.FromSeconds(10)) ? log.Result : "(dotnet publish output did not close after the process exited)";
+        var text = log.Wait(TimeSpan.FromSeconds(10)) ? string.Concat(log.Result) : "(dotnet publish output did not close after the process exited)";
         if (process.ExitCode != 0) throw new InvalidOperationException($"dotnet publish of {project} failed ({process.ExitCode}):\n{text}");
         return Path.Combine(output, OperatingSystem.IsWindows() ? "BackupPlatform.Agent.Host.exe" : "BackupPlatform.Agent.Host");
     }
