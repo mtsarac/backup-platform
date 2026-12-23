@@ -41,6 +41,8 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         RAISE EXCEPTION 'The user notification tenant backfill changed % rows, expected %', changed, expected;
                     END IF;
                 END $$;
+                ALTER TABLE public."user_notifications" ADD CONSTRAINT fk_user_notification_event_tenant
+                    FOREIGN KEY ("EventId", "TenantId") REFERENCES public."notification_events" ("Id", "TenantId") ON DELETE CASCADE;
                 """);
 
             foreach (var table in new[] { "notification_events", "user_notifications" })

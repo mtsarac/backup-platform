@@ -115,6 +115,36 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
             (await DeniedAsync(connection, tenantA.Value, false, $"INSERT INTO public.\"user_notifications\" (\"Id\", \"EventId\", \"UserId\", \"TenantId\") VALUES ('{Guid.NewGuid()}', '{ownEvent}', '{other.Value}', '{Guid.NewGuid()}')")).SqlState);
         Assert.Equal(1, await ExecuteAsync(connection, tenantA.Value, false, $"INSERT INTO public.\"user_notifications\" (\"Id\", \"EventId\", \"UserId\", \"TenantId\") VALUES ('{Guid.NewGuid()}', '{foreignEvent}', '{member.Value}', '{tenantA.Value}')"));
         Assert.Equal(3, await CountAsync(connection, null, true, $"SELECT count(*) FROM public.\"user_notifications\" WHERE \"EventId\" IN ('{ownEvent}', '{foreignEvent}')"));
+
+        var tenantB = await _kit.AddTenantAsync();
+        var tenantBEvent = Guid.NewGuid();
+        var platformEvent = Guid.NewGuid();
+        await fixture.ExecuteAsync($$"""
+            INSERT INTO public."notification_events" ("Id", "TenantId", "Type", "Phase", "Severity", "SubjectKind", "SubjectName", "FactsJson", "DedupKey", "OccurredAt", "CreatedAt") VALUES
+              ('{{tenantBEvent}}', '{{tenantB.Value}}', 'backup_failed', 'Raised', 'Warning', 'backup', 'tenant b event', '{}', 'rls-tenant-b', now(), now()),
+              ('{{platformEvent}}', NULL, 'security_alert', 'Raised', 'Warning', 'user', 'platform event', '{}', 'rls-platform', now(), now());
+            """);
+        string Insert(Guid eventId, string tenant) =>
+            $"INSERT INTO public.\"user_notifications\" (\"Id\", \"EventId\", \"UserId\", \"TenantId\") VALUES ('{Guid.NewGuid()}', '{eventId}', '{member.Value}', {tenant})";
+        var ownTenant = $"'{tenantA.Value}'";
+        foreach (var eventId in new[] { tenantBEvent, platformEvent })
+            Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, (await DeniedAsync(connection, tenantA.Value, false, Insert(eventId, ownTenant))).SqlState);
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await DeniedAsync(connection, tenantA.Value, false, Insert(platformEvent, "NULL"))).SqlState);
+        var sharedEvent = Guid.NewGuid();
+        await fixture.ExecuteAsync($$"""
+            INSERT INTO public."notification_events" ("Id", "TenantId", "Type", "Phase", "Severity", "SubjectKind", "SubjectName", "FactsJson", "DedupKey", "OccurredAt", "CreatedAt")
+            VALUES ('{{sharedEvent}}', '{{tenantA.Value}}', 'artifact_shared', 'Raised', 'Info', 'artifact', 'shared', '{}', 'rls-shared', now(), now());
+            """);
+        foreach (var (eventId, tenant, platform) in new[] { (sharedEvent, ownTenant, false), (platformEvent, "NULL", true) })
+        {
+            await using var transaction = await connection.BeginTransactionAsync();
+            await SetScopeAsync(connection, transaction, platform ? null : tenantA.Value, platform);
+            await using var insert = new NpgsqlCommand(Insert(eventId, tenant), connection, transaction);
+            Assert.Equal(1, await insert.ExecuteNonQueryAsync());
+            await transaction.CommitAsync();
+        }
+        Assert.Equal(new[] { sharedEvent.ToString("D"), platformEvent.ToString("D") }.Order(StringComparer.Ordinal),
+            await UserRowsAsync(connection, member.Value, $"SELECT \"Id\"::text FROM public.\"notification_events\" WHERE \"Id\" IN ('{sharedEvent}', '{platformEvent}', '{tenantBEvent}') ORDER BY 1"));
     }
 
     [Fact]

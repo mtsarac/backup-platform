@@ -130,6 +130,34 @@ public sealed class TenantWorkflowRowLevelSecurityIntegrationTests(PostgreSqlFix
             Assert.Equal(HttpStatusCode.NotFound, removed.StatusCode);
     }
 
+    [Fact]
+    public async Task TheDeletionLookupOfATenantRequestReadsInTheTenantScope()
+    {
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
+        var tenant = scenario.Setup.Tenant;
+        var account = await scenario.World.SeedUserAsync();
+        await scenario.World.GrantAsync(tenant, account);
+        await scenario.World.GrantAsync((await scenario.World.CreateTenantAsync()).Tenant, account);
+        var session = await scenario.World.SignInAsync(account);
+        var path = $"{scenario.Root}/context";
+        using (var before = await session.GetAsync(path))
+            Assert.Equal(HttpStatusCode.OK, before.StatusCode);
+        await fixture.ExecuteAsync($"""
+            UPDATE public."tenants" SET "DeletionRequestedAt" = now() WHERE "Id" = '{tenant.Id.Value}';
+            CREATE POLICY test_refuses_platform_scope ON public."tenants" AS RESTRICTIVE FOR SELECT TO backup_platform_runtime
+                USING ("Id" <> '{tenant.Id.Value}' OR COALESCE(current_setting('app.platform_operation', true), '') <> 'on');
+            """);
+        try
+        {
+            using var deleting = await session.GetAsync(path);
+            Assert.Equal(HttpStatusCode.Forbidden, deleting.StatusCode);
+        }
+        finally
+        {
+            await fixture.ExecuteAsync("""DROP POLICY test_refuses_platform_scope ON public."tenants";""");
+        }
+    }
+
     private static AgentDiscoveryReport SqlServerReport() => new()
     {
         Outcome = DiscoveryOutcomes.Completed,
