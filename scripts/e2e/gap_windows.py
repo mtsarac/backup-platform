@@ -223,7 +223,7 @@ def agt02_std(t):
     try:
         rc, o = winx(f"New-LocalUser -Name {user} -Password (ConvertTo-SecureString '{pwd}' -AsPlainText -Force) -AccountNeverExpires -PasswordNeverExpires | Out-Null; Add-LocalGroupMember -Group Users -Member {user}; (Get-LocalGroup | ? {{ (Get-LocalGroupMember $_ -EA 0).Name -like '*{user}' }}).Name -join ','")
         assert o.strip() == "Users", f"unexpected group membership: {o[:200]}"
-        r = run_as(user, DPAPI_PROBE.replace("$r.read = 'ok:' + $b.Length", "$r.read = 'ok:' + $b.Length"), "std", password=pwd)
+        r = run_as(user, DPAPI_PROBE, "std", password=pwd)
         assert r["positiveControl"] is True, r
         assert r["read"].startswith("denied"), f"standard user read the identity file: {r}"
         assert r["listDir"] == "denied", r

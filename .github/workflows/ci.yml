@@ -55,6 +55,8 @@ jobs:
           python3 scripts/integration/test-agent-update.py
           python3 scripts/integration/test-upgrade-from-release.py
           python3 scripts/e2e/test_lab_record.py
+          python3 scripts/integration/test-script-contracts.py
+          python3 scripts/dev/test_bootstrap.py
           bash .github/scripts/test-generate-changelog.sh
           bash .github/scripts/test-cut-release.sh
           shellcheck .github/scripts/test-generate-changelog.sh .github/scripts/test-cut-release.sh

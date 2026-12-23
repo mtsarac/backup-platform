@@ -359,7 +359,7 @@ def login_hardening():
     notes["auth_cookie_samesite"] = (re.search(r"samesite=(\w+)", cookie, re.I) or [None, None])[1]
     check(all(notes["cookie_flags"].values()), f"auth cookie flags: {notes['cookie_flags']}")
     for body in ({}, {"loginIdentifier": None, "password": None}, {"loginIdentifier": ["a"], "password": 1}, {"loginIdentifier": "a" * 5000, "password": "b" * 5000}):
-        r, _ = attempt(None, None) if False else (anon.post(BASE + "/api/auth/login", json=body, headers={"X-CSRF-TOKEN": anon.get(BASE + "/api/auth/antiforgery").json()["requestToken"]}), 0)
+        r = anon.post(BASE + "/api/auth/login", json=body, headers={"X-CSRF-TOKEN": anon.get(BASE + "/api/auth/antiforgery").json()["requestToken"]})
         check(r.status_code in (400, 401), f"malformed login body -> {r.status_code}")
     locked = statuses.count(429) + statuses.count(423)
     if ok.status_code == 200 and not locked:
