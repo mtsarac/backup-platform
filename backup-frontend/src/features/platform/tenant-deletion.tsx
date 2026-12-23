@@ -110,7 +110,7 @@ export function TenantDeletionPanel({ tenantId, tenantName, status }: { tenantId
         ? tx("Başlangıç: {0}. Silmeyi tamamlayabilirsiniz.", { "0": formatDateTime(status.requestedAt) })
         : tx("Başlangıç: {0}. Kopya kaldığı için silme henüz tamamlanamaz.", { "0": formatDateTime(status.requestedAt) })}
       actions={<>
-        {status.retryable > 0 && <Button variant="outline" disabled={retry.isPending || retryAll.isPending} onClick={() => retryAll.mutate('')}>{tx("Durdurulanları yeniden dene ({0})", { "0": status.retryable })}</Button>}
+        {status.retryable > 0 && <Button variant="outline" disabled={retry.isPending || retryAll.isPending} onClick={() => retryAll.mutate('')}>{tx("Duranları yeniden dene ({0})", { "0": status.retryable })}</Button>}
         <Button variant="outline" disabled={left > 0} onClick={() => { complete.reset(); setDialog('complete') }}>{tx("Silmeyi tamamla")}</Button>
         <Button variant="destructive" onClick={() => { force.reset(); setDialog('force') }}>{tx("Zorla bitir")}</Button>
       </>} />

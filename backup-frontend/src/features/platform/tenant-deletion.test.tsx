@@ -85,7 +85,7 @@ describe('tenant deletion', () => {
     expect(await axeViolations(container)).toEqual([])
     await userEvent.click(screen.getAllByRole('button', { name: 'Yeniden dene' })[0] as HTMLElement)
     await waitFor(() => expect(api.retryTenantDeletionReplica).toHaveBeenCalledWith('tenant-a', 'r1'))
-    await userEvent.click(screen.getByRole('button', { name: 'Durdurulanları yeniden dene (1)' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Duranları yeniden dene (1)' }))
     await waitFor(() => expect(api.retryStoppedTenantDeletion).toHaveBeenCalledWith('tenant-a'))
   })
 
