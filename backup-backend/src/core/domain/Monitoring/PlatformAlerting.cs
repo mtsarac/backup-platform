@@ -332,19 +332,17 @@ public sealed class PlatformFailedRunDigestState
 
     public void Advance(DateTimeOffset watermarkAt, DateTimeOffset digestedAt)
     {
-        WatermarkAt = BackupGuard.Timestamp(watermarkAt);
+        if (watermarkAt > WatermarkAt) WatermarkAt = BackupGuard.Timestamp(watermarkAt);
         LastDigestAt = BackupGuard.Timestamp(digestedAt);
     }
 }
 
 public sealed class PlatformFailedRunDigestEntry
 {
-    public const int MaximumDigestKeyLength = 80;
-
-    private PlatformFailedRunDigestEntry() { DigestKey = null!; }
+    private PlatformFailedRunDigestEntry() { }
 
     public Guid RunId { get; private set; }
     public BackupStatus TerminalStatus { get; private set; }
+    public int AttemptNumber { get; private set; }
     public DateTimeOffset CompletedAt { get; private set; }
-    public string DigestKey { get; private set; }
 }

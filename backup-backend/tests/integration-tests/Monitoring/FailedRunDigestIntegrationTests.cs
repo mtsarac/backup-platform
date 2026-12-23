@@ -32,7 +32,9 @@ public sealed class FailedRunDigestIntegrationTests
 
             Assert.Equal(0, await world.Service(source).SweepAsync(default));
             await world.SeedFailedRunAsync(start.AddMinutes(1), "Acme");
+            var before = await world.DigestWatermarkAsync();
             Assert.Equal(1, await world.Service(source).SweepAsync(default));
+            Assert.True(await world.DigestWatermarkAsync() >= before);
             Assert.Equal(0, await world.Service(source).SweepAsync(default));
             Assert.Equal(0, await world.Service(source).SweepAsync(default));
 
@@ -153,7 +155,7 @@ public sealed class FailedRunDigestIntegrationTests
             await world.SeedFailedRunAsync(start.AddMinutes(2), "Beta");
             Assert.Equal(0, await world.Service(source).SweepAsync(default));
 
-            world.Clock.Advance(TimeSpan.FromHours(1));
+            await world.AgeLastDigestAsync(TimeSpan.FromHours(1));
             Assert.Equal(1, await world.Service(source).SweepAsync(default));
 
             var deliveries = await DigestDeliveriesAsync(world);
@@ -206,8 +208,9 @@ public sealed class FailedRunDigestIntegrationTests
             await world.SeedFailedRunAsync(start.AddMinutes(1), "Acme");
             Assert.Equal(1, await world.Service(source).SweepAsync(default));
 
-            world.Clock.Advance(TimeSpan.FromHours(2));
-            await world.SeedFailedRunAsync(start.AddHours(2), "Beta");
+            await world.AgeLastDigestAsync(TimeSpan.FromHours(1));
+            world.Clock.Advance(TimeSpan.FromHours(1));
+            await world.SeedFailedRunAsync(start.AddMinutes(20), "Beta");
             Assert.Equal(1, await world.Service(source).SweepAsync(default));
             Assert.Equal(2, await world.DigestEntryCountAsync());
 
@@ -216,6 +219,30 @@ public sealed class FailedRunDigestIntegrationTests
             Assert.Equal(1, await world.DigestEntryCountAsync());
             Assert.Equal(0, await world.Service(source).SweepAsync(default));
             Assert.Equal(2, (await DigestDeliveriesAsync(world)).Count);
+        });
+    }
+
+    [Fact]
+    public async Task A_run_that_fails_again_after_a_manual_retry_is_reported_again()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var source = new FakeStatusSource();
+            var start = world.Clock.GetUtcNow();
+            await world.Service(source).SweepAsync(default);
+            var run = await world.SeedFailedRunAsync(start.AddMinutes(1), "Acme");
+            Assert.Equal(1, await world.Service(source).SweepAsync(default));
+
+            await world.FailAgainAsync(run.RunId, start.AddMinutes(10));
+            await world.AgeLastDigestAsync(TimeSpan.FromHours(1));
+            Assert.Equal(1, await world.Service(source).SweepAsync(default));
+
+            var deliveries = await DigestDeliveriesAsync(world);
+            Assert.Equal(2, deliveries.Count);
+            Assert.Contains($"run https://backup.example.com/tenants/{run.TenantId:D}/backup-runs/{run.RunId:D}", deliveries[1].Body);
         });
     }
 }

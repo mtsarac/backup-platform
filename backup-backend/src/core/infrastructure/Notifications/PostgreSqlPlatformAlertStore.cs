@@ -273,36 +273,27 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
 
         public void AddFailedRunDigestState(PlatformFailedRunDigestState state) => context.PlatformFailedRunDigestState.Add(state);
 
-        public async Task<IReadOnlyList<FailedRunDigestWorkspace>> RecordFailedRunsDigestedAsync(DateTimeOffset since, string digestKey) =>
-            await context.Database.SqlQuery<FailedRunDigestWorkspace>($"""
+        public async Task<IReadOnlyList<FailedRunDigestRow>> RecordFailedRunsDigestedAsync(DateTimeOffset since) =>
+            await context.Database.SqlQuery<FailedRunDigestRow>($"""
                 WITH inserted AS (
-                    INSERT INTO platform_failed_run_digest_entries ("RunId", "TerminalStatus", "CompletedAt", "DigestKey")
-                    SELECT r."Id", r."Status", r."CompletedAt", {digestKey}
-                    FROM backup_runs r
-                    WHERE r."CompletedAt" >= {since} AND r."Status" IN (5, 7)
-                    ON CONFLICT ("RunId", "TerminalStatus") DO NOTHING
-                    RETURNING "RunId", "TerminalStatus", "CompletedAt"
+                    INSERT INTO platform_failed_run_digest_entries ("RunId", "TerminalStatus", "AttemptNumber", "CompletedAt")
+                    SELECT a."RunId", a."Status", a."Number", a."CompletedAt"
+                    FROM backup_run_attempts a
+                    WHERE a."CompletedAt" >= {since} AND a."Status" IN (5, 7)
+                    ON CONFLICT ("RunId", "TerminalStatus", "AttemptNumber") DO NOTHING
+                    RETURNING "RunId", "TerminalStatus", "AttemptNumber", "CompletedAt"
                 )
-                SELECT r."TenantId" AS "TenantId", t."Name" AS "TenantName", count(*)::int AS "Count",
+                SELECT r."TenantId" AS "TenantId", t."Name" AS "TenantName",
+                       COALESCE(a."TerminalReason", CASE i."TerminalStatus" WHEN 7 THEN 'AgentLost' ELSE NULL END) AS "TerminalReason",
+                       count(*)::int AS "Count",
                        (array_agg(r."JobId" ORDER BY i."CompletedAt" DESC, i."RunId" DESC))[1] AS "RepresentativeJobId",
                        (array_agg(i."RunId" ORDER BY i."CompletedAt" DESC, i."RunId" DESC))[1] AS "RepresentativeRunId",
                        max(i."CompletedAt") AS "LatestCompletedAt"
                 FROM inserted i
-                JOIN backup_runs r ON r."Id" = i."RunId" AND r."Status" = i."TerminalStatus"
+                JOIN backup_runs r ON r."Id" = i."RunId"
                 JOIN tenants t ON t."Id" = r."TenantId"
-                GROUP BY r."TenantId", t."Name"
-                ORDER BY count(*) DESC, t."Name"
-                """).ToListAsync();
-
-        public async Task<IReadOnlyList<FailedRunDigestCause>> ListFailedRunDigestCausesAsync(string digestKey) =>
-            await context.Database.SqlQuery<FailedRunDigestCause>($"""
-                SELECT r."TenantId" AS "TenantId",
-                       COALESCE(r."TerminalReason", CASE r."Status" WHEN 7 THEN 'AgentLost' ELSE NULL END) AS "TerminalReason",
-                       count(*)::int AS "Count"
-                FROM platform_failed_run_digest_entries e
-                JOIN backup_runs r ON r."Id" = e."RunId" AND r."Status" = e."TerminalStatus"
-                WHERE e."DigestKey" = {digestKey}
-                GROUP BY r."TenantId", COALESCE(r."TerminalReason", CASE r."Status" WHEN 7 THEN 'AgentLost' ELSE NULL END)
+                JOIN backup_run_attempts a ON a."TenantId" = r."TenantId" AND a."RunId" = i."RunId" AND a."Number" = i."AttemptNumber"
+                GROUP BY r."TenantId", t."Name", COALESCE(a."TerminalReason", CASE i."TerminalStatus" WHEN 7 THEN 'AgentLost' ELSE NULL END)
                 """).ToListAsync();
         public void AddDelivery(PlatformAlertDelivery delivery) => context.PlatformAlertDeliveries.Add(delivery);
     }

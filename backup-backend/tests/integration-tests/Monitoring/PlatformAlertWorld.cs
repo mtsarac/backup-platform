@@ -229,6 +229,33 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
         return (tenant.Id.Value, tenant.Name, job.Id, run.Id);
     }
 
+    public async Task FailAgainAsync(Guid runId, DateTimeOffset completedAt)
+    {
+        await using var context = Database.CreatePlatformContext();
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO backup_run_attempts
+            SELECT (jsonb_populate_record(NULL::backup_run_attempts, to_jsonb(a) || jsonb_build_object(
+                'Id', gen_random_uuid(), 'Number', 2, 'Status', 5, 'CompletedAt', {completedAt}, 'TerminalReason', 'InternalError', 'LeaseToken', NULL, 'LeaseExpiresAt', NULL))).*
+            FROM backup_run_attempts a WHERE a."RunId" = {runId} AND a."Number" = 1
+            """);
+    }
+
+    public async Task<DateTimeOffset?> DigestWatermarkAsync()
+    {
+        await using var context = Database.CreatePlatformContext();
+        return await context.PlatformFailedRunDigestState.AsNoTracking()
+            .Where(row => row.Id == PlatformFailedRunDigestState.SingletonId)
+            .Select(row => (DateTimeOffset?)row.WatermarkAt).SingleOrDefaultAsync();
+    }
+
+    public async Task AgeLastDigestAsync(TimeSpan age)
+    {
+        await using var context = Database.CreatePlatformContext();
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE platform_failed_run_digest_state SET "LastDigestAt" = "LastDigestAt" - {age} WHERE "Id" = {PlatformFailedRunDigestState.SingletonId}
+            """);
+    }
+
     public async Task<int> DigestEntryCountAsync()
     {
         await using var context = Database.CreatePlatformContext();

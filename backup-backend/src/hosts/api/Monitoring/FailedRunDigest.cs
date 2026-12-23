@@ -14,24 +14,27 @@ public static class FailedRunDigest
     public const string AuditPath = "/platform/audit";
     private const int MaximumWorkspaceNameLength = PlatformAlertCondition.MaximumSubjectLength;
 
-    public static FailedRunDigestContent? Build(
-        IReadOnlyList<FailedRunDigestWorkspace> workspaces, IReadOnlyList<FailedRunDigestCause> causes, int maxRuns, string? publicBaseUrl)
+    public static FailedRunDigestContent? Build(IReadOnlyList<FailedRunDigestRow> rows, int maxRuns, string? publicBaseUrl)
     {
-        if (workspaces.Count == 0) return null;
+        if (rows.Count == 0) return null;
+        var workspaces = Workspaces(rows);
         var runs = workspaces.Sum(workspace => workspace.Count);
         var baseUrl = publicBaseUrl?.TrimEnd('/') ?? string.Empty;
-        var ordered = workspaces.OrderByDescending(workspace => workspace.Count).ThenBy(workspace => workspace.TenantName, StringComparer.Ordinal).ToList();
-        var causesByTenant = causes.GroupBy(cause => cause.TenantId)
-            .ToDictionary(group => group.Key, group => Summarize(group));
         var body = new StringBuilder(
             $"{runs} backup {(runs == 1 ? "run" : "runs")} failed in {workspaces.Count} {(workspaces.Count == 1 ? "workspace" : "workspaces")}.");
         var listed = 0;
-        foreach (var workspace in ordered)
+        for (var index = 0; index < workspaces.Count; index++)
         {
-            if (listed + workspace.Count > maxRuns) break;
-            var segment = Segment(workspace, causesByTenant.GetValueOrDefault(workspace.TenantId), baseUrl);
+            var workspace = workspaces[index];
+            if (index > 0 && listed + workspace.Count > maxRuns) break;
+            var segment = Segment(workspace, baseUrl);
             var reserve = OverflowLine(runs - listed - workspace.Count, baseUrl).Length + 1;
-            if (body.Length + segment.Length + reserve + 1 > PlatformAlertDelivery.MaximumBodyLength) break;
+            if (body.Length + segment.Length + reserve + 1 > PlatformAlertDelivery.MaximumBodyLength)
+            {
+                if (index > 0) break;
+                segment = SummarySegment(workspace, baseUrl);
+                if (body.Length + segment.Length + reserve + 1 > PlatformAlertDelivery.MaximumBodyLength) break;
+            }
             body.Append(' ').Append(segment);
             listed += workspace.Count;
         }
@@ -42,31 +45,52 @@ public static class FailedRunDigest
             workspaces.Count, runs, listed);
     }
 
-    private static string Segment(FailedRunDigestWorkspace workspace, string? causes, string baseUrl) =>
-        $"{Shorten(workspace.TenantName)}: {workspace.Count} failed{(causes is null ? string.Empty : $" ({causes})")} " +
-        $"workspace {baseUrl}/platform/tenants/{workspace.TenantId:D} " +
-        $"job {baseUrl}/tenants/{workspace.TenantId:D}/backup-jobs/{workspace.RepresentativeJobId:D} " +
-        $"run {baseUrl}/tenants/{workspace.TenantId:D}/backup-runs/{workspace.RepresentativeRunId:D}";
+    private static List<Workspace> Workspaces(IReadOnlyList<FailedRunDigestRow> rows) =>
+        rows.GroupBy(row => row.TenantId)
+            .Select(group =>
+            {
+                var newest = group.OrderByDescending(row => row.LatestCompletedAt).ThenByDescending(row => row.RepresentativeRunId).First();
+                return new Workspace(
+                    group.Key, newest.TenantName, group.Sum(row => row.Count),
+                    newest.RepresentativeJobId, newest.RepresentativeRunId,
+                    group.Select(row => (row.TerminalReason, row.Count)).ToList());
+            })
+            .OrderByDescending(workspace => workspace.Count)
+            .ThenBy(workspace => workspace.Name, StringComparer.Ordinal)
+            .ToList();
 
-    private static string? Summarize(IEnumerable<FailedRunDigestCause> causes)
+    private static string Segment(Workspace workspace, string baseUrl) =>
+        $"{Head(workspace)} workspace {WorkspaceLink(workspace, baseUrl)} " +
+        $"job {baseUrl}/tenants/{workspace.TenantId:D}/backup-jobs/{workspace.JobId:D} " +
+        $"run {baseUrl}/tenants/{workspace.TenantId:D}/backup-runs/{workspace.RunId:D}";
+
+    private static string SummarySegment(Workspace workspace, string baseUrl) =>
+        $"{Head(workspace)} workspace {WorkspaceLink(workspace, baseUrl)}";
+
+    private static string Head(Workspace workspace) =>
+        $"{Shorten(workspace.Name)}: {workspace.Count} failed{(Summary(workspace.Causes) is { } causes ? $" ({causes})" : string.Empty)}";
+
+    private static string WorkspaceLink(Workspace workspace, string baseUrl) => $"{baseUrl}/platform/tenants/{workspace.TenantId:D}";
+
+    private static string? Summary(IReadOnlyList<(string? TerminalReason, int Count)> causes)
     {
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var cause in causes)
+        foreach (var (reason, count) in causes)
         {
-            var text = CauseText(cause.TerminalReason);
-            counts[text] = counts.GetValueOrDefault(text) + cause.Count;
+            var text = CauseText(reason);
+            counts[text] = counts.GetValueOrDefault(text) + count;
         }
         if (counts.Count == 0) return null;
         var ordered = counts.OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key, StringComparer.Ordinal).ToList();
-        var summary = new StringBuilder();
-        foreach (var (text, count) in ordered.Take(2))
-        {
-            if (summary.Length > 0) summary.Append(", ");
-            summary.Append(text).Append(' ').Append(count);
-        }
+        var named = ordered.Take(2).Select(pair => (Text: pair.Key, Count: pair.Value)).ToList();
         var rest = ordered.Skip(2).Sum(pair => pair.Value);
-        if (rest > 0) summary.Append(", other ").Append(rest);
-        return summary.ToString();
+        if (rest > 0)
+        {
+            var other = named.FindIndex(pair => pair.Text == "other");
+            if (other >= 0) named[other] = ("other", named[other].Count + rest);
+            else named.Add(("other", rest));
+        }
+        return string.Join(", ", named.Select(pair => $"{pair.Text} {pair.Count}"));
     }
 
     private static string CauseText(string? code)
@@ -83,4 +107,7 @@ public static class FailedRunDigest
 
     private static string Shorten(string value) =>
         value.Length <= MaximumWorkspaceNameLength ? value : value[..(MaximumWorkspaceNameLength - 1)] + "…";
+
+    private sealed record Workspace(
+        Guid TenantId, string Name, int Count, Guid JobId, Guid RunId, IReadOnlyList<(string? TerminalReason, int Count)> Causes);
 }

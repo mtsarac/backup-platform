@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BackupPlatform.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(PlatformDbContext))]
-    [Migration("20261223193813_FailedRunDigest")]
+    [Migration("20261223205226_FailedRunDigest")]
     partial class FailedRunDigest
     {
         /// <inheritdoc />
@@ -1435,10 +1435,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasIndex("ClaimDeadline", "Id")
                         .HasFilter("\"Status\" = 1 AND \"ClaimDeadline\" IS NOT NULL");
 
-                    b.HasIndex("CompletedAt", "Id")
-                        .HasDatabaseName("ix_backup_runs_failed_completed")
-                        .HasFilter("\"Status\" IN (5, 7)");
-
                     b.HasIndex("JobId", "TenantId");
 
                     b.HasIndex("NextAttemptAt", "Id")
@@ -1594,6 +1590,10 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasIndex("RunId", "TenantId");
 
                     b.HasIndex("Status", "LeaseExpiresAt");
+
+                    b.HasIndex("CompletedAt", "RunId", "Number")
+                        .HasDatabaseName("ix_backup_run_attempts_failed_completed")
+                        .HasFilter("\"Status\" IN (5, 7)");
 
                     b.HasIndex("TenantId", "AgentId", "EligibleAt")
                         .HasFilter("\"Status\" = 1");
@@ -3005,21 +3005,16 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.Property<int>("TerminalStatus")
                         .HasColumnType("integer");
 
+                    b.Property<int>("AttemptNumber")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("DigestKey")
-                        .IsRequired()
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)");
-
-                    b.HasKey("RunId", "TerminalStatus");
+                    b.HasKey("RunId", "TerminalStatus", "AttemptNumber");
 
                     b.HasIndex("CompletedAt")
                         .HasDatabaseName("ix_platform_failed_run_digest_entries_completed");
-
-                    b.HasIndex("DigestKey")
-                        .HasDatabaseName("ix_platform_failed_run_digest_entries_digest");
 
                     b.ToTable("platform_failed_run_digest_entries", (string)null);
                 });

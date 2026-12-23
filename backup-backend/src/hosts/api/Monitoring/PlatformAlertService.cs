@@ -82,7 +82,7 @@ public sealed class PlatformAlertService(
                         "Alert recovered", $"{condition.SubjectName} recovered.", NotificationSeverity.Info, deliveryNow);
                 }
             }
-            count += await DigestFailedRunsAsync(session, transports, now, deliveryNow);
+            count += await DigestFailedRunsAsync(session, transports, deliveryNow);
             return count;
         }, 0, cancellationToken);
         return acquired ? written : null;
@@ -155,32 +155,31 @@ public sealed class PlatformAlertService(
         return (display.Length <= room ? display : display[..room]) + "#" + hash;
     }
 
-    private async Task<int> DigestFailedRunsAsync(IPlatformAlertSession session, IReadOnlyList<TransportTarget> transports, DateTimeOffset now, DateTimeOffset deliveryNow)
+    private async Task<int> DigestFailedRunsAsync(IPlatformAlertSession session, IReadOnlyList<TransportTarget> transports, DateTimeOffset deliveryNow)
     {
         var state = await session.GetFailedRunDigestStateAsync();
         if (state is null)
         {
-            session.AddFailedRunDigestState(new PlatformFailedRunDigestState(now, null));
+            session.AddFailedRunDigestState(new PlatformFailedRunDigestState(deliveryNow, null));
             return 0;
         }
         if (!transports.Any(transport => transport.Recipients.Count > 0)) return 0;
-        if (state.LastDigestAt is { } last && now - last < options.FailedRunDigestInterval) return 0;
-        var digestKey = $"{FailedRunDigest.ConditionKey}#{Guid.NewGuid():N}";
-        var workspaces = await session.RecordFailedRunsDigestedAsync(state.WatermarkAt, digestKey);
-        if (workspaces.Count == 0) return 0;
-        var content = FailedRunDigest.Build(workspaces, await session.ListFailedRunDigestCausesAsync(digestKey), options.FailedRunDigest.MaxRuns, notifications.PublicBaseUrl);
+        if (state.LastDigestAt is { } last && deliveryNow - last < options.FailedRunDigestInterval) return 0;
+        var rows = await session.RecordFailedRunsDigestedAsync(state.WatermarkAt);
+        var content = FailedRunDigest.Build(rows, options.FailedRunDigest.MaxRuns, notifications.PublicBaseUrl);
         if (content is null) return 0;
+        var eventKey = $"{FailedRunDigest.ConditionKey}#{Guid.NewGuid():N}";
         var count = 0;
         foreach (var transport in transports)
         {
             foreach (var recipient in transport.Recipients)
             {
-                session.AddDelivery(new PlatformAlertDelivery(Guid.NewGuid(), FailedRunDigest.ConditionKey, digestKey, recipient, transport.Name,
+                session.AddDelivery(new PlatformAlertDelivery(Guid.NewGuid(), FailedRunDigest.ConditionKey, eventKey, recipient, transport.Name,
                     content.Title, content.Body, NotificationSeverity.Critical, deliveryNow));
                 count++;
             }
         }
-        state.Advance(workspaces.Max(workspace => workspace.LatestCompletedAt) - FailedRunDigestPolicy.Overlap, now);
+        state.Advance(rows.Max(row => row.LatestCompletedAt) - FailedRunDigestPolicy.Overlap, deliveryNow);
         return count;
     }
 }

@@ -12,18 +12,18 @@ public sealed class FailedRunDigestTests
     private static readonly Guid Run = Guid.Parse("44444444-4444-4444-4444-444444444444");
     private const string Base = "https://backup.example.com";
 
-    private static FailedRunDigestWorkspace Workspace(Guid tenant, string name, int count) =>
-        new(tenant, name, count, Job, Run, DateTimeOffset.UnixEpoch);
-
-    private static FailedRunDigestCause Cause(Guid tenant, string? reason, int count) =>
-        new(tenant, reason, count);
+    private static FailedRunDigestRow Row(Guid tenant, string name, string? reason, int count, DateTimeOffset? latest = null) =>
+        new(tenant, name, reason, count, Job, Run, latest ?? DateTimeOffset.UnixEpoch);
 
     [Fact]
     public void Groups_by_workspace_largest_first_and_names_the_two_most_frequent_causes()
     {
         var content = FailedRunDigest.Build(
-            [Workspace(Beta, "Beta", 2), Workspace(Acme, "Acme", 5)],
-            [Cause(Beta, "SqlBackupFailed", 2), Cause(Acme, "StorageUnavailable", 3), Cause(Acme, "AuthenticationFailed", 2)],
+            [
+                Row(Beta, "Beta", "SqlBackupFailed", 2),
+                Row(Acme, "Acme", "StorageUnavailable", 3),
+                Row(Acme, "Acme", "AuthenticationFailed", 2)
+            ],
             maxRuns: 50, Base);
 
         Assert.NotNull(content);
@@ -44,8 +44,11 @@ public sealed class FailedRunDigestTests
     public void Only_the_two_largest_causes_are_named_and_the_rest_is_other()
     {
         var content = FailedRunDigest.Build(
-            [Workspace(Acme, "Acme", 6)],
-            [Cause(Acme, "StorageUnavailable", 3), Cause(Acme, "AuthenticationFailed", 2), Cause(Acme, "OperationTimedOut", 1)],
+            [
+                Row(Acme, "Acme", "StorageUnavailable", 3),
+                Row(Acme, "Acme", "AuthenticationFailed", 2),
+                Row(Acme, "Acme", "OperationTimedOut", 1)
+            ],
             maxRuns: 50, Base);
 
         Assert.NotNull(content);
@@ -53,12 +56,25 @@ public sealed class FailedRunDigestTests
     }
 
     [Fact]
-    public void An_unknown_or_missing_failure_code_is_other()
+    public void Other_is_named_once_even_when_an_unknown_code_is_already_in_the_top_two()
     {
         var content = FailedRunDigest.Build(
-            [Workspace(Acme, "Acme", 3)],
-            [Cause(Acme, "NotACode", 2), Cause(Acme, null, 1)],
+            [
+                Row(Acme, "Acme", "NotACode", 3),
+                Row(Acme, "Acme", "StorageUnavailable", 2),
+                Row(Acme, "Acme", "AuthenticationFailed", 1)
+            ],
             maxRuns: 50, Base);
+
+        Assert.NotNull(content);
+        Assert.Contains("Acme: 6 failed (other 4, backup storage was temporarily unavailable 2)", content.Body);
+        Assert.Equal(1, Occurrences(content.Body, "other"));
+    }
+
+    [Fact]
+    public void An_unknown_or_missing_failure_code_is_other()
+    {
+        var content = FailedRunDigest.Build([Row(Acme, "Acme", "NotACode", 2), Row(Acme, "Acme", null, 1)], maxRuns: 50, Base);
 
         Assert.NotNull(content);
         Assert.Contains("Acme: 3 failed (other 3)", content.Body);
@@ -67,10 +83,10 @@ public sealed class FailedRunDigestTests
     [Fact]
     public void The_run_cap_moves_the_rest_into_one_overflow_line_with_the_audit_link()
     {
-        var workspaces = Enumerable.Range(0, 10)
-            .Select(index => Workspace(Guid.NewGuid(), $"Workspace {index}", 10)).ToList();
+        var rows = Enumerable.Range(0, 10)
+            .Select(index => Row(Guid.NewGuid(), $"Workspace {index}", "StorageUnavailable", 10)).ToList();
 
-        var content = FailedRunDigest.Build(workspaces, [], maxRuns: 30, Base);
+        var content = FailedRunDigest.Build(rows, maxRuns: 30, Base);
 
         Assert.NotNull(content);
         Assert.Equal(100, content.Runs);
@@ -82,12 +98,23 @@ public sealed class FailedRunDigestTests
     }
 
     [Fact]
+    public void The_largest_workspace_is_listed_even_when_it_alone_exceeds_the_cap()
+    {
+        var content = FailedRunDigest.Build([Row(Acme, "Acme", "StorageUnavailable", 60)], maxRuns: 50, Base);
+
+        Assert.NotNull(content);
+        Assert.Contains("Acme: 60 failed", content.Body);
+        Assert.Equal(60, content.ListedRuns);
+        Assert.DoesNotContain("more:", content.Body);
+    }
+
+    [Fact]
     public void The_body_never_exceeds_the_delivery_limit_and_the_total_stays_in_the_first_line()
     {
-        var workspaces = Enumerable.Range(0, 40)
-            .Select(index => Workspace(Guid.NewGuid(), new string((char)('a' + index % 26), 100), 1)).ToList();
+        var rows = Enumerable.Range(0, 40)
+            .Select(index => Row(Guid.NewGuid(), new string((char)('a' + index % 26), 100), "StorageUnavailable", 1)).ToList();
 
-        var content = FailedRunDigest.Build(workspaces, [], maxRuns: 50, Base);
+        var content = FailedRunDigest.Build(rows, maxRuns: 50, Base);
 
         Assert.NotNull(content);
         Assert.Equal(40, content.Runs);
@@ -100,13 +127,13 @@ public sealed class FailedRunDigestTests
     [Fact]
     public void No_failed_run_produces_no_message()
     {
-        Assert.Null(FailedRunDigest.Build([], [], maxRuns: 50, Base));
+        Assert.Null(FailedRunDigest.Build([], maxRuns: 50, Base));
     }
 
     [Fact]
     public void Without_a_public_base_url_the_paths_stay_relative_and_readable()
     {
-        var content = FailedRunDigest.Build([Workspace(Acme, "Acme", 1)], [], maxRuns: 50, publicBaseUrl: null);
+        var content = FailedRunDigest.Build([Row(Acme, "Acme", "StorageUnavailable", 1)], maxRuns: 50, publicBaseUrl: null);
 
         Assert.NotNull(content);
         Assert.Contains($"workspace /platform/tenants/{Acme:D}", content.Body);
@@ -115,10 +142,18 @@ public sealed class FailedRunDigestTests
     [Fact]
     public void One_failed_run_reads_in_the_singular()
     {
-        var content = FailedRunDigest.Build([Workspace(Acme, "Acme", 1)], [], maxRuns: 50, Base);
+        var content = FailedRunDigest.Build([Row(Acme, "Acme", "StorageUnavailable", 1)], maxRuns: 50, Base);
 
         Assert.NotNull(content);
         Assert.Equal("Backup failures: 1 run", content.Title);
         Assert.StartsWith("1 backup run failed in 1 workspace.", content.Body);
+    }
+
+    private static int Occurrences(string value, string text)
+    {
+        var count = 0;
+        for (var index = value.IndexOf(text, StringComparison.Ordinal); index >= 0; index = value.IndexOf(text, index + text.Length, StringComparison.Ordinal))
+            count++;
+        return count;
     }
 }
