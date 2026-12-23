@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import hashlib
 import json
+import math
+import os
 import re
 import subprocess
 import sys
@@ -8,7 +10,10 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
 
-PARTS = 4
+MAX_PARTS = 6
+TARGET_SECONDS = 1200
+DEFAULT_CLASS_SECONDS = 1.0
+CLASS_TIMES = Path(__file__).with_name("integration-class-times.txt")
 SAMPLE_SECONDS = 1
 CONTAINER_USE = re.compile(
     r"TestContainers\.(MsSql|AgentHost|Sftp|S3)\w*|SftpServer\.Current|MsSqlServer\.(ForAgentHost|FromEnvironment)"
@@ -45,45 +50,106 @@ def class_filter(name, classes):
     return terms[0] if len(terms) == 1 else f"({'&'.join(terms)})"
 
 
-def classes_using_shared_containers(tests_dir):
+def container_kind(match):
+    if match[1]:
+        return match[1].lower()
+    return "sftp" if match[0].startswith("Sftp") else "mssql"
+
+
+def container_classes(tests_dir):
     sources = {
         path: path.read_text(encoding="utf-8-sig")
         for path in tests_dir.rglob("*.cs")
         if path.name != "TestContainers.cs" and not {"bin", "obj"} & set(path.relative_to(tests_dir).parts)
     }
-    selected = {path for path, text in sources.items() if CONTAINER_USE.search(text)}
-    while True:
-        helpers = {name for path in selected for name in TYPE_DECLARATION.findall(sources[path]) if not name.endswith("Tests")}
+    keys = {
+        path: {container_kind(match) for match in CONTAINER_USE.finditer(text)}
+        for path, text in sources.items()
+    }
+    keys = {path: found for path, found in keys.items() if found}
+    while keys:
+        helpers = {}
+        for path, found in keys.items():
+            for name in TYPE_DECLARATION.findall(sources[path]):
+                if not name.endswith("Tests"):
+                    helpers.setdefault(name, set()).update(found)
         if not helpers:
             break
-        mentions = re.compile(r"\b(?:%s)\b" % "|".join(sorted(helpers)))
-        more = {path for path, text in sources.items() if path not in selected and mentions.search(text)}
+        more = {}
+        for path, text in sources.items():
+            if path in keys:
+                continue
+            for name, found in helpers.items():
+                if re.search(rf"\b{re.escape(name)}\b", text):
+                    more[path] = found
+                    break
         if not more:
             break
-        selected |= more
-    return {name for path in selected for name in TYPE_DECLARATION.findall(sources[path])}
+        keys.update(more)
+    owners = {}
+    for path, found in keys.items():
+        for name in TYPE_DECLARATION.findall(sources[path]):
+            owners.setdefault(name, set()).update(found)
+    return {name: "+".join(sorted(found)) for name, found in owners.items()}
 
 
-def split(classes, container_names):
-    shared = sorted(name for name in classes if name.rsplit(".", 1)[-1].split("+")[0] in container_names)
-    total = sum(classes.values())
-    parts = [list(shared), *([] for _ in range(PARTS - 1))]
-    before = sum(classes[name] for name in shared)
-    for name in sorted(set(classes) - set(shared)):
-        parts[min(PARTS - 1, int((before + classes[name] / 2) * PARTS / total))].append(name)
-        before += classes[name]
-    return [part for part in parts if part]
+def split(weights, container_keys, count):
+    items = []
+    groups = {}
+    for name, seconds in weights.items():
+        key = container_keys.get(name.rsplit(".", 1)[-1].split("+")[0])
+        if key:
+            groups.setdefault(key, []).append(name)
+        else:
+            items.append((seconds, name, [name]))
+    for key, names in groups.items():
+        items.append((sum(weights[name] for name in names), key, sorted(names)))
+    items.sort(key=lambda item: (-item[0], item[1]))
+    target = sum(weights.values()) / count
+    parts = [[] for _ in range(count)]
+    loads = [0.0] * count
+    while items:
+        seconds, _label, members = items.pop(0)
+        if len(members) > 1 and seconds > target:
+            items = sorted(
+                [(weights[name], name, [name]) for name in members] + items,
+                key=lambda item: (-item[0], item[1]),
+            )
+            continue
+        index = min(range(count), key=lambda candidate: (loads[candidate], candidate))
+        parts[index].extend(members)
+        loads[index] += seconds
+    return [sorted(part) for part in parts if part]
+
+
+def class_times():
+    path = Path(os.environ.get("BP_TEST_CLASS_TIMES_FILE", CLASS_TIMES))
+    times = {}
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            name, seconds = line.rsplit(None, 1)
+            times[name] = float(seconds)
+    average = sum(times.values()) / len(times) if times else DEFAULT_CLASS_SECONDS
+    return times, average
+
+
+def part_count(total_seconds):
+    return max(1, min(MAX_PARTS, math.ceil(total_seconds / TARGET_SECONDS)))
 
 
 def plan(listing, tests_dir, base_filter, out_dir):
     tests = listed_tests(listing)
     if not tests:
         raise SystemExit("Error: test discovery listed no tests; check the test filter and build output.")
-    sizes = {name: len(names) for name, names in tests.items()}
-    parts = split(sizes, classes_using_shared_containers(tests_dir))
+    times, average = class_times()
+    weights = {name: times.get(name, average) for name in tests}
+    parts = split(weights, container_classes(tests_dir), part_count(sum(weights.values())))
     planned, filters = [], []
     for number, part in enumerate(parts, 1):
-        expression = "|".join(class_filter(name, sizes) for name in part)
+        expression = "|".join(class_filter(name, tests) for name in part)
         if base_filter:
             expression = f"({expression})&({base_filter})"
         (out_dir / f"part-{number}.filter").write_text(expression, encoding="utf-8")

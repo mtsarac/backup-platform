@@ -11,6 +11,7 @@ build_args=()
 select_only=false
 exclude_args=()
 only_part=
+parts_mode=false
 kept_results=
 
 while (($#)); do
@@ -25,7 +26,7 @@ while (($#)); do
         --part)
             (($# >= 2)) && [[ $2 =~ ^[1-9]/[1-9]$ && ${2%/*} -le ${2#*/} ]] || fail '--part needs N/TOTAL, for example 2/4.'
             only_part=$2
-            full=true
+            parts_mode=true
             shift ;;
         --results)
             (($# >= 2)) && [[ -n $2 && $2 != -* ]] || fail '--results needs a directory.'
@@ -40,9 +41,9 @@ while (($#)); do
                 'Usage: run-integration.sh [--full] [--part N/TOTAL] [--results DIR] [--base REF] [--no-build] [--select-only] [--exclude FILTER]' \
                 'Runs integration test slices affected by paths changed since REF (default origin/main or main).' \
                 '--full runs the entire integration-tests project.' \
-                'A full run, requested or escalated, uses several consecutive test processes so each one returns its memory.' \
-                '--part runs one of those processes, so separate machines can share a full run; TOTAL must match the plan.' \
-                '--results keeps the result files of a full run in DIR.' \
+                'A full run, requested or escalated, is divided by measured class time into parts; each part is one test process so separate machines can share the run.' \
+                '--part runs one matrix part of that plan; TOTAL is the matrix size and must not be smaller than the plan.' \
+                '--results keeps the result files in DIR.' \
                 '--no-build reuses existing Release build output.' \
                 '--select-only prints the resolved selection without running tests.' \
                 '--exclude adds a dotnet test filter exclusion, for example FullyQualifiedName!~SomeTests.'
@@ -404,9 +405,14 @@ run_in_parts() {
         fail 'Could not list the integration tests.'
     fi
     part_count="$(python3 "$parts_tool" plan "$results_dir/listed.txt" tests/integration-tests "$filter_expr" "$results_dir")"
-    local parts_to_run=() summary_args=()
+    local parts_to_run=() summary_args=() matrix_total
     if [[ -n $only_part ]]; then
-        ((${only_part#*/} == part_count)) || fail "--part $only_part does not match the plan of $part_count parts."
+        matrix_total=${only_part#*/}
+        (( matrix_total >= part_count )) || fail "--part $only_part asks for fewer parts than the plan needs ($part_count)."
+        if (( ${only_part%/*} > part_count )); then
+            printf 'Integration part %s: no tests, the plan has %s parts.\n' "$only_part" "$part_count"
+            exit 0
+        fi
         parts_to_run=("${only_part%/*}")
         summary_args=("${only_part%/*}")
     else
@@ -436,7 +442,7 @@ run_in_parts() {
 
 start_ns="$(monotonic_ns)"
 cd -- "$checkout_root/backup-backend"
-if [[ $run_all == true ]]; then
+if [[ $run_all == true || $parts_mode == true ]]; then
     run_in_parts
     exit
 fi
