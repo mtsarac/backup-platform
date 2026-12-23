@@ -8,6 +8,7 @@ using BackupPlatform.Domain.Storage;
 using BackupPlatform.Infrastructure.Backups;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.IntegrationTests;
 
@@ -27,11 +28,12 @@ internal sealed class CallerRetentionClock : IRetentionClock
     public Task<DateTimeOffset> NowAsync(DateTimeOffset callerNow, CancellationToken cancellationToken) => Task.FromResult(callerNow);
 }
 
-internal sealed class RetentionStoreFacade(DbContextOptions<PlatformDbContext> options, BackupRetentionOptions? retention = null, IStoredObjectProbe? probe = null)
+internal sealed class RetentionStoreFacade(DbContextOptions<PlatformDbContext> options, BackupRetentionOptions? retention = null, IStoredObjectProbe? probe = null,
+    IRetentionClock? clock = null, ILogger<PostgreSqlBackupRetentionPlatformStore>? logger = null)
     : IBackupRetentionStore, IBackupRetentionPlatformStore
 {
     private readonly IStoredObjectProbe _probe = probe ?? DelegateProbe.AllStored;
-    private readonly PostgreSqlBackupRetentionPlatformStore _platform = new(options, probe ?? DelegateProbe.AllStored, retention, CallerRetentionClock.Instance);
+    private readonly PostgreSqlBackupRetentionPlatformStore _platform = new(options, probe ?? DelegateProbe.AllStored, retention, clock ?? CallerRetentionClock.Instance, logger: logger);
     private IBackupRetentionStore For(TenantId tenantId) => new PostgreSqlBackupRetentionStore(options, new MutableTenantContext(tenantId), _probe, retention);
 
     public Task<BackupArtifactDeleteResult> RequestDeleteAsync(TenantId tenantId, Guid artifactId, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken, BackupDeleteWarning? seenWarning = null) => For(tenantId).RequestDeleteAsync(tenantId, artifactId, requestedByUserId, now, cancellationToken, seenWarning);

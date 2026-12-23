@@ -15,11 +15,13 @@ using BackupPlatform.Domain.Restores;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
 public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<PlatformDbContext> options, IStoredObjectProbe probe,
-    BackupRetentionOptions? retention = null, IRetentionClock? clock = null, AgentConnectivityOptions? connectivity = null) : IBackupRetentionPlatformStore
+    BackupRetentionOptions? retention = null, IRetentionClock? clock = null, AgentConnectivityOptions? connectivity = null,
+    ILogger<PostgreSqlBackupRetentionPlatformStore>? logger = null) : IBackupRetentionPlatformStore
 {
     public async Task<BackupArtifactRecord?> GetArtifactAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken)
     {
@@ -118,7 +120,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
                                     && attempt.Status != BackupStatus.Running && attempt.Status != BackupStatus.Paused
                                 select new
                                 {
-                                    ArtifactId = artifact.Id, ReplicaId = replica.Id, artifact.FirstLsn,
+                                    ArtifactId = artifact.Id, ReplicaId = replica.Id, artifact.FirstLsn, artifact.LastLsn, artifact.BackupType,
                                     FinishedAt = (artifact.IsCopyOnly == true || artifact.DatabaseFamilyId == null ? null : artifact.BackupFinishedAt)
                                         ?? artifact.AcceptedAt ?? artifact.CreatedAt
                                 }).ToListAsync(cancellationToken);
@@ -126,16 +128,20 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         var approved = await decision.ApproveAsync(context, tenantId, jobId, requested, byUser: false, now, cancellationToken);
         if (approved.Count == 0) return new(0, 0, false);
 
-        var newestFirst = candidates.Where(candidate => approved.Contains(candidate.ReplicaId))
-            .OrderByDescending(candidate => candidate.FinishedAt).ThenByDescending(candidate => candidate.FirstLsn)
+        var dependentsFirst = candidates.Where(candidate => approved.Contains(candidate.ReplicaId))
+            .OrderByDescending(candidate => candidate.FinishedAt).ThenByDescending(candidate => candidate.LastLsn)
+            .ThenByDescending(candidate => candidate.FirstLsn).ThenByDescending(candidate => DependencyDepth(candidate.BackupType))
+            .ThenByDescending(candidate => candidate.ArtifactId)
             .Select(candidate => candidate.ArtifactId).Distinct().ToList();
-        var piece = newestFirst.Take(retentionOptions.DeletionMarkPieceSize).ToList();
-        var locked = new List<Guid>(piece.Count);
-        foreach (var artifactId in piece)
+        var piece = dependentsFirst.Take(retentionOptions.DeletionMarkPieceSize).ToList();
+        var free = await RetentionArtifacts.LockFreeArtifactsAsync(context, tenantId, [.. piece], cancellationToken);
+        var locked = piece.TakeWhile(free.Contains).ToList();
+        if (locked.Count < piece.Count)
         {
-            if (!await RetentionArtifacts.LockArtifactAsync(context, tenantId, artifactId, skipLocked: true, cancellationToken)) break;
-            locked.Add(artifactId);
+            logger?.LogWarning("Retention marking of job {JobId} stopped at locked backup {ArtifactId}; it and the older ones are marked in a later run.",
+                jobId, piece[locked.Count]);
         }
+        if (locked.Count == 0) return new(0, 0, false);
         decision.Freeze();
         approved = await decision.ApproveAsync(context, tenantId, jobId, requested, byUser: false, now, cancellationToken);
         var moved = 0;
@@ -152,8 +158,15 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         }
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new(locked.Count, moved, moved > 0 && locked.Count == piece.Count && newestFirst.Count > piece.Count);
+        return new(locked.Count, moved, moved > 0 && locked.Count == piece.Count && dependentsFirst.Count > piece.Count);
     }
+
+    private static int DependencyDepth(string backupType) => backupType switch
+    {
+        BackupTypes.TransactionLog => 2,
+        BackupTypes.Differential => 1,
+        _ => 0
+    };
 
     private sealed record DueReplica(Guid ReplicaId, Guid TenantId, Guid ArtifactId, Guid JobId, DateTimeOffset DueAt);
 
