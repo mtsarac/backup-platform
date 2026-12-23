@@ -25,12 +25,12 @@ export function Section({ title, description, actions, children, card, flush, cl
 }
 
 export function SettingRows({ children }: { children: ReactNode }) {
-  return <dl className="divide-y divide-border">{children}</dl>
+  return <dl className="@container divide-y divide-border">{children}</dl>
 }
 
 export function SettingRow({ name, value, action }: { name: string; value: ReactNode; action?: ReactNode }) {
   return <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
-    <dt className="w-full text-sm text-muted-foreground lg:w-48">{name}</dt>
+    <dt className="w-full text-sm text-muted-foreground lg:@lg:w-48">{name}</dt>
     <dd className={cn('min-w-0 flex-1 break-words text-sm text-foreground', typeof value === 'string' && 'lg:truncate')} title={typeof value === 'string' ? value : undefined}>{value}</dd>
     {action && <dd className="flex shrink-0 gap-2">{action}</dd>}
   </div>
