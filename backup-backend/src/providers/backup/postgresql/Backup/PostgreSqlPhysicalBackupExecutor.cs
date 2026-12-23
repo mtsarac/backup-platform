@@ -177,12 +177,27 @@ internal sealed class PostgreSqlPhysicalBackupExecutor(PostgreSqlBackupProvider 
         void Check(PostgreSqlProcessResult result, BackupFailureKind kind, string reason)
         {
             if (result.ExitCode == 0 && !result.TimedOut) return;
-            throw new Stopped(new BackupFailure(kind, stage, result.TimedOut ? "postgres.physical.timeout" : reason,
-                result.TimedOut ? "The physical PostgreSQL client operation timed out." : "The physical PostgreSQL client operation failed. No artifact was published.", result.TimedOut ? BackupFailureCause.Timeout : BackupFailureCause.Unclassified));
+            if (result.TimedOut) throw new Stopped(new BackupFailure(kind, stage, "postgres.physical.timeout", "The physical PostgreSQL client operation timed out.", BackupFailureCause.Timeout));
+            throw new Stopped(ClientFailure(logger, kind, stage, reason, result));
         }
         void Report() => progress?.Report(new BackupProgress(stage, null, null, null, time.GetUtcNow()));
     }
 
     private static string Escape(string value) => value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("=", "\\=", StringComparison.Ordinal);
+
+    internal static BackupFailure ClientFailure(ILogger logger, BackupFailureKind kind, BackupExecutionStage stage, string reason, PostgreSqlProcessResult result)
+    {
+        var classified = PostgreSqlToolFailureClassifier.Classify(PostgreSqlToolKind.BaseBackup, result.ErrorTail);
+        logger.LogWarning("PostgreSQL physical client failed with exit code {ExitCode} ({Reason}): {Output}", result.ExitCode, classified.ReasonCode, ClientOutput(result));
+        return new BackupFailure(kind, stage, reason, "The physical PostgreSQL client operation failed. No artifact was published.", classified.Cause);
+    }
+
+    internal static string ClientOutput(PostgreSqlProcessResult result)
+    {
+        var detail = string.Join(" | ", result.ErrorTail.Select(line => line.Trim()).Where(line => line.Length != 0));
+        const int limit = 1200;
+        return detail.Length > limit ? "..." + detail[^limit..] : detail;
+    }
+
     private sealed class Stopped(BackupFailure failure) : Exception { public BackupFailure Failure { get; } = failure; }
 }

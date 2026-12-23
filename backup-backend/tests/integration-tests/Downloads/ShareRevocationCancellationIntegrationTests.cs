@@ -32,31 +32,34 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         return AgentWorld.ReadJson(shareResponse).GetProperty("id").GetGuid();
     }
 
+    private static readonly TimeSpan StateWaitLimit = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan StatePollInterval = TimeSpan.FromMilliseconds(25);
+
     private static async Task WaitForRegistryAsync(ActiveDownloadRegistry registry, Func<bool> reached, string what)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(10);
+        var deadline = DateTime.UtcNow.Add(StateWaitLimit);
         while (!reached())
         {
             if (DateTime.UtcNow > deadline)
             {
-                Assert.Fail($"The download registry did not reach the expected state within 10 s: {what}. Current count is {registry.Count}.");
+                Assert.Fail($"The download registry did not reach the expected state within {StateWaitLimit.TotalSeconds} s: {what}. Current count is {registry.Count}.");
             }
-            await Task.Delay(25);
+            await Task.Delay(StatePollInterval);
         }
     }
 
     private static async Task<DownloadSession> WaitForSessionAsync(DownloadApiScenario scenario, Guid sessionId, Func<DownloadSession, bool> reached, string what)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(10);
+        var deadline = DateTime.UtcNow.Add(StateWaitLimit);
         while (true)
         {
             var session = (await scenario.Store().GetAsync(scenario.Backup.Backup.Setup.Tenant.Id, sessionId, default))!;
             if (reached(session)) return session;
             if (DateTime.UtcNow > deadline)
             {
-                Assert.Fail($"Download session {sessionId} did not reach the expected state within 10 s: {what}. Current state is {session.State} ({session.FailureCode ?? "no failure code"}).");
+                Assert.Fail($"Download session {sessionId} did not reach the expected state within {StateWaitLimit.TotalSeconds} s: {what}. Current state is {session.State} ({session.FailureCode ?? "no failure code"}).");
             }
-            await Task.Delay(25);
+            await Task.Delay(StatePollInterval);
         }
     }
 
