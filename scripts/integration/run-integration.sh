@@ -411,6 +411,7 @@ run_in_parts() {
         (( matrix_total >= part_count )) || fail "--part $only_part asks for fewer parts than the plan needs ($part_count)."
         if (( ${only_part%/*} > part_count )); then
             printf 'Integration part %s: no tests, the plan has %s parts.\n' "$only_part" "$part_count"
+            printf 'no tests\n' > "$results_dir/no-tests"
             exit 0
         fi
         parts_to_run=("${only_part%/*}")

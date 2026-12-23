@@ -358,7 +358,7 @@ jobs:
           overwrite: true
           if-no-files-found: ignore
       - name: Test report
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && hashFiles('TestResults/no-tests') == '' }}
         run: python3 .github/scripts/trx_report.py --require-passed TestResults
       - name: Failure diagnostics
         if: ${{ failure() && !cancelled() }}
