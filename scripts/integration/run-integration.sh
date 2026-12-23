@@ -351,20 +351,18 @@ fi
 if [[ $(uname -s) == Linux ]]; then
     linux_exclusion='FullyQualifiedName!~MsSqlWindowsAuthenticationIntegrationTests'
     if [[ -n $filter_expr ]]; then
-        filter_expr="(${filter_expr})&${linux_exclusion}"
+        filter_expr="(${filter_expr})&(${linux_exclusion})"
     else
         filter_expr=$linux_exclusion
     fi
 fi
-if ((${#exclude_args[@]})); then
-    IFS='&' exclusion_expr="${exclude_args[*]}"
-    unset IFS
+for exclusion in "${exclude_args[@]}"; do
     if [[ -n $filter_expr ]]; then
-        filter_expr="(${filter_expr})&(${exclusion_expr})"
+        filter_expr="(${filter_expr})&(${exclusion})"
     else
-        filter_expr=$exclusion_expr
+        filter_expr="(${exclusion})"
     fi
-fi
+done
 
 make_runtime_dir
 results_dir=$RUNTIME_DIR
@@ -383,8 +381,8 @@ run_in_parts() {
     if ((${#build_args[@]} == 0)); then
         run_redacted dotnet build tests/integration-tests -c Release
     fi
-    if ! dotnet test tests/integration-tests -c Release --no-build --list-tests "${filter_args[@]}" > "$results_dir/listed.txt" 2>&1; then
-        run_redacted cat "$results_dir/listed.txt"
+    if ! dotnet test tests/integration-tests -c Release --no-build --list-tests "${filter_args[@]}" > "$results_dir/listed.txt" 2> "$results_dir/list-errors.txt"; then
+        run_redacted cat "$results_dir/listed.txt" "$results_dir/list-errors.txt"
         fail 'Could not list the integration tests.'
     fi
     part_count="$(python3 "$parts_tool" plan "$results_dir/listed.txt" tests/integration-tests "$filter_expr" "$results_dir")"
@@ -397,8 +395,11 @@ run_in_parts() {
             --logger "trx;LogFileName=result.trx" --results-directory "$results_dir/part-$part" \
             --filter "$(< "$results_dir/part-$part.filter")" -- xUnit.MaxParallelThreads="${BP_TEST_THREADS:-4}"
         status=$?
-        ((status == 0)) && python3 "$REPO_ROOT/scripts/lib/assert-test-results.py" "$results_dir/part-$part/result.trx"
-        status=$?
+        printf '%s' "$status" > "$results_dir/part-$part.status"
+        if ((status == 0)); then
+            python3 "$REPO_ROOT/scripts/lib/assert-test-results.py" "$results_dir/part-$part/result.trx"
+            status=$?
+        fi
         set -e
         ((status == 0)) || part_status=$status
         elapsed_since "$part_start" > "$results_dir/part-$part.seconds"

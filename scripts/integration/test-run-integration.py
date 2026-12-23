@@ -34,29 +34,46 @@ class RunIntegrationTests(unittest.TestCase):
             "if args[0] == 'build':\n"
             "    sys.exit(0)\n"
             "default_tests = 'App.ATests.One,App.BTests.Two'\n"
-            "tests = [t for t in os.environ.get('BP_TEST_LIST', default_tests).split(',') if t]\n"
+            "listed = os.environ.get('BP_TEST_LIST', default_tests)\n"
+            "tests = [t for t in listed.split(',') if t]\n"
             "if '--list-tests' in args:\n"
+            "    print(os.environ.get('BP_TEST_LIST_PREAMBLE', ''))\n"
             "    print('The following Tests are available:')\n"
             "    print(''.join(f'    {t}\\n' for t in tests), end='')\n"
+            "    print(os.environ.get('BP_TEST_LIST_STDERR', ''), file=sys.stderr)\n"
             "    sys.exit(0)\n"
             "selected = args[args.index('--filter') + 1] if '--filter' in args else ''\n"
-            "classes = re.findall(r'FullyQualifiedName~([\\w.+]+)\\.(?=[|)]|$)', selected)\n"
-            "if classes:\n"
-            "    tests = [t for t in tests if t.split('(')[0].rsplit('.', 1)[0] in classes]\n"
+            "terms = re.findall(r'FullyQualifiedName~([\\w.+`]+)\\.((?:&FullyQualifiedName!~[\\w.+`]+\\.)*)(?=[|)]|$)', selected)\n"
+            "def fqn(name):\n"
+            "    return re.sub(r'(<.*)?(\\(.*)?$', '', name)\n"
+            "def matches(name):\n"
+            "    return any(f'{c}.' in fqn(name) and not any(f'{x}.' in fqn(name) for x in re.findall(r'!~([\\w.+`]+)\\.', banned)) for c, banned in terms)\n"
+            "if terms:\n"
+            "    tests = [t for t in tests if matches(t)]\n"
+            "ran = tests + [t for t in os.environ.get('BP_TEST_EXTRA', '').split(',') if t and matches(t)]\n"
+            "expanded = os.environ.get('BP_TEST_EXPANDED')\n"
+            "if expanded in ran:\n"
+            "    ran.remove(expanded)\n"
+            "    ran += [f'{expanded}(value: 1)', f'{expanded}(value: 2)']\n"
             "failing = os.environ.get('BP_TEST_FAILING')\n"
             "dropped = os.environ.get('BP_TEST_DROPPED')\n"
-            "rows = [(t, 'Failed' if t == failing else 'Passed') for t in tests if t != dropped]\n"
+            "rows = [(t, 'Failed' if t == failing else 'Passed') for t in ran if t != dropped]\n"
             "if 'BP_TEST_TRX_OUTCOMES' in os.environ:\n"
-            "    rows = [(f'Test{i}', o) for i, o in enumerate(os.environ['BP_TEST_TRX_OUTCOMES'].split(',')) if o]\n"
+            "    by_name = dict(zip(listed.split(','), os.environ['BP_TEST_TRX_OUTCOMES'].split(',')))\n"
+            "    rows = [(t, by_name[t]) for t in tests if by_name.get(t)]\n"
             "exit_code = int(os.environ.get('BP_TEST_DOTNET_EXIT', '0')) or int(any(o == 'Failed' for _, o in rows))\n"
+            "crashing = os.environ.get('BP_TEST_CRASH_CLASS')\n"
+            "if crashing and any(fqn(t).rsplit('.', 1)[0] == crashing for t in tests):\n"
+            "    exit_code = 137\n"
             "results_dir = Path(args[args.index('--results-directory') + 1])\n"
             "results_dir.mkdir(parents=True, exist_ok=True)\n"
-            "xml = ''.join(f'<UnitTestResult testName={quoteattr(t)} outcome={quoteattr(o)} />' for t, o in rows)\n"
+            "xml = ''.join(f'<UnitTestResult testId=\"{i}\" testName={quoteattr(t)} outcome={quoteattr(o)} />' for i, (t, o) in enumerate(rows))\n"
+            "definitions = ''.join(f'<UnitTest id=\"{i}\"><TestMethod className={quoteattr(fqn(t).rsplit(\".\", 1)[0])} /></UnitTest>' for i, (t, _) in enumerate(rows))\n"
             "passed = sum(1 for _, o in rows if o == 'Passed')\n"
             "executed = sum(1 for _, o in rows if o != 'NotExecuted')\n"
             "trx = (\n"
             "    '<TestRun xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\">'\n"
-            "    f'<Results>{xml}</Results>'\n"
+            "    f'<Results>{xml}</Results><TestDefinitions>{definitions}</TestDefinitions>'\n"
             "    f'<ResultSummary><Counters total=\"{len(rows)}\" executed=\"{executed}\" passed=\"{passed}\" /></ResultSummary>'\n"
             "    '</TestRun>'\n"
             ")\n"
@@ -106,7 +123,7 @@ class RunIntegrationTests(unittest.TestCase):
         return [call for call in self.recorded_calls() if call[0] == "test" and "--list-tests" not in call]
 
     def classes_in(self, call):
-        return set(re.findall(r"FullyQualifiedName~([\w.+]+)\.(?=[|)]|$)", self.filter_argument(call)))
+        return set(re.findall(r"FullyQualifiedName~([\w.+`]+)\.", self.filter_argument(call)))
 
     def init_repo(self, changed_files, uncommitted_files=()):
         repo = self.root / "repo"
@@ -173,7 +190,7 @@ class RunIntegrationTests(unittest.TestCase):
         for call in parts:
             self.assertIn("--no-build", call)
             if os.uname().sysname == "Linux":
-                self.assertIn("&FullyQualifiedName!~MsSqlWindowsAuthenticationIntegrationTests", self.filter_argument(call))
+                self.assertTrue(self.filter_argument(call).endswith(")&(FullyQualifiedName!~MsSqlWindowsAuthenticationIntegrationTests)"))
         assigned = [name for call in parts for name in self.classes_in(call)]
         self.assertEqual(sorted(assigned), sorted({t.split("(")[0].rsplit(".", 1)[0] for t in tests}))
         self.assertIn("scripts/integration/run-integration.sh --full", result.stdout)
@@ -218,8 +235,74 @@ class RunIntegrationTests(unittest.TestCase):
     def test_full_run_fails_when_a_listed_test_does_not_run(self):
         result = self.invoke("--full", env_overrides={"BP_TEST_DROPPED": "App.BTests.Two", "BP_TEST_LIST": "App.ATests.One,App.BTests.Two,App.BTests.Three"})
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("listed 2, ran 1", result.stdout + result.stderr)
-        self.assertIn("listed 3 tests, the parts ran 2", result.stderr + result.stdout)
+        self.assertIn("did not run 1 listed tests, first: App.BTests.Two", result.stderr + result.stdout)
+        self.assertIn("not_run=1", result.stdout)
+
+    def test_full_run_compares_identities_and_not_only_counts(self):
+        listed = "App.ATests.One,App.BTests.Two,App.BTests.Three"
+        result = self.invoke("--full", env_overrides={"BP_TEST_LIST": listed, "BP_TEST_DROPPED": "App.BTests.Two", "BP_TEST_EXTRA": "App.BTests.Three"})
+        output = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn("did not run 1 listed tests, first: App.BTests.Two", output)
+        self.assertIn("ran unlisted or repeated tests, first: App.BTests.Three", output)
+
+    def test_full_run_allows_more_results_than_listed_only_for_a_listed_theory(self):
+        listed = "App.ATests.One,App.BTests.Theory"
+        result = self.invoke("--full", env_overrides={"BP_TEST_LIST": listed, "BP_TEST_EXPANDED": "App.BTests.Theory"})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("passed=3 failed=0", result.stdout)
+        repeated = self.invoke("--full", env_overrides={"BP_TEST_LIST": listed, "BP_TEST_EXTRA": "App.ATests.One"})
+        self.assertNotEqual(repeated.returncode, 0, repeated.stdout + repeated.stderr)
+
+    def test_full_run_does_not_let_a_class_filter_match_a_longer_class_name(self):
+        tests = ["App.ATests.One"] + [f"App.C{i}Tests.Works" for i in range(8)] + ["Zed.App.ATests.Two"]
+        result = self.invoke("--full", env_overrides={"BP_TEST_LIST": ",".join(tests)})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("passed=10 failed=0", result.stdout)
+
+    def test_full_run_reads_only_the_listed_entries_and_handles_generic_names(self):
+        tests = "App.ATests.One,App.BTests.Generic<Int32>(value: 1),App.BTests.Plain<String>"
+        noise = {"BP_TEST_LIST": tests, "BP_TEST_LIST_PREAMBLE": "    indented build noise", "BP_TEST_LIST_STDERR": "    warn: on stderr"}
+        result = self.invoke("--full", env_overrides=noise)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("passed=3 failed=0", result.stdout)
+
+    def test_full_run_fails_on_an_entry_that_is_not_a_test_name(self):
+        result = self.invoke("--full", env_overrides={"BP_TEST_LIST": "App.ATests.One,warn: something happened"})
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("not a test name: warn: something happened", result.stdout + result.stderr)
+        self.assertEqual(self.part_runs(), [])
+
+    def test_filters_with_alternatives_stay_grouped(self):
+        result = self.invoke("--full", "--exclude", "FullyQualifiedName!~X|FullyQualifiedName!~Y", "--exclude", "FullyQualifiedName!~Z")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for call in self.part_runs():
+            self.assertIn("(FullyQualifiedName!~X|FullyQualifiedName!~Y)", self.filter_argument(call))
+            self.assertIn("&(FullyQualifiedName!~Z)", self.filter_argument(call))
+            self.assertRegex(self.filter_argument(call), r"^\([^()]*\)&\(")
+
+    def test_full_run_names_a_crashed_part_with_its_exit_code_after_its_results_were_written(self):
+        tests = [f"App.C{i}Tests.Works" for i in range(9)]
+        result = self.invoke("--full", env_overrides={"BP_TEST_LIST": ",".join(tests), "BP_TEST_CRASH_CLASS": "App.C0Tests"})
+        self.assertEqual(result.returncode, 137, result.stdout + result.stderr)
+        self.assertRegex(result.stdout, r"part 1/\d+: .* exit=137")
+        self.assertIn("part 1 exited with code 137", result.stderr + result.stdout)
+        self.assertEqual(sum(len(self.classes_in(call)) for call in self.part_runs()), 9)
+
+    def test_a_failed_memory_sample_does_not_end_the_wait_for_the_test_process(self):
+        marker = self.root / "finished"
+        child = f"import time, pathlib; time.sleep(2); pathlib.Path({str(marker)!r}).write_text('done'); raise SystemExit(7)"
+        script = (
+            "import importlib.util, pathlib, sys\n"
+            f"spec = importlib.util.spec_from_file_location('parts', {str(REPO / 'scripts/integration/integration-parts.py')!r})\n"
+            "parts = importlib.util.module_from_spec(spec); spec.loader.exec_module(parts)\n"
+            "def broken(pid): raise KeyError('PPid')\n"
+            "parts.descendants_rss = broken\n"
+            f"sys.exit(parts.measure(pathlib.Path({str(self.root / 'rss')!r}), [sys.executable, '-c', {child!r}]))\n"
+        )
+        result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=15, check=False)
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertTrue(marker.is_file())
 
     def test_missing_pg_tools_fail_fast_before_dotnet(self):
         empty = self.root / "no-tools"
