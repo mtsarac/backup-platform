@@ -12,6 +12,8 @@ public sealed class BackupRetentionOptions
 
     public int MaxBatchesPerCycle { get; init; } = 20;
 
+    public int DeletionMarkPieceSize { get; init; } = 500;
+
 
     public bool DefaultRetentionEnabled { get; init; } = true;
     public TimeSpan DefaultKeepFor { get; init; } = TimeSpan.FromDays(30);
@@ -74,6 +76,7 @@ public sealed class BackupRetentionOptions
         if (ScanInterval < TimeSpan.FromSeconds(1)) problems.Add("ScanInterval must be at least one second.");
         if (BatchSize is < 1 or > 1000) problems.Add("BatchSize must be between 1 and 1000.");
         if (MaxBatchesPerCycle < 1) problems.Add("MaxBatchesPerCycle must be at least 1.");
+        if (DeletionMarkPieceSize is < 1 or > 1000) problems.Add("DeletionMarkPieceSize must be between 1 and 1000.");
         if (MinimumKeepFor < BackupRetentionPolicy.MinimumKeepForLimit) problems.Add("MinimumKeepFor must be at least one second.");
         if (MinimumDeleteGracePeriod < BackupRetentionPolicy.MinimumDeleteGraceLimit) problems.Add("MinimumDeleteGracePeriod must be at least one second.");
         try { DefaultPolicy().Validate(); }
