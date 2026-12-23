@@ -74,8 +74,9 @@ class ReportNightlyFailureTests(unittest.TestCase):
             "--repo", "mtsarac/backup-platform",
             "--run-url", "https://github.com/mtsarac/backup-platform/actions/runs/999",
             "--sha", "abcdef1234567890",
-            "--failed-job", "Integration",
-            "--failed-job", "NuGet advisories",
+            "--job-result", "Integration=failure",
+            "--job-result", "Plan=success",
+            "--job-result", "NuGet advisories=failure",
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = self.recorded_calls()
@@ -103,7 +104,7 @@ class ReportNightlyFailureTests(unittest.TestCase):
             "--repo", "mtsarac/backup-platform",
             "--run-url", "https://github.com/mtsarac/backup-platform/actions/runs/1002",
             "--sha", "9876543210fedcba",
-            "--failed-job", "Integration",
+            "--job-result", "Integration=failure",
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = self.recorded_calls()
@@ -115,13 +116,22 @@ class ReportNightlyFailureTests(unittest.TestCase):
         self.assertIn("9876543210fedcba", calls[1]["body"])
         self.assertIn("Integration", calls[1]["body"])
 
+    def test_a_cancelled_or_skipped_job_counts_as_a_failure_and_success_stays_quiet(self):
+        base = ["--repo", "mtsarac/backup-platform", "--run-url", "https://github.com/mtsarac/backup-platform/actions/runs/1004", "--sha", "cafe"]
+        quiet = self.invoke(*base, "--job-result", "Fast CI=success", "--job-result", "Integration=success")
+        self.assertEqual(quiet.returncode, 0, quiet.stdout + quiet.stderr)
+        self.assertEqual(self.recorded_calls(), [])
+        result = self.invoke(*base, "--job-result", "Fast CI=success", "--job-result", "Integration=cancelled", "--job-result", "Plan=skipped")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("**Failed jobs:** Integration (cancelled), Plan (skipped)", self.recorded_calls()[1]["body"])
+
     def test_propagates_gh_failure_and_missing_arguments(self):
         self.assertNotEqual(self.invoke().returncode, 0)
         failed = self.invoke(
             "--repo", "mtsarac/backup-platform",
             "--run-url", "https://github.com/mtsarac/backup-platform/actions/runs/1003",
             "--sha", "deadbeef",
-            "--failed-job", "Backend",
+            "--job-result", "Backend=failure",
             env_overrides={"BP_TEST_GH_EXIT": "4"},
         )
         self.assertEqual(failed.returncode, 4)

@@ -10,6 +10,8 @@ base_ref=
 build_args=()
 select_only=false
 exclude_args=()
+only_part=
+kept_results=
 
 while (($#)); do
     case "$1" in
@@ -20,16 +22,27 @@ while (($#)); do
             (($# >= 2)) && [[ -n $2 ]] || fail '--exclude needs a test filter.'
             exclude_args+=("$2")
             shift ;;
+        --part)
+            (($# >= 2)) && [[ $2 =~ ^[1-9]/[1-9]$ && ${2%/*} -le ${2#*/} ]] || fail '--part needs N/TOTAL, for example 2/4.'
+            only_part=$2
+            full=true
+            shift ;;
+        --results)
+            (($# >= 2)) && [[ -n $2 && $2 != -* ]] || fail '--results needs a directory.'
+            kept_results=$2
+            shift ;;
         --base)
             (($# >= 2)) && [[ -n $2 && $2 != -* ]] || fail '--base needs a git ref.'
             base_ref=$2
             shift ;;
         -h|--help)
             printf '%s\n' \
-                'Usage: run-integration.sh [--full] [--base REF] [--no-build] [--select-only] [--exclude FILTER]' \
+                'Usage: run-integration.sh [--full] [--part N/TOTAL] [--results DIR] [--base REF] [--no-build] [--select-only] [--exclude FILTER]' \
                 'Runs integration test slices affected by paths changed since REF (default origin/main or main).' \
                 '--full runs the entire integration-tests project.' \
                 'A full run, requested or escalated, uses several consecutive test processes so each one returns its memory.' \
+                '--part runs one of those processes, so separate machines can share a full run; TOTAL must match the plan.' \
+                '--results keeps the result files of a full run in DIR.' \
                 '--no-build reuses existing Release build output.' \
                 '--select-only prints the resolved selection without running tests.' \
                 '--exclude adds a dotnet test filter exclusion, for example FullyQualifiedName!~SomeTests.'
@@ -364,8 +377,13 @@ for exclusion in "${exclude_args[@]}"; do
     fi
 done
 
-make_runtime_dir
-results_dir=$RUNTIME_DIR
+if [[ -n $kept_results ]]; then
+    mkdir -p -- "$kept_results"
+    results_dir="$(cd -- "$kept_results" && pwd)"
+else
+    make_runtime_dir
+    results_dir=$RUNTIME_DIR
+fi
 
 elapsed_since() {
     python3 -c 'import sys, time; print(f"{(time.monotonic_ns() - int(sys.argv[1])) / 1e9:.1f}")' "$1"
@@ -386,9 +404,18 @@ run_in_parts() {
         fail 'Could not list the integration tests.'
     fi
     part_count="$(python3 "$parts_tool" plan "$results_dir/listed.txt" tests/integration-tests "$filter_expr" "$results_dir")"
-    for ((part = 1; part <= part_count; part++)); do
+    local parts_to_run=() summary_args=()
+    if [[ -n $only_part ]]; then
+        ((${only_part#*/} == part_count)) || fail "--part $only_part does not match the plan of $part_count parts."
+        parts_to_run=("${only_part%/*}")
+        summary_args=("${only_part%/*}")
+    else
+        mapfile -t parts_to_run < <(seq "$part_count")
+    fi
+    for part in "${parts_to_run[@]}"; do
         printf 'Integration part %s/%s\n' "$part" "$part_count"
         part_start="$(monotonic_ns)"
+        rm -rf -- "$results_dir/part-$part" "$results_dir/part-$part.rss"
         set +e
         run_redacted python3 "$parts_tool" measure "$results_dir/part-$part.rss" \
             dotnet test tests/integration-tests -c Release --no-build \
@@ -404,7 +431,7 @@ run_in_parts() {
         ((status == 0)) || part_status=$status
         elapsed_since "$part_start" > "$results_dir/part-$part.seconds"
     done
-    python3 "$parts_tool" summary "$results_dir" "$cmd_display" "$(elapsed_since "$start_ns")" "$part_status"
+    python3 "$parts_tool" summary "$results_dir" "$cmd_display" "$(elapsed_since "$start_ns")" "$part_status" "${summary_args[@]}"
 }
 
 start_ns="$(monotonic_ns)"

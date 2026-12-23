@@ -24,7 +24,7 @@ scripts/dev/stop.sh
 # Integration tests (affected slices by changed paths; --full for everything)
 scripts/integration/run-integration.sh
 scripts/integration/run-integration.sh --full
-# A full run uses four consecutive test processes and reports the peak memory of each
+# A full run uses four consecutive test processes and reports the peak memory of each; --part N/4 runs one of them, which Nightly uses to run the four on separate runners
 
 # Upgrade a disposable database from the pinned previous release
 scripts/integration/run-upgrade-from-release.sh
