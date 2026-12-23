@@ -12,6 +12,10 @@ on:
         type: boolean
         required: false
         default: false
+      include_release_upgrade:
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -115,7 +119,11 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           REF: ${{ github.ref }}
-        run: scripts/integration/run-upgrade-from-release.sh --detect
+          FORCE: ${{ inputs.include_release_upgrade }}
+        run: |
+          args=()
+          if [ "$FORCE" = true ]; then args+=(--force); fi
+          scripts/integration/run-upgrade-from-release.sh --detect "${args[@]}"
       - name: Skip without persistence changes
         if: steps.detect.outputs.run != 'true'
         run: echo "::notice::No persistence-affecting changes; the release upgrade does not run."

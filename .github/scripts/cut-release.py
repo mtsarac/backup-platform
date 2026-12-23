@@ -11,8 +11,8 @@ import tempfile
 import time
 import urllib.parse
 
-RELEASE_BRANCH = re.compile(r'^release/v(0\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))$')
-TESTED_COMMIT = re.compile(r'^Tested commit: ([0-9a-f]{40})$', re.M)
+RELEASE_BRANCH = re.compile(r'^release/v(0\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(?:-[0-9]+)?$')
+TESTED_COMMIT = re.compile(r'^Tested commit: ([0-9a-f]{40})\r?$', re.M)
 
 
 def changelog():
@@ -77,17 +77,25 @@ def release_pull_requests(repo, state):
     return json.loads(data)
 
 
-def release_pull_request(items, merged=None, branch=None):
+def release_prs(items):
+    result = []
     for item in items:
         match = RELEASE_BRANCH.fullmatch(item['headRefName'])
         author = (item.get('author') or {}).get('login')
-        if not match or item.get('isCrossRepository') or author != repository_owner():
-            continue
+        if match and not item.get('isCrossRepository') and author == repository_owner():
+            result.append(dict(item, version=match.group(1)))
+    return result
+
+
+def release_pull_request(items, merged=None, branch=None, version=None):
+    for item in release_prs(items):
         if branch is not None and item['headRefName'] != branch:
+            continue
+        if version is not None and item['version'] != version:
             continue
         if merged is not None and (item.get('mergeCommit') or {}).get('oid') != merged:
             continue
-        return dict(item, version=match.group(1))
+        return item
     return None
 
 
@@ -194,6 +202,15 @@ def preflight(args):
     print(f'previous cut {tag} is published')
 
 
+def next_release_branch(version):
+    branch = f'release/v{version}'
+    index = 2
+    while remote_branch(branch):
+        branch = f'release/v{version}-{index}'
+        index += 1
+    return branch
+
+
 def write(args):
     module = changelog()
     repo = repository()
@@ -206,33 +223,42 @@ def write(args):
     version, reason = module.plan_version(previous, args.bump, best, args.next_version)
     if args.expect_version and version != args.expect_version:
         raise SystemExit(f'planned {args.expect_version} but the range now gives {version}; press again')
-    branch = f'release/v{version}'
-    merged = release_pull_request(release_pull_requests(repo, 'merged'), branch=branch)
+    merged = release_pull_request(release_pull_requests(repo, 'merged'), merged=args.sha, version=version)
     if merged:
         tested = tested_commit(merged)
-        commit = (merged.get('mergeCommit') or {}).get('oid')
-        names = git('diff', '--name-only', f'{tested}..{commit}').split()
+        names = git('diff', '--name-only', f'{tested}..{args.sha}').split()
         if names != ['CHANGELOG.md']:
             raise SystemExit(f'merged release pull request {merged["url"]} changes {", ".join(names)}, not only CHANGELOG.md; sort it out by hand before cutting again')
-        print(f'{branch} is already merged at {commit}; run Finish release to tag and publish it')
+        print(f'{merged["headRefName"]} is already merged at {args.sha}; run Finish release to tag and publish it')
         output('merged', 'true')
         return
+    branch = f'release/v{version}'
     if remote_branch(branch):
+        base = git('merge-base', args.sha, f'refs/remotes/origin/{branch}').strip()
+        names = git('diff', '--name-only', f'{args.sha}..refs/remotes/origin/{branch}').split()
         text = git('show', f'refs/remotes/origin/{branch}:CHANGELOG.md')
         path = pathlib.Path('CHANGELOG.md')
         planned = module.planned_section(path.read_text() if path.exists() else '', version, args.date, grouped, maintenance)
         old = module.extract(text, version)
-        if old and old.split('\n', 1)[1].strip() == planned.split('\n', 1)[1].strip():
-            tested = git('merge-base', 'origin/main', f'refs/remotes/origin/{branch}').strip()
-            print_pull_request_link(branch, version, tested, reason)
+        if base != args.sha:
+            problem = f'{branch} stands on {base}, not the tested commit {args.sha}'
+        elif names != ['CHANGELOG.md']:
+            problem = f'{branch} changes {", ".join(names)}, not only CHANGELOG.md'
+        elif not old or old.split('\n', 1)[1].strip() != planned.split('\n', 1)[1].strip():
+            problem = f'{branch} carries a different changelog'
+        else:
+            print_pull_request_link(branch, version, args.sha, reason)
             output('version', version)
             output('branch', branch)
-            output('tested-sha', tested)
+            output('tested-sha', args.sha)
             return
-        pull = release_pull_request(release_pull_requests(repo, 'open'), branch=branch)
-        if pull:
-            raise SystemExit(f'{branch} carries a different changelog and {pull["url"]} is open; close it and delete the branch, or merge it, then run again')
-        raise SystemExit(f'{branch} already exists with a different changelog; delete it with: git push origin --delete {branch}, then run again')
+        if release_pull_request(release_pull_requests(repo, 'merged'), branch=branch):
+            branch = next_release_branch(version)
+            print(f'{problem}; its pull request is merged, so the next cut uses {branch}')
+        else:
+            pull = release_pull_request(release_pull_requests(repo, 'open'), branch=branch)
+            where = f' and {pull["url"]} is open' if pull else ''
+            raise SystemExit(f'{problem}{where}; delete it with: git push origin --delete {branch}, then run again')
     git('checkout', '--detach', args.sha)
     changed = module.write_section('CHANGELOG.md', version, args.date, grouped, maintenance)
     if not changed:
@@ -250,11 +276,8 @@ def write(args):
 
 
 def pending_release(items):
-    for item in items:
-        match = RELEASE_BRANCH.fullmatch(item['headRefName'])
-        if not match or item.get('isCrossRepository') or (item.get('author') or {}).get('login') != repository_owner():
-            continue
-        tag = f'v{match.group(1)}'
+    for item in release_prs(items):
+        tag = f'v{item["version"]}'
         if git('tag', '--list', tag).strip():
             continue
         commit = (item.get('mergeCommit') or {}).get('oid')
@@ -272,47 +295,72 @@ def resume(args):
         pending_release(merged)
         output('resumed', 'false')
         return
+    tag = f'v{pull["version"]}'
+    existing = remote_tag(tag)
+    if existing:
+        if existing != sha:
+            raise SystemExit(f'{tag} already exists at {existing}, not {sha}; delete it or sort it out by hand')
+        print(f'{tag} is already tagged; nothing to resume here (resume its Release with: gh workflow run release.yml --ref {tag} -f publish=true)')
+        output('resumed', 'false')
+        return
+    for item in release_prs(merged):
+        commit = (item.get('mergeCommit') or {}).get('oid')
+        if commit != sha and git_ok('merge-base', '--is-ancestor', sha, commit):
+            print(f'a newer release {item["version"]} was merged at {commit}; nothing to do here')
+            output('resumed', 'false')
+            return
     tested = tested_commit(pull)
     names = git('diff', '--name-only', f'{tested}..{sha}').split()
     if names != ['CHANGELOG.md']:
         raise SystemExit(f'{tested} to {sha} changes {", ".join(names)}, not only CHANGELOG.md; restore the release branch to the tested commit plus CHANGELOG.md and run again')
-    tag = f'v{pull["version"]}'
-    ensure_tag(tag, sha)
     output('resumed', 'true')
     output('version', pull['version'])
     output('sha', sha)
-    output('tag', tag)
     print(f'resuming release {tag} at {sha}')
 
 
 def nightly(args):
     repo = repository()
-    tag = f'v{args.version}'
+    branch = f'release-nightly/v{args.version}'
     deadline = time.time() + args.timeout_minutes * 60
     runs = workflow_runs(repo, 'nightly.yml', args.sha)
     success = [item for item in runs if item['status'] == 'completed' and item['conclusion'] == 'success']
     if success:
         print(f'Reusing Nightly run {success[0]["id"]}: {success[0]["html_url"]}')
         return
+    active = [item for item in runs if item['status'] != 'completed']
+    if active:
+        current = max(active, key=lambda item: item['id'])
+        print(f'Waiting for Nightly run {current["id"]}: {current["html_url"]}')
+        state = wait_run(repo, current['id'], deadline, args.poll_seconds)
+        if state['conclusion'] != 'success':
+            raise SystemExit(f'Nightly {state["conclusion"]}: {current["html_url"]}')
+        print(f'Nightly succeeded: {current["html_url"]}')
+        return
     known = {item['id'] for item in runs}
-    gh('workflow', 'run', 'nightly.yml', '--repo', repo, '--ref', tag)
-    while True:
-        runs = workflow_runs(repo, 'nightly.yml', args.sha)
-        fresh = [item for item in runs if item['id'] not in known and item['event'] == 'workflow_dispatch']
-        if len(fresh) > 1:
-            raise SystemExit('several new Nightly runs for the merged commit; refusing to guess')
-        if fresh:
-            break
-        if time.time() >= deadline:
-            break
-        time.sleep(args.poll_seconds)
-    if not fresh:
-        raise SystemExit('Nightly was dispatched but no matching run appeared')
-    url = fresh[0]['html_url']
-    state = wait_run(repo, fresh[0]['id'], deadline, args.poll_seconds)
-    if state['conclusion'] != 'success':
-        raise SystemExit(f'Nightly {state["conclusion"]}: {url}')
-    print(f'Nightly succeeded: {url}')
+    run('git', 'push', 'origin', '--delete', branch, check=False)
+    git('push', 'origin', f'{args.sha}:refs/heads/{branch}')
+    try:
+        gh('workflow', 'run', 'nightly.yml', '--repo', repo, '--ref', branch)
+        while True:
+            runs = workflow_runs(repo, 'nightly.yml', args.sha)
+            fresh = [item for item in runs if item['id'] not in known and item['event'] == 'workflow_dispatch']
+            if len(fresh) > 1:
+                raise SystemExit('several new Nightly runs for the merged commit; refusing to guess')
+            if fresh:
+                break
+            if time.time() >= deadline:
+                break
+            time.sleep(args.poll_seconds)
+        if not fresh:
+            raise SystemExit('Nightly was dispatched but no matching run appeared')
+        url = fresh[0]['html_url']
+        state = wait_run(repo, fresh[0]['id'], deadline, args.poll_seconds)
+        if state['conclusion'] != 'success':
+            raise SystemExit(f'Nightly {state["conclusion"]}: {url}')
+        print(f'Nightly succeeded: {url}')
+    finally:
+        run('git', 'push', 'origin', '--delete', branch, check=False)
 
 
 def verify_release(repo, tag):

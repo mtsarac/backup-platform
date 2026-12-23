@@ -16,28 +16,22 @@ permissions:
 jobs:
   resume:
     name: Resume a merged release
+    if: ${{ github.event_name != 'workflow_dispatch' || (github.ref == 'refs/heads/main' && github.actor == github.repository_owner) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
       pull-requests: read
     outputs:
       resumed: ${{ steps.resume.outputs.resumed }}
       version: ${{ steps.resume.outputs.version }}
       sha: ${{ steps.resume.outputs.sha }}
-      tag: ${{ steps.resume.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.sha || github.sha }}
           fetch-depth: 0
-      - name: Require main and the repository owner
-        if: ${{ github.event_name == 'workflow_dispatch' }}
-        env:
-          REF: ${{ github.ref }}
-          ACTOR: ${{ github.actor }}
-          OWNER: ${{ github.repository_owner }}
-        run: python3 .github/scripts/cut-release.py guard --ref "$REF" --actor "$ACTOR" --owner "$OWNER"
+          persist-credentials: false
       - name: Resume the merged release pull request
         id: resume
         env:
@@ -55,14 +49,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 115
     permissions:
-      contents: read
+      contents: write
       actions: write
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.resume.outputs.sha }}
-          persist-credentials: false
-      - name: Dispatch and wait for Nightly
+      - name: Run Nightly on the merged commit
         env:
           GH_TOKEN: ${{ github.token }}
           MERGED_SHA: ${{ needs.resume.outputs.sha }}
@@ -86,7 +79,7 @@ jobs:
         with:
           ref: ${{ needs.resume.outputs.sha }}
           fetch-depth: 0
-      - name: Dispatch Release and verify
+      - name: Tag, dispatch Release and verify
         env:
           GH_TOKEN: ${{ github.token }}
           MERGED_SHA: ${{ needs.resume.outputs.sha }}
