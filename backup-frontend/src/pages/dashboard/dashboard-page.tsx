@@ -32,6 +32,7 @@ import type { StatusLevel } from '@/lib/status'
 import { ProtectionLegend, ProtectionStrip } from './protection-strip'
 import { useProtection } from './use-protection'
 import { useClientTable } from '@/features/lists/use-client-table'
+import { foldSearch } from '@/features/lists/fold-search'
 import { actionName } from '@/lib/accessible-name'
 
 type Protection = ReturnType<typeof useProtection>
@@ -109,9 +110,9 @@ function JobsTable({ rows, agents, base }: { rows: ProtectionRow[]; agents: Prot
     : status === 'attention' ? row.baseStatus === 'attention'
     : status === 'first' ? !row.hasSucceeded
     : row.baseStatus === 'current'
-  const needle = search.toLocaleLowerCase()
+  const needle = foldSearch(search.trim())
   const filtered = rows.filter(row => matchesStatus(row)
-    && `${row.job.name} ${row.job.configuration.database} ${row.job.agentName ?? ''}`.toLocaleLowerCase().includes(needle))
+    && foldSearch(`${row.job.name} ${row.job.configuration.database} ${row.job.agentName ?? ''}`).includes(needle))
   const table = useClientTable<ProtectionRow, 'name' | 'status'>({
     rows: filtered,
     searchText: () => '',

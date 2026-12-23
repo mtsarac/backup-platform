@@ -118,7 +118,7 @@ describe('editing a section in place', () => {
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
     expect(sentBody().plan?.entries[0]?.schedule).toMatchObject({ cronExpression: '0 2,8,14,20 * * *', timeZone: 'Europe/Berlin' })
     await change('Zamanlama')
-    fireEvent.click(screen.getByRole('switch', { name: 'Tam yedek zamanlaması etkin' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Tam yedekleme zamanlaması etkin' }))
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(2))
     expect(sentBody().plan?.entries[0]?.schedule.enabled).toBe(false)

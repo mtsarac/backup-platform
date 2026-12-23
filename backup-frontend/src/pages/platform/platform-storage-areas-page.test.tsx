@@ -72,6 +72,18 @@ describe('platform storage areas', () => {
     expect(screen.getByRole('combobox', { name: 'Sayfa boyutu' })).toBeInTheDocument()
   })
 
+  it('folds Turkish letters in search', async () => {
+    setViewport(true)
+    vi.mocked(storageApi.getAreaWorkspaces).mockImplementation(async (areaId) => ({
+      items: areaId === source.id ? [{ id: 'tenant-a', name: 'Işık' }, { id: 'tenant-b', name: 'Beta Ltd.' }] : [],
+    }))
+    mount()
+    await screen.findByText('Işık')
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Çalışma alanı ara' }), 'ISIK{Enter}')
+    expect(screen.queryByText('Beta Ltd.')).not.toBeInTheDocument()
+    expect(screen.getByText('Işık')).toBeInTheDocument()
+  })
+
   it('hides the row action on small screens', async () => {
     setViewport(false)
     mount()

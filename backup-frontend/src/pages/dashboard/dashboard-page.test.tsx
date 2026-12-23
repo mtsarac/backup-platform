@@ -127,7 +127,7 @@ describe('jobs table', () => {
     healths = [health('job-a', null), health('job-b', null)]
     mount()
     await screen.findByRole('table', { name: 'Yedekleme işleri' })
-    await userEvent.type(screen.getByRole('searchbox', { name: 'İşlerde ara' }), 'Satış{Enter}')
+    await userEvent.type(screen.getByRole('searchbox', { name: 'İşlerde ara' }), 'SATIS{Enter}')
     const filtered = await screen.findByRole('table', { name: 'Yedekleme işleri' })
     expect(within(filtered).queryByText('Muhasebe')).not.toBeInTheDocument()
     expect(within(filtered).getByText('Satış')).toBeVisible()

@@ -48,7 +48,7 @@ export function ArtifactSharesSection({
   const table = useClientTable<BackupShareView, 'creator' | 'expiresAt' | 'status' | 'reason'>({
     rows: filteredShares,
     searchText: share => `${share.createdByDisplayName ?? ''} ${share.createdByUserId} ${share.reason ?? ''} ${share.status}`,
-    sortValue: (share, key) => key === 'creator' ? share.createdByDisplayName || share.createdByUserId : key === 'expiresAt' ? share.expiresAtUtc : key === 'status' ? share.status : share.reason ?? '',
+    sortValue: (share, key) => key === 'creator' ? share.createdByDisplayName || share.createdByUserId : key === 'expiresAt' ? share.expiresAtUtc : key === 'status' ? share.status : share.reason,
     first: { creator: 'asc', expiresAt: 'desc', status: 'asc', reason: 'asc' },
     defaultSort: { key: 'expiresAt', dir: 'desc' },
   })

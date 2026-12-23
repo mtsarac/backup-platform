@@ -603,7 +603,7 @@ describe('adım adım sihirbaz', () => {
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
     expect(vi.mocked(saveBackupJob).mock.calls[0]![1]!.plan?.entries[0]?.schedule.cronExpression).toBe('0 2 * * 2,3,4,5,6,0')
     fireEvent.click(await screen.findByRole('button', { name: 'Değiştir: Zamanlama' }))
-    fireEvent.click(screen.getByRole('switch', { name: 'Tam yedek zamanlaması etkin' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Tam yedekleme zamanlaması etkin' }))
     next(1)
     await submit()
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(2))

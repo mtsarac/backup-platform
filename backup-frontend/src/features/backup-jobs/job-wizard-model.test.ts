@@ -134,3 +134,13 @@ describe('job summary source row', () => {
     expect(screen.queryByText(/^\.$/)).not.toBeInTheDocument()
   })
 })
+
+describe('job summary schedule', () => {
+  it('names the backup types in the chosen language', () => {
+    const values = initialValues()
+    const full = values.plan[0]!
+    const plan = (['Full', 'Differential', 'TransactionLog'] as const).map(backupType => ({ ...full, backupType }))
+    const text = () => String(summaryRows({ values: { ...values, plan }, agentLabel: '', connections: [] }).find(row => row.step === 'schedule')!.value)
+    expect(text()).toMatch(/^Tam yedekleme: .* · Fark yedeklemesi: .* · İşlem günlüğü yedeklemesi: /)
+  })
+})

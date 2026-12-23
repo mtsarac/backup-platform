@@ -13,16 +13,11 @@ import { hourlyIntervals, nextRun, readSchedule, weekDays, writeSchedule, type S
 import type { BackupType } from '@/features/backup-jobs/types'
 import type { JobFormState } from '@/features/backup-jobs/use-job-form'
 import { formatDateTimeInZone } from '@/lib/format'
+import { statusLabel } from '@/lib/status'
 
 type Props = { form: JobFormState; headingLevel?: 2 | 3 }
 
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/
-
-const typeLabels: Record<BackupType, string> = {
-  Full: 'Tam yedek',
-  Differential: 'Fark yedeği',
-  TransactionLog: 'İşlem günlüğü yedeği',
-}
 
 function TimeField({ label, value, onChange, disabled }: { label: string; value: string; onChange: (value: string) => void; disabled: boolean }) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -80,10 +75,10 @@ function ScheduleEntryEditor({ form, backupType, headingLevel }: Props & { backu
   return <div className="space-y-4 border-t border-border pt-4 first:border-t-0 first:pt-0" aria-labelledby={titleId}>
     <div className="flex items-start justify-between gap-4">
       <div className="min-w-0">
-        <Heading id={titleId} className="flex items-center gap-2 text-base font-semibold text-foreground"><Clock aria-hidden className="size-4" />{tx(typeLabels[backupType])}</Heading>
+        <Heading id={titleId} className="flex items-center gap-2 text-base font-semibold text-foreground"><Clock aria-hidden className="size-4" />{statusLabel('backupType', backupType)}</Heading>
         <p className="mt-1 text-sm text-muted-foreground">{description}</p>
       </div>
-      <Switch id={switchId} aria-label={tx('{0} zamanlaması etkin', { '0': tx(typeLabels[backupType]) })} checked={schedule.enabled} onChange={event => apply(now => ({ schedule: { ...now.schedule, enabled: event.target.checked } }))} className="mt-1" />
+      <Switch id={switchId} aria-label={tx('{0} zamanlaması etkin', { '0': statusLabel('backupType', backupType) })} checked={schedule.enabled} onChange={event => apply(now => ({ schedule: { ...now.schedule, enabled: event.target.checked } }))} className="mt-1" />
     </div>
     <div>
       <Segments<ScheduleModel['kind']> label={tx('Zamanlama türü')} value={model.kind} disabled={!schedule.enabled} options={[['daily', tx('Her gün')], ['days', tx('Seçili günler')], ['hourly', tx('Saat aralığıyla')]]} onChange={kind => {
@@ -138,7 +133,7 @@ export function ScheduleQuestion({ form, headingLevel }: Props) {
         const entry = entryOf(values, backupType)
         return entry
           ? <ScheduleEntryEditor key={backupType} form={form} backupType={backupType} headingLevel={headingLevel} />
-          : <Button key={backupType} type="button" variant="outline" onClick={() => add(backupType)}>{tx('{0} zamanlaması ekle', { '0': tx(typeLabels[backupType]) })}</Button>
+          : <Button key={backupType} type="button" variant="outline" onClick={() => add(backupType)}>{tx('{0} zamanlaması ekle', { '0': statusLabel('backupType', backupType) })}</Button>
       })}
     </div>
   </Card>

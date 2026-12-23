@@ -13,6 +13,8 @@ import { useStorageAreas } from '@/features/platform/storage/hooks'
 import { WorkspaceMoveDialog } from '@/features/platform/storage/workspace-storage-section'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { PAGE_SIZES, oneOf, pageParam, pageSizeParam, useUrlParams } from '@/features/lists/url-params'
+import { compareText } from '@/features/lists/compare'
+import { listRows } from '@/features/lists/use-client-list'
 
 interface AreaWorkspaceRow { id: string; name: string; areaId: string; areaName: string }
 
@@ -38,15 +40,15 @@ export function PlatformStorageAreasPage() {
   const pageSize = pageSizeParam(get('page-size'))
   const rows: AreaWorkspaceRow[] = items.flatMap((area, index) =>
     (lists[index]?.data?.items ?? []).map((workspace) => ({ id: workspace.id, name: workspace.name, areaId: area.id, areaName: area.name })))
-  const needle = search.trim().toLocaleLowerCase()
-  const filtered = rows.filter((row) =>
-    (!areaFilter || row.areaId === areaFilter)
-    && (!needle || row.name.toLocaleLowerCase().includes(needle) || row.areaName.toLocaleLowerCase().includes(needle)))
-  const sorted = [...filtered].sort((left, right) => {
-    const value = String(left[sortKey as keyof AreaWorkspaceRow]).localeCompare(String(right[sortKey as keyof AreaWorkspaceRow]))
-    return sortDirection === 'asc' ? value : -value
+  const listed = listRows(rows, {
+    search,
+    searchText: (row) => `${row.name}\n${row.areaName}`,
+    matches: (row) => !areaFilter || row.areaId === areaFilter,
+    compare: (left, right) => compareText(left[sortKey], right[sortKey]),
+    dir: sortDirection,
+    page,
+    pageSize,
   })
-  const paged = sorted.slice((page - 1) * pageSize, page * pageSize)
   const columns: Column<AreaWorkspaceRow>[] = [
     { key: 'name', header: tx('Çalışma alanı'), sortable: true, wrap: true, render: (row) => <span className="font-medium">{row.name}</span> },
     { key: 'areaName', header: tx('Depolama alanı'), sortable: true, wrap: true, render: (row) => row.areaName },
@@ -61,7 +63,7 @@ export function PlatformStorageAreasPage() {
 
   return <div className="space-y-6">
     <p className="text-sm text-muted-foreground">{tx('Bir depolama alanındaki çalışma alanları. Taşıma, bakım onayıyla çalışma alanını başka bir alana aktarır.')}</p>
-    <DataTable caption={tx('Depolama alanı çalışma alanları')} rows={paged} columns={columns} keyExtractor={(row) => row.id} sort={sortState}
+    <DataTable caption={tx('Depolama alanı çalışma alanları')} rows={listed.rows} columns={columns} keyExtractor={(row) => row.id} sort={sortState}
       isPending={areas.isPending || lists.some((list) => list.isPending)} isFetching={areas.isFetching || lists.some((list) => list.isFetching)} error={error} onRetry={() => void areas.refetch()}
       rowActions={large ? (row) => <DropdownMenuItem onClick={() => setMoving(row)}>{tx('Taşı')}</DropdownMenuItem> : undefined}
       rowActionsLabel={(row) => row.name}
@@ -74,7 +76,7 @@ export function PlatformStorageAreasPage() {
       emptyMessage={tx('Depolama alanında çalışma alanı yok.')}
       noResultsMessage={tx('Aramaya uygun çalışma alanı bulunamadı.')}
       pagination={{
-        page, pageSize, totalCount: sorted.length, onPageChange: (next) => update({ page: next > 1 ? next : undefined }), pageSizeOptions: PAGE_SIZES,
+        page: listed.page, pageSize, totalCount: listed.total, onPageChange: (next) => update({ page: next > 1 ? next : undefined }), pageSizeOptions: PAGE_SIZES,
         onPageSizeChange: (size) => update({ 'page-size': size === 25 ? undefined : size, page: undefined }),
       }} />
     {moving && <WorkspaceMoveDialog

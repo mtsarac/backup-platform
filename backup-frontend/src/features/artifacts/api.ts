@@ -1,9 +1,10 @@
 import { apiRequest, tenantPath } from '@/lib/api/client'
 import { query } from '@/features/platform/api'
+import { dayEndInstant, dayStartInstant } from '@/features/lists/day-range'
 import type { ArtifactFilters, ArtifactList, BackupArtifact, DownloadAvailability, DownloadStatus, PreparedDownload, ReplicaRepairOperation, StartReplicaRepairRequest } from './types'
 
 export function listArtifacts(tenantId: string, { from, to, ...filters }: ArtifactFilters, signal: AbortSignal) {
-  const bounds = { from: from && new Date(`${from}T00:00:00`).toISOString(), to: to && new Date(`${to}T23:59:59.999`).toISOString() }
+  const bounds = { from: from ? dayStartInstant(from) : undefined, to: to ? dayEndInstant(to) : undefined }
   return apiRequest<ArtifactList>(`${tenantPath(tenantId, 'backup-artifacts')}${query({ ...filters, ...bounds })}`, { signal })
 }
 

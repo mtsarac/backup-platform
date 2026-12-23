@@ -114,7 +114,7 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
   const table = useClientTable<Passkey, 'name' | 'createdAt' | 'lastUsedAt'>({
     rows: passkeys.data ?? [],
     searchText: passkey => passkey.name,
-    sortValue: (passkey, key) => key === 'name' ? passkey.name : key === 'createdAt' ? passkey.createdAt : passkey.lastUsedAt ?? '',
+    sortValue: (passkey, key) => key === 'name' ? passkey.name : key === 'createdAt' ? passkey.createdAt : passkey.lastUsedAt,
     first: { name: 'asc', createdAt: 'desc', lastUsedAt: 'desc' },
     defaultSort: { key: 'createdAt', dir: 'desc' },
   })

@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using BackupPlatform.Domain.Restores;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Storage;
+using BackupPlatform.Infrastructure.Lists;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using NpgsqlTypes;
@@ -170,7 +171,7 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
             WHERE "TenantId" = @tenant AND (@agent IS NULL OR "AgentId" = @agent)
               AND (@job IS NULL OR "JobId" = @job) AND (@run IS NULL OR "RunId" = @run)
               AND (@level IS NULL OR "Level" = @level) AND (@from IS NULL OR "Timestamp" >= @from)
-              AND (@to IS NULL OR "Timestamp" <= @to) AND (@text IS NULL OR position(lower(@text) in lower("Message")) > 0)
+              AND (@to IS NULL OR "Timestamp" <= @to) AND (@text IS NULL OR position(@text in lower(translate("Message", @foldFrom, @foldTo))) > 0)
             ORDER BY "Timestamp" DESC, "Id" DESC LIMIT 1000
             """, command =>
         {
@@ -182,6 +183,8 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
             command.Parameters.Add(new NpgsqlParameter("from", NpgsqlDbType.TimestampTz) { Value = DBNull.Value });
             command.Parameters.Add(new NpgsqlParameter("to", NpgsqlDbType.TimestampTz) { Value = DBNull.Value });
             command.Parameters.Add(new NpgsqlParameter("text", NpgsqlDbType.Text) { Value = DBNull.Value });
+            command.Parameters.AddWithValue("foldFrom", TextFold.From);
+            command.Parameters.AddWithValue("foldTo", TextFold.To);
         });
 
         var recorder = new SqlRecorder();

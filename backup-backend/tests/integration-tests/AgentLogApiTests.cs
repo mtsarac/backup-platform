@@ -53,6 +53,23 @@ public sealed class AgentLogApiTests(PostgreSqlFixture fixture) : IClassFixture<
     }
 
     [Fact]
+    public async Task TextSearchTreatsTurkishLettersAlike()
+    {
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
+        var agent = scenario.Agent.AgentId;
+        var id = Guid.NewGuid();
+        await fixture.ExecuteAsync($"""
+            INSERT INTO agent_logs ("Id", "TenantId", "AgentId", "Timestamp", "ReceivedAt", "Code", "Message", "Level")
+            SELECT '{id}', "TenantId", "Id", now(), now(), 'agent.started', 'Çağrı IŞIĞI İşlendi', 'Information' FROM agents WHERE "Id" = '{agent}'
+            """);
+        foreach (var term in new[] { "cagri", "ışığı", "ISIGI", "islendi", "İŞLENDİ", " cagri " })
+        {
+            using var response = await scenario.Admin.GetAsync(scenario.Root + $"/agent-logs?agentId={agent}&text={Uri.EscapeDataString(term)}");
+            Assert.Equal(id, Assert.Single(AgentWorld.ReadJson(response).EnumerateArray()).GetProperty("id").GetGuid());
+        }
+    }
+
+    [Fact]
     public async Task LossWarningShowsTheCountButRejectsUntrustedCountsOnOtherEvents()
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);

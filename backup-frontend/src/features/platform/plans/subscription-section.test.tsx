@@ -336,7 +336,7 @@ describe('assign and change plan', () => {
     await pickEndDay(dialog, '2030-01-02')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Plan ata' }))
     await waitFor(() => expect(api.assignSubscriptionPlan).toHaveBeenCalledWith('tenant-a', {
-      planId: 'plan-5', storageLimitOverride: { kind: 'limited', bytes: 1_500_000_000 }, endsAt: new Date(2030, 0, 2, 23, 59, 59).toISOString(),
+      planId: 'plan-5', storageLimitOverride: { kind: 'limited', bytes: 1_500_000_000 }, endsAt: '2030-01-02T20:59:59.999Z',
     }))
   })
 

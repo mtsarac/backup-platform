@@ -15,7 +15,7 @@ export function AgentSources({ agentId }: { agentId: string }) {
   const table = useClientTable<FileBrowseEntry, 'name' | 'reference'>({
     rows,
     searchText: entry => `${entry.name} ${entry.relativePath ?? ''}`,
-    sortValue: (entry, key) => key === 'name' ? entry.name ?? '' : entry.relativePath ?? '',
+    sortValue: (entry, key) => key === 'name' ? entry.name ?? null : entry.relativePath ?? null,
     first: { name: 'asc', reference: 'asc' },
     defaultSort: { key: 'name', dir: 'asc' },
   })

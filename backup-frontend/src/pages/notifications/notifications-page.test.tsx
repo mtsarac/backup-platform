@@ -148,6 +148,19 @@ describe('channels', () => {
     expect(screen.getByText('Kanal kimliği')).toBeInTheDocument()
   })
 
+  it('keeps a channel with no delivery last when sorting by last delivery either way', async () => {
+    setViewport(true)
+    vi.mocked(api.getChannels).mockResolvedValue({ items: [channel({ id: 'c-none', name: 'Aaa', lastDelivery: null }), channel({ id: 'c-sent', name: 'Bbb', lastDelivery: { status: 'sent', at: '2026-10-14T10:00:00Z', errorCode: null } })] })
+    const user = userEvent.setup()
+    mount()
+    await row('Aaa')
+    const header = () => screen.getByRole('button', { name: 'Son gönderim' })
+    for (let click = 0; click < 2; click++) {
+      await user.click(header())
+      expect(header().closest('table')!.querySelectorAll('tbody tr')[1]).toHaveTextContent('Aaa')
+    }
+  })
+
   it('offers the secret action only for a webhook that holds a secret', async () => {
     const user = userEvent.setup()
     mount()

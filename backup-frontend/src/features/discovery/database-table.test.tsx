@@ -21,6 +21,14 @@ describe('DatabaseTable', () => {
     expect(rowNames()[0]).toContain('DB-03')
   })
 
+  it('folds Turkish letters in search', async () => {
+    setViewport(true)
+    render(<DatabaseTable instance={makeDetail({ databases: [makeDatabase({ name: 'Işıl' }), makeDatabase({ name: 'Depo' })] })} />)
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Veritabanı ara' }), 'ISIL')
+    await waitFor(() => expect(rowNames()).toHaveLength(1))
+    expect(rowNames()[0]).toContain('Işıl')
+  })
+
   it('sorts by the chosen column', async () => {
     setViewport(true)
     render(<DatabaseTable instance={many} />)

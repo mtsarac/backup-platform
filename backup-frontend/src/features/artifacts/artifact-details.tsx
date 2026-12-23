@@ -124,7 +124,7 @@ export function ArtifactReplicas({ artifact }: { artifact: ArtifactPresentation 
   const table = useClientTable<ArtifactPresentation['replicas'][number], 'replica' | 'status' | 'created' | 'size' | 'usable' | 'verification' | 'method' | 'verifiedAt' | 'details'>({
     rows: replicas,
     searchText: replica => `${storageProviderLabel(replica.storageProvider)} ${replica.storageTarget ?? ''} ${replica.status} ${replica.verificationState}`,
-    sortValue: (replica, key) => key === 'replica' ? storageProviderLabel(replica.storageProvider) : key === 'status' ? replica.status : key === 'created' ? replica.createdAt : key === 'size' ? replica.sizeBytes : key === 'usable' ? String(replica.usable) : key === 'verification' ? replica.verificationState : key === 'method' ? replica.verificationMethod ?? '' : key === 'verifiedAt' ? replica.verifiedAt ?? '' : '',
+    sortValue: (replica, key) => key === 'replica' ? storageProviderLabel(replica.storageProvider) : key === 'status' ? replica.status : key === 'created' ? replica.createdAt : key === 'size' ? replica.sizeBytes : key === 'usable' ? String(replica.usable) : key === 'verification' ? replica.verificationState : key === 'method' ? replica.verificationMethod : key === 'verifiedAt' ? replica.verifiedAt : null,
     first: { replica: 'asc', status: 'asc', created: 'desc', size: 'desc', usable: 'asc', verification: 'asc', method: 'asc', verifiedAt: 'desc', details: 'asc' },
     defaultSort: { key: 'created', dir: 'desc' },
   })
