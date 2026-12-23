@@ -552,6 +552,7 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
     }
 
     [UnwritableDirectoryFact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public async Task AStagingDirectoryTheAgentCannotWriteIsStagingInvalid()
     {
         File.SetUnixFileMode(_h.StagingDirectory, UnixFileMode.UserRead | UnixFileMode.UserExecute);

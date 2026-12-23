@@ -197,6 +197,7 @@ public sealed class ConnectionTesterTests : IDisposable
     }
 
     [UnwritableDirectoryFact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public async Task AnUnwritableRootFailsAsAccessDeniedAndLeavesNothingBehind()
     {
         var locked = Path.Combine(_root, "locked");
