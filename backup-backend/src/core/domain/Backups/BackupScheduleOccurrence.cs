@@ -56,7 +56,7 @@ public static class BackupAdmissionDenialCodes
     public const string CopyOnlyConfirmationRequired = "copy_only_confirmation_required";
 
     public static bool IsKnown(string? code) => code is SubscriptionRequired or QuotaExceeded or QuotaSizeUnknown or StorageConnectionDisabled or StorageConnectionUnavailable
-        or MultiDestinationExecutionNotSupported or AgentMultiDestinationUnsupported or AgentCentralUploadUnsupported or AgentEngineUnsupported or DestinationCombinationUnsupported or ThreeTwoOneUnsatisfied or QuotaBoundedUploadUnsupported
+        or MultiDestinationExecutionNotSupported or AgentMultiDestinationUnsupported or AgentDirectStorageUnsupported or AgentCentralUploadUnsupported or AgentEngineUnsupported or DestinationCombinationUnsupported or ThreeTwoOneUnsatisfied or QuotaBoundedUploadUnsupported
         or SystemDatabaseMaster or SystemDatabaseTempdb or SystemDatabaseModel or DatabaseSnapshot or ChainCopyOnly or ChainJobExists or ChainRequired or ChainAnchorMissing
         or RecoveryModelSimple or RecoveryModelUnknown or AgentBackupTypeUnsupported or BackupTypeNotInPlan or CopyOnlyConfirmationRequired;
 }

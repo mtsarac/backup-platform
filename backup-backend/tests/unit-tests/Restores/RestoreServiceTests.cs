@@ -578,12 +578,12 @@ public sealed class RestoreServiceTests
         var identity = Identity();
 
         var result = await h.Service.CompleteAsync(identity, AttemptId,
-            new RestoreTaskCompletionRequest { LeaseToken = LeaseToken, Status = "Failed", FailureCode = RestoreFailureCodes.InsufficientDiskSpace, TargetState = "NotModified" }, default);
+            new RestoreTaskCompletionRequest { LeaseToken = LeaseToken, Status = "Failed", FailureCode = RestoreAgentFailureCodes.InsufficientDiskSpace, TargetState = "NotModified" }, default);
 
         Assert.Equal(BackupMutationResult.NotFound, result);
         var (command, completion) = Assert.Single(h.Store.Completions);
         Assert.Equal(new RestoreLeaseCommand(identity.TenantId, identity.AgentId, AttemptId, LeaseToken, Now.AddMinutes(7)), command);
-        Assert.Equal(new RestoreCompletion(RestoreStatus.Failed, RestoreFailureCodes.InsufficientDiskSpace, RestoreTargetState.NotModified, null), completion);
+        Assert.Equal(new RestoreCompletion(RestoreStatus.Failed, RestoreAgentFailureCodes.InsufficientDiskSpace, RestoreTargetState.NotModified, null), completion);
     }
 
     [Fact]
@@ -633,7 +633,7 @@ public sealed class RestoreServiceTests
         get
         {
             var data = new TheoryData<string>();
-            foreach (var code in AllFailureCodeConstants().Where(code => code != RestoreFailureCodes.InternalError)) data.Add(code);
+            foreach (var code in AllFailureCodeConstants().Where(code => code != RestoreAgentFailureCodes.InternalError)) data.Add(code);
             return data;
         }
     }
@@ -654,14 +654,14 @@ public sealed class RestoreServiceTests
     [Fact]
     public void NoTwoFailureCodesShareASentence()
     {
-        var specific = AllFailureCodeConstants().Where(code => code != RestoreFailureCodes.InternalError).Select(code => RestoreService.Reason(code)).ToArray();
+        var specific = AllFailureCodeConstants().Where(code => code != RestoreAgentFailureCodes.InternalError).Select(code => RestoreService.Reason(code)).ToArray();
         Assert.Equal(specific.Length, specific.Distinct().Count());
     }
 
     [Fact]
     public void InternalErrorAndAnyUnknownCodeShareTheGenericInternalErrorSentence()
     {
-        Assert.Equal(GenericReason, RestoreService.Reason(RestoreFailureCodes.InternalError));
+        Assert.Equal(GenericReason, RestoreService.Reason(RestoreAgentFailureCodes.InternalError));
         Assert.Equal(GenericReason, RestoreService.Reason("SomethingTheBackendNeverHeardOf"));
         Assert.Equal(GenericReason, RestoreService.Reason(""));
         Assert.Equal(GenericReason, RestoreService.Reason("sqlrestorefailed"));
@@ -926,12 +926,12 @@ public sealed class RestoreServiceTests
     [Fact]
     public void AFailedRestoreShowsItsCodeASentenceAndWhatWasLeftOnTheTarget()
     {
-        var operation = Terminal(new RestoreCompletion(RestoreStatus.Failed, RestoreFailureCodes.SqlRestoreFailed, RestoreTargetState.PartiallyRestored, null));
+        var operation = Terminal(new RestoreCompletion(RestoreStatus.Failed, RestoreAgentFailureCodes.SqlRestoreFailed, RestoreTargetState.PartiallyRestored, null));
         var view = RestoreService.ToView(operation, includeResult: true);
 
         Assert.Equal(RestoreStatus.Failed, view.Status);
         Assert.Equal("SqlRestoreFailed", view.FailureCode);
-        Assert.Equal(RestoreService.Reason(RestoreFailureCodes.SqlRestoreFailed), view.Reason);
+        Assert.Equal(RestoreService.Reason(RestoreAgentFailureCodes.SqlRestoreFailed), view.Reason);
         Assert.Equal(RestoreTargetState.PartiallyRestored, view.TargetState);
         Assert.Equal(RestoreService.TargetStateSummary(RestoreTargetState.PartiallyRestored), view.TargetStateSummary);
         Assert.False(view.ReplicaPinned);

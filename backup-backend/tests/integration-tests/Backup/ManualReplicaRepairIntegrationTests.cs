@@ -1,3 +1,4 @@
+using BackupPlatform.Contracts.Restores;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Security.Cryptography;
@@ -1309,7 +1310,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
             ((InMemoryStorageProvider)setup.Resolver.Resolve(setup.Agent.TenantId, replica.StorageProvider, replica.StorageTarget)!).ShouldFailRead = true;
         Assert.Null(await store.ClaimNextAsync(setup.Agent.TenantId, setup.Agent.AgentId, now, RestoreWorld.Lease, RestoreWorld.Unclaimed, default));
         var failed = await world.OperationAsync(operation.Id);
-        Assert.Equal((RestoreStatus.Failed, RestoreTargetState.NotModified, RestoreFailureCodes.ReplicaUnavailable),
+        Assert.Equal((RestoreStatus.Failed, RestoreTargetState.NotModified, RestoreAgentFailureCodes.ReplicaUnavailable),
             (failed.Status, failed.TargetState, failed.FailureCode));
         Assert.False(failed.Pins[0].IsActive);
         Assert.Null(failed.StartedAt);

@@ -417,6 +417,38 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
     public static BackupRunViewStatus RunStatus(BackupStatus status, DateTimeOffset? cancellationRequestedAt) =>
         cancellationRequestedAt is not null && status is BackupStatus.Leased or BackupStatus.Running ? BackupRunViewStatus.CancellationRequested : Enum.Parse<BackupRunViewStatus>(status.ToString());
 
+    public static string AdmissionMessage(string? code) => code switch
+    {
+        BackupAdmissionDenialCodes.SubscriptionRequired => "The tenant has no active subscription; no run was started.",
+        BackupAdmissionDenialCodes.QuotaSizeUnknown => "The backup size is not yet known, so space cannot be reserved safely under the hard storage quota; no run was started. Ask an administrator to establish a size estimate.",
+        BackupAdmissionDenialCodes.QuotaBoundedUploadUnsupported => "The agent does not enforce the hard storage quota before uploading; update the agent. No run was started.",
+        BackupAdmissionDenialCodes.StorageConnectionDisabled => "The job's storage connection is disabled; no run was started. Existing backups on it stay available.",
+        BackupAdmissionDenialCodes.StorageConnectionUnavailable => "The job's storage connection does not exist for this tenant and provider; no run was started.",
+        BackupAdmissionDenialCodes.MultiDestinationExecutionNotSupported => "This occurrence was recorded while multi-destination backup execution was not available; no run was started.",
+        BackupAdmissionDenialCodes.AgentMultiDestinationUnsupported => "The job's agent has not reported support for multi-destination backups: it is outdated, or it has not finished connecting yet (a new agent reports within seconds of its first heartbeat). Retry shortly or update the agent. No run was started.",
+        BackupAdmissionDenialCodes.AgentCentralUploadUnsupported => "The job's agent has not reported support for uploading to central storage over HTTPS; update the agent and enable central upload in its configuration. No run was started.",
+        BackupAdmissionDenialCodes.AgentEngineUnsupported => "The job's agent has not reported support for the selected backup engine; no run was started.",
+        BackupAdmissionDenialCodes.DestinationCombinationUnsupported => "The job's storage destinations cannot run together as configured: the same connection is used more than once, or the job's agent does not support one of the destination types or the 3-2-1 check; no run was started.",
+        BackupAdmissionDenialCodes.ThreeTwoOneUnsatisfied => "The job enforces 3-2-1, but its destinations do not span at least two media classes with one off-site copy; set the media class and site of the storage connections and the job's source site, then retry. No run was started.",
+        BackupAdmissionDenialCodes.QuotaExceeded => "The backup does not fit in the remaining storage quota; no run was started.",
+        BackupAdmissionDenialCodes.AgentDirectStorageUnsupported => "The job's storage destination needs a direct transfer that the agent has not reported support for; update the agent and save the storage connection again. No run was started.",
+        BackupAdmissionDenialCodes.SystemDatabaseMaster => "The system database master only supports a plain full backup; choose another database or remove the other backup types. No run was started.",
+        BackupAdmissionDenialCodes.SystemDatabaseTempdb => "The system database tempdb cannot be backed up; choose another database. No run was started.",
+        BackupAdmissionDenialCodes.SystemDatabaseModel => "The system database model only supports a plain full backup; choose another database or remove the other backup types. No run was started.",
+        BackupAdmissionDenialCodes.DatabaseSnapshot => "A database snapshot only supports a plain full backup; choose the source database. No run was started.",
+        BackupAdmissionDenialCodes.ChainCopyOnly => "A copy-only job cannot have differential or log backups; turn off copy-only or remove those backup types. No run was started.",
+        BackupAdmissionDenialCodes.ChainJobExists => "Another job already keeps the backup chain of this database; add the backup types to that job or disable it. No run was started.",
+        BackupAdmissionDenialCodes.ChainRequired => "There is no full backup to build on yet; run a full backup first. No run was started.",
+        BackupAdmissionDenialCodes.ChainAnchorMissing => "The full backup this one builds on is no longer available; run a new full backup. No run was started.",
+        BackupAdmissionDenialCodes.RecoveryModelSimple => "The database uses the SIMPLE recovery model, which has no log backups; switch it to FULL and run a new full backup, or remove log backups. No run was started.",
+        BackupAdmissionDenialCodes.RecoveryModelUnknown => "The recovery model of the database is not known yet; run a full backup first. No run was started.",
+        BackupAdmissionDenialCodes.AgentBackupTypeUnsupported => "The job's agent has not reported support for this backup type; update the agent. No run was started.",
+        BackupAdmissionDenialCodes.BackupTypeNotInPlan => "The job's plan does not include this backup type; add it to the plan or choose another type. No run was started.",
+        BackupAdmissionDenialCodes.CopyOnlyConfirmationRequired => "This database already has a backup chain; confirm a copy-only job or add the backup types to the existing job. No run was started.",
+        _ => "No run was started for an unexpected reason; try again and, if it continues, give support the error code."
+    };
+
+
     private static string? Reason(string? code) => code switch
     {
         null => null,
@@ -443,6 +475,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         BackupFailureCodes.StagingInvalid => "The staging directory is not usable.",
         BackupFailureCodes.AgentNotConfigured => "The agent is not set up to run this backup: its staging folder, local backup folder or database client tools are missing.",
         BackupFailureCodes.SnapshotFailed => "The point-in-time snapshot of the source could not be created.",
+        BackupFailureCodes.ChainAnchorMissing => "The full backup this one builds on is no longer available, so this backup could not be kept; take a new full backup.",
         BackupFailureCodes.Cancelled => "The backup was cancelled.",
         BackupFailureCodes.ScheduleGraceExpired => "The scheduled backup could not start within its grace period and was dropped.",
         BackupFailureCodes.AgentLost => "The agent lease expired before the backup completed.",

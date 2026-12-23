@@ -160,7 +160,7 @@ public static class RestoreInputValidation
                     throw new ArgumentException("Success requires an online target and no failure code.");
                 break;
             case RestoreStatus.Failed:
-                if (!RestoreFailureCodes.IsAgentReportable(failureCode)) throw new ArgumentException("Invalid failure category.");
+                if (failureCode is null || !RestoreAgentFailureCodes.Reportable.Contains(failureCode)) throw new ArgumentException("Invalid failure category.");
                 if (targetState == RestoreTargetState.Online) throw new ArgumentException("A failed restore cannot leave an online restored database.");
                 break;
             default:

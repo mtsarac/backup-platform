@@ -2,53 +2,11 @@ namespace BackupPlatform.Domain.Restores;
 
 public static class RestoreFailureCodes
 {
-    public const string ReplicaUnavailable = "ReplicaUnavailable";
-    public const string ArtifactTransferFailed = "ArtifactTransferFailed";
-    public const string ArtifactKeyUnavailable = "ArtifactKeyUnavailable";
-    public const string ChecksumMismatch = "ChecksumMismatch";
-    public const string StorageUnavailable = "StorageUnavailable";
-    public const string StorageHostKeyMismatch = "StorageHostKeyMismatch";
-
-    public const string BackupInvalid = "BackupInvalid";
-    public const string BackupTypeUnsupported = "BackupTypeUnsupported";
-    public const string IncompatibleVersion = "IncompatibleVersion";
-    public const string FileMappingFailed = "FileMappingFailed";
-
-    public const string PreCheckFailed = "PreCheckFailed";
-    public const string TargetDatabaseExists = "TargetDatabaseExists";
-    public const string TargetDatabaseNotFound = "TargetDatabaseNotFound";
-    public const string TargetInUse = "TargetInUse";
-    public const string TargetProtected = "TargetProtected";
-    public const string InsufficientDiskSpace = "InsufficientDiskSpace";
-    public const string SqlRestoreFailed = "SqlRestoreFailed";
-    public const string DatabaseUnavailable = "DatabaseUnavailable";
-    public const string OperationTimedOut = "OperationTimedOut";
-    public const string AuthenticationFailed = "AuthenticationFailed";
-    public const string PermissionDenied = "PermissionDenied";
-    public const string InvalidConfiguration = "InvalidConfiguration";
-    public const string UnsupportedCapability = "UnsupportedCapability";
-    public const string StagingInvalid = "StagingInvalid";
-    public const string AgentNotConfigured = "AgentNotConfigured";
-    public const string InternalError = "InternalError";
-    public const string VerificationFailed = "VerificationFailed";
-    public const string ServerCertificateUntrusted = "ServerCertificateUntrusted";
-
     public const string Cancelled = "Cancelled";
     public const string AgentLost = "AgentLost";
     public const string NotClaimed = "NotClaimed";
 
-    private static readonly HashSet<string> AgentReported = new(StringComparer.Ordinal)
-    {
-        ReplicaUnavailable, ArtifactTransferFailed, ArtifactKeyUnavailable, ChecksumMismatch, StorageUnavailable, StorageHostKeyMismatch,
-        BackupInvalid, BackupTypeUnsupported, IncompatibleVersion, FileMappingFailed,
-        PreCheckFailed, TargetDatabaseExists, TargetDatabaseNotFound, TargetInUse, TargetProtected, InsufficientDiskSpace,
-        SqlRestoreFailed, DatabaseUnavailable, OperationTimedOut, AuthenticationFailed, PermissionDenied,
-        InvalidConfiguration, UnsupportedCapability, StagingInvalid, InternalError, VerificationFailed, ServerCertificateUntrusted, AgentNotConfigured
-    };
-
-    public static IReadOnlyCollection<string> AgentReportable => AgentReported;
-
-    public static bool IsAgentReportable(string? code) => code is not null && AgentReported.Contains(code);
+    public static bool IsPlatformOnly(string? code) => code is Cancelled or AgentLost or NotClaimed;
 }
 
 public enum RestoreSourceRejection

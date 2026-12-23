@@ -1,6 +1,7 @@
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Restores;
+using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Restores;
 using BackupPlatform.Infrastructure.Restores;
@@ -305,7 +306,7 @@ public sealed class RestoreRetentionPinTests(PostgreSqlFixture fixture) : IClass
 
         Assert.Equal(healthy.Id, claim!.Operation.Id);
         var ended = await _world.OperationAsync(broken.Id);
-        Assert.Equal((RestoreStatus.Failed, RestoreFailureCodes.ReplicaUnavailable, RestoreTargetState.NotModified), (ended.Status, ended.FailureCode, ended.TargetState));
+        Assert.Equal((RestoreStatus.Failed, RestoreAgentFailureCodes.ReplicaUnavailable, RestoreTargetState.NotModified), (ended.Status, ended.FailureCode, ended.TargetState));
         Assert.False(ended.Pins[0].IsActive);
         Assert.Equal(0, await _world.ActivePinsAsync(seed.ReplicaId));
     }

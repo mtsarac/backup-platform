@@ -1,6 +1,7 @@
 using BackupPlatform.Agents.Capabilities;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Restores;
+using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Identity;
@@ -126,7 +127,7 @@ internal sealed class RestoreWorld(PostgreSqlFixture database)
 
     public static RestoreCompletion Succeeded(string? resultJson = "{\"databaseState\":\"ONLINE\"}") => new(RestoreStatus.Succeeded, null, RestoreTargetState.Online, resultJson);
 
-    public static RestoreCompletion Failed(string code = RestoreFailureCodes.SqlRestoreFailed, RestoreTargetState state = RestoreTargetState.NotModified) => new(RestoreStatus.Failed, code, state, null);
+    public static RestoreCompletion Failed(string code = RestoreAgentFailureCodes.SqlRestoreFailed, RestoreTargetState state = RestoreTargetState.NotModified) => new(RestoreStatus.Failed, code, state, null);
 
     public static RestoreCompletion Cancelled(RestoreTargetState state = RestoreTargetState.PartiallyRestored) => new(RestoreStatus.Cancelled, RestoreFailureCodes.Cancelled, state, null);
 

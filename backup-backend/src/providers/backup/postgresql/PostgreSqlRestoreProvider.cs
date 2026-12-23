@@ -196,18 +196,8 @@ public sealed class PostgreSqlRestoreProvider : IDatabaseRestoreProvider, IResto
         if (exception is PostgreSqlRestoreException postgres) return new(kind, stage, postgres.ReasonCode, postgres.Message, postgres.Cause);
         if (exception is DatabaseProviderException provider)
         {
-            var (code, cause) = provider.Kind switch
-            {
-                DatabaseFailureKind.AuthenticationFailed => (PostgreSqlReasons.AuthenticationFailed, BackupFailureCause.AuthenticationFailed),
-                DatabaseFailureKind.PermissionDenied => (PostgreSqlReasons.PermissionDenied, BackupFailureCause.PermissionDenied),
-                DatabaseFailureKind.Timeout => (PostgreSqlReasons.ConnectionTimeout, BackupFailureCause.Timeout),
-                DatabaseFailureKind.InvalidConfiguration => (PostgreSqlReasons.ConnectionSettingsInvalid, BackupFailureCause.Unclassified),
-                DatabaseFailureKind.ServerCertificateUntrusted => (PostgreSqlReasons.ServerCertificateUntrusted, BackupFailureCause.ServerCertificateUntrusted),
-                DatabaseFailureKind.ServerTlsUnavailable => (PostgreSqlReasons.ServerTlsUnavailable, BackupFailureCause.InvalidConfiguration),
-                DatabaseFailureKind.Unreachable => (PostgreSqlReasons.ServerUnreachable, BackupFailureCause.DatabaseUnavailable),
-                _ => (PostgreSqlReasons.UnexpectedError, BackupFailureCause.Unclassified)
-            };
-            return new(kind, stage, code, provider.Message, cause);
+            var failure = PostgreSqlFailures.FromConnection(provider, PostgreSqlReasons.UnexpectedError);
+            return new(kind, stage, failure.ReasonCode, failure.Message, failure.Cause);
         }
         return new(kind, stage, PostgreSqlReasons.ArchiveInvalid, "The archive or client tool could not be read safely. Details are available to the agent administrator.");
     }
