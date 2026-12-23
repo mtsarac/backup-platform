@@ -119,6 +119,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
             return Task.FromResult(new StorageVerificationResult(new StorageLocation(Id, key), StorageVerificationStatus.Missing, StorageVerificationMethod.ReadBack, null, null));
         }
 
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => Task.CompletedTask;
         public async Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
         {
             if (BeforeDelete is not null) await BeforeDelete(key);

@@ -175,6 +175,8 @@ public class PlatformDbContext : DbContext
         return _companion;
     }
 
+    internal DbContextOptions<PlatformDbContext> Options => _options;
+
     internal PlatformDbContext PlatformSide() => _platformOperations ? this : PlatformCompanion();
 
     public void RecordAudit(AuditEvent auditEvent)

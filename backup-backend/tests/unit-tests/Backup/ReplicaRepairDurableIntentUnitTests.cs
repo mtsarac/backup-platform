@@ -357,6 +357,7 @@ public sealed class ReplicaRepairDurableIntentUnitTests
                 new ContentChecksum(ChecksumAlgorithm.Sha256, checksum)));
         }
 
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
         {
             if (DeleteThrows is not null)

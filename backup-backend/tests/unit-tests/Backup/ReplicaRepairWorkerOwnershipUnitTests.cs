@@ -554,6 +554,7 @@ public sealed class ReplicaRepairWorkerOwnershipUnitTests
             return Task.FromResult(new StorageVerificationResult(new StorageLocation(Id, key), StorageVerificationStatus.Verified, StorageVerificationMethod.ReadBack, Size, new ContentChecksum(ChecksumAlgorithm.Sha256, Checksum)));
         }
 
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
         {
             DeleteCallCount++;

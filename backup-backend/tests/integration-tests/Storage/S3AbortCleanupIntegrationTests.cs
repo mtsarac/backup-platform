@@ -21,6 +21,7 @@ using BackupPlatform.Infrastructure.Persistence;
 using BackupPlatform.StorageProviders.Abstractions;
 using BackupPlatform.SecretProviders.Abstractions;
 using BackupPlatform.StorageProviders.S3;
+using BackupPlatform.StorageProviders.Sftp;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -142,6 +143,53 @@ public sealed class S3AbortCleanupIntegrationTests(PostgreSqlFixture fixture) : 
         Assert.DoesNotContain("X-Amz-Signature", audit.DetailsJson);
     }
 
+    [Fact]
+    public async Task Abort_cleanup_removes_the_partial_of_a_direct_sftp_upload_and_fails_while_the_server_cannot_be_entered()
+    {
+        var sftp = SftpServer.Current;
+        var configuration = new Dictionary<string, string?> { ["Backups:Sftp:AllowedPrivateNetworks:0"] = "127.0.0.0/8", ["Backups:Sftp:AllowedPrivateNetworks:1"] = "::1/128" };
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture, configuration: configuration, kestrel: true);
+        var tenant = scenario.Setup.Tenant.Id;
+        await using (var capabilities = fixture.CreatePlatformContext())
+        {
+            capabilities.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), tenant, "storage.sftp", CapabilitySupport.Supported, null, "test", DateTimeOffset.UtcNow));
+            await capabilities.SaveChangesAsync();
+        }
+        var connectionId = Guid.NewGuid();
+        var reference = "sc-" + connectionId.ToString("N") + "-abort";
+        await scenario.World.Factory.Services.GetRequiredService<ISecretStore>().SetAsync(new SecretReference(reference),
+            new SecretValue(JsonSerializer.Serialize(new Dictionary<string, string> { ["password"] = sftp.Password })), default);
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            var connection = new StorageConnection(connectionId, tenant, "Abort SFTP", "sftp", StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>
+            {
+                ["host"] = sftp.Host, ["port"] = sftp.Port.ToString(System.Globalization.CultureInfo.InvariantCulture), ["username"] = sftp.User,
+                ["authenticationType"] = "password", ["remoteBaseDirectory"] = sftp.BaseDirectory, ["hostKeyFingerprint"] = sftp.Fingerprint
+            }, false, DateTimeOffset.UtcNow);
+            connection.AttachSecret(reference, ["password"], DateTimeOffset.UtcNow);
+            db.StorageConnections.Add(connection);
+            await db.SaveChangesAsync();
+        }
+        var (jobId, claim) = await StartAndFailDirectAsync(scenario, "sftp", connectionId);
+        await ReleaseLeaseAsync(claim);
+        var scope = ManagedBackupLayout.AttemptScope(tenant.Value, jobId, claim.RunId, claim.AttemptId);
+        var fileName = ManagedBackupLayout.StagedFileName("abandoned", DateTimeOffset.UtcNow, Guid.NewGuid());
+        var partial = new StorageObjectKey($"{scope}/.{fileName}.partial");
+        var storage = new SftpStorageProvider(new SftpStorageOptions(sftp.Host, sftp.Port, sftp.User, "password", sftp.BaseDirectory, sftp.Fingerprint, tenant.Value, connectionId),
+            _ => ValueTask.FromResult(new SftpCredential(sftp.Password, null, null)), new SftpNetworkOptions(allowedPrivateNetworks: ["127.0.0.0/8", "::1/128"]));
+        await storage.PutAsync(partial, new MemoryStream("half written"u8.ToArray()), new(StorageOverwritePolicy.Fail), null, default);
+        using var http = AbortHttpClient();
+        var aborter = Aborter(scenario, http);
+        var upload = new RetainedUpload("sftp", connectionId, $"{scope}/{fileName}", "sftp-v1");
+
+        await Assert.ThrowsAsync<StorageException>(() => aborter.AbortAsync(claim.AttemptId, upload with { ProviderState = "not-a-state" }, default));
+        Assert.True(await storage.ExistsAsync(partial, default));
+
+        await aborter.AbortAsync(claim.AttemptId, upload, default);
+
+        Assert.False(await storage.ExistsAsync(partial, default));
+    }
+
     private async Task EnsureS3CapabilityAsync(BackupApiScenario scenario)
     {
         await using var capabilities = fixture.CreatePlatformContext();
@@ -150,18 +198,21 @@ public sealed class S3AbortCleanupIntegrationTests(PostgreSqlFixture fixture) : 
         await capabilities.SaveChangesAsync();
     }
 
-    private async Task<(Guid JobId, TaskClaim Claim)> StartAndFailDirectS3Async(BackupApiScenario scenario, params Guid[] connectionIds)
+    private Task<(Guid JobId, TaskClaim Claim)> StartAndFailDirectS3Async(BackupApiScenario scenario, params Guid[] connectionIds) =>
+        StartAndFailDirectAsync(scenario, "s3", connectionIds);
+
+    private async Task<(Guid JobId, TaskClaim Claim)> StartAndFailDirectAsync(BackupApiScenario scenario, string provider, params Guid[] connectionIds)
     {
         using var created = await scenario.CreateJobRawAsync(new
         {
-            name = "Direct S3 abort job " + Guid.NewGuid().ToString("N"),
+            name = "Direct abort job " + Guid.NewGuid().ToString("N"),
             agentId = scenario.Agent.AgentId,
             configuration = new BackupExecutionConfiguration
             {
                 Database = "master",
                 Host = "sql-server",
                 IntegratedSecurity = true,
-                Destinations = connectionIds.Select((id, index) => BackupTestDestinations.Direct("s3", id, primary: index == 0)).ToArray(),
+                Destinations = connectionIds.Select((id, index) => BackupTestDestinations.Direct(provider, id, primary: index == 0)).ToArray(),
                 EncryptionPolicy = "Off"
             }
         });

@@ -109,6 +109,38 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
     }
 
     [Fact]
+    public async Task StreamFailingAfterAnUnsignalledRevocation_IsRecordedAsCancelledByRevocation()
+    {
+        var gate = new StreamGate(firstChunkBytes: 256);
+        await using var scenario = await CreateGatedScenarioAsync(fixture, new ConcurrentQueue<StreamGate>([gate]), new Dictionary<string, string?>
+        {
+            ["Downloads:ShareRevocation:EnableListenNotify"] = "false",
+            ["Downloads:ShareRevocation:ReconciliationInterval"] = "00:01:00"
+        });
+        var shareId = await CreateShareAsync(scenario);
+        var platform = await scenario.World.SignInAsync(await scenario.World.SeedUserAsync(platformAdmin: true));
+        using var prep = await platform.SendAsync(HttpMethod.Post, $"{scenario.ArtifactPath}/downloads", new { shareId });
+        var prepared = AgentWorld.ReadJson(prep);
+        var sessionId = prepared.GetProperty("sessionId").GetGuid();
+        var contentUrl = prepared.GetProperty("downloadUrl").GetString()!;
+
+        var streamTask = Task.Run(async () =>
+        {
+            try { using var response = await platform.Client.GetAsync(contentUrl); }
+            catch (HttpRequestException) { }
+        });
+        await gate.FirstChunkTransferred.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await using (var context = fixture.CreatePlatformContext())
+            await context.Database.ExecuteSqlAsync($"UPDATE backup_shares SET \"RevokedAtUtc\" = now(), \"RevokedByUserId\" = \"CreatedByUserId\" WHERE \"Id\" = {shareId}");
+        gate.ReleaseRemainder.SetException(new IOException("The source broke."));
+        await streamTask.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var persisted = (await scenario.Store().GetAsync(scenario.Backup.Backup.Setup.Tenant.Id, sessionId, default))!;
+        Assert.Equal(DownloadState.Cancelled, persisted.State);
+        Assert.Equal("cancelled_by_revocation", persisted.FailureCode);
+    }
+
+    [Fact]
     public async Task CrossInstanceRevocation_TwoApiHostsOnOneDatabase_StopsViaListenNotifyWithinSignalledBound()
     {
         var gate = new StreamGate(firstChunkBytes: 300);
@@ -629,6 +661,7 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         public Task<StorageObjectMetadata?> GetMetadataAsync(StorageObjectKey key, CancellationToken cancellationToken) => inner.GetMetadataAsync(key, cancellationToken);
         public Task<StorageVerificationResult> VerifyAsync(StorageObjectKey key, StorageVerificationExpectation expected, CancellationToken cancellationToken) =>
             inner.VerifyAsync(key, expected, cancellationToken);
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => inner.AbortTransferAsync(key, providerState, cancellationToken);
         public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken) => inner.DeleteAsync(key, cancellationToken);
         public IAsyncEnumerable<StorageEntry> EnumerateAsync(StorageObjectKey? prefix, DateTimeOffset modifiedBefore, CancellationToken cancellationToken) =>
             inner.EnumerateAsync(prefix, modifiedBefore, cancellationToken);

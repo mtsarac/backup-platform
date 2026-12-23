@@ -110,6 +110,9 @@ public sealed class HttpTaskStorageProviderFactory(
         public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken) =>
             throw new StorageException(StorageFailureKind.NotSupported, "A restore never deletes central objects.");
 
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) =>
+            throw new StorageException(StorageFailureKind.NotSupported, "A restore never writes to central storage.");
+
         public IAsyncEnumerable<StorageEntry> EnumerateAsync(StorageObjectKey? prefix, DateTimeOffset modifiedBefore, CancellationToken cancellationToken) =>
             throw new StorageException(StorageFailureKind.NotSupported, "This storage cannot be enumerated.");
 
@@ -234,6 +237,8 @@ public sealed class HttpTaskStorageProviderFactory(
         public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken) =>
             throw new StorageException(StorageFailureKind.NotSupported, "The platform removes central objects itself.");
 
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public IAsyncEnumerable<StorageEntry> EnumerateAsync(StorageObjectKey? prefix, DateTimeOffset modifiedBefore, CancellationToken cancellationToken) =>
             throw new StorageException(StorageFailureKind.NotSupported, "This storage cannot be enumerated.");
 
@@ -319,6 +324,8 @@ public sealed class HttpTaskStorageProviderFactory(
             }
             catch { response.Dispose(); throw; }
         }
+
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public IAsyncEnumerable<StorageEntry> EnumerateAsync(StorageObjectKey? prefix, DateTimeOffset modifiedBefore, CancellationToken cancellationToken) =>
             throw new StorageException(StorageFailureKind.NotSupported, "This storage cannot be enumerated.");
@@ -662,6 +669,9 @@ public sealed class HttpTaskStorageProviderFactory(
         public StorageTopology Topology => StorageTopology.AgentDirect;
         public StorageCapabilities Capabilities { get; } = new([StorageCapabilityIds.Read]);
 
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) =>
+            throw new StorageException(StorageFailureKind.NotSupported, "A read grant cannot write.");
+
         public Task<StorageObjectMetadata> PutAsync(StorageObjectKey key, Stream content, StoragePutOptions options,
             IProgress<long>? progress, CancellationToken cancellationToken) =>
             throw new StorageException(StorageFailureKind.NotSupported, "A read grant cannot write.");
@@ -750,6 +760,9 @@ public sealed class HttpTaskStorageProviderFactory(
         public StorageProviderId Id { get; } = new(AgentStorageProviders.S3);
         public StorageTopology Topology => StorageTopology.AgentDirect;
         public StorageCapabilities Capabilities { get; } = new([StorageCapabilityIds.Delete, StorageCapabilityIds.VerifyAbsence]);
+
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) =>
+            throw new StorageException(StorageFailureKind.NotSupported, "A delete grant cannot write.");
 
         public Task<StorageObjectMetadata> PutAsync(StorageObjectKey key, Stream content, StoragePutOptions options,
             IProgress<long>? progress, CancellationToken cancellationToken) =>

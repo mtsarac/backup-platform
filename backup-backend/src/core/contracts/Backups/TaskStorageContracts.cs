@@ -5,6 +5,7 @@ public static class TaskStorageProtocol
     public const string DirectCapability = "storage.agent-direct";
     public const string LeaseHeader = "X-Task-Lease";
     public const string KeyHeader = "X-Storage-Key";
+    public const string ProviderStateHeader = "X-Storage-Provider-State";
     public const string ChecksumHeader = "X-Storage-Sha256";
     public const string DestinationHeader = "X-Storage-Destination";
     public const string RestoreHeader = "X-Restore-Operation";

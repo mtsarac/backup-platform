@@ -40,6 +40,32 @@ public sealed class SmbStorageProviderTests
         Assert.Equal(StorageFailureKind.AccessDenied, error.Kind);
     }
 
+    [Fact]
+    public async Task Aborting_an_upload_goes_to_the_share_instead_of_reporting_success()
+    {
+        var provider = new SmbStorageProvider(new("nas.example", "backups", Guid.NewGuid(), Guid.NewGuid()),
+            _ => ValueTask.FromResult(new SmbCredential("user", "secret\nusername=admin")), null);
+
+        var error = await Assert.ThrowsAsync<StorageException>(
+            () => provider.AbortTransferAsync(new("backup.bak"), $".backup.bak.{Guid.NewGuid():N}.partial", default));
+
+        Assert.Equal(StorageFailureKind.AuthenticationFailed, error.Kind);
+    }
+
+    [Theory]
+    [InlineData("backup.bak")]
+    [InlineData("../.backup.bak.0123456789abcdef0123456789abcdef.partial")]
+    [InlineData(".other.bak.0123456789abcdef0123456789abcdef.partial")]
+    public async Task Aborting_refuses_a_name_that_is_not_a_retained_upload_of_the_key(string name)
+    {
+        var provider = new SmbStorageProvider(new("nas.example", "backups", Guid.NewGuid(), Guid.NewGuid()),
+            _ => throw new InvalidOperationException("Credentials must not be loaded."), null);
+
+        var error = await Assert.ThrowsAsync<StorageException>(() => provider.AbortTransferAsync(new("backup.bak"), name, default));
+
+        Assert.Equal(StorageFailureKind.InvalidConfiguration, error.Kind);
+    }
+
     [Theory]
     [InlineData(NTStatus.STATUS_LOGON_FAILURE, StorageFailureKind.AuthenticationFailed)]
     [InlineData(NTStatus.STATUS_ACCOUNT_DISABLED, StorageFailureKind.AuthenticationFailed)]

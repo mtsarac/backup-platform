@@ -155,6 +155,7 @@ const messages: Record<string, string> = {
   get quota_policy_disabled() { return tx("Bu kota politikası devre dışı; plana atanamaz.") },
   get default_policy_required() { return tx("Varsayılan kota politikası devre dışı bırakılamaz.") },
   get unsupported_scope_kind() { return tx("Bu kapsam türü henüz desteklenmiyor.") },
+  get login_expired() { return tx("Kayıtlı veritabanı girişi artık yok. Kullanıcı adını ve parolayı yeniden girin.") },
   get idempotency_conflict() { return tx("Bu istek anahtarı farklı bir işlem için kullanıldı. Formu kapatıp yeniden açın.") },
   get notification_channel_not_found() { return tx("Bildirim kanalı bulunamadı. Liste güncel olmayabilir.") },
   get notification_channel_name_taken() { return tx("Bu ada sahip bir bildirim kanalı zaten var.") },

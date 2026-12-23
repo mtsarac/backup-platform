@@ -112,6 +112,34 @@ public sealed class SftpResumeIntegrationTests
     }
 
     [Fact]
+    public async Task Abort_OfAnUploadThatFailedBeforeTheFirstIntervalRemovesItsPartial()
+    {
+        var content = RandomNumberGenerator.GetBytes(300_000);
+        string? state = null;
+
+        await Assert.ThrowsAsync<StorageException>(() => _provider.PutAsync(_key, new BreakingStream(content[..100_000]),
+            new(StorageOverwritePolicy.Fail, ContentChecksum.Sha256(SHA256.HashData(content)), content.Length)
+            { RecordCheckpointAsync = (checkpoint, _) => { state = checkpoint.ProviderState; return Task.CompletedTask; } },
+            null, CancellationToken.None));
+        Assert.True(await _provider.ExistsAsync(_partial, CancellationToken.None));
+        Assert.NotNull(state);
+
+        await _provider.AbortTransferAsync(_key, state, CancellationToken.None);
+
+        Assert.False(await _provider.ExistsAsync(_partial, CancellationToken.None));
+        await _provider.AbortTransferAsync(_key, state, CancellationToken.None);
+    }
+
+    private sealed class BreakingStream(byte[] content) : MemoryStream(content)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var read = await base.ReadAsync(buffer, cancellationToken);
+            return read > 0 ? read : throw new IOException("The source broke.");
+        }
+    }
+
+    [Fact]
     public async Task Put_CheckpointsPerInterval_NotPerBuffer()
     {
         var content = RandomNumberGenerator.GetBytes(20 * 1024 * 1024);
@@ -122,7 +150,7 @@ public sealed class SftpResumeIntegrationTests
             { RecordCheckpointAsync = (checkpoint, _) => { checkpoints.Add(checkpoint.VerifiedByteOffset); return Task.CompletedTask; } },
             null, CancellationToken.None);
 
-        Assert.Equal([8L * 1024 * 1024, 16L * 1024 * 1024], checkpoints);
+        Assert.Equal([0L, 8L * 1024 * 1024, 16L * 1024 * 1024], checkpoints);
         await _provider.DeleteAsync(_key, CancellationToken.None);
     }
 }

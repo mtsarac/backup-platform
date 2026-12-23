@@ -288,6 +288,12 @@ internal sealed class DiscoveryStoreCore(Func<TenantId?, PlatformDbContext> open
         {
             return new BindOutcome(BindStatus.NotFound);
         }
+        await using var login = await StoredLogins.TryHoldAsync(tenantContext, credentialReference, cancellationToken);
+        if (login is null)
+        {
+            return new BindOutcome(BindStatus.LoginGone);
+        }
+        var previous = instance.CredentialReference;
         try
         {
             instance.Bind(credentialReference, integratedSecurity, encrypt, trustServerCertificate);
@@ -304,7 +310,8 @@ internal sealed class DiscoveryStoreCore(Func<TenantId?, PlatformDbContext> open
             }));
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new BindOutcome(BindStatus.Bound, ToSummary(instance, await CountsAsync(context, tenantId, instanceId, cancellationToken)));
+        return new BindOutcome(BindStatus.Bound, ToSummary(instance, await CountsAsync(context, tenantId, instanceId, cancellationToken)),
+            previous == credentialReference ? null : previous);
     }
 
     private static async Task<bool> LockAgentAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId, CancellationToken cancellationToken)

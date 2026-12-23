@@ -28,10 +28,11 @@ public enum BindStatus
 {
     Bound = 1,
     NotFound,
-    Invalid
+    Invalid,
+    LoginGone
 }
 
-public sealed record BindOutcome(BindStatus Status, DiscoveryInstanceSummary? Instance = null);
+public sealed record BindOutcome(BindStatus Status, DiscoveryInstanceSummary? Instance = null, string? ReplacedCredentialReference = null);
 
 public interface IDiscoveryStore
 {

@@ -217,6 +217,7 @@ internal sealed class CountingStorage(IStorageProvider inner) : IStorageProvider
     public Task<StorageVerificationResult> VerifyAsync(StorageObjectKey key, StorageVerificationExpectation expected, CancellationToken cancellationToken) =>
         inner.VerifyAsync(key, expected, cancellationToken);
 
+    public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => inner.AbortTransferAsync(key, providerState, cancellationToken);
     public async Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
     {
         Exception? fault = null;
