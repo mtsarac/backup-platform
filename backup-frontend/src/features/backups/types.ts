@@ -5,8 +5,6 @@ import type { components } from '@/lib/api/generated'
 export type BackupRunStatus = components['schemas']['BackupRunViewStatus']
 export type BackupTrigger = components['schemas']['BackupTriggerView']
 
-export type BackupRetryPolicy = components['schemas']['BackupRetryPolicyView']
-export type BackupRetentionPolicy = components['schemas']['BackupRetentionPolicyView']
 export type BackupAttempt = Omit<components['schemas']['BackupAttemptView'], 'artifacts' | 'replication'> & {
   artifacts: BackupArtifact[]
   replication?: ReplicationHealth | null

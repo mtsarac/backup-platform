@@ -28,7 +28,6 @@ type UserBody = Complete<Schemas['PlatformUserRequest']>
 export type UpdateUserInput = Pick<UserBody, 'displayName' | 'username' | 'email'> & { role: AccountRole }
 export type CreateUserInput = UpdateUserInput & Pick<UserBody, 'password' | 'tenantIds'>
 
-export type AgentConnectivity = Schemas['AgentConnectivityState']
 export type PlatformAgent = Schemas['PlatformAgentResponse']
 export type PlatformAgentDetail = Schemas['PlatformAgentDetailResponse']
 

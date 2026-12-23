@@ -121,10 +121,6 @@ export function pickBand(rows: readonly ProtectionRow[]): Band | null {
   return { kind: 'running', row: one, text: withMore(text, running.length - 1), more: running.length - 1 }
 }
 
-export function lastSucceededDay(days: readonly StripDay[]): string | null {
-  return days.filter(day => day.status === 'Succeeded').map(day => day.date).sort().at(-1) ?? null
-}
-
 export function formatDay(date: string): string {
   const [year, month, day] = date.split('-').map(Number)
   return new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium' }).format(new Date(year!, month! - 1, day!))

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Navigate } from 'react-router-dom'
+import { Route } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ThemeProvider } from '@/components/theme-provider'
 import { AccountShell } from '@/components/layout/account-shell'
@@ -17,7 +17,6 @@ const tree = <>
       {['sessions', 'security', 'passkeys'].map((page) => <Route key={page} path={page} element={<><AccountTabs /><p>{page} page</p></>} />)}
     </Route>
   </Route>
-  {['sessions', 'security', 'passkeys'].map((page) => <Route key={page} path={`/${page}`} element={<Navigate to={`/account/${page}`} replace />} />)}
 </>
 
 let deletionRequested = false
@@ -83,11 +82,6 @@ describe('Account settings', () => {
     ])
     expect(tabs.getByRole('link', { current: 'page' })).toHaveTextContent('Güvenlik')
     expect(within(screen.getAllByRole('navigation', { name: 'Ana gezinme' })[0]!.closest('aside')!).getByRole('link', { current: 'page' })).toHaveTextContent('Ayarlar')
-  })
-
-  it.each(['sessions', 'security', 'passkeys'])('redirects the legacy /%s URL to its /account page', async (page) => {
-    renderPlatform(null, { path: `/${page}`, routes: tree })
-    expect(await screen.findByText(`${page} page`)).toBeInTheDocument()
   })
 
   it('requests account deletion after confirmation and clears the session', async () => {

@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  addMembership, assignTemporaryPassword, completeTenantDeletion, createTenant, createUser, disableUser, enableUser, forceFinishTenantDeletion, getAudit, getMemberships, getPlatformAgent, getPlatformEncryptionStatus,
+  addMembership, assignTemporaryPassword, completeTenantDeletion, createTenant, createUser, disableUser, forceFinishTenantDeletion, getAudit, getMemberships, getPlatformAgent, getPlatformEncryptionStatus,
   getPlatformAgents, getSummary, getTenant, getTenantDeletion, getTenantMemberCandidates, getTenantMembers, getTenants, getUsers, removeMembership, removeTenantMember, renameTenant, requestTenantDeletion, setTenantEnrollment, updateUser, addTenantMember,
 } from './api'
 import type { PlanFilters } from './plans/types'
@@ -206,17 +206,6 @@ export function useDisableUser(id: string) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (reason?: string) => disableUser(id, reason),
-    onSuccess: () => Promise.all([
-      client.invalidateQueries({ queryKey: platformKeys.users }),
-      client.invalidateQueries({ queryKey: platformKeys.audit }),
-    ]),
-  })
-}
-
-export function useEnableUser(id: string) {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: () => enableUser(id),
     onSuccess: () => Promise.all([
       client.invalidateQueries({ queryKey: platformKeys.users }),
       client.invalidateQueries({ queryKey: platformKeys.audit }),

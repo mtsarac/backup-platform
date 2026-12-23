@@ -37,10 +37,6 @@ export async function keyIdFromSpki(spki: ArrayBuffer): Promise<string> {
   return [...new Uint8Array(digest).slice(0, 16)].map(byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-export function keyIdFromPublicPem(publicPem: string): Promise<string> {
-  return keyIdFromSpki(pemDer(publicPem, 'PUBLIC KEY').buffer)
-}
-
 export async function keyIdFromPrivatePem(privatePem: string): Promise<string> {
   const crypto = subtle()
   const privateKey = await crypto.importKey('pkcs8', pemDer(privatePem, 'PRIVATE KEY'), RECOVERY_KEY_ALGORITHM, true, ['decrypt'])

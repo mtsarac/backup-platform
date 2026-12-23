@@ -17,10 +17,6 @@ export function useBackupJobs({ includeArchived = false }: { includeArchived?: b
   const whileRunning = (query: { state: { data?: BackupJob[] } }) => query.state.data?.some(job => job.lastRun && isActiveRun(job.lastRun.status)) ? 5000 : false
   return useQuery({ queryKey: includeArchived ? [...backupJobQueryKeys.all(tenantId), 'with-archived'] : backupJobQueryKeys.all(tenantId), queryFn: ({ signal }) => getBackupJobs(tenantId, signal, includeArchived), refetchInterval: whileRunning })
 }
-export function useBackupJob(id: string) {
-  const { tenantId } = useTenant()
-  return useQuery({ queryKey: backupJobQueryKeys.detail(tenantId, id), queryFn: ({ signal }) => getBackupJob(tenantId, id, signal), enabled: Boolean(id) })
-}
 export function useJobOccurrences(id: string) {
   const { tenantId } = useTenant()
   return useQuery({ queryKey: [...backupJobQueryKeys.detail(tenantId, id), 'occurrences'], queryFn: ({ signal }) => getOccurrences(tenantId, id, signal), enabled: Boolean(id) })
