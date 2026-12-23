@@ -31,7 +31,8 @@ public sealed class PostgreSqlPlatformAgentStore(DbContextOptions<PlatformDbCont
         .Date("enrolledAt", row => row.EnrolledAt);
 
     private static readonly System.Linq.Expressions.Expression<Func<Agent, bool>> CertificateIsCoherent =
-        agent => agent.CertificateExpiresAt != null
+        agent => agent.CertificateBound
+            && agent.CertificateExpiresAt != null
             && agent.CertificateRecordedAt != null
             && agent.CertificateExpiresAt > agent.CertificateRecordedAt;
 

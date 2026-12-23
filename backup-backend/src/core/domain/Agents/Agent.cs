@@ -84,6 +84,7 @@ public sealed class Agent : ITenantOwned
     public void PromotePendingCertificate(Guid credentialId)
     {
         if (PendingCertificateCredentialId != credentialId) return;
+        BindCertificate();
         CertificateExpiresAt = PendingCertificateExpiresAt;
         CertificateRecordedAt = PendingCertificateRecordedAt;
         ClearPendingCertificate();

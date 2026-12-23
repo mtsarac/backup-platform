@@ -465,6 +465,37 @@ public sealed class PlatformSystemStatusIntegrationTests(PostgreSqlFixture fixtu
         }
     }
 
+    [Fact]
+    public async Task A_first_certificate_enrolled_during_rotation_binds_only_when_confirmed()
+    {
+        var clock = new MutableClock();
+        using var authorityKey = RSA.Create(2048);
+        var issuerRequest = new CertificateRequest("CN=test-agent-ca", authorityKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        issuerRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        using var authority = issuerRequest.CreateSelfSigned(clock.GetUtcNow().AddMinutes(-5), clock.GetUtcNow().AddDays(365));
+        var (isolated, world, admin) = await IsolatedWorldAsync(clock, null, services =>
+            services.AddSingleton(new AgentCertificateAuthority(authority, clock, TimeSpan.FromDays(7))));
+        await using var _ = isolated;
+        await using var __ = world;
+        var agent = await world.EnrollAsync(await world.CreateTenantAsync());
+        var pending = await world.BeginRotationAsync(agent.CredentialId, agent.Secret);
+        using var key = RSA.Create(2048);
+        var csr = new CertificateRequest("CN=backup-agent", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).CreateSigningRequestPem();
+        using (var enrolled = await world.SendAgentAsync(HttpMethod.Post, "/api/agent/certificate/enroll", pending.CredentialId, pending.Secret, body: new { signingRequestPem = csr }))
+            Assert.Equal(HttpStatusCode.OK, enrolled.StatusCode);
+        Assert.False((await AgentRowAsync(isolated, agent.AgentId)).CertificateBound);
+
+        using (var confirm = await world.AgentCallAsync(HttpMethod.Post, "/api/agent/credential/confirm", pending.CredentialId, pending.Secret))
+            Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
+
+        var row = await AgentRowAsync(isolated, agent.AgentId);
+        Assert.True(row.CertificateBound);
+        Assert.NotNull(row.CertificateExpiresAt);
+        using (var bearer = await world.AgentMeAsync(pending.CredentialId, pending.Secret))
+            Assert.Equal(HttpStatusCode.Unauthorized, bearer.StatusCode);
+        Assert.Equal(row.CertificateExpiresAt, Entry(await StatusAsync(admin), CertificateSources.AgentMtls).GetProperty("expiresAt").GetDateTimeOffset());
+    }
+
     private static JsonElement Entry(JsonElement document, string source) =>
         document.GetProperty("certificates").EnumerateArray().Single(entry => entry.GetProperty("source").GetString() == source);
 
@@ -477,6 +508,12 @@ public sealed class PlatformSystemStatusIntegrationTests(PostgreSqlFixture fixtu
         agent.BindCertificate();
         agent.RecordCertificate(expiresAt, recordedAt);
         await context.SaveChangesAsync();
+    }
+
+    private static async Task<Agent> AgentRowAsync(PostgreSqlFixture fixture, Guid agentId)
+    {
+        await using var context = fixture.CreatePlatformContext();
+        return await context.Agents.AsNoTracking().SingleAsync(row => row.Id == new AgentId(agentId));
     }
 
     private static async Task<X509Certificate2> IssueCertificateAsync(AgentWorld world, EnrolledAgent agent)
