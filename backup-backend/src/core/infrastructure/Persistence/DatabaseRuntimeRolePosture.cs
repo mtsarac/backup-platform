@@ -380,7 +380,8 @@ public static class DatabaseRuntimeRolePosture
         var predicate = TenantPolicyConvention.Predicate(table);
         try
         {
-            await using (var create = new NpgsqlCommand($"CREATE TEMP TABLE pg_temp.\"{table}\" (LIKE public.\"{table}\")", connection))
+            var columns = await ProbeColumnsAsync(connection, table, cancellationToken);
+            await using (var create = new NpgsqlCommand($"CREATE TEMP TABLE pg_temp.\"{table}\" ({columns})", connection))
                 await create.ExecuteNonQueryAsync(cancellationToken);
             await using (var policy = new NpgsqlCommand($"""
                 CREATE POLICY probe_read ON pg_temp."{table}" FOR SELECT USING ({predicate});
@@ -407,6 +408,24 @@ public static class DatabaseRuntimeRolePosture
             await using var drop = new NpgsqlCommand($"DROP TABLE IF EXISTS pg_temp.\"{table}\"", connection);
             await drop.ExecuteNonQueryAsync(cancellationToken);
         }
+    }
+
+    private static async Task<string> ProbeColumnsAsync(NpgsqlConnection connection, string table, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("""
+            SELECT format('%I %s', attribute.attname, format_type(attribute.atttypid, attribute.atttypmod))
+            FROM pg_attribute attribute
+            JOIN pg_class relation ON relation.oid = attribute.attrelid
+            JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace
+            WHERE namespace.nspname = 'public' AND relation.relname = @table
+              AND attribute.attnum > 0 AND NOT attribute.attisdropped
+            ORDER BY attribute.attnum
+            """, connection);
+        command.Parameters.AddWithValue("table", table);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var columns = new List<string>();
+        while (await reader.ReadAsync(cancellationToken)) columns.Add(reader.GetString(0));
+        return string.Join(", ", columns);
     }
 
     private sealed record RoleRow(string Name, bool Superuser, bool BypassRls, bool CreateDatabase, bool CreateRole, bool Replication);
