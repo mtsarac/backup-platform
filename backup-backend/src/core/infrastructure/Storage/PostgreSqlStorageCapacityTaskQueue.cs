@@ -193,7 +193,7 @@ public sealed class PostgreSqlStorageCapacityTaskQueue(DbContextOptions<Platform
     {
         if (task.ExpiresAt <= now || task.Attempts >= 3 && task.LeaseExpiresAt <= now) return false;
         var connection = await db.StorageConnections.AsNoTracking().SingleOrDefaultAsync(c => c.Id == task.ConnectionId && c.TenantId == task.TenantId, cancellationToken);
-        return connection is not null && (await StorageCapacityAgentRouting.ResolveAsync(db, connection, now, connectivity, cancellationToken)).Contains(task.AgentId);
+        return connection is { EffectiveEnabled: true };
     }
 
     private static Task LockAsync(PlatformDbContext db, TenantId tenantId, Guid connectionId, CancellationToken cancellationToken) =>

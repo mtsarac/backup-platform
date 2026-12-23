@@ -387,12 +387,11 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             Assert.Equal(HttpStatusCode.Conflict, wrongOwner.StatusCode);
             using var siblingPoll = await original.PollAsync(sibling);
             Assert.Empty(AgentWorld.ReadJson(siblingPoll).GetProperty("tasks").EnumerateArray());
-
-            clock.Advance(TimeSpan.FromSeconds(121));
-            using (await original.HeartbeatAsync(agent, AgentWorld.Heartbeat(capabilityRevision: AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(CapacityProbeProtocol.Capability)).Revision))) { }
         }
 
+        clock.Advance(TimeSpan.FromSeconds(121));
         await using var restarted = await AgentWorld.CreateAsync(fixture, clock: clock);
+        using (await restarted.HeartbeatAsync(agent, AgentWorld.Heartbeat(capabilityRevision: AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(CapacityProbeProtocol.Capability)).Revision))) { }
         var second = await ClaimAsync(restarted, agent);
         Assert.Equal(first.TaskId, second.TaskId);
         Assert.NotEqual(first.LeaseToken, second.LeaseToken);
@@ -415,6 +414,41 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal(20, AgentWorld.ReadJson(capacity).GetProperty("usedBytes").GetInt64());
         await using var db = fixture.CreatePlatformContext();
         Assert.Single(await db.StorageCapacitySnapshots.Where(s => s.TenantId == setup.Tenant.Id && s.ConnectionId == connectionId).ToListAsync());
+    }
+
+    [Fact]
+    public async Task AStartupSweepKeepsTheNewestMeasurementAndDoesNotSuppressTheNextProbe()
+    {
+        var clock = new MutableClock();
+        TenantSetup setup;
+        EnrolledAgent agent;
+        Guid connectionId;
+        await using (var original = await AgentWorld.CreateAsync(fixture, clock: clock))
+        {
+            setup = await original.CreateTenantAsync();
+            agent = await ReadyAgentAsync(original, setup);
+            connectionId = await AddConnectionAsync(original, setup, "local", new() { ["volume"] = "local" });
+            await AddWriterAsync(original, setup, agent, connectionId);
+            await using var db = fixture.CreatePlatformContext();
+            db.StorageCapacitySnapshots.Add(StorageCapacitySnapshot.AvailableResult(
+                setup.Tenant.Id, connectionId, 100, 90, 10, clock.GetUtcNow().AddHours(-25)));
+            await db.SaveChangesAsync();
+        }
+
+        clock.Advance(TimeSpan.FromSeconds(121));
+        await using var restarted = await AgentWorld.CreateAsync(fixture, clock: clock);
+        var worker = restarted.Factory.Services.GetRequiredService<StorageCapacityPeriodicProbeWorker>();
+        await worker.RunPeriodicSweepAsync(default);
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            var latest = await db.StorageCapacitySnapshots.Where(s => s.TenantId == setup.Tenant.Id && s.ConnectionId == connectionId)
+                .OrderByDescending(s => s.ReportedAt).ThenByDescending(s => s.Id).FirstAsync();
+            Assert.Equal(StorageCapacityStatus.Available, latest.Status);
+            Assert.Equal(10, latest.FreeBytes);
+        }
+
+        using (await restarted.HeartbeatAsync(agent, AgentWorld.Heartbeat(capabilityRevision: AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(CapacityProbeProtocol.Capability)).Revision))) { }
+        Assert.True(await worker.RunPeriodicSweepAsync(default) >= 1);
     }
 
     [Fact]
