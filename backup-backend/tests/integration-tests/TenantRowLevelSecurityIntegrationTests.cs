@@ -133,6 +133,24 @@ public sealed class TenantRowLevelSecurityIntegrationTests(PostgreSqlFixture fix
     }
 
     [Fact]
+    public async Task StartupRefusesAWidenedWriteUsingPolicy()
+    {
+        var predicate = TenantPolicyConvention.Predicate("backup_shares");
+        await WithOwnerSqlAsync($"ALTER POLICY tenant_write ON public.\"backup_shares\" USING (true OR {predicate})",
+            $"ALTER POLICY tenant_write ON public.\"backup_shares\" USING ({predicate})",
+            "write policy expression differs from the expected tenant scope");
+    }
+
+    [Fact]
+    public async Task StartupRefusesAWidenedWriteCheckPolicy()
+    {
+        var predicate = TenantPolicyConvention.Predicate("backup_shares");
+        await WithOwnerSqlAsync($"ALTER POLICY tenant_write ON public.\"backup_shares\" WITH CHECK (true OR {predicate})",
+            $"ALTER POLICY tenant_write ON public.\"backup_shares\" WITH CHECK ({predicate})",
+            "write policy expression differs from the expected tenant scope");
+    }
+
+    [Fact]
     public async Task StartupRefusesAMissingRuntimeGrant()
     {
         await WithOwnerSqlAsync("REVOKE UPDATE ON public.\"backup_shares\" FROM backup_platform_runtime",
@@ -147,6 +165,37 @@ public sealed class TenantRowLevelSecurityIntegrationTests(PostgreSqlFixture fix
         var mapped = MappedTableInventory.Tables.Select(entry => entry.Name).Append("inventory_ghost").ToArray();
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => DatabaseRuntimeRolePosture.ValidateAsync(connection, mapped));
         Assert.Contains("mapped table \"inventory_ghost\" is missing from the inventory", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StartupRefusesWhenTheRuntimeRoleHasNoTempPrivilege()
+    {
+        var database = new NpgsqlConnectionStringBuilder(fixture.ConnectionString).Database!;
+        await fixture.ExecuteAsync($"REVOKE TEMP ON DATABASE \"{database}\" FROM PUBLIC");
+        try
+        {
+            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => DatabaseRuntimeRolePosture.ValidateAsync(fixture.ConnectionString));
+            Assert.Contains("has no TEMP privilege", failure.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await fixture.ExecuteAsync($"GRANT TEMP ON DATABASE \"{database}\" TO PUBLIC");
+        }
+    }
+
+    [Fact]
+    public async Task StartupRefusesARealRawSqlTableMissingFromTheInventory()
+    {
+        await fixture.ExecuteAsync("CREATE TABLE public.inventory_ghost (\"Id\" uuid PRIMARY KEY, \"TenantId\" uuid NOT NULL)");
+        try
+        {
+            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => DatabaseRuntimeRolePosture.ValidateAsync(fixture.ConnectionString));
+            Assert.Contains("mapped table \"inventory_ghost\" is missing from the inventory", failure.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await fixture.ExecuteAsync("DROP TABLE public.inventory_ghost");
+        }
     }
 
     private async Task WithOwnerSqlAsync(string change, string restore, string expected)

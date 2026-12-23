@@ -34,6 +34,8 @@ Expand-and-contract, meaning add the new shape, backfill in batches, dual write,
 
 Tenant-owned tables are forced into row level security, and the owning role is subject to it too. A data migration that runs as the owner inside the migration transaction must therefore set the scope it needs, for example `SELECT set_config('app.tenant_id', '<tenant>', true)` per tenant or `SELECT set_config('app.platform_operation', 'on', true)` for a platform-wide change, and it must check the number of changed rows against the number it expected. An unscoped statement sees no rows and changes nothing, so a migration that ignores its row count can report success while doing nothing.
 
+Stop the API before running a migration: a migration takes table locks, and a concurrent backup or upload completion can hold a lock on the same tables and deadlock with it.
+
 ## Consequences
 
 - An upgrade is one way. An operator who returns to the previous image keeps the newer schema and any data the newer version wrote.

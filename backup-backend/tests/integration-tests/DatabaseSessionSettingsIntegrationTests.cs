@@ -23,6 +23,8 @@ public sealed class DatabaseSessionSettingsIntegrationTests(PostgreSqlFixture fi
             DROP TRIGGER IF EXISTS session_probe ON audit_events;
             DROP TRIGGER IF EXISTS session_probe ON backup_jobs;
             DROP TRIGGER IF EXISTS session_probe ON agent_connectivity;
+            DROP TRIGGER IF EXISTS session_probe ON agent_logs;
+            DROP TRIGGER IF EXISTS session_probe ON agent_capabilities;
             DROP TABLE IF EXISTS session_probe;
             DROP TABLE IF EXISTS session_policy_probe;
             """);
@@ -365,12 +367,29 @@ public sealed class DatabaseSessionSettingsIntegrationTests(PostgreSqlFixture fi
         var agent = scenario.Agent;
         var id = Guid.NewGuid();
         var entries = new[] { new { id, timestamp = DateTimeOffset.UtcNow, code = "agent.started", jobId = (Guid?)null, runId = (Guid?)null } };
+        await CreateProbeAsync();
+        await ProbeAsync("agent_logs");
 
         using (var accepted = await scenario.World.SendAgentAsync(HttpMethod.Post, "/api/agent/logs", agent.CredentialId, agent.Secret, body: entries))
             Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
+        Assert.Equal([Of(new TenantId(agent.TenantId))], await ProbedAsync("agent_logs"));
         using var response = await scenario.Admin.GetAsync(scenario.Root + $"/agent-logs?agentId={agent.AgentId}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(id, Assert.Single(AgentWorld.ReadJson(response).EnumerateArray()).GetProperty("id").GetGuid());
+    }
+
+    [Fact]
+    public async Task CapabilityWritesUseTheVerifiedTenantAndNoPlatformBypass()
+    {
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
+        await CreateProbeAsync();
+        await ProbeAsync("agent_capabilities");
+        var snapshot = AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport("mssql.backup.full", "Supported"));
+
+        using var response = await scenario.World.SyncCapabilitiesAsync(scenario.Agent, snapshot);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal([Of(new TenantId(scenario.Agent.TenantId))], await ProbedAsync("agent_capabilities"));
     }
 
     [Fact]
