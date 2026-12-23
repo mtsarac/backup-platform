@@ -49,6 +49,38 @@ public sealed class AgentReplicaDeletionServiceTests
     }
 
     [Fact]
+    public async Task TheDeletionCopyListPagesWithStoppedCopiesFirst()
+    {
+        await RetentionServiceWorld.RunAsync(async world =>
+        {
+            var seed = await world.SeedAsync();
+            var second = await world.SeedMoreAsync(seed, RetentionServiceWorld.Accepted.AddSeconds(1));
+            var third = await world.SeedMoreAsync(seed, RetentionServiceWorld.Accepted.AddSeconds(2));
+            await using (var context = world.Harness.Database.CreatePlatformContext())
+            {
+                foreach (var id in new[] { second.ReplicaId, third.ReplicaId })
+                {
+                    var replica = await context.BackupReplicas.SingleAsync(item => item.Id == id);
+                    var token = Guid.NewGuid();
+                    Assert.True(replica.TakeForTeardown(Due, BackupDeleteReason.Manual, TimeSpan.Zero));
+                    Assert.True(replica.BeginDelete(token, "test", Due, TimeSpan.FromMinutes(5)));
+                    Assert.True(replica.FailDelete(token, Due, BackupDeleteFailureCodes.AccessDenied, null));
+                    if (id == second.ReplicaId) Assert.True(replica.AbandonDelete(Due));
+                }
+                await context.SaveChangesAsync();
+            }
+            var platform = new PostgreSqlPlatformAdministrationStore(world.DbOptions());
+
+            var first = await platform.ListTenantDeletionReplicasAsync(seed.Agent.TenantId, new ListQuery(PageSize: 2), null, default);
+            var last = await platform.ListTenantDeletionReplicasAsync(seed.Agent.TenantId, new ListQuery(Page: 2, PageSize: 2), null, default);
+
+            Assert.Equal(3, first.TotalCount);
+            Assert.Equal([third.ReplicaId, seed.Backup.ReplicaId], first.Items.Select(item => item.ReplicaId));
+            Assert.Equal(second.ReplicaId, Assert.Single(last.Items).ReplicaId);
+        });
+    }
+
+    [Fact]
     public async Task ForceFinishRefusesAnActiveAgentDeletionLease()
     {
         await RetentionServiceWorld.RunAsync(async world =>

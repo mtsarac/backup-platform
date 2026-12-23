@@ -37,6 +37,7 @@ function mount(tab = '') {
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(api.getTenant).mockResolvedValue(tenant)
+  vi.mocked(api.getTenantDeletion).mockResolvedValue(null)
   vi.mocked(api.getMemberships).mockResolvedValue(paged([ayse, can]))
   vi.mocked(api.getUsers).mockResolvedValue(paged(users))
   vi.mocked(api.getAudit).mockResolvedValue(paged([audit]))
@@ -209,6 +210,16 @@ describe('platform tenant detail', () => {
     expect(screen.queryByRole('button', { name: /Anahtarı döndür|Emekli et|İşlemler|Anahtarı kaldır|Anahtarı değiştir|Anahtarı kaydet/ })).not.toBeInTheDocument()
     expect(screen.queryByText('Gelişmiş')).not.toBeInTheDocument()
     expect(await axeViolations(container)).toEqual([])
+  })
+
+  it('opens on the deletion tab while the tenant is being deleted and links to it from the summary', async () => {
+    vi.mocked(api.getTenantDeletion).mockResolvedValue({ requestedAt: '2026-12-01T09:00:00Z', deleted: 0, waiting: 1, stopped: 0, retryable: 0, unverified: 0 })
+    vi.mocked(api.getTenantDeletionReplicas).mockResolvedValue(paged([]))
+    mount()
+    expect(await screen.findByRole('tab', { name: 'Silme' })).toHaveAttribute('aria-selected', 'true')
+    await userEvent.click(screen.getByRole('tab', { name: 'Özet' }))
+    await userEvent.click(await screen.findByRole('link', { name: 'Silme durumunu aç' }))
+    expect(screen.getByRole('tab', { name: 'Silme' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('exposes six URL-addressable sections and loads only the active section', async () => {

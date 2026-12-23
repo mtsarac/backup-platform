@@ -3393,6 +3393,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/tenants/{tenantId}/deletion/replicas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    state?: string;
+                    Page?: string;
+                    PageSize?: number;
+                    Search?: string;
+                    Sort?: string;
+                    Dir?: string;
+                };
+                header?: never;
+                path: {
+                    tenantId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PagedResultOfTenantDeletionReplica"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/tenants/{tenantId}/deletion/retry-stopped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tenantId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TenantDeletionRetry"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/platform/tenants/{tenantId}/deletion/replicas/{replicaId}/retry-delete": {
         parameters: {
             query?: never;
@@ -15239,6 +15320,15 @@ export interface components {
             /** Format: int32 */
             pageSize: number;
         };
+        PagedResultOfTenantDeletionReplica: {
+            items: components["schemas"]["TenantDeletionReplica"][];
+            /** Format: int64 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+        };
         PasskeyLoginOptionsRequest: {
             loginIdentifier?: null | string;
         };
@@ -16734,19 +16824,10 @@ export interface components {
         TenantDeletionReplica: {
             /** Format: uuid */
             replicaId: string;
-            /** Format: uuid */
-            artifactId: string;
-            provider: string;
-            target: string;
             key: string;
-            status: string;
-            /** Format: uuid */
-            agentId: null | string;
-            /** Format: date-time */
-            deleteAfter: null | string;
-            /** Format: date-time */
-            abandonedAt: null | string;
-            stopped: boolean;
+            provider: string;
+            storageName: null | string;
+            state: string;
             canRetry: boolean;
             failureCode: null | string;
         };
@@ -16756,10 +16837,23 @@ export interface components {
         TenantDeletionRequestedResponse: {
             requested: boolean;
         };
+        TenantDeletionRetry: {
+            /** Format: int32 */
+            retried: number;
+        };
         TenantDeletionStatus: {
             /** Format: date-time */
             requestedAt: string;
-            pendingReplicas: components["schemas"]["TenantDeletionReplica"][];
+            /** Format: int32 */
+            deleted: number;
+            /** Format: int32 */
+            waiting: number;
+            /** Format: int32 */
+            stopped: number;
+            /** Format: int32 */
+            retryable: number;
+            /** Format: int32 */
+            unverified: number;
         };
         TenantEncryptionResponse: {
             platformRecovery: components["schemas"]["PlatformRecoveryResponse"];

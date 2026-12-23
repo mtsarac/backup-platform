@@ -130,7 +130,6 @@ function TenantTabs({ tenant }: { tenant: PlatformTenantDetail }) {
   const deleting = large ? deletion.data : null
   const items = deleting ? [deletionTab, ...tabs] : tabs
   const tab: TabValue = items.find((item) => item.value === requested)?.value ?? items[0].value
-  if (large && deletion.isPending) return null
   return <div className="space-y-6">
     <Tabs label={tx("Tenant bölümleri")} idPrefix="tenant" value={tab} items={items} onChange={(value) => update({ tab: value })} />
     <div role="tabpanel" id={`tenant-panel-${tab}`} aria-labelledby={`tenant-tab-${tab}`} className="space-y-6">
@@ -166,10 +165,13 @@ export function PlatformTenantDetailPage() {
   useLanguage()
   const { tenantId = '' } = useParams()
   const query = usePlatformTenant(tenantId)
-  const tenant = query.data
+  const large = useLargeScreen()
+  const deletion = useTenantDeletion(tenantId)
+  const deletionPending = large && deletion.isPending
+  const tenant = deletionPending ? undefined : query.data
   return <div className="space-y-6">
     {!tenant && <PageHeader crumbs={[platformCrumb, { label: tx('Çalışma alanları'), to: platformPaths.tenants }, { label: tx('Çalışma alanı') }]} title={tx("Çalışma alanı")} />}
-    <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error} notFound={{ backTo: platformPaths.tenants, backLabel: tx('Çalışma alanları') }}>
+    <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending || deletionPending} error={query.error} notFound={{ backTo: platformPaths.tenants, backLabel: tx('Çalışma alanları') }}>
       {tenant && <>
         <Header tenant={tenant} />
         <TenantTabs tenant={tenant} />

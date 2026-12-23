@@ -2562,6 +2562,109 @@
         }
       }
     },
+    "/api/platform/tenants/{tenantId}/deletion/replicas": {
+      "get": {
+        "tags": [
+          "PlatformEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Page",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Dir",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfTenantDeletionReplica"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/tenants/{tenantId}/deletion/retry-stopped": {
+      "post": {
+        "tags": [
+          "PlatformEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantDeletionRetry"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/platform/tenants/{tenantId}/deletion/replicas/{replicaId}/retry-delete": {
       "post": {
         "tags": [
@@ -18862,6 +18965,35 @@
           }
         }
       },
+      "PagedResultOfTenantDeletionReplica": {
+        "required": [
+          "items",
+          "totalCount",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TenantDeletionReplica"
+            }
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PasskeyLoginOptionsRequest": {
         "type": "object",
         "properties": {
@@ -24557,15 +24689,10 @@
       "TenantDeletionReplica": {
         "required": [
           "replicaId",
-          "artifactId",
-          "provider",
-          "target",
           "key",
-          "status",
-          "agentId",
-          "deleteAfter",
-          "abandonedAt",
-          "stopped",
+          "provider",
+          "storageName",
+          "state",
           "canRetry",
           "failureCode"
         ],
@@ -24575,45 +24702,20 @@
             "type": "string",
             "format": "uuid"
           },
-          "artifactId": {
-            "type": "string",
-            "format": "uuid"
+          "key": {
+            "type": "string"
           },
           "provider": {
             "type": "string"
           },
-          "target": {
-            "type": "string"
-          },
-          "key": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "agentId": {
+          "storageName": {
             "type": [
               "null",
               "string"
-            ],
-            "format": "uuid"
+            ]
           },
-          "deleteAfter": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "abandonedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "stopped": {
-            "type": "boolean"
+          "state": {
+            "type": "string"
           },
           "canRetry": {
             "type": "boolean"
@@ -24648,10 +24750,26 @@
           }
         }
       },
+      "TenantDeletionRetry": {
+        "required": [
+          "retried"
+        ],
+        "type": "object",
+        "properties": {
+          "retried": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "TenantDeletionStatus": {
         "required": [
           "requestedAt",
-          "pendingReplicas"
+          "deleted",
+          "waiting",
+          "stopped",
+          "retryable",
+          "unverified"
         ],
         "type": "object",
         "properties": {
@@ -24659,11 +24777,25 @@
             "type": "string",
             "format": "date-time"
           },
-          "pendingReplicas": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TenantDeletionReplica"
-            }
+          "deleted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stopped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "retryable": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unverified": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

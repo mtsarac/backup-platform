@@ -103,19 +103,15 @@ export function TenantDeletionPanel({ tenantId, tenantName, status }: { tenantId
   const emptyMessage = data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx("Aramaya uygun kopya yok.") : tx("Bekleyen silme yok.")
 
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <p className="font-medium text-foreground">{tx("{0} silindi · {1} bekliyor · {2} durdu", { "0": status.deleted, "1": status.waiting + status.unverified, "2": status.stopped })}</p>
-        <p className="text-sm text-muted-foreground">{left === 0
-          ? tx("Başlangıç: {0}. Silmeyi tamamlayabilirsiniz.", { "0": formatDateTime(status.requestedAt) })
-          : tx("Başlangıç: {0}. Kopya kaldığı için silme henüz tamamlanamaz.", { "0": formatDateTime(status.requestedAt) })}</p>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
+    <Section card title={tx("{0} silindi · {1} bekliyor · {2} durdu", { "0": status.deleted, "1": status.waiting + status.unverified, "2": status.stopped })}
+      description={left === 0
+        ? tx("Başlangıç: {0}. Silmeyi tamamlayabilirsiniz.", { "0": formatDateTime(status.requestedAt) })
+        : tx("Başlangıç: {0}. Kopya kaldığı için silme henüz tamamlanamaz.", { "0": formatDateTime(status.requestedAt) })}
+      actions={<>
         {status.retryable > 0 && <Button variant="outline" disabled={retry.isPending || retryAll.isPending} onClick={() => retryAll.mutate('')}>{tx("Durdurulanları yeniden dene ({0})", { "0": status.retryable })}</Button>}
         <Button variant="outline" disabled={left > 0} onClick={() => { complete.reset(); setDialog('complete') }}>{tx("Silmeyi tamamla")}</Button>
         <Button variant="destructive" onClick={() => { force.reset(); setDialog('force') }}>{tx("Zorla bitir")}</Button>
-      </div>
-    </div>
+      </>} />
     {(retry.error ?? retryAll.error) && <ErrorNotice title={tx("Silme yeniden başlatılamadı")} error={retry.error ?? retryAll.error} />}
     <DataTable caption={tx("Silinecek kopyalar")} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={replica => replica.replicaId}
       toolbar={{
