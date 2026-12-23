@@ -56,6 +56,13 @@ beforeEach(() => {
 })
 
 describe('editing a section in place', () => {
+  it('names the destination in the settings row', async () => {
+    mount()
+    await screen.findByRole('heading', { name: 'İş ayarları' })
+    expect((await screen.findAllByRole('listitem')).length).toBeGreaterThan(0)
+    expect(document.body).not.toHaveTextContent('[object Object]')
+  })
+
   it('turns only that section into a form; Vazgeç drops the change', async () => {
     mount()
     await change('Zamanlama')

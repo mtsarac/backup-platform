@@ -88,7 +88,9 @@ export function JobSections({ job, initialEdit }: { job: BackupJob; initialEdit?
   const change = (setting: Setting, title: string) => large && <Button ref={node => { openers.current.set(setting, node) }} type="button" variant="outline" size="sm" aria-label={tx('Değiştir: {0}', { '0': title })} onClick={() => begin(setting)}>{tx('Değiştir')}</Button>
   const value = (section: EditSection) => {
     const own = rows.filter(row => row.step === section && row.label !== tx('İş adı'))
-    return own.map(row => own.length > 1 && section !== 'source' ? `${row.label}: ${row.value}` : row.value).join(' · ')
+    // A row value can be markup (destinations, file paths); joining that as text prints "[object Object]".
+    if (own.every(row => typeof row.value === 'string')) return own.map(row => own.length > 1 && section !== 'source' ? `${row.label}: ${row.value}` : row.value).join(' · ')
+    return own.map(row => <div key={row.label}>{row.value}</div>)
   }
   const limit = limits.data?.jobs?.find(item => item.jobId === job.id)?.bytesPerSecond
   if (editing === 'bandwidth') return <div className="space-y-4">
