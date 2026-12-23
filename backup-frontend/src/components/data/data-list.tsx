@@ -96,7 +96,7 @@ function SortButton<T>({ column, sort }: { column: Column<T>; sort: SortState })
   const active = sort.key === column.key
   const Icon = !active ? ChevronsUpDown : sort.direction === 'asc' ? ArrowUp : ArrowDown
   const next = active ? (sort.direction === 'asc' ? 'desc' : 'asc') : sort.first[column.key] ?? 'asc'
-  return <Button variant="ghost" size="sm" className="-ml-2.5 w-full min-w-0 justify-start font-medium" onClick={() => sort.onChange(column.key, next)}>
+  return <Button variant="ghost" size="sm" className="-ml-2.5 w-full min-w-control justify-start font-medium" onClick={() => sort.onChange(column.key, next)}>
     <span className="truncate">{column.header}</span><Icon aria-hidden="true" className={cn('size-3.5 shrink-0', !active && 'opacity-50')} />
   </Button>
 }
@@ -144,7 +144,7 @@ function Rows<T>({ rows, columns, keyExtractor, className, caption, sort }: List
           {caption && <caption className="sr-only">{caption}</caption>}
           <TableHeader>
             <TableRow className="border-b border-border bg-muted text-left text-sm text-muted-foreground">
-              {columns.map((column) => <TableHead key={column.key} aria-sort={column.sortable && sort ? sort.key === column.key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none' : undefined} className={cn('overflow-hidden text-ellipsis bg-muted py-2', stuck(column))}>
+              {columns.map((column) => <TableHead key={column.key} aria-sort={column.sortable && sort ? sort.key === column.key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none' : undefined} className={cn('overflow-hidden text-ellipsis bg-muted py-2 [&_button]:focus-visible:ring-inset', stuck(column))}>
                 {column.sortable && sort ? <SortButton column={column} sort={sort} /> : column.header}
               </TableHead>)}
             </TableRow>
@@ -153,7 +153,7 @@ function Rows<T>({ rows, columns, keyExtractor, className, caption, sort }: List
             {rows.map((row) => (
               <TableRow key={keyExtractor(row)} className="group/row border-b border-border last:border-b-0 hover:bg-muted">
                 {columns.map((column) => (
-                  <TableCell key={column.key} className={cn('px-3 py-2 align-top text-foreground [&_button]:min-h-control [&_button]:py-1 [&_button]:text-sm', column.numeric && 'text-right tabular-nums', column.card === 'actions' ? 'whitespace-nowrap [&_.flex-wrap]:flex-nowrap' : column.wrap ? '[overflow-wrap:anywhere]' : 'overflow-hidden text-ellipsis whitespace-nowrap', overflowing && column.card === 'actions' && 'bg-card group-hover/row:bg-muted', stuck(column))}>{column.render(row)}</TableCell>
+                  <TableCell key={column.key} className={cn('px-3 py-2 align-top text-foreground [&_a]:focus-visible:outline-offset-[-3px] [&_button]:min-h-control [&_button]:min-w-control [&_button]:py-1 [&_button]:text-sm [&_button]:focus-visible:ring-inset', column.numeric && 'text-right tabular-nums', column.card === 'actions' ? 'whitespace-nowrap [&_.flex-wrap]:flex-nowrap' : column.wrap ? '[overflow-wrap:anywhere]' : 'overflow-hidden text-ellipsis whitespace-nowrap', overflowing && column.card === 'actions' && 'bg-card group-hover/row:bg-muted', stuck(column))}>{column.render(row)}</TableCell>
                 ))}
               </TableRow>
             ))}

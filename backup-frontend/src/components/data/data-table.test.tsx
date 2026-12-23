@@ -53,25 +53,36 @@ describe('DataTable', () => {
     expect(cell).toHaveClass('sticky', 'right-0', 'bg-card', 'text-right')
   })
 
-  it('keeps every desktop row at the control target, 32 px with a fine pointer and 44 px on a coarse one', () => {
+  it('keeps every row control at the control target, with focus drawn inside', () => {
     setViewport(true)
     const cols: Column<Pc>[] = [
-      ...columns,
+      { key: 'name', header: 'Ad', sortable: true, render: pc => <a href={`#${pc.id}`}>{pc.name}</a> },
       { key: 'actions', card: 'actions', header: 'İşlemler', render: () => <button type="button" disabled>Sil</button> },
     ]
-    render(<DataTable {...base} columns={cols} rows={[...rows, { id: '3', name: 'Üçüncü' }]} rowActions={() => <button type="button">Aç</button>} sort={{ key: 'name', direction: 'asc', first: { name: 'asc' }, onChange: vi.fn() }} />)
+    render(<DataTable {...base} columns={cols} rows={[...rows, { id: '3', name: 'Üçüncü' }]} rowActions={() => <button type="button">Aç</button>} selection={{ selected: [], onChange: vi.fn() }} sort={{ key: 'name', direction: 'asc', first: { name: 'asc' }, onChange: vi.fn() }} />)
     const body = screen.getAllByRole('row').slice(1)
     expect(body).toHaveLength(3)
     for (const row of body) {
       expect(row).toHaveClass('h-control')
-      for (const cell of within(row).getAllByRole('cell')) expect(cell).toHaveClass('h-control', 'py-0')
+      for (const cell of within(row).getAllByRole('cell')) {
+        expect(cell).toHaveClass('h-control', 'py-0', '[&_button]:focus-visible:ring-inset')
+        expect(cell.className).not.toMatch(/(?:^|\s)min-[hw]-0!?(?:\s|$)/)
+      }
     }
-    const menu = screen.getAllByRole('button', { name: /İşlemler/ })[0]!
-    expect(menu).toHaveClass('min-h-control', 'min-w-control')
-    expect(menu).not.toHaveClass('size-6')
-    const heading = screen.getByRole('button', { name: 'Ad' })
-    expect(heading).toHaveClass('min-h-control', 'min-w-control')
-    expect(heading).not.toHaveClass('min-h-0')
+    const controls = [
+      ...screen.getAllByRole('button', { name: /İşlemler/ }),
+      screen.getByRole('button', { name: 'Ad' }),
+      ...screen.getAllByRole('checkbox'),
+    ]
+    for (const control of controls) {
+      expect(control.className).toContain('min-h-control')
+      expect(control.className).not.toMatch(/(?:^|\s)(?:size-6|min-h-0|min-w-0)!?(?:\s|$)/)
+    }
+    const select = screen.getAllByRole('checkbox')[0]!
+    expect(select).toHaveClass('min-h-control', 'min-w-control')
+    expect(select.querySelector('span')).toHaveClass('size-4')
+    expect(screen.getByRole('button', { name: 'Ad' })).toHaveClass('min-w-control')
+    expect(screen.getAllByRole('link')[0]!.closest('td')).toHaveClass('[&_a]:focus-visible:outline-offset-[-3px]')
   })
 
   it('puts the table in a focusable, named scroll group', () => {

@@ -149,7 +149,7 @@
 table, [data-dense] {
   --control-target: 2rem;
 }
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 40rem) {
   table, [data-dense] {
     --control-target: 2.75rem;
   }
@@ -259,5 +259,9 @@ body {
 :focus-visible {
   outline: 3px solid var(--ring);
   outline-offset: 2px;
+}
+
+table a[href]:focus-visible {
+  outline-offset: -3px;
 }
 

@@ -28,7 +28,7 @@ export function DatabaseTable({ instance, selected = [], onChange, onCredentials
     { key: 'name', card: 'title', header: tx('Veritabanı'), wrap: true, sortable: true, render: db => {
       const reason = databaseAvailability(db, instance).reason
       const name = stale && onCredentialsNeeded
-        ? <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => onCredentialsNeeded(db.name)}>{db.name}</Button>
+        ? <Button type="button" variant="link" size="sm" className="h-auto min-w-control p-0" onClick={() => onCredentialsNeeded(db.name)}>{db.name}</Button>
         : onChange ? <CheckField label={db.name} aria-label={tx("{0} seç", { "0": db.name })} checked={selected.includes(db.name)} disabled={!databaseSelectable(db, instance)} onChange={event => toggle(db.name, event.target.checked)} /> : db.name
       return <div className="space-y-0.5"><div>{name}</div>{reason && <p className="text-xs text-muted-foreground">{reason}</p>}</div>
     } },

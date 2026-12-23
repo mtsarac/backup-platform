@@ -121,7 +121,7 @@ function JobsTable({ rows, agents, base }: { rows: ProtectionRow[]; agents: Prot
   })
   const columns: Column<ProtectionRow>[] = [
     { key: 'name', header: tx('İş'), card: 'title', wrap: true, sortable: true, render: ({ job }) => <div className="flex min-w-60 items-center gap-1">
-      {large && <Button type="button" variant="ghost" size="icon" className="size-6! min-h-0! min-w-0! shrink-0" aria-expanded={expanded === job.id}
+      {large && <Button type="button" variant="ghost" size="icon" className="shrink-0" aria-expanded={expanded === job.id}
         aria-label={expanded === job.id ? tx('{0} ayrıntısını kapat', { '0': job.name }) : tx('{0} ayrıntısını aç', { '0': job.name })}
         onClick={() => setExpanded(current => current === job.id ? null : job.id)}>
         <ChevronRight aria-hidden="true" className={`size-4 transition-transform${expanded === job.id ? ' rotate-90' : ''}`} />

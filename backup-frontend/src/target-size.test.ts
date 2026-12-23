@@ -26,8 +26,19 @@ describe('touch target token', () => {
     expect(css).toMatch(/:root \{\s*--control-target: 2\.25rem/)
     expect(css).toMatch(/@media \(pointer: coarse\), \(max-width: 40rem\) \{\s*:root \{\s*--control-target: 2\.75rem/)
     expect(css).toMatch(/table, \[data-dense\] \{\s*--control-target: 2rem/)
-    expect(css).toMatch(/@media \(pointer: coarse\) \{\s*table, \[data-dense\] \{\s*--control-target: 2\.75rem/)
+    expect(css).toMatch(/@media \(pointer: coarse\), \(max-width: 40rem\) \{\s*table, \[data-dense\] \{\s*--control-target: 2\.75rem/)
     expect(css).toContain('min-width: var(--control-target)')
+  })
+
+  it('declares the coarse table target after the compact one so it wins', () => {
+    const compact = css.search(/table, \[data-dense\] \{\s*--control-target: 2rem/)
+    const coarse = css.search(/@media \(pointer: coarse\), \(max-width: 40rem\) \{\s*table, \[data-dense\]/)
+    expect(compact).toBeGreaterThan(-1)
+    expect(coarse).toBeGreaterThan(compact)
+  })
+
+  it('draws link focus inside table cells', () => {
+    expect(css).toMatch(/table a\[href\]:focus-visible \{\s*outline-offset: -3px;/)
   })
 
   it('gives every button size the control target height, and icon buttons its width too', () => {
