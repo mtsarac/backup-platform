@@ -53,7 +53,8 @@ builder.Services.AddScoped<ReadinessProbe>();
 builder.Services.AddSingleton(serviceProvider => new StorageReadinessProbe(
     serviceProvider.GetRequiredService<BackupPlatform.Api.Storage.IStorageAreaCatalog>(),
     serviceProvider.GetRequiredService<BackupPlatform.Api.Backups.CentralStorageCapacityClient>().ProbeVolumes,
-    serviceProvider.GetRequiredService<TimeProvider>()));
+    serviceProvider.GetRequiredService<TimeProvider>(),
+    serviceProvider.GetRequiredService<ILogger<StorageReadinessProbe>>()));
 builder.Services.AddAgentCertificates(builder.Configuration);
 if (builder.Configuration.GetValue<bool>("AgentSecurity:Mtls:Enabled"))
 {

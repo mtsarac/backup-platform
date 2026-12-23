@@ -25,7 +25,11 @@ public sealed class StorageReadinessProbeTests
 
     private sealed class Catalog(params StorageAreaEntry[] areas) : IStorageAreaCatalog
     {
-        public IReadOnlyList<StorageAreaEntry> Areas { get; } = areas;
+        private readonly List<StorageAreaEntry> _areas = [.. areas];
+        public Func<CancellationToken, Task> Load { get; set; } = _ => Task.CompletedTask;
+        public IReadOnlyList<StorageAreaEntry> Areas => _areas;
+        public Task EnsureLoadedAsync(CancellationToken cancellationToken) => Load(cancellationToken);
+        public void Add(StorageAreaEntry area) => _areas.Add(area);
         public IReadOnlyDictionary<Guid, Guid> WorkspaceAreaIds { get; } = new Dictionary<Guid, Guid>();
         public bool TryGetAreaForWorkspace(Guid workspaceId, out StorageAreaEntry area) { area = null!; return false; }
         public bool IsAvailable(Guid areaId) => true;
@@ -36,6 +40,12 @@ public sealed class StorageReadinessProbeTests
         Func<IReadOnlyList<CentralAreaRoot>, IReadOnlyList<CentralVolumeCapacityState>> probe,
         TimeProvider time,
         params StorageAreaEntry[] areas) => new(new Catalog(areas), probe, time);
+
+    private static StorageReadinessProbe ProbeWithLoad(
+        Func<IReadOnlyList<CentralAreaRoot>, IReadOnlyList<CentralVolumeCapacityState>> probe,
+        TimeProvider time,
+        Func<CancellationToken, Task> load,
+        params StorageAreaEntry[] areas) => new(new Catalog(areas) { Load = load }, probe, time);
 
     private static Func<IReadOnlyList<CentralAreaRoot>, IReadOnlyList<CentralVolumeCapacityState>> AllAvailable =>
         roots => roots.Select(root => Volume(root, available: true)).ToList();
@@ -196,5 +206,101 @@ public sealed class StorageReadinessProbeTests
         clock.Advance(TimeSpan.FromSeconds(2));
         await probe.EvaluateAsync(CancellationToken.None);
         Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public async Task Two_requests_at_once_with_a_slow_healthy_check_are_both_ready()
+    {
+        var starts = 0;
+        var area = Area("slow", "/tmp/slow");
+        var probe = Probe(
+            roots =>
+            {
+                Interlocked.Increment(ref starts);
+                Thread.Sleep(200);
+                return [Volume(roots[0], available: true)];
+            },
+            new FakeTimeProvider(), area);
+
+        var results = await Task.WhenAll(probe.EvaluateAsync(CancellationToken.None), probe.EvaluateAsync(CancellationToken.None));
+
+        Assert.All(results, result => Assert.True(result.Ready));
+        Assert.Equal(1, starts);
+    }
+
+    [Fact]
+    public async Task The_area_list_is_loaded_before_it_is_read()
+    {
+        var area = Area("loaded", "/tmp/loaded");
+        var catalog = new Catalog();
+        catalog.Load = _ =>
+        {
+            catalog.Add(area);
+            return Task.CompletedTask;
+        };
+        var probe = new StorageReadinessProbe(catalog, roots => [Volume(roots[0], available: true)], new FakeTimeProvider());
+
+        var result = await probe.EvaluateAsync(CancellationToken.None);
+
+        Assert.True(result.Ready);
+        Assert.Equal([StorageReadinessCode.Usable], result.Codes);
+    }
+
+    [Fact]
+    public async Task A_failed_area_list_load_is_not_ready()
+    {
+        var area = Area("unloaded", "/tmp/unloaded");
+        var probe = ProbeWithLoad(AllAvailable, new FakeTimeProvider(),
+            _ => throw new InvalidOperationException("The area list cannot be read."), area);
+
+        var result = await probe.EvaluateAsync(CancellationToken.None);
+
+        Assert.False(result.Ready);
+        Assert.Equal(StorageReadinessOutcome.Fail, result.Outcome);
+        Assert.Equal([StorageReadinessCode.Unavailable], result.Codes);
+    }
+
+    [Fact]
+    public async Task A_hanging_mount_does_not_hide_a_healthy_area()
+    {
+        using var hang = new ManualResetEventSlim();
+        var hanging = Area("hanging", "/tmp/hanging");
+        var healthy = Area("healthy", "/tmp/healthy");
+        var probe = Probe(
+            roots =>
+            {
+                if (roots[0].Id == hanging.Id.ToString("D")) hang.Wait(TimeSpan.FromSeconds(30));
+                return [Volume(roots[0], available: true)];
+            },
+            new FakeTimeProvider(), hanging, healthy);
+        try
+        {
+            var result = await probe.EvaluateAsync(CancellationToken.None);
+
+            Assert.True(result.Ready);
+            Assert.Equal(StorageReadinessOutcome.Degraded, result.Outcome);
+            Assert.Equal([StorageReadinessCode.Unavailable, StorageReadinessCode.Usable], result.Codes);
+        }
+        finally
+        {
+            hang.Set();
+        }
+    }
+
+    [Fact]
+    public async Task All_enabled_areas_broken_is_not_ready_even_when_a_disabled_area_works()
+    {
+        var enabled = Area("enabled", "/tmp/enabled");
+        var disabled = Area("disabled", "/tmp/disabled", enabled: false);
+        var probe = Probe(
+            roots => roots[0].Id == disabled.Id.ToString("D")
+                ? [Volume(roots[0], available: true)]
+                : [Volume(roots[0], available: false, StorageCapacityStatus.CapacityUnavailable, StorageAreaUnavailableReason.RootMissing)],
+            new FakeTimeProvider(), enabled, disabled);
+
+        var result = await probe.EvaluateAsync(CancellationToken.None);
+
+        Assert.False(result.Ready);
+        Assert.Equal(StorageReadinessOutcome.Fail, result.Outcome);
     }
 }

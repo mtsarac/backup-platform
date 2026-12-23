@@ -22,7 +22,7 @@ public static class StorageReadinessOutcome
     public const string Fail = "fail";
 }
 
-public sealed record StorageReadinessResult(string Outcome, IReadOnlyList<string> Codes)
+public sealed record StorageReadinessResult(string Outcome, IReadOnlyList<string> Codes, bool Conclusive = true)
 {
     public bool Ready => Outcome != StorageReadinessOutcome.Fail;
 }
@@ -57,6 +57,7 @@ public sealed class StorageReadinessProbe(
         StorageReadinessResult result;
         try
         {
+            await catalog.EnsureLoadedAsync(cancellationToken).WaitAsync(AreaProbeWait, cancellationToken);
             var areas = catalog.Areas;
             if (areas.Count == 0)
             {
@@ -65,13 +66,18 @@ public sealed class StorageReadinessProbe(
             else
             {
                 var roots = areas.Select(CentralStorageAreas.CapacityRoot).ToList();
-                var capacities = await Task.WhenAll(roots.Select(root => ProbeAsync(root, cancellationToken)));
-                result = Aggregate(areas, capacities);
+                var probes = await Task.WhenAll(roots.Select(root => ProbeAsync(root, cancellationToken)));
+                result = Aggregate(areas, probes);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (TimeoutException)
+        {
+            logger?.LogWarning("Storage area list load timed out.");
+            result = new(StorageReadinessOutcome.Fail, [StorageReadinessCode.Unavailable], Conclusive: false);
         }
         catch (Exception exception)
         {
@@ -79,6 +85,7 @@ public sealed class StorageReadinessProbe(
             result = new(StorageReadinessOutcome.Fail, [StorageReadinessCode.Unavailable]);
         }
 
+        if (!result.Conclusive) return result;
         lock (_gate)
         {
             _cached = result;
@@ -87,32 +94,38 @@ public sealed class StorageReadinessProbe(
         return result;
     }
 
-    private async Task<CentralAreaCapacity?> ProbeAsync(CentralAreaRoot root, CancellationToken cancellationToken)
+    private sealed record AreaProbeOutcome(CentralAreaCapacity? Capacity, bool TimedOut);
+
+    private async Task<AreaProbeOutcome> ProbeAsync(CentralAreaRoot root, CancellationToken cancellationToken)
     {
         Task<CentralAreaCapacity?> running;
         lock (_gate)
         {
             if (!_areas.TryGetValue(root.Id, out var state))
                 _areas[root.Id] = state = new AreaProbeState();
-            if (state.Running is not null) return null;
-            var task = Task.Run(() => ProbeRoot(root), CancellationToken.None);
-            state.Running = task;
-            running = task;
-            _ = task.ContinueWith(_ =>
+            var existing = state.Running;
+            if (existing is null)
             {
-                lock (_gate)
+                existing = Task.Run(() => ProbeRoot(root), CancellationToken.None);
+                state.Running = existing;
+                var started = existing;
+                _ = started.ContinueWith(_ =>
                 {
-                    if (ReferenceEquals(state.Running, task)) state.Running = null;
-                }
-            }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+                    lock (_gate)
+                    {
+                        if (ReferenceEquals(state.Running, started)) state.Running = null;
+                    }
+                }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            }
+            running = existing;
         }
         try
         {
-            return await running.WaitAsync(AreaProbeWait, cancellationToken);
+            return new(await running.WaitAsync(AreaProbeWait, cancellationToken), TimedOut: false);
         }
         catch (TimeoutException)
         {
-            return null;
+            return new(null, TimedOut: true);
         }
     }
 
@@ -129,21 +142,30 @@ public sealed class StorageReadinessProbe(
         }
     }
 
-    private static StorageReadinessResult Aggregate(IReadOnlyList<StorageAreaEntry> areas, CentralAreaCapacity?[] capacities)
+    private static StorageReadinessResult Aggregate(IReadOnlyList<StorageAreaEntry> areas, AreaProbeOutcome[] probes)
     {
+        var capacities = probes.Select(probe => probe.Capacity).ToArray();
         var usable = capacities.Count(capacity => capacity is { Available: true });
         var outOfSpace = capacities.Any(capacity => capacity is { Available: true, Diagnostic: StorageAreaDiagnostic.OutOfSpace });
         var unavailable = capacities.Any(capacity => capacity is null || !capacity.Available);
-        var allDisabled = areas.All(area => !area.Enabled);
+        var enabledCount = 0;
+        var enabledUsable = false;
+        for (var index = 0; index < areas.Count; index++)
+        {
+            if (!areas[index].Enabled) continue;
+            enabledCount++;
+            if (capacities[index] is { Available: true }) enabledUsable = true;
+        }
+        var ready = enabledCount == 0 ? usable > 0 : enabledUsable;
         var codes = new List<string>();
         if (usable > 0) codes.Add(StorageReadinessCode.Usable);
         if (outOfSpace) codes.Add(StorageReadinessCode.OutOfSpace);
         if (unavailable || usable == 0) codes.Add(StorageReadinessCode.Unavailable);
-        if (allDisabled) codes.Add(StorageReadinessCode.NoEnabledArea);
+        if (enabledCount == 0) codes.Add(StorageReadinessCode.NoEnabledArea);
         codes.Sort(StringComparer.Ordinal);
-        var outcome = usable == 0 ? StorageReadinessOutcome.Fail
-            : unavailable || outOfSpace || allDisabled ? StorageReadinessOutcome.Degraded
+        var outcome = !ready ? StorageReadinessOutcome.Fail
+            : unavailable || outOfSpace || enabledCount == 0 ? StorageReadinessOutcome.Degraded
             : StorageReadinessOutcome.Pass;
-        return new(outcome, codes);
+        return new(outcome, codes, probes.All(probe => !probe.TimedOut));
     }
 }

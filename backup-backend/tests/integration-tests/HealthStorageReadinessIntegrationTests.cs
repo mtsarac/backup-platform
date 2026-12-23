@@ -141,6 +141,19 @@ public sealed class HealthStorageReadinessIntegrationTests(PostgreSqlFixture fix
     }
 
     [Fact]
+    public async Task All_enabled_areas_broken_is_not_ready_even_when_a_disabled_area_works()
+    {
+        await using var world = await WorldAsync();
+        await world.SeedStorageAreaAsync(Path.Combine(_root, "enabled-missing"));
+        await world.SeedStorageAreaAsync(NewDirectory("disabled-usable"), enabled: false);
+
+        var (status, body, _) = await ReadyAsync(world);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, status);
+        Assert.Equal("fail", Storage(body).GetProperty("outcome").GetString());
+    }
+
+    [Fact]
     public async Task A_mount_that_is_missing_is_unavailable()
     {
         await using var world = await WorldAsync();
