@@ -22,6 +22,8 @@ internal sealed class CallerRetentionClock : IRetentionClock
 {
     public static CallerRetentionClock Instance { get; } = new();
 
+    public DateTimeOffset Resolve(DateTimeOffset databaseNow, DateTimeOffset callerNow) => callerNow;
+
     public Task<DateTimeOffset> NowAsync(DateTimeOffset callerNow, CancellationToken cancellationToken) => Task.FromResult(callerNow);
 }
 

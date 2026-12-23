@@ -90,21 +90,13 @@ public static class RestorePointResolver
         var paths = new List<RestorePointPath>();
         foreach (var family in members.Where(member => member.DatabaseFamilyId != Guid.Empty).GroupBy(member => member.DatabaseFamilyId))
         {
-            var ordered = family.OrderBy(member => member.BackupFinishedAt).ThenBy(member => member.LastLsn).ThenBy(member => member.ArtifactId).ToArray();
+            var ordered = family.OrderBy(member => member.BackupFinishedAt).ThenBy(member => member.ArtifactId).ToArray();
             foreach (var anchor in ordered.Where(member => member.BackupType == BackupTypes.Full && !member.IsCopyOnly && member.IsRestorable))
             {
                 if (BuildPath(anchor, ordered) is { } path) paths.Add(path);
             }
         }
         return [.. paths.OrderByDescending(path => path.EarliestAt).ThenByDescending(path => path.LatestAt)];
-    }
-
-    public static bool Follows(RestoreChainMember anchor, RestoreChainMember member)
-    {
-        ArgumentNullException.ThrowIfNull(anchor);
-        ArgumentNullException.ThrowIfNull(member);
-        return member.BackupFinishedAt >= anchor.BackupFinishedAt || member.BackupType == BackupTypes.TransactionLog
-            && member.RecoveryForkId == anchor.RecoveryForkId && member.LastLsn > anchor.LastLsn;
     }
 
     private static RestorePointPath? BuildPath(RestoreChainMember anchor, IReadOnlyList<RestoreChainMember> ordered)
@@ -114,7 +106,7 @@ public static class RestorePointResolver
         var exclusions = new List<RestorePointExclusion>();
         var coveredThroughLsn = anchor.LastLsn;
         var logChainEnded = false;
-        foreach (var member in ordered.Where(member => member.ArtifactId != anchor.ArtifactId && Follows(anchor, member)))
+        foreach (var member in ordered.Where(member => member.BackupFinishedAt >= anchor.BackupFinishedAt && member.ArtifactId != anchor.ArtifactId))
         {
             if (member.DatabaseFamilyId != anchor.DatabaseFamilyId) continue;
             if (member.BackupType == BackupTypes.Full) continue;
@@ -128,7 +120,6 @@ public static class RestorePointResolver
                 continue;
             }
             if (member.BackupType != BackupTypes.TransactionLog || logChainEnded || !member.IsRestorable) continue;
-            if (member.BackupFinishedAt < anchor.BackupFinishedAt && member.FirstLsn > coveredThroughLsn) continue;
             if (member.RecoveryForkId != anchor.RecoveryForkId || member.FirstLsn > coveredThroughLsn)
             {
                 logChainEnded = true;
@@ -144,7 +135,7 @@ public static class RestorePointResolver
         var members = joined.Select((member, index) => new RestorePointMember(member.ArtifactId, member.BackupType, index + 1,
             member.ProvenThrough, member.FirstLsn, member.LastLsn, member.LastValidRestoreTime, member.HasBulkLoggedData, member.RecoveryModel)).ToArray();
         var last = members[^1];
-        var latest = members.Max(member => member.At);
+        var latest = last.At;
         var visiblePoints = points.Where(point => point.At <= latest).ToArray();
         var broken = ordered.Where(member => member.ChainId == anchor.ChainId)
             .FirstOrDefault(member => member.AdmissionState == BackupChainAdmissionState.Broken && member.BrokenReason is not null)?.BrokenReason;
@@ -192,7 +183,7 @@ public static class RestorePointResolver
         {
             if (member.IsLog)
             {
-                if (member.At > end) end = member.At;
+                end = member.At;
                 continue;
             }
             ranges.Add(new(start, end));
@@ -235,7 +226,7 @@ public static class RestorePointResolver
         {
             if (proven >= target) break;
             result.Add(log);
-            if (log.At > proven) proven = log.At;
+            proven = log.At;
         }
         return proven >= target ? result : null;
     }

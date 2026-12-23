@@ -279,7 +279,6 @@ public sealed class BackupReplica : ITenantOwned
         Status = BackupReplicaStatus.DeleteFailed;
         DeleteFailureCode = failureCode;
         DeleteNextAttemptAt = nextAttemptAt is { } next ? BackupGuard.Timestamp(next) : null;
-        DeleteAttempts = checked(DeleteAttempts + 1);
         ClearLease();
         return true;
     }

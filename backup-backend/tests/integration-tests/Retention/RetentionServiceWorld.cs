@@ -212,6 +212,8 @@ internal sealed class CountingStorage(IStorageProvider inner) : IStorageProvider
 
     public Task<StorageObjectMetadata?> GetMetadataAsync(StorageObjectKey key, CancellationToken cancellationToken) => inner.GetMetadataAsync(key, cancellationToken);
 
+    public Task<Stream> OpenReadAsync(StorageObjectKey key, CancellationToken cancellationToken) => inner.OpenReadAsync(key, cancellationToken);
+
     public Task<StorageVerificationResult> VerifyAsync(StorageObjectKey key, StorageVerificationExpectation expected, CancellationToken cancellationToken) =>
         inner.VerifyAsync(key, expected, cancellationToken);
 

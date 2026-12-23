@@ -10,6 +10,7 @@ public sealed record RetentionCycleResult(int ArtifactsExamined, int ReplicasMar
 public interface IRetentionClock
 {
     Task<DateTimeOffset> NowAsync(DateTimeOffset callerNow, CancellationToken cancellationToken);
+    DateTimeOffset Resolve(DateTimeOffset databaseNow, DateTimeOffset callerNow);
 }
 
 public sealed class RetentionScanState
@@ -24,14 +25,18 @@ public interface IStoredObjectProbe
 
 public sealed class StorageObjectProbe(IBackupStorageResolver storages, ILogger<StorageObjectProbe> logger) : IStoredObjectProbe
 {
+    private const int FirstBytes = 16;
+
     public async Task<bool> IsStoredAsync(BackupReplica replica, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(replica);
         try
         {
-            return storages.Resolve(replica.TenantId, replica.StorageProvider, replica.StorageTarget) is { } provider
-                && StorageObjectKey.TryCreate(replica.Key, out var key) && key is not null
-                && await provider.GetMetadataAsync(key, cancellationToken) is { } metadata && metadata.SizeBytes == replica.SizeBytes;
+            if (storages.Resolve(replica.TenantId, replica.StorageProvider, replica.StorageTarget) is not { } provider
+                || !StorageObjectKey.TryCreate(replica.Key, out var key) || key is null
+                || await provider.GetMetadataAsync(key, cancellationToken) is not { } metadata || metadata.SizeBytes != replica.SizeBytes) return false;
+            await using var content = await provider.OpenReadAsync(key, cancellationToken);
+            return await content.ReadAsync(new byte[FirstBytes], cancellationToken) > 0;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -147,8 +152,9 @@ public sealed class BackupRetentionService(
             if (!provider.Capabilities.Supports(StorageCapabilityIds.VerifyAbsence)) return BackupDeleteFailureCodes.DeleteNotVerified;
             if (!StorageObjectKey.TryCreate(claim.Key, out var key) || key is null) return BackupDeleteFailureCodes.InvalidLocation;
 
-            if (await store.RemainingDeletionLeaseAsync(claim.ReplicaId, claim.LeaseToken, time.GetUtcNow(), cancellationToken) is not { } remaining
-                || remaining <= TimeSpan.Zero) return LeaseOver;
+            var asked = time.GetTimestamp();
+            if (await store.RemainingDeletionLeaseAsync(claim.ReplicaId, claim.LeaseToken, time.GetUtcNow(), cancellationToken) is not { } granted
+                || granted - time.GetElapsedTime(asked) is var remaining && remaining <= TimeSpan.Zero) return LeaseOver;
             using var lease = new CancellationTokenSource(remaining, time);
             using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease.Token);
             try

@@ -78,14 +78,11 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
         await Insert();
         var fullB = await Take("full-b", BackupTypes.Full);
         await Insert();
-        var crossing = await Take("log-1", BackupTypes.TransactionLog);
-        Assert.True(crossing.Chain.LastLsn > fullB.Chain.LastLsn);
-        var beforeFull = fullB.Chain.BackupFinishedAt.AddMilliseconds(-10);
-        await Publish("log-1", crossing with { Chain = crossing.Chain with { BackupFinishedAt = beforeFull, LastValidRestoreTime = beforeFull } });
         await Publish("full-b", fullB);
+        await Publish("log-1", await Take("log-1", BackupTypes.TransactionLog));
         await Insert();
-        var insideFullBLogs = await ServerNow();
-        var rowsInsideFullBLogs = row;
+        var beforeDiff = await ServerNow();
+        var rowsBeforeDiff = row;
         await Task.Delay(SecondBoundary);
         await Insert();
         await Publish("log-2", await Take("log-2", BackupTypes.TransactionLog));
@@ -152,6 +149,6 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
         string KeyOf(Guid artifactId) => keyByArtifact[artifactId];
 
         Assert.Equal(Enumerable.Range(1, rowsAtCutoff), await Restore(cutoff, "cutoff"));
-        Assert.Equal(Enumerable.Range(1, rowsInsideFullBLogs), await Restore(insideFullBLogs, "crossing"));
+        Assert.Equal(Enumerable.Range(1, rowsBeforeDiff), await Restore(beforeDiff, "between"));
     });
 }

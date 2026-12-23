@@ -6,6 +6,8 @@ namespace BackupPlatform.Infrastructure.Backups;
 
 public sealed class DatabaseRetentionClock(DbContextOptions<PlatformDbContext> options) : IRetentionClock
 {
+    public DateTimeOffset Resolve(DateTimeOffset databaseNow, DateTimeOffset callerNow) => databaseNow;
+
     public async Task<DateTimeOffset> NowAsync(DateTimeOffset callerNow, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);

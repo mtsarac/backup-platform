@@ -14,6 +14,9 @@ namespace BackupPlatform.Infrastructure.Backups;
 
 internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budget, TimeSpan agentOfflineAfter, AgentId? pollingAgent = null) : IDisposable
 {
+    private static readonly TimeSpan ReturnDelayAfterLease = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan NeededCopyCheckInterval = TimeSpan.FromHours(1);
+
     private readonly Dictionary<Guid, bool> _confirmed = [];
     private CancellationTokenSource? _deadline;
     private bool _frozen;
@@ -137,22 +140,22 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
                 new Dictionary<string, object?> { ["result"] = "withheld", ["reason"] = BackupDeleteFailureCodes.NeededForRestore, ["replicaId"] = replica.Id.ToString("D") }));
             return;
         }
-        if (_confirmed.GetValueOrDefault(replica.Id) && artifact.ReturnWithheld(replica.Id))
+        var returnAt = (replica.DeleteLeaseExpiresAt ?? replica.LastDeleteAttemptAt + options.DeleteLeaseDuration ?? now) + ReturnDelayAfterLease;
+        if (returnAt <= now && _confirmed.GetValueOrDefault(replica.Id) && artifact.ReturnWithheld(replica.Id))
         {
             context.RecordAudit(AuditEvent.Record(now, UserId.System, AuditActorKind.System, AuditActions.BackupArtifactDeleteCancelled, artifact.TenantId,
                 "backup_artifact", artifact.Id.ToString("D"),
                 new Dictionary<string, object?> { ["result"] = "returned", ["reason"] = BackupDeleteFailureCodes.NeededForRestore, ["replicaId"] = replica.Id.ToString("D") }));
             return;
         }
-        DateTimeOffset? nextAttemptAt = replica.DeleteAttempts + 1 >= options.DeletePermanentFailureAttempts
-            ? null : now + options.DeleteRetryDelay(Math.Max(1, replica.DeleteAttempts));
-        if (!replica.WithholdDelete(BackupDeleteFailureCodes.NeededForRestore, nextAttemptAt)) return;
+        var alreadyHeld = replica.DeleteFailureCode == BackupDeleteFailureCodes.NeededForRestore;
+        if (!replica.WithholdDelete(BackupDeleteFailureCodes.NeededForRestore, returnAt > now ? returnAt : now + NeededCopyCheckInterval) || alreadyHeld) return;
         context.RecordAudit(AuditEvent.Record(now, UserId.System, AuditActorKind.System, AuditActions.BackupReplicaPhysicalDeleteFailed, replica.TenantId,
             "backup_replica", replica.Id.ToString("D"),
             new Dictionary<string, object?>
             {
                 ["artifactId"] = replica.ArtifactId.ToString("D"),
-                ["result"] = nextAttemptAt is null ? "retries_stopped" : "retry_scheduled",
+                ["result"] = "retry_scheduled",
                 ["absenceVerified"] = false,
                 ["failureCode"] = BackupDeleteFailureCodes.NeededForRestore,
                 ["attempt"] = replica.DeleteAttempts,

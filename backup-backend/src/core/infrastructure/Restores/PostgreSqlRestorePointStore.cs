@@ -19,7 +19,7 @@ internal static class RestorePointMemberQuery
         if (chainIds.Count == 0) return [];
 
         var lookback = new List<Guid>();
-        foreach (var chainId in rangeFrom == DateTimeOffset.MinValue ? [] : chainIds)
+        foreach (var chainId in chainIds)
         {
             var id = await context.BackupArtifacts.AsNoTracking()
                 .Where(artifact => artifact.TenantId == tenantId && artifact.ChainId == chainId && artifact.BackupType == BackupTypes.TransactionLog

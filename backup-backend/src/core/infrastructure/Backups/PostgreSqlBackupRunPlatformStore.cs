@@ -411,7 +411,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
                 .OrderByDescending(item => item.LastLsn).ThenByDescending(item => item.BackupFinishedAt).FirstOrDefault();
             var fork = latest?.RecoveryForkId ?? metadata.RecoveryForkId;
             if (fork is null) return;
-            var coveredThrough = Math.Max(members.Select(item => item.LastLsn ?? 0).DefaultIfEmpty(0).Max(), await CrossingCoverageAsync(context, run, active, cancellationToken));
+            var coveredThrough = members.Select(item => item.LastLsn ?? 0).DefaultIfEmpty(0).Max();
             var admission = active.AdmitLog(metadata, new BackupChainPosition(active.DatabaseFamilyId, fork.Value, coveredThrough));
             if (admission.Outcome is BackupChainAdmissionOutcome.Accepted or BackupChainAdmissionOutcome.Replay)
             {
@@ -453,18 +453,6 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         var created = new BackupChain(Guid.NewGuid(), run.TenantId, run.JobId, run.AgentId, metadata.DatabaseName, family, artifact.Id, metadata.BackupFinishedAt);
         context.BackupChains.Add(created);
         artifact.AttachToChain(created.Id);
-    }
-
-    private static async Task<decimal> CrossingCoverageAsync(PlatformDbContext context, BackupRun run, BackupChain chain, CancellationToken cancellationToken)
-    {
-        var anchor = await context.BackupArtifacts.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.TenantId == run.TenantId && item.Id == chain.AnchorArtifactId, cancellationToken);
-        if (anchor is null) return 0;
-        return await context.BackupArtifacts.AsNoTracking()
-            .Where(item => item.TenantId == run.TenantId && item.BackupType == BackupTypes.TransactionLog && item.DatabaseFamilyId == chain.DatabaseFamilyId
-                && item.RecoveryForkId == anchor.RecoveryForkId && item.BackupFinishedAt < anchor.BackupFinishedAt && item.LastLsn > anchor.LastLsn
-                && context.BackupChains.Any(other => other.Id == item.ChainId && other.TenantId == run.TenantId && other.JobId == run.JobId))
-            .MaxAsync(item => item.LastLsn, cancellationToken) ?? 0;
     }
 
     private static Task<BackupChain?> ActiveChainAsync(PlatformDbContext context, BackupRun run, string databaseName, CancellationToken cancellationToken) =>

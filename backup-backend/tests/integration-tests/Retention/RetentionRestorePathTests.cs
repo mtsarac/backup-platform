@@ -222,44 +222,37 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
     }
 
     [Fact]
-    public async Task A_busy_database_with_a_log_backup_during_every_full_still_moves_the_cut_on()
+    public async Task A_full_with_a_crossing_log_keeps_the_old_one_and_the_next_clean_full_moves_the_cut_without_changing_the_shown_ranges()
     {
         var harness = new BackupStoreHarness(fixture);
         var store = harness.Store();
         var agent = await harness.AddAgentAsync();
         var job = await AddChainJobAsync(harness, agent, Keep(7));
-        var fulls = new List<Guid>();
-        var crossing = new List<Guid>();
-        var covered = ExactLsn;
-        for (var week = 0; week < 4; week++)
-        {
-            var at = T0.AddDays(week * 7);
-            var fullLast = ExactLsn + week * 100 + 50;
-            if (week > 0)
-            {
-                var during = await CompleteLogAsync(store, agent, job, $"during-{week}", at.AddHours(-1),
-                    Chain(at.AddHours(-1).AddMinutes(1), type: BackupTypes.TransactionLog, first: covered, last: fullLast + 5));
-                crossing.Add(await ArtifactIdAsync(harness, during.Id));
-                covered = fullLast + 5;
-            }
-            var full = await CompleteFullAsync(harness, store, agent, job, $"full-{week}", at,
-                Chain(at.AddMinutes(1), first: fullLast - 10, last: fullLast));
-            fulls.Add(await ArtifactIdAsync(harness, full.Id));
-            if (week == 0) covered = fullLast;
-            await CompleteLogAsync(store, agent, job, $"after-{week}", at.AddDays(1),
-                Chain(at.AddDays(1).AddMinutes(1), type: BackupTypes.TransactionLog, first: covered, last: fullLast + 30));
-            covered = fullLast + 30;
-        }
+        var first = await CompleteFullAsync(harness, store, agent, job, "full-a", T0, Chain(T0.AddMinutes(1), first: ExactLsn, last: ExactLsn + 10));
+        await CompleteLogAsync(store, agent, job, "crossing", T0.AddDays(7).AddHours(-1),
+            Chain(T0.AddDays(7).AddHours(-1).AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + 10, last: ExactLsn + 120));
+        var crossed = await CompleteFullAsync(harness, store, agent, job, "full-b", T0.AddDays(7),
+            Chain(T0.AddDays(7).AddMinutes(1), first: ExactLsn + 100, last: ExactLsn + 110));
+        var firstId = await ArtifactIdAsync(harness, first.Id);
 
-        foreach (var week in new[] { 1, 2, 3 })
-        {
-            await ScanAsync(T0.AddDays(week * 7 + 8));
+        await ScanAsync(T0.AddDays(16));
+        Assert.Equal(BackupReplicaStatus.Available, (await ReplicaOfAsync(firstId)).Status);
 
-            for (var older = 0; older < week; older++)
-                Assert.Equal(BackupReplicaStatus.DeletePending, (await ReplicaOfAsync(fulls[older])).Status);
-            Assert.Equal(BackupReplicaStatus.Available, (await ReplicaOfAsync(fulls[week])).Status);
-            Assert.Equal(BackupReplicaStatus.Available, (await ReplicaOfAsync(crossing[week - 1])).Status);
-        }
+        var clean = await CompleteFullAsync(harness, store, agent, job, "full-c", T0.AddDays(14),
+            Chain(T0.AddDays(14).AddMinutes(1), first: ExactLsn + 200, last: ExactLsn + 210));
+        await CompleteLogAsync(store, agent, job, "after-c", T0.AddDays(15),
+            Chain(T0.AddDays(15).AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + 210, last: ExactLsn + 300));
+        var now = T0.AddDays(22);
+        var shown = (await RangesAsync(agent.TenantId, job.Id, now)).Where(range => range.EarliestAt >= T0.AddDays(14)).ToList();
+
+        await ScanAsync(now);
+        await ClaimAndCompleteAsync(agent.TenantId, now.AddHours(2));
+
+        Assert.Equal(BackupReplicaStatus.Deleted, (await ReplicaOfAsync(firstId)).Status);
+        Assert.Equal(BackupReplicaStatus.Deleted, (await ReplicaOfAsync(await ArtifactIdAsync(harness, crossed.Id))).Status);
+        Assert.Equal(BackupReplicaStatus.Available, (await ReplicaOfAsync(await ArtifactIdAsync(harness, clean.Id))).Status);
+        Assert.NotEmpty(shown);
+        Assert.Equal(shown, await RangesAsync(agent.TenantId, job.Id, now.AddHours(2)));
     }
 
     [Fact]
@@ -490,6 +483,21 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
     });
 
     [Fact]
+    public Task An_anchor_that_can_be_seen_but_not_read_is_not_confirmed() => RetentionServiceWorld.RunAsync(async world =>
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var seeded = await world.SeedAsync(Keep(1), T0);
+        var newer = await world.SeedMoreAsync(seeded, T0.AddDays(1));
+        var store = new RetentionStoreFacade(world.DbOptions(), null, new StorageObjectProbe(world.Resolver, NullLogger<StorageObjectProbe>.Instance));
+        foreach (var backup in new[] { seeded.Backup, newer }) world.Place(backup.Key, content: new byte[100]);
+        File.SetUnixFileMode(world.PathOf(newer.Key), UnixFileMode.UserWrite);
+
+        await store.ApplyExpiredRetentionAsync(T0.AddDays(30), 100, default);
+
+        Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(seeded.Backup.ReplicaId)).Status);
+    });
+
+    [Fact]
     public async Task The_cutoff_comes_from_the_database_clock_and_not_from_the_node()
     {
         var harness = new BackupStoreHarness(fixture);
@@ -531,11 +539,20 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
         await new PostgreSqlReplicaMissingReporter(fixture.Options).ReportMissingAsync(seed.Agent.TenantId, (await ReplicaOfAsync(seed.NewId)).Id, default);
         Assert.NotNull(await Retention().RemainingDeletionLeaseAsync(claim.ReplicaId, claim.LeaseToken, now.AddHours(2), default));
 
-        var again = await Retention().ClaimDueDeletionsAsync("node-b", now.AddHours(3), TimeSpan.FromMinutes(5), 500, default);
+        var soon = now.AddHours(2).AddMinutes(19);
+        await Retention().ClaimDueDeletionsAsync("node-b", soon, TimeSpan.FromMinutes(5), 500, default);
+        Assert.Equal(BackupReplicaStatus.DeleteFailed, (await ReplicaOfAsync(seed.OldId)).Status);
+        for (var check = 1; check <= 10; check++)
+            await Retention((replica, _) => Task.FromResult(false)).ClaimDueDeletionsAsync("node-b", now.AddDays(check), TimeSpan.FromMinutes(5), 500, default);
+        var waiting = await ReplicaOfAsync(seed.OldId);
+        Assert.Equal((BackupReplicaStatus.DeleteFailed, 1), (waiting.Status, waiting.DeleteAttempts));
+        Assert.NotNull(waiting.DeleteNextAttemptAt);
+
+        var again = await Retention().ClaimDueDeletionsAsync("node-b", now.AddDays(12), TimeSpan.FromMinutes(5), 500, default);
 
         Assert.DoesNotContain(again, claimed => claimed.ReplicaId == claim.ReplicaId);
         Assert.Equal(BackupReplicaStatus.Available, (await ReplicaOfAsync(seed.OldId)).Status);
-        Assert.Null(await Retention().RemainingDeletionLeaseAsync(claim.ReplicaId, claim.LeaseToken, now.AddHours(3), default));
+        Assert.Null(await Retention().RemainingDeletionLeaseAsync(claim.ReplicaId, claim.LeaseToken, now.AddDays(12), default));
     }
 
     [Fact]

@@ -286,14 +286,18 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         [.. due.Where(replica => replica.DeleteOperationId is null
             && replica.DeleteReason == (byUser ? BackupDeleteReason.Manual : BackupDeleteReason.RetentionExpired)).Select(replica => replica.Id)];
 
+    private sealed record LeaseSample(DateTimeOffset ExpiresAt, DateTimeOffset DatabaseNow);
+
     public async Task<TimeSpan?> RemainingDeletionLeaseAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        now = (await time.NowAsync(now, cancellationToken)).ToUniversalTime();
         await using var context = PlatformOperationsDbContext.Create(options);
-        var expiresAt = await context.BackupReplicas.AsNoTracking()
-            .Where(replica => replica.Id == replicaId && replica.Status == BackupReplicaStatus.Deleting && replica.DeleteLeaseToken == leaseToken)
-            .Select(replica => replica.DeleteLeaseExpiresAt).SingleOrDefaultAsync(cancellationToken);
-        return expiresAt > now ? expiresAt - now : null;
+        var lease = await context.Database.SqlQuery<LeaseSample>($"""
+            SELECT "DeleteLeaseExpiresAt" AS "ExpiresAt", clock_timestamp() AS "DatabaseNow" FROM backup_replicas
+            WHERE "Id" = {replicaId} AND "Status" = 'Deleting' AND "DeleteLeaseToken" = {leaseToken}
+            """).SingleOrDefaultAsync(cancellationToken);
+        if (lease is null) return null;
+        var current = time.Resolve(lease.DatabaseNow, now).ToUniversalTime();
+        return lease.ExpiresAt > current ? lease.ExpiresAt - current : null;
     }
 
     public async Task<bool> CompleteDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken)

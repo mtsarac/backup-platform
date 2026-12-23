@@ -140,27 +140,24 @@ public sealed class RetentionCutTests
     }
 
     [Fact]
-    public async Task On_a_busy_database_the_cut_moves_on_with_every_full_although_a_log_crosses_each_of_them()
+    public async Task A_full_with_a_crossing_log_keeps_the_older_anchor_until_the_next_clean_full()
     {
         var history = new History();
-        var fulls = new[] { history.Full(1, 90, 100) };
-        var crossing = new List<RetentionBackup>();
+        var first = history.Full(1, 90, 100);
         history.Log(2, 100, 150);
-        for (var week = 1; week <= 3; week++)
-        {
-            var end = week * 100 + 100;
-            crossing.Add(history.Log(week * 10, end - 50, end + 5));
-            fulls = [.. fulls, history.Full(week * 10 + 1, end - 10, end)];
-            history.Log(week * 10 + 2, end + 5, end + 50);
-        }
+        history.Log(3, 150, 205);
+        var crossed = history.Full(4, 190, 200);
+        history.Log(5, 205, 250);
 
-        for (var week = 1; week <= 3; week++)
-        {
-            var expired = await history.ExpiredAsync(week * 10 + 5);
+        Assert.DoesNotContain(first, await history.ExpiredAsync(6));
 
-            Assert.Equal(fulls.Take(week), expired.Intersect(fulls).OrderBy(full => full.FinishedAt));
-            Assert.DoesNotContain(crossing[week - 1], expired);
-        }
+        history.Full(7, 290, 300);
+        history.Log(8, 250, 350);
+
+        var expired = await history.ExpiredAsync(9);
+
+        Assert.Contains(first, expired);
+        Assert.Contains(crossed, expired);
     }
 
     [Fact]
