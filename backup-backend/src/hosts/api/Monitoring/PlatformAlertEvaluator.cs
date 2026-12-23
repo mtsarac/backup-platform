@@ -9,7 +9,6 @@ public static class PlatformAlertEvaluator
     public const string AreaSubjectKind = "storage_area";
     public const string AgentsSubjectKind = "agents";
     public const string CertificateSubjectKind = "certificate";
-    public const string CertificateSubject = "Public HTTPS certificate";
 
     public static IReadOnlyList<PlatformAlertObservation> Evaluate(
         IReadOnlyList<SystemStatusArea> areas, int silentAgents, IReadOnlyList<SystemStatusCertificate> certificates)
@@ -44,39 +43,83 @@ public static class PlatformAlertEvaluator
             silentAgents > 0 ? $"{silentAgents} agents have not sent a heartbeat within the configured threshold." : "Every agent has sent a heartbeat within the configured threshold."));
         foreach (var certificate in certificates)
         {
-            var severity = certificate.State switch
-            {
-                PublicHttpsCertificateStates.Expired => NotificationSeverity.Critical,
-                PublicHttpsCertificateStates.Expiring or PublicHttpsCertificateStates.Unreachable or PublicHttpsCertificateStates.Unknown => NotificationSeverity.Warning,
-                _ => (NotificationSeverity?)null
-            };
+            var severity = CertificateSeverity(certificate);
             observations.Add(new PlatformAlertObservation(
                 $"certificate:{certificate.Source}:expiry", PlatformAlertKind.CertificateExpiry, CertificateSubjectKind, null,
-                CertificateSubject, severity ?? NotificationSeverity.Info, severity is not null,
+                certificate.Subject, severity ?? NotificationSeverity.Info, severity is not null,
                 CertificateTitle(certificate), CertificateBody(certificate)));
         }
         return observations;
     }
 
-    private static string CertificateTitle(SystemStatusCertificate certificate) => certificate.State switch
+    private static NotificationSeverity? CertificateSeverity(SystemStatusCertificate entry) => entry.State switch
     {
-        PublicHttpsCertificateStates.Expired => "Public HTTPS certificate has expired",
-        PublicHttpsCertificateStates.Expiring => "Public HTTPS certificate is expiring",
-        PublicHttpsCertificateStates.Unreachable => "Public HTTPS endpoint is unreachable",
-        PublicHttpsCertificateStates.Unknown => "Public HTTPS certificate expiry is unknown",
-        _ => "Public HTTPS certificate recovered"
+        CertificateStates.Expired or CertificateStates.Unusable => NotificationSeverity.Critical,
+        CertificateStates.Expiring or CertificateStates.Unreachable => NotificationSeverity.Warning,
+        CertificateStates.Unknown when entry.Source is CertificateSources.AgentMtls or PublicHttpsCertificateObserver.Source => NotificationSeverity.Warning,
+        _ => null
     };
 
-    private static string CertificateBody(SystemStatusCertificate certificate)
-    {
-        var expiry = certificate.ExpiresAt?.ToString("yyyy-MM-dd") ?? "an unknown date";
-        return certificate.State switch
+    private static string CertificateTitle(SystemStatusCertificate entry) =>
+        entry.Source == CertificateSources.Credential ? CredentialTitle(entry.State) : entry.State switch
         {
-            PublicHttpsCertificateStates.Expired => $"The certificate at {certificate.Subject} expired on {expiry}.",
-            PublicHttpsCertificateStates.Expiring => $"The certificate at {certificate.Subject} expires on {expiry} with {certificate.DaysRemaining} days remaining and a {certificate.WarningDays} day warning threshold.",
-            PublicHttpsCertificateStates.Unreachable => $"No usable certificate was received from {certificate.Subject} within the configured timeout.",
-            PublicHttpsCertificateStates.Unknown => $"A certificate was received from {certificate.Subject} but its expiry could not be read.",
-            _ => $"The certificate at {certificate.Subject} is valid until {expiry}."
+            CertificateStates.Expired => $"{SourceName(entry.Source)} certificate has expired",
+            CertificateStates.Expiring => $"{SourceName(entry.Source)} certificate is expiring",
+            CertificateStates.Unreachable => $"{SourceName(entry.Source)} certificate is unreachable",
+            CertificateStates.Unknown => $"{SourceName(entry.Source)} certificate expiry is unknown",
+            _ => $"{SourceName(entry.Source)} certificate recovered"
         };
+
+    private static string CredentialTitle(string state) => state switch
+    {
+        CertificateStates.Expired => "Agent credential secret has expired",
+        CertificateStates.Unusable => "Agent credential is missing or revoked",
+        CertificateStates.Unknown => "Agent credential secret expiry is unknown",
+        _ => "Agent credential secret recovered"
+    };
+
+    private static string CertificateBody(SystemStatusCertificate entry)
+    {
+        var expiry = entry.ExpiresAt?.ToString("yyyy-MM-dd") ?? "an unknown date";
+        var body = entry.Source switch
+        {
+            CertificateSources.AgentMtls => entry.State switch
+            {
+                CertificateStates.Expired or CertificateStates.Expiring =>
+                    $"{entry.Count} agent certificates are expired or within the {entry.WarningDays} day warning window.",
+                CertificateStates.Unknown => "The expiry of at least one agent certificate is unknown.",
+                _ => entry.ExpiresAt is null ? "No agent certificate expiry is recorded." : $"Every agent certificate is valid until at least {expiry}."
+            },
+            CertificateSources.Issuer => entry.State switch
+            {
+                CertificateStates.Expired => $"The agent mTLS issuer certificate expired on {expiry}.",
+                CertificateStates.Expiring => $"The agent mTLS issuer certificate expires on {expiry} with {entry.DaysRemaining} days remaining and a {entry.WarningDays} day warning threshold.",
+                CertificateStates.Unknown => "The agent mTLS issuer is not loaded.",
+                _ => $"The agent mTLS issuer certificate is valid until {expiry}."
+            },
+            CertificateSources.Credential => entry.State switch
+            {
+                CertificateStates.Expired => $"{entry.Count} agent computers have an expired credential secret.",
+                CertificateStates.Unusable => $"{entry.Count} agent computers have a missing or revoked credential.",
+                CertificateStates.Unknown => "No pending agent credential secret expiry is recorded.",
+                _ => $"The next agent credential secret expires on {expiry}."
+            },
+            _ => entry.State switch
+            {
+                CertificateStates.Expired => $"The public HTTPS certificate expired on {expiry}.",
+                CertificateStates.Expiring => $"The public HTTPS certificate expires on {expiry} with {entry.DaysRemaining} days remaining and a {entry.WarningDays} day warning threshold.",
+                CertificateStates.Unreachable => $"No usable certificate was received from {entry.Subject} within the configured timeout.",
+                CertificateStates.Unknown => $"A certificate was received from {entry.Subject} but its expiry could not be read.",
+                _ => $"The public HTTPS certificate is valid until {expiry}."
+            }
+        };
+        return entry.Source == CertificateSources.AgentMtls && entry.Detail is not null ? $"{body} {entry.Detail}" : body;
     }
+
+    private static string SourceName(string source) => source switch
+    {
+        CertificateSources.AgentMtls => "Agent mTLS",
+        CertificateSources.Issuer => "Agent mTLS issuer",
+        _ => "Public HTTPS"
+    };
 }

@@ -6,15 +6,6 @@ using System.Security.Cryptography.X509Certificates;
 
 namespace BackupPlatform.Api.Monitoring;
 
-public static class PublicHttpsCertificateStates
-{
-    public const string Valid = "valid";
-    public const string Expiring = "expiring";
-    public const string Expired = "expired";
-    public const string Unreachable = "unreachable";
-    public const string Unknown = "unknown";
-}
-
 public interface IPublicHttpsCertificateObserver
 {
     Task<SystemStatusCertificate> ObserveAsync(CancellationToken cancellationToken);
@@ -31,11 +22,11 @@ public sealed class PublicHttpsCertificateObserver(MonitoringOptions options, Ti
 
     public static string Classify(bool received, DateTimeOffset? expiresAt, bool validated, DateTimeOffset now, TimeSpan warningWindow)
     {
-        if (!received) return PublicHttpsCertificateStates.Unreachable;
-        if (expiresAt is null) return PublicHttpsCertificateStates.Unknown;
-        if (expiresAt <= now) return PublicHttpsCertificateStates.Expired;
-        if (!validated) return PublicHttpsCertificateStates.Unreachable;
-        return expiresAt - now <= warningWindow ? PublicHttpsCertificateStates.Expiring : PublicHttpsCertificateStates.Valid;
+        if (!received) return CertificateStates.Unreachable;
+        if (expiresAt is null) return CertificateStates.Unknown;
+        if (expiresAt <= now) return CertificateStates.Expired;
+        if (!validated) return CertificateStates.Unreachable;
+        return expiresAt - now <= warningWindow ? CertificateStates.Expiring : CertificateStates.Valid;
     }
 
     public async Task<SystemStatusCertificate> ObserveAsync(CancellationToken cancellationToken)
@@ -68,22 +59,22 @@ public sealed class PublicHttpsCertificateObserver(MonitoringOptions options, Ti
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return Entry(now, endpoint, PublicHttpsCertificateStates.Unreachable, null, TimeoutDetail);
+            return Entry(now, endpoint, CertificateStates.Unreachable, null, TimeoutDetail);
         }
         catch (Exception exception) when (exception is SocketException or IOException or AuthenticationException)
         {
             var failureState = Classify(received, expiresAt, validated, now, options.PublicHttpsWarning);
             var detail = failureState switch
             {
-                PublicHttpsCertificateStates.Expired => ExpiredDetail,
-                PublicHttpsCertificateStates.Unknown => ExpiryUnreadableDetail,
-                PublicHttpsCertificateStates.Unreachable => received ? ValidationFailedDetail : ConnectionFailedDetail,
+                CertificateStates.Expired => ExpiredDetail,
+                CertificateStates.Unknown => ExpiryUnreadableDetail,
+                CertificateStates.Unreachable => received ? ValidationFailedDetail : ConnectionFailedDetail,
                 _ => null
             };
             return Entry(now, endpoint, failureState, expiresAt, detail);
         }
         var state = Classify(received, expiresAt, validated, now, options.PublicHttpsWarning);
-        return Entry(now, endpoint, state, expiresAt, state == PublicHttpsCertificateStates.Unknown ? ExpiryUnreadableDetail : null);
+        return Entry(now, endpoint, state, expiresAt, state == CertificateStates.Unknown ? ExpiryUnreadableDetail : null);
     }
 
     private SystemStatusCertificate Entry(DateTimeOffset now, Uri endpoint, string state, DateTimeOffset? expiresAt, string? detail) =>

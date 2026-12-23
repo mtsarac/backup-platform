@@ -1,5 +1,6 @@
 using BackupPlatform.Agents.Platform;
 using BackupPlatform.Api.Backups;
+using BackupPlatform.Api.Security;
 using BackupPlatform.Api.Storage;
 using BackupPlatform.Application.Monitoring;
 using BackupPlatform.Application.Platform;
@@ -22,7 +23,8 @@ public sealed record SystemStatusCertificate(
     DateTimeOffset? ExpiresAt,
     int? DaysRemaining,
     int WarningDays,
-    string? Detail);
+    string? Detail,
+    int Count = 0);
 
 public sealed record SystemStatusAlert(
     string Key, string Kind, string Subject, string Severity, string State,
@@ -60,7 +62,8 @@ public sealed class SystemStatusService(
     IPlatformAlertStore alerts,
     MonitoringOptions monitoring,
     TimeProvider time,
-    IPublicHttpsCertificateObserver publicHttps) : IPlatformStatusSnapshotSource
+    IPublicHttpsCertificateObserver publicHttps,
+    IEnumerable<AgentCertificateAuthority> certificateAuthorities) : IPlatformStatusSnapshotSource
 {
     public async Task<SystemStatusResponse> GetAsync(CancellationToken cancellationToken)
     {
@@ -107,12 +110,56 @@ public sealed class SystemStatusService(
         }).ToList();
         var silentAgents = await agents.CountSilentAsync(monitoring.SilentAgentAfter, cancellationToken);
         var failedRuns = await platform.CountFailedRunsAsync(now, cancellationToken);
-        var certificates = new List<SystemStatusCertificate>();
+        var certificateSummary = await agents.SummarizeCertificatesAsync(monitoring.AgentCertificateWarning, cancellationToken);
+        var certificates = new List<SystemStatusCertificate>
+        {
+            AgentMtlsCertificate(certificateSummary, monitoring, now),
+            IssuerCertificate(certificateAuthorities.FirstOrDefault(), monitoring, now),
+            CredentialCertificate(certificateSummary, now)
+        };
         if (monitoring.PublicHttps.EndpointUri is not null)
         {
             certificates.Add(await publicHttps.ObserveAsync(cancellationToken));
         }
         return new SystemStatusResponse(
             now, areaEntries, new SystemStatusAgentSection(silentAgents, monitoring.SilentAgentAfterMinutes), certificates, failedRuns, []);
+    }
+
+    private static SystemStatusCertificate AgentMtlsCertificate(AgentCertificateSummary summary, MonitoringOptions monitoring, DateTimeOffset now)
+    {
+        var details = new List<string>();
+        if (summary.CertificatesUnknown > 0) details.Add($"{summary.CertificatesUnknown} agent certificates have an unknown expiry.");
+        if (summary.CertificatesRevoked > 0) details.Add($"{summary.CertificatesRevoked} revoked agent certificates are excluded.");
+        return new(CertificateSources.AgentMtls,
+            CertificateStatus.AggregateState(summary.CertificatesExpired, summary.CertificatesExpiringSoon, summary.CertificatesUnknown),
+            "Agent mTLS certificates", summary.NearestCertificateExpiry,
+            CertificateStatus.DaysRemaining(summary.NearestCertificateExpiry, now), monitoring.AgentCertificateWarningDays,
+            details.Count == 0 ? null : string.Join(" ", details),
+            summary.CertificatesExpired + summary.CertificatesExpiringSoon);
+    }
+
+    private static SystemStatusCertificate IssuerCertificate(AgentCertificateAuthority? authority, MonitoringOptions monitoring, DateTimeOffset now)
+    {
+        var expiresAt = authority?.IssuerExpiresAt;
+        return new(CertificateSources.Issuer,
+            authority is null ? CertificateStates.Unknown : CertificateStatus.State(expiresAt, now, monitoring.IssuerCertificateWarning),
+            authority?.IssuerSubject ?? "Agent mTLS issuer", expiresAt,
+            CertificateStatus.DaysRemaining(expiresAt, now), monitoring.IssuerCertificateWarningDays,
+            authority is null ? "The agent mTLS issuer is not loaded." : null);
+    }
+
+    private static SystemStatusCertificate CredentialCertificate(AgentCertificateSummary summary, DateTimeOffset now)
+    {
+        var affected = summary.CredentialsImpaired;
+        var state = affected > 0
+            ? summary.CredentialsExpired > 0 ? CertificateStates.Expired : CertificateStates.Unusable
+            : summary.NearestCredentialExpiry is null ? CertificateStates.Unknown : CertificateStates.Valid;
+        var details = new List<string>();
+        if (affected > 0) details.Add($"{summary.CredentialsExpired} expired, {summary.CredentialsRevoked} revoked, {summary.CredentialsMissing} missing.");
+        details.Add(summary.NearestCredentialExpiry is { } expiry
+            ? $"The nearest pending rotation secret expires on {expiry:yyyy-MM-dd}."
+            : "No pending credential secret expiry is recorded.");
+        return new(CertificateSources.Credential, state, "Agent credential secrets", summary.NearestCredentialExpiry,
+            CertificateStatus.DaysRemaining(summary.NearestCredentialExpiry, now), 0, string.Join(" ", details), affected);
     }
 }

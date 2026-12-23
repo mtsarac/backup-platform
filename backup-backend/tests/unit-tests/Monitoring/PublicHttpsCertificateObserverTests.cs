@@ -8,36 +8,36 @@ public sealed class PublicHttpsCertificateObserverTests
     private static readonly TimeSpan Warning = TimeSpan.FromDays(14);
 
     [Theory]
-    [InlineData(30, PublicHttpsCertificateStates.Valid)]
-    [InlineData(15, PublicHttpsCertificateStates.Valid)]
-    [InlineData(14, PublicHttpsCertificateStates.Expiring)]
-    [InlineData(1, PublicHttpsCertificateStates.Expiring)]
-    [InlineData(0, PublicHttpsCertificateStates.Expired)]
-    [InlineData(-1, PublicHttpsCertificateStates.Expired)]
+    [InlineData(30, CertificateStates.Valid)]
+    [InlineData(15, CertificateStates.Valid)]
+    [InlineData(14, CertificateStates.Expiring)]
+    [InlineData(1, CertificateStates.Expiring)]
+    [InlineData(0, CertificateStates.Expired)]
+    [InlineData(-1, CertificateStates.Expired)]
     public void A_received_certificate_is_classified_by_its_expiry_against_the_warning_window(int days, string expected) =>
         Assert.Equal(expected, PublicHttpsCertificateObserver.Classify(true, Now.AddDays(days), true, Now, Warning));
 
     [Fact]
     public void A_certificate_with_an_unreadable_expiry_is_unknown() =>
-        Assert.Equal(PublicHttpsCertificateStates.Unknown, PublicHttpsCertificateObserver.Classify(true, null, true, Now, Warning));
+        Assert.Equal(CertificateStates.Unknown, PublicHttpsCertificateObserver.Classify(true, null, true, Now, Warning));
 
     [Fact]
     public void No_certificate_is_unreachable() =>
-        Assert.Equal(PublicHttpsCertificateStates.Unreachable, PublicHttpsCertificateObserver.Classify(false, null, false, Now, Warning));
+        Assert.Equal(CertificateStates.Unreachable, PublicHttpsCertificateObserver.Classify(false, null, false, Now, Warning));
 
     [Fact]
     public void An_untrusted_certificate_is_never_valid_or_expiring()
     {
-        Assert.Equal(PublicHttpsCertificateStates.Unreachable, PublicHttpsCertificateObserver.Classify(true, Now.AddDays(30), false, Now, Warning));
-        Assert.Equal(PublicHttpsCertificateStates.Expired, PublicHttpsCertificateObserver.Classify(true, Now.AddDays(-1), false, Now, Warning));
+        Assert.Equal(CertificateStates.Unreachable, PublicHttpsCertificateObserver.Classify(true, Now.AddDays(30), false, Now, Warning));
+        Assert.Equal(CertificateStates.Expired, PublicHttpsCertificateObserver.Classify(true, Now.AddDays(-1), false, Now, Warning));
     }
 
     [Fact]
     public void The_warning_boundary_follows_the_configured_window()
     {
         var expiresAt = Now.AddDays(7);
-        Assert.Equal(PublicHttpsCertificateStates.Expiring, PublicHttpsCertificateObserver.Classify(true, expiresAt, true, Now, TimeSpan.FromDays(7)));
-        Assert.Equal(PublicHttpsCertificateStates.Valid, PublicHttpsCertificateObserver.Classify(true, expiresAt, true, Now, TimeSpan.FromDays(6)));
+        Assert.Equal(CertificateStates.Expiring, PublicHttpsCertificateObserver.Classify(true, expiresAt, true, Now, TimeSpan.FromDays(7)));
+        Assert.Equal(CertificateStates.Valid, PublicHttpsCertificateObserver.Classify(true, expiresAt, true, Now, TimeSpan.FromDays(6)));
     }
 
     [Fact]
