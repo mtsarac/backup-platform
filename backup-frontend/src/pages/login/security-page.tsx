@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/card'
 import { FormDialog } from '@/components/ui/form-dialog'
 import { Field } from '@/components/ui/field'
 import { PasswordInput } from '@/components/ui/password-input'
-import { ErrorNotice, Notice } from '@/components/ui/notice'
+import { DesktopNotice, ErrorNotice, Notice } from '@/components/ui/notice'
 import { PasswordField } from '@/components/ui/password-field'
 import { TextInput } from '@/components/ui/text-input'
 import { PageHeader } from '@/components/ui/page-header'
@@ -181,7 +181,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
               </div>
               )}
             </div>
-            {!large && <Notice>{tx('İki faktörlü doğrulamayı ve kurtarma kodlarını değiştirmek için bilgisayar kullanın.')}</Notice>}
+            {!large && <DesktopNotice />}
           </Card>
 
           {(security.data?.hasTotp || security.data?.hasPasskeys) && (

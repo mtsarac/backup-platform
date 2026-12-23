@@ -8,7 +8,7 @@ import { QueryState } from '@/components/data/query-state'
 import { Button } from '@/components/ui/button'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { buttonVariants } from '@/components/ui/button-variants'
-import { ErrorNotice, Notice } from '@/components/ui/notice'
+import { DesktopNotice, ErrorNotice } from '@/components/ui/notice'
 import { PageHeader } from '@/components/ui/page-header'
 import { Fact, Facts, Section } from '@/components/ui/section'
 import { Stepper } from '@/components/ui/stepper'
@@ -85,7 +85,7 @@ export function ConnectionWizard() {
   const { tenantId } = useTenant()
   if (!large) return <>
     <PageHeader title={tx("Bağlantı ekle")} crumbs={[{ label: tx('Depolama'), to: `/tenants/${tenantId}/storage` }, { label: tx('Bağlantı ekle') }]} />
-    <Notice title={tx("Bağlantı eklemek için masaüstü ekranı gerekir")}>{tx("Telefonda yalnızca depolama bağlantılarının durumunu görüntüleyebilirsiniz.")}</Notice>
+    <DesktopNotice />
   </>
   return <ConnectionWizardForm key={tenantId} />
 }

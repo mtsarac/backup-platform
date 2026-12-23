@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { render } from '@/test/render'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getAgents } from '@/features/agents/api'
 import { saveBackupJob } from '@/features/backup-jobs/api'
 import { getDiscoveryAgents, getDiscoveryInstance, saveDiscoveryCredential, verifyDiscoveryInstance } from '@/features/discovery/api'
@@ -13,6 +13,7 @@ import { catalog, makeConnection, makeManaged } from '@/features/storage-connect
 import { ApiError } from '@/lib/api/client'
 import { getTenantStorageQuota } from '@/features/storage/api'
 import { makeTenantQuota } from '@/features/storage/test-data'
+import { setViewportWidth } from '@/test/viewport'
 import { BackupJobWizardPage } from '@/pages/backup-jobs/backup-job-wizard-page'
 import { InstanceDetailPage } from './instance-detail-page'
 import { axeViolations } from '@/test/axe'
@@ -344,5 +345,24 @@ describe('instance detail page', () => {
       await userEvent.click(within(notices).getByRole('button', { name: 'Teknik ayrıntılar' }))
       expect(within(within(notices).getByRole('region', { name: 'Teknik ayrıntılar' })).getByText('server_tls_unavailable')).toBeInTheDocument()
     })
+  })
+})
+
+afterEach(() => setViewportWidth(1440))
+
+describe('desktop-only credential actions', () => {
+  it.each([1023, 1024])('offers the credential save only from 1024 px (%i)', async (width) => {
+    vi.mocked(getDiscoveryInstance).mockResolvedValue(makeDetail({ access: 'CredentialsRequired' }))
+    setViewportWidth(width)
+    mount()
+    const save = await screen.findByRole('button', { name: 'Kaydet ve doğrula' })
+    if (width >= 1024) {
+      expect(save).toBeEnabled()
+    } else {
+      expect(save).toBeDisabled()
+      fireEvent.click(save)
+      expect(saveDiscoveryCredential).not.toHaveBeenCalled()
+      expect(verifyDiscoveryInstance).not.toHaveBeenCalled()
+    }
   })
 })

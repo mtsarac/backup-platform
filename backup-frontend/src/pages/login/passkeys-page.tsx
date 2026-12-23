@@ -7,7 +7,7 @@ import { Card } from '@/components/ui/card'
 import { Field } from '@/components/ui/field'
 import { PasswordInput } from '@/components/ui/password-input'
 import { TextInput } from '@/components/ui/text-input'
-import { ErrorNotice, Notice } from '@/components/ui/notice'
+import { DesktopNotice, ErrorNotice } from '@/components/ui/notice'
 import { describePasskeyError, type ErrorDescription } from '@/lib/api/failure-messages'
 import { PageHeader } from '@/components/ui/page-header'
 import { AccountTabs } from '@/pages/account/account-layout'
@@ -146,7 +146,7 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
         tabs={<AccountTabs />}
       />}
 
-      {!large && <Notice>{tx('Bu ayarı değiştirmek için bilgisayar kullanın.')}</Notice>}
+      {!large && <DesktopNotice />}
       {recoveryCodes.length > 0 && <RecoveryCodesDialog codes={recoveryCodes} onClose={() => setRecoveryCodes([])} />}
 
       {large && addOpen && (

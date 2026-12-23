@@ -1,7 +1,7 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { RadioField } from '@/components/ui/radio-field'
 import { Select } from '@/components/ui/text-input'
-import { ErrorNotice, Notice } from '@/components/ui/notice'
+import { DesktopNotice, ErrorNotice, Notice } from '@/components/ui/notice'
 import { Fact, Facts, Section } from '@/components/ui/section'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import { DownloadFlowStatus } from './download-flow-status'
 import { useArtifactDownload } from './use-artifact-download'
 import { formatBytes } from '@/lib/format'
 import { storageProviderLabel } from '@/features/storage-connections/labels'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 
 export function ArtifactDownload({ tenantId, artifactId, eligible }: { tenantId: string; artifactId: string; eligible: boolean }) {
   useLanguage()
@@ -18,6 +19,7 @@ export function ArtifactDownload({ tenantId, artifactId, eligible }: { tenantId:
 }
 function DownloadController({ tenantId, artifactId, eligible }: { tenantId: string; artifactId: string; eligible: boolean }) {
   useLanguage()
+  const large = useLargeScreen()
   const [decrypt, setDecrypt] = useState(false)
   const [copyNotice, setCopyNotice] = useState('')
   const { availability, flow, replicaId, setReplicaId, selected } = useArtifactDownload({
@@ -64,9 +66,9 @@ function DownloadController({ tenantId, artifactId, eligible }: { tenantId: stri
           <RadioField label={<span><span className="block font-medium">{tx("Çözülmüş dosya")}</span><span className="block text-muted-foreground">{tx("Harici depolamada Agent dosyanın tamamını özel geçici alanda çözer; şifreli ve düz veri checksum doğrulanmadan düz veri gönderilmez. Yetkili anahtar erişimi audit kaydına yazılır. İndirilen dosya şifresizdir, güvenle saklayın.")}</span></span>} className="items-start rounded-lg bg-muted p-3" name="download-form" checked={decrypt} onChange={() => setDecrypt(true)} />
         </fieldset>}
         {!availability.data.available && <Notice tone="warning">{tx("İndirme kullanılamıyor: Hiçbir doğrulanmış kopya erişilebilir değil (")}{failureMessage(availability.data.reason)}).</Notice>}
-        <Button disabled={busy || !availability.data.available || Boolean(selected && !selected.available)} onClick={() => void flow.start()}>{flow.pending || flow.state === 'Preparing' ? tx('İndirme hazırlanıyor…') : availability.data.format === 'v2-bpe' && decrypt ? tx('Çözülmüş dosyayı indir') : tx('Download Backup')}</Button>
+        {large ? <Button disabled={busy || !availability.data.available || Boolean(selected && !selected.available)} onClick={() => void flow.start()}>{flow.pending || flow.state === 'Preparing' ? tx('İndirme hazırlanıyor…') : availability.data.format === 'v2-bpe' && decrypt ? tx('Çözülmüş dosyayı indir') : tx('Download Backup')}</Button> : <DesktopNotice />}
       </>}
-      <DownloadFlowStatus flow={flow} onRetry={!busy && availability.data?.available && !(selected && !selected.available) ? () => void flow.start() : undefined} />
+      <DownloadFlowStatus flow={flow} onRetry={large && !busy && availability.data?.available && !(selected && !selected.available) ? () => void flow.start() : undefined} />
     </div>
   </Section>
 }

@@ -17,6 +17,7 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 import { failureMessage } from '@/lib/api/failure-messages'
 import { formatDateTime } from '@/lib/format'
 import { actionName } from '@/lib/accessible-name'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 
 function ScanSummary({ supported, status }: { supported: boolean; status: DiscoveryAgentStatus | undefined }) {
   useLanguage()
@@ -36,6 +37,7 @@ function ScanSummary({ supported, status }: { supported: boolean; status: Discov
 export function ComputerScanCard({ agent, status }: { agent: Agent; status: DiscoveryAgentStatus | undefined }) {
   useLanguage()
   const { tenantId } = useTenant()
+  const large = useLargeScreen()
   const rescan = useRescanAgent()
   const throttled = isRescanThrottled(rescan.error)
   const { reset } = rescan
@@ -60,8 +62,8 @@ export function ComputerScanCard({ agent, status }: { agent: Agent; status: Disc
     { label: tx("Bulunan veritabanı sunucusu"), value: String(status.instanceCount) },
     ...status.sources.map(source => ({ label: tx("Kaynak: {0}", { "0": sourceLabels[source.source] ?? source.source }), value: [source.status, reasonText(source.reasonCode), source.source === 'Docker' && source.status === 'Unavailable' ? tx("container'lar listelenmedi; Docker yok demek değildir") : null].filter(Boolean).join(' · ') })),
   ] : [{ label: tx("Bilgisayar kimliği"), value: agent.agentId }]
-  return <Section title={<Link className={linkClass} to={`/tenants/${tenantId}/agents/${encodeURIComponent(agent.agentId)}`}>{name}</Link>} actions={<Button variant="outline" size="sm" aria-label={actionName(tx("Yeniden tara"), name)} disabled={!supported || busy || rescan.isPending} onClick={() => rescan.mutate(agent.agentId)}>
-    <RefreshCw aria-hidden="true" />{tx("Yeniden tara")}</Button>}>
+  return <Section title={<Link className={linkClass} to={`/tenants/${tenantId}/agents/${encodeURIComponent(agent.agentId)}`}>{name}</Link>} actions={large ? <Button variant="outline" size="sm" aria-label={actionName(tx("Yeniden tara"), name)} disabled={!supported || busy || rescan.isPending} onClick={() => rescan.mutate(agent.agentId)}>
+    <RefreshCw aria-hidden="true" />{tx("Yeniden tara")}</Button> : undefined}>
     <div className="space-y-3">
       <ScanSummary supported={supported} status={status} />
       {supported && agent.connectivity === 'offline' && <p className="text-sm text-warning">{tx("Bu bilgisayar şu anda çevrimdışı; tarama bilgisayar yeniden bağlandığında çalışır.")}</p>}

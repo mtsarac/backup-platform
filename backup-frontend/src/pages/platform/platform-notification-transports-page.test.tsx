@@ -7,6 +7,7 @@ import { renderPlatform } from '@/features/platform/test-utils'
 import { PlatformNotificationTransportsPage } from './platform-notification-transports-page'
 import { setFeatureFlags } from '@/features/feature-flags/feature-flags'
 import { tx } from '@/lib/i18n'
+import { setViewportWidth } from '@/test/viewport'
 
 vi.mock('@/features/platform/notifications/api')
 vi.mock('@/features/platform/notifications/administration', () => ({ NotificationAdministration: () => null }))
@@ -145,5 +146,19 @@ describe('platform notification transports page', () => {
     await user.click((await screen.findAllByRole('button', { name: 'Teknik ayrıntılar' }))[1]!)
     expect(await screen.findByDisplayValue('https://sms.saved.example.com')).toBeVisible()
     setFeatureFlags({})
+  })
+  it.each([1023, 1024])('offers the transport forms only from 1024 px (%i)', async (width) => {
+    setViewportWidth(width)
+    renderPlatform(<PlatformNotificationTransportsPage />)
+    const notice = 'Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.'
+    if (width >= 1024) {
+      expect(await screen.findByRole('region', { name: tx('E-posta (SMTP)') })).toBeVisible()
+      expect(screen.queryByText(notice)).not.toBeInTheDocument()
+    } else {
+      expect(await screen.findByText(notice)).toBeVisible()
+      expect(screen.queryByRole('region', { name: tx('E-posta (SMTP)') })).not.toBeInTheDocument()
+    }
+    expect(api.updateEmailTransport).not.toHaveBeenCalled()
+    setViewportWidth(1440)
   })
 })

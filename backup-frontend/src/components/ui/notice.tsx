@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Disclosure } from '@/components/ui/disclosure'
 import { TechnicalDetails } from '@/components/ui/technical-details'
 import { cn } from '@/lib/utils'
+import { DesktopRequiredError } from '@/lib/desktop-only'
 
 const tones = {
   info: { icon: Info, box: 'border-border bg-muted', text: 'text-muted-foreground' },
@@ -28,6 +29,11 @@ export function Notice({ tone = 'info', title, children, action, className, role
   </div>
 }
 
+export function DesktopNotice({ className }: { className?: string }) {
+  useLanguage()
+  return <Notice className={className}>{tx('Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.')}</Notice>
+}
+
 type ErrorNoticeProps = {
   title?: ReactNode
   onRetry?: () => void
@@ -43,6 +49,7 @@ type ErrorNoticeProps = {
 
 export function ErrorNotice(props: ErrorNoticeProps) {
   useLanguage()
+  if ('error' in props && props.error instanceof DesktopRequiredError) return <DesktopNotice className={props.className} />
   const { what, dataImpact, action, actionKind, technical = [], certificateUntrusted, banner } = 'error' in props ? describeError(props.error, props.scope) : 'failureCode' in props ? describeFailure(props.failureCode, props.scope) : props
   if (banner === false) return <Notice tone="warning" role="alert" title={props.title} action={props.control} className={props.className}>
     {[what, dataImpact, action].filter(Boolean).join(' ')}

@@ -13,6 +13,7 @@ import { deviceName } from '@/pages/login/device-name'
 import type { InAppNotification } from './types'
 import { eventTypeLabels, severityLabels, shareEventTypes } from './labels'
 import { useLargeScreen } from '@/hooks/use-large-screen'
+import { desktopException } from '@/lib/desktop-only'
 
 function reasonText(code: string | undefined): string {
   return code === 'agent_lost' ? tx('yedekleme bilgisayarıyla bağlantı kesildi')
@@ -97,6 +98,7 @@ export function NotificationDetailPanel({ item, href, linkLabel, userId, onClose
   const key = ['in-app-notifications', userId] as const
   const recognize = useMutation({
     mutationFn: () => apiRequest<void>(`notifications/in-app/${encodeURIComponent(item.id)}/recognize`, { method: 'POST' }),
+    meta: desktopException,
     onSuccess: () => cache.invalidateQueries({ queryKey: key }),
   })
   const severity = item.severity ?? 'info'

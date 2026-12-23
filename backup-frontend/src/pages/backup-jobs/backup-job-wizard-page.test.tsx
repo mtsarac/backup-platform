@@ -551,13 +551,11 @@ describe('adım adım sihirbaz', () => {
     expect(within(screen.getByRole('complementary', { name: 'Canlı özet' })).getByText('Adım 3 / 4: Zamanlama ve Koruma')).toBeInTheDocument()
     expect(within(screen.getByRole('complementary', { name: 'Canlı özet' })).getByText('Hiç silinmesin')).toBeInTheDocument()
   })
-  it('keeps the live summary in a closed block on a narrow screen', async () => {
+  it('blocks the wizard on a narrow screen', async () => {
     setViewport(false)
     renderPage()
-    await reach(0)
-    const block = within(screen.getByRole('complementary', { name: 'Canlı özet' })).getByText('Özet', { selector: 'summary' }).closest('details')
-    expect(block).not.toHaveAttribute('open')
-    expect(block).toHaveTextContent('Adım 1 / 4: Kaynak')
+    expect(await screen.findByText('Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.')).toBeInTheDocument()
+    expect(screen.queryByRole('complementary', { name: 'Canlı özet' })).not.toBeInTheDocument()
   })
   it('checks every step again before saving when an earlier step was emptied on the way back', async () => {
     renderPage()

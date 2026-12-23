@@ -1,6 +1,7 @@
 import { tx } from '@/lib/i18n'
 import { ApiError } from './client'
 import { isWebAuthnSupported } from '@/features/auth/webauthn'
+import { DesktopRequiredError } from '@/lib/desktop-only'
 import type { TechnicalItem } from '@/components/ui/technical-details'
 import { codeMessages } from './failure-code-messages'
 
@@ -326,6 +327,7 @@ export function notFound(what: string): ErrorDescription {
 }
 
 export function describeError(error: unknown, scope?: ErrorScope): ErrorDescription {
+  if (error instanceof DesktopRequiredError) return { what: error.message, technical: [], banner: false }
   const what = errorMessage(error, scope)
   const key = error instanceof ApiError ? error.reason ?? error.code ?? '' : ''
   const fieldErrors = error instanceof ApiError && Object.keys(error.fields).length > 0

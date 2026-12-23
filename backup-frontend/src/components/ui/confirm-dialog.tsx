@@ -3,7 +3,8 @@ import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { AlertDialog, AlertDialogHeader, AlertDialogPopup, DialogBody, DialogFooter } from '@/components/ui/dialog-parts'
 import { Button } from '@/components/ui/button'
 import { controlClass } from '@/components/ui/form-styles'
-import { ErrorNotice } from '@/components/ui/notice'
+import { DesktopNotice, ErrorNotice } from '@/components/ui/notice'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import type { ErrorDescription, ErrorScope } from '@/lib/api/failure-messages'
 
 export interface Consequence { what: ReactNode; who: ReactNode; reversible: ReactNode }
@@ -22,6 +23,7 @@ interface ConfirmProps {
   destructive: boolean
   children?: ReactNode
   name?: string
+  desktopException?: boolean
 }
 
 const isDescribed = (error: unknown): error is ErrorDescription => typeof error === 'object' && error !== null && 'what' in error
@@ -35,11 +37,13 @@ function Consequences({ consequence }: { consequence: Consequence }) {
   </dl>
 }
 
-function Body({ title, consequence, pending, error, errorScope, onConfirm, confirmLabel, confirmDisabled, destructive, children, name }: Omit<ConfirmProps, 'open' | 'onClose'>) {
+function Body({ title, consequence, pending, error, errorScope, onConfirm, confirmLabel, confirmDisabled, destructive, children, name, desktopException }: Omit<ConfirmProps, 'open' | 'onClose'>) {
+  const large = useLargeScreen()
   const cancelRef = useRef<HTMLButtonElement>(null)
   const inputId = useId()
   const [typed, setTyped] = useState('')
-  const blocked = pending || confirmDisabled || (name !== undefined && typed !== name)
+  const blockedByWidth = !large && !desktopException
+  const blocked = pending || confirmDisabled || blockedByWidth || (name !== undefined && typed !== name)
   function submit(event: FormEvent) { event.preventDefault(); event.stopPropagation(); if (!blocked) onConfirm() }
   return <AlertDialogPopup size="md" initialFocus={name === undefined ? cancelRef : undefined}>
     <AlertDialogHeader title={title} />
@@ -47,6 +51,7 @@ function Body({ title, consequence, pending, error, errorScope, onConfirm, confi
       <DialogBody>
         <AlertDialog.Description render={<div />} className="text-sm"><Consequences consequence={consequence} /></AlertDialog.Description>
         {children}
+        {blockedByWidth && <DesktopNotice />}
         {name !== undefined && <div className="space-y-1">
           <label htmlFor={inputId} className="block text-sm font-medium text-foreground">{tx("Onaylamak için adı yazın: {0}", { "0": name })}</label>
           <input id={inputId} value={typed} onChange={event => setTyped(event.target.value)} disabled={pending} autoComplete="off" spellCheck={false} className={`${controlClass} w-full font-mono`} />

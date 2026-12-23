@@ -9,16 +9,18 @@ import { useDiscoveryAgents, useDiscoveryInstances, useAutoRescan } from '@/feat
 import { canCreateJob, isRescanThrottled, supportsDiscovery } from '@/features/discovery/status'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { discoveryInstancePath } from '@/lib/routes'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 
 export function AddedComputerGuide({ agent, agentId, onDismiss }: { agent: Agent | undefined; agentId: string; onDismiss: () => void }) {
   useLanguage()
+  const large = useLargeScreen()
   const { tenantId } = useTenant()
   const capable = supportsDiscovery(agent?.capabilities)
   const { data: statuses, scanning: polling } = useDiscoveryAgents(capable, agentId)
   const { rescan, deciding } = useAutoRescan(agentId, capable, statuses?.items)
   const instances = useDiscoveryInstances({ agentId }, capable)
   const dismiss = <Button variant="outline" onClick={onDismiss}>{tx('Kapat')}</Button>
-  if (rescan.error && !isRescanThrottled(rescan.error)) return <ErrorNotice error={rescan.error} onRetry={() => rescan.mutate(agentId)} />
+  if (rescan.error && !isRescanThrottled(rescan.error)) return <ErrorNotice error={rescan.error} onRetry={large ? () => rescan.mutate(agentId) : undefined} />
 
   const scanning = !capable || deciding || polling || !instances.data
   const found = instances.data?.items.filter(item => item.presence === 'Present') ?? []

@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
+import { LARGE_SCREEN_QUERY } from '@/lib/desktop-only'
 
-const LARGE_SCREEN = '(min-width: 1024px)'
 const WIDE_SCREEN = '(min-width: 1280px)'
 
 function subscribe(query: string, onChange: () => void) {
@@ -17,7 +17,7 @@ export function useMediaQuery(query: string) {
 }
 
 export function useLargeScreen() {
-  return useMediaQuery(LARGE_SCREEN)
+  return useMediaQuery(LARGE_SCREEN_QUERY)
 }
 
 export function useWideScreen() {
