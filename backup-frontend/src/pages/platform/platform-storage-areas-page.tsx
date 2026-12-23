@@ -62,7 +62,7 @@ export function PlatformStorageAreasPage() {
   return <div className="space-y-6">
     <p className="text-sm text-muted-foreground">{tx('Bir depolama alanındaki çalışma alanları. Taşıma, bakım onayıyla çalışma alanını başka bir alana aktarır.')}</p>
     <DataTable caption={tx('Depolama alanı çalışma alanları')} rows={paged} columns={columns} keyExtractor={(row) => row.id} sort={sortState}
-      isPending={areas.isPending || lists.some((list) => list.isPending)} error={error} onRetry={() => void areas.refetch()}
+      isPending={areas.isPending || lists.some((list) => list.isPending)} isFetching={areas.isFetching || lists.some((list) => list.isFetching)} error={error} onRetry={() => void areas.refetch()}
       rowActions={large ? (row) => <DropdownMenuItem onClick={() => setMoving(row)}>{tx('Taşı')}</DropdownMenuItem> : undefined}
       rowActionsLabel={(row) => row.name}
       filtering={Boolean(search || areaFilter)}

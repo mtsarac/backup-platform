@@ -154,6 +154,26 @@ describe('DataTable', () => {
     expect(screen.getByRole('button', { name: 'Sonraki' })).toBeDisabled()
   })
 
+  it('does not clamp against a total from a previous request', () => {
+    const onPageChange = vi.fn()
+    render(<DataTable {...base} isFetching pagination={{ page: 2, pageSize: 2, totalCount: 1, onPageChange }} />)
+    expect(onPageChange).not.toHaveBeenCalled()
+  })
+
+  it('does not clamp after an error that kept the old rows', () => {
+    const onPageChange = vi.fn()
+    render(<DataTable {...base} error={new Error('boom')} onRetry={vi.fn()} pagination={{ page: 2, pageSize: 2, totalCount: 1, onPageChange }} />)
+    expect(onPageChange).not.toHaveBeenCalled()
+  })
+
+  it('clamps to the last page once the total belongs to the shown request', () => {
+    const onPageChange = vi.fn()
+    const { rerender } = render(<DataTable {...base} isFetching pagination={{ page: 2, pageSize: 2, totalCount: 1, onPageChange }} />)
+    expect(onPageChange).not.toHaveBeenCalled()
+    rerender(<DataTable {...base} pagination={{ page: 2, pageSize: 2, totalCount: 1, onPageChange }} />)
+    expect(onPageChange).toHaveBeenCalledWith(1, { replace: true })
+  })
+
   it('keeps the pager, with both page buttons disabled, when there are no records', () => {
     render(<DataTable {...base} rows={[]} pagination={{ page: 1, pageSize: 2, totalCount: 0, onPageChange: vi.fn() }} />)
     expect(screen.getByRole('navigation')).toBeInTheDocument()

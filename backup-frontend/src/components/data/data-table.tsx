@@ -236,7 +236,8 @@ export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPen
   const wide = useWideScreen()
   const [hidden, setHidden] = useState<Record<string, boolean>>({})
   const [detailsRow, setDetailsRow] = useState<T | null>(null)
-  const pastEnd = pagination && !pagination.disabled && pagination.totalCount > 0 ? Math.max(1, Math.ceil(pagination.totalCount / Math.max(1, pagination.pageSize))) : 0
+  const totalIsCurrent = !isFetching && !error
+  const pastEnd = pagination && totalIsCurrent && !pagination.disabled && pagination.totalCount > 0 ? Math.max(1, Math.ceil(pagination.totalCount / Math.max(1, pagination.pageSize))) : 0
   const clampTo = pagination && pastEnd > 0 && pagination.page > pastEnd ? pastEnd : null
   const onPageChange = pagination?.onPageChange
   useEffect(() => { if (clampTo !== null) onPageChange?.(clampTo, { replace: true }) }, [clampTo, onPageChange])

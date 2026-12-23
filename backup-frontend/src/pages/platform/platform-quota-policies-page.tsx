@@ -81,7 +81,7 @@ export function PlatformQuotaPoliciesPage() {
     {isForbidden(query.error) ? <AccessDenied what={platformOnlyMessage()} /> : <>
       <DataTable caption={tx("Kota politikaları")} rows={list.rows} columns={columns} sort={sortProps(state)} keyExtractor={(policy) => policy.policyId}
         toolbar={policies.length > 0 || state.filtering ? toolbar : undefined} rowActions={rowActions} rowActionsLabel={(policy) => policy.name} details={details}
-        isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
+        isPending={query.isPending} isFetching={query.isFetching} error={query.error} onRetry={() => void query.refetch()}
         emptyMessage={policies.length === 0 ? tx("Tanımlı kota politikası bulunamadı.") : tx("Aramayla eşleşen kayıt yok.")}
         emptyAction={large && empty ? newPolicy : undefined}
         onClearFilters={state.filtering ? state.clear : undefined}
