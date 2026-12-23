@@ -361,7 +361,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         try
         {
             var baseline = await context.BackupRuns.AsNoTracking()
-                .Where(previous => previous.TenantId == run.TenantId && previous.JobId == run.JobId && previous.Status == BackupStatus.Succeeded && previous.Id != run.Id)
+                .Where(previous => previous.TenantId == run.TenantId && previous.JobId == run.JobId && previous.BackupType == run.BackupType && previous.Status == BackupStatus.Succeeded && previous.Id != run.Id)
                 .OrderByDescending(previous => previous.CompletedAt ?? previous.CreatedAt).ThenByDescending(previous => previous.Id).Take(10)
                 .Select(previous => previous.Attempts.Where(attempt => attempt.Status == BackupStatus.Succeeded)
                     .SelectMany(attempt => attempt.Artifacts).Sum(artifact => artifact.SizeBytes)).ToListAsync(cancellationToken);

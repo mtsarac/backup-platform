@@ -106,6 +106,31 @@ public sealed class RestorePlanPrecheckListingTests(PostgreSqlFixture fixture) :
         Assert.Null(await new PostgreSqlRestorePlanPrecheckStore(fixture.Options, new MutableTenantContext(otherTenant)).GetAsync(otherTenant, prechecked.PrecheckId!.Value, default));
     }
 
+    [Theory]
+    [InlineData(8, true)]
+    [InlineData(11, false)]
+    [InlineData(null, false)]
+    public async Task A_restore_to_the_end_of_the_last_log_carries_no_stop_time_and_a_time_inside_it_does(int? minutes, bool stops)
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent, BackupStorageExecutionLocation.Agent);
+        await CompleteFullAsync(harness, store, agent, job, "stop-full", T0, Chain(T0.AddMinutes(1), first: ExactLsn, last: ExactLsn + 10));
+        var logAt = T0.AddMinutes(10);
+        await CompleteLogAsync(store, agent, job, "stop-log", logAt, Chain(logAt.AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + 10, last: ExactLsn + 20));
+        await EnableRestoreAsync(agent);
+        var now = T0.AddHours(3);
+        DateTimeOffset? at = minutes is { } offset ? T0.AddMinutes(offset) : null;
+        var precheck = await Service(agent.TenantId, now).PrecheckAsync(agent.TenantId, job.Id, new RestorePlanPrecheckRequest(At: at, Latest: at is null), default);
+        var restoreStore = new RestoreStoreFacade(fixture.Options);
+        Assert.Equal(RestoreChainCreateOutcome.Created, (await restoreStore.CreateChainAsync(ChainCommand(agent, job, precheck.PrecheckId!.Value, now: now), default)).Outcome);
+
+        var snapshot = RestoreService.ToSnapshot(await RestoreWorld.MustClaimAsync(restoreStore, agent, now));
+
+        Assert.Equal(stops ? at : null, snapshot.StopAt);
+    }
+
     [Fact]
     public async Task A_valid_plan_starts_a_chain_restore_with_ordered_parts_and_per_part_access()
     {

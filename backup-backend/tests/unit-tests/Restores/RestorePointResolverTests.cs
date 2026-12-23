@@ -56,6 +56,38 @@ public sealed class RestorePointResolverTests
     private static RestorePointPath SinglePath(RestorePointResolution resolution) => Assert.Single(resolution.Paths);
 
     [Fact]
+    public void Logs_that_end_in_the_same_second_are_all_restored_for_that_time_and_for_latest()
+    {
+        var full = Full(T0, id: Anchor);
+        var end = T0.AddMinutes(10);
+        var first = Log(end, 200m, 300m);
+        var second = Log(end.AddSeconds(5), 300m, 400m, lastValid: end);
+
+        var latest = RestorePointResolver.Resolve([full, first, second], null, T0.AddHours(1), latest: true);
+        var chosen = RestorePointResolver.Resolve([full, first, second], end, T0.AddHours(1));
+        var earlier = RestorePointResolver.Resolve([full, first, second], end.AddSeconds(-1), T0.AddHours(1));
+
+        Guid[] all = [full.ArtifactId, first.ArtifactId, second.ArtifactId];
+        Assert.Equal(all, latest.Target!.Members.Select(member => member.ArtifactId));
+        Assert.Equal(all, chosen.Target!.Members.Select(member => member.ArtifactId));
+        Assert.Equal([full.ArtifactId, first.ArtifactId], earlier.Target!.Members.Select(member => member.ArtifactId));
+    }
+
+    [Fact]
+    public void A_time_between_the_last_commit_of_a_bulk_logged_log_and_its_backup_ends_the_plan_at_that_log()
+    {
+        var full = Full(T0, id: Anchor);
+        var bulk = Log(T0.AddMinutes(20), 200m, 300m, lastValid: T0.AddMinutes(10), bulkLogged: true);
+        var next = Log(T0.AddMinutes(30), 300m, 400m);
+
+        var target = RestorePointResolver.Resolve([full, bulk, next], T0.AddMinutes(15), T0.AddHours(1)).Target!;
+        var later = RestorePointResolver.Resolve([full, bulk, next], T0.AddMinutes(25), T0.AddHours(1)).Target!;
+
+        Assert.Equal([full.ArtifactId, bulk.ArtifactId], target.Members.Select(member => member.ArtifactId));
+        Assert.Equal([full.ArtifactId, bulk.ArtifactId, next.ArtifactId], later.Members.Select(member => member.ArtifactId));
+    }
+
+    [Fact]
     public void A_full_only_chain_lists_one_data_only_path_and_covers_its_own_point()
     {
         var full = Full(T0);

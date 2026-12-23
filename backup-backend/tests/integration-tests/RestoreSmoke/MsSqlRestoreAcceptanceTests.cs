@@ -218,10 +218,15 @@ internal sealed class RestoreSmokeSql : IAsyncDisposable
     });
     public Task DropAsync(string name) => SqlServerDeadlockRetry.RunAsync(async () =>
     {
-        await using var command = await CommandAsync($"IF DB_ID(@name) IS NOT NULL BEGIN ALTER DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(name)} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(name)}; END;");
+        await using var command = await CommandAsync($"IF DB_ID(@name) IS NOT NULL BEGIN IF DATABASEPROPERTYEX(@name, 'Status') = 'ONLINE' ALTER DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(name)} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(name)}; END;");
         command.Parameters.AddWithValue("@name", name);
         await command.ExecuteNonQueryAsync();
     });
+    public async Task<object?> ScalarAsync(string text)
+    {
+        await using var command = await CommandAsync(text);
+        return await command.ExecuteScalarAsync();
+    }
     public async Task<int> DatabaseCountAsync(string name)
     {
         await using var command = await CommandAsync("SELECT COUNT(*) FROM sys.databases WHERE name=@name");

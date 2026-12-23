@@ -677,7 +677,7 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
             replicas ?? [new BackupReplicaResult("local", "default", "tenant/job/run/attempt/backup.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)],
             ChainMetadata: chain));
 
-    private static WireChain Chain(DateTimeOffset at, string type = BackupTypes.Full, decimal? first = null, decimal? last = null) => new()
+    internal static WireChain Chain(DateTimeOffset at, string type = BackupTypes.Full, decimal? first = null, decimal? last = null) => new()
     {
         BackupType = type,
         FirstLsn = first ?? ExactLsn,

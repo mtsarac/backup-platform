@@ -30,6 +30,24 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
 
     public Task DisposeAsync() => _database.DisposeAsync();
 
+    [Fact]
+    public async Task A_log_is_not_measured_against_the_sizes_of_full_backups()
+    {
+        var harness = new BackupStoreHarness(_database);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await RetentionRestorePathTests.AddChainJobAsync(harness, agent, RetentionKit.Policy(keepFor: TimeSpan.FromDays(10), grace: TimeSpan.FromHours(1)), differentials: true);
+        var start = new DateTimeOffset(2026, 10, 5, 0, 0, 0, TimeSpan.Zero);
+        for (var index = 0; index < 3; index++)
+            await RetentionRestorePathTests.CompleteFullAsync(harness, store, agent, job, $"full-{index}", start.AddHours(index), RetentionRestorePathTests.Chain(start.AddHours(index)));
+        var at = start.AddHours(4);
+
+        var run = await RetentionRestorePathTests.CompleteLogAsync(store, agent, job, "log", at, RetentionRestorePathTests.Chain(at, BackupTypes.TransactionLog, 123456789012345678901244m, 123456789012345678901254m));
+
+        await using var context = _database.CreatePlatformContext();
+        Assert.Equal(BackupSizeAnomalyStatuses.BaselinePending, (await context.BackupRuns.SingleAsync(entry => entry.Id == run.Id)).SizeAnomalyStatus);
+    }
+
     [Theory]
     [InlineData(1050, 0.05, false)]
     [InlineData(1300, 0.30, false)]
