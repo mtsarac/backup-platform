@@ -1,5 +1,5 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { DisclosureChevron, disclosureTriggerClass } from '@/components/ui/disclosure'
 import { Button } from '@/components/ui/button'
@@ -10,9 +10,9 @@ import { Fact, Facts, Section } from '@/components/ui/section'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { TextInput, TextArea } from '@/components/ui/text-input'
 import { useLargeScreen } from '@/hooks/use-large-screen'
+import { recoveryKeyDetails } from './key-text'
 import { useTenantRecoveryKeyActions } from './hooks'
 import type { TenantEncryption } from './types'
-import { formatDateTime } from '@/lib/format'
 import { TechnicalDetails } from '@/components/ui/technical-details'
 import { KeyId } from './presentation'
 import { RECOVERY_PRIVATE_KEY_FILE, RecoveryKeyCryptoUnavailableError, downloadPrivateKey, generateRecoveryKeyPair, keyIdFromPrivatePem, type RecoveryKeyPair } from './recovery-key'
@@ -25,7 +25,31 @@ function publicKeyError(value: string) {
 
 type TestState = 'idle' | 'checking' | 'match' | 'mismatch' | 'error'
 
-export function TenantKeysSection({ tenantId, tenantName, encryption, platformView = false }: { tenantId: string; tenantName: string; encryption: TenantEncryption; platformView?: boolean }) {
+export function TenantKeysSection({ tenantId, tenantName, encryption }: { tenantId: string; tenantName: string; encryption: TenantEncryption }) {
+  useLanguage()
+  const { tenantRecovery, wrapKey } = encryption
+  return <>
+    <Section card title={tx("Yedeklerinizin şifreleme koruması")} description={tx("Bu durum şifreli yedeklerin anahtar korumasını gösterir; tüm yedeklerin şifreli olduğu anlamına gelmez.")}>
+      <div className="space-y-4">
+        <p className="max-w-3xl text-sm text-foreground">{tx("Kurtarma anahtarı, şifreli yedeklerinizi platformun anahtarı olmadan açabilmeniz için oluşturduğunuz anahtar çiftidir. Özel anahtar yalnızca sizde kalır; sunucu yalnızca genel anahtarı saklar. Özel anahtarı kaybederseniz, bu anahtarla korunan yedeklerinizi platform dahil kimse geri getiremez.")}</p>
+        {tenantRecovery
+          ? <Notice tone="success">{tx('Kurtarma anahtarınız eklenmiş.')}</Notice>
+          : <Notice tone="warning">{tx('Kendi kurtarma anahtarınız yok.')}</Notice>}
+        <TechnicalDetails items={[
+          ...(wrapKey ? [
+            { label: tx('Yedekleme anahtarı kimliği'), value: wrapKey.keyId },
+            { label: tx('Yedekleme anahtarı sürümü'), value: String(wrapKey.version) },
+            { label: tx('Yedekleme anahtarı durumu'), value: wrapKey.state },
+          ] : []),
+          ...recoveryKeyDetails(encryption),
+        ]} />
+      </div>
+    </Section>
+    <RecoveryKeyManager tenantId={tenantId} tenantName={tenantName} encryption={encryption} />
+  </>
+}
+
+export function RecoveryKeyManager({ tenantId, tenantName, encryption, platformView = false, onDirtyChange }: { tenantId: string; tenantName: string; encryption: TenantEncryption; platformView?: boolean; onDirtyChange?: (dirty: boolean) => void }) {
   useLanguage()
   const large = useLargeScreen()
   const { set, remove } = useTenantRecoveryKeyActions(tenantId)
@@ -42,7 +66,9 @@ export function TenantKeysSection({ tenantId, tenantName, encryption, platformVi
   const [generateError, setGenerateError] = useState<unknown>(null)
   const [saved, setSaved] = useState(false)
   const [testState, setTestState] = useState<TestState>('idle')
-  const { platformRecovery, tenantRecovery, wrapKey } = encryption
+  const { tenantRecovery } = encryption
+  const dirty = Boolean(pem.trim() || generated && !saved)
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange])
 
   function resetCreate() {
     setGenerated(null)
@@ -95,40 +121,6 @@ export function TenantKeysSection({ tenantId, tenantName, encryption, platformVi
         : ''
 
   return <>
-    <Section card title={platformView ? tx("Çalışma alanı yedeklerinin şifreleme koruması") : tx("Yedeklerinizin şifreleme koruması")} description={tx("Bu durum şifreli yedeklerin anahtar korumasını gösterir; tüm yedeklerin şifreli olduğu anlamına gelmez.")}>
-      <div className="space-y-4">
-        <p className="max-w-3xl text-sm text-foreground">{tx("Kurtarma anahtarı, şifreli yedeklerinizi platformun anahtarı olmadan açabilmeniz için oluşturduğunuz anahtar çiftidir. Özel anahtar yalnızca sizde kalır; sunucu yalnızca genel anahtarı saklar. Özel anahtarı kaybederseniz, bu anahtarla korunan yedeklerinizi platform dahil kimse geri getiremez.")}</p>
-        {platformView ? <>
-          <Notice tone={wrapKey?.state === 'Retired' ? 'warning' : wrapKey ? 'success' : 'info'}>
-            {wrapKey?.state === 'Retired' ? tx('Şifreli yedekler için anahtar desteği gerekiyor') : wrapKey ? tx('Çalışma alanının şifreli yedekleri korunuyor') : tx('Henüz şifreli yedek oluşturulmadı')}
-          </Notice>
-          <Facts>
-            <Fact label={tx("Çalışma alanı kurtarma anahtarı")}>{tenantRecovery ? tx('Kurtarma anahtarı eklenmiş') : tx('Kurtarma anahtarı eklenmemiş')}</Fact>
-            {platformRecovery.configured && <Fact label={tx("Platform kurtarma anahtarı")}>{tx('Platform kurtarma anahtarı hazır')}</Fact>}
-          </Facts>
-          {!platformRecovery.configured && <Notice tone="warning">{tx("Platform kurtarma anahtarı yapılandırılmamış: yeni şifreli yedekler yalnızca uygulamanın anahtarıyla ve varsa çalışma alanının kurtarma anahtarıyla açılabilir. Uygulamanın anahtarı kaybolursa bu dosyalar açılamayabilir.")}</Notice>}
-        </> : tenantRecovery
-          ? <Notice tone="success">{tx('Kurtarma anahtarınız eklenmiş.')}</Notice>
-          : <Notice tone="warning">{tx('Kendi kurtarma anahtarınız yok.')}</Notice>}
-        <TechnicalDetails items={[
-          ...(wrapKey && !platformView ? [
-            { label: tx('Yedekleme anahtarı kimliği'), value: wrapKey.keyId },
-            { label: tx('Yedekleme anahtarı sürümü'), value: String(wrapKey.version) },
-            { label: tx('Yedekleme anahtarı durumu'), value: wrapKey.state },
-          ] : []),
-          ...(platformRecovery.keyId ? [
-            { label: tx('Platform kurtarma anahtarı kimliği'), value: platformRecovery.keyId },
-            { label: tx('Platform kurtarma anahtarı sürümü'), value: String(platformRecovery.keyVersion) },
-          ] : []),
-          ...(tenantRecovery ? [
-            { label: platformView ? tx('Kurtarma anahtarı kimliği') : tx('Kurtarma anahtarınızın kimliği'), value: tenantRecovery.keyId },
-            { label: platformView ? tx('Kurtarma anahtarı sürümü') : tx('Kurtarma anahtarınızın sürümü'), value: String(tenantRecovery.keyVersion) },
-            { label: tx('Kurtarma anahtarının eklenme zamanı'), value: formatDateTime(tenantRecovery.createdAt) },
-          ] : []),
-        ]} />
-      </div>
-    </Section>
-
     {large && <Section card title={platformView ? tx("Çalışma alanı kurtarma anahtarı") : tx("Kendi kurtarma anahtarınız")}
       description={platformView ? tx("Genel anahtar yalnızca bundan sonra oluşturulan şifreli yedeklere eklenir; eski dosyalar değişmez.") : tx("Genel anahtarınız yalnızca bundan sonra oluşturulan şifreli yedeklere eklenir; eski dosyalar değişmez.")}
       actions={tenantRecovery && <Button variant="outline" onClick={() => { remove.reset(); setRemoving(true) }}>{tx("Anahtarı kaldır")}</Button>}>

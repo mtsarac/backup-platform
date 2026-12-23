@@ -19,8 +19,8 @@ vi.mock('./recovery-key', async importOriginal => {
 const publicPem = '-----BEGIN PUBLIC KEY-----\ndGVzdC1wdWJsaWMta2V5\n-----END PUBLIC KEY-----'
 const privatePem = 'private-key-material'
 const registeredKeyId = 'e'.repeat(32)
-const mount = (encryption = makeTenantEncryption(), platformView = false) =>
-  renderPlatform(<TenantKeysSection tenantId="tenant-a" tenantName="Acme" encryption={encryption} platformView={platformView} />)
+const mount = (encryption = makeTenantEncryption()) =>
+  renderPlatform(<TenantKeysSection tenantId="tenant-a" tenantName="Acme" encryption={encryption} />)
 const configured = () => makeTenantEncryption({ tenantRecovery: { keyId: registeredKeyId, keyVersion: 1, createdAt: '2026-10-19T10:00:00Z' } })
 
 beforeEach(() => {
@@ -42,16 +42,6 @@ describe('tenant recovery key', () => {
     mount(configured())
     expect(screen.getByText('Kurtarma anahtarınız eklenmiş.')).toBeInTheDocument()
     expect(screen.queryByText('Kendi kurtarma anahtarınız yok.')).not.toBeInTheDocument()
-  })
-
-  it('keeps the platform-key warning and the RSA 4096 requirement in the platform view', () => {
-    mount(makeTenantEncryption({ platformRecovery: { configured: false, keyId: null, keyVersion: null } }), true)
-    expect(screen.getByRole('heading', { name: 'Çalışma alanı yedeklerinin şifreleme koruması' })).toBeInTheDocument()
-    expect(screen.getByText('Kurtarma anahtarı eklenmemiş')).toBeInTheDocument()
-    expect(screen.getByText(/Platform kurtarma anahtarı yapılandırılmamış/)).toBeInTheDocument()
-    fireEvent.click(screen.getByText('Gelişmiş'))
-    expect(screen.getByText(/en az 4096 bit/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Anahtarı kaydet' })).toBeDisabled()
   })
 
   it('creates and downloads a key pair in the browser', async () => {

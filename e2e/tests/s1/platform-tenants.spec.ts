@@ -64,8 +64,9 @@ test('create and rename: duplicate workspace names are refused (#252)', async ({
   await page.keyboard.press('Escape')
 
   await page.goto(`/platform/tenants/${otherId}`)
+  await page.getByRole('button', { name: 'Değiştir - Çalışma alanı adı' }).click()
   await page.getByRole('textbox', { name: /^Ad( \*)?$/ }).fill(name)
-  await page.getByRole('button', { name: 'Yeniden adlandır' }).click()
+  await page.getByRole('button', { name: 'Kaydet' }).click()
   await expect(page.getByRole('alert')).toContainText('zaten var')
 })
 
@@ -93,8 +94,9 @@ test('detail: all 6 tabs deep-link, back/forward keeps the tab, rename persists,
 
   await page.goto(`/platform/tenants/${id}`)
   const renamed = `${name}-renamed`
+  await page.getByRole('button', { name: 'Değiştir - Çalışma alanı adı' }).click()
   await page.getByRole('textbox', { name: /^Ad( \*)?$/ }).fill(renamed)
-  await page.getByRole('button', { name: 'Yeniden adlandır' }).click()
+  await page.getByRole('button', { name: 'Kaydet' }).click()
   await expect(page.getByRole('heading', { level: 1, name: renamed })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: renamed })).toBeVisible()

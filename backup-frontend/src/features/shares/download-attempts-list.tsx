@@ -1,9 +1,9 @@
+import type { ReactNode } from 'react'
 import type { Column } from '@/components/data/data-list'
 import { DataTable, type DataTableFacet } from '@/components/data/data-table'
 import { AccessDenied } from '@/components/auth/access-denied'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
-import { ErrorNotice } from '@/components/ui/notice'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { TextInput } from '@/components/ui/text-input'
 import { toServerQuery } from '@/features/lists/server-list-query'
@@ -16,7 +16,7 @@ import { downloadAttemptsListConfig } from './download-attempts-config'
 import { useDownloadAttempts } from './hooks'
 import type { DownloadAttemptScope, DownloadAttemptView } from './types'
 
-export function DownloadAttemptsList({ scope }: { scope: DownloadAttemptScope }) {
+export function DownloadAttemptsList({ scope, tenantFilter }: { scope: DownloadAttemptScope; tenantFilter?: ReactNode }) {
   useLanguage()
   const platform = scope.route === 'platform'
   const state = useListState(downloadAttemptsListConfig)
@@ -35,13 +35,14 @@ export function DownloadAttemptsList({ scope }: { scope: DownloadAttemptScope })
       key: 'failureReason',
       header: tx('Hata / Red gerekçesi'),
       wrap: true,
-      render: attempt => {
-        if (!attempt.failureReason) return '-'
-        const failure = describeFailure(attempt.failureReason)
-        return <ErrorNotice {...failure} technical={failure.technical.length ? failure.technical : [{ label: tx('Sunucu mesajı'), value: attempt.failureReason }]} />
-      },
+      render: attempt => attempt.failureReason ? <span className="block min-w-48 text-destructive">{describeFailure(attempt.failureReason).what}</span> : '-',
     },
   ]
+  const details = (attempt: DownloadAttemptView) => {
+    if (!attempt.failureReason) return []
+    const failure = describeFailure(attempt.failureReason)
+    return failure.technical.length ? failure.technical : [{ label: tx('Sunucu mesajı'), value: attempt.failureReason }]
+  }
 
   const resultNames: Record<string, string> = { all: tx('Tümü'), Completed: tx('Tamamlandı'), Failed: tx('Başarısız'), Cancelled: tx('İptal edildi'), Refused: tx('Reddedildi') }
   const resultFacet: DataTableFacet = { key: 'result', label: tx('Sonuç'), value: state.filters.result, onChange: value => state.setFilter('result', value), options: Object.entries(resultNames).map(([value, label]) => ({ value: value === 'all' ? '' : value, label })) }
@@ -49,6 +50,7 @@ export function DownloadAttemptsList({ scope }: { scope: DownloadAttemptScope })
     search: { value: state.search, onChange: state.setSearch, label: tx('İndirme girişimi ara'), placeholder: tx('Yedek dosyası, kullanıcı veya sonuç') },
     facets: [resultFacet],
     extra: platform ? <>
+      {tenantFilter}
       <Field label={tx('Paylaşım')}>{control => <TextInput {...control} aria-label={tx('Paylaşım ID')} value={state.filters.shareId} onChange={event => state.setFilter('shareId', event.target.value)} />}</Field>
       <Field label={tx('Yedek dosyası')}>{control => <TextInput {...control} aria-label={tx('Yedek dosyası ID')} value={state.filters.artifactId} onChange={event => state.setFilter('artifactId', event.target.value)} />}</Field>
       <Field label={tx('Kullanıcı')}>{control => <TextInput {...control} aria-label={tx('Kullanıcı ID')} value={state.filters.userId} onChange={event => state.setFilter('userId', event.target.value)} />}</Field>
@@ -58,8 +60,8 @@ export function DownloadAttemptsList({ scope }: { scope: DownloadAttemptScope })
   }
   if (isForbidden(query.error)) return <AccessDenied what={platformOnlyMessage()} />
   const empty = query.data?.totalCount === 0 && !state.filtering
-  return <DataTable caption={tx('İndirme girişimleri')} rows={query.data?.items ?? []} columns={columns} keyExtractor={attempt => attempt.id} sort={sortProps(state)}
-    toolbar={query.data && (query.data.items.length > 0 || state.filtering) ? toolbar : undefined}
+  return <DataTable caption={tx('İndirme girişimleri')} rows={query.data?.items ?? []} columns={columns} keyExtractor={attempt => attempt.id} sort={sortProps(state)} details={details}
+    toolbar={query.data && (query.data.items.length > 0 || state.filtering || tenantFilter) ? toolbar : undefined}
     isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
     emptyMessage={empty ? tx('Henüz indirme girişimi kaydı yok.') : tx('Aramanızla eşleşen indirme girişimi yok.')}
     emptyAction={empty ? <Button onClick={() => void query.refetch()}>{tx('Yenile')}</Button> : undefined}

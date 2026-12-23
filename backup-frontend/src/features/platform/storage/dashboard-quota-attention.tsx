@@ -18,8 +18,8 @@ const listConfig = {
   search: true,
   filters: { quotaState: attentionStates },
   sort: { first: { tenant: 'asc', used: 'desc', quota: 'desc', state: 'asc' }, default: { key: 'tenant', dir: 'asc' } },
-  pageSize: 5,
-  pageSizes: [5, 10, 25],
+  pageSize: 3,
+  pageSizes: [3, 5, 10, 25],
   paramPrefix: 'attention-',
 } as const
 
@@ -41,7 +41,7 @@ export function DashboardQuotaAttention() {
     onChange: value => state.setFilter('quotaState', value === 'all' ? '' : value),
     options: Object.entries(quotaNames).map(([value, label]) => ({ value, label })),
   }
-  return <Section title={tx('Limite yakın ve limiti aşan çalışma alanları')} flush className="overflow-hidden"
+  return <Section title={tx('Limite yakın ve limiti aşan çalışma alanları')} card flush
     actions={<Link className={`${linkClass} text-sm`} to={platformPaths.storage}>{tx('Tüm kota durumları')}</Link>}>
     <DataTable caption={tx('Kota durumu')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(row) => row.tenantId}
       toolbar={{

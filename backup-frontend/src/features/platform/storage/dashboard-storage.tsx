@@ -20,8 +20,8 @@ const listConfig = {
   search: true,
   filters: { quotaState: quotaStates },
   sort: { first: { tenant: 'asc', used: 'desc', quota: 'desc', state: 'asc' }, default: { key: 'tenant', dir: 'asc' } },
-  pageSize: 5,
-  pageSizes: [5, 10, 25, 50],
+  pageSize: 3,
+  pageSizes: [3, 5, 10, 25],
   paramPrefix: 'storage-',
 } as const
 
@@ -43,7 +43,7 @@ export function DashboardStorage() {
     onChange: value => state.setFilter('quotaState', value === 'all' ? '' : value),
     options: Object.entries(quotaNames).map(([value, label]) => ({ value, label })),
   }
-  return <Section title={tx('Depolama kullanımı')} description={tx('Kullanılan ve rezerve alan, etkin limit ve kota durumu.')} flush className="overflow-hidden"
+  return <Section title={tx('Depolama kullanımı')} card flush
     actions={<Link className={`${linkClass} text-sm`} to={platformPaths.storage}>{tx('Tüm depolama kullanımı')}</Link>}>
     {isForbidden(query.error)
       ? <AccessDenied what={platformOnlyMessage()} />

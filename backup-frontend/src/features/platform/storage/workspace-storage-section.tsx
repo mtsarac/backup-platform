@@ -8,8 +8,9 @@ import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogPopup } from '@/c
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Field } from '@/components/ui/field'
+import { SettingRow, SettingRows } from '@/components/ui/section'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { TechnicalDetails } from '@/components/ui/technical-details'
+import { TechnicalDetails, type TechnicalItem } from '@/components/ui/technical-details'
 import { QueryState } from '@/components/data/query-state'
 import { platformOnlyMessage, failureMessage } from '@/lib/api/failure-messages'
 import { formatBytes } from '@/lib/format'
@@ -132,7 +133,7 @@ export function WorkspaceMoveDialog({ workspaceId, workspaceName, sourceArea, ar
   </Dialog.Root>
 }
 
-export function WorkspaceStorageFacts({ tenantId, tenantName, editable }: { tenantId: string; tenantName: string; editable: boolean }) {
+export function WorkspaceStorageFacts({ tenantId, tenantName, editable, technical }: { tenantId: string; tenantName: string; editable: boolean; technical: TechnicalItem[] }) {
   useLanguage()
   const storage = useWorkspaceStorage(tenantId)
   const [moveOpen, setMoveOpen] = useState(false)
@@ -147,29 +148,28 @@ export function WorkspaceStorageFacts({ tenantId, tenantName, editable }: { tena
     <div className="space-y-3">
       <QueryState forbiddenMessage={platformOnlyMessage} isPending={storage.isPending} error={storage.error}>
         {!area && <Notice tone="warning">{tx('Bu çalışma alanı bir depolama alanına bağlı değil. Taşıma için önce bir alan atanmalı.')}</Notice>}
-        {area && <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium text-foreground">{tx('Depolama alanı')}: <span>{area.name}</span></span>
-              <StatusBadge variant={area.serving ? 'success' : 'warning'}>{area.serving ? tx('Hizmet veriyor') : tx('Kullanılamıyor')}</StatusBadge>
-              {!area.enabled && <StatusBadge variant="neutral">{tx('Devre dışı')}</StatusBadge>}
-            </div>
-            <p className="text-sm text-muted-foreground">{tx('Bu depolama alanındaki çalışma alanı: {0}. Kullanılabilir alan: {1}.', { '0': String(area.workspaceCount), '1': formatBytes(area.capacity.allocatableBytes) })}</p>
+        {area && <SettingRows><SettingRow name={tx('Depolama alanı')} value={<div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium">{area.name}</span>
+            <StatusBadge variant={area.serving ? 'success' : 'warning'}>{area.serving ? tx('Hizmet veriyor') : tx('Kullanılamıyor')}</StatusBadge>
+            {!area.enabled && <StatusBadge variant="neutral">{tx('Devre dışı')}</StatusBadge>}
           </div>
-          {editable && !moveActive && targets.length > 0 && <Button variant="outline" size="sm" onClick={() => setMoveOpen(true)}><HardDrive className="size-3.5" />{tx('Taşı')}</Button>}
-        </div>}
+          <p className="text-muted-foreground">{tx('Bu depolama alanındaki çalışma alanı: {0}. Kullanılabilir alan: {1}.', { '0': String(area.workspaceCount), '1': formatBytes(area.capacity.allocatableBytes) })}</p>
+        </div>} action={editable && !moveActive && targets.length > 0 && <Button variant="outline" size="sm" onClick={() => setMoveOpen(true)}><HardDrive className="size-3.5" />{tx('Taşı')}</Button>} /></SettingRows>}
       </QueryState>
-      {area && <TechnicalDetails items={[
-        { label: tx('Çalışma alanı kimliği'), value: tenantId },
+      <TechnicalDetails items={[
+        ...technical,
+        ...(area ? [
         { label: tx('Alan kimliği'), value: area.id },
         { label: tx('Kök klasör'), value: area.rootDirectory },
         { label: tx('Birim kimliği'), value: area.volumeIdentity },
         { label: tx('Toplam (bayt)'), value: area.capacity.totalBytes === null ? '-' : String(area.capacity.totalBytes) },
         { label: tx('Boş (bayt)'), value: area.capacity.freeBytes === null ? '-' : String(area.capacity.freeBytes) },
         { label: tx('Ayrılmış (bayt)'), value: String(area.reservedFreeBytes ?? 0) },
-      ]} />}
+        ] : []),
+      ]} />
       {editable && area && targets.length === 0 && <p className="text-sm text-muted-foreground">{tx('Şu anda taşınabilecek başka bir depolama alanı yok.')}</p>}
-      {moveId && !moveOpen && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2">
+      {moveId && !moveOpen && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
           {record
             ? <>

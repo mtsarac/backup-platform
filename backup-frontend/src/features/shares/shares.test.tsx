@@ -853,8 +853,9 @@ describe('BackupShare frontend', () => {
       return []
     })
     renderPlatformSharesPage()
-    await screen.findByText('Henüz indirme girişimi kaydı yok.')
     fireEvent.click(await screen.findByRole('button', { name: 'İndir' }))
+    await waitFor(() => expect(attempted).toBe(true))
+    fireEvent.click(screen.getByRole('tab', { name: 'İndirme girişimleri' }))
     expect(await screen.findByText('Reddedildi')).toBeInTheDocument()
   })
 
@@ -889,11 +890,13 @@ describe('BackupShare frontend', () => {
       expect(screen.queryByRole('heading', { name: 'Denetim ve paylaşım geçmişi saklama süresi' })).not.toBeInTheDocument()
     })
     expect(screen.queryByText('share_revoked')).not.toBeInTheDocument()
-    const refusal = screen.getByText('Paylaşım iptal edilmiş.').closest<HTMLElement>('[role="alert"]')!
-    fireEvent.click(within(refusal).getByRole('button', { name: 'Teknik ayrıntılar' }))
-    const details = within(within(refusal).getByRole('region', { name: 'Teknik ayrıntılar' }))
+    const refusal = screen.getByText('Paylaşım iptal edilmiş.').closest<HTMLElement>('tr')!
+    await userEvent.click(within(refusal).getByRole('button', { name: /İşlemler/ }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
+    const details = within(await screen.findByRole('dialog', { name: 'Teknik ayrıntılar' }))
     expect(details.getByText('share_revoked')).toBeVisible()
-    expect(details.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(attemptCalls()[0]!).toBe('tenants/tenant-a/backup-shares/download-attempts?page=1&pageSize=25')
 
     expect(screen.queryByText(/Dosya sağlama toplamı doğrulaması başarısız/)).not.toBeInTheDocument()
@@ -959,7 +962,7 @@ describe('BackupShare frontend', () => {
       if (path.includes('audit-retention')) return { retentionDays: 365 }
       return []
     })
-    renderPlatformSharesPage('/platform/shares?result=Failed')
+    renderPlatformSharesPage('/platform/shares?tab=attempts&result=Failed')
     expect(await screen.findByRole('button', { name: 'Sonuç: Başarısız' })).toBeInTheDocument()
     expect(await screen.findByText(/Dosya sağlama toplamı doğrulaması başarısız/)).toBeVisible()
   })
@@ -971,7 +974,7 @@ describe('BackupShare frontend', () => {
       if (path.includes('audit-retention')) return { retentionDays: 365 }
       return []
     })
-    renderPlatformSharesPage('/platform/shares?attempts-search=sağlama')
+    renderPlatformSharesPage('/platform/shares?tab=attempts&attempts-search=sağlama')
     expect(await screen.findByRole('searchbox', { name: 'İndirme girişimi ara' })).toHaveValue('sağlama')
   })
 
@@ -1005,7 +1008,7 @@ describe('BackupShare frontend', () => {
       return path.includes('download-attempts') ? { items: [], totalCount: 0, page: 1, pageSize: 25 } : []
     })
 
-    renderPlatformSharesPage()
+    renderPlatformSharesPage('/platform/shares?tab=attempts')
 
     await waitFor(() => {
       expect(screen.getByText('Paylaşım iptal edilmiş.')).toBeInTheDocument()
@@ -1043,8 +1046,9 @@ describe('Platform shares page on a phone and accessibility', () => {
     serve()
     renderPlatformSharesPage()
     expect(await screen.findByText('Platform incident investigation')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'İndirme girişimleri' })).toBeInTheDocument()
     for (const name of ['Paylaşım oluştur', 'Saklama süresini kaydet', 'Süreyi uzat', 'İptal et', /^İşlemler/]) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'İndirme girişimleri' }))
+    expect(await screen.findByRole('tabpanel', { name: 'İndirme girişimleri' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Saklama süresi (gün)')).not.toBeInTheDocument()
   })
 
@@ -1052,6 +1056,8 @@ describe('Platform shares page on a phone and accessibility', () => {
     serve()
     renderPlatformSharesPage()
     await screen.findByText('Platform incident investigation')
+    expect(await axeViolations(document.body)).toEqual([])
+    fireEvent.click(screen.getByRole('tab', { name: 'İndirme girişimleri' }))
     await screen.findByRole('table', { name: 'İndirme girişimleri' })
     expect(await axeViolations(document.body)).toEqual([])
   })
