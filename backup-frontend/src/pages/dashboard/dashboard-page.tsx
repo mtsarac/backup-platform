@@ -134,7 +134,7 @@ function JobsTable({ rows, agents, base }: { rows: ProtectionRow[]; agents: Prot
       <StatusBadge className="whitespace-nowrap" variant={variantOf[jobStatusLevel[row.status]]}>{jobStatusLabel(row.status, row.percent)}</StatusBadge>
     </div> },
   ]
-  return <Section title={tx('Korunan veriler')}>
+  return <Section card flush title={tx('Korunan veriler')}>
     <DataTable
       rows={table.items}
       columns={columns}
@@ -193,7 +193,7 @@ function RevokedJobs({ rows, base }: { rows: ProtectionRow[]; base: string }) {
     </div> },
     { key: 'status', header: tx('Durum'), card: 'status', sortable: true, render: () => <StatusBadge variant={variantOf[jobStatusLevel.revoked]}>{jobStatusLabel('revoked')}</StatusBadge> },
   ]
-  return <Section title={tx('Bilgisayarı iptal edilmiş işler')} headingLevel={3}>
+  return <Section card flush title={tx('Bilgisayarı iptal edilmiş işler')} headingLevel={3}>
     <DataTable rows={table.items} columns={columns} keyExtractor={row => row.job.id} caption={tx('Bilgisayarı iptal edilmiş işler')} emptyMessage=""
       sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'name' | 'status', dir) }}
       toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('İş ara'), placeholder: tx('İş, bilgisayar veya veritabanı') }, onClear: () => table.setSearch('') }}
@@ -209,12 +209,12 @@ function Steps({ p, base }: { p: Protection; base: string }) {
     { done: p.hasRestoreTrial, label: tx('Yedeği geri yükleyerek deneyin'), to: `${base}/backup-runs?status=Succeeded` },
   ]
   const current = steps.findIndex(step => !step.done)
-  return <Section title={tx('Başlangıç adımları')}>
-    <Card as="ol" padding="none" className="divide-y divide-border">{steps.map((step, index) => <li key={step.label} aria-current={index === current ? 'step' : undefined} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+  return <Section card title={tx('Başlangıç adımları')}>
+    <ol className="divide-y divide-border">{steps.map((step, index) => <li key={step.label} aria-current={index === current ? 'step' : undefined} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
       <span className="flex items-center gap-2">{step.done ? <Check aria-hidden="true" className="size-4 text-success" /> : <Circle aria-hidden="true" className="size-4 text-muted-foreground" />}
         <span className={step.done ? 'text-muted-foreground' : 'font-medium text-foreground'}>{step.label}</span>{step.done && <span className="sr-only">{tx('Tamamlandı')}</span>}</span>
       {index === current && <Link className={buttonVariants({ variant: 'outline', className: mutating })} to={step.to}>{tx('Başla')}</Link>}
-    </li>)}</Card>
+    </li>)}</ol>
   </Section>
 }
 
@@ -224,7 +224,7 @@ function StorageCard({ p, base }: { p: Protection; base: string }) {
   const percent = limited ? (quota.usedBytes / quota.limitBytes!) * 100 : null
   const used = formatBytes(quota?.usedBytes ?? p.dashboard?.artifacts.sizeBytes ?? 0)
   const capacity = limited ? formatBytes(quota.limitBytes!) : tx('Sınırsız')
-  return <Section title={tx('Depolama')} actions={<Link className={`${linkClass} leading-7`} to={`${base}/storage`}>{tx('Yönet')}</Link>}>
+  return <Section card title={tx('Depolama')} actions={<Link className={`${linkClass} leading-7`} to={`${base}/storage`}>{tx('Yönet')}</Link>}>
     <p className="text-lg font-semibold tabular-nums text-foreground">{used} / {capacity}</p>
     {quota?.plan && <p className="text-sm text-muted-foreground">{tx('Plan')}: {quota.plan.name}</p>}
     {limited && <div className="mt-2 space-y-1">
@@ -238,7 +238,7 @@ function NextCard({ p, base }: { p: Protection; base: string }) {
   const upcoming = (p.dashboard?.upcomingJobs ?? []).filter(job => job.nextOccurrenceAt && !revoked.has(job.id))
     .toSorted((a, b) => a.nextOccurrenceAt!.localeCompare(b.nextOccurrenceAt!))[0]
   const last = p.lastSuccess
-  return <Section title={tx('Sıradaki ve son yedek')}><dl className="space-y-2 text-sm">
+  return <Section card title={tx('Sıradaki ve son yedek')}><dl className="space-y-2 text-sm">
     <div><dt className="text-muted-foreground">{tx('Sıradaki')}</dt><dd>{upcoming ? <><Link className={linkClass} to={`${base}/backup-jobs/${upcoming.id}`}>{upcoming.name}</Link> · {formatDateTime(upcoming.nextOccurrenceAt)}</> : tx('Etkin zamanlama yok.')}</dd></div>
     <div><dt className="text-muted-foreground">{tx('Son başarılı yedek')}</dt><dd>{last ? <><Link className={linkClass} to={`${base}/backup-runs/${last.id}`}>{last.jobName}</Link> · {formatDateTime(last.completedAt ?? last.createdAt)}</> : '-'}</dd></div>
   </dl></Section>
@@ -269,11 +269,11 @@ export function DashboardPage() {
     <QueryState isPending={p.isPending} error={p.error} onRetry={p.refetch}>
       <div className="space-y-6">
         {band && <AttentionBand band={band} base={base} />}
-        {!empty && <div className="grid gap-4 sm:grid-cols-3">
-          <KpiCard icon={ShieldCheck} label={tx('Korunan bilgisayar')} value={p.agents.length} hint={offline > 0 ? tx('{0} çevrimdışı', { '0': offline }) : tx('Tümü çevrimiçi')} />
-          <KpiCard icon={Database} label={tx('Etkin yedekleme işi')} value={p.rows.length} hint={tx('{0} dikkat gerektiriyor', { '0': counts.attention })} />
-          <KpiCard icon={CheckCircle2} label={tx('Son 24 saatte başarılı')} value={recentSucceeded} hint={tx('{0} başarısız', { '0': recentFailed })} />
-        </div>}
+        {!empty && <Card padding="none" className="grid divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <KpiCard bare icon={ShieldCheck} label={tx('Korunan bilgisayar')} value={p.agents.length} hint={offline > 0 ? tx('{0} çevrimdışı', { '0': offline }) : tx('Tümü çevrimiçi')} />
+          <KpiCard bare icon={Database} label={tx('Etkin yedekleme işi')} value={p.rows.length} hint={tx('{0} dikkat gerektiriyor', { '0': counts.attention })} />
+          <KpiCard bare icon={CheckCircle2} label={tx('Son 24 saatte başarılı')} value={recentSucceeded} hint={tx('{0} başarısız', { '0': recentFailed })} />
+        </Card>}
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="space-y-6">
             {empty && <Steps p={p} base={base} />}

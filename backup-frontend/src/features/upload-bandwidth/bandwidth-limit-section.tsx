@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type Ref } from 'react'
 import { QueryState } from '@/components/data/query-state'
 import { Button } from '@/components/ui/button'
 import { Section } from '@/components/ui/section'
@@ -12,7 +12,7 @@ import { useBandwidthProfiles, useUploadBandwidth } from './hooks'
 import type { BandwidthTarget } from './types'
 import { formatBandwidth, formatExactRate } from './units'
 
-export function BandwidthLimitSection({ target, name }: { target: BandwidthTarget; name: string }) {
+export function BandwidthLimitSection({ target, name, headingRef }: { target: BandwidthTarget; name: string; headingRef?: Ref<HTMLHeadingElement> }) {
   useLanguage()
   const large = useLargeScreen()
   const limits = useUploadBandwidth()
@@ -22,7 +22,7 @@ export function BandwidthLimitSection({ target, name }: { target: BandwidthTarge
   const data = limits.data
   const entry = target.scope === 'tenant' ? data?.tenant : target.scope === 'agent' ? data?.agents?.find(item => item.agentId === target.id) : data?.jobs?.find(item => item.jobId === target.id)
   const profileName = entry?.profileId ? profiles.data?.find(profile => profile.id === entry.profileId)?.name ?? tx('Profil') : tx('Yok')
-  return <Section title={tx('Yükleme hızı sınırı')} description={tx('Bu hedefin yükleme hızı sınırı ve bant genişliği profili.')} actions={large && data ? <>
+  return <Section card headingRef={headingRef} title={tx('Yükleme hızı sınırı')} description={tx('Bu hedefin yükleme hızı sınırı ve bant genişliği profili.')} actions={large && data ? <>
     <Button variant="outline" size="sm" aria-label={actionName(tx('Düzenle'), name)} onClick={() => setEditing(true)}>{tx('Düzenle')}</Button>
     <Button variant="outline" size="sm" onClick={() => setAssigning(true)}>{tx("Profil ata")}</Button>
   </> : undefined}>

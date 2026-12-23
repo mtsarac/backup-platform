@@ -2,7 +2,6 @@ import { useId, useState } from 'react'
 import { Clock } from 'lucide-react'
 import { tx, useLanguage } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Field } from '@/components/ui/field'
 import { Select, TextInput } from '@/components/ui/text-input'
 import { Switch } from '@/components/ui/switch'
@@ -65,7 +64,7 @@ function ScheduleEntryEditor({ form, backupType, headingLevel }: Props & { backu
   const unchanged = savedEntry !== undefined && schedule.cronExpression === savedEntry.schedule.cronExpression && schedule.timeZone === savedEntry.schedule.timeZone
   const valid = model.kind !== 'days' || model.days.length > 0
   const next = !schedule.enabled || !valid ? null : unchanged && savedNext ? new Date(savedNext) : nextRun(schedule.cronExpression, schedule.timeZone, now)
-  const Heading = headingLevel === 2 ? 'h2' : 'h3'
+  const Heading = form.job ? 'p' : headingLevel === 2 ? 'h2' : 'h3'
   const daysError = errors[backupType === 'Full' ? 'scheduleDays' : `${backupType}.scheduleDays`]
   const description = !schedule.enabled ? tx('Kapalıyken bu yedek türü çalışmaz; kaydedilmiş değerler korunur.')
     : model.kind === 'daily' ? tx('Her gün aynı saatte çalışır.')
@@ -117,26 +116,21 @@ function ScheduleEntryEditor({ form, backupType, headingLevel }: Props & { backu
 
 export function ScheduleQuestion({ form, headingLevel }: Props) {
   useLanguage()
-  const titleId = useId()
   const { values, set } = form
   const canType = values.configuration.engine === 'mssql'
   const fullZone = entryOf(values, 'Full')?.schedule.timeZone ?? 'UTC'
-  const Heading = headingLevel === 2 ? 'h2' : 'h3'
   const add = (backupType: BackupType) => set(current => ({ plan: [...current.plan, { backupType, schedule: defaultSchedule(backupType, fullZone), draft: null }] }))
-  return <Card as="section" aria-labelledby={titleId} padding="lg">
-    <Heading id={titleId} className="flex items-center gap-2 text-lg font-semibold text-foreground"><Clock aria-hidden className="size-4" />{tx('Yedek zamanlaması')}</Heading>
-    <p className="mt-1 text-sm text-muted-foreground">{tx('Her yedek türünün kendi zamanlaması vardır. Tam yedek zorunludur; fark ve işlem günlüğü yedekleri isteğe bağlıdır.')}</p>
-    <div className="mt-5 space-y-6">
+  const why = tx('Her yedek türünün kendi zamanlaması vardır. Tam yedek zorunludur; fark ve işlem günlüğü yedekleri isteğe bağlıdır.')
+  return <Question compact={Boolean(form.job)} headingLevel={headingLevel} why={why} title={<span className="flex items-center gap-2"><Clock aria-hidden className="size-4" />{tx('Yedek zamanlaması')}</span>}>
+    {form.job && <p className="text-sm text-muted-foreground">{why}</p>}
+    <div className="space-y-6">
       <ScheduleEntryEditor form={form} backupType="Full" headingLevel={headingLevel} />
-      {canType && ['Differential', 'TransactionLog'].map(type => {
-        const backupType = type as BackupType
-        const entry = entryOf(values, backupType)
-        return entry
-          ? <ScheduleEntryEditor key={backupType} form={form} backupType={backupType} headingLevel={headingLevel} />
-          : <Button key={backupType} type="button" variant="outline" onClick={() => add(backupType)}>{tx('{0} zamanlaması ekle', { '0': statusLabel('backupType', backupType) })}</Button>
-      })}
+      {canType && (['Differential', 'TransactionLog'] as const).map(backupType => entryOf(values, backupType) && <ScheduleEntryEditor key={backupType} form={form} backupType={backupType} headingLevel={headingLevel} />)}
+      {canType && <div className="flex flex-wrap gap-2 empty:hidden">
+        {(['Differential', 'TransactionLog'] as const).map(backupType => !entryOf(values, backupType) && <Button key={backupType} type="button" variant="outline" onClick={() => add(backupType)}>{tx('{0} zamanlaması ekle', { '0': statusLabel('backupType', backupType) })}</Button>)}
+      </div>}
     </div>
-  </Card>
+  </Question>
 }
 
 export function RetentionQuestion({ form, headingLevel }: Props) {
@@ -145,7 +139,7 @@ export function RetentionQuestion({ form, headingLevel }: Props) {
   const { retention } = values
   const customSaved = saved.retention.enabled && !retentionPresets.some(([seconds]) => seconds === saved.retention.keepForSeconds)
   const setRetention = (next: typeof retention) => set({ retention: next })
-  return <Question compact={Boolean(form.job)} headingLevel={headingLevel} title={tx("Yedekler ne kadar süre saklansın?")} why={tx("Süresi dolan yedekler silinir; böylece depolama alanı gereksiz yere dolmaz.")}>
+  return <Question compact={Boolean(form.job)} headingLevel={headingLevel} title={form.job ? tx("Yedek saklama") : tx("Yedekler ne kadar süre saklansın?")} why={tx("Süresi dolan yedekler silinir; böylece depolama alanı gereksiz yere dolmaz.")}>
     <FormGrid>
       {form.job ? <Field label={tx("Saklama süresi")}>{control => <Select {...control} value={!retention.enabled ? 'off' : customSaved && retention.keepForSeconds === saved.retention.keepForSeconds ? 'custom' : String(retention.keepForSeconds)} onChange={event => {
         const value = event.target.value

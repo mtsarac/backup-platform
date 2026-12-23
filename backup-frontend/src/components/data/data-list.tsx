@@ -24,6 +24,7 @@ export interface Column<T> {
   readonly sortable?: boolean
   readonly numeric?: boolean
   readonly hideBelowWide?: boolean
+  readonly width?: string
 }
 
 export type SortDirection = 'asc' | 'desc'

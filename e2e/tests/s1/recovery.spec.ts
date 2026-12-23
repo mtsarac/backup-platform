@@ -81,7 +81,7 @@ test.describe('recovery pages without a token (always available)', () => {
     await signIn(page, u.login, u.password)
     await page.waitForURL(/\/tenants\//)
     await page.goto('/account/security')
-    await expect(page.getByText('E-posta ile kurtarma bu platformda kullanılamıyor.')).toBeVisible()
+    await expect(page.getByText('Bu platformda kullanılamıyor', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Doğrulama e-postası gönder' })).toHaveCount(0)
   })
 })

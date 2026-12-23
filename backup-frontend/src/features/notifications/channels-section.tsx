@@ -55,7 +55,7 @@ export function ChannelsSection() {
   const [target, setTarget] = useState<{ channel: NotificationChannel; dialog: Dialog } | null>(null)
   const items = channels.data?.items ?? []
   const tested = items.find(channel => channel.id === test.variables)
-  const addButton = large ? <Button onClick={() => setAdding(true)}>{tx("Kanal ekle")}</Button> : undefined
+  const addButton = large ? <Button variant="outline" onClick={() => setAdding(true)}>{tx("Kanal ekle")}</Button> : undefined
 
   const [enabledFilter, setEnabledFilter] = useState('')
   const filteredItems = enabledFilter ? items.filter(channel => enabledFilter === 'enabled' ? channel.enabled : !channel.enabled) : items
@@ -86,7 +86,7 @@ export function ChannelsSection() {
     },
   ]
 
-  return <Section title={tx("Kanallar")} description={tx("Bildirimlerin gönderileceği adresler. Hedefler güvenlik için yalnızca kısaltılmış biçimde gösterilir.")}>
+  return <Section card flush title={tx("Kanallar")} description={tx("Bildirimlerin gönderileceği adresler. Hedefler güvenlik için yalnızca kısaltılmış biçimde gösterilir.")}>
     <div className="space-y-4">
       {toggle.error && <ErrorNotice error={toggle.error} />}
       {test.error && <ErrorNotice error={test.error} />}

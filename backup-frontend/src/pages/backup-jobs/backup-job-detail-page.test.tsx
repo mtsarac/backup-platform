@@ -79,7 +79,7 @@ it('shows the job on its own page, with the way back to the list in the breadcru
   mount({ pathname: '/tenants/tenant-a/backup-jobs/job-a', state: { listSearch: '?sort=name&page=2' } })
   expect(await screen.findByRole('heading', { level: 1, name: 'Muhasebe' })).toBeInTheDocument()
   expect(screen.getByText('Ofis · ERP')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Tüm denemeler' })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs?jobId=job-a')
+  expect(screen.getByRole('tab', { name: 'Geçmiş' })).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: /Satış/ })).not.toBeInTheDocument()
   const crumb = within(screen.getByRole('navigation', { name: 'Sayfa yolu' })).getByRole('link', { name: 'Yedekleme işleri' })
   expect(crumb).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs?sort=name&page=2')
@@ -130,7 +130,7 @@ it.each([
 it('gives the reason and the matching action when the computer is offline', async () => {
   vi.mocked(getAgents).mockResolvedValue(agent('offline'))
   mount()
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Yedekleme bilgisayarı çevrimdışı.'))
+  expect(await screen.findByText(/Yedekleme bilgisayarı çevrimdışı\./)).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Bilgisayarı kontrol et' })).toHaveAttribute('href', '/tenants/tenant-a/agents/agent-a')
 })
 

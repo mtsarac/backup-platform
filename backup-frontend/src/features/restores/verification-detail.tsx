@@ -23,21 +23,22 @@ export function VerificationDetail({ restore }: { restore: RestoreView }) {
   const checks = verification?.checks ?? []
   const cleanup = restore.cleanup
   return <>
-    <Section title={tx("Restore testi sonucu")} description={tx("Test geçici bir Database'e geri yükler; kullanıcının Database'i değiştirilmez.")}>
+    <Section card title={tx("Restore testi sonucu")} description={tx("Test geçici bir Database'e geri yükler; kullanıcının Database'i değiştirilmez.")}>
       <div className="space-y-4">
         {(restore.verificationOutcome || verification) && <Facts columns={3}>
           {restore.verificationOutcome && <Fact label={tx("Sonuç")}><StatusBadge domain="verification" status={restore.verificationOutcome} /></Fact>}
           {verification && <Fact label={tx("Tablolar")}>{verification.readableTableCount ?? '-'}{' '}{tx("okunabilir /")}{' '}{verification.userTableCount ?? '-'}{' '}{tx("kullanıcı tablosu")}</Fact>}
         </Facts>}
+        {!restore.verificationOutcome && !verification && <p className="text-sm text-muted-foreground">{tx("Test henüz sonuçlanmadı.")}</p>}
         {restore.verificationOutcome === 'Failed' && (restore.reason || restore.failureCode) && <VerificationFailure restore={restore} />}
         {checks.length > 0 && <><ul aria-label={tx("Doğrulama kontrolleri")} className="divide-y divide-border text-sm">{checks.map((check) => <li key={check.checkId} className="flex flex-wrap justify-between gap-2 py-3">
           <span className="min-w-0 break-words">{verificationCheckLabel(check.checkId)}</span><span className="font-medium">{check.status === 'Passed' ? tx('Geçti') : tx('Başarısız')}</span></li>)}</ul>
           <TechnicalDetails items={checks.filter(check => check.message).map(check => ({ label: verificationCheckLabel(check.checkId), value: check.message }))} /></>}
       </div>
     </Section>
-    {cleanup && <Section title={tx("Geçici Database")}>
+    {cleanup && <Section card title={tx("Geçici Database")}>
       <div className="space-y-3">
-        <p className="text-sm">{verificationCleanupText(cleanup)}{cleanup.databaseName && <> · <code className="font-mono">{cleanup.databaseName}</code></>}</p>
+        <p className="text-sm">{verificationCleanupText(cleanup)}{cleanup.databaseName && <> · <code className="break-all font-mono">{cleanup.databaseName}</code></>}</p>
         {cleanup.reason && cleanup.state !== 'Completed' && <TechnicalDetails items={[{ label: tx('Sunucu mesajı'), value: cleanup.reason }]} />}
         {cleanup.needsAttention && <Notice tone="warning">{tx("Otomatik denemeler tükendi. Geçici Database'in elle kaldırılması gerekebilir.")}</Notice>}
         {cleanup.state === 'Pending' && !isActiveRestore(restore.status) && cleanup.nextAttemptAt && <p className="text-xs text-muted-foreground">{tx("Sonraki deneme:")}{' '}{formatDateTime(cleanup.nextAttemptAt)}</p>}
@@ -85,8 +86,8 @@ export function RollbackCopyPanel({ restore }: { restore: RestoreView }) {
     if (remove.isPending) return
     try { await remove.mutateAsync(name); setOpen(false) } catch {}
   }
-  return <Section title={tx("Rollback kopyası")} actions={cleanup.canRequest && <Button variant="destructive" onClick={() => { remove.reset(); setOpen(true) }}>{tx("Rollback kopyasını kaldır")}</Button>}>
-    <p className="text-sm">{tx("Rollback kopyası saklanıyor:")}{' '}<code className="font-mono">{name}</code>{tx(". Otomatik olarak asla kaldırılmaz.")}</p>
+  return <Section card title={tx("Rollback kopyası")} actions={cleanup.canRequest && <Button variant="destructive" onClick={() => { remove.reset(); setOpen(true) }}>{tx("Rollback kopyasını kaldır")}</Button>}>
+    <p className="text-sm">{tx("Rollback kopyası saklanıyor:")}{' '}<code className="break-all font-mono">{name}</code>{tx(". Otomatik olarak asla kaldırılmaz.")}</p>
     {cleanup.retainedUntil && <p className="mt-1 text-sm text-muted-foreground">{tx("Koruma süresi sonu:")}{' '}{formatDateTime(cleanup.retainedUntil)}</p>}
     <ConfirmDialog destructive open={open} onClose={() => setOpen(false)} title={tx("Rollback kopyası kaldırılsın mı?")} confirmLabel={tx("Kalıcı olarak kaldır")} name={name}
       pending={remove.isPending} error={remove.error} errorScope="restore" onConfirm={() => void confirm()}

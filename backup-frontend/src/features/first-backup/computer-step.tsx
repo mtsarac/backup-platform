@@ -1,3 +1,4 @@
+import { Section } from '@/components/ui/section'
 import { tx, useLanguage } from '@/lib/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -64,9 +65,7 @@ export function ComputerStep({ tenantId, onOnline }: { tenantId: string; onOnlin
     finally { if (!controller.signal.aborted) setPending(false) }
   }
 
-  return <section aria-labelledby="first-backup-computer" className="space-y-4">
-    <h2 id="first-backup-computer" className="text-lg font-semibold text-foreground">{tx('Yedekleme bilgisayarı ekle')}</h2>
-    <p className="text-sm text-muted-foreground">{tx('Yedekleri alacak bilgisayara küçük bir program kurulur.')}</p>
+  return <Section card title={tx('Yedekleme bilgisayarı ekle')} description={tx('Yedekleri alacak bilgisayara küçük bir program kurulur.')}><div className="space-y-4">
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label={tx('Bilgisayarın adı')} hint={tx('Listede bilgisayarı bu adla tanırsınız.')} required>{control => <TextInput {...control} required autoFocus value={name} maxLength={200} onChange={event => setName(event.target.value)} />}</Field>
       <Field label={tx('İşletim sistemi')}>{control => <Select {...control} value={platform} onChange={event => setPlatform(event.target.value as AgentPlatform)}><option>Windows</option><option>Linux</option></Select>}</Field>
@@ -85,7 +84,7 @@ export function ComputerStep({ tenantId, onOnline }: { tenantId: string; onOnlin
       <p className="text-sm text-muted-foreground">{tx('Bu anahtar tek kullanımlıktır ve süresi dolar.')} {tx('Anahtarı paylaşmayın; günlüklere, ayar dosyalarına veya komut geçmişine kaydetmeyin. Kapatıldıktan sonra tekrar gösterilmez.')} {tx('Son kullanma:')} {formatDateTime(ticket.expiresAt, tx('Henüz bildirilmedi'))}</p>
     </div>}
     {ticket && <div className="space-y-2">
-      <p role="status" className="rounded-lg border border-border bg-card px-3 py-2 font-medium text-foreground">{labels[monitor.phase]}</p>
+      <p role="status" className="font-medium text-foreground">{labels[monitor.phase]}</p>
       {monitor.phase === 'Waiting' && <p className="text-sm text-muted-foreground">{tx('Komutu hedef bilgisayarda çalıştırın. Kayıt ve ilk bağlantı bekleniyor; bu sayfayı açık bırakın.')}</p>}
       {ended && <p className="text-sm text-muted-foreground">{tx('Kayıt tamamlanmadı. Kayıt anahtarı tek kullanımlıktır ve kurtarılamaz; yeni bir anahtar üretin ve komutu yeniden çalıştırın. Bilgisayarda yarım kalan bir kurulum varsa önce kaldırın.')}</p>}
       {slow && !ended && monitor.phase !== 'Online' && <p className="text-sm text-muted-foreground">{tx('Beklenenden uzun sürüyor. Komutun bilgisayarda hata vermeden bittiğinden ve bilgisayarın bu sunucuya erişebildiğinden emin olun; bu sayfa beklemeye devam eder.')}</p>}
@@ -106,5 +105,5 @@ export function ComputerStep({ tenantId, onOnline }: { tenantId: string; onOnlin
       </div>
     </Disclosure>}
     {ticket && <TechnicalDetails items={[]}><p>{tx('Sunucunun TLS sertifikası hedef bilgisayarda güvenilir olmalıdır. Sertifika doğrulamasını asla devre dışı bırakmayın.')}</p></TechnicalDetails>}
-  </section>
+  </div></Section>
 }

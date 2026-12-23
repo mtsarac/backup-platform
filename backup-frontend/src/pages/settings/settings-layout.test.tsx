@@ -30,6 +30,7 @@ describe('Settings layout', () => {
     expect(within(nav).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
       ['Profil', '/tenants/tenant-a/settings/profile'],
       ['Güvenlik', '/tenants/tenant-a/settings/security'],
+      ['Oturumlarım', '/tenants/tenant-a/settings/sessions'],
       ['Bildirim tercihlerim', '/tenants/tenant-a/settings/personal-notifications'],
       ['Genel', '/tenants/tenant-a/settings/general'],
       ['Üyeler', '/tenants/tenant-a/settings/members'],

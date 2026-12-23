@@ -8,7 +8,7 @@ import { ForgotPasswordPage } from './forgot-password-page'
 import { setViewportWidth } from '@/test/viewport'
 import { ResetPasswordPage } from './reset-password-page'
 import { VerifyEmailPage } from './verify-email-page'
-import { EmailVerificationCard } from './email-verification-card'
+import { EmailVerificationRow } from './email-verification-card'
 import * as client from '@/lib/api/client'
 
 const apiMock = vi.fn()
@@ -113,18 +113,18 @@ describe('email recovery screens', () => {
 
   it('offers verification only while unverified and email recovery is available', async () => {
     apiMock.mockResolvedValue({ available: true })
-    const { unmount } = mount(<EmailVerificationCard emailVerified={false} />)
+    const { unmount } = mount(<EmailVerificationRow emailVerified={false} />)
     expect(await screen.findByRole('button', { name: 'Doğrulama e-postası gönder' })).toBeInTheDocument()
     unmount()
-    mount(<EmailVerificationCard emailVerified />)
+    mount(<EmailVerificationRow emailVerified />)
     expect(await screen.findByText(/E-posta adresiniz doğrulandı;/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Doğrulama e-postası gönder' })).not.toBeInTheDocument()
   })
 
   it('says so when the platform cannot send verification mail', async () => {
     apiMock.mockResolvedValue({ available: false })
-    mount(<EmailVerificationCard emailVerified={false} />)
-    expect(await screen.findByText('E-posta ile kurtarma bu platformda kullanılamıyor.')).toBeInTheDocument()
+    mount(<EmailVerificationRow emailVerified={false} />)
+    expect(await screen.findByText('Bu platformda kullanılamıyor')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Doğrulama e-postası gönder' })).not.toBeInTheDocument()
   })
   it('still offers password reset and email verification below the desktop breakpoint', async () => {
@@ -142,7 +142,7 @@ describe('email recovery screens', () => {
     await userEvent.click(screen.getByRole('button', { name: 'E-posta adresini doğrula' }))
     expect(await screen.findByText('E-posta adresiniz doğrulandı.')).toBeInTheDocument()
     verify.unmount()
-    mount(<EmailVerificationCard emailVerified={false} />)
+    mount(<EmailVerificationRow emailVerified={false} />)
     expect(await screen.findByRole('button', { name: 'Doğrulama e-postası gönder' })).toBeInTheDocument()
   })
 })

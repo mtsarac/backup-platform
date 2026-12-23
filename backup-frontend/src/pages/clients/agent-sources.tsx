@@ -23,7 +23,7 @@ export function AgentSources({ agentId }: { agentId: string }) {
     { key: 'name', header: tx('Kaynak'), card: 'title', wrap: true, sortable: true, render: entry => entry.name },
     { key: 'reference', header: tx('Başvuru'), sortable: true, render: entry => <code className="text-sm">{entry.relativePath}</code> },
   ]
-  return <Section title={tx('Dosya kaynakları')} description={tx('Bu bilgisayarda yedekleme için izin verilen kök klasörler.')} flush>
+  return <Section card title={tx('Dosya kaynakları')} description={tx('Bu bilgisayarda yedekleme için izin verilen kök klasörler.')} flush>
     <Notice tone="info">{tx('Kaynaklar yedekleme programı kurulurken tanımlanır; buradan değiştirilemez.')}</Notice>
     {roots.data?.status === 'failed'
       ? <Notice tone="warning">{tx('Kaynaklar listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')}</Notice>

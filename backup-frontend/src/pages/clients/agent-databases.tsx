@@ -91,7 +91,7 @@ export function AgentDatabases({ agentId, supported }: { agentId: string; suppor
     ] },
   ]
   const stale = details.some(result => result.data && isStaleList(result.data))
-  return <Section title={tx('Bu bilgisayarda bulunan veritabanları')} flush>
+  return <Section card title={tx('Bu bilgisayarda bulunan veritabanları')} flush>
     {!supported
       ? <Notice tone="info">{tx('Bu bilgisayar veritabanı keşfini desteklemiyor.')}</Notice>
       : <QueryState isPending={instances.isPending} error={instances.error}>

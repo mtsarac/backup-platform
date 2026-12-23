@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import * as client from '@/lib/api/client'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router-dom'
+import { DataRouter } from '@/test/data-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@/test/render'
 import { axeViolations } from '@/test/axe'
@@ -47,7 +47,7 @@ function view(cache: QueryClient, ui: ReactNode, path = '/') {
   return (
     <QueryClientProvider client={cache}>
       <AuthContext.Provider value={auth}>
-        <MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>
+        <DataRouter path={path}>{ui}</DataRouter>
       </AuthContext.Provider>
     </QueryClientProvider>
   )
@@ -232,6 +232,7 @@ describe('Passkeys management page', () => {
     expect(auth.clearAuth).not.toHaveBeenCalled()
 
     await userEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Değişiklikleri at' }))
     await openRemove()
     await userEvent.type(screen.getByLabelText(/^Mevcut şifreniz( \*)?$/), 'wrong-password')
     await userEvent.click(screen.getByRole('button', { name: 'Kaldır' }))
@@ -249,6 +250,7 @@ describe('Passkeys management page', () => {
     expect(addPassword).toHaveAttribute('type', 'text')
     expect(addPassword).toHaveValue('Correct-password-123!')
     await userEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Değişiklikleri at' }))
 
     await openRemove()
     const removePassword = screen.getByLabelText(/^Mevcut şifreniz( \*)?$/)
@@ -286,5 +288,16 @@ describe('Passkeys management page', () => {
     rerender(view(cache, <PasskeysPage />))
     expect(screen.getByText('ABCD-EFGH')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Kodları kopyala' })).toBeInTheDocument()
+  })
+
+  it('refreshes the security status after a passkey is removed', async () => {
+    api.mockImplementation(async (path: string) => path === 'auth/passkeys' ? mockPasskeys : undefined)
+    const { cache } = mount(<PasskeysPage />)
+    const invalidate = vi.spyOn(cache, 'invalidateQueries')
+    await screen.findByText('Work YubiKey')
+    await openRemove()
+    await userEvent.type(screen.getByLabelText(/^Mevcut şifreniz( \*)?$/), 'Correct-password-123!')
+    await userEvent.click(screen.getByRole('button', { name: 'Kaldır' }))
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['auth', 'security'] }))
   })
 })

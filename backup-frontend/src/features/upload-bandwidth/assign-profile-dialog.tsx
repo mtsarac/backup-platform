@@ -12,10 +12,11 @@ export function AssignProfileDialog({ target, name, currentProfileId, onClose }:
   useLanguage()
   const profiles = useBandwidthProfiles()
   const [selectedProfileId, setSelectedProfileId] = useState<string>(currentProfileId ?? '')
+  const [opened] = useState(currentProfileId ?? null)
   const assign = useAssignBandwidthProfile()
 
   function submit() {
-    assign.mutate({ target, profileId: selectedProfileId ? selectedProfileId : null }, { onSuccess: onClose })
+    assign.mutate({ target, profileId: selectedProfileId ? selectedProfileId : null, was: opened }, { onSuccess: onClose })
   }
 
   return (

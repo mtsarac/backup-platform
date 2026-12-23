@@ -7,6 +7,7 @@ import { getBackupJob, getBackupJobs, getOccurrences, saveBackupJob, setJobEnabl
 import { usePlanAccess } from '@/features/subscription/plan-access'
 import { isActiveRun } from '@/features/backups/presentation'
 import type { BackupJob, BackupJobInput, Plan } from './types'
+import { saveJobSection, type SectionEdit } from './save-section'
 
 export const backupJobQueryKeys = {
   all: (tenantId: string) => ['tenant', tenantId, 'backup-jobs'] as const,
@@ -30,7 +31,8 @@ export function useSaveBackupJob(id?: string) {
   const { tenantId } = useTenant()
   const invalidate = useInvalidateJobs()
   const actions = useRef(new Map<string, { key: string; pending: number; settled: boolean }>())
-  return useMutation({ mutationFn: async (input: BackupJobInput) => {
+  return useMutation({ mutationFn: async (input: BackupJobInput | SectionEdit) => {
+    if ('section' in input) return saveJobSection(tenantId, id!, input)
     if (id) return saveBackupJob(tenantId, input, id)
     const body = JSON.stringify([tenantId, input])
     const action = actions.current.get(body) ?? { key: pendingKeys.take(body), pending: 0, settled: false }
