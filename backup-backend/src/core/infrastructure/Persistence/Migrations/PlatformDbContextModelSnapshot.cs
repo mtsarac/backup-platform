@@ -4899,11 +4899,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
-                    b.Property<bool>("IsSecurityDisabled")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(false);
-
                     b.Property<string>("ManualDisableReason")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");

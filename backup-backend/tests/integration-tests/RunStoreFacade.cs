@@ -21,7 +21,16 @@ internal sealed class RunStoreFacade(DbContextOptions<PlatformDbContext> options
     public Task<BackupJob?> GetJobAsync(TenantId tenantId, Guid jobId, CancellationToken cancellationToken) => For(tenantId).GetJobAsync(tenantId, jobId, cancellationToken);
     public Task<BackupJob?> UpdateJobAsync(TenantId tenantId, Guid jobId, BackupJobUpdate update, CancellationToken cancellationToken, UserId? actor = null, DateTimeOffset? now = null) => For(tenantId).UpdateJobAsync(tenantId, jobId, update, cancellationToken, actor, now);
     public Task<BackupStartResult> StartRunAsync(TenantId tenantId, Guid jobId, string idempotencyKey, DateTimeOffset now, CancellationToken cancellationToken, UserId? actor = null, string backupType = BackupTypes.Full) => For(tenantId).StartRunAsync(tenantId, jobId, idempotencyKey, now, cancellationToken, actor, backupType);
-    public Task<IReadOnlyList<BackupRun>> ListRunsAsync(TenantId tenantId, Guid? jobId, int limit, CancellationToken cancellationToken) => For(tenantId).ListRunsAsync(tenantId, jobId, limit, cancellationToken);
+    public async Task<IReadOnlyList<BackupRun>> ListRunsAsync(TenantId tenantId, Guid? jobId, int limit, CancellationToken cancellationToken)
+    {
+        await using var context = new PlatformDbContext(options, new MutableTenantContext(tenantId));
+        return await context.BackupRuns.AsNoTracking()
+            .Include(run => run.Attempts).ThenInclude(attempt => attempt.Artifacts).ThenInclude(artifact => artifact.Replicas)
+            .Include(run => run.Attempts).ThenInclude(attempt => attempt.DestinationOutcomes)
+            .Include(run => run.Facts).AsSplitQuery()
+            .Where(run => run.TenantId == tenantId && (jobId == null || run.JobId == jobId))
+            .OrderByDescending(run => run.CreatedAt).ThenBy(run => run.Id).Take(limit).ToListAsync(cancellationToken);
+    }
     public Task<BackupRun?> GetRunAsync(TenantId tenantId, Guid runId, CancellationToken cancellationToken) => For(tenantId).GetRunAsync(tenantId, runId, cancellationToken);
     public Task<BackupRun?> RequestCancellationAsync(TenantId tenantId, Guid runId, DateTimeOffset now, CancellationToken cancellationToken, UserId? actor = null) => For(tenantId).RequestCancellationAsync(tenantId, runId, now, cancellationToken, actor);
     public Task<BackupRetryResult> RetryRunAsync(TenantId tenantId, Guid runId, DateTimeOffset now, CancellationToken cancellationToken, UserId? actor = null) => For(tenantId).RetryRunAsync(tenantId, runId, now, cancellationToken, actor);

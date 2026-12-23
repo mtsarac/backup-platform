@@ -178,12 +178,6 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
             throw;
         }
     }
-    public async Task<IReadOnlyList<BackupRun>> ListRunsAsync(TenantId tenantId, Guid? jobId, int limit, CancellationToken cancellationToken)
-    {
-        await using var context = Open(tenantId);
-        return await BackupRunQueries.Runs(context).AsNoTracking().Where(run => run.TenantId == tenantId && (jobId == null || run.JobId == jobId))
-            .OrderByDescending(run => run.CreatedAt).ThenBy(run => run.Id).Take(Math.Clamp(limit, 1, 200)).ToListAsync(cancellationToken);
-    }
     public async Task<BackupRun?> GetRunAsync(TenantId tenantId, Guid runId, CancellationToken cancellationToken)
     {
         await using var context = Open(tenantId);

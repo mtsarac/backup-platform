@@ -115,7 +115,7 @@ public sealed class PostgreSqlTenantPurgeService(DbContextOptions<PlatformDbCont
         {
             await transaction.RollbackToSavepointAsync("account", cancellationToken);
             await context.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE users SET "DisplayName" = 'Deleted account', "IsManuallyDisabled" = true, "IsSecurityDisabled" = false, "IsNoMembershipDisabled" = true,
+                UPDATE users SET "DisplayName" = 'Deleted account', "IsManuallyDisabled" = true, "IsNoMembershipDisabled" = true,
                                  "ManualDisableReason" = 'tenant_deleted'
                 WHERE "Id" = {userId}
                 """, cancellationToken);

@@ -58,7 +58,7 @@ public sealed record PlatformMembershipResponse(Guid UserId, string DisplayName,
 
 public sealed record PlatformUserResponse(
     Guid UserId, string DisplayName, string? Username, string? Email, [property: JsonConverter(typeof(JsonStringEnumConverter<UserRole>))] UserRole Role,
-    int MembershipCount, bool IsDisabled, bool IsManuallyDisabled, bool IsSecurityDisabled, bool IsNoMembershipDisabled, string? ManualDisableReason, DateTimeOffset? DeletionRequestedAt);
+    int MembershipCount, bool IsDisabled, bool IsManuallyDisabled, bool IsNoMembershipDisabled, string? ManualDisableReason, DateTimeOffset? DeletionRequestedAt);
 
 public sealed record PlatformAgentResponse(
     Guid TenantId, string TenantName, Guid AgentId, string? HostName, string Status,
@@ -421,7 +421,7 @@ public static class PlatformEndpoints
 
     private static PlatformUserResponse ToResponse(PlatformUserItem user) => new(
         user.UserId.Value, user.DisplayName, user.Username, user.Email, user.Role, user.MembershipCount, user.IsDisabled, user.IsManuallyDisabled,
-        user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason, user.DeletionRequestedAt);
+        user.IsNoMembershipDisabled, user.ManualDisableReason, user.DeletionRequestedAt);
 
     private static PlatformMembershipResponse ToResponse(PlatformMembershipItem membership) =>
         new(membership.UserId.Value, membership.DisplayName, membership.LoginIdentifier);

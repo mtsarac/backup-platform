@@ -15420,7 +15420,6 @@ export interface components {
             membershipCount: number;
             isDisabled: boolean;
             isManuallyDisabled: boolean;
-            isSecurityDisabled: boolean;
             isNoMembershipDisabled: boolean;
             manualDisableReason: null | string;
             /** Format: date-time */

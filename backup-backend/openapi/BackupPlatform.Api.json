@@ -19729,7 +19729,6 @@
           "membershipCount",
           "isDisabled",
           "isManuallyDisabled",
-          "isSecurityDisabled",
           "isNoMembershipDisabled",
           "manualDisableReason",
           "deletionRequestedAt"
@@ -19766,9 +19765,6 @@
             "type": "boolean"
           },
           "isManuallyDisabled": {
-            "type": "boolean"
-          },
-          "isSecurityDisabled": {
             "type": "boolean"
           },
           "isNoMembershipDisabled": {
