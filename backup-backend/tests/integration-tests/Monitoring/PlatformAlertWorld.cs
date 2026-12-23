@@ -21,7 +21,13 @@ internal sealed class FakeStatusSource : IPlatformStatusSnapshotSource
 {
     public SystemStatusResponse Document { get; set; } = new(DateTimeOffset.UnixEpoch, [], new SystemStatusAgentSection(0, 15), [], 0, []);
 
-    public Task<SystemStatusResponse> CollectAsync(CancellationToken cancellationToken) => Task.FromResult(Document);
+    public int Collects { get; private set; }
+
+    public Task<SystemStatusResponse> CollectAsync(CancellationToken cancellationToken)
+    {
+        Collects++;
+        return Task.FromResult(Document);
+    }
 }
 
 internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
@@ -46,7 +52,7 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
         client => client.ServerCertificateValidationCallback = (_, _, _, _) => true);
 
     public PlatformAlertDeliveryProcessor Processor(int webhookPort = 443) =>
-        new(Store(), [new PlatformAlertEmailSender(Mailer()), WebhookSender(webhookPort)], Monitoring, Clock, NullLogger<PlatformAlertDeliveryProcessor>.Instance);
+        new(Store(), [new PlatformAlertEmailSender(Mailer()), WebhookSender(webhookPort)], Monitoring, NullLogger<PlatformAlertDeliveryProcessor>.Instance);
 
     public PlatformAlertWebhookSender WebhookSender(int port)
     {
@@ -144,6 +150,24 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
         await using var context = Database.CreatePlatformContext();
         return await context.PlatformAlertDeliveries.AsNoTracking().OrderBy(delivery => delivery.CreatedAt).ThenBy(delivery => delivery.Id).ToListAsync();
     }
+
+    public async Task<DateTimeOffset> DatabaseNowAsync()
+    {
+        await using var context = Database.CreatePlatformContext();
+        var value = await context.Database.SqlQuery<DateTime>($"SELECT now() AS \"Value\"").SingleAsync();
+        return new DateTimeOffset(value.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(value, DateTimeKind.Utc) : value.ToUniversalTime());
+    }
+
+    public async Task MakePendingDeliveriesDueAsync()
+    {
+        await using var context = Database.CreatePlatformContext();
+        var due = await DatabaseNowAsync() - TimeSpan.FromMinutes(1);
+        await context.PlatformAlertDeliveries.Where(delivery => delivery.Status == NotificationDeliveryStatus.Pending)
+            .ExecuteUpdateAsync(set => set.SetProperty(delivery => delivery.NextAttemptAt, due));
+    }
+
+    public NotificationTransportService TransportService() => new(
+        new PostgreSqlNotificationStore(Database.Options, Clock), Secrets, Notifications, Clock, NullLogger<NotificationTransportService>.Instance);
 
     public async Task<IReadOnlyList<AuditEvent>> AlertAuditAsync()
     {

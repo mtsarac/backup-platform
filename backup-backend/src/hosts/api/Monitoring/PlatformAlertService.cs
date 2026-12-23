@@ -18,19 +18,20 @@ public sealed class PlatformAlertService(
 
     public async Task<int> SweepAsync(CancellationToken cancellationToken)
     {
-        var document = await status.CollectAsync(cancellationToken);
-        var observations = PlatformAlertEvaluator.Evaluate(document.Areas, document.Agents.Silent, document.Certificates);
-        var settings = await store.GetSettingsAsync(Defaults, cancellationToken);
-        var now = time.GetUtcNow();
-        return await store.InSessionAsync(async session =>
+        return await store.TryInSessionAsync(async session =>
         {
+            var document = await status.CollectAsync(cancellationToken);
+            var observations = PlatformAlertEvaluator.Evaluate(document.Areas, document.Agents.Silent, document.Certificates);
+            var settings = await store.GetSettingsAsync(Defaults, cancellationToken);
+            var now = time.GetUtcNow();
+            var deliveryNow = await session.GetNowAsync();
             var transports = await ResolveTransportsAsync(session);
             var counters = new Dictionary<string, CapCounter>(StringComparer.Ordinal);
             foreach (var transport in transports)
-                counters[transport.Name] = new CapCounter { Recent = await session.CountDeliveriesSinceAsync(transport.Name, now - CapWindow) };
+                counters[transport.Name] = new CapCounter { Recent = await session.CountDeliveriesSinceAsync(transport.Name, deliveryNow - CapWindow) };
             foreach (var key in new[] { PlatformAlertDelivery.EmailTransport, PlatformAlertDelivery.WebhookTransport })
                 if (!transports.Any(transport => transport.Name == key))
-                    await session.CancelPendingAsync(key, "transport_disabled", now);
+                    await session.CancelPendingAsync(key, "transport_disabled", deliveryNow);
             var reminder = TimeSpan.FromHours(settings.ReminderHours);
             var count = 0;
             foreach (var kind in CoveredKinds)
@@ -38,7 +39,7 @@ public sealed class PlatformAlertService(
                 var seen = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var observation in observations.Where(item => item.Kind == kind))
                 {
-                    if (!seen.Add(observation.Key)) continue;
+                    if (!seen.Add(observation.Key) || !observation.Readable) continue;
                     var condition = await session.GetConditionAsync(observation.Key);
                     if (condition is null)
                     {
@@ -54,13 +55,14 @@ public sealed class PlatformAlertService(
                         : condition.ObserveResolved(recoveryAdmitted, observation.Count, now);
                     if (decision == PlatformAlertDecision.Recover)
                     {
-                        var opening = await session.DeliveredTransportsAsync(condition.Key, condition.Activations);
-                        count += await EnqueueAsync(session, settings, OpeningTransports(transports, opening), counters, condition, decision,
-                            "Alert recovered", $"{condition.SubjectName} recovered.", NotificationSeverity.Info, now);
+                        await session.CancelOutstandingAsync(condition.Key, condition.Activations, "condition_recovered", deliveryNow);
+                        var delivered = await session.DeliveredDestinationsAsync(condition.Key, condition.Activations);
+                        count += await EnqueueAsync(session, settings, DeliveredTransports(transports, delivered), counters, condition, decision,
+                            "Alert recovered", $"{condition.SubjectName} recovered.", NotificationSeverity.Info, deliveryNow);
                     }
                     else if (decision is PlatformAlertDecision.Raise or PlatformAlertDecision.Remind)
                     {
-                        count += await EnqueueAsync(session, settings, transports, counters, condition, decision, observation.Title, observation.Body, observation.Severity, now);
+                        count += await EnqueueAsync(session, settings, transports, counters, condition, decision, observation.Title, observation.Body, observation.Severity, deliveryNow);
                     }
                 }
                 var ended = (await session.ListActiveConditionsAsync(kind)).Where(condition => !seen.Contains(condition.Key)).ToList();
@@ -68,13 +70,14 @@ public sealed class PlatformAlertService(
                 {
                     var recoveryAdmitted = settings.RecoveryNotificationsEnabled && transports.Any(transport => transport.Recipients.Count > 0);
                     if (condition.ObserveResolved(recoveryAdmitted, 0, now) != PlatformAlertDecision.Recover) continue;
-                    var opening = await session.DeliveredTransportsAsync(condition.Key, condition.Activations);
-                    count += await EnqueueAsync(session, settings, OpeningTransports(transports, opening), counters, condition, PlatformAlertDecision.Recover,
-                        "Alert recovered", $"{condition.SubjectName} recovered.", NotificationSeverity.Info, now);
+                    await session.CancelOutstandingAsync(condition.Key, condition.Activations, "condition_recovered", deliveryNow);
+                    var delivered = await session.DeliveredDestinationsAsync(condition.Key, condition.Activations);
+                    count += await EnqueueAsync(session, settings, DeliveredTransports(transports, delivered), counters, condition, PlatformAlertDecision.Recover,
+                        "Alert recovered", $"{condition.SubjectName} recovered.", NotificationSeverity.Info, deliveryNow);
                 }
             }
             return count;
-        }, cancellationToken);
+        }, 0, cancellationToken);
     }
 
     public Task<int> PruneAsync(DateTimeOffset now, CancellationToken cancellationToken)
@@ -85,8 +88,13 @@ public sealed class PlatformAlertService(
 
     public PlatformAlertSettingsDefaults Defaults => new(options.ReminderHours, options.AlertHourlyCap, options.RecoveryNotificationsEnabled);
 
-    private static IReadOnlyList<TransportTarget> OpeningTransports(IReadOnlyList<TransportTarget> transports, IReadOnlySet<string> opening) =>
-        transports.Where(transport => opening.Contains(transport.Name)).ToList();
+    private static IReadOnlyList<TransportTarget> DeliveredTransports(
+        IReadOnlyList<TransportTarget> transports, IReadOnlySet<(string Transport, string Recipient)> delivered) =>
+        transports
+            .Select(transport => new TransportTarget(transport.Name,
+                transport.Recipients.Where(recipient => delivered.Contains((transport.Name, recipient))).ToList()))
+            .Where(transport => transport.Recipients.Count > 0)
+            .ToList();
 
     private static async Task<IReadOnlyList<TransportTarget>> ResolveTransportsAsync(IPlatformAlertSession session)
     {

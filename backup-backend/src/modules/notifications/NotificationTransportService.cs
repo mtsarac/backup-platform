@@ -41,7 +41,7 @@ public sealed class NotificationTransportService(INotificationStore store, ISecr
             var changed = settings.Apply(command.Enabled, values, now);
             string? obsolete = null;
             var detached = false;
-            if (previousAddress is not null && settings.Configuration.GetValueOrDefault(addressKey) is { } nextAddress && !SameHost(previousAddress, nextAddress))
+            if (!AddressEquals(key, previousAddress, settings.Configuration.GetValueOrDefault(addressKey)))
             {
                 obsolete = settings.DetachSecret(now);
                 detached = obsolete is not null;
@@ -66,6 +66,8 @@ public sealed class NotificationTransportService(INotificationStore store, ISecr
     public async Task<NotificationResult<NotificationTransportView>> SetSecretAsync(string key, string? value, NotificationActor actor, CancellationToken cancellationToken)
     {
         RequireKey(key);
+        if (key == NotificationTransports.Webhook && (await store.GetTransportAsync(key, cancellationToken))?.Configuration.GetValueOrDefault("endpoint") is null)
+            throw new InvalidNotificationException("endpoint", "required");
         if (string.IsNullOrEmpty(value) || value.Length > 1024 || value.Any(char.IsControl)) throw new InvalidNotificationException("value", "invalid_value");
         var reference = $"nt-{key}-{Guid.NewGuid().ToString("N")[..16]}";
         await secrets.SetAsync(new SecretReference(reference), new SecretValue(value), cancellationToken);
@@ -98,11 +100,10 @@ public sealed class NotificationTransportService(INotificationStore store, ISecr
         if (!NotificationTransports.IsValid(key)) throw new InvalidNotificationException("transport", "invalid_value");
     }
 
-    private static bool SameHost(string first, string second)
-    {
-        static string Host(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) ? uri.Authority : value;
-        return string.Equals(Host(first), Host(second), StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool AddressEquals(string key, string? first, string? second) =>
+        key == NotificationTransports.Email
+            ? string.Equals(first, second, StringComparison.OrdinalIgnoreCase)
+            : string.Equals(first, second, StringComparison.Ordinal);
 
     private static NotificationResult<NotificationTransportView> Respond(TransportMutationResult result) =>
         new(result.Outcome, result.Settings is null ? null : ToView(result.Settings));

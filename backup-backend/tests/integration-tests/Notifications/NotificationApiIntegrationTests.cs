@@ -346,6 +346,9 @@ public sealed class NotificationApiIntegrationTests : IAsyncLifetime
 
         var test = await ReadAsync(await platform.SendAsync(HttpMethod.Post, root + "/webhook/test"), HttpStatusCode.Accepted);
         var deliveryId = test.GetProperty("deliveryId").GetGuid();
+        for (var i = 0; i < 4; i++) await ReadAsync(await platform.SendAsync(HttpMethod.Post, root + "/webhook/test"), HttpStatusCode.Accepted);
+        using var limited = await platform.SendAsync(HttpMethod.Post, root + "/webhook/test");
+        Assert.Equal(HttpStatusCode.Conflict, limited.StatusCode);
         await using var context = fixture.CreatePlatformContext();
         var delivery = await context.PlatformAlertDeliveries.AsNoTracking().SingleAsync(row => row.Id == deliveryId);
         Assert.Equal(("webhook", NotificationDeliveryStatus.Pending), (delivery.Transport, delivery.Status));

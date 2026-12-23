@@ -129,6 +129,7 @@ internal sealed class TestSmtpServer : IAsyncDisposable
     public List<string> Messages { get; } = [];
     public List<string> AuthAttempts { get; } = [];
     public Dictionary<string, int> RejectedRecipients { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public event Action? MessageReceived;
 
     private async Task AcceptAsync()
     {
@@ -168,6 +169,7 @@ internal sealed class TestSmtpServer : IAsyncDisposable
                     {
                         data = false;
                         lock (Messages) Messages.Add(message.ToString());
+                        MessageReceived?.Invoke();
                         message.Clear();
                         await SendAsync(stream, DataReply);
                     }

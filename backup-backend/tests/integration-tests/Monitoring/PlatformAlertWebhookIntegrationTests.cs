@@ -63,6 +63,7 @@ public sealed class PlatformAlertWebhookIntegrationTests
             await world.AddPlatformAdminAsync("ops@example.com");
             var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot(areas: PlatformAlertWorld.Area(StorageCapacityStatus.Critical)) };
             await world.Service(source).SweepAsync(default);
+            Assert.Equal(2, (await world.DeliveriesAsync()).Count);
 
             Assert.Equal(2, await world.Processor(hook.Port).ProcessAsync("owner-1", default));
             Assert.Single(smtp.Messages);
@@ -70,7 +71,7 @@ public sealed class PlatformAlertWebhookIntegrationTests
             Assert.Equal(NotificationDeliveryStatus.Sent, Assert.Single(first, delivery => delivery.Transport == PlatformAlertDelivery.EmailTransport).Status);
             Assert.Equal(NotificationDeliveryStatus.Pending, Assert.Single(first, delivery => delivery.Transport == PlatformAlertDelivery.WebhookTransport).Status);
 
-            world.Clock.Advance(TimeSpan.FromMinutes(10));
+            await world.MakePendingDeliveriesDueAsync();
             Assert.Equal(1, await world.Processor(hook.Port).ProcessAsync("owner-2", default));
 
             Assert.Single(smtp.Messages);
@@ -244,6 +245,7 @@ public sealed class PlatformAlertWebhookIntegrationTests
             var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot(areas: PlatformAlertWorld.Area(StorageCapacityStatus.Critical, areaId)) };
             var service = world.Service(source);
             await service.SweepAsync(default);
+            await world.Processor().ProcessAsync("owner-1", default);
 
             await world.ConfigureWebhookAsync(hook.Url());
             source.Document = PlatformAlertWorld.Snapshot(areas: PlatformAlertWorld.Area(StorageCapacityStatus.Available, areaId));
@@ -253,6 +255,28 @@ public sealed class PlatformAlertWebhookIntegrationTests
             Assert.Equal(2, deliveries.Count);
             Assert.All(deliveries, delivery => Assert.Equal(PlatformAlertDelivery.EmailTransport, delivery.Transport));
             Assert.Contains(deliveries, delivery => delivery.Title == "Alert recovered");
+        });
+    }
+
+    [Fact]
+    public async Task An_undelivered_opening_is_cancelled_and_sends_no_recovery()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var areaId = Guid.NewGuid();
+            var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot(areas: PlatformAlertWorld.Area(StorageCapacityStatus.Critical, areaId)) };
+            var service = world.Service(source);
+            await service.SweepAsync(default);
+
+            source.Document = PlatformAlertWorld.Snapshot(areas: PlatformAlertWorld.Area(StorageCapacityStatus.Available, areaId));
+            await service.SweepAsync(default);
+
+            var delivery = Assert.Single(await world.DeliveriesAsync());
+            Assert.Equal((NotificationDeliveryStatus.Cancelled, "condition_recovered"), (delivery.Status, delivery.ErrorCode));
+            Assert.DoesNotContain("Alert recovered", delivery.Title);
         });
     }
 
@@ -268,6 +292,7 @@ public sealed class PlatformAlertWebhookIntegrationTests
             var service = world.Service(source);
 
             await service.SweepAsync(default);
+            await world.Processor().ProcessAsync("owner-1", default);
             Assert.Single(await world.DeliveriesAsync());
 
             source.Document = PlatformAlertWorld.Snapshot(silentAgents: 2);
@@ -307,6 +332,7 @@ public sealed class PlatformAlertWebhookIntegrationTests
             var service = world.Service(source);
 
             await service.SweepAsync(default);
+            await world.Processor().ProcessAsync("owner-1", default);
             Assert.Single(await world.DeliveriesAsync());
 
             world.Clock.Advance(TimeSpan.FromHours(48));
@@ -316,10 +342,12 @@ public sealed class PlatformAlertWebhookIntegrationTests
             source.Document = PlatformAlertWorld.Snapshot(certificates:
                 [PlatformAlertWorld.Certificate(CertificateStates.Expired, world.Clock.GetUtcNow().AddDays(-1), -1, CertificateSources.AgentMtls, 7, 1)]);
             await service.SweepAsync(default);
+            await world.Processor().ProcessAsync("owner-2", default);
             Assert.Equal(2, (await world.DeliveriesAsync()).Count);
 
             world.Clock.Advance(TimeSpan.FromHours(24));
             await service.SweepAsync(default);
+            await world.Processor().ProcessAsync("owner-3", default);
             Assert.Equal(3, (await world.DeliveriesAsync()).Count);
 
             source.Document = PlatformAlertWorld.Snapshot(certificates:
@@ -351,6 +379,182 @@ public sealed class PlatformAlertWebhookIntegrationTests
             Assert.False(after!.HasSecret);
             Assert.False(after.Enabled);
             Assert.DoesNotContain("old-secret", world.Secrets.Values);
+        });
+    }
+
+    [Fact]
+    public async Task A_hanging_webhook_receiver_does_not_hold_up_email()
+    {
+        await using var smtp = new TestSmtpServer();
+        using var emailArrived = new ManualResetEventSlim();
+        smtp.MessageReceived += () => emailArrived.Set();
+        using var webhookEntered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var emailWasSentFirst = 0;
+        await using var hook = new TestHttpsServer(_ =>
+        {
+            webhookEntered.Set();
+            Interlocked.Exchange(ref emailWasSentFirst, emailArrived.Wait(TimeSpan.FromSeconds(20)) ? 1 : -1);
+            release.Wait(TimeSpan.FromSeconds(20));
+            return new TestResponse(200);
+        });
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.ConfigureWebhookAsync(hook.Url());
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot(areas: PlatformAlertWorld.Area(StorageCapacityStatus.Critical)) };
+            await world.Service(source).SweepAsync(default);
+
+            var processing = world.Processor(hook.Port).ProcessAsync("owner-1", default);
+            Assert.True(webhookEntered.Wait(TimeSpan.FromSeconds(20)));
+            release.Set();
+            await processing;
+        });
+        Assert.Equal(1, Volatile.Read(ref emailWasSentFirst));
+    }
+
+    [Fact]
+    public async Task A_sweep_skips_while_another_one_holds_the_lock_and_reads_nothing()
+    {
+        await WithWorldAsync(async world =>
+        {
+            var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot() };
+            var refused = await world.Store().InSessionAsync(async _ => await world.Service(source).SweepAsync(default), default);
+
+            Assert.Equal(0, refused);
+            Assert.Equal(0, source.Collects);
+
+            await world.Service(source).SweepAsync(default);
+            Assert.Equal(1, source.Collects);
+        });
+    }
+
+    [Fact]
+    public async Task A_path_change_or_a_cleared_endpoint_detaches_the_secret()
+    {
+        await WithWorldAsync(async world =>
+        {
+            var transport = world.TransportService();
+            var actor = new NotificationActor(UserId.System, AuditActorKind.PlatformAdmin);
+            await transport.UpdateAsync(NotificationTransports.Webhook,
+                new TransportCommand(false, new Dictionary<string, string?> { ["endpoint"] = "https://hooks.example.com/one", ["authentication"] = "hmac" }), actor, default);
+            await transport.SetSecretAsync(NotificationTransports.Webhook, "path-secret", actor, default);
+
+            await transport.UpdateAsync(NotificationTransports.Webhook,
+                new TransportCommand(false, new Dictionary<string, string?> { ["endpoint"] = "https://hooks.example.com/two", ["authentication"] = "hmac" }), actor, default);
+            Assert.False((await world.WebhookSettingsAsync())!.HasSecret);
+
+            await transport.SetSecretAsync(NotificationTransports.Webhook, "cleared-secret", actor, default);
+            await transport.UpdateAsync(NotificationTransports.Webhook,
+                new TransportCommand(false, new Dictionary<string, string?> { ["authentication"] = "hmac" }), actor, default);
+            var cleared = await world.WebhookSettingsAsync();
+            Assert.False(cleared!.HasSecret);
+            Assert.False(cleared.Configuration.ContainsKey("endpoint"));
+            await Assert.ThrowsAsync<InvalidNotificationException>(() => transport.SetSecretAsync(NotificationTransports.Webhook, "orphan", actor, default));
+        });
+    }
+
+    [Fact]
+    public async Task Disabling_a_transport_cancels_its_waiting_rows_before_it_is_enabled_again()
+    {
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureWebhookAsync("https://hooks.example.com/hook");
+            var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot(areas: PlatformAlertWorld.Area(StorageCapacityStatus.Critical)) };
+            await world.Service(source).SweepAsync(default);
+
+            var transport = world.TransportService();
+            var actor = new NotificationActor(UserId.System, AuditActorKind.PlatformAdmin);
+            var values = new Dictionary<string, string?> { ["endpoint"] = "https://hooks.example.com/hook", ["authentication"] = "none" };
+            await transport.UpdateAsync(NotificationTransports.Webhook, new TransportCommand(false, values), actor, default);
+            await transport.UpdateAsync(NotificationTransports.Webhook, new TransportCommand(true, values), actor, default);
+
+            var delivery = Assert.Single(await world.DeliveriesAsync());
+            Assert.Equal((NotificationDeliveryStatus.Cancelled, "transport_disabled"), (delivery.Status, delivery.ErrorCode));
+        });
+    }
+
+    [Fact]
+    public async Task An_unreadable_issuer_neither_opens_nor_closes()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var source = new FakeStatusSource
+            {
+                Document = PlatformAlertWorld.Snapshot(certificates:
+                    [PlatformAlertWorld.Certificate(CertificateStates.Expired, world.Clock.GetUtcNow().AddDays(-1), -1, CertificateSources.Issuer, 30)])
+            };
+            var service = world.Service(source);
+            await service.SweepAsync(default);
+            Assert.Equal(PlatformAlertState.Active, Assert.Single(await world.ConditionsAsync()).State);
+
+            source.Document = PlatformAlertWorld.Snapshot(certificates: [PlatformAlertWorld.Certificate(CertificateStates.Unknown, source: CertificateSources.Issuer)]);
+            await service.SweepAsync(default);
+            Assert.Equal(PlatformAlertState.Active, Assert.Single(await world.ConditionsAsync()).State);
+
+            source.Document = PlatformAlertWorld.Snapshot(certificates:
+                [PlatformAlertWorld.Certificate(CertificateStates.Valid, world.Clock.GetUtcNow().AddDays(60), 60, CertificateSources.Issuer, 30)]);
+            await service.SweepAsync(default);
+            Assert.Equal(PlatformAlertState.Resolved, Assert.Single(await world.ConditionsAsync()).State);
+        });
+    }
+
+    [Fact]
+    public async Task Pruning_keeps_waiting_rows_and_the_opening_of_an_active_condition()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var areaId = Guid.NewGuid();
+            var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot(areas: PlatformAlertWorld.Area(StorageCapacityStatus.Critical, areaId)) };
+            var service = world.Service(source);
+            await service.SweepAsync(default);
+            await world.Processor().ProcessAsync("owner-1", default);
+            var now = await world.DatabaseNowAsync();
+
+            Assert.Equal(0, await service.PruneAsync(now.AddDays(40), default));
+            Assert.Single(await world.DeliveriesAsync());
+
+
+            source.Document = PlatformAlertWorld.Snapshot(areas: PlatformAlertWorld.Area(StorageCapacityStatus.Available, areaId));
+            await service.SweepAsync(default);
+            await world.Processor().ProcessAsync("owner-2", default);
+
+            await using (var context = world.Database.CreatePlatformContext())
+            {
+                context.PlatformAlertDeliveries.Add(new PlatformAlertDelivery(Guid.NewGuid(), "orphan:key", "orphan:key#1.1", "ops@example.com",
+                    PlatformAlertDelivery.EmailTransport, "Orphan", "Body", NotificationSeverity.Info, now));
+                await context.SaveChangesAsync();
+            }
+            Assert.True(await service.PruneAsync(now.AddDays(40), default) >= 3);
+            var remaining = Assert.Single(await world.DeliveriesAsync());
+            Assert.Equal("orphan:key", remaining.ConditionKey);
+        });
+    }
+
+    [Fact]
+    public async Task A_test_delivery_does_not_count_towards_the_alert_cap()
+    {
+        await WithWorldAsync(async world =>
+        {
+            var now = await world.DatabaseNowAsync();
+            await using (var context = world.Database.CreatePlatformContext())
+            {
+                context.PlatformAlertDeliveries.Add(new PlatformAlertDelivery(Guid.NewGuid(), "transport:webhook:test", $"test#{Guid.NewGuid():N}",
+                    "https://hooks.example.com/…", PlatformAlertDelivery.WebhookTransport, "Test", "Test", NotificationSeverity.Info, now));
+                await context.SaveChangesAsync();
+            }
+
+            var counted = await world.Store().InSessionAsync(
+                session => session.CountDeliveriesSinceAsync(PlatformAlertDelivery.WebhookTransport, now.AddHours(-1)), default);
+
+            Assert.Equal(0, counted);
         });
     }
 }

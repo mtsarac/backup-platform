@@ -176,3 +176,17 @@ public sealed class NotificationNetworkGuardTests
         Assert.Equal(NotificationNetworkException.Denied, failure.Code);
     }
 }
+
+public sealed class NotificationTargetDisplayTests
+{
+    [Fact]
+    public void A_long_webhook_authority_is_shortened_for_display()
+    {
+        var url = "https://" + new string('a', 250) + ".example/hook";
+
+        var display = NotificationTargets.Display(NotificationChannelKind.Webhook, url);
+
+        Assert.True(display.Length <= NotificationTargets.MaximumDisplayLength);
+        Assert.EndsWith("…", display);
+    }
+}

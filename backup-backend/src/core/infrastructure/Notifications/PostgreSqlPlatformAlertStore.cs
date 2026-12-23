@@ -24,6 +24,30 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
         return result;
     }
 
+    public async Task<T> TryInSessionAsync<T>(Func<IPlatformAlertSession, Task<T>> work, T skipped, CancellationToken cancellationToken)
+    {
+        await using var context = Open();
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        var locked = await context.Database.SqlQuery<bool>($"SELECT pg_try_advisory_xact_lock(hashtextextended('platform-alerts', 0)) AS \"Value\"").SingleAsync(cancellationToken);
+        if (!locked) return skipped;
+        var result = await work(new Session(context));
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    public async Task<DateTimeOffset> GetNowAsync(CancellationToken cancellationToken)
+    {
+        await using var context = Open();
+        return await DatabaseNowAsync(context, cancellationToken);
+    }
+
+    private static async Task<DateTimeOffset> DatabaseNowAsync(PlatformDbContext context, CancellationToken cancellationToken)
+    {
+        var value = await context.Database.SqlQuery<DateTime>($"SELECT now() AS \"Value\"").SingleAsync(cancellationToken);
+        return new DateTimeOffset(value.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(value, DateTimeKind.Utc) : value.ToUniversalTime());
+    }
+
     public async Task<PlatformAlertSettings> GetSettingsAsync(PlatformAlertSettingsDefaults defaults, CancellationToken cancellationToken)
     {
         await using var context = Open();
@@ -86,13 +110,13 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
 
 
     public async Task<IReadOnlyList<PlatformAlertDeliveryWork>> ClaimDueAsync(
-        string owner, DateTimeOffset now, int batchSize, TimeSpan lease, int maxAttempts, CancellationToken cancellationToken)
+        string owner, string transport, DateTimeOffset now, int batchSize, TimeSpan lease, int maxAttempts, CancellationToken cancellationToken)
     {
         await using var context = Open();
         await context.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE platform_alert_deliveries SET "Status" = 'Failed', "ErrorCode" = 'attempts_exhausted', "LeaseOwner" = NULL, "LeaseExpiresAt" = NULL,
                    "CompletedAt" = {now}, "UpdatedAt" = {now}
-            WHERE "Status" = 'InProgress' AND "LeaseExpiresAt" <= {now} AND "AttemptCount" >= {maxAttempts}
+            WHERE "Status" = 'InProgress' AND "LeaseExpiresAt" <= {now} AND "AttemptCount" >= {maxAttempts} AND "Transport" = {transport}
             """, cancellationToken);
         var leaseUntil = now + lease;
         var ids = await context.Database.SqlQuery<Guid>($"""
@@ -100,7 +124,7 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
                    "LastAttemptAt" = {now}, "NextAttemptAt" = NULL, "UpdatedAt" = {now}
             WHERE d."Id" IN (
                 SELECT "Id" FROM platform_alert_deliveries
-                WHERE (("Status" = 'Pending' AND "NextAttemptAt" <= {now}) OR ("Status" = 'InProgress' AND "LeaseExpiresAt" <= {now}))
+                WHERE "Transport" = {transport} AND (("Status" = 'Pending' AND "NextAttemptAt" <= {now}) OR ("Status" = 'InProgress' AND "LeaseExpiresAt" <= {now}))
                 ORDER BY COALESCE("NextAttemptAt", "LeaseExpiresAt"), "Id"
                 LIMIT {batchSize}
                 FOR UPDATE SKIP LOCKED)
@@ -147,7 +171,7 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
         await using var context = Open();
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var deliveries = await context.PlatformAlertDeliveries
-            .Where(delivery => delivery.CreatedAt < deliveryCutoff
+            .Where(delivery => delivery.CompletedAt != null && delivery.CompletedAt < deliveryCutoff
                 && !context.PlatformAlertConditions.Any(condition => condition.Key == delivery.ConditionKey && condition.State == PlatformAlertState.Active))
             .ExecuteDeleteAsync(cancellationToken);
         var conditions = await context.PlatformAlertConditions
@@ -173,16 +197,34 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
 
         public Task<int> CountDeliveriesSinceAsync(string transport, DateTimeOffset since) =>
             context.PlatformAlertDeliveries.CountAsync(delivery => delivery.Transport == transport
-                && delivery.CreatedAt >= since && delivery.Status != NotificationDeliveryStatus.Suppressed);
+                && delivery.CreatedAt >= since && delivery.Status != NotificationDeliveryStatus.Suppressed
+                && !delivery.ConditionKey.StartsWith("transport:"));
 
-        public async Task<IReadOnlySet<string>> DeliveredTransportsAsync(string conditionKey, int activation)
+        public Task<int> CountTestDeliveriesSinceAsync(DateTimeOffset since) =>
+            context.PlatformAlertDeliveries.CountAsync(delivery => delivery.ConditionKey.StartsWith("transport:") && delivery.CreatedAt >= since);
+
+        public async Task<IReadOnlySet<(string Transport, string Recipient)>> DeliveredDestinationsAsync(string conditionKey, int activation)
         {
             var prefix = $"{conditionKey}#{activation}.";
-            var transports = await context.PlatformAlertDeliveries.AsNoTracking()
+            var destinations = await context.PlatformAlertDeliveries.AsNoTracking()
                 .Where(delivery => delivery.ConditionKey == conditionKey && delivery.EventKey.StartsWith(prefix)
-                    && delivery.Status != NotificationDeliveryStatus.Suppressed)
-                .Select(delivery => delivery.Transport).Distinct().ToListAsync();
-            return transports.ToHashSet(StringComparer.Ordinal);
+                    && delivery.Status == NotificationDeliveryStatus.Sent)
+                .Select(delivery => new { delivery.Transport, delivery.Recipient }).Distinct().ToListAsync();
+            return destinations.Select(destination => (destination.Transport, destination.Recipient)).ToHashSet();
+        }
+
+        public Task CancelOutstandingAsync(string conditionKey, int activation, string code, DateTimeOffset now)
+        {
+            var prefix = $"{conditionKey}#{activation}.";
+            return context.PlatformAlertDeliveries
+                .Where(delivery => delivery.ConditionKey == conditionKey && delivery.EventKey.StartsWith(prefix)
+                    && delivery.Status == NotificationDeliveryStatus.Pending)
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(delivery => delivery.Status, NotificationDeliveryStatus.Cancelled)
+                    .SetProperty(delivery => delivery.ErrorCode, code)
+                    .SetProperty(delivery => delivery.NextAttemptAt, (DateTimeOffset?)null)
+                    .SetProperty(delivery => delivery.CompletedAt, now)
+                    .SetProperty(delivery => delivery.UpdatedAt, now));
         }
 
         public Task<int> CancelPendingAsync(string transport, string code, DateTimeOffset now) =>
@@ -198,6 +240,8 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
 
         public Task<NotificationTransportSettings?> GetTransportAsync(string key) =>
             context.NotificationTransports.AsNoTracking().SingleOrDefaultAsync(settings => settings.Key == key);
+
+        public Task<DateTimeOffset> GetNowAsync() => DatabaseNowAsync(context, CancellationToken.None);
 
         public async Task<IReadOnlyList<string>> ListAdministratorEmailsAsync() =>
             await (from user in context.Users.AsNoTracking()

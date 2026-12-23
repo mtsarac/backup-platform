@@ -49,7 +49,8 @@ public static class PlatformAlertEvaluator
             observations.Add(new PlatformAlertObservation(
                 $"certificate:{certificate.Source}:expiry", PlatformAlertKind.CertificateExpiry, CertificateSubjectKind, null,
                 certificate.Subject, severity ?? NotificationSeverity.Info, severity is not null,
-                CertificateTitle(certificate), CertificateBody(certificate), certificate.Count));
+                CertificateTitle(certificate), CertificateBody(certificate), certificate.Count,
+                Readable: certificate.Source != CertificateSources.Issuer || certificate.State != CertificateStates.Unknown));
         }
         return observations;
     }

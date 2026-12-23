@@ -121,4 +121,34 @@ public sealed class PlatformAlertConditionTests
         Assert.True(condition.IsActive);
         Assert.Equal(PlatformAlertDecision.Recover, condition.ObserveResolved(recoveryAdmitted: true, count: 0, Start.AddHours(2)));
     }
+
+    [Fact]
+    public void A_fall_invalidates_a_pending_increase_and_a_later_rise_sends()
+    {
+        var condition = New();
+
+        Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Critical with { Count = 1 }, admitted: true, TimeSpan.Zero, Start));
+        Assert.Equal(PlatformAlertDecision.None, condition.ObserveActive(Critical with { Count = 3 }, admitted: true, TimeSpan.Zero, Start.AddMinutes(30)));
+        Assert.Equal(PlatformAlertDecision.None, condition.ObserveActive(Critical with { Count = 2 }, admitted: true, TimeSpan.Zero, Start.AddMinutes(61)));
+        Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Critical with { Count = 3 }, admitted: true, TimeSpan.Zero, Start.AddMinutes(90)));
+    }
+
+    [Fact]
+    public void A_later_rise_after_a_fall_sends_once_the_hour_passed()
+    {
+        var condition = New();
+
+        Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Critical with { Count = 5 }, admitted: true, TimeSpan.Zero, Start));
+        Assert.Equal(PlatformAlertDecision.None, condition.ObserveActive(Critical with { Count = 2 }, admitted: true, TimeSpan.Zero, Start.AddMinutes(10)));
+        Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Critical with { Count = 3 }, admitted: true, TimeSpan.Zero, Start.AddMinutes(61)));
+    }
+
+    [Fact]
+    public void A_growing_certificate_warning_is_sent_once()
+    {
+        var condition = New();
+
+        Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Warning with { Count = 1 }, admitted: true, Reminder, Start));
+        Assert.Equal(PlatformAlertDecision.None, condition.ObserveActive(Warning with { Count = 4 }, admitted: true, Reminder, Start.AddHours(2)));
+    }
 }

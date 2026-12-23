@@ -2753,11 +2753,14 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("LastNotifiedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<int>("LastNotifiedCount")
+                    b.Property<int?>("LastNotifiedCount")
                         .HasColumnType("integer");
 
                     b.Property<DateTimeOffset>("LastObservedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("LastObservedCount")
+                        .HasColumnType("integer");
 
                     b.Property<bool>("Notified")
                         .HasColumnType("boolean");

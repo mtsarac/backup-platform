@@ -30,7 +30,8 @@ public sealed record PlatformAlertObservation(
     string Title,
     string Body,
     int Count = 0,
-    bool Deliverable = true);
+    bool Deliverable = true,
+    bool Readable = true);
 
 public sealed class PlatformAlertCondition
 {
@@ -72,9 +73,10 @@ public sealed class PlatformAlertCondition
     public PlatformAlertState State { get; private set; }
     public int Activations { get; private set; }
     public int Sequence { get; private set; }
-    public int LastNotifiedCount { get; private set; }
     public bool Notified { get; private set; }
     public NotificationSeverity NotifiedSeverity { get; private set; }
+    public int? LastNotifiedCount { get; private set; }
+    public int? LastObservedCount { get; private set; }
     public DateTimeOffset? FirstSeenAt { get; private set; }
     public DateTimeOffset LastObservedAt { get; private set; }
     public DateTimeOffset? LastNotifiedAt { get; private set; }
@@ -89,10 +91,12 @@ public sealed class PlatformAlertCondition
     public PlatformAlertDecision ObserveActive(PlatformAlertObservation observation, bool admitted, TimeSpan reminderInterval, DateTimeOffset now)
     {
         var at = BackupGuard.Timestamp(now);
+        var previousCount = LastObservedCount;
         SubjectName = observation.Subject;
         SubjectId = observation.SubjectId;
         Severity = observation.Severity;
         LastObservedAt = at;
+        LastObservedCount = observation.Count;
         if (!IsActive)
         {
             State = PlatformAlertState.Active;
@@ -105,7 +109,11 @@ public sealed class PlatformAlertCondition
         if (!admitted) return PlatformAlertDecision.None;
         if (!Notified) return Notify(observation.Severity, observation.Count, at);
         if (observation.Severity > NotifiedSeverity) return Notify(observation.Severity, observation.Count, at);
-        if (observation.Count > LastNotifiedCount && at - LastNotifiedAt!.Value >= CountIncreaseInterval)
+        var fell = previousCount is { } previous && observation.Count < previous;
+        if (fell) LastNotifiedCount = observation.Count;
+        LastNotifiedCount ??= observation.Count;
+        if (!fell && observation.Severity >= NotificationSeverity.Critical && observation.Count > LastNotifiedCount!.Value
+            && at - LastNotifiedAt!.Value >= CountIncreaseInterval)
             return Notify(observation.Severity, observation.Count, at);
         if (observation.Severity >= NotificationSeverity.Critical && reminderInterval > TimeSpan.Zero && at - LastNotifiedAt!.Value >= reminderInterval)
         {

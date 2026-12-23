@@ -151,7 +151,7 @@ public sealed class PlatformAlertDeliveryIntegrationTests
             Assert.Equal((NotificationDeliveryStatus.Pending, 1), (slow.Status, slow.AttemptCount));
 
             smtp.RejectedRecipients.Clear();
-            world.Clock.Advance(TimeSpan.FromMinutes(10));
+            await world.MakePendingDeliveriesDueAsync();
             Assert.Equal(1, await world.Processor().ProcessAsync("owner-2", default));
 
             Assert.Equal(2, smtp.Messages.Count);

@@ -361,21 +361,25 @@ public static class NotificationEndpoints
             return result.Succeeded ? Results.Ok(ToWebhookResponse(result.Value!)) : Failure(result.Outcome);
         });
 
-    private static async Task<IResult> TestWebhookTransportAsync(IPlatformAlertStore alerts, TimeProvider time, CancellationToken cancellationToken)
+    private static async Task<IResult> TestWebhookTransportAsync(IPlatformAlertStore alerts, NotificationOptions options, CancellationToken cancellationToken)
     {
-        var now = time.GetUtcNow();
         var id = Guid.NewGuid();
-        var created = await alerts.InSessionAsync(async session =>
+        var outcome = await alerts.InSessionAsync(async session =>
         {
-            if (NotificationTransportRules.ReadWebhook(await session.GetTransportAsync(NotificationTransports.Webhook)) is not { } webhook) return false;
+            if (NotificationTransportRules.ReadWebhook(await session.GetTransportAsync(NotificationTransports.Webhook)) is not { } webhook) return "not_configured";
+            var now = await session.GetNowAsync();
+            if (await session.CountTestDeliveriesSinceAsync(now - TimeSpan.FromHours(1)) >= options.TestNotificationsPerChannelPerHour) return "rate_limited";
             session.AddDelivery(new PlatformAlertDelivery(id, "transport:webhook:test", $"test#{Guid.NewGuid():N}",
                 NotificationTargets.Display(NotificationChannelKind.Webhook, webhook.Endpoint), PlatformAlertDelivery.WebhookTransport,
                 "Test alert", "This is a test webhook from the backup platform.", NotificationSeverity.Info, now));
-            return true;
+            return "created";
         }, cancellationToken);
-        return created
-            ? Results.Json(new NotificationTestResponse(id), statusCode: StatusCodes.Status202Accepted)
-            : Results.Conflict(new { error = "transport_not_configured" });
+        return outcome switch
+        {
+            "created" => Results.Json(new NotificationTestResponse(id), statusCode: StatusCodes.Status202Accepted),
+            "rate_limited" => Results.Conflict(new { error = "test_rate_limited" }),
+            _ => Results.Conflict(new { error = "transport_not_configured" })
+        };
     }
 
     private static Task<IResult> SetTransportSecretAsync(string key, NotificationSecretRequest request, FeatureFlags flags, ICurrentUser user, NotificationTransportService service, CancellationToken cancellationToken) =>

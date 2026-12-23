@@ -108,9 +108,10 @@ public sealed class SystemStatusService(
                     : new SystemStatusAreaCapacity(measured.TotalBytes, measured.UsedBytes, measured.FreeBytes,
                         measured.AllocatableBytes, measured.ReservedFreeBytes, measured.Available, measured.UnavailableReason));
         }).ToList();
-        var silentAgents = await agents.CountSilentAsync(monitoring.SilentAgentAfter, cancellationToken);
+        var health = await agents.ReadHealthAsync(monitoring.SilentAgentAfter, monitoring.AgentCertificateWarning, cancellationToken);
+        var silentAgents = health.Silent;
         var failedRuns = await platform.CountFailedRunsAsync(now, cancellationToken);
-        var certificateSummary = await agents.SummarizeCertificatesAsync(monitoring.AgentCertificateWarning, cancellationToken);
+        var certificateSummary = health.Certificates;
         var certificates = new List<SystemStatusCertificate>
         {
             AgentMtlsCertificate(certificateSummary, monitoring, now),

@@ -100,7 +100,7 @@ public sealed class PlatformAlertWebhookSender(
 }
 
 public sealed class PlatformAlertDeliveryProcessor(
-    IPlatformAlertStore store, IEnumerable<IPlatformAlertSender> senders, MonitoringOptions options, TimeProvider time,
+    IPlatformAlertStore store, IEnumerable<IPlatformAlertSender> senders, MonitoringOptions options,
     ILogger<PlatformAlertDeliveryProcessor> logger)
 {
     private const int BatchSize = 10;
@@ -110,24 +110,31 @@ public sealed class PlatformAlertDeliveryProcessor(
 
     public async Task<int> ProcessAsync(string owner, CancellationToken cancellationToken)
     {
-        var work = await store.ClaimDueAsync(owner, time.GetUtcNow(), BatchSize, Lease, options.DeliveryMaxAttempts, cancellationToken);
+        var counts = await Task.WhenAll(
+            ProcessTransportAsync(owner, PlatformAlertDelivery.EmailTransport, cancellationToken),
+            ProcessTransportAsync(owner, PlatformAlertDelivery.WebhookTransport, cancellationToken));
+        return counts.Sum();
+    }
+
+    public async Task<int> ProcessTransportAsync(string owner, string transport, CancellationToken cancellationToken)
+    {
+        if (!_senders.ContainsKey(transport)) return 0;
+        var now = await store.GetNowAsync(cancellationToken);
+        var work = await store.ClaimDueAsync(owner, transport, now, BatchSize, Lease, options.DeliveryMaxAttempts, cancellationToken);
         if (work.Count == 0) return 0;
-        var ready = new Dictionary<string, bool>(StringComparer.Ordinal);
-        foreach (var transport in work.Select(item => item.Transport).Distinct(StringComparer.Ordinal))
+        var settings = await store.GetTransportAsync(transport, cancellationToken);
+        var ready = transport switch
         {
-            var settings = await store.GetTransportAsync(transport, cancellationToken);
-            ready[transport] = transport switch
-            {
-                PlatformAlertDelivery.EmailTransport => NotificationTransportRules.ReadEmail(settings) is not null,
-                PlatformAlertDelivery.WebhookTransport => NotificationTransportRules.ReadWebhook(settings) is not null,
-                _ => false
-            };
-        }
+            PlatformAlertDelivery.EmailTransport => NotificationTransportRules.ReadEmail(settings) is not null,
+            PlatformAlertDelivery.WebhookTransport => NotificationTransportRules.ReadWebhook(settings) is not null,
+            _ => false
+        };
+        var sender = _senders[transport];
         foreach (var item in work)
         {
-            if (!ready[item.Transport] || !_senders.TryGetValue(item.Transport, out var sender))
+            if (!ready)
             {
-                await store.CompleteAsync(item.DeliveryId, owner, NotificationDeliveryStatus.Cancelled, "transport_disabled", null, time.GetUtcNow(), cancellationToken);
+                await store.CompleteAsync(item.DeliveryId, owner, NotificationDeliveryStatus.Cancelled, "transport_disabled", null, now, cancellationToken);
                 continue;
             }
             SendOutcome outcome;
@@ -141,14 +148,14 @@ public sealed class PlatformAlertDeliveryProcessor(
                 logger.LogWarning("Alert delivery {DeliveryId} failed unexpectedly ({ExceptionType}).", item.DeliveryId, exception.GetType().Name);
                 outcome = SendOutcome.Transient("send_failed");
             }
-            var now = time.GetUtcNow();
+            var completedAt = await store.GetNowAsync(cancellationToken);
             var (status, code, next) = outcome.Status switch
             {
                 SendStatus.Sent => (NotificationDeliveryStatus.Sent, outcome.Code, (DateTimeOffset?)null),
-                SendStatus.Retry when item.Attempt < options.DeliveryMaxAttempts => (NotificationDeliveryStatus.Pending, outcome.Code, now + Backoff(item.Attempt)),
+                SendStatus.Retry when item.Attempt < options.DeliveryMaxAttempts => (NotificationDeliveryStatus.Pending, outcome.Code, completedAt + Backoff(item.Attempt)),
                 _ => (NotificationDeliveryStatus.Failed, outcome.Code, (DateTimeOffset?)null)
             };
-            if (!await store.CompleteAsync(item.DeliveryId, owner, status, code, next, now, cancellationToken))
+            if (!await store.CompleteAsync(item.DeliveryId, owner, status, code, next, completedAt, cancellationToken))
                 logger.LogWarning("Alert delivery {DeliveryId} lost its lease before the result was recorded.", item.DeliveryId);
         }
         return work.Count;
