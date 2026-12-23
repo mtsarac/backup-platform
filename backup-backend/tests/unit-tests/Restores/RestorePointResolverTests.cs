@@ -459,4 +459,17 @@ public sealed class RestorePointResolverTests
 
         Assert.Equal(RestorePointTargetOutcome.Uncovered, resolution.Target!.Outcome);
     }
+
+    [Fact]
+    public void A_later_log_with_an_older_last_valid_time_does_not_take_back_a_reached_time()
+    {
+        var full = Full(T0);
+        var first = Log(T0.AddMinutes(10), 200m, 250m);
+        var second = Log(T0.AddMinutes(20), 250m, 300m) with { LastValidRestoreTime = T0.AddMinutes(5) };
+
+        var target = RestorePointResolver.Resolve([full, first, second], T0.AddMinutes(8), Now).Target!;
+
+        Assert.Equal(RestorePointTargetOutcome.Covered, target.Outcome);
+        Assert.Equal([full.ArtifactId, first.ArtifactId], target.Members.Select(member => member.ArtifactId));
+    }
 }

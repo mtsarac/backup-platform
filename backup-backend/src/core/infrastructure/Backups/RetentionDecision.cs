@@ -162,8 +162,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
 
         IEnumerable<BackupReplica> Usable(BackupArtifact artifact, IEnumerable<BackupReplica> replicas) => replicas.Where(replica =>
             replica.Status == BackupReplicaStatus.Available
-            && !(agentStatus == AgentStatus.Revoked && replica.ExecutionLocation == BackupStorageExecutionLocation.Agent)
-            && BackupRetrievability.CanStillBeRetrieved(artifact, replica, agentId));
+            && BackupRetrievability.CanStillBeRetrieved(artifact, replica, agentId, agentStatus == AgentStatus.Revoked));
 
         var target = rows.SingleOrDefault(row => row.Artifact.Id == artifactId);
         if (target is null || !Usable(target.Artifact, target.Replicas).Any()) return new(BackupDeleteWarning.None);

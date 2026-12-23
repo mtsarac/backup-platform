@@ -104,7 +104,7 @@ public static class RestorePointResolver
         var paths = new List<RestorePointPath>();
         foreach (var family in members.Where(member => member.DatabaseFamilyId != Guid.Empty).GroupBy(member => member.DatabaseFamilyId))
         {
-            var ordered = family.OrderBy(member => member.BackupFinishedAt).ThenBy(member => member.LastLsn).ThenBy(member => member.ArtifactId).ToArray();
+            var ordered = family.OrderBy(member => member.BackupFinishedAt).ThenBy(member => member.LastLsn).ThenBy(member => member.FirstLsn).ThenBy(member => member.ArtifactId).ToArray();
             var lastDifferential = new Dictionary<decimal, int>();
             var broken = new Dictionary<Guid, string>();
             for (var index = 0; index < ordered.Length; index++)
@@ -339,7 +339,7 @@ public static class RestorePointResolver
         var proven = anchor.At;
         foreach (var log in ordered.Where(member => member.IsLog && member.Ordinal > anchor.Ordinal && member.Ordinal < nextPoint))
         {
-            if (proven >= target && log.At > target) break;
+            if (proven > target || proven == target && log.At != target) break;
             if (result[^1].BulkLoggedBackupAt > target) return result;
             result.Add(log);
             proven = log.At;
@@ -354,12 +354,13 @@ public static class RestorePointResolver
         var proven = members[0].At;
         foreach (var log in members.Where(member => member.IsLog))
         {
-            if (log.FirstLsn > covered || log.HasBulkLoggedData && proven < target && target < log.At) return null;
+            if (log.FirstLsn > covered || proven > target || proven == target && log.At != target) break;
+            if (result[^1].BulkLoggedBackupAt > target) return result;
+            if (log.HasBulkLoggedData && proven < target && target < log.At) break;
             result.Add(log);
             covered = Math.Max(covered, log.LastLsn);
             proven = log.At;
-            if (proven >= target) return result;
         }
-        return null;
+        return proven >= target ? result : null;
     }
 }

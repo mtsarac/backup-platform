@@ -22,7 +22,7 @@ internal static class ReferenceRestorePointResolver
         var paths = new List<RestorePointPath>();
         foreach (var family in members.Where(member => member.DatabaseFamilyId != Guid.Empty).GroupBy(member => member.DatabaseFamilyId))
         {
-            var ordered = family.OrderBy(member => member.BackupFinishedAt).ThenBy(member => member.LastLsn).ThenBy(member => member.ArtifactId).ToArray();
+            var ordered = family.OrderBy(member => member.BackupFinishedAt).ThenBy(member => member.LastLsn).ThenBy(member => member.FirstLsn).ThenBy(member => member.ArtifactId).ToArray();
             foreach (var anchor in ordered.Where(member => member.BackupType == BackupTypes.Full && !member.IsCopyOnly && member.IsRestorable))
             {
                 if (BuildPath(anchor, ordered) is { } path) paths.Add(path);
@@ -65,7 +65,10 @@ internal static class ReferenceRestorePointResolver
             coveredThroughLsn = member.LastLsn;
         }
         var members = joined.Select((member, index) => new RestorePointMember(member.ArtifactId, member.BackupType, index + 1,
-            member.ProvenThrough, member.FirstLsn, member.LastLsn, member.LastValidRestoreTime, member.HasBulkLoggedData, member.RecoveryModel)).ToArray();
+            member.ProvenThrough, member.FirstLsn, member.LastLsn, member.LastValidRestoreTime, member.HasBulkLoggedData, member.RecoveryModel)
+        {
+            BulkLoggedBackupAt = member.BackupType == BackupTypes.TransactionLog && member.HasBulkLoggedData ? member.BackupFinishedAt : null
+        }).ToArray();
         var last = members[^1];
         var latest = last.At;
         var visiblePoints = points.Where(point => point.At <= latest).ToArray();
@@ -177,7 +180,8 @@ internal static class ReferenceRestorePointResolver
         var proven = anchor.At;
         foreach (var log in ordered.Where(member => member.IsLog && member.Ordinal > anchor.Ordinal && member.Ordinal < nextPoint))
         {
-            if (proven >= target) break;
+            if (proven > target || proven == target && log.At != target) break;
+            if (result[^1].BulkLoggedBackupAt > target) return result;
             result.Add(log);
             proven = log.At;
         }
@@ -187,12 +191,13 @@ internal static class ReferenceRestorePointResolver
         var before = ordered[0].At;
         foreach (var log in chain)
         {
-            if (log.HasBulkLoggedData && before < target && target < log.At) return null;
+            if (before > target || before == target && log.At != target) break;
+            if (across[^1].BulkLoggedBackupAt > target) return across;
+            if (log.HasBulkLoggedData && before < target && target < log.At) break;
             across.Add(log);
             before = log.At;
-            if (before >= target) return across;
         }
-        return null;
+        return before >= target ? across : null;
     }
 
     private static List<RestorePointMember> LogChain(RestorePointPath path)
