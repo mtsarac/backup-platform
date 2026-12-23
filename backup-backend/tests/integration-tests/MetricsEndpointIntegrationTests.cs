@@ -224,7 +224,7 @@ public sealed class MetricsEndpointIntegrationTests(PostgreSqlFixture fixture) :
         var document = await ScrapeAsync(world.Anonymous, Token);
         var series = SeriesCount(document);
         Assert.True(series <= MetricsSeriesBound.FixedSeries,
-            $"{series} series exceeds the documented bound {MetricsSeriesBound.FixedSeries}.");
+            $"{series} series exceeds the documented bound {MetricsSeriesBound.FixedSeries} (hosts/api/Observability/METRICS.md).");
     }
 
 }
