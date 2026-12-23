@@ -23,14 +23,14 @@ public static class SftpNetworkValidator
         IPAddress[] addresses;
         if (IPAddress.TryParse(unbracketedHost, out var parsedIp))
         {
-            addresses = [Normalize(parsedIp)];
+            addresses = [Unmap(parsedIp)];
         }
         else
         {
             try
             {
                 var resolved = await Dns.GetHostAddressesAsync(host, cancellationToken).ConfigureAwait(false);
-                addresses = resolved.Select(Normalize).ToArray();
+                addresses = resolved.Select(Unmap).ToArray();
             }
             catch (SocketException ex)
             {
@@ -51,9 +51,8 @@ public static class SftpNetworkValidator
         return selected;
     }
 
-    public static IPAddress Normalize(IPAddress ip)
+    private static IPAddress Unmap(IPAddress ip)
     {
-        ArgumentNullException.ThrowIfNull(ip);
         return ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip;
     }
 
@@ -62,67 +61,22 @@ public static class SftpNetworkValidator
         ArgumentNullException.ThrowIfNull(ip);
         ArgumentNullException.ThrowIfNull(allowedPrivateNetworks);
 
-        var normalizedIp = Normalize(ip);
-        var isPrivate = IsPrivateOrRestricted(normalizedIp);
-        if (!isPrivate)
-        {
-            return;
-        }
-
+        var allowed = new List<IPNetwork>(allowedPrivateNetworks.Length);
         foreach (var cidr in allowedPrivateNetworks)
         {
             if (IPNetwork.TryParse(cidr, out var network))
             {
-                if (network.BaseAddress.IsIPv4MappedToIPv6 && network.PrefixLength >= 96)
-                {
-                    network = new IPNetwork(network.BaseAddress.MapToIPv4(), network.PrefixLength - 96);
-                }
-
-                if (network.Contains(normalizedIp))
-                {
-                    return;
-                }
+                allowed.Add(network.BaseAddress.IsIPv4MappedToIPv6 && network.PrefixLength >= 96
+                    ? new IPNetwork(network.BaseAddress.MapToIPv4(), network.PrefixLength - 96)
+                    : network);
             }
         }
 
-        throw new StorageException(
-            StorageFailureKind.NetworkDenied,
-            "Target SFTP IP address belongs to a private, loopback, or link-local network and is not explicitly allowed.");
-    }
-
-    public static bool IsPrivateOrRestricted(IPAddress ip)
-    {
-        ArgumentNullException.ThrowIfNull(ip);
-        ip = Normalize(ip);
-
-        if (IPAddress.IsLoopback(ip))
+        if (!OutboundAddressPolicy.IsPermitted(ip, allowed))
         {
-            return true;
+            throw new StorageException(
+                StorageFailureKind.NetworkDenied,
+                "Target SFTP IP address belongs to a private, loopback, or link-local network and is not explicitly allowed.");
         }
-
-        if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6Multicast || ip.IsIPv6UniqueLocal)
-        {
-            return true;
-        }
-
-        var bytes = ip.GetAddressBytes();
-
-        if (ip.AddressFamily == AddressFamily.InterNetwork)
-        {
-            if (bytes[0] == 0) return true;
-            if (bytes[0] == 10) return true;
-            if (bytes[0] == 100 && (bytes[1] & 0xC0) == 64) return true;
-            if (bytes[0] == 127) return true;
-            if (bytes[0] == 169 && bytes[1] == 254) return true;
-            if (bytes[0] == 172 && (bytes[1] & 0xF0) == 16) return true;
-            if (bytes[0] == 192 && bytes[1] == 168) return true;
-            if (bytes[0] == 192 && bytes[1] == 0 && bytes[2] == 0) return true;
-            if (bytes[0] == 198 && (bytes[1] & 0xFE) == 18) return true;
-            if ((bytes[0] & 0xF0) == 224) return true;
-            if ((bytes[0] & 0xF0) == 240) return true;
-            if (bytes[0] == 255 && bytes[1] == 255 && bytes[2] == 255 && bytes[3] == 255) return true;
-        }
-
-        return false;
     }
 }

@@ -25,9 +25,10 @@ internal static class AuthenticationPasskeyEndpoints
         catch (PasskeysNotConfiguredException) { return PasskeysNotConfigured; }
     }
 
-    internal static async Task<IResult> RegisterPasskeyAsync(RegisterPasskeyRequest request, HttpContext context, PasskeyService passkeyService)
+    internal static async Task<IResult> RegisterPasskeyAsync(RegisterPasskeyRequest request, HttpContext context, PasskeyService passkeyService, ILogger<PasskeyService> logger)
     {
         if (!BrowserAuthentication.TryGetSession(context.User, out var userId, out _)) return Results.Unauthorized();
+        if (string.IsNullOrWhiteSpace(request.Name)) return Results.BadRequest(new { error = "invalid_request", message = "Passkey name is required." });
         try
         {
             var result = await passkeyService.RegisterPasskeyAsync(
@@ -53,9 +54,11 @@ internal static class AuthenticationPasskeyEndpoints
                     Results.BadRequest(new { error = "authentication_failed", message = "Security verification failed or invalid challenge." })
             };
         }
+        catch (PasskeysNotConfiguredException) { return PasskeysNotConfigured; }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status400BadRequest);
+            logger.LogWarning(ex, "Passkey registration failed.");
+            return Results.BadRequest(new { error = "authentication_failed", message = "Security verification failed or invalid challenge." });
         }
     }
 
@@ -111,7 +114,7 @@ internal static class AuthenticationPasskeyEndpoints
         return Results.NoContent();
     }
 
-    internal static async Task<IResult> CreateSecondFactorOptionsAsync(HttpContext context, PasskeyService passkeyService)
+    internal static async Task<IResult> CreateSecondFactorOptionsAsync(HttpContext context, PasskeyService passkeyService, ILogger<PasskeyService> logger)
     {
         if (!BrowserAuthentication.TryGetSession(context.User, out var userId, out var sessionId)) return Results.Unauthorized();
         try
@@ -123,7 +126,8 @@ internal static class AuthenticationPasskeyEndpoints
         catch (PasskeyNotEnrolledException ex) { return Results.BadRequest(new { error = "passkey_not_enrolled", message = ex.Message }); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status400BadRequest);
+            logger.LogWarning(ex, "Passkey second factor options failed.");
+            return Results.BadRequest(new { error = "authentication_failed", message = "Security verification failed." });
         }
     }
 

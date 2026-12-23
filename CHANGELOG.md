@@ -24,6 +24,9 @@ The format is based on Keep a Changelog.
 - backup: name a server without TLS instead of invalid configuration
 - docs: the command that removes the recovery shares from the server now removes them; if you ran the earlier one, run it again and list the kit directory
 - docs: the security model states the enforced password minimum of 8 characters, and 12 for the bootstrap administrator
+- security: the bootstrap administrator password is checked against the common password list
+- security: a failed passkey registration or second factor request answers a fixed error code and logs the cause instead of returning the exception text
+- security: SFTP hosts are filtered by the same address rules as S3 and notifications; a private or special range that only SFTP accepted must be added to `Backups:Sftp:AllowedPrivateNetworks` on the API or `Agent:Backup:Sftp:AllowedPrivateNetworks` on the agent
 
 ## [0.4.0] - 2026-12-12
 

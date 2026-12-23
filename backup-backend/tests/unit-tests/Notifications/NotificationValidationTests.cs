@@ -1,3 +1,4 @@
+using BackupPlatform.StorageProviders.Abstractions;
 using System.Net;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Notifications;
@@ -132,7 +133,7 @@ public sealed class NotificationNetworkGuardTests
     [InlineData("64:ff9b::a00:1")]
     [InlineData("2002:c0a8:0101::1")]
     public void Private_loopback_link_local_and_disguised_addresses_are_restricted(string address) =>
-        Assert.True(NotificationNetworkGuard.IsRestricted(IPAddress.Parse(address)));
+        Assert.True(OutboundAddressPolicy.IsRestricted(IPAddress.Parse(address)));
 
     [Theory]
     [InlineData("8.8.8.8")]
@@ -140,7 +141,7 @@ public sealed class NotificationNetworkGuardTests
     [InlineData("2606:4700:4700::1111")]
     [InlineData("::ffff:8.8.8.8")]
     public void Public_addresses_are_not_restricted(string address) =>
-        Assert.False(NotificationNetworkGuard.IsRestricted(IPAddress.Parse(address)));
+        Assert.False(OutboundAddressPolicy.IsRestricted(IPAddress.Parse(address)));
 
     [Theory]
     [InlineData("127.0.0.1")]

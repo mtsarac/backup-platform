@@ -1,3 +1,6 @@
+using BackupPlatform.Infrastructure.Identity;
+using BackupPlatform.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Application.Lists;
 using BackupPlatform.Domain.Audit;
@@ -137,5 +140,25 @@ public sealed class PasswordPolicy735Tests
         var (service, store) = Sut();
         await service.AssignTemporaryPasswordAsync(UserId.New(), "x", Actor, default);
         Assert.True(store.TemporaryAssigned);
+    }
+
+    [Theory]
+    [InlineData("password1234")]
+    [InlineData("123456789012")]
+    public async Task BootstrapRefusesACommonPasswordOfTheRequiredLength(string password)
+    {
+        var options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql("Host=127.0.0.1;Port=1").Options;
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => UserBootstrapper.CreateInitialUserAsync(
+            options, "admin", "Admin", "admin@example.com", password, CancellationToken.None));
+        Assert.Contains("common", error.Message);
+    }
+
+    [Fact]
+    public async Task BootstrapStillRefusesAPasswordShorterThanTwelveCharacters()
+    {
+        var options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql("Host=127.0.0.1;Port=1").Options;
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => UserBootstrapper.CreateInitialUserAsync(
+            options, "admin", "Admin", "admin@example.com", "Zq7-mbvLp2x", CancellationToken.None));
+        Assert.Contains("12", error.Message);
     }
 }
