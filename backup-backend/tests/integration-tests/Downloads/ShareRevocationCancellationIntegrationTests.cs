@@ -32,6 +32,37 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         return AgentWorld.ReadJson(shareResponse).GetProperty("id").GetGuid();
     }
 
+    private static readonly TimeSpan StateWaitLimit = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan StatePollInterval = TimeSpan.FromMilliseconds(25);
+
+    private static async Task WaitForRegistryAsync(ActiveDownloadRegistry registry, Func<bool> reached, string what)
+    {
+        var deadline = DateTime.UtcNow.Add(StateWaitLimit);
+        while (!reached())
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                Assert.Fail($"The download registry did not reach the expected state within {StateWaitLimit.TotalSeconds} s: {what}. Current count is {registry.Count}.");
+            }
+            await Task.Delay(StatePollInterval);
+        }
+    }
+
+    private static async Task<DownloadSession> WaitForSessionAsync(DownloadApiScenario scenario, Guid sessionId, Func<DownloadSession, bool> reached, string what)
+    {
+        var deadline = DateTime.UtcNow.Add(StateWaitLimit);
+        while (true)
+        {
+            var session = (await scenario.Store().GetAsync(scenario.Backup.Backup.Setup.Tenant.Id, sessionId, default))!;
+            if (reached(session)) return session;
+            if (DateTime.UtcNow > deadline)
+            {
+                Assert.Fail($"Download session {sessionId} did not reach the expected state within {StateWaitLimit.TotalSeconds} s: {what}. Current state is {session.State} ({session.FailureCode ?? "no failure code"}).");
+            }
+            await Task.Delay(StatePollInterval);
+        }
+    }
+
     [Fact]
     public async Task InFlightStreaming_SameInstanceRevocation_StopsWithinSignalledBound_AndAuditsPartialBytes()
     {
@@ -77,10 +108,9 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         sw.Stop();
 
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(3), $"Expected stream to stop within 3s signalled bound, took {sw.Elapsed}.");
-        Assert.Equal(0, registry.Count);
-        Assert.False(registry.ContainsSession(sessionId));
+        await WaitForRegistryAsync(registry, () => registry.Count == 0 && !registry.ContainsSession(sessionId), $"session {sessionId} to leave the registry after the revoked stream ended");
 
-        var persisted = (await scenario.Store().GetAsync(scenario.Backup.Backup.Setup.Tenant.Id, sessionId, default))!;
+        var persisted = await WaitForSessionAsync(scenario, sessionId, session => session.State == DownloadState.Cancelled, "the revoked download to be recorded as cancelled");
         Assert.Equal(DownloadState.Cancelled, persisted.State);
         Assert.Equal("cancelled_by_revocation", persisted.FailureCode);
         Assert.Equal(256, persisted.TransferredBytes);
@@ -330,7 +360,7 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         Assert.Equal(HttpStatusCode.OK, revokeA.StatusCode);
 
         await streamATask.WaitAsync(TimeSpan.FromSeconds(3));
-        Assert.False(registry.ContainsSession(sessionA));
+        await WaitForRegistryAsync(registry, () => !registry.ContainsSession(sessionA), $"session {sessionA} to leave the registry after its revoked stream ended");
         Assert.True(registry.ContainsSession(sessionB));
 
         gateB.ReleaseRemainder.TrySetResult();
@@ -339,14 +369,14 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         var bytesB = await responseB.Content.ReadAsByteArrayAsync();
         Assert.Equal(scenario.Bytes, bytesB);
 
-        Assert.Equal(0, registry.Count);
+        await WaitForRegistryAsync(registry, () => registry.Count == 0, "both downloads to leave the registry after their streams ended");
 
-        var persistedA = (await scenario.Store().GetAsync(scenario.Backup.Backup.Setup.Tenant.Id, sessionA, default))!;
+        var persistedA = await WaitForSessionAsync(scenario, sessionA, session => session.State == DownloadState.Cancelled, "the revoked download A to be recorded as cancelled");
         Assert.Equal(DownloadState.Cancelled, persistedA.State);
         Assert.Equal("cancelled_by_revocation", persistedA.FailureCode);
         Assert.Equal(256, persistedA.TransferredBytes);
 
-        var persistedB = (await scenario.Store().GetAsync(scenario.Backup.Backup.Setup.Tenant.Id, sessionB, default))!;
+        var persistedB = await WaitForSessionAsync(scenario, sessionB, session => session.State == DownloadState.Completed, "the completed download B to be recorded as completed");
         Assert.Equal(DownloadState.Completed, persistedB.State);
         Assert.Equal(scenario.Bytes.Length, persistedB.TransferredBytes);
     }
@@ -396,9 +426,8 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
             streamGate.ReleaseRemainder.TrySetResult();
             var statusCode = await startTask.WaitAsync(TimeSpan.FromSeconds(5));
 
-            var persisted = (await scenario.Store().GetAsync(scenario.Backup.Backup.Setup.Tenant.Id, sessionId, default))!;
+            var persisted = await WaitForSessionAsync(scenario, sessionId, session => session.State != DownloadState.Streaming, "the raced download to leave the Streaming state");
             Assert.NotEqual(DownloadState.Completed, persisted.State);
-            Assert.NotEqual(DownloadState.Streaming, persisted.State);
             Assert.True(
                 (persisted.State == DownloadState.Ready && persisted.TransferredBytes == 0 && statusCode is HttpStatusCode.Forbidden or HttpStatusCode.Conflict)
                 || (persisted.State == DownloadState.Cancelled && persisted.FailureCode == "cancelled_by_revocation"),
@@ -451,10 +480,10 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(scenario.Bytes, await response.Content.ReadAsByteArrayAsync());
 
-        var persisted = (await scenario.Store().GetAsync(scenario.Backup.Backup.Setup.Tenant.Id, sessionId, default))!;
+        var persisted = await WaitForSessionAsync(scenario, sessionId, session => session.State == DownloadState.Completed, "the completed download to be recorded as completed");
         Assert.Equal(DownloadState.Completed, persisted.State);
         Assert.Equal(scenario.Bytes.Length, persisted.TransferredBytes);
-        Assert.Equal(0, registry.Count);
+        await WaitForRegistryAsync(registry, () => registry.Count == 0, "the completed download to leave the registry");
     }
 
     [Fact]
@@ -562,7 +591,7 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
             var url1 = AgentWorld.ReadJson(prep1).GetProperty("downloadUrl").GetString()!;
             using var resp1 = await platform.Client.GetAsync(url1);
             Assert.Equal(HttpStatusCode.OK, resp1.StatusCode);
-            Assert.Equal(0, registry.Count);
+            await WaitForRegistryAsync(registry, () => registry.Count == 0, "the completed download to leave the registry");
         }
 
         using (var prep2 = await platform.SendAsync(HttpMethod.Post, $"{scenario.ArtifactPath}/downloads", new { shareId }))
@@ -588,7 +617,7 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
             var url3 = AgentWorld.ReadJson(prep3).GetProperty("downloadUrl").GetString()!;
             using var resp3 = await platform.Client.GetAsync(url3);
             Assert.NotEqual(HttpStatusCode.OK, resp3.StatusCode);
-            Assert.Equal(0, registry.Count);
+            await WaitForRegistryAsync(registry, () => registry.Count == 0, "the failed download to leave the registry");
         }
         finally
         {

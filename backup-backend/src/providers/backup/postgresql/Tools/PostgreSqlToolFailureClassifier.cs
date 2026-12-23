@@ -8,7 +8,8 @@ internal enum PostgreSqlToolKind
 {
     Dump,
     Restore,
-    Verify
+    Verify,
+    BaseBackup
 }
 
 internal static class PostgreSqlToolFailureClassifier
@@ -87,6 +88,7 @@ internal static class PostgreSqlToolFailureClassifier
         {
             PostgreSqlToolKind.Dump => new(PostgreSqlReasons.DumpFailed, "pg_dump could not complete the backup. Details are in the agent log.", BackupFailureCause.Unclassified),
             PostgreSqlToolKind.Verify => new(PostgreSqlReasons.VerifyFailed, "pg_restore could not read the whole archive. Details are in the agent log.", BackupFailureCause.Unclassified),
+            PostgreSqlToolKind.BaseBackup => new(PostgreSqlReasons.UnexpectedError, "pg_basebackup could not complete the physical backup. Details are in the agent log.", BackupFailureCause.Unclassified),
             _ => new(PostgreSqlReasons.RestoreFailed, "pg_restore could not complete the restore. Details are in the agent log.", BackupFailureCause.Unclassified)
         };
     }
