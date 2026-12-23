@@ -10,11 +10,11 @@ import { selectableNames } from '@/features/discovery/job-prefill'
 import { PlanGate } from '@/features/subscription/plan-access-notice'
 import type { JobDraft } from '@/features/backup-jobs/job-form-values'
 import { JobWizard } from '@/features/backup-jobs/job-wizard'
-import { useLargeScreen } from '@/hooks/use-large-screen'
+import { useDesktopPage } from '@/hooks/use-large-screen'
 
 export function BackupJobWizardPage() {
   useLanguage()
-  const large = useLargeScreen()
+  const { large, available } = useDesktopPage()
   const { tenantId } = useTenant()
   const [params] = useSearchParams()
   const routeState = useLocation().state as { returnState?: { draft?: JobDraft }; storageConnectionId?: string } | null
@@ -29,9 +29,10 @@ export function BackupJobWizardPage() {
   </>
   return <div className="space-y-6">
     <PageHeader crumbs={[{ label: tx('Yedekleme işleri'), to: `/tenants/${tenantId}/backup-jobs` }, { label: tx('Yeni iş') }]} title={tx('Yeni yedekleme işi')} description={tx("Kaynak, depolama, zamanlama ve koruma ayarlarını adım adım belirleyin.")} />
-    {large ? <PlanGate>{body}</PlanGate> : <>
+    {!large && <>
       <DesktopNotice />
       <Link to={`/tenants/${tenantId}/backup-jobs`} className={linkClass}>{tx('Yedekleme işleri')}</Link>
     </>}
+    {available && <div hidden={!large}><PlanGate>{body}</PlanGate></div>}
   </div>
 }

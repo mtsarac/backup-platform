@@ -6,7 +6,7 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { QueryState } from '@/components/data/query-state'
 import { Button } from '@/components/ui/button'
-import { useLargeScreen } from '@/hooks/use-large-screen'
+import { useDesktopPage } from '@/hooks/use-large-screen'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { DesktopNotice, ErrorNotice } from '@/components/ui/notice'
 import { PageHeader } from '@/components/ui/page-header'
@@ -17,7 +17,7 @@ import { TechnicalDetails } from '@/components/ui/technical-details'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { activeSecretFields, buildConfiguration, buildSecretValues, configurationComplete, hasSecretInput, initialFieldValues, providerPayload, secretsComplete } from './descriptor-values'
 import type { FieldValues } from './descriptor-values'
-import { runDesktopAction } from '@/lib/desktop-only'
+import { beginDesktopAction, DesktopRequiredError, runDesktopAction } from '@/lib/desktop-only'
 import { useGoogleOAuth } from './use-google-oauth'
 import { useCreateTenantConnection, useTenantConnectionOps, useTenantConnections, useTenantProviders } from './hooks'
 import { CapabilityChips } from './connection-parts'
@@ -82,13 +82,19 @@ function NameRow({ name, editing, invalid, onEdit, onChange }: { name: string; e
 
 export function ConnectionWizard() {
   useLanguage()
-  const large = useLargeScreen()
+  const { large, available } = useDesktopPage()
   const { tenantId } = useTenant()
-  if (!large) return <>
+  if (!available) return <>
     <PageHeader title={tx("Bağlantı ekle")} crumbs={[{ label: tx('Depolama'), to: `/tenants/${tenantId}/storage` }, { label: tx('Bağlantı ekle') }]} />
     <DesktopNotice />
   </>
-  return <ConnectionWizardForm key={tenantId} />
+  return <>
+    {!large && <>
+      <PageHeader title={tx("Bağlantı ekle")} crumbs={[{ label: tx('Depolama'), to: `/tenants/${tenantId}/storage` }, { label: tx('Bağlantı ekle') }]} />
+      <DesktopNotice />
+    </>}
+    <div hidden={!large}><ConnectionWizardForm key={tenantId} /></div>
+  </>
 }
 
 function ConnectionWizardForm() {
@@ -150,6 +156,8 @@ function ConnectionWizardForm() {
     setSecret({})
     setCreateError(null)
     setSaving(true)
+    const endAction = beginDesktopAction()
+    if (!endAction) { setCreateError(new DesktopRequiredError()); setSaving(false); return }
     try {
       const connection = await create.mutateAsync(input)
       setCreated(connection)
@@ -161,6 +169,7 @@ function ConnectionWizardForm() {
     } finally {
       reset()
       setSaving(false)
+      endAction()
     }
   }
 

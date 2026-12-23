@@ -9,11 +9,11 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 import { FileRestoreWizard } from '@/features/restores/file-restore-wizard'
 import { RestoreWizard } from '@/features/restores/restore-wizard'
 import type { RestorePrefill } from '@/features/restores/types'
-import { useLargeScreen } from '@/hooks/use-large-screen'
+import { useDesktopPage } from '@/hooks/use-large-screen'
 
 export function RestoreWizardPage() {
   useLanguage()
-  const large = useLargeScreen()
+  const { large, available } = useDesktopPage()
   const { id = '' } = useParams<{ id: string }>()
   const { tenantId } = useTenant()
   const prefill = (useLocation().state as { restorePrefill?: RestorePrefill } | null)?.restorePrefill
@@ -29,7 +29,7 @@ export function RestoreWizardPage() {
         crumbs={[{ label: tx('Yedekleme denemeleri'), to: `/tenants/${tenantId}/backup-runs` }, { label: artifact?.databaseName ?? tx('Yedekleme denemesi'), to: `/tenants/${tenantId}/backup-runs/${id}` }, { label: tx('Geri yükleme') }]}
       />
       {!large && <DesktopNotice />}
-      {large && <QueryState isPending={runQuery.isPending || (Boolean(artifact) && targetsQuery.isPending)} error={runQuery.error || targetsQuery.error} notFound={{ backTo: `/tenants/${tenantId}/backup-runs`, backLabel: tx('Yedekleme denemeleri') }} empty={!runQuery.isPending && !artifact} emptyState={<p>{tx("Bu denemede kayıtlı yedek dosyası yok.")}</p>}>
+      {available && <div hidden={!large}><QueryState isPending={runQuery.isPending || (Boolean(artifact) && targetsQuery.isPending)} error={runQuery.error || targetsQuery.error} notFound={{ backTo: `/tenants/${tenantId}/backup-runs`, backLabel: tx('Yedekleme denemeleri') }} empty={!runQuery.isPending && !artifact} emptyState={<p>{tx("Bu denemede kayıtlı yedek dosyası yok.")}</p>}>
         {artifact && targetsQuery.data && (
           targetsQuery.data.engine === 'file-system' ? <FileRestoreWizard key={`${tenantId}:${id}`} tenantId={tenantId} artifact={artifact} targets={targetsQuery.data} /> : <RestoreWizard
             key={`${tenantId}:${id}`}
@@ -39,7 +39,7 @@ export function RestoreWizardPage() {
             prefill={prefill}
           />
         )}
-      </QueryState>}
+      </QueryState></div>}
     </div>
   )
 }

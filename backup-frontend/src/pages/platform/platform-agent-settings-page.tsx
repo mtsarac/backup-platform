@@ -8,14 +8,14 @@ import { useAgentSettings } from '@/features/platform/agent-settings/hooks'
 import { AgentSettingsForm } from '@/features/platform/agent-settings/agent-settings-form'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
 
-import { useLargeScreen } from '@/hooks/use-large-screen'
+import { useDesktopPage } from '@/hooks/use-large-screen'
 export function PlatformAgentSettingsPage() {
   useLanguage()
   const query = useAgentSettings()
-  const large = useLargeScreen()
+  const { large, available } = useDesktopPage()
   return <Card padding="lg">
     <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>
-      {large ? query.data && <AgentSettingsForm settings={query.data} /> : <div className="space-y-3">
+      {!large && <div className="space-y-3">
         {query.data && <Facts columns={1}>
           <Fact label={tx('Sunucu HTTPS adresi')}>{query.data.serverUrl ?? '-'}</Fact>
           <Fact label={tx('Kayıt anahtarının geçerlilik süresi (dakika)')}>{String(query.data.enrollmentTokenLifetimeMinutes)}</Fact>
@@ -23,6 +23,7 @@ export function PlatformAgentSettingsPage() {
         </Facts>}
         <DesktopNotice />
       </div>}
+      {available && <div hidden={!large}>{query.data && <AgentSettingsForm settings={query.data} />}</div>}
     </QueryState>
   </Card>
 }

@@ -62,7 +62,7 @@ export function ArtifactSharesSection({
       const download = canManageShare(share, user?.role) && user?.role === 'PlatformAdmin' && share.status === 'Active'
       if (!manage && !download) return '-'
       return <div className="flex flex-col items-stretch gap-2 max-lg:flex-row max-lg:flex-wrap max-lg:justify-end">
-        {download && <ShareDownload share={share} />}
+        {large && download && <ShareDownload share={share} />}
         {large && manage && canExtendShare(share, user?.role) && <Button size="sm" variant="outline" onClick={() => setExtendTarget(share)}>{tx('Süreyi uzat')}</Button>}
         {large && manage && <Button size="sm" variant="outline" onClick={() => setRevokeTarget(share)}>{tx('İptal et')}</Button>}
       </div>

@@ -461,7 +461,7 @@ describe('Adding a computer from the new-computer page', () => {
     fireEvent.change(await screen.findByRole('textbox', { name: 'Bilgisayarın adı' }), { target: { value: 'Office' } })
     fireEvent.click(await screen.findByRole('button', { name: 'İleri' }))
     fireEvent.click(await screen.findByRole('button', { name: "Kayıt anahtarı oluştur" }))
-    const signal = vi.mocked(api.createEnrollmentToken).mock.calls[0]![1]
+    const signal = await waitFor(() => { const call = vi.mocked(api.createEnrollmentToken).mock.calls[0]; expect(call).toBeDefined(); return call![1] })
     view.unmount()
     expect(signal.aborted).toBe(true)
     await act(async () => { resolve({ tokenId: 'token-b', token: 'late-secret', expiresAt: '2026-10-07T10:00:00Z' }) })

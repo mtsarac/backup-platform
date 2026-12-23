@@ -29,9 +29,9 @@ export function Notice({ tone = 'info', title, children, action, className, role
   </div>
 }
 
-export function DesktopNotice({ className }: { className?: string }) {
+export function DesktopNotice({ className, role = 'status' }: { className?: string; role?: 'status' | 'alert' }) {
   useLanguage()
-  return <Notice className={className}>{tx('Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.')}</Notice>
+  return <Notice className={className} role={role}>{tx('Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.')}</Notice>
 }
 
 type ErrorNoticeProps = {
@@ -49,7 +49,7 @@ type ErrorNoticeProps = {
 
 export function ErrorNotice(props: ErrorNoticeProps) {
   useLanguage()
-  if ('error' in props && props.error instanceof DesktopRequiredError) return <DesktopNotice className={props.className} />
+  if ('error' in props && props.error instanceof DesktopRequiredError) return <DesktopNotice role="alert" className={props.className} />
   const { what, dataImpact, action, actionKind, technical = [], certificateUntrusted, banner } = 'error' in props ? describeError(props.error, props.scope) : 'failureCode' in props ? describeFailure(props.failureCode, props.scope) : props
   if (banner === false) return <Notice tone="warning" role="alert" title={props.title} action={props.control} className={props.className}>
     {[what, dataImpact, action].filter(Boolean).join(' ')}

@@ -71,8 +71,10 @@ function CertificateNotice({ instance, save, verify }: { instance: DiscoveryInst
   const large = useLargeScreen()
   const { credentialReference, integratedSecurity, encrypt } = instance.credential
   const failure = describeFailure(instance.accessReasonCode)
-  const trust = large ? { note: tx("Bu sunucunun sertifikası kalıcı olarak güvenilir sayılacak."), pending: save.isPending || verify.isPending, onConfirm: () => save.mutate(
-    { credentialReference, databaseLogin: null, integratedSecurity, encrypt, trustServerCertificate: true }, { onSuccess: () => verify.mutate(instance.id) }) } : undefined
+  const trust = large ? { note: tx("Bu sunucunun sertifikası kalıcı olarak güvenilir sayılacak."), pending: save.isPending || verify.isPending, onConfirm: () => { void runDesktopAction(async () => {
+    await save.mutateAsync({ credentialReference, databaseLogin: null, integratedSecurity, encrypt, trustServerCertificate: true })
+    await verify.mutateAsync(instance.id)
+  }).catch(() => undefined) } } : undefined
   return <div className="space-y-3">
     <ErrorNotice {...failure} trust={trust} />
     {!large && <DesktopNotice />}

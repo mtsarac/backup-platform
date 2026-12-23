@@ -139,12 +139,12 @@ export function SharesTable({
       wrap: true,
       render: (share: BackupShareView) => share.reason || '-',
     },
-    ...(large || user?.role === 'PlatformAdmin' ? [{
+    ...(large ? [{
       key: 'actions',
       card: 'actions' as const,
       header: tx('İşlemler'),
       render: (share: BackupShareView) => {
-        const canManage = large && canManageShare(share, user?.role)
+        const canManage = canManageShare(share, user?.role)
         const canExtend = canExtendShare(share, user?.role)
         const canDownload = user?.role === 'PlatformAdmin' && share.status === 'Active'
         if (!canManage && !canDownload) {

@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useRef, useSyncExternalStore } from 'react'
 import { LARGE_SCREEN_QUERY } from '@/lib/desktop-only'
 
 const WIDE_SCREEN = '(min-width: 1280px)'
@@ -22,4 +22,11 @@ export function useLargeScreen() {
 
 export function useWideScreen() {
   return useMediaQuery(WIDE_SCREEN)
+}
+
+export function useDesktopPage() {
+  const large = useLargeScreen()
+  const available = useRef(large)
+  if (large) available.current = true
+  return { large, available: available.current }
 }

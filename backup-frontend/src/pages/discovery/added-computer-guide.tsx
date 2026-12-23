@@ -10,6 +10,7 @@ import { canCreateJob, isRescanThrottled, supportsDiscovery } from '@/features/d
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { discoveryInstancePath } from '@/lib/routes'
 import { useLargeScreen } from '@/hooks/use-large-screen'
+import { DesktopRequiredError } from '@/lib/desktop-only'
 
 export function AddedComputerGuide({ agent, agentId, onDismiss }: { agent: Agent | undefined; agentId: string; onDismiss: () => void }) {
   useLanguage()
@@ -20,7 +21,7 @@ export function AddedComputerGuide({ agent, agentId, onDismiss }: { agent: Agent
   const { rescan, deciding } = useAutoRescan(agentId, capable, statuses?.items)
   const instances = useDiscoveryInstances({ agentId }, capable)
   const dismiss = <Button variant="outline" onClick={onDismiss}>{tx('Kapat')}</Button>
-  if (rescan.error && !isRescanThrottled(rescan.error)) return <ErrorNotice error={rescan.error} onRetry={large ? () => rescan.mutate(agentId) : undefined} />
+  if (rescan.error && !isRescanThrottled(rescan.error) && !(rescan.error instanceof DesktopRequiredError)) return <ErrorNotice error={rescan.error} onRetry={large ? () => rescan.mutate(agentId) : undefined} />
 
   const scanning = !capable || deciding || polling || !instances.data
   const found = instances.data?.items.filter(item => item.presence === 'Present') ?? []

@@ -9,17 +9,14 @@ import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
 import { NotificationAdministration } from '@/features/platform/notifications/administration'
 
-import { useLargeScreen } from '@/hooks/use-large-screen'
+import { useDesktopPage } from '@/hooks/use-large-screen'
 export function PlatformNotificationTransportsPage() {
   useLanguage()
   const query = useNotificationTransports()
-  const large = useLargeScreen()
+  const { large, available } = useDesktopPage()
   return <div className="space-y-6">
     <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>
-      {query.data && (large ? <>
-        <Card padding="lg"><EmailTransportCard transport={query.data.email} /></Card>
-        {isFeatureEnabled('sms') && query.data.sms && <Card padding="lg"><SmsTransportCard transport={query.data.sms} /></Card>}
-      </> : <Card padding="lg">
+      {query.data && !large && <Card padding="lg">
         <Facts columns={1}>
           <Fact label={tx('E-posta')}>{query.data.email.enabled && query.data.email.configured ? tx('Çalışıyor') : query.data.email.configured ? tx('Kapalı') : tx('Kurulmadı')}</Fact>
           <Fact label={tx('Gönderen adresi')}>{query.data.email.fromAddress ?? '-'}</Fact>
@@ -30,7 +27,11 @@ export function PlatformNotificationTransportsPage() {
             <Fact label={tx('SMS kimlik bilgisi')}>{query.data.sms.hasSecret ? tx('Kayıtlı') : tx('Ayarlanmadı')}</Fact>
           </>}
         </Facts>
-      </Card>)}
+      </Card>}
+      {query.data && available && <div hidden={!large}>
+        <Card padding="lg"><EmailTransportCard transport={query.data.email} /></Card>
+        {isFeatureEnabled('sms') && query.data.sms && <Card padding="lg"><SmsTransportCard transport={query.data.sms} /></Card>}
+      </div>}
     </QueryState>
     {!large && <DesktopNotice />}
     <NotificationAdministration />
