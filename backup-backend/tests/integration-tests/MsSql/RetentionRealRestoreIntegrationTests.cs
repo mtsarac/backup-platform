@@ -85,7 +85,9 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
         var rowsBeforeDiff = row;
         await Task.Delay(SecondBoundary);
         await Insert();
-        await Publish("log-2", await Take("log-2", BackupTypes.TransactionLog));
+        var lastLog = await Take("log-2", BackupTypes.TransactionLog);
+        await Publish("log-2", lastLog);
+        while (await ServerNow() < lastLog.Chain.BackupFinishedAt + SecondBoundary) await Task.Delay(TimeSpan.FromMilliseconds(100));
         await Publish("diff", await Take("diff", BackupTypes.Differential));
         await Insert();
         var cutoff = await ServerNow();
