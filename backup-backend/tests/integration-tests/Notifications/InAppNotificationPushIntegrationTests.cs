@@ -89,6 +89,7 @@ public sealed class InAppNotificationPushIntegrationTests : IAsyncLifetime
             await using var transaction = await context.Database.BeginTransactionAsync();
             await context.Database.ExecuteSqlInterpolatedAsync($"SELECT set_config('app.platform_operation', '', true), set_config('app.tenant_id', {setup.Tenant.Id.Value.ToString("D")}, true)");
             await UserNotificationWriter.RecordAsync(context, notification, [setup.Account.UserId], false, false, null, default);
+            await context.SaveChangesAsync();
             await UserNotificationWriter.RecordAsync(context, notification, [setup.Account.UserId], false, false, null, default);
             await transaction.CommitAsync();
         }

@@ -21,11 +21,11 @@ public static class UserNotificationWriter
         var existing = context.ChangeTracker.Entries<NotificationEvent>().Select(entry => entry.Entity)
             .FirstOrDefault(item => item.TenantId == notificationEvent.TenantId && item.DedupKey == notificationEvent.DedupKey)
             ?? await context.NotificationEvents.SingleOrDefaultAsync(item => item.TenantId == notificationEvent.TenantId && item.DedupKey == notificationEvent.DedupKey, cancellationToken);
+        var persisted = existing is not null && context.Entry(existing).State == EntityState.Unchanged;
         if (existing is null)
         {
             existing = notificationEvent;
             context.NotificationEvents.Add(existing);
-            await context.SaveChangesAsync(cancellationToken);
         }
         var recipients = users.ToHashSet();
         if (platformAdmins)
@@ -33,6 +33,13 @@ public static class UserNotificationWriter
         if (tenantAdmins)
             recipients.UnionWith(await context.TenantAdminIds(notificationEvent.TenantId).ToListAsync(cancellationToken));
         if (except is not null) recipients.Remove(except);
+        if (!persisted)
+        {
+            recipients.ExceptWith(context.ChangeTracker.Entries<UserNotification>().Where(entry => entry.Entity.EventId == existing.Id).Select(entry => entry.Entity.UserId));
+            foreach (var recipient in recipients) context.UserNotifications.Add(new UserNotification(Guid.NewGuid(), existing.Id, recipient, existing.TenantId));
+            if (recipients.Count > 0) await context.Database.ExecuteSqlRawAsync("SELECT pg_notify('user_notifications', '')", cancellationToken);
+            return existing.Id;
+        }
         Guid? tenant = existing.TenantId?.Value;
         var inserted = 0;
         foreach (var recipient in recipients)
