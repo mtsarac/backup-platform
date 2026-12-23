@@ -10,6 +10,10 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("""
+                ALTER TABLE public."user_notifications" ADD COLUMN IF NOT EXISTS "RecognizedAt" timestamp with time zone;
+                """);
+
             foreach (var table in new[] { "notification_events", "user_notifications" })
             {
                 foreach (var statement in TenantPolicyConvention.DisableStatements(table))
