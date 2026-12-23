@@ -9,6 +9,7 @@ using Xunit.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.RestoreSmoke;
 
+[Collection(MsSqlRestoreAcceptanceCollection.Name)]
 public sealed class MsSqlRestoreAcceptanceTests(PostgreSqlFixture database, ITestOutputHelper output) : IClassFixture<PostgreSqlFixture>
 {
     [Theory]
@@ -252,4 +253,10 @@ internal sealed class RestoreSmokeSql : IAsyncDisposable
         Assert.False(await reader.ReadAsync());
     }
     public ValueTask DisposeAsync() => _connection.DisposeAsync();
+}
+
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class MsSqlRestoreAcceptanceCollection
+{
+    public const string Name = "mssql restore acceptance";
 }
