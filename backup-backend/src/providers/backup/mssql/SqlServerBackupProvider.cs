@@ -12,7 +12,8 @@ public sealed partial class SqlServerBackupProvider : IDatabaseBackupProvider
 {
     private readonly ILogger<SqlServerBackupProvider> _logger;
     private readonly IReadOnlyList<ISqlServerPreCheckExtension> _extensions;
-    private readonly SqlServerBackupExecutor _executor;
+    private readonly TimeProvider _time;
+    private readonly SqlServerExecutionSettings _settings;
 
     public SqlServerBackupProvider(
         ILogger<SqlServerBackupProvider> logger,
@@ -32,10 +33,13 @@ public sealed partial class SqlServerBackupProvider : IDatabaseBackupProvider
         ArgumentNullException.ThrowIfNull(settings);
         _logger = logger;
         _extensions = extensions?.ToArray() ?? [];
-        _executor = new SqlServerBackupExecutor(logger, timeProvider ?? TimeProvider.System, settings);
+        _time = timeProvider ?? TimeProvider.System;
+        _settings = settings;
     }
 
     public DatabaseEngineId Engine => DatabaseEngineId.MsSql;
+
+    private SqlServerBackupExecutor Executor(TimeProvider? clock) => new(_logger, clock ?? _time, _settings);
 
     public async Task<SqlServerInstanceDiscovery> DiscoverSqlServerAsync(
         DatabaseConnectionSettings connection,
@@ -167,7 +171,7 @@ public sealed partial class SqlServerBackupProvider : IDatabaseBackupProvider
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(credential);
         ArgumentNullException.ThrowIfNull(request);
-        return _executor.ExecuteAsync(connection, credential, request, progress, cancellationToken);
+        return Executor(request.Clock).ExecuteAsync(connection, credential, request, progress, cancellationToken);
     }
 
     internal Task<SqlServerVerifyOutcome> VerifyBackupFileAsync(
@@ -177,7 +181,7 @@ public sealed partial class SqlServerBackupProvider : IDatabaseBackupProvider
         bool checksumApplied,
         TimeSpan timeout,
         CancellationToken cancellationToken) =>
-        _executor.VerifyFileAsync(connection, credential, serverFile, checksumApplied, timeout, cancellationToken);
+        Executor(null).VerifyFileAsync(connection, credential, serverFile, checksumApplied, timeout, cancellationToken);
 
     private async Task<IReadOnlyList<BackupPreCheckItem>> RunExtensionAsync(
         ISqlServerPreCheckExtension extension,

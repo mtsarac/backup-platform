@@ -197,6 +197,7 @@ public sealed class UploadBandwidthGovernorTests
 
         _client.OnUploadPolicy = _ => Policy(share: 250_000);
         await SettleAsync(TimeSpan.FromSeconds(1));
+        await SettleAsync(TimeSpan.FromSeconds(1));
         Assert.Equal(TransferRateLimiter.Chunk(250_000), await held);
     }
 

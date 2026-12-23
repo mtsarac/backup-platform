@@ -14,7 +14,7 @@ internal sealed class RestorePipelineHarness : IDisposable
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "bp_test_restore_" + Guid.NewGuid().ToString("N")[..10]);
 
-    public RestorePipelineHarness(bool withProvider = true, bool withStorage = true, StagingUsageRegistry? usage = null)
+    public RestorePipelineHarness(bool withProvider = true, bool withStorage = true, StagingUsageRegistry? usage = null, TimeProvider? time = null)
     {
         Directory.CreateDirectory(_root);
         StagingDirectory = Path.Combine(_root, "staging");
@@ -28,7 +28,7 @@ internal sealed class RestorePipelineHarness : IDisposable
         Storage = new ReadableStorage();
         Storage.Objects[Key.Value] = BackupBytes;
         Pipeline = new DatabaseRestorePipeline(
-            withProvider ? [Provider] : [], withStorage ? [Storage] : [], NullLogger<DatabaseRestorePipeline>.Instance, staging: Usage);
+            withProvider ? [Provider] : [], withStorage ? [Storage] : [], NullLogger<DatabaseRestorePipeline>.Instance, time: time, staging: Usage);
     }
 
     public string StagingDirectory { get; }

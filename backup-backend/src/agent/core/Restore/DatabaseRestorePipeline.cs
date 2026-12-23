@@ -1,4 +1,5 @@
 using BackupPlatform.Agent.Core.Backup;
+using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.StorageProviders.Abstractions;
 using Microsoft.Extensions.Logging;
@@ -40,12 +41,13 @@ public sealed partial class DatabaseRestorePipeline : IDatabaseRestorePipeline
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var tracker = new RestoreStageTracker(progress, _time);
+        var time = new OperationTimeProvider(_time);
+        var tracker = new RestoreStageTracker(progress, time);
         _providers.TryGetValue(request.Engine, out var provider);
         var storages = request.Parts
             .Select(part => part.StorageOverride ?? (_storages.TryGetValue(part.Storage, out var storage) ? storage : null))
             .ToArray();
-        return new DatabaseRestoreExecution(request, provider, storages, tracker, _logger, _time, _staging).RunAsync(cancellationToken);
+        return new DatabaseRestoreExecution(request, provider, storages, tracker, _logger, time, _staging).RunAsync(cancellationToken);
     }
     public async Task<DatabaseRestorePipelineResult> RunDiscoveryAsync(
         RestoreDiscoveryRequest request,
@@ -53,8 +55,9 @@ public sealed partial class DatabaseRestorePipeline : IDatabaseRestorePipeline
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var startedAt = _time.GetUtcNow();
-        var tracker = new RestoreStageTracker(progress, _time);
+        var time = new OperationTimeProvider(_time);
+        var startedAt = time.GetUtcNow();
+        var tracker = new RestoreStageTracker(progress, time);
         tracker.Enter(RestoreExecutionStage.Preparing);
 
         if (!_discoveryProviders.TryGetValue(request.Engine, out var provider))
@@ -67,7 +70,7 @@ public sealed partial class DatabaseRestorePipeline : IDatabaseRestorePipeline
                     "unsupported-engine", "The agent does not support discovery for this database engine."),
                 TargetState = DatabaseRestoreTargetState.NotModified,
                 StartedAt = startedAt,
-                FinishedAt = _time.GetUtcNow()
+                FinishedAt = time.GetUtcNow()
             };
         }
 
@@ -82,7 +85,7 @@ public sealed partial class DatabaseRestorePipeline : IDatabaseRestorePipeline
                 TargetState = DatabaseRestoreTargetState.NotModified,
                 Discovery = discovery,
                 StartedAt = startedAt,
-                FinishedAt = _time.GetUtcNow()
+                FinishedAt = time.GetUtcNow()
             };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -96,7 +99,7 @@ public sealed partial class DatabaseRestorePipeline : IDatabaseRestorePipeline
                     "cancelled", "Discovery was cancelled."),
                 TargetState = DatabaseRestoreTargetState.NotModified,
                 StartedAt = startedAt,
-                FinishedAt = _time.GetUtcNow()
+                FinishedAt = time.GetUtcNow()
             };
         }
         catch (Exception exception)
@@ -111,7 +114,7 @@ public sealed partial class DatabaseRestorePipeline : IDatabaseRestorePipeline
                     "discovery-failed", "Could not discover instances on the database server."),
                 TargetState = DatabaseRestoreTargetState.NotModified,
                 StartedAt = startedAt,
-                FinishedAt = _time.GetUtcNow()
+                FinishedAt = time.GetUtcNow()
             };
         }
     }
