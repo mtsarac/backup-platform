@@ -267,12 +267,16 @@ public sealed partial class ManualReplicaRepairIntegrationTests
             clock.Advance(TimeSpan.FromMinutes(11));
             await setup.RepairStore.RecoverStaleRepairsAsync(clock.GetUtcNow(), TimeSpan.Zero, deadline.Token);
             var retention = new RetentionStoreFacade(World.Options());
-            var claims = await retention.ClaimDueDeletionsAsync("old-target-cleanup", clock.GetUtcNow(), TimeSpan.FromMinutes(1), 500, deadline.Token);
-            foreach (var claim in claims.Where(c => c.Key == oldKey))
-            {
-                await destination.DeleteAsync(new(claim.Key), deadline.Token);
-                Assert.True(await retention.CompleteDeletionAsync(claim.ReplicaId, claim.LeaseToken, clock.GetUtcNow(), deadline.Token));
-            }
+            await retention.ClaimDueDeletionsAsync("old-target-cleanup", clock.GetUtcNow(), TimeSpan.FromMinutes(1), 500, deadline.Token);
+            await using (var capabilities = fixture.CreatePlatformContext())
+                await AgentReplicaDeletionTestKit.EnableLifecycleAsync(capabilities, setup.Agent);
+            var deletion = AgentReplicaDeletionTestKit.Service(World.Options(), clock);
+            var identity = AgentReplicaDeletionTestKit.Identity(setup.Agent);
+            var task = await deletion.ClaimAsync(identity, deadline.Token);
+            Assert.NotNull(task);
+            Assert.Equal(oldKey, task.StorageKey);
+            await destination.DeleteAsync(new(task.StorageKey), deadline.Token);
+            Assert.Equal(BackupMutationResult.Accepted, await deletion.CompleteAsync(identity, task.ReplicaId, AgentReplicaDeletionTestKit.Success(task), deadline.Token));
             var replacement = await setup.RepairStore.ClaimOperationAsync(setup.Agent.TenantId, started.Operation.Id, Guid.NewGuid(),
                 "takeover", clock.GetUtcNow(), TimeSpan.FromMinutes(10), deadline.Token);
             Assert.NotNull(replacement);

@@ -131,8 +131,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
 
     private sealed record DueReplica(Guid ReplicaId, Guid TenantId, Guid ArtifactId, Guid JobId, DateTimeOffset DueAt);
 
-    public async Task<IReadOnlyList<ClaimedReplicaDeletion>> ClaimDueDeletionsAsync(string owner, DateTimeOffset now, TimeSpan lease, int limit, CancellationToken cancellationToken,
-        bool dispatchExternalToAgents = false)
+    public async Task<IReadOnlyList<ClaimedReplicaDeletion>> ClaimDueDeletionsAsync(string owner, DateTimeOffset now, TimeSpan lease, int limit, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(owner);
         now = (await time.NowAsync(now, cancellationToken)).ToUniversalTime();
@@ -144,14 +143,14 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
             List<DueReplica> page;
             await using (var scan = PlatformOperationsDbContext.Create(options))
             {
-                page = await DueAsync(scan, now, take, null, after, dispatchExternalToAgents, cancellationToken);
+                page = await DueAsync(scan, now, take, null, after, cancellationToken);
             }
             foreach (var group in page.GroupBy(row => (row.TenantId, row.JobId)))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (claimed.Count >= take) break;
                 claimed.AddRange(await ClaimJobAsync(new TenantId(group.Key.TenantId), group.Key.JobId, [.. group.Take(take - claimed.Count)], owner, now, lease,
-                    dispatchExternalToAgents, cancellationToken));
+                    cancellationToken));
             }
             if (page.Count < take) break;
             after = page[^1];
@@ -160,7 +159,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
     }
 
     private static Task<List<DueReplica>> DueAsync(PlatformDbContext context, DateTimeOffset now, int take, Guid[]? among, DueReplica? after,
-        bool dispatchExternalToAgents, CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
         var afterAt = after?.DueAt ?? DateTimeOffset.MinValue;
         var afterId = after?.ReplicaId ?? Guid.Empty;
@@ -178,7 +177,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
                    OR (backup_replicas."Status" = 'DeleteFailed' AND "DeleteNextAttemptAt" <= {now})
                    OR (backup_replicas."Status" = 'Deleting' AND ("DeleteLeaseExpiresAt" <= {now}
                        OR ("DeleteLeaseToken" IS NULL AND "DeleteNextAttemptAt" <= {now}
-                           AND ("ExecutionLocation" = 'Agent' OR ({dispatchExternalToAgents} AND "StorageProvider" IN ('sftp', 'google-drive')))))))
+                           AND ("ExecutionLocation" = 'Agent' OR "StorageProvider" IN ('sftp', 'google-drive'))))))
                   AND attempt."Status" NOT IN (1, 2, 3, 9)
                   AND NOT EXISTS (SELECT 1 FROM restore_replica_pins pin WHERE pin."ReplicaId" = backup_replicas."Id" AND pin."ReleasedAt" IS NULL)
                   AND NOT EXISTS (SELECT 1 FROM replica_repair_operations repair WHERE repair."SourceReplicaId" = backup_replicas."Id" AND repair."TenantId" = backup_replicas."TenantId" AND repair."Status" IN ('Pending', 'InProgress'))
@@ -192,7 +191,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
     }
 
     private async Task<IReadOnlyList<ClaimedReplicaDeletion>> ClaimJobAsync(TenantId tenantId, Guid jobId, IReadOnlyList<DueReplica> rows, string owner,
-        DateTimeOffset now, TimeSpan lease, bool dispatchExternalToAgents, CancellationToken cancellationToken)
+        DateTimeOffset now, TimeSpan lease, CancellationToken cancellationToken)
     {
         using var decision = Decision();
         await using var context = PlatformOperationsDbContext.Create(options);
@@ -217,7 +216,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         if (wanted.Length == 0) return [];
         var locked = await context.Database.SqlQuery<Guid>(
             $"SELECT \"Id\" AS \"Value\" FROM backup_replicas WHERE \"Id\" = ANY({wanted}) ORDER BY \"Id\" FOR UPDATE SKIP LOCKED").ToListAsync(cancellationToken);
-        var ids = (await DueAsync(context, now, wanted.Length, [.. locked], null, dispatchExternalToAgents, cancellationToken))
+        var ids = (await DueAsync(context, now, wanted.Length, [.. locked], null, cancellationToken))
             .Select(row => row.ReplicaId).ToList();
         if (ids.Count == 0) return [];
         var artifacts = await context.BackupArtifacts.Include(artifact => artifact.Replicas)
@@ -258,7 +257,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
                 var transferLock = BackupTransferLock.Id(replica.StorageConnectionId, replica.Key);
                 if (!await BackupTransferLeases.TryTakeAsync(context, transferLock, Guid.NewGuid(), TimeSpan.Zero, cancellationToken)) continue;
             }
-            if (replica.ExecutionLocation == BackupStorageExecutionLocation.Agent || dispatchExternalToAgents && replica.AgentExecuted)
+            if (replica.AgentExecuted)
             {
                 changed |= replica.DispatchAgentDeletion(replica.DeleteOperationId ?? Guid.NewGuid(), now,
                     now + retentionOptions.DeleteRetryDelay(Math.Max(1, replica.DeleteAttempts)));

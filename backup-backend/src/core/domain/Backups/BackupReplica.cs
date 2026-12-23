@@ -144,6 +144,9 @@ public sealed class BackupReplica : ITenantOwned
         DeletedAt = null;
         DeleteAttempts = 0;
         DeleteAbandonedAt = null;
+        DeleteOperationId = null;
+        DeleteAgentId = null;
+        ClearCompletion();
     }
 
     internal bool RequestDelete(DateTimeOffset now, BackupDeleteReason reason, TimeSpan grace, Guid? requestedBy)

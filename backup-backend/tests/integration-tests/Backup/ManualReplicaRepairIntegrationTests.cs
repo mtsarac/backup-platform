@@ -723,7 +723,8 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
             await using var context = fixture.CreatePlatformContext();
             var now = clock.GetUtcNow();
             await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE backup_replicas SET \"DeleteAfter\" = {now} WHERE \"TenantId\" = {session.TenantId.Value} AND \"ArtifactId\" = {session.ArtifactId}");
-            Assert.DoesNotContain(await retention.ClaimDueDeletionsAsync("while-reading", now, TimeSpan.FromMinutes(2), 500, default), claim => claim.ReplicaId == fallback.Id);
+            await retention.ClaimDueDeletionsAsync("while-reading", now, TimeSpan.FromMinutes(2), 500, default);
+            Assert.Equal(BackupReplicaStatus.DeletePending, (await context.BackupReplicas.AsNoTracking().SingleAsync(replica => replica.Id == fallback.Id)).Status);
         };
         var service = new DownloadService(store, setup.Resolver, new NoAgentDownloadSource(), clock, NullLogger<DownloadService>.Instance);
         var http = new DefaultHttpContext();
@@ -734,7 +735,9 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var completed = (await store.GetAsync(session.TenantId, session.Id, default))!;
         Assert.Equal((DownloadState.Completed, fallback.Id, (long)Content.Length), (completed.State, completed.ReplicaId, completed.TransferredBytes));
         Assert.NotNull(completed.ReleasedAt);
-        Assert.Contains(await retention.ClaimDueDeletionsAsync("after-download", clock.GetUtcNow(), TimeSpan.FromMinutes(2), 500, default), claim => claim.ReplicaId == fallback.Id);
+        await retention.ClaimDueDeletionsAsync("after-download", clock.GetUtcNow(), TimeSpan.FromMinutes(2), 500, default);
+        await using var after = fixture.CreatePlatformContext();
+        Assert.True((await after.BackupReplicas.SingleAsync(replica => replica.Id == fallback.Id)).WaitingForAgent);
     }
 
     [Fact]
@@ -1517,6 +1520,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         await retention.RequestDeleteAsync(setup.Agent.TenantId, setup.Artifact.Id, null, BackupStoreHarness.T0, default);
         var deletions = await retention.ClaimDueDeletionsAsync("quarantine-test", BackupStoreHarness.T0.AddYears(1), TimeSpan.FromMinutes(1), 500, default);
         Assert.DoesNotContain(deletions, deletion => deletion.Key == conflict.Key);
+        Assert.Equal(BackupReplicaStatus.Quarantined, (await context.BackupReplicas.AsNoTracking().SingleAsync(r => r.Id == conflict.Id)).Status);
         Assert.Equal(existing, destination.Storage[conflict.Key]);
     }
 
