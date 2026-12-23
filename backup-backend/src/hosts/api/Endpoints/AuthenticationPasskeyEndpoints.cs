@@ -57,7 +57,7 @@ internal static class AuthenticationPasskeyEndpoints
         catch (PasskeysNotConfiguredException) { return PasskeysNotConfigured; }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "Passkey registration failed.");
+            logger.LogWarning("Passkey registration failed with {ExceptionType} for request {RequestId}.", ex.GetType().Name, context.TraceIdentifier);
             return Results.BadRequest(new { error = "authentication_failed", message = "Security verification failed or invalid challenge." });
         }
     }
@@ -123,10 +123,10 @@ internal static class AuthenticationPasskeyEndpoints
             return Results.Ok(new PasskeyOptionsResponse(options, challengeId));
         }
         catch (PasskeysNotConfiguredException) { return PasskeysNotConfigured; }
-        catch (PasskeyNotEnrolledException ex) { return Results.BadRequest(new { error = "passkey_not_enrolled", message = ex.Message }); }
+        catch (PasskeyNotEnrolledException) { return Results.BadRequest(new { error = "passkey_not_enrolled", message = "User has no registered passkeys." }); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "Passkey second factor options failed.");
+            logger.LogWarning("Passkey second factor options failed with {ExceptionType} for request {RequestId}.", ex.GetType().Name, context.TraceIdentifier);
             return Results.BadRequest(new { error = "authentication_failed", message = "Security verification failed." });
         }
     }

@@ -178,7 +178,7 @@ public sealed class AuthenticationEndpointsTests
     [Theory]
     [InlineData("/api/auth/passkeys/second-factor/options")]
     [InlineData("/api/auth/passkeys/register")]
-    public async Task PasskeyFailure_AnswersAFixedCodeAndLogsTheException(string path)
+    public async Task PasskeyFailure_AnswersAFixedCodeAndLogsOnlyTheExceptionType(string path)
     {
         var userId = UserId.New();
         var log = new CapturedLog();
@@ -208,7 +208,8 @@ public sealed class AuthenticationEndpointsTests
         Assert.Equal(StatusCodes.Status400BadRequest, status);
         Assert.Equal("authentication_failed", response.GetProperty("error").GetString());
         Assert.DoesNotContain("secret store detail", response.GetRawText());
-        Assert.Contains(log.Exceptions, exception => exception.Message == "secret store detail");
+        Assert.Contains(log.Entries, entry => entry.Contains(nameof(InvalidOperationException), StringComparison.Ordinal));
+        Assert.DoesNotContain(log.Entries, entry => entry.Contains("secret store detail", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -232,13 +233,13 @@ public sealed class AuthenticationEndpointsTests
 
     private sealed class CapturedLog : ILoggerProvider, ILogger
     {
-        public List<Exception> Exceptions { get; } = [];
+        public List<string> Entries { get; } = [];
         public ILogger CreateLogger(string categoryName) => this;
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => true;
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
-            if (exception is not null) Exceptions.Add(exception);
+            Entries.Add(formatter(state, exception) + exception);
         }
         public void Dispose() { }
     }
