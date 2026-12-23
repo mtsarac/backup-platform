@@ -272,7 +272,7 @@ public sealed class StagingCleanerTests : IDisposable
         }
     }
 
-    [LinuxFact]
+    [UnwritableDirectoryFact]
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public async Task APermissionFailureIsReportedByCodeWithoutAnyPath()
     {
@@ -281,11 +281,6 @@ public sealed class StagingCleanerTests : IDisposable
         File.SetUnixFileMode(_t.StagingPath, UnixFileMode.UserRead | UnixFileMode.UserExecute);
         try
         {
-            if (CanStillWrite(_t.StagingPath))
-            {
-                return;
-            }
-
             var report = await RunAsync();
 
             Assert.True(_t.Exists(name));
@@ -358,20 +353,6 @@ public sealed class StagingCleanerTests : IDisposable
     }
 
 
-    private static bool CanStillWrite(string directory)
-    {
-        var probe = Path.Combine(directory, "probe-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            File.WriteAllBytes(probe, [1]);
-            File.Delete(probe);
-            return true;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return false;
-        }
-    }
 }
 
 public sealed class ListDeniedDirectoryFactAttribute : FactAttribute

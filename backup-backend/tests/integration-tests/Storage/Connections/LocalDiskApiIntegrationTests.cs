@@ -38,6 +38,10 @@ public sealed class LocalDiskApiIntegrationTests(PostgreSqlFixture fixture) : IC
         Assert.Equal(diskId, disk.GetProperty("id").GetGuid());
         Assert.Equal("/srv/data", disk.GetProperty("path").GetString());
 
+        var otherAgent = await world.EnrollAsync(setup);
+        using var other = await setup.Admin.GetAsync($"/api/tenants/{tenant}/agents/{otherAgent.AgentId}/local-disks");
+        Assert.Empty(AgentWorld.ReadJson(other).EnumerateArray());
+
         using var wrongDelete = await setup.Admin.SendAsync(HttpMethod.Delete, $"/api/tenants/{tenant}/agents/{Guid.NewGuid()}/local-disks/{diskId}");
         Assert.Equal(HttpStatusCode.NotFound, wrongDelete.StatusCode);
 

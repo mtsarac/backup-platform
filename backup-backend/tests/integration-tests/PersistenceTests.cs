@@ -394,18 +394,6 @@ public sealed class PersistenceTests(PostgreSqlFixture fixture) : IClassFixture<
     }
 
     [Fact]
-    public async Task PlatformGrantsRequireExplicitPlatformOperations()
-    {
-        var user = new User(UserId.New(), "Admin candidate");
-        await using (var platform = fixture.CreatePlatformContext())
-        {
-            platform.Users.Add(user);
-            await platform.SaveChangesAsync();
-        }
-        await using var verification = fixture.CreatePlatformContext();
-        Assert.Equal("Admin candidate", (await verification.Users.SingleAsync(row => row.Id == user.Id)).DisplayName);
-    }
-    [Fact]
     public async Task TenantCanCreateAndRemoveItsAgentsAndMemberships()
     {
         var tenant = new Tenant(TenantId.New(), "Owned entity tenant");

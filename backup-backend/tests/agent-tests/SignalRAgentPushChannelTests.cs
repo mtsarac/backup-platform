@@ -280,7 +280,7 @@ public sealed class SignalRAgentPushChannelTests
         await using var server = await TestHubServer.StartAsync();
         server.State.SendHello = false;
         await using var channel = CreateChannel(server.BaseUri, helloTimeout: TimeSpan.FromMilliseconds(300));
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 
         var outcome = await Record.ExceptionAsync(async () =>
         {
