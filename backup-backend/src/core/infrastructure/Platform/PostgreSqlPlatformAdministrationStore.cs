@@ -155,6 +155,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         public required string Provider { get; init; }
         public string? StorageName { get; init; }
         public required int StateRank { get; init; }
+        public required BackupReplica Replica { get; init; }
     }
 
     private static readonly string[] DeletionStates = [TenantDeletionReplicaStates.Stopped, TenantDeletionReplicaStates.Waiting, TenantDeletionReplicaStates.Unverified];
@@ -173,7 +174,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
                    from connection in connections.DefaultIfEmpty()
                    select new DeletionReplicaRow
                    {
-                       Id = replica.Id, Key = replica.Key, Provider = replica.StorageProvider, StorageName = connection == null ? null : connection.Name,
+                       Id = replica.Id, Replica = replica, Key = replica.Key, Provider = replica.StorageProvider, StorageName = connection == null ? null : connection.Name,
                        StateRank = replica.DeleteAbandonedAt != null ? 2 : replica.Status == BackupReplicaStatus.DeleteFailed && replica.DeleteNextAttemptAt == null ? 0 : 1
                    };
         if (state is not null)
@@ -185,11 +186,8 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
             .ApplySearch(query, row => row.Key, row => row.StorageName)
             .ApplySort(DeletionReplicaSorts, query, "state", row => row.Id)
             .ToPagedResultAsync(query, cancellationToken);
-        var ids = page.Items.Select(row => row.Id).ToArray();
-        var loaded = await context.BackupReplicas.AsNoTracking().Where(r => r.TenantId == tenantId && ids.Contains(r.Id))
-            .ToDictionaryAsync(r => r.Id, cancellationToken);
         return new([.. page.Items.Select(row => new TenantDeletionReplica(row.Id, row.Key, row.Provider, row.StorageName, DeletionStates[row.StateRank],
-            loaded[row.Id].CanRetryDelete, loaded[row.Id].DeleteFailureCode))], page.TotalCount, page.Page, page.PageSize);
+            row.Replica.CanRetryDelete, row.Replica.DeleteFailureCode))], page.TotalCount, page.Page, page.PageSize);
     }
 
     public async Task<PlatformChange<TenantDeletionRetry>> RetryStoppedTenantDeletionAsync(TenantId tenantId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
@@ -202,7 +200,11 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         if (tenant.DeletionRequestedAt is null) return new(PlatformChangeOutcome.DeletionNotReady);
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM backup_replicas WHERE \"TenantId\" = {tenantId.Value} AND \"Status\" = 'DeleteFailed' FOR UPDATE", cancellationToken);
         var stopped = await StoppedReplicas(context.BackupReplicas.Where(r => r.TenantId == tenantId)).ToListAsync(cancellationToken);
-        var retried = stopped.Count(replica => Retry(context, replica, actor, now));
+        var retried = 0;
+        foreach (var replica in stopped)
+        {
+            if (Retry(context, replica, actor, now)) retried++;
+        }
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new(PlatformChangeOutcome.Changed, new TenantDeletionRetry(retried));

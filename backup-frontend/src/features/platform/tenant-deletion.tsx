@@ -65,7 +65,7 @@ const replicaListConfig = {
 } as const
 
 const stateLabels = {
-  stopped: () => tx("Durduruldu"),
+  stopped: () => tx("Silme durdu"),
   waiting: () => tx("Bekliyor"),
   unverified: () => tx("Doğrulanamadı"),
 }
@@ -91,19 +91,21 @@ export function TenantDeletionPanel({ tenantId, tenantName, status }: { tenantId
   const close = () => setDialog(null)
   const left = status.waiting + status.stopped + status.unverified
   const data = replicas.data
+  const counts = [tx("{0} silindi · {1} bekliyor · {2} durdu", { "0": status.deleted, "1": status.waiting, "2": status.stopped })]
+  if (status.unverified > 0) counts.push(tx("{0} doğrulanamadı", { "0": status.unverified }))
   const columns: Column<TenantDeletionReplica>[] = [
     { key: 'key', sortable: true, card: 'title', wrap: true, header: tx("Dosya"), render: replica => <span className="break-all font-mono" title={replica.key}>{replica.key.split('/').at(-1)}</span> },
     { key: 'storageName', sortable: true, header: tx("Depolama"), render: replica => replica.storageName ?? storageProviderLabel(replica.provider) },
     { key: 'state', sortable: true, card: 'status', header: tx("Durum"), render: replica => <StatusBadge level={replica.state === 'stopped' ? 'urgent' : 'neutral'}>{stateLabels[replica.state as ReplicaState]()}</StatusBadge> },
-    { key: 'reason', wrap: true, header: tx("Neden"), render: replica => <div className="flex flex-wrap items-center justify-between gap-2">
+    { key: 'reason', wrap: true, header: tx("Neden"), render: replica => <div className="flex items-center justify-between gap-2">
       <span>{reason(replica)}</span>
-      {replica.canRetry && <Button variant="outline" size="sm" disabled={retry.isPending || retryAll.isPending} onClick={() => retry.mutate(replica.replicaId)}>{tx("Yeniden dene")}</Button>}
+      {replica.canRetry && <Button variant="outline" size="sm" className="shrink-0" disabled={retry.isPending || retryAll.isPending} onClick={() => retry.mutate(replica.replicaId)}>{tx("Yeniden dene")}</Button>}
     </div> },
   ]
   const emptyMessage = data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx("Aramaya uygun kopya yok.") : tx("Bekleyen silme yok.")
 
   return <div className="space-y-4">
-    <Section card title={tx("{0} silindi · {1} bekliyor · {2} durdu", { "0": status.deleted, "1": status.waiting + status.unverified, "2": status.stopped })}
+    <Section card className="py-4" title={counts.join(' · ')}
       description={left === 0
         ? tx("Başlangıç: {0}. Silmeyi tamamlayabilirsiniz.", { "0": formatDateTime(status.requestedAt) })
         : tx("Başlangıç: {0}. Kopya kaldığı için silme henüz tamamlanamaz.", { "0": formatDateTime(status.requestedAt) })}

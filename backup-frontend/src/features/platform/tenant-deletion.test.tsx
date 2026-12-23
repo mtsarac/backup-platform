@@ -63,6 +63,11 @@ describe('tenant deletion', () => {
     expect(await screen.findByText('Tenant listesi')).toBeInTheDocument()
   })
 
+  it('counts unverified copies apart from the waiting ones', async () => {
+    mount({ ...status, unverified: 5 })
+    expect(await screen.findByText('4 silindi · 2 bekliyor · 1 durdu · 5 doğrulanamadı')).toBeInTheDocument()
+  })
+
   it('explains why a completion was refused once nothing is left', async () => {
     vi.mocked(api.completeTenantDeletion).mockRejectedValue(new ApiError(409, { code: 'secrets_unverifiable' }))
     mount(done)

@@ -937,6 +937,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Bazı yedek kopyaları henüz silinmedi. Silme tamamlandığında yeniden deneyin; yedekleme bilgisayarı çevrimdışıysa zorla bitirebilirsiniz.": {"tr":"Bazı yedek kopyaları henüz silinmedi. Silme tamamlandığında yeniden deneyin; yedekleme bilgisayarı çevrimdışıysa zorla bitirebilirsiniz.","en":"Some backup copies are not deleted yet. Try again when deletion has finished; if a backup computer is offline you can force-finish."},
   "Bekliyor": {"tr":"Bekliyor","en":"Waiting"},
   "Doğrulanamadı": {"tr":"Doğrulanamadı","en":"Not verified"},
+  "Silme durdu": {"tr":"Durduruldu","en":"Stopped"},
+  "{0} doğrulanamadı": {"tr":"{0} doğrulanamadı","en":"{0} not verified"},
   "Silme durumunu aç": {"tr":"Silme durumunu aç","en":"Open the deletion status"},
   "Bu kopyayı yedekleme bilgisayarı siler; buradan yeniden denenemez.": {"tr":"Bu kopyayı yedekleme bilgisayarı siler; buradan yeniden denenemez.","en":"The backup computer deletes this copy; it cannot be retried here."},
   "Dosya": {"tr":"Dosya","en":"File"},
