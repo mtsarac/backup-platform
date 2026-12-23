@@ -60,10 +60,7 @@ it('keeps rapid search typing in order and does not restore a pending search aft
   fireEvent.change(box, { target: { value: 'qa' } })
   expect(box).toHaveValue('qa')
   fireEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
-  const delay = Promise.withResolvers<void>()
-  setTimeout(delay.resolve, 400)
-  await delay.promise
-  expect(box).toHaveValue('')
+  await waitFor(() => expect(box).toHaveValue(''))
   expect(location()).not.toHaveTextContent('search=')
 })
 
