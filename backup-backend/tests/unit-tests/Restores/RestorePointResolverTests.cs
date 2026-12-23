@@ -74,6 +74,20 @@ public sealed class RestorePointResolverTests
     }
 
     [Fact]
+    public void A_time_between_the_last_commit_of_a_bulk_logged_log_and_its_backup_ends_the_plan_at_that_log()
+    {
+        var full = Full(T0, id: Anchor);
+        var bulk = Log(T0.AddMinutes(20), 200m, 300m, lastValid: T0.AddMinutes(10), bulkLogged: true);
+        var next = Log(T0.AddMinutes(30), 300m, 400m);
+
+        var target = RestorePointResolver.Resolve([full, bulk, next], T0.AddMinutes(15), T0.AddHours(1)).Target!;
+        var later = RestorePointResolver.Resolve([full, bulk, next], T0.AddMinutes(25), T0.AddHours(1)).Target!;
+
+        Assert.Equal([full.ArtifactId, bulk.ArtifactId], target.Members.Select(member => member.ArtifactId));
+        Assert.Equal([full.ArtifactId, bulk.ArtifactId, next.ArtifactId], later.Members.Select(member => member.ArtifactId));
+    }
+
+    [Fact]
     public void A_full_only_chain_lists_one_data_only_path_and_covers_its_own_point()
     {
         var full = Full(T0);

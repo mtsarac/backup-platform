@@ -42,6 +42,9 @@ public sealed record RestorePointMember(Guid ArtifactId, string BackupType, int 
     DateTimeOffset? LastValidRestoreTime, bool HasBulkLoggedData, string? RecoveryModel = null)
 {
     public bool IsLog => BackupType == BackupTypes.TransactionLog;
+
+    [JsonIgnore]
+    public DateTimeOffset? BulkLoggedBackupAt { get; init; }
 }
 
 public sealed record RestorePoint(Guid ArtifactId, string BackupType, DateTimeOffset At);
@@ -136,7 +139,10 @@ public static class RestorePointResolver
             coveredThroughLsn = member.LastLsn;
         }
         var members = joined.Select((member, index) => new RestorePointMember(member.ArtifactId, member.BackupType, index + 1,
-            member.ProvenThrough, member.FirstLsn, member.LastLsn, member.LastValidRestoreTime, member.HasBulkLoggedData, member.RecoveryModel)).ToArray();
+            member.ProvenThrough, member.FirstLsn, member.LastLsn, member.LastValidRestoreTime, member.HasBulkLoggedData, member.RecoveryModel)
+        {
+            BulkLoggedBackupAt = member.BackupType == BackupTypes.TransactionLog && member.HasBulkLoggedData ? member.BackupFinishedAt : null
+        }).ToArray();
         var last = members[^1];
         var latest = last.At;
         var visiblePoints = points.Where(point => point.At <= latest).ToArray();
@@ -228,6 +234,7 @@ public static class RestorePointResolver
         foreach (var log in ordered.Where(member => member.IsLog && member.Ordinal > anchor.Ordinal && member.Ordinal < nextPoint))
         {
             if (proven >= target && log.At > target) break;
+            if (result[^1].BulkLoggedBackupAt > target) return result;
             result.Add(log);
             proven = log.At;
         }
