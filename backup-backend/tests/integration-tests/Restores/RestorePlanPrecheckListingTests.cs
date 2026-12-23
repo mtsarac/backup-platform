@@ -222,7 +222,7 @@ public sealed class RestorePlanPrecheckListingTests(PostgreSqlFixture fixture) :
         Assert.Equal(RestorePointTargetOutcome.Covered, listing.Target!.Outcome);
         Assert.Equal(3, listing.Target.Members.Count);
         var members = await new PostgreSqlRestorePointStore(fixture.Options, new MutableTenantContext(agent.TenantId))
-            .ListMembersAsync(agent.TenantId, job.Id, T0.AddDays(-1), now, now, default);
+            .ListMembersAsync(agent.TenantId, job.Id, now, default);
         var direct = RestorePlanValidator.Check(listing, members);
         Assert.True(direct.IsValid, direct.Reason);
         var precheck = await Service(agent.TenantId, now).PrecheckAsync(agent.TenantId, job.Id, new RestorePlanPrecheckRequest(At: target), default);
@@ -441,7 +441,7 @@ public sealed class RestorePlanPrecheckListingTests(PostgreSqlFixture fixture) :
         await harness.StartRunAsync(store, job, key, at);
         var claim = (await BackupStoreHarness.ClaimAsync(store, agent, at))!;
         await BackupStoreHarness.StartAttemptAsync(store, claim, at);
-        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), chain), at.AddMinutes(1));
+        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), chain, job.Configuration.Destinations[0].StorageProvider), at.AddMinutes(1));
     }
 
     private static async Task CompleteLogAsync(RunStoreFacade store, StoreAgent agent, BackupJob job, string key, DateTimeOffset at, WireChain chain)
@@ -450,7 +450,7 @@ public sealed class RestorePlanPrecheckListingTests(PostgreSqlFixture fixture) :
         Assert.Equal(BackupStartOutcome.Started, started.Outcome);
         var claim = (await BackupStoreHarness.ClaimAsync(store, agent, at))!;
         await BackupStoreHarness.StartAttemptAsync(store, claim, at);
-        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), chain), at.AddMinutes(1));
+        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), chain, job.Configuration.Destinations[0].StorageProvider), at.AddMinutes(1));
     }
 
     private static async Task CompleteDifferentialAsync(RunStoreFacade store, StoreAgent agent, BackupJob job, string key, DateTimeOffset at, WireChain chain)
@@ -459,16 +459,17 @@ public sealed class RestorePlanPrecheckListingTests(PostgreSqlFixture fixture) :
         Assert.Equal(BackupStartOutcome.Started, started.Outcome);
         var claim = (await BackupStoreHarness.ClaimAsync(store, agent, at))!;
         await BackupStoreHarness.StartAttemptAsync(store, claim, at);
-        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), chain), at.AddMinutes(1));
+        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), chain, job.Configuration.Destinations[0].StorageProvider), at.AddMinutes(1));
     }
 
     private async Task<BackupJob> AddChainJobAsync(BackupStoreHarness harness, StoreAgent agent,
         BackupStorageExecutionLocation execution = BackupStorageExecutionLocation.Backend)
     {
-        var connection = await BackupStoreHarness.EnsureConnectionAsync(fixture, agent.TenantId, "local");
+        var provider = execution == BackupStorageExecutionLocation.Agent ? "local" : "central";
+        var connection = await BackupStoreHarness.EnsureConnectionAsync(fixture, agent.TenantId, provider);
         var configuration = new BackupConfiguration(DatabaseEngines.MsSql, "Database", "localhost", null, true, null,
             true, false, "default", "", false, "Preferred", "Preferred")
-        { Destinations = [new BackupDestination("local", connection.Id, true) { StorageExecutionLocation = execution }] };
+        { Destinations = [new BackupDestination(provider, connection.Id, true) { StorageExecutionLocation = execution }] };
         BackupSchedule Schedule() => BackupSchedule.Create(true, "0 * * * *", "UTC", null, T0);
         var plan = new[] { BackupPlanEntry.Create(BackupTypes.Full, Schedule()), BackupPlanEntry.Create(BackupTypes.Differential, Schedule()), BackupPlanEntry.Create(BackupTypes.TransactionLog, Schedule()) };
         await using (var context = fixture.CreatePlatformContext())
@@ -482,10 +483,10 @@ public sealed class RestorePlanPrecheckListingTests(PostgreSqlFixture fixture) :
         return (await harness.Store().CreateJobAsync(new BackupJob(Guid.NewGuid(), agent.TenantId, "Chain job", agent.AgentId, configuration, T0, plan: plan), default))!;
     }
 
-    private static Completion Success(DateTimeOffset at, WireChain chain) =>
+    private static Completion Success(DateTimeOffset at, WireChain chain, string provider) =>
         new("Succeeded", null, new BackupArtifactResult(100, BackupStoreHarness.SourceHash, BackupStoreHarness.ArtifactHash, "sha256", at,
             "{\"Engine\":\"mssql\",\"DatabaseName\":\"Database\"}", "{\"CopyOnly\":false}",
-            [new BackupReplicaResult("local", "default", "tenant/job/run/attempt/backup.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)],
+            [new BackupReplicaResult(provider, "default", "tenant/job/run/attempt/backup.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)],
             ChainMetadata: chain));
 
     private static WireChain Chain(DateTimeOffset at, string type = BackupTypes.Full, decimal? first = null, decimal? last = null) => new()

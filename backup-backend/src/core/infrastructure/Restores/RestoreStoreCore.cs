@@ -75,8 +75,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         var precheck = await context.RestorePlanPrechecks.SingleOrDefaultAsync(record => record.TenantId == tenantId && record.Id == command.PrecheckId &&
             record.JobId == jobId, cancellationToken);
         if (precheck is null || precheck.IsSuperseded) return new RestoreChainCreateResult(RestoreChainCreateOutcome.PrecheckRejected);
-        var from = (precheck.Plan.RequestedAt ?? now).AddDays(-RestorePointQuery.MaximumDays);
-        var members = await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId, from, now, now, cancellationToken);
+        var members = await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId, now, cancellationToken);
         var resolution = RestorePointResolver.Resolve(members, precheck.Plan.RequestedAt, now, latest: precheck.Plan.RequestedAt is null);
         var check = RestorePlanValidator.Revalidate(precheck.Plan, resolution, members);
         if (check.RequiresConfirmation)

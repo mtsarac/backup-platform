@@ -1,6 +1,9 @@
 using BackupPlatform.Application.Restores;
+using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Application.Tenancy;
+using BackupPlatform.Domain.Agents;
 using BackupPlatform.Domain.Backups;
+using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Restores;
 using BackupPlatform.Infrastructure.Persistence;
@@ -11,31 +14,24 @@ namespace BackupPlatform.Infrastructure.Restores;
 internal static class RestorePointMemberQuery
 {
     internal static async Task<IReadOnlyList<RestoreChainMember>> LoadAsync(PlatformDbContext context, TenantId tenantId, Guid jobId,
-        DateTimeOffset rangeFrom, DateTimeOffset to, DateTimeOffset now, CancellationToken cancellationToken, bool existingOnly = false)
+        DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var chainIds = await context.BackupChains.AsNoTracking()
-            .Where(chain => chain.TenantId == tenantId && chain.JobId == jobId && chain.CreatedAt <= to && (chain.ClosedAt == null || chain.ClosedAt >= rangeFrom))
-            .Select(chain => chain.Id).ToListAsync(cancellationToken);
-        if (chainIds.Count == 0) return [];
+        var job = await context.BackupJobs.AsNoTracking()
+            .Where(job => job.TenantId == tenantId && job.Id == jobId)
+            .Select(job => new
+            {
+                job.AgentId,
+                Revoked = context.Agents.Any(agent => agent.TenantId == tenantId && agent.Id == job.AgentId && agent.Status == AgentStatus.Revoked),
+                Direct = context.AgentCapabilities.Any(capability => capability.TenantId == tenantId && capability.AgentId == job.AgentId
+                    && capability.Identifier == TaskStorageProtocol.DirectCapability && capability.Support == CapabilitySupport.Supported)
+            }).SingleOrDefaultAsync(cancellationToken);
+        if (job is null) return [];
 
-        var lookback = new List<Guid>();
-        foreach (var chainId in chainIds)
-        {
-            var id = await context.BackupArtifacts.AsNoTracking()
-                .Where(artifact => artifact.TenantId == tenantId && artifact.ChainId == chainId && artifact.BackupType == BackupTypes.TransactionLog
-                    && artifact.BackupFinishedAt < rangeFrom)
-                .OrderByDescending(artifact => artifact.BackupFinishedAt).ThenByDescending(artifact => artifact.Id)
-                .Select(artifact => artifact.Id).FirstOrDefaultAsync(cancellationToken);
-            if (id != Guid.Empty) lookback.Add(id);
-        }
-
-        var rows = await (from artifact in context.BackupArtifacts.AsNoTracking()
-                          join chain in context.BackupChains.AsNoTracking() on artifact.ChainId!.Value equals chain.Id
-                          where artifact.TenantId == tenantId && chain.TenantId == tenantId && chain.JobId == jobId
-                              && chain.CreatedAt <= to && (chain.ClosedAt == null || chain.ClosedAt >= rangeFrom)
-                              && artifact.BackupFinishedAt != null && artifact.BackupFinishedAt <= to
-                              && (!existingOnly || artifact.Replicas.Any(replica => replica.Status != BackupReplicaStatus.Deleted))
-                              && (artifact.BackupType != BackupTypes.TransactionLog || artifact.BackupFinishedAt >= rangeFrom || lookback.Contains(artifact.Id))
+        var rows = await (from chain in context.BackupChains.AsNoTracking()
+                          join artifact in context.BackupArtifacts.AsNoTracking() on (Guid?)chain.Id equals artifact.ChainId
+                          join replica in context.BackupReplicas.AsNoTracking() on artifact.Id equals replica.ArtifactId
+                          where chain.TenantId == tenantId && chain.JobId == jobId && artifact.TenantId == tenantId && artifact.BackupFinishedAt != null
+                              && replica.TenantId == tenantId && replica.Status != BackupReplicaStatus.Deleted
                           select new
                           {
                               ArtifactId = artifact.Id,
@@ -43,6 +39,8 @@ internal static class RestorePointMemberQuery
                               chain.AnchorArtifactId,
                               chain.DatabaseName,
                               chain.DatabaseFamilyId,
+                              chain.AdmissionState,
+                              chain.BrokenReason,
                               artifact.BackupType,
                               artifact.FirstLsn,
                               artifact.LastLsn,
@@ -55,35 +53,49 @@ internal static class RestorePointMemberQuery
                               artifact.HasBulkLoggedData,
                               artifact.RecoveryModel,
                               artifact.IsCopyOnly,
-                              chain.AdmissionState,
-                              chain.BrokenReason,
-                              IsRestorable = artifact.Replicas.Any(replica => replica.VerificationState == "Verified" &&
-                                  (replica.Status == BackupReplicaStatus.Available ||
-                                   (replica.Status == BackupReplicaStatus.DeletePending && replica.DeleteAfter > now)))
+                              artifact.SourceMetadataJson,
+                              replica.Status,
+                              replica.DeleteAfter,
+                              replica.VerificationState,
+                              replica.VerifiedAt,
+                              replica.ChecksumAlgorithm,
+                              ChecksumLength = replica.Checksum.Length,
+                              replica.ExecutionLocation,
+                              replica.OwningAgentId,
+                              replica.StorageProvider,
+                              replica.StorageTarget,
+                              replica.StorageConnectionId
                           }).ToListAsync(cancellationToken);
 
-        return [.. rows.Select(row => new RestoreChainMember
+        return [.. rows.GroupBy(row => row.ArtifactId).Select(copies =>
         {
-            ArtifactId = row.ArtifactId,
-            ChainId = row.ChainId,
-            AnchorArtifactId = row.AnchorArtifactId,
-            DatabaseName = row.DatabaseName,
-            DatabaseFamilyId = row.DatabaseFamilyId,
-            BackupType = row.BackupType,
-            FirstLsn = row.FirstLsn ?? 0,
-            LastLsn = row.LastLsn ?? 0,
-            AnchorBaseLsn = row.AnchorBaseLsn,
-            DifferentialBaseLsn = row.DifferentialBaseLsn,
-            RecoveryForkId = row.RecoveryForkId ?? Guid.Empty,
-            ForkPointLsn = row.ForkPointLsn,
-            BackupFinishedAt = row.BackupFinishedAt!.Value,
-            LastValidRestoreTime = row.LastValidRestoreTime,
-            HasBulkLoggedData = row.HasBulkLoggedData ?? false,
-            RecoveryModel = row.RecoveryModel,
-            IsCopyOnly = row.IsCopyOnly ?? false,
-            IsRestorable = row.IsRestorable,
-            AdmissionState = row.AdmissionState,
-            BrokenReason = row.BrokenReason
+            var row = copies.First();
+            return new RestoreChainMember
+            {
+                ArtifactId = row.ArtifactId,
+                ChainId = row.ChainId,
+                AnchorArtifactId = row.AnchorArtifactId,
+                DatabaseName = row.DatabaseName,
+                DatabaseFamilyId = row.DatabaseFamilyId,
+                BackupType = row.BackupType,
+                FirstLsn = row.FirstLsn ?? 0,
+                LastLsn = row.LastLsn ?? 0,
+                AnchorBaseLsn = row.AnchorBaseLsn,
+                DifferentialBaseLsn = row.DifferentialBaseLsn,
+                RecoveryForkId = row.RecoveryForkId ?? Guid.Empty,
+                ForkPointLsn = row.ForkPointLsn,
+                BackupFinishedAt = row.BackupFinishedAt!.Value,
+                LastValidRestoreTime = row.LastValidRestoreTime,
+                HasBulkLoggedData = row.HasBulkLoggedData ?? false,
+                RecoveryModel = row.RecoveryModel,
+                IsCopyOnly = row.IsCopyOnly ?? false,
+                IsRestorable = copies.Any(copy => BackupRetrievability.CanBeRestored(new RestoreSource(copy.BackupType, copy.SourceMetadataJson,
+                    copy.Status, copy.DeleteAfter, copy.VerificationState, copy.VerifiedAt, copy.ChecksumAlgorithm, copy.ChecksumLength,
+                    copy.ExecutionLocation, copy.OwningAgentId, copy.StorageProvider, copy.StorageTarget, copy.StorageConnectionId),
+                    job.AgentId, job.Revoked, job.Direct, now)),
+                AdmissionState = row.AdmissionState,
+                BrokenReason = row.BrokenReason
+            };
         })];
     }
 }
@@ -96,10 +108,10 @@ public sealed class PostgreSqlRestorePointStore(DbContextOptions<PlatformDbConte
         return await context.BackupJobs.AsNoTracking().AnyAsync(job => job.TenantId == tenantId && job.Id == jobId, cancellationToken);
     }
 
-    public async Task<IReadOnlyList<RestoreChainMember>> ListMembersAsync(TenantId tenantId, Guid jobId, DateTimeOffset from, DateTimeOffset to,
-        DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<RestoreChainMember>> ListMembersAsync(TenantId tenantId, Guid jobId, DateTimeOffset now,
+        CancellationToken cancellationToken)
     {
         await using var context = new PlatformDbContext(options, tenant);
-        return await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId, from, to, now, cancellationToken);
+        return await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId, now, cancellationToken);
     }
 }

@@ -400,7 +400,7 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
         {
             keys[name] = $"{job.Id:N}/{name}.bak";
             world.Place(keys[name], content: new byte[100]);
-            return [new BackupReplicaResult("local", "local", keys[name], 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)];
+            return [new BackupReplicaResult("central", "local", keys[name], 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)];
         }
 
         async Task Full(string name, int day, decimal first)
@@ -438,7 +438,7 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
         Assert.False(world.Exists(keys["full-a"]));
         Assert.False(world.Exists(keys["log-a"]));
         var members = await new PostgreSqlRestorePointStore(world.DbOptions(), new MutableTenantContext(agent.TenantId))
-            .ListMembersAsync(agent.TenantId, job.Id, T0.AddDays(-1), now, now, default);
+            .ListMembersAsync(agent.TenantId, job.Id, now, default);
         var target = RestorePointResolver.Resolve(members, cutoff, now).Target!;
         Assert.True(target.IsCovered);
         await using var context = harness.Database.CreatePlatformContext();
@@ -843,12 +843,12 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
     }
 
     internal static async Task<BackupJob> AddChainJobAsync(BackupStoreHarness harness, StoreAgent agent, BackupRetentionPolicy? retention = null,
-        bool differentials = false)
+        bool differentials = false, string provider = "central")
     {
-        var connection = await BackupStoreHarness.EnsureConnectionAsync(harness.Database, agent.TenantId, "local");
+        var connection = await BackupStoreHarness.EnsureConnectionAsync(harness.Database, agent.TenantId, provider);
         var configuration = new BackupConfiguration(DatabaseEngines.MsSql, "Database", "localhost", null, true, null,
             true, false, "default", "", false, "Preferred", "Preferred")
-        { Destinations = [new BackupDestination("local", connection.Id, true) { StorageExecutionLocation = BackupStorageExecutionLocation.Backend }] };
+        { Destinations = [new BackupDestination(provider, connection.Id, true) { StorageExecutionLocation = BackupStorageExecutionLocation.Backend }] };
         BackupSchedule Schedule() => BackupSchedule.Create(true, "0 * * * *", "UTC", null, T0);
         var plan = new[] { BackupPlanEntry.Create(BackupTypes.Full, Schedule()), BackupPlanEntry.Create(BackupTypes.TransactionLog, Schedule()) };
         if (differentials) plan = [.. plan, BackupPlanEntry.Create(BackupTypes.Differential, Schedule())];
@@ -870,7 +870,7 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
     private static Completion Success(DateTimeOffset at, WireChain chain, IReadOnlyList<BackupReplicaResult>? replicas = null) =>
         new("Succeeded", null, new BackupArtifactResult(replicas?[0].SizeBytes ?? 100, BackupStoreHarness.SourceHash, BackupStoreHarness.ArtifactHash, "sha256", at,
             "{\"Engine\":\"mssql\",\"DatabaseName\":\"Database\"}", "{\"CopyOnly\":false}",
-            replicas ?? [new BackupReplicaResult("local", "default", "tenant/job/run/attempt/backup.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)],
+            replicas ?? [new BackupReplicaResult("central", "default", "tenant/job/run/attempt/backup.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)],
             ChainMetadata: chain));
 
     internal static WireChain Chain(DateTimeOffset at, string type = BackupTypes.Full, decimal? first = null, decimal? last = null) => new()

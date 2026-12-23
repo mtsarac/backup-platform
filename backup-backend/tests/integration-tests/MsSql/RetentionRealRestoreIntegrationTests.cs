@@ -68,7 +68,7 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
             world.Place(keys[name], content: content);
             var at = taken.Chain.BackupFinishedAt;
             await RetentionRestorePathTests.CompleteLogAsync(store, agent, job, name, at, taken.Chain,
-                [new BackupReplicaResult("local", "local", keys[name], content.Length, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)]);
+                [new BackupReplicaResult("central", "local", keys[name], content.Length, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)]);
         }
 
         await Insert();
@@ -111,7 +111,7 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
         Assert.Equal([keys["full-a"], keys["log-0"]], claims.Select(claim => claim.Key).Order());
 
         var members = await new PostgreSqlRestorePointStore(world.DbOptions(), new MutableTenantContext(agent.TenantId))
-            .ListMembersAsync(agent.TenantId, job.Id, DateTimeOffset.MinValue, now, now, default);
+            .ListMembersAsync(agent.TenantId, job.Id, now, default);
 
         async Task<int[]> Restore(DateTimeOffset at, string suffix)
         {

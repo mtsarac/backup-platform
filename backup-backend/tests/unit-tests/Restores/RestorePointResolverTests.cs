@@ -1,3 +1,4 @@
+using BackupPlatform.Application.Restores;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Restores;
 
@@ -394,5 +395,39 @@ public sealed class RestorePointResolverTests
 
         Assert.Equal(RestorePointTargetOutcome.Covered, resolution.Target!.Outcome);
         Assert.Equal([full.ArtifactId, first.ArtifactId, second.ArtifactId], resolution.Target.Members.Select(member => member.ArtifactId));
+    }
+
+    [Fact]
+    public void An_older_full_that_no_point_inside_the_period_needs_does_not_exceed_keep_for()
+    {
+        var older = Full(Now.AddDays(-25));
+        var newer = Full(Now.AddDays(-5), first: 300m, last: 350m);
+
+        var window = RestorePointWindow.From(RestorePointResolver.Paths([older, newer]), TimeSpan.FromDays(10), Now);
+
+        Assert.False(window!.ExceedsKeepFor);
+    }
+
+    [Fact]
+    public void An_older_full_behind_a_coverage_gap_that_a_differential_needs_exceeds_keep_for()
+    {
+        var full = Full(Now.AddDays(-25));
+        var differential = Differential(Now.AddDays(-5), full.ArtifactId);
+
+        var window = RestorePointWindow.From(RestorePointResolver.Paths([full, differential]), TimeSpan.FromDays(10), Now);
+
+        Assert.True(window!.ExceedsKeepFor);
+    }
+
+    [Fact]
+    public void Logs_that_reach_from_an_older_full_into_the_period_exceed_keep_for()
+    {
+        var older = Full(Now.AddDays(-25));
+        var log = Log(Now.AddDays(-5), 200m, 300m);
+        var newer = Full(Now.AddDays(-4), first: 300m, last: 350m);
+
+        var window = RestorePointWindow.From(RestorePointResolver.Paths([older, log, newer]), TimeSpan.FromDays(10), Now);
+
+        Assert.True(window!.ExceedsKeepFor);
     }
 }
