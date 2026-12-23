@@ -236,6 +236,31 @@ describe('Storage connections list and detail', () => {
     expect(screen.getByRole('button', { name: 'Kapasiteyi sorgula' })).toBeDisabled()
   })
 
+  it('keeps the capacity probe button usable when the target is unreachable', async () => {
+    vi.mocked(api.getTenantConnectionCapacity).mockResolvedValue({
+      connectionId: 'conn-local', totalBytes: null, usedBytes: null, freeBytes: null,
+      status: 'CapacityUnavailable', reportedAt: '2026-10-21T10:00:00Z',
+    })
+    mount(detail('conn-local'))
+    expect(await screen.findByText('Kapasite bilgisi alınamadı')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Kapasiteyi sorgula' })).toBeEnabled()
+  })
+
+  it('keeps polling an unreachable target while a capacity task is retained and shows the result', async () => {
+    vi.mocked(api.getTenantConnectionCapacity)
+      .mockResolvedValueOnce({
+        connectionId: 'conn-local', totalBytes: null, usedBytes: null, freeBytes: null, taskId: 'task-1',
+        status: 'CapacityUnavailable', reportedAt: '2026-10-21T10:00:00Z',
+      })
+      .mockResolvedValue({
+        connectionId: 'conn-local', totalBytes: 100_000, usedBytes: 20_000, freeBytes: 80_000,
+        status: 'Available', reportedAt: '2026-10-21T10:05:00Z',
+      })
+    mount(detail('conn-local'))
+    expect(await screen.findByText('Kapasite bilgisi alınamadı')).toBeInTheDocument()
+    expect(await screen.findByText('Yeterli boş alan var.', {}, { timeout: 6_000 })).toBeInTheDocument()
+  })
+
   it.each([
     { used: 79_900, status: 'Available' as const, tone: 'bg-primary' },
     { used: 80_000, status: 'Warning' as const, tone: 'bg-warning' },
