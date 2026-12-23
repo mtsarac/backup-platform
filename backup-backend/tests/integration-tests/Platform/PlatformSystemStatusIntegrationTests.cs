@@ -11,6 +11,8 @@ using BackupPlatform.Api.Security;
 using BackupPlatform.Domain.Agents;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Monitoring;
+using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Domain.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -318,6 +320,7 @@ public sealed class PlatformSystemStatusIntegrationTests(PostgreSqlFixture fixtu
         await using var _ = isolated;
         await using var __ = world;
         var agent = await world.EnrollAsync(await world.CreateTenantAsync());
+        using (var heartbeat = await world.HeartbeatAsync(agent)) Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
         await using (var context = isolated.CreatePlatformContext())
         {
             (await context.Agents.SingleAsync(row => row.Id == new AgentId(agent.AgentId))).BindCertificate();
@@ -335,6 +338,11 @@ public sealed class PlatformSystemStatusIntegrationTests(PostgreSqlFixture fixtu
         entry = Entry(await StatusAsync(admin), CertificateSources.AgentMtls);
         Assert.Equal(CertificateStates.Unknown, entry.GetProperty("state").GetString());
         Assert.Equal(JsonValueKind.Null, entry.GetProperty("expiresAt").ValueKind);
+        clock.Advance(TimeSpan.FromMinutes(16));
+
+        var afterAdvance = await StatusAsync(admin);
+        Assert.Equal(CertificateStates.Unknown, Entry(afterAdvance, CertificateSources.AgentMtls).GetProperty("state").GetString());
+        Assert.Equal(1, afterAdvance.GetProperty("agents").GetProperty("silent").GetInt32());
     }
 
     [Fact]
@@ -386,7 +394,7 @@ public sealed class PlatformSystemStatusIntegrationTests(PostgreSqlFixture fixtu
         await using (var scope = world.Factory.Services.CreateAsyncScope())
         {
             await scope.ServiceProvider.GetRequiredService<IAgentRegistryStore>().RecordCertificateIssuedAsync(
-                new TenantId(agent.TenantId), new AgentId(agent.AgentId), "renewed", renewedExpiry, renewedAt, default);
+                new TenantId(agent.TenantId), new AgentId(agent.AgentId), agent.CredentialId, "renewed", renewedExpiry, renewedAt, default);
         }
 
         var renewed = Entry(await StatusAsync(admin), CertificateSources.AgentMtls);
@@ -414,7 +422,47 @@ public sealed class PlatformSystemStatusIntegrationTests(PostgreSqlFixture fixtu
         clock.Advance(TimeSpan.FromHours(25));
         admin = await PlatformAdminAsync(world);
 
-        Assert.Equal(CertificateStates.Expired, Entry(await StatusAsync(admin), CertificateSources.Credential).GetProperty("state").GetString());
+        Assert.Equal(CertificateStates.Unknown, Entry(await StatusAsync(admin), CertificateSources.Credential).GetProperty("state").GetString());
+        await using (var scope = world.Factory.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<PlatformAlertService>().SweepAsync(default);
+        await using (var context = isolated.CreatePlatformContext())
+            Assert.Empty(await context.PlatformAlertConditions.ToListAsync());
+    }
+
+    [Fact]
+    public async Task An_active_agent_that_loses_its_credential_is_not_silent_and_raises_one_condition()
+    {
+        var clock = new MutableClock();
+        var (isolated, world, admin) = await IsolatedWorldAsync(clock);
+        await using var _ = isolated;
+        await using var __ = world;
+        var agent = await world.EnrollAsync(await world.CreateTenantAsync());
+        using (var heartbeat = await world.HeartbeatAsync(agent)) Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
+
+        await using (var context = isolated.CreatePlatformContext())
+        {
+            (await context.AgentCredentials.SingleAsync(row => row.Id == agent.CredentialId))
+                .Revoke(AgentCredentialRevocationReason.AgentRevoked, clock.GetUtcNow());
+            await context.SaveChangesAsync();
+        }
+
+        clock.Advance(TimeSpan.FromMinutes(16));
+        var document = await StatusAsync(admin);
+        Assert.Equal(0, document.GetProperty("agents").GetProperty("silent").GetInt32());
+        var credential = Entry(document, CertificateSources.Credential);
+        Assert.Equal(CertificateStates.Unusable, credential.GetProperty("state").GetString());
+        Assert.Equal(1, credential.GetProperty("count").GetInt32());
+
+        await using (var scope = world.Factory.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<PlatformAlertService>().SweepAsync(default);
+
+        await using (var context = isolated.CreatePlatformContext())
+        {
+            var condition = Assert.Single(await context.PlatformAlertConditions.ToListAsync());
+            Assert.Equal("certificate:agent_credential:expiry", condition.Key);
+            Assert.Equal(PlatformAlertState.Active, condition.State);
+            Assert.Equal(NotificationSeverity.Critical, condition.Severity);
+        }
     }
 
     private static JsonElement Entry(JsonElement document, string source) =>

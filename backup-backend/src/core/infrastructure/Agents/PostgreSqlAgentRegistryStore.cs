@@ -32,14 +32,24 @@ public sealed class PostgreSqlAgentRegistryStore(DbContextOptions<PlatformDbCont
             .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.CertificateBound, true), cancellationToken);
     }
 
-    public async Task RecordCertificateIssuedAsync(TenantId tenantId, AgentId agentId, string serialNumber, DateTimeOffset expiresAt, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task RecordCertificateIssuedAsync(TenantId tenantId, AgentId agentId, Guid credentialId, string serialNumber, DateTimeOffset expiresAt, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         var agent = await context.Agents.SingleAsync(row => row.Id == agentId && row.TenantId == tenantId, cancellationToken);
-        agent.RecordCertificate(expiresAt, now);
+        var credential = await context.AgentCredentials.SingleAsync(
+            row => row.Id == credentialId && row.AgentId == agentId && row.TenantId == tenantId, cancellationToken);
+        if (credential.Status == AgentCredentialStatus.Pending)
+        {
+            agent.RecordPendingCertificate(expiresAt, now, credential.Id);
+        }
+        else
+        {
+            agent.BindCertificate();
+            agent.RecordCertificate(expiresAt, now);
+        }
         context.RecordAudit(AuditEvent.Record(
             now, UserId.System, AuditActorKind.System, AuditActions.AgentCertificateIssued, tenantId,
-            "agent", agentId.ToString(), new Dictionary<string, object?> { ["serialNumber"] = serialNumber }));
+            "agent", agentId.ToString(), new Dictionary<string, object?> { ["serialNumber"] = serialNumber, ["credentialGeneration"] = credential.Generation }));
         await context.SaveChangesAsync(cancellationToken);
     }
 
@@ -61,6 +71,7 @@ public sealed class PostgreSqlAgentRegistryStore(DbContextOptions<PlatformDbCont
         if (decision.ReplacedPending is { } replaced)
         {
             replaced.Revoke(AgentCredentialRevocationReason.RotationReplaced, now);
+            state.Agent.ClearPendingCertificate();
             await context.SaveChangesAsync(cancellationToken);
         }
         var issued = AgentCredential.IssuePending(state.Agent.Id, state.Agent.TenantId, decision.NextGeneration, now, pendingLifetime);
@@ -100,6 +111,7 @@ public sealed class PostgreSqlAgentRegistryStore(DbContextOptions<PlatformDbCont
                 }
                 decision.Pending!.Activate(now);
                 state.Agent.RecordCredentialRotation();
+                state.Agent.PromotePendingCertificate(decision.Pending!.Id);
                 context.RecordAudit(AuditEvent.Record(
                     now, UserId.System, AuditActorKind.System, AuditActions.AgentCredentialRotationConfirmed, caller.TenantId,
                     "agent", caller.AgentId.ToString(),

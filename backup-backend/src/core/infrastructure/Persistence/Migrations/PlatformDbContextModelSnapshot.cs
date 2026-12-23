@@ -339,6 +339,15 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("InstallationId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("PendingCertificateCredentialId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("PendingCertificateExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("PendingCertificateRecordedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Software")
                         .IsRequired()
                         .HasColumnType("jsonb");
@@ -379,6 +388,8 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_agents_id_nonempty", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
 
                             t.HasCheckConstraint("ck_agents_installation_id", "\"InstallationId\" IS NULL OR \"InstallationId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_agents_pending_certificate_expiry", "(\"PendingCertificateExpiresAt\" IS NULL) = (\"PendingCertificateRecordedAt\" IS NULL) AND (\"PendingCertificateExpiresAt\" IS NULL) = (\"PendingCertificateCredentialId\" IS NULL)");
 
                             t.HasCheckConstraint("ck_agents_status", "\"Status\" BETWEEN 1 AND 4");
 

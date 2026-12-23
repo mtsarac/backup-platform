@@ -53,8 +53,8 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
     public static SystemStatusResponse Snapshot(int silentAgents = 0, IReadOnlyList<SystemStatusCertificate>? certificates = null, params SystemStatusArea[] areas) =>
         new(DateTimeOffset.UnixEpoch, areas, new SystemStatusAgentSection(silentAgents, 15), certificates ?? [], 0, []);
 
-    public static SystemStatusCertificate Certificate(string state, DateTimeOffset? expiresAt = null, int? daysRemaining = null, string source = PublicHttpsCertificateObserver.Source, int warningDays = 14) => new(
-        source, state, $"{source}.example.com", expiresAt, daysRemaining, warningDays, null);
+    public static SystemStatusCertificate Certificate(string state, DateTimeOffset? expiresAt = null, int? daysRemaining = null, string source = PublicHttpsCertificateObserver.Source, int warningDays = 14, int count = 0) => new(
+        source, state, $"{source}.example.com", expiresAt, daysRemaining, warningDays, null, count);
 
     public async Task ConfigureSmtpAsync(int port)
     {

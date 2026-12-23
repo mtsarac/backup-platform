@@ -41,6 +41,9 @@ public sealed class Agent : ITenantOwned
     public bool CertificateBound { get; private set; }
     public DateTimeOffset? CertificateExpiresAt { get; private set; }
     public DateTimeOffset? CertificateRecordedAt { get; private set; }
+    public DateTimeOffset? PendingCertificateExpiresAt { get; private set; }
+    public DateTimeOffset? PendingCertificateRecordedAt { get; private set; }
+    public Guid? PendingCertificateCredentialId { get; private set; }
 
     public void RecordEnrollment()
     {
@@ -60,6 +63,30 @@ public sealed class Agent : ITenantOwned
         EnsureEnrolled();
         CertificateExpiresAt = expiresAt.ToUniversalTime();
         CertificateRecordedAt = recordedAt.ToUniversalTime();
+    }
+
+    public void RecordPendingCertificate(DateTimeOffset expiresAt, DateTimeOffset recordedAt, Guid credentialId)
+    {
+        EnsureEnrolled();
+        if (credentialId == Guid.Empty) throw new ArgumentException("A credential identifier must not be empty.", nameof(credentialId));
+        PendingCertificateExpiresAt = expiresAt.ToUniversalTime();
+        PendingCertificateRecordedAt = recordedAt.ToUniversalTime();
+        PendingCertificateCredentialId = credentialId;
+    }
+
+    public void ClearPendingCertificate()
+    {
+        PendingCertificateExpiresAt = null;
+        PendingCertificateRecordedAt = null;
+        PendingCertificateCredentialId = null;
+    }
+
+    public void PromotePendingCertificate(Guid credentialId)
+    {
+        if (PendingCertificateCredentialId != credentialId) return;
+        CertificateExpiresAt = PendingCertificateExpiresAt;
+        CertificateRecordedAt = PendingCertificateRecordedAt;
+        ClearPendingCertificate();
     }
 
     public void Disable()

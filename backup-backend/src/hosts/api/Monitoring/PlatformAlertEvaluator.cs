@@ -52,41 +52,74 @@ public static class PlatformAlertEvaluator
         return observations;
     }
 
-    private static NotificationSeverity? CertificateSeverity(SystemStatusCertificate certificate) => certificate.State switch
+    private static NotificationSeverity? CertificateSeverity(SystemStatusCertificate entry) => entry.State switch
     {
-        CertificateStates.Expired => NotificationSeverity.Critical,
+        CertificateStates.Expired or CertificateStates.Unusable => NotificationSeverity.Critical,
         CertificateStates.Expiring or CertificateStates.Unreachable => NotificationSeverity.Warning,
-        CertificateStates.Unknown when certificate.Source is CertificateSources.AgentMtls or PublicHttpsCertificateObserver.Source => NotificationSeverity.Warning,
+        CertificateStates.Unknown when entry.Source is CertificateSources.AgentMtls or PublicHttpsCertificateObserver.Source => NotificationSeverity.Warning,
         _ => null
     };
 
-    private static string CertificateTitle(SystemStatusCertificate certificate) => certificate.State switch
+    private static string CertificateTitle(SystemStatusCertificate entry) =>
+        entry.Source == CertificateSources.Credential ? CredentialTitle(entry.State) : entry.State switch
+        {
+            CertificateStates.Expired => $"{SourceName(entry.Source)} certificate has expired",
+            CertificateStates.Expiring => $"{SourceName(entry.Source)} certificate is expiring",
+            CertificateStates.Unreachable => $"{SourceName(entry.Source)} certificate is unreachable",
+            CertificateStates.Unknown => $"{SourceName(entry.Source)} certificate expiry is unknown",
+            _ => $"{SourceName(entry.Source)} certificate recovered"
+        };
+
+    private static string CredentialTitle(string state) => state switch
     {
-        CertificateStates.Expired => $"{SourceName(certificate.Source)} certificate has expired",
-        CertificateStates.Expiring => $"{SourceName(certificate.Source)} certificate is expiring",
-        CertificateStates.Unreachable => $"{SourceName(certificate.Source)} endpoint is unreachable",
-        CertificateStates.Unknown => $"{SourceName(certificate.Source)} certificate expiry is unknown",
-        _ => $"{SourceName(certificate.Source)} certificate recovered"
+        CertificateStates.Expired => "Agent credential secret has expired",
+        CertificateStates.Unusable => "Agent credential is missing or revoked",
+        CertificateStates.Unknown => "Agent credential secret expiry is unknown",
+        _ => "Agent credential secret recovered"
     };
 
-    private static string CertificateBody(SystemStatusCertificate certificate)
+    private static string CertificateBody(SystemStatusCertificate entry)
     {
-        var expiry = certificate.ExpiresAt?.ToString("yyyy-MM-dd") ?? "an unknown date";
-        return certificate.State switch
+        var expiry = entry.ExpiresAt?.ToString("yyyy-MM-dd") ?? "an unknown date";
+        var body = entry.Source switch
         {
-            CertificateStates.Expired => $"The certificate for {certificate.Subject} expired on {expiry}.",
-            CertificateStates.Expiring => $"The certificate for {certificate.Subject} expires on {expiry} with {certificate.DaysRemaining} days remaining and a {certificate.WarningDays} day warning threshold.",
-            CertificateStates.Unreachable => $"No usable certificate was received from {certificate.Subject} within the configured timeout.",
-            CertificateStates.Unknown => $"The expiry of the certificate for {certificate.Subject} is unknown.",
-            _ => $"The certificate for {certificate.Subject} is valid until {expiry}."
+            CertificateSources.AgentMtls => entry.State switch
+            {
+                CertificateStates.Expired or CertificateStates.Expiring =>
+                    $"{entry.Count} agent certificates are expired or within the {entry.WarningDays} day warning window.",
+                CertificateStates.Unknown => "The expiry of at least one agent certificate is unknown.",
+                _ => entry.ExpiresAt is null ? "No agent certificate expiry is recorded." : $"Every agent certificate is valid until at least {expiry}."
+            },
+            CertificateSources.Issuer => entry.State switch
+            {
+                CertificateStates.Expired => $"The agent mTLS issuer certificate expired on {expiry}.",
+                CertificateStates.Expiring => $"The agent mTLS issuer certificate expires on {expiry} with {entry.DaysRemaining} days remaining and a {entry.WarningDays} day warning threshold.",
+                CertificateStates.Unknown => "The agent mTLS issuer is not loaded.",
+                _ => $"The agent mTLS issuer certificate is valid until {expiry}."
+            },
+            CertificateSources.Credential => entry.State switch
+            {
+                CertificateStates.Expired => $"{entry.Count} agent computers have an expired credential secret.",
+                CertificateStates.Unusable => $"{entry.Count} agent computers have a missing or revoked credential.",
+                CertificateStates.Unknown => "No pending agent credential secret expiry is recorded.",
+                _ => $"The next agent credential secret expires on {expiry}."
+            },
+            _ => entry.State switch
+            {
+                CertificateStates.Expired => $"The public HTTPS certificate expired on {expiry}.",
+                CertificateStates.Expiring => $"The public HTTPS certificate expires on {expiry} with {entry.DaysRemaining} days remaining and a {entry.WarningDays} day warning threshold.",
+                CertificateStates.Unreachable => $"No usable certificate was received from {entry.Subject} within the configured timeout.",
+                CertificateStates.Unknown => $"A certificate was received from {entry.Subject} but its expiry could not be read.",
+                _ => $"The public HTTPS certificate is valid until {expiry}."
+            }
         };
+        return entry.Source == CertificateSources.AgentMtls && entry.Detail is not null ? $"{body} {entry.Detail}" : body;
     }
 
     private static string SourceName(string source) => source switch
     {
         CertificateSources.AgentMtls => "Agent mTLS",
         CertificateSources.Issuer => "Agent mTLS issuer",
-        CertificateSources.Credential => "Agent credential secret",
         _ => "Public HTTPS"
     };
 }

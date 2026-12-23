@@ -30,6 +30,11 @@ public sealed class PostgreSqlPlatformAgentStore(DbContextOptions<PlatformDbCont
         .Date("lastSeenAt", row => row.Record == null ? (DateTimeOffset?)null : row.Record.LastSeenAt)
         .Date("enrolledAt", row => row.EnrolledAt);
 
+    private static readonly System.Linq.Expressions.Expression<Func<Agent, bool>> CertificateIsCoherent =
+        agent => agent.CertificateExpiresAt != null
+            && agent.CertificateRecordedAt != null
+            && agent.CertificateExpiresAt > agent.CertificateRecordedAt;
+
     public async Task<PagedResult<PlatformAgentRow>> ListAsync(
         PlatformAgentFilter filter, ListQuery listQuery, DateTimeOffset now, TimeSpan offlineTimeout, CancellationToken cancellationToken)
     {
@@ -114,14 +119,17 @@ public sealed class PostgreSqlPlatformAgentStore(DbContextOptions<PlatformDbCont
     public async Task<int> CountSilentAsync(DateTimeOffset now, TimeSpan silentAfter, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        var cutoff = (now - silentAfter).ToUniversalTime();
-        return await (from agent in context.Agents.AsNoTracking()
+        var current = now.ToUniversalTime();
+        var cutoff = (current - silentAfter).ToUniversalTime();
+        var expiredCertificateAgents = context.Agents.AsNoTracking()
+            .Where(CertificateIsCoherent)
+            .Where(agent => agent.CertificateExpiresAt <= current)
+            .Select(agent => agent.Id);
+        return await (from agent in AgentsWithUsableCredential(context, current)
                       join record in context.AgentConnectivity.AsNoTracking() on agent.Id equals record.AgentId
-                      where agent.Status == AgentStatus.Active
-                         && record.LastHeartbeatAt != null
+                      where record.LastHeartbeatAt != null
                          && record.LastHeartbeatAt <= cutoff
-                         && (agent.CertificateExpiresAt == null || agent.CertificateExpiresAt > now)
-                         && context.AgentCredentials.Any(credential => credential.AgentId == agent.Id && credential.Status == AgentCredentialStatus.Active)
+                         && !expiredCertificateAgents.Contains(agent.Id)
                       select agent.Id).CountAsync(cancellationToken);
     }
 
@@ -130,50 +138,61 @@ public sealed class PostgreSqlPlatformAgentStore(DbContextOptions<PlatformDbCont
         await using var context = PlatformOperationsDbContext.Create(options);
         var current = now.ToUniversalTime();
         var warningCutoff = current + warningWindow;
+        var bound = context.Agents.AsNoTracking().Where(agent => agent.CertificateBound && agent.Status != AgentStatus.Revoked);
+        var known = await bound.Where(CertificateIsCoherent).GroupBy(_ => 1).Select(group => new
+        {
+            Total = group.Count(),
+            Nearest = group.Min(agent => agent.CertificateExpiresAt),
+            ExpiringSoon = group.Count(agent => agent.CertificateExpiresAt > current && agent.CertificateExpiresAt <= warningCutoff),
+            Expired = group.Count(agent => agent.CertificateExpiresAt <= current)
+        }).SingleOrDefaultAsync(cancellationToken);
+        var boundCount = await bound.CountAsync(cancellationToken);
         var revoked = await context.Agents.AsNoTracking()
             .CountAsync(agent => agent.CertificateBound && agent.Status == AgentStatus.Revoked, cancellationToken);
-        var certificates = await context.Agents.AsNoTracking()
-            .Where(agent => agent.CertificateBound && agent.Status != AgentStatus.Revoked)
-            .GroupBy(_ => 1)
-            .Select(group => new
-            {
-                Nearest = group.Where(agent => agent.CertificateExpiresAt != null
-                        && agent.CertificateRecordedAt != null
-                        && agent.CertificateExpiresAt > agent.CertificateRecordedAt)
-                    .Min(agent => agent.CertificateExpiresAt),
-                ExpiringSoon = group.Count(agent => agent.CertificateExpiresAt != null
-                    && agent.CertificateRecordedAt != null
-                    && agent.CertificateExpiresAt > agent.CertificateRecordedAt
-                    && agent.CertificateExpiresAt > current
-                    && agent.CertificateExpiresAt <= warningCutoff),
-                Expired = group.Count(agent => agent.CertificateExpiresAt != null
-                    && agent.CertificateRecordedAt != null
-                    && agent.CertificateExpiresAt > agent.CertificateRecordedAt
-                    && agent.CertificateExpiresAt <= current),
-                Unknown = group.Count(agent => agent.CertificateExpiresAt == null
-                    || agent.CertificateRecordedAt == null
-                    || agent.CertificateExpiresAt <= agent.CertificateRecordedAt)
-            })
-            .SingleOrDefaultAsync(cancellationToken);
-        var credentials = await (from credential in context.AgentCredentials.AsNoTracking()
-                                 join agent in context.Agents.AsNoTracking() on credential.AgentId equals agent.Id
-                                 where agent.Status != AgentStatus.Revoked && credential.Status != AgentCredentialStatus.Revoked
-                                 group credential by 1 into grouped
-                                 select new
-                                 {
-                                     Nearest = grouped.Min(credential => credential.ExpiresAt),
-                                     Expired = grouped.Count(credential => credential.ExpiresAt != null && credential.ExpiresAt <= current),
-                                     Unknown = grouped.Count(credential => credential.ExpiresAt != null && credential.ExpiresAt <= credential.IssuedAt)
-                                 })
-            .SingleOrDefaultAsync(cancellationToken);
+        var activeAgents = await context.Agents.AsNoTracking().CountAsync(agent => agent.Status == AgentStatus.Active, cancellationToken);
+        var usableAgents = await AgentsWithUsableCredential(context, current).CountAsync(cancellationToken);
+        var expiredCredentials = await (from agent in context.Agents.AsNoTracking()
+                                        join credential in context.AgentCredentials.AsNoTracking() on agent.Id equals credential.AgentId
+                                        where agent.Status == AgentStatus.Active
+                                           && credential.Status == AgentCredentialStatus.Active
+                                           && credential.ExpiresAt != null
+                                           && credential.ExpiresAt <= current
+                                        select agent.Id).CountAsync(cancellationToken);
+        var nearestCredential = await (from credential in context.AgentCredentials.AsNoTracking()
+                                       join agent in context.Agents.AsNoTracking() on credential.AgentId equals agent.Id
+                                       where agent.Status != AgentStatus.Revoked
+                                          && credential.Status == AgentCredentialStatus.Pending
+                                          && credential.ExpiresAt != null
+                                          && credential.ExpiresAt > credential.IssuedAt
+                                          && credential.ExpiresAt > current
+                                       orderby credential.ExpiresAt
+                                       select credential.ExpiresAt).FirstOrDefaultAsync(cancellationToken);
+        var impaired = activeAgents - usableAgents;
+        var expired = Math.Min(expiredCredentials, impaired);
+        var revokedCredentialAgents = await context.Agents.AsNoTracking()
+            .Where(agent => agent.Status == AgentStatus.Active)
+            .Where(agent => !context.AgentCredentials.Any(credential => credential.AgentId == agent.Id && credential.Status == AgentCredentialStatus.Active))
+            .Where(agent => context.AgentCredentials.Any(credential => credential.AgentId == agent.Id && credential.Status == AgentCredentialStatus.Revoked))
+            .CountAsync(cancellationToken);
+        var revokedCredentialCount = Math.Min(revokedCredentialAgents, impaired - expired);
         return new AgentCertificateSummary(
-            certificates?.Nearest,
-            certificates?.ExpiringSoon ?? 0,
-            certificates?.Expired ?? 0,
-            certificates?.Unknown ?? 0,
+            known?.Nearest,
+            known?.ExpiringSoon ?? 0,
+            known?.Expired ?? 0,
+            boundCount - (known?.Total ?? 0),
             revoked,
-            credentials?.Nearest,
-            credentials?.Expired ?? 0,
-            credentials?.Unknown ?? 0);
+            nearestCredential,
+            expired,
+            revokedCredentialCount,
+            impaired - expired - revokedCredentialCount);
     }
+
+    private static IQueryable<Agent> AgentsWithUsableCredential(PlatformDbContext context, DateTimeOffset now) =>
+        context.Agents.AsNoTracking()
+            .Where(agent => agent.Status == AgentStatus.Active)
+            .Where(agent => context.AgentCredentials.Any(credential =>
+                credential.AgentId == agent.Id
+                && credential.Status == AgentCredentialStatus.Active
+                && credential.Generation == agent.CredentialGeneration
+                && (credential.ExpiresAt == null || credential.ExpiresAt > now)));
 }

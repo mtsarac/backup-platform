@@ -315,4 +315,38 @@ public sealed class PlatformAlertDeliveryIntegrationTests
             Assert.Empty(await world.ConditionsAsync());
         });
     }
+
+    [Fact]
+    public async Task An_expired_agent_certificate_is_delivered_and_its_renewal_sends_the_recovery()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var source = new FakeStatusSource
+            {
+                Document = PlatformAlertWorld.Snapshot(certificates:
+                [
+                    PlatformAlertWorld.Certificate(CertificateStates.Expired, world.Clock.GetUtcNow().AddDays(-1), -1, CertificateSources.AgentMtls, 7, 1)
+                ])
+            };
+            var service = world.Service(source);
+
+            Assert.Equal(1, await service.SweepAsync(default));
+            Assert.Equal(1, await world.Processor().ProcessAsync("owner-1", default));
+            var expired = MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[0])));
+            Assert.Contains("Agent mTLS certificate has expired", expired.Subject);
+            Assert.Contains("1 agent certificates", expired.TextBody);
+
+            source.Document = PlatformAlertWorld.Snapshot(certificates:
+            [
+                PlatformAlertWorld.Certificate(CertificateStates.Valid, world.Clock.GetUtcNow().AddDays(30), 30, CertificateSources.AgentMtls, 7)
+            ]);
+            Assert.Equal(1, await service.SweepAsync(default));
+            Assert.Equal(1, await world.Processor().ProcessAsync("owner-2", default));
+            Assert.Equal(2, smtp.Messages.Count);
+            Assert.Contains("recovered", MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[1]))).Subject);
+        });
+    }
 }

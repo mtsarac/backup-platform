@@ -127,11 +127,14 @@ public sealed class SystemStatusService(
 
     private static SystemStatusCertificate AgentMtlsCertificate(AgentCertificateSummary summary, MonitoringOptions monitoring, DateTimeOffset now)
     {
-        var detail = summary.CertificatesRevoked > 0 ? $"{summary.CertificatesRevoked} revoked agent certificates are excluded." : null;
+        var details = new List<string>();
+        if (summary.CertificatesUnknown > 0) details.Add($"{summary.CertificatesUnknown} agent certificates have an unknown expiry.");
+        if (summary.CertificatesRevoked > 0) details.Add($"{summary.CertificatesRevoked} revoked agent certificates are excluded.");
         return new(CertificateSources.AgentMtls,
             CertificateStatus.AggregateState(summary.CertificatesExpired, summary.CertificatesExpiringSoon, summary.CertificatesUnknown),
             "Agent mTLS certificates", summary.NearestCertificateExpiry,
-            CertificateStatus.DaysRemaining(summary.NearestCertificateExpiry, now), monitoring.AgentCertificateWarningDays, detail,
+            CertificateStatus.DaysRemaining(summary.NearestCertificateExpiry, now), monitoring.AgentCertificateWarningDays,
+            details.Count == 0 ? null : string.Join(" ", details),
             summary.CertificatesExpired + summary.CertificatesExpiringSoon);
     }
 
@@ -147,15 +150,16 @@ public sealed class SystemStatusService(
 
     private static SystemStatusCertificate CredentialCertificate(AgentCertificateSummary summary, DateTimeOffset now)
     {
-        var expiresAt = summary.NearestCredentialExpiry;
-        var state = expiresAt is null
-            ? CertificateStates.Unknown
-            : summary.CredentialsExpired > 0
-                ? CertificateStates.Expired
-                : summary.CredentialsUnknown > 0 ? CertificateStates.Unknown : CertificateStates.Valid;
-        return new(CertificateSources.Credential, state, "Agent credential secrets", expiresAt,
-            CertificateStatus.DaysRemaining(expiresAt, now), 0,
-            summary.CredentialsUnknown > 0 ? $"{summary.CredentialsUnknown} credential secret expiries predate their issuance and are unknown." : null,
-            summary.CredentialsExpired);
+        var affected = summary.CredentialsImpaired;
+        var state = affected > 0
+            ? summary.CredentialsExpired > 0 ? CertificateStates.Expired : CertificateStates.Unusable
+            : summary.NearestCredentialExpiry is null ? CertificateStates.Unknown : CertificateStates.Valid;
+        var details = new List<string>();
+        if (affected > 0) details.Add($"{summary.CredentialsExpired} expired, {summary.CredentialsRevoked} revoked, {summary.CredentialsMissing} missing.");
+        details.Add(summary.NearestCredentialExpiry is { } expiry
+            ? $"The nearest pending rotation secret expires on {expiry:yyyy-MM-dd}."
+            : "No pending credential secret expiry is recorded.");
+        return new(CertificateSources.Credential, state, "Agent credential secrets", summary.NearestCredentialExpiry,
+            CertificateStatus.DaysRemaining(summary.NearestCredentialExpiry, now), 0, string.Join(" ", details), affected);
     }
 }

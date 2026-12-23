@@ -7,6 +7,7 @@ public static class CertificateStates
     public const string Expired = "expired";
     public const string Unreachable = "unreachable";
     public const string Unknown = "unknown";
+    public const string Unusable = "unusable";
 }
 
 public static class CertificateSources

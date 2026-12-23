@@ -22,7 +22,11 @@ public sealed record AgentCertificateSummary(
     int CertificatesRevoked,
     DateTimeOffset? NearestCredentialExpiry,
     int CredentialsExpired,
-    int CredentialsUnknown);
+    int CredentialsRevoked,
+    int CredentialsMissing)
+{
+    public int CredentialsImpaired => CredentialsExpired + CredentialsRevoked + CredentialsMissing;
+}
 
 public interface IPlatformAgentStore
 {

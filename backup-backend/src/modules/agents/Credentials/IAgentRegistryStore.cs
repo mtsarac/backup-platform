@@ -28,7 +28,7 @@ public interface IAgentRegistryStore
 
     Task BindCertificateAsync(TenantId tenantId, AgentId agentId, CancellationToken cancellationToken);
 
-    Task RecordCertificateIssuedAsync(TenantId tenantId, AgentId agentId, string serialNumber, DateTimeOffset expiresAt, DateTimeOffset now, CancellationToken cancellationToken);
+    Task RecordCertificateIssuedAsync(TenantId tenantId, AgentId agentId, Guid credentialId, string serialNumber, DateTimeOffset expiresAt, DateTimeOffset now, CancellationToken cancellationToken);
 
     Task<AgentRevocationCommit?> RevokeAgentAsync(TenantId tenantId, AgentId agentId, UserId? actor, DateTimeOffset now, CancellationToken cancellationToken);
 }
