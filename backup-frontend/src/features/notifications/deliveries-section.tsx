@@ -81,6 +81,7 @@ export function DeliveriesSection() {
         caption={tx('Gönderim geçmişi')}
         sort={sortProps(state)}
         isPending={deliveries.isPending}
+        isFetching={deliveries.isFetching}
         error={deliveries.error}
         onRetry={() => void deliveries.refetch()}
         emptyMessage={state.filtering ? tx("Aramayla eşleşen kayıt yok.") : tx("Gönderim kaydı bulunamadı.")}

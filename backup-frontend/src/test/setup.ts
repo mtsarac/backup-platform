@@ -1,13 +1,26 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, configure } from '@testing-library/react'
-import { afterEach, beforeEach, vi } from 'vitest'
+import { afterEach, beforeEach } from 'vitest'
 import { syncLanguagePreference } from '@/lib/i18n/runtime'
 import { resetFocusOnNavigation } from '@/hooks/use-focus-on-navigation'
 
 configure({ asyncUtilTimeout: 5_000 })
 
+const defaultMatchMedia = (query: string) => ({
+  matches: query.includes('min-width'),
+  media: query,
+  onchange: null,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  addListener: () => {},
+  removeListener: () => {},
+  dispatchEvent: () => false,
+}) as unknown as MediaQueryList
+
+window.matchMedia = defaultMatchMedia
+
 beforeEach(() => {
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('min-width'), addEventListener: () => {}, removeEventListener: () => {} }))
+  window.matchMedia = defaultMatchMedia
   localStorage.removeItem('bp_language')
   syncLanguagePreference()
 })
@@ -15,5 +28,4 @@ afterEach(() => {
   cleanup()
   resetFocusOnNavigation()
   sessionStorage.clear()
-  Reflect.deleteProperty(window, 'matchMedia')
 })

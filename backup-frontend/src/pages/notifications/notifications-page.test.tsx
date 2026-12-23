@@ -1,9 +1,9 @@
 import { formatDateTime } from '@/lib/format'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { render } from '@/test/render'
 import { axeViolations } from '@/test/axe'
 import { setViewport } from '@/test/viewport'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import type { UserEvent } from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -86,6 +86,7 @@ describe('URL state', () => {
   })
 
   it('restores delivery filters and page from the URL and drops unknown filter values', async () => {
+    vi.mocked(api.getDeliveries).mockResolvedValue({ items: [delivery()], totalCount: 60, page: 2, pageSize: 25 })
     mount('/?tab=deliveries&status=failed&kind=webhook&eventType=bogus&deliveries-page=2')
     await screen.findByText(/build-01/)
     expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 2, pageSize: 25, status: 'failed', kind: 'webhook', eventType: undefined }, expect.anything())
@@ -391,13 +392,36 @@ describe('delivery history', () => {
   })
 
   it('sends search and sorting together with the filters, back on page 1', async () => {
+    vi.mocked(api.getDeliveries).mockResolvedValue({ items: [delivery()], totalCount: 60, page: 2, pageSize: 25 })
     const user = userEvent.setup()
     mount('/?tab=deliveries&status=failed&deliveries-page=2')
     await screen.findByText(/build-01/)
+    expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 2, pageSize: 25, status: 'failed' }, expect.anything())
     await user.type(screen.getByRole('searchbox', { name: 'Gönderim ara' }), 'smtp')
     await waitFor(() => expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 1, pageSize: 25, status: 'failed', search: 'smtp' }, expect.anything()))
     await user.click(screen.getByRole('button', { name: /Deneme/ }))
     await waitFor(() => expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 1, pageSize: 25, status: 'failed', search: 'smtp', sort: 'attempts', dir: 'desc' }, expect.anything()))
+  })
+
+  it('keeps page 2 while its answer is loading after a filter change', async () => {
+    const second = Promise.withResolvers<{ items: NotificationDelivery[]; totalCount: number; page: number; pageSize: number }>()
+    vi.mocked(api.getDeliveries)
+      .mockResolvedValueOnce({ items: [delivery()], totalCount: 1, page: 1, pageSize: 25 })
+      .mockImplementationOnce(() => second.promise)
+    const user = userEvent.setup()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    function Nav() {
+      const navigate = useNavigate()
+      const location = useLocation()
+      return <><output data-testid="loc">{location.search}</output><button type="button" onClick={() => navigate('/?tab=deliveries&deliveries-page=2')}>ikinci sayfa</button></>
+    }
+    render(<MemoryRouter initialEntries={['/?tab=deliveries']}><QueryClientProvider client={client}><DeliveriesPage /><Nav /></QueryClientProvider></MemoryRouter>)
+    await screen.findByText(/build-01/)
+    await user.click(screen.getByRole('button', { name: 'ikinci sayfa' }))
+    await waitFor(() => expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 2, pageSize: 25, status: undefined, kind: undefined, eventType: undefined }, expect.anything()))
+    expect(screen.getByTestId('loc')).toHaveTextContent('deliveries-page=2')
+    await act(async () => second.resolve({ items: [delivery()], totalCount: 60, page: 2, pageSize: 25 }))
+    expect(screen.getByTestId('loc')).toHaveTextContent('deliveries-page=2')
   })
 
   it('pages through results', async () => {
