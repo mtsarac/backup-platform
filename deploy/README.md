@@ -36,9 +36,10 @@ Expect `recovery-public.pem` plus `recovery-share-1-of-5.bpshare` through `recov
 DC="docker compose -f deploy/docker-compose.prod.yml --env-file .env.prod"
 $DC cp api:/app/recovery-kit ./recovery-kit
 $DC exec api sh -c 'rm -f /app/recovery-kit/recovery-share-*.bpshare'
+$DC exec api ls /app/recovery-kit
 ```
 
-The API reads `recovery-public.pem` from that volume, and the Traefik compose file uses the same volume. See [DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md#install-and-the-recovery-kit).
+The listing must show only `recovery-public.pem`. The API reads that file from the volume, and the Traefik compose file uses the same volume. See [DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md#install-and-the-recovery-kit).
 
 Both proxies must remove client-supplied certificate headers before forwarding the certificate from the TLS handshake. Trust only the proxy address. An intermediary that terminates TLS before Traefik cannot forward the agent's client certificate. See the [backend request boundary](../backup-backend/README.md#request-boundary) and [mTLS setup](../e2e/README.md#agent-mtls-enrollment-and-rotation).
 

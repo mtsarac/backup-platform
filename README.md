@@ -74,10 +74,11 @@ The bootstrap step also creates the platform recovery key and writes its offline
 
 ```bash
 docker compose cp api:/app/recovery-kit ./recovery-kit
-docker compose exec api rm -f /app/recovery-kit/recovery-share-*.bpshare
+docker compose exec api sh -c 'rm -f /app/recovery-kit/recovery-share-*.bpshare'
+docker compose exec api ls /app/recovery-kit
 ```
 
-Hand each share to a different custodian. See [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md#install-and-the-recovery-kit).
+The listing must show only `recovery-public.pem`. Hand each share to a different custodian. See [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md#install-and-the-recovery-kit).
 
 The bootstrap step also creates the agent mTLS issuer CA in the `agent_ca` volume, and the API loads it automatically, so agent enrollment needs no PKI setup: back the volume up with the server data, because losing it means every enrolled agent must re-enroll against a new issuer.
 
