@@ -31,6 +31,8 @@ The format is based on Keep a Changelog.
 - backup: a delete that was attempted and is no longer allowed makes the copy available again 15 minutes after its lease, once it can be read; until then it is checked hourly
 - ui: the platform settings menu entry is highlighted on its pages, the job summary and schedule step use the translated backup type names, every search box and the agent log search match Turkish letters alike, lists keep missing values last, and picked days for a plan end and artifact filters end in the application time zone
 - storage: an abandoned SFTP or SMB upload now has its partial file removed, and a stored discovery database login that nothing uses is deleted
+- storage: an abandoned SFTP or SMB upload now has its partial file removed, also by the agent cleanup after a restart
+- security: a stored database login that nothing uses is deleted after a grace period, and saving a job, restore or discovery instance with a deleted login asks for it again
 - download: a transfer that fails after its share was revoked is recorded as cancelled by revocation
 - backup: name a server without TLS instead of invalid configuration
 - docs: the command that removes the recovery shares from the server now removes them; if you ran the earlier one, run it again and list the kit directory

@@ -156,7 +156,7 @@ public sealed class S3AbortCleanupIntegrationTests(PostgreSqlFixture fixture) : 
             await capabilities.SaveChangesAsync();
         }
         var connectionId = Guid.NewGuid();
-        var reference = "sc-" + connectionId.ToString("N");
+        var reference = "sc-" + connectionId.ToString("N") + "-abort";
         await scenario.World.Factory.Services.GetRequiredService<ISecretStore>().SetAsync(new SecretReference(reference),
             new SecretValue(JsonSerializer.Serialize(new Dictionary<string, string> { ["password"] = sftp.Password })), default);
         await using (var db = fixture.CreatePlatformContext())
