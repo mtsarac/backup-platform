@@ -78,6 +78,21 @@ describe('upload bandwidth page', () => {
     await waitFor(() => expect(deleteBandwidthProfile).toHaveBeenCalledWith('tenant-a', 'p1'))
   })
 
+  it('keeps a profile with no time window last when sorting by window either way', async () => {
+    setViewport(true)
+    vi.mocked(getBandwidthProfiles).mockResolvedValue([
+      { id: 'p1', name: 'Aaa', timeZoneId: 'Europe/Istanbul', windows: [] },
+      { id: 'p2', name: 'Bbb', timeZoneId: 'Europe/Istanbul', windows: [{ dayOfWeek: 1, startTime: '01:00:00', endTime: '02:00:00', bytesPerSecond: 16_000 }] },
+    ])
+    mount()
+    await screen.findByRole('row', { name: /Aaa/ })
+    const header = () => screen.getByRole('button', { name: 'Zaman penceresi' })
+    for (let click = 0; click < 2; click++) {
+      await userEvent.click(header())
+      expect(header().closest('table')!.querySelectorAll('tbody tr')[1]).toHaveTextContent('Aaa')
+    }
+  })
+
   it('shows an error with a retry when profiles cannot be loaded', async () => {
     vi.mocked(getBandwidthProfiles).mockRejectedValue(new ApiError(500, { code: 'x' }))
     mount()

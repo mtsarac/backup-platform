@@ -57,7 +57,7 @@ export function ConnectionList() {
   const table = useClientTable<ConnectionView, 'name' | 'health' | 'lastTest' | 'provider'>({
     rows: filtered,
     searchText: connection => `${connectionDisplayName(connection)} ${connection.providerDisplayName} ${connection.ownership}`,
-    sortValue: (connection, key) => key === 'name' ? connectionDisplayName(connection) : key === 'health' ? connectionHealth(connection).key : key === 'lastTest' ? connection.lastTest?.testedAt ?? '' : connection.providerDisplayName,
+    sortValue: (connection, key) => key === 'name' ? connectionDisplayName(connection) : key === 'health' ? connectionHealth(connection).key : key === 'lastTest' ? connection.lastTest?.testedAt ?? null : connection.providerDisplayName,
     first: { name: 'asc', health: 'asc', lastTest: 'desc', provider: 'asc' },
     defaultSort: { key: 'name', dir: 'asc' },
   })

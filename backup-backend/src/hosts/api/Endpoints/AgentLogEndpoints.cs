@@ -43,7 +43,7 @@ public static class AgentLogEndpoints
         command.Parameters.Add(new NpgsqlParameter("level", NpgsqlDbType.Text) { Value = (object?)level ?? DBNull.Value });
         command.Parameters.Add(new NpgsqlParameter("from", NpgsqlDbType.TimestampTz) { Value = (object?)from?.ToUniversalTime() ?? DBNull.Value });
         command.Parameters.Add(new NpgsqlParameter("to", NpgsqlDbType.TimestampTz) { Value = (object?)to?.ToUniversalTime() ?? DBNull.Value });
-        command.Parameters.Add(new NpgsqlParameter("text", NpgsqlDbType.Text) { Value = text is null ? DBNull.Value : TextFold.Fold(text) });
+        command.Parameters.Add(new NpgsqlParameter("text", NpgsqlDbType.Text) { Value = string.IsNullOrWhiteSpace(text) ? DBNull.Value : TextFold.Fold(text.Trim()) });
         command.Parameters.AddWithValue("foldFrom", TextFold.From);
         command.Parameters.AddWithValue("foldTo", TextFold.To);
         var result = new List<object>();

@@ -45,7 +45,7 @@ export function UploadBandwidthPage() {
   const table = useClientTable<BandwidthProfile, 'name' | 'schedule'>({
     rows: profileList,
     searchText: profile => `${profile.name} ${describeSchedule(profile.windows).join(' ')}`,
-    sortValue: (profile, key) => key === 'name' ? profile.name : describeSchedule(profile.windows).join(' '),
+    sortValue: (profile, key) => key === 'name' ? profile.name : describeSchedule(profile.windows).join(' ') || null,
     first: { name: 'asc', schedule: 'asc' },
     defaultSort: { key: 'name', dir: 'asc' },
   })

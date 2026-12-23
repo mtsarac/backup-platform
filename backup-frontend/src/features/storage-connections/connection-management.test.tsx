@@ -50,6 +50,18 @@ beforeEach(() => {
 })
 
 describe('Storage connections list and detail', () => {
+  it('keeps an untested destination last when sorting by last test either way', async () => {
+    setViewport(true)
+    serve([makeManaged({ id: 'c-none', name: 'Aaa', lastTest: null }), makeManaged({ id: 'c-ok', name: 'Bbb', lastTest: { status: 'Succeeded', code: 'ok', message: '', testedAt: '2026-10-14T10:00:00Z' } })])
+    mount()
+    await waitForRow('Aaa')
+    const header = () => screen.getByRole('button', { name: 'Son test' })
+    for (let click = 0; click < 2; click++) {
+      await userEvent.click(header())
+      expect(header().closest('table')!.querySelectorAll('tbody tr')[1]).toHaveTextContent('Aaa')
+    }
+  })
+
   it('lists each destination as a table row with name, health, last test and provider', async () => {
     serve([
       makeConnection({ lastTest: { status: 'Succeeded', code: 'ok', message: '', testedAt: new Date(Date.now() - 3 * 3_600_000).toISOString() }, permissions: { ...tenantAdminPermissions } }),
