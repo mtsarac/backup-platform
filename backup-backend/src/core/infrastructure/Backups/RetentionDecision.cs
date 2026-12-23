@@ -114,8 +114,9 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
             found = !_deadline.IsCancellationRequested
                 && await stored.IsStoredAsync(replica, _deadline.Token).WaitAsync(_deadline.Token);
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            found = false;
         }
 
         return _confirmed[replica.Id] = found;
@@ -127,7 +128,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
         {
             context.RecordAudit(AuditEvent.Record(now, UserId.System, AuditActorKind.System, AuditActions.BackupArtifactDeleteCancelled, artifact.TenantId,
                 "backup_artifact", artifact.Id.ToString("D"),
-                new Dictionary<string, object?> { ["result"] = "withheld", ["reason"] = "needed_for_restore", ["replicaId"] = replica.Id.ToString("D") }));
+                new Dictionary<string, object?> { ["result"] = "withheld", ["reason"] = BackupDeleteFailureCodes.NeededForRestore, ["replicaId"] = replica.Id.ToString("D") }));
             return;
         }
         DateTimeOffset? nextAttemptAt = replica.DeleteAttempts + 1 >= options.DeletePermanentFailureAttempts

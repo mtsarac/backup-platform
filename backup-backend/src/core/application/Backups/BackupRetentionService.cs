@@ -17,14 +17,22 @@ public interface IStoredObjectProbe
     Task<bool> IsStoredAsync(BackupReplica replica, CancellationToken cancellationToken);
 }
 
-public sealed class StorageObjectProbe(IBackupStorageResolver storages) : IStoredObjectProbe
+public sealed class StorageObjectProbe(IBackupStorageResolver storages, ILogger<StorageObjectProbe> logger) : IStoredObjectProbe
 {
     public async Task<bool> IsStoredAsync(BackupReplica replica, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(replica);
-        return storages.Resolve(replica.TenantId, replica.StorageProvider, replica.StorageTarget) is { } provider
-            && StorageObjectKey.TryCreate(replica.Key, out var key) && key is not null
-            && await provider.ExistsAsync(key, cancellationToken);
+        try
+        {
+            return storages.Resolve(replica.TenantId, replica.StorageProvider, replica.StorageTarget) is { } provider
+                && StorageObjectKey.TryCreate(replica.Key, out var key) && key is not null
+                && await provider.ExistsAsync(key, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning("Backup replica {ReplicaId} could not be confirmed and is treated as not stored: {ErrorType}.", replica.Id, exception.GetType().Name);
+            return false;
+        }
     }
 }
 

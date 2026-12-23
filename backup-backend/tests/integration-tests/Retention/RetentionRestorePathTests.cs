@@ -11,6 +11,7 @@ using BackupPlatform.Infrastructure.Restores;
 using Completion = BackupPlatform.Application.Backups.BackupCompletion;
 using WireChain = BackupPlatform.Contracts.Backups.BackupChainMetadata;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.IntegrationTests;
 
@@ -412,7 +413,7 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
         await Log("log-b", 15, ExactLsn + 110, ExactLsn + 200);
         var now = T0.AddDays(20);
         var cutoff = now - TimeSpan.FromDays(10);
-        var probe = new StorageObjectProbe(world.Resolver);
+        var probe = new StorageObjectProbe(world.Resolver, NullLogger<StorageObjectProbe>.Instance);
         var clock = new MutableClock(now);
         var service = world.Service("node-a", clock, new RetentionStoreFacade(world.DbOptions(), null, probe));
 
@@ -441,7 +442,7 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
         var second = await world.SeedMoreAsync(seeded, T0.AddDays(1));
         var third = await world.SeedMoreAsync(seeded, T0.AddDays(2), writeFile: false);
         var fourth = await world.SeedMoreAsync(seeded, T0.AddDays(3), writeFile: false);
-        var store = new RetentionStoreFacade(world.DbOptions(), null, new StorageObjectProbe(world.Resolver));
+        var store = new RetentionStoreFacade(world.DbOptions(), null, new StorageObjectProbe(world.Resolver, NullLogger<StorageObjectProbe>.Instance));
 
         await store.ApplyExpiredRetentionAsync(T0.AddDays(30), 100, default);
 
