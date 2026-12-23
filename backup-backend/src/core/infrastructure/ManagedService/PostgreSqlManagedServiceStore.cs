@@ -311,7 +311,7 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
 
     public async Task<BackupDeletionState?> GetBackupDeletionStateAsync(TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, tenantId);
         var tenant = await context.Tenants.AsNoTracking().SingleOrDefaultAsync(row => row.Id == tenantId, cancellationToken);
         return tenant is null ? null : DeletionState(tenant, now);
     }
@@ -345,7 +345,7 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
 
     public async Task<IReadOnlyList<BackupDeletionRecordView>> ListBackupDeletionRecordsAsync(TenantId tenantId, int limit, CancellationToken cancellationToken)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, tenantId);
         return await context.BackupDeletionRecords.AsNoTracking().Where(record => record.TenantId == tenantId.Value)
             .OrderByDescending(record => record.DeletedAt).ThenBy(record => record.ArtifactId).Take(Math.Clamp(limit, 1, 200))
             .Select(record => new BackupDeletionRecordView(record.ArtifactId, record.JobId, record.SizeBytes, record.CreatedAt, record.DeletedAt, record.Reason))

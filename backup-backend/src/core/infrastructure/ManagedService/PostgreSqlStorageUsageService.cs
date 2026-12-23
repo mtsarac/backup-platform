@@ -21,7 +21,7 @@ public sealed class PostgreSqlStorageUsageService(
 {
     public async Task<TenantStorageUsageView?> GetUsageAsync(TenantId tenantId, CancellationToken cancellationToken)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, tenantId);
         if (!await context.Tenants.AnyAsync(tenant => tenant.Id == tenantId, cancellationToken))
         {
             return null;
@@ -32,7 +32,7 @@ public sealed class PostgreSqlStorageUsageService(
 
     public async Task<TenantQuotaStatus?> GetQuotaStatusAsync(TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, tenantId);
         if (!await context.Tenants.AnyAsync(tenant => tenant.Id == tenantId, cancellationToken))
         {
             return null;
