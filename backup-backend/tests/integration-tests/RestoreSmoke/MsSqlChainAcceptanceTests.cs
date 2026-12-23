@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using BackupPlatform.Api.Security;
 using BackupPlatform.BackupProviders.MSSQL.Backup;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Backups;
@@ -24,7 +25,8 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
         {
             await sql.ExecuteAsync($"CREATE DATABASE [{source}];");
             await sql.ExecuteAsync($"ALTER DATABASE [{source}] SET RECOVERY FULL; CREATE TABLE [{source}].dbo.ledger (id int PRIMARY KEY, note nvarchar(40) NOT NULL);");
-            await using var world = await AgentWorld.CreateAsync(database, clock: new MutableClock(live: true), kestrel: true);
+            await using var world = await AgentWorld.CreateAsync(database, clock: new MutableClock(live: true), kestrel: true,
+                limits: new AgentRateLimitOptions { PollPerAgent = 600 });
             var tenant = await world.CreateTenantAsync();
             await world.EntitleAsync(tenant.Tenant);
             var agent = await world.DeclareBackupCapabilityAsync(await world.EnrollAsync(tenant));
