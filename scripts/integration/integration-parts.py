@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import hashlib
 import json
 import re
 import subprocess
@@ -80,13 +81,17 @@ def plan(listing, tests_dir, base_filter, out_dir):
         raise SystemExit("Error: test discovery listed no tests; check the test filter and build output.")
     sizes = {name: len(names) for name, names in tests.items()}
     parts = split(sizes, classes_using_shared_containers(tests_dir))
+    planned, filters = [], []
     for number, part in enumerate(parts, 1):
         expression = "|".join(class_filter(name, sizes) for name in part)
         if base_filter:
             expression = f"({expression})&({base_filter})"
         (out_dir / f"part-{number}.filter").write_text(expression, encoding="utf-8")
-    planned = [{"classes": part, "tests": [test for name in part for test in tests[name]]} for part in parts]
+        filters.append(expression)
+        planned.append({"classes": part, "tests": sorted(test for name in part for test in tests[name])})
     (out_dir / "plan.json").write_text(json.dumps(planned), encoding="utf-8")
+    complete = json.dumps([filters, planned]).encode()
+    (out_dir / "plan.sha256").write_text(hashlib.sha256(complete).hexdigest(), encoding="utf-8")
     print(len(parts))
 
 
@@ -189,10 +194,23 @@ def summary(out_dir, command, duration, run_status, only_part=None):
         lines.append(f"  part {number}/{len(planned)}: tests={len(results)} passed={passed} failed={failed} skipped={skipped} peak_rss={peak}{elapsed}{exited}")
     head = f"Local integration: command=`{command}` passed={totals['passed']} failed={totals['failed']}"
     head += "".join(f" {name}={totals[name]}" for name in ("skipped", "not_run") if totals[name])
-    print("\n".join([f"{head} duration={duration:.1f}s", *lines]))
+    digest = (out_dir / "plan.sha256").read_text(encoding="utf-8")
+    print("\n".join([f"{head} duration={duration:.1f}s", *lines, f"  plan sha256={digest}"]))
     for error in errors:
         print(error, file=sys.stderr)
     return run_status or int(bool(errors or totals["failed"]))
+
+
+def compare_plans(directory, expected):
+    hashes = [path.read_text(encoding="utf-8").strip() for path in sorted(directory.rglob("plan.sha256"))]
+    if len(hashes) != expected:
+        print(f"Error: expected {expected} plan hashes, found {len(hashes)}.", file=sys.stderr)
+        return 1
+    if len(set(hashes)) != 1:
+        print(f"Error: the parts computed different plans: {', '.join(hashes)}", file=sys.stderr)
+        return 1
+    print(f"All {expected} parts computed the plan {hashes[0]}.")
+    return 0
 
 
 def main(argv):
@@ -204,6 +222,8 @@ def main(argv):
         return measure(Path(args[0]), args[1:])
     if action == "summary":
         return summary(Path(args[0]), args[1], float(args[2]), int(args[3]), *map(int, args[4:]))
+    if action == "compare-plans":
+        return compare_plans(Path(args[0]), int(args[1]))
     raise SystemExit(f"Error: unknown action {action}")
 
 

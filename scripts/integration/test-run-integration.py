@@ -66,6 +66,8 @@ class RunIntegrationTests(unittest.TestCase):
             "if crashing and any(fqn(t).rsplit('.', 1)[0] == crashing for t in tests):\n"
             "    exit_code = 137\n"
             "results_dir = Path(args[args.index('--results-directory') + 1])\n"
+            "if os.environ.get('BP_TEST_NO_TRX'):\n"
+            "    sys.exit(0)\n"
             "results_dir.mkdir(parents=True, exist_ok=True)\n"
             "xml = ''.join(f'<UnitTestResult testId=\"{i}\" testName={quoteattr(t)} outcome={quoteattr(o)} />' for i, (t, o) in enumerate(rows))\n"
             "definitions = ''.join(f'<UnitTest id=\"{i}\"><TestMethod className={quoteattr(fqn(t).rsplit(\".\", 1)[0])} /></UnitTest>' for i, (t, _) in enumerate(rows))\n"
@@ -227,6 +229,58 @@ class RunIntegrationTests(unittest.TestCase):
                 result = self.invoke("--part", requested, env_overrides={"BP_TEST_LIST": tests})
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual(self.part_runs(), [])
+
+    def test_a_retried_part_that_writes_no_results_is_not_covered_by_the_earlier_ones(self):
+        results = self.root / "kept"
+        first = self.invoke("--part", "1/2", "--results", str(results))
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        retried = self.invoke("--part", "1/2", "--results", str(results), env_overrides={"BP_TEST_NO_TRX": "1"})
+        self.assertNotEqual(retried.returncode, 0, retried.stdout + retried.stderr)
+        self.assertIn("not_run=1", retried.stdout)
+
+    def plan_of(self, number, tests):
+        results = self.root / "plans" / f"part-{number}"
+        result = self.invoke("--part", f"{number}/4", "--results", str(results), env_overrides={"BP_TEST_LIST": ",".join(tests)})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        digest = (results / "plan.sha256").read_text(encoding="utf-8")
+        self.assertIn(f"plan sha256={digest}", result.stdout)
+        return digest
+
+    def compare_plans(self):
+        tool = REPO / "scripts/integration/integration-parts.py"
+        return subprocess.run([sys.executable, str(tool), "compare-plans", str(self.root / "plans"), "4"], capture_output=True, text=True, timeout=15, check=False)
+
+    def test_parts_prove_they_computed_the_same_complete_plan(self):
+        tests = [f"App.C{i}Tests.Works" for i in range(9)]
+        self.assertEqual(len({self.plan_of(number, tests if number % 2 else tests[::-1]) for number in range(1, 5)}), 1)
+        same = self.compare_plans()
+        self.assertEqual(same.returncode, 0, same.stdout + same.stderr)
+
+        self.plan_of(4, [*tests, "App.C0Tests.Extra"])
+        different = self.compare_plans()
+        self.assertNotEqual(different.returncode, 0)
+        self.assertIn("different plans", different.stderr)
+
+    def test_a_cancelled_part_leaves_no_plan_and_fails_the_comparison(self):
+        tests = [f"App.C{i}Tests.Works" for i in range(9)]
+        for number in (1, 2, 4):
+            self.plan_of(number, tests)
+        result = self.compare_plans()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("expected 4 plan hashes, found 3", result.stderr)
+
+    def test_nightly_fails_a_hung_part_by_itself_and_judges_every_run(self):
+        workflow = (REPO / ".github/workflows/nightly.yml").read_text(encoding="utf-8")
+        integration = workflow[workflow.index("\n  integration:") : workflow.index("\n  report-failure:")]
+        job_limit, step_limit = [int(value) for value in re.findall(r"timeout-minutes: (\d+)", integration)]
+        self.assertLess(step_limit, job_limit)
+        self.assertIn("--no-build", integration)
+        self.assertIn("-c Release --no-restore", integration)
+        report = workflow[workflow.index("\n  report-failure:") :]
+        self.assertIn("if: ${{ always() }}", report)
+        self.assertIn("compare-plans plans 4", report)
+        for result in ("needs.ci.result", "needs.integration.result", "steps.plans.outcome"):
+            self.assertIn(result, report)
 
     def test_nightly_runs_every_part_of_the_full_suite(self):
         workflow = (REPO / ".github/workflows/nightly.yml").read_text(encoding="utf-8")
