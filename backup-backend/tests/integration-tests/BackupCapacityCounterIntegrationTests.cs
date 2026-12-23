@@ -1,5 +1,6 @@
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Domain.Backups;
+using BackupPlatform.Infrastructure.ManagedService;
 using Npgsql;
 using static BackupPlatform.IntegrationTests.BackupStoreHarness;
 
@@ -97,6 +98,57 @@ public sealed class BackupCapacityCounterIntegrationTests(PostgreSqlFixture fixt
         Assert.Equal(BackupStatus.AgentLost, (await store.GetRunAsync(agent.TenantId, run.Id, default))!.CurrentAttempt.Status);
         Assert.Equal(new Held(0, 0, 0), await HeldAsync(fixture, agent.TenantId.Value, agent.AgentId.Value));
     }
+
+    [Fact]
+    public Task AbandonedUploadRecoveryReleasesEveryHoldBeforeReconciliation() => WithIsolatedDatabaseAsync(async kit =>
+    {
+        var a = await kit.AddAgentAsync();
+        var b = await kit.AddAgentAsync();
+        var job = await kit.AddJobAsync(a);
+        var otherJob = await kit.AddJobAsync(b);
+        var store = kit.Store(Limits(agent: 1, tenant: 1, global: 1));
+        var run = await kit.StartRunAsync(store, job, "upload-recovery", T0);
+        var claim = (await ClaimAsync(store, a, T0))!;
+        await StartAttemptAsync(store, claim, T0);
+        Assert.Equal(new Held(1, 1, 1), await HeldAsync(kit.Database, a.TenantId.Value, a.AgentId.Value));
+        await kit.Database.ExecuteAsync($"""
+            INSERT INTO quota_reservations ("RunId", "TenantId", "Bytes", "CreatedAt", "ExpiresAt")
+            VALUES ('{run.Id}', '{a.TenantId.Value}', 1024, now(), now() + interval '1 hour') ON CONFLICT DO NOTHING;
+            INSERT INTO central_upload_sessions ("Id", "TenantId", "AttemptId", "ReservationId", "State", "TemporaryKey", "FinalKey", "BytesWritten", "LeaseUntil", "CreatedAt", "UpdatedAt")
+            VALUES (gen_random_uuid(), '{a.TenantId.Value}', '{claim.Attempt.Id}', '{run.Id}', 'Open', 'tmp/recovery', 'final/recovery', 0, now() - interval '1 hour', now() - interval '2 hours', now() - interval '2 hours');
+            """);
+
+        var sessions = new CentralUploadSessionStore(kit.Database.Options);
+        await sessions.ReleaseAfterRecoveryAsync(a.TenantId.Value, run.Id, claim.Attempt.Id, abandonRun: true, T0.AddHours(1), default);
+
+        Assert.Equal(new Held(0, 0, 0), await HeldAsync(kit.Database, a.TenantId.Value, a.AgentId.Value));
+        await kit.StartRunAsync(store, otherJob, "after-recovery", T0.AddHours(1));
+        Assert.NotNull(await ClaimAsync(store, b, T0.AddHours(1)));
+    });
+
+    [Fact]
+    public Task ATenantSessionCannotChangeAReservation() => WithIsolatedDatabaseAsync(async kit =>
+    {
+        var agent = await kit.AddAgentAsync();
+        var job = await kit.AddJobAsync(agent);
+        var store = kit.Store(Limits(agent: 1));
+        await kit.StartRunAsync(store, job, "tenant-reservation", T0);
+        var claim = (await ClaimAsync(store, agent, T0))!;
+        await StartAttemptAsync(store, claim, T0);
+
+        var builder = new NpgsqlConnectionStringBuilder(kit.Database.ConnectionString) { Pooling = false };
+        await using var connection = new NpgsqlConnection(builder.ConnectionString);
+        await connection.OpenAsync();
+        await using (var scope = new NpgsqlCommand($"SELECT set_config('app.tenant_id', '{agent.TenantId.Value}', false)", connection))
+            await scope.ExecuteNonQueryAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using var delete = new NpgsqlCommand($"DELETE FROM backup_capacity_reservations WHERE \"AttemptId\" = '{claim.Attempt.Id}'", connection, transaction);
+        var failure = await Assert.ThrowsAsync<PostgresException>(() => delete.ExecuteNonQueryAsync());
+        Assert.Contains("platform operation", failure.MessageText, StringComparison.Ordinal);
+        await transaction.RollbackAsync();
+
+        Assert.Equal(new Held(1, 1, 1), await HeldAsync(kit.Database, agent.TenantId.Value, agent.AgentId.Value));
+    });
 
     [Fact]
     public async Task RetryStartsANewHoldWithoutDoubleCounting()

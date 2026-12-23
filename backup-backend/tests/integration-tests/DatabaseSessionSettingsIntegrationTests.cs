@@ -13,8 +13,22 @@ using Xunit;
 
 namespace BackupPlatform.IntegrationTests;
 
-public sealed class DatabaseSessionSettingsIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
+public sealed class DatabaseSessionSettingsIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>, IAsyncLifetime
 {
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync() =>
+        await fixture.ExecuteAsync("""
+            DROP TRIGGER IF EXISTS session_probe ON tenants;
+            DROP TRIGGER IF EXISTS session_probe ON audit_events;
+            DROP TRIGGER IF EXISTS session_probe ON backup_jobs;
+            DROP TRIGGER IF EXISTS session_probe ON agent_connectivity;
+            DROP TRIGGER IF EXISTS session_probe ON agent_logs;
+            DROP TRIGGER IF EXISTS session_probe ON agent_capabilities;
+            DROP TABLE IF EXISTS session_probe;
+            DROP TABLE IF EXISTS session_policy_probe;
+            """);
+
     public enum Ending { Commit, Rollback, Cancel }
 
     private const string Observed =
@@ -347,36 +361,47 @@ public sealed class DatabaseSessionSettingsIntegrationTests(PostgreSqlFixture fi
     }
 
     [Fact]
-    public async Task AgentLogsWrittenAndReadOutsideEfPassAPolicyOverTheSettings()
+    public async Task AgentLogsWrittenAndReadOutsideEfPassTheProtectedPolicy()
     {
-        await fixture.ExecuteAsync($"""
-            ALTER TABLE agent_logs ENABLE ROW LEVEL SECURITY;
-            ALTER TABLE agent_logs FORCE ROW LEVEL SECURITY;
-            CREATE POLICY isolation ON agent_logs
-                USING ("TenantId" = {DatabaseSessionSettings.TenantIdSql} OR {DatabaseSessionSettings.PlatformOperationSql});
-            """);
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);
         var agent = scenario.Agent;
         var id = Guid.NewGuid();
         var entries = new[] { new { id, timestamp = DateTimeOffset.UtcNow, code = "agent.started", jobId = (Guid?)null, runId = (Guid?)null } };
+        await CreateProbeAsync();
+        await ProbeAsync("agent_logs");
 
         using (var accepted = await scenario.World.SendAgentAsync(HttpMethod.Post, "/api/agent/logs", agent.CredentialId, agent.Secret, body: entries))
             Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
+        Assert.Equal([Of(new TenantId(agent.TenantId))], await ProbedAsync("agent_logs"));
         using var response = await scenario.Admin.GetAsync(scenario.Root + $"/agent-logs?agentId={agent.AgentId}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(id, Assert.Single(AgentWorld.ReadJson(response).EnumerateArray()).GetProperty("id").GetGuid());
     }
 
     [Fact]
+    public async Task CapabilityWritesUseTheVerifiedTenantAndNoPlatformBypass()
+    {
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
+        await CreateProbeAsync();
+        await ProbeAsync("agent_capabilities");
+        var snapshot = AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport("mssql.backup.full", "Supported"));
+
+        using var response = await scenario.World.SyncCapabilitiesAsync(scenario.Agent, snapshot);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal([Of(new TenantId(scenario.Agent.TenantId))], await ProbedAsync("agent_capabilities"));
+    }
+
+    [Fact]
     public async Task TheDatabaseReceivesTheTenantOfTheMembershipAndNothingTheClientSends()
     {
-        await CreateProbeAsync();
         var recorder = new CommandRecorder();
         await using var a = await BackupApiScenario.CreateAsync(fixture, configureServices: services =>
         {
             services.RemoveAll<DbContextOptions<PlatformDbContext>>();
             services.AddSingleton(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(fixture.ConnectionString).AddInterceptors(recorder).Options);
         });
+        await CreateProbeAsync();
         var b = await a.World.CreateTenantAsync();
         await ProbeAsync("backup_jobs");
         await ProbeAsync("agent_connectivity");

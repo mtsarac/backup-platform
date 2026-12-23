@@ -17,8 +17,7 @@ public sealed class AgentLogApiTests(PostgreSqlFixture fixture) : IClassFixture<
         await using var world = await AgentWorld.CreateAsync(fixture);
         for (var attempt = 0; attempt < 50; attempt++)
         {
-            await using var connection = new Npgsql.NpgsqlConnection(fixture.ConnectionString);
-            await connection.OpenAsync();
+            await using var connection = await RuntimeSession.OpenPlatformAsync(fixture.ConnectionString);
             await using var command = new Npgsql.NpgsqlCommand("SELECT count(*) FROM agent_logs WHERE \"TenantId\" = @tenant", connection);
             command.Parameters.AddWithValue("tenant", tenant);
             if ((long)(await command.ExecuteScalarAsync())! == 1) return;

@@ -1,6 +1,7 @@
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Contracts.Agents;
+using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -27,7 +28,7 @@ internal static class AgentLogIngestEndpoint
             || (e.Code == "agent.logs_dropped" ? e.DroppedCount <= 0 : e.DroppedCount != 0)))
             return Results.BadRequest();
         var identity = current.Identity!;
-        await using var db = PlatformOperationsDbContext.Create(options);
+        await using var db = new PlatformDbContext(options, new TenantScopeContext(identity.TenantId));
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var connection = (NpgsqlConnection)db.Database.GetDbConnection();
         var dbTransaction = (NpgsqlTransaction)transaction.GetDbTransaction();

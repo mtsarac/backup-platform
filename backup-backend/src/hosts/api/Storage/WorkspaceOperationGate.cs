@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Application.Storage;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Storage;
@@ -72,7 +73,7 @@ public sealed class WorkspaceOperationGate(
         await slot.Gate.WaitAsync(cancellationToken);
         try
         {
-            await using var context = PlatformOperationsDbContext.Create(options);
+            await using var context = PlatformDbContext.ForTenant(options, new TenantScopeContext(workspaceId));
             if (await FencedAsync(context, workspaceId, cancellationToken))
             {
                 _fenced[workspaceId.Value] = 0;
@@ -98,7 +99,7 @@ public sealed class WorkspaceOperationGate(
         await slot.Gate.WaitAsync(cancellationToken);
         try
         {
-            await using var context = PlatformOperationsDbContext.Create(options);
+            await using var context = PlatformDbContext.ForTenant(options, new TenantScopeContext(workspaceId));
             if (await FencedAsync(context, workspaceId, cancellationToken))
             {
                 _fenced[workspaceId.Value] = 0;
@@ -145,14 +146,14 @@ public sealed class WorkspaceOperationGate(
     public async Task ReleaseAsync(TenantId workspaceId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(workspaceId);
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformDbContext.ForTenant(options, new TenantScopeContext(workspaceId));
         await context.WorkspaceFences.Where(fence => fence.WorkspaceId == workspaceId).ExecuteDeleteAsync(cancellationToken);
         _fenced.TryRemove(workspaceId.Value, out _);
     }
 
     private async Task ReleaseOwnedAsync(TenantId workspaceId, DateTimeOffset acquiredAt)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformDbContext.ForTenant(options, new TenantScopeContext(workspaceId));
         var deleted = await context.WorkspaceFences
             .Where(fence => fence.WorkspaceId == workspaceId && fence.AcquiredAt == acquiredAt)
             .ExecuteDeleteAsync(CancellationToken.None);
@@ -166,7 +167,7 @@ public sealed class WorkspaceOperationGate(
         await slot.Gate.WaitAsync(cancellationToken);
         try
         {
-            await using var context = PlatformOperationsDbContext.Create(options);
+            await using var context = PlatformDbContext.ForTenant(options, new TenantScopeContext(workspaceId));
             if (await FencedAsync(context, workspaceId, cancellationToken))
                 throw new InvalidOperationException("Direct mount access cannot be enabled while the workspace is fenced.");
             await context.Database.ExecuteSqlInterpolatedAsync($"""
@@ -184,7 +185,7 @@ public sealed class WorkspaceOperationGate(
     public async Task DisableMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(workspaceId);
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformDbContext.ForTenant(options, new TenantScopeContext(workspaceId));
         await context.WorkspaceMountAccesses.Where(access => access.WorkspaceId == workspaceId).ExecuteDeleteAsync(cancellationToken);
     }
 
@@ -196,7 +197,7 @@ public sealed class WorkspaceOperationGate(
         await slot.Gate.WaitAsync(cancellationToken);
         try
         {
-            await using var context = PlatformOperationsDbContext.Create(options);
+            await using var context = PlatformDbContext.ForTenant(options, new TenantScopeContext(workspaceId));
             if (await FencedAsync(context, workspaceId, cancellationToken))
             {
                 _fenced[workspaceId.Value] = 0;
