@@ -487,6 +487,7 @@ public sealed class BackupTaskWorkerTests
     [InlineData(BackupFailureKind.StorageWriteFailed, BackupFailureCause.StorageAuthenticationFailed, "StorageAuthenticationFailed")]
     [InlineData(BackupFailureKind.StorageWriteFailed, BackupFailureCause.StorageHostKeyMismatch, "StorageHostKeyMismatch")]
     [InlineData(BackupFailureKind.StorageWriteFailed, BackupFailureCause.StorageUnavailable, "StorageUnavailable")]
+    [InlineData(BackupFailureKind.SqlBackupFailed, BackupFailureCause.WalSegmentRemoved, "WalSegmentRemoved")]
     [InlineData(BackupFailureKind.PreCheckFailed, BackupFailureCause.Unclassified, "PreCheckFailed")]
     [InlineData(BackupFailureKind.StorageWriteFailed, BackupFailureCause.Unclassified, "StorageWriteFailed")]
     public async Task Failure_cause_decides_the_wire_code_before_the_kind_and_no_diagnostics_are_forwarded(

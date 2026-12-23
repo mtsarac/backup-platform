@@ -29,6 +29,7 @@ public static class BackupFailureCodes
     public const string ServerTlsUnavailable = "ServerTlsUnavailable";
 
     public const string AgentNotConfigured = "AgentNotConfigured";
+    public const string WalSegmentRemoved = "WalSegmentRemoved";
 
     public const string Cancelled = "Cancelled";
     public const string AgentLost = "AgentLost";
@@ -60,6 +61,7 @@ public static class BackupFailureCodes
         [ServerCertificateUntrusted] = false,
         [ServerTlsUnavailable] = false,
         [AgentNotConfigured] = false,
+        [WalSegmentRemoved] = false,
         [StagingInvalid] = false,
         [SnapshotFailed] = true
     };

@@ -42,6 +42,7 @@ public static class PostgreSqlReasons
     public const string ArchiveNotPostgreSql = "archive-not-postgresql";
     public const string AgentFileMissing = "agent-file-missing";
     public const string UnexpectedError = "unexpected-error";
+    public const string WalSegmentRemoved = "postgres.physical.wal_removed";
 
     public const string RestoreRolePrivilege = "restore-role-privilege";
     public const string RestoreFailed = "restore-failed";

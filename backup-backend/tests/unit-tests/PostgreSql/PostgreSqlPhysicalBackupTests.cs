@@ -45,6 +45,24 @@ public sealed class PostgreSqlPhysicalBackupTests
         Assert.Contains("could not connect to server: Connection refused", entry.Message);
     }
 
+    [Theory]
+    [InlineData("pg_basebackup: error: backup failed: ERROR:  requested WAL segment 00000001000000000000000A has already been removed")]
+    [InlineData("pg_basebackup: error: backup failed: ERROR:  could not find WAL file \"00000001000000000000000A\"")]
+    [InlineData("pg_basebackup: error: backup failed: ERROR:  could not find any WAL files")]
+    public void PhysicalClientFailureNamesRemovedWalAndSaysWhatHelps(string line)
+    {
+        var logger = new RecordingLogger<PostgreSqlBackupProvider>();
+        var result = new PostgreSqlProcessResult(1, [line, "pg_basebackup: removing data directory \"/tmp/data\""], false, false, 0);
+
+        var failure = PostgreSqlPhysicalBackupExecutor.ClientFailure(logger, BackupFailureKind.SqlBackupFailed, BackupExecutionStage.BackingUp, "postgres.physical.backup_failed", result);
+
+        Assert.Equal("postgres.physical.wal_removed", failure.ReasonCode);
+        Assert.Equal(BackupFailureCause.WalSegmentRemoved, failure.Cause);
+        Assert.Contains("Streaming", failure.Message);
+        Assert.Contains("wal_keep_size", failure.Message);
+        Assert.DoesNotContain("00000001", failure.Message);
+    }
+
     [Fact]
     public void PhysicalClientFailureWithUnknownOutputIsUnclassifiedAndBounded()
     {

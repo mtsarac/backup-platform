@@ -189,7 +189,9 @@ internal sealed class PostgreSqlPhysicalBackupExecutor(PostgreSqlBackupProvider 
     {
         var classified = PostgreSqlToolFailureClassifier.Classify(PostgreSqlToolKind.BaseBackup, result.ErrorTail);
         logger.LogWarning("PostgreSQL physical client failed with exit code {ExitCode} ({Reason}): {Output}", result.ExitCode, classified.ReasonCode, ClientOutput(result));
-        return new BackupFailure(kind, stage, reason, "The physical PostgreSQL client operation failed. No artifact was published.", classified.Cause);
+        return classified.Cause == BackupFailureCause.WalSegmentRemoved
+            ? new BackupFailure(kind, stage, classified.ReasonCode, classified.Message, classified.Cause)
+            : new BackupFailure(kind, stage, reason, "The physical PostgreSQL client operation failed. No artifact was published.", classified.Cause);
     }
 
     internal static string ClientOutput(PostgreSqlProcessResult result)
