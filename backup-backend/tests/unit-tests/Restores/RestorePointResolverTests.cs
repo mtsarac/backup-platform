@@ -193,6 +193,21 @@ public sealed class RestorePointResolverTests
     }
 
     [Fact]
+    public void An_unavailable_log_does_not_hide_a_later_log_that_covers_the_same_interval()
+    {
+        var full = Full(T0);
+        var missing = Log(T0.AddMinutes(15), 200m, 300m, restorable: false, lastValid: T0.AddMinutes(15));
+        var replacement = Log(T0.AddMinutes(30), 200m, 300m, lastValid: T0.AddMinutes(30));
+        var after = Log(T0.AddMinutes(45), 300m, 400m, lastValid: T0.AddMinutes(45));
+        var resolution = RestorePointResolver.Resolve([full, missing, replacement, after], T0.AddMinutes(45), Now);
+
+        var path = SinglePath(resolution);
+        Assert.Equal(T0.AddMinutes(45), path.LatestAt);
+        Assert.Contains(path.Members, member => member.ArtifactId == replacement.ArtifactId);
+        Assert.Contains(path.Members, member => member.ArtifactId == after.ArtifactId);
+    }
+
+    [Fact]
     public void A_log_without_a_last_valid_restore_time_makes_the_range_conservative()
     {
         var full = Full(T0);

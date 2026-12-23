@@ -1,3 +1,4 @@
+using BackupPlatform.Agents.Connectivity;
 using BackupPlatform.Application.Lists;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Infrastructure.Lists;
@@ -17,7 +18,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<PlatformDbContext> options, BackupRetentionOptions? retention = null) : IBackupRetentionPlatformStore
+public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<PlatformDbContext> options, IStoredObjectProbe probe,
+    BackupRetentionOptions? retention = null, IRetentionClock? clock = null, AgentConnectivityOptions? connectivity = null) : IBackupRetentionPlatformStore
 {
     public async Task<BackupArtifactRecord?> GetArtifactAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken)
     {
@@ -27,6 +29,10 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
 
     private readonly BackupRetentionOptions retentionOptions = retention ?? new BackupRetentionOptions();
 
+    private readonly IRetentionClock time = clock ?? new DatabaseRetentionClock(options);
+
+    private RetentionDecision Decision() => new(probe, retentionOptions.DeletionProbeBudget, (connectivity ?? new AgentConnectivityOptions()).OfflineTimeout);
+
     private const int MaxScanBatch = 1000;
 
     private const int MaxClaimBatch = 500;
@@ -35,54 +41,39 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
 
     private const int MaxPrunePerCall = 10_000;
 
-    public async Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken)
+    private sealed record JobRow(Guid Id, Guid TenantId);
+
+    public async Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken, Guid? afterJobId = null)
     {
-        now = now.ToUniversalTime();
-        await using var scan = PlatformOperationsDbContext.Create(options);
-        var ids = await RetentionCandidatesAsync(scan, now, Math.Clamp(limit, 1, MaxScanBatch), null, cancellationToken);
-        var candidates = await scan.BackupArtifacts.AsNoTracking()
-            .Where(artifact => ids.Contains(artifact.Id))
-            .Select(artifact => new { artifact.TenantId, artifact.Id }).ToDictionaryAsync(artifact => artifact.Id, cancellationToken);
-        var orderedCandidates = ids.Where(candidates.ContainsKey).Select(id => candidates[id]);
-        var moved = 0;
-        foreach (var candidate in orderedCandidates)
+        now = (await time.NowAsync(now, cancellationToken)).ToUniversalTime();
+        var take = Math.Clamp(limit, 1, MaxScanBatch);
+        var after = afterJobId ?? Guid.Empty;
+        List<JobRow> jobs;
+        await using (var scan = PlatformOperationsDbContext.Create(options))
+        {
+            jobs = await scan.Database.SqlQuery<JobRow>($"""
+                SELECT job."Id", job."TenantId" FROM backup_jobs job
+                WHERE job."Id" > {after} AND EXISTS (
+                    SELECT 1 FROM backup_runs run
+                    JOIN backup_run_attempts attempt ON attempt."RunId" = run."Id" AND attempt."TenantId" = run."TenantId"
+                    JOIN backup_artifacts artifact ON artifact."AttemptId" = attempt."Id" AND artifact."TenantId" = attempt."TenantId"
+                    JOIN backup_replicas replica ON replica."ArtifactId" = artifact."Id" AND replica."TenantId" = artifact."TenantId"
+                    WHERE run."JobId" = job."Id" AND run."TenantId" = job."TenantId" AND artifact."RetentionPinnedAt" IS NULL
+                        AND replica."Status" = 'Available' AND replica."VerificationState" = 'Verified')
+                ORDER BY job."Id"
+                LIMIT {take}
+                """).ToListAsync(cancellationToken);
+        }
+
+        int examined = 0, moved = 0;
+        foreach (var job in jobs)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                await using var context = PlatformOperationsDbContext.Create(options);
-                await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-                await RetentionArtifacts.LockRetentionAsync(context, candidate.TenantId, cancellationToken);
-                if ((await RetentionCandidatesAsync(context, now, 1, candidate.Id, cancellationToken)).Count == 0) continue;
-                if (!await RetentionArtifacts.LockArtifactAsync(context, candidate.TenantId, candidate.Id, skipLocked: true, cancellationToken)) continue;
-                var artifact = await context.BackupArtifacts.Include(candidateArtifact => candidateArtifact.Replicas)
-                    .SingleOrDefaultAsync(entity => entity.TenantId == candidate.TenantId && entity.Id == candidate.Id, cancellationToken);
-                if (artifact is null) continue;
-                IReadOnlySet<Guid> pinnedReplicaIds = new HashSet<Guid>();
-                var neededByPath = false;
-                if (artifact.ChainId is not null
-                    && await RetentionPaths.JobIdAsync(context, candidate.TenantId, artifact.AttemptId, cancellationToken) is { } jobId)
-                {
-                    pinnedReplicaIds = await RetentionPaths.PinnedReplicaIdsAsync(context, candidate.TenantId, cancellationToken);
-                    neededByPath = await RetentionPaths.IsNeededAsync(context, candidate.TenantId, jobId, artifact.Id, now, pinnedReplicaIds, cancellationToken);
-                }
-                var previouslyApplied = artifact.RetentionAppliedAt;
-                var applied = neededByPath
-                    ? artifact.ApplyRetention(now, keepOneUsable: true, protectedReplicaIds: pinnedReplicaIds)
-                    : artifact.ApplyRetention(now);
-                if (previouslyApplied is null && artifact.RetentionAppliedAt is not null)
-                    context.RecordAudit(AuditEvent.Record(
-                        now, UserId.System, AuditActorKind.System, AuditActions.BackupArtifactRetentionApplied, artifact.TenantId,
-                        "backup_artifact", artifact.Id.ToString("D"),
-                        new Dictionary<string, object?>
-                        {
-                            ["result"] = applied > 0 ? "delete_pending" : "no_available_replicas",
-                            ["reason"] = "RetentionExpired",
-                            ["replicasMoved"] = applied
-                        }));
-                await context.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-                moved += applied;
+                var (artifacts, replicas) = await MarkJobAsync(new TenantId(job.TenantId), job.Id, now, cancellationToken);
+                examined += artifacts;
+                moved += replicas;
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -91,110 +82,157 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
             {
             }
         }
-        return new BackupRetentionApplication(candidates.Count, moved);
+
+        return new BackupRetentionApplication(examined, moved, jobs.Count < take ? null : jobs[^1].Id);
     }
 
-    private static Task<List<Guid>> RetentionCandidatesAsync(PlatformDbContext context, DateTimeOffset now, int limit, Guid? artifactId, CancellationToken cancellationToken) =>
-        context.Database.SqlQuery<Guid>($"""
-            WITH protected AS (
-                SELECT DISTINCT ON (run."TenantId", run."JobId") artifact."Id"
-                FROM backup_artifacts artifact
-                JOIN backup_run_attempts attempt ON attempt."Id" = artifact."AttemptId" AND attempt."TenantId" = artifact."TenantId"
-                JOIN backup_runs run ON run."Id" = attempt."RunId" AND run."TenantId" = attempt."TenantId"
-                WHERE attempt."Status" = {(int)BackupStatus.Succeeded} AND EXISTS (
-                    SELECT 1 FROM backup_replicas replica WHERE replica."TenantId" = artifact."TenantId"
-                        AND replica."ArtifactId" = artifact."Id" AND replica."Status" = 'Available'
-                        AND replica."VerificationState" = 'Verified')
-                ORDER BY run."TenantId", run."JobId", COALESCE(artifact."AcceptedAt", artifact."CreatedAt") DESC, artifact."Id" DESC
-            )
-            SELECT artifact."Id" AS "Value" FROM backup_artifacts artifact
-            WHERE artifact."RetentionExpiresAt" <= {now} AND artifact."RetentionPinnedAt" IS NULL AND artifact."RetentionAppliedAt" IS NULL
-              AND (CAST({artifactId} AS uuid) IS NULL OR artifact."Id" = CAST({artifactId} AS uuid))
-              AND NOT EXISTS (SELECT 1 FROM protected WHERE protected."Id" = artifact."Id")
-            ORDER BY artifact."RetentionExpiresAt", artifact."Id"
-            LIMIT {limit}
-            """).ToListAsync(cancellationToken);
+    private async Task<(int Examined, int Moved)> MarkJobAsync(TenantId tenantId, Guid jobId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        using var decision = Decision();
+        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await RetentionArtifacts.LockRetentionAsync(context, tenantId, cancellationToken);
+        var candidates = await (from artifact in context.BackupArtifacts.AsNoTracking()
+                                join attempt in context.BackupRunAttempts.AsNoTracking() on new { artifact.AttemptId, artifact.TenantId } equals new { AttemptId = attempt.Id, attempt.TenantId }
+                                join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
+                                from replica in artifact.Replicas
+                                where artifact.TenantId == tenantId && run.JobId == jobId && artifact.RetentionPinnedAt == null
+                                    && replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified"
+                                    && attempt.Status != BackupStatus.Pending && attempt.Status != BackupStatus.Leased
+                                    && attempt.Status != BackupStatus.Running && attempt.Status != BackupStatus.Paused
+                                select new { ArtifactId = artifact.Id, ReplicaId = replica.Id }).ToListAsync(cancellationToken);
+        var requested = candidates.Select(candidate => candidate.ReplicaId).ToArray();
+        var approved = await decision.ApproveAsync(context, tenantId, jobId, requested, byUser: false, now, cancellationToken);
+        if (approved.Count == 0) return (0, 0);
+
+        var locked = new List<Guid>();
+        foreach (var artifactId in candidates.Where(candidate => approved.Contains(candidate.ReplicaId)).Select(candidate => candidate.ArtifactId).Distinct().Order())
+        {
+            if (await RetentionArtifacts.LockArtifactAsync(context, tenantId, artifactId, skipLocked: true, cancellationToken)) locked.Add(artifactId);
+        }
+        decision.Freeze();
+        approved = await decision.ApproveAsync(context, tenantId, jobId, requested, byUser: false, now, cancellationToken);
+        var moved = 0;
+        foreach (var artifact in await context.BackupArtifacts.Include(entity => entity.Replicas)
+            .Where(entity => entity.TenantId == tenantId && locked.Contains(entity.Id)).ToListAsync(cancellationToken))
+        {
+            var applied = artifact.ApplyRetention(now, approved);
+            if (applied == 0) continue;
+            context.RecordAudit(AuditEvent.Record(
+                now, UserId.System, AuditActorKind.System, AuditActions.BackupArtifactRetentionApplied, artifact.TenantId,
+                "backup_artifact", artifact.Id.ToString("D"),
+                new Dictionary<string, object?> { ["result"] = "delete_pending", ["reason"] = "RetentionExpired", ["replicasMoved"] = applied }));
+            moved += applied;
+        }
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return (locked.Count, moved);
+    }
+
+    private sealed record DueReplica(Guid ReplicaId, Guid TenantId, Guid ArtifactId, Guid JobId, DateTimeOffset DueAt);
 
     public async Task<IReadOnlyList<ClaimedReplicaDeletion>> ClaimDueDeletionsAsync(string owner, DateTimeOffset now, TimeSpan lease, int limit, CancellationToken cancellationToken,
         bool dispatchExternalToAgents = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(owner);
-        now = now.ToUniversalTime();
+        now = (await time.NowAsync(now, cancellationToken)).ToUniversalTime();
         var take = Math.Clamp(limit, 1, MaxClaimBatch);
+        var claimed = new List<ClaimedReplicaDeletion>(take);
+        DueReplica? after = null;
+        while (claimed.Count < take)
+        {
+            List<DueReplica> page;
+            await using (var scan = PlatformOperationsDbContext.Create(options))
+            {
+                page = await DueAsync(scan, now, take, null, after, dispatchExternalToAgents, cancellationToken);
+            }
+            foreach (var group in page.GroupBy(row => (row.TenantId, row.JobId)))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (claimed.Count >= take) break;
+                claimed.AddRange(await ClaimJobAsync(new TenantId(group.Key.TenantId), group.Key.JobId, [.. group.Take(take - claimed.Count)], owner, now, lease,
+                    dispatchExternalToAgents, cancellationToken));
+            }
+            if (page.Count < take) break;
+            after = page[^1];
+        }
+        return claimed;
+    }
+
+    private static Task<List<DueReplica>> DueAsync(PlatformDbContext context, DateTimeOffset now, int take, Guid[]? among, DueReplica? after,
+        bool dispatchExternalToAgents, CancellationToken cancellationToken)
+    {
+        var afterAt = after?.DueAt ?? DateTimeOffset.MinValue;
+        var afterId = after?.ReplicaId ?? Guid.Empty;
+        return context.Database.SqlQuery<DueReplica>($"""
+            SELECT * FROM (
+                SELECT backup_replicas."Id" AS "ReplicaId", backup_replicas."TenantId", backup_replicas."ArtifactId", run."JobId",
+                    CASE backup_replicas."Status" WHEN 'DeletePending' THEN "DeleteAfter" WHEN 'DeleteFailed' THEN "DeleteNextAttemptAt"
+                        ELSE COALESCE("DeleteLeaseExpiresAt", "DeleteNextAttemptAt") END AS "DueAt"
+                FROM backup_replicas
+                JOIN backup_artifacts artifact ON artifact."Id" = backup_replicas."ArtifactId" AND artifact."TenantId" = backup_replicas."TenantId"
+                JOIN backup_run_attempts attempt ON attempt."Id" = artifact."AttemptId" AND attempt."TenantId" = artifact."TenantId"
+                JOIN backup_runs run ON run."Id" = attempt."RunId" AND run."TenantId" = attempt."TenantId"
+                WHERE (CAST({among} AS uuid[]) IS NULL OR backup_replicas."Id" = ANY({among}))
+                  AND ((backup_replicas."Status" = 'DeletePending' AND "DeleteAfter" <= {now})
+                   OR (backup_replicas."Status" = 'DeleteFailed' AND "DeleteNextAttemptAt" <= {now})
+                   OR (backup_replicas."Status" = 'Deleting' AND ("DeleteLeaseExpiresAt" <= {now}
+                       OR ("DeleteLeaseToken" IS NULL AND "DeleteNextAttemptAt" <= {now}
+                           AND ("ExecutionLocation" = 'Agent' OR ({dispatchExternalToAgents} AND "StorageProvider" IN ('sftp', 'google-drive')))))))
+                  AND attempt."Status" NOT IN (1, 2, 3, 9)
+                  AND NOT EXISTS (SELECT 1 FROM restore_replica_pins pin WHERE pin."ReplicaId" = backup_replicas."Id" AND pin."ReleasedAt" IS NULL)
+                  AND NOT EXISTS (SELECT 1 FROM replica_repair_operations repair WHERE repair."SourceReplicaId" = backup_replicas."Id" AND repair."TenantId" = backup_replicas."TenantId" AND repair."Status" IN ('Pending', 'InProgress'))
+                  AND NOT EXISTS (SELECT 1 FROM download_sessions hold WHERE hold."ReplicaId" = backup_replicas."Id" AND hold."TenantId" = backup_replicas."TenantId"
+                      AND hold."ReleasedAt" IS NULL AND hold."ExpiresAt" > {now} AND (hold."LeaseExpiresAt" IS NULL OR hold."LeaseExpiresAt" > {now}))
+            ) due
+            WHERE ("DueAt", "ReplicaId") > ({afterAt}, {afterId})
+            ORDER BY "DueAt", "ReplicaId"
+            LIMIT {take}
+            """).ToListAsync(cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<ClaimedReplicaDeletion>> ClaimJobAsync(TenantId tenantId, Guid jobId, IReadOnlyList<DueReplica> rows, string owner,
+        DateTimeOffset now, TimeSpan lease, bool dispatchExternalToAgents, CancellationToken cancellationToken)
+    {
+        using var decision = Decision();
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        var ids = await context.Database.SqlQuery<Guid>($"""
-            SELECT "Id" AS "Value" FROM backup_replicas
-            WHERE (("Status" = 'DeletePending' AND "DeleteAfter" <= {now})
-               OR ("Status" = 'DeleteFailed' AND "DeleteNextAttemptAt" <= {now})
-               OR ("Status" = 'Deleting' AND ("DeleteLeaseExpiresAt" <= {now}
-                   OR ("DeleteLeaseToken" IS NULL AND "DeleteNextAttemptAt" <= {now}
-                       AND ("ExecutionLocation" = 'Agent' OR ({dispatchExternalToAgents} AND "StorageProvider" IN ('sftp', 'google-drive')))))))
-              AND NOT EXISTS (SELECT 1 FROM restore_replica_pins pin WHERE pin."ReplicaId" = backup_replicas."Id" AND pin."ReleasedAt" IS NULL)
-              AND NOT EXISTS (SELECT 1 FROM replica_repair_operations repair WHERE repair."SourceReplicaId" = backup_replicas."Id" AND repair."TenantId" = backup_replicas."TenantId" AND repair."Status" IN ('Pending', 'InProgress'))
-              AND NOT EXISTS (SELECT 1 FROM backup_artifacts artifact JOIN backup_run_attempts attempt
-                  ON attempt."Id" = artifact."AttemptId" AND attempt."TenantId" = artifact."TenantId"
-                  WHERE artifact."Id" = backup_replicas."ArtifactId" AND artifact."TenantId" = backup_replicas."TenantId" AND attempt."Status" IN (1, 2, 3, 9))
-              AND NOT EXISTS (SELECT 1 FROM download_sessions hold WHERE hold."ReplicaId" = backup_replicas."Id" AND hold."TenantId" = backup_replicas."TenantId"
-                  AND hold."ReleasedAt" IS NULL AND hold."ExpiresAt" > {now} AND (hold."LeaseExpiresAt" IS NULL OR hold."LeaseExpiresAt" > {now}))
-            ORDER BY CASE "Status" WHEN 'DeletePending' THEN "DeleteAfter" WHEN 'DeleteFailed' THEN "DeleteNextAttemptAt" ELSE COALESCE("DeleteLeaseExpiresAt", "DeleteNextAttemptAt") END, "Id"
-            LIMIT {take}
-            FOR UPDATE SKIP LOCKED
-            """).ToListAsync(cancellationToken);
-        if (ids.Count == 0) return [];
-        var pinned = await context.Database.SqlQuery<Guid>($"""
-            SELECT "ReplicaId" AS "Value" FROM restore_replica_pins WHERE "ReleasedAt" IS NULL AND "ReplicaId" = ANY({ids.ToArray()})
-            UNION
-            SELECT "ReplicaId" AS "Value" FROM download_sessions WHERE "ReleasedAt" IS NULL AND "ExpiresAt" > {now}
-                AND ("LeaseExpiresAt" IS NULL OR "LeaseExpiresAt" > {now}) AND "ReplicaId" = ANY({ids.ToArray()})
-                UNION
-                SELECT "SourceReplicaId" AS "Value" FROM replica_repair_operations WHERE "Status" IN ('Pending', 'InProgress') AND "SourceReplicaId" = ANY({ids.ToArray()})
-            """).ToListAsync(cancellationToken);
-        if (pinned.Count != 0) ids = [.. ids.Where(id => !pinned.Contains(id))];
-        if (ids.Count == 0) return [];
-        var replicaArtifacts = await context.BackupReplicas.AsNoTracking().Where(replica => ids.Contains(replica.Id))
-            .Select(replica => new { ReplicaId = replica.Id, replica.ArtifactId }).ToListAsync(cancellationToken);
-        var artifactIds = replicaArtifacts.Select(row => row.ArtifactId).Distinct().ToArray();
-        var artifactRows = await (from artifact in context.BackupArtifacts.AsNoTracking()
-                                  join attempt in context.BackupRunAttempts.AsNoTracking() on new { artifact.AttemptId, artifact.TenantId } equals new { AttemptId = attempt.Id, attempt.TenantId }
-                                  join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
-                                  where artifactIds.Contains(artifact.Id)
-                                  select new { artifact.Id, artifact.TenantId, artifact.ChainId, run.JobId }).ToListAsync(cancellationToken);
-        var chainArtifactIds = artifactRows.Where(row => row.ChainId is not null).Select(row => row.Id).ToArray();
-        var needed = new HashSet<Guid>();
-        var remaining = new Dictionary<Guid, int>();
-        if (chainArtifactIds.Length != 0)
+        await RetentionArtifacts.LockRetentionAsync(context, tenantId, cancellationToken);
+        var due = rows.Select(row => row.ReplicaId).ToArray();
+        var probed = await context.BackupReplicas.AsNoTracking().Where(replica => replica.TenantId == tenantId && due.Contains(replica.Id))
+            .ToListAsync(cancellationToken);
+        foreach (var byUser in new[] { false, true })
         {
-            var pinnedArtifacts = (await context.BackupReplicas.AsNoTracking().Where(replica => pinned.Contains(replica.Id))
-                .Select(replica => replica.ArtifactId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
-            var restorableCounts = await context.BackupReplicas.AsNoTracking()
-                .Where(replica => chainArtifactIds.Contains(replica.ArtifactId) && replica.VerificationState == "Verified"
-                    && (replica.Status == BackupReplicaStatus.Available || (replica.Status == BackupReplicaStatus.DeletePending && replica.DeleteAfter > now)))
-                .GroupBy(replica => replica.ArtifactId).Select(group => new { ArtifactId = group.Key, Count = group.Count() })
-                .ToDictionaryAsync(row => row.ArtifactId, row => row.Count, cancellationToken);
-            var membersByJob = new Dictionary<(TenantId, Guid), IReadOnlyList<RestoreChainMember>>();
-            foreach (var artifact in artifactRows.Where(row => row.ChainId is not null))
-            {
-                if (!membersByJob.TryGetValue((artifact.TenantId, artifact.JobId), out var members))
-                    membersByJob[(artifact.TenantId, artifact.JobId)] = members = await RetentionPaths.MembersAsync(context, artifact.TenantId, artifact.JobId, now, cancellationToken);
-                if (!RetentionPathGuard.IsNeededByRestorePath(members, artifact.Id, pinnedArtifacts)) continue;
-                needed.Add(artifact.Id);
-                remaining[artifact.Id] = Math.Max(0, restorableCounts.GetValueOrDefault(artifact.Id) - 1);
-            }
+            var guarded = Guarded(probed, byUser);
+            if (guarded.Length != 0) await decision.ApproveAsync(context, tenantId, jobId, guarded, byUser, now, cancellationToken);
         }
-        var allowed = new HashSet<Guid>();
-        foreach (var row in replicaArtifacts)
+        decision.Freeze();
+
+        var lockedArtifacts = new HashSet<Guid>();
+        foreach (var artifactId in rows.Select(row => row.ArtifactId).Distinct().Order())
         {
-            if (!needed.Contains(row.ArtifactId)) { allowed.Add(row.ReplicaId); continue; }
-            if (remaining[row.ArtifactId] <= 0) continue;
-            remaining[row.ArtifactId]--;
-            allowed.Add(row.ReplicaId);
+            if (await RetentionArtifacts.LockArtifactAsync(context, tenantId, artifactId, skipLocked: true, cancellationToken)) lockedArtifacts.Add(artifactId);
         }
-        ids = [.. ids.Where(allowed.Contains)];
+        var wanted = rows.Where(row => lockedArtifacts.Contains(row.ArtifactId)).Select(row => row.ReplicaId).ToArray();
+        if (wanted.Length == 0) return [];
+        var locked = await context.Database.SqlQuery<Guid>(
+            $"SELECT \"Id\" AS \"Value\" FROM backup_replicas WHERE \"Id\" = ANY({wanted}) ORDER BY \"Id\" FOR UPDATE SKIP LOCKED").ToListAsync(cancellationToken);
+        var ids = (await DueAsync(context, now, wanted.Length, [.. locked], null, dispatchExternalToAgents, cancellationToken))
+            .Select(row => row.ReplicaId).ToList();
         if (ids.Count == 0) return [];
-        var position = ids.Select((id, index) => (id, index)).ToDictionary(pair => pair.id, pair => pair.index);
-        var replicas = await context.BackupReplicas.Where(replica => ids.Contains(replica.Id)).ToListAsync(cancellationToken);
-        var agentReplicaIds = replicas.Where(replica => replica.OwningAgentId is not null).Select(replica => replica.Id).ToArray();
+        var artifacts = await context.BackupArtifacts.Include(artifact => artifact.Replicas)
+            .Where(artifact => artifact.TenantId == tenantId && lockedArtifacts.Contains(artifact.Id)).ToListAsync(cancellationToken);
+        var replicas = artifacts.SelectMany(artifact => artifact.Replicas).ToDictionary(replica => replica.Id);
+        var held = new HashSet<Guid>();
+        foreach (var byUser in new[] { false, true })
+        {
+            var guarded = Guarded(ids.Select(id => replicas[id]), byUser);
+            if (guarded.Length == 0) continue;
+            var approved = await decision.ApproveAsync(context, tenantId, jobId, guarded, byUser, now, cancellationToken);
+            held.UnionWith(guarded.Where(id => !approved.Contains(id)));
+        }
+        var grantedAt = (await time.NowAsync(now, cancellationToken)).ToUniversalTime();
+        var agentReplicaIds = ids.Where(id => replicas[id].OwningAgentId is not null).ToArray();
         HashSet<Guid> revokedReplicas = [];
         if (agentReplicaIds.Length != 0)
         {
@@ -205,10 +243,16 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
                 """).ToListAsync(cancellationToken);
             revokedReplicas = revokedReplicaIds.ToHashSet();
         }
-        var claimed = new List<ClaimedReplicaDeletion>(replicas.Count);
+        var claimed = new List<ClaimedReplicaDeletion>(ids.Count);
         var changed = false;
-        foreach (var replica in replicas.OrderBy(replica => position[replica.Id]))
+        foreach (var replica in ids.Select(id => replicas[id]))
         {
+            if (held.Contains(replica.Id))
+            {
+                decision.Withhold(context, artifacts.Single(artifact => artifact.Id == replica.ArtifactId), replica, now, retentionOptions);
+                changed = true;
+                continue;
+            }
             if (replica.ExecutionLocation == BackupStorageExecutionLocation.Backend && StorageProviderTypes.External(replica.StorageProvider))
             {
                 var transferLock = BackupTransferLock.Id(replica.StorageConnectionId, replica.Key);
@@ -227,7 +271,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
                 }
                 continue;
             }
-            if (!replica.BeginDelete(Guid.NewGuid(), owner, now, lease)) continue;
+            if (!replica.BeginDelete(Guid.NewGuid(), owner, grantedAt, lease)) continue;
             changed = true;
             claimed.Add(new ClaimedReplicaDeletion(replica.Id, replica.TenantId, replica.ArtifactId, replica.StorageProvider, replica.StorageTarget,
                 replica.Key, replica.DeleteLeaseToken!.Value, replica.DeleteAttempts));
@@ -236,6 +280,24 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return claimed;
+    }
+
+    private static Guid[] Guarded(IEnumerable<BackupReplica> due, bool byUser) =>
+        [.. due.Where(replica => replica.DeleteOperationId is null
+            && replica.DeleteReason == (byUser ? BackupDeleteReason.Manual : BackupDeleteReason.RetentionExpired)).Select(replica => replica.Id)];
+
+    private sealed record LeaseSample(DateTimeOffset ExpiresAt, DateTimeOffset DatabaseNow);
+
+    public async Task<TimeSpan?> RemainingDeletionLeaseAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        var lease = await context.Database.SqlQuery<LeaseSample>($"""
+            SELECT "DeleteLeaseExpiresAt" AS "ExpiresAt", clock_timestamp() AS "DatabaseNow" FROM backup_replicas
+            WHERE "Id" = {replicaId} AND "Status" = 'Deleting' AND "DeleteLeaseToken" = {leaseToken}
+            """).SingleOrDefaultAsync(cancellationToken);
+        if (lease is null) return null;
+        var current = time.Resolve(lease.DatabaseNow, now).ToUniversalTime();
+        return lease.ExpiresAt > current ? lease.ExpiresAt - current : null;
     }
 
     public async Task<bool> CompleteDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken)

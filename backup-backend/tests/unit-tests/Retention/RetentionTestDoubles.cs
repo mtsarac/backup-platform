@@ -107,7 +107,7 @@ internal sealed class FakeRetentionStore(CallJournal? journal = null) : IBackupR
     public Task<BackupReplicaRetryResult> RetryDeleteAsync(TenantId tenantId, Guid artifactId, Guid replicaId, Guid requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
-    public Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken)
+    public Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken, Guid? afterJobId = null)
     {
         ApplyCalls.Add((now, limit));
         _journal.Add("apply");
@@ -123,6 +123,17 @@ internal sealed class FakeRetentionStore(CallJournal? journal = null) : IBackupR
         DispatchedExternal.Add(dispatchExternalToAgents);
         _journal.Add("claim");
         return Task.FromResult(ClaimBatches.Count > 0 ? ClaimBatches.Dequeue() : Array.Empty<ClaimedReplicaDeletion>());
+    }
+
+    public Func<Guid, TimeSpan?> Remaining { get; set; } = _ => TimeSpan.FromMinutes(10);
+
+    public TimeSpan LeaseLookupDelay { get; set; }
+
+    public async Task<TimeSpan?> RemainingDeletionLeaseAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var remaining = Remaining(replicaId);
+        await Task.Delay(LeaseLookupDelay, cancellationToken);
+        return remaining;
     }
 
     public Task<bool> CompleteDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken)
@@ -304,13 +315,16 @@ internal sealed class FakeStorage(CallJournal? journal = null) : IStorageProvide
     public Task<StorageVerificationResult> VerifyAsync(StorageObjectKey key, StorageVerificationExpectation expected, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
-    public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
+    public Func<CancellationToken, Task>? BeforeDelete { get; set; }
+
+    public async Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
     {
+        if (BeforeDelete is { } wait) await wait(cancellationToken);
         _journal.Add($"delete:{key.Value}");
         OnDelete?.Invoke(key);
         if (DeleteFault(key) is { } fault) throw fault;
-        if (KeepAfterDelete.Contains(key.Value)) return Task.FromResult(true);
-        return Task.FromResult(_entries.RemoveAll(entry => entry.Key.Value == key.Value) > 0);
+        if (KeepAfterDelete.Contains(key.Value)) return true;
+        return _entries.RemoveAll(entry => entry.Key.Value == key.Value) > 0;
     }
 
     public async IAsyncEnumerable<StorageEntry> EnumerateAsync(

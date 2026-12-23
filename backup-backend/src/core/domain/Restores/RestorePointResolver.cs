@@ -119,8 +119,8 @@ public static class RestorePointResolver
                 logChainEnded = false;
                 continue;
             }
-            if (member.BackupType != BackupTypes.TransactionLog || logChainEnded) continue;
-            if (!member.IsRestorable || member.RecoveryForkId != anchor.RecoveryForkId || member.FirstLsn > coveredThroughLsn)
+            if (member.BackupType != BackupTypes.TransactionLog || logChainEnded || !member.IsRestorable) continue;
+            if (member.RecoveryForkId != anchor.RecoveryForkId || member.FirstLsn > coveredThroughLsn)
             {
                 logChainEnded = true;
                 continue;

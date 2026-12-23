@@ -1,3 +1,4 @@
+using BackupPlatform.Agents.Connectivity;
 using BackupPlatform.Application.Lists;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Infrastructure.Lists;
@@ -17,7 +18,8 @@ using BackupPlatform.Infrastructure.ManagedService;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant) : IBackupRetentionStore
+public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant, IStoredObjectProbe probe,
+    BackupRetentionOptions? retention = null, AgentConnectivityOptions? connectivity = null) : IBackupRetentionStore
 {
     private PlatformDbContext Open(TenantId tenantId) => PlatformDbContext.ForTenant(options, tenant, tenantId);
 
@@ -40,11 +42,16 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
             },
             refuse: async (context, artifact, token) =>
             {
-                if (artifact.ChainId is null) return null;
+                var requested = artifact.Replicas.Where(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified")
+                    .Select(replica => replica.Id).ToArray();
+                if (requested.Length == 0) return null;
                 var jobId = await RetentionPaths.JobIdAsync(context, tenantId, artifact.AttemptId, token);
-                if (jobId is not { } id) return null;
-                var pinned = await RetentionPaths.PinnedReplicaIdsAsync(context, tenantId, token);
-                return await RetentionPaths.IsNeededAsync(context, tenantId, id, artifactId, now, pinned, token) ? "restore_path" : null;
+                if (jobId is null) return "restore_path";
+                if (artifact.ChainId is not null && (await RetentionPaths.PinnedReplicaIdsAsync(context, tenantId, token)).Overlaps(requested)) return "restore_path";
+                using var decision = new RetentionDecision(probe, (retention ?? new BackupRetentionOptions()).DeletionProbeBudget,
+                    (connectivity ?? new AgentConnectivityOptions()).OfflineTimeout);
+                var approved = await decision.ApproveAsync(context, tenantId, jobId.Value, requested, byUser: true, now, token);
+                return requested.All(approved.Contains) ? null : "restore_path";
             });
         if (result is null) return new BackupArtifactDeleteResult(BackupArtifactDeleteKind.NotFound, null);
         if (result.Refusal is { } refusal) return new BackupArtifactDeleteResult(BackupArtifactDeleteKind.NeededByRestorePath, null, refusal);

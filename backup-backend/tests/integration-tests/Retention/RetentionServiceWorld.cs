@@ -212,6 +212,8 @@ internal sealed class CountingStorage(IStorageProvider inner) : IStorageProvider
 
     public Task<StorageObjectMetadata?> GetMetadataAsync(StorageObjectKey key, CancellationToken cancellationToken) => inner.GetMetadataAsync(key, cancellationToken);
 
+    public Task<Stream> OpenReadAsync(StorageObjectKey key, CancellationToken cancellationToken) => inner.OpenReadAsync(key, cancellationToken);
+
     public Task<StorageVerificationResult> VerifyAsync(StorageObjectKey key, StorageVerificationExpectation expected, CancellationToken cancellationToken) =>
         inner.VerifyAsync(key, expected, cancellationToken);
 
@@ -247,12 +249,15 @@ internal sealed class FlakyRetentionStore(IBackupRetentionPlatformStore inner) :
 
     public void FailNextCompletions(int count) => _completeFailures = count;
 
-    public Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken) =>
-        inner.ApplyExpiredRetentionAsync(now, limit, cancellationToken);
+    public Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken, Guid? afterJobId = null) =>
+        inner.ApplyExpiredRetentionAsync(now, limit, cancellationToken, afterJobId);
 
     public Task<IReadOnlyList<ClaimedReplicaDeletion>> ClaimDueDeletionsAsync(string owner, DateTimeOffset now, TimeSpan lease, int limit, CancellationToken cancellationToken,
         bool dispatchExternalToAgents = false) =>
         inner.ClaimDueDeletionsAsync(owner, now, lease, limit, cancellationToken, dispatchExternalToAgents);
+
+    public Task<TimeSpan?> RemainingDeletionLeaseAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken) =>
+        inner.RemainingDeletionLeaseAsync(replicaId, leaseToken, now, cancellationToken);
 
     public Task<bool> CompleteDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken)
     {

@@ -40,7 +40,7 @@ internal sealed class RestoreWorld(PostgreSqlFixture database)
 
     public RunStoreFacade BackupStore() => Harness.Store(BackupStoreHarness.Limits());
 
-    public PostgreSqlAgentReplicaDeletionStore AgentDeletionStore() => new(Options(), new BackupRetentionOptions());
+    public PostgreSqlAgentReplicaDeletionStore AgentDeletionStore() => new(Options(), new BackupRetentionOptions(), DelegateProbe.AllStored, CallerRetentionClock.Instance);
 
     private DbContextOptions<PlatformDbContext> Options() => new DbContextOptionsBuilder<PlatformDbContext>()
         .UseNpgsql(new NpgsqlConnectionStringBuilder(Database.ConnectionString) { MaxPoolSize = MaxStoreConnections }.ConnectionString).Options;

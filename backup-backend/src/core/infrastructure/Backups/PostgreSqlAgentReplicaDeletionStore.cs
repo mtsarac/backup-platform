@@ -1,3 +1,4 @@
+using BackupPlatform.Agents.Connectivity;
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Backups;
@@ -11,19 +12,24 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<PlatformDbContext> options, BackupRetentionOptions retention)
-    : IAgentReplicaDeletionStore
+public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<PlatformDbContext> options, BackupRetentionOptions retention,
+    IStoredObjectProbe probe, IRetentionClock? clock = null, AgentConnectivityOptions? connectivity = null) : IAgentReplicaDeletionStore
 {
     private const int MaxClaimCandidates = 32;
 
     public async Task<DeleteReplicaTaskSnapshot?> ClaimAsync(AgentIdentity identity, DateTimeOffset now, TimeSpan lease,
         CancellationToken cancellationToken)
     {
-        now = now.ToUniversalTime();
+        var time = clock ?? new DatabaseRetentionClock(options);
+        now = (await time.NowAsync(now, cancellationToken)).ToUniversalTime();
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var external = await context.AgentCapabilities.AsNoTracking().AnyAsync(capability => capability.TenantId == identity.TenantId && capability.AgentId == identity.AgentId &&
             capability.Identifier == ReplicaLifecycleProtocol.Capability && capability.Support == CapabilitySupport.Supported, cancellationToken);
+        if (!await context.BackupReplicas.AsNoTracking().AnyAsync(replica => replica.TenantId == identity.TenantId && replica.Status == BackupReplicaStatus.Deleting
+            && (replica.OwningAgentId == identity.AgentId.Value || external && replica.ExecutionLocation == BackupStorageExecutionLocation.Backend), cancellationToken))
+            return null;
+        await RetentionArtifacts.LockRetentionAsync(context, identity.TenantId, cancellationToken);
         var ids = await context.Database.SqlQuery<Guid>($"""
             SELECT "Id" AS "Value" FROM backup_replicas
             WHERE "TenantId" = {identity.TenantId.Value} AND "Status" = 'Deleting'
@@ -38,6 +44,8 @@ public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<Platfor
             LIMIT {MaxClaimCandidates}
             FOR UPDATE SKIP LOCKED
             """).ToListAsync(cancellationToken);
+        using var decision = new RetentionDecision(probe, retention.DeletionProbeBudget, (connectivity ?? new AgentConnectivityOptions()).OfflineTimeout, identity.AgentId);
+        var held = await DecideAsync(context, decision, identity, ids, now, cancellationToken);
         var pinned = ids.Count == 0 ? [] : await context.Database.SqlQuery<Guid>($"""
             SELECT "ReplicaId" AS "Value" FROM restore_replica_pins WHERE "ReleasedAt" IS NULL AND "ReplicaId" = ANY({ids.ToArray()})
             UNION
@@ -51,8 +59,16 @@ public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<Platfor
         foreach (var id in ids)
         {
             var replica = await context.BackupReplicas.SingleAsync(entity => entity.Id == id, cancellationToken);
+            if (held.Contains(id))
+            {
+                var artifact = await context.BackupArtifacts.Include(entity => entity.Replicas)
+                    .SingleAsync(entity => entity.TenantId == identity.TenantId && entity.Id == replica.ArtifactId, cancellationToken);
+                decision.Withhold(context, artifact, replica, now, retention);
+                continue;
+            }
             var authority = await ResolveAuthorityAsync(context, replica, cancellationToken);
-            if (!replica.ClaimAgentDeletion(replica.DeleteOperationId ?? Guid.NewGuid(), Guid.NewGuid(), now, lease, identity.AgentId.Value)) continue;
+            var grantedAt = (await time.NowAsync(now, cancellationToken)).ToUniversalTime();
+            if (!replica.ClaimAgentDeletion(replica.DeleteOperationId ?? Guid.NewGuid(), Guid.NewGuid(), grantedAt, lease, identity.AgentId.Value)) continue;
             var failure = ValidateAuthority(replica, identity, authority);
             if (failure is not null)
             {
@@ -73,6 +89,27 @@ public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<Platfor
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return task;
+    }
+
+    private static async Task<IReadOnlySet<Guid>> DecideAsync(PlatformDbContext context, RetentionDecision decision, AgentIdentity identity,
+        IReadOnlyList<Guid> candidates, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var waiting = await (from replica in context.BackupReplicas.AsNoTracking()
+                             join artifact in context.BackupArtifacts.AsNoTracking() on new { Id = replica.ArtifactId, replica.TenantId } equals new { artifact.Id, artifact.TenantId }
+                             join attempt in context.BackupRunAttempts.AsNoTracking() on new { artifact.AttemptId, artifact.TenantId } equals new { AttemptId = attempt.Id, attempt.TenantId }
+                             join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
+                             where replica.TenantId == identity.TenantId && candidates.Contains(replica.Id)
+                                 && (replica.DeleteReason == BackupDeleteReason.RetentionExpired || replica.DeleteReason == BackupDeleteReason.Manual)
+                             select new { replica.Id, replica.DeleteReason, run.JobId }).ToListAsync(cancellationToken);
+        var held = new HashSet<Guid>();
+        foreach (var group in waiting.GroupBy(row => (row.JobId, row.DeleteReason)))
+        {
+            var requested = group.Select(row => row.Id).ToArray();
+            var approved = await decision.ApproveAsync(context, identity.TenantId, group.Key.JobId, requested,
+                byUser: group.Key.DeleteReason == BackupDeleteReason.Manual, now, cancellationToken);
+            held.UnionWith(requested.Where(id => !approved.Contains(id)));
+        }
+        return held;
     }
 
     public async Task<DeleteReplicaLeaseResponse?> RenewAsync(AgentIdentity identity, Guid replicaId, DeleteReplicaLeaseRequest request,

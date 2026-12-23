@@ -84,7 +84,7 @@ public sealed class BackupDeletionLifecycleIntegrationTests
         var pending = await ReplicaAsync(s);
         Assert.Equal((BackupReplicaStatus.DeletePending, BackupDeleteReason.PlanExpired), (pending.Status, pending.DeleteReason));
 
-        var retention = new PostgreSqlBackupRetentionPlatformStore(s.World.Options());
+        var retention = new PostgreSqlBackupRetentionPlatformStore(s.World.Options(), DelegateProbe.AllStored, clock: CallerRetentionClock.Instance);
         var early = await retention.ClaimDueDeletionsAsync("test", deadline.AddMinutes(1), TimeSpan.FromMinutes(5), 10, default);
         Assert.Empty(early);
         var due = pending.DeleteAfter!.Value.AddMinutes(1);
@@ -114,7 +114,7 @@ public sealed class BackupDeletionLifecycleIntegrationTests
         Assert.Equal(1, (await s.Service.RunOnceAsync(now, default)).ArtifactsRequested);
         var replica = await ReplicaAsync(s);
         Assert.Equal(BackupReplicaStatus.DeletePending, replica.Status);
-        var retention = new PostgreSqlBackupRetentionPlatformStore(s.World.Options());
+        var retention = new PostgreSqlBackupRetentionPlatformStore(s.World.Options(), DelegateProbe.AllStored, clock: CallerRetentionClock.Instance);
         Assert.Empty(await retention.ClaimDueDeletionsAsync("test", replica.DeleteAfter!.Value.AddTicks(-1), TimeSpan.FromMinutes(5), 10, default));
         Assert.Single(await retention.ClaimDueDeletionsAsync("test", replica.DeleteAfter.Value.AddSeconds(1), TimeSpan.FromMinutes(5), 10, default));
     }
@@ -226,7 +226,7 @@ public sealed class BackupDeletionLifecycleIntegrationTests
 
         await s.Store.SetBackupDeletionPausedAsync(s.Agent.TenantId, true, s.Actor, deadline.AddDays(11).AddMinutes(1), default);
         Assert.Equal(BackupReplicaStatus.Available, (await ReplicaAsync(s)).Status);
-        var retention = new PostgreSqlBackupRetentionPlatformStore(s.World.Options());
+        var retention = new PostgreSqlBackupRetentionPlatformStore(s.World.Options(), DelegateProbe.AllStored, clock: CallerRetentionClock.Instance);
         Assert.Empty(await retention.ClaimDueDeletionsAsync("test", deadline.AddDays(30), TimeSpan.FromMinutes(5), 10, default));
     }
 
@@ -268,7 +268,7 @@ public sealed class BackupDeletionLifecycleIntegrationTests
             await context.SaveChangesAsync();
         }
         Assert.Equal(1, (await s.Service.RunOnceAsync(DateTimeOffset.UtcNow, default)).ArtifactsRequested);
-        var retention = new PostgreSqlBackupRetentionPlatformStore(s.World.Options());
+        var retention = new PostgreSqlBackupRetentionPlatformStore(s.World.Options(), DelegateProbe.AllStored, clock: CallerRetentionClock.Instance);
         var due = (await ReplicaAsync(s)).DeleteAfter!.Value.AddMinutes(1);
         var first = Assert.Single(await retention.ClaimDueDeletionsAsync("test", due, TimeSpan.FromMinutes(5), 10, default));
         Assert.True(await retention.FailDeletionAsync(first.ReplicaId, first.LeaseToken, due, BackupDeleteFailureCodes.AccessDenied, due.AddHours(1), default));
@@ -285,6 +285,53 @@ public sealed class BackupDeletionLifecycleIntegrationTests
         Assert.Equal(TenantPurgeOutcome.Completed, await purge.CompleteAsync(s.Agent.TenantId, name, true, s.Actor, stoppedAt, default));
     }
 
+    [Theory]
+    [InlineData("pending", true)]
+    [InlineData("failed", true)]
+    [InlineData("stopped", true)]
+    [InlineData("expired_lease", true)]
+    [InlineData("live_lease", false)]
+    [InlineData("quarantined", true)]
+    public async Task TenantDeletionTakesOverEveryCopyThatIsNotDeletedYet(string state, bool takenOver)
+    {
+        await using var s = await ArrangeAsync(TimeSpan.FromDays(90));
+        var now = DateTimeOffset.UtcNow;
+        var later = now.AddDays(10);
+        await using (var context = s.Db.CreatePlatformContext())
+        {
+            var artifact = await context.BackupArtifacts.Include(a => a.Replicas).SingleAsync(a => a.Id == s.ArtifactId);
+            var replica = artifact.Replicas.Single();
+            if (state == "quarantined")
+                await context.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE backup_replicas SET "Status" = 'Quarantined', "VerificationState" = 'Unverified', "VerifiedAt" = NULL WHERE "Id" = {replica.Id}
+                    """);
+            else
+            {
+                artifact.RequestDelete(now, null);
+                var due = replica.DeleteAfter!.Value;
+                if (state != "pending")
+                {
+                    Assert.True(replica.BeginDelete(Guid.NewGuid(), "node", state == "live_lease" ? later : due,
+                        state == "live_lease" ? TimeSpan.FromDays(1) : TimeSpan.FromMinutes(5)));
+                    if (state is "failed" or "stopped")
+                        Assert.True(replica.FailDelete(replica.DeleteLeaseToken!.Value, due, BackupDeleteFailureCodes.AccessDenied,
+                            state == "failed" ? due.AddDays(30) : null));
+                }
+                await context.SaveChangesAsync();
+            }
+            (await context.Tenants.SingleAsync(t => t.Id == s.Agent.TenantId)).RequestDeletion(now);
+            await context.SaveChangesAsync();
+        }
+
+        await s.Service.RunOnceAsync(later, default);
+        var taken = await ReplicaAsync(s);
+        await s.Service.RunOnceAsync(later.AddMinutes(1), default);
+
+        Assert.Equal(takenOver ? BackupDeleteReason.TenantDeleted : BackupDeleteReason.Manual, taken.DeleteReason);
+        Assert.Equal(takenOver ? BackupReplicaStatus.DeletePending : BackupReplicaStatus.Deleting, taken.Status);
+        Assert.Equal(taken.DeleteAfter, (await ReplicaAsync(s)).DeleteAfter);
+    }
+
     private static async Task<string> RequestAndDeleteReplicasAsync(Setup s)
     {
         var now = DateTimeOffset.UtcNow;
@@ -297,7 +344,7 @@ public sealed class BackupDeletionLifecycleIntegrationTests
             await context.SaveChangesAsync();
         }
         Assert.Equal(1, (await s.Service.RunOnceAsync(now, default)).ArtifactsRequested);
-        var retention = new PostgreSqlBackupRetentionPlatformStore(s.World.Options());
+        var retention = new PostgreSqlBackupRetentionPlatformStore(s.World.Options(), DelegateProbe.AllStored, clock: CallerRetentionClock.Instance);
         var due = (await ReplicaAsync(s)).DeleteAfter!.Value.AddMinutes(1);
         var claim = Assert.Single(await retention.ClaimDueDeletionsAsync("test", due, TimeSpan.FromMinutes(5), 10, default));
         Assert.True(await retention.CompleteDeletionAsync(claim.ReplicaId, claim.LeaseToken, due, default));

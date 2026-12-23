@@ -27,6 +27,7 @@ export function canCancelDeletion(artifact: BackupArtifact): boolean {
 
 export function deletionReason(reason?: string | null): string {
   if (reason === 'Manual') return tx('Yönetici tarafından istendi')
+  if (reason === 'TenantDeleted') return tx('Çalışma alanı silindi')
   if (reason === 'RetentionExpired') return tx('Saklama süresi doldu')
   return '-'
 }
