@@ -1,6 +1,11 @@
+using System.Text.Json.Serialization;
+
 namespace BackupPlatform.Api.Health;
 
-public sealed record HealthCheckResult(string Code, string Outcome);
+public sealed record HealthCheckResult(
+    string Code,
+    string Outcome,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Codes = null);
 
 public sealed record HealthResponse(string Status, IReadOnlyList<HealthCheckResult> Checks);
 
@@ -12,10 +17,11 @@ public static class HealthEndpoints
         endpoints.MapGet("/health/ready", async (ReadinessProbe probe, CancellationToken cancellationToken) =>
         {
             var checks = await probe.RunAsync(cancellationToken);
-            var healthy = checks.All(check => check.Outcome == "pass");
+            var ready = checks.All(check => check.Outcome != StorageReadinessOutcome.Fail);
+            var status = checks.All(check => check.Outcome == StorageReadinessOutcome.Pass) ? "ok" : "degraded";
             return Results.Json(
-                new HealthResponse(healthy ? "ok" : "degraded", checks),
-                statusCode: healthy ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
+                new HealthResponse(status, checks),
+                statusCode: ready ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
         }).AllowAnonymous();
         return endpoints;
     }
