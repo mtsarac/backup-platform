@@ -10,6 +10,8 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 import { linkClass } from '@/components/ui/form-styles'
 import { databaseAvailability, databaseSelectable, isStaleList } from './status'
 import type { DiscoveryDatabase, DiscoveryInstanceDetail } from './types'
+import { compareText } from '@/features/lists/compare'
+import { listRows } from '@/features/lists/use-client-list'
 
 const PAGE_SIZE = 10
 const availabilityOrder = { available: 0, covered: 1, unavailable: 2 } as const
@@ -42,14 +44,19 @@ export function DatabaseTable({ instance, selected = [], onChange, onCredentials
   ]
   const shown = stale ? columns.filter(column => column.key !== 'backup') : columns
   const text = (db: DiscoveryDatabase) => `${db.name} ${databaseAvailability(db, instance).reason ?? ''} ${db.jobs.map(job => job.name).join(' ')}`
-  const needle = search.trim().toLocaleLowerCase()
-  const matching = instance.databases.filter(db => (!needle || text(db).toLocaleLowerCase().includes(needle)) && (!availability || kind(db) === availability))
-  const compare = (a: DiscoveryDatabase, b: DiscoveryDatabase) => sort.key === 'name' ? a.name.localeCompare(b.name) : sort.key === 'backup' ? availabilityOrder[kind(a)] - availabilityOrder[kind(b)] : a.jobs.length - b.jobs.length
-  const sorted = matching.toSorted((a, b) => (sort.direction === 'asc' ? compare(a, b) : -compare(a, b)) || a.name.localeCompare(b.name))
-  const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE))
-  const current = Math.min(page, pageCount)
+  const compare = (a: DiscoveryDatabase, b: DiscoveryDatabase) => sort.key === 'name' ? compareText(a.name, b.name) : sort.key === 'backup' ? availabilityOrder[kind(a)] - availabilityOrder[kind(b)] : a.jobs.length - b.jobs.length
+  const listed = listRows(instance.databases, {
+    search,
+    searchText: text,
+    matches: db => !availability || kind(db) === availability,
+    compare,
+    dir: sort.direction,
+    tieBreak: (a, b) => compareText(a.name, b.name),
+    page,
+    pageSize: PAGE_SIZE,
+  })
   const clear = () => { setSearch(''); setAvailability(''); setPage(1) }
-  return <DataTable rows={sorted.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)} columns={shown} keyExtractor={db => db.name} caption={tx("Veritabanları")} emptyMessage={tx("Bu sunucuda listelenmiş veritabanı yok.")}
+  return <DataTable rows={listed.rows} columns={shown} keyExtractor={db => db.name} caption={tx("Veritabanları")} emptyMessage={tx("Bu sunucuda listelenmiş veritabanı yok.")}
     filtering={Boolean(search.trim() || availability)} noResultsMessage={tx("Filtrelere uygun veritabanı bulunamadı.")} onClearFilters={clear}
     sort={{ key: sort.key, direction: sort.direction, first: { name: 'asc', backup: 'asc', jobs: 'desc' }, onChange: (key, direction) => { setSort({ key, direction }); setPage(1) } }}
     toolbar={{
@@ -57,5 +64,5 @@ export function DatabaseTable({ instance, selected = [], onChange, onCredentials
       facets: [{ key: 'availability', label: tx('Durum'), value: availability, options: [{ value: '', label: tx('Tümü') }, { value: 'available', label: tx('Yedeklenebilir') }, { value: 'covered', label: tx('Zaten yedekleniyor') }, { value: 'unavailable', label: tx('Yedeklenemez') }], onChange: value => { setAvailability(value); setPage(1) } }],
       onClear: clear,
     }}
-    pagination={{ page: current, pageSize: PAGE_SIZE, totalCount: sorted.length, onPageChange: setPage, label: tx('Veritabanları sayfaları') }} />
+    pagination={{ page: listed.page, pageSize: PAGE_SIZE, totalCount: listed.total, onPageChange: setPage, label: tx('Veritabanları sayfaları') }} />
 }

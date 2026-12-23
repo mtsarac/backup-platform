@@ -48,7 +48,7 @@ export function SessionsPage({ embedded = false }: { embedded?: boolean }) {
   const table = useClientTable<AccountSession, 'device' | 'ipAddress' | 'lastActivityAt'>({
     rows: sessions.data ?? [],
     searchText: session => `${deviceName(session.device)} ${session.ipAddress ?? ''}`,
-    sortValue: (session, key) => key === 'device' ? deviceName(session.device) : key === 'ipAddress' ? session.ipAddress ?? '' : session.lastActivityAt,
+    sortValue: (session, key) => key === 'device' ? deviceName(session.device) : key === 'ipAddress' ? session.ipAddress : session.lastActivityAt,
     first: { device: 'asc', ipAddress: 'asc', lastActivityAt: 'desc' },
     defaultSort: { key: 'lastActivityAt', dir: 'desc' },
   })
