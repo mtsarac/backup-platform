@@ -28,7 +28,6 @@ export const PlatformStoragePage = lazy(() => import('./pages/platform/platform-
 export const PlatformStorageAreasPage = lazy(() => import('./pages/platform/platform-storage-areas-page').then((m) => ({ default: m.PlatformStorageAreasPage })))
 export const PlatformStorageConnectionsPage = lazy(() => import('./pages/platform/platform-storage-connections-page').then((m) => ({ default: m.PlatformStorageConnectionsPage })))
 export const PlatformStorageLayout = lazy(() => import('./pages/platform/platform-storage-layout').then((m) => ({ default: m.PlatformStorageLayout })))
-export const PlatformStorageConnectionsRedirect = lazy(() => import('./pages/platform/platform-storage-layout').then((m) => ({ default: m.PlatformStorageConnectionsRedirect })))
 export const PlatformQuotaPoliciesPage = lazy(() => import('./pages/platform/platform-quota-policies-page').then((m) => ({ default: m.PlatformQuotaPoliciesPage })))
 export const PlatformTenantsPage = lazy(() => import('./pages/platform/platform-tenants-page').then((m) => ({ default: m.PlatformTenantsPage })))
 export const PlatformTenantDetailPage = lazy(() => import('./pages/platform/platform-tenant-detail-page').then((m) => ({ default: m.PlatformTenantDetailPage })))

@@ -10,7 +10,6 @@ import { artifactState, deletionReason } from './format'
 import { executionLocationLabel, storageProviderLabel } from '@/features/storage-connections/labels'
 import type { BackupArtifact, BackupReplica } from './types'
 import { ReplicationSummary } from '@/features/backups/replication'
-import { ArtifactEncryptionSection } from '@/features/artifact-encryption/artifact-encryption-section'
 import { formatBytes, formatDateTime } from '@/lib/format'
 import { useState } from 'react'
 import { useClientTable } from '@/features/lists/use-client-table'
@@ -157,17 +156,4 @@ export function ArtifactReplicas({ artifact }: { artifact: ArtifactPresentation 
       onClearFilters={table.filtering || statusFilter !== '' ? () => { table.setSearch(''); setStatusFilter('') } : undefined}
       pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize, label: tx('Replika sayfaları') }} />
   </section>
-}
-
-export function ArtifactDetails({ artifact }: { artifact: ArtifactPresentation }) {
-  useLanguage()
-  return <div className="space-y-6">
-    <ArtifactDeletedNotice artifact={artifact} />
-    <ArtifactSummary artifact={artifact} />
-    <ArtifactIntegrity artifact={artifact} />
-    <ArtifactEncryptionSection encryption={artifact.encryption} />
-    <ArtifactRetention artifact={artifact} />
-    <ArtifactMetadata artifact={artifact} />
-    <ArtifactReplicas artifact={artifact} />
-  </div>
 }

@@ -112,13 +112,6 @@ test.describe('guards, navigation, keyboard, error recovery and TR/EN consistenc
     }
   })
 
-  test('legacy /platform/storage-connections redirects to /platform/storage/connections with query preserved', async ({ page }) => {
-    await signInPlatform(page)
-    await page.goto('/platform/storage-connections?ownership=all')
-    await expect(page).toHaveURL(/\/platform\/storage\/connections\?ownership=all$/)
-    await expect(page.getByRole('heading', { name: 'Depolama' })).toBeVisible()
-  })
-
   test('browser back and forward preserve route tabs and query tabs cleanly', async ({ page }) => {
     await signInTenant(page)
     const problems = watch(page)

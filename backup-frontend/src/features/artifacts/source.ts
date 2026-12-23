@@ -3,12 +3,6 @@ import type { BackupArtifact } from './types'
 
 type SourceFields = Pick<BackupArtifact, 'databaseName' | 'agentName' | 'backupMetadata'>
 
-export function artifactSourceScope(artifact: Pick<BackupArtifact, 'sourcePaths'>): string | null {
-  const paths = artifact.sourcePaths
-  if (!paths || paths.length === 0) return null
-  return paths.every(path => path === '.') ? tx('Tüm kaynak') : paths.join(', ')
-}
-
 export function artifactSourceType(artifact: Pick<BackupArtifact, 'backupMetadata'>): string | null {
   switch (artifact.backupMetadata?.engine) {
     case 'mssql': return tx('SQL Server')

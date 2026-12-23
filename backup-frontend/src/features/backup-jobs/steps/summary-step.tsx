@@ -1,20 +1,11 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/components/ui/notice'
-import { EmptyState } from '@/components/ui/empty-state'
 import { Section } from '@/components/ui/section'
-import { Disclosure } from '@/components/ui/disclosure'
-import { QueryState } from '@/components/data/query-state'
-import { useTenant } from '@/features/tenancy/use-tenant'
 import { JobSummary } from '@/features/backup-jobs/job-summary'
 import { summaryInput } from '@/features/backup-jobs/job-summary-rows'
-import type { useJobOccurrences } from '@/features/backup-jobs/hooks'
 import type { EditSection } from '@/features/backup-jobs/job-wizard-model'
 import type { JobFormState } from '@/features/backup-jobs/use-job-form'
-import { failureMessage } from '@/lib/api/failure-messages'
-import { formatDateTime } from '@/lib/format'
-import { statusLabel } from '@/lib/status'
 
 function CreatedJobsGroup({ name, selected, results }: { name: string; selected: string[]; results: Record<string, string> }) {
   useLanguage()
@@ -23,12 +14,6 @@ function CreatedJobsGroup({ name, selected, results }: { name: string; selected:
     <ul className="space-y-1 text-sm">{selected.map(database => <li key={database}>{name} – {database}{results[database] === 'ok' && <span className="text-success">{' '}{tx("· Oluşturuldu")}</span>}{results[database] && results[database] !== 'ok' && <span role="alert" className="text-error">{' '}{tx("· Oluşturulamadı:")}{' '}{results[database]}</span>}</li>)}</ul>
     {failedCount > 0 && <p className="mt-3 text-sm text-muted-foreground">{tx("Başarısız olanlar yeniden denenebilir; oluşturulanlar tekrar gönderilmez.")}</p>}
   </Section>
-}
-
-export function OccurrencesGroup({ occurrences }: { occurrences: ReturnType<typeof useJobOccurrences> }) {
-  useLanguage()
-  const { tenantId } = useTenant()
-  return <Disclosure title={tx("Son zamanlama oluşumları")}><QueryState isPending={occurrences.isPending} error={occurrences.error} empty={occurrences.data?.length === 0} emptyState={<EmptyState message={tx("Bu iş için henüz zamanlanmış bir çalışma oluşmadı.")} action={<Button onClick={() => void occurrences.refetch()}>{tx("Yenile")}</Button>} />}><ul className="space-y-2 text-sm">{occurrences.data?.map(item => <li key={item.id}>{formatDateTime(item.scheduledAt)} · {statusLabel('occurrence', item.outcome)} · {item.outcome === 'AdmissionDenied' ? failureMessage(item.reason) : statusLabel('occurrenceReason', item.reason)}{item.runId && <> · <Link className="text-primary underline" to={`/tenants/${tenantId}/backup-runs/${item.runId}`}>{tx("Yedekleme denemesini aç")}</Link></>}</li>)}</ul></QueryState></Disclosure>
 }
 
 export function StorageBlockedNotice({ onFix }: { onFix?: () => void }) {

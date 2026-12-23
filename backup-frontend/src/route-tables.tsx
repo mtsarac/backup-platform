@@ -29,7 +29,6 @@ import {
   PlatformStorageAreasPage,
   PlatformStorageConnectionsPage,
   PlatformStorageLayout,
-  PlatformStorageConnectionsRedirect,
   PlatformQuotaPoliciesPage,
   PlatformTenantsPage,
   PlatformTenantDetailPage,
@@ -106,7 +105,6 @@ export const platformRoutes = <>
     <Route path="areas" element={<PlatformStorageAreasPage />} />
     <Route path="connections" element={<PlatformStorageConnectionsPage />} />
   </Route>
-  <Route path="storage-connections" element={<PlatformStorageConnectionsRedirect />} />
   <Route path="quota-policies" element={<PlatformQuotaPoliciesPage />} />
   <Route path="users" element={<PlatformUsersPage />} />
   <Route path="agents" element={<PlatformAgentsPage />} />

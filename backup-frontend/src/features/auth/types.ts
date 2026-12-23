@@ -14,6 +14,5 @@ export type RecoveryCodes = Schemas['RecoveryCodesResponse']
 export type AccountSession = Schemas['AccountSessionResponse']
 export type Passkey = Schemas['PasskeyResponse']
 export type EmailRecovery = Schemas['EmailRecoveryResponse']
-export type AntiforgeryToken = Schemas['AntiforgeryTokenResponse']
 export type PasskeyAssertionOptions = Omit<Schemas['PasskeyOptionsResponse'], 'options'> & { options: Parameters<typeof getAssertion>[0] }
 export type PasskeyCreationOptions = Omit<Schemas['PasskeyOptionsResponse'], 'options'> & { options: Parameters<typeof createCredential>[0] }
