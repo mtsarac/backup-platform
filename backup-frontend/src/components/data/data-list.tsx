@@ -144,7 +144,7 @@ function Rows<T>({ rows, columns, keyExtractor, className, caption, sort }: List
           {caption && <caption className="sr-only">{caption}</caption>}
           <TableHeader>
             <TableRow className="border-b border-border bg-muted text-left text-sm text-muted-foreground">
-              {columns.map((column) => <TableHead key={column.key} aria-sort={column.sortable && sort ? sort.key === column.key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none' : undefined} className={cn('overflow-hidden text-ellipsis bg-muted py-2 [&_button]:focus-visible:ring-inset', stuck(column))}>
+              {columns.map((column) => <TableHead key={column.key} aria-sort={column.sortable && sort ? sort.key === column.key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none' : undefined} className={cn('overflow-hidden text-ellipsis bg-muted py-2', stuck(column))}>
                 {column.sortable && sort ? <SortButton column={column} sort={sort} /> : column.header}
               </TableHead>)}
             </TableRow>
@@ -153,7 +153,7 @@ function Rows<T>({ rows, columns, keyExtractor, className, caption, sort }: List
             {rows.map((row) => (
               <TableRow key={keyExtractor(row)} className="group/row border-b border-border last:border-b-0 hover:bg-muted">
                 {columns.map((column) => (
-                  <TableCell key={column.key} className={cn('px-3 py-2 align-top text-foreground [&_a]:focus-visible:outline-offset-[-3px] [&_button]:min-h-control [&_button]:min-w-control [&_button]:py-1 [&_button]:text-sm [&_button]:focus-visible:ring-inset', column.numeric && 'text-right tabular-nums', column.card === 'actions' ? 'whitespace-nowrap [&_.flex-wrap]:flex-nowrap' : column.wrap ? '[overflow-wrap:anywhere]' : 'overflow-hidden text-ellipsis whitespace-nowrap', overflowing && column.card === 'actions' && 'bg-card group-hover/row:bg-muted', stuck(column))}>{column.render(row)}</TableCell>
+                  <TableCell key={column.key} className={cn('px-3 py-2 align-top text-foreground [&_a]:-mx-1 [&_a]:px-1 [&_button]:min-h-control [&_button]:min-w-control [&_button]:py-1 [&_button]:text-sm', column.numeric && 'text-right tabular-nums', column.card === 'actions' ? 'whitespace-nowrap [&_.flex-wrap]:flex-nowrap' : column.wrap ? '[overflow-wrap:anywhere]' : 'overflow-hidden text-ellipsis whitespace-nowrap', overflowing && column.card === 'actions' && 'bg-card group-hover/row:bg-muted', stuck(column))}>{column.render(row)}</TableCell>
                 ))}
               </TableRow>
             ))}

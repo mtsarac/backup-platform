@@ -146,7 +146,7 @@ export function TenantKeysSection({ tenantId, tenantName, encryption, platformVi
               <Fact label={tx('Sunucuya gönderilecek')}>{tx('Yalnızca genel anahtar')}</Fact>
             </Facts>
             <label className="flex items-start gap-3 text-sm text-foreground">
-              <Checkbox checked={safekept} onCheckedChange={value => setSafekept(value === true)} />
+              <Checkbox className="mt-[calc((1lh-var(--control-target))/2)]" checked={safekept} onCheckedChange={value => setSafekept(value === true)} />
               <span>{tx("Özel anahtarı güvenli bir yerde sakladım; kaybedersem bu anahtarla korunan yedekleri geri getiremeyeceğimi anladım.")}</span>
             </label>
             <Button disabled={!safekept || set.isPending} onClick={() => {

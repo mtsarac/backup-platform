@@ -119,12 +119,12 @@ function ariaSort<T>(column: Column<T>, sort?: SortState) {
 }
 
 function headClass<T>(column: Column<T>) {
-  return cn('h-control [&_button]:focus-visible:ring-inset', column.card === 'actions' && 'w-20 sticky right-0 bg-card text-right', column.key === '__select' && 'w-[calc(var(--control-target)+1.5rem)]', column.numeric && 'text-right')
+  return cn('h-control', column.card === 'actions' && 'w-20 sticky right-0 bg-card text-right', column.key === '__select' && 'w-[calc(var(--control-target)+1.5rem)]', column.numeric && 'text-right')
 }
 
 function cellClass<T>(column: Column<T>) {
-  if (column.card === 'actions') return 'h-control px-3 py-0 align-middle sticky right-0 bg-card whitespace-nowrap text-right [&_button]:focus-visible:ring-inset'
-  return cn('h-control overflow-hidden text-ellipsis px-3 py-0 align-middle [&_a]:focus-visible:outline-offset-[-3px] [&_button]:focus-visible:ring-inset', column.numeric && 'text-right tabular-nums', column.wrap ? '[overflow-wrap:anywhere]' : 'whitespace-nowrap')
+  if (column.card === 'actions') return 'h-control px-3 py-0 align-middle sticky right-0 bg-card whitespace-nowrap text-right'
+  return cn('h-control overflow-hidden text-ellipsis px-3 py-0 align-middle [&_a]:-mx-1 [&_a]:px-1', column.numeric && 'text-right tabular-nums', column.wrap ? '[overflow-wrap:anywhere]' : 'whitespace-nowrap')
 }
 
 function Grid<T>({ rows, columns, keyExtractor, caption, sort, expansion }: Pick<DataTableProps<T>, 'rows' | 'columns' | 'keyExtractor' | 'caption' | 'sort'> & { expansion?: DataTableExpansion<T> }) {

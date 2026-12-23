@@ -261,7 +261,9 @@ body {
   outline-offset: 2px;
 }
 
-table a[href]:focus-visible {
+table :is(a[href], button, summary, [role="checkbox"]):focus-visible {
+  outline: 3px solid var(--ring);
   outline-offset: -3px;
+  box-shadow: none;
 }
 

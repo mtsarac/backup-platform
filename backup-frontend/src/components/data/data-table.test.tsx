@@ -65,8 +65,10 @@ describe('DataTable', () => {
     for (const row of body) {
       expect(row).toHaveClass('h-control')
       for (const cell of within(row).getAllByRole('cell')) {
-        expect(cell).toHaveClass('h-control', 'py-0', '[&_button]:focus-visible:ring-inset')
+        expect(cell).toHaveClass('h-control', 'py-0')
         expect(cell.className).not.toMatch(/(?:^|\s)min-[hw]-0!?(?:\s|$)/)
+        expect(cell.className).not.toContain('ring-inset')
+        expect(cell.className).not.toContain('outline-offset')
       }
     }
     const controls = [
@@ -82,7 +84,7 @@ describe('DataTable', () => {
     expect(select).toHaveClass('min-h-control', 'min-w-control')
     expect(select.querySelector('span')).toHaveClass('size-4')
     expect(screen.getByRole('button', { name: 'Ad' })).toHaveClass('min-w-control')
-    expect(screen.getAllByRole('link')[0]!.closest('td')).toHaveClass('[&_a]:focus-visible:outline-offset-[-3px]')
+    expect(screen.getAllByRole('link')[0]!.closest('td')).toHaveClass('[&_a]:px-1', '[&_a]:-mx-1')
   })
 
   it('puts the table in a focusable, named scroll group', () => {

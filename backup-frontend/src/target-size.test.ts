@@ -37,8 +37,8 @@ describe('touch target token', () => {
     expect(coarse).toBeGreaterThan(compact)
   })
 
-  it('draws link focus inside table cells', () => {
-    expect(css).toMatch(/table a\[href\]:focus-visible \{\s*outline-offset: -3px;/)
+  it('draws one inset focus mark for controls in tables without the ring shadow', () => {
+    expect(css).toMatch(/table :is\(a\[href\], button, summary, \[role="checkbox"\]\):focus-visible \{\s*outline: 3px solid var\(--ring\);\s*outline-offset: -3px;\s*box-shadow: none;\s*\}/)
   })
 
   it('gives every button size the control target height, and icon buttons its width too', () => {
