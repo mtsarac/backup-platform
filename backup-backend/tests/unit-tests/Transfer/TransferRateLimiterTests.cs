@@ -77,6 +77,8 @@ public sealed class TransferRateLimiterTests
         Assert.False(waiting.IsCompleted, "a held transfer does not move however long it waits");
 
         limiter.SetRate(1_000_000);
+        await Settle();
+        time.Advance(TimeSpan.FromSeconds(1));
         Assert.Equal(1000, await waiting.WaitAsync(TimeSpan.FromSeconds(10)));
 
         limiter.SetRate(0);
@@ -130,6 +132,45 @@ public sealed class TransferRateLimiterTests
         limiter.Refund(all);
 
         Assert.Equal(all, await limiter.AcquireAsync(1 << 20, default));
+    }
+
+    [Fact]
+    public async Task A_renewal_with_an_unchanged_limit_adds_no_burst()
+    {
+        var limiter = new TransferRateLimiter(250_000, new FakeTimeProvider());
+        await limiter.AcquireAsync(1 << 20, default);
+
+        limiter.SetRate(250_000);
+
+        using var cancel = new CancellationTokenSource();
+        var next = limiter.AcquireAsync(1 << 20, cancel.Token).AsTask();
+        await Settle();
+        Assert.False(next.IsCompleted, "the bucket was already spent");
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next);
+    }
+
+    [Theory]
+    [InlineData(500_000L)]
+    [InlineData(100_000L)]
+    public async Task A_changed_limit_keeps_only_what_the_old_bucket_still_held(long changed)
+    {
+        var time = new FakeTimeProvider();
+        var limiter = new TransferRateLimiter(250_000, time);
+        var spent = await limiter.AcquireAsync(1 << 20, default);
+        var left = (int)TransferRateLimiter.Capacity(250_000) - spent;
+
+        limiter.SetRate(changed);
+
+        var kept = (int)Math.Min(left, TransferRateLimiter.Capacity(changed));
+        for (var granted = 0; granted < kept;)
+            granted += await limiter.AcquireAsync(Math.Min(kept - granted, TransferRateLimiter.Chunk(changed)), default).AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        using var cancel = new CancellationTokenSource();
+        var next = limiter.AcquireAsync(1, cancel.Token).AsTask();
+        await Settle();
+        Assert.False(next.IsCompleted, "a change of limit granted bytes that no time had earned");
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next);
     }
 
     private sealed class Counter
