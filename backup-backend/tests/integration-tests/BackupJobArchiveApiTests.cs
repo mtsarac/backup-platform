@@ -303,14 +303,14 @@ public sealed class BackupJobArchiveApiTests(PostgreSqlFixture fixture) : IClass
             {
                 path = Path.Combine(root, key.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, "backup bytes");
+                File.WriteAllText(path, new string('b', 1024));
             });
             scenario.Clock.Advance(TimeSpan.FromSeconds(1));
             var newer = await AcceptBackupAsync(scenario, jobId, claim => ManagedKey(scenario, jobId, claim), key =>
             {
                 var newerPath = Path.Combine(root, key.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(newerPath)!);
-                File.WriteAllText(newerPath, "newer backup bytes");
+                File.WriteAllText(newerPath, new string('n', 1024));
             });
             await ArchiveOkAsync(scenario, jobId);
 

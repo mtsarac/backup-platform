@@ -126,7 +126,10 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
             {
                 var name = keys.Single(pair => pair.Value == KeyOf(member.ArtifactId)).Key;
                 var staged = sql.StagedFileName(name + suffix);
-                File.Copy(world.PathOf(keys[name]), Path.Combine(sql.Staging.AgentDirectory.Value, staged));
+                var copy = Path.Combine(sql.Staging.AgentDirectory.Value, staged);
+                File.Copy(world.PathOf(keys[name]), copy);
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(copy, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
                 var path = SqlServerBackupCommandBuilder.QuoteStringLiteral(sql.Staging.ServerDirectory.Value + "/" + staged);
                 var stopAt = at.ToString("yyyy-MM-ddTHH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture);
                 await sql.ExecuteAsync(member.IsLog

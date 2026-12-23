@@ -20,7 +20,7 @@ public sealed class RetentionApiStorageFlowTests(PostgreSqlFixture fixture) : IC
     {
         var path = Path.Combine(_root, key.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, "backup bytes");
+        File.WriteAllText(path, new string('b', 1024));
         return path;
     }
 
