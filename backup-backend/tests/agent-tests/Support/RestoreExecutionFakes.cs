@@ -58,6 +58,7 @@ internal sealed class MemoryReadableStorage(StorageObjectKey key, byte[] content
     public Task<StorageObjectMetadata> PutAsync(StorageObjectKey k, Stream c, StoragePutOptions options, IProgress<long>? progress, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<bool> ExistsAsync(StorageObjectKey k, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<StorageVerificationResult> VerifyAsync(StorageObjectKey k, StorageVerificationExpectation expected, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => Task.CompletedTask;
     public Task<bool> DeleteAsync(StorageObjectKey k, CancellationToken cancellationToken) => throw new NotSupportedException();
     public IAsyncEnumerable<StorageEntry> EnumerateAsync(StorageObjectKey? prefix, DateTimeOffset modifiedBefore, CancellationToken cancellationToken) => throw new NotSupportedException();
 }

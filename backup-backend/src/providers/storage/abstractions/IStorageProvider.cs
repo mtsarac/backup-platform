@@ -198,7 +198,7 @@ public interface IStorageProvider
 
     Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken);
 
-    Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => Task.CompletedTask;
+    Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken);
 
     IAsyncEnumerable<StorageEntry> EnumerateAsync(StorageObjectKey? prefix, DateTimeOffset modifiedBefore, CancellationToken cancellationToken);
 }

@@ -34,11 +34,11 @@ public sealed class DatabaseCredentialVaultTests
     }
 
     [Fact]
-    public async Task An_unseeded_login_is_never_claimed()
+    public async Task An_unseeded_login_is_claimed_too_so_the_sweep_can_remove_it_when_nothing_uses_it()
     {
         var claims = new NoClaims();
-        await NewVault(new MemorySecretStore(), claims).StoreAsync(AgentA, new DatabaseLoginInput("sa", "pw"), default);
-        Assert.Empty(claims.Claimed);
+        var reference = await NewVault(new MemorySecretStore(), claims).StoreAsync(AgentA, new DatabaseLoginInput("sa", "pw"), default);
+        Assert.Equal([reference], claims.Claimed);
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class DatabaseCredentialVaultTests
 
         await vault.DeleteReplacedAsync(reference, default);
 
-        Assert.Equal([reference], claims.Claimed);
+        Assert.Equal([reference, reference], claims.Claimed);
         Assert.Empty(claims.Released);
         Assert.NotNull(await vault.ResolveAsync(AgentA, reference, default));
     }

@@ -23,4 +23,5 @@ public sealed class PostgreSqlDownloadStore(DbContextOptions<PlatformDbContext> 
     public Task<DownloadSession?> ExpireSessionAsync(TenantId tenantId, Guid sessionId, DateTimeOffset now, CancellationToken cancellationToken) => core.ExpireSessionAsync(tenantId, sessionId, now, cancellationToken);
     public Task<DownloadSession?> SwitchReplicaAsync(Guid sessionId, Guid currentReplicaId, string? expectedOwner, BackupReplica newReplica, CancellationToken cancellationToken) => core.SwitchReplicaAsync(sessionId, currentReplicaId, expectedOwner, newReplica, cancellationToken);
     public Task RecordRefusalAsync(DownloadRefusalCommand command, CancellationToken cancellationToken) => core.RecordRefusalAsync(command, cancellationToken);
+    public Task<bool> IsShareRevokedAsync(TenantId tenantId, Guid shareId, CancellationToken cancellationToken) => core.IsShareRevokedAsync(tenantId, shareId, cancellationToken);
 }

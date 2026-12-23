@@ -31,7 +31,7 @@ public enum BindStatus
     Invalid
 }
 
-public sealed record BindOutcome(BindStatus Status, DiscoveryInstanceSummary? Instance = null);
+public sealed record BindOutcome(BindStatus Status, DiscoveryInstanceSummary? Instance = null, string? ReplacedCredentialReference = null);
 
 public interface IDiscoveryStore
 {

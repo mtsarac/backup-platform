@@ -279,6 +279,7 @@ public sealed class ReplicaRepairHeartbeatUnitTests
                 new ContentChecksum(ChecksumAlgorithm.Sha256, checksum)));
         }
 
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
         {
             DeletedKeys.Add(key.Value);

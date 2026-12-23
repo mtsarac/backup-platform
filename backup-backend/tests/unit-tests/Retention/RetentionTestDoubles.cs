@@ -317,6 +317,7 @@ internal sealed class FakeStorage(CallJournal? journal = null) : IStorageProvide
 
     public Func<CancellationToken, Task>? BeforeDelete { get; set; }
 
+    public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => Task.CompletedTask;
     public async Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
     {
         if (BeforeDelete is { } wait) await wait(cancellationToken);

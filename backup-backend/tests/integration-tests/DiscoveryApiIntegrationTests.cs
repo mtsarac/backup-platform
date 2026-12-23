@@ -1,3 +1,7 @@
+using Npgsql;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
+using BackupPlatform.Api.Databases;
 using System.Net;
 using System.Text.Json;
 using BackupPlatform.Agents.Capabilities;
@@ -143,6 +147,73 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
         }
         using (var outOfRange = await setup.Admin.SendAsync(HttpMethod.Put, $"{Root(setup)}/agents/{agent.AgentId}/settings", new { enabled = true, scanIntervalMinutes = 1, includeDocker = true }))
             Assert.Equal(HttpStatusCode.BadRequest, outOfRange.StatusCode);
+    }
+
+    private async Task<(AgentWorld World, MutableClock Clock, TenantSetup Setup, Guid AgentId, Guid InstanceId)> DiscoveredInstanceAsync()
+    {
+        var clock = new MutableClock();
+        var world = await AgentWorld.CreateAsync(fixture, clock: clock);
+        var setup = await world.CreateTenantAsync();
+        var agent = await world.EnrollAsync(setup);
+        await DeclareDiscoveryAsync(world, agent);
+        await ScanReasonAsync(world, agent);
+        var plan = (await ClaimAsync(world, agent))!.Value;
+        (await ReportAsync(world, agent, plan.GetProperty("scanId").GetGuid(), SqlServerReport())).Dispose();
+        var instanceId = (await InstancesAsync(setup)).EnumerateArray().Single().GetProperty("id").GetGuid();
+        return (world, clock, setup, agent.AgentId, instanceId);
+    }
+
+    private static object LoginBody(string userName) =>
+        new { databaseLogin = new { userName, password = "Discovery-Test-1!" }, integratedSecurity = false, encrypt = true, trustServerCertificate = true };
+
+    private async Task<int> LoginSecretsAsync(Guid agentId)
+    {
+        await using var context = fixture.CreatePlatformContext();
+        var prefix = $"dbc-{agentId:N}-%";
+        return await context.Database.SqlQuery<int>($"select count(*)::int as \"Value\" from platform_secrets where \"Name\" like {prefix}").SingleAsync();
+    }
+
+    private static Task<int> SweepAfterGraceAsync(AgentWorld world, MutableClock clock)
+    {
+        clock.Advance(JobCredentialSweepWorker.Grace + TimeSpan.FromMinutes(1));
+        return world.Factory.Services.GetRequiredService<JobCredentialSweepWorker>().SweepAsync(default);
+    }
+
+    [Fact]
+    public async Task A_discovery_login_whose_bind_never_finished_is_removed_by_the_sweep()
+    {
+        var (world, clock, setup, agentId, instanceId) = await DiscoveredInstanceAsync();
+        await using var owned = world;
+        await using (var locked = await RuntimeSession.OpenPlatformAsync(fixture.ConnectionString))
+        {
+            await new NpgsqlCommand("BEGIN", locked).ExecuteNonQueryAsync();
+            await new NpgsqlCommand($"SELECT 1 FROM discovery_instances WHERE \"Id\" = '{instanceId}' FOR UPDATE", locked).ExecuteNonQueryAsync();
+            using var abort = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => setup.Admin.SendAsync(HttpMethod.Put, $"{Root(setup)}/instances/{instanceId}/credential",
+                LoginBody("sa"), cancellationToken: abort.Token));
+            await Task.Delay(500);
+            await new NpgsqlCommand("ROLLBACK", locked).ExecuteNonQueryAsync();
+        }
+        Assert.Equal(1, await LoginSecretsAsync(agentId));
+
+        await SweepAfterGraceAsync(world, clock);
+
+        Assert.Equal(0, await LoginSecretsAsync(agentId));
+    }
+
+    [Fact]
+    public async Task A_replaced_discovery_login_is_removed_and_the_bound_one_stays()
+    {
+        var (world, clock, setup, agentId, instanceId) = await DiscoveredInstanceAsync();
+        await using var owned = world;
+        var path = $"{Root(setup)}/instances/{instanceId}/credential";
+        using (var first = await setup.Admin.SendAsync(HttpMethod.Put, path, LoginBody("first"))) Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        await SweepAfterGraceAsync(world, clock);
+        Assert.Equal(1, await LoginSecretsAsync(agentId));
+
+        using (var second = await setup.Admin.SendAsync(HttpMethod.Put, path, LoginBody("second"))) Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+
+        Assert.Equal(1, await LoginSecretsAsync(agentId));
     }
 
     [Fact]
