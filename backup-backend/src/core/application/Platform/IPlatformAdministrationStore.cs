@@ -59,6 +59,7 @@ public interface IPlatformAdministrationStore
     Task<PlatformChange<PlatformTenantItem>> RenameTenantAsync(TenantId tenantId, string name, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
     Task<PlatformChangeOutcome> RequestTenantDeletionAsync(TenantId tenantId, string? confirmation, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
     Task<bool> IsTenantDeletingAsync(TenantId tenantId, CancellationToken cancellationToken);
+    Task<bool> IsVerifiedTenantDeletingAsync(TenantId tenantId, CancellationToken cancellationToken);
     Task<TenantDeletionStatus?> GetTenantDeletionAsync(TenantId tenantId, CancellationToken cancellationToken);
     Task<PlatformChangeOutcome> ForceFinishTenantDeletionAsync(TenantId tenantId, string? confirmation, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
 

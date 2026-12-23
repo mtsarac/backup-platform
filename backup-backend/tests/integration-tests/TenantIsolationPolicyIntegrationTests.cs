@@ -75,6 +75,7 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
         var other = UserId.New();
         var ownEvent = Guid.NewGuid();
         var foreignEvent = Guid.NewGuid();
+        var memberNotification = Guid.NewGuid();
         await using (var database = fixture.CreatePlatformContext())
         {
             database.Users.Add(new User(member, "RLS member"));
@@ -85,22 +86,34 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
             INSERT INTO public."notification_events" ("Id", "TenantId", "Type", "Phase", "Severity", "SubjectKind", "SubjectName", "FactsJson", "DedupKey", "OccurredAt", "CreatedAt") VALUES
               ('{{ownEvent}}', '{{tenantA.Value}}', 'backup_failed', 'Raised', 'Warning', 'backup', 'own event', '{}', 'rls-own', now(), now()),
               ('{{foreignEvent}}', '{{tenantA.Value}}', 'backup_failed', 'Raised', 'Warning', 'backup', 'foreign event', '{}', 'rls-foreign', now(), now());
-            INSERT INTO public."user_notifications" ("Id", "EventId", "UserId") VALUES
-              ('{{Guid.NewGuid()}}', '{{ownEvent}}', '{{member.Value}}'),
-              ('{{Guid.NewGuid()}}', '{{ownEvent}}', '{{other.Value}}'),
-              ('{{Guid.NewGuid()}}', '{{foreignEvent}}', '{{other.Value}}');
+            INSERT INTO public."user_notifications" ("Id", "EventId", "UserId", "TenantId") VALUES
+              ('{{memberNotification}}', '{{ownEvent}}', '{{member.Value}}', '{{tenantA.Value}}'),
+              ('{{Guid.NewGuid()}}', '{{ownEvent}}', '{{other.Value}}', '{{tenantA.Value}}'),
+              ('{{Guid.NewGuid()}}', '{{foreignEvent}}', '{{other.Value}}', '{{tenantA.Value}}');
             """);
         await using var connection = await OpenRuntimeAsync();
 
+        Assert.Equal([memberNotification.ToString("D")], await UserRowsAsync(connection, member.Value, "SELECT \"Id\"::text FROM public.\"user_notifications\" ORDER BY 1"));
+        Assert.Empty(await UserRowsAsync(connection, member.Value, $"SELECT \"Id\"::text FROM public.\"user_notifications\" WHERE \"UserId\" = '{other.Value}'"));
+        Assert.Equal([ownEvent.ToString("D")], await UserRowsAsync(connection, member.Value, "SELECT \"Id\"::text FROM public.\"notification_events\" ORDER BY 1"));
+        Assert.Empty(await UserRowsAsync(connection, member.Value, $"SELECT \"Id\"::text FROM public.\"notification_events\" WHERE \"Id\" = '{foreignEvent}'"));
         Assert.Equal(1, await UserExecuteAsync(connection, member.Value, "UPDATE public.\"user_notifications\" SET \"ReadAt\" = now() WHERE \"ReadAt\" IS NULL"));
-        Assert.Equal(0, await UserExecuteAsync(connection, member.Value, $"UPDATE public.\"user_notifications\" SET \"ReadAt\" = now() WHERE \"UserId\" = '{other.Value}'"));
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege,
-            (await UserDeniedAsync(connection, member.Value, $"INSERT INTO public.\"user_notifications\" (\"Id\", \"EventId\", \"UserId\") VALUES ('{Guid.NewGuid()}', '{ownEvent}', '{member.Value}')")).SqlState);
+            (await UserDeniedAsync(connection, member.Value, $"UPDATE public.\"user_notifications\" SET \"EventId\" = '{foreignEvent}'")).SqlState);
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege,
+            (await UserDeniedAsync(connection, member.Value, $"UPDATE public.\"user_notifications\" SET \"UserId\" = '{other.Value}'")).SqlState);
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege,
+            (await UserDeniedAsync(connection, member.Value, $"INSERT INTO public.\"user_notifications\" (\"Id\", \"EventId\", \"UserId\", \"TenantId\") VALUES ('{Guid.NewGuid()}', '{ownEvent}', '{member.Value}', '{tenantA.Value}')")).SqlState);
         Assert.Equal(0, await UserExecuteAsync(connection, member.Value, "DELETE FROM public.\"user_notifications\""));
-        Assert.Equal(1, await UserExecuteAsync(connection, member.Value, $"UPDATE public.\"user_notifications\" SET \"ReadAt\" = NULL WHERE \"UserId\" = '{member.Value}'"));
         Assert.Empty(await UserRowsAsync(connection, null, "SELECT \"Id\"::text FROM public.\"user_notifications\""));
         Assert.Empty(await UserRowsAsync(connection, Guid.Empty, "SELECT \"Id\"::text FROM public.\"user_notifications\""));
-        Assert.Equal(3, await CountAsync(connection, tenantA.Value, false, "SELECT count(*) FROM public.\"user_notifications\""));
+
+        Assert.Equal(0, await CountAsync(connection, tenantA.Value, false, "SELECT count(*) FROM public.\"user_notifications\""));
+        Assert.Equal(0, await ExecuteAsync(connection, tenantA.Value, false, "UPDATE public.\"user_notifications\" SET \"ReadAt\" = now()"));
+        Assert.Equal(0, await ExecuteAsync(connection, tenantA.Value, false, "DELETE FROM public.\"user_notifications\""));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege,
+            (await DeniedAsync(connection, tenantA.Value, false, $"INSERT INTO public.\"user_notifications\" (\"Id\", \"EventId\", \"UserId\", \"TenantId\") VALUES ('{Guid.NewGuid()}', '{ownEvent}', '{other.Value}', '{Guid.NewGuid()}')")).SqlState);
+        Assert.Equal(1, await ExecuteAsync(connection, tenantA.Value, false, $"INSERT INTO public.\"user_notifications\" (\"Id\", \"EventId\", \"UserId\", \"TenantId\") VALUES ('{Guid.NewGuid()}', '{foreignEvent}', '{member.Value}', '{tenantA.Value}')"));
         Assert.Equal(3, await CountAsync(connection, null, true, $"SELECT count(*) FROM public.\"user_notifications\" WHERE \"EventId\" IN ('{ownEvent}', '{foreignEvent}')"));
     }
 

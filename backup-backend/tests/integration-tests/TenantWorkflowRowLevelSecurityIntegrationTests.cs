@@ -98,10 +98,10 @@ public sealed class TenantWorkflowRowLevelSecurityIntegrationTests(PostgreSqlFix
             INSERT INTO public."notification_events" ("Id", "TenantId", "Type", "Phase", "Severity", "SubjectKind", "SubjectName", "FactsJson", "DedupKey", "OccurredAt", "CreatedAt") VALUES
               ('{{tenantEvent}}', '{{tenant.Id.Value}}', 'backup_failed', 'Raised', 'Warning', 'backup', 'tenant event', '{}', 'inbox-tenant-{{tenantEvent:N}}', now(), now()),
               ('{{globalEvent}}', NULL, 'security_alert', 'Raised', 'Warning', 'user', 'global event', '{}', 'inbox-global-{{globalEvent:N}}', now(), now());
-            INSERT INTO public."user_notifications" ("Id", "EventId", "UserId") VALUES
-              ('{{firstNotification}}', '{{tenantEvent}}', '{{first.UserId.Value}}'),
-              ('{{secondNotification}}', '{{tenantEvent}}', '{{second.UserId.Value}}'),
-              ('{{globalNotification}}', '{{globalEvent}}', '{{first.UserId.Value}}');
+            INSERT INTO public."user_notifications" ("Id", "EventId", "UserId", "TenantId") VALUES
+              ('{{firstNotification}}', '{{tenantEvent}}', '{{first.UserId.Value}}', '{{tenant.Id.Value}}'),
+              ('{{secondNotification}}', '{{tenantEvent}}', '{{second.UserId.Value}}', '{{tenant.Id.Value}}'),
+              ('{{globalNotification}}', '{{globalEvent}}', '{{first.UserId.Value}}', NULL);
             """);
 
         using (var inbox = await firstSession.GetAsync("/api/notifications/in-app"))
@@ -124,6 +124,10 @@ public sealed class TenantWorkflowRowLevelSecurityIntegrationTests(PostgreSqlFix
             Assert.Equal(HttpStatusCode.NoContent, read.StatusCode);
         using (var foreign = await secondSession.SendAsync(HttpMethod.Post, $"/api/notifications/in-app/{firstNotification}/read"))
             Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        await using (var database = fixture.CreatePlatformContext())
+            await database.TenantMemberships.Where(row => row.TenantId == tenant.Id && row.UserId == first.UserId).ExecuteDeleteAsync();
+        using (var removed = await firstSession.SendAsync(HttpMethod.Post, $"/api/notifications/in-app/{firstNotification}/read"))
+            Assert.Equal(HttpStatusCode.NotFound, removed.StatusCode);
     }
 
     private static AgentDiscoveryReport SqlServerReport() => new()

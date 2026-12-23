@@ -141,8 +141,41 @@ public static class DatabaseRuntimeRolePosture
                 var schema = reader.GetString(0);
                 var table = reader.GetString(1);
                 if (schema == "public" && !inventory.Contains(table)) continue;
+                if (schema == "public" && table == "user_notifications" && reader.GetString(2) == "UPDATE") continue;
                 if (!reader.GetBoolean(3))
                     failures.Add($"runtime role \"{currentUser}\" is missing the {reader.GetString(2)} grant on table \"{schema}.{table}\"");
+            }
+        }
+
+        await using (var tableWideUpdate = new NpgsqlCommand("""
+            SELECT has_table_privilege(current_user, relation.oid, 'UPDATE')
+            FROM pg_class relation
+            JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace
+            WHERE namespace.nspname = 'public' AND relation.relname = 'user_notifications'
+            """, connection))
+        {
+            if ((bool)(await tableWideUpdate.ExecuteScalarAsync(cancellationToken))!)
+                failures.Add($"runtime role \"{currentUser}\" has a table wide UPDATE grant on table \"public.user_notifications\"");
+        }
+        var updatableColumns = new HashSet<string>(StringComparer.Ordinal) { "ReadAt", "EmailHandledAt", "RecognizedAt" };
+        await using (var columns = new NpgsqlCommand("""
+            SELECT attribute.attname, has_column_privilege(current_user, relation.oid, attribute.attnum, 'UPDATE')
+            FROM pg_class relation
+            JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace
+            JOIN pg_attribute attribute ON attribute.attrelid = relation.oid
+            WHERE namespace.nspname = 'public' AND relation.relname = 'user_notifications'
+              AND attribute.attnum > 0 AND NOT attribute.attisdropped
+            ORDER BY attribute.attnum
+            """, connection))
+        await using (var reader = await columns.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var column = reader.GetString(0);
+                if (reader.GetBoolean(1) == updatableColumns.Contains(column)) continue;
+                failures.Add(reader.GetBoolean(1)
+                    ? $"runtime role \"{currentUser}\" has an UPDATE grant on column \"user_notifications.{column}\""
+                    : $"runtime role \"{currentUser}\" is missing the UPDATE grant on column \"user_notifications.{column}\"");
             }
         }
 
@@ -390,8 +423,9 @@ public static class DatabaseRuntimeRolePosture
                 await create.ExecuteNonQueryAsync(cancellationToken);
             foreach (var policy in TenantPolicyConvention.Policies(table))
             {
+                var usingClause = policy.Using is { } usingExpression ? $" USING ({usingExpression})" : string.Empty;
                 var withCheck = policy.WithCheck is { } check ? $" WITH CHECK ({check})" : string.Empty;
-                await using var statement = new NpgsqlCommand($"CREATE POLICY {policy.Name} ON pg_temp.\"{table}\" FOR {policy.Command} USING ({policy.Using}){withCheck}", connection);
+                await using var statement = new NpgsqlCommand($"CREATE POLICY {policy.Name} ON pg_temp.\"{table}\" FOR {policy.Command}{usingClause}{withCheck}", connection);
                 await statement.ExecuteNonQueryAsync(cancellationToken);
             }
             await using var read = new NpgsqlCommand("""

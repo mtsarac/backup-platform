@@ -30,13 +30,13 @@ public sealed class TenantResolutionMiddleware(RequestDelegate next)
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             return;
         }
-        if (await platform.IsTenantDeletingAsync(new TenantId(tenantId), context.RequestAborted))
+        var membership = await resolutionService.ResolveAsync(new TenantId(tenantId), context.RequestAborted);
+        if (membership is null)
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
         }
-        var membership = await resolutionService.ResolveAsync(new TenantId(tenantId), context.RequestAborted);
-        if (membership is null)
+        if (await platform.IsVerifiedTenantDeletingAsync(new TenantId(tenantId), context.RequestAborted))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;

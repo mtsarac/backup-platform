@@ -105,6 +105,12 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         return await context.Tenants.AnyAsync(tenant => tenant.Id == tenantId && tenant.DeletionRequestedAt != null, cancellationToken);
     }
 
+    public async Task<bool> IsVerifiedTenantDeletingAsync(TenantId tenantId, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, tenantId);
+        return await context.Tenants.AnyAsync(tenant => tenant.Id == tenantId && tenant.DeletionRequestedAt != null, cancellationToken);
+    }
+
     public async Task<PlatformChangeOutcome> RequestTenantDeletionAsync(TenantId tenantId, string? confirmation, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);

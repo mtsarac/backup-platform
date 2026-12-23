@@ -11,7 +11,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
     {
         private static readonly string[] RetightenedTables =
         [
-            "notification_events", "tenant_memberships", "tenants", "user_notifications"
+            "tenant_memberships", "tenants"
         ];
 
         /// <inheritdoc />

@@ -168,6 +168,22 @@ public sealed class TenantRowLevelSecurityIntegrationTests(PostgreSqlFixture fix
     }
 
     [Fact]
+    public async Task StartupRefusesATableWideUpdateGrantOnUserNotifications()
+    {
+        await WithOwnerSqlAsync("GRANT UPDATE ON public.\"user_notifications\" TO backup_platform_runtime",
+            "REVOKE UPDATE ON public.\"user_notifications\" FROM backup_platform_runtime; GRANT UPDATE (\"ReadAt\", \"EmailHandledAt\", \"RecognizedAt\") ON public.\"user_notifications\" TO backup_platform_runtime",
+            "has a table wide UPDATE grant on table \"public.user_notifications\"");
+    }
+
+    [Fact]
+    public async Task StartupRefusesAMissingColumnUpdateGrant()
+    {
+        await WithOwnerSqlAsync("REVOKE UPDATE (\"RecognizedAt\") ON public.\"user_notifications\" FROM backup_platform_runtime",
+            "GRANT UPDATE (\"RecognizedAt\") ON public.\"user_notifications\" TO backup_platform_runtime",
+            "is missing the UPDATE grant on column \"user_notifications.RecognizedAt\"");
+    }
+
+    [Fact]
     public async Task StartupRefusesAMappedTableMissingFromTheInventory()
     {
         await using var connection = await OpenRuntimeAsync();

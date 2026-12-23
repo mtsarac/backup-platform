@@ -192,15 +192,15 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
             if (filter.Kind is { } kind) rows = rows.Where(row => row.Delivery.ChannelKind == kind);
             if (filter.EventType is { } eventType) rows = rows.Where(row => row.Event.Type == eventType);
             return rows;
-        }, query, cancellationToken);
+        }, query, cancellationToken, tenantId);
 
     public Task<PagedResult<NotificationDeliveryRecord>> ListFailedDeliveriesAsync(ListQuery query, CancellationToken cancellationToken) =>
         PageDeliveriesAsync(rows => rows.Where(row => row.Delivery.Status == NotificationDeliveryStatus.Failed), query, cancellationToken);
 
     private async Task<PagedResult<NotificationDeliveryRecord>> PageDeliveriesAsync(
-        Func<IQueryable<DeliveryRow>, IQueryable<DeliveryRow>> scope, ListQuery query, CancellationToken cancellationToken)
+        Func<IQueryable<DeliveryRow>, IQueryable<DeliveryRow>> scope, ListQuery query, CancellationToken cancellationToken, TenantId? tenantId = null)
     {
-        await using var context = Open();
+        await using var context = tenantId is { } tenant ? Open(tenant) : Open();
         var rows = from delivery in context.NotificationDeliveries.AsNoTracking()
                    join notificationEvent in context.NotificationEvents.AsNoTracking() on new { delivery.EventId, delivery.TenantId } equals new { EventId = notificationEvent.Id, notificationEvent.TenantId }
                    select new DeliveryRow { Delivery = delivery, Event = notificationEvent };
