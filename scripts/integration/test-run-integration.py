@@ -154,6 +154,11 @@ class RunIntegrationTests(unittest.TestCase):
     def filter_argument(self, call):
         return call[call.index("--filter") + 1] if "--filter" in call else None
 
+    def times(self, entries):
+        path = self.root / "class-times.txt"
+        path.write_text("".join(f"{name} {value}\n" for name, value in entries.items()), encoding="utf-8")
+        return {"BP_TEST_CLASS_TIMES_FILE": str(path)}
+
     def assert_runs_full_suite(self):
         listing = [call for call in self.recorded_calls() if "--list-tests" in call]
         self.assertEqual(len(listing), 1)
@@ -184,7 +189,8 @@ class RunIntegrationTests(unittest.TestCase):
     def test_full_run_builds_once_and_runs_every_listed_class_in_exactly_one_part(self):
         tests = [f"App.{group}.Case{i}Tests.Works" for group in ("Quota", "Storage") for i in range(6)]
         tests.append('App.ATests.Theory(value: "a.b(c)")')
-        result = self.invoke("--full", env_overrides={"BP_TEST_LIST": ",".join(tests)})
+        times = self.times({t.split("(")[0].rsplit(".", 1)[0]: 500 for t in tests})
+        result = self.invoke("--full", env_overrides={**times, "BP_TEST_LIST": ",".join(tests)})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual([call[0] for call in self.recorded_calls()].count("build"), 1)
         parts = self.part_runs()
@@ -209,105 +215,111 @@ class RunIntegrationTests(unittest.TestCase):
 
     def test_one_part_of_a_full_run_keeps_its_results_and_the_parts_add_up(self):
         tests = [f"App.C{i}Tests.Works" for i in range(9)]
+        times = self.times({f"App.C{i}Tests": 500 for i in range(9)})
         ran = []
-        for number in range(1, 5):
+        for number in range(1, 4):
             self.calls_file.unlink(missing_ok=True)
             results = self.root / f"results-{number}"
-            result = self.invoke("--part", f"{number}/4", "--results", str(results), env_overrides={"BP_TEST_LIST": ",".join(tests)})
+            result = self.invoke("--part", f"{number}/3", "--results", str(results), env_overrides={**times, "BP_TEST_LIST": ",".join(tests)})
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(len(self.part_runs()), 1)
-            self.assertIn(f"part {number}/4: tests=", result.stdout)
+            self.assertIn(f"part {number}/3: tests=", result.stdout)
             self.assertTrue((results / f"part-{number}" / "result.trx").is_file())
             ran += self.classes_in(self.part_runs()[0])
         self.assertEqual(sorted(ran), sorted(t.rsplit(".", 1)[0] for t in tests))
 
     def test_a_part_request_that_does_not_match_the_plan_fails_before_testing(self):
-        tests = ",".join(f"App.C{i}Tests.Works" for i in range(9))
-        for requested in ("1/3", "5/4", "0/4", "x"):
+        tests = [f"App.C{i}Tests.Works" for i in range(9)]
+        times = self.times({f"App.C{i}Tests": 500 for i in range(9)})
+        for requested in ("1/2", "5/4", "0/4", "x"):
             with self.subTest(requested=requested):
                 self.calls_file.unlink(missing_ok=True)
-                result = self.invoke("--part", requested, env_overrides={"BP_TEST_LIST": tests})
+                result = self.invoke("--part", requested, env_overrides={**times, "BP_TEST_LIST": ",".join(tests)})
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual(self.part_runs(), [])
 
     def test_a_retried_part_that_writes_no_results_is_not_covered_by_the_earlier_ones(self):
         results = self.root / "kept"
-        first = self.invoke("--part", "1/2", "--results", str(results))
+        times = self.times({"App.ATests": 900, "App.BTests": 900})
+        first = self.invoke("--part", "1/2", "--results", str(results), env_overrides=times)
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
-        retried = self.invoke("--part", "1/2", "--results", str(results), env_overrides={"BP_TEST_NO_TRX": "1"})
+        retried = self.invoke("--part", "1/2", "--results", str(results), env_overrides={**times, "BP_TEST_NO_TRX": "1"})
         self.assertNotEqual(retried.returncode, 0, retried.stdout + retried.stderr)
         self.assertIn("not_run=1", retried.stdout)
 
-    def plan_of(self, number, tests):
+    def plan_of(self, number, tests, expected_parts=3):
         results = self.root / "plans" / f"part-{number}"
-        result = self.invoke("--part", f"{number}/4", "--results", str(results), env_overrides={"BP_TEST_LIST": ",".join(tests)})
+        times = self.times({t.rsplit(".", 1)[0]: 500 for t in tests})
+        result = self.invoke("--part", f"{number}/{expected_parts}", "--results", str(results), env_overrides={**times, "BP_TEST_LIST": ",".join(tests)})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         digest = (results / "plan.sha256").read_text(encoding="utf-8")
         self.assertIn(f"plan sha256={digest}", result.stdout)
         return digest
 
-    def compare_plans(self):
+    def compare_plans(self, expected=3):
         tool = REPO / "scripts/integration/integration-parts.py"
-        return subprocess.run([sys.executable, str(tool), "compare-plans", str(self.root / "plans"), "4"], capture_output=True, text=True, timeout=15, check=False)
+        return subprocess.run([sys.executable, str(tool), "compare-plans", str(self.root / "plans"), str(expected)], capture_output=True, text=True, timeout=15, check=False)
 
     def test_parts_prove_they_computed_the_same_complete_plan(self):
         tests = [f"App.C{i}Tests.Works" for i in range(9)]
-        self.assertEqual(len({self.plan_of(number, tests if number % 2 else tests[::-1]) for number in range(1, 5)}), 1)
+        self.assertEqual(len({self.plan_of(number, tests if number % 2 else tests[::-1]) for number in range(1, 4)}), 1)
         same = self.compare_plans()
         self.assertEqual(same.returncode, 0, same.stdout + same.stderr)
 
-        self.plan_of(4, [*tests, "App.C0Tests.Extra"])
+        self.plan_of(3, [*tests, "App.C0Tests.Extra"])
         different = self.compare_plans()
         self.assertNotEqual(different.returncode, 0)
         self.assertIn("different plans", different.stderr)
 
     def test_a_cancelled_part_leaves_no_plan_and_fails_the_comparison(self):
         tests = [f"App.C{i}Tests.Works" for i in range(9)]
-        for number in (1, 2, 4):
+        for number in (1, 3):
             self.plan_of(number, tests)
         result = self.compare_plans()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("expected 4 plan hashes, found 3", result.stderr)
+        self.assertIn("expected 3 plan hashes, found 2", result.stderr)
 
     def test_nightly_fails_a_hung_part_by_itself_and_judges_every_run(self):
         workflow = (REPO / ".github/workflows/nightly.yml").read_text(encoding="utf-8")
         integration = workflow[workflow.index("\n  integration:") : workflow.index("\n  report-failure:")]
         job_limit, step_limit = [int(value) for value in re.findall(r"timeout-minutes: (\d+)", integration)]
         self.assertLess(step_limit, job_limit)
+        self.assertIn("--full", integration)
         self.assertIn("--no-build", integration)
         self.assertIn("-c Release --no-restore", integration)
         report = workflow[workflow.index("\n  report-failure:") :]
         self.assertIn("if: ${{ always() }}", report)
-        self.assertIn("compare-plans plans 4", report)
+        self.assertIn("compare-plans plans 6", report)
         for result in ("needs.ci.result", "needs.integration.result", "steps.plans.outcome"):
             self.assertIn(result, report)
 
     def test_nightly_runs_every_part_of_the_full_suite(self):
         workflow = (REPO / ".github/workflows/nightly.yml").read_text(encoding="utf-8")
-        parts = int(re.search(r"^PARTS = (\d+)$", (REPO / "scripts/integration/integration-parts.py").read_text(encoding="utf-8"), re.M)[1])
+        parts = int(re.search(r"^MAX_PARTS = (\d+)$", (REPO / "scripts/integration/integration-parts.py").read_text(encoding="utf-8"), re.M)[1])
         matrix = re.search(r"part: \[([\d, ]+)\]", workflow)[1]
         self.assertEqual([int(number) for number in matrix.split(",")], list(range(1, parts + 1)))
         self.assertIn(f"--part ${{{{ matrix.part }}}}/{parts} ", workflow)
 
-    def test_full_run_keeps_classes_that_share_a_container_in_one_part(self):
+    def test_full_run_keeps_one_container_together_and_spreads_the_containers(self):
         repo = self.init_repo([])
         root = repo / "backup-backend/tests/integration-tests"
         sources = {
             "SqlKit.cs": "internal static class SqlKit { static object Server => TestContainers.MsSqlServer; }\n",
-            "ViaKitTests.cs": "public sealed class ViaKitTests { object s = SqlKit.Server; }\n",
+            "MsSqlOneTests.cs": "public sealed class MsSqlOneTests { object s = SqlKit.Server; }\n",
+            "MsSqlTwoTests.cs": "public sealed class MsSqlTwoTests { object s = TestContainers.MsSqlServer; }\n",
             "SftpTests.cs": "public sealed class SftpTests { object s = SftpServer.Current; }\n",
             "S3Tests.cs": "public sealed class S3Tests { object s = TestContainers.S3TargetServer; }\n",
         }
         for name, text in sources.items():
             (root / name).write_text(text, encoding="utf-8")
-        tests = [f"App.{name}.Works" for name in ("ViaKitTests", "SftpTests", "S3Tests")]
+        tests = [f"App.{name}.Works" for name in ("MsSqlOneTests", "MsSqlTwoTests", "SftpTests", "S3Tests")]
         tests += [f"App.Plain{i}Tests.Works" for i in range(30)]
-        result = self.invoke("--full", cwd=repo, env_overrides={"BP_TEST_LIST": ",".join(tests)})
+        times = self.times({"App.MsSqlOneTests": 500, "App.MsSqlTwoTests": 500, "App.SftpTests": 800, "App.S3Tests": 600, **{f"App.Plain{i}Tests": 10 for i in range(30)}})
+        result = self.invoke("--full", cwd=repo, env_overrides={**times, "BP_TEST_LIST": ",".join(tests)})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        containers = {"App.ViaKitTests", "App.SftpTests", "App.S3Tests"}
-        owning = [self.classes_in(call) for call in self.part_runs() if self.classes_in(call) & containers]
-        self.assertEqual(len(owning), 1)
-        self.assertLessEqual(containers, owning[0])
+        owner = {name: index for index, part in enumerate(self.classes_in(call) for call in self.part_runs()) for name in part}
+        self.assertEqual(owner["App.MsSqlOneTests"], owner["App.MsSqlTwoTests"])
+        self.assertNotEqual(owner["App.MsSqlOneTests"], owner["App.SftpTests"])
 
     def test_full_run_with_a_failing_part_still_runs_the_later_parts_and_fails(self):
         tests = [f"App.C{i}Tests.Works" for i in range(9)]
@@ -702,6 +714,44 @@ class RunIntegrationTests(unittest.TestCase):
         filter_arg = self.filter_argument(self.recorded_calls()[0])
         self.assertIn("FullyQualifiedName~Notification", filter_arg)
         self.assertNotIn("PostgreSql", filter_arg)
+
+    def test_a_small_selection_runs_one_part_and_the_other_matrix_parts_do_nothing(self):
+        tests = "App.ATests.One,App.BTests.Two"
+        times = self.times({"App.ATests": 100, "App.BTests": 100})
+        first = self.invoke("--part", "1/6", env_overrides={**times, "BP_TEST_LIST": tests})
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        self.assertEqual(len(self.part_runs()), 1)
+        self.calls_file.unlink(missing_ok=True)
+        other = self.invoke("--part", "4/6", env_overrides={**times, "BP_TEST_LIST": tests})
+        self.assertEqual(other.returncode, 0, other.stdout + other.stderr)
+        self.assertIn("no tests, the plan has 1 parts", other.stdout)
+        self.assertEqual(self.part_runs(), [])
+
+    def test_the_longest_class_gets_its_own_part(self):
+        names = ["App.SlowTests", *[f"App.Fast{i}Tests" for i in range(10)]]
+        times = self.times({"App.SlowTests": 5000, **{f"App.Fast{i}Tests": 100 for i in range(10)}})
+        result = self.invoke("--full", env_overrides={**times, "BP_TEST_LIST": ",".join(f"{name}.Works" for name in names)})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        owning = [self.classes_in(call) for call in self.part_runs() if "App.SlowTests" in self.classes_in(call)]
+        self.assertEqual(owning, [{"App.SlowTests"}])
+
+    def test_the_guarded_gate_is_a_matrix_with_one_named_gate(self):
+        workflow = (REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        parts = workflow[workflow.index("\n  guarded-integration-parts:") : workflow.index("\n  guarded-integration:")]
+        gate = workflow[workflow.index("\n  guarded-integration:") :]
+        self.assertIn("fail-fast: false", parts)
+        self.assertIn("part: [1, 2, 3, 4, 5, 6]", parts)
+        self.assertIn("--part ${{ matrix.part }}/6", parts)
+        self.assertIn("    name: Guarded integration\n", gate)
+        self.assertIn("if: ${{ always() }}", gate)
+        self.assertIn("needs: [guarded-integration-select, guarded-integration-parts]", gate)
+        self.assertIn("compare-plans plans 6", gate)
+        self.assertIn("needs.guarded-integration-parts.result", gate)
+
+    def test_a_new_push_cancels_the_running_ci_of_a_pull_request_only(self):
+        workflow = (REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertIn("group: fast-ci-${{ github.ref }}", workflow)
+        self.assertIn("cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}", workflow)
 
 
 if __name__ == "__main__":
