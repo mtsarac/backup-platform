@@ -163,8 +163,9 @@ public sealed record NotificationTransportView(
     string Key, bool Enabled, bool Configured, IReadOnlyDictionary<string, string> Configuration, bool HasSecret, DateTimeOffset? SecretUpdatedAt, DateTimeOffset? UpdatedAt);
 
 public sealed record PolicyCommand(
-    bool Enabled, IReadOnlyList<string>? EventTypes, string? MinimumSeverity, IReadOnlyList<string>? ChannelKinds, bool RecoveryNotifications,
-    int StaleAfterHours, int AgentOfflineAfterMinutes, int ReminderIntervalHours, int MaxNotificationsPerHour);
+    bool? Enabled, IReadOnlyList<string>? EventTypes, string? MinimumSeverity, IReadOnlyList<string>? ChannelKinds, bool? RecoveryNotifications,
+    int? StaleAfterHours, int? AgentOfflineAfterMinutes, int? ReminderIntervalHours, int? MaxNotificationsPerHour,
+    IReadOnlyList<string>? HiddenEventTypes = null, IReadOnlyList<NotificationChannelKind>? HiddenChannelKinds = null);
 
 public sealed record CreateChannelCommand(string? Kind, string? Name, string? Target, string? Authentication, string? Secret);
 

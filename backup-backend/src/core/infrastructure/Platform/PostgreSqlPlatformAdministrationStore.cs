@@ -1,3 +1,4 @@
+using BackupPlatform.Agents.Enrollment;
 using BackupPlatform.Application.Lists;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Domain.Agents;
@@ -96,7 +97,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
             tenant.Id, tenant.Name,
             await context.TenantMemberships.CountAsync(membership => membership.TenantId == tenantId, cancellationToken),
             await context.BackupJobs.CountAsync(job => job.TenantId == tenantId && job.Enabled && !context.Agents.Any(agent => agent.TenantId == job.TenantId && agent.Id == job.AgentId && agent.Status == AgentStatus.Revoked), cancellationToken),
-            policy?.IsEnabled ?? false, policy?.ChangedAt);
+            policy?.IsEnabled ?? TenantAgentEnrollmentPolicy.EnabledByDefault, policy?.ChangedAt);
     }
 
     public async Task<bool> IsTenantDeletingAsync(TenantId tenantId, CancellationToken cancellationToken)
@@ -203,7 +204,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         try { await context.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateException exception) when (IsNameConflict(exception)) { return new(PlatformChangeOutcome.TenantNameTaken); }
         await transaction.CommitAsync(cancellationToken);
-        return new(PlatformChangeOutcome.Changed, new PlatformTenantItem(tenant.Id, tenant.Name, 0, 0, false, null, null));
+        return new(PlatformChangeOutcome.Changed, new PlatformTenantItem(tenant.Id, tenant.Name, 0, 0, TenantAgentEnrollmentPolicy.EnabledByDefault, null, null));
     }
 
     public async Task<PlatformChange<PlatformTenantItem>> RenameTenantAsync(

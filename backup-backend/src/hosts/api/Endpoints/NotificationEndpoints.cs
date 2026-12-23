@@ -202,17 +202,11 @@ public static class NotificationEndpoints
     private static Task<IResult> PutPolicyAsync(NotificationPolicyRequest request, FeatureFlags flags, ITenantContext tenant, ICurrentUser user, NotificationAdministrationService service, CancellationToken cancellationToken) =>
         (request.EventTypes?.Contains(NotificationEventTypes.BackupSizeAnomaly) == true && !flags.IsEnabled(Features.SizeAnomaly)) || request.ChannelKinds?.Any(kind => SmsOff(flags, kind)) == true ? Task.FromResult(FeatureDisabled) : GuardAsync(async () =>
         {
-            var kinds = request.ChannelKinds;
-            if (!flags.IsEnabled(Features.Sms) && kinds is not null &&
-                (await service.GetPolicyAsync(tenant.TenantId!, cancellationToken))?.ChannelKinds.Any(kind => SmsOff(flags, kind)) == true)
-                kinds = [.. kinds, NotificationTransports.Sms];
             var command = new PolicyCommand(
-                request.Enabled ?? throw new InvalidNotificationException("enabled", "required"), request.EventTypes, request.MinimumSeverity, kinds,
-                request.RecoveryNotifications ?? throw new InvalidNotificationException("recoveryNotifications", "required"),
-                request.StaleAfterHours ?? throw new InvalidNotificationException("staleAfterHours", "required"),
-                request.AgentOfflineAfterMinutes ?? throw new InvalidNotificationException("agentOfflineAfterMinutes", "required"),
-                request.ReminderIntervalHours ?? throw new InvalidNotificationException("reminderIntervalHours", "required"),
-                request.MaxNotificationsPerHour ?? throw new InvalidNotificationException("maxNotificationsPerHour", "required"));
+                request.Enabled, request.EventTypes, request.MinimumSeverity, request.ChannelKinds, request.RecoveryNotifications,
+                request.StaleAfterHours, request.AgentOfflineAfterMinutes, request.ReminderIntervalHours, request.MaxNotificationsPerHour,
+                flags.IsEnabled(Features.SizeAnomaly) ? null : [NotificationEventTypes.BackupSizeAnomaly],
+                flags.IsEnabled(Features.Sms) ? null : [NotificationChannelKind.Sms]);
             var result = await service.UpdatePolicyAsync(tenant.TenantId!, command, TenantActor(user), cancellationToken);
             return result.Succeeded ? Results.Ok(ToResponse(result.Value!, flags)) : Failure(result.Outcome);
         });
