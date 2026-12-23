@@ -21,6 +21,7 @@ The format is based on Keep a Changelog.
 - platform: list each plan's workspaces and the workspaces without a plan on the overview
 
 ### Fixed
+- security: the inbox and the pre-tenant membership list read only the signed-in user's rows, a tenant session no longer reaches other users' notifications, and the runtime role may change only the read and recognized state of a notification
 - backup: retention cuts off only the old end of each database: everything from the newest full that is confirmed to exist at or before the keep period stays, with all its copies; single logs, differentials and surplus copies are no longer removed
 - backup: the job's current keep period decides, and the newest backup that is confirmed now stays, also for a database that has failed for weeks; retention switched off deletes nothing
 - backup: the decision is checked again before the backend deletes and before an agent picks the task up; when it cannot be confirmed, the backup stays
