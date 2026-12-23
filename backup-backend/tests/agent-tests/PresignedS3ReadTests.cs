@@ -110,6 +110,7 @@ public sealed class PresignedS3ReadTests
         Assert.Equal(new[] { HttpMethod.Post, HttpMethod.Get }, handler.Requests.Select(request => request.Method));
         Assert.Equal("/api/agent/restore-tasks/" + task.AttemptId.ToString("D") + "/storage/access", handler.Requests[0].Uri.AbsolutePath);
         Assert.Equal(task.OperationId.ToString("D"), handler.Requests[0].Headers[TaskStorageProtocol.RestoreHeader]);
+        Assert.Equal(task.Parts[0].ArtifactId.ToString("D"), handler.Requests[0].Headers[TaskStorageProtocol.ArtifactHeader]);
         Assert.Equal(GetUrl, handler.Requests[1].Uri);
     }
 }

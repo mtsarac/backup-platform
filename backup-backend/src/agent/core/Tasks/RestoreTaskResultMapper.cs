@@ -56,6 +56,8 @@ internal static class RestoreTaskResultMapper
         var parts = task.Parts.OrderBy(part => part.Ordinal).Select(part =>
         {
             var step = steps.FirstOrDefault(candidate => candidate.Ordinal == part.Ordinal);
+            if (step is null && result.Failure is { } failure && failure.Part == part.Ordinal)
+                return new RestoreTaskPartOutcome(part.Ordinal, part.ArtifactId, part.ReplicaId, part.BackupType, RestoreTaskPartOutcomes.Failed, failure.ReasonCode);
             var outcome = step?.Outcome ?? (result.Status == DatabaseRestoreStatus.Succeeded ? RestoreTaskPartOutcomes.Applied : RestoreTaskPartOutcomes.NotApplied);
             return new RestoreTaskPartOutcome(part.Ordinal, part.ArtifactId, part.ReplicaId, part.BackupType, outcome, step?.FailureCode);
         }).ToArray();

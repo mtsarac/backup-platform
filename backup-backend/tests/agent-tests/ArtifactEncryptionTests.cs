@@ -191,11 +191,11 @@ public sealed class ArtifactEncryptionTests
 
     private sealed class RecordingKeys : IArtifactKeyClient
     {
-        public (Guid Attempt, Guid Lease, Guid Operation)? Call { get; private set; }
+        public (Guid Attempt, Guid Lease, Guid Operation, Guid Artifact)? Call { get; private set; }
 
-        public Task<byte[]> UnwrapAsync(Guid attemptId, Guid leaseToken, Guid restoreOperationId, CancellationToken cancellationToken)
+        public Task<byte[]> UnwrapAsync(Guid attemptId, Guid leaseToken, Guid restoreOperationId, Guid artifactId, CancellationToken cancellationToken)
         {
-            Call = (attemptId, leaseToken, restoreOperationId);
+            Call = (attemptId, leaseToken, restoreOperationId, artifactId);
             return Task.FromResult(new byte[32]);
         }
     }
@@ -231,7 +231,7 @@ public sealed class ArtifactEncryptionTests
         var decryption = request.Parts[0].Decryption!;
         Assert.Equal(new string('c', 64), decryption.SourceChecksum.Hex);
         Assert.Equal(32, (await decryption.UnwrapDek(default)).Length);
-        Assert.Equal((task.AttemptId, task.LeaseToken, task.OperationId), keys.Call);
+        Assert.Equal((task.AttemptId, task.LeaseToken, task.OperationId, task.Parts[0].ArtifactId), keys.Call);
     }
 
     [Fact]
@@ -269,9 +269,9 @@ public sealed class ArtifactEncryptionTests
         {
             Respond = (_, _) => Task.FromResult(FakeHttpHandler.Json(HttpStatusCode.OK, $$"""{"dekBase64":"{{Convert.ToBase64String(dek)}}"}"""))
         };
-        Guid attempt = Guid.NewGuid(), lease = Guid.NewGuid(), operation = Guid.NewGuid();
+        Guid attempt = Guid.NewGuid(), lease = Guid.NewGuid(), operation = Guid.NewGuid(), artifact = Guid.NewGuid();
 
-        var result = await KeyClient(handler).UnwrapAsync(attempt, lease, operation, default);
+        var result = await KeyClient(handler).UnwrapAsync(attempt, lease, operation, artifact, default);
 
         Assert.Equal(dek, result);
         var request = Assert.Single(handler.Requests);
@@ -279,6 +279,7 @@ public sealed class ArtifactEncryptionTests
         Assert.Equal($"/api/agent/restore-tasks/{attempt:D}/artifact-key", request.Uri.AbsolutePath);
         Assert.Equal(lease.ToString("D"), request.Headers[TaskStorageProtocol.LeaseHeader]);
         Assert.Equal(operation.ToString("D"), request.Headers[TaskStorageProtocol.RestoreHeader]);
+        Assert.Equal(artifact.ToString("D"), request.Headers[TaskStorageProtocol.ArtifactHeader]);
         Assert.Equal("", request.Body ?? "");
     }
 
@@ -290,7 +291,7 @@ public sealed class ArtifactEncryptionTests
     {
         using var handler = new FakeHttpHandler { Respond = (_, _) => Task.FromResult(FakeHttpHandler.Json(status, """{"error":"nope"}""")) };
 
-        await Assert.ThrowsAsync<ArtifactKeyUnavailableException>(() => KeyClient(handler).UnwrapAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), default));
+        await Assert.ThrowsAsync<ArtifactKeyUnavailableException>(() => KeyClient(handler).UnwrapAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), default));
     }
 
     [Theory]
@@ -302,7 +303,7 @@ public sealed class ArtifactEncryptionTests
     {
         using var handler = new FakeHttpHandler { Respond = (_, _) => Task.FromResult(FakeHttpHandler.Json(HttpStatusCode.OK, body)) };
 
-        var failure = await Assert.ThrowsAsync<ArtifactKeyUnavailableException>(() => KeyClient(handler).UnwrapAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), default));
+        var failure = await Assert.ThrowsAsync<ArtifactKeyUnavailableException>(() => KeyClient(handler).UnwrapAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), default));
 
         Assert.DoesNotContain("AAAA", failure.Message);
     }
@@ -312,6 +313,6 @@ public sealed class ArtifactEncryptionTests
     {
         using var handler = new FakeHttpHandler { Respond = (_, _) => throw new HttpRequestException("connection refused") };
 
-        await Assert.ThrowsAsync<ArtifactKeyUnavailableException>(() => KeyClient(handler).UnwrapAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), default));
+        await Assert.ThrowsAsync<ArtifactKeyUnavailableException>(() => KeyClient(handler).UnwrapAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), default));
     }
 }

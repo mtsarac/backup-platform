@@ -15,7 +15,7 @@ public static class RestoreTaskTypes
 
 public static class RestoreTaskProtocol
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     public static bool IsSupported(int version) => version == CurrentVersion;
 }

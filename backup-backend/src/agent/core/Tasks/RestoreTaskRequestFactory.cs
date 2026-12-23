@@ -39,7 +39,7 @@ public sealed class RestoreTaskRequestFactory(
                 var decryption = part.Source.Format == ArtifactFormats.Bpe2
                     ? new ArtifactDecryption(new ContentChecksum(ChecksumAlgorithm.Sha256, part.Source.SourceChecksum),
                         token => artifactKeys!
-                            .UnwrapAsync(task.AttemptId, task.LeaseToken, task.OperationId, token))
+                            .UnwrapAsync(task.AttemptId, task.LeaseToken, task.OperationId, part.ArtifactId, token))
                     : null;
                 if (part.Source.Format == ArtifactFormats.Bpe2 && artifactKeys is null) throw new ArgumentException("Encrypted backups are not supported by this agent.");
                 parts.Add(new DatabaseRestorePartRequest
@@ -105,6 +105,7 @@ public sealed class RestoreTaskRequestFactory(
     public async ValueTask<RestoreDiscoveryRequest> CreateDiscoveryAsync(RestoreTaskSnapshot task, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(task);
+        RequireSupportedVersion(task);
         if (task.Purpose != "Discovery" || !HasValidIdentityAndTarget(task))
         {
             throw new RestoreTaskRequestException(RestoreAgentFailureCodes.InvalidConfiguration);
@@ -172,10 +173,7 @@ public sealed class RestoreTaskRequestFactory(
 
     private StagingArea ValidateAndResolveStaging(RestoreTaskSnapshot task)
     {
-        if (!RestoreTaskProtocol.IsSupported(task.Version))
-        {
-            throw new RestoreTaskRequestException(RestoreAgentFailureCodes.ProtocolVersionUnsupported);
-        }
+        RequireSupportedVersion(task);
 
         if (!HasValidIdentityAndTarget(task)
             || task.Options is null || !HasValidParts(task.Parts)
@@ -193,6 +191,14 @@ public sealed class RestoreTaskRequestFactory(
         }
 
         return _staging ?? throw new RestoreTaskRequestException(RestoreAgentFailureCodes.AgentNotConfigured);
+    }
+
+    private static void RequireSupportedVersion(RestoreTaskSnapshot task)
+    {
+        if (!RestoreTaskProtocol.IsSupported(task.Version))
+        {
+            throw new RestoreTaskRequestException(RestoreAgentFailureCodes.ProtocolVersionUnsupported);
+        }
     }
 
     private bool HasValidParts(IReadOnlyList<RestoreTaskPart> parts) =>

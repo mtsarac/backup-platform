@@ -9,7 +9,6 @@ using BackupPlatform.Application.Restores;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Backups;
-using BackupPlatform.Domain.Restores;
 using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.Api.Endpoints;
@@ -35,21 +34,12 @@ public static class CentralDownloadEndpoints
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IRestorePlatformStore restores, IDownloadPlatformStore downloads,
         IBackupStorageResolver storages, IWorkspaceOperationGate gate, CancellationToken cancellationToken)
     {
-        if (agent.Identity is null) return (Results.Unauthorized(), null, null, null);
-        if (!Guid.TryParse(request.Headers[TaskStorageProtocol.LeaseHeader], out var lease) || lease == Guid.Empty
-            || !Guid.TryParse(request.Headers[TaskStorageProtocol.RestoreHeader], out var operationId))
-            return (Refuse("invalid_request", "Missing lease or operation header.", StatusCodes.Status400BadRequest), null, null, null);
-        var tenant = agent.Identity.TenantId;
-        var operation = await restores.GetAsync(tenant, operationId, cancellationToken);
-        if (operation is null || operation.AgentId != agent.Identity.AgentId || operation.CurrentAttempt.Id != attemptId
-            || !operation.CurrentAttempt.HasLease(lease, DateTimeOffset.UtcNow))
-            return (Refuse("lease_conflict", "The restore attempt lease is invalid."), null, null, null);
-        if (operation.SourceAccess != RestoreSourceAccess.CentralStorage)
-            return (Refuse("source_inaccessible", "The restore source is not central storage."), null, null, null);
-        var artifact = await downloads.GetArtifactAsync(tenant, operation.ArtifactId, cancellationToken);
-        var replica = artifact?.Replicas.SingleOrDefault(candidate => candidate.Id == operation.ReplicaId);
+        var read = await RestoreReadFence.OpenAsync(attemptId, request, agent, restores, downloads, cancellationToken);
+        if (read.Refusal is not null) return (read.Refusal, null, null, null);
+        var replica = read.Replica!;
         if (replica is not { StorageProvider: "central", VerificationState: "Verified", Status: BackupReplicaStatus.Available })
-            return (Refuse("source_inaccessible", "The replica is not an available verified central copy."), null, null, null);
+            return (read.Refuse("source_inaccessible", "The replica is not an available verified central copy."), null, null, null);
+        var tenant = agent.Identity!.TenantId;
         var workspaceOperation = await gate.TryEnterAsync(tenant, cancellationToken);
         if (workspaceOperation is null)
             return (Refuse(WorkspaceFenceRefusal.StorageMoving, WorkspaceFenceRefusal.StorageMovingMessage), null, null, null);

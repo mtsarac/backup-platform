@@ -44,11 +44,11 @@ public sealed class HttpTaskStorageProviderFactory(
     public IStorageProvider CreateRestore(RestoreTaskSnapshot task, RestoreTaskPart part)
     {
         if (part.Source.Access == "CentralStorage" && part.Source.StorageProvider == AgentStorageProviders.Central)
-            return new CentralDownloadProvider(http, endpoint, identities, task.AttemptId, task.LeaseToken, task.OperationId, part.Source.StorageKey);
+            return new CentralDownloadProvider(http, endpoint, identities, task.AttemptId, task.LeaseToken, new(task.OperationId, part.ArtifactId), part.Source.StorageKey);
         if (part.Source.Access == "AgentDirect" && AgentStorageProviders.External(part.Source.StorageProvider) && Guid.TryParse(part.Source.StorageTarget, out var connectionId))
         {
             return new DirectTaskStorageProvider(http, endpoint, identities, task.AttemptId, task.LeaseToken,
-                connectionId, task.TenantId, part.Source.StorageProvider, _stagingDirectory, task.OperationId, windowsSession, sftpNetwork: sftpNetwork);
+                connectionId, task.TenantId, part.Source.StorageProvider, _stagingDirectory, new(task.OperationId, part.ArtifactId), windowsSession, sftpNetwork: sftpNetwork);
         }
         return new Provider(http, endpoint, identities,
             $"api/agent/restore-tasks/{task.AttemptId:D}/storage", task.LeaseToken, task.OperationId, part.Source.StorageProvider, null);
@@ -58,8 +58,17 @@ public sealed class HttpTaskStorageProviderFactory(
         new DirectTaskStorageProvider(http, endpoint, identities, Guid.Empty, scope.LeaseToken, scope.ConnectionId, scope.TenantId,
             scope.ProviderType, _stagingDirectory, null, windowsSession, scope.AccessPath, sftpNetwork);
 
+    private sealed record RestoreRead(Guid OperationId, Guid ArtifactId)
+    {
+        public void AddTo(HttpRequestMessage request)
+        {
+            request.Headers.TryAddWithoutValidation(TaskStorageProtocol.RestoreHeader, OperationId.ToString("D"));
+            request.Headers.TryAddWithoutValidation(TaskStorageProtocol.ArtifactHeader, ArtifactId.ToString("D"));
+        }
+    }
+
     private sealed class CentralDownloadProvider(HttpClient http, AgentBackendEndpoint endpoint, IAgentCredentialStore identities,
-        Guid attemptId, Guid lease, Guid operationId, string objectKey) : IStorageProvider
+        Guid attemptId, Guid lease, RestoreRead restoreRead, string objectKey) : IStorageProvider
     {
         public StorageProviderId Id { get; } = StorageProviderId.Central;
         public StorageTopology Topology => StorageTopology.BackendRelayed;
@@ -125,7 +134,7 @@ public sealed class HttpTaskStorageProviderFactory(
             request.Headers.TryAddWithoutValidation("Authorization", identity.Current.ToAuthorizationHeaderValue());
             request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.ToString());
             request.Headers.TryAddWithoutValidation(TaskStorageProtocol.LeaseHeader, lease.ToString("D"));
-            request.Headers.TryAddWithoutValidation(TaskStorageProtocol.RestoreHeader, operationId.ToString("D"));
+            restoreRead.AddTo(request);
             try { return await http.SendAsync(request, completion, cancellationToken).ConfigureAwait(false); }
             catch (Exception exception) when (exception is HttpRequestException or IOException)
             { throw new StorageException(StorageFailureKind.NetworkUnavailable, "The platform is unreachable.", exception); }
@@ -407,7 +416,7 @@ public sealed class HttpTaskStorageProviderFactory(
     private sealed class DirectTaskStorageProvider(
         HttpClient http, AgentBackendEndpoint endpoint, IAgentCredentialStore identities,
         Guid attemptId, Guid lease, Guid connectionId, Guid tenantId, string providerType,
-        string? stagingDirectory, Guid? restoreOperationId, IWindowsNetworkSession? windowsSession, string? scopedAccessPath = null, SftpNetworkOptions? sftpNetwork = null) : IStorageProvider, IScopedDriveRecordSource
+        string? stagingDirectory, RestoreRead? restoreRead, IWindowsNetworkSession? windowsSession, string? scopedAccessPath = null, SftpNetworkOptions? sftpNetwork = null) : IStorageProvider, IScopedDriveRecordSource
     {
         private readonly SemaphoreSlim _initLock = new(1, 1);
         private IStorageProvider? _targetProvider;
@@ -424,7 +433,7 @@ public sealed class HttpTaskStorageProviderFactory(
             IProgress<long>? progress, CancellationToken cancellationToken)
         {
             var target = await GetProviderAsync(cancellationToken).ConfigureAwait(false);
-            if (scopedAccessPath is null && restoreOperationId is null && target is not PresignedS3StorageProvider)
+            if (scopedAccessPath is null && restoreRead is null && target is not PresignedS3StorageProvider)
                 await RecordIntentAsync(key, options, cancellationToken).ConfigureAwait(false);
             return await target.PutAsync(key, content, options, progress, cancellationToken).ConfigureAwait(false);
         }
@@ -513,7 +522,7 @@ public sealed class HttpTaskStorageProviderFactory(
                     _targetProvider = new PresignedS3StorageProvider(http, endpoint, identities, basePath, lease, connectionId, ownsUploadCleanup: true);
                     return _targetProvider;
                 }
-                if (access.ProviderType == AgentStorageProviders.S3 && restoreOperationId is null && scopedAccessPath is null)
+                if (access.ProviderType == AgentStorageProviders.S3 && restoreRead is null && scopedAccessPath is null)
                 {
                     _targetProvider = new PresignedS3StorageProvider(http, endpoint, identities, $"api/agent/tasks/{attemptId:D}/storage", lease, connectionId, ownsUploadCleanup: false);
                     return _targetProvider;
@@ -559,7 +568,7 @@ public sealed class HttpTaskStorageProviderFactory(
                         folderId: access.FolderId,
                         stagingDirectory: stagingDirectory);
                     IGoogleDriveFileCatalog catalog = scopedAccessPath is null
-                        ? new BackendGoogleDriveFileCatalog(http, endpoint, identities, attemptId, lease, connectionId, restoreOperationId)
+                        ? new BackendGoogleDriveFileCatalog(http, endpoint, identities, attemptId, lease, connectionId, restoreRead)
                         : _scopedCatalog = new InMemoryGoogleDriveFileCatalog();
                     _targetProvider = GoogleDriveStorageProvider.CreateDirect(
                         http,
@@ -587,7 +596,7 @@ public sealed class HttpTaskStorageProviderFactory(
 
         private async Task RecordIntentAsync(StorageObjectKey key, StoragePutOptions options, CancellationToken cancellationToken)
         {
-            if (restoreOperationId is not null || options.ExpectedLength is not > 0 || options.ExpectedChecksum is null)
+            if (restoreRead is not null || options.ExpectedLength is not > 0 || options.ExpectedChecksum is null)
                 throw new StorageException(StorageFailureKind.InvalidConfiguration, "A bounded checksummed backup upload is required.");
             var identity = await identities.LoadAsync(cancellationToken).ConfigureAwait(false)
                 ?? throw new StorageException(StorageFailureKind.AccessDenied, "The task identity is unavailable.");
@@ -629,7 +638,7 @@ public sealed class HttpTaskStorageProviderFactory(
             if (identity is null || lease == Guid.Empty)
                 throw new StorageException(StorageFailureKind.AccessDenied, "The storage task identity is unavailable.");
 
-            var relativePath = scopedAccessPath ?? (restoreOperationId is null
+            var relativePath = scopedAccessPath ?? (restoreRead is null
                 ? $"api/agent/tasks/{attemptId:D}/storage/access"
                 : $"api/agent/restore-tasks/{attemptId:D}/storage/access");
 
@@ -637,10 +646,10 @@ public sealed class HttpTaskStorageProviderFactory(
             request.Headers.TryAddWithoutValidation("Authorization", identity.Current.ToAuthorizationHeaderValue());
             request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.ToString());
             request.Headers.TryAddWithoutValidation(TaskStorageProtocol.LeaseHeader, lease.ToString("D"));
-            if (scopedAccessPath is null && restoreOperationId is null)
+            if (scopedAccessPath is null && restoreRead is null)
                 request.Headers.TryAddWithoutValidation(TaskStorageProtocol.DestinationHeader, connectionId.ToString("D"));
-            else if (restoreOperationId is { } restore)
-                request.Headers.TryAddWithoutValidation(TaskStorageProtocol.RestoreHeader, restore.ToString("D"));
+            else
+                restoreRead?.AddTo(request);
 
             try
             {
@@ -860,11 +869,11 @@ public sealed class HttpTaskStorageProviderFactory(
 
     private sealed class BackendGoogleDriveFileCatalog(
         HttpClient http, AgentBackendEndpoint endpoint, IAgentCredentialStore identities,
-        Guid attemptId, Guid lease, Guid connectionId, Guid? restoreOperationId) : IGoogleDriveFileCatalog
+        Guid attemptId, Guid lease, Guid connectionId, RestoreRead? restoreRead) : IGoogleDriveFileCatalog
     {
         public async Task<GoogleDriveFileRecord?> FindAsync(Guid tenantId, Guid targetConnectionId, string storageKey, CancellationToken cancellationToken)
         {
-            var relative = restoreOperationId is null
+            var relative = restoreRead is null
                 ? $"api/agent/tasks/{attemptId:D}/storage/catalog?key={Uri.EscapeDataString(storageKey)}"
                 : $"api/agent/restore-tasks/{attemptId:D}/storage/catalog?key={Uri.EscapeDataString(storageKey)}";
             using var request = CreateRequest(HttpMethod.Get, relative);
@@ -908,10 +917,10 @@ public sealed class HttpTaskStorageProviderFactory(
             var request = new HttpRequestMessage(method, new Uri(endpoint.BaseUri, relativePath));
             request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.ToString());
             request.Headers.TryAddWithoutValidation(TaskStorageProtocol.LeaseHeader, lease.ToString("D"));
-            if (restoreOperationId is null)
+            if (restoreRead is null)
                 request.Headers.TryAddWithoutValidation(TaskStorageProtocol.DestinationHeader, connectionId.ToString("D"));
             else
-                request.Headers.TryAddWithoutValidation(TaskStorageProtocol.RestoreHeader, restoreOperationId.Value.ToString("D"));
+                restoreRead.AddTo(request);
             return request;
         }
 

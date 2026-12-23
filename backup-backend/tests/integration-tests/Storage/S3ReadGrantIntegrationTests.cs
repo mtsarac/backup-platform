@@ -205,6 +205,7 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
         request.Headers.Add("X-Backup-Agent-Protocol", "1.0");
         request.Headers.Add(TaskStorageProtocol.LeaseHeader, task.LeaseToken.ToString("D"));
         request.Headers.Add(TaskStorageProtocol.RestoreHeader, task.OperationId.ToString("D"));
+        request.Headers.Add(TaskStorageProtocol.ArtifactHeader, task.ArtifactId.ToString("D"));
         using var response = await scenario.World.Anonymous.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

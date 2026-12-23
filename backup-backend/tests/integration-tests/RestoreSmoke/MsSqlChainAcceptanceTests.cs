@@ -2,6 +2,14 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using BackupPlatform.Api.Security;
+using BackupPlatform.Application.Backups;
+using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Storage;
+using BackupPlatform.SecretProviders.Abstractions;
+using BackupPlatform.StorageProviders.Abstractions;
+using BackupPlatform.StorageProviders.Central;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using BackupPlatform.BackupProviders.MSSQL.Backup;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Backups;
@@ -13,20 +21,34 @@ namespace BackupPlatform.IntegrationTests.RestoreSmoke;
 
 public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestOutputHelper output) : IClassFixture<PostgreSqlFixture>
 {
-    [Fact]
-    public async Task AChainTakenByTheRealAgentRestoresExactlyTheRowsCommittedByTheChosenTime()
+    [Theory]
+    [InlineData("local", "Off")]
+    [InlineData("central", "Required")]
+    [InlineData("sftp", "Required")]
+    public async Task AChainTakenByTheRealAgentRestoresExactlyTheRowsCommittedByTheChosenTime(string storage, string encryption)
     {
         var server = MsSqlServer.ForAgentHost;
         var suffix = Guid.NewGuid().ToString("N");
-        var source = "bp_chain_source_" + suffix;
+        var source = "bp_chain_src_" + suffix;
         var targets = new List<string>();
+        var centralRoot = Directory.CreateTempSubdirectory("bp_chain_central_").FullName;
         await using var sql = new RestoreSmokeSql(server);
         try
         {
             await sql.ExecuteAsync($"CREATE DATABASE [{source}];");
             await sql.ExecuteAsync($"ALTER DATABASE [{source}] SET RECOVERY FULL; CREATE TABLE [{source}].dbo.ledger (id int PRIMARY KEY, note nvarchar(40) NOT NULL);");
             await using var world = await AgentWorld.CreateAsync(database, clock: new MutableClock(live: true), kestrel: true,
-                limits: new AgentRateLimitOptions { PollPerAgent = 600 });
+                limits: new AgentRateLimitOptions { PollPerAgent = 600 },
+                configuration: new Dictionary<string, string?>
+                {
+                    ["Backups:Sftp:AllowedPrivateNetworks:0"] = "127.0.0.0/8", ["Backups:Sftp:AllowedPrivateNetworks:1"] = "::1/128"
+                },
+                configureServices: services =>
+                {
+                    if (storage != "central") return;
+                    services.RemoveAll<IBackupStorageResolver>();
+                    services.AddSingleton<IBackupStorageResolver>(new TenantCentral(centralRoot));
+                });
             var tenant = await world.CreateTenantAsync();
             await world.EntitleAsync(tenant.Tenant);
             var agent = await world.DeclareBackupCapabilityAsync(await world.EnrollAsync(tenant));
@@ -34,7 +56,13 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
             await WaitForCapabilityAsync(world, agent, "mssql.backup.log", host);
             var chain = new Chain(tenant, agent, host, sql, server, source, targets);
 
-            await chain.CreateJobAsync();
+            var destination = storage switch
+            {
+                "central" => BackupTestDestinations.Central(),
+                "sftp" => BackupTestDestinations.Direct("sftp", await AddSftpConnectionAsync(world, tenant.Tenant.Id), primary: true),
+                _ => BackupTestDestinations.Local()
+            };
+            await chain.CreateJobAsync(destination, encryption);
             await chain.CommitAsync(1, "before full");
             var full = await chain.BackUpAsync(BackupTypes.Full);
             await chain.CommitAsync(2, "in log 1");
@@ -92,14 +120,22 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
             await chain.RunAsync(BackupTypes.TransactionLog);
             await chain.RefuseAsync(afterGap, "after-coverage");
 
-            await chain.RefuseWithoutStoredLogAsync(middle, secondLog);
+            await chain.RefuseWithoutStoredLogAsync(world, middle, full, secondLog);
             await chain.AssertNoStagedFilesAsync();
         }
         finally
         {
             foreach (var target in targets) await sql.DropAsync(target);
             await sql.DropAsync(source);
+            Directory.Delete(centralRoot, recursive: true);
         }
+    }
+
+    private sealed class TenantCentral(string root) : IBackupStorageResolver
+    {
+        public IStorageProvider? Resolve(TenantId tenantId, string storageProvider, string storageTarget) =>
+            storageProvider == StorageProviderTypes.Central ? new CentralStorageProvider(new CentralStorageOptions(root, tenantId.Value.ToString("N"))) : null;
+        public IReadOnlyList<BackupManagedStorage> ManagedStorages => [];
     }
 
     private static async Task WaitForCapabilityAsync(AgentWorld world, EnrolledAgent agent, string capability, AgentHostSmokeProcess host)
@@ -115,20 +151,42 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
         }
     }
 
+    private static async Task<Guid> AddSftpConnectionAsync(AgentWorld world, TenantId tenant)
+    {
+        var server = SftpServer.Current;
+        var id = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        var connection = new StorageConnection(id, tenant, "Chain SFTP", StorageProviderTypes.Sftp, StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant,
+            new Dictionary<string, string>
+            {
+                ["host"] = server.Host, ["port"] = server.Port.ToString(CultureInfo.InvariantCulture), ["username"] = server.User,
+                ["authenticationType"] = "password", ["remoteBaseDirectory"] = server.BaseDirectory, ["hostKeyFingerprint"] = server.Fingerprint
+            }, true, now);
+        connection.AttachSecret($"sc-{id:N}-secret", ["password"], now);
+        await using (var db = world.Database.CreatePlatformContext())
+        {
+            db.StorageConnections.Add(connection);
+            await db.SaveChangesAsync();
+        }
+        await world.Factory.Services.GetRequiredService<ISecretStore>()
+            .SetAsync(new SecretReference($"sc-{id:N}-secret"), new SecretValue(JsonSerializer.Serialize(new { password = server.Password })), default);
+        return id;
+    }
+
     private sealed class Chain(TenantSetup tenant, EnrolledAgent agent, AgentHostSmokeProcess host, RestoreSmokeSql sql, MsSqlServer server,
         string source, List<string> targets)
     {
         private readonly string _root = $"/api/tenants/{tenant.Tenant.Id.Value}";
         private Guid _jobId;
 
-        public async Task CreateJobAsync()
+        public async Task CreateJobAsync(BackupDestinationContract destination, string encryption)
         {
             var configuration = new BackupExecutionConfiguration
             {
                 Host = server.Host, Port = server.Port, Database = source,
                 DatabaseLogin = new(server.User, server.Password), TrustServerCertificate = true,
-                StagingReference = "default", Destinations = BackupTestDestinations.LocalAgent, StoragePrefix = "chain",
-                CopyOnly = false, ChecksumPolicy = "Required", CompressionPolicy = "Preferred", EncryptionPolicy = "Off"
+                StagingReference = "default", Destinations = [destination], StoragePrefix = StorageProviderTypes.External(destination.StorageProvider) ? string.Empty : "chain",
+                CopyOnly = false, ChecksumPolicy = "Required", CompressionPolicy = "Preferred", EncryptionPolicy = encryption
             };
             var schedule = new { enabled = true, cronExpression = "0 0 1 1 *", timeZone = "UTC" };
             var plan = new { entries = new[] { BackupTypes.Full, BackupTypes.Differential, BackupTypes.TransactionLog }.Select(backupType => new { backupType, schedule }) };
@@ -154,7 +212,7 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
         public async Task<DateTimeOffset> TickAsync() => new(DateTime.SpecifyKind((DateTime)(await sql.ScalarAsync("""
             DECLARE @from datetime2(7) = SYSUTCDATETIME();
             WHILE DATEDIFF(second, @from, SYSUTCDATETIME()) < 1 WAITFOR DELAY '00:00:00.020';
-            SELECT CAST(SYSUTCDATETIME() AS datetime2(0));
+            SELECT DATETRUNC(second, SYSUTCDATETIME());
             """))!, DateTimeKind.Utc));
 
         public async Task BackUpOutsideTheProductAsync()
@@ -208,16 +266,34 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
             Assert.Empty(precheck.GetProperty("parts").EnumerateArray());
         }
 
-        public async Task RefuseWithoutStoredLogAsync(DateTimeOffset at, JsonElement log)
+        public async Task RefuseWithoutStoredLogAsync(AgentWorld world, DateTimeOffset at, JsonElement full, JsonElement log)
         {
             var precheck = await PrecheckAsync(at);
             Assert.True(precheck.GetProperty("outcome").GetString() == "Valid", precheck.ToString());
-            var key = Assert.Single(log.GetProperty("replicas").EnumerateArray()).GetProperty("key").GetString()!;
-            File.Delete(Path.Combine(host.StorageDirectory, key.Replace('/', Path.DirectorySeparatorChar)));
+            var logReplicaId = Assert.Single(log.GetProperty("replicas").EnumerateArray()).GetProperty("id").GetGuid();
+            var fullReplicaId = Assert.Single(full.GetProperty("replicas").EnumerateArray()).GetProperty("id").GetGuid();
+            await using (var db = world.Database.CreatePlatformContext())
+            {
+                var replica = await db.BackupReplicas.SingleAsync(entity => entity.Id == logReplicaId);
+                if (replica.StorageProvider == StorageProviderTypes.Local)
+                    File.Delete(Path.Combine(host.StorageDirectory, replica.Key.Replace('/', Path.DirectorySeparatorChar)));
+                else
+                    Assert.True(await world.Factory.Services.GetRequiredService<IBackupStorageResolver>()
+                        .Resolve(replica.TenantId, replica.StorageProvider, replica.StorageTarget)!.DeleteAsync(new StorageObjectKey(replica.Key), default));
+            }
+
             var (restore, target) = await StartRestoreAsync("lost_log", precheck);
+
             Assert.True(restore.GetProperty("status").GetString() == "Failed", restore.ToString());
             Assert.Equal("NotModified", restore.GetProperty("targetState").GetString());
+            Assert.Contains(restore.GetProperty("result").GetProperty("preCheck").EnumerateArray(),
+                item => item.GetProperty("reasonCode").GetString() == "replica-missing" && item.GetProperty("message").GetString()!.StartsWith("Part 3 (TransactionLog): ", StringComparison.Ordinal));
             Assert.Equal(0, await sql.DatabaseCountAsync(target));
+            await using var after = world.Database.CreatePlatformContext();
+            var status = await after.BackupReplicas.Where(entity => entity.Id == logReplicaId || entity.Id == fullReplicaId)
+                .ToDictionaryAsync(entity => entity.Id, entity => entity.VerificationState);
+            Assert.Equal("Failed", status[logReplicaId]);
+            Assert.Equal("Verified", status[fullReplicaId]);
         }
 
         public async Task AssertNoStagedFilesAsync()
@@ -291,7 +367,8 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
                 host.AssertAlive();
                 var detail = await GetAsync($"/{collection}/{id}");
                 if (detail.GetProperty("status").GetString() is "Succeeded" or "Failed" or "Cancelled" or "AgentLost") return detail;
-                await Task.Delay(50, timeout.Token);
+                Assert.False(timeout.IsCancellationRequested, $"{collection} did not finish: {detail}");
+                await Task.Delay(50);
             }
         }
     }
