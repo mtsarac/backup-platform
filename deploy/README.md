@@ -52,6 +52,8 @@ The API serves two anonymous probes:
 
 Readiness reads `__EFMigrationsHistory` with `BACKUP_PLATFORM_MIGRATION_CONNECTION_STRING`, because the runtime role is denied that table. The API entrypoint applies migrations before serving, so a pending migration here means the entrypoint was skipped or failed. The JSON body names only stable check codes, `pass`, `degraded` or `fail` outcomes and a short list of state codes, never area names, paths, host names, tenant data or exception text. A platform administrator sees the per-area reason in the System status view and the storage area administration responses.
 
+The shipped proxies route exactly `/health/ready` to the API, never the web app: `backup-frontend/nginx.conf` and the Traefik API router. Any other reverse proxy must do the same, and none of them may make `/metrics` public.
+
 ## Metrics
 
 `/metrics` serves a Prometheus document. It is off by default (`Metrics:Enabled=false`) and answers 404 then. When enabled on the ordinary listener it needs `Authorization: Bearer <Metrics:Token>`, and the API refuses to start without a token. Set `Metrics:Listener` to a loopback or private address (for example `http://127.0.0.1:9464`) to serve it on an isolated listener instead: that listener serves only `/metrics`, needs no token, and the ordinary listener answers 404.
