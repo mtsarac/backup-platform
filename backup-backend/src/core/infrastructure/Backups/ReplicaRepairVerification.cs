@@ -177,7 +177,7 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
                 context, tenantId, artifact, targetDestination.StorageProvider, effectiveConnectionId, connection, now, cancellationToken);
         }
         if (!quotaDecision.Allowed)
-            return ReplicaRepairPersistence.QuotaDenied(quotaDecision);
+            return ReplicaRepairPersistence.Denied(quotaDecision);
 
         return new(true, null, null, artifact, targetDestination, selectedSource, candidateSources);
     }

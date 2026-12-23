@@ -81,6 +81,7 @@ public static class AuditActions
     public const string BackupReplicaOrphanRecorded = "backup_replica.orphan_recorded";
     public const string BackupReplicaQuarantined = "backup_replica.quarantined";
     public const string BackupStorageOrphanDeleteCompleted = "backup_storage.orphan_delete_completed";
+    public const string ReplicaRepairRefused = "replica_repair.refused";
 
     public const string UploadBandwidthLimitChanged = "upload_bandwidth.limit_changed";
     public const string BandwidthProfileCreated = "bandwidth_profile.created";

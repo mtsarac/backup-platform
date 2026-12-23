@@ -49,6 +49,7 @@ public sealed partial class ReplicaRepairService(
         {
             logger.LogWarning("Replica repair denied for tenant {TenantId}, artifact {ArtifactId}: {Code} - {Reason}",
                 tenantId, artifactId, admission.DenialCode, admission.DenialReason);
+            await AuditRefusalAsync(store, tenantId, artifactId, request.StorageConnectionId, null, admission.DenialCode, requestedByUserId, cancellationToken);
             return new(false, null, admission.DenialCode, admission.DenialReason);
         }
 
@@ -72,6 +73,7 @@ public sealed partial class ReplicaRepairService(
         {
             logger.LogWarning("Replica repair denied for tenant {TenantId}, artifact {ArtifactId}: {Code} - {Reason}",
                 tenantId, artifactId, created.DenialCode, created.DenialReason);
+            await AuditRefusalAsync(store, tenantId, artifactId, operation.StorageConnectionId, null, created.DenialCode, requestedByUserId, cancellationToken);
             return new(false, null, created.DenialCode, created.DenialReason);
         }
 
@@ -142,6 +144,7 @@ public sealed partial class ReplicaRepairService(
             {
                 var code = admission.DenialCode ?? ReplicaRepairFailureCodes.InternalError;
                 var reason = admission.DenialReason ?? "Admission re-evaluation failed.";
+                await AuditRefusalAsync(ops, tenantId, artifactId, claimed.StorageConnectionId, operationId, code, claimed.RequestedByUserId, CancellationToken.None);
                 await FailOrRetryAsync(ops, claimed, leaseToken, code, reason, CancellationToken.None);
                 return await ops.GetOperationAsync(tenantId, artifactId, operationId, CancellationToken.None);
             }
@@ -501,6 +504,12 @@ public sealed partial class ReplicaRepairService(
         Guid artifactId,
         CancellationToken cancellationToken) =>
         await store.FindArtifactAsync(tenantId, artifactId, cancellationToken) is null ? null : await store.ListOperationsAsync(tenantId, artifactId, cancellationToken);
+
+    private Task AuditRefusalAsync(IReplicaRepairOperations ops, TenantId tenantId, Guid artifactId, Guid? storageConnectionId,
+        Guid? operationId, string? code, Guid? requestedByUserId, CancellationToken cancellationToken) =>
+        BackupAdmissionDenialCodes.IsKnown(code)
+            ? ops.RecordRefusalAsync(tenantId, artifactId, storageConnectionId, operationId, code!, requestedByUserId, time.GetUtcNow(), cancellationToken)
+            : Task.CompletedTask;
 
     private async Task<bool> FailOrRetryAsync(
         IReplicaRepairOperations ops,

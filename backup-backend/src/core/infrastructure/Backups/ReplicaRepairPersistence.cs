@@ -1,6 +1,7 @@
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Contracts.Backups;
+using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Storage;
@@ -29,11 +30,18 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
         {
             var decision = await ReserveQuotaAsync(context, operation, operation.CreatedAt, cancellationToken);
             if (!decision.Allowed)
-                return QuotaDenied(decision);
+                return Denied(decision);
         }
 
         context.ReplicaRepairOperations.Add(operation);
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (BackupRunQueries.IsUniqueViolation(exception))
+        {
+            return new(false, "repair_already_in_progress", "A repair is already in progress for this destination.");
+        }
         await transaction.CommitAsync(cancellationToken);
         return new(true, null, null);
     }
@@ -54,8 +62,26 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
             context, operation.TenantId, artifact, operation.StorageProvider, operation.StorageConnectionId, connection, now, cancellationToken, reserveOn: operation);
     }
 
-    internal static ReplicaRepairAdmissionResult QuotaDenied(BackupAdmissionDecision decision) =>
-        new(false, ReplicaRepairFailureCodes.QuotaExceeded, $"Storage quota limit exceeded: {decision.DenialCode}.");
+    internal static ReplicaRepairAdmissionResult Denied(BackupAdmissionDecision decision) =>
+        new(false, decision.DenialCode, $"Replica repair was not admitted: {decision.DenialCode}.");
+
+    public async Task RecordRefusalAsync(TenantId tenantId, Guid artifactId, Guid? storageConnectionId, Guid? operationId,
+        string code, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var context = open(tenantId);
+        var actor = requestedByUserId is { } userId ? new UserId(userId) : UserId.System;
+        context.RecordAudit(AuditEvent.Record(now, actor, BackupAudit.ActorKind(actor), AuditActions.ReplicaRepairRefused, tenantId,
+            "backup_artifact", artifactId.ToString("D"),
+            new Dictionary<string, object?>
+            {
+                ["artifactId"] = artifactId.ToString("D"),
+                ["storageConnectionId"] = storageConnectionId?.ToString("D"),
+                ["repairId"] = operationId?.ToString("D"),
+                ["code"] = code,
+                ["result"] = "refused"
+            }));
+        await context.SaveChangesAsync(cancellationToken);
+    }
 
     public Task<bool> PinSourceAsync(TenantId tenantId, Guid operationId, Guid leaseToken, Guid sourceReplicaId, DateTimeOffset now, CancellationToken cancellationToken) =>
         PinSourceAsync(tenantId, operationId, leaseToken, sourceReplicaId, "default.bak", now, cancellationToken);

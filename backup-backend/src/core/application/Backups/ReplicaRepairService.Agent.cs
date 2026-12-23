@@ -39,6 +39,8 @@ public sealed partial class ReplicaRepairService
                 now, cancellationToken, excludeOperationId: claimed.Id);
             if (!admission.Allowed || admission.Artifact is null || admission.TargetDestination is null)
             {
+                await AuditRefusalAsync(platformStore, claimed.TenantId, claimed.ArtifactId, claimed.StorageConnectionId, claimed.Id,
+                    admission.DenialCode, claimed.RequestedByUserId, CancellationToken.None);
                 await FailOrRetryAsync(platformStore, claimed, leaseToken, admission.DenialCode ?? ReplicaRepairFailureCodes.InternalError,
                     admission.DenialReason ?? "Admission re-evaluation failed.", CancellationToken.None);
                 return null;

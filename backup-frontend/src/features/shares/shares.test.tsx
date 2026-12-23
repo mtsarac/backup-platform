@@ -9,7 +9,7 @@ import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ArtifactDetail } from '@/pages/artifacts/artifact-detail-page'
+import { ArtifactActions } from '@/features/artifacts/artifact-actions'
 import { SharesPage } from '@/pages/shares/shares-page'
 import { PlatformSharesPage } from '@/pages/platform/platform-shares-page'
 import { ApiError, apiRequest } from '@/lib/api/client'
@@ -212,7 +212,7 @@ async function renderDetailPage() {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/tenants/tenant-a/artifacts/artifact-1']}>
         <Routes>
-          <Route path="/tenants/:tenantId/artifacts/:id" element={<ArtifactDetail id="artifact-1" />} />
+          <Route path="/tenants/:tenantId/artifacts/:id" element={<ArtifactActions id="artifact-1" />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>
@@ -1080,7 +1080,7 @@ describe('Backup file shares on a phone', () => {
     })
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={['/tenants/tenant-a/artifacts/artifact-1']}><Routes>
-      <Route path="/tenants/:tenantId/artifacts/:id" element={<ArtifactDetail id="artifact-1" />} />
+      <Route path="/tenants/:tenantId/artifacts/:id" element={<ArtifactActions id="artifact-1" />} />
     </Routes></MemoryRouter></QueryClientProvider>)
     expect(await screen.findByText('Audit inspection')).toBeInTheDocument()
     expect(screen.getByText('Admin Alice')).toBeInTheDocument()

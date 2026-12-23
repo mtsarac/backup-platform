@@ -29,7 +29,7 @@ vi.mock('@tanstack/react-query', async importOriginal => ({ ...await importOrigi
 vi.mock('@/lib/api/client', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/api/client')>(), apiRequest: vi.fn().mockResolvedValue([]) }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
 vi.mock('@/features/backups/hooks', () => ({ useBackup: () => state.query, useBackupActions: () => ({ retry: state.retry, cancel: state.cancel, pause: state.pause, resume: state.resume }) }))
-vi.mock('@/pages/artifacts/artifact-detail-page', () => ({ ArtifactDetail: ({ id }: { id: string }) => <div data-testid="artifact-detail">{id}</div> }))
+vi.mock('@/features/artifacts/artifact-actions', () => ({ ArtifactActions: ({ id }: { id: string }) => <div data-testid="artifact-detail">{id}</div> }))
 function queryWrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>
 }

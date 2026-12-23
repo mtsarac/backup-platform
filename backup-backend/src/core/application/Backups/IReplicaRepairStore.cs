@@ -33,6 +33,8 @@ public interface IReplicaRepairOperations
         DateTimeOffset now,
         CancellationToken cancellationToken,
         Guid? excludeOperationId = null);
+    Task RecordRefusalAsync(TenantId tenantId, Guid artifactId, Guid? storageConnectionId, Guid? operationId,
+        string code, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken);
     Task<bool> PinSourceAsync(TenantId tenantId, Guid operationId, Guid leaseToken, Guid sourceReplicaId, string targetKey, DateTimeOffset now, CancellationToken cancellationToken);
     Task<bool> PinSourceAsync(TenantId tenantId, Guid operationId, Guid leaseToken, Guid sourceReplicaId, DateTimeOffset now, CancellationToken cancellationToken) =>
         PinSourceAsync(tenantId, operationId, leaseToken, sourceReplicaId, "default.bak", now, cancellationToken);

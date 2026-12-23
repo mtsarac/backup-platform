@@ -141,7 +141,8 @@ public static class BackupArtifactEndpoints
                     Results.Conflict(new { error = result.Code, message = result.Message }),
                 "unauthorized_destination" or "storage_connection_disabled" =>
                     Results.BadRequest(new { error = result.Code, message = result.Message }),
-                ReplicaRepairFailureCodes.NoVerifiedSourceAvailable or ReplicaRepairFailureCodes.QuotaExceeded =>
+                ReplicaRepairFailureCodes.NoVerifiedSourceAvailable or BackupAdmissionDenialCodes.QuotaExceeded
+                    or BackupAdmissionDenialCodes.SubscriptionRequired =>
                     Results.UnprocessableEntity(new { error = result.Code, message = result.Message }),
                 _ => Results.BadRequest(new { error = result.Code ?? "repair_failed", message = result.Message ?? "Failed to start replica repair." })
             };

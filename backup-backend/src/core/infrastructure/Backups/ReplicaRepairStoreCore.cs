@@ -23,6 +23,10 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
         Guid? excludeOperationId = null) =>
         verification.AdmitRepairAsync(tenantId, artifactId, storageConnectionId, storageProvider, now, cancellationToken, excludeOperationId);
 
+    public Task RecordRefusalAsync(TenantId tenantId, Guid artifactId, Guid? storageConnectionId, Guid? operationId,
+        string code, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        persistence.RecordRefusalAsync(tenantId, artifactId, storageConnectionId, operationId, code, requestedByUserId, now, cancellationToken);
+
     public Task<ReplicaRepairAdmissionResult> CreateOperationAsync(
         ReplicaRepairOperation operation,
         CancellationToken cancellationToken) =>

@@ -23,14 +23,15 @@ import { useBackup, useBackupActions } from '@/features/backups/hooks'
 import { AgentLogs } from '@/features/agent-logs/agent-logs'
 import { TrustJobCertificate } from '@/features/backups/trust-job-certificate'
 import { canCancelRun, canRetryRun, isActiveRun, progressStageLabel, retryStateLabels, triggerLabel } from '@/features/backups/presentation'
-import { ReplicationBadge, ReplicationSection } from '@/features/backups/replication'
+import { ReplicationBadge } from '@/features/backups/replication'
+import { ReplicaRepair } from '@/features/backups/replica-repair'
 import { SizeAnomalyComparison } from '@/features/backups/size-anomaly'
 import type { BackupAttempt, BackupRun } from '@/features/backups/types'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { describeFailure } from '@/lib/api/failure-messages'
 import { formatBytes, formatDateTime, formatDuration, formatSeconds } from '@/lib/format'
-import { ArtifactDetail } from '@/pages/artifacts/artifact-detail-page'
+import { ArtifactActions } from '@/features/artifacts/artifact-actions'
 import { ArtifactRetention, ArtifactSummary } from '@/features/artifacts/artifact-details'
 import { ArtifactTechnical } from '@/features/artifacts/artifact-technical'
 import { ArtifactVerificationSection } from '@/features/restores/verification'
@@ -276,13 +277,13 @@ function BackupDetail({ id }: { id: string }) {
             </>}
             {tab === 'attempts' && <AttemptsTable attempts={run.attempts} onSummary={() => setTab('summary')} />}
             {tab === 'replication' && <>
-              {replication && <ReplicationSection replication={replication} />}
+              {replication && <ReplicaRepair artifact={artifact} replication={replication} />}
               {!replication && <Card padding="none"><EmptyState message={tx("Çoğaltma bilgisi yok.")} /></Card>}
             </>}
             {tab === 'files' && (artifact ? <div className="space-y-6">
               <ArtifactSummary artifact={artifact} />
               <ArtifactRetention artifact={artifact} />
-              <ArtifactDetail id={artifact.id} answers={false} verification={false} technical={false} />
+              <ArtifactActions id={artifact.id} />
             </div> : <Card padding="none"><EmptyState icon={History} message={tx("Bu denemede kayıtlı yedek dosyası yok.")} /></Card>)}
             {tab === 'restoreTest' && (artifact
               ? <ArtifactVerificationSection tenantId={tenantId} artifact={artifact} />

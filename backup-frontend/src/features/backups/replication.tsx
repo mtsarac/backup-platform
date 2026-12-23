@@ -10,6 +10,7 @@ import type { Column } from '@/components/data/data-list'
 import { useClientTable } from '@/features/lists/use-client-table'
 import type { ReplicaRepairOperation, ReplicationDestination, ReplicationHealth } from '@/features/artifacts/types'
 import { failureMessage } from '@/lib/api/failure-messages'
+import { isRepairRunning } from '@/features/artifacts/hooks'
 import { formatDateTime } from '@/lib/format'
 import { storageProviderLabel } from '@/features/storage-connections/labels'
 
@@ -31,13 +32,14 @@ export function ReplicationSummary({ replication }: { replication?: ReplicationH
 
 type DestinationSortKey = 'provider' | 'state'
 
-function DestinationTable({ replication, onRepair, repairingDestinationId, canRepair, repairs }: {
-  replication: ReplicationHealth
+interface RepairControls {
+  repairs?: ReplicaRepairOperation[]
   onRepair?: (destination: ReplicationDestination) => void
-  repairingDestinationId?: string | null
-  canRepair?: boolean
-  repairs?: ReplicaRepairOperation[] | null
-}) {
+  onCancel?: (repairId: string) => void
+  cancelling?: boolean
+}
+
+function DestinationTable({ replication, repairs, onRepair, onCancel, cancelling }: RepairControls & { replication: ReplicationHealth }) {
   useLanguage()
   const [state, setState] = useState('')
   const states = [...new Set(replication.destinations.map((destination) => destination.state))]
@@ -53,26 +55,33 @@ function DestinationTable({ replication, onRepair, repairingDestinationId, canRe
     const matches = repairs?.filter((repair) => destination.storageConnectionId ? repair.storageConnectionId === destination.storageConnectionId : repair.storageProvider === destination.storageProvider)
     return matches && matches.length > 0 ? matches[0] : null
   }
-  const isRepairing = (destination: ReplicationDestination) => repairingDestinationId === (destination.storageConnectionId ?? destination.storageProvider) || (destination.storageConnectionId !== null && repairingDestinationId === destination.storageConnectionId)
   const details = (destination: ReplicationDestination) => {
     const repair = repairFor(destination)
-    const isAutoPending = repair?.status === 'Pending' && Boolean(repair.nextRetryAt)
-    const isExhausted = Boolean(repair?.isExhausted)
+    const broken = destination.state !== 'Verified'
     return <div className="space-y-1 text-sm">
-      {destination.state === 'Failed' && destination.failureCode && <p className="text-error">{failureMessage(destination.failureCode)} <span className="text-muted-foreground">· {destination.failureCode}</span></p>}
+      {destination.state === 'Failed' && destination.failureCode && <p className="text-error">{failureMessage(destination.failureCode)}</p>}
       {destination.objectMayRemain && destination.replicaStatus !== 'Quarantined' && <p className="text-warning">{tx("Hedefte tamamlanmamış bir dosya kalmış olabilir; saklama süreci bu dosyayı da kaldırır.")}</p>}
       {destination.replicaStatus === 'Quarantined' && <p className="text-warning">{tx("Bu replika karantinaya alınmıştır; sahipliği doğrulanmadan otomatik veya manuel olarak silinmez.")}</p>}
-      {isAutoPending && <p className="font-medium text-warning">{tx("Otomatik yeniden deneme bekleniyor (Deneme")}{' '}{repair.attemptCount} / {repair.maxAttempts}){repair.nextRetryAt && tx(" · Sonraki: {0}", { "0": formatDateTime(repair.nextRetryAt) })}{repair.lastFailureCode && tx(" · Son hata: {0}", { "0": failureMessage(repair.lastFailureCode) })}</p>}
-      {isExhausted && <p className="font-medium text-error">{tx("Yeniden deneme sınırına ulaşıldı (")}{repair?.attemptCount ?? 5} / {repair?.maxAttempts ?? 5}){repair?.lastFailureCode && tx(" · Son hata: {0}", { "0": failureMessage(repair.lastFailureCode) })}</p>}
+      {repair && isRepairRunning(repair) && <RunningRepair repair={repair} />}
+      {broken && repair?.status === 'Failed' && (repair.isExhausted
+        ? <p className="font-medium text-error">{tx("Yeniden deneme sınırına ulaşıldı (")}{repair.attemptCount} / {repair.maxAttempts}){repair.lastFailureCode && tx(" · Son hata: {0}", { "0": failureMessage(repair.lastFailureCode, 'repair') })}</p>
+        : <p className="font-medium text-error">{tx("Son onarım başarısız: {0}", { "0": failureMessage(repair.failureCode, 'repair') })}</p>)}
     </div>
+  }
+  const action = (destination: ReplicationDestination) => {
+    const repair = repairFor(destination)
+    if (repair && isRepairRunning(repair)) return onCancel
+      ? <Button size="sm" variant="outline" disabled={cancelling || Boolean(repair.cancellationRequestedAt)} onClick={() => onCancel(repair.id)}>{tx('Onarımı iptal et')}</Button>
+      : '-'
+    return onRepair && destination.state !== 'Verified'
+      ? <Button size="sm" variant="outline" onClick={() => onRepair(destination)}>{tx('Onar')}</Button>
+      : '-'
   }
   const columns: Column<ReplicationDestination>[] = [
     { key: 'provider', header: tx('Sağlayıcı'), sortable: true, wrap: true, render: (destination) => <span className="font-medium text-foreground">{storageProviderLabel(destination.storageProvider)}{destination.isPrimary && <span className="ml-2 text-xs text-muted-foreground">{tx("Birincil")}</span>}</span> },
     { key: 'state', header: tx('Durum'), sortable: true, render: (destination) => <StatusBadge domain="destination" status={destination.state} className="whitespace-nowrap" /> },
     { key: 'details', header: tx('Ayrıntı'), wrap: true, render: details },
-    ...(onRepair ? [{ key: 'repair', header: tx('İşlem'), render: (destination: ReplicationDestination) => canRepair && destination.state !== 'Verified'
-      ? <Button size="sm" variant="outline" disabled={isRepairing(destination)} onClick={() => onRepair(destination)}>{isRepairing(destination) ? tx('Onarılıyor…') : tx('Onar')}</Button>
-      : '-' }] : []),
+    ...(onRepair || onCancel ? [{ key: 'repair', header: tx('İşlem'), render: action }] : []),
   ]
   const stateFacet: DataTableFacet = { key: 'state', label: tx('Durum'), value: state, onChange: setState, options: [{ value: '', label: tx('Tüm durumlar') }, ...states.map((value) => ({ value, label: statusLabel('destination', value) }))] }
   return <DataTable
@@ -88,19 +97,16 @@ function DestinationTable({ replication, onRepair, repairingDestinationId, canRe
   />
 }
 
-export function ReplicationSection({
-  replication,
-  onRepair,
-  repairingDestinationId,
-  canRepair,
-  repairs
-}: {
-  replication?: ReplicationHealth | null
-  onRepair?: (destination: ReplicationDestination) => void
-  repairingDestinationId?: string | null
-  canRepair?: boolean
-  repairs?: ReplicaRepairOperation[] | null
-}) {
+function RunningRepair({ repair }: { repair: ReplicaRepairOperation }) {
+  useLanguage()
+  const progress = repair.cancellationRequestedAt ? tx('Onarımın iptali istendi.')
+    : repair.status === 'InProgress' ? tx('Onarılıyor: aktarılıyor ve doğrulanıyor')
+      : repair.attemptCount > 0 ? null : tx('Onarım sırada bekliyor')
+  if (progress) return <p className="font-medium text-foreground">{progress}{repair.status === 'InProgress' && repair.transferredBytes > 0 && tx(" · {0} MB aktarıldı", { "0": Math.round(repair.transferredBytes / (1024 * 1024)) })}</p>
+  return <p className="font-medium text-warning">{tx("Otomatik yeniden deneme bekleniyor (Deneme")}{' '}{repair.attemptCount} / {repair.maxAttempts}){repair.nextRetryAt && tx(" · Sonraki: {0}", { "0": formatDateTime(repair.nextRetryAt) })}{repair.lastFailureCode && tx(" · Son hata: {0}", { "0": failureMessage(repair.lastFailureCode, 'repair') })}</p>
+}
+
+export function ReplicationSection({ replication, ...controls }: RepairControls & { replication?: ReplicationHealth | null }) {
   useLanguage()
   if (!replication) return null
   return (
@@ -108,8 +114,8 @@ export function ReplicationSection({
       <div className="space-y-3">
         {replication.status === 'Degraded' && <Notice tone="warning">{tx("Yedek kullanılabilir ve politika karşılanıyor; mevcut doğrulanmış replikalardan indirme ve geri yükleme yapılabilir.")}</Notice>}
         {replication.status === 'InsufficientReplicas' && <Notice tone="warning">{tx("Politikanın gerektirdiği replika sayısına ulaşılamadı; ancak mevcut doğrulanmış replikalardan indirme ve geri yükleme mümkündür.")}</Notice>}
-        {replication.status === 'Unavailable' && <ErrorNotice what={tx("Hiçbir hedefte doğrulanmış kopya yok; indirme ve geri yükleme kullanılamaz.")} dataImpact={tx("Bu yedekten şu anda veri kurtarılamaz.")} action={tx("Replikasyon hedeflerini kontrol edip onarmayı deneyin.")} />}
-        {replication.destinations.length > 0 && <DestinationTable replication={replication} onRepair={onRepair} repairingDestinationId={repairingDestinationId} canRepair={canRepair} repairs={repairs} />}
+        {replication.status === 'Unavailable' && <ErrorNotice what={tx("Hiçbir hedefte doğrulanmış kopya yok; indirme ve geri yükleme kullanılamaz.")} dataImpact={tx("Bu yedekten şu anda veri kurtarılamaz.")} action={tx("Onarım için doğrulanmış bir kopya gerekir. Hedef depolamaları kontrol edin.")} />}
+        {replication.destinations.length > 0 && <DestinationTable replication={replication} {...controls} />}
       </div>
     </Section>
   )
