@@ -2562,6 +2562,38 @@
         }
       }
     },
+    "/api/platform/tenants/{tenantId}/deletion/replicas/{replicaId}/retry-delete": {
+      "post": {
+        "tags": [
+          "PlatformEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "replicaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/platform/tenants/{tenantId}/deletion/force-finish": {
       "post": {
         "tags": [
@@ -24532,7 +24564,10 @@
           "status",
           "agentId",
           "deleteAfter",
-          "abandonedAt"
+          "abandonedAt",
+          "stopped",
+          "canRetry",
+          "failureCode"
         ],
         "type": "object",
         "properties": {
@@ -24576,6 +24611,18 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "stopped": {
+            "type": "boolean"
+          },
+          "canRetry": {
+            "type": "boolean"
+          },
+          "failureCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

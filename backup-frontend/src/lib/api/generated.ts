@@ -3393,6 +3393,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/tenants/{tenantId}/deletion/replicas/{replicaId}/retry-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tenantId: string;
+                    replicaId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/platform/tenants/{tenantId}/deletion/force-finish": {
         parameters: {
             query?: never;
@@ -16710,6 +16746,9 @@ export interface components {
             deleteAfter: null | string;
             /** Format: date-time */
             abandonedAt: null | string;
+            stopped: boolean;
+            canRetry: boolean;
+            failureCode: null | string;
         };
         TenantDeletionRequest: {
             confirmation?: null | string;

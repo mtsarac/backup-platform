@@ -75,9 +75,12 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
         var path = $"/api/platform/tenants/{setup.Tenant.Id.Value}/deletion";
 
         Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(setup.Admin, HttpMethod.Post, path, new { confirmation = setup.Tenant.Name })).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(setup.Admin, HttpMethod.Post, $"{path}/replicas/{Guid.NewGuid()}/retry-delete")).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(admin, HttpMethod.Post, path, new { confirmation = "wrong" })).Status);
         Assert.Equal(HttpStatusCode.Accepted, (await CallAsync(admin, HttpMethod.Post, path, new { confirmation = setup.Tenant.Name })).Status);
         Assert.Equal(HttpStatusCode.Accepted, (await CallAsync(admin, HttpMethod.Post, path, new { confirmation = setup.Tenant.Name })).Status);
+        var retry = $"{path}/replicas/{Guid.NewGuid()}/retry-delete";
+        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(admin, HttpMethod.Post, retry)).Status);
 
         var events = await AuditOfAsync(setup.Tenant.Id);
         Assert.Single(events, entry => entry.Action == "tenant.deletion_requested" && entry.ActorUserId == adminAccount.UserId);

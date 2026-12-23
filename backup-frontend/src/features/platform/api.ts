@@ -59,6 +59,10 @@ export function completeTenantDeletion(tenantId: string, confirmation: string) {
   return apiRequest<unknown>(`${tenantUrl(tenantId)}/deletion/complete`, { method: 'POST', json: { confirmation } })
 }
 
+export function retryTenantDeletionReplica(tenantId: string, replicaId: string) {
+  return apiRequest<unknown>(`${tenantUrl(tenantId)}/deletion/replicas/${encodeURIComponent(replicaId)}/retry-delete`, { method: 'POST' })
+}
+
 export function forceFinishTenantDeletion(tenantId: string, confirmation: string) {
   return apiRequest<unknown>(`${tenantUrl(tenantId)}/deletion/force-finish`, { method: 'POST', json: { confirmation } })
 }

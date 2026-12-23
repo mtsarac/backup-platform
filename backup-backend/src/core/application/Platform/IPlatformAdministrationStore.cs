@@ -13,7 +13,8 @@ public sealed record PlatformTenantFilter(Guid? PlanId = null, bool? Unassigned 
 public sealed record PlatformTenantDetail(
     TenantId TenantId, string Name, int MemberCount, int EnabledBackupJobs, bool EnrollmentEnabled, DateTimeOffset? EnrollmentChangedAt);
 
-public sealed record TenantDeletionReplica(Guid ReplicaId, Guid ArtifactId, string Provider, string Target, string Key, string Status, Guid? AgentId, DateTimeOffset? DeleteAfter, DateTimeOffset? AbandonedAt);
+public sealed record TenantDeletionReplica(Guid ReplicaId, Guid ArtifactId, string Provider, string Target, string Key, string Status, Guid? AgentId, DateTimeOffset? DeleteAfter, DateTimeOffset? AbandonedAt,
+    bool Stopped, bool CanRetry, string? FailureCode);
 public sealed record TenantDeletionStatus(DateTimeOffset RequestedAt, IReadOnlyList<TenantDeletionReplica> PendingReplicas);
 
 public sealed record PlatformUserItem(
@@ -44,7 +45,9 @@ public enum PlatformChangeOutcome
     DeletionNotReady = 13,
     MemberOfAnotherTenant = 14,
     StorageAreaUnavailable = 15,
-    AreaDisabled = 16
+    AreaDisabled = 16,
+    ReplicaNotFound = 17,
+    ReplicaNotRetryable = 18
 }
 public sealed record PlatformChange<T>(PlatformChangeOutcome Outcome, T? Value = default) where T : class;
 
@@ -61,6 +64,7 @@ public interface IPlatformAdministrationStore
     Task<bool> IsTenantDeletingAsync(TenantId tenantId, CancellationToken cancellationToken);
     Task<bool> IsVerifiedTenantDeletingAsync(TenantId tenantId, CancellationToken cancellationToken);
     Task<TenantDeletionStatus?> GetTenantDeletionAsync(TenantId tenantId, CancellationToken cancellationToken);
+    Task<PlatformChangeOutcome> RetryTenantDeletionReplicaAsync(TenantId tenantId, Guid replicaId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
     Task<PlatformChangeOutcome> ForceFinishTenantDeletionAsync(TenantId tenantId, string? confirmation, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
 
     Task<PagedResult<PlatformUserItem>> ListUsersAsync(ListQuery query, UserRole? role, bool? disabled, CancellationToken cancellationToken);

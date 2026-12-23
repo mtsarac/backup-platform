@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  addMembership, assignTemporaryPassword, completeTenantDeletion, createTenant, createUser, disableUser, forceFinishTenantDeletion, getAudit, getMemberships, getPlatformAgent, getPlatformEncryptionStatus,
+  addMembership, assignTemporaryPassword, completeTenantDeletion, createTenant, createUser, disableUser, forceFinishTenantDeletion, retryTenantDeletionReplica, getAudit, getMemberships, getPlatformAgent, getPlatformEncryptionStatus,
   getPlatformAgents, getSummary, getTenant, getTenantDeletion, getTenantMemberCandidates, getTenantMembers, getTenants, getUsers, removeMembership, removeTenantMember, renameTenant, requestTenantDeletion, setTenantEnrollment, updateUser, addTenantMember,
 } from './api'
 import type { PlanFilters } from './plans/types'
@@ -59,7 +59,7 @@ export function useTenantDeletion(tenantId: string) {
   return useQuery({ queryKey: platformKeys.tenantDeletion(tenantId), queryFn: ({ signal }) => getTenantDeletion(tenantId, signal), enabled: Boolean(tenantId), retry: false })
 }
 
-function useDeletionMutation(run: (name: string) => Promise<unknown>) {
+function useDeletionMutation(run: (input: string) => Promise<unknown>) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: run,
@@ -72,6 +72,7 @@ function useDeletionMutation(run: (name: string) => Promise<unknown>) {
 
 export const useRequestTenantDeletion = (tenantId: string) => useDeletionMutation((name) => requestTenantDeletion(tenantId, name))
 export const useCompleteTenantDeletion = (tenantId: string) => useDeletionMutation((name) => completeTenantDeletion(tenantId, name))
+export const useRetryTenantDeletionReplica = (tenantId: string) => useDeletionMutation((replicaId) => retryTenantDeletionReplica(tenantId, replicaId))
 export const useForceFinishTenantDeletion = (tenantId: string) => useDeletionMutation((name) => forceFinishTenantDeletion(tenantId, name))
 
 export function usePlatformMemberships(tenantId: string, params: PageParams) {

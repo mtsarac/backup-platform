@@ -5,11 +5,12 @@ import { Route } from 'react-router-dom'
 import { ApiError } from '@/lib/api/client'
 import * as api from './api'
 import { renderPlatform } from './test-utils'
+import { axeViolations } from '@/test/axe'
 import { TenantDeletionSection } from './tenant-deletion'
 
 vi.mock('./api')
 
-const replica = { replicaId: 'r1', artifactId: 'a1', provider: 'sftp', target: 'nas', key: 'job/a1.bak', status: 'Deleting', agentId: null, deleteAfter: '2026-12-01T10:00:00Z', abandonedAt: null }
+const replica = { replicaId: 'r1', artifactId: 'a1', provider: 'sftp', target: 'nas', key: 'job/a1.bak', status: 'Deleting', agentId: null, deleteAfter: '2026-12-01T10:00:00Z', abandonedAt: null, stopped: false, canRetry: false, failureCode: null }
 const mount = () => renderPlatform(<TenantDeletionSection tenantId="tenant-a" tenantName="Acme A.Ş." />, {
   path: '/platform/tenants/tenant-a',
   routes: <><Route path="/platform/tenants/tenant-a" element={<TenantDeletionSection tenantId="tenant-a" tenantName="Acme A.Ş." />} /><Route path="/platform/tenants" element={<p>Tenant listesi</p>} /></>,
@@ -55,5 +56,25 @@ describe('tenant deletion', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Silmeyi tamamla' }))
     expect(await within(dialog).findByRole('alert')).toBeInTheDocument()
     expect(screen.queryByText('Tenant listesi')).not.toBeInTheDocument()
+  })
+
+  it('names why a deletion stopped and lets the administrator start it again', async () => {
+    const stopped = { ...replica, status: 'DeleteFailed', stopped: true, canRetry: true, failureCode: 'access_denied' }
+    vi.mocked(api.getTenantDeletion).mockResolvedValue({ requestedAt: '2026-12-01T09:00:00Z', pendingReplicas: [stopped] })
+    vi.mocked(api.retryTenantDeletionReplica).mockResolvedValue(undefined)
+    const { container } = mount()
+    expect(await screen.findByText('Silme durduruldu')).toBeInTheDocument()
+    expect(screen.getByText('Depolama erişim izni reddedildi.')).toBeInTheDocument()
+    expect(await axeViolations(container)).toEqual([])
+    await userEvent.click(screen.getByRole('button', { name: 'Silmeyi yeniden dene' }))
+    await waitFor(() => expect(api.retryTenantDeletionReplica).toHaveBeenCalledWith('tenant-a', 'r1'))
+  })
+
+  it('says that only force finish is left for a stopped copy that cannot be retried', async () => {
+    const stopped = { ...replica, status: 'DeleteFailed', stopped: true, canRetry: false, failureCode: 'agent_revoked' }
+    vi.mocked(api.getTenantDeletion).mockResolvedValue({ requestedAt: '2026-12-01T09:00:00Z', pendingReplicas: [stopped] })
+    mount()
+    expect(await screen.findByText('Bu kopya yeniden denenemez. Geriye yalnızca zorla bitirmek kalır.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Silmeyi yeniden dene' })).not.toBeInTheDocument()
   })
 })

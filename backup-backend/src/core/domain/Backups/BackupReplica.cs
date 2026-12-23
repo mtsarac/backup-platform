@@ -286,10 +286,13 @@ public sealed class BackupReplica : ITenantOwned
         return true;
     }
 
+    public bool IsDeletionStopped => Status == BackupReplicaStatus.DeleteFailed && DeleteNextAttemptAt is null && DeleteAbandonedAt is null;
+
+    public bool CanRetryDelete => IsDeletionStopped && ExecutionLocation == BackupStorageExecutionLocation.Backend && !AgentExecuted && DeleteOperationId is null;
+
     public bool RetryDelete(DateTimeOffset now)
     {
-        if (ExecutionLocation != BackupStorageExecutionLocation.Backend || AgentExecuted || DeleteOperationId is not null || Status != BackupReplicaStatus.DeleteFailed
-            || DeleteNextAttemptAt is not null || DeleteAbandonedAt is not null) return false;
+        if (!CanRetryDelete) return false;
         DeleteNextAttemptAt = BackupGuard.Timestamp(now);
         return true;
     }

@@ -3,10 +3,13 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { ErrorNotice } from '@/components/ui/notice'
 import { Section } from '@/components/ui/section'
+import { StatusBadge } from '@/components/ui/status-badge'
+import { describeFailure } from '@/lib/api/failure-messages'
 import { ApiError } from '@/lib/api/client'
 import { formatDateTime } from '@/lib/format'
-import { useCompleteTenantDeletion, useForceFinishTenantDeletion, useRequestTenantDeletion, useTenantDeletion } from './hooks'
+import { useCompleteTenantDeletion, useForceFinishTenantDeletion, useRequestTenantDeletion, useRetryTenantDeletionReplica, useTenantDeletion } from './hooks'
 import { platformPaths } from './paths'
 
 function describe(error: unknown) {
@@ -25,6 +28,7 @@ export function TenantDeletionSection({ tenantId, tenantName }: { tenantId: stri
   const request = useRequestTenantDeletion(tenantId)
   const complete = useCompleteTenantDeletion(tenantId)
   const force = useForceFinishTenantDeletion(tenantId)
+  const retry = useRetryTenantDeletionReplica(tenantId)
   const close = () => setDialog(null)
   const deleting = status.data
   if (status.isPending) return null
@@ -51,9 +55,19 @@ export function TenantDeletionSection({ tenantId, tenantName }: { tenantId: stri
       </>}>
       {deleting.pendingReplicas.length === 0
         ? <p className="text-sm text-muted-foreground">{tx("Bekleyen silme yok.")}</p>
-        : <ul className="space-y-1 text-sm">{deleting.pendingReplicas.map(replica => <li key={replica.replicaId} className="flex flex-wrap gap-x-3">
-          <span className="font-mono">{replica.key}</span><span className="text-muted-foreground">{replica.provider} · {replica.target}</span><span>{replica.abandonedAt ? tx("Doğrulanamadı") : tx("Bekliyor")}</span>
+        : <ul className="divide-y divide-border text-sm">{deleting.pendingReplicas.map(replica => <li key={replica.replicaId} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+          <span className="break-all font-mono">{replica.key}</span><span className="text-muted-foreground">{replica.provider} · {replica.target}</span>
+          {replica.stopped
+            ? <><StatusBadge level="urgent">{tx("Silme durduruldu")}</StatusBadge>
+              <div className="flex w-full flex-wrap items-center gap-3">
+                <span>{describeFailure(replica.failureCode, 'delete').what}</span>
+                {replica.canRetry
+                  ? <Button variant="outline" disabled={retry.isPending} onClick={() => retry.mutate(replica.replicaId)}>{tx("Silmeyi yeniden dene")}</Button>
+                  : <span className="text-muted-foreground">{tx("Bu kopya yeniden denenemez. Geriye yalnızca zorla bitirmek kalır.")}</span>}
+              </div></>
+            : <span>{replica.abandonedAt ? tx("Doğrulanamadı") : tx("Bekliyor")}</span>}
         </li>)}</ul>}
+      {retry.isError && <ErrorNotice title={tx("Silme yeniden başlatılamadı")} error={retry.error} />}
     </Section>
     <ConfirmDialog open={dialog === 'complete'} onClose={close} title={tx("Silme tamamlansın mı?")} name={tenantName} destructive
       consequence={{
