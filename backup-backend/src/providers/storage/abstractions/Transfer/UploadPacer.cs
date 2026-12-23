@@ -24,10 +24,11 @@ public sealed class UploadPacer : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _renewal;
     private UploadPacingPolicy _policy;
-    private DateTimeOffset _validUntil;
+    private long _grantedAt;
+    private TimeSpan _validFor;
     private bool _sliceTaken;
 
-    private UploadPacer(IUploadPolicySource source, TimeProvider time, UploadPacingPolicy policy, DateTimeOffset asked)
+    private UploadPacer(IUploadPolicySource source, TimeProvider time, UploadPacingPolicy policy, long asked)
     {
         _source = source;
         _time = time;
@@ -51,7 +52,7 @@ public sealed class UploadPacer : IAsyncDisposable
                 TimeSpan delay;
                 try
                 {
-                    var asked = time.GetUtcNow();
+                    var asked = time.GetTimestamp();
                     var policy = await source.FetchAsync(release: false, cancellationToken).ConfigureAwait(false);
                     registered |= policy.HoldsSlice;
                     if (policy.BytesPerSecond != 0) return new UploadPacer(source, time, policy, asked);
@@ -73,13 +74,16 @@ public sealed class UploadPacer : IAsyncDisposable
 
     public Stream Wrap(Stream source) => new ThrottledStream(source, _limiter);
 
-    private void Apply(UploadPacingPolicy policy, DateTimeOffset asked)
+    private void Apply(UploadPacingPolicy policy, long asked)
     {
         Volatile.Write(ref _policy, policy);
         _sliceTaken |= policy.HoldsSlice;
-        _validUntil = asked + policy.ValidFor;
+        _grantedAt = asked;
+        _validFor = policy.ValidFor;
         _limiter.SetRate(policy.BytesPerSecond);
     }
+
+    private TimeSpan RemainingAt(long stamp) => _validFor - _time.GetElapsedTime(_grantedAt, stamp);
 
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
 
@@ -91,12 +95,12 @@ public sealed class UploadPacer : IAsyncDisposable
             while (true)
             {
                 await Task.Delay(delay, _time, cancellationToken).ConfigureAwait(false);
-                var asked = _time.GetUtcNow();
+                var asked = _time.GetTimestamp();
                 using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 try
                 {
                     var fetch = _source.FetchAsync(release: false, attempt.Token);
-                    var policy = _policy.HoldsSlice ? await fetch.WaitAsync(Max(_validUntil - asked, TimeSpan.Zero), _time, cancellationToken).ConfigureAwait(false) : await fetch.ConfigureAwait(false);
+                    var policy = _policy.HoldsSlice ? await fetch.WaitAsync(Max(RemainingAt(asked), TimeSpan.Zero), _time, cancellationToken).ConfigureAwait(false) : await fetch.ConfigureAwait(false);
                     Apply(policy, asked);
                     delay = _policy.RefreshAfter;
                 }
@@ -104,7 +108,7 @@ public sealed class UploadPacer : IAsyncDisposable
                 {
                     await attempt.CancelAsync().ConfigureAwait(false);
                     delay = RetryDelay;
-                    if (_policy.HoldsSlice && _time.GetUtcNow() >= _validUntil) _limiter.SetRate(0);
+                    if (_policy.HoldsSlice && RemainingAt(_time.GetTimestamp()) <= TimeSpan.Zero) _limiter.SetRate(0);
                 }
             }
         }

@@ -70,6 +70,28 @@ public sealed class UploadPacerTests
         Assert.Equal(TransferRateLimiter.Chunk(1_000_000), await stream.ReadAsync(new byte[2 << 20]).AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public async Task A_wall_clock_step_does_not_change_how_long_a_slice_is_held(int stepHours)
+    {
+        var time = new FakeTimeProvider();
+        var clock = new SkewedClock(time);
+        var source = new Source(call => call == 1 ? Task.FromResult(Slice(500_000)) : Task.FromException<UploadPacingPolicy>(new UploadPolicyException("backend away", transient: true)));
+        await using var pacer = await UploadPacer.BeginAsync(source, clock, default);
+        await using var stream = pacer.Wrap(new MemoryStream(new byte[1 << 20]));
+        clock.Skew = TimeSpan.FromHours(stepHours);
+
+        await AdvanceUntilAsync(source.ThirdCall, time, TimeSpan.FromSeconds(1));
+        await SettleAsync(time, TimeSpan.FromMilliseconds(100));
+        Assert.True(await stream.ReadAsync(new byte[1024]).AsTask().WaitAsync(TimeSpan.FromSeconds(10)) > 0, "the slice is still valid");
+
+        for (var second = 0; second < 10; second++) await SettleAsync(time, TimeSpan.FromSeconds(1));
+        var held = stream.ReadAsync(new byte[1 << 20]).AsTask();
+        await SettleAsync(time, TimeSpan.FromSeconds(30));
+        Assert.False(held.IsCompleted, "the slice has run out");
+    }
+
     private sealed class Source(Func<int, Task<UploadPacingPolicy>> answer) : IUploadPolicySource
     {
         private readonly TaskCompletionSource _third = new(TaskCreationOptions.RunContinuationsAsynchronously);
