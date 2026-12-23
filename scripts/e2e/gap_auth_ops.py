@@ -732,7 +732,6 @@ def auth10():
         if val in blob: bad.append(f"audit contains {what}")
     for pat in ("Bearer ", "BackupAgent ", "BEGIN PRIVATE KEY"):
         if pat in blob: bad.append(f"audit contains pattern {pat}")
-    for st_ in ("Webhook", "https://example.invalid/" + PFX): pass
     bb = json.dumps(audit_rows(TB, 3))
     for m in (job["id"], conn["id"], u["id"], rid): 
         if m in bb: bad.append(f"tenant B audit contains tenant A id {m[:8]}")

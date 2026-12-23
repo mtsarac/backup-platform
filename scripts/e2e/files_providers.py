@@ -135,7 +135,6 @@ def file_restore(t, agent, artifact_id, rel_dir, paths=None, precheck=False, ove
 
 def roundtrip(t, host, agent, dname, destinations, tag="rt", **cfg):
     """Backup the whole tree, restore into a new subdirectory of the source root, compare SHA-256 trees, clean up."""
-    src = host.tree(host.root) if False else None
     job, rid, art, det = run_ok(t, agent, f"{host.name}-{dname}", fcfg(destinations, **cfg))
     rel = f"zz-restore-{tag}-{rid[:8]}"
     try:
@@ -806,7 +805,7 @@ def repair_missing(t, host, agent, prov):
         if cur["status"] in ("Succeeded", "Failed", "Cancelled"): break
         time.sleep(4)
     assert cur["status"] == "Succeeded", f"repair {cur['status']}: {json.dumps(cur, default=str)[:600]}"
-    assert phys(prov, name) or phys(prov, name) == [] and len(phys(prov, "*" + art["id"][:0])) >= 0
+    assert phys(prov, name), f"repaired copy not found under {prov}: {name}"
     a2 = artifact(t, art["id"])
     live = [x for x in a2["replicas"] if x["storageProvider"] == prov and x["status"] == "Available" and x["verificationState"] == "Verified"]
     assert live, f"no verified {prov} replica after repair: {[(x['storageProvider'], x['status'], x['verificationState']) for x in a2['replicas']]}"
@@ -1037,7 +1036,7 @@ def wrap_keys(t):
     assert t.s.get(base).status_code in (401, 403, 404), "tenant user can reach the platform wrap-key route"
     assert t.s.post(base + "/rotate").status_code in (401, 403, 404), "tenant user could rotate a wrap key"
     new = ok(adm.post(base + "/rotate"), 201).json()
-    assert "key" not in json.dumps(new).lower().replace("keyid", "").replace('"key"', "").replace("previouskey", "") or True
+    assert new.get("key") and set(new) <= {"key", "previousKey"} and all(set(v) <= {"version", "keyId", "state", "createdAt", "artifactCount"} for v in new.values() if v), f"rotate response exposes more than the key view: {new}"
     after = ok(adm.get(base), 200).json()["items"]; out["after"] = [(k["version"], k["state"], k["artifactCount"]) for k in after]
     assert next(k for k in after if k["state"] == "Active")["version"] == old_ver + 1 and next(k for k in after if k["version"] == old_ver)["state"] == "DecryptOnly", out
     out["oldArtifactRestoreAfterRotation"] = restore_and_compare(t, fed, fa, pre["id"], "rot", ["docs"])
