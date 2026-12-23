@@ -86,6 +86,7 @@ describe('URL state', () => {
   })
 
   it('restores delivery filters and page from the URL and drops unknown filter values', async () => {
+    vi.mocked(api.getDeliveries).mockResolvedValue({ items: [delivery()], totalCount: 60, page: 2, pageSize: 25 })
     mount('/?tab=deliveries&status=failed&kind=webhook&eventType=bogus&deliveries-page=2')
     await screen.findByText(/build-01/)
     expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 2, pageSize: 25, status: 'failed', kind: 'webhook', eventType: undefined }, expect.anything())
