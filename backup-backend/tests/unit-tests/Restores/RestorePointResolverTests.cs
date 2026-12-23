@@ -430,4 +430,33 @@ public sealed class RestorePointResolverTests
 
         Assert.True(window!.ExceedsKeepFor);
     }
+
+    [Fact]
+    public void A_time_before_a_differential_is_reached_by_the_log_that_spans_it()
+    {
+        var full = Full(T0);
+        var first = Log(T0.AddMinutes(10), 200m, 250m);
+        var differential = Differential(T0.AddMinutes(30), full.ArtifactId);
+        var second = Log(T0.AddMinutes(40), 250m, 400m);
+
+        var resolution = RestorePointResolver.Resolve([full, first, differential, second], T0.AddMinutes(20), Now);
+
+        Assert.Equal(RestorePointTargetOutcome.Covered, resolution.Target!.Outcome);
+        Assert.Equal([full.ArtifactId, first.ArtifactId, second.ArtifactId], resolution.Target.Members.Select(member => member.ArtifactId));
+        Assert.Contains(RestorePointResolver.Segments(Assert.Single(resolution.Paths)), range => range.EarliestAt == T0 && range.LatestAt == second.BackupFinishedAt);
+        Assert.Equal(RestorePlanCheckOutcome.Valid, RestorePlanValidator.Check(resolution, [full, first, differential, second]).Outcome);
+    }
+
+    [Fact]
+    public void A_bulk_logged_log_that_spans_a_differential_does_not_open_the_time_before_it()
+    {
+        var full = Full(T0);
+        var first = Log(T0.AddMinutes(10), 200m, 250m);
+        var differential = Differential(T0.AddMinutes(30), full.ArtifactId);
+        var second = Log(T0.AddMinutes(40), 250m, 400m, bulkLogged: true);
+
+        var resolution = RestorePointResolver.Resolve([full, first, differential, second], T0.AddMinutes(20), Now);
+
+        Assert.Equal(RestorePointTargetOutcome.Uncovered, resolution.Target!.Outcome);
+    }
 }

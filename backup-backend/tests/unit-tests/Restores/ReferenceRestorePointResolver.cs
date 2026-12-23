@@ -138,7 +138,28 @@ internal static class ReferenceRestorePointResolver
             }
             ranges = next;
         }
-        return ranges.Where(range => range.EarliestAt <= range.LatestAt).Distinct();
+        var kept = ranges.Where(range => range.EarliestAt <= range.LatestAt).ToList();
+        if (path.Members.Skip(1).All(member => member.IsLog)) return kept.Distinct();
+        var previous = path.Members[0].At;
+        var opened = previous;
+        foreach (var log in LogChain(path))
+        {
+            if (log.HasBulkLoggedData && log.At > previous)
+            {
+                kept.Add(new(opened, previous));
+                opened = log.At;
+            }
+            previous = log.At;
+        }
+        kept.Add(new(opened, previous));
+        var merged = new List<RestorePointRange>();
+        foreach (var range in kept.Where(range => range.EarliestAt <= range.LatestAt).OrderBy(range => range.EarliestAt).ThenBy(range => range.LatestAt))
+        {
+            if (merged.Count > 0 && range.EarliestAt <= merged[^1].LatestAt)
+                merged[^1] = merged[^1] with { LatestAt = range.LatestAt > merged[^1].LatestAt ? range.LatestAt : merged[^1].LatestAt };
+            else merged.Add(range);
+        }
+        return merged;
     }
 
     private static bool IsExcluded(RestorePointPath path, DateTimeOffset at) =>
@@ -160,6 +181,30 @@ internal static class ReferenceRestorePointResolver
             result.Add(log);
             proven = log.At;
         }
-        return proven >= target ? result : null;
+        if (proven >= target) return result;
+        var chain = LogChain(path);
+        var across = new List<RestorePointMember> { ordered[0] };
+        var before = ordered[0].At;
+        foreach (var log in chain)
+        {
+            if (log.HasBulkLoggedData && before < target && target < log.At) return null;
+            across.Add(log);
+            before = log.At;
+            if (before >= target) return across;
+        }
+        return null;
+    }
+
+    private static List<RestorePointMember> LogChain(RestorePointPath path)
+    {
+        var chain = new List<RestorePointMember>();
+        var covered = path.Members[0].LastLsn;
+        foreach (var log in path.Members.Where(member => member.IsLog))
+        {
+            if (log.FirstLsn > covered) break;
+            chain.Add(log);
+            covered = Math.Max(covered, log.LastLsn);
+        }
+        return chain;
     }
 }

@@ -187,18 +187,22 @@ public static class RestorePointResolver
         var latest = last.At;
         var isLog = last.IsLog;
         var conservative = isLog && last.LastValidRestoreTime is null;
+        (int Index, RestorePointExclusion Range)[] tail = [];
+        DateTimeOffset? tailEnd = null;
         if (next is not null && mergedAt >= 0)
         {
             latest = next.Path.LatestAt;
+            tailEnd = latest;
             conservative = next.Path.LatestIsConservative;
-            exclusions.AddRange(next.Exclusions.Where(exclusion => exclusion.Index > mergedAt));
+            tail = [.. next.Exclusions.Where(exclusion => exclusion.Index > mergedAt)];
+            exclusions.AddRange(tail);
         }
         var visiblePoints = points.Where(point => point.At <= latest).ToArray();
         var excluded = exclusions.Select(exclusion => exclusion.Range).ToArray();
         var path = new RestorePointPath(anchor.ChainId, anchor.ArtifactId, anchor.DatabaseName, anchor.DatabaseFamilyId,
             isLog ? RestorePointPathKind.LogBacked : RestorePointPathKind.DataOnly,
             anchor.BackupFinishedAt, latest, conservative, members.Length, broken, members, visiblePoints, excluded)
-        { Ranges = RangesOf(members, latest, excluded) };
+        { Ranges = RangesOf(members, latest, excluded, tailEnd, [.. tail.Select(exclusion => exclusion.Range)]) };
         return new(anchor, path, logs, exclusions);
     }
 
@@ -234,11 +238,13 @@ public static class RestorePointResolver
 
     public static IEnumerable<RestorePointRange> Segments(RestorePointPath path) => path.Ranges;
 
-    private static RestorePointRange[] RangesOf(IReadOnlyList<RestorePointMember> members, DateTimeOffset latest, IReadOnlyList<RestorePointExclusion> exclusions)
+    private static RestorePointRange[] RangesOf(IReadOnlyList<RestorePointMember> members, DateTimeOffset latest,
+        IReadOnlyList<RestorePointExclusion> exclusions, DateTimeOffset? tailEnd, IReadOnlyList<RestorePointExclusion> tailExclusions)
     {
         var ranges = new List<RestorePointRange>();
         var start = members[0].At;
         var end = start;
+        var hasDifferential = false;
         foreach (var member in members.Skip(1))
         {
             if (member.IsLog)
@@ -246,11 +252,45 @@ public static class RestorePointResolver
                 end = member.At;
                 continue;
             }
+            hasDifferential = true;
             ranges.Add(new(start, end));
             start = member.At;
             end = member.At;
         }
         ranges.Add(new(start, latest));
+        ranges = Without(ranges, exclusions);
+        if (hasDifferential) ranges = Merged([.. ranges, .. AcrossDifferentials(members, tailEnd, tailExclusions)]);
+        return [.. ranges.Where(range => range.EarliestAt <= range.LatestAt).Distinct()];
+    }
+
+    private static List<RestorePointRange> AcrossDifferentials(IReadOnlyList<RestorePointMember> members, DateTimeOffset? tailEnd,
+        IReadOnlyList<RestorePointExclusion> tailExclusions)
+    {
+        var ranges = new List<RestorePointRange>();
+        var start = members[0].At;
+        var end = start;
+        var covered = members[0].LastLsn;
+        foreach (var log in members.Where(member => member.IsLog))
+        {
+            if (log.FirstLsn > covered)
+            {
+                ranges.Add(new(start, end));
+                return ranges;
+            }
+            if (log.HasBulkLoggedData && log.At > end)
+            {
+                ranges.Add(new(start, end));
+                start = log.At;
+            }
+            end = log.At;
+            covered = Math.Max(covered, log.LastLsn);
+        }
+        ranges.AddRange(Without([new(start, tailEnd ?? end)], tailExclusions));
+        return ranges;
+    }
+
+    private static List<RestorePointRange> Without(List<RestorePointRange> ranges, IReadOnlyList<RestorePointExclusion> exclusions)
+    {
         foreach (var exclusion in exclusions)
         {
             var next = new List<RestorePointRange>();
@@ -266,7 +306,22 @@ public static class RestorePointResolver
             }
             ranges = next;
         }
-        return [.. ranges.Where(range => range.EarliestAt <= range.LatestAt).Distinct()];
+        return ranges;
+    }
+
+    private static List<RestorePointRange> Merged(IEnumerable<RestorePointRange> ranges)
+    {
+        var merged = new List<RestorePointRange>();
+        foreach (var range in ranges.Where(range => range.EarliestAt <= range.LatestAt).OrderBy(range => range.EarliestAt).ThenBy(range => range.LatestAt))
+        {
+            if (merged.Count > 0 && range.EarliestAt <= merged[^1].LatestAt)
+            {
+                if (range.LatestAt > merged[^1].LatestAt) merged[^1] = merged[^1] with { LatestAt = range.LatestAt };
+                continue;
+            }
+            merged.Add(range);
+        }
+        return merged;
     }
 
     private static bool IsExcluded(RestorePointPath path, DateTimeOffset at) =>
@@ -289,6 +344,22 @@ public static class RestorePointResolver
             result.Add(log);
             proven = log.At;
         }
-        return proven >= target ? result : null;
+        return proven >= target ? result : MembersAcrossDifferentials(ordered, target);
+    }
+
+    private static List<RestorePointMember>? MembersAcrossDifferentials(IReadOnlyList<RestorePointMember> members, DateTimeOffset target)
+    {
+        var result = new List<RestorePointMember> { members[0] };
+        var covered = members[0].LastLsn;
+        var proven = members[0].At;
+        foreach (var log in members.Where(member => member.IsLog))
+        {
+            if (log.FirstLsn > covered || log.HasBulkLoggedData && proven < target && target < log.At) return null;
+            result.Add(log);
+            covered = Math.Max(covered, log.LastLsn);
+            proven = log.At;
+            if (proven >= target) return result;
+        }
+        return null;
     }
 }

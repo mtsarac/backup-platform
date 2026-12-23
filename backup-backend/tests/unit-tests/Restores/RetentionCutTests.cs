@@ -334,4 +334,17 @@ public sealed class RetentionCutTests
 
         Assert.Empty(await history.ExpiredAsync(10));
     }
+
+    [Fact]
+    public async Task The_way_to_a_time_before_a_differential_is_kept()
+    {
+        var history = new History();
+        var older = history.Full(1, 100, 110);
+        var full = history.Full(2, 200, 210);
+        history.Log(3, 210, 250);
+        history.Differential(6, full, 300);
+        history.Log(8, 250, 400);
+
+        Assert.Equal([older], await history.ExpiredAsync(5));
+    }
 }
