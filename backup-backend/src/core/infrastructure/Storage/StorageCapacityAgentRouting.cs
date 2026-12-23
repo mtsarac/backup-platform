@@ -18,7 +18,7 @@ internal static class StorageCapacityAgentRouting
         if (agents.Count == 0) return false;
         var pending = await db.StorageCapacityTasks.AsNoTracking()
             .Where(task => task.TenantId == connection.TenantId && task.ConnectionId == connection.Id && task.CompletedAt == null).ToListAsync(cancellationToken);
-        return pending.All(task => agents.Contains(task.AgentId) && task.ExpiresAt > now && (task.Attempts < 3 || task.LeaseExpiresAt > now));
+        return pending.Count == 0 || pending.Any(task => agents.Contains(task.AgentId) && task.ExpiresAt > now && (task.Attempts < 3 || task.LeaseExpiresAt > now));
     }
 
     public static Task<IReadOnlyList<Guid>> ResolveAsync(PlatformDbContext db, StorageConnection connection, DateTimeOffset now,

@@ -34,7 +34,7 @@ public sealed class PostgreSqlStorageCapacityTaskQueue(DbContextOptions<Platform
         {
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return agents.Count == 0 ? Unavailable(connectionId, now) : Pending(pending[0]);
+            return pending.FirstOrDefault(t => agents.Contains(t.AgentId)) is { } online ? Pending(online) : Unavailable(connectionId, now, pending[0].Id);
         }
         StorageCapacityResponse response;
         if (agents.Count == 0)
@@ -72,11 +72,18 @@ public sealed class PostgreSqlStorageCapacityTaskQueue(DbContextOptions<Platform
         var tasks = await db.StorageCapacityTasks.AsNoTracking().Where(t => t.TenantId == tenantId && t.ConnectionId == connectionId && t.CompletedAt == null)
             .OrderBy(t => t.CreatedAt).ThenBy(t => t.Id).ToListAsync(cancellationToken);
         if (tasks.Count == 0) return null;
+        var connection = await db.StorageConnections.AsNoTracking().SingleOrDefaultAsync(c => c.Id == connectionId && c.TenantId == tenantId, cancellationToken);
+        IReadOnlyList<Guid> agents = connection is null ? [] : await StorageCapacityAgentRouting.ResolveAsync(db, connection, now, connectivity, cancellationToken);
+        StorageCapacityTask? retained = null;
         foreach (var task in tasks)
-            if (await IsPendingAsync(db, task, now, cancellationToken)) return Pending(task);
+        {
+            if (!await IsPendingAsync(db, task, now, cancellationToken)) continue;
+            retained ??= task;
+            if (agents.Contains(task.AgentId)) return Pending(task);
+        }
         return new StorageCapacityResponse
         {
-            ConnectionId = connectionId, Status = StorageCapacityStatus.CapacityUnavailable, ReportedAt = now,
+            ConnectionId = connectionId, Status = StorageCapacityStatus.CapacityUnavailable, ReportedAt = now, TaskId = retained?.Id,
             ErrorMessage = "Capacity probe expired or its authorized agent is unavailable."
         };
     }
@@ -96,7 +103,7 @@ public sealed class PostgreSqlStorageCapacityTaskQueue(DbContextOptions<Platform
             CapacityProbeTaskRequest? request = null;
             if (task is not null && task.AgentId == identity.AgentId.Value && (task.LeaseExpiresAt is null || task.LeaseExpiresAt <= now)
                 && connection is not null
-                && await StorageCapacityAgentRouting.IsEligibleAsync(db, connection, identity.AgentId.Value, now, connectivity, cancellationToken))
+                && (await StorageCapacityAgentRouting.ResolveAsync(db, connection, now, connectivity, cancellationToken)).Contains(identity.AgentId.Value))
             {
                 task.Claim(now, connection.UpdatedAt);
                 request = new CapacityProbeTaskRequest
@@ -205,9 +212,9 @@ public sealed class PostgreSqlStorageCapacityTaskQueue(DbContextOptions<Platform
         ConnectionId = task.ConnectionId, TaskId = task.Id, Status = "Pending", ReportedAt = task.CreatedAt
     };
 
-    private static StorageCapacityResponse Unavailable(Guid connectionId, DateTimeOffset now) => new()
+    private static StorageCapacityResponse Unavailable(Guid connectionId, DateTimeOffset now, Guid? taskId = null) => new()
     {
-        ConnectionId = connectionId, Status = StorageCapacityStatus.CapacityUnavailable, ReportedAt = now,
+        ConnectionId = connectionId, Status = StorageCapacityStatus.CapacityUnavailable, ReportedAt = now, TaskId = taskId,
         ErrorMessage = "No authorized compatible online agent is available."
     };
 
