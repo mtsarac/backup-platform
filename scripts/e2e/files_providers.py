@@ -1036,7 +1036,7 @@ def wrap_keys(t):
     assert t.s.get(base).status_code in (401, 403, 404), "tenant user can reach the platform wrap-key route"
     assert t.s.post(base + "/rotate").status_code in (401, 403, 404), "tenant user could rotate a wrap key"
     new = ok(adm.post(base + "/rotate"), 201).json()
-    assert set(new) <= {"key", "previousKey"} and all(set(v) <= {"version", "keyId", "state", "createdAt", "artifactCount"} for v in new.values() if v), f"rotate response exposes more than the key view: {new}"
+    assert new.get("key") and set(new) <= {"key", "previousKey"} and all(set(v) <= {"version", "keyId", "state", "createdAt", "artifactCount"} for v in new.values() if v), f"rotate response exposes more than the key view: {new}"
     after = ok(adm.get(base), 200).json()["items"]; out["after"] = [(k["version"], k["state"], k["artifactCount"]) for k in after]
     assert next(k for k in after if k["state"] == "Active")["version"] == old_ver + 1 and next(k for k in after if k["version"] == old_ver)["state"] == "DecryptOnly", out
     out["oldArtifactRestoreAfterRotation"] = restore_and_compare(t, fed, fa, pre["id"], "rot", ["docs"])
