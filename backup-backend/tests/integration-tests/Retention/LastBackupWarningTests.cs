@@ -123,6 +123,74 @@ public sealed class LastBackupWarningTests(PostgreSqlFixture fixture) : IClassFi
         Assert.Equal(BackupDeleteWarning.LastBackup, refused.Check!.Warning);
     }
 
+    private static async Task ExecuteAsync(Seed seed, FormattableString sql)
+    {
+        await using var context = seed.Harness.Database.CreateOwnerContext();
+        await context.Database.ExecuteSqlAsync(sql);
+    }
+
+    [Theory]
+    [InlineData("other-database")]
+    [InlineData("awaits-automatic-deletion")]
+    [InlineData("differential")]
+    [InlineData("log")]
+    [InlineData("physical")]
+    public async Task A_backup_that_cannot_stand_in_for_this_one_does_not_silence_the_warning(string other)
+    {
+        var seed = await TwoBackupsAsync();
+        await ExecuteAsync(seed, other switch
+        {
+            "other-database" => (FormattableString)$"UPDATE backup_runs SET \"Configuration\" = jsonb_set(\"Configuration\"::jsonb, '{{Database}}', '\"Archive\"') WHERE \"Id\" = {seed.Older.RunId}",
+            "awaits-automatic-deletion" => $"UPDATE backup_replicas SET \"Status\" = 'DeletePending', \"DeleteReason\" = 'RetentionExpired', \"DeleteRequestedAt\" = now(), \"DeleteAfter\" = now() WHERE \"Id\" = {seed.Older.ReplicaId}",
+            "differential" => $"UPDATE backup_artifacts SET \"BackupType\" = 'Differential' WHERE \"Id\" = {seed.Older.ArtifactId}",
+            "log" => $"UPDATE backup_artifacts SET \"BackupType\" = 'TransactionLog' WHERE \"Id\" = {seed.Older.ArtifactId}",
+            _ => $"UPDATE backup_artifacts SET \"SourceMetadataJson\" = '{{\"engine\":\"postgres\",\"details\":{{\"archive-format\":\"physical-tar\"}}}}' WHERE \"Id\" = {seed.Older.ArtifactId}"
+        });
+
+        Assert.Equal(BackupDeleteWarning.LastBackup, await WarningAsync(seed.Store(), seed.Newer));
+    }
+
+    [Fact]
+    public async Task Physical_backups_stand_in_for_each_other_and_the_last_one_is_download_only()
+    {
+        var seed = await TwoBackupsAsync();
+        await ExecuteAsync(seed, $"UPDATE backup_artifacts SET \"SourceMetadataJson\" = '{{\"engine\":\"postgres\",\"details\":{{\"archive-format\":\"physical-tar\"}}}}' WHERE \"Id\" IN ({seed.Older.ArtifactId}, {seed.Newer.ArtifactId})");
+        Assert.Equal(BackupDeleteWarning.None, await WarningAsync(seed.Store(), seed.Newer));
+        await DeleteAsync(seed.Store(), seed.Older, BackupDeleteWarning.None);
+
+        var check = (await seed.Store().CheckDeleteAsync(seed.Newer.TenantId, seed.Newer.ArtifactId, Now, default))!;
+
+        Assert.Equal((BackupDeleteWarning.LastBackup, BackupDeletionCheck.DownloadOnly), (check.Warning, check.Reason));
+    }
+
+    [Fact]
+    public async Task The_audit_entry_names_the_confirmed_warning()
+    {
+        var seed = await TwoBackupsAsync();
+        await DeleteAsync(seed.Store(), seed.Older, BackupDeleteWarning.None);
+        await DeleteAsync(seed.Store(), seed.Newer, BackupDeleteWarning.LastBackup);
+
+        await using var context = seed.Harness.Database.CreateOwnerContext();
+        var details = await context.AuditEvents.AsNoTracking().Where(audit => audit.TargetId == seed.Newer.ArtifactId.ToString("D"))
+            .Select(audit => audit.DetailsJson).SingleAsync();
+
+        Assert.Contains("last_backup", details);
+    }
+
+    [Fact]
+    public async Task A_storage_that_hangs_does_not_hide_a_healthy_one()
+    {
+        var seed = await TwoBackupsAsync();
+        var harness = seed.Harness;
+        var job = (await harness.Store().GetJobAsync(seed.Older.TenantId, seed.Older.JobId, default))!;
+        var hanging = await RetentionKit.SeedAsync(harness, new StoreAgent(seed.Older.TenantId, job.AgentId), job, T0.AddHours(2));
+        await ExecuteAsync(seed, $"UPDATE backup_replicas SET \"StorageTarget\" = 'hanging' WHERE \"Id\" = {hanging.ReplicaId}");
+        var store = new RetentionStoreFacade(harness.Database.Options, probe: new DelegateProbe((replica, _) =>
+            replica.Id == hanging.ReplicaId ? new TaskCompletionSource<bool>().Task : Task.FromResult(true)));
+
+        Assert.Equal(BackupDeleteWarning.None, await WarningAsync(store, seed.Newer));
+    }
+
     [Fact]
     public async Task Copies_on_an_offline_computer_are_unconfirmed()
     {

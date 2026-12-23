@@ -16,7 +16,8 @@ public static class BackupArtifactEndpoints
         var tenant = endpoints.MapTenantGroup();
         tenant.MapGet("/backup-artifacts", ListAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).WithListQuery().Produces<PagedResult<BackupArtifactView>>();
         tenant.MapGet("/backup-artifacts/{artifactId:guid}", GetAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupArtifactView>();
-        tenant.MapGet("/backup-artifacts/{artifactId:guid}/delete-check", CheckDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupDeletionCheckView>();
+        tenant.MapGet("/backup-artifacts/{artifactId:guid}/delete-check", CheckDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess)
+            .RequireRateLimiting(AgentRateLimitOptions.Policies.DeletionCheck).Produces<BackupDeletionCheckView>();
         tenant.MapDelete("/backup-artifacts/{artifactId:guid}", DeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupArtifactView>(StatusCodes.Status202Accepted);
         tenant.MapPost("/backup-artifacts/{artifactId:guid}/cancel-delete", CancelDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupArtifactView>();
         tenant.MapPost("/backup-artifacts/{artifactId:guid}/replicas/{replicaId:guid}/abandon-delete", AbandonDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupArtifactView>();

@@ -145,7 +145,44 @@ describe('Backup dosyaları', () => {
     fireEvent.click(confirm)
     expect(await within(dialog).findByText(/^Silinmedi:/)).toBeInTheDocument()
     expect(within(dialog).getByText('Bu, geri yüklenebilir son yedek')).toBeInTheDocument()
+    await waitFor(() => expect(within(dialog).getByRole('alert').parentElement).toHaveFocus())
     expect(dialog).not.toHaveTextContent('409')
+  })
+
+  it('says last backup without restorable for a backup that can only be downloaded', async () => {
+    request.mockImplementation(async (path) => path.endsWith('/delete-check') ? { warning: 'last_backup', reason: 'download_only' } : answering(path, artifact()))
+    const { dialog } = await openDeletion()
+    expect(await within(dialog).findByText('Bu, son yedek')).toBeInTheDocument()
+  })
+
+  it('asks the server again each time the dialog opens, also with the cache time of the app', async () => {
+    let checks = 0
+    request.mockImplementation(async (path) => {
+      if (path.endsWith('/delete-check')) checks += 1
+      return answering(path, artifact())
+    })
+    const client = mount()
+    client.setDefaultOptions({ queries: { retry: false, staleTime: 30_000 } })
+    for (const expected of [1, 2]) {
+      fireEvent.click(await screen.findByRole('button', { name: 'Sil' }))
+      await waitFor(() => expect(checks).toBe(expected))
+      fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Vazgeç' }))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    }
+  })
+
+  it('offers to try again when the check fails', async () => {
+    let failing = true
+    request.mockImplementation(async (path) => {
+      if (path.endsWith('/delete-check') && failing) throw new ApiError(500)
+      return answering(path, artifact())
+    })
+    const { dialog, confirm } = await openDeletion()
+    const retry = await within(dialog).findByRole('button', { name: 'Yeniden dene' })
+    expect(confirm).toBeDisabled()
+    failing = false
+    fireEvent.click(retry)
+    await waitFor(() => expect(confirm).toBeEnabled())
   })
 
   it('says why a deletion is refused when other restore points need the backup', async () => {

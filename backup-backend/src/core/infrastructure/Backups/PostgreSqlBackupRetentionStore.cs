@@ -56,7 +56,12 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
                 context.RecordAudit(AuditEvent.Record(
                     now, actorId, actorKind, AuditActions.BackupArtifactDeleteRequested, tenantId,
                     "backup_artifact", artifactId.ToString("D"),
-                    new Dictionary<string, object?> { ["result"] = "delete_pending", ["reason"] = "Manual" }));
+                    new Dictionary<string, object?>
+                    {
+                        ["result"] = "delete_pending",
+                        ["reason"] = "Manual",
+                        ["confirmedWarning"] = seenWarning is { } shown ? BackupDeletionCheck.Code(shown) : null
+                    }));
             },
             refuse: async (context, artifact, token) =>
             {

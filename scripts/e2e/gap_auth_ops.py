@@ -409,7 +409,7 @@ def role_escalation():
     vs, ops, ads = role_session("viewer-a"), role_session("operator-a"), role_session("admin-a")
     spoof = {"X-Tenant-Id": TA, "X-Role": "Owner", "X-User-Role": "Owner", "X-Platform-Admin": "true", "X-Forwarded-User": "admin", "X-Original-User": "admin", "X-Forwarded-Role": "PlatformAdmin"}
     for lbl, m, p, body in (("viewer create job", "POST", f"/api/tenants/{TA}/backup-jobs", {}), ("viewer platform users", "GET", "/api/platform/users", None),
-                            ("viewer token", "POST", f"/api/tenants/{TA}/agent-enrollment-tokens", {}), ("viewer delete artifact", "DELETE", f"/api/tenants/{TA}/backup-artifacts/{A['art']}", None)):
+                            ("viewer token", "POST", f"/api/tenants/{TA}/agent-enrollment-tokens", {}), ("viewer delete artifact", "DELETE", f"/api/tenants/{TA}/backup-artifacts/{A['art']}?seenWarning=last_backup", None)):
         r = call(vs, m, p, body, spoof); res[lbl] = r.status_code
         if r.status_code != 403: bad.append(f"{lbl} with spoofed role headers -> {r.status_code}")
     ctx = call(vs, "GET", f"/api/tenants/{TA}/context", None, spoof).json()
@@ -424,7 +424,7 @@ def role_escalation():
         r = call(s_, m, p, body); res[lbl] = r.status_code
         if r.status_code != 403: bad.append(f"{lbl} -> {r.status_code}")
     for lbl, s_, m, p, body, want in (("operator revoke agent", ops, "POST", f"/agents/{A['synth']}/revoke", {}, 403), ("operator delete connection", ops, "DELETE", f"/storage-connections/{A['conn']}", None, 403),
-                                      ("operator delete artifact", ops, "DELETE", f"/backup-artifacts/{A['art']}", None, 403), ("operator create token", ops, "POST", "/agent-enrollment-tokens", {}, 403),
+                                      ("operator delete artifact", ops, "DELETE", f"/backup-artifacts/{A['art']}?seenWarning=last_backup", None, 403), ("operator create token", ops, "POST", "/agent-enrollment-tokens", {}, 403),
                                       ("operator download", ops, "POST", f"/backup-artifacts/{A['art']}/downloads", {}, 403), ("operator edit retention", ops, "PUT", f"/backup-jobs/{A['job']['id']}/retention", {"enabled": False}, 403),
                                       ("admin owner-security-recipient", ads, "POST", f"/notifications/channels/{A['chan']}/owner-security-recipient", {"enabled": True}, 403)):
         r = call(s_, m, f"/api/tenants/{TA}{p}", body); res[lbl] = r.status_code
@@ -461,7 +461,7 @@ def auth05():
               ("restore discovery", "POST", f"/backup-artifacts/{a}/restore-discovery", A["restore_req"]), ("cancel restore", "POST", f"/restores/{rs}/cancel", {}),
               ("download prepare", "POST", f"/backup-artifacts/{a}/downloads", {}), ("download availability", "GET", f"/backup-artifacts/{a}/download-availability", None),
               ("download content", "GET", f"/backup-artifacts/{a}/downloads/{A['dl']}/content", None), ("download status", "GET", f"/backup-artifacts/{a}/downloads/{A['dl']}", None),
-              ("delete artifact", "DELETE", f"/backup-artifacts/{a}", None), ("repair", "POST", f"/backup-artifacts/{a}/repairs", {}), ("create connection", "POST", "/storage-connections", {"providerType": "s3", "name": "pwn", "configuration": {}}),
+              ("delete artifact", "DELETE", f"/backup-artifacts/{a}?seenWarning=last_backup", None), ("repair", "POST", f"/backup-artifacts/{a}/repairs", {}), ("create connection", "POST", "/storage-connections", {"providerType": "s3", "name": "pwn", "configuration": {}}),
               ("connection secret", "PUT", f"/storage-connections/{A['conn']}/secret", {"secret": {"accessKey": "x", "secretKey": "yyyyyyyy"}}), ("db login", "POST", f"/agents/{A['synth']}/database-logins", {"userName": "u", "password": "p"})]
     for lbl, m, p, body in denied:
         r = call(vs, m, f"/api/tenants/{TA}{p}", body); res[lbl] = r.status_code
@@ -701,7 +701,7 @@ def auth10():
     try: ta.wait(f"/restores/{rid}", timeout=15)
     except TimeoutError: pass
     dl = call(s, "POST", f"/api/tenants/{TA}/backup-artifacts/{A['art']}/downloads", {}).json(); acts["download"] = dl["sessionId"]
-    art2_resp = call(s, "DELETE", f"/api/tenants/{TA}/backup-artifacts/{A['art']}")
+    art2_resp = call(s, "DELETE", f"/api/tenants/{TA}/backup-artifacts/{A['art']}?seenWarning=last_backup")
     acts["artifact delete"] = [art2_resp.status_code, A['art']]
     call(s, "POST", f"/api/tenants/{TA}/backup-artifacts/{A['art']}/cancel-delete", {})
     call(P, "PUT", f"/api/platform/tenants/{TA}/memberships/{u['id']}", {"role": "Operator"})

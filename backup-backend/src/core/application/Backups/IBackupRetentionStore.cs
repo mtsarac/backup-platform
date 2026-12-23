@@ -23,6 +23,7 @@ public sealed record BackupDeletionCheck(BackupDeleteWarning Warning, string? Re
 {
     public const string AgentOffline = "agent_offline";
     public const string StorageUnreachable = "storage_unreachable";
+    public const string DownloadOnly = "download_only";
     public const string LastBackupCode = "last_backup";
     public const string OthersUnconfirmedCode = "other_backups_unconfirmed";
 

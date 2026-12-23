@@ -200,8 +200,9 @@ export function ArtifactDetail({ id, answers = true, verification = true, techni
           who: tx("Bu dosyadan yapılacak indirmeler ve geri yüklemeler, bekleme süresi dolduktan sonra kullanılamaz."),
           reversible: tx("Evet, fiziksel silme başlamadan önce bu sayfadan “Silmeyi iptal et” ile vazgeçebilirsiniz. Süre dolunca silme geri alınamaz."),
         }}
-        pending={requestDelete.isPending} error={deletion.check.error ?? (isUnseenWarning(requestDelete.error) ? null : requestDelete.error)}
+        pending={requestDelete.isPending} error={isUnseenWarning(requestDelete.error) ? null : requestDelete.error}
         confirmLabel={tx("Bekleme süresini başlat")} confirmDisabled={!deletion.check.isSuccess || deletion.check.isFetching} onConfirm={startDelete}>
+        {deletion.check.error && !deletion.check.isFetching && <ErrorNotice error={deletion.check.error} onRetry={() => void deletion.check.refetch()} />}
         <DeletionWarning checking={deletion.check.isFetching} check={deletion.check.data} refused={isUnseenWarning(requestDelete.error)} />
       </ConfirmDialog>
       <ConfirmDialog destructive open={abandonReplicaId !== null} onClose={() => setAbandonReplicaId(null)} title={tx('Kopya silme denemeleri durdurulsun mu?')}

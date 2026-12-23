@@ -1,4 +1,5 @@
 export const sourceCatalog: Record<string, { tr: string; en: string }> = {
+  "Bu, son yedek": { tr: "Bu, son yedek", en: "This is the last backup" },
   "Diğer yedekler kontrol ediliyor…": { tr: "Diğer yedekler kontrol ediliyor…", en: "Checking the other backups…" },
   "Bu, geri yüklenebilir son yedek": { tr: "Bu, geri yüklenebilir son yedek", en: "This is the last restorable backup" },
   "Silerseniz bir sonraki yedek çalışana kadar bu işte geri yüklenecek bir yedek kalmaz.": { tr: "Silerseniz bir sonraki yedek çalışana kadar bu işte geri yüklenecek bir yedek kalmaz.", en: "If you delete it, this job has nothing to restore from until the next backup runs." },

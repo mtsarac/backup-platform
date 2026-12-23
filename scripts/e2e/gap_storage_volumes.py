@@ -25,7 +25,7 @@ def main():
             assert path.startswith(root+'/') and rep['storageTarget'] in (volume,'local' if volume=='default' else volume), rep
             results.append({'volume':volume,'runId':rid,'artifactId':art['id'],'replicaTarget':rep['storageTarget'],'sha256':actual,'path':path})
         finally:
-            if art: t.raw('DELETE',f'/backup-artifacts/{art["id"]}')
+            if art: t.raw('DELETE',f'/backup-artifacts/{art["id"]}?seenWarning=last_backup')
             if job: t.raw('POST',f'/backup-jobs/{job["id"]}/disable',{})
             if conn: t.raw('DELETE',f'/storage-connections/{conn["id"]}')
     return {'copies':results}

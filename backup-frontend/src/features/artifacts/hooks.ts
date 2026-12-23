@@ -57,6 +57,7 @@ export function useDeletionCheck(tenantId: string, id: string, open: boolean) {
     queryKey,
     queryFn: ({ signal }) => checkArtifactDeletion(tenantId, id, signal),
     enabled: open,
+    staleTime: 0,
     gcTime: 0,
     retry: false,
   })
