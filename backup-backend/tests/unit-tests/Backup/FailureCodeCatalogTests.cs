@@ -34,4 +34,21 @@ public sealed class FailureCodeCatalogTests
     [Theory]
     [MemberData(nameof(TerminalReasons))]
     public void EveryTerminalReasonARunCanCarryIsKnownToTheAudit(string code) => Assert.True(BackupFailureCodes.IsKnown(code));
+
+    [Theory]
+    [MemberData(nameof(TerminalReasons))]
+    public void EveryTerminalReasonNamesItsOwnCause(string code)
+    {
+        if (code == BackupFailureCodes.InternalError) return;
+
+        Assert.NotEqual(BackupOrchestrator.Reason("not-a-code"), BackupOrchestrator.Reason(code));
+    }
+
+    [Fact]
+    public void NoTwoTerminalReasonsShareASentence()
+    {
+        var sentences = Declared(typeof(BackupFailureCodes)).Select(BackupOrchestrator.Reason).ToArray();
+
+        Assert.Equal(sentences.Length, sentences.Distinct().Count());
+    }
 }

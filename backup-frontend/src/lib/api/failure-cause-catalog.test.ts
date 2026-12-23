@@ -1,22 +1,36 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { changeLanguage } from '@/lib/i18n/runtime'
 import { failureMessage } from './failure-messages'
 
-const causes: [string, 'restore' | undefined][] = [
-  ...['ChainAnchorMissing', 'system_database_master', 'system_database_tempdb', 'system_database_model', 'database_snapshot', 'chain_copy_only', 'chain_job_exists', 'chain_required', 'chain_anchor_missing', 'recovery_model_simple', 'recovery_model_unknown', 'agent_backup_type_unsupported', 'backup_type_not_in_plan', 'copy_only_confirmation_required'].map(code => [code, undefined] as [string, undefined]),
-  ...['ProtocolVersionUnsupported', 'UnsupportedLayout', 'ServerTlsUnavailable'].map(code => [code, 'restore'] as [string, 'restore']),
+const declared = (file: string, className: string, scope?: 'restore') => {
+  const source = readFileSync(resolve(import.meta.dirname, '../../../../backup-backend/src/core', file), 'utf8')
+  const body = source.split(`static class ${className}`)[1]!.split('\n}')[0]!
+  const codes = [...body.matchAll(/const string \w+ = "([^"]+)"/g)].map(match => match[1]!)
+  if (codes.length === 0) throw new Error(`No codes found in ${className}`)
+  return codes.map(code => [className, code, scope] as const)
+}
+
+const causes = [
+  ...declared('domain/Backups/BackupFailureCodes.cs', 'BackupFailureCodes'),
+  ...declared('domain/Backups/ReplicaRepairFailureCodes.cs', 'ReplicaRepairFailureCodes'),
+  ...declared('domain/Backups/BackupScheduleOccurrence.cs', 'BackupAdmissionDenialCodes'),
+  ...declared('domain/Restores/RestoreFailureCodes.cs', 'RestoreFailureCodes', 'restore'),
+  ...declared('contracts/Restores/RestoreAgentFailureCodes.cs', 'RestoreAgentFailureCodes', 'restore'),
 ]
 
 describe('failure cause catalog', () => {
   afterEach(() => changeLanguage('tr'))
 
-  it.each(causes)('names %s in Turkish and English', async (code, scope) => {
-    const unknown = failureMessage('not-a-code', scope)
-    expect(failureMessage(code, scope)).not.toBe(unknown)
+  it.each(causes)('%s %s has a Turkish and an English text', async (_, code, scope) => {
+    const turkish = failureMessage(code, scope)
+    expect(turkish).not.toBe(failureMessage('not-a-code', scope))
 
     await changeLanguage('en')
 
-    expect(failureMessage(code, scope)).not.toMatch(/[çğışöüİ]/i)
+    expect(failureMessage(code, scope)).not.toBe(turkish)
     expect(failureMessage(code, scope)).not.toBe(failureMessage('not-a-code', scope))
   })
 })

@@ -449,7 +449,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
     };
 
 
-    private static string? Reason(string? code) => code switch
+    public static string? Reason(string? code) => code switch
     {
         null => null,
         BackupFailureCodes.PreCheckFailed => "The database backup pre-check failed.",
@@ -459,6 +459,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         BackupFailureCodes.QuotaExceeded => "The actual backup size exceeds the space available under the hard storage quota; the destination upload was refused.",
         BackupFailureCodes.StorageInsufficientSpace => "The backup storage does not have enough free space for this backup.",
         BackupFailureCodes.EncryptionRequired => "The job requires encryption but the backup artifact was not encrypted.",
+        BackupFailureCodes.StorageWriteFailed => "The backup could not be written to the backup storage.",
         BackupFailureCodes.ReplicaVerificationFailed => "The stored backup replica did not pass verification.",
         BackupFailureCodes.DatabaseUnavailable => "The database server could not be reached.",
         BackupFailureCodes.OperationTimedOut => "A backup operation timed out.",

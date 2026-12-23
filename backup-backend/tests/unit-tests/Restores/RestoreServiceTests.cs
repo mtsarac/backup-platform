@@ -622,11 +622,18 @@ public sealed class RestoreServiceTests
     }
 
 
-    private static List<string> AllFailureCodeConstants() => typeof(RestoreFailureCodes)
+    private static IEnumerable<string> Declared(Type type) => type
         .GetFields(BindingFlags.Public | BindingFlags.Static)
         .Where(field => field.IsLiteral && field.FieldType == typeof(string))
-        .Select(field => (string)field.GetRawConstantValue()!)
-        .ToList();
+        .Select(field => (string)field.GetRawConstantValue()!);
+
+    private static List<string> AllFailureCodeConstants() =>
+        Declared(typeof(RestoreFailureCodes)).Union(Declared(typeof(RestoreAgentFailureCodes))).ToList();
+
+    [Fact]
+    public void EveryDeclaredAgentCodeExceptCancelledIsReportable() => Assert.Equal(
+        Declared(typeof(RestoreAgentFailureCodes)).Where(code => code != RestoreAgentFailureCodes.Cancelled).Order(StringComparer.Ordinal),
+        RestoreAgentFailureCodes.Reportable.Order(StringComparer.Ordinal));
 
     public static TheoryData<string> FailureCodesExceptInternalError
     {
