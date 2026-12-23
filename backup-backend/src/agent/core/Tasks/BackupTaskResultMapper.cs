@@ -32,7 +32,8 @@ public enum BackupTaskFailureCode
     StorageHostKeyMismatch,
     ServerCertificateUntrusted,
     ServerTlsUnavailable,
-    AgentNotConfigured
+    AgentNotConfigured,
+    WalSegmentRemoved
 }
 
 internal static class BackupTaskResultMapper
@@ -113,6 +114,7 @@ internal static class BackupTaskResultMapper
             BackupFailureCause.ServerCertificateUntrusted => BackupTaskFailureCode.ServerCertificateUntrusted,
             BackupFailureCause.ServerTlsUnavailable => BackupTaskFailureCode.ServerTlsUnavailable,
             BackupFailureCause.AgentNotConfigured => BackupTaskFailureCode.AgentNotConfigured,
+            BackupFailureCause.WalSegmentRemoved => BackupTaskFailureCode.WalSegmentRemoved,
             _ => MapKind(failure?.Kind)
         };
 

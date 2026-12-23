@@ -475,6 +475,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         BackupFailureCodes.StorageHostKeyMismatch => "The backup storage server's SSH host key does not match the pinned fingerprint.",
         BackupFailureCodes.StagingInvalid => "The staging directory is not usable.",
         BackupFailureCodes.AgentNotConfigured => "The agent is not set up to run this backup: its staging folder, local backup folder or database client tools are missing.",
+        BackupFailureCodes.WalSegmentRemoved => "The PostgreSQL server removed WAL files that the physical backup still needed; use the Streaming backup mode or raise wal_keep_size on the server.",
         BackupFailureCodes.SnapshotFailed => "The point-in-time snapshot of the source could not be created.",
         BackupFailureCodes.ChainAnchorMissing => "The full backup this one builds on is no longer available, so this backup could not be kept; take a new full backup.",
         BackupFailureCodes.Cancelled => "The backup was cancelled.",

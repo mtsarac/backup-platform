@@ -99,7 +99,9 @@ public enum BackupFailureCause
     ServerCertificateUntrusted,
     ServerTlsUnavailable,
 
-    AgentNotConfigured
+    AgentNotConfigured,
+
+    WalSegmentRemoved
 }
 
 public sealed record BackupFailure

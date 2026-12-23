@@ -11,7 +11,8 @@ public sealed class BackupFailureCodesTests
         BackupFailureCodes.OperationTimedOut,
         BackupFailureCodes.StorageUnavailable,
         BackupFailureCodes.ReplicaVerificationFailed,
-        BackupFailureCodes.SnapshotFailed
+        BackupFailureCodes.SnapshotFailed,
+        BackupFailureCodes.WalSegmentRemoved
     ];
 
     private static readonly string[] NonRetryable =
@@ -46,7 +47,7 @@ public sealed class BackupFailureCodesTests
         "PreCheckFailed", "SqlBackupFailed", "VerificationFailed", "HashFailed", "StorageWriteFailed", "ReplicaVerificationFailed", "InternalError",
         "DatabaseUnavailable", "OperationTimedOut", "StorageUnavailable", "DatabaseNotFound", "InvalidConfiguration", "UnsupportedCapability",
         "AuthenticationFailed", "PermissionDenied", "StagingInvalid", "QuotaExceeded", "StorageInsufficientSpace", "EncryptionRequired", "SnapshotFailed", "StorageAuthenticationFailed", "StorageHostKeyMismatch",
-        "ServerCertificateUntrusted", "ServerTlsUnavailable", "AgentNotConfigured"
+        "ServerCertificateUntrusted", "ServerTlsUnavailable", "AgentNotConfigured", "WalSegmentRemoved"
     ];
 
     private static IEnumerable<string> AllDeclaredCodes() => typeof(BackupFailureCodes)

@@ -48,7 +48,7 @@ internal static class TestContainers
         .WithResourceMapping(System.Text.Encoding.UTF8.GetBytes(
             "#!/bin/sh\n" +
             "printf '\\nhost replication all samenet scram-sha-256\\n' >> \"$PGDATA/pg_hba.conf\"\n" +
-            "printf '\\nmax_connections = 500\\nfsync = off\\nsynchronous_commit = off\\nfull_page_writes = off\\n' >> \"$PGDATA/postgresql.conf\"\n"),
+            "printf '\\nmax_connections = 500\\nfsync = off\\nsynchronous_commit = off\\nfull_page_writes = off\\nwal_keep_size = 2GB\\n' >> \"$PGDATA/postgresql.conf\"\n"),
             DotNet.Testcontainers.Builders.FilePath.Of("/docker-entrypoint-initdb.d/init-config.sh"))
         .Build());
 
