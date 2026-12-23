@@ -45,7 +45,7 @@ export function ProfileDialog({ profile, minimum, maximum, onClose }: {
 
   function submit() {
     if (!name.trim()) return
-    save.mutate({ id: profile?.id, name: name.trim(), timeZoneId: Intl.DateTimeFormat().resolvedOptions().timeZone, windows }, { onSuccess: onClose })
+    save.mutate({ id: profile?.id, name: name.trim(), timeZoneId: profile?.timeZoneId ?? Intl.DateTimeFormat().resolvedOptions().timeZone, windows }, { onSuccess: onClose })
   }
 
   return (
