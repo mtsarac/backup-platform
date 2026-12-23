@@ -1,4 +1,3 @@
-using System.Globalization;
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.BackupProviders.MSSQL;
 using Microsoft.Data.SqlClient;
@@ -18,18 +17,14 @@ public sealed class MsSqlClockChangeIntegrationTests
     [InlineData(Earlier, Later)]
     public async Task ARestoreAcrossAChangeOfTheClockNeverGivesLessThanTheChosenTime(string zoneBefore, string zoneAfter)
     {
-        var directory = Directory.CreateTempSubdirectory("bp_it_clock_").FullName;
-        if (!OperatingSystem.IsWindows())
-            File.SetUnixFileMode(directory, UnixFileMode.SetGroup | UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-                | UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute);
-        var builder = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2025-latest").WithBindMount(directory, Staging);
-        if (OperatingSystem.IsLinux())
-            builder = builder.WithCreateParameterModifier(parameters => (parameters.HostConfig ??= new()).GroupAdd = [getgid().ToString(CultureInfo.InvariantCulture)]);
+        var directory = TestContainers.CreateMsSqlStagingDirectory();
+        var builder = TestContainers.MsSqlWithStaging(directory, Staging, TestContainers.ZonedNetwork, user: "root");
         await using var container = builder.Build();
         await container.StartAsync();
         await ChangeClockAsync(container, zoneBefore);
 
-        await ExecuteAsync(container, "CREATE DATABASE clock; ALTER DATABASE clock SET RECOVERY FULL; CREATE TABLE clock.dbo.ledger (id int PRIMARY KEY);");
+        await ExecuteAsync(container, "CREATE DATABASE clock;");
+        await ExecuteAsync(container, "ALTER DATABASE clock SET RECOVERY FULL; CREATE TABLE clock.dbo.ledger (id int PRIMARY KEY);");
         var full = await BackUpAsync(container, directory, "full.bak", DatabaseBackupType.Full);
         var first = await CommitAsync(container, 1);
         await CommitAsync(container, 2);
@@ -49,9 +44,6 @@ public sealed class MsSqlClockChangeIntegrationTests
         else Assert.StartsWith("1", beforeChange, StringComparison.Ordinal);
         Assert.StartsWith("1,2,3", afterChange, StringComparison.Ordinal);
     }
-
-    [System.Runtime.InteropServices.DllImport("libc")]
-    private static extern uint getgid();
 
     private static async Task ChangeClockAsync(MsSqlContainer container, string zone)
     {

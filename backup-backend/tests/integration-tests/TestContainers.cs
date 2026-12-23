@@ -22,6 +22,8 @@ internal static class TestContainers
 
     private static readonly DotNet.Testcontainers.Networks.INetwork Network = new NetworkBuilder().WithName($"bp-integration-{Guid.NewGuid():N}").Build();
 
+    public static readonly DotNet.Testcontainers.Networks.INetwork ZonedNetwork = new NetworkBuilder().WithName($"bp-zoned-{Guid.NewGuid():N}").Build();
+
     private static readonly Lazy<PostgreSqlContainer> Postgres = new(StartPostgres);
     private static readonly Lazy<MsSqlServer> MsSql = new(() => StartMsSql(CreateMsSqlStagingDirectory()));
     private static readonly Lazy<MsSqlServer> MsSqlSecond = new(() => StartMsSql(MsSql.Value.StagingAgentDirectory));
@@ -41,7 +43,7 @@ internal static class TestContainers
     public static MsSqlServer AgentHostMsSqlServer => AgentHostSql.Value;
 
     public static MsSqlServer AgentHostMsSqlServerInZone(string zone) =>
-        ZonedSql.GetOrAdd(zone, key => new Lazy<MsSqlServer>(() => InAgentHostDirectory(StartMsSql(ZonedStagingDirectory.Value, key, network: null)))).Value;
+        ZonedSql.GetOrAdd(zone, key => new Lazy<MsSqlServer>(() => InAgentHostDirectory(StartMsSql(ZonedStagingDirectory.Value, key, ZonedNetwork)))).Value;
 
     public static SftpServer SftpServer => Sftp.Value;
     public static S3TargetServer S3TargetServer => S3.Value;
@@ -60,7 +62,7 @@ internal static class TestContainers
     [System.Runtime.InteropServices.DllImport("libc")]
     private static extern uint getgid();
 
-    private static string CreateMsSqlStagingDirectory()
+    internal static string CreateMsSqlStagingDirectory()
     {
         var staging = Directory.CreateTempSubdirectory("bp_it_mssql_staging_");
         MakeStagingDirectoryShared(staging.FullName);
@@ -86,18 +88,24 @@ internal static class TestContainers
 
     private static MsSqlServer StartMsSql(string stagingDirectory) => StartMsSql(stagingDirectory, "UTC", Network);
 
-    private static MsSqlServer StartMsSql(string stagingDirectory, string zone, DotNet.Testcontainers.Networks.INetwork? network)
+    private static MsSqlServer StartMsSql(string stagingDirectory, string zone, DotNet.Testcontainers.Networks.INetwork network)
     {
         const string serverStaging = "/var/opt/mssql/staging";
-        var builder = new MsSqlBuilder(MsSqlImage).WithBindMount(stagingDirectory, serverStaging).WithEnvironment("TZ", zone);
-        if (network is not null) builder = builder.WithNetwork(network);
-        if (OperatingSystem.IsLinux())
-        {
-            builder = builder.WithCreateParameterModifier(parameters => (parameters.HostConfig ??= new()).GroupAdd = [getgid().ToString(System.Globalization.CultureInfo.InvariantCulture)]);
-        }
+        var builder = MsSqlWithStaging(stagingDirectory, serverStaging, network).WithEnvironment("TZ", zone);
 
         var container = Start(builder.Build);
         return new MsSqlServer(container.Hostname, container.GetMappedPublicPort(1433), MsSqlBuilder.DefaultUsername, MsSqlBuilder.DefaultPassword, serverStaging, stagingDirectory);
+    }
+
+    internal static MsSqlBuilder MsSqlWithStaging(string stagingDirectory, string serverStaging, DotNet.Testcontainers.Networks.INetwork network, string? user = null)
+    {
+        var builder = new MsSqlBuilder(MsSqlImage).WithNetwork(network).WithBindMount(stagingDirectory, serverStaging);
+        if (!OperatingSystem.IsLinux()) return builder;
+        return builder.WithCreateParameterModifier(parameters =>
+        {
+            if (user is not null) parameters.User = user;
+            (parameters.HostConfig ??= new()).GroupAdd = [getgid().ToString(System.Globalization.CultureInfo.InvariantCulture)];
+        });
     }
 
     private static SftpServer StartSftp()
