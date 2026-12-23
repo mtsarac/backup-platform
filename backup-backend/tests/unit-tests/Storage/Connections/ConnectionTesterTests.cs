@@ -196,23 +196,15 @@ public sealed class ConnectionTesterTests : IDisposable
         Assert.DoesNotContain(_root, result.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [UnwritableDirectoryFact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public async Task AnUnwritableRootFailsAsAccessDeniedAndLeavesNothingBehind()
     {
-        if (OperatingSystem.IsWindows()) return;
         var locked = Path.Combine(_root, "locked");
         Directory.CreateDirectory(locked);
         File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserExecute);
         try
         {
-            try
-            {
-                File.WriteAllText(Path.Combine(locked, "probe"), "x");
-                return;
-            }
-            catch (UnauthorizedAccessException)
-            {
-            }
 
             var result = await Run(RealProvider(locked));
 

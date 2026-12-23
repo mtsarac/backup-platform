@@ -406,10 +406,15 @@ public sealed class MultiDestinationTaskTests
         };
         var provider = factory.CreateBackup(Snapshot([directDestination]), directDestination);
 
+        var before = fetchCount;
         await provider.ExistsAsync(new StorageObjectKey("a/b"), default);
+        var afterFirst = fetchCount;
+        Assert.True(afterFirst > before, "the expired token was not fetched at all");
         await provider.ExistsAsync(new StorageObjectKey("a/b"), default);
-
-        Assert.True(fetchCount >= 2, $"Expected at least 2 fetches due to expiry, but got {fetchCount}");
+        Assert.Equal(1, fetchCount - afterFirst);
+        var afterSecond = fetchCount;
+        await provider.ExistsAsync(new StorageObjectKey("a/b"), default);
+        Assert.Equal(1, fetchCount - afterSecond);
     }
 
     [Fact]

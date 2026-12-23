@@ -316,7 +316,6 @@ public sealed class GoogleDriveStagingReliabilityTests(PostgreSqlFixture fixture
     public void StagingAdmissionLockKey_DecimalValueMatchesHex()
     {
         Assert.Equal(4778394325016135425L, PostgreSqlGoogleDriveStagingStore.AdmissionLockKey);
-        Assert.Equal(0x4250_4452_5354_4701L, PostgreSqlGoogleDriveStagingStore.AdmissionLockKey);
     }
 
     [Fact]

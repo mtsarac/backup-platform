@@ -45,19 +45,17 @@ public sealed class DockerEntrypointTests : IDisposable
         return (process.ExitCode, await output + await error);
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task Failed_migrations_keep_the_api_from_starting()
     {
-        if (!OperatingSystem.IsLinux()) return;
         var (exit, output) = await RunAsync("exit 1");
         Assert.NotEqual(0, exit);
         Assert.DoesNotContain("API_STARTED", output, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task Migrations_that_succeed_after_a_retry_start_the_api()
     {
-        if (!OperatingSystem.IsLinux()) return;
         var (exit, output) = await RunAsync($"marker='{_dir}/tried'\nif [ -f \"$marker\" ]; then exit 0; fi\ntouch \"$marker\"\nexit 1");
         Assert.Equal(0, exit);
         Assert.Contains("API_STARTED", output, StringComparison.Ordinal);

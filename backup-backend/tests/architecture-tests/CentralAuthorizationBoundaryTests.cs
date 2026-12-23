@@ -33,7 +33,7 @@ public sealed class CentralAuthorizationBoundaryTests(DependencyGraphFixture fix
         };
 
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/core/infrastructure"));
-        if (!Directory.Exists(root)) return;
+        Assert.True(Directory.Exists(root), $"Source root not found: {root}");
 
         foreach (var file in Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories))
         {
