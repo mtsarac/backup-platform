@@ -35,7 +35,7 @@ public sealed class SqlServerChainMetadataTests
             ["IsCopyOnly"] = true
         };
 
-        var metadata = SqlServerChainMetadataReader.Map(row, database);
+        var metadata = SqlServerChainMetadataReader.Map(row, database, Clock(0, Finish.AddMinutes(-2)), Clock(0, Finish.AddSeconds(5)));
 
         Assert.Equal(DatabaseBackupTypeNames.Full, metadata.BackupType);
         Assert.Equal(ExactLsn, metadata.FirstLsn);
@@ -53,6 +53,38 @@ public sealed class SqlServerChainMetadataTests
         Assert.Equal(new DateTimeOffset(Finish.AddMinutes(-1)), metadata.LastValidRestoreTime);
         Assert.NotEqual(ExactLsn, (decimal)(double)ExactLsn);
     }
+
+    [Theory]
+    [InlineData(180, 180, "09:30:00", "06:29:50", "06:30:00", "06:30:00", 180)]
+    [InlineData(-300, -300, "09:30:00", "14:29:50", "14:30:00", "14:30:00", -300)]
+    [InlineData(120, 60, "02:59:59", "00:59:50", "01:00:01", "00:59:59", 120)]
+    [InlineData(120, 60, "02:00:00", "00:59:50", "01:00:01", "01:00:00", 60)]
+    [InlineData(60, 120, "01:59:59", "00:59:50", "01:00:01", "00:59:59", 60)]
+    [InlineData(60, 120, "03:00:00", "00:59:50", "01:00:01", "01:00:00", 120)]
+    public void Map_turns_the_local_times_of_the_source_into_utc(int offsetBefore, int offsetAfter, string localFinish,
+        string utcBefore, string utcAfter, string expectedUtc, int expectedOffset)
+    {
+        var finish = At(localFinish);
+        var row = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["DatabaseName"] = "Sales", ["BackupType"] = 2, ["FirstLSN"] = 1m, ["LastLSN"] = 2m,
+            ["BackupFinishDate"] = finish, ["LastValidRestoreTime"] = finish.AddSeconds(-30)
+        };
+
+        var metadata = SqlServerChainMetadataReader.Map(row, Database(), Clock(offsetBefore, At(utcBefore)), Clock(offsetAfter, At(utcAfter)));
+
+        Assert.Equal(new DateTimeOffset(At(expectedUtc), TimeSpan.Zero), metadata.BackupFinishedAt);
+        Assert.Equal(TimeSpan.Zero, metadata.BackupFinishedAt.Offset);
+        Assert.Equal(metadata.BackupFinishedAt.AddSeconds(-30), metadata.LastValidRestoreTime);
+        Assert.Equal(expectedOffset, metadata.SourceUtcOffsetMinutes);
+    }
+
+    private static DateTime At(string time) => Finish.Date + TimeSpan.Parse(time, System.Globalization.CultureInfo.InvariantCulture);
+
+    private static SqlServerClock Clock(int offsetMinutes, DateTime utc) => new(offsetMinutes, utc);
+
+    private static SqlServerDatabaseInfo Database() => new(7, "Sales", SqlServerDatabaseState.Online, 0, SqlServerUserAccess.MultiUser,
+        SqlServerRecoveryModel.Full, null, SqlServerSystemDatabase.None, false, false, false);
 
     [Fact]
     public void The_wire_contract_round_trips_the_exact_lsn_as_decimal()

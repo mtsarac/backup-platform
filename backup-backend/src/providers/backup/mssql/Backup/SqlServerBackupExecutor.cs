@@ -167,6 +167,7 @@ internal sealed partial class SqlServerBackupExecutor(ILogger logger, TimeProvid
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        var clockBeforeBackup = await SqlServerChainMetadataReader.ReadClockAsync(session, cancellationToken).ConfigureAwait(false);
         if (!await BackUpAsync(session, request, type, agent, reporter, state, context, cancellationToken).ConfigureAwait(false))
         {
             return;
@@ -185,7 +186,7 @@ internal sealed partial class SqlServerBackupExecutor(ILogger logger, TimeProvid
         state.MarkVerification(BackupVerificationStatus.Passed, outcome.StartedAt, outcome.FinishedAt);
         try
         {
-            state.ChainMetadata = await SqlServerChainMetadataReader.ReadAsync(session, serverFile, database, cancellationToken).ConfigureAwait(false);
+            state.ChainMetadata = await SqlServerChainMetadataReader.ReadAsync(session, serverFile, database, clockBeforeBackup, cancellationToken).ConfigureAwait(false);
         }
         catch (DatabaseProviderException exception)
         {

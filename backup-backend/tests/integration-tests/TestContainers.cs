@@ -26,6 +26,8 @@ internal static class TestContainers
     private static readonly Lazy<MsSqlServer> MsSql = new(() => StartMsSql(CreateMsSqlStagingDirectory()));
     private static readonly Lazy<MsSqlServer> MsSqlSecond = new(() => StartMsSql(MsSql.Value.StagingAgentDirectory));
     private static readonly Lazy<MsSqlServer> AgentHostSql = new(CreateAgentHostStaging);
+    private static readonly Lazy<string> ZonedStagingDirectory = new(CreateMsSqlStagingDirectory);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<MsSqlServer>> ZonedSql = new(StringComparer.Ordinal);
     private static readonly Lazy<SftpServer> Sftp = new(StartSftp);
     private static readonly Lazy<S3TargetServer> S3 = new(StartS3);
 
@@ -37,6 +39,9 @@ internal static class TestContainers
     public static MsSqlServer MsSqlRestoreTarget => MsSqlSecond.Value;
 
     public static MsSqlServer AgentHostMsSqlServer => AgentHostSql.Value;
+
+    public static MsSqlServer AgentHostMsSqlServerInZone(string zone) =>
+        ZonedSql.GetOrAdd(zone, key => new Lazy<MsSqlServer>(() => InAgentHostDirectory(StartMsSql(ZonedStagingDirectory.Value, key, network: null)))).Value;
 
     public static SftpServer SftpServer => Sftp.Value;
     public static S3TargetServer S3TargetServer => S3.Value;
@@ -70,18 +75,22 @@ internal static class TestContainers
         }
     }
 
-    private static MsSqlServer CreateAgentHostStaging()
+    private static MsSqlServer CreateAgentHostStaging() => InAgentHostDirectory(MsSql.Value);
+
+    private static MsSqlServer InAgentHostDirectory(MsSqlServer server)
     {
-        var server = MsSql.Value;
         var agentDirectory = Directory.CreateDirectory(Path.Combine(server.StagingAgentDirectory, "agent-host")).FullName;
         MakeStagingDirectoryShared(agentDirectory);
         return server with { StagingServerDirectory = server.StagingServerDirectory + "/agent-host", StagingAgentDirectory = agentDirectory };
     }
 
-    private static MsSqlServer StartMsSql(string stagingDirectory)
+    private static MsSqlServer StartMsSql(string stagingDirectory) => StartMsSql(stagingDirectory, "UTC", Network);
+
+    private static MsSqlServer StartMsSql(string stagingDirectory, string zone, DotNet.Testcontainers.Networks.INetwork? network)
     {
         const string serverStaging = "/var/opt/mssql/staging";
-        var builder = new MsSqlBuilder(MsSqlImage).WithNetwork(Network).WithBindMount(stagingDirectory, serverStaging);
+        var builder = new MsSqlBuilder(MsSqlImage).WithBindMount(stagingDirectory, serverStaging).WithEnvironment("TZ", zone);
+        if (network is not null) builder = builder.WithNetwork(network);
         if (OperatingSystem.IsLinux())
         {
             builder = builder.WithCreateParameterModifier(parameters => (parameters.HostConfig ??= new()).GroupAdd = [getgid().ToString(System.Globalization.CultureInfo.InvariantCulture)]);

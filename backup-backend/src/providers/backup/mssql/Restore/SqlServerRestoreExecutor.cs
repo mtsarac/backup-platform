@@ -162,7 +162,7 @@ internal sealed partial class SqlServerRestoreExecutor(ILogger logger, TimeProvi
                     request.DatabaseName, step.ServerFile, checksum, stats: true, withRecovery: final),
                 RestoreBackupKind.TransactionLog => SqlServerRestoreCommandBuilder.BuildRestoreLog(
                     request.DatabaseName, step.ServerFile, checksum, stats: true, withRecovery: final,
-                    stopAt: request.StopAt is null ? null : request.StopAt),
+                    stopAt: final ? request.StopAt : null),
                 _ => throw new ArgumentException("Only full, differential and transaction log backups can be restored.", nameof(request))
             };
             statements.Add(new RestoreStepStatement(index + 1, step.Inspection.Header.Kind, sql));
@@ -194,9 +194,8 @@ internal sealed partial class SqlServerRestoreExecutor(ILogger logger, TimeProvi
                 continue;
             }
 
-            var start = index == 0 ? (DateTime?)null : request.Steps[index - 1].Inspection.Header.BackupFinishedAt;
-            var finishedAt = new DateTimeOffset(DateTime.SpecifyKind(finish.Value, DateTimeKind.Utc));
-            if (stopAt < finishedAt && (start is null || stopAt > new DateTimeOffset(DateTime.SpecifyKind(start.Value, DateTimeKind.Utc))))
+            var start = index == 0 ? null : request.Steps[index - 1].Inspection.Header.BackupFinishedAt;
+            if (stopAt.DateTime < finish && (start is null || stopAt.DateTime > start))
             {
                 return index + 1;
             }

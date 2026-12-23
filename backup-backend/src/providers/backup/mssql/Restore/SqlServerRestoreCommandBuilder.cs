@@ -75,14 +75,18 @@ internal static class SqlServerRestoreCommandBuilder
         ArgumentNullException.ThrowIfNull(serverFile);
         var options = new List<string>(6);
         AddTrailingOptions(options, replace: false, withChecksum, stats, withRecovery, stopAt);
-        return $"RESTORE LOG {SqlServerBackupCommandBuilder.QuoteIdentifier(databaseName)} FROM DISK = {SqlServerBackupCommandBuilder.QuoteStringLiteral(serverFile.Value)} WITH {string.Join(", ", options)};";
+        var identifier = SqlServerBackupCommandBuilder.QuoteIdentifier(databaseName);
+        var restore = $"RESTORE LOG {identifier} FROM DISK = {SqlServerBackupCommandBuilder.QuoteStringLiteral(serverFile.Value)} WITH {string.Join(", ", options)};";
+        return stopAt is null || !withRecovery
+            ? restore
+            : $"{restore} IF @@ERROR = 0 AND DATABASEPROPERTYEX({SqlServerBackupCommandBuilder.QuoteStringLiteral(databaseName)}, 'Status') = N'RESTORING' RESTORE DATABASE {identifier} WITH RECOVERY;";
     }
 
     private static void AddTrailingOptions(List<string> options, bool replace, bool withChecksum, bool stats, bool withRecovery, DateTimeOffset? stopAt)
     {
         if (stopAt is { } stop)
         {
-            options.Add($"STOPAT = {SqlServerBackupCommandBuilder.QuoteStringLiteral(stop.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture))}");
+            options.Add($"STOPAT = {SqlServerBackupCommandBuilder.QuoteStringLiteral(stop.DateTime.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture))}");
         }
 
         options.Add(withRecovery ? "RECOVERY" : "NORECOVERY");

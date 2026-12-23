@@ -8,6 +8,7 @@ public sealed record RestorePlanPrecheckRequest(DateTimeOffset? At = null, bool 
     public void Validate()
     {
         if (At is not null && Latest) throw new ArgumentException("A target time and the latest choice are exclusive.", nameof(At));
+        if (At is { } at && at.Ticks % TimeSpan.TicksPerSecond != 0) throw new InvalidRestoreRequestException("at");
         if (PrecheckId == Guid.Empty) throw new InvalidRestoreRequestException("precheckId");
         if (AnchorPrecheckId == Guid.Empty) throw new InvalidRestoreRequestException("anchorPrecheckId");
     }

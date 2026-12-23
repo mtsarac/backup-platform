@@ -605,6 +605,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasMaxLength(16384)
                         .HasColumnType("character varying(16384)");
 
+                    b.Property<int?>("SourceUtcOffsetMinutes")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("TenantId")
                         .IsConcurrencyToken()
                         .HasColumnType("uuid");

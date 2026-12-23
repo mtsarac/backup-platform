@@ -197,8 +197,13 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         new(identity.TenantId, identity.AgentId, attemptId, leaseToken, time.GetUtcNow());
 
 
-    private static DateTimeOffset? StopTime(DateTimeOffset? target, DateTimeOffset? lastLogEndsAt) =>
-        target >= lastLogEndsAt ? null : target;
+    private static DateTimeOffset? StopTime(DateTimeOffset? target, IReadOnlyList<RestorePartReplica>? parts)
+    {
+        var newestFirst = parts?.OrderByDescending(part => part.Ordinal).ToArray() ?? [];
+        if (target is not { } time || time >= newestFirst.FirstOrDefault()?.LogEndsAt) return null;
+        var offsetMinutes = newestFirst.Take(2).Max(part => part.SourceUtcOffsetMinutes) ?? 0;
+        return time.ToOffset(TimeSpan.FromMinutes(offsetMinutes));
+    }
 
     public static RestoreTaskSnapshot ToSnapshot(RestoreClaim claim)
     {
@@ -231,7 +236,7 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
             OperationId = operation.Id, AttemptId = attempt.Id, AttemptNumber = attempt.Number, TenantId = operation.TenantId.Value, Purpose = operation.Purpose.ToString(),
             LeaseToken = attempt.LeaseToken!.Value, LeaseExpiresAt = attempt.LeaseExpiresAt!.Value,
             Parts = parts,
-            StopAt = StopTime(operation.EffectiveTargetTime, claim.PartReplicas?.MaxBy(part => part.Ordinal)?.LogEndsAt),
+            StopAt = StopTime(operation.EffectiveTargetTime, claim.PartReplicas),
             Target = new RestoreTaskTarget
             {
                 Host = operation.Target.Host, Port = operation.Target.Port, IntegratedSecurity = operation.Target.IntegratedSecurity,

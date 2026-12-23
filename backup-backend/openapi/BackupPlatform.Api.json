@@ -13608,6 +13608,13 @@
             ],
             "format": "date-time"
           },
+          "sourceUtcOffsetMinutes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
           "recoveryModel": {
             "type": "string"
           },

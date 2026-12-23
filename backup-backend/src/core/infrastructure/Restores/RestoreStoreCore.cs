@@ -958,7 +958,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
             DateTimeOffset? logEndsAt = artifact.BackupType == BackupTypes.TransactionLog && artifact.BackupFinishedAt is { } finished
                 ? RestoreChainMember.ProvenEnd(finished, artifact.LastValidRestoreTime)
                 : null;
-            resolved.Add(new RestorePartReplica(part.Ordinal, replica, decision.Access!.Value, artifact.Format, artifact.SourceChecksum, logEndsAt));
+            resolved.Add(new RestorePartReplica(part.Ordinal, replica, decision.Access!.Value, artifact.Format, artifact.SourceChecksum, logEndsAt, artifact.SourceUtcOffsetMinutes));
         }
         return (resolved, null);
     }
