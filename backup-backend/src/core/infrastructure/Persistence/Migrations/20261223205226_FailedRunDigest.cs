@@ -18,7 +18,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     TerminalStatus = table.Column<int>(type: "integer", nullable: false),
                     AttemptNumber = table.Column<int>(type: "integer", nullable: false),
-                    CompletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    CompletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    TerminalReason = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true)
                 },
                 constraints: table =>
                 {
@@ -40,10 +42,10 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateIndex(
-                name: "ix_backup_run_attempts_failed_completed",
-                table: "backup_run_attempts",
-                columns: new[] { "CompletedAt", "RunId", "Number" },
-                filter: "\"Status\" IN (5, 7)");
+                name: "ix_backup_lifecycle_facts_failed_at",
+                table: "backup_lifecycle_facts",
+                column: "At",
+                filter: "\"Kind\" = 'BackupRunFailed'");
 
             migrationBuilder.CreateIndex(
                 name: "ix_platform_failed_run_digest_entries_completed",
@@ -61,8 +63,8 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 name: "platform_failed_run_digest_state");
 
             migrationBuilder.DropIndex(
-                name: "ix_backup_run_attempts_failed_completed",
-                table: "backup_run_attempts");
+                name: "ix_backup_lifecycle_facts_failed_at",
+                table: "backup_lifecycle_facts");
         }
     }
 }

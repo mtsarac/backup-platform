@@ -201,8 +201,6 @@ internal sealed class BackupAttemptConfiguration : IEntityTypeConfiguration<Back
         builder.HasIndex(attempt => attempt.LeaseToken).IsUnique().HasFilter("\"LeaseToken\" IS NOT NULL");
         builder.HasIndex(attempt => new { attempt.Status, attempt.LeaseExpiresAt });
         builder.HasIndex(attempt => new { attempt.TenantId, attempt.AgentId, attempt.EligibleAt }).HasFilter("\"Status\" = 1");
-        builder.HasIndex(attempt => new { attempt.CompletedAt, attempt.RunId, attempt.Number })
-            .HasDatabaseName("ix_backup_run_attempts_failed_completed").HasFilter("\"Status\" IN (5, 7)");
     }
 
 }
@@ -416,6 +414,7 @@ internal sealed class BackupFactConfiguration : IEntityTypeConfiguration<BackupL
         builder.HasOne<BackupRunAttempt>().WithMany().HasForeignKey(fact => new { fact.AttemptId, fact.TenantId })
             .HasPrincipalKey(attempt => new { attempt.Id, attempt.TenantId }).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(fact => new { fact.TenantId, fact.RunId, fact.At });
+        builder.HasIndex(fact => fact.At).HasDatabaseName("ix_backup_lifecycle_facts_failed_at").HasFilter("\"Kind\" = 'BackupRunFailed'");
     }
 }
 

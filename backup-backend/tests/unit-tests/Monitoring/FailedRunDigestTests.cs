@@ -56,18 +56,19 @@ public sealed class FailedRunDigestTests
     }
 
     [Fact]
-    public void Other_is_named_once_even_when_an_unknown_code_is_already_in_the_top_two()
+    public void Unknown_codes_and_unlisted_causes_share_one_other_bucket()
     {
         var content = FailedRunDigest.Build(
             [
-                Row(Acme, "Acme", "NotACode", 3),
-                Row(Acme, "Acme", "StorageUnavailable", 2),
-                Row(Acme, "Acme", "AuthenticationFailed", 1)
+                Row(Acme, "Acme", "NotACode", 4),
+                Row(Acme, "Acme", "StorageUnavailable", 3),
+                Row(Acme, "Acme", "AuthenticationFailed", 2),
+                Row(Acme, "Acme", "OperationTimedOut", 1)
             ],
             maxRuns: 50, Base);
 
         Assert.NotNull(content);
-        Assert.Contains("Acme: 6 failed (other 4, backup storage was temporarily unavailable 2)", content.Body);
+        Assert.Contains("Acme: 10 failed (backup storage was temporarily unavailable 3, database credentials were rejected 2, other 5)", content.Body);
         Assert.Equal(1, Occurrences(content.Body, "other"));
     }
 
@@ -93,7 +94,7 @@ public sealed class FailedRunDigestTests
         Assert.Equal(30, content.ListedRuns);
         Assert.StartsWith("100 backup runs failed in 10 workspaces.", content.Body);
         Assert.Contains("Workspace 2: 10 failed", content.Body);
-        Assert.DoesNotContain("Workspace 3:", content.Body);
+        Assert.Contains("Workspace 3: 10 failed", content.Body);
         Assert.Contains($"and 70 more: {Base}/platform/audit", content.Body);
     }
 
@@ -104,8 +105,9 @@ public sealed class FailedRunDigestTests
 
         Assert.NotNull(content);
         Assert.Contains("Acme: 60 failed", content.Body);
-        Assert.Equal(60, content.ListedRuns);
-        Assert.DoesNotContain("more:", content.Body);
+        Assert.Equal(50, content.ListedRuns);
+        Assert.DoesNotContain("/backup-runs/", content.Body);
+        Assert.Contains($"and 10 more: {Base}/platform/audit", content.Body);
     }
 
     [Fact]

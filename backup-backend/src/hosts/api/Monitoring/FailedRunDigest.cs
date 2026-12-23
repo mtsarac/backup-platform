@@ -23,20 +23,18 @@ public static class FailedRunDigest
         var body = new StringBuilder(
             $"{runs} backup {(runs == 1 ? "run" : "runs")} failed in {workspaces.Count} {(workspaces.Count == 1 ? "workspace" : "workspaces")}.");
         var listed = 0;
-        for (var index = 0; index < workspaces.Count; index++)
+        foreach (var workspace in workspaces)
         {
-            var workspace = workspaces[index];
-            if (index > 0 && listed + workspace.Count > maxRuns) break;
-            var segment = Segment(workspace, baseUrl);
-            var reserve = OverflowLine(runs - listed - workspace.Count, baseUrl).Length + 1;
-            if (body.Length + segment.Length + reserve + 1 > PlatformAlertDelivery.MaximumBodyLength)
-            {
-                if (index > 0) break;
-                segment = SummarySegment(workspace, baseUrl);
-                if (body.Length + segment.Length + reserve + 1 > PlatformAlertDelivery.MaximumBodyLength) break;
-            }
+            var covered = Math.Min(workspace.Count, maxRuns - listed);
+            var summary = $"{Head(workspace)} workspace {baseUrl}/platform/tenants/{workspace.TenantId:D}";
+            var segment = covered == workspace.Count ? $"{summary} {DetailLinks(workspace, baseUrl)}" : summary;
+            var reserve = runs > listed + covered ? OverflowLine(runs - listed - covered, baseUrl).Length + 1 : 0;
+            var available = PlatformAlertDelivery.MaximumBodyLength - body.Length - reserve - 1;
+            if (segment.Length > available) segment = summary;
+            if (segment.Length > available) segment = Head(workspace);
+            if (segment.Length > available) break;
             body.Append(' ').Append(segment);
-            listed += workspace.Count;
+            listed += covered;
         }
         if (runs > listed) body.Append(' ').Append(OverflowLine(runs - listed, baseUrl));
         return new FailedRunDigestContent(
@@ -59,18 +57,12 @@ public static class FailedRunDigest
             .ThenBy(workspace => workspace.Name, StringComparer.Ordinal)
             .ToList();
 
-    private static string Segment(Workspace workspace, string baseUrl) =>
-        $"{Head(workspace)} workspace {WorkspaceLink(workspace, baseUrl)} " +
+    private static string DetailLinks(Workspace workspace, string baseUrl) =>
         $"job {baseUrl}/tenants/{workspace.TenantId:D}/backup-jobs/{workspace.JobId:D} " +
         $"run {baseUrl}/tenants/{workspace.TenantId:D}/backup-runs/{workspace.RunId:D}";
 
-    private static string SummarySegment(Workspace workspace, string baseUrl) =>
-        $"{Head(workspace)} workspace {WorkspaceLink(workspace, baseUrl)}";
-
     private static string Head(Workspace workspace) =>
         $"{Shorten(workspace.Name)}: {workspace.Count} failed{(Summary(workspace.Causes) is { } causes ? $" ({causes})" : string.Empty)}";
-
-    private static string WorkspaceLink(Workspace workspace, string baseUrl) => $"{baseUrl}/platform/tenants/{workspace.TenantId:D}";
 
     private static string? Summary(IReadOnlyList<(string? TerminalReason, int Count)> causes)
     {
@@ -80,17 +72,11 @@ public static class FailedRunDigest
             var text = CauseText(reason);
             counts[text] = counts.GetValueOrDefault(text) + count;
         }
-        if (counts.Count == 0) return null;
-        var ordered = counts.OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key, StringComparer.Ordinal).ToList();
-        var named = ordered.Take(2).Select(pair => (Text: pair.Key, Count: pair.Value)).ToList();
-        var rest = ordered.Skip(2).Sum(pair => pair.Value);
-        if (rest > 0)
-        {
-            var other = named.FindIndex(pair => pair.Text == "other");
-            if (other >= 0) named[other] = ("other", named[other].Count + rest);
-            else named.Add(("other", rest));
-        }
-        return string.Join(", ", named.Select(pair => $"{pair.Text} {pair.Count}"));
+        var named = counts.Where(pair => pair.Key != "other")
+            .OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key, StringComparer.Ordinal).Take(2).ToList();
+        var other = counts.Values.Sum() - named.Sum(pair => pair.Value);
+        if (other > 0) named.Add(new("other", other));
+        return string.Join(", ", named.Select(pair => $"{pair.Key} {pair.Value}"));
     }
 
     private static string CauseText(string? code)

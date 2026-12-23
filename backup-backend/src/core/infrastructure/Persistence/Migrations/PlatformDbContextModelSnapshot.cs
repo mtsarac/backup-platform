@@ -1075,6 +1075,10 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasAlternateKey("Id", "TenantId");
 
+                    b.HasIndex("At")
+                        .HasDatabaseName("ix_backup_lifecycle_facts_failed_at")
+                        .HasFilter("\"Kind\" = 'BackupRunFailed'");
+
                     b.HasIndex("TenantId");
 
                     b.HasIndex("AttemptId", "TenantId");
@@ -1587,10 +1591,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasIndex("RunId", "TenantId");
 
                     b.HasIndex("Status", "LeaseExpiresAt");
-
-                    b.HasIndex("CompletedAt", "RunId", "Number")
-                        .HasDatabaseName("ix_backup_run_attempts_failed_completed")
-                        .HasFilter("\"Status\" IN (5, 7)");
 
                     b.HasIndex("TenantId", "AgentId", "EligibleAt")
                         .HasFilter("\"Status\" = 1");
@@ -3007,6 +3007,13 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TerminalReason")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
 
                     b.HasKey("RunId", "TerminalStatus", "AttemptNumber");
 

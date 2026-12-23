@@ -121,6 +121,7 @@ internal sealed class PlatformFailedRunDigestEntryConfiguration : IEntityTypeCon
         builder.Property(entry => entry.RunId).ValueGeneratedNever();
         builder.Property(entry => entry.TerminalStatus).HasConversion<int>();
         builder.Property(entry => entry.CompletedAt).HasColumnType("timestamp with time zone").IsRequired();
+        builder.Property(entry => entry.TerminalReason).HasMaxLength(128);
         builder.HasIndex(entry => entry.CompletedAt).HasDatabaseName("ix_platform_failed_run_digest_entries_completed");
     }
 }

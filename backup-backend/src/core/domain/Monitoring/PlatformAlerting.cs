@@ -345,4 +345,6 @@ public sealed class PlatformFailedRunDigestEntry
     public BackupStatus TerminalStatus { get; private set; }
     public int AttemptNumber { get; private set; }
     public DateTimeOffset CompletedAt { get; private set; }
+    public Guid TenantId { get; private set; }
+    public string? TerminalReason { get; private set; }
 }

@@ -229,15 +229,23 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
         return (tenant.Id.Value, tenant.Name, job.Id, run.Id);
     }
 
-    public async Task FailAgainAsync(Guid runId, DateTimeOffset completedAt)
+    public async Task FailAgainAsync(Guid runId, DateTimeOffset completedAt, bool automatic = false)
     {
         await using var context = Database.CreatePlatformContext();
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO backup_run_attempts
-            SELECT (jsonb_populate_record(NULL::backup_run_attempts, to_jsonb(a) || jsonb_build_object(
-                'Id', gen_random_uuid(), 'Number', 2, 'Status', 5, 'CompletedAt', {completedAt}, 'TerminalReason', 'InternalError', 'LeaseToken', NULL, 'LeaseExpiresAt', NULL))).*
-            FROM backup_run_attempts a WHERE a."RunId" = {runId} AND a."Number" = 1
-            """);
+        var run = await context.BackupRuns.Include(candidate => candidate.Attempts).Include(candidate => candidate.Facts)
+            .AsSplitQuery().SingleAsync(candidate => candidate.Id == runId);
+        var startedAt = completedAt.AddMinutes(-2);
+        if (automatic)
+            Assert.True(run.StartScheduledRetry(Guid.NewGuid(), startedAt));
+        else
+            Assert.Equal(BackupManualRetryResult.Started, run.RequestManualRetry(Guid.NewGuid(), startedAt));
+        await context.SaveChangesAsync();
+
+        var token = Guid.NewGuid();
+        run.Claim(token, startedAt, TimeSpan.FromMinutes(10));
+        run.Start(token, completedAt.AddMinutes(-1), "1.0", "1.0", "linux");
+        run.Complete(token, completedAt, new BackupCompletion(BackupStatus.Failed, BackupFailureCodes.AuthenticationFailed, null, []));
+        await context.SaveChangesAsync();
     }
 
     public async Task<DateTimeOffset?> DigestWatermarkAsync()

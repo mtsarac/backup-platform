@@ -1,4 +1,5 @@
 using BackupPlatform.Api.Monitoring;
+using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Monitoring;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.IntegrationTests.Notifications;
@@ -31,7 +32,7 @@ public sealed class FailedRunDigestIntegrationTests
             var start = world.Clock.GetUtcNow();
 
             Assert.Equal(0, await world.Service(source).SweepAsync(default));
-            await world.SeedFailedRunAsync(start.AddMinutes(1), "Acme");
+            await world.SeedFailedRunAsync(start.AddMinutes(1), "Acme", BackupFailureCodes.SqlBackupFailed);
             var before = await world.DigestWatermarkAsync();
             Assert.Equal(1, await world.Service(source).SweepAsync(default));
             Assert.True(await world.DigestWatermarkAsync() >= before);
@@ -41,8 +42,8 @@ public sealed class FailedRunDigestIntegrationTests
             var delivery = Assert.Single(await DigestDeliveriesAsync(world));
             Assert.Contains("Acme", delivery.Body);
             Assert.Contains("/platform/tenants/", delivery.Body);
-            Assert.Contains("/backup-runs/", delivery.Body);
-            Assert.DoesNotContain("StorageUnavailable", delivery.Body);
+            Assert.Contains("backup could not be completed 1", delivery.Body);
+            Assert.DoesNotContain(BackupFailureCodes.SqlBackupFailed, delivery.Body);
             Assert.False(delivery.EventKey.EndsWith(".recovered", StringComparison.Ordinal));
 
             await world.Processor(webhookPort: 1).ProcessAsync("owner-1", default);
@@ -60,12 +61,15 @@ public sealed class FailedRunDigestIntegrationTests
             await world.AddPlatformAdminAsync("ops@example.com");
             var source = new FakeStatusSource();
             var start = world.Clock.GetUtcNow();
-            await world.SeedFailedRunAsync(start.AddHours(-1), "Acme");
+            await world.SeedFailedRunAsync(start.AddMinutes(-1), "Before startup");
 
             Assert.Equal(0, await world.Service(source).SweepAsync(default));
+            await world.SeedFailedRunAsync(start.AddMinutes(1), "Acme");
+            Assert.Equal(1, await world.Service(source).SweepAsync(default));
+            await world.AgeLastDigestAsync(TimeSpan.FromHours(1));
             Assert.Equal(0, await world.Service(source).SweepAsync(default));
 
-            Assert.Empty(await DigestDeliveriesAsync(world));
+            Assert.DoesNotContain("Before startup", Assert.Single(await DigestDeliveriesAsync(world)).Body);
         });
     }
 
@@ -189,7 +193,8 @@ public sealed class FailedRunDigestIntegrationTests
             var delivery = Assert.Single(await DigestDeliveriesAsync(world));
             Assert.Equal("Backup failures: 60 runs", delivery.Title);
             Assert.StartsWith("60 backup runs failed in 2 workspaces.", delivery.Body);
-            Assert.Contains("and 30 more: https://backup.example.com/platform/audit", delivery.Body);
+            Assert.Contains("Beta: 30 failed", delivery.Body);
+            Assert.Contains("and 10 more: https://backup.example.com/platform/audit", delivery.Body);
             Assert.True(delivery.Body.Length <= PlatformAlertDelivery.MaximumBodyLength);
         });
     }
@@ -217,8 +222,12 @@ public sealed class FailedRunDigestIntegrationTests
             await world.Service(source).PruneAsync(world.Clock.GetUtcNow(), default);
 
             Assert.Equal(1, await world.DigestEntryCountAsync());
+            await world.AgeLastDigestAsync(TimeSpan.FromHours(1));
+            await world.SeedFailedRunAsync(start.AddMinutes(6), "Late commit");
+            Assert.Equal(1, await world.Service(source).SweepAsync(default));
+            await world.AgeLastDigestAsync(TimeSpan.FromHours(1));
             Assert.Equal(0, await world.Service(source).SweepAsync(default));
-            Assert.Equal(2, (await DigestDeliveriesAsync(world)).Count);
+            Assert.Equal(3, (await DigestDeliveriesAsync(world)).Count);
         });
     }
 
@@ -243,6 +252,29 @@ public sealed class FailedRunDigestIntegrationTests
             var deliveries = await DigestDeliveriesAsync(world);
             Assert.Equal(2, deliveries.Count);
             Assert.Contains($"run https://backup.example.com/tenants/{run.TenantId:D}/backup-runs/{run.RunId:D}", deliveries[1].Body);
+            Assert.Contains("database credentials were rejected 1", deliveries[1].Body);
+        });
+    }
+
+    [Fact]
+    public async Task An_automatic_retry_is_only_reported_if_the_run_ends_in_failure()
+    {
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureSmtpAsync(2525);
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var service = world.Service(new FakeStatusSource());
+            var start = await world.Store().GetNowAsync(default);
+            await service.SweepAsync(default);
+            var run = await world.SeedFailedRunAsync(start.AddMinutes(1), reason: BackupFailureCodes.StorageUnavailable);
+            Assert.Equal(0, await service.SweepAsync(default));
+
+            await world.FailAgainAsync(run.RunId, start.AddMinutes(10), automatic: true);
+            Assert.Equal(1, await service.SweepAsync(default));
+
+            var delivery = Assert.Single(await DigestDeliveriesAsync(world));
+            Assert.StartsWith("1 backup run failed", delivery.Body);
+            Assert.Contains("database credentials were rejected 1", delivery.Body);
         });
     }
 }
