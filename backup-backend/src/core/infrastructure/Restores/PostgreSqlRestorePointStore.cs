@@ -14,8 +14,9 @@ namespace BackupPlatform.Infrastructure.Restores;
 internal static class RestorePointMemberQuery
 {
     internal static async Task<IReadOnlyList<RestoreChainMember>> LoadAsync(PlatformDbContext context, TenantId tenantId, Guid jobId,
-        DateTimeOffset now, CancellationToken cancellationToken)
+        DateTimeOffset now, CancellationToken cancellationToken, DateTimeOffset? finishedThrough = null)
     {
+        var through = finishedThrough ?? now;
         var job = await context.BackupJobs.AsNoTracking()
             .Where(job => job.TenantId == tenantId && job.Id == jobId)
             .Select(job => new
@@ -30,7 +31,7 @@ internal static class RestorePointMemberQuery
         var rows = await (from chain in context.BackupChains.AsNoTracking()
                           join artifact in context.BackupArtifacts.AsNoTracking() on (Guid?)chain.Id equals artifact.ChainId
                           join replica in context.BackupReplicas.AsNoTracking() on artifact.Id equals replica.ArtifactId
-                          where chain.TenantId == tenantId && chain.JobId == jobId && artifact.TenantId == tenantId && artifact.BackupFinishedAt != null
+                          where chain.TenantId == tenantId && chain.JobId == jobId && artifact.TenantId == tenantId && artifact.BackupFinishedAt != null && artifact.BackupFinishedAt <= through
                               && replica.TenantId == tenantId && replica.Status != BackupReplicaStatus.Deleted
                           select new
                           {
@@ -55,6 +56,7 @@ internal static class RestorePointMemberQuery
                               artifact.IsCopyOnly,
                               artifact.SourceMetadataJson,
                               replica.Status,
+                              replica.DeleteAfter,
                               replica.VerificationState,
                               replica.VerifiedAt,
                               replica.ChecksumAlgorithm,
@@ -69,8 +71,9 @@ internal static class RestorePointMemberQuery
         var verdicts = new Dictionary<RestoreSource, bool>();
         bool Restorable(in RestoreSource source)
         {
-            if (!verdicts.TryGetValue(source, out var verdict))
-                verdicts[source] = verdict = BackupRetrievability.CanBeRestored(source, job.AgentId, job.Revoked, job.Direct, now);
+            var alike = source with { DeleteAfter = null, VerifiedAt = source.VerifiedAt is null ? null : now };
+            if (!verdicts.TryGetValue(alike, out var verdict))
+                verdicts[alike] = verdict = BackupRetrievability.CanBeRestored(source, job.AgentId, job.Revoked, job.Direct, now);
             return verdict;
         }
 
@@ -78,7 +81,7 @@ internal static class RestorePointMemberQuery
         {
             var row = copies.First();
             var sources = copies.Select(copy => new RestoreSource(copy.BackupType, copy.SourceMetadataJson,
-                copy.Status, null, copy.VerificationState, copy.VerifiedAt is null ? null : DateTimeOffset.UnixEpoch, copy.ChecksumAlgorithm,
+                copy.Status, copy.DeleteAfter, copy.VerificationState, copy.VerifiedAt, copy.ChecksumAlgorithm,
                 copy.ChecksumLength, copy.ExecutionLocation, copy.OwningAgentId, copy.StorageProvider, copy.StorageTarget, copy.StorageConnectionId));
             var restorable = sources.Any(source => Restorable(source));
             return new RestoreChainMember

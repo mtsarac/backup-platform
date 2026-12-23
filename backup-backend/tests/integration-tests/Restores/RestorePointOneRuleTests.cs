@@ -71,6 +71,22 @@ public sealed class RestorePointOneRuleTests(PostgreSqlFixture fixture) : IClass
     }
 
     [Fact]
+    public async Task A_log_stamped_ahead_of_the_server_clock_does_not_hide_the_latest_point()
+    {
+        var world = await WorldAsync();
+        await FullAsync(world, "full", T0, Lsn);
+        await LogAsync(world, "log-1", T0.AddHours(1), Lsn + 10, Lsn + 20);
+        await LogAsync(world, "log-2", T0.AddHours(2), Lsn + 20, Lsn + 30);
+        var now = T0.AddHours(2).AddSeconds(30);
+
+        var listing = await new RestorePointService(new PostgreSqlRestorePointStore(fixture.Options, new MutableTenantContext(world.Agent.TenantId)), new FixedTime(now))
+            .ListAsync(world.Agent.TenantId, new RestorePointQuery(world.Job.Id, T0, now, Latest: true), default);
+
+        Assert.True(listing.Target!.IsCovered);
+        Assert.Equal(T0.AddHours(1).AddMinutes(1), listing.Target.EffectiveAt);
+    }
+
+    [Fact]
     public async Task A_backup_that_waits_in_grace_is_not_offered_anywhere()
     {
         var world = await WorldAsync();

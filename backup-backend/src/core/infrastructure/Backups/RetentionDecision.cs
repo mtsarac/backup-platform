@@ -78,7 +78,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
                 row.Artifact.RecoveryForkId ?? Guid.Empty, row.Artifact.FirstLsn ?? 0, row.Artifact.LastLsn ?? 0, row.Artifact.DifferentialBaseLsn);
         }).ToList();
         var evidence = backups.Where(backup => backup.Copies.Any(copy => copy.Evidence)).Select(backup => backup.ArtifactId).ToHashSet();
-        var members = (await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId, now, cancellationToken))
+        var members = (await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId, now, cancellationToken, DateTimeOffset.MaxValue))
             .Select(member => member with { IsRestorable = evidence.Contains(member.ArtifactId) }).ToList();
         var requested = replicaIds.Where(replicas.ContainsKey).Select(id => replicas[id]).ToList();
         foreach (var replica in requested.Where(IsAttemptedBackendDelete))

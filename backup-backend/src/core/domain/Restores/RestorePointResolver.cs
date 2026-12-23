@@ -139,8 +139,8 @@ public static class RestorePointResolver
         var coveredThroughLsn = anchor.LastLsn;
         var logChainEnded = false;
         var lastOwnDifferential = lastDifferential.GetValueOrDefault(anchor.FirstLsn, -1);
-        var mergeable = newer is not null && newer.Anchor.BackupFinishedAt > anchor.BackupFinishedAt;
-        var mergeAfter = mergeable ? Math.Max(lastOwnDifferential, lastDifferential.GetValueOrDefault(newer!.Anchor.FirstLsn, -1)) : int.MaxValue;
+        var next = newer is not null && newer.Anchor.BackupFinishedAt > anchor.BackupFinishedAt ? newer : null;
+        var mergeAfter = next is null ? lastOwnDifferential : Math.Max(lastOwnDifferential, lastDifferential.GetValueOrDefault(next.Anchor.FirstLsn, -1));
         var mergedAt = -1;
         var start = anchorIndex;
         while (start > 0 && ordered[start - 1].BackupFinishedAt == anchor.BackupFinishedAt) start--;
@@ -172,7 +172,7 @@ public static class RestorePointResolver
             joined.Add(member);
             logs.Add(index, lastPointAt);
             coveredThroughLsn = member.LastLsn;
-            if (index > mergeAfter && newer!.Logs.TryGetValue(index, out var newerPointAt) && member.ProvenThrough >= newerPointAt)
+            if (next is not null && index > mergeAfter && next.Logs.TryGetValue(index, out var newerPointAt) && member.ProvenThrough >= newerPointAt)
             {
                 mergedAt = index;
                 break;
@@ -187,11 +187,11 @@ public static class RestorePointResolver
         var latest = last.At;
         var isLog = last.IsLog;
         var conservative = isLog && last.LastValidRestoreTime is null;
-        if (mergedAt >= 0)
+        if (next is not null && mergedAt >= 0)
         {
-            latest = newer!.Path.LatestAt;
-            conservative = newer.Path.LatestIsConservative;
-            exclusions.AddRange(newer.Exclusions.Where(exclusion => exclusion.Index > mergedAt));
+            latest = next.Path.LatestAt;
+            conservative = next.Path.LatestIsConservative;
+            exclusions.AddRange(next.Exclusions.Where(exclusion => exclusion.Index > mergedAt));
         }
         var visiblePoints = points.Where(point => point.At <= latest).ToArray();
         var excluded = exclusions.Select(exclusion => exclusion.Range).ToArray();

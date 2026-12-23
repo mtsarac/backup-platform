@@ -403,7 +403,7 @@ public sealed class RestorePointResolverTests
         var older = Full(Now.AddDays(-25));
         var newer = Full(Now.AddDays(-5), first: 300m, last: 350m);
 
-        var window = RestorePointWindow.From(RestorePointResolver.Paths([older, newer]), TimeSpan.FromDays(10), Now);
+        var window = RestorePointWindow.From(RestorePointResolver.Paths([older, newer]), (TimeSpan.FromDays(10), Now));
 
         Assert.False(window!.ExceedsKeepFor);
     }
@@ -414,7 +414,7 @@ public sealed class RestorePointResolverTests
         var full = Full(Now.AddDays(-25));
         var differential = Differential(Now.AddDays(-5), full.ArtifactId);
 
-        var window = RestorePointWindow.From(RestorePointResolver.Paths([full, differential]), TimeSpan.FromDays(10), Now);
+        var window = RestorePointWindow.From(RestorePointResolver.Paths([full, differential]), (TimeSpan.FromDays(10), Now));
 
         Assert.True(window!.ExceedsKeepFor);
     }
@@ -426,7 +426,7 @@ public sealed class RestorePointResolverTests
         var log = Log(Now.AddDays(-5), 200m, 300m);
         var newer = Full(Now.AddDays(-4), first: 300m, last: 350m);
 
-        var window = RestorePointWindow.From(RestorePointResolver.Paths([older, log, newer]), TimeSpan.FromDays(10), Now);
+        var window = RestorePointWindow.From(RestorePointResolver.Paths([older, log, newer]), (TimeSpan.FromDays(10), Now));
 
         Assert.True(window!.ExceedsKeepFor);
     }

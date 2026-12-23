@@ -30,13 +30,13 @@ public sealed record RestorePointWindowView(DateTimeOffset EarliestAt, DateTimeO
 
 public static class RestorePointWindow
 {
-    public static RestorePointWindowView? From(IReadOnlyList<RestorePointPath> paths, TimeSpan? keepFor = null, DateTimeOffset now = default)
+    public static RestorePointWindowView? From(IReadOnlyList<RestorePointPath> paths, (TimeSpan KeepFor, DateTimeOffset Now)? retention = null)
     {
         if (paths.Count == 0) return null;
         var latest = paths.MaxBy(path => path.LatestAt)!;
         var earliest = paths.Min(path => path.EarliestAt);
         return new(earliest, latest.LatestAt, latest.LatestIsConservative, paths.Count, latest.BrokenReason,
-            keepFor is { } keep && NeedsOlderBackups(paths, now - keep, now));
+            retention is { } kept && NeedsOlderBackups(paths, kept.Now - kept.KeepFor, kept.Now));
     }
 
     private static bool NeedsOlderBackups(IReadOnlyList<RestorePointPath> paths, DateTimeOffset periodStart, DateTimeOffset now)
