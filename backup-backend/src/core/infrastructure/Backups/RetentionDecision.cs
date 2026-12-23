@@ -78,10 +78,12 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
         var evidence = backups.Where(backup => backup.Copies.Any(copy => copy.Evidence)).Select(backup => backup.ArtifactId).ToHashSet();
         var members = (await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId, DateTimeOffset.MinValue, DateTimeOffset.MaxValue, now, cancellationToken, existingOnly: true))
             .Select(member => member with { IsRestorable = evidence.Contains(member.ArtifactId) }).ToList();
+        var requested = replicaIds.Where(replicas.ContainsKey).Select(id => replicas[id]).ToList();
+        foreach (var replica in requested.Where(IsAttemptedBackendDelete))
+            await ConfirmAsync(replica, agentOnline, cancellationToken);
         var cut = new RetentionCut(backups, members, job.Configuration.Database,
             copy => ConfirmAsync(replicas[copy.ReplicaId], agentOnline, cancellationToken));
 
-        var requested = replicaIds.Where(replicas.ContainsKey).Select(id => replicas[id]).ToList();
         var approved = requested.Where(replica => !replica.WasVerified).Select(replica => replica.Id).ToHashSet();
         var guarded = requested.Where(replica => replica.WasVerified).ToList();
         if (guarded.Count == 0) return approved;
@@ -99,12 +101,11 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
             approved.UnionWith(guarded.Where(replica => expired.Contains(replica.Id)).Select(replica => replica.Id));
         }
 
-        foreach (var replica in guarded.Where(replica => !approved.Contains(replica.Id) && replica.ExecutionLocation == BackupStorageExecutionLocation.Backend
-            && replica.Status is BackupReplicaStatus.Deleting or BackupReplicaStatus.DeleteFailed))
-            await ConfirmAsync(replica, agentOnline, cancellationToken);
-
         return approved;
     }
+
+    private static bool IsAttemptedBackendDelete(BackupReplica replica) =>
+        replica.ExecutionLocation == BackupStorageExecutionLocation.Backend && replica.Status is BackupReplicaStatus.Deleting or BackupReplicaStatus.DeleteFailed;
 
     private async Task<bool> ConfirmAsync(BackupReplica replica, bool agentOnline, CancellationToken cancellationToken)
     {
@@ -140,7 +141,9 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
                 new Dictionary<string, object?> { ["result"] = "withheld", ["reason"] = BackupDeleteFailureCodes.NeededForRestore, ["replicaId"] = replica.Id.ToString("D") }));
             return;
         }
-        var returnAt = (replica.DeleteLeaseExpiresAt ?? replica.LastDeleteAttemptAt + options.DeleteLeaseDuration ?? now) + ReturnDelayAfterLease;
+        var alreadyHeld = replica.DeleteFailureCode == BackupDeleteFailureCodes.NeededForRestore;
+        var returnAt = (alreadyHeld ? replica.DeleteNextAttemptAt
+            : (replica.DeleteLeaseExpiresAt ?? replica.LastDeleteAttemptAt + options.DeleteLeaseDuration) + ReturnDelayAfterLease) ?? now;
         if (returnAt <= now && _confirmed.GetValueOrDefault(replica.Id) && artifact.ReturnWithheld(replica.Id))
         {
             context.RecordAudit(AuditEvent.Record(now, UserId.System, AuditActorKind.System, AuditActions.BackupArtifactDeleteCancelled, artifact.TenantId,
@@ -148,7 +151,6 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
                 new Dictionary<string, object?> { ["result"] = "returned", ["reason"] = BackupDeleteFailureCodes.NeededForRestore, ["replicaId"] = replica.Id.ToString("D") }));
             return;
         }
-        var alreadyHeld = replica.DeleteFailureCode == BackupDeleteFailureCodes.NeededForRestore;
         if (!replica.WithholdDelete(BackupDeleteFailureCodes.NeededForRestore, returnAt > now ? returnAt : now + NeededCopyCheckInterval) || alreadyHeld) return;
         context.RecordAudit(AuditEvent.Record(now, UserId.System, AuditActorKind.System, AuditActions.BackupReplicaPhysicalDeleteFailed, replica.TenantId,
             "backup_replica", replica.Id.ToString("D"),

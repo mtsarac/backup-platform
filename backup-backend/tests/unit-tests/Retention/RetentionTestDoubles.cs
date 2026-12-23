@@ -127,8 +127,14 @@ internal sealed class FakeRetentionStore(CallJournal? journal = null) : IBackupR
 
     public Func<Guid, TimeSpan?> Remaining { get; set; } = _ => TimeSpan.FromMinutes(10);
 
-    public Task<TimeSpan?> RemainingDeletionLeaseAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken) =>
-        Task.FromResult(Remaining(replicaId));
+    public TimeSpan LeaseLookupDelay { get; set; }
+
+    public async Task<TimeSpan?> RemainingDeletionLeaseAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var remaining = Remaining(replicaId);
+        await Task.Delay(LeaseLookupDelay, cancellationToken);
+        return remaining;
+    }
 
     public Task<bool> CompleteDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken)
     {

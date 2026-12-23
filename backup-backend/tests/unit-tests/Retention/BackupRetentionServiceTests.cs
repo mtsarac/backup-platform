@@ -477,6 +477,21 @@ public sealed class BackupRetentionServiceTests
     }
 
     [Fact]
+    public async Task ALeaseThatRunsOutWhileItIsLookedUpNeverReachesTheProvider()
+    {
+        var rig = new Rig();
+        var key = KeyOf(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        rig.Store.ClaimBatches.Enqueue([Claim(key)]);
+        rig.Store.Remaining = _ => TimeSpan.FromMilliseconds(20);
+        rig.Store.LeaseLookupDelay = TimeSpan.FromMilliseconds(200);
+
+        var result = await rig.Service.RunCycleAsync(CancellationToken.None);
+
+        Assert.Equal(new RetentionCycleResult(0, 0, 1, 0, 0, 1), result);
+        Assert.DoesNotContain($"delete:{key}", rig.Journal.Entries);
+    }
+
+    [Fact]
     public async Task AProviderCallStillRunningAtTheEndOfTheLeaseIsCancelled()
     {
         var rig = new Rig();

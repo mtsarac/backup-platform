@@ -548,11 +548,28 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
         Assert.Equal((BackupReplicaStatus.DeleteFailed, 1), (waiting.Status, waiting.DeleteAttempts));
         Assert.NotNull(waiting.DeleteNextAttemptAt);
 
-        var again = await Retention().ClaimDueDeletionsAsync("node-b", now.AddDays(12), TimeSpan.FromMinutes(5), 500, default);
+        var longerLease = Retention(options: new BackupRetentionOptions { DeleteLeaseDuration = TimeSpan.FromDays(300) });
+        var again = await longerLease.ClaimDueDeletionsAsync("node-b", now.AddDays(12), TimeSpan.FromMinutes(5), 500, default);
 
         Assert.DoesNotContain(again, claimed => claimed.ReplicaId == claim.ReplicaId);
         Assert.Equal(BackupReplicaStatus.Available, (await ReplicaOfAsync(seed.OldId)).Status);
         Assert.Null(await Retention().RemainingDeletionLeaseAsync(claim.ReplicaId, claim.LeaseToken, now.AddDays(12), default));
+    }
+
+    [Fact]
+    public async Task A_hanging_witness_does_not_starve_the_probe_of_the_withheld_copy()
+    {
+        var seed = await SeedTwoFullsAsync();
+        var now = T0.AddDays(12);
+        await ScanAsync(now);
+        var claim = Assert.Single(await Retention().ClaimDueDeletionsAsync("node-a", now.AddHours(2), TimeSpan.FromMinutes(5), 500, default),
+            claimed => claimed.ArtifactId == seed.OldId);
+        var hanging = Retention((replica, _) => replica.Id == claim.ReplicaId ? Task.FromResult(true) : new TaskCompletionSource<bool>().Task,
+            new BackupRetentionOptions { DeletionProbeBudget = TimeSpan.FromMilliseconds(500) });
+
+        await hanging.ClaimDueDeletionsAsync("node-b", now.AddDays(1), TimeSpan.FromMinutes(5), 500, default);
+
+        Assert.Equal(BackupReplicaStatus.Available, (await ReplicaOfAsync(seed.OldId)).Status);
     }
 
     [Fact]
