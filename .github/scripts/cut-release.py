@@ -9,6 +9,7 @@ import re
 import subprocess
 import tempfile
 import time
+import urllib.parse
 
 RELEASE_BRANCH = re.compile(r'^release/v(0\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))$')
 TESTED_COMMIT = re.compile(r'^Tested commit: ([0-9a-f]{40})$', re.M)
@@ -70,13 +71,9 @@ def repository_owner():
     return repository().split('/')[0]
 
 
-def release_actors():
-    return {'github-actions[bot]', repository_owner()}
-
-
 def release_pull_requests(repo, state):
     data = gh('pr', 'list', '--repo', repo, '--state', state, '--base', 'main', '--limit', '100',
-              '--json', 'number,url,state,isDraft,body,headRefName,author,mergeCommit')
+              '--json', 'number,url,state,isDraft,body,headRefName,isCrossRepository,author,mergeCommit')
     return json.loads(data)
 
 
@@ -84,7 +81,7 @@ def release_pull_request(items, merged=None, branch=None):
     for item in items:
         match = RELEASE_BRANCH.fullmatch(item['headRefName'])
         author = (item.get('author') or {}).get('login')
-        if not match or author not in release_actors():
+        if not match or item.get('isCrossRepository') or author != repository_owner():
             continue
         if branch is not None and item['headRefName'] != branch:
             continue
@@ -92,6 +89,39 @@ def release_pull_request(items, merged=None, branch=None):
             continue
         return dict(item, version=match.group(1))
     return None
+
+
+def tested_commit(pull):
+    found = TESTED_COMMIT.search(pull.get('body') or '')
+    if not found:
+        raise SystemExit(f'release pull request {pull["url"]} does not name its tested commit')
+    return found.group(1)
+
+
+def release_body(version, tested, reason):
+    return (
+        f'Release v{version}\n\n'
+        f'Tested commit: {tested}\n'
+        f'Version reason: {reason}\n\n'
+        'Merging this pull request starts the tag and the publish in Finish release.\n'
+    )
+
+
+def print_pull_request_link(branch, version, tested, reason):
+    title = urllib.parse.quote(f'chore(release): v{version}')
+    body = urllib.parse.quote(release_body(version, tested, reason))
+    link = f'https://github.com/{repository()}/compare/main...{branch}?quick_pull=1&title={title}&body={body}'
+    line = f'Open the release pull request for {branch}: {link}'
+    summary = os.environ.get('GITHUB_STEP_SUMMARY')
+    if summary:
+        with open(summary, 'a', encoding='utf-8') as handle:
+            handle.write(f'### Release v{version}\n\n{line}\n')
+    print(line)
+
+
+def remote_branch(branch):
+    lines = run('git', 'ls-remote', '--heads', 'origin', f'refs/heads/{branch}').stdout.split()
+    return lines[0] if lines else None
 
 
 def workflow_runs(repo, workflow, sha):
@@ -164,87 +194,100 @@ def preflight(args):
     print(f'previous cut {tag} is published')
 
 
-def release_body(version, tested, reason):
-    return (
-        f'Release v{version}\n\n'
-        f'Tested commit: {tested}\n'
-        f'Version reason: {reason}\n\n'
-        'Merging this pull request starts the tag and the publish in Finish release.\n'
-    )
-
-
 def write(args):
     module = changelog()
     repo = repository()
-    git('fetch', 'origin', 'main')
+    git('fetch', 'origin')
     head = git('rev-parse', 'origin/main').strip()
     if head != args.sha:
         raise SystemExit(f'main is at {head}, not {args.sha}; press again on the current main HEAD')
-    if git('rev-parse', 'HEAD').strip() != args.sha:
-        git('checkout', '--detach', args.sha)
     previous = module.previous_tag(args.sha)
     grouped, maintenance, best = module.collect(previous or '', args.sha)
     version, reason = module.plan_version(previous, args.bump, best, args.next_version)
     if args.expect_version and version != args.expect_version:
         raise SystemExit(f'planned {args.expect_version} but the range now gives {version}; press again')
     branch = f'release/v{version}'
-    changed = module.write_section('CHANGELOG.md', version, args.date, grouped, maintenance)
-    if changed:
-        names = git('diff', '--name-only').split()
+    merged = release_pull_request(release_pull_requests(repo, 'merged'), branch=branch)
+    if merged:
+        tested = tested_commit(merged)
+        commit = (merged.get('mergeCommit') or {}).get('oid')
+        names = git('diff', '--name-only', f'{tested}..{commit}').split()
         if names != ['CHANGELOG.md']:
-            raise SystemExit(f'the release write touched {names}, expected only CHANGELOG.md')
-        git('add', 'CHANGELOG.md')
-        git('-c', 'user.name=mtsarac', '-c', 'user.email=mtsarac03@gmail.com', 'commit', '-m', f'chore(release): v{version}')
-        git('push', '--force', 'origin', f'HEAD:refs/heads/{branch}')
-    else:
-        print(f'{branch} already carries this changelog')
-    pull = release_pull_request(release_pull_requests(repo, 'open'), branch=branch)
-    body = release_body(version, args.sha, reason)
-    if pull:
-        if pull.get('body') != body:
-            gh('pr', 'edit', str(pull['number']), '--repo', repo, '--body', body)
-    elif release_pull_request(release_pull_requests(repo, 'merged'), branch=branch):
-        print(f'{branch} was already merged; run Finish release to tag and publish it')
+            raise SystemExit(f'merged release pull request {merged["url"]} changes {", ".join(names)}, not only CHANGELOG.md; sort it out by hand before cutting again')
+        print(f'{branch} is already merged at {commit}; run Finish release to tag and publish it')
+        output('merged', 'true')
         return
-    else:
-        gh('pr', 'create', '--repo', repo, '--base', 'main', '--head', branch, '--title', f'chore(release): v{version}', '--body', body, '--draft')
+    if remote_branch(branch):
+        text = git('show', f'refs/remotes/origin/{branch}:CHANGELOG.md')
+        path = pathlib.Path('CHANGELOG.md')
+        planned = module.planned_section(path.read_text() if path.exists() else '', version, args.date, grouped, maintenance)
+        old = module.extract(text, version)
+        if old and old.split('\n', 1)[1].strip() == planned.split('\n', 1)[1].strip():
+            tested = git('merge-base', 'origin/main', f'refs/remotes/origin/{branch}').strip()
+            print_pull_request_link(branch, version, tested, reason)
+            output('version', version)
+            output('branch', branch)
+            output('tested-sha', tested)
+            return
         pull = release_pull_request(release_pull_requests(repo, 'open'), branch=branch)
-        if not pull:
-            raise SystemExit(f'the pull request for {branch} was created but is not listed')
+        if pull:
+            raise SystemExit(f'{branch} carries a different changelog and {pull["url"]} is open; close it and delete the branch, or merge it, then run again')
+        raise SystemExit(f'{branch} already exists with a different changelog; delete it with: git push origin --delete {branch}, then run again')
+    git('checkout', '--detach', args.sha)
+    changed = module.write_section('CHANGELOG.md', version, args.date, grouped, maintenance)
+    if not changed:
+        raise SystemExit(f'{branch} does not exist and CHANGELOG.md already has the {version} section; delete that section or the tag first')
+    names = git('diff', '--name-only').split()
+    if names != ['CHANGELOG.md']:
+        raise SystemExit(f'the release write touched {names}, expected only CHANGELOG.md')
+    git('add', 'CHANGELOG.md')
+    git('-c', 'user.name=mtsarac', '-c', 'user.email=mtsarac03@gmail.com', 'commit', '-m', f'chore(release): v{version}')
+    git('push', 'origin', f'HEAD:refs/heads/{branch}')
+    print_pull_request_link(branch, version, args.sha, reason)
     output('version', version)
-    output('pr', str(pull['number']))
     output('branch', branch)
     output('tested-sha', args.sha)
-    print(f'release pull request: {pull["url"]}')
+
+
+def pending_release(items):
+    for item in items:
+        match = RELEASE_BRANCH.fullmatch(item['headRefName'])
+        if not match or item.get('isCrossRepository') or (item.get('author') or {}).get('login') != repository_owner():
+            continue
+        tag = f'v{match.group(1)}'
+        if git('tag', '--list', tag).strip():
+            continue
+        commit = (item.get('mergeCommit') or {}).get('oid')
+        print(f'release {tag} was merged at {commit} but is not tagged; start Finish release with sha={commit}')
+        return
 
 
 def resume(args):
     repo = repository()
     sha = git('rev-parse', f'{args.sha}^{{commit}}').strip()
-    head = git('rev-parse', 'origin/main').strip()
-    if head != sha:
-        print(f'main is at {head}, not {sha}; nothing to resume')
-        output('resumed', 'false')
-        return
-    pull = release_pull_request(release_pull_requests(repo, 'merged'), merged=sha)
+    merged = release_pull_requests(repo, 'merged')
+    pull = release_pull_request(merged, merged=sha)
     if not pull:
-        print('no merged release pull request at this commit; nothing to do')
+        print(f'no merged release pull request at {sha}; nothing to do')
+        pending_release(merged)
         output('resumed', 'false')
         return
-    tested = TESTED_COMMIT.search(pull.get('body') or '')
-    if not tested:
-        raise SystemExit(f'release pull request {pull["url"]} does not name its tested commit')
-    names = git('diff', '--name-only', f'{tested.group(1)}..{sha}').split()
+    tested = tested_commit(pull)
+    names = git('diff', '--name-only', f'{tested}..{sha}').split()
     if names != ['CHANGELOG.md']:
-        raise SystemExit(f'{tested.group(1)} to {sha} changes {", ".join(names)}, not only CHANGELOG.md; rebase the release branch on the new main and run Cut release again')
+        raise SystemExit(f'{tested} to {sha} changes {", ".join(names)}, not only CHANGELOG.md; restore the release branch to the tested commit plus CHANGELOG.md and run again')
+    tag = f'v{pull["version"]}'
+    ensure_tag(tag, sha)
     output('resumed', 'true')
     output('version', pull['version'])
     output('sha', sha)
-    print(f'resuming release v{pull["version"]} at {sha}')
+    output('tag', tag)
+    print(f'resuming release {tag} at {sha}')
 
 
 def nightly(args):
     repo = repository()
+    tag = f'v{args.version}'
     deadline = time.time() + args.timeout_minutes * 60
     runs = workflow_runs(repo, 'nightly.yml', args.sha)
     success = [item for item in runs if item['status'] == 'completed' and item['conclusion'] == 'success']
@@ -252,7 +295,7 @@ def nightly(args):
         print(f'Reusing Nightly run {success[0]["id"]}: {success[0]["html_url"]}')
         return
     known = {item['id'] for item in runs}
-    gh('workflow', 'run', 'nightly.yml', '--repo', repo, '--ref', 'main')
+    gh('workflow', 'run', 'nightly.yml', '--repo', repo, '--ref', tag)
     while True:
         runs = workflow_runs(repo, 'nightly.yml', args.sha)
         fresh = [item for item in runs if item['id'] not in known and item['event'] == 'workflow_dispatch']
@@ -303,23 +346,29 @@ def newest_release_run(repo, sha, tag):
     return max(runs, key=lambda item: item['id']) if runs else None
 
 
+def ensure_tag(tag, sha):
+    existing = remote_tag(tag)
+    if existing:
+        if existing != sha:
+            raise SystemExit(f'{tag} already exists at {existing}, not {sha}')
+        print(f'{tag} already points at {sha}')
+        return
+    local = git('tag', '--list', tag).strip()
+    if local and git('rev-parse', f'{tag}^{{commit}}').strip() != sha:
+        raise SystemExit(f'{tag} already exists locally at another commit')
+    if not local:
+        git('-c', 'user.name=mtsarac', '-c', 'user.email=mtsarac03@gmail.com', 'tag', '-a', tag, '-m', tag, sha)
+    result = run('git', 'push', 'origin', f'refs/tags/{tag}', check=False)
+    if result.returncode and remote_tag(tag) != sha:
+        raise SystemExit(f'cannot push {tag}: {(result.stderr or result.stdout).strip()}')
+
+
 def publish(args):
     repo = repository()
     tag = f'v{args.version}'
     if git('rev-parse', 'HEAD').strip() != args.sha:
         raise SystemExit(f'HEAD is not the merged commit {args.sha}')
-    existing = remote_tag(tag)
-    if existing:
-        if existing != args.sha:
-            raise SystemExit(f'{tag} already exists at {existing}, not {args.sha}')
-        print(f'{tag} already points at {args.sha}; resuming its release')
-    elif git('tag', '--list', tag).strip():
-        if git('rev-parse', f'{tag}^{{commit}}').strip() != args.sha:
-            raise SystemExit(f'{tag} already exists locally at another commit')
-        run('git', 'push', 'origin', f'refs/tags/{tag}')
-    else:
-        git('-c', 'user.name=mtsarac', '-c', 'user.email=mtsarac03@gmail.com', 'tag', '-a', tag, '-m', tag, args.sha)
-        run('git', 'push', 'origin', f'refs/tags/{tag}')
+    ensure_tag(tag, args.sha)
     deadline = time.time() + args.timeout_minutes * 60
     current = newest_release_run(repo, args.sha, tag)
     if current:
@@ -388,6 +437,7 @@ def main(argv=None):
 
     nightly_parser = commands.add_parser('nightly')
     nightly_parser.add_argument('--sha', required=True)
+    nightly_parser.add_argument('--version', required=True)
     nightly_parser.add_argument('--timeout-minutes', type=int, default=100)
     nightly_parser.add_argument('--poll-seconds', type=int, default=30)
 

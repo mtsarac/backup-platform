@@ -50,24 +50,14 @@ if args[:2] == ['workflow', 'run']:
         (state / 'nightly-dispatched').touch()
     elif args[2] == 'release.yml':
         (state / 'release-dispatched').touch()
-    elif args[2] == 'ci.yml':
-        (state / 'ci-dispatched').touch()
     if env('FAKE_DISPATCH_FAIL') == args[2]:
         sys.exit(1)
     sys.exit(0)
 if args[:2] == ['pr', 'list']:
     if flag('--state') == 'merged':
         print(env('FAKE_MERGED_PRS', '[]'))
-    elif (state / 'pr-created').exists() or env('FAKE_OPEN_PRS'):
-        print(env('FAKE_OPEN_PRS', '[{"number": 7, "url": "https://example.test/pull/7", "isDraft": false, "body": "", "headRefName": "release/v0.5.0", "author": {"login": "github-actions[bot]"}, "mergeCommit": null}]'))
     else:
-        print('[]')
-    sys.exit(0)
-if args[:2] == ['pr', 'create']:
-    (state / 'pr-created').touch()
-    print(env('FAKE_PR_URL', 'https://example.test/pull/7'))
-    sys.exit(0)
-if args[:2] == ['pr', 'edit']:
+        print(env('FAKE_OPEN_PRS', '[]'))
     sys.exit(0)
 if args[:2] == ['run', 'view']:
     mapping = json.loads(env('FAKE_RUN_STATE', '{}'))
@@ -80,6 +70,7 @@ chmod +x "$work/gh"
 
 scenario() {
   rm -rf "$work/case"
+  unset FAKE_MERGED_PRS FAKE_OPEN_PRS
   mkdir -p "$work/case/bin" "$work/case/state"
   cp "$work/gh" "$work/case/bin/gh"
   cd "$work/case"
@@ -107,6 +98,15 @@ scenario() {
 expect_ok() { "$@" >out 2>err || { cat err; echo "expected success: $*" >&2; exit 1; }; }
 expect_fail() { if "$@" >out 2>err; then cat out; echo "expected failure: $*" >&2; exit 1; fi; }
 assert_no_tag() { if grep -Fqx "$1" <<<"$(git tag --list)"; then echo "unexpected tag $1" >&2; exit 1; fi; }
+merged_pr() {
+  jq -cn --arg sha "$1" --arg tested "$2" --arg author "${3:-owner}" --arg branch "${4:-release/v0.5.0}" --argjson fork "${5:-false}" \
+    '[{number: 7, url: "https://example.test/pull/7", headRefName: $branch, isCrossRepository: $fork, author: {login: $author}, mergeCommit: {oid: $sha}, body: ("Release v0.5.0\n\nTested commit: " + $tested)}]'
+}
+merge_release() {
+  git checkout -q main
+  git merge -q --no-ff "$1" -m 'Merge pull request #7 from mtsarac/release/v0.5.0'
+  git push -q origin main
+}
 
 scenario plan
 info=$(python3 "$cut" plan --sha "$(git rev-parse HEAD)" --bump auto --require-main-head)
@@ -124,27 +124,75 @@ expect_fail python3 "$cut" guard --ref refs/heads/other --actor owner --owner ow
 expect_fail python3 "$cut" guard --ref refs/heads/main --actor someone --owner owner
 expect_ok python3 "$cut" guard --ref refs/heads/main --actor owner --owner owner
 
-scenario write-pull-request
-export GITHUB_OUTPUT="$work/case/output"
+scenario write-branch
+export GITHUB_OUTPUT="$work/case/output" GITHUB_STEP_SUMMARY="$work/case/summary"
 tested=$(git rev-parse HEAD)
 main_before=$(git --git-dir "$work/case/remote.git" rev-parse main)
 expect_ok python3 "$cut" write --sha "$tested" --bump auto
 grep -Fq 'version=0.5.0' "$GITHUB_OUTPUT"
-grep -Fq 'pr=7' "$GITHUB_OUTPUT"
-grep -Fq 'release pull request: https://example.test/pull/7' out
+grep -Fq 'branch=release/v0.5.0' "$GITHUB_OUTPUT"
+grep -Fq "tested-sha=$tested" "$GITHUB_OUTPUT"
 [ "$(git --git-dir "$work/case/remote.git" rev-parse main)" = "$main_before" ] || { echo 'write moved main' >&2; exit 1; }
 [ "$(git --git-dir "$work/case/remote.git" rev-parse release/v0.5.0)" = "$(git rev-parse HEAD)" ] || { echo 'release branch was not pushed' >&2; exit 1; }
 [ "$(git log -1 --format='%an <%ae>')" = 'mtsarac <mtsarac03@gmail.com>' ] || { echo 'wrong commit author' >&2; exit 1; }
-grep -Fq 'pr create --repo owner/repo --base main --head release/v0.5.0 --title chore(release): v0.5.0' "$GH_LOG"
-grep -Fq "Tested commit: $tested" "$GH_LOG"
-grep -Fq -- '--draft' "$GH_LOG"
-unset GITHUB_OUTPUT
+grep -Fq 'compare/main...release/v0.5.0?quick_pull=1&title=chore%28release%29%3A%20v0.5.0' out
+grep -Fq "Tested%20commit%3A%20$tested" out
+grep -Fq 'Open the release pull request for release/v0.5.0' "$GITHUB_STEP_SUMMARY"
+if grep -Fq 'pr create' "$GH_LOG"; then echo 'write created a pull request' >&2; exit 1; fi
+unset GITHUB_OUTPUT GITHUB_STEP_SUMMARY
 
 scenario write-second-start
 export GITHUB_OUTPUT="$work/case/output"
 expect_ok python3 "$cut" write --sha "$(git rev-parse HEAD)" --bump auto
+branch_before=$(git --git-dir "$work/case/remote.git" rev-parse release/v0.5.0)
 expect_ok python3 "$cut" write --sha "$(git rev-parse HEAD~1)" --bump auto
-[ "$(grep -c 'pr create' "$GH_LOG")" = 1 ] || { echo 'a second pull request was created' >&2; exit 1; }
+[ "$(git --git-dir "$work/case/remote.git" rev-parse release/v0.5.0)" = "$branch_before" ] || { echo 'the second start moved the branch' >&2; exit 1; }
+grep -Fq 'Open the release pull request for release/v0.5.0' out
+unset GITHUB_OUTPUT
+
+scenario write-branch-different
+export GITHUB_OUTPUT="$work/case/output"
+expect_ok python3 "$cut" write --sha "$(git rev-parse HEAD)" --bump auto
+git checkout -q main
+echo other >> file.txt
+git commit -qam 'fix: other'
+git push -q origin main
+open_pr='[{"number": 7, "url": "https://example.test/pull/7", "isCrossRepository": false, "headRefName": "release/v0.5.0", "author": {"login": "owner"}}]'
+expect_fail env FAKE_OPEN_PRS="$open_pr" python3 "$cut" write --sha "$(git rev-parse HEAD)" --bump auto
+grep -Fq 'is open' err
+expect_fail python3 "$cut" write --sha "$(git rev-parse HEAD)" --bump auto
+grep -Fq 'delete it with: git push origin --delete release/v0.5.0' err
+unset GITHUB_OUTPUT
+
+scenario write-already-merged
+export GITHUB_OUTPUT="$work/case/output"
+tested=$(git rev-parse HEAD)
+expect_ok python3 "$cut" write --sha "$tested" --bump auto
+changelog=$(git rev-parse HEAD)
+merge_release "$changelog"
+merged=$(git rev-parse HEAD)
+FAKE_MERGED_PRS=$(merged_pr "$merged" "$tested")
+export FAKE_MERGED_PRS
+expect_ok python3 "$cut" write --sha "$merged" --bump auto
+grep -Fq 'run Finish release' out
+unset GITHUB_OUTPUT
+
+scenario write-merged-not-changelog-only
+export GITHUB_OUTPUT="$work/case/output"
+tested=$(git rev-parse HEAD)
+expect_ok python3 "$cut" write --sha "$tested" --bump auto
+changelog=$(git rev-parse HEAD)
+git checkout -q main
+git merge -q --no-ff "$changelog" -m 'Merge pull request #7 from mtsarac/release/v0.5.0'
+echo extra > extra.txt
+git add extra.txt
+git commit -qm 'fix: extra'
+merged=$(git rev-parse HEAD)
+git push -q origin main
+FAKE_MERGED_PRS=$(merged_pr "$merged" "$tested")
+export FAKE_MERGED_PRS
+expect_fail python3 "$cut" write --sha "$merged" --bump auto
+grep -Fq 'sort it out by hand' err
 unset GITHUB_OUTPUT
 
 scenario resume
@@ -152,33 +200,126 @@ export GITHUB_OUTPUT="$work/case/output"
 tested=$(git rev-parse HEAD)
 expect_ok python3 "$cut" write --sha "$tested" --bump auto
 changelog=$(git rev-parse HEAD)
-git checkout -q main
-git merge -q --no-ff "$changelog" -m 'Merge pull request #7 from mtsarac/release/v0.5.0'
+merge_release "$changelog"
 merged=$(git rev-parse HEAD)
-git push -q origin main
-FAKE_MERGED_PRS=$(jq -cn --arg sha "$merged" --arg tested "$tested" '[{number: 7, url: "https://example.test/pull/7", headRefName: "release/v0.5.0", author: {login: "github-actions[bot]"}, mergeCommit: {oid: $sha}, body: ("Release v0.5.0\n\nTested commit: " + $tested)}]')
+FAKE_MERGED_PRS=$(merged_pr "$merged" "$tested")
 export FAKE_MERGED_PRS
 expect_ok python3 "$cut" resume --sha "$merged"
 grep -Fq 'resumed=true' "$GITHUB_OUTPUT"
 grep -Fq 'version=0.5.0' "$GITHUB_OUTPUT"
+grep -Fq 'tag=v0.5.0' "$GITHUB_OUTPUT"
 grep -Fq "sha=$merged" "$GITHUB_OUTPUT"
+[ -n "$(git --git-dir "$work/case/remote.git" tag --list v0.5.0)" ] || { echo 'tag was not pushed' >&2; exit 1; }
+unset GITHUB_OUTPUT
 
-scenario resume-main-moved
+scenario resume-after-main-moved
+export GITHUB_OUTPUT="$work/case/output"
+tested=$(git rev-parse HEAD)
+expect_ok python3 "$cut" write --sha "$tested" --bump auto
+changelog=$(git rev-parse HEAD)
+merge_release "$changelog"
+merged=$(git rev-parse HEAD)
+echo later >> file.txt
+git commit -qam 'fix: later'
+git push -q origin main
+FAKE_MERGED_PRS=$(merged_pr "$merged" "$tested")
+export FAKE_MERGED_PRS
+expect_ok python3 "$cut" resume --sha "$merged"
+grep -Fq 'resumed=true' "$GITHUB_OUTPUT"
+grep -Fq 'version=0.5.0' "$GITHUB_OUTPUT"
+unset GITHUB_OUTPUT
+
+scenario resume-squash
 export GITHUB_OUTPUT="$work/case/output"
 tested=$(git rev-parse HEAD)
 expect_ok python3 "$cut" write --sha "$tested" --bump auto
 changelog=$(git rev-parse HEAD)
 git checkout -q main
-echo other > other.txt
-git add other.txt
-git commit -qm 'fix: other'
-git merge -q --no-ff "$changelog" -m 'Merge pull request #7 from mtsarac/release/v0.5.0'
+git merge -q --squash "$changelog" >/dev/null
+git commit -qm 'chore(release): v0.5.0 (#7)'
 merged=$(git rev-parse HEAD)
 git push -q origin main
-FAKE_MERGED_PRS=$(jq -cn --arg sha "$merged" --arg tested "$tested" '[{number: 7, url: "https://example.test/pull/7", headRefName: "release/v0.5.0", author: {login: "github-actions[bot]"}, mergeCommit: {oid: $sha}, body: ("Release v0.5.0\n\nTested commit: " + $tested)}]')
+FAKE_MERGED_PRS=$(merged_pr "$merged" "$tested")
+export FAKE_MERGED_PRS
+expect_ok python3 "$cut" resume --sha "$merged"
+grep -Fq 'resumed=true' "$GITHUB_OUTPUT"
+unset GITHUB_OUTPUT
+
+scenario resume-rebase
+export GITHUB_OUTPUT="$work/case/output"
+tested=$(git rev-parse HEAD)
+expect_ok python3 "$cut" write --sha "$tested" --bump auto
+changelog=$(git rev-parse HEAD)
+git checkout -q main
+git cherry-pick "$changelog" >/dev/null
+merged=$(git rev-parse HEAD)
+git push -q origin main
+FAKE_MERGED_PRS=$(merged_pr "$merged" "$tested")
+export FAKE_MERGED_PRS
+expect_ok python3 "$cut" resume --sha "$merged"
+grep -Fq 'resumed=true' "$GITHUB_OUTPUT"
+unset GITHUB_OUTPUT
+
+scenario resume-extra-commit
+export GITHUB_OUTPUT="$work/case/output"
+tested=$(git rev-parse HEAD)
+expect_ok python3 "$cut" write --sha "$tested" --bump auto
+changelog=$(git rev-parse HEAD)
+git checkout -q -B release/v0.5.0 "$changelog"
+echo extra > extra.txt
+git add extra.txt
+git commit -qm 'docs: extra'
+git push -q origin release/v0.5.0
+git checkout -q main
+git merge -q --no-ff release/v0.5.0 -m 'Merge pull request #7 from mtsarac/release/v0.5.0'
+merged=$(git rev-parse HEAD)
+git push -q origin main
+FAKE_MERGED_PRS=$(merged_pr "$merged" "$tested")
 export FAKE_MERGED_PRS
 expect_fail python3 "$cut" resume --sha "$merged"
 grep -Fq 'not only CHANGELOG.md' err
+unset GITHUB_OUTPUT
+
+scenario resume-tag-elsewhere
+export GITHUB_OUTPUT="$work/case/output"
+tested=$(git rev-parse HEAD)
+expect_ok python3 "$cut" write --sha "$tested" --bump auto
+changelog=$(git rev-parse HEAD)
+merge_release "$changelog"
+merged=$(git rev-parse HEAD)
+git tag v0.5.0 "$tested"
+git push -q origin v0.5.0
+FAKE_MERGED_PRS=$(merged_pr "$merged" "$tested")
+export FAKE_MERGED_PRS
+expect_fail python3 "$cut" resume --sha "$merged"
+grep -Fq 'already exists at' err
+unset GITHUB_OUTPUT
+
+scenario resume-fork
+export GITHUB_OUTPUT="$work/case/output"
+tested=$(git rev-parse HEAD)
+expect_ok python3 "$cut" write --sha "$tested" --bump auto
+changelog=$(git rev-parse HEAD)
+merge_release "$changelog"
+merged=$(git rev-parse HEAD)
+FAKE_MERGED_PRS=$(merged_pr "$merged" "$tested" owner release/v0.5.0 true)
+export FAKE_MERGED_PRS
+expect_ok python3 "$cut" resume --sha "$merged"
+grep -Fq 'resumed=false' "$GITHUB_OUTPUT"
+unset GITHUB_OUTPUT
+
+scenario resume-other-author
+export GITHUB_OUTPUT="$work/case/output"
+tested=$(git rev-parse HEAD)
+expect_ok python3 "$cut" write --sha "$tested" --bump auto
+changelog=$(git rev-parse HEAD)
+merge_release "$changelog"
+merged=$(git rev-parse HEAD)
+FAKE_MERGED_PRS=$(merged_pr "$merged" "$tested" someone)
+export FAKE_MERGED_PRS
+expect_ok python3 "$cut" resume --sha "$merged"
+grep -Fq 'resumed=false' "$GITHUB_OUTPUT"
+unset GITHUB_OUTPUT
 
 scenario resume-none
 export GITHUB_OUTPUT="$work/case/output"
@@ -203,26 +344,26 @@ expect_fail env FAKE_RELEASE_VIEW=draft python3 "$cut" preflight
 expect_ok env FAKE_RELEASE_VIEW=published python3 "$cut" preflight
 
 scenario nightly-reuse
-expect_ok env FAKE_NIGHTLY_RUNS='{"workflow_runs":[{"id":1,"status":"completed","conclusion":"success","event":"schedule","html_url":"u"}]}' python3 "$cut" nightly --sha "$(git rev-parse HEAD)" --timeout-minutes 1 --poll-seconds 0
+expect_ok env FAKE_NIGHTLY_RUNS='{"workflow_runs":[{"id":1,"status":"completed","conclusion":"success","event":"schedule","html_url":"u"}]}' python3 "$cut" nightly --sha "$(git rev-parse HEAD)" --version 0.5.0 --timeout-minutes 1 --poll-seconds 0
 if grep -Fq 'workflow run nightly.yml' "$GH_LOG"; then echo 'dispatched despite a successful Nightly' >&2; exit 1; fi
 
 scenario nightly-green
-expect_ok env FAKE_NIGHTLY_RUNS_AFTER='{"workflow_runs":[{"id":11,"status":"in_progress","conclusion":null,"event":"workflow_dispatch","html_url":"u11"}]}' FAKE_RUN_STATE='{"11":"completed:success"}' python3 "$cut" nightly --sha "$(git rev-parse HEAD)" --timeout-minutes 1 --poll-seconds 0
-grep -Fq 'workflow run nightly.yml' "$GH_LOG"
+expect_ok env FAKE_NIGHTLY_RUNS_AFTER='{"workflow_runs":[{"id":11,"status":"in_progress","conclusion":null,"event":"workflow_dispatch","html_url":"u11"}]}' FAKE_RUN_STATE='{"11":"completed:success"}' python3 "$cut" nightly --sha "$(git rev-parse HEAD)" --version 0.5.0 --timeout-minutes 1 --poll-seconds 0
+grep -Fq 'workflow run nightly.yml --repo owner/repo --ref v0.5.0' "$GH_LOG"
 
 scenario nightly-missing
-expect_fail env FAKE_NIGHTLY_RUNS_AFTER='{"workflow_runs":[]}' python3 "$cut" nightly --sha "$(git rev-parse HEAD)" --timeout-minutes 0 --poll-seconds 0
+expect_fail env FAKE_NIGHTLY_RUNS_AFTER='{"workflow_runs":[]}' python3 "$cut" nightly --sha "$(git rev-parse HEAD)" --version 0.5.0 --timeout-minutes 0 --poll-seconds 0
 grep -Fq 'no matching run appeared' err
 
 scenario nightly-overlap
-expect_fail env FAKE_NIGHTLY_RUNS_AFTER='{"workflow_runs":[{"id":11,"status":"in_progress","conclusion":null,"event":"workflow_dispatch","html_url":"u11"},{"id":12,"status":"in_progress","conclusion":null,"event":"workflow_dispatch","html_url":"u12"}]}' python3 "$cut" nightly --sha "$(git rev-parse HEAD)" --timeout-minutes 1 --poll-seconds 0
+expect_fail env FAKE_NIGHTLY_RUNS_AFTER='{"workflow_runs":[{"id":11,"status":"in_progress","conclusion":null,"event":"workflow_dispatch","html_url":"u11"},{"id":12,"status":"in_progress","conclusion":null,"event":"workflow_dispatch","html_url":"u12"}]}' python3 "$cut" nightly --sha "$(git rev-parse HEAD)" --version 0.5.0 --timeout-minutes 1 --poll-seconds 0
 
 scenario nightly-failed
-expect_fail env FAKE_NIGHTLY_RUNS_AFTER='{"workflow_runs":[{"id":11,"status":"in_progress","conclusion":null,"event":"workflow_dispatch","html_url":"u11"}]}' FAKE_RUN_STATE='{"11":"completed:failure"}' python3 "$cut" nightly --sha "$(git rev-parse HEAD)" --timeout-minutes 1 --poll-seconds 0
+expect_fail env FAKE_NIGHTLY_RUNS_AFTER='{"workflow_runs":[{"id":11,"status":"in_progress","conclusion":null,"event":"workflow_dispatch","html_url":"u11"}]}' FAKE_RUN_STATE='{"11":"completed:failure"}' python3 "$cut" nightly --sha "$(git rev-parse HEAD)" --version 0.5.0 --timeout-minutes 1 --poll-seconds 0
 assert_no_tag v0.5.0
 
 scenario nightly-timeout
-expect_fail env FAKE_NIGHTLY_RUNS_AFTER='{"workflow_runs":[{"id":11,"status":"in_progress","conclusion":null,"event":"workflow_dispatch","html_url":"u11"}]}' FAKE_RUN_STATE='{"11":"in_progress:"}' python3 "$cut" nightly --sha "$(git rev-parse HEAD)" --timeout-minutes 0 --poll-seconds 0
+expect_fail env FAKE_NIGHTLY_RUNS_AFTER='{"workflow_runs":[{"id":11,"status":"in_progress","conclusion":null,"event":"workflow_dispatch","html_url":"u11"}]}' FAKE_RUN_STATE='{"11":"in_progress:"}' python3 "$cut" nightly --sha "$(git rev-parse HEAD)" --version 0.5.0 --timeout-minutes 0 --poll-seconds 0
 assert_no_tag v0.5.0
 
 publish_env() {
