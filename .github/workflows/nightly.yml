@@ -23,6 +23,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       include_connectivity: true
+      include_release_upgrade: true
     permissions:
       contents: read
 

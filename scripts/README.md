@@ -100,6 +100,13 @@ The release changelog is generated from conventional commit subjects:
 python3 .github/scripts/generate-changelog.py --from "$(git describe --tags --abbrev=0)" --to main --write CHANGELOG.md
 ```
 
+## Cutting a release
+
+1. Run `Cut release` on `main` (Actions, Run workflow). It pushes `release/vX.Y.Z` and prints the pull request link in the run summary.
+2. Open the link and create the pull request; the title and body are filled in.
+3. Merge it when all checks are green.
+4. Watch `Finish release` on the merged commit: it runs Nightly, tags the merged commit, publishes the Release and verifies its assets.
+
 ## Credentials
 
 Local connection values live in the private, git-ignored `docs/test-cred.yaml` (override with `BP_CREDENTIAL_FILE`). Source `scripts/lib/common.sh` and call `load_local_env` to load them at runtime. Never hardcode, print or commit secrets.
