@@ -1,3 +1,4 @@
+import { actionName } from '@/lib/accessible-name'
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { chooseOption } from '@/test/select'
 import axe from 'axe-core'
@@ -962,7 +963,7 @@ describe('BackupShare frontend', () => {
       if (path.includes('audit-retention')) return { retentionDays: 365 }
       return []
     })
-    renderPlatformSharesPage('/platform/shares?tab=attempts&result=Failed')
+    renderPlatformSharesPage('/platform/shares?result=Failed')
     expect(await screen.findByRole('button', { name: 'Sonuç: Başarısız' })).toBeInTheDocument()
     expect(await screen.findByText(/Dosya sağlama toplamı doğrulaması başarısız/)).toBeVisible()
   })
@@ -970,13 +971,38 @@ describe('BackupShare frontend', () => {
   it('keeps a share filter from a link without its own field and clears it in one action', async () => {
     permissions.role = 'PlatformAdmin'
     request.mockImplementation(async (path: string) => path.includes('platform/download-attempts') ? attemptPage([failedAttempt]) : [])
-    renderPlatformSharesPage('/platform/shares?tab=attempts&shareId=share-platform-1')
+    renderPlatformSharesPage('/platform/shares?shareId=share-platform-1')
     expect(await screen.findByText('Bağlantıdan gelen paylaşım, dosya veya kullanıcı filtresi uygulanıyor.')).toBeInTheDocument()
     expect(request.mock.calls.some(([path]) => String(path).includes('download-attempts') && String(path).includes('shareId=share-platform-1'))).toBe(true)
     expect(screen.queryByRole('textbox', { name: 'Paylaşım ID' })).not.toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: 'Bitiş' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
     await waitFor(() => expect(screen.queryByText('Bağlantıdan gelen paylaşım, dosya veya kullanıcı filtresi uygulanıyor.')).not.toBeInTheDocument())
+  })
+
+  it('counts the workspace picker as a filter on both tabs and clears it with the rest', async () => {
+    permissions.role = 'PlatformAdmin'
+    request.mockImplementation(async (path: string) => {
+      if (path.includes('platform/download-attempts')) return attemptPage([])
+      if (path.startsWith('platform/tenants/')) return { tenantId: 'tenant-b', name: 'Beta' }
+      if (path.startsWith('platform/tenants')) return { items: [], totalCount: 0, page: 1, pageSize: 100 }
+      return []
+    })
+    renderPlatformSharesPage('/platform/shares?tenantId=tenant-b')
+    expect(await screen.findByText('Seçilen filtrelere uygun paylaşım bulunamadı.')).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Filtreleri temizle' })[0]!)
+    expect(await screen.findByText('Henüz paylaşım yapılmamış.')).toBeInTheDocument()
+    cleanup()
+    renderPlatformSharesPage('/platform/shares?tab=attempts&tenantId=tenant-b')
+    expect(await screen.findByText('Aramanızla eşleşen indirme girişimi yok.')).toBeInTheDocument()
+  })
+
+  it('says what to do about a refused download and names the row menu after the file', async () => {
+    permissions.role = 'PlatformAdmin'
+    request.mockImplementation(async (path: string) => path.includes('platform/download-attempts') ? attemptPage([failedAttempt]) : [])
+    renderPlatformSharesPage('/platform/shares?tab=attempts')
+    expect(await screen.findByText('Yeni bir indirme başlatın.')).toBeVisible()
+    expect(screen.getByRole('button', { name: actionName('İşlemler', 'AnalyticsDb') })).toBeInTheDocument()
   })
 
   it('opens the platform download history when its search is in the URL', async () => {
@@ -986,7 +1012,7 @@ describe('BackupShare frontend', () => {
       if (path.includes('audit-retention')) return { retentionDays: 365 }
       return []
     })
-    renderPlatformSharesPage('/platform/shares?tab=attempts&attempts-search=sağlama')
+    renderPlatformSharesPage('/platform/shares?attempts-search=sağlama')
     expect(await screen.findByRole('searchbox', { name: 'İndirme girişimi ara' })).toHaveValue('sağlama')
   })
 

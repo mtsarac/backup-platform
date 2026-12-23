@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { QueryState } from '@/components/data/query-state'
 import { Button } from '@/components/ui/button'
-import { Notice } from '@/components/ui/notice'
+import { DesktopNotice, Notice } from '@/components/ui/notice'
 import { Section, SettingRow, SettingRows } from '@/components/ui/section'
 import { TechnicalDetails } from '@/components/ui/technical-details'
 import { DiscardDialog, UnsavedChangesGuard } from '@/features/backup-jobs/discard-changes-link'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { actionName } from '@/lib/accessible-name'
+import { platformOnlyMessage } from '@/lib/api/failure-messages'
 import { tx, useLanguage } from '@/lib/i18n'
 import { useTenantEncryption, useWrapKeys } from './hooks'
 import { keyLabel, recoveryKeyDetails } from './key-text'
@@ -40,9 +41,12 @@ export function TenantSecurity({ tenantId, tenantName, editable }: { tenantId: s
 
   if (open) return <div className="space-y-4">
     <Button type="button" variant="ghost" onClick={() => dirty ? setDiscarding(true) : close()}>{tx('Vazgeç')}</Button>
+    {!large && <DesktopNotice />}
     {open === 'keys'
       ? <WrapKeysSection tenantId={tenantId} tenantName={tenantName} editable={editable} />
-      : data && <RecoveryKeyManager tenantId={tenantId} tenantName={tenantName} encryption={data} platformView onDirtyChange={setDirty} />}
+      : data && <fieldset disabled={!large} className="min-w-0 space-y-4">
+        <RecoveryKeyManager tenantId={tenantId} tenantName={tenantName} encryption={data} platformView onDirtyChange={setDirty} />
+      </fieldset>}
     <UnsavedChangesGuard dirty={dirty} />
     <DiscardDialog open={discarding} title={tx('Değişiklikler kaydedilmedi')} onClose={() => setDiscarding(false)} onDiscard={close} />
   </div>
@@ -65,6 +69,7 @@ export function TenantSecurity({ tenantId, tenantName, editable }: { tenantId: s
           {data.platformRecovery.configured && <SettingRow name={tx('Platform kurtarma anahtarı')} value={tx('Platform kurtarma anahtarı hazır')} />}
         </>}
       </SettingRows>
+      {keys.error && <QueryState forbiddenMessage={platformOnlyMessage} isPending={false} error={keys.error} />}
       <QueryState forbiddenMessage={() => tx('Tenant kurtarma anahtarını yalnızca bu çalışma alanının üyeleri görüntüleyebilir ve yönetebilir; platform yöneticisi yetkisi bunu kapsamaz.')} isPending={encryption.isPending} error={encryption.error}>
         {data && <>
           {data.wrapKey?.state === 'Retired' && <Notice tone="warning">{tx('Şifreli yedekler için anahtar desteği gerekiyor')}</Notice>}

@@ -8,7 +8,7 @@ import * as api from './api'
 import { RECOVERY_PRIVATE_KEY_FILE, RecoveryKeyCryptoUnavailableError } from './recovery-key'
 import * as recovery from './recovery-key'
 import { makeTenantEncryption } from './test-fixtures'
-import { TenantKeysSection } from './tenant-recovery-key-section'
+import { RecoveryKeyManager, TenantKeysSection } from './tenant-recovery-key-section'
 
 vi.mock('./api')
 vi.mock('./recovery-key', async importOriginal => {
@@ -42,6 +42,21 @@ describe('tenant recovery key', () => {
     mount(configured())
     expect(screen.getByText('Kurtarma anahtarınız eklenmiş.')).toBeInTheDocument()
     expect(screen.queryByText('Kendi kurtarma anahtarınız yok.')).not.toBeInTheDocument()
+  })
+
+  it('counts a second generated key as unsaved after a first save', async () => {
+    vi.mocked(api.setTenantRecoveryKey).mockResolvedValue({ keyId: registeredKeyId, keyVersion: 1, createdAt: '2026-10-19T10:00:00Z' } as never)
+    const onDirtyChange = vi.fn()
+    renderPlatform(<RecoveryKeyManager tenantId="tenant-a" tenantName="Acme" encryption={makeTenantEncryption()} onDirtyChange={onDirtyChange} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Kurtarma anahtarı oluştur' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Anahtar çiftini oluştur ve indir' }))
+    fireEvent.click(await screen.findByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Kurtarma anahtarını etkinleştir' }))
+    await screen.findByText(/Kurtarma anahtarınız kaydedildi/)
+    fireEvent.click(screen.getByRole('button', { name: /anahtar(ı)? oluştur$/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Anahtar çiftini oluştur ve indir' }))
+    await screen.findByRole('checkbox')
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true))
   })
 
   it('creates and downloads a key pair in the browser', async () => {

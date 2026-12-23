@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Text.Json;
 using BackupPlatform.Domain.Downloads;
 using BackupPlatform.Application.Backups;
@@ -148,9 +149,7 @@ internal static class BackupShareQueries
             rows = rows.Where(r => r.Result == wanted);
         }
 
-        var shareTerm = query.Search?.TrimStart('#').ToLowerInvariant() ?? string.Empty;
-        var page = await rows
-            .ApplySearchOr(query, r => shareTerm != string.Empty && r.ShareId != null && r.ShareId.ToString()!.Contains(shareTerm), r => r.ArtifactName, r => r.UserName, r => r.TenantName, r => r.Result)
+        var page = await SearchAttempts(context, rows, filter.TenantId, tenantScoped, query)
             .ApplySort(AttemptSorts, query, "startedAt", r => r.Id)
             .ToPagedResultAsync(query, cancellationToken);
 
@@ -161,6 +160,22 @@ internal static class BackupShareQueries
             r.Id, r.ShareId is { } id && tenantShareIds is not null && !tenantShareIds.Contains(id) ? null : r.ShareId,
             r.TenantId, r.TenantName, r.ArtifactId, r.ArtifactName, r.UserId, r.UserName, r.StartedAtUtc, r.EndedAtUtc, r.Result, r.Bytes, r.FailureReason, r.Decrypted)).ToList();
         return new PagedResult<DownloadAttemptView>(items, page.TotalCount, page.Page, page.PageSize);
+    }
+
+    private const int PartialIdSearchLength = 4;
+
+    private static IQueryable<AttemptRow> SearchAttempts(PlatformDbContext context, IQueryable<AttemptRow> rows, TenantId? tenantId, bool tenantScoped, ListQuery query)
+    {
+        var term = query.Search?.Trim().TrimStart('#').ToLowerInvariant() ?? string.Empty;
+        var visibleShares = context.BackupShares.AsNoTracking().Where(share => !tenantScoped || share.TenantId == tenantId).Select(share => share.Id);
+        if (Guid.TryParse(term, out var id))
+            return rows.Where(r => r.ArtifactId == id || r.UserId == id || r.ShareId == id && (!tenantScoped || visibleShares.Contains(id)));
+
+        Expression<Func<AttemptRow, bool>>? matchesPartOfId = null;
+        if (term.Length >= PartialIdSearchLength && term.All(c => char.IsAsciiHexDigit(c) || c == '-'))
+            matchesPartOfId = r => r.ArtifactId.ToString().Contains(term) || r.UserId.ToString().Contains(term)
+                || r.ShareId != null && r.ShareId.ToString()!.Contains(term) && (!tenantScoped || visibleShares.Contains(r.ShareId.Value));
+        return rows.ApplySearchOr(query, matchesPartOfId, r => r.ArtifactName, r => r.UserName, r => r.TenantName, r => r.Result);
     }
 
     internal sealed class AttemptRow

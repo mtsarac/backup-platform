@@ -9,7 +9,7 @@ import { DiscardDialog, UnsavedChangesGuard } from '@/features/backup-jobs/disca
 import { focusOnMount } from '@/lib/focus-on-mount'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Field } from '@/components/ui/field'
-import { Notice } from '@/components/ui/notice'
+import { DesktopNotice, Notice } from '@/components/ui/notice'
 import { PageHeader } from '@/components/ui/page-header'
 import { Section, SettingRow, SettingRows } from '@/components/ui/section'
 import { Tabs } from '@/components/ui/tabs'
@@ -53,19 +53,22 @@ function RenameForm({ tenantId, name, onClose }: { tenantId: string; name: strin
   useLanguage()
   const [draft, setDraft] = useState(name)
   const [discarding, setDiscarding] = useState(false)
+  const large = useLargeScreen()
   const rename = useRenameTenant(tenantId)
   const invalid = rename.error instanceof ApiError && rename.error.field === 'name'
   const dirty = draft.trim() !== name
   function submit(event: FormEvent) {
     event.preventDefault()
+    if (!large) return
     rename.mutate(draft.trim(), { onSuccess: () => onClose(true) })
   }
   return <Section card headingRef={focusOnMount} title={tx("Çalışma alanı adı")} description={tx("Ad tüm listelerde ve audit kayıtlarında görünür.")}>
     <form onSubmit={submit} className="space-y-4">
       <div className="max-w-xl"><Field label={tx("Ad")} required>{(control) => <TextInput {...control} value={draft} maxLength={200} required aria-invalid={invalid} onChange={(event) => setDraft(event.target.value)} />}</Field></div>
       {rename.error && <p role="alert" className="text-sm text-error">{errorMessage(rename.error)}</p>}
+      {!large && <DesktopNotice />}
       <div className="flex gap-2">
-        <Button type="submit" disabled={rename.isPending || !draft.trim() || draft.trim() === name}>{rename.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button>
+        <Button type="submit" disabled={!large || rename.isPending || !draft.trim() || draft.trim() === name}>{rename.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button>
         <Button type="button" variant="outline" disabled={rename.isPending} onClick={() => dirty ? setDiscarding(true) : onClose(false)}>{tx('Vazgeç')}</Button>
       </div>
     </form>
@@ -132,12 +135,16 @@ function TenantTabs({ tenant }: { tenant: PlatformTenantDetail }) {
     if (!renaming && restoreFocus.current) renameButton.current?.focus()
     restoreFocus.current = renaming
   }, [renaming])
+  if (tab !== 'summary' && (renaming || renamed)) {
+    setRenaming(false)
+    setRenamed(false)
+  }
   const closeRename = (saved: boolean) => { setRenamed(saved); setRenaming(false) }
   return <div className="space-y-6">
     <Tabs label={tx("Tenant bölümleri")} idPrefix="tenant" value={tab} items={items} onChange={(value) => update({ tab: value })} />
     <div role="tabpanel" id={`tenant-panel-${tab}`} aria-labelledby={`tenant-tab-${tab}`} className="space-y-6">
       {tab === 'deletion' && deleting && <TenantDeletionPanel tenantId={tenant.tenantId} tenantName={tenant.name} status={deleting} editable={large} />}
-      {tab === 'summary' && (renaming && large
+      {tab === 'summary' && (renaming
         ? <RenameForm tenantId={tenant.tenantId} name={tenant.name} onClose={closeRename} />
         : <>
           {deleting && <TenantDeletionSummaryLine tenantId={tenant.tenantId} />}
@@ -182,7 +189,7 @@ export function PlatformTenantDetailPage() {
     <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending || deletionPending} error={query.error} notFound={{ backTo: platformPaths.tenants, backLabel: tx('Çalışma alanları') }}>
       {tenant && <>
         <Header tenant={tenant} />
-        <TenantTabs tenant={tenant} />
+        <TenantTabs key={tenant.tenantId} tenant={tenant} />
       </>}
     </QueryState>
   </div>

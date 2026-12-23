@@ -1,3 +1,4 @@
+import { ApiError } from '@/lib/api/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -63,5 +64,11 @@ describe('platform quota attention overview', () => {
     expect(await screen.findByText('Workspaces near or over their limit')).toBeInTheDocument()
     expect(await screen.findByRole('table', { name: 'Quota status' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Quota status: All/ })).toBeInTheDocument()
+  })
+
+  it('shows missing access as missing access', async () => {
+    vi.mocked(storageApi.getStorageUsage).mockRejectedValue(new ApiError(403))
+    renderPlatform(<DashboardQuotaAttention />)
+    expect(await screen.findByText('Bu alan yalnızca platform yöneticileri içindir.')).toBeInTheDocument()
   })
 })

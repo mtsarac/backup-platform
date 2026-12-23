@@ -161,7 +161,7 @@ test('UserAdmin creates, extends, and revokes a BackupShare; PlatformAdmin sees 
     const revokedAdminRow = adminPage.getByRole('row', { name: new RegExp(shareReason) })
     await expect(revokedAdminRow).toContainText('İptal edildi')
     await expect(revokedAdminRow.getByRole('button', { name: 'İndir' })).toHaveCount(0)
-    await adminPage.locator('summary', { hasText: /İndirme girişimleri/ }).click()
+    await adminPage.getByRole('tab', { name: 'İndirme girişimleri' }).click()
     await expect(adminPage.getByRole('row', { name: /e2e-s3 tenant/ }).first()).toBeVisible()
   } finally {
     await adminCtx.close()

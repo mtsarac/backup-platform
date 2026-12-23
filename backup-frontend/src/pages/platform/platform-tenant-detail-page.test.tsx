@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as api from '@/features/platform/api'
 import * as encryptionApi from '@/features/artifact-encryption/api'
@@ -49,6 +49,18 @@ beforeEach(() => {
   vi.mocked(storageApi.getPlatformTenantQuota).mockRejectedValue(new ApiError(503))
   vi.mocked(storageApi.getStorageAreas).mockResolvedValue({ items: [] })
 })
+
+function resizableViewport() {
+  let width = 1440
+  const listeners = new Set<() => void>()
+  window.matchMedia = ((query: string) => ({
+    get matches() { const minimum = /min-width:\s*(\d+)px/.exec(query); return !minimum || width >= Number(minimum[1]) },
+    media: query, onchange: null,
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener), removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia
+  return (next: number) => act(() => { width = next; for (const listener of listeners) listener() })
+}
 
 async function pickUser(name: string) {
   await userEvent.click(screen.getByRole('combobox', { name: 'Kullanıcı' }))
@@ -338,6 +350,45 @@ describe('platform tenant detail', () => {
     expect(await screen.findByRole('heading', { name: 'Acme Corp' })).toBeInTheDocument()
     expect(await screen.findByText('Çalışma alanı adı güncellendi.')).toBeInTheDocument()
     expect(screen.getByText('Son denetim kayıtları')).toBeInTheDocument()
+  })
+
+  it('keeps an open rename form on a narrow screen without saving and drops it on another tab', async () => {
+    const resize = resizableViewport()
+    mount()
+    await userEvent.click(await screen.findByRole('button', { name: actionName('Değiştir', 'Çalışma alanı adı') }))
+    await userEvent.type(screen.getByLabelText(/^Ad/), ' 2')
+    resize(1023)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled())
+    expect(screen.getByLabelText(/^Ad/)).toHaveValue('Acme A.Ş. 2')
+    expect(screen.getByText(/daha geniş bir ekran gerekir/)).toBeInTheDocument()
+    resize(1440)
+    await userEvent.click(screen.getByRole('tab', { name: 'Kişiler' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Değişiklikleri at' }))
+    await screen.findByText('Ayşe Yılmaz')
+    await userEvent.click(screen.getByRole('tab', { name: 'Özet' }))
+    expect(await screen.findByRole('button', { name: actionName('Değiştir', 'Çalışma alanı adı') })).toBeInTheDocument()
+    expect(screen.queryByLabelText(/^Ad/)).not.toBeInTheDocument()
+    expect(api.renameTenant).not.toHaveBeenCalled()
+  })
+
+  it('keeps the open recovery key form on a narrow screen with nothing to send', async () => {
+    vi.mocked(encryptionApi.getTenantEncryption).mockResolvedValue(makeTenantEncryption())
+    const resize = resizableViewport()
+    mount('security')
+    await userEvent.click(await screen.findByRole('button', { name: actionName('Değiştir', 'Çalışma alanı kurtarma anahtarı') }))
+    expect(screen.getByRole('heading', { name: 'Çalışma alanı kurtarma anahtarı' })).toHaveFocus()
+    resize(1023)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Kurtarma anahtarı oluştur' })).toBeDisabled())
+    expect(screen.getByText(/daha geniş bir ekran gerekir/)).toBeInTheDocument()
+    resize(1440)
+  })
+
+  it.each([[403, 'Bu alan yalnızca platform yöneticileri içindir.', false], [500, 'Veriler alınamadı', true]])('shows a %i on the keys as what it is', async (status, text, retry) => {
+    vi.mocked(encryptionApi.getWrapKeys).mockRejectedValue(new ApiError(status))
+    vi.mocked(encryptionApi.getTenantEncryption).mockResolvedValue(makeTenantEncryption())
+    mount('security')
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(Boolean(screen.queryByRole('button', { name: 'Yeniden dene' }))).toBe(retry)
   })
 
   it('asks for confirmation before changing the enrollment policy', async () => {

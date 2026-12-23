@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { Tabs } from '@/components/ui/tabs'
 import { TenantPicker } from '@/features/platform/tenant-picker'
 import { useUrlParams } from '@/features/lists/url-params'
+import { useListState } from '@/features/lists/use-list-state'
 import { CreatePlatformShareDialog } from '@/features/shares/create-platform-share-dialog'
 import { usePlatformShares } from '@/features/shares/hooks'
 import { downloadAttemptsListConfig } from '@/features/shares/download-attempts-config'
@@ -27,7 +28,10 @@ export function PlatformSharesPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const query = usePlatformShares({ tenantId })
   const shares = query.data ?? []
-  const tab = tabs.find((item) => item.value === get('tab'))?.value ?? 'shares'
+  const attempts = useListState(downloadAttemptsListConfig)
+  const { result, shareId, artifactId, userId } = attempts.filters
+  const linkedToAttempts = Boolean(attempts.search || result || shareId || artifactId || userId || !attempts.defaultSort || attempts.page > 1)
+  const tab = tabs.find((item) => item.value === get('tab'))?.value ?? (linkedToAttempts ? 'attempts' : 'shares')
   const tenantFilter = <TenantPicker value={tenantId} onChange={(value) => update({ tenantId: value, [downloadAttemptsListConfig.pageKey]: '' })} />
   return (
     <div className="space-y-6">

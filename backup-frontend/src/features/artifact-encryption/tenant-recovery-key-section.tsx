@@ -11,6 +11,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { TextInput, TextArea } from '@/components/ui/text-input'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { recoveryKeyDetails } from './key-text'
+import { focusOnMount } from '@/lib/focus-on-mount'
 import { useTenantRecoveryKeyActions } from './hooks'
 import type { TenantEncryption } from './types'
 import { TechnicalDetails } from '@/components/ui/technical-details'
@@ -76,6 +77,7 @@ export function RecoveryKeyManager({ tenantId, tenantName, encryption, platformV
     setCancelled(false)
     setSafekept(false)
     setGenerateError(null)
+    setSaved(false)
   }
 
   async function createAndDownload() {
@@ -121,7 +123,7 @@ export function RecoveryKeyManager({ tenantId, tenantName, encryption, platformV
         : ''
 
   return <>
-    {large && <Section card title={platformView ? tx("Çalışma alanı kurtarma anahtarı") : tx("Kendi kurtarma anahtarınız")}
+    {(large || platformView) && <Section card headingRef={platformView ? focusOnMount : undefined} title={platformView ? tx("Çalışma alanı kurtarma anahtarı") : tx("Kendi kurtarma anahtarınız")}
       description={platformView ? tx("Genel anahtar yalnızca bundan sonra oluşturulan şifreli yedeklere eklenir; eski dosyalar değişmez.") : tx("Genel anahtarınız yalnızca bundan sonra oluşturulan şifreli yedeklere eklenir; eski dosyalar değişmez.")}
       actions={tenantRecovery && <Button variant="outline" onClick={() => { remove.reset(); setRemoving(true) }}>{tx("Anahtarı kaldır")}</Button>}>
       <div className="space-y-4">
@@ -169,7 +171,7 @@ export function RecoveryKeyManager({ tenantId, tenantName, encryption, platformV
       </div>
     </Section>}
 
-    {large && <Section>
+    {(large || platformView) && <Section>
       <details open={advancedOpen} className="group text-sm">
         <summary onClick={event => { event.preventDefault(); setAdvancedOpen(open => !open) }} className={cn(disclosureTriggerClass, 'list-none group-open:text-foreground [&::-webkit-details-marker]:hidden')}><DisclosureChevron className="group-open:rotate-90" />{tx('Gelişmiş')}</summary>
         <p className="pt-2 text-sm text-muted-foreground">{tx("Anahtar çiftini başka bir araçla oluşturduysanız genel anahtarı buradan yükleyebilirsiniz. Özel anahtarınızı asla yüklemeyin.")}</p>

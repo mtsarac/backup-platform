@@ -14,6 +14,11 @@ import { downloadAttemptsListConfig } from './download-attempts-config'
 import { useDownloadAttempts } from './hooks'
 import type { DownloadAttemptScope, DownloadAttemptView } from './types'
 
+function Refusal({ reason }: { reason: string }) {
+  const { what, action } = describeFailure(reason)
+  return <span><span className="text-destructive">{what}</span>{action && <span className="block text-muted-foreground">{action}</span>}</span>
+}
+
 export function DownloadAttemptsList({ scope, tenantFilter }: { scope: DownloadAttemptScope; tenantFilter?: ReactNode }) {
   useLanguage()
   const platform = scope.route === 'platform'
@@ -27,7 +32,7 @@ export function DownloadAttemptsList({ scope, tenantFilter }: { scope: DownloadA
     { key: 'user', header: tx('Kullanıcı'), sortable: true, wrap: true, render: attempt => attempt.initiatingUserDisplayName || attempt.initiatingUserId },
     { key: 'result', header: tx('Sonuç'), sortable: true, wrap: true, card: 'status', width: 'w-[30%]', render: attempt => <div className="flex flex-wrap items-center gap-2">
       <StatusBadge domain="downloadAttempt" status={attempt.result} />
-      {attempt.failureReason && <span className="text-destructive">{describeFailure(attempt.failureReason).what}</span>}
+      {attempt.failureReason && <Refusal reason={attempt.failureReason} />}
     </div> },
     { key: 'share', header: tx('Paylaşım'), hiddenByDefault: true, render: attempt => attempt.shareId ? <span title={attempt.shareId}>#{attempt.shareId.slice(0, 8)}</span> : '-' },
     { key: 'endedAt', header: tx('Bitiş'), sortable: true, hiddenByDefault: true, wrap: true, render: attempt => (attempt.endedAtUtc ? formatDateTime(attempt.endedAtUtc) : '-') },
@@ -53,7 +58,7 @@ export function DownloadAttemptsList({ scope, tenantFilter }: { scope: DownloadA
   }
   if (isForbidden(query.error)) return <AccessDenied what={platformOnlyMessage()} />
   const empty = query.data?.totalCount === 0 && !state.filtering
-  return <DataTable caption={tx('İndirme girişimleri')} rows={query.data?.items ?? []} columns={columns} keyExtractor={attempt => attempt.id} sort={sortProps(state)} details={details}
+  return <DataTable caption={tx('İndirme girişimleri')} rows={query.data?.items ?? []} columns={columns} keyExtractor={attempt => attempt.id} sort={sortProps(state)} details={details} rowActionsLabel={attempt => attempt.artifactName || attempt.artifactId}
     toolbar={query.data && (query.data.items.length > 0 || state.filtering || tenantFilter) ? toolbar : undefined}
     isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
     emptyMessage={empty ? tx('Henüz indirme girişimi kaydı yok.') : tx('Aramanızla eşleşen indirme girişimi yok.')}
