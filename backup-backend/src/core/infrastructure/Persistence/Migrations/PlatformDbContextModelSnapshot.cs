@@ -2753,6 +2753,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("LastNotifiedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("LastNotifiedCount")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("LastObservedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2950,7 +2953,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_platform_alert_deliveries_status", "\"Status\" IN ('Pending','InProgress','Sent','Failed','Suppressed','Cancelled')");
 
-                            t.HasCheckConstraint("ck_platform_alert_deliveries_transport", "\"Transport\" IN ('email')");
+                            t.HasCheckConstraint("ck_platform_alert_deliveries_transport", "\"Transport\" IN ('email','webhook')");
                         });
                 });
 
@@ -3546,7 +3549,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.ToTable("notification_transport_settings", null, t =>
                         {
-                            t.HasCheckConstraint("ck_notification_transport_settings_key", "\"Key\" IN ('email','sms')");
+                            t.HasCheckConstraint("ck_notification_transport_settings_key", "\"Key\" IN ('email','sms','webhook')");
 
                             t.HasCheckConstraint("ck_notification_transport_settings_secret", "(\"SecretReference\" IS NULL) = (\"SecretUpdatedAt\" IS NULL)");
                         });

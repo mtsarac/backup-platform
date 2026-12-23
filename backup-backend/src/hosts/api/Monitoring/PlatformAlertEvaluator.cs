@@ -34,20 +34,22 @@ public static class PlatformAlertEvaluator
                 : $"Storage area {area.Name} is {area.State} with {area.Capacity.FreeBytes?.ToString() ?? "unknown"} bytes free of {area.Capacity.TotalBytes?.ToString() ?? "unknown"}.";
             observations.Add(new PlatformAlertObservation(
                 $"area:{area.Id:D}:capacity", PlatformAlertKind.AreaCapacity, AreaSubjectKind, area.Id, area.Name,
-                severity ?? NotificationSeverity.Info, severity is not null, title, body));
+                severity ?? NotificationSeverity.Info, severity is not null, title, body, severity is null ? 0 : 1,
+                severity is NotificationSeverity.Critical));
         }
         observations.Add(new PlatformAlertObservation(
             "agents:silent", PlatformAlertKind.SilentAgents, AgentsSubjectKind, null, "Agents",
             NotificationSeverity.Critical, silentAgents > 0,
             silentAgents > 0 ? "Agents have gone silent" : "Agents are reporting again",
-            silentAgents > 0 ? $"{silentAgents} agents have not sent a heartbeat within the configured threshold." : "Every agent has sent a heartbeat within the configured threshold."));
+            silentAgents > 0 ? $"{silentAgents} agents have not sent a heartbeat within the configured threshold." : "Every agent has sent a heartbeat within the configured threshold.",
+            silentAgents));
         foreach (var certificate in certificates)
         {
             var severity = CertificateSeverity(certificate);
             observations.Add(new PlatformAlertObservation(
                 $"certificate:{certificate.Source}:expiry", PlatformAlertKind.CertificateExpiry, CertificateSubjectKind, null,
                 certificate.Subject, severity ?? NotificationSeverity.Info, severity is not null,
-                CertificateTitle(certificate), CertificateBody(certificate)));
+                CertificateTitle(certificate), CertificateBody(certificate), certificate.Count));
         }
         return observations;
     }

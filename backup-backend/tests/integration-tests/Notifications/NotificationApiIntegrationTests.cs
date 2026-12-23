@@ -317,4 +317,39 @@ public sealed class NotificationApiIntegrationTests : IAsyncLifetime
         using var unknown = await platform.SendAsync(HttpMethod.Put, root + "/pager/secret", new { value = "x" });
         Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
     }
+
+
+    [Fact]
+    public async Task The_operator_configures_the_webhook_transport_and_its_secret_never_returns()
+    {
+        var (world, setup) = await CreateAsync();
+        await using var _ = world;
+        var platform = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
+        const string root = "/api/platform/notification-transports";
+
+        using var insecure = await platform.SendAsync(HttpMethod.Put, root + "/webhook", new { enabled = true, endpoint = "http://hooks.example.com/hook", authentication = "none" });
+        Assert.Equal(HttpStatusCode.BadRequest, insecure.StatusCode);
+        using var port = await platform.SendAsync(HttpMethod.Put, root + "/webhook", new { enabled = true, endpoint = "https://hooks.example.com:8443/hook", authentication = "none" });
+        Assert.Equal(HttpStatusCode.BadRequest, port.StatusCode);
+
+        var saved = await ReadAsync(await platform.SendAsync(HttpMethod.Put, root + "/webhook", new { enabled = false, endpoint = "https://hooks.example.com/hook", authentication = "hmac" }), HttpStatusCode.OK);
+        Assert.Equal(("https://hooks.example.com/hook", "hmac"), (saved.GetProperty("endpoint").GetString(), saved.GetProperty("authentication").GetString()));
+        using var enableWithoutSecret = await platform.SendAsync(HttpMethod.Put, root + "/webhook", new { enabled = true, endpoint = "https://hooks.example.com/hook", authentication = "hmac" });
+        Assert.Equal(HttpStatusCode.BadRequest, enableWithoutSecret.StatusCode);
+
+        var withSecret = await ReadAsync(await platform.SendAsync(HttpMethod.Put, root + "/webhook/secret", new { value = "WEBHOOK-SECRET-123" }), HttpStatusCode.OK);
+        Assert.True(withSecret.GetProperty("hasSecret").GetBoolean());
+        var enabled = await ReadAsync(await platform.SendAsync(HttpMethod.Put, root + "/webhook", new { enabled = true, endpoint = "https://hooks.example.com/hook", authentication = "hmac" }), HttpStatusCode.OK);
+        Assert.True(enabled.GetProperty("enabled").GetBoolean());
+        var list = await ReadAsync(await platform.GetAsync(root), HttpStatusCode.OK);
+        Assert.True(list.GetProperty("webhook").GetProperty("configured").GetBoolean());
+
+        var test = await ReadAsync(await platform.SendAsync(HttpMethod.Post, root + "/webhook/test"), HttpStatusCode.Accepted);
+        var deliveryId = test.GetProperty("deliveryId").GetGuid();
+        await using var context = fixture.CreatePlatformContext();
+        var delivery = await context.PlatformAlertDeliveries.AsNoTracking().SingleAsync(row => row.Id == deliveryId);
+        Assert.Equal(("webhook", NotificationDeliveryStatus.Pending), (delivery.Transport, delivery.Status));
+        Assert.DoesNotContain("WEBHOOK-SECRET-123", list.GetRawText() + withSecret.GetRawText() + saved.GetRawText());
+        Assert.DoesNotContain("WEBHOOK-SECRET-123", string.Join("\n", await context.AuditEvents.AsNoTracking().Select(row => row.DetailsJson).ToListAsync()));
+    }
 }

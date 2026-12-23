@@ -46,7 +46,7 @@ internal sealed class PlatformAlertDeliveryConfiguration : IEntityTypeConfigurat
             table.HasCheckConstraint("ck_platform_alert_deliveries_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
             table.HasCheckConstraint("ck_platform_alert_deliveries_status", $"\"Status\" IN ({NotificationMapping.Statuses})");
             table.HasCheckConstraint("ck_platform_alert_deliveries_severity", $"\"Severity\" IN ({NotificationMapping.Severities})");
-            table.HasCheckConstraint("ck_platform_alert_deliveries_transport", "\"Transport\" IN ('email')");
+            table.HasCheckConstraint("ck_platform_alert_deliveries_transport", "\"Transport\" IN ('email','webhook')");
             table.HasCheckConstraint("ck_platform_alert_deliveries_attempts", "\"AttemptCount\" >= 0");
             table.HasCheckConstraint("ck_platform_alert_deliveries_state",
                 "(\"Status\" = 'Pending' AND \"NextAttemptAt\" IS NOT NULL AND \"LeaseOwner\" IS NULL AND \"CompletedAt\" IS NULL) OR " +

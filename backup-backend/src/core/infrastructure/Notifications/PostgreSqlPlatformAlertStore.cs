@@ -78,6 +78,12 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
         await using var context = Open();
         return await context.PlatformAlertDeliveries.AsNoTracking().OrderBy(delivery => delivery.CreatedAt).ThenBy(delivery => delivery.Id).ToListAsync(cancellationToken);
     }
+    public async Task<NotificationTransportSettings?> GetTransportAsync(string key, CancellationToken cancellationToken)
+    {
+        await using var context = Open();
+        return await context.NotificationTransports.AsNoTracking().SingleOrDefaultAsync(settings => settings.Key == key, cancellationToken);
+    }
+
 
     public async Task<IReadOnlyList<PlatformAlertDeliveryWork>> ClaimDueAsync(
         string owner, DateTimeOffset now, int batchSize, TimeSpan lease, int maxAttempts, CancellationToken cancellationToken)
@@ -101,10 +107,16 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
             RETURNING d."Id" AS "Value"
             """).ToListAsync(cancellationToken);
         if (ids.Count == 0) return [];
-        return await context.PlatformAlertDeliveries.AsNoTracking()
-            .Where(delivery => ids.Contains(delivery.Id))
-            .Select(delivery => new PlatformAlertDeliveryWork(delivery.Id, delivery.AttemptCount, delivery.Recipient, delivery.Transport,
-                delivery.Title, delivery.Body, delivery.Severity))
+        return await (from delivery in context.PlatformAlertDeliveries.AsNoTracking()
+                      join condition in context.PlatformAlertConditions.AsNoTracking() on delivery.ConditionKey equals condition.Key into conditions
+                      from condition in conditions.DefaultIfEmpty()
+                      where ids.Contains(delivery.Id)
+                      orderby delivery.CreatedAt, delivery.Id
+                      select new PlatformAlertDeliveryWork(delivery.Id, delivery.AttemptCount, delivery.Recipient, delivery.Transport,
+                          delivery.Title, delivery.Body, delivery.Severity, delivery.ConditionKey, delivery.EventKey, delivery.CreatedAt,
+                          condition == null ? "platform" : condition.SubjectKind,
+                          condition == null ? (Guid?)null : condition.SubjectId,
+                          condition == null ? "Platform" : condition.SubjectName))
             .ToListAsync(cancellationToken);
     }
 
@@ -162,6 +174,27 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
         public Task<int> CountDeliveriesSinceAsync(string transport, DateTimeOffset since) =>
             context.PlatformAlertDeliveries.CountAsync(delivery => delivery.Transport == transport
                 && delivery.CreatedAt >= since && delivery.Status != NotificationDeliveryStatus.Suppressed);
+
+        public async Task<IReadOnlySet<string>> DeliveredTransportsAsync(string conditionKey, int activation)
+        {
+            var prefix = $"{conditionKey}#{activation}.";
+            var transports = await context.PlatformAlertDeliveries.AsNoTracking()
+                .Where(delivery => delivery.ConditionKey == conditionKey && delivery.EventKey.StartsWith(prefix)
+                    && delivery.Status != NotificationDeliveryStatus.Suppressed)
+                .Select(delivery => delivery.Transport).Distinct().ToListAsync();
+            return transports.ToHashSet(StringComparer.Ordinal);
+        }
+
+        public Task<int> CancelPendingAsync(string transport, string code, DateTimeOffset now) =>
+            context.PlatformAlertDeliveries
+                .Where(delivery => delivery.Transport == transport && delivery.Status == NotificationDeliveryStatus.Pending)
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(delivery => delivery.Status, NotificationDeliveryStatus.Cancelled)
+                    .SetProperty(delivery => delivery.ErrorCode, code)
+                    .SetProperty(delivery => delivery.NextAttemptAt, (DateTimeOffset?)null)
+                    .SetProperty(delivery => delivery.CompletedAt, now)
+                    .SetProperty(delivery => delivery.UpdatedAt, now));
+
 
         public Task<NotificationTransportSettings?> GetTransportAsync(string key) =>
             context.NotificationTransports.AsNoTracking().SingleOrDefaultAsync(settings => settings.Key == key);

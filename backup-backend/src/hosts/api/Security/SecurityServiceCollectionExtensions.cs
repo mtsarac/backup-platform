@@ -342,6 +342,8 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertService>();
         services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertSettingsService>();
         services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertMailer>();
+        services.AddScoped<BackupPlatform.Api.Monitoring.IPlatformAlertSender, BackupPlatform.Api.Monitoring.PlatformAlertEmailSender>();
+        services.AddScoped<BackupPlatform.Api.Monitoring.IPlatformAlertSender, BackupPlatform.Api.Monitoring.PlatformAlertWebhookSender>();
         services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertDeliveryProcessor>();
         services.AddSingleton<BackupPlatform.Api.Monitoring.PlatformAlertSweepWorker>();
         services.AddHostedService(provider => provider.GetRequiredService<BackupPlatform.Api.Monitoring.PlatformAlertSweepWorker>());

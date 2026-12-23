@@ -7,6 +7,7 @@ public static class NotificationTransports
 {
     public const string Email = "email";
     public const string Sms = "sms";
+    public const string Webhook = "webhook";
 
     public static string? KeyOf(NotificationChannelKind kind) => kind switch
     {
@@ -15,7 +16,7 @@ public static class NotificationTransports
         _ => null
     };
 
-    public static bool IsValid(string? key) => key is Email or Sms;
+    public static bool IsValid(string? key) => key is Email or Sms or Webhook;
 }
 
 public sealed class NotificationTransportSettings

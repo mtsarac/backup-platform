@@ -7257,6 +7257,138 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/notification-transports/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WebhookTransportRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WebhookTransportResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/notification-transports/webhook/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationTestResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/notification-transports/webhook/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NotificationSecretRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WebhookTransportResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WebhookTransportResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/platform/notification-transports/{key}/secret": {
         parameters: {
             query?: never;
@@ -14918,6 +15050,7 @@ export interface components {
         NotificationTransportsResponse: {
             email: components["schemas"]["EmailTransportResponse"];
             sms?: null | components["schemas"]["SmsTransportResponse"];
+            webhook?: null | components["schemas"]["WebhookTransportResponse"];
         };
         PagedResultOfBackupArtifactView: {
             items: components["schemas"]["BackupArtifactView"][];
@@ -16762,6 +16895,22 @@ export interface components {
         };
         /** @enum {unknown} */
         UserRole: "PlatformAdmin" | "UserAdmin";
+        WebhookTransportRequest: {
+            enabled?: null | boolean;
+            endpoint?: null | string;
+            authentication?: null | string;
+        };
+        WebhookTransportResponse: {
+            enabled: boolean;
+            configured: boolean;
+            endpoint: null | string;
+            authentication: string;
+            hasSecret: boolean;
+            /** Format: date-time */
+            secretUpdatedAt: null | string;
+            /** Format: date-time */
+            updatedAt: null | string;
+        };
         WorkspaceMoveRequest: {
             /** Format: uuid */
             workspaceId?: string;

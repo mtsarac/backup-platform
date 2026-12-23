@@ -28,12 +28,15 @@ public sealed record PlatformAlertObservation(
     NotificationSeverity Severity,
     bool IsActive,
     string Title,
-    string Body);
+    string Body,
+    int Count = 0,
+    bool Deliverable = true);
 
 public sealed class PlatformAlertCondition
 {
     public const int MaximumKeyLength = 200;
     public const int MaximumSubjectLength = 100;
+    public static readonly TimeSpan CountIncreaseInterval = TimeSpan.FromHours(1);
 
     private PlatformAlertCondition()
     {
@@ -69,6 +72,7 @@ public sealed class PlatformAlertCondition
     public PlatformAlertState State { get; private set; }
     public int Activations { get; private set; }
     public int Sequence { get; private set; }
+    public int LastNotifiedCount { get; private set; }
     public bool Notified { get; private set; }
     public NotificationSeverity NotifiedSeverity { get; private set; }
     public DateTimeOffset? FirstSeenAt { get; private set; }
@@ -99,20 +103,23 @@ public sealed class PlatformAlertCondition
             ResolvedAt = null;
         }
         if (!admitted) return PlatformAlertDecision.None;
-        if (!Notified) return Notify(observation.Severity, at);
-        if (observation.Severity > NotifiedSeverity) return Notify(observation.Severity, at);
-        if (reminderInterval > TimeSpan.Zero && at - LastNotifiedAt!.Value >= reminderInterval)
+        if (!Notified) return Notify(observation.Severity, observation.Count, at);
+        if (observation.Severity > NotifiedSeverity) return Notify(observation.Severity, observation.Count, at);
+        if (observation.Count > LastNotifiedCount && at - LastNotifiedAt!.Value >= CountIncreaseInterval)
+            return Notify(observation.Severity, observation.Count, at);
+        if (observation.Severity >= NotificationSeverity.Critical && reminderInterval > TimeSpan.Zero && at - LastNotifiedAt!.Value >= reminderInterval)
         {
             LastNotifiedAt = at;
+            LastNotifiedCount = observation.Count;
             Sequence++;
             return PlatformAlertDecision.Remind;
         }
         return PlatformAlertDecision.None;
     }
 
-    public PlatformAlertDecision ObserveResolved(bool recoveryAdmitted, DateTimeOffset now)
+    public PlatformAlertDecision ObserveResolved(bool recoveryAdmitted, int count, DateTimeOffset now)
     {
-        if (!IsActive) return PlatformAlertDecision.None;
+        if (!IsActive || count > 0) return PlatformAlertDecision.None;
         var at = BackupGuard.Timestamp(now);
         State = PlatformAlertState.Resolved;
         ResolvedAt = at;
@@ -124,10 +131,11 @@ public sealed class PlatformAlertCondition
 
     public void RecordSuppressed() => SuppressedCount++;
 
-    private PlatformAlertDecision Notify(NotificationSeverity severity, DateTimeOffset at)
+    private PlatformAlertDecision Notify(NotificationSeverity severity, int count, DateTimeOffset at)
     {
         Notified = true;
         NotifiedSeverity = severity;
+        LastNotifiedCount = count;
         LastNotifiedAt = at;
         Sequence++;
         return PlatformAlertDecision.Raise;
@@ -147,6 +155,7 @@ public sealed class PlatformAlertDelivery
     public const int MaximumSubjectLength = 200;
     public const int MaximumBodyLength = 2000;
     public const string EmailTransport = "email";
+    public const string WebhookTransport = "webhook";
 
     private PlatformAlertDelivery()
     {

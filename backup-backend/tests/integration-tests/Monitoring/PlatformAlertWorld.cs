@@ -10,6 +10,8 @@ using BackupPlatform.Identity;
 using BackupPlatform.Infrastructure.Notifications;
 using BackupPlatform.IntegrationTests.Notifications;
 using BackupPlatform.Notifications;
+using BackupPlatform.Notifications.Senders;
+using BackupPlatform.SecretProviders.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -43,8 +45,16 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
         new PostgreSqlNotificationStore(Database.Options, Clock), Secrets, new NotificationNetworkGuard(Notifications),
         client => client.ServerCertificateValidationCallback = (_, _, _, _) => true);
 
-    public PlatformAlertDeliveryProcessor Processor() =>
-        new(Store(), Mailer(), Monitoring, Clock, NullLogger<PlatformAlertDeliveryProcessor>.Instance);
+    public PlatformAlertDeliveryProcessor Processor(int webhookPort = 443) =>
+        new(Store(), [new PlatformAlertEmailSender(Mailer()), WebhookSender(webhookPort)], Monitoring, Clock, NullLogger<PlatformAlertDeliveryProcessor>.Instance);
+
+    public PlatformAlertWebhookSender WebhookSender(int port)
+    {
+        var options = new NotificationOptions { AllowedPrivateNetworks = ["127.0.0.0/8"], AdditionalHttpsPorts = [port] };
+        var http = new NotificationHttpClient(new NotificationNetworkGuard(options),
+            handler => handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true);
+        return new PlatformAlertWebhookSender(http, Secrets, Clock, new PostgreSqlNotificationStore(Database.Options, Clock));
+    }
 
     public static SystemStatusArea Area(string state, Guid? id = null) => new(
         id ?? Guid.NewGuid(), $"area-{Guid.NewGuid():N}"[..12], true, false, state,
@@ -67,6 +77,39 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
         }, Clock.GetUtcNow());
         context.NotificationTransports.Add(transport);
         await context.SaveChangesAsync();
+    }
+
+
+    public async Task ConfigureWebhookAsync(string endpoint, WebhookAuthentication authentication = WebhookAuthentication.None, string? secret = null, bool enabled = true)
+    {
+        await using var context = Database.CreatePlatformContext();
+        var transport = new NotificationTransportSettings(NotificationTransports.Webhook, Clock.GetUtcNow());
+        transport.Apply(enabled, new Dictionary<string, string>
+        {
+            ["endpoint"] = endpoint, ["authentication"] = authentication.ToString().ToLowerInvariant()
+        }, Clock.GetUtcNow());
+        if (secret is not null)
+        {
+            var reference = $"nt-webhook-{Guid.NewGuid():N}";
+            await Secrets.SetAsync(new SecretReference(reference), new SecretValue(secret), default);
+            transport.AttachSecret(reference, Clock.GetUtcNow());
+        }
+        context.NotificationTransports.Add(transport);
+        await context.SaveChangesAsync();
+    }
+
+    public async Task SetWebhookEnabledAsync(bool enabled)
+    {
+        await using var context = Database.CreatePlatformContext();
+        var settings = await context.NotificationTransports.SingleAsync(row => row.Key == NotificationTransports.Webhook);
+        settings.Apply(enabled, settings.Configuration, Clock.GetUtcNow());
+        await context.SaveChangesAsync();
+    }
+
+    public async Task<NotificationTransportSettings?> WebhookSettingsAsync()
+    {
+        await using var context = Database.CreatePlatformContext();
+        return await context.NotificationTransports.AsNoTracking().SingleOrDefaultAsync(row => row.Key == NotificationTransports.Webhook);
     }
 
     public async Task<Account> AddPlatformAdminAsync(string email, bool disabled = false)

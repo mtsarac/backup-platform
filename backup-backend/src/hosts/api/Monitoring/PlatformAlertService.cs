@@ -22,13 +22,17 @@ public sealed class PlatformAlertService(
         var observations = PlatformAlertEvaluator.Evaluate(document.Areas, document.Agents.Silent, document.Certificates);
         var settings = await store.GetSettingsAsync(Defaults, cancellationToken);
         var now = time.GetUtcNow();
-        var written = await store.InSessionAsync(async session =>
+        return await store.InSessionAsync(async session =>
         {
-            var emailReady = NotificationTransportRules.ReadEmail(await session.GetTransportAsync(NotificationTransports.Email)) is not null;
-            var recipients = emailReady ? await session.ListAdministratorEmailsAsync() : [];
+            var transports = await ResolveTransportsAsync(session);
+            var counters = new Dictionary<string, CapCounter>(StringComparer.Ordinal);
+            foreach (var transport in transports)
+                counters[transport.Name] = new CapCounter { Recent = await session.CountDeliveriesSinceAsync(transport.Name, now - CapWindow) };
+            foreach (var key in new[] { PlatformAlertDelivery.EmailTransport, PlatformAlertDelivery.WebhookTransport })
+                if (!transports.Any(transport => transport.Name == key))
+                    await session.CancelPendingAsync(key, "transport_disabled", now);
             var reminder = TimeSpan.FromHours(settings.ReminderHours);
             var count = 0;
-            var counter = new CapCounter { Recent = await session.CountDeliveriesSinceAsync(PlatformAlertDelivery.EmailTransport, now - CapWindow) };
             foreach (var kind in CoveredKinds)
             {
                 var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -43,32 +47,34 @@ public sealed class PlatformAlertService(
                             observation.SubjectId, observation.Subject, now);
                         session.AddCondition(condition);
                     }
-                    var delivered = observation.IsActive && observation.Severity >= NotificationSeverity.Critical && recipients.Count > 0;
+                    var admitted = observation.Deliverable && transports.Any(transport => transport.Recipients.Count > 0);
+                    var recoveryAdmitted = settings.RecoveryNotificationsEnabled && transports.Any(transport => transport.Recipients.Count > 0);
                     var decision = observation.IsActive
-                        ? condition.ObserveActive(observation, delivered, reminder, now)
-                        : condition.ObserveResolved(settings.RecoveryNotificationsEnabled && recipients.Count > 0, now);
+                        ? condition.ObserveActive(observation, admitted, reminder, now)
+                        : condition.ObserveResolved(recoveryAdmitted, observation.Count, now);
                     if (decision == PlatformAlertDecision.Recover)
                     {
-                        count += await EnqueueAsync(session, settings, recipients, condition, decision, counter,
+                        var opening = await session.DeliveredTransportsAsync(condition.Key, condition.Activations);
+                        count += await EnqueueAsync(session, settings, OpeningTransports(transports, opening), counters, condition, decision,
                             "Alert recovered", $"{condition.SubjectName} recovered.", NotificationSeverity.Info, now);
                     }
                     else if (decision is PlatformAlertDecision.Raise or PlatformAlertDecision.Remind)
                     {
-                        count += await EnqueueAsync(session, settings, recipients, condition, decision, counter, observation.Title, observation.Body, observation.Severity, now);
+                        count += await EnqueueAsync(session, settings, transports, counters, condition, decision, observation.Title, observation.Body, observation.Severity, now);
                     }
                 }
                 var ended = (await session.ListActiveConditionsAsync(kind)).Where(condition => !seen.Contains(condition.Key)).ToList();
                 foreach (var condition in ended)
                 {
-                    var recoveryAdmitted = settings.RecoveryNotificationsEnabled && recipients.Count > 0;
-                    if (condition.ObserveResolved(recoveryAdmitted, now) != PlatformAlertDecision.Recover) continue;
-                    count += await EnqueueAsync(session, settings, recipients, condition, PlatformAlertDecision.Recover, counter,
+                    var recoveryAdmitted = settings.RecoveryNotificationsEnabled && transports.Any(transport => transport.Recipients.Count > 0);
+                    if (condition.ObserveResolved(recoveryAdmitted, 0, now) != PlatformAlertDecision.Recover) continue;
+                    var opening = await session.DeliveredTransportsAsync(condition.Key, condition.Activations);
+                    count += await EnqueueAsync(session, settings, OpeningTransports(transports, opening), counters, condition, PlatformAlertDecision.Recover,
                         "Alert recovered", $"{condition.SubjectName} recovered.", NotificationSeverity.Info, now);
                 }
             }
             return count;
         }, cancellationToken);
-        return written;
     }
 
     public Task<int> PruneAsync(DateTimeOffset now, CancellationToken cancellationToken)
@@ -79,26 +85,46 @@ public sealed class PlatformAlertService(
 
     public PlatformAlertSettingsDefaults Defaults => new(options.ReminderHours, options.AlertHourlyCap, options.RecoveryNotificationsEnabled);
 
+    private static IReadOnlyList<TransportTarget> OpeningTransports(IReadOnlyList<TransportTarget> transports, IReadOnlySet<string> opening) =>
+        transports.Where(transport => opening.Contains(transport.Name)).ToList();
+
+    private static async Task<IReadOnlyList<TransportTarget>> ResolveTransportsAsync(IPlatformAlertSession session)
+    {
+        var transports = new List<TransportTarget>(2);
+        if (NotificationTransportRules.ReadEmail(await session.GetTransportAsync(NotificationTransports.Email)) is not null)
+            transports.Add(new TransportTarget(PlatformAlertDelivery.EmailTransport, await session.ListAdministratorEmailsAsync()));
+        if (NotificationTransportRules.ReadWebhook(await session.GetTransportAsync(NotificationTransports.Webhook)) is { } webhook)
+            transports.Add(new TransportTarget(PlatformAlertDelivery.WebhookTransport,
+                [NotificationTargets.Display(NotificationChannelKind.Webhook, webhook.Endpoint)]));
+        return transports;
+    }
+
     private async Task<int> EnqueueAsync(
-        IPlatformAlertSession session, PlatformAlertSettings settings, IReadOnlyList<string> recipients, PlatformAlertCondition condition,
-        PlatformAlertDecision decision, CapCounter counter, string title, string body, NotificationSeverity severity, DateTimeOffset now)
+        IPlatformAlertSession session, PlatformAlertSettings settings, IReadOnlyList<TransportTarget> transports, IReadOnlyDictionary<string, CapCounter> counters,
+        PlatformAlertCondition condition, PlatformAlertDecision decision, string title, string body, NotificationSeverity severity, DateTimeOffset now)
     {
         var eventKey = condition.EventKey(decision);
         var count = 0;
-        foreach (var recipient in recipients)
+        foreach (var transport in transports)
         {
-            var idempotencyKey = PlatformAlertDelivery.KeyOf(eventKey, recipient, PlatformAlertDelivery.EmailTransport);
-            if (await session.DeliveryExistsAsync(idempotencyKey)) continue;
-            var suppressed = counter.Recent >= settings.HourlyCap;
-            if (suppressed) condition.RecordSuppressed();
-            else counter.Recent++;
-            session.AddDelivery(new PlatformAlertDelivery(Guid.NewGuid(), condition.Key, eventKey, recipient, PlatformAlertDelivery.EmailTransport,
-                title, body, severity, now, suppressed ? "hourly_cap" : null));
-            count++;
+            var counter = counters[transport.Name];
+            foreach (var recipient in transport.Recipients)
+            {
+                var idempotencyKey = PlatformAlertDelivery.KeyOf(eventKey, recipient, transport.Name);
+                if (await session.DeliveryExistsAsync(idempotencyKey)) continue;
+                var suppressed = counter.Recent >= settings.HourlyCap;
+                if (suppressed) condition.RecordSuppressed();
+                else counter.Recent++;
+                session.AddDelivery(new PlatformAlertDelivery(Guid.NewGuid(), condition.Key, eventKey, recipient, transport.Name,
+                    title, body, severity, now, suppressed ? "hourly_cap" : null));
+                count++;
+            }
         }
-        if (count == 0) logger.LogDebug("Alert event {EventKey} already has deliveries.", eventKey);
+        if (count == 0) logger.LogDebug("Alert event {EventKey} has no new deliveries.", eventKey);
         return count;
     }
+
+    private sealed record TransportTarget(string Name, IReadOnlyList<string> Recipients);
 
     private sealed class CapCounter
     {

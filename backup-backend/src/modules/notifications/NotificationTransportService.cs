@@ -9,7 +9,8 @@ public sealed class NotificationTransportService(INotificationStore store, ISecr
     public async Task<IReadOnlyList<NotificationTransportView>> ListAsync(CancellationToken cancellationToken) =>
     [
         await GetAsync(NotificationTransports.Email, cancellationToken),
-        await GetAsync(NotificationTransports.Sms, cancellationToken)
+        await GetAsync(NotificationTransports.Sms, cancellationToken),
+        await GetAsync(NotificationTransports.Webhook, cancellationToken)
     ];
 
     public async Task<NotificationTransportView> GetAsync(string key, CancellationToken cancellationToken)
@@ -24,19 +25,41 @@ public sealed class NotificationTransportService(INotificationStore store, ISecr
     public async Task<NotificationResult<NotificationTransportView>> UpdateAsync(string key, TransportCommand command, NotificationActor actor, CancellationToken cancellationToken)
     {
         RequireKey(key);
-        var values = key == NotificationTransports.Email
-            ? NotificationTransportRules.ValidateEmail(command.Values, command.Enabled)
-            : NotificationTransportRules.ValidateSms(command.Values, command.Enabled);
-        if (key == NotificationTransports.Sms && values.TryGetValue("endpoint", out var endpoint) && !options.IsHttpsPortAllowed(new Uri(endpoint).Port))
+        var values = key switch
+        {
+            NotificationTransports.Email => NotificationTransportRules.ValidateEmail(command.Values, command.Enabled),
+            NotificationTransports.Sms => NotificationTransportRules.ValidateSms(command.Values, command.Enabled),
+            _ => NotificationTransportRules.ValidateWebhook(command.Values, command.Enabled)
+        };
+        if (key != NotificationTransports.Email && values.TryGetValue("endpoint", out var endpoint) && !options.IsHttpsPortAllowed(new Uri(endpoint).Port))
             throw new InvalidNotificationException("endpoint", "port_not_allowed");
         var now = time.GetUtcNow();
         var result = await store.MutateTransportAsync(key, actor, settings =>
         {
+            var addressKey = key == NotificationTransports.Email ? "host" : "endpoint";
+            var previousAddress = settings.Configuration.GetValueOrDefault(addressKey);
             var changed = settings.Apply(command.Enabled, values, now);
-            if (command.Enabled && NotificationTransportRules.ReadEmail(settings) is null && NotificationTransportRules.ReadSms(settings) is null)
-                throw new InvalidNotificationException("enabled", "incomplete_configuration");
-            return changed ? new TransportChange(NotificationAuditActions.TransportUpdated) : null;
+            string? obsolete = null;
+            var detached = false;
+            if (previousAddress is not null && settings.Configuration.GetValueOrDefault(addressKey) is { } nextAddress && !SameHost(previousAddress, nextAddress))
+            {
+                obsolete = settings.DetachSecret(now);
+                detached = obsolete is not null;
+            }
+            if (settings.Configuration.GetValueOrDefault("authentication") == "none")
+            {
+                var removed = settings.DetachSecret(now);
+                obsolete ??= removed;
+                detached |= removed is not null;
+            }
+            if (command.Enabled && !NotificationTransportRules.IsConfigured(settings))
+            {
+                if (!detached) throw new InvalidNotificationException("enabled", "incomplete_configuration");
+                settings.Apply(false, settings.Configuration, now);
+            }
+            return changed || obsolete is not null ? new TransportChange(NotificationAuditActions.TransportUpdated, obsolete) : null;
         }, cancellationToken);
+        await DiscardAsync(result.ObsoleteSecret);
         return Respond(result);
     }
 
@@ -62,7 +85,7 @@ public sealed class NotificationTransportService(INotificationStore store, ISecr
         {
             var previous = settings.DetachSecret(now);
             if (previous is null) return null;
-            if (settings.Enabled && NotificationTransportRules.ReadEmail(settings) is null && NotificationTransportRules.ReadSms(settings) is null)
+            if (settings.Enabled && !NotificationTransportRules.IsConfigured(settings))
                 settings.Apply(false, settings.Configuration, now);
             return new TransportChange(NotificationAuditActions.TransportSecretCleared, previous);
         }, cancellationToken);
@@ -73,6 +96,12 @@ public sealed class NotificationTransportService(INotificationStore store, ISecr
     private static void RequireKey(string key)
     {
         if (!NotificationTransports.IsValid(key)) throw new InvalidNotificationException("transport", "invalid_value");
+    }
+
+    private static bool SameHost(string first, string second)
+    {
+        static string Host(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) ? uri.Authority : value;
+        return string.Equals(Host(first), Host(second), StringComparison.OrdinalIgnoreCase);
     }
 
     private static NotificationResult<NotificationTransportView> Respond(TransportMutationResult result) =>

@@ -212,7 +212,7 @@ public sealed class PlatformAlertDeliveryIntegrationTests
     }
 
     [Fact]
-    public async Task An_expiring_public_https_certificate_raises_its_own_warning_without_a_message()
+    public async Task An_expiring_public_https_certificate_is_delivered_once_without_a_reminder()
     {
         await using var smtp = new TestSmtpServer();
         await WithWorldAsync(async world =>
@@ -223,12 +223,17 @@ public sealed class PlatformAlertDeliveryIntegrationTests
             {
                 Document = PlatformAlertWorld.Snapshot(certificates: [PlatformAlertWorld.Certificate(CertificateStates.Expiring, daysRemaining: 3)])
             };
+            var service = world.Service(source);
 
-            Assert.Equal(0, await world.Service(source).SweepAsync(default));
+            Assert.Equal(1, await service.SweepAsync(default));
             var condition = Assert.Single(await world.ConditionsAsync());
             Assert.Equal(("certificate:public_https:expiry", PlatformAlertKind.CertificateExpiry), (condition.Key, condition.Kind));
             Assert.Equal((PlatformAlertState.Active, NotificationSeverity.Warning), (condition.State, condition.Severity));
-            Assert.Empty(await world.DeliveriesAsync());
+            Assert.Single(await world.DeliveriesAsync());
+
+            world.Clock.Advance(TimeSpan.FromDays(2));
+            Assert.Equal(0, await service.SweepAsync(default));
+            Assert.Single(await world.DeliveriesAsync());
             Assert.Empty(smtp.Messages);
         });
     }
