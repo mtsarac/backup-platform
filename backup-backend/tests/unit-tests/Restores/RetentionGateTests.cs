@@ -119,6 +119,15 @@ public sealed class RetentionGateTests
     }
 
     [Fact]
+    public void Copies_asked_to_go_are_still_confirmed_because_one_may_have_to_stand_in_for_another()
+    {
+        RestoreChainMember[] members = [Full(Guid.NewGuid(), 0, 100, 110)];
+        RetentionBackup[] backups = [Backup(members[0], Copy(), Copy())];
+
+        Assert.Equal(Copies(backups).Order(), Gate(backups, members).Witnesses(Copies(backups)).Order());
+    }
+
+    [Fact]
     public void A_backup_without_a_chain_is_kept_until_it_leaves_the_period()
     {
         RetentionBackup[] backups =

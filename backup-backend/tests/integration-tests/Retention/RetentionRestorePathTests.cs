@@ -278,6 +278,18 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
     }
 
     [Fact]
+    public async Task A_due_copy_is_not_deleted_on_behalf_of_another_due_copy_that_is_gone_from_storage()
+    {
+        var seed = await SeedNeededFullWithTwoCopiesAsync();
+        await MarkEveryCopyAsync(seed.ArtifactId, seed.Now);
+
+        await new RetentionWorld(fixture).Store().ClaimDueDeletionsAsync("test-node", seed.Now.AddHours(2), TimeSpan.FromMinutes(5), 500, default,
+            isStored: (replica, _) => Task.FromResult(replica.Id != seed.SecondId));
+
+        Assert.Equal(BackupReplicaStatus.Available, (await ReplicaAsync(seed.FirstId)).Status);
+    }
+
+    [Fact]
     public async Task A_copy_already_handed_over_is_withheld_audited_and_finally_stopped_when_the_other_is_lost()
     {
         var seed = await SeedNeededFullWithTwoCopiesAsync();

@@ -41,7 +41,7 @@ public sealed class RetentionGate
         var lost = touched.Where(_members.ContainsKey).Select(id => _members[id]).ToArray();
         return _backups.Where(backup => touched.Contains(backup.ArtifactId)
                 || _members.TryGetValue(backup.ArtifactId, out var member) && lost.Any(gone => Rivals(gone, member)))
-            .SelectMany(backup => backup.Copies).Where(copy => copy.Justifies && !requested.Contains(copy.ReplicaId))
+            .SelectMany(backup => backup.Copies).Where(copy => copy.Justifies)
             .Select(copy => copy.ReplicaId).ToHashSet();
     }
 
