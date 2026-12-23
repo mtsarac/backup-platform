@@ -50,7 +50,7 @@ public sealed class PostgreSqlUserAccessStore(DbContextOptions<PlatformDbContext
         foreach (var tenantId in tenantIds)
         {
             var otherAdmins = await context.Users.CountAsync(user => user.Id != userId && user.Role == UserRole.UserAdmin
-                && !user.IsManuallyDisabled && !user.IsSecurityDisabled && !user.IsNoMembershipDisabled && user.DeletionRequestedAt == null
+                && !user.IsManuallyDisabled && !user.IsNoMembershipDisabled && user.DeletionRequestedAt == null
                 && context.TenantMemberships.Any(membership => membership.UserId == user.Id && membership.TenantId == tenantId), cancellationToken);
             if (otherAdmins == 0) return true;
         }

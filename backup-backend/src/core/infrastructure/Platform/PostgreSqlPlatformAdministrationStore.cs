@@ -242,7 +242,6 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         public required UserRole Role { get; init; }
         public required int MembershipCount { get; init; }
         public required bool IsManuallyDisabled { get; init; }
-        public required bool IsSecurityDisabled { get; init; }
         public required bool IsNoMembershipDisabled { get; init; }
         public string? ManualDisableReason { get; init; }
         public DateTimeOffset? DeletionRequestedAt { get; init; }
@@ -254,7 +253,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         .Text("email", row => row.Email)
         .Ordinal("role", row => row.Role, UserRole.UserAdmin, UserRole.PlatformAdmin)
         .Value("membershipCount", row => row.MembershipCount)
-        .Ordinal("isDisabled", row => row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null, true, false);
+        .Ordinal("isDisabled", row => row.IsManuallyDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null, true, false);
 
     private static IQueryable<UserRow> UsersQuery(PlatformOperationsDbContext context) =>
         from user in context.Users.AsNoTracking()
@@ -263,14 +262,14 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         select new UserRow
         {
             Id = user.Id, DisplayName = user.DisplayName, Role = user.Role,
-            IsManuallyDisabled = user.IsManuallyDisabled, IsSecurityDisabled = user.IsSecurityDisabled, IsNoMembershipDisabled = user.IsNoMembershipDisabled,
+            IsManuallyDisabled = user.IsManuallyDisabled, IsNoMembershipDisabled = user.IsNoMembershipDisabled,
             ManualDisableReason = user.ManualDisableReason, DeletionRequestedAt = user.DeletionRequestedAt,
             Login = credential == null ? null : credential.LoginIdentifier, Email = credential == null ? null : credential.Email,
             MembershipCount = context.TenantMemberships.Count(membership => membership.UserId == user.Id)
         };
 
     private static PagedResult<PlatformUserItem> ToUserPage(PagedResult<UserRow> page) => new(
-        page.Items.Select(row => new PlatformUserItem(row.Id, row.DisplayName, row.Login, row.Email, row.Role, row.MembershipCount, row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null, row.IsManuallyDisabled, row.IsSecurityDisabled, row.IsNoMembershipDisabled, row.ManualDisableReason, row.DeletionRequestedAt)).ToList(),
+        page.Items.Select(row => new PlatformUserItem(row.Id, row.DisplayName, row.Login, row.Email, row.Role, row.MembershipCount, row.IsManuallyDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null, row.IsManuallyDisabled, row.IsNoMembershipDisabled, row.ManualDisableReason, row.DeletionRequestedAt)).ToList(),
         page.TotalCount, page.Page, page.PageSize);
 
     public async Task<PagedResult<PlatformUserItem>> ListUsersAsync(ListQuery query, UserRole? role, bool? disabled, CancellationToken cancellationToken)
@@ -278,7 +277,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         await using var context = PlatformOperationsDbContext.Create(options);
         var page = await UsersQuery(context)
             .Where(row => role == null || row.Role == role)
-            .Where(row => disabled == null || (row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null) == disabled.Value)
+            .Where(row => disabled == null || (row.IsManuallyDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null) == disabled.Value)
             .ApplySearch(query, row => row.DisplayName, row => row.Login, row => row.Email)
             .ApplySort(UserSorts, query, "displayName", row => row.Id)
             .ToPagedResultAsync(query, cancellationToken);
@@ -317,7 +316,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         try { await context.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         { return new(PlatformChangeOutcome.LoginTaken); }
-        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(userId, displayName, username, email, role, tenantIds.Count, false, false, false, false, null));
+        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(userId, displayName, username, email, role, tenantIds.Count, false, false, false, null));
     }
 
     public async Task<PlatformChange<PlatformUserItem>> UpdateUserAsync(
@@ -334,7 +333,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         var credential = await context.PasswordCredentials.SingleOrDefaultAsync(row => row.UserId == userId, cancellationToken);
         if (credential is null) return new(PlatformChangeOutcome.UserNotFound);
         if (user.DisplayName == displayName && user.Role == role && credential.LoginIdentifier == username && credential.Email == email)
-            return new(PlatformChangeOutcome.Unchanged, new PlatformUserItem(userId, displayName, username, email, role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
+            return new(PlatformChangeOutcome.Unchanged, new PlatformUserItem(userId, displayName, username, email, role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
         var emailChanged = credential.NormalizedEmail != (email is null ? null : LoginIdentifierNormalizer.NormalizeEmail(email));
         user.Rename(displayName);
         user.ChangeRole(role);
@@ -346,7 +345,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         { return new(PlatformChangeOutcome.LoginTaken); }
         await transaction.CommitAsync(cancellationToken);
-        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(userId, displayName, username, email, role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
+        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(userId, displayName, username, email, role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
     }
 
     public async Task<PlatformChange<PlatformUserItem>> DisableUserAsync(
@@ -367,7 +366,6 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
                 SELECT "Id" AS "Value" FROM users
                 WHERE "Role" = {(int)UserRole.PlatformAdmin}
                   AND "IsManuallyDisabled" = false
-                  AND "IsSecurityDisabled" = false
                   AND "IsNoMembershipDisabled" = false
                 FOR UPDATE
                 """).ToListAsync(cancellationToken);
@@ -378,7 +376,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         }
         if (user.IsManuallyDisabled && user.ManualDisableReason == reason)
         {
-            return new(PlatformChangeOutcome.Unchanged, new PlatformUserItem(userId, user.DisplayName, credential?.LoginIdentifier, credential?.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
+            return new(PlatformChangeOutcome.Unchanged, new PlatformUserItem(userId, user.DisplayName, credential?.LoginIdentifier, credential?.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
         }
 
         user.DisableManual(reason);
@@ -388,7 +386,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         await SecurityNotifications.RecordAsync(context, userId, NotificationEventTypes.SecurityAccountDisabled, now, cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(userId, user.DisplayName, credential?.LoginIdentifier, credential?.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
+        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(userId, user.DisplayName, credential?.LoginIdentifier, credential?.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
     }
 
     public async Task<PlatformChange<PlatformUserItem>> EnableUserAsync(
@@ -405,7 +403,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
 
         if (!user.IsManuallyDisabled)
         {
-            return new(PlatformChangeOutcome.Unchanged, new PlatformUserItem(userId, user.DisplayName, credential?.LoginIdentifier, credential?.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
+            return new(PlatformChangeOutcome.Unchanged, new PlatformUserItem(userId, user.DisplayName, credential?.LoginIdentifier, credential?.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
         }
 
         user.EnableManual();
@@ -414,7 +412,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         await SecurityNotifications.RecordAsync(context, userId, NotificationEventTypes.SecurityAccountEnabled, now, cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(userId, user.DisplayName, credential?.LoginIdentifier, credential?.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
+        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(userId, user.DisplayName, credential?.LoginIdentifier, credential?.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
     }
 
     public async Task<PlatformChange<PlatformUserItem>> AssignTemporaryPasswordAsync(
@@ -435,7 +433,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         var count = await context.TenantMemberships.CountAsync(row => row.UserId == targetUserId, cancellationToken);
-        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(targetUserId, user.DisplayName, credential.LoginIdentifier, credential.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
+        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(targetUserId, user.DisplayName, credential.LoginIdentifier, credential.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
     }
 
     private static readonly SortMap<MembershipRow> MembershipSorts = SortMap<MembershipRow>.Create()

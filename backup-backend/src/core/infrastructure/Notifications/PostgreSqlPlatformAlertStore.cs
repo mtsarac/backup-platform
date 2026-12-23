@@ -258,7 +258,7 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
         public async Task<IReadOnlyList<string>> ListAdministratorEmailsAsync() =>
             await (from user in context.Users.AsNoTracking()
                    join credential in context.PasswordCredentials.AsNoTracking() on user.Id equals credential.UserId
-                   where user.Role == UserRole.PlatformAdmin && !user.IsManuallyDisabled && !user.IsSecurityDisabled
+                   where user.Role == UserRole.PlatformAdmin && !user.IsManuallyDisabled
                        && !user.IsNoMembershipDisabled && user.DeletionRequestedAt == null && credential.Email != null
                    select credential.Email!).Distinct().OrderBy(email => email).ToListAsync();
 

@@ -53,7 +53,7 @@ public sealed class PostgreSqlCentralAuthorizationService(DbContextOptions<Platf
     public async Task<bool> IsPlatformAdminAsync(UserId userId, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        return await context.Users.AsNoTracking().AnyAsync(u => u.Id == userId && !u.IsManuallyDisabled && !u.IsSecurityDisabled && !u.IsNoMembershipDisabled && u.Role == UserRole.PlatformAdmin, cancellationToken);
+        return await context.Users.AsNoTracking().AnyAsync(u => u.Id == userId && !u.IsManuallyDisabled && !u.IsNoMembershipDisabled && u.Role == UserRole.PlatformAdmin, cancellationToken);
     }
     public async Task<DownloadAuthorizationResult> EvaluateDownloadAccessAsync(UserId userId, TenantId tenantId, Guid artifactId, Guid? shareId, CancellationToken cancellationToken, bool allowExpiredShare = false)
     {
