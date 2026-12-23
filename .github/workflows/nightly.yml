@@ -30,6 +30,10 @@ jobs:
     name: Integration
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     env:
       BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY: /usr/lib/postgresql/18/bin
       BACKUP_PLATFORM_TEST_POSTGRES_OLD_TOOLS_DIRECTORY: /usr/lib/postgresql/16/bin
@@ -59,13 +63,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y postgresql-18 postgresql-client-16
       - name: Integration tests
-        working-directory: backup-backend
         run: >
-          dotnet test tests/integration-tests -c Release --no-restore
-          --results-directory ../TestResults
-          --logger "trx;LogFileName=integration-tests.trx"
-          --filter "FullyQualifiedName!~RealBrowserDirectDownloadSmokeTests"
-          -- xUnit.MaxParallelThreads=4
+          scripts/integration/run-integration.sh --part ${{ matrix.part }}/4 --results TestResults
+          --exclude "FullyQualifiedName!~RealBrowserDirectDownloadSmokeTests"
       - name: Test report
         if: ${{ !cancelled() }}
         run: python3 .github/scripts/trx_report.py --require-passed TestResults
@@ -73,7 +73,7 @@ jobs:
         if: ${{ failure() && !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: nightly-integration-failure
+          name: nightly-integration-failure-${{ matrix.part }}
           path: TestResults
           retention-days: 7
           if-no-files-found: ignore

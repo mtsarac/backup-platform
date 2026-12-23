@@ -205,6 +205,36 @@ class RunIntegrationTests(unittest.TestCase):
         subprocess.run([sys.executable, str(tool), "measure", str(rss), sys.executable, "-c", orphaning], check=True, timeout=15)
         self.assertGreater(int(rss.read_text()), 150_000_000)
 
+    def test_one_part_of_a_full_run_keeps_its_results_and_the_parts_add_up(self):
+        tests = [f"App.C{i}Tests.Works" for i in range(9)]
+        ran = []
+        for number in range(1, 5):
+            self.calls_file.unlink(missing_ok=True)
+            results = self.root / f"results-{number}"
+            result = self.invoke("--part", f"{number}/4", "--results", str(results), env_overrides={"BP_TEST_LIST": ",".join(tests)})
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(len(self.part_runs()), 1)
+            self.assertIn(f"part {number}/4: tests=", result.stdout)
+            self.assertTrue((results / f"part-{number}" / "result.trx").is_file())
+            ran += self.classes_in(self.part_runs()[0])
+        self.assertEqual(sorted(ran), sorted(t.rsplit(".", 1)[0] for t in tests))
+
+    def test_a_part_request_that_does_not_match_the_plan_fails_before_testing(self):
+        tests = ",".join(f"App.C{i}Tests.Works" for i in range(9))
+        for requested in ("1/3", "5/4", "0/4", "x"):
+            with self.subTest(requested=requested):
+                self.calls_file.unlink(missing_ok=True)
+                result = self.invoke("--part", requested, env_overrides={"BP_TEST_LIST": tests})
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(self.part_runs(), [])
+
+    def test_nightly_runs_every_part_of_the_full_suite(self):
+        workflow = (REPO / ".github/workflows/nightly.yml").read_text(encoding="utf-8")
+        parts = int(re.search(r"^PARTS = (\d+)$", (REPO / "scripts/integration/integration-parts.py").read_text(encoding="utf-8"), re.M)[1])
+        matrix = re.search(r"part: \[([\d, ]+)\]", workflow)[1]
+        self.assertEqual([int(number) for number in matrix.split(",")], list(range(1, parts + 1)))
+        self.assertIn(f"--part ${{{{ matrix.part }}}}/{parts} ", workflow)
+
     def test_full_run_keeps_classes_that_share_a_container_in_one_part(self):
         repo = self.init_repo([])
         root = repo / "backup-backend/tests/integration-tests"

@@ -158,12 +158,14 @@ def compare(part, results):
     )
 
 
-def summary(out_dir, command, duration, run_status):
+def summary(out_dir, command, duration, run_status, only_part=None):
     planned = json.loads((out_dir / "plan.json").read_text(encoding="utf-8"))
     totals = Counter()
     lines = []
     errors = []
     for number, part in enumerate(planned, 1):
+        if only_part and number != only_part:
+            continue
         results = read_results(out_dir / f"part-{number}" / "result.trx")
         outcomes = Counter(outcome for _, _, outcome in results)
         passed, skipped = outcomes["Passed"], outcomes["NotExecuted"]
@@ -201,7 +203,7 @@ def main(argv):
     if action == "measure":
         return measure(Path(args[0]), args[1:])
     if action == "summary":
-        return summary(Path(args[0]), args[1], float(args[2]), int(args[3]))
+        return summary(Path(args[0]), args[1], float(args[2]), int(args[3]), *map(int, args[4:]))
     raise SystemExit(f"Error: unknown action {action}")
 
 
