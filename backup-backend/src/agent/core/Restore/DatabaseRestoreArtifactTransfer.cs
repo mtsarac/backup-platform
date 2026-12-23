@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Security.Cryptography;
+using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Agent.Core.Backup;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.BackupProviders.Abstractions.Database;

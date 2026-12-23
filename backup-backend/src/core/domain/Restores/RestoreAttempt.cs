@@ -161,7 +161,7 @@ public sealed record RestoreCompletion(RestoreStatus Status, string? FailureCode
                     throw new InvalidOperationException("Success requires a running attempt and a valid target state.");
                 break;
             case RestoreStatus.Failed:
-                if (!RestoreFailureCodes.IsAgentReportable(FailureCode)) throw new ArgumentException("Invalid failure category.");
+                if (string.IsNullOrWhiteSpace(FailureCode) || RestoreFailureCodes.IsPlatformOnly(FailureCode)) throw new ArgumentException("Invalid failure category.");
                 if (TargetState == RestoreTargetState.Online) throw new ArgumentException("A failed restore cannot leave an online restored database.");
                 break;
             case RestoreStatus.Cancelled:

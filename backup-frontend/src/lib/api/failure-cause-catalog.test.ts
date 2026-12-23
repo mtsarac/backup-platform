@@ -1,0 +1,36 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { changeLanguage } from '@/lib/i18n/runtime'
+import { failureMessage } from './failure-messages'
+
+const declared = (file: string, className: string, scope?: 'restore') => {
+  const source = readFileSync(resolve(import.meta.dirname, '../../../../backup-backend/src/core', file), 'utf8')
+  const body = source.split(`static class ${className}`)[1]!.split('\n}')[0]!
+  const codes = [...body.matchAll(/const string \w+ = "([^"]+)"/g)].map(match => match[1]!)
+  if (codes.length === 0) throw new Error(`No codes found in ${className}`)
+  return codes.map(code => [className, code, scope] as const)
+}
+
+const causes = [
+  ...declared('domain/Backups/BackupFailureCodes.cs', 'BackupFailureCodes'),
+  ...declared('domain/Backups/ReplicaRepairFailureCodes.cs', 'ReplicaRepairFailureCodes'),
+  ...declared('domain/Backups/BackupScheduleOccurrence.cs', 'BackupAdmissionDenialCodes'),
+  ...declared('domain/Restores/RestoreFailureCodes.cs', 'RestoreFailureCodes', 'restore'),
+  ...declared('contracts/Restores/RestoreAgentFailureCodes.cs', 'RestoreAgentFailureCodes', 'restore'),
+]
+
+describe('failure cause catalog', () => {
+  afterEach(() => changeLanguage('tr'))
+
+  it.each(causes)('%s %s has a Turkish and an English text', async (_, code, scope) => {
+    const turkish = failureMessage(code, scope)
+    expect(turkish).not.toBe(failureMessage('not-a-code', scope))
+
+    await changeLanguage('en')
+
+    expect(failureMessage(code, scope)).not.toBe(turkish)
+    expect(failureMessage(code, scope)).not.toBe(failureMessage('not-a-code', scope))
+  })
+})

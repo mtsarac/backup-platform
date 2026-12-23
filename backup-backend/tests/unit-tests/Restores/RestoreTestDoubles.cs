@@ -1,5 +1,6 @@
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Restores;
+using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Restores;
@@ -216,7 +217,7 @@ internal static class RestoreFixtures
 
     public static RestoreCompletion Success(string? resultJson = null) => new(RestoreStatus.Succeeded, null, RestoreTargetState.Online, resultJson);
 
-    public static RestoreCompletion Failure(string code = RestoreFailureCodes.SqlRestoreFailed, RestoreTargetState state = RestoreTargetState.PartiallyRestored) =>
+    public static RestoreCompletion Failure(string code = RestoreAgentFailureCodes.SqlRestoreFailed, RestoreTargetState state = RestoreTargetState.PartiallyRestored) =>
         new(RestoreStatus.Failed, code, state, null);
 
     public static BackupArtifact Artifact(TenantId? tenant = null, string backupType = BackupTypes.Full) =>

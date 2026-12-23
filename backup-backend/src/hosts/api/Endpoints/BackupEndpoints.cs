@@ -277,28 +277,12 @@ public static class BackupEndpoints
             case BackupStartOutcome.SkippedOverlap:
                 return Results.Conflict(new { error = "overlap_skipped", message = "The job's overlap policy is Skip and another run of this job is active; no run was started.", activeRunId = result.ActiveRunId });
             case BackupStartOutcome.AdmissionDenied:
-                return Results.Conflict(new { error = "admission_denied", code = result.DenialCode, message = AdmissionMessage(result.DenialCode) });
+                return Results.Conflict(new { error = "admission_denied", code = result.DenialCode, message = BackupOrchestrator.AdmissionMessage(result.DenialCode) });
             default:
                 await HintAsync(push, result.Run!.AgentId, "WorkAvailable", logger);
                 return Results.Ok(BackupOrchestrator.ToView(result.Run));
         }
     }
-
-    private static string AdmissionMessage(string? code) => code switch
-    {
-        BackupAdmissionDenialCodes.SubscriptionRequired => "The tenant has no active subscription; no run was started.",
-        BackupAdmissionDenialCodes.QuotaSizeUnknown => "The backup size is not yet known, so space cannot be reserved safely under the hard storage quota; no run was started. Ask an administrator to establish a size estimate.",
-        BackupAdmissionDenialCodes.QuotaBoundedUploadUnsupported => "The agent does not enforce the hard storage quota before uploading; update the agent. No run was started.",
-        BackupAdmissionDenialCodes.StorageConnectionDisabled => "The job's storage connection is disabled; no run was started. Existing backups on it stay available.",
-        BackupAdmissionDenialCodes.StorageConnectionUnavailable => "The job's storage connection does not exist for this tenant and provider; no run was started.",
-        BackupAdmissionDenialCodes.MultiDestinationExecutionNotSupported => "This occurrence was recorded while multi-destination backup execution was not available; no run was started.",
-        BackupAdmissionDenialCodes.AgentMultiDestinationUnsupported => "The job's agent has not reported support for multi-destination backups: it is outdated, or it has not finished connecting yet (a new agent reports within seconds of its first heartbeat). Retry shortly or update the agent. No run was started.",
-        BackupAdmissionDenialCodes.AgentCentralUploadUnsupported => "The job's agent has not reported support for uploading to central storage over HTTPS; update the agent and enable central upload in its configuration. No run was started.",
-        BackupAdmissionDenialCodes.AgentEngineUnsupported => "The job's agent has not reported support for the selected backup engine; no run was started.",
-        BackupAdmissionDenialCodes.DestinationCombinationUnsupported => "The job's storage destinations cannot run together as configured: the same connection is used more than once, or the job's agent does not support one of the destination types or the 3-2-1 check; no run was started.",
-        BackupAdmissionDenialCodes.ThreeTwoOneUnsatisfied => "The job enforces 3-2-1, but its destinations do not span at least two media classes with one off-site copy; set the media class and site of the storage connections and the job's source site, then retry. No run was started.",
-        _ => "The backup does not fit in the remaining storage quota; no run was started."
-    };
 
     private static async Task<IResult> ListRunsAsync(Guid? jobId, Guid? agentId, string? status, string? trigger,
         DateTimeOffset? from, DateTimeOffset? to, [AsParameters] ListParams list,

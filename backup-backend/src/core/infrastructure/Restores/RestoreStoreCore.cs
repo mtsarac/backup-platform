@@ -1,3 +1,4 @@
+using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.Domain.Backups;
 using System.Linq.Expressions;
@@ -477,7 +478,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
                     {
                         var partFailToken = Guid.NewGuid();
                         next.Claim(partFailToken, now, leaseDuration);
-                        next.Complete(partFailToken, now, new RestoreCompletion(RestoreStatus.Failed, RestoreFailureCodes.ReplicaUnavailable, RestoreTargetState.NotModified, null, TemporaryDatabaseRemoved: true));
+                        next.Complete(partFailToken, now, new RestoreCompletion(RestoreStatus.Failed, RestoreAgentFailureCodes.ReplicaUnavailable, RestoreTargetState.NotModified, null, TemporaryDatabaseRemoved: true));
                         AddTerminalAudits(context);
                         await context.SaveChangesAsync(cancellationToken);
                         continue;
@@ -496,7 +497,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
 
             var failToken = Guid.NewGuid();
             next.Claim(failToken, now, leaseDuration);
-            next.Complete(failToken, now, new RestoreCompletion(RestoreStatus.Failed, RestoreFailureCodes.ReplicaUnavailable, RestoreTargetState.NotModified, null, TemporaryDatabaseRemoved: true));
+            next.Complete(failToken, now, new RestoreCompletion(RestoreStatus.Failed, RestoreAgentFailureCodes.ReplicaUnavailable, RestoreTargetState.NotModified, null, TemporaryDatabaseRemoved: true));
             AddTerminalAudits(context);
             await context.SaveChangesAsync(cancellationToken);
             continue;
@@ -595,7 +596,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
             return new(ClaimFinalizeOutcome.Claimed, claim);
         }
 
-        op.Complete(token, now, new RestoreCompletion(RestoreStatus.Failed, RestoreFailureCodes.ReplicaUnavailable, RestoreTargetState.NotModified, null, TemporaryDatabaseRemoved: true));
+        op.Complete(token, now, new RestoreCompletion(RestoreStatus.Failed, RestoreAgentFailureCodes.ReplicaUnavailable, RestoreTargetState.NotModified, null, TemporaryDatabaseRemoved: true));
         AddTerminalAudits(context);
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

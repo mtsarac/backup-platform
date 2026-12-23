@@ -70,6 +70,8 @@ public static class BackupFailureCodes
 
     public static bool IsPlatformGenerated(string? code) => code is ChainAnchorMissing;
 
+    public static bool IsKnown(string? code) => IsAgentReportable(code) || IsPlatformGenerated(code) || code is Cancelled or AgentLost or ScheduleGraceExpired;
+
     public static bool IsRetryable(string? code) => code switch
     {
         null => false,

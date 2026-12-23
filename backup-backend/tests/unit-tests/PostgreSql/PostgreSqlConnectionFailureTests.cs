@@ -66,8 +66,30 @@ public sealed class PostgreSqlConnectionFailureTests
         var restore = PostgreSqlRestoreProvider.Failure(error, RestoreFailureKind.PreCheckFailed, RestoreExecutionStage.PreparingTarget);
 
         Assert.Equal(("server_tls_unavailable", BackupFailureCause.ServerTlsUnavailable), (backup.ReasonCode, backup.Cause));
-        Assert.Equal(("server_tls_unavailable", BackupFailureCause.InvalidConfiguration), (restore.ReasonCode, restore.Cause));
+        Assert.Equal(("server_tls_unavailable", BackupFailureCause.ServerTlsUnavailable), (restore.ReasonCode, restore.Cause));
         Assert.Equal("server_tls_unavailable", BackupPlatform.BackupProviders.PostgreSql.Restore.PostgreSqlRestoreVerifier.ReasonFor(error, "unexpected"));
+    }
+
+    [Theory]
+    [MemberData(nameof(Failures))]
+    public void BackupAndRestoreNameTheSameCauseForTheSameFailure(string scenario, Exception exception, DatabaseFailureKind expected)
+    {
+        var error = PostgreSqlSession.Translate(NullLogger.Instance, "connect", exception, timedOut: false);
+
+        var backup = PostgreSqlFailures.FromConnection(error);
+        var restore = PostgreSqlRestoreProvider.Failure(error, RestoreFailureKind.PreCheckFailed, RestoreExecutionStage.PreparingTarget);
+
+        Assert.Equal((scenario, expected, backup.ReasonCode, backup.Cause), (scenario, error.Kind, restore.ReasonCode, restore.Cause));
+    }
+
+    [Theory]
+    [InlineData(DatabaseFailureKind.InvalidConfiguration, BackupFailureCause.InvalidConfiguration)]
+    [InlineData(DatabaseFailureKind.ServerTlsUnavailable, BackupFailureCause.ServerTlsUnavailable)]
+    public void ARestoreNamesBadSettingsAndAMissingTlsOfferAsBackupDoes(DatabaseFailureKind kind, BackupFailureCause cause)
+    {
+        var restore = PostgreSqlRestoreProvider.Failure(new DatabaseProviderException(kind, "no"), RestoreFailureKind.PreCheckFailed, RestoreExecutionStage.PreparingTarget);
+
+        Assert.Equal(cause, restore.Cause);
     }
 
     [Fact]
