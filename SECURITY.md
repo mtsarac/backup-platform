@@ -49,7 +49,7 @@ Encryption is server managed. The platform generates a wrap key per tenant, seal
 
 ## Accounts
 
-- Passwords: at least 8 characters, no composition rule, checked against a bundled list of common and breached passwords. The bootstrap administrator password is the exception: it needs at least 12 characters and is not checked against that list. An initial or temporary password must be changed at the next sign-in; until then the session can only change the password or sign out.
+- Passwords: a password the user chooses needs at least 8 characters, has no composition rule and is checked against a bundled list of common and breached passwords. The bootstrap administrator password needs at least 12. An initial or temporary password set by an administrator has no length rule and is not checked against the list, because it must be changed at the next sign-in; until then the session can only change the password or sign out.
 - Changing a password ends the account's other sessions and counts a wrong current password as a failed sign-in; a session that still waits for its second factor cannot change it.
 - Second factors: TOTP and passkeys, with recovery codes. A session waiting for its second factor cannot reach any other API.
 - Sign-in attempts are rate limited per account and per IP address with a counter shared by all API nodes. A successful password verification clears its account and IP counters; a user with valid credentials can therefore reset the shared IP counter, while other accounts' counters remain in force. Second-factor attempts are limited per account, not per IP. IPv6 clients share one IP counter per /64 prefix.

@@ -54,12 +54,7 @@ public static class BackupTaskEndpoints
         };
         var result = await store.StartAttemptAsync(command, cancellationToken);
         if (result != BackupMutationResult.Accepted) return Mutation(result);
-        var lease = await store.RenewLeaseAsync(command, BackupOrchestrator.LeaseDuration, cancellationToken);
-        return lease is null ? Mutation(BackupMutationResult.Conflict) : Results.Ok(new BackupTaskLeaseResponse
-        {
-            LeaseExpiresAt = lease.LeaseExpiresAt, CancellationRequested = lease.CancellationRequested, PauseRequested = lease.PauseRequested,
-            TimeRulePauseRequested = (await bandwidth.PolicyAsync(command, UploadSliceAction.Observe, cancellationToken))?.PauseRequested == true
-        });
+        return await RenewedLeaseAsync(command, store, bandwidth, cancellationToken);
     }
 
     private static async Task<IResult> RenewAsync(Guid attemptId, BackupTaskLeaseRequest request, ICurrentAgent agent,
@@ -69,6 +64,12 @@ public static class BackupTaskEndpoints
         if (workspaceOperation is null) return StorageMoving();
         if (request.LeaseToken == Guid.Empty) return Invalid();
         var command = service.Command(agent.Identity!, attemptId, request.LeaseToken);
+        return await RenewedLeaseAsync(command, store, bandwidth, cancellationToken);
+    }
+
+    private static async Task<IResult> RenewedLeaseAsync(BackupLeaseCommand command, IBackupRunPlatformStore store,
+        UploadBandwidthService bandwidth, CancellationToken cancellationToken)
+    {
         var lease = await store.RenewLeaseAsync(command, BackupOrchestrator.LeaseDuration, cancellationToken);
         return lease is null ? Mutation(BackupMutationResult.Conflict) : Results.Ok(new BackupTaskLeaseResponse
         {

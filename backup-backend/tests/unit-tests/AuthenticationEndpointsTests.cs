@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 
 namespace BackupPlatform.UnitTests;
@@ -174,14 +175,84 @@ public sealed class AuthenticationEndpointsTests
         Assert.Equal("passkey_not_enrolled", sfBody.GetProperty("error").GetString());
     }
 
-    private static EndpointHarness CreateHarness(UserId userId, string password, Guid? existingPasskeyId = null, bool hasTotp = false, bool loginLocked = false)
+    [Theory]
+    [InlineData("/api/auth/passkeys/second-factor/options")]
+    [InlineData("/api/auth/passkeys/register")]
+    public async Task PasskeyFailure_AnswersAFixedCodeAndLogsOnlyTheExceptionType(string path)
+    {
+        var userId = UserId.New();
+        var log = new CapturedLog();
+        await using var harness = CreateHarness(userId, "Correct-password-123!", Guid.NewGuid(), challengeFailure: "secret store detail", log: log);
+        var body = path.EndsWith("register", StringComparison.Ordinal)
+            ? new RegisterPasskeyRequest
+            {
+                ChallengeId = Guid.NewGuid(),
+                Name = "Laptop Key",
+                Response = new Fido2NetLib.AuthenticatorAttestationRawResponse
+                {
+                    Id = "AQID",
+                    RawId = [1, 2, 3],
+                    Type = Fido2NetLib.Objects.PublicKeyCredentialType.PublicKey,
+                    Response = new Fido2NetLib.AuthenticatorAttestationRawResponse.AttestationResponse
+                    {
+                        AttestationObject = [1, 2, 3],
+                        ClientDataJson = [1, 2, 3]
+                    }
+                },
+                CurrentPassword = "Correct-password-123!"
+            }
+            : null;
+
+        var (status, response) = await harness.InvokeAsync("POST", path, userId, Guid.NewGuid(), SessionAuthenticationState.FullyAuthenticated, body);
+
+        Assert.Equal(StatusCodes.Status400BadRequest, status);
+        Assert.Equal("authentication_failed", response.GetProperty("error").GetString());
+        Assert.DoesNotContain("secret store detail", response.GetRawText());
+        Assert.Contains(log.Entries, entry => entry.Contains(nameof(InvalidOperationException), StringComparison.Ordinal));
+        Assert.DoesNotContain(log.Entries, entry => entry.Contains("secret store detail", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task RegisterPasskey_WithABlankName_AnswersInvalidRequest()
+    {
+        var userId = UserId.New();
+        await using var harness = CreateHarness(userId, "Correct-password-123!");
+
+        var (status, body) = await harness.InvokeAsync("POST", "/api/auth/passkeys/register", userId, Guid.NewGuid(), SessionAuthenticationState.FullyAuthenticated,
+            new RegisterPasskeyRequest
+            {
+                ChallengeId = Guid.NewGuid(),
+                Name = " ",
+                Response = new Fido2NetLib.AuthenticatorAttestationRawResponse { Id = "AQID", RawId = [1, 2, 3] },
+                CurrentPassword = "Correct-password-123!"
+            });
+
+        Assert.Equal(StatusCodes.Status400BadRequest, status);
+        Assert.Equal("invalid_request", body.GetProperty("error").GetString());
+    }
+
+    private sealed class CapturedLog : ILoggerProvider, ILogger
+    {
+        public List<string> Entries { get; } = [];
+        public ILogger CreateLogger(string categoryName) => this;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Entries.Add(formatter(state, exception) + exception);
+        }
+        public void Dispose() { }
+    }
+
+    private static EndpointHarness CreateHarness(UserId userId, string password, Guid? existingPasskeyId = null, bool hasTotp = false, bool loginLocked = false, string? challengeFailure = null, CapturedLog? log = null)
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 24, 12, 0, 0, TimeSpan.Zero));
         var hasher = new PasswordHashService();
-        var store = new InMemoryAuthStore(new PasswordCredential(userId, "alice", hasher.Hash(userId, password)), existingPasskeyId, hasTotp);
+        var store = new InMemoryAuthStore(new PasswordCredential(userId, "alice", hasher.Hash(userId, password)), existingPasskeyId, hasTotp, challengeFailure);
         var accessor = new HttpContextAccessor();
 
         var builder = WebApplication.CreateBuilder();
+        if (log is not null) builder.Logging.AddProvider(log);
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Authentication:Passkeys:RelyingPartyId"] = "localhost",
@@ -291,7 +362,7 @@ public sealed class AuthenticationEndpointsTests
             Task.FromResult(profile.Role == UserRole.PlatformAdmin);
     }
 
-    private sealed class InMemoryAuthStore(PasswordCredential credential, Guid? passkeyId, bool hasTotp) : IIdentityStore
+    private sealed class InMemoryAuthStore(PasswordCredential credential, Guid? passkeyId, bool hasTotp, string? challengeFailure) : IIdentityStore
     {
         private readonly PasskeyCredential? _passkey = passkeyId is { } id
             ? new PasskeyCredential(id, credential.UserId, "Existing Key", [1, 2, 3], [4, 5, 6], 0, null, DateTimeOffset.UtcNow)
@@ -331,8 +402,10 @@ public sealed class AuthenticationEndpointsTests
         public Task<bool> AddPasskeyAsync(PasskeyCredential passkey, IReadOnlyList<string> recoveryCodeHashes, DateTimeOffset now, CancellationToken cancellationToken) => Task.FromResult(true);
         public Task<bool> RemovePasskeyAsync(Guid id, UserId userId, DateTimeOffset now, CancellationToken cancellationToken) => Task.FromResult(true);
         public Task<bool> UpdatePasskeyUsageAsync(Guid id, uint newCounter, DateTimeOffset usedAt, CancellationToken cancellationToken) => Task.FromResult(true);
-        public Task SaveChallengeAsync(PasskeyChallenge challenge, CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task<PasskeyChallenge?> ConsumeChallengeAsync(Guid challengeId, string purpose, DateTimeOffset now, CancellationToken cancellationToken) => Task.FromResult<PasskeyChallenge?>(null);
+        public Task SaveChallengeAsync(PasskeyChallenge challenge, CancellationToken cancellationToken) =>
+            challengeFailure is null ? Task.CompletedTask : throw new InvalidOperationException(challengeFailure);
+        public Task<PasskeyChallenge?> ConsumeChallengeAsync(Guid challengeId, string purpose, DateTimeOffset now, CancellationToken cancellationToken) =>
+            challengeFailure is null ? Task.FromResult<PasskeyChallenge?>(null) : throw new InvalidOperationException(challengeFailure);
         public Task<bool> IsUserDisabledAsync(UserId userId, CancellationToken cancellationToken) => Task.FromResult(false);
         public Task<string?> GetUserDisplayNameAsync(UserId userId, CancellationToken cancellationToken) => Task.FromResult<string?>("Test User");
         public Task IssueEmailTokenAsync(AccountEmailToken token, CancellationToken cancellationToken) => throw new NotSupportedException();

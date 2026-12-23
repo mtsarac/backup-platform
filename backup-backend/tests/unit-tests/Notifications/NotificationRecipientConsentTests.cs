@@ -1,3 +1,4 @@
+using BackupPlatform.StorageProviders.Abstractions;
 using System.Net;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Notifications;
@@ -129,7 +130,7 @@ public sealed class NotificationRecipientConsentTests
     [InlineData("3fff::1")]
     [InlineData("5f00::1")]
     public void Reserved_relay_and_local_use_ranges_are_restricted(string address) =>
-        Assert.True(NotificationNetworkGuard.IsRestricted(IPAddress.Parse(address)));
+        Assert.True(OutboundAddressPolicy.IsRestricted(IPAddress.Parse(address)));
 }
 
 public sealed class NotificationConfirmationEngineTests
