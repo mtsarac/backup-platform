@@ -326,6 +326,230 @@ public sealed class CentralStorageCapacityTests : IDisposable
         upload!.Dispose();
     }
 
+    [Fact]
+    public async Task AHangingVolumeLookupOnOneAreaDoesNotBlockAnother()
+    {
+        var hanging = Subdirectory("hanging-identity");
+        var healthy = Subdirectory("healthy-identity");
+        using var entered = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        var client = new CentralStorageCapacityClient(
+            Options(),
+            queryCapacity: _ => (1000, 0, 500),
+            areas: Areas(Area(hanging, 100), Area(healthy, 100)),
+            volumeIdentity: root =>
+            {
+                if (root == hanging)
+                {
+                    entered.Set();
+                    release.Wait(TimeSpan.FromSeconds(30));
+                }
+                return root == hanging ? "volume-hanging" : "volume-healthy";
+            },
+            probeWait: TimeSpan.FromMilliseconds(200));
+        try
+        {
+            Assert.Equal(CentralSpaceDecision.Accepted, client.TryReserveUpload(Provider(healthy), 100, out var running));
+            var hangingUpload = Task.Run(() =>
+            {
+                var decision = client.TryReserveUpload(Provider(hanging), 100, out var lease);
+                return (decision, lease);
+            });
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+
+            var second = await Task.Run(() =>
+            {
+                var decision = client.TryReserveUpload(Provider(healthy), 100, out var lease);
+                return (decision, lease);
+            }).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(CentralSpaceDecision.Accepted, second.decision);
+            second.lease!.Dispose();
+
+            Assert.True(await Task.Run(() => running!.CheckProgress(50)).WaitAsync(TimeSpan.FromSeconds(5)));
+            running!.Dispose();
+
+            var hangingResult = await hangingUpload.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(CentralSpaceDecision.Unavailable, hangingResult.decision);
+            Assert.Null(hangingResult.lease);
+        }
+        finally
+        {
+            release.Set();
+        }
+    }
+
+    [Fact]
+    public async Task AHangingCapacityQueryOnOneAreaDoesNotBlockAnother()
+    {
+        var hanging = Subdirectory("hanging-query");
+        var healthy = Subdirectory("healthy-query");
+        using var entered = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        var client = new CentralStorageCapacityClient(
+            Options(),
+            queryCapacity: path =>
+            {
+                if (path == hanging)
+                {
+                    entered.Set();
+                    release.Wait(TimeSpan.FromSeconds(30));
+                }
+                return (1000, 0, 500);
+            },
+            areas: Areas(Area(hanging, 100), Area(healthy, 100)),
+            volumeIdentity: root => root == hanging ? "volume-hanging" : "volume-healthy",
+            probeWait: TimeSpan.FromMilliseconds(200));
+        try
+        {
+            Assert.Equal(CentralSpaceDecision.Accepted, client.TryReserveUpload(Provider(healthy), 100, out var running));
+            var hangingUpload = Task.Run(() =>
+            {
+                var decision = client.TryReserveUpload(Provider(hanging), 100, out var lease);
+                return (decision, lease);
+            });
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+
+            var second = await Task.Run(() =>
+            {
+                var decision = client.TryReserveUpload(Provider(healthy), 100, out var lease);
+                return (decision, lease);
+            }).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(CentralSpaceDecision.Accepted, second.decision);
+            second.lease!.Dispose();
+
+            Assert.True(await Task.Run(() => running!.CheckProgress(50)).WaitAsync(TimeSpan.FromSeconds(5)));
+            running!.Dispose();
+
+            var volumes = await Task.Run(() => client.ProbeVolumes([Area(healthy, 100)])).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(Assert.Single(volumes).UploadsAccepted);
+
+            var hangingResult = await hangingUpload.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(CentralSpaceDecision.Unavailable, hangingResult.decision);
+        }
+        finally
+        {
+            release.Set();
+        }
+    }
+
+    [Fact]
+    public async Task AHangingProbeIsSharedAndEndsAtTheTimeLimit()
+    {
+        var hanging = Subdirectory("time-limit");
+        using var entered = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        var starts = 0;
+        var client = new CentralStorageCapacityClient(
+            Options(),
+            queryCapacity: _ =>
+            {
+                Interlocked.Increment(ref starts);
+                entered.Set();
+                release.Wait(TimeSpan.FromSeconds(30));
+                return (1000, 0, 500);
+            },
+            areas: Areas(Area(hanging, 100)),
+            volumeIdentity: _ => "volume",
+            probeWait: TimeSpan.FromMilliseconds(200));
+        try
+        {
+            var first = Task.Run(() => client.TryReserveUpload(Provider(hanging), 100, out _));
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+
+            var second = await Task.Run(() => client.TryReserveUpload(Provider(hanging), 100, out _)).WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Equal(CentralSpaceDecision.Unavailable, second);
+            Assert.Equal(CentralSpaceDecision.Unavailable, await first.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal(1, Volatile.Read(ref starts));
+        }
+        finally
+        {
+            release.Set();
+        }
+    }
+
+    [Fact]
+    public async Task CheckProgressOnAHangingVolumeEndsAtTheTimeLimitAndTheLeaseReleases()
+    {
+        var hanging = Subdirectory("progress-hang");
+        using var entered = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        var hang = 0;
+        var client = new CentralStorageCapacityClient(
+            Options(),
+            queryCapacity: path =>
+            {
+                if (Volatile.Read(ref hang) == 1 && path == hanging)
+                {
+                    entered.Set();
+                    release.Wait(TimeSpan.FromSeconds(30));
+                }
+                return (1000, 0, 500);
+            },
+            areas: Areas(Area(hanging, 100)),
+            volumeIdentity: _ => "volume",
+            probeWait: TimeSpan.FromMilliseconds(200));
+        Assert.Equal(CentralSpaceDecision.Accepted, client.TryReserveUpload(Provider(hanging), 300, out var lease));
+        Volatile.Write(ref hang, 1);
+        try
+        {
+            Assert.False(await Task.Run(() => lease!.CheckProgress(100)).WaitAsync(TimeSpan.FromSeconds(5)));
+            Volatile.Write(ref hang, 0);
+            lease!.Dispose();
+
+            Assert.Equal(400, Assert.Single(client.ProbeVolumes()).AllocatableBytes);
+        }
+        finally
+        {
+            Volatile.Write(ref hang, 0);
+            release.Set();
+        }
+    }
+
+    [Fact]
+    public void AVolumeChangeDuringTheProbeRefusesTheReservation()
+    {
+        var root = Subdirectory("changing-volume");
+        var calls = 0;
+        var client = new CentralStorageCapacityClient(
+            Options(),
+            queryCapacity: _ => (1000, 0, 1000),
+            areas: Areas(Area(root, 100)),
+            volumeIdentity: _ => Interlocked.Increment(ref calls) % 2 == 1 ? "volume-a" : "volume-b");
+
+        Assert.Equal(CentralSpaceDecision.Unavailable, client.TryReserveUpload(Provider(root), 100, out _));
+    }
+
+    [Fact]
+    public async Task ParallelReservationsAcrossTwoAreasOnOneVolumeNeverExceedTheBudget()
+    {
+        var first = Subdirectory("parallel-first");
+        var second = Subdirectory("parallel-second");
+        long written = 0;
+        var client = new CentralStorageCapacityClient(
+            Options(),
+            queryCapacity: _ => (1000, Volatile.Read(ref written), 1000 - Volatile.Read(ref written)),
+            areas: Areas(Area(first, 100), Area(second, 100)),
+            volumeIdentity: _ => "one-volume",
+            probeWait: TimeSpan.FromSeconds(5));
+
+        var attempts = Enumerable.Range(0, 200).Select(index => Task.Run(() =>
+        {
+            var root = index % 2 == 0 ? first : second;
+            if (client.TryReserveUpload(Provider(root), 10, out var lease) != CentralSpaceDecision.Accepted) return;
+            using (lease)
+            {
+                Interlocked.Add(ref written, 5);
+                lease!.CheckProgress(5);
+            }
+        })).ToArray();
+        await Task.WhenAll(attempts);
+
+        Assert.True(written > 0);
+        Assert.True(written <= 800, $"wrote {written} bytes over a budget of 800");
+        Assert.Equal(800 - written, Assert.Single(client.ProbeVolumes()).AllocatableBytes);
+    }
+
     private sealed class FixedStorages(IStorageProvider provider) : IBackupStorageResolver
     {
         public IStorageProvider? Resolve(TenantId tenantId, string storageProvider, string storageTarget) =>

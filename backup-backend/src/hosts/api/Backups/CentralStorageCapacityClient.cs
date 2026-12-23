@@ -23,15 +23,38 @@ public sealed class CentralStorageCapacityClient(
     Func<string, (long TotalBytes, long UsedBytes, long FreeBytes)>? queryCapacity = null,
     Func<IReadOnlyList<CentralAreaRoot>>? areas = null,
     Func<string, string>? volumeIdentity = null,
-    Func<string, MountIdentity?>? mountIdentity = null) : IPlatformStorageCapacityClient
+    Func<string, MountIdentity?>? mountIdentity = null,
+    TimeSpan? probeWait = null) : IPlatformStorageCapacityClient
 {
+    private static readonly TimeSpan DefaultProbeWait = TimeSpan.FromSeconds(2);
+    private const int ProbeAttempts = 3;
+
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
     private readonly Func<string, (long TotalBytes, long UsedBytes, long FreeBytes)> _query = queryCapacity ?? FileSystemCapacity.Query;
     private readonly Func<string, string> _volume = volumeIdentity ?? PhysicalVolumeIdentity.For;
     private readonly Func<string, MountIdentity?> _mount = mountIdentity ?? (root => PhysicalVolumeIdentity.FindMountAt(root));
+    private readonly TimeSpan _probeWait = probeWait ?? DefaultProbeWait;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, long> _reservedByArea = [];
     private readonly Dictionary<Guid, MoveReservation> _moveReservations = [];
+    private readonly Dictionary<string, string> _volumeByArea = [];
+    private readonly Dictionary<string, long> _volumeGeneration = [];
+    private readonly Lock _probeGate = new();
+    private readonly Dictionary<string, AreaProbeState> _probes = [];
+
+    private sealed class AreaProbeState
+    {
+        public Task<ReservationProbe?>? Running { get; set; }
+    }
+
+    private sealed record ReservationProbe(
+        CentralAreaRoot Area,
+        string Volume,
+        long TotalBytes,
+        long FreeBytes,
+        long Generation,
+        bool Available,
+        string? UnavailableReason);
 
     private sealed record AreaProbe(
         CentralAreaRoot Area,
@@ -143,6 +166,141 @@ public sealed class CentralStorageCapacityClient(
     private static AreaProbe Unavailable(CentralAreaRoot area, string volume, string reason) =>
         new(area, volume, null, null, null, area.ReservedFreeBytes ?? 0, StorageCapacityStatus.CapacityUnavailable, false, reason, null);
 
+    private ReservationProbe? Probe(CentralAreaRoot area)
+    {
+        Task<ReservationProbe?> running;
+        lock (_probeGate)
+        {
+            if (!_probes.TryGetValue(area.Id, out var state))
+                _probes[area.Id] = state = new AreaProbeState();
+            running = state.Running ??= StartProbe(area, state);
+        }
+        try
+        {
+            return running.Wait(_probeWait) ? running.Result : null;
+        }
+        catch (AggregateException)
+        {
+            return null;
+        }
+    }
+
+    private Task<ReservationProbe?> StartProbe(CentralAreaRoot area, AreaProbeState state)
+    {
+        var running = Task.Run(() => ProbeRoot(area), CancellationToken.None);
+        _ = running.ContinueWith(_ =>
+        {
+            lock (_probeGate)
+            {
+                if (ReferenceEquals(state.Running, running)) state.Running = null;
+                if (state.Running is null && _probes.TryGetValue(area.Id, out var current) && ReferenceEquals(current, state))
+                    _probes.Remove(area.Id);
+            }
+        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        return running;
+    }
+
+    private ReservationProbe? ProbeRoot(CentralAreaRoot area)
+    {
+        var volume = "";
+        try
+        {
+            volume = _volume(area.RootDirectory);
+            if (string.IsNullOrWhiteSpace(volume)) return null;
+            if (!Directory.Exists(area.RootDirectory))
+                return ReservationUnavailable(area, volume, StorageAreaUnavailableReason.RootMissing);
+            if (!StorageAreaRoot.CanRead(area.RootDirectory))
+                return ReservationUnavailable(area, volume, StorageAreaUnavailableReason.Unreadable);
+            area.MountGuard?.EnsureMounted();
+            if (area.MountCheckRequired)
+            {
+                var mount = _mount(area.RootDirectory);
+                if (mount is null)
+                    return ReservationUnavailable(area, volume, StorageAreaUnavailableReason.MountSourceUnknown);
+                if (!PhysicalVolumeIdentity.IsMountPoint(mount, area.RootDirectory))
+                    return ReservationUnavailable(area, volume, StorageAreaUnavailableReason.NotMount);
+                if (!string.Equals(mount.Source, area.MountSource, StringComparison.Ordinal))
+                    return ReservationUnavailable(area, volume, StorageAreaUnavailableReason.MountMismatch);
+            }
+
+            long generation;
+            lock (_gate) generation = _volumeGeneration.GetValueOrDefault(volume);
+
+            long total;
+            long used;
+            long free;
+            try
+            {
+                (total, used, free) = _query(area.RootDirectory);
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return ReservationUnavailable(area, volume, StorageAreaUnavailableReason.RootMissing);
+            }
+            catch (Exception exception)
+            {
+                logger?.LogWarning("Central volume capacity query failed ({ExceptionType}).", exception.GetType().Name);
+                return ReservationUnavailable(area, volume, StorageAreaUnavailableReason.Unreadable);
+            }
+
+            if (free > 0 && !StorageAreaRoot.CanWrite(area.RootDirectory))
+                return ReservationUnavailable(area, volume, StorageAreaUnavailableReason.NotWritable);
+
+            if (!string.Equals(_volume(area.RootDirectory), volume, StringComparison.Ordinal))
+                return null;
+
+            var available = total > 0;
+            return new ReservationProbe(area, volume, total, free, generation, available,
+                available ? null : StorageAreaUnavailableReason.Unreadable);
+        }
+        catch (Exception exception)
+        {
+            logger?.LogWarning("Central storage probe failed ({ExceptionType}).", exception.GetType().Name);
+            return volume.Length == 0 ? null : ReservationUnavailable(area, volume, StorageAreaUnavailableReason.Unreadable);
+        }
+    }
+
+    private static ReservationProbe ReservationUnavailable(CentralAreaRoot area, string volume, string reason) =>
+        new(area, volume, 0, 0, 0, false, reason);
+
+    private bool PublishProbe(ReservationProbe probe)
+    {
+        if (_volumeGeneration.GetValueOrDefault(probe.Volume) != probe.Generation) return false;
+        if (_volumeByArea.TryGetValue(probe.Area.Id, out var previous) && previous != probe.Volume)
+        {
+            Bump(previous);
+            Bump(probe.Volume);
+            _volumeByArea[probe.Area.Id] = probe.Volume;
+            return false;
+        }
+        _volumeByArea[probe.Area.Id] = probe.Volume;
+        return true;
+    }
+
+    private void Bump(string volume) =>
+        _volumeGeneration[volume] = _volumeGeneration.GetValueOrDefault(volume) + 1;
+
+    private IReadOnlyList<CentralAreaRoot> MembersOnVolume(string volume, CentralAreaRoot current)
+    {
+        var members = Areas().Where(area =>
+            area.Id == current.Id ||
+            (_volumeByArea.TryGetValue(area.Id, out var recorded) && recorded == volume)).ToList();
+        if (members.All(area => area.Id != current.Id)) members.Add(current);
+        return members;
+    }
+
+    private long InFlightOnVolume(IReadOnlyList<CentralAreaRoot> members)
+    {
+        var inFlight = members.Sum(member => _reservedByArea.GetValueOrDefault(member.Id));
+        foreach (var pair in _reservedByArea)
+        {
+            if (_volumeByArea.ContainsKey(pair.Key)) continue;
+            if (members.Any(member => member.Id == pair.Key)) continue;
+            inFlight += pair.Value;
+        }
+        return inFlight;
+    }
+
     public CentralSpaceDecision TryReserveUpload(IStorageProvider storage, long length, out CentralUploadSpaceLease? lease)
     {
         ArgumentNullException.ThrowIfNull(storage);
@@ -154,64 +312,66 @@ public sealed class CentralStorageCapacityClient(
         if (area is null)
             return CentralSpaceDecision.Accepted;
 
-        lock (_gate)
+        for (var attempt = 0; attempt < ProbeAttempts; attempt++)
         {
-            try
+            var probe = Probe(area);
+            if (probe is null || !probe.Available)
+                return CentralSpaceDecision.Unavailable;
+            lock (_gate)
             {
-                area.MountGuard?.EnsureMounted();
-                var (total, _, free) = _query(area.RootDirectory);
-                var volume = _volume(area.RootDirectory);
-                var members = AreasOnVolume(volume, area);
-                var reserved = members.Sum(member => member.ReservedFreeBytes ?? CentralStorageAreas.DefaultReservedFreeBytes(total));
-                var inFlight = members.Sum(member => _reservedByArea.GetValueOrDefault(member.Id));
-                if (total <= 0 || free - inFlight < reserved || length > free - inFlight - reserved)
+                if (!PublishProbe(probe)) continue;
+                var members = MembersOnVolume(probe.Volume, area);
+                var reserved = members.Sum(member => member.ReservedFreeBytes ?? CentralStorageAreas.DefaultReservedFreeBytes(probe.TotalBytes));
+                var inFlight = InFlightOnVolume(members);
+                if (probe.TotalBytes <= 0 || probe.FreeBytes - inFlight < reserved || length > probe.FreeBytes - inFlight - reserved)
                     return CentralSpaceDecision.InsufficientSpace;
 
                 _reservedByArea[area.Id] = _reservedByArea.GetValueOrDefault(area.Id) + length;
                 lease = new CentralUploadSpaceLease(this, area, length);
                 return CentralSpaceDecision.Accepted;
             }
-            catch (Exception ex)
-            {
-                logger?.LogWarning("Central upload space check failed ({ExceptionType}).", ex.GetType().Name);
-                return CentralSpaceDecision.Unavailable;
-            }
         }
+        return CentralSpaceDecision.Unavailable;
     }
 
     private sealed record MoveReservation(string AreaId, long Remaining);
 
     public bool TryReserveMove(Guid moveId, Guid areaId, long length)
     {
-        if (length < 0 || _moveReservations.ContainsKey(moveId)) return false;
-        var area = Areas().FirstOrDefault(candidate => candidate.Id == areaId.ToString("D"));
-        if (area is null) return false;
+        if (length < 0) return false;
         lock (_gate)
         {
-            if (length == 0)
+            if (_moveReservations.ContainsKey(moveId)) return false;
+        }
+        var area = Areas().FirstOrDefault(candidate => candidate.Id == areaId.ToString("D"));
+        if (area is null) return false;
+        if (length == 0)
+        {
+            lock (_gate)
             {
+                if (_moveReservations.ContainsKey(moveId)) return false;
                 _moveReservations[moveId] = new MoveReservation(area.Id, 0);
                 return true;
             }
-            try
+        }
+        for (var attempt = 0; attempt < ProbeAttempts; attempt++)
+        {
+            var probe = Probe(area);
+            if (probe is null || !probe.Available) return false;
+            lock (_gate)
             {
-                area.MountGuard?.EnsureMounted();
-                var (total, _, free) = _query(area.RootDirectory);
-                if (total <= 0) return false;
-                var members = AreasOnVolume(_volume(area.RootDirectory), area);
-                var reserved = members.Sum(member => member.ReservedFreeBytes ?? CentralStorageAreas.DefaultReservedFreeBytes(total));
-                var inFlight = members.Sum(member => _reservedByArea.GetValueOrDefault(member.Id));
-                if (free - inFlight < reserved || length > free - inFlight - reserved) return false;
+                if (!PublishProbe(probe)) continue;
+                if (_moveReservations.ContainsKey(moveId)) return false;
+                var members = MembersOnVolume(probe.Volume, area);
+                var reserved = members.Sum(member => member.ReservedFreeBytes ?? CentralStorageAreas.DefaultReservedFreeBytes(probe.TotalBytes));
+                var inFlight = InFlightOnVolume(members);
+                if (probe.FreeBytes - inFlight < reserved || length > probe.FreeBytes - inFlight - reserved) return false;
                 _moveReservations[moveId] = new MoveReservation(area.Id, length);
-                if (length > 0) _reservedByArea[area.Id] = _reservedByArea.GetValueOrDefault(area.Id) + length;
+                _reservedByArea[area.Id] = _reservedByArea.GetValueOrDefault(area.Id) + length;
                 return true;
             }
-            catch (Exception ex)
-            {
-                logger?.LogWarning("Central move space check failed ({ExceptionType}).", ex.GetType().Name);
-                return false;
-            }
         }
+        return false;
     }
 
     public void RestoreMoveReservation(Guid moveId, Guid areaId, long remainingBytes)
@@ -228,30 +388,43 @@ public sealed class CentralStorageCapacityClient(
 
     public bool ReduceMoveReservation(Guid moveId, long bytesCopied)
     {
-        lock (_gate)
+        for (var attempt = 0; attempt < ProbeAttempts; attempt++)
         {
-            if (!_moveReservations.TryGetValue(moveId, out var reservation) || bytesCopied <= 0) return true;
-            var delta = Math.Min(bytesCopied, reservation.Remaining);
-            if (delta <= 0) return true;
-            Consume(reservation.AreaId, delta);
-            _moveReservations[moveId] = reservation with { Remaining = reservation.Remaining - delta };
-            var area = Areas().FirstOrDefault(candidate => candidate.Id == reservation.AreaId);
-            if (area is null) return true;
-            try
+            MoveReservation? reservation;
+            lock (_gate)
             {
-                area.MountGuard?.EnsureMounted();
-                var (total, _, free) = _query(area.RootDirectory);
-                if (total <= 0) return false;
-                var members = AreasOnVolume(_volume(area.RootDirectory), area);
-                var reserved = members.Sum(member => member.ReservedFreeBytes ?? CentralStorageAreas.DefaultReservedFreeBytes(total));
-                var inFlight = members.Sum(member => _reservedByArea.GetValueOrDefault(member.Id));
-                return free - inFlight >= reserved;
+                if (!_moveReservations.TryGetValue(moveId, out reservation) || bytesCopied <= 0) return true;
+                if (Math.Min(bytesCopied, reservation.Remaining) <= 0) return true;
             }
-            catch (Exception)
+            var area = Areas().FirstOrDefault(candidate => candidate.Id == reservation.AreaId);
+            if (area is null)
             {
-                return false;
+                lock (_gate)
+                {
+                    if (!_moveReservations.TryGetValue(moveId, out var current)) return true;
+                    var delta = Math.Min(bytesCopied, current.Remaining);
+                    if (delta <= 0) return true;
+                    Consume(current.AreaId, delta);
+                    _moveReservations[moveId] = current with { Remaining = current.Remaining - delta };
+                    return true;
+                }
+            }
+            var probe = Probe(area);
+            if (probe is null || !probe.Available) return false;
+            lock (_gate)
+            {
+                if (!PublishProbe(probe)) continue;
+                if (!_moveReservations.TryGetValue(moveId, out var current)) return true;
+                var delta = Math.Min(bytesCopied, current.Remaining);
+                if (delta <= 0) return true;
+                Consume(current.AreaId, delta);
+                _moveReservations[moveId] = current with { Remaining = current.Remaining - delta };
+                var members = MembersOnVolume(probe.Volume, area);
+                var reserved = members.Sum(member => member.ReservedFreeBytes ?? CentralStorageAreas.DefaultReservedFreeBytes(probe.TotalBytes));
+                return probe.FreeBytes - InFlightOnVolume(members) >= reserved;
             }
         }
+        return false;
     }
 
     public void ReleaseMoveReservation(Guid moveId)
@@ -266,28 +439,31 @@ public sealed class CentralStorageCapacityClient(
     public bool TryReserveMoveExtra(Guid moveId, long extraBytes)
     {
         if (extraBytes <= 0) return true;
-        lock (_gate)
+        for (var attempt = 0; attempt < ProbeAttempts; attempt++)
         {
-            if (!_moveReservations.TryGetValue(moveId, out var reservation)) return false;
+            MoveReservation? reservation;
+            lock (_gate)
+            {
+                if (!_moveReservations.TryGetValue(moveId, out reservation)) return false;
+            }
             var area = Areas().FirstOrDefault(candidate => candidate.Id == reservation.AreaId);
             if (area is null) return false;
-            try
+            var probe = Probe(area);
+            if (probe is null || !probe.Available) return false;
+            lock (_gate)
             {
-                var (total, _, free) = _query(area.RootDirectory);
-                if (total <= 0) return false;
-                var members = AreasOnVolume(_volume(area.RootDirectory), area);
-                var reserved = members.Sum(member => member.ReservedFreeBytes ?? CentralStorageAreas.DefaultReservedFreeBytes(total));
-                var inFlight = members.Sum(member => _reservedByArea.GetValueOrDefault(member.Id));
-                if (free - inFlight < reserved || extraBytes > free - inFlight - reserved) return false;
+                if (!PublishProbe(probe)) continue;
+                if (!_moveReservations.TryGetValue(moveId, out reservation)) return false;
+                var members = MembersOnVolume(probe.Volume, area);
+                var reserved = members.Sum(member => member.ReservedFreeBytes ?? CentralStorageAreas.DefaultReservedFreeBytes(probe.TotalBytes));
+                var inFlight = InFlightOnVolume(members);
+                if (probe.FreeBytes - inFlight < reserved || extraBytes > probe.FreeBytes - inFlight - reserved) return false;
                 _reservedByArea[area.Id] = _reservedByArea.GetValueOrDefault(area.Id) + extraBytes;
                 _moveReservations[moveId] = reservation with { Remaining = reservation.Remaining + extraBytes };
                 return true;
             }
-            catch (Exception)
-            {
-                return false;
-            }
         }
+        return false;
     }
 
     public void ReleaseMoveReservationBytes(Guid moveId, long bytes)
@@ -332,29 +508,25 @@ public sealed class CentralStorageCapacityClient(
         return configured.Count == 1 ? configured[0] : null;
     }
 
-    private IReadOnlyList<CentralAreaRoot> AreasOnVolume(string volume, CentralAreaRoot current)
-    {
-        var members = Areas().Where(area => _volume(area.RootDirectory) == volume).ToList();
-        if (members.All(area => area.Id != current.Id)) members.Add(current);
-        return members;
-    }
-
     private bool CheckProgress(CentralAreaRoot area, long declared, ref long written, long bytesWritten)
     {
-        lock (_gate)
+        for (var attempt = 0; attempt < ProbeAttempts; attempt++)
         {
-            var clamped = Math.Clamp(bytesWritten, written, declared);
-            var delta = clamped - written;
-            written = clamped;
-            if (delta > 0) Consume(area.Id, delta);
-            area.MountGuard?.EnsureMounted();
-            var (total, _, free) = _query(area.RootDirectory);
-            if (total <= 0) return false;
-            var members = AreasOnVolume(_volume(area.RootDirectory), area);
-            var reserved = members.Sum(member => member.ReservedFreeBytes ?? CentralStorageAreas.DefaultReservedFreeBytes(total));
-            var inFlight = members.Sum(member => _reservedByArea.GetValueOrDefault(member.Id));
-            return free - inFlight >= reserved;
+            var probe = Probe(area);
+            if (probe is null || !probe.Available) return false;
+            lock (_gate)
+            {
+                if (!PublishProbe(probe)) continue;
+                var clamped = Math.Clamp(bytesWritten, written, declared);
+                var delta = clamped - written;
+                written = clamped;
+                if (delta > 0) Consume(area.Id, delta);
+                var members = MembersOnVolume(probe.Volume, area);
+                var reserved = members.Sum(member => member.ReservedFreeBytes ?? CentralStorageAreas.DefaultReservedFreeBytes(probe.TotalBytes));
+                return probe.FreeBytes - InFlightOnVolume(members) >= reserved;
+            }
         }
+        return false;
     }
 
     private void Release(CentralAreaRoot area, long declared, ref long written)
@@ -373,6 +545,12 @@ public sealed class CentralStorageCapacityClient(
         var remaining = _reservedByArea.GetValueOrDefault(areaId) - bytes;
         if (remaining > 0) _reservedByArea[areaId] = remaining;
         else _reservedByArea.Remove(areaId);
+        if (_volumeByArea.TryGetValue(areaId, out var volume))
+        {
+            Bump(volume);
+            return;
+        }
+        foreach (var key in _volumeGeneration.Keys.ToList()) Bump(key);
     }
 
     public sealed class CentralUploadSpaceLease(
@@ -388,5 +566,4 @@ public sealed class CentralStorageCapacityClient(
         public void Dispose() =>
             owner.Release(area, declared, ref _written);
     }
-
 }
