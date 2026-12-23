@@ -1,6 +1,6 @@
-using BackupPlatform.Contracts.Restores;
 using System.Net;
 using System.Security.Cryptography;
+using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Agent.Core.Backup;
 using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Restore;
