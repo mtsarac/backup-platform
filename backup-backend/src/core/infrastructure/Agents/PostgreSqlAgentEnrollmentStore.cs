@@ -23,7 +23,7 @@ public sealed class PostgreSqlAgentEnrollmentStore(DbContextOptions<PlatformDbCo
         }
         var policy = await context.TenantAgentEnrollmentPolicies.AsNoTracking()
             .SingleOrDefaultAsync(row => row.TenantId == tenantId, cancellationToken);
-        return new EnrollmentPolicyState(tenantId, policy?.IsEnabled ?? true, policy?.ChangedAt);
+        return new EnrollmentPolicyState(tenantId, policy?.IsEnabled ?? TenantAgentEnrollmentPolicy.EnabledByDefault, policy?.ChangedAt);
     }
 
     public async Task<EnrollmentPolicyChanged?> SetPolicyAsync(
@@ -37,7 +37,7 @@ public sealed class PostgreSqlAgentEnrollmentStore(DbContextOptions<PlatformDbCo
                 return null;
             }
             var policy = await context.TenantAgentEnrollmentPolicies.SingleOrDefaultAsync(row => row.TenantId == tenantId, cancellationToken);
-            var previous = policy?.IsEnabled ?? true;
+            var previous = policy?.IsEnabled ?? TenantAgentEnrollmentPolicy.EnabledByDefault;
             if (policy is null)
             {
                 if (!isEnabled)

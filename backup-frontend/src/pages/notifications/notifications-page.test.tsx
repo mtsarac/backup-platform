@@ -103,19 +103,45 @@ describe('URL state', () => {
 })
 
 describe('policy', () => {
-  it('saves fixed visible notification types and thresholds', async () => {
-    setFeatureFlags({})
+  it('sends only the switch that was changed, so stored channels, events and thresholds survive', async () => {
+    setFeatureFlags({ sms: true, sizeAnomaly: true })
+    vi.mocked(api.getPolicy).mockResolvedValue(policy({ eventTypes: ['backup_size_anomaly'], channelKinds: ['sms'], minimumSeverity: 'critical', staleAfterHours: 12 }))
     vi.mocked(api.updatePolicy).mockResolvedValue(policy())
     const user = userEvent.setup()
     mount()
     await user.click(await screen.findByLabelText('Bildirimler etkin'))
     await user.click(screen.getByRole('button', { name: 'Politikayı kaydet' }))
-    await waitFor(() => expect(api.updatePolicy).toHaveBeenCalledWith('tenant-a', {
-      enabled: true, eventTypes: ['backup_failed', 'backup_stale', 'agent_offline', 'quota_critical', 'replica_degraded', 'storage_capacity_critical'],
-      minimumSeverity: 'warning', channelKinds: ['email', 'webhook'], recoveryNotifications: true,
-      staleAfterHours: 48, agentOfflineAfterMinutes: 15, reminderIntervalHours: 24, maxNotificationsPerHour: 30,
-    }))
+    await waitFor(() => expect(vi.mocked(api.updatePolicy).mock.calls[0]?.[1]).toEqual({ enabled: true }))
   })
+
+  it('leaves a switch that was toggled back out of the save', async () => {
+    vi.mocked(api.updatePolicy).mockResolvedValue(policy())
+    const user = userEvent.setup()
+    mount()
+    const recovery = await screen.findByLabelText('Düzelme bildirimleri gönder')
+    await user.click(recovery)
+    await user.click(recovery)
+    await user.click(screen.getByRole('button', { name: 'Politikayı kaydet' }))
+    await waitFor(() => expect(vi.mocked(api.updatePolicy).mock.calls[0]?.[1]).toEqual({}))
+  })
+
+  it('shows the stored values after a save, including a change made elsewhere', async () => {
+    vi.mocked(api.updatePolicy).mockResolvedValue(policy({ enabled: true, recoveryNotifications: false }))
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByLabelText('Bildirimler etkin'))
+    await user.click(screen.getByRole('button', { name: 'Politikayı kaydet' }))
+    await waitFor(() => expect(screen.getByLabelText('Düzelme bildirimleri gönder')).not.toBeChecked())
+    expect(screen.getByLabelText('Bildirimler etkin')).toBeChecked()
+  })
+
+  it('lists the stored events, not every event, on the view-only layout', async () => {
+    setViewport(false)
+    mount()
+    expect(await screen.findByText('Olaylar:')).toBeInTheDocument()
+    expect(screen.getByText('Olaylar:').nextElementSibling?.textContent?.split(', ')).toHaveLength(2)
+  })
+
   it('shows only the enabled and recovery switches', async () => {
     mount()
     await screen.findByLabelText('Bildirimler etkin')

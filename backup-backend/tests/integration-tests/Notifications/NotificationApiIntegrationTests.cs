@@ -1,8 +1,11 @@
 using System.Net;
 using System.Text.Json;
+using BackupPlatform.Contracts.Flags;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Domain.Tenancy;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace BackupPlatform.IntegrationTests.Notifications;
 
@@ -224,8 +227,50 @@ public sealed class NotificationApiIntegrationTests : IAsyncLifetime
             var error = await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, bad), HttpStatusCode.BadRequest);
             Assert.Equal(field, error.GetProperty("field").GetString());
         }
-        var missing = await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, new { enabled = true }), HttpStatusCode.BadRequest);
-        Assert.Equal("required", missing.GetProperty("code").GetString());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_policy_save_changes_only_what_it_sends_and_keeps_what_the_screen_cannot_show(bool featuresOnAtSave)
+    {
+        var enabled = true;
+        var world = await AgentWorld.CreateAsync(fixture, configureServices: services =>
+        {
+            services.RemoveAll<FeatureFlags>();
+            services.AddSingleton(new FeatureFlags(key => key is "sms" or "sizeAnomaly" ? enabled : true));
+        });
+        await using var _ = world;
+        var setup = await world.CreateTenantAsync();
+        var path = Notifications(setup) + "/policy";
+        await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, new { eventTypes = new[] { "backup_failed", "backup_size_anomaly" }, minimumSeverity = "critical", channelKinds = new[] { "email", "sms" }, staleAfterHours = 12, agentOfflineAfterMinutes = 30, reminderIntervalHours = 0, maxNotificationsPerHour = 5 }), HttpStatusCode.OK);
+
+        enabled = featuresOnAtSave;
+        await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, new { recoveryNotifications = false }), HttpStatusCode.OK);
+        await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, new { eventTypes = new[] { "backup_failed" }, channelKinds = new[] { "email" } }), HttpStatusCode.OK);
+        enabled = true;
+        var stored = await ReadAsync(await setup.Admin.GetAsync(path), HttpStatusCode.OK);
+
+        string[] List(string name) => stored.GetProperty(name).EnumerateArray().Select(item => item.GetString()!).ToArray();
+        Assert.Equal(featuresOnAtSave ? ["backup_failed"] : ["backup_failed", "backup_size_anomaly"], List("eventTypes"));
+        Assert.Equal(featuresOnAtSave ? ["email"] : ["email", "sms"], List("channelKinds"));
+        Assert.False(stored.GetProperty("recoveryNotifications").GetBoolean());
+        Assert.Equal("critical", stored.GetProperty("minimumSeverity").GetString());
+        Assert.Equal((12, 30, 0, 5), (stored.GetProperty("staleAfterHours").GetInt32(), stored.GetProperty("agentOfflineAfterMinutes").GetInt32(),
+            stored.GetProperty("reminderIntervalHours").GetInt32(), stored.GetProperty("maxNotificationsPerHour").GetInt32()));
+    }
+
+    [Fact]
+    public async Task The_first_save_stores_the_shown_defaults_even_when_nothing_was_changed()
+    {
+        var (world, setup) = await CreateAsync();
+        await using var _ = world;
+        var path = Notifications(setup) + "/policy";
+
+        await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, new { }), HttpStatusCode.OK);
+        var stored = await ReadAsync(await setup.Admin.GetAsync(path), HttpStatusCode.OK);
+
+        Assert.Equal(JsonValueKind.String, stored.GetProperty("updatedAt").ValueKind);
     }
 
     [Fact]

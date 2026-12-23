@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { deleteBandwidthProfile, getBandwidthProfiles, getUploadBandwidth, setUploadBandwidth } from '@/features/upload-bandwidth/api'
+import { deleteBandwidthProfile, getBandwidthProfiles, getUploadBandwidth, saveBandwidthProfile, setUploadBandwidth } from '@/features/upload-bandwidth/api'
 import { ApiError } from '@/lib/api/client'
 import { SettingsLayout } from '@/pages/settings/settings-layout'
 import { UploadBandwidthPage } from './upload-bandwidth-page'
@@ -76,6 +76,17 @@ describe('upload bandwidth page', () => {
     expect(deleteBandwidthProfile).not.toHaveBeenCalled()
     await userEvent.click(await screen.findByRole('button', { name: 'Profili sil' }))
     await waitFor(() => expect(deleteBandwidthProfile).toHaveBeenCalledWith('tenant-a', 'p1'))
+  })
+
+  it('keeps the time zone of a profile edited from another time zone', async () => {
+    setViewport(true)
+    const timeZoneId = 'Pacific/Chatham'
+    vi.mocked(getBandwidthProfiles).mockResolvedValue([{ id: 'p1', name: 'Gece', timeZoneId, windows: [] }])
+    mount()
+    await userEvent.click(await screen.findByRole('button', { name: /^İşlemler/ }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Düzenle' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Kaydet' }))
+    await waitFor(() => expect(saveBandwidthProfile).toHaveBeenCalledWith('tenant-a', expect.objectContaining({ id: 'p1', timeZoneId })))
   })
 
   it('keeps a profile with no time window last when sorting by window either way', async () => {

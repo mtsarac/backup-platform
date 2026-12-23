@@ -146,7 +146,7 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
         if (!await context.Tenants.AnyAsync(tenant => tenant.Id == tenantId, cancellationToken)) return null;
         var existing = await context.NotificationPolicies.SingleOrDefaultAsync(policy => policy.TenantId == tenantId, cancellationToken);
         var policy = existing ?? NotificationPolicy.Defaults(tenantId, time.GetUtcNow());
-        if (!apply(policy)) return (policy, false);
+        if (!apply(policy) && existing is not null) return (policy, false);
         if (existing is null) context.NotificationPolicies.Add(policy);
         context.RecordAudit(AuditEvent.Record(time.GetUtcNow(), actor.UserId, actor.Kind, NotificationAuditActions.PolicyUpdated, tenantId, NotificationAuditActions.PolicyTarget,
             policy.Id.ToString("D"), new Dictionary<string, object?>
