@@ -6,7 +6,6 @@ import type { Column } from '@/components/data/data-list'
 import { QueryState } from '@/components/data/query-state'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Disclosure } from '@/components/ui/disclosure'
@@ -64,9 +63,9 @@ export function UploadBandwidthPage() {
   const newProfile = large ? <Button size="sm" onClick={() => setCreatingProfile(true)}>{tx("Yeni profil")}</Button> : undefined
   return <div className="space-y-6">
     <p className="text-body text-muted-foreground">{tx("{0} · Yedeklerin ne kadar hızlı yükleneceğini sınırlayın. Bilgisayar ve iş sınırları ilgili sayfalarındadır.", { "0": tenant.name })}</p>
-    <Card padding="lg"><BandwidthLimitSection target={{ scope: 'tenant' }} name={tenant.name} /></Card>
+    <BandwidthLimitSection target={{ scope: 'tenant' }} name={tenant.name} />
     <QueryState isPending={profiles.isPending} error={profiles.error} onRetry={() => { void profiles.refetch() }}>
-      <Section title={tx("Bant genişliği profilleri")} actions={profileList.length > 0 ? newProfile : undefined}>
+      <Section card flush title={tx("Bant genişliği profilleri")} actions={profileList.length > 0 ? newProfile : undefined}>
         <div className="space-y-4">
           <DataTable rows={table.items} columns={profileColumns} keyExtractor={p => p.id} caption={tx('Bant genişliği profilleri')}
             sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'name' | 'schedule', dir) }}
@@ -87,7 +86,7 @@ export function UploadBandwidthPage() {
     <div className="space-y-2 text-sm text-foreground">
       <p>{tx("Tüm sabit sınırlar geçerlidir; profil bunları yalnızca düşürebilir.")}</p>
       <p>{tx("Profilde duraklatılan aktarımlar kendiliğinden devam etmez; elle devam ettirmeniz gerekir.")}</p>
-      <Disclosure title={tx("Hangi sınır geçerli?")}>
+      <Disclosure title={tx("Geçerli sınır")}>
         <ul className="list-disc space-y-2 pl-5">
           <li>{tx("Yedekleme işi, yedekleme bilgisayarı ve çalışma alanı için ayarlanan sabit sınırların tümü geçerlidir. Çalışma alanı sınırı, eşzamanlı yüklemelerin toplamını sınırlar.")}</li>
           <li>{tx("Bir profil (saate göre değişen sınırlar) sabit sınırları yalnızca düşürebilir; tüm sabit sınırlar geçerliliğini korur. Önce yedekleme işinin, sonra yedekleme bilgisayarının, en son çalışma alanının profili kullanılır. Profil saatleri dışında yalnızca sabit sınırlar geçerlidir.")}</li>

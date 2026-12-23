@@ -31,7 +31,7 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 import { describeFailure } from '@/lib/api/failure-messages'
 import { formatBytes, formatDateTime, formatDuration, formatSeconds } from '@/lib/format'
 import { ArtifactDetail } from '@/pages/artifacts/artifact-detail-page'
-import { ArtifactIntegrity, ArtifactRetention, ArtifactSummary } from '@/features/artifacts/artifact-details'
+import { ArtifactRetention, ArtifactSummary } from '@/features/artifacts/artifact-details'
 import { ArtifactTechnical } from '@/features/artifacts/artifact-technical'
 import { ArtifactVerificationSection } from '@/features/restores/verification'
 import { useRestores } from '@/features/restores/hooks'
@@ -140,10 +140,10 @@ function AttemptsTable({ attempts, onSummary }: { attempts: readonly BackupAttem
 }
 
 function FactCard({ label, children, text }: { label: string; children: ReactNode; text?: string | null }) {
-  return <Card className="min-w-0 space-y-1">
+  return <div className="min-w-0 space-y-1">
     <dt className="whitespace-nowrap text-sm text-muted-foreground">{label}</dt>
     <dd className="space-y-1 text-sm text-foreground">{children}{text && <p className="break-words text-muted-foreground">{text}</p>}</dd>
-  </Card>
+  </div>
 }
 
 export function BackupDetailPage() {
@@ -229,12 +229,12 @@ function BackupDetail({ id }: { id: string }) {
       </div>
       <QueryState isPending={query.isPending} error={query.error} empty={!query.isPending && !run} emptyState={<EmptyState icon={History} message={tx("Bu yedekleme denemesi bulunamadı. Yedekleme denemeleri listesinden yeniden seçin.")} action={<Link className={buttonVariants()} to={`/tenants/${tenantId}/backup-runs`}>{tx("Yedekleme denemeleri")}</Link>} />}>
         {run && <>
-          <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Card as="dl" padding="lg" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <FactCard label={tx('Yedek sonucu')}><StatusBadge status={run.status} className="whitespace-nowrap" /></FactCard>
             <FactCard label={tx('Bütünlük')}>{facts ? <StatusBadge level={facts.integrity.level} className="whitespace-nowrap">{facts.integrity.label}</StatusBadge> : <span className="whitespace-nowrap">{tx('Ölçülmedi')}</span>}{facts?.integrity.text && <p className="break-words text-muted-foreground">{facts.integrity.text}</p>}</FactCard>
             <FactCard label={tx('Doğrulanmış kopyalar')}>{facts ? <StatusBadge level={facts.verifiedCopies.level} className="whitespace-nowrap">{facts.verifiedCopies.label}</StatusBadge> : <span className="whitespace-nowrap">{tx('Bilinmiyor')}</span>}{facts?.verifiedCopies.text && <p className="break-words text-muted-foreground">{facts.verifiedCopies.text}</p>}</FactCard>
             <FactCard label={tx('Geri yükleme testi')}>{facts ? <StatusBadge level={facts.restoreTest.level} className="whitespace-nowrap">{facts.restoreTest.label}</StatusBadge> : <span className="whitespace-nowrap">{tx('Bilinmiyor')}</span>}{facts?.restoreTest.text && <p className="break-words text-muted-foreground">{facts.restoreTest.text}</p>}</FactCard>
-          </dl>
+          </Card>
           <ConfirmDialog destructive open={confirmCancel && canCancelRun(run.status)} onClose={() => setConfirmCancel(false)} title={tx("Bu yedekleme denemesi iptal edilsin mi?")} confirmLabel={tx("İptali onayla")}
             consequence={{
               what: tx("Yedekleme bilgisayarına iptal isteği iletilir. İşlem durana kadar deneme iptal edilmiş sayılmaz; yarım kalan yedek kullanılamaz."),
@@ -260,8 +260,8 @@ function BackupDetail({ id }: { id: string }) {
               {run.status === 'RetryPending' && <Notice tone="warning">{tx("Otomatik yeniden deneme bekleniyor. Sonraki deneme:")}{' '}{formatDateTime(run.retry.nextAttemptAt)}. {describeFailure(run.retry.lastFailureCode).what}</Notice>}
               {run.status === 'CancellationRequested' && <Notice tone="warning">{tx("İptal istendi; yedekleme denemesi henüz iptal edilmiş değildir. Yedekleme bilgisayarı sonucu bildirdiğinde durum güncellenir.")}</Notice>}
               {run.status === 'Paused' && <Notice tone="warning">{run.pauseReason === 'PausedByNetworkError' ? tx('Ağ kesintisi nedeniyle aktarım duraklatıldı. Bağlantıyı kontrol edip Devam Et ile sürdürün.') : tx('Aktarım duraklatıldı. Hazırlanmış yedek korunur; Devam Et ile aynı baytlardan sürdürülür.')}</Notice>}
-              {isActiveRun(run.status) && latest && <Section title={tx("Güncel deneme")} description={tx("{0}. deneme · {1}", { "0": latest.number, "1": progressStageLabel(latest.progressStage) })}><AttemptProgress attempt={latest} /></Section>}
-              <Section title={tx("Yedekleme denemesi özeti")}>
+              {isActiveRun(run.status) && latest && <Section card title={tx("Güncel deneme")} description={tx("{0}. deneme · {1}", { "0": latest.number, "1": progressStageLabel(latest.progressStage) })}><AttemptProgress attempt={latest} /></Section>}
+              <Section card title={tx("Yedekleme denemesi özeti")}>
                 <Facts columns={2}>
                   <Fact label={tx("Veritabanı")}>{run.configuration.database}</Fact>
                   <Fact label={tx("Yedekleme bilgisayarı")}>{run.agentName ?? '-'}</Fact>
@@ -281,7 +281,6 @@ function BackupDetail({ id }: { id: string }) {
             </>}
             {tab === 'files' && (artifact ? <div className="space-y-6">
               <ArtifactSummary artifact={artifact} />
-              <ArtifactIntegrity artifact={artifact} />
               <ArtifactRetention artifact={artifact} />
               <ArtifactDetail id={artifact.id} answers={false} verification={false} technical={false} />
             </div> : <Card padding="none"><EmptyState icon={History} message={tx("Bu denemede kayıtlı yedek dosyası yok.")} /></Card>)}

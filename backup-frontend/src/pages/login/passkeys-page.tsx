@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Column } from '@/components/data/data-list'
 import { DataTable } from '@/components/data/data-table'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
+import { Section } from '@/components/ui/section'
 import { Field } from '@/components/ui/field'
 import { PasswordInput } from '@/components/ui/password-input'
 import { TextInput } from '@/components/ui/text-input'
@@ -123,9 +123,9 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
     { key: 'createdAt', header: tx('Kayıt tarihi'), sortable: true, render: passkey => formatDateTime(passkey.createdAt) },
     { key: 'lastUsedAt', header: tx('Son kullanım'), sortable: true, render: passkey => passkey.lastUsedAt ? formatDateTime(passkey.lastUsedAt) : '-' },
   ]
-  return (
+  const body = (
     <div className="space-y-6">
-      {embedded ? <div className="flex flex-wrap items-start justify-between gap-4"><div className="space-y-1"><h2 className="text-lg font-semibold text-foreground">{tx('Geçiş anahtarları')}</h2><p className="text-sm text-muted-foreground">{tx('Geçiş anahtarlarınızı görüntüleyin ve yönetin.')}</p></div>{large && <Button disabled={addOpen || addPending} onClick={() => { setAddOpen(true); setAddError(null); setAddName(''); setAddPassword('') }}><Plus aria-hidden="true" className="size-4" />{tx('Geçiş anahtarı ekle')}</Button>}</div> : <PageHeader
+      {!embedded && <PageHeader
         title={tx('Geçiş anahtarları')}
         description={tx('Geçiş anahtarlarınızı görüntüleyin ve yönetin.')}
         actions={
@@ -150,8 +150,7 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
       {recoveryCodes.length > 0 && <RecoveryCodesDialog codes={recoveryCodes} onClose={() => setRecoveryCodes([])} />}
 
       {large && addOpen && (
-        <Card as="form" padding="lg" onSubmit={handleAdd} className="space-y-4">
-          <h2 className="text-lg font-semibold text-foreground">{tx('Geçiş anahtarı ekle')}</h2>
+        <Section card headingLevel={embedded ? 3 : 2} title={tx('Geçiş anahtarı ekle')}><form onSubmit={handleAdd} className="space-y-4">
           <Field label={tx('Geçiş anahtarı adı')} required>
             {(control) => (
               <TextInput
@@ -194,12 +193,11 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
               {addPending ? tx('İşleniyor…') : tx('Kaydet')}
             </Button>
           </div>
-        </Card>
+        </form></Section>
       )}
 
       {large && deleteTarget && (
-        <Card as="form" padding="lg" onSubmit={handleDelete} className="space-y-4">
-          <h2 className="text-lg font-semibold text-foreground">{tx('Geçiş anahtarı kaldır')}</h2>
+        <Section card headingLevel={embedded ? 3 : 2} title={tx('Geçiş anahtarı kaldır')}><form onSubmit={handleDelete} className="space-y-4">
           <p className="text-sm text-muted-foreground">
             {tx('Bu geçiş anahtarını kaldırmak istediğinizden emin misiniz?')} (<strong>{deleteTarget.name}</strong>)
           </p>
@@ -235,7 +233,7 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
               {deletePending ? tx('İşleniyor…') : tx('Kaldır')}
             </Button>
           </div>
-        </Card>
+        </form></Section>
       )}
 
       <DataTable caption={tx('Geçiş anahtarları')} rows={table.items} columns={columns} keyExtractor={passkey => passkey.id}
@@ -248,4 +246,6 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
         rowActionsLabel={passkey => passkey.name} />
     </div>
   )
+  return embedded ? <Section card flush title={tx('Geçiş anahtarları')} description={tx('Geçiş anahtarlarınızı görüntüleyin ve yönetin.')}
+    actions={large && <Button disabled={addOpen || addPending} onClick={() => { setAddOpen(true); setAddError(null); setAddName(''); setAddPassword('') }}><Plus aria-hidden="true" className="size-4" />{tx('Geçiş anahtarı ekle')}</Button>}>{body}</Section> : body
 }

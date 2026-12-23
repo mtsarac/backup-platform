@@ -95,7 +95,7 @@ function AgentOverview({ agent, tenantId }: { agent: Agent; tenantId: string }) 
   } })
   return <>
     {agent.status === 'Active' && agent.connectivity === 'offline' && <Notice tone="warning">{tx('Bu bilgisayar çevrimdışı; yedeklemeler bilgisayar yeniden bağlanana kadar çalışmaz. Bilgisayarın açık olduğunu ve yedekleme programının çalıştığını kontrol edin.')}</Notice>}
-    <Section title={tx('Bilgisayar bilgileri')} className="rounded-lg border border-border p-4">
+    <Section card title={tx('Bilgisayar bilgileri')}>
       <Facts columns={3}>
         <Fact label={tx('Platform')}>{agent.platform ?? '-'}</Fact>
         <Fact label={tx('Yedekleme programı sürümü')}>{agent.agentVersion ?? '-'}</Fact>
@@ -105,7 +105,7 @@ function AgentOverview({ agent, tenantId }: { agent: Agent; tenantId: string }) 
       </Facts>
     </Section>
     <BandwidthLimitSection target={{ scope: 'agent', id: agent.agentId }} name={agent.hostName ?? tx('Adsız bilgisayar')} />
-    {large && agent.status !== 'Revoked' && <Section title={tx('Bilgisayar kaydı')} tone="danger"
+    {large && agent.status !== 'Revoked' && <Section card title={tx('Bilgisayar kaydı')} tone="danger"
       description={tx('Bu bilgisayar artık bu çalışma alanına bağlanamaz ve üzerindeki yedekleme işleri durur.')}
       actions={<Button variant="destructive" onClick={() => { revoke.reset(); setConfirmOpen(true) }}>{tx('Bilgisayar kaydını iptal et')}</Button>}>
       <ConfirmDialog open={confirmOpen} onClose={() => setConfirmOpen(false)} title={tx('Bilgisayar kaydı iptal edilsin mi?')}

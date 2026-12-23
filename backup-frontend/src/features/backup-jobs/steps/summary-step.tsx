@@ -10,7 +10,7 @@ import type { JobFormState } from '@/features/backup-jobs/use-job-form'
 function CreatedJobsGroup({ name, selected, results }: { name: string; selected: string[]; results: Record<string, string> }) {
   useLanguage()
   const failedCount = Object.values(results).filter(value => value !== 'ok').length
-  return <Section title={tx("Oluşturulacak işler")} description={tx("{0} veritabanı için ayrı Backup Job oluşturulur. Hiçbiri 'Kaydet' düğmesine basılana kadar oluşturulmaz.", { "0": selected.length })}>
+  return <Section card title={tx("Oluşturulacak işler")} description={tx("{0} veritabanı için ayrı Backup Job oluşturulur. Hiçbiri 'Kaydet' düğmesine basılana kadar oluşturulmaz.", { "0": selected.length })}>
     <ul className="space-y-1 text-sm">{selected.map(database => <li key={database}>{name} – {database}{results[database] === 'ok' && <span className="text-success">{' '}{tx("· Oluşturuldu")}</span>}{results[database] && results[database] !== 'ok' && <span role="alert" className="text-error">{' '}{tx("· Oluşturulamadı:")}{' '}{results[database]}</span>}</li>)}</ul>
     {failedCount > 0 && <p className="mt-3 text-sm text-muted-foreground">{tx("Başarısız olanlar yeniden denenebilir; oluşturulanlar tekrar gönderilmez.")}</p>}
   </Section>

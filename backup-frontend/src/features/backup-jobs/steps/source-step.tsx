@@ -7,7 +7,6 @@ import { fieldKit, type FieldErrors } from '@/features/backup-jobs/job-field-kit
 import type { BackupConfiguration } from '@/features/backup-jobs/types'
 import { DatabaseLoginFields } from '@/features/backup-jobs/database-login-fields'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { DiscoverySourcePicker } from '@/features/backup-jobs/discovery-source-picker'
 import { engineLabels, instanceEndpoint } from '@/features/discovery/status'
@@ -81,7 +80,7 @@ function DiscoveredSource({ form }: { form: JobFormState }) {
     [tx('Veritabanı sunucusu'), discovered.displayName + ' · ' + engineLabels[discovered.engine] + ' · ' + instanceEndpoint(discovered)],
     [tx('Veritabanı'), values.selected.join(', ')],
   ]
-  return <Card tone="subtle" className="space-y-3">
+  return <div className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="font-medium text-foreground">{tx("Seçilen kaynak")}</h3>
       <Button type="button" variant="outline" size="sm" onClick={form.clearDiscovery}>{tx("Değiştir")}</Button>
@@ -90,7 +89,7 @@ function DiscoveredSource({ form }: { form: JobFormState }) {
       {rows.map(([term, detail]) => <div key={term} className="contents"><dt className="text-muted-foreground">{term}</dt><dd className="min-w-0 break-words text-foreground">{detail}</dd></div>)}
     </dl>
     {values.selected.length > 1 && <p className="text-sm text-muted-foreground">{tx("Her veritabanı için ayrı bir yedekleme işi oluşturulur.")}</p>}
-  </Card>
+  </div>
 }
 
 function DiscoverySourceChoice({ form }: { form: JobFormState }) {
@@ -164,7 +163,7 @@ export function SourceStep({ form }: { form: JobFormState }) {
         </div>
       </FormGrid>
     </Question>}
-    {sourceVisible && <Question headingRef={sourceHeading} title={sourceTitle} why={tx('Yedeğin neyi kapsayacağını ve oraya nasıl ulaşılacağını bilmemiz gerekir.')}>
+    {sourceVisible && <Question table={!manual && !picked} headingRef={sourceHeading} title={sourceTitle} why={tx('Yedeğin neyi kapsayacağını ve oraya nasıl ulaşılacağını bilmemiz gerekir.')}>
       {manual ? <>
         {!isFiles && <Button type="button" variant="ghost" size="sm" className="mb-4" onClick={() => set({ sourceMode: 'discovery' })}>{tx("Otomatik keşiften seç")}</Button>}
         {!isFiles && <EngineGroup engine={configuration.engine} onEngine={form.changeEngine} />}

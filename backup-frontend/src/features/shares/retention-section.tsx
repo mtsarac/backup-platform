@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Field } from '@/components/ui/field'
 import { DesktopNotice, Notice } from '@/components/ui/notice'
 import { Section } from '@/components/ui/section'
@@ -33,8 +32,8 @@ export function RetentionSection() {
       },
     })
   }
-  return <Card padding="lg">
-    <Section
+  return <Section
+      card
       title={tx('Denetim ve paylaşım geçmişi saklama süresi')}
       description={tx('Paylaşım geçmişi ve denetim kayıtlarının sistem genelinde saklanma süresi (varsayılan 365 gün).')}
       actions={large ? <>
@@ -64,5 +63,4 @@ export function RetentionSection() {
         <DesktopNotice />
       </div>}
     </Section>
-  </Card>
 }

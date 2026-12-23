@@ -1,5 +1,4 @@
 import { useId, type ReactNode } from 'react'
-import { Card } from '@/components/ui/card'
 import { Select, TextInput } from '@/components/ui/text-input'
 import { tx, useLanguage } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
@@ -45,7 +44,7 @@ export function RestoreModeStep({ instancePrefix, isPg, mode, targetDatabaseName
   const replaceDescriptionId = useId()
   return (
     <div className="space-y-5">
-      <Section title={tx("Nasıl geri yüklensin?")} description={<Why>{tx("Yedek ya yeni bir veritabanı olarak açılır ya da var olan bir veritabanının yerine geçer. İkincisi geri alınamaz, bu yüzden ayrıca onay istenir.")}</Why>}>
+      <Section card title={tx("Nasıl geri yüklensin?")} description={<Why>{tx("Yedek ya yeni bir veritabanı olarak açılır ya da var olan bir veritabanının yerine geçer. İkincisi geri alınamaz, bu yüzden ayrıca onay istenir.")}</Why>}>
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <Button
@@ -91,7 +90,7 @@ export function RestoreModeStep({ instancePrefix, isPg, mode, targetDatabaseName
           )}
 
           {mode === 'ReplaceExistingDatabase' && (
-            <Card tone="danger" className="space-y-4">
+            <div className="space-y-4">
               <Notice tone="warning" title={tx("Veri kaybı riski")}>
                 <p>{tx("Açık bağlantılar kapatılacak ve mevcut veritabanının üzerine yazılacak.")}</p>
                 <p className="mt-1">{isPg ? tx('Seçtiğiniz veritabanı değiştirilecek. Eski veritabanı kenarda saklanır; kurtarma ve temizlik size aittir.') : tx('Seçtiğiniz veritabanının içeriği tamamen silinecek. İşlem geri alınamaz.')}</p>
@@ -130,7 +129,7 @@ export function RestoreModeStep({ instancePrefix, isPg, mode, targetDatabaseName
                   <div role="alert" className="text-sm text-error">{errorMessage(discoveryError || discoveryQueryError, 'restore')}</div>
                 )}
               </div>
-            </Card>
+            </div>
           )}
         </div>
       </Section>

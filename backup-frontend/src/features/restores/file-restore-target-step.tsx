@@ -30,7 +30,7 @@ export function FileRestoreTargetStep({ instancePrefix, originalAgent, original,
   useLanguage()
   return (
     <div className="space-y-5">
-      <Section title={tx("Dosyalar nereye geri konsun?")} description={<Why>{tx("Dosyalar ya yedeklendikleri yere geri döner ya da ayrı bir klasöre konur; ikincisinde mevcut dosyalara dokunulmaz.")}</Why>}>
+      <Section card title={tx("Dosyalar nereye geri konsun?")} description={<Why>{tx("Dosyalar ya yedeklendikleri yere geri döner ya da ayrı bir klasöre konur; ikincisinde mevcut dosyalara dokunulmaz.")}</Why>}>
         <div className="space-y-4">
           <fieldset className="space-y-3">
             <legend className="sr-only">{tx("Geri yükleme konumu")}</legend>
@@ -47,7 +47,7 @@ export function FileRestoreTargetStep({ instancePrefix, originalAgent, original,
         </div>
       </Section>
 
-      <Section title={tx("Aynı adlı dosyalar ne olsun?")} description={<Why>{tx("Hedefte aynı adlı bir dosya varsa onun korunup korunmayacağını sizin belirlemeniz gerekir.")}</Why>}>
+      <Section card title={tx("Aynı adlı dosyalar ne olsun?")} description={<Why>{tx("Hedefte aynı adlı bir dosya varsa onun korunup korunmayacağını sizin belirlemeniz gerekir.")}</Why>}>
         <div className="space-y-3">
           <CheckField label={tx("Mevcut dosyaların üzerine yazmaya izin ver")} aria-describedby={`${instancePrefix}-overwrite-hint`} checked={overwrite} onChange={(event) => onOverwriteChange(event.target.checked)} />
           <p id={`${instancePrefix}-overwrite-hint`} className="ml-6 text-sm text-muted-foreground">{tx("İşaretlemezseniz hedefteki mevcut dosyaların üzerine yazılmaz. Dosya izinleri, zaman damgaları ve bütünlük korunur.")}</p>

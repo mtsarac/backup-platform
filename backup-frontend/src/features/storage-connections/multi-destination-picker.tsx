@@ -9,7 +9,6 @@ import { addedDestinations, connectionUnavailableReason, primaryDestination, res
 import { connectionDisplayName, executionLocationLabel } from './labels'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Card } from '@/components/ui/card'
 import { Disclosure } from '@/components/ui/disclosure'
 import { actionName } from '@/lib/accessible-name'
 
@@ -196,7 +195,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
         <p className="text-xs text-muted-foreground">{tx("Bu yedekleme işinin birden fazla depolama konumuna kopyalanmasını yapılandırın.")}</p>
         {replicationError && <p id="replication-error" role="alert" className="text-sm text-error">{replicationError}</p>}
 
-        <div className="space-y-2">
+        <div className="divide-y divide-border">
           {destinations.map((dest, index) => {
             const destConn = dest.storageConnectionId
               ? connections.find(c => c.id === dest.storageConnectionId)
@@ -205,7 +204,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
             const unavailable = connectionUnavailableReason(destConn, destProv)
 
             return (
-              <Card key={`${dest.storageProvider}:${dest.storageConnectionId ?? 'default'}`} className="flex flex-col justify-between gap-2 text-sm sm:flex-row sm:items-center">
+              <div key={`${dest.storageProvider}:${dest.storageConnectionId ?? 'default'}`} className="flex flex-col justify-between gap-2 py-3 text-sm sm:flex-row sm:items-center">
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
                     {!dest.isPrimary && <span className="font-medium text-foreground">{tx(destProv?.displayName ?? dest.storageProvider)}</span>}
@@ -241,7 +240,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
                     >{tx("Kaldır")}</Button>
                   )}
                 </div>
-              </Card>
+              </div>
             )
           })}
         </div>

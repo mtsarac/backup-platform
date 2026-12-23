@@ -175,7 +175,7 @@ describe('Manual replica repair frontend flow', () => {
     expect(replication.getByText('1 / 2 doğrulanmış kopya gerekli · 2 hedef')).toBeVisible()
     expect(within(replication.getByRole('table', { name: 'Hedef sonuçları' })).getByText('Doğrulandı')).toBeVisible()
     expect(replication.getByRole('button', { name: 'Onar' })).toBeEnabled()
-    const replicas = within(screen.getByRole('region', { name: 'Kopyalar' }))
+    const replicas = within(screen.getByRole('region', { name: /^Kopyalar/ }))
     expect(replicas.getByText('Evet · dosya korunuyor')).toBeVisible()
     expect(replicas.getByText('Doğrulama durumu').closest('div')).toHaveTextContent('Doğrulandı')
   })

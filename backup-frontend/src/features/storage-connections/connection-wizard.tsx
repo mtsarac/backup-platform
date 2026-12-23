@@ -216,7 +216,7 @@ function ConnectionWizardForm() {
     <PageHeader title={tx("Bağlantı ekle")} description={created ? `${created.name} · ${tx(created.providerDisplayName)}` : undefined} crumbs={crumbs} />
     <Stepper steps={stepLabels(Boolean(google))} current={stepIndex} />
     <form onSubmit={submit} noValidate>
-      <Section title={title}>
+      <Section card title={title}>
         <div className="max-w-2xl space-y-5">
           <QueryState isPending={providers.isPending || connections.isPending} error={providers.error ?? connections.error}>
             {step === 'provider' && <ProviderStep providers={creatable} connections={connections.data?.items ?? []} value={chosen} onChange={choose} />}

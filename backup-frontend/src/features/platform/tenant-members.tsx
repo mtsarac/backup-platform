@@ -39,7 +39,7 @@ function AddMemberForm({ tenantId, formRef, scope }: { tenantId: string; formRef
     const chosen = users.data?.items.find((user) => user.userId === userId)
     add.mutate(userId, { onSuccess: () => { setUserId(''); setAdded(chosen?.displayName ?? '') } })
   }
-  return <Section title={tx("Üye ekle")} description={tx("Var olan bir kullanıcıyı bu çalışma alanına ekleyin. Kullanıcı hesabı burada oluşturulmaz.")}>
+  return <Section card={scope === 'tenant'} title={tx("Üye ekle")} description={tx("Var olan bir kullanıcıyı bu çalışma alanına ekleyin. Kullanıcı hesabı burada oluşturulmaz.")}>
     <div ref={formRef} className="space-y-4">
       <div className="flex max-w-xl"><SearchForm label={tx("Kullanıcı ara")} value={userSearch} onSearch={(value) => { setUserSearch(value); setUserId('') }} placeholder={tx("Ad veya kullanıcı adı")} /></div>
       <form onSubmit={submit} className="grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
@@ -83,7 +83,7 @@ export function MembershipsSection({ tenantId, tenantName, scope = 'platform' }:
   ]
   return <div className="space-y-6">
     {large && <AddMemberForm tenantId={tenantId} formRef={formRef} scope={scope} />}
-    <Section title={tx("Üyelikler")} description={tx("Üyeliği kaldırmak kullanıcı hesabını silmez.")}>
+    <Section card={scope === 'tenant'} flush title={tx("Üyelikler")} description={tx("Üyeliği kaldırmak kullanıcı hesabını silmez.")}>
       {isForbidden(query.error)
         ? <AccessDenied what={scope === 'platform' ? platformOnlyMessage() : tx('Bu çalışma alanının üyelerini görüntüleme yetkiniz yok.')} />
         : <DataTable caption={tx('Üyelikler')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(member) => member.userId}

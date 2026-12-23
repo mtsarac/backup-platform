@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
+import { Section } from '@/components/ui/section'
 import { Notice } from '@/components/ui/notice'
 import type { EmailRecovery } from '@/features/auth/types'
 import { apiRequest } from '@/lib/api/client'
@@ -33,23 +33,16 @@ export function EmailVerificationCard({ emailVerified }: { emailVerified: boolea
   }
 
   return (
-    <Card padding="lg" className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">{tx('E-posta doğrulama')}</h2>
-          <p className="text-sm text-muted-foreground">
-            {emailVerified
-              ? tx('E-posta adresiniz doğrulandı; şifre sıfırlama bağlantıları bu adrese gönderilebilir.')
-              : tx('Doğrulama isteğe bağlıdır. Şifre sıfırlama bağlantısı yalnızca doğrulanmış adreslere gönderilir.')}
-          </p>
-        </div>
-        {!emailVerified && availability.data?.available && (
-          <Button variant="outline" size="sm" disabled={pending} onClick={() => { void send() }}>{tx('Doğrulama e-postası gönder')}</Button>
-        )}
-      </div>
+    <Section card title={tx('E-posta doğrulama')}
+      description={emailVerified
+        ? tx('E-posta adresiniz doğrulandı; şifre sıfırlama bağlantıları bu adrese gönderilebilir.')
+        : tx('Doğrulama isteğe bağlıdır. Şifre sıfırlama bağlantısı yalnızca doğrulanmış adreslere gönderilir.')}
+      actions={!emailVerified && availability.data?.available && (
+        <Button variant="outline" size="sm" disabled={pending} onClick={() => { void send() }}>{tx('Doğrulama e-postası gönder')}</Button>
+      )}><div className="space-y-4">
       {!emailVerified && availability.data && !availability.data.available && <Notice tone="warning">{tx('E-posta ile kurtarma bu platformda kullanılamıyor.')}</Notice>}
       {sent && <Notice tone="success">{tx('Doğrulama e-postası gönderildi. Bağlantı 24 saat geçerlidir.')}</Notice>}
       {failed && <Notice tone="warning">{tx('İşlem başarısız oldu.')}</Notice>}
-    </Card>
+    </div></Section>
   )
 }

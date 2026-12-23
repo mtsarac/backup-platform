@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Section } from '@/components/ui/section'
 import { DataTable } from '@/components/data/data-table'
-import { bareListClass } from '@/features/lists/list-empty'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { restoreIneligibility } from '@/features/artifacts/restore-eligibility'
@@ -28,13 +27,13 @@ export function ArtifactVerificationSection({ tenantId, artifact, readOnly = fal
   const history = useRestores({ purpose: 'Verification', artifactId: artifact.id, pageSize: state.pageSize, ...(state.page > 1 && { page: state.page }), ...(state.search.trim() && { search: state.search.trim() }), ...(state.filters.status && { status: state.filters.status }), ...(!state.defaultSort && { sort: state.sort.key, dir: state.sort.dir }) })
   if (restoreIneligibility(artifact)) return null
   const rows = history.data?.items ?? []
-  return <Section title={tx("Geri yüklenebilir mi?")} description={tx("Backup'ın gerçekten geri yüklenebildiğini geçici, izole bir Database üzerinde kanıtlayın.")}
+  return <Section card flush title={tx("Geri yükleme testi")} description={tx("Backup'ın gerçekten geri yüklenebildiğini geçici, izole bir Database üzerinde kanıtlayın.")}
 >
     <div className="space-y-4">
       {history.error ? <ErrorNotice title={tx("Restore testleri yüklenemedi")} error={history.error} scope="restore" onRetry={() => void history.refetch()} />
         : rows.length === 0 && !history.isPending && <p className="text-sm text-muted-foreground">{tx("Henüz test edilmedi.")}</p>}
       {!readOnly && <RestoreTestStarter tenantId={tenantId} artifact={artifact} />}
-      {rows.length > 0 && <DataTable className={bareListClass} caption={tx("Son restore testleri")} emptyMessage={tx("Henüz test edilmedi.")} rows={rows} keyExtractor={row => row.id}
+      {rows.length > 0 && <DataTable caption={tx("Son restore testleri")} emptyMessage={tx("Henüz test edilmedi.")} rows={rows} keyExtractor={row => row.id}
         sort={sortProps(state)}
         toolbar={{ search: { value: state.search, onChange: state.setSearch, label: tx('Restore testi ara'), placeholder: tx('Agent veya durum') }, facets: [{ key: 'status', label: tx('Durum'), value: state.filters.status, options: [{ value: '', label: tx('Tüm durumlar') }, ...restoreStatuses.map(value => ({ value, label: statusLabel('general', value) }))], onChange: value => state.setFilter('status', value) }], active: state.filtering, onClear: state.clear }}
         filtering={state.filtering}

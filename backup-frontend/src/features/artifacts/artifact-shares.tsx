@@ -93,6 +93,8 @@ export function ArtifactSharesSection({
   return (
     <div ref={sectionRef} tabIndex={-1} className="outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
     <Section
+      card
+      flush
       title={tx('Paylaşımlar')}
       actions={readOnly || !large ? undefined :
         <Button

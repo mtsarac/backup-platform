@@ -133,12 +133,12 @@ function RestoreDetail({ id }: { id: string }) {
           {tab === 'summary' && <>
             {restore.purpose === 'Verification' && <VerificationDetail restore={restore} />}
             <RollbackCopyPanel restore={restore} />
-            {restore.purpose !== 'Verification' && <Section title={fileRestore ? tx('Hedef dosyaların durumu') : tx("Hedef veritabanının durumu")} description={fileRestore ? undefined : targetStateDescription(restore.targetState, restore.mode)}>
-              <p className="font-medium text-foreground">{targetStateLabel(restore.targetState, Boolean(fileRestore))}</p>
-              {restore.result && !fileRestore && <p className="mt-2 text-sm">{tx("Veritabanı durumu:")}{' '}{databaseStateLabel(restore.result.databaseState)}</p>}
-            </Section>}
-            <Section title={tx("İlerleme")}><RestoreProgress stage={restore.progress.stage} percent={restore.progress.percent} at={restore.progress.at} status={restore.status} label={tx("Geri yükleme ilerlemesi")} /></Section>
-            <Section title={tx("Geri yükleme özeti")}><Facts columns={3}>
+            <Section card title={tx("İlerleme")}><RestoreProgress stage={restore.progress.stage} percent={restore.progress.percent} at={restore.progress.at} status={restore.status} label={tx("Geri yükleme ilerlemesi")} /></Section>
+            <Section card title={tx("Geri yükleme özeti")}><Facts columns={3}>
+              {restore.purpose !== 'Verification' && <Fact label={fileRestore ? tx('Hedef dosyaların durumu') : tx("Hedef veritabanının durumu")} hint={fileRestore ? undefined : targetStateDescription(restore.targetState, restore.mode)}>
+                <span className="font-medium">{targetStateLabel(restore.targetState, Boolean(fileRestore))}</span>
+                {restore.result && !fileRestore && <span className="block">{tx("Veritabanı durumu:")}{' '}{databaseStateLabel(restore.result.databaseState)}</span>}
+              </Fact>}
               <Fact label={tx("Mod")}>{fileRestore ? restore.mode === 'ReplaceExistingDatabase' ? tx('Mevcut dosyaların üzerine yazmaya izin ver') : tx('Mevcut dosyaların üzerine yazılmaz') : restoreModeLabel(restore.mode)}</Fact>
               {source}
               <Fact label={tx("Yedekleme bilgisayarı")}>{computer}</Fact>
@@ -147,7 +147,7 @@ function RestoreDetail({ id }: { id: string }) {
               {restore.completedAt && <Fact label={tx("Süre")}>{formatDuration(restore.startedAt, restore.completedAt)}</Fact>}
             </Facts></Section>
           </>}
-          {tab === 'details' && <Section title={tx("Seçenekler")}><Facts>
+          {tab === 'details' && <Section card title={tx("Seçenekler")}><Facts>
             <Fact label={tx("Dosya bütünlüğü kontrolü istendi")}>{yesNo(restore.options.verifyChecksum)}</Fact>
             <Fact label={tx("Yedek doğrulaması istendi")}>{yesNo(restore.options.verifyBackup)}</Fact>
             {fileRestore ? <>
@@ -155,7 +155,7 @@ function RestoreDetail({ id }: { id: string }) {
               <Fact label={tx('Geri yükleme kapsamı')}>{fileRestore.paths?.join(', ') ?? tx('Tüm dosya ve klasörler')}</Fact>
             </> : <Fact label={tx("Aktif bağlantıları sonlandır")}>{yesNo(restore.options.terminateActiveConnections)}</Fact>}
           </Facts></Section>}
-          {tab === 'attempts' && <Section title={tx("Denemeler")}>
+          {tab === 'attempts' && <Section card title={tx("Denemeler")}>
             {restore.attempts.length === 0 ? <EmptyState message={tx("Henüz deneme yok; yedekleme bilgisayarı görevi alınca deneme bilgileri burada görünür.")} action={<Button onClick={() => void query.refetch()}>{tx("Yenile")}</Button>} /> : <ol className="divide-y divide-border">{restore.attempts.map((attempt) => <li key={attempt.id} className="py-5 first:pt-0 last:pb-0"><article aria-label={tx("{0}. deneme", { "0": attempt.number })} className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-medium">{tx("{0}. deneme", { "0": attempt.number })}</h3><StatusBadge status={attempt.status} /></div>
               <Facts columns={3}>
@@ -169,7 +169,7 @@ function RestoreDetail({ id }: { id: string }) {
               {attempt.failureCode && <ErrorNotice failureCode={attempt.failureCode} scope="restore" control={restore.purpose === 'Execution' ? failureControl(attempt.failureCode) : undefined} />}
             </article></li>)}</ol>}
           </Section>}
-          {tab === 'checks' && <Section title={tx("Doğrulama sonucu")}>
+          {tab === 'checks' && <Section card title={tx("Doğrulama sonucu")}>
             {restore.result ? <div className="space-y-4">
               <Facts><Fact label={tx("Dosya bütünlüğü doğrulandı")}>{yesNo(restore.result.checksumVerified)}</Fact><Fact label={tx("Yedek doğrulandı")}>{yesNo(restore.result.backupVerified)}</Fact></Facts>
               <ul className="divide-y divide-border text-sm">{dedupeChecks(restore.result.preCheck ?? []).map((check, index) => <li key={`${check.checkId}:${index}`} className="flex flex-wrap justify-between gap-2 py-3"><span className="min-w-0 break-words">{precheckLabel(check.checkId)}</span><span className="font-medium">{checkResultLabel(check.status)}</span></li>)}</ul>

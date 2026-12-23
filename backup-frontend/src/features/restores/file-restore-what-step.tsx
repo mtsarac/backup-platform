@@ -20,7 +20,7 @@ export function FileRestoreWhatStep({ instancePrefix, scope, paths, pathsValid, 
   useLanguage()
   return (
     <div className="space-y-5">
-      <Section title={tx("Hangi dosyalar geri yüklensin?")} description={<Why>{tx("Yedeğin tamamını ya da yalnızca ihtiyacınız olan dosya ve klasörleri geri yükleyebilirsiniz.")}</Why>}>
+      <Section card title={tx("Hangi dosyalar geri yüklensin?")} description={<Why>{tx("Yedeğin tamamını ya da yalnızca ihtiyacınız olan dosya ve klasörleri geri yükleyebilirsiniz.")}</Why>}>
         <div className="space-y-4">
           <fieldset className="flex flex-wrap gap-4">
             <legend className="sr-only">{tx("Geri yükleme kapsamı")}</legend>

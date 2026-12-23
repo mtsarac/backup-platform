@@ -27,7 +27,7 @@ export function ArtifactAnswers({ artifact, now, restoreTestOutcome }: { artifac
     [tx('Geri yükleme testi'), facts.restoreTest],
   ]
   if (!deletionInProgress(artifact) && artifact.state !== 'DeletePending') answers.push([tx('Saklama ve silme'), deletion(artifact, now)])
-  return <Section title={tx('Kısaca durum')}>
+  return <Section card title={tx('Kısaca durum')}>
     <Facts columns={3}>
       {answers.map(([question, { level, label, text }]) => <Fact key={question} label={question}><span className="block space-y-1.5"><StatusBadge level={level}>{label}</StatusBadge>{text && <span className="block text-sm text-foreground">{text}</span>}</span></Fact>)}
     </Facts>

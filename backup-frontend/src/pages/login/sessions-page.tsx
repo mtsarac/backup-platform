@@ -58,9 +58,7 @@ export function SessionsPage({ embedded = false }: { embedded?: boolean }) {
     { key: 'lastActivityAt', header: tx('Son etkinlik'), sortable: true, render: session => formatDateTime(session.lastActivityAt) },
     ...(large ? [] : [{ key: 'revoke', card: 'actions' as const, header: tx('İşlemler'), render: (session: AccountSession) => <Button size="sm" variant="outline" disabled={pending} onClick={() => { setError(null); setSelected(session) }}>{tx('Oturumu sonlandır')}</Button> }]),
   ]
-  return <div className="space-y-6">
-    {embedded ? <div className="space-y-1"><h2 className="text-lg font-semibold text-foreground">{tx('Oturumlarım')}</h2><p className="text-sm text-muted-foreground">{tx('Etkin oturumlarınızı görüntüleyin ve sonlandırın.')}</p></div> : <PageHeader title={tx('Oturumlarım')} description={tx('Etkin oturumlarınızı görüntüleyin ve sonlandırın.')} actions={<Button variant="destructive" disabled={!sessions.data?.length || pending} onClick={() => { setError(null); setSelected('all') }}>{tx('Tüm oturumları sonlandır')}</Button>} tabs={<AccountTabs />} />}
-    <DataTable caption={tx('Oturumlar')} rows={table.items} columns={columns} keyExtractor={session => session.id}
+  const list = <DataTable caption={tx('Oturumlar')} rows={table.items} columns={columns} keyExtractor={session => session.id}
       sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'device' | 'ipAddress' | 'lastActivityAt', dir) }}
       toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('Oturum ara'), placeholder: tx('Cihaz veya IP adresi') }, onClear: () => table.setSearch('') }}
       pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize }}
@@ -69,7 +67,10 @@ export function SessionsPage({ embedded = false }: { embedded?: boolean }) {
       details={session => session.device ? [{ label: tx('Tarayıcı bilgisi'), value: session.device }] : undefined}
       rowActions={session => <DropdownMenuItem disabled={pending} onClick={() => { setError(null); setSelected(session) }}>{tx('Oturumu sonlandır')}</DropdownMenuItem>}
       rowActionsLabel={session => deviceName(session.device)} />
-    {embedded && <Section tone="danger" title={tx('Tehlikeli bölge')} description={tx('Geri alınamayan oturum işlemleri.')}>
+  return <div className="space-y-6">
+    {!embedded && <PageHeader title={tx('Oturumlarım')} description={tx('Etkin oturumlarınızı görüntüleyin ve sonlandırın.')} actions={<Button variant="destructive" disabled={!sessions.data?.length || pending} onClick={() => { setError(null); setSelected('all') }}>{tx('Tüm oturumları sonlandır')}</Button>} tabs={<AccountTabs />} />}
+    {embedded ? <Section card flush title={tx('Oturumlarım')} description={tx('Etkin oturumlarınızı görüntüleyin ve sonlandırın.')}>{list}</Section> : list}
+    {embedded && <Section card tone="danger" title={tx('Tehlikeli bölge')} description={tx('Geri alınamayan oturum işlemleri.')}>
       <div className="space-y-4"><AllSessionsAction /></div>
     </Section>}
     <ConfirmDialog desktopException destructive={false} open={selected !== null} onClose={() => setSelected(null)} title={all ? tx('Tüm oturumlar sonlandırılsın mı?') : tx('Oturum sonlandırılsın mı?')} consequence={{ what: all ? tx('Tüm oturumlarınız sonlandırılır.') : tx('Seçilen oturum sonlandırılır.'), who: all ? tx('Bu cihaz dahil tüm cihazlarda çıkış yapılır.') : selected?.isCurrent ? tx('Bu cihazda çıkış yapılır.') : tx('Seçilen cihazda çıkış yapılır.'), reversible: tx('Yeniden giriş yapabilirsiniz.') }} pending={pending} error={error} onConfirm={() => { void revoke() }} confirmLabel={all ? tx('Tüm oturumları sonlandır') : tx('Oturumu sonlandır')} />

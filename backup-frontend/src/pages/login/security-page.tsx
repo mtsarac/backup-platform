@@ -1,3 +1,4 @@
+import { Section } from '@/components/ui/section'
 import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { QueryState } from '@/components/data/query-state'
@@ -157,51 +158,27 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
         <div className="space-y-6">
           {security.data?.hasEmail && <EmailVerificationCard emailVerified={security.data.emailVerified} />}
           {security.data?.hasEmail === false && <Notice tone="warning">{tx('E-posta adresiniz yok. E-posta ile parola sıfırlama kullanılamaz; parolanızı yöneticiniz sıfırlayabilir.')}</Notice>}
-          <Card padding="lg" className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h2 className="text-lg font-semibold text-foreground">{tx('İki faktörlü doğrulama (TOTP)')}</h2>
-                <p className="text-sm text-muted-foreground">
-                  {security.data?.hasTotp
-                    ? tx('Hesabınız bir kimlik doğrulama uygulamasıyla korunuyor.')
-                    : tx('Hesabınızı bir kimlik doğrulama uygulaması (Google Authenticator vb.) ile koruyun.')}
-                </p>
-              </div>
-              {large && (
-              <div>
-                {security.data?.hasTotp ? (
-                  <Button variant="destructive" size="sm" onClick={() => { setRemoveError(null); setRemoveOpen(true) }}>
-                    {tx('TOTP’yi kaldır')}
-                  </Button>
-                ) : (
-                  <Button size="sm" disabled={setupPending} onClick={() => { void startSetup() }}>
-                    {tx('TOTP etkinleştir')}
-                  </Button>
-                )}
-              </div>
-              )}
-            </div>
+          <Section card title={tx('İki faktörlü doğrulama (TOTP)')}
+            description={security.data?.hasTotp
+              ? tx('Hesabınız bir kimlik doğrulama uygulamasıyla korunuyor.')
+              : tx('Hesabınızı bir kimlik doğrulama uygulaması (Google Authenticator vb.) ile koruyun.')}
+            actions={large && (security.data?.hasTotp ? (
+              <Button variant="destructive" size="sm" onClick={() => { setRemoveError(null); setRemoveOpen(true) }}>
+                {tx('TOTP’yi kaldır')}
+              </Button>
+            ) : (
+              <Button size="sm" disabled={setupPending} onClick={() => { void startSetup() }}>
+                {tx('TOTP etkinleştir')}
+              </Button>
+            ))}>
             {!large && <DesktopNotice />}
-          </Card>
+          </Section>
 
           {(security.data?.hasTotp || security.data?.hasPasskeys) && (
-            <Card padding="lg" className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-lg font-semibold text-foreground">{tx('Kurtarma kodları')}</h2>
-                  <p className="text-sm text-muted-foreground">
-                    {tx('Kalan kullanılabilir kurtarma kodu: {0}', { '0': security.data.remainingRecoveryCodes })}
-                  </p>
-                </div>
-                {large && (
-                <div>
-                  <Button variant="outline" size="sm" onClick={() => { setRegenError(null); setRegenOpen(true) }}>
-                    {tx('Kurtarma kodlarını yeniden oluştur')}
-                  </Button>
-                </div>
-                )}
-              </div>
-            </Card>
+            <Section card title={tx('Kurtarma kodları')} description={tx('Kalan kullanılabilir kurtarma kodu: {0}', { '0': security.data.remainingRecoveryCodes })}
+              actions={large && <Button variant="outline" size="sm" onClick={() => { setRegenError(null); setRegenOpen(true) }}>
+                {tx('Kurtarma kodlarını yeniden oluştur')}
+              </Button>} />
           )}
         </div>
       </QueryState>
@@ -366,11 +343,7 @@ function ChangePasswordCard() {
       setPending(false)
     }
   }
-  return <Card as="form" padding="lg" className="space-y-4" onSubmit={submit}>
-    <div>
-      <h2 className="text-lg font-semibold text-foreground">{tx('Şifre değiştir')}</h2>
-      <p className="text-sm text-muted-foreground">{tx('Mevcut şifrenizi doğrulayıp yeni bir şifre belirleyin.')}</p>
-    </div>
+  return <Section card title={tx('Şifre değiştir')} description={tx('Mevcut şifrenizi doğrulayıp yeni bir şifre belirleyin.')}><form className="space-y-4" onSubmit={submit}>
     {changed && <Notice tone="info">{tx('Şifreniz değiştirildi.')}</Notice>}
     {error ? <ErrorNotice error={error} /> : null}
     <Field label={tx('Mevcut şifre')} required>
@@ -381,5 +354,5 @@ function ChangePasswordCard() {
       {control => <PasswordInput {...control} autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} required />}
     </Field>
     <Button type="submit" disabled={pending || mismatch}>{pending ? tx('Değiştiriliyor…') : tx('Şifreyi değiştir')}</Button>
-  </Card>
+  </form></Section>
 }

@@ -27,7 +27,7 @@ function PolicyForm({ policy }: { policy: NotificationPolicy }) {
     save.mutate({ enabled, eventTypes: visibleEventTypes().filter(type => type !== 'backup_size_anomaly'), minimumSeverity: 'warning', channelKinds: visibleChannelKinds().filter(kind => kind !== 'sms'), recoveryNotifications: recovery, staleAfterHours: 48, agentOfflineAfterMinutes: 15, reminderIntervalHours: 24, maxNotificationsPerHour: 30 })
   }
 
-  return <Section title={tx("Bildirim politikası")} description={tx(isFeatureEnabled('sms') ? "{0} · E-posta, webhook ve SMS ile uyarı bildirimleri." : "{0} · E-posta ve webhook ile uyarı bildirimleri.", { "0": tenant.name })} actions={large ? <>
+  return <Section card title={tx("Bildirim politikası")} description={tx(isFeatureEnabled('sms') ? "{0} · E-posta, webhook ve SMS ile uyarı bildirimleri." : "{0} · E-posta ve webhook ile uyarı bildirimleri.", { "0": tenant.name })} actions={large ? <>
     <Button type="submit" form="notification-policy-form" disabled={save.isPending}>{save.isPending ? tx('Kaydediliyor…') : tx('Politikayı kaydet')}</Button>
     <Button type="button" variant="ghost" disabled={save.isPending} onClick={() => { setEnabled(policy.enabled); setRecovery(policy.recoveryNotifications) }}>{tx('Vazgeç')}</Button>
   </> : undefined}>

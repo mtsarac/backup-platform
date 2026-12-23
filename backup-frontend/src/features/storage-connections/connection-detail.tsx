@@ -71,7 +71,7 @@ function CapacitySection({ connection }: { connection: ConnectionView }) {
       : tx("Yeterli boş alan var.")
 
   return (
-    <Section
+    <Section card
       title={<span className="flex flex-wrap items-center gap-2"><span>{tx("Depolama alanı")}</span><CapacityPill status={capacity?.status} /></span>}
       actions={large &&
         <Button
@@ -180,14 +180,14 @@ function Overview({ connection, total, ops }: { connection: ConnectionView; tota
 function Configuration({ connection, descriptor, ops }: { connection: ConnectionView; descriptor?: ProviderDescriptor; ops: ReturnType<typeof useTenantConnectionOps> }) {
   useLanguage()
   const summary = configurationSummary(connection, descriptor)
-  return <Section title={tx("Yapılandırma")} description={tx("Gizli olmayan bağlantı ayarları.")} actions={<ConnectionActions connection={connection} descriptor={descriptor} ops={ops} show={['edit']} />}>
+  return <Section card title={tx("Yapılandırma")} description={tx("Gizli olmayan bağlantı ayarları.")} actions={<ConnectionActions connection={connection} descriptor={descriptor} ops={ops} show={['edit']} />}>
     {summary.length === 0 ? <p className="text-muted-foreground">{tx("Bu sağlayıcı ek yapılandırma gerektirmiyor.")}</p> : <Facts>{summary.map((item) => <Fact key={item.name} label={tx(item.label)}>{item.value}</Fact>)}</Facts>}
   </Section>
 }
 
 function Credentials({ connection, descriptor, ops }: { connection: ConnectionView; descriptor?: ProviderDescriptor; ops: ReturnType<typeof useTenantConnectionOps> }) {
   useLanguage()
-  return <Section title={tx("Kimlik bilgisi")} description={tx("Değerler yalnızca sunucuya gönderilir; kaydedildikten sonra bir daha gösterilmez.")}>
+  return <Section card title={tx("Kimlik bilgisi")} description={tx("Değerler yalnızca sunucuya gönderilir; kaydedildikten sonra bir daha gösterilmez.")}>
     <div className="space-y-4">
       <p><SecretStatus connection={connection} /></p>
       <ConnectionActions connection={connection} descriptor={descriptor} ops={ops} show={['credentials']} />
@@ -199,7 +199,7 @@ function Manage({ connection, descriptor, ops }: { connection: ConnectionView; d
   useLanguage()
   const on = connection.enabled
   return <div className="space-y-5">
-    <Section title={tx("Kullanılabilirlik")} description={connection.effectiveEnabled ? tx('Bu hedef yeni backup\'lar için kullanılabilir.') : tx('Bu hedef şu an devre dışı.')}>
+    <Section card title={tx("Kullanılabilirlik")} description={connection.effectiveEnabled ? tx('Bu hedef yeni backup\'lar için kullanılabilir.') : tx('Bu hedef şu an devre dışı.')}>
       <div className="space-y-4">
         <p className="text-sm text-muted-foreground">{tx("Sahip tercihi: {0}", { "0": on ? tx('Etkin') : tx('Devre dışı') })}</p>
         {connection.administrativelyDisabled && <Notice tone="warning" title={tx("Platform kilidi")}>{tx(platformLockState)}</Notice>}
@@ -207,7 +207,7 @@ function Manage({ connection, descriptor, ops }: { connection: ConnectionView; d
         <ConnectionActions connection={connection} descriptor={descriptor} ops={ops} show={['toggle']} />
       </div>
     </Section>
-    {connection.permissions.canDelete && <Section tone="danger" title={tx("Bağlantıyı sil")} description={tx("Bağlantı kalıcı olarak silinir. Replica veya Backup Job hâlâ bu bağlantıyı kullanıyorsa silinemez; önce bunların başka bir hedefe taşınması gerekir.")}>
+    {connection.permissions.canDelete && <Section card tone="danger" title={tx("Bağlantıyı sil")} description={tx("Bağlantı kalıcı olarak silinir. Replica veya Backup Job hâlâ bu bağlantıyı kullanıyorsa silinemez; önce bunların başka bir hedefe taşınması gerekir.")}>
       <ConnectionActions connection={connection} descriptor={descriptor} ops={ops} show={['delete']} />
     </Section>}
   </div>

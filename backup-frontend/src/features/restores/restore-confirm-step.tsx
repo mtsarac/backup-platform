@@ -44,7 +44,7 @@ export function RestoreConfirmStep({ isPg, mode, targetDatabaseName, activeAgent
 
   return (
     <div className="space-y-5">
-      <Section title={tx("Onay")} description={tx("Bilgileri kontrol edin. Onayınızdan sonra seçtiğiniz yedekleme bilgisayarı geri yüklemeyi başlatır.")}>
+      <Section card title={tx("Onay")} description={tx("Bilgileri kontrol edin. Onayınızdan sonra seçtiğiniz yedekleme bilgisayarı geri yüklemeyi başlatır.")}>
         <div className="space-y-4">
           <Facts>
             <Fact label={tx("Hedef sunucu")}>{effectiveTarget.host}{effectiveTarget.port ? `:${effectiveTarget.port}` : ''}</Fact>
@@ -62,7 +62,7 @@ export function RestoreConfirmStep({ isPg, mode, targetDatabaseName, activeAgent
           <TechnicalDetails items={[{ label: tx('Yedekleme bilgisayarı kimliği'), value: selectedAgentId }]} />
         </div>
       </Section>
-      {precheckData && <Section title={tx("Ön kontrol")}>
+      {precheckData && <Section card flush title={tx("Ön kontrol")}>
         <PrecheckResults data={precheckData} failed={false} passed={precheckPassed} onRecheck={onRecheck} recheckDisabled={precheckStarting || restoreStarting} />
       </Section>}
       {failure && !confirmOpen && (failure instanceof ApiError ? <ErrorNotice error={failure} scope="restore" /> : <ErrorNotice {...failure} />)}

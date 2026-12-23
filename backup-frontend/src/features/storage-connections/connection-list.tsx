@@ -83,7 +83,7 @@ export function ConnectionList() {
     </DropdownMenu> }] : []),
   ]
 
-  return <Section title={tx("Depolama bağlantıları")} description={tx("Yedeklerinizin yazıldığı yerler.")}>
+  return <Section card flush title={tx("Depolama bağlantıları")} description={tx("Yedeklerinizin yazıldığı yerler.")}>
     <div className="space-y-4">
       {testing && <Notice>{tx("“{0}” test ediliyor…", { '0': connectionDisplayName(testing) })}</Notice>}
       {ops.test.isError && ops.test.variables && <ErrorNotice title={tx("“{0}” test edilemedi", { '0': connectionDisplayName(ops.test.variables) })} error={ops.test.error} scope="storageConnection" />}

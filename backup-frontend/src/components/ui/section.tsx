@@ -1,23 +1,27 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useId, type ReactNode, type Ref } from 'react'
 import { cn } from '@/lib/utils'
+import { cardClass } from '@/components/ui/card'
 
-export function Section({ title, description, actions, children, flush, className, headerClassName, tone = 'default', headingLevel = 2, headingRef }: {
-  title?: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode; flush?: boolean; className?: string; headerClassName?: string; tone?: 'default' | 'danger'; headingLevel?: 2 | 3; headingRef?: Ref<HTMLHeadingElement>
+export function Section({ title, description, actions, children, card, flush, className, headerClassName, tone = 'default', headingLevel = 2, headingRef }: {
+  title?: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode; card?: boolean; flush?: boolean; className?: string; headerClassName?: string; tone?: 'default' | 'danger'; headingLevel?: 2 | 3; headingRef?: Ref<HTMLHeadingElement>
 }) {
   useLanguage()
   const id = useId()
   const Heading = headingLevel === 3 ? 'h3' : 'h2'
-  return <section aria-labelledby={title ? id : undefined} className={cn('min-w-0', tone === 'danger' && 'rounded-lg border border-destructive/30 p-4', className)}>
-    {(title || actions) && <div className={cn('flex flex-wrap items-start justify-between gap-6', !flush && 'border-b border-border pb-2', headerClassName)}>
+  const framed = card && !flush
+  const labelledBy = title ? id : undefined
+  const content = <>
+    {(title || actions) && <div className={cn('flex flex-wrap items-start justify-between gap-6', !card && !flush && 'border-b border-border pb-2', headerClassName)}>
       <div className="min-w-0 space-y-1">
         {title && <Heading ref={headingRef} tabIndex={headingRef ? -1 : undefined} id={id} className="text-lg font-semibold text-foreground">{title}</Heading>}
         {description && <p className="text-sm text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>}
-    {children !== undefined && <div className={cn(flush && 'overflow-hidden rounded-lg border border-border bg-background **:data-[slot=data-table]:rounded-none **:data-[slot=data-table]:border-0', (title || actions) && (flush ? 'mt-3' : 'pt-4'))}>{children}</div>}
-  </section>
+    {children !== undefined && <div className={cn(flush && (card ? 'space-y-3' : 'overflow-hidden rounded-lg border border-border bg-background **:data-[slot=data-table]:rounded-none **:data-[slot=data-table]:border-0'), (title || actions) && (flush ? 'mt-3' : 'pt-4'))}>{children}</div>}
+  </>
+  return <section data-slot={framed ? 'card' : undefined} aria-labelledby={labelledBy} className={cn('min-w-0', framed && [cardClass, 'p-6 **:data-[slot=card]:border-0 **:data-[slot=card]:bg-transparent **:data-[slot=card]:p-0'], tone === 'danger' && !flush && cn('border-destructive/30', !framed && 'rounded-lg border p-4'), className)}>{content}</section>
 }
 
 export function Facts({ children, columns = 2 }: { children: ReactNode; columns?: 1 | 2 | 3 }) {

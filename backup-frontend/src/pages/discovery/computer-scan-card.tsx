@@ -62,7 +62,7 @@ export function ComputerScanCard({ agent, status }: { agent: Agent; status: Disc
     { label: tx("Bulunan veritabanı sunucusu"), value: String(status.instanceCount) },
     ...status.sources.map(source => ({ label: tx("Kaynak: {0}", { "0": sourceLabels[source.source] ?? source.source }), value: [source.status, reasonText(source.reasonCode), source.source === 'Docker' && source.status === 'Unavailable' ? tx("container'lar listelenmedi; Docker yok demek değildir") : null].filter(Boolean).join(' · ') })),
   ] : [{ label: tx("Bilgisayar kimliği"), value: agent.agentId }]
-  return <Section title={<Link className={linkClass} to={`/tenants/${tenantId}/agents/${encodeURIComponent(agent.agentId)}`}>{name}</Link>} actions={large ? <Button variant="outline" size="sm" aria-label={actionName(tx("Yeniden tara"), name)} disabled={!supported || busy || rescan.isPending} onClick={() => rescan.mutate(agent.agentId)}>
+  return <Section card title={<Link className={linkClass} to={`/tenants/${tenantId}/agents/${encodeURIComponent(agent.agentId)}`}>{name}</Link>} actions={large ? <Button variant="outline" size="sm" aria-label={actionName(tx("Yeniden tara"), name)} disabled={!supported || busy || rescan.isPending} onClick={() => rescan.mutate(agent.agentId)}>
     <RefreshCw aria-hidden="true" />{tx("Yeniden tara")}</Button> : undefined}>
     <div className="space-y-3">
       <ScanSummary supported={supported} status={status} />

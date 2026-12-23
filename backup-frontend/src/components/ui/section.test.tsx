@@ -20,4 +20,30 @@ describe('Section', () => {
     expect(within(region).getByRole('button', { name: 'Yenile' })).toBeInTheDocument()
     expect(within(region).getByText('içerik')).toBeInTheDocument()
   })
+
+  it('draws the card only when asked, and never around a table section', () => {
+    render(<>
+      <Section title="Plain">a</Section>
+      <Section title="Boxed" card>b</Section>
+      <Section title="Listed" card flush>c</Section>
+    </>)
+    const card = (name: string) => screen.getByRole('region', { name }).getAttribute('data-slot')
+    expect(card('Plain')).toBeNull()
+    expect(card('Boxed')).toBe('card')
+    expect(card('Listed')).toBeNull()
+  })
+
+  it('leaves a table section without any frame of its own once the page has moved to cards', () => {
+    render(<>
+      <Section title="Old" flush>a</Section>
+      <Section title="New" card flush><p>b</p></Section>
+    </>)
+    expect(screen.getByRole('region', { name: 'Old' }).lastElementChild).toHaveClass('border')
+    expect(screen.getByText('b').parentElement).not.toHaveClass('border')
+  })
+
+  it('keeps the danger tone on a card', () => {
+    render(<Section title="Sil" card tone="danger">x</Section>)
+    expect(screen.getByRole('region', { name: 'Sil' })).toHaveClass('border-destructive/30')
+  })
 })
