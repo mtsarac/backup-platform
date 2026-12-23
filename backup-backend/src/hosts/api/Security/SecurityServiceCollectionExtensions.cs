@@ -149,7 +149,14 @@ public static class SecurityServiceCollectionExtensions
             return options;
         });
         services.AddScoped<IBackupRunStore, PostgreSqlBackupRunStore>();
-        services.AddScoped<IBackupRunPlatformStore, PostgreSqlBackupRunPlatformStore>();
+        services.AddScoped<IBackupRunPlatformStore>(provider => new PostgreSqlBackupRunPlatformStore(
+            provider.GetRequiredService<DbContextOptions<PlatformDbContext>>(),
+            provider.GetRequiredService<QuotaOptions>().ReservationTimeToLive,
+            provider.GetService<BackupExecutionOptions>(),
+            notifications: provider.GetService<NotificationOptions>(),
+            log: provider.GetService<ILogger<PostgreSqlBackupRunPlatformStore>>(),
+            flags: provider.GetService<BackupPlatform.Contracts.Flags.FeatureFlags>(),
+            metrics: provider.GetService<BackupPlatform.Application.Observability.PlatformMetrics>()));
         services.AddScoped<CentralUploadSessionStore>();
         services.AddSingleton<BackupPlatform.Api.Endpoints.CentralUploadFaults>();
         services.AddScoped<IBackupUiStore, PostgreSqlBackupUiStore>();

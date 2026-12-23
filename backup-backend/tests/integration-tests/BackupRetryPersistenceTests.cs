@@ -1004,7 +1004,7 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
         public ValueTask DisposeAsync() => owned ? new ValueTask(database.DisposeAsync()) : default;
         public RunStoreFacade Store(Func<double>? jitter = null) => StoreFor(database.ConnectionString, jitter);
         public static RunStoreFacade StoreFor(string connectionString, Func<double>? jitter = null) =>
-            new(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(connectionString).Options, AdmitAllBackupAdmission.Instance, new BackupPlatform.ManagedService.Quota.QuotaOptions(), Limits, jitter ?? (() => 0));
+            new(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(connectionString).Options, AdmitAllBackupAdmission.Instance, new BackupPlatform.ManagedService.Quota.QuotaOptions().ReservationTimeToLive, Limits, jitter ?? (() => 0));
 
         public async Task<World> SeedAsync(BackupRetryPolicy? policy = null, BackupOverlapPolicy overlap = BackupOverlapPolicy.Queue)
         {

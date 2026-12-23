@@ -37,7 +37,7 @@ internal sealed class QuotaWorld(PostgreSqlFixture database)
     public PostgreSqlBackupAdmissionPolicy Admission() => new(Options(), QuotaOptions, NullLogger<PostgreSqlBackupAdmissionPolicy>.Instance);
 
     public RunStoreFacade RunStore(IBackupAdmissionPolicy? admission = null, BackupExecutionOptions? limits = null) =>
-        new(Options(), admission ?? Admission(), QuotaOptions, limits ?? BackupStoreHarness.Limits(), () => 0);
+        new(Options(), admission ?? Admission(), QuotaOptions.ReservationTimeToLive, limits ?? BackupStoreHarness.Limits(), () => 0);
 
     public ScheduleStoreFacade ScheduleStore(IBackupAdmissionPolicy? admission = null) => new(Options(), admission ?? Admission());
 
