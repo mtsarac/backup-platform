@@ -3,7 +3,7 @@ import type { components } from '@/lib/api/generated'
 import type {
   AuditFilters, CreateUserInput, ListQueryParams, PageParams, PagedResult, PlatformAgent, PlatformAgentDetail,
   PlatformAgentFilters, PlatformAuditEntry, PlatformMembership, PlatformSummary, PlatformTenant, PlatformTenantDetail,
-  PlatformUser, SearchParams, TenantDeletionStatus, TenantEnrollmentResult, UpdateUserInput,
+  PlatformUser, SearchParams, TenantDeletionReplica, TenantDeletionReplicaQuery, TenantDeletionRetry, TenantDeletionStatus, TenantEnrollmentResult, UpdateUserInput,
 } from './types'
 import type {
   AssignSubscriptionInput, AssignSubscriptionResult, CreatePlanInput, Plan, PlanFilters, PlanInput, StorageLimitOverride,
@@ -57,6 +57,14 @@ export function requestTenantDeletion(tenantId: string, confirmation: string) {
 
 export function completeTenantDeletion(tenantId: string, confirmation: string) {
   return apiRequest<unknown>(`${tenantUrl(tenantId)}/deletion/complete`, { method: 'POST', json: { confirmation } })
+}
+
+export function getTenantDeletionReplicas(tenantId: string, params: TenantDeletionReplicaQuery, signal?: AbortSignal) {
+  return apiRequest<PagedResult<TenantDeletionReplica>>(`${tenantUrl(tenantId)}/deletion/replicas${query(params)}`, { signal })
+}
+
+export function retryStoppedTenantDeletion(tenantId: string) {
+  return apiRequest<TenantDeletionRetry>(`${tenantUrl(tenantId)}/deletion/retry-stopped`, { method: 'POST' })
 }
 
 export function retryTenantDeletionReplica(tenantId: string, replicaId: string) {

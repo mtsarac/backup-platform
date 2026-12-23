@@ -59,7 +59,10 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
         Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(setup.Admin, HttpMethod.Get, path)).Status);
         var status = await CallAsync(admin, HttpMethod.Get, path);
         Assert.Equal(HttpStatusCode.OK, status.Status);
-        Assert.Empty(status.Json.GetProperty("pendingReplicas").EnumerateArray());
+        Assert.Equal(0, status.Json.GetProperty("waiting").GetInt32() + status.Json.GetProperty("stopped").GetInt32());
+        var replicaPage = await CallAsync(admin, HttpMethod.Get, path + "/replicas?state=stopped");
+        Assert.Equal((HttpStatusCode.OK, 0), (replicaPage.Status, replicaPage.Json.GetProperty("totalCount").GetInt32()));
+        Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(admin, HttpMethod.Get, path + "/replicas?state=nope")).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(admin, HttpMethod.Post, path + "/force-finish", new { confirmation = "wrong" })).Status);
     }
 

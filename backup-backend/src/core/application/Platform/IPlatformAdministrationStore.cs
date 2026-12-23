@@ -13,9 +13,15 @@ public sealed record PlatformTenantFilter(Guid? PlanId = null, bool? Unassigned 
 public sealed record PlatformTenantDetail(
     TenantId TenantId, string Name, int MemberCount, int EnabledBackupJobs, bool EnrollmentEnabled, DateTimeOffset? EnrollmentChangedAt);
 
-public sealed record TenantDeletionReplica(Guid ReplicaId, Guid ArtifactId, string Provider, string Target, string Key, string Status, Guid? AgentId, DateTimeOffset? DeleteAfter, DateTimeOffset? AbandonedAt,
-    bool Stopped, bool CanRetry, string? FailureCode);
-public sealed record TenantDeletionStatus(DateTimeOffset RequestedAt, IReadOnlyList<TenantDeletionReplica> PendingReplicas);
+public sealed record TenantDeletionReplica(Guid ReplicaId, string Key, string Provider, string? StorageName, string State, bool CanRetry, string? FailureCode);
+public sealed record TenantDeletionStatus(DateTimeOffset RequestedAt, int Deleted, int Waiting, int Stopped, int Retryable, int Unverified);
+public sealed record TenantDeletionRetry(int Retried);
+public static class TenantDeletionReplicaStates
+{
+    public const string Stopped = "stopped";
+    public const string Waiting = "waiting";
+    public const string Unverified = "unverified";
+}
 
 public sealed record PlatformUserItem(
     UserId UserId, string DisplayName, string? Username, string? Email, UserRole Role, int MembershipCount,
@@ -64,6 +70,8 @@ public interface IPlatformAdministrationStore
     Task<bool> IsTenantDeletingAsync(TenantId tenantId, CancellationToken cancellationToken);
     Task<bool> IsVerifiedTenantDeletingAsync(TenantId tenantId, CancellationToken cancellationToken);
     Task<TenantDeletionStatus?> GetTenantDeletionAsync(TenantId tenantId, CancellationToken cancellationToken);
+    Task<PagedResult<TenantDeletionReplica>> ListTenantDeletionReplicasAsync(TenantId tenantId, ListQuery query, string? state, CancellationToken cancellationToken);
+    Task<PlatformChange<TenantDeletionRetry>> RetryStoppedTenantDeletionAsync(TenantId tenantId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
     Task<PlatformChangeOutcome> RetryTenantDeletionReplicaAsync(TenantId tenantId, Guid replicaId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
     Task<PlatformChangeOutcome> ForceFinishTenantDeletionAsync(TenantId tenantId, string? confirmation, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
 

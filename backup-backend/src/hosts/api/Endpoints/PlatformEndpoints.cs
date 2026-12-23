@@ -89,6 +89,8 @@ public static class PlatformEndpoints
         platform.MapPut("/tenants/{tenantId:guid}", RenameTenantAsync).Produces<PlatformTenantResponse>();
         platform.MapPost("/tenants/{tenantId:guid}/deletion", RequestTenantDeletionAsync).Produces<TenantDeletionRequestedResponse>(StatusCodes.Status202Accepted);
         platform.MapGet("/tenants/{tenantId:guid}/deletion", GetTenantDeletionAsync).Produces<TenantDeletionStatus>();
+        platform.MapGet("/tenants/{tenantId:guid}/deletion/replicas", ListTenantDeletionReplicasAsync).WithListQuery().Produces<PagedResult<TenantDeletionReplica>>();
+        platform.MapPost("/tenants/{tenantId:guid}/deletion/retry-stopped", RetryStoppedTenantDeletionAsync).Produces<TenantDeletionRetry>();
         platform.MapPost("/tenants/{tenantId:guid}/deletion/replicas/{replicaId:guid}/retry-delete", RetryTenantDeletionReplicaAsync).Produces(StatusCodes.Status204NoContent);
         platform.MapPost("/tenants/{tenantId:guid}/deletion/force-finish", ForceFinishTenantDeletionAsync).Produces<TenantDeletionCompletedResponse>();
         platform.MapPost("/tenants/{tenantId:guid}/deletion/complete", CompleteTenantDeletionAsync).Produces<TenantDeletionCompletedResponse>();
@@ -180,6 +182,26 @@ public static class PlatformEndpoints
         TenantPurgeOutcome.SecretsUnverifiable => Results.Conflict(new { error = "secrets_unverifiable" }),
         _ => Results.Ok(new TenantDeletionCompletedResponse(true))
     };
+
+    private static async Task<IResult> ListTenantDeletionReplicasAsync(Guid tenantId, string? state, [AsParameters] ListParams list,
+        IPlatformAdministrationStore store, CancellationToken cancellationToken)
+    {
+        if (state is not null && state is not (TenantDeletionReplicaStates.Stopped or TenantDeletionReplicaStates.Waiting or TenantDeletionReplicaStates.Unverified))
+            return Results.BadRequest(new { error = "invalid_state" });
+        return Results.Ok(await store.ListTenantDeletionReplicasAsync(new TenantId(tenantId), list.ToQuery(), state, cancellationToken));
+    }
+
+    private static async Task<IResult> RetryStoppedTenantDeletionAsync(Guid tenantId, ICurrentUser user, IPlatformAdministrationStore store,
+        TimeProvider time, CancellationToken cancellationToken)
+    {
+        var change = await store.RetryStoppedTenantDeletionAsync(new TenantId(tenantId), user.UserId!, time.GetUtcNow(), cancellationToken);
+        return change.Outcome switch
+        {
+            PlatformChangeOutcome.TenantNotFound => TenantNotFound(),
+            PlatformChangeOutcome.DeletionNotReady => Results.Conflict(new { error = "deletion_not_requested" }),
+            _ => Results.Ok(change.Value)
+        };
+    }
 
     private static async Task<IResult> RetryTenantDeletionReplicaAsync(Guid tenantId, Guid replicaId, ICurrentUser user,
         IPlatformAdministrationStore store, TimeProvider time, CancellationToken cancellationToken) =>

@@ -1,3 +1,4 @@
+using BackupPlatform.Application.Lists;
 using System.Text.Json;
 using BackupPlatform.Domain.Audit;
 using Microsoft.EntityFrameworkCore;
@@ -34,7 +35,8 @@ public sealed class AgentReplicaDeletionServiceTests
             Assert.Equal(PlatformChangeOutcome.DeletionNotReady, await platform.ForceFinishTenantDeletionAsync(seed.Backup.TenantId, name, actor, Due.AddSeconds(-1), default));
             await DispatchAsync(world, clock);
             var status = await platform.GetTenantDeletionAsync(seed.Backup.TenantId, default);
-            Assert.Equal(seed.Backup.ReplicaId, Assert.Single(status!.PendingReplicas).ReplicaId);
+            Assert.Equal(1, status!.Waiting);
+            Assert.Equal(seed.Backup.ReplicaId, Assert.Single((await platform.ListTenantDeletionReplicasAsync(seed.Backup.TenantId, new ListQuery(), null, default)).Items).ReplicaId);
             Assert.Equal(PlatformChangeOutcome.Changed, await platform.ForceFinishTenantDeletionAsync(seed.Backup.TenantId, name, actor, Due, default));
             var replica = await world.ReplicaAsync(seed.Backup.ReplicaId);
             Assert.NotNull(replica.DeleteAbandonedAt);

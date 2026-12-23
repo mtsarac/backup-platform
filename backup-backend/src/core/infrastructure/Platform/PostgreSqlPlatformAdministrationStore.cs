@@ -136,10 +136,87 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         await using var context = PlatformOperationsDbContext.Create(options);
         var requested = await context.Tenants.Where(t => t.Id == tenantId).Select(t => t.DeletionRequestedAt).SingleOrDefaultAsync(cancellationToken);
         if (requested is null) return null;
-        var replicas = await context.BackupReplicas.AsNoTracking().Where(r => r.TenantId == tenantId && r.Status != BackupReplicaStatus.Deleted).ToListAsync(cancellationToken);
-        return new TenantDeletionStatus(requested.Value, replicas
-            .Select(r => new TenantDeletionReplica(r.Id, r.ArtifactId, r.StorageProvider, r.StorageTarget, r.Key, r.Status.ToString(), r.OwningAgentId, r.DeleteAfter, r.DeleteAbandonedAt,
-                r.IsDeletionStopped, r.CanRetryDelete, r.DeleteFailureCode)).ToArray());
+        var replicas = context.BackupReplicas.AsNoTracking().Where(r => r.TenantId == tenantId);
+        var total = await replicas.CountAsync(cancellationToken);
+        var deleted = await replicas.CountAsync(r => r.Status == BackupReplicaStatus.Deleted, cancellationToken);
+        var unverified = await replicas.CountAsync(r => r.Status != BackupReplicaStatus.Deleted && r.DeleteAbandonedAt != null, cancellationToken);
+        var stopped = await StoppedReplicas(replicas).ToListAsync(cancellationToken);
+        return new TenantDeletionStatus(requested.Value, deleted, total - deleted - unverified - stopped.Count, stopped.Count,
+            stopped.Count(r => r.CanRetryDelete), unverified);
+    }
+
+    private static IQueryable<BackupReplica> StoppedReplicas(IQueryable<BackupReplica> replicas) => replicas.Where(r =>
+        r.Status == BackupReplicaStatus.DeleteFailed && r.DeleteNextAttemptAt == null && r.DeleteAbandonedAt == null);
+
+    private sealed class DeletionReplicaRow
+    {
+        public required Guid Id { get; init; }
+        public required string Key { get; init; }
+        public required string Provider { get; init; }
+        public string? StorageName { get; init; }
+        public required int StateRank { get; init; }
+    }
+
+    private static readonly string[] DeletionStates = [TenantDeletionReplicaStates.Stopped, TenantDeletionReplicaStates.Waiting, TenantDeletionReplicaStates.Unverified];
+
+    private static readonly SortMap<DeletionReplicaRow> DeletionReplicaSorts = SortMap<DeletionReplicaRow>.Create()
+        .Value("state", row => row.StateRank)
+        .Text("key", row => row.Key)
+        .Text("storageName", row => row.StorageName);
+
+    public async Task<PagedResult<TenantDeletionReplica>> ListTenantDeletionReplicasAsync(TenantId tenantId, ListQuery query, string? state, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        var rows = from replica in context.BackupReplicas.AsNoTracking()
+                   where replica.TenantId == tenantId && replica.Status != BackupReplicaStatus.Deleted
+                   join connection in context.StorageConnections.AsNoTracking() on replica.StorageConnectionId equals connection.Id into connections
+                   from connection in connections.DefaultIfEmpty()
+                   select new DeletionReplicaRow
+                   {
+                       Id = replica.Id, Key = replica.Key, Provider = replica.StorageProvider, StorageName = connection == null ? null : connection.Name,
+                       StateRank = replica.DeleteAbandonedAt != null ? 2 : replica.Status == BackupReplicaStatus.DeleteFailed && replica.DeleteNextAttemptAt == null ? 0 : 1
+                   };
+        if (state is not null)
+        {
+            var rank = Array.IndexOf(DeletionStates, state);
+            rows = rows.Where(row => row.StateRank == rank);
+        }
+        var page = await rows
+            .ApplySearch(query, row => row.Key, row => row.StorageName)
+            .ApplySort(DeletionReplicaSorts, query, "state", row => row.Id)
+            .ToPagedResultAsync(query, cancellationToken);
+        var ids = page.Items.Select(row => row.Id).ToArray();
+        var loaded = await context.BackupReplicas.AsNoTracking().Where(r => r.TenantId == tenantId && ids.Contains(r.Id))
+            .ToDictionaryAsync(r => r.Id, cancellationToken);
+        return new([.. page.Items.Select(row => new TenantDeletionReplica(row.Id, row.Key, row.Provider, row.StorageName, DeletionStates[row.StateRank],
+            loaded[row.Id].CanRetryDelete, loaded[row.Id].DeleteFailureCode))], page.TotalCount, page.Page, page.PageSize);
+    }
+
+    public async Task<PlatformChange<TenantDeletionRetry>> RetryStoppedTenantDeletionAsync(TenantId tenantId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM tenants WHERE \"Id\" = {tenantId.Value} FOR UPDATE", cancellationToken);
+        var tenant = await context.Tenants.SingleOrDefaultAsync(t => t.Id == tenantId, cancellationToken);
+        if (tenant is null) return new(PlatformChangeOutcome.TenantNotFound);
+        if (tenant.DeletionRequestedAt is null) return new(PlatformChangeOutcome.DeletionNotReady);
+        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM backup_replicas WHERE \"TenantId\" = {tenantId.Value} AND \"Status\" = 'DeleteFailed' FOR UPDATE", cancellationToken);
+        var stopped = await StoppedReplicas(context.BackupReplicas.Where(r => r.TenantId == tenantId)).ToListAsync(cancellationToken);
+        var retried = stopped.Count(replica => Retry(context, replica, actor, now));
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new(PlatformChangeOutcome.Changed, new TenantDeletionRetry(retried));
+    }
+
+    private static bool Retry(PlatformDbContext context, BackupReplica replica, UserId actor, DateTimeOffset now)
+    {
+        if (!replica.RetryDelete(now)) return false;
+        context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, AuditActions.BackupReplicaDeleteRetryRequested, replica.TenantId,
+            "backup_replica", replica.Id.ToString("D"), new Dictionary<string, object?>
+            {
+                ["artifactId"] = replica.ArtifactId.ToString("D"), ["failureCode"] = replica.DeleteFailureCode, ["attempt"] = replica.DeleteAttempts
+            }));
+        return true;
     }
 
     public async Task<PlatformChangeOutcome> RetryTenantDeletionReplicaAsync(TenantId tenantId, Guid replicaId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
@@ -153,12 +230,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM backup_replicas WHERE \"Id\" = {replicaId} AND \"TenantId\" = {tenantId.Value} FOR UPDATE", cancellationToken);
         var replica = await context.BackupReplicas.SingleOrDefaultAsync(r => r.TenantId == tenantId && r.Id == replicaId && r.Status != BackupReplicaStatus.Deleted, cancellationToken);
         if (replica is null) return PlatformChangeOutcome.ReplicaNotFound;
-        if (!replica.RetryDelete(now)) return PlatformChangeOutcome.ReplicaNotRetryable;
-        context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, AuditActions.BackupReplicaDeleteRetryRequested, tenantId,
-            "backup_replica", replicaId.ToString("D"), new Dictionary<string, object?>
-            {
-                ["artifactId"] = replica.ArtifactId.ToString("D"), ["failureCode"] = replica.DeleteFailureCode, ["attempt"] = replica.DeleteAttempts
-            }));
+        if (!Retry(context, replica, actor, now)) return PlatformChangeOutcome.ReplicaNotRetryable;
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return PlatformChangeOutcome.Changed;

@@ -60,6 +60,8 @@ public sealed class PasswordPolicy735Tests
         public Task<bool> IsTenantDeletingAsync(TenantId tenantId, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<bool> IsVerifiedTenantDeletingAsync(TenantId tenantId, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<TenantDeletionStatus?> GetTenantDeletionAsync(TenantId tenantId, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<PagedResult<TenantDeletionReplica>> ListTenantDeletionReplicasAsync(TenantId tenantId, ListQuery query, string? state, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<PlatformChange<TenantDeletionRetry>> RetryStoppedTenantDeletionAsync(TenantId tenantId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<PlatformChangeOutcome> RetryTenantDeletionReplicaAsync(TenantId tenantId, Guid replicaId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<PlatformChangeOutcome> ForceFinishTenantDeletionAsync(TenantId tenantId, string? confirmation, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<PagedResult<PlatformUserItem>> ListUsersAsync(ListQuery query, UserRole? role, bool? disabled, CancellationToken cancellationToken) => throw new NotImplementedException();
