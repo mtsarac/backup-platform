@@ -14,6 +14,8 @@ public static class TenantPolicyConvention
             $"EXISTS (SELECT 1 FROM public.\"notification_events\" AS notification_event WHERE notification_event.\"Id\" = \"EventId\" AND (notification_event.\"TenantId\" = {DatabaseSessionSettings.TenantIdSql} OR {DatabaseSessionSettings.PlatformOperationSql}))",
         "workspace_fences" or "workspace_mount_access" =>
             $"(\"WorkspaceId\" = {DatabaseSessionSettings.TenantIdSql} OR {DatabaseSessionSettings.PlatformOperationSql})",
+        "backup_capacity_counters" =>
+            $"((\"TenantId\" = {DatabaseSessionSettings.TenantIdSql} AND \"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid) OR {DatabaseSessionSettings.PlatformOperationSql})",
         "backup_transfer_leases" or "job_credential_claims" or "google_drive_staging_reservations" =>
             $"({DatabaseSessionSettings.PlatformOperationSql})",
         _ => $"(\"TenantId\" = {DatabaseSessionSettings.TenantIdSql} OR {DatabaseSessionSettings.PlatformOperationSql})"

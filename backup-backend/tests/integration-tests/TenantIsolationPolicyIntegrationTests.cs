@@ -1,15 +1,22 @@
 using BackupPlatform.Application.Backups;
+using System.Data.Common;
+using BackupPlatform.Application.Lists;
+using BackupPlatform.Application.Tenancy;
+using BackupPlatform.Infrastructure.Backups;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using BackupPlatform.Domain.Restores;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using NpgsqlTypes;
 using Npgsql;
+using Xunit.Abstractions;
 using static BackupPlatform.IntegrationTests.BackupStoreHarness;
 
 namespace BackupPlatform.IntegrationTests;
 
-public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
+public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixture, ITestOutputHelper output) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly DateTimeOffset T0 = BackupStoreHarness.T0;
     private readonly BackupStoreHarness _kit = new(fixture);
@@ -53,11 +60,13 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
         await fixture.ExecuteAsync("""
             INSERT INTO backup_transfer_leases ("LockId", "OwnerId", "ExpiresAt") VALUES (4711, gen_random_uuid(), now() + interval '1 hour');
             INSERT INTO job_credential_claims ("Reference", "ClaimedAt") VALUES ('rls-credential-reference', now());
+            INSERT INTO google_drive_staging_reservations ("Id", "LeaseToken", "VolumeId", "NodeId", "SharedVolume", "DirectoryPath", "FileName", "ExpectedBytes", "WrittenBytes", "CreatedAt", "LeaseExpiresAt")
+            VALUES (gen_random_uuid(), gen_random_uuid(), 'rls-volume', 'rls-node', false, '/tmp/rls', 'rls.stage', 1024, 0, now(), now() + interval '1 hour');
             """);
         var tenant = TenantId.New();
         await using var connection = await OpenRuntimeAsync();
 
-        foreach (var table in new[] { "backup_transfer_leases", "job_credential_claims" })
+        foreach (var table in new[] { "backup_transfer_leases", "job_credential_claims", "google_drive_staging_reservations" })
         {
             Assert.Equal(0, await CountAsync(connection, tenant.Value, false, $"SELECT count(*) FROM public.\"{table}\""));
             Assert.Equal(0, await ExecuteAsync(connection, tenant.Value, false, $"DELETE FROM public.\"{table}\""));
@@ -88,10 +97,18 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
             ON CONFLICT DO NOTHING
             """);
         var tenant = TenantId.New();
+        await fixture.ExecuteAsync($"""
+            INSERT INTO backup_capacity_counters ("Scope", "TenantId", "AgentId", "Held", "UpdatedAt")
+            VALUES ('tenant', '{tenant.Value}', '00000000-0000-0000-0000-000000000000', 0, now())
+            ON CONFLICT DO NOTHING
+            """);
         await using var connection = await OpenRuntimeAsync();
 
         Assert.Equal(0, await ExecuteAsync(connection, tenant.Value, false, "UPDATE backup_capacity_counters SET \"Held\" = \"Held\" WHERE \"Scope\" = 'global'"));
         Assert.Equal(0, await ExecuteAsync(connection, tenant.Value, false, "DELETE FROM backup_capacity_counters WHERE \"Scope\" = 'global'"));
+        Assert.Equal(0, await CountAsync(connection, Guid.Empty, false, "SELECT count(*) FROM backup_capacity_counters WHERE \"Scope\" = 'global'"));
+        Assert.Equal(0, await ExecuteAsync(connection, Guid.Empty, false, "UPDATE backup_capacity_counters SET \"Held\" = \"Held\" WHERE \"Scope\" = 'global'"));
+        Assert.Equal(1, await ExecuteAsync(connection, tenant.Value, false, "UPDATE backup_capacity_counters SET \"Held\" = 1 WHERE \"Scope\" = 'tenant'"));
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await DeniedAsync(connection, tenant.Value, false, """
             INSERT INTO backup_capacity_counters ("Scope", "TenantId", "AgentId", "Held", "UpdatedAt")
             VALUES ('global', '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000', 1, now())
@@ -101,38 +118,98 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
     }
 
     [Fact]
+    public async Task TheCapacityTriggerChangesTheGlobalRowInAPlatformSession()
+    {
+        var agent = await _kit.AddAgentAsync();
+        var job = await _kit.AddJobAsync(agent);
+        var store = _kit.Store(Limits(agent: 4));
+        await _kit.StartRunAsync(store, job, "capacity-trigger", T0);
+        var claim = (await ClaimAsync(store, agent, T0))!;
+        await StartAttemptAsync(store, claim, T0.AddSeconds(1));
+        await fixture.ExecuteAsync("""
+            INSERT INTO backup_capacity_counters ("Scope", "TenantId", "AgentId", "Held", "UpdatedAt")
+            VALUES ('global', '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000', 5, now())
+            ON CONFLICT ("Scope", "TenantId", "AgentId") DO UPDATE SET "Held" = 5;
+            """);
+
+        await using var connection = await OpenRuntimeAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await SetScopeAsync(connection, transaction, null, true);
+        Assert.Equal(5, await HeldAsync(connection, transaction));
+        await using (var release = new NpgsqlCommand($"DELETE FROM backup_capacity_reservations WHERE \"AttemptId\" = '{claim.Attempt.Id}'", connection, transaction))
+            Assert.Equal(1, await release.ExecuteNonQueryAsync());
+        Assert.Equal(4, await HeldAsync(connection, transaction));
+        await using (var acquire = new NpgsqlCommand($"""
+            INSERT INTO backup_capacity_reservations ("AttemptId", "TenantId", "AgentId", "ReservedAt")
+            VALUES ('{claim.Attempt.Id}', '{agent.TenantId.Value}', '{agent.AgentId.Value}', now())
+            """, connection, transaction))
+            Assert.Equal(1, await acquire.ExecuteNonQueryAsync());
+        Assert.Equal(5, await HeldAsync(connection, transaction));
+        await transaction.RollbackAsync();
+    }
+
+    [Fact]
     public async Task TenantQueriesKeepTheirTenantIndexes()
     {
         var a = await _kit.AddAgentAsync();
         var b = await _kit.AddAgentAsync();
         var job = await _kit.AddJobAsync(a);
         var store = _kit.Store(Limits(agent: 1000));
-        for (var index = 0; index < 100; index++)
+        for (var index = 0; index < 2000; index++)
             await _kit.StartRunAsync(store, job, $"plan-{index}", T0.AddMinutes(index));
         await fixture.ExecuteAsync($"""
             INSERT INTO agent_logs ("Id", "TenantId", "AgentId", "Timestamp", "Code", "Message", "Level")
             SELECT gen_random_uuid(), seed.tenant, seed.agent, now() - (entry || ' seconds')::interval, 'agent.heartbeat', 'plan', 'Information'
-            FROM generate_series(1, 2000) entry
+            FROM generate_series(1, 5000) entry
             CROSS JOIN (VALUES ('{a.TenantId.Value}'::uuid, '{a.AgentId.Value}'::uuid), ('{b.TenantId.Value}'::uuid, '{b.AgentId.Value}'::uuid)) seed(tenant, agent);
             """);
 
         await using var connection = await OpenRuntimeAsync();
-        var runPlan = await ExplainAsync(connection, a.TenantId.Value,
-            $"SELECT \"Id\" FROM backup_runs WHERE \"TenantId\" = '{a.TenantId.Value}' ORDER BY \"CreatedAt\" DESC LIMIT 20");
-        var logPlan = await ExplainAsync(connection, a.TenantId.Value,
-            $"SELECT \"Id\" FROM agent_logs WHERE \"TenantId\" = '{a.TenantId.Value}' ORDER BY \"Timestamp\" DESC LIMIT 50");
+        var logPlan = await ExplainAsync(connection, a.TenantId.Value, """
+            SELECT "Id", "AgentId", "Timestamp", "Code", "Message", "Level", "JobId", "RunId" FROM agent_logs
+            WHERE "TenantId" = @tenant AND (@agent IS NULL OR "AgentId" = @agent)
+              AND (@job IS NULL OR "JobId" = @job) AND (@run IS NULL OR "RunId" = @run)
+              AND (@level IS NULL OR "Level" = @level) AND (@from IS NULL OR "Timestamp" >= @from)
+              AND (@to IS NULL OR "Timestamp" <= @to) AND (@text IS NULL OR position(lower(@text) in lower("Message")) > 0)
+            ORDER BY "Timestamp" DESC, "Id" DESC LIMIT 1000
+            """, command =>
+        {
+            command.Parameters.AddWithValue("tenant", a.TenantId.Value);
+            command.Parameters.Add(new NpgsqlParameter("agent", NpgsqlDbType.Uuid) { Value = DBNull.Value });
+            command.Parameters.Add(new NpgsqlParameter("job", NpgsqlDbType.Uuid) { Value = DBNull.Value });
+            command.Parameters.Add(new NpgsqlParameter("run", NpgsqlDbType.Uuid) { Value = DBNull.Value });
+            command.Parameters.Add(new NpgsqlParameter("level", NpgsqlDbType.Text) { Value = DBNull.Value });
+            command.Parameters.Add(new NpgsqlParameter("from", NpgsqlDbType.TimestampTz) { Value = DBNull.Value });
+            command.Parameters.Add(new NpgsqlParameter("to", NpgsqlDbType.TimestampTz) { Value = DBNull.Value });
+            command.Parameters.Add(new NpgsqlParameter("text", NpgsqlDbType.Text) { Value = DBNull.Value });
+        });
 
-        Assert.Contains("IX_backup_runs_TenantId_CreatedAt", runPlan, StringComparison.Ordinal);
+        var recorder = new SqlRecorder();
+        var options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(fixture.ConnectionString).AddInterceptors(recorder).Options;
+        var uiStore = new PostgreSqlBackupUiStore(options, new TenantScopeContext(a.TenantId));
+        await uiStore.ListRunsAsync(a.TenantId, new BackupRunQuery(new ListQuery()), CancellationToken.None);
+        var page = recorder.Commands[1];
+        Assert.Contains("backup_runs", page.Text, StringComparison.Ordinal);
+        var runPlan = await ExplainAsync(connection, a.TenantId.Value, page.Text, command =>
+        {
+            foreach (var parameter in page.Parameters)
+                command.Parameters.Add(new NpgsqlParameter(parameter.Name, parameter.Type) { Value = parameter.Value ?? DBNull.Value });
+        });
+
+        output.WriteLine($"agent log plan:{Environment.NewLine}{logPlan}");
+        output.WriteLine($"backup run list plan:{Environment.NewLine}{runPlan}");
         Assert.Contains("IX_agent_logs_tenant_time", logPlan, StringComparison.Ordinal);
+        Assert.Contains("IX_backup_runs_TenantId", runPlan, StringComparison.Ordinal);
     }
 
-    private static async Task<string> ExplainAsync(NpgsqlConnection connection, Guid tenant, string sql)
+    private static async Task<string> ExplainAsync(NpgsqlConnection connection, Guid tenant, string sql, Action<NpgsqlCommand>? parameters = null)
     {
         await using var transaction = await connection.BeginTransactionAsync();
         try
         {
             await SetScopeAsync(connection, transaction, tenant, false);
-            await using var command = new NpgsqlCommand("EXPLAIN (COSTS OFF) " + sql, connection, transaction);
+            await using var command = new NpgsqlCommand("EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) " + sql, connection, transaction);
+            parameters?.Invoke(command);
             await using var reader = await command.ExecuteReaderAsync();
             var lines = new List<string>();
             while (await reader.ReadAsync()) lines.Add(reader.GetString(0));
@@ -142,6 +219,25 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
         {
             await transaction.RollbackAsync();
         }
+    }
+
+    private sealed class SqlRecorder : DbCommandInterceptor
+    {
+        public List<(string Text, List<(string Name, NpgsqlDbType Type, object? Value)> Parameters)> Commands { get; } = [];
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            Commands.Add((command.CommandText, command.Parameters.Cast<DbParameter>()
+                .Select(parameter => (parameter.ParameterName, ((NpgsqlParameter)parameter).NpgsqlDbType, parameter.Value)).ToList()));
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    private static async Task<int> HeldAsync(NpgsqlConnection connection, NpgsqlTransaction transaction)
+    {
+        await using var command = new NpgsqlCommand("SELECT \"Held\" FROM backup_capacity_counters WHERE \"Scope\" = 'global'", connection, transaction);
+        return (int)(await command.ExecuteScalarAsync())!;
     }
 
     private async Task<(StoreAgent A, StoreAgent B)> SeedWorkflowTenantsAsync()

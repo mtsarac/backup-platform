@@ -52,7 +52,7 @@ public static class MappedTableInventory
             "read and write: TenantId equals the session tenant, or a platform operation",
             "a tenant audit row belongs to one tenant; platform audit rows carry no tenant and are read only by platform operations"),
         new("backup_capacity_counters", MappedTableAccess.TenantSensitiveSpecialCase,
-            "read and write: TenantId equals the session tenant, or a platform operation; the global row is platform only",
+            "read and write: TenantId equals the session tenant and is not the global row, or a platform operation",
             "tenant and agent counters belong to one tenant; the global counter is shared admission state changed only by the platform admission path under row locks"),
         new("backup_deletion_records", MappedTableAccess.TenantSensitiveSpecialCase,
             "read and write: TenantId equals the session tenant, or a platform operation",
