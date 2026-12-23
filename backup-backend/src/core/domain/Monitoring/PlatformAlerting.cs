@@ -110,7 +110,7 @@ public sealed class PlatformAlertCondition
         if (!Notified) return Notify(observation.Severity, observation.Count, at);
         if (observation.Severity > NotifiedSeverity) return Notify(observation.Severity, observation.Count, at);
         var fell = previousCount is { } previous && observation.Count < previous;
-        if (fell) LastNotifiedCount = observation.Count;
+        if (observation.Count < LastNotifiedCount) LastNotifiedCount = observation.Count;
         LastNotifiedCount ??= observation.Count;
         if (!fell && observation.Severity >= NotificationSeverity.Critical && observation.Count > LastNotifiedCount!.Value
             && at - LastNotifiedAt!.Value >= CountIncreaseInterval)

@@ -30,7 +30,7 @@ public interface IPlatformAlertSession
 public interface IPlatformAlertStore
 {
     Task<T> InSessionAsync<T>(Func<IPlatformAlertSession, Task<T>> work, CancellationToken cancellationToken);
-    Task<T> TryInSessionAsync<T>(Func<IPlatformAlertSession, Task<T>> work, T skipped, CancellationToken cancellationToken);
+    Task<(bool Acquired, T Value)> TryInSessionAsync<T>(Func<IPlatformAlertSession, Task<T>> work, T skipped, CancellationToken cancellationToken);
 
     Task<DateTimeOffset> GetNowAsync(CancellationToken cancellationToken);
     Task<PlatformAlertSettings> GetSettingsAsync(PlatformAlertSettingsDefaults defaults, CancellationToken cancellationToken);

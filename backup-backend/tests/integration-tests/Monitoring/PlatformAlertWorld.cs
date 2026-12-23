@@ -13,6 +13,8 @@ using BackupPlatform.Notifications;
 using BackupPlatform.Notifications.Senders;
 using BackupPlatform.SecretProviders.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.Monitoring;
@@ -62,6 +64,20 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
         return new PlatformAlertWebhookSender(http, Secrets, Clock, new PostgreSqlNotificationStore(Database.Options, Clock));
     }
 
+    public (PlatformAlertDeliveryWorker Worker, ServiceProvider Provider) DeliveryWorker(int webhookPort)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IPlatformAlertStore>(Store());
+        services.AddSingleton(Monitoring);
+        services.AddSingleton<IPlatformAlertSender>(new PlatformAlertEmailSender(Mailer()));
+        services.AddSingleton<IPlatformAlertSender>(WebhookSender(webhookPort));
+        services.AddSingleton<ILogger<PlatformAlertDeliveryProcessor>>(NullLogger<PlatformAlertDeliveryProcessor>.Instance);
+        services.AddScoped<PlatformAlertDeliveryProcessor>();
+        var provider = services.BuildServiceProvider();
+        return (new PlatformAlertDeliveryWorker(provider.GetRequiredService<IServiceScopeFactory>(), Monitoring,
+            NullLogger<PlatformAlertDeliveryWorker>.Instance), provider);
+    }
+
     public static SystemStatusArea Area(string state, Guid? id = null) => new(
         id ?? Guid.NewGuid(), $"area-{Guid.NewGuid():N}"[..12], true, false, state,
         new SystemStatusAreaCapacity(1000, 900, 100, 100, 0, state != StorageCapacityStatus.CapacityUnavailable, null));
@@ -69,8 +85,8 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
     public static SystemStatusResponse Snapshot(int silentAgents = 0, IReadOnlyList<SystemStatusCertificate>? certificates = null, params SystemStatusArea[] areas) =>
         new(DateTimeOffset.UnixEpoch, areas, new SystemStatusAgentSection(silentAgents, 15), certificates ?? [], 0, []);
 
-    public static SystemStatusCertificate Certificate(string state, DateTimeOffset? expiresAt = null, int? daysRemaining = null, string source = PublicHttpsCertificateObserver.Source, int warningDays = 14, int count = 0) => new(
-        source, state, $"{source}.example.com", expiresAt, daysRemaining, warningDays, null, count);
+    public static SystemStatusCertificate Certificate(string state, DateTimeOffset? expiresAt = null, int? daysRemaining = null, string source = PublicHttpsCertificateObserver.Source, int warningDays = 14, int count = 0, string? subject = null) => new(
+        source, state, subject ?? $"{source}.example.com", expiresAt, daysRemaining, warningDays, null, count);
 
     public async Task ConfigureSmtpAsync(int port)
     {
@@ -109,6 +125,14 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
         await using var context = Database.CreatePlatformContext();
         var settings = await context.NotificationTransports.SingleAsync(row => row.Key == NotificationTransports.Webhook);
         settings.Apply(enabled, settings.Configuration, Clock.GetUtcNow());
+        await context.SaveChangesAsync();
+    }
+
+    public async Task SetWebhookEndpointAsync(string endpoint)
+    {
+        await using var context = Database.CreatePlatformContext();
+        var settings = await context.NotificationTransports.SingleAsync(row => row.Key == NotificationTransports.Webhook);
+        settings.Apply(settings.Enabled, new Dictionary<string, string> { ["endpoint"] = endpoint, ["authentication"] = "none" }, Clock.GetUtcNow());
         await context.SaveChangesAsync();
     }
 

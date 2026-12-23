@@ -1,4 +1,6 @@
 using BackupPlatform.Application.Monitoring;
+using System.Security.Cryptography;
+using System.Text;
 using BackupPlatform.Domain.Monitoring;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Notifications;
@@ -15,12 +17,15 @@ public sealed class PlatformAlertService(
 {
     private static readonly TimeSpan CapWindow = TimeSpan.FromHours(1);
     private static readonly PlatformAlertKind[] CoveredKinds = [PlatformAlertKind.AreaCapacity, PlatformAlertKind.SilentAgents, PlatformAlertKind.CertificateExpiry];
+    private static readonly TimeSpan CollectionTimeout = TimeSpan.FromSeconds(30);
 
-    public async Task<int> SweepAsync(CancellationToken cancellationToken)
+    public async Task<int?> SweepAsync(CancellationToken cancellationToken)
     {
-        return await store.TryInSessionAsync(async session =>
+        var (acquired, written) = await store.TryInSessionAsync(async session =>
         {
-            var document = await status.CollectAsync(cancellationToken);
+            using var collection = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            collection.CancelAfter(CollectionTimeout);
+            var document = await status.CollectAsync(collection.Token);
             var observations = PlatformAlertEvaluator.Evaluate(document.Areas, document.Agents.Silent, document.Certificates);
             var settings = await store.GetSettingsAsync(Defaults, cancellationToken);
             var now = time.GetUtcNow();
@@ -78,6 +83,7 @@ public sealed class PlatformAlertService(
             }
             return count;
         }, 0, cancellationToken);
+        return acquired ? written : null;
     }
 
     public Task<int> PruneAsync(DateTimeOffset now, CancellationToken cancellationToken)
@@ -103,7 +109,7 @@ public sealed class PlatformAlertService(
             transports.Add(new TransportTarget(PlatformAlertDelivery.EmailTransport, await session.ListAdministratorEmailsAsync()));
         if (NotificationTransportRules.ReadWebhook(await session.GetTransportAsync(NotificationTransports.Webhook)) is { } webhook)
             transports.Add(new TransportTarget(PlatformAlertDelivery.WebhookTransport,
-                [NotificationTargets.Display(NotificationChannelKind.Webhook, webhook.Endpoint)]));
+                [WebhookRecipient(webhook.Endpoint)]));
         return transports;
     }
 
@@ -137,5 +143,13 @@ public sealed class PlatformAlertService(
     private sealed class CapCounter
     {
         public int Recent { get; set; }
+    }
+
+    private static string WebhookRecipient(string endpoint)
+    {
+        var display = NotificationTargets.Display(NotificationChannelKind.Webhook, endpoint);
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(endpoint)))[..8];
+        var room = PlatformAlertDelivery.MaximumRecipientLength - hash.Length - 1;
+        return (display.Length <= room ? display : display[..room]) + "#" + hash;
     }
 }

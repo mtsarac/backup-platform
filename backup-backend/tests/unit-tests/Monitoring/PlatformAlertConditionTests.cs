@@ -151,4 +151,15 @@ public sealed class PlatformAlertConditionTests
         Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Warning with { Count = 1 }, admitted: true, Reminder, Start));
         Assert.Equal(PlatformAlertDecision.None, condition.ObserveActive(Warning with { Count = 4 }, admitted: true, Reminder, Start.AddHours(2)));
     }
+
+    [Fact]
+    public void A_rise_held_back_by_the_hour_is_not_lost_when_the_number_falls_once()
+    {
+        var condition = New();
+
+        Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Critical with { Count = 1 }, admitted: true, TimeSpan.Zero, Start));
+        Assert.Equal(PlatformAlertDecision.None, condition.ObserveActive(Critical with { Count = 50 }, admitted: true, TimeSpan.Zero, Start.AddMinutes(10)));
+        Assert.Equal(PlatformAlertDecision.None, condition.ObserveActive(Critical with { Count = 49 }, admitted: true, TimeSpan.Zero, Start.AddMinutes(20)));
+        Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Critical with { Count = 50 }, admitted: true, TimeSpan.Zero, Start.AddMinutes(61)));
+    }
 }

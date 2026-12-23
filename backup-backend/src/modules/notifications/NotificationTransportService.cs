@@ -66,8 +66,9 @@ public sealed class NotificationTransportService(INotificationStore store, ISecr
     public async Task<NotificationResult<NotificationTransportView>> SetSecretAsync(string key, string? value, NotificationActor actor, CancellationToken cancellationToken)
     {
         RequireKey(key);
-        if (key == NotificationTransports.Webhook && (await store.GetTransportAsync(key, cancellationToken))?.Configuration.GetValueOrDefault("endpoint") is null)
-            throw new InvalidNotificationException("endpoint", "required");
+        var addressKey = key == NotificationTransports.Email ? "host" : "endpoint";
+        if ((await store.GetTransportAsync(key, cancellationToken))?.Configuration.GetValueOrDefault(addressKey) is null)
+            throw new InvalidNotificationException(addressKey, "required");
         if (string.IsNullOrEmpty(value) || value.Length > 1024 || value.Any(char.IsControl)) throw new InvalidNotificationException("value", "invalid_value");
         var reference = $"nt-{key}-{Guid.NewGuid().ToString("N")[..16]}";
         await secrets.SetAsync(new SecretReference(reference), new SecretValue(value), cancellationToken);

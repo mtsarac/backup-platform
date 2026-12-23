@@ -24,16 +24,17 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
         return result;
     }
 
-    public async Task<T> TryInSessionAsync<T>(Func<IPlatformAlertSession, Task<T>> work, T skipped, CancellationToken cancellationToken)
+    public async Task<(bool Acquired, T Value)> TryInSessionAsync<T>(Func<IPlatformAlertSession, Task<T>> work, T skipped, CancellationToken cancellationToken)
     {
         await using var context = Open();
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlRawAsync("SET LOCAL idle_in_transaction_session_timeout = '300000'", cancellationToken);
         var locked = await context.Database.SqlQuery<bool>($"SELECT pg_try_advisory_xact_lock(hashtextextended('platform-alerts', 0)) AS \"Value\"").SingleAsync(cancellationToken);
-        if (!locked) return skipped;
+        if (!locked) return (false, skipped);
         var result = await work(new Session(context));
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return result;
+        return (true, result);
     }
 
     public async Task<DateTimeOffset> GetNowAsync(CancellationToken cancellationToken)
@@ -148,6 +149,17 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
         Guid deliveryId, string owner, NotificationDeliveryStatus status, string? code, DateTimeOffset? nextAttemptAt, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = Open();
+        if (status == NotificationDeliveryStatus.Pending
+            && await (from delivery in context.PlatformAlertDeliveries
+                      where delivery.Id == deliveryId
+                         && !delivery.EventKey.EndsWith(".recovered")
+                         && !delivery.ConditionKey.StartsWith("transport:")
+                         && !context.PlatformAlertConditions.Any(condition => condition.Key == delivery.ConditionKey && condition.State == PlatformAlertState.Active)
+                      select delivery.Id).AnyAsync(cancellationToken))
+        {
+            status = NotificationDeliveryStatus.Cancelled;
+            code = "condition_recovered";
+        }
         var terminal = status != NotificationDeliveryStatus.Pending;
         DateTimeOffset? next = terminal ? null : nextAttemptAt ?? now;
         DateTimeOffset? sentAt = status == NotificationDeliveryStatus.Sent ? now : null;
