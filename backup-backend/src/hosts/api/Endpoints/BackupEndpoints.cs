@@ -204,7 +204,7 @@ public static class BackupEndpoints
             var updated = await service.UpdateJobAsync(tenant.TenantId!, jobId, request, cancellationToken, currentUser.UserId!);
             if (updated is null) return Results.NotFound();
             minted = null;
-            if (updated.ReplacedCredentialReference is { } replaced) await vault.DeleteReplacedAsync(replaced, CancellationToken.None);
+            if (updated.ReplacedCredentialReference is { } replaced) await vault.RetireAsync(replaced, CancellationToken.None);
             await schedules.TrySynchronizeAsync(tenant.TenantId!, jobId, cancellationToken);
             return Results.Ok(updated.Job);
         }

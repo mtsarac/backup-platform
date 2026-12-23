@@ -202,7 +202,7 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
     }
 
     [Fact]
-    public async Task A_replaced_discovery_login_is_removed_and_the_bound_one_stays()
+    public async Task A_replaced_discovery_login_goes_with_the_sweep_after_the_grace_period_and_the_bound_one_stays()
     {
         var (world, clock, setup, agentId, instanceId) = await DiscoveredInstanceAsync();
         await using var owned = world;
@@ -212,8 +212,28 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
         Assert.Equal(1, await LoginSecretsAsync(agentId));
 
         using (var second = await setup.Admin.SendAsync(HttpMethod.Put, path, LoginBody("second"))) Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Equal(2, await LoginSecretsAsync(agentId));
+
+        await SweepAfterGraceAsync(world, clock);
 
         Assert.Equal(1, await LoginSecretsAsync(agentId));
+    }
+
+    [Fact]
+    public async Task Binding_a_login_that_was_swept_is_refused_and_asks_for_it_again()
+    {
+        var (world, clock, setup, agentId, instanceId) = await DiscoveredInstanceAsync();
+        await using var owned = world;
+        using var stored = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/agents/{agentId}/database-logins",
+            new { userName = "sa", password = "Discovery-Test-1!" });
+        var reference = AgentWorld.ReadJson(stored).GetProperty("reference").GetString();
+        await SweepAfterGraceAsync(world, clock);
+
+        using var bind = await setup.Admin.SendAsync(HttpMethod.Put, $"{Root(setup)}/instances/{instanceId}/credential",
+            new { credentialReference = reference, integratedSecurity = false, encrypt = true, trustServerCertificate = true });
+
+        Assert.Equal(HttpStatusCode.BadRequest, bind.StatusCode);
+        Assert.Equal("login_expired", AgentWorld.ReadJson(bind).GetProperty("code").GetString());
     }
 
     [Fact]

@@ -479,7 +479,8 @@ public abstract class FileSystemStorageProvider : IStorageProvider
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(name);
-        return IsTemporaryName(name) && name.StartsWith("." + key.FileName + ".", StringComparison.Ordinal);
+        return name.Length == key.FileName.Length + 2 + TemporaryTokenLength + TemporarySuffix.Length
+            && name.StartsWith("." + key.FileName + ".", StringComparison.Ordinal) && IsTemporaryName(name);
     }
 
     private static bool IsTemporaryName(string name)

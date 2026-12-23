@@ -60,13 +60,7 @@ public sealed class DatabaseCredentialVault(ISecretStore secrets, BackupPlatform
         return existed;
     }
 
-    public async Task DeleteReplacedAsync(string reference, CancellationToken cancellationToken)
-    {
-        if (await claims.IsReferencedAsync(reference, cancellationToken)) return;
-        await claims.ClaimAsync(reference, time.GetUtcNow(), cancellationToken);
-        try { await DeleteAsync(reference, cancellationToken); }
-        catch (SecretUnavailableException) { }
-    }
+    public Task RetireAsync(string reference, CancellationToken cancellationToken) => claims.ClaimAsync(reference, time.GetUtcNow(), cancellationToken);
 
     public Task DeleteStoredAsync(string reference, CancellationToken cancellationToken) => secrets.DeleteAsync(new SecretReference(reference), cancellationToken);
 

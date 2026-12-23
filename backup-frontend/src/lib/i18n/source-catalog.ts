@@ -533,6 +533,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Varsayılan kota politikası devre dışı bırakılamaz.": {"tr":"Varsayılan kota politikası devre dışı bırakılamaz.","en":"The default quota policy cannot be disabled."},
   "Bu kapsam türü henüz desteklenmiyor.": {"tr":"Bu kapsam türü henüz desteklenmiyor.","en":"This scope type is not supported yet."},
   "Bu istek anahtarı farklı bir işlem için kullanıldı. Formu kapatıp yeniden açın.": {"tr":"Bu istek anahtarı farklı bir işlem için kullanıldı. Formu kapatıp yeniden açın.","en":"This request key was used for a different operation. Close and reopen the form."},
+  "Kayıtlı veritabanı girişi artık yok. Kullanıcı adını ve parolayı yeniden girin.": {"tr":"Kayıtlı veritabanı girişi artık yok. Kullanıcı adını ve parolayı yeniden girin.","en":"The stored database login is no longer available. Enter the user name and password again."},
   "Bildirim kanalı bulunamadı. Liste güncel olmayabilir.": {"tr":"Bildirim kanalı bulunamadı. Liste güncel olmayabilir.","en":"Notification channel not found. The list may be out of date."},
   "Bu ada sahip bir bildirim kanalı zaten var.": {"tr":"Bu ada sahip bir bildirim kanalı zaten var.","en":"A notification channel with this name already exists."},
   "Bu hedef (adres, URL veya numara) için zaten bir bildirim kanalı var.": {"tr":"Bu hedef (adres, URL veya numara) için zaten bir bildirim kanalı var.","en":"A notification channel already exists for this destination (address, URL, or number)."},

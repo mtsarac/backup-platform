@@ -267,7 +267,7 @@ public static class AgentStorageTransferEndpoints
 
     private static async Task<IResult> GetAbortAccessAsync(
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore store,
-        IStorageConnectionPlatformStore connections, TerminalTransferCleanup cleanup, IAccessGrantAuditor auditor,
+        IStorageConnectionPlatformStore connections, TerminalTransferCleanup cleanup, IBackupStorageResolver storages, IAccessGrantAuditor auditor,
         CancellationToken cancellationToken)
     {
         if (agent.Identity is null) return Results.Unauthorized();
@@ -280,20 +280,40 @@ public static class AgentStorageTransferEndpoints
                 Results.Conflict(new AgentApiError { Error = "attempt_not_terminal", Message = "Abort access is only available for a finished attempt." }), cancellationToken);
 
         var destination = claim.Run.Configuration.Destinations.SingleOrDefault(candidate => candidate.StorageConnectionId == named);
-        if (destination is not { StorageProvider: "s3", Direct: true, StorageConnectionId: { } connectionId })
+        if (destination is not { StorageProvider: StorageProviderTypes.S3 or StorageProviderTypes.Sftp or StorageProviderTypes.Smb, Direct: true, StorageConnectionId: { } connectionId })
             return await RefuseAsync(auditor, DestinationRefusal(AccessGrantOperation.AbortCleanup, agent.Identity, named, claim.Run.Id, attemptId),
-                Results.Conflict(new AgentApiError { Error = "destination_not_authorized", Message = "The destination is not a direct S3 destination of this run." }), cancellationToken);
+                Results.Conflict(new AgentApiError { Error = "destination_not_authorized", Message = "The destination is not a direct destination of this run with removable uploads." }), cancellationToken);
 
         var connection = (await connections.FindAsync(connectionId, agent.Identity.TenantId, cancellationToken))?.Connection;
         if (connection is null || connection.TenantId != agent.Identity.TenantId || connection.ProviderType != destination.StorageProvider)
             return await RefuseAsync(auditor, DestinationRefusal(AccessGrantOperation.AbortCleanup, agent.Identity, named, claim.Run.Id, attemptId),
                 Results.Conflict(new AgentApiError { Error = "destination_unavailable", Message = "The destination storage connection is not available." }), cancellationToken);
 
-        var report = await cleanup.CleanupAsync(agent.Identity.TenantId, attemptId, connectionId, cancellationToken);
         request.HttpContext.Response.Headers.CacheControl = "no-store";
-        return report.Failed == 0
-            ? Results.Ok()
-            : Results.Conflict(new AgentApiError { Error = "cleanup_failed", Message = "The retained upload cleanup could not be completed." });
+        var failure = Results.Conflict(new AgentApiError { Error = "cleanup_failed", Message = "The retained upload cleanup could not be completed." });
+        if (destination.StorageProvider == StorageProviderTypes.S3)
+        {
+            var report = await cleanup.CleanupAsync(agent.Identity.TenantId, attemptId, connectionId, cancellationToken);
+            return report.Failed == 0 ? Results.Ok() : failure;
+        }
+
+        var key = request.Headers[TaskStorageProtocol.KeyHeader].ToString();
+        if (!ManagedBackupLayout.TryParseStorageKey(key, out var layout) || layout is null || layout.IsPartial
+            || layout.TenantId != agent.Identity.TenantId.Value || layout.AttemptId != attemptId || layout.RunId != claim.Run.Id || layout.JobId != claim.Run.JobId)
+            return Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "The upload does not belong to the attempt." });
+        var provider = storages.Resolve(agent.Identity.TenantId, destination.StorageProvider, connectionId.ToString("D"));
+        if (provider is null) return failure;
+        try
+        {
+            await provider.AbortTransferAsync(new StorageObjectKey(key), request.Headers[TaskStorageProtocol.ProviderStateHeader].ToString(), cancellationToken);
+        }
+        catch (StorageException)
+        {
+            await auditor.CleanupAsync(agent.Identity.TenantId, attemptId, connectionId, claim.Run.Id, "failed", "storage_unavailable", cancellationToken);
+            return failure;
+        }
+        await auditor.CleanupAsync(agent.Identity.TenantId, attemptId, connectionId, claim.Run.Id, "cleaned", null, cancellationToken);
+        return Results.Ok();
     }
 
     private static async Task<IResult> GetBackupStorageAccessAsync(

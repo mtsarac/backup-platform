@@ -108,11 +108,12 @@ public static class DiscoveryEndpoints
         }
         var outcome = await service.BindCredentialAsync(tenant.TenantId!, instanceId, request, user.UserId!, cancellationToken);
         if (outcome.ReplacedCredentialReference is { } replaced && DatabaseCredentialVault.BelongsTo(replaced, detail.Instance.AgentId))
-            await vault.DeleteReplacedAsync(replaced, CancellationToken.None);
+            await vault.RetireAsync(replaced, CancellationToken.None);
         return outcome.Status switch
         {
             BindStatus.Bound => Results.Ok(outcome.Instance),
             BindStatus.NotFound => Results.NotFound(),
+            BindStatus.LoginGone => Invalid("databaseLogin", "login_expired", "The stored database login is no longer available. Enter the login again."),
             _ => Invalid("credentialReference", "invalid_value", "The credential reference or authentication mode is invalid for this instance.")
         };
     }

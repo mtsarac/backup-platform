@@ -14,7 +14,6 @@ public sealed class DatabaseCredentialVaultTests
         public List<string> Released { get; } = [];
         public Task ClaimAsync(string reference, DateTimeOffset now, CancellationToken cancellationToken) { Claimed.Add(reference); return Task.CompletedTask; }
         public Task ReleaseAsync(string reference, CancellationToken cancellationToken) { Released.Add(reference); return Task.CompletedTask; }
-        public Task<bool> IsReferencedAsync(string reference, CancellationToken cancellationToken) => Task.FromResult(false);
         public Task<int> SweepStaleAsync(DateTimeOffset olderThan, int limit, Func<string, CancellationToken, Task> deleteCredential, CancellationToken cancellationToken) => Task.FromResult(0);
     }
 
@@ -42,15 +41,14 @@ public sealed class DatabaseCredentialVaultTests
     }
 
     [Fact]
-    public async Task A_replaced_login_that_cannot_be_deleted_keeps_its_claim_for_the_sweep_and_does_not_fail_the_caller()
+    public async Task A_replaced_login_is_left_to_the_sweep_with_a_claim()
     {
-        var store = new MemorySecretStore { FailDelete = true }; var claims = new NoClaims(); var vault = NewVault(store, claims);
+        var store = new MemorySecretStore(); var claims = new NoClaims(); var vault = NewVault(store, claims);
         var reference = await vault.StoreAsync(AgentA, new DatabaseLoginInput("sa", "pw"), default);
 
-        await vault.DeleteReplacedAsync(reference, default);
+        await vault.RetireAsync(reference, default);
 
         Assert.Equal([reference, reference], claims.Claimed);
-        Assert.Empty(claims.Released);
         Assert.NotNull(await vault.ResolveAsync(AgentA, reference, default));
     }
 
@@ -111,11 +109,10 @@ public sealed class DatabaseCredentialVaultTests
     private sealed class MemorySecretStore : ISecretStore
     {
         private readonly Dictionary<string, SecretValue> _values = [];
-        public bool FailDelete { get; init; }
         public ValueTask<SecretValue> ResolveAsync(SecretReference reference, CancellationToken cancellationToken) =>
             _values.TryGetValue(reference.Name, out var value) ? ValueTask.FromResult(value) : throw new SecretUnavailableException();
         public Task SetAsync(SecretReference reference, SecretValue value, CancellationToken cancellationToken) { _values[reference.Name] = value; return Task.CompletedTask; }
-        public Task<bool> DeleteAsync(SecretReference reference, CancellationToken cancellationToken) => FailDelete ? throw new SecretUnavailableException() : Task.FromResult(_values.Remove(reference.Name));
+        public Task<bool> DeleteAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(_values.Remove(reference.Name));
         public Task<bool> DestroyAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(_values.Remove(reference.Name));
         public Task<bool> ExistsAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(_values.ContainsKey(reference.Name));
     }
