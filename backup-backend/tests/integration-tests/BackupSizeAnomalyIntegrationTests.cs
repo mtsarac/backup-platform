@@ -173,7 +173,7 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         var log = new CapturedLogger();
         var store = new RunStoreFacade(
             new DbContextOptionsBuilder<BackupPlatform.Infrastructure.Persistence.PlatformDbContext>().UseNpgsql(_database.ConnectionString).Options,
-            AdmitAllBackupAdmission.Instance, null, () => 0, null, log);
+            AdmitAllBackupAdmission.Instance, _world.Quota.QuotaOptions, null, () => 0, null, log);
         var now = _world.Clock.GetUtcNow();
         var run = await kit.StartRunAsync(store, job, "anomaly-fault", now);
         var claim = (await ClaimAsync(store, agent, now))!;
@@ -207,7 +207,7 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         for (var index = 0; index < 3; index++) await CompleteStoreAsync(agent, job, 1000);
         var store = new RunStoreFacade(
             new DbContextOptionsBuilder<BackupPlatform.Infrastructure.Persistence.PlatformDbContext>().UseNpgsql(_database.ConnectionString).Options,
-            AdmitAllBackupAdmission.Instance, null, () => 0, null, null, new BackupPlatform.Contracts.Flags.FeatureFlags(_ => false));
+            AdmitAllBackupAdmission.Instance, _world.Quota.QuotaOptions, null, () => 0, null, null, new BackupPlatform.Contracts.Flags.FeatureFlags(_ => false));
         var now = _world.Clock.GetUtcNow();
         var run = await kit.StartRunAsync(store, job, "anomaly-off", now);
         var claim = (await ClaimAsync(store, agent, now))!;

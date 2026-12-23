@@ -16,7 +16,7 @@ public sealed class MountedCentralGateIntegrationTests(PostgreSqlFixture fixture
     private static readonly DateTimeOffset T0 = QuotaWorld.T0;
     private readonly ConnectionWorld _world = new(fixture);
 
-    private RunStoreFacade Store(bool mountedCentral) => new(_world.Quota.Options(), AdmitAllBackupAdmission.Instance,
+    private RunStoreFacade Store(bool mountedCentral) => new(_world.Quota.Options(), AdmitAllBackupAdmission.Instance, _world.Quota.QuotaOptions,
         flags: new FeatureFlags(key => key == Features.MountedCentral.Key ? mountedCentral : null));
 
     private async Task DeclareUploadAsync(StoreAgent agent)

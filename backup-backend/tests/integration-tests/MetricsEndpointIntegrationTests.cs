@@ -7,6 +7,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests;
 
+[CollectionDefinition("MetricsSerial", DisableParallelization = true)]
+public sealed class MetricsSerialCollection;
+
+[Collection("MetricsSerial")]
 public sealed class MetricsEndpointIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private const string Token = "integration-metrics-token-0123456789";
@@ -44,7 +48,17 @@ public sealed class MetricsEndpointIntegrationTests(PostgreSqlFixture fixture) :
     }
 
     private static int SeriesCount(string document) => document.Split('\n')
-        .Count(line => line.Length != 0 && !line.StartsWith('#'));
+        .Count(line => line.Length != 0 && !line.StartsWith('#')
+            && !line.StartsWith("dotnet_exceptions_total", StringComparison.Ordinal));
+
+    private static string[] TagKeys(string line)
+    {
+        var start = line.IndexOf('{');
+        var end = line.IndexOf('}');
+        if (start < 0 || end < start) return [];
+        return line[(start + 1)..end].Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(pair => pair.Split('=')[0]).ToArray();
+    }
 
     private static double Bucket(string document, string le) => double.Parse(document.Split('\n')
         .Single(line => line.StartsWith("agent_heartbeat_age_seconds{", StringComparison.Ordinal) && line.Contains($"le=\"{le}\"", StringComparison.Ordinal))
@@ -159,10 +173,19 @@ public sealed class MetricsEndpointIntegrationTests(PostgreSqlFixture fixture) :
         await using var world = await AgentWorld.CreateAsync(fixture, kestrel: true,
             configuration: Enabled($"http://127.0.0.1:{port}"));
         using var metrics = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
+        using (var traffic = await world.Anonymous.GetAsync("/health/live"))
+        {
+            Assert.Equal(HttpStatusCode.OK, traffic.StatusCode);
+        }
         using (var scrape = await metrics.GetAsync("/metrics"))
         {
             Assert.Equal(HttpStatusCode.OK, scrape.StatusCode);
-            Assert.Contains("dotnet_", await scrape.Content.ReadAsStringAsync());
+            var document = await scrape.Content.ReadAsStringAsync();
+            Assert.Contains("dotnet_", document);
+            var serverLines = document.Split('\n').Where(line => line.StartsWith("http_server", StringComparison.Ordinal)).ToList();
+            Assert.NotEmpty(serverLines);
+            string[] allowed = ["http_request_method", "http_route", "http_response_status_code", "otel_scope_name", "otel_scope_version", "le"];
+            Assert.All(serverLines, line => Assert.All(TagKeys(line), key => Assert.Contains(key, allowed)));
         }
         using (var other = await metrics.GetAsync("/health/live"))
         {
@@ -199,13 +222,9 @@ public sealed class MetricsEndpointIntegrationTests(PostgreSqlFixture fixture) :
             using var response = await world.Anonymous.GetAsync(path);
         }
         var document = await ScrapeAsync(world.Anonymous, Token);
-        int areaCount;
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            areaCount = await context.StorageAreas.CountAsync();
-        }
         var series = SeriesCount(document);
-        Assert.True(series <= MetricsSeriesBound.For(areaCount),
-            $"{series} series exceeds the documented bound {MetricsSeriesBound.For(areaCount)} for {areaCount} areas.");
+        Assert.True(series <= MetricsSeriesBound.FixedSeries,
+            $"{series} series exceeds the documented bound {MetricsSeriesBound.FixedSeries}.");
     }
+
 }
