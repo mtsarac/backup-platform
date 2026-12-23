@@ -134,7 +134,7 @@ def cleanup_fixtures():
         out[k + ":tok"] = t.raw("DELETE", f"/agent-enrollment-tokens/{d['tok']}").status_code
         if d.get("profile"): out[k + ":prof"] = t.raw("DELETE", f"/bandwidth-profiles/{d['profile']}").status_code
         if not d.get("reuse"):
-            out[k + ":artifact"] = t.raw("DELETE", f"/backup-artifacts/{d['art']}").status_code
+            out[k + ":artifact"] = t.raw("DELETE", f"/backup-artifacts/{d['art']}?seenWarning=last_backup").status_code
             for j in t.call("GET", "/backup-jobs"):
                 if j["name"].startswith(PFX) and j["enabled"]: t.raw("POST", f"/backup-jobs/{j['id']}/disable", {})
         if k == "a": lib.fedora(f"sudo rm -rf '/srv/e2e/files/{d['rel']}'")

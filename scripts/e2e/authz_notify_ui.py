@@ -493,7 +493,7 @@ def teardown():
     for j in t.call("GET", "/backup-jobs"):
         if j["name"].startswith("e2e-authz") and j["enabled"]: t.raw("POST", f"/backup-jobs/{j['id']}/disable", {})
     for a in t.call("GET", "/backup-artifacts?pageSize=100")["items"]:
-        if (a.get("jobName") or "").startswith("e2e-authz") and a.get("state") == "Available": out["artifact " + a["id"][:8]] = t.raw("DELETE", f"/backup-artifacts/{a['id']}").status_code
+        if (a.get("jobName") or "").startswith("e2e-authz") and a.get("state") == "Available": out["artifact " + a["id"][:8]] = t.raw("DELETE", f"/backup-artifacts/{a['id']}?seenWarning=last_backup").status_code
     return out
 
 

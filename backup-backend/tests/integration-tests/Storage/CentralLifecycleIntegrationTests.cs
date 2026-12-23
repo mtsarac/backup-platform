@@ -106,7 +106,7 @@ public sealed class CentralLifecycleIntegrationTests(PostgreSqlFixture fixture) 
             using (var refused = await developer.SendAsync(HttpMethod.Post, artifactPath + "/downloads", new { shareId }))
                 Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
 
-            using (var deleted = await scenario.Admin.SendAsync(HttpMethod.Delete, artifactPath, null))
+            using (var deleted = await scenario.Admin.SendAsync(HttpMethod.Delete, artifactPath + "?seenWarning=last_backup", null))
                 Assert.Equal(HttpStatusCode.Accepted, deleted.StatusCode);
             Assert.Equal(before, await UsedBytesAsync(scenario));
             scenario.Clock.Advance(TimeSpan.FromDays(2));
