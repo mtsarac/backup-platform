@@ -88,7 +88,7 @@ public static class PlatformEndpoints
         platform.MapGet("/tenants/{tenantId:guid}", GetTenantAsync).Produces<PlatformTenantDetailResponse>();
         platform.MapPut("/tenants/{tenantId:guid}", RenameTenantAsync).Produces<PlatformTenantResponse>();
         platform.MapPost("/tenants/{tenantId:guid}/deletion", RequestTenantDeletionAsync).Produces<TenantDeletionRequestedResponse>(StatusCodes.Status202Accepted);
-        platform.MapGet("/tenants/{tenantId:guid}/deletion", GetTenantDeletionAsync).Produces<TenantDeletionStatus>();
+        platform.MapGet("/tenants/{tenantId:guid}/deletion", GetTenantDeletionAsync).Produces<TenantDeletionStatus>().Produces(StatusCodes.Status204NoContent);
         platform.MapGet("/tenants/{tenantId:guid}/deletion/replicas", ListTenantDeletionReplicasAsync).WithListQuery().Produces<PagedResult<TenantDeletionReplica>>();
         platform.MapPost("/tenants/{tenantId:guid}/deletion/retry-stopped", RetryStoppedTenantDeletionAsync).Produces<TenantDeletionRetry>();
         platform.MapPost("/tenants/{tenantId:guid}/deletion/replicas/{replicaId:guid}/retry-delete", RetryTenantDeletionReplicaAsync).Produces(StatusCodes.Status204NoContent);
@@ -166,7 +166,7 @@ public static class PlatformEndpoints
     {
         var result = await store.GetTenantDeletionAsync(new TenantId(tenantId), cancellationToken);
         if (result is not null) return Results.Ok(result);
-        return await store.GetTenantAsync(new TenantId(tenantId), cancellationToken) is null ? Results.NotFound() : Results.Content("null", "application/json");
+        return await store.GetTenantAsync(new TenantId(tenantId), cancellationToken) is null ? Results.NotFound() : Results.NoContent();
     }
 
     private static async Task<IResult> CompleteTenantDeletionAsync(Guid tenantId, TenantDeletionRequest? request, ICurrentUser user,
@@ -188,7 +188,13 @@ public static class PlatformEndpoints
     {
         if (state is not null && state is not (TenantDeletionReplicaStates.Stopped or TenantDeletionReplicaStates.Waiting or TenantDeletionReplicaStates.Unverified))
             return Results.BadRequest(new { error = "invalid_state" });
-        return Results.Ok(await store.ListTenantDeletionReplicasAsync(new TenantId(tenantId), list.ToQuery(), state, cancellationToken));
+        var page = await store.ListTenantDeletionReplicasAsync(new TenantId(tenantId), list.ToQuery(), state, cancellationToken);
+        return page.Outcome switch
+        {
+            PlatformChangeOutcome.TenantNotFound => TenantNotFound(),
+            PlatformChangeOutcome.DeletionNotReady => Results.Conflict(new { error = "deletion_not_requested" }),
+            _ => Results.Ok(page.Value)
+        };
     }
 
     private static async Task<IResult> RetryStoppedTenantDeletionAsync(Guid tenantId, ICurrentUser user, IPlatformAdministrationStore store,

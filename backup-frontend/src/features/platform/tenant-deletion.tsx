@@ -59,7 +59,7 @@ export function TenantDeletionSummaryLine({ tenantId }: { tenantId: string }) {
 const replicaListConfig = {
   search: true,
   filters: { state: ['stopped', 'waiting', 'unverified'] },
-  sort: { first: { state: 'asc', key: 'asc', storageName: 'asc' }, default: { key: 'state', dir: 'asc' } },
+  sort: { first: { state: 'asc', fileName: 'asc', storageName: 'asc' }, default: { key: 'state', dir: 'asc' } },
   pageSize: 10,
   pageSizes: [10, 25, 50],
 } as const
@@ -78,7 +78,7 @@ function reason(replica: TenantDeletionReplica) {
   return describeFailure(replica.failureCode, 'delete').what
 }
 
-export function TenantDeletionPanel({ tenantId, tenantName, status }: { tenantId: string; tenantName: string; status: TenantDeletionStatus }) {
+export function TenantDeletionPanel({ tenantId, tenantName, status, editable }: { tenantId: string; tenantName: string; status: TenantDeletionStatus; editable: boolean }) {
   useLanguage()
   const navigate = useNavigate()
   const [dialog, setDialog] = useState<'complete' | 'force' | null>(null)
@@ -94,12 +94,12 @@ export function TenantDeletionPanel({ tenantId, tenantName, status }: { tenantId
   const counts = [tx("{0} silindi · {1} bekliyor · {2} durdu", { "0": status.deleted, "1": status.waiting, "2": status.stopped })]
   if (status.unverified > 0) counts.push(tx("{0} doğrulanamadı", { "0": status.unverified }))
   const columns: Column<TenantDeletionReplica>[] = [
-    { key: 'key', sortable: true, card: 'title', wrap: true, header: tx("Dosya"), render: replica => <span className="break-all font-mono" title={replica.key}>{replica.key.split('/').at(-1)}</span> },
+    { key: 'fileName', sortable: true, card: 'title', wrap: true, header: tx("Dosya"), render: replica => <span className="break-all font-mono">{replica.fileName}</span> },
     { key: 'storageName', sortable: true, header: tx("Depolama"), render: replica => replica.storageName ?? storageProviderLabel(replica.provider) },
     { key: 'state', sortable: true, card: 'status', header: tx("Durum"), render: replica => <StatusBadge level={replica.state === 'stopped' ? 'urgent' : 'neutral'}>{stateLabels[replica.state as ReplicaState]()}</StatusBadge> },
     { key: 'reason', wrap: true, header: tx("Neden"), render: replica => <div className="flex items-center justify-between gap-2">
       <span>{reason(replica)}</span>
-      {replica.canRetry && <Button variant="outline" size="sm" className="shrink-0" disabled={retry.isPending || retryAll.isPending} onClick={() => retry.mutate(replica.replicaId)}>{tx("Yeniden dene")}</Button>}
+      {editable && replica.canRetry && <Button variant="outline" size="sm" className="shrink-0" aria-label={tx("Yeniden dene: {0}", { "0": replica.fileName })} disabled={retry.isPending || retryAll.isPending} onClick={() => retry.mutate(replica.replicaId)}>{tx("Yeniden dene")}</Button>}
     </div> },
   ]
   const emptyMessage = data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx("Aramaya uygun kopya yok.") : tx("Bekleyen silme yok.")
@@ -109,7 +109,7 @@ export function TenantDeletionPanel({ tenantId, tenantName, status }: { tenantId
       description={left === 0
         ? tx("Başlangıç: {0}. Silmeyi tamamlayabilirsiniz.", { "0": formatDateTime(status.requestedAt) })
         : tx("Başlangıç: {0}. Kopya kaldığı için silme henüz tamamlanamaz.", { "0": formatDateTime(status.requestedAt) })}
-      actions={<>
+      actions={editable && <>
         {status.retryable > 0 && <Button variant="outline" disabled={retry.isPending || retryAll.isPending} onClick={() => retryAll.mutate('')}>{tx("Duranları yeniden dene ({0})", { "0": status.retryable })}</Button>}
         <Button variant="outline" disabled={left > 0} onClick={() => { complete.reset(); setDialog('complete') }}>{tx("Silmeyi tamamla")}</Button>
         <Button variant="destructive" onClick={() => { force.reset(); setDialog('force') }}>{tx("Zorla bitir")}</Button>

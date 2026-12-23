@@ -11,11 +11,11 @@ import type { TenantDeletionReplica, TenantDeletionStatus } from './types'
 
 vi.mock('./api')
 
-const stopped: TenantDeletionReplica = { replicaId: 'r1', key: 'job/a1.bak', provider: 'sftp', storageName: 'Ofis NAS', state: 'stopped', canRetry: true, failureCode: 'access_denied' }
+const stopped: TenantDeletionReplica = { replicaId: 'r1', fileName: 'a1.bak', provider: 'sftp', storageName: 'Ofis NAS', state: 'stopped', canRetry: true, failureCode: 'access_denied' }
 const status: TenantDeletionStatus = { requestedAt: '2026-12-01T09:00:00Z', deleted: 4, waiting: 2, stopped: 1, retryable: 1, unverified: 0 }
 const done: TenantDeletionStatus = { ...status, waiting: 0, stopped: 0, retryable: 0 }
-const mount = (value: TenantDeletionStatus = status) => {
-  const ui = <TenantDeletionPanel tenantId="tenant-a" tenantName="Acme A.Ş." status={value} />
+const mount = (value: TenantDeletionStatus = status, editable = true) => {
+  const ui = <TenantDeletionPanel tenantId="tenant-a" tenantName="Acme A.Ş." status={value} editable={editable} />
   return renderPlatform(ui, {
     path: '/platform/tenants/tenant-a',
     routes: <><Route path="/platform/tenants/tenant-a" element={ui} /><Route path="/platform/tenants" element={<p>Tenant listesi</p>} /></>,
@@ -63,6 +63,20 @@ describe('tenant deletion', () => {
     expect(await screen.findByText('Tenant listesi')).toBeInTheDocument()
   })
 
+  it('shows the state without any action where nothing can be changed', async () => {
+    mount(status, false)
+    expect((await screen.findAllByText('a1.bak')).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: /yeniden dene|Silmeyi tamamla|Zorla bitir/i })).not.toBeInTheDocument()
+  })
+
+  it('loads the list again after a refused retry and says why', async () => {
+    vi.mocked(api.retryTenantDeletionReplica).mockRejectedValue(new ApiError(409, { code: 'not_retryable' }))
+    mount()
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Yeniden dene: a1.bak' }))[0] as HTMLElement)
+    expect(await screen.findByText(/silinmesi yeniden denenemez/)).toBeInTheDocument()
+    await waitFor(() => expect(api.getTenantDeletionReplicas).toHaveBeenCalledTimes(2))
+  })
+
   it('counts unverified copies apart from the waiting ones', async () => {
     mount({ ...status, unverified: 5 })
     expect(await screen.findByText('4 silindi · 2 bekliyor · 1 durdu · 5 doğrulanamadı')).toBeInTheDocument()
@@ -83,7 +97,7 @@ describe('tenant deletion', () => {
     expect((await screen.findAllByText('Depolama erişim izni reddedildi.')).length).toBeGreaterThan(0)
     expect(screen.getAllByText('Ofis NAS').length).toBeGreaterThan(0)
     expect(await axeViolations(container)).toEqual([])
-    await userEvent.click(screen.getAllByRole('button', { name: 'Yeniden dene' })[0] as HTMLElement)
+    await userEvent.click(screen.getAllByRole('button', { name: 'Yeniden dene: a1.bak' })[0] as HTMLElement)
     await waitFor(() => expect(api.retryTenantDeletionReplica).toHaveBeenCalledWith('tenant-a', 'r1'))
     await userEvent.click(screen.getByRole('button', { name: 'Duranları yeniden dene (1)' }))
     await waitFor(() => expect(api.retryStoppedTenantDeletion).toHaveBeenCalledWith('tenant-a'))

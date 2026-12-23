@@ -48,7 +48,7 @@ export function renameTenant(tenantId: string, name: string) {
 }
 
 export function getTenantDeletion(tenantId: string, signal?: AbortSignal) {
-  return apiRequest<TenantDeletionStatus | null>(`${tenantUrl(tenantId)}/deletion`, { signal })
+  return apiRequest<TenantDeletionStatus | undefined>(`${tenantUrl(tenantId)}/deletion`, { signal }).then(status => status ?? null)
 }
 
 export function requestTenantDeletion(tenantId: string, confirmation: string) {

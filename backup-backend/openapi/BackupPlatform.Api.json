@@ -2558,6 +2558,9 @@
                 }
               }
             }
+          },
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -24689,7 +24692,7 @@
       "TenantDeletionReplica": {
         "required": [
           "replicaId",
-          "key",
+          "fileName",
           "provider",
           "storageName",
           "state",
@@ -24702,7 +24705,7 @@
             "type": "string",
             "format": "uuid"
           },
-          "key": {
+          "fileName": {
             "type": "string"
           },
           "provider": {

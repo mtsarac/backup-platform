@@ -3358,6 +3358,13 @@ export interface paths {
                         "application/json": components["schemas"]["TenantDeletionStatus"];
                     };
                 };
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         put?: never;
@@ -16824,7 +16831,7 @@ export interface components {
         TenantDeletionReplica: {
             /** Format: uuid */
             replicaId: string;
-            key: string;
+            fileName: string;
             provider: string;
             storageName: null | string;
             state: string;

@@ -46,7 +46,7 @@ const tabs = [
   { value: 'security', get label() { return tx("Güvenlik") } },
 ] as const
 const tenantMembershipMessage = () => tx('Tenant kurtarma anahtarını yalnızca bu çalışma alanının üyeleri görüntüleyebilir ve yönetebilir; platform yöneticisi yetkisi bunu kapsamaz.')
-const deletionTab = { value: 'deletion', get label() { return tx("Silme") } } as const
+const deletionTab = { value: 'deletion', get label() { return tx("Silme durumu") } } as const
 type TabValue = (typeof tabs)[number]['value'] | typeof deletionTab.value
 
 function RenameForm({ tenantId, name }: { tenantId: string; name: string }) {
@@ -127,13 +127,13 @@ function TenantTabs({ tenant }: { tenant: PlatformTenantDetail }) {
   const { get, update } = useUrlParams()
   const requested = get('tab')
   const deletion = useTenantDeletion(tenant.tenantId)
-  const deleting = large ? deletion.data : null
+  const deleting = deletion.data
   const items = deleting ? [deletionTab, ...tabs] : tabs
   const tab: TabValue = items.find((item) => item.value === requested)?.value ?? items[0].value
   return <div className="space-y-6">
     <Tabs label={tx("Tenant bölümleri")} idPrefix="tenant" value={tab} items={items} onChange={(value) => update({ tab: value })} />
     <div role="tabpanel" id={`tenant-panel-${tab}`} aria-labelledby={`tenant-tab-${tab}`} className="space-y-6">
-      {tab === 'deletion' && deleting && <TenantDeletionPanel tenantId={tenant.tenantId} tenantName={tenant.name} status={deleting} />}
+      {tab === 'deletion' && deleting && <TenantDeletionPanel tenantId={tenant.tenantId} tenantName={tenant.name} status={deleting} editable={large} />}
       {tab === 'summary' && <>
         {deleting && <TenantDeletionSummaryLine tenantId={tenant.tenantId} />}
         <div className="grid items-start gap-4 sm:grid-cols-3"><KpiCard icon={Users} to={`${platformPaths.tenant(tenant.tenantId)}?tab=people`} label={tx("Kişiler")} value={tenant.memberCount} /><KpiCard icon={Monitor} to={platformPaths.agents(tenant.tenantId)} label={tx("Yedekleme bilgisayarları")} value={tenant.agents.total} /><KpiCard icon={CalendarClock} to={`/tenants/${encodeURIComponent(tenant.tenantId)}/backup-jobs`} label={tx("Etkin yedekleme işleri")} value={tenant.enabledBackupJobs} /></div>
@@ -165,9 +165,8 @@ export function PlatformTenantDetailPage() {
   useLanguage()
   const { tenantId = '' } = useParams()
   const query = usePlatformTenant(tenantId)
-  const large = useLargeScreen()
   const deletion = useTenantDeletion(tenantId)
-  const deletionPending = large && deletion.isPending
+  const deletionPending = deletion.isPending
   const tenant = deletionPending ? undefined : query.data
   return <div className="space-y-6">
     {!tenant && <PageHeader crumbs={[platformCrumb, { label: tx('Çalışma alanları'), to: platformPaths.tenants }, { label: tx('Çalışma alanı') }]} title={tx("Çalışma alanı")} />}

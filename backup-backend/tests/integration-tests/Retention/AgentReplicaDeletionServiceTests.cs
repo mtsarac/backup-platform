@@ -36,7 +36,7 @@ public sealed class AgentReplicaDeletionServiceTests
             await DispatchAsync(world, clock);
             var status = await platform.GetTenantDeletionAsync(seed.Backup.TenantId, default);
             Assert.Equal(1, status!.Waiting);
-            Assert.Equal(seed.Backup.ReplicaId, Assert.Single((await platform.ListTenantDeletionReplicasAsync(seed.Backup.TenantId, new ListQuery(), null, default)).Items).ReplicaId);
+            Assert.Equal(seed.Backup.ReplicaId, Assert.Single((await platform.ListTenantDeletionReplicasAsync(seed.Backup.TenantId, new ListQuery(), null, default)).Value!.Items).ReplicaId);
             Assert.Equal(PlatformChangeOutcome.Changed, await platform.ForceFinishTenantDeletionAsync(seed.Backup.TenantId, name, actor, Due, default));
             var replica = await world.ReplicaAsync(seed.Backup.ReplicaId);
             Assert.NotNull(replica.DeleteAbandonedAt);
@@ -67,16 +67,27 @@ public sealed class AgentReplicaDeletionServiceTests
                     Assert.True(replica.FailDelete(token, Due, BackupDeleteFailureCodes.AccessDenied, null));
                     if (id == second.ReplicaId) Assert.True(replica.AbandonDelete(Due));
                 }
+                (await context.Tenants.SingleAsync(tenant => tenant.Id == seed.Agent.TenantId)).RequestDeletion(Due);
                 await context.SaveChangesAsync();
             }
             var platform = new PostgreSqlPlatformAdministrationStore(world.DbOptions());
 
+            var status = await platform.GetTenantDeletionAsync(seed.Agent.TenantId, default);
+            Assert.Equal((0, 1, 1, 1, 1), (status!.Deleted, status.Waiting, status.Stopped, status.Retryable, status.Unverified));
+            var all = (await platform.ListTenantDeletionReplicasAsync(seed.Agent.TenantId, new ListQuery(SortField: "fileName"), null, default)).Value!.Items;
+            var names = new[] { seed.Backup.Key, second.Key, third.Key }.Select(key => key[(key.LastIndexOf('/') + 1)..]).ToList();
+            Assert.Equal(names.Order(StringComparer.Ordinal), all.Select(item => item.FileName).Order(StringComparer.Ordinal));
+            var folder = seed.Backup.Key[..seed.Backup.Key.IndexOf('/')];
+            Assert.DoesNotContain(names, name => name.Contains(folder, StringComparison.OrdinalIgnoreCase));
+            Assert.Empty((await platform.ListTenantDeletionReplicasAsync(seed.Agent.TenantId, new ListQuery(Search: folder + "/"), null, default)).Value!.Items);
+            Assert.NotEmpty((await platform.ListTenantDeletionReplicasAsync(seed.Agent.TenantId, new ListQuery(Search: names[0]), null, default)).Value!.Items);
+
             var first = await platform.ListTenantDeletionReplicasAsync(seed.Agent.TenantId, new ListQuery(PageSize: 2), null, default);
             var last = await platform.ListTenantDeletionReplicasAsync(seed.Agent.TenantId, new ListQuery(Page: 2, PageSize: 2), null, default);
 
-            Assert.Equal(3, first.TotalCount);
-            Assert.Equal([third.ReplicaId, seed.Backup.ReplicaId], first.Items.Select(item => item.ReplicaId));
-            Assert.Equal(second.ReplicaId, Assert.Single(last.Items).ReplicaId);
+            Assert.Equal(3, first.Value!.TotalCount);
+            Assert.Equal([third.ReplicaId, seed.Backup.ReplicaId], first.Value!.Items.Select(item => item.ReplicaId));
+            Assert.Equal(second.ReplicaId, Assert.Single(last.Value!.Items).ReplicaId);
         });
     }
 

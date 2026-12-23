@@ -14,6 +14,7 @@ public enum AuditActorKind
 
 public static class AuditActions
 {
+    public const string TenantDeletionRetryRequested = "tenant.deletion_retry_requested";
     public const string TenantCreated = "tenant.created";
     public const string TenantRenamed = "tenant.renamed";
     public const string MembershipAdded = "membership.added";

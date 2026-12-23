@@ -52,8 +52,10 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
         var admin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
         var path = $"/api/platform/tenants/{setup.Tenant.Id.Value}/deletion";
         var active = await CallAsync(admin, HttpMethod.Get, path);
-        Assert.Equal(HttpStatusCode.OK, active.Status);
-        Assert.Equal(JsonValueKind.Null, active.Json.ValueKind);
+        Assert.Equal((HttpStatusCode.NoContent, JsonValueKind.Undefined), (active.Status, active.Json.ValueKind));
+        Assert.Equal(HttpStatusCode.Conflict, (await CallAsync(admin, HttpMethod.Get, path + "/replicas")).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await CallAsync(admin, HttpMethod.Post, path + "/retry-stopped")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(admin, HttpMethod.Get, $"/api/platform/tenants/{Guid.NewGuid()}/deletion/replicas")).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(admin, HttpMethod.Get, $"/api/platform/tenants/{Guid.NewGuid()}/deletion")).Status);
         Assert.Equal(HttpStatusCode.Accepted, (await CallAsync(admin, HttpMethod.Post, path, new { confirmation = setup.Tenant.Name })).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(setup.Admin, HttpMethod.Get, path)).Status);
@@ -62,6 +64,10 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
         Assert.Equal(0, status.Json.GetProperty("waiting").GetInt32() + status.Json.GetProperty("stopped").GetInt32());
         var replicaPage = await CallAsync(admin, HttpMethod.Get, path + "/replicas?state=stopped");
         Assert.Equal((HttpStatusCode.OK, 0), (replicaPage.Status, replicaPage.Json.GetProperty("totalCount").GetInt32()));
+        var retry = await CallAsync(admin, HttpMethod.Post, path + "/retry-stopped");
+        Assert.Equal((HttpStatusCode.OK, 0), (retry.Status, retry.Json.GetProperty("retried").GetInt32()));
+        var retryAudit = Assert.Single(await AuditOfAsync(setup.Tenant.Id), entry => entry.Action == AuditActions.TenantDeletionRetryRequested);
+        Assert.Equal((AuditActorKind.PlatformAdmin, setup.Tenant.Id.Value.ToString("D")), (retryAudit.ActorKind, retryAudit.TargetId));
         Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(admin, HttpMethod.Get, path + "/replicas?state=nope")).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(admin, HttpMethod.Post, path + "/force-finish", new { confirmation = "wrong" })).Status);
     }
