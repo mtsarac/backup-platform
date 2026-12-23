@@ -36,7 +36,9 @@ internal sealed class QuartzNode : IAsyncDisposable
         services.AddSingleton<IBackupAdmissionPolicy>(AdmitAllBackupAdmission.Instance);
         services.AddScoped<ITenantContext>(_ => new MutableTenantContext(null));
         services.AddScoped<IBackupRunStore, PostgreSqlBackupRunStore>();
-        services.AddScoped<IBackupRunPlatformStore, PostgreSqlBackupRunPlatformStore>();
+        services.AddScoped<IBackupRunPlatformStore>(provider => new PostgreSqlBackupRunPlatformStore(
+            provider.GetRequiredService<DbContextOptions<PlatformDbContext>>(),
+            new BackupPlatform.ManagedService.Quota.QuotaOptions().ReservationTimeToLive));
         services.AddSingleton(signal ?? new RecordingSignal());
         services.AddBackupScheduling();
         return new QuartzNode(services.BuildServiceProvider());
