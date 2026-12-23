@@ -4,13 +4,14 @@ using BackupPlatform.BackupProviders.MSSQL;
 using BackupPlatform.BackupProviders.MSSQL.Backup;
 using BackupPlatform.BackupProviders.MSSQL.Connectivity;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.MsSql;
 
 public sealed record StagedRestoreSource(string Database, string FileName, DatabaseServerPath ServerPath, string AgentPath, long SizeBytes);
 
-public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
+public sealed class MsSqlRestoreHarness(MsSqlFixture fixture, ILogger<SqlServerRestoreProvider>? logger = null) : IAsyncDisposable
 {
     private static readonly ConditionalWeakTable<MsSqlFixture, BackupCache> Caches = new();
 
@@ -20,7 +21,7 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
 
     public MsSqlFixture Fixture => fixture;
 
-    public SqlServerRestoreProvider Provider { get; } = new(NullLogger<SqlServerRestoreProvider>.Instance);
+    public SqlServerRestoreProvider Provider { get; } = new(logger ?? NullLogger<SqlServerRestoreProvider>.Instance);
 
     public const int SourceRows = 3000;
 

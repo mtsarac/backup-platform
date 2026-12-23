@@ -1,13 +1,24 @@
 using BackupPlatform.BackupProviders.Abstractions.Database;
+using BackupPlatform.BackupProviders.MSSQL;
 using BackupPlatform.BackupProviders.MSSQL.PreChecks;
 using BackupPlatform.BackupProviders.MSSQL.Restore;
+using Microsoft.Extensions.Logging;
+using Xunit.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.MsSql;
 
 [Collection(MsSqlCollection.Name)]
-public sealed class MsSqlRestoreVerificationIntegrationTests(MsSqlFixture fixture) : IAsyncLifetime
+public sealed class MsSqlRestoreVerificationIntegrationTests(MsSqlFixture fixture, ITestOutputHelper output) : IAsyncLifetime
 {
-    private readonly MsSqlRestoreHarness _harness = new(fixture);
+    private readonly MsSqlRestoreHarness _harness = new(fixture, new OutputLogger(output));
+
+    private sealed class OutputLogger(ITestOutputHelper output) : ILogger<SqlServerRestoreProvider>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            output.WriteLine($"{logLevel} {eventId.Id}: {formatter(state, exception)}");
+    }
 
     public Task InitializeAsync() => Task.CompletedTask;
     public async Task DisposeAsync() => await _harness.DisposeAsync();

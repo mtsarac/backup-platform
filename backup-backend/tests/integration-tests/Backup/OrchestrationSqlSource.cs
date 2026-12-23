@@ -12,6 +12,7 @@ internal sealed class OrchestrationSqlSource : IAsyncDisposable
 
     public string User { get; }
     public string Password { get; }
+    private const int SeedBatchRows = 8_000;
     private readonly int _rows;
 
     public OrchestrationSqlSource(int rows = 12000)
@@ -41,9 +42,16 @@ internal sealed class OrchestrationSqlSource : IAsyncDisposable
             ALTER DATABASE [{DatabaseName}] SET RECOVERY SIMPLE;
             USE [{DatabaseName}];
             CREATE TABLE dbo.source_rows (id int IDENTITY PRIMARY KEY, payload varbinary(8000) NOT NULL);
-            INSERT dbo.source_rows(payload) SELECT TOP ({_rows}) CRYPT_GEN_RANDOM(8000)
-            FROM sys.all_objects a CROSS JOIN sys.all_objects b;
             """);
+        for (var inserted = 0; inserted < _rows; inserted += SeedBatchRows)
+        {
+            var batch = Math.Min(SeedBatchRows, _rows - inserted);
+            await ExecuteAsync($"""
+                USE [{DatabaseName}];
+                INSERT dbo.source_rows(payload) SELECT TOP ({batch}) CRYPT_GEN_RANDOM(8000)
+                FROM sys.all_objects a CROSS JOIN sys.all_objects b;
+                """);
+        }
     }
 
     public async Task<int> FullBackupCountAsync()
