@@ -32,9 +32,11 @@ public sealed class PostgreSqlAgentRegistryStore(DbContextOptions<PlatformDbCont
             .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.CertificateBound, true), cancellationToken);
     }
 
-    public async Task RecordCertificateIssuedAsync(TenantId tenantId, AgentId agentId, string serialNumber, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task RecordCertificateIssuedAsync(TenantId tenantId, AgentId agentId, string serialNumber, DateTimeOffset expiresAt, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
+        var agent = await context.Agents.SingleAsync(row => row.Id == agentId && row.TenantId == tenantId, cancellationToken);
+        agent.RecordCertificate(expiresAt, now);
         context.RecordAudit(AuditEvent.Record(
             now, UserId.System, AuditActorKind.System, AuditActions.AgentCertificateIssued, tenantId,
             "agent", agentId.ToString(), new Dictionary<string, object?> { ["serialNumber"] = serialNumber }));

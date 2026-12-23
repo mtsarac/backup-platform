@@ -16458,6 +16458,11 @@ export interface components {
             /** Format: int32 */
             warningDays: number;
             detail: null | string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            count: number;
         };
         SystemStatusResponse: {
             /** Format: date-time */

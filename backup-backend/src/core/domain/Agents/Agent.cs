@@ -39,6 +39,8 @@ public sealed class Agent : ITenantOwned
     public CapabilitySet Capabilities { get; private set; } = CapabilitySet.Empty;
     public int CredentialGeneration { get; private set; }
     public bool CertificateBound { get; private set; }
+    public DateTimeOffset? CertificateExpiresAt { get; private set; }
+    public DateTimeOffset? CertificateRecordedAt { get; private set; }
 
     public void RecordEnrollment()
     {
@@ -51,6 +53,13 @@ public sealed class Agent : ITenantOwned
     {
         EnsureEnrolled();
         CertificateBound = true;
+    }
+
+    public void RecordCertificate(DateTimeOffset expiresAt, DateTimeOffset recordedAt)
+    {
+        EnsureEnrolled();
+        CertificateExpiresAt = expiresAt.ToUniversalTime();
+        CertificateRecordedAt = recordedAt.ToUniversalTime();
     }
 
     public void Disable()

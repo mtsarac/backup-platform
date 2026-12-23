@@ -323,6 +323,12 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
+                    b.Property<DateTimeOffset?>("CertificateExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("CertificateRecordedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("CredentialGeneration")
                         .HasColumnType("integer");
 
@@ -364,6 +370,8 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.ToTable("agents", null, t =>
                         {
+                            t.HasCheckConstraint("ck_agents_certificate_expiry", "(\"CertificateExpiresAt\" IS NULL) = (\"CertificateRecordedAt\" IS NULL)");
+
                             t.HasCheckConstraint("ck_agents_credential_generation", "(\"Status\" = 1 AND \"CredentialGeneration\" = 0)\nOR (\"Status\" IN (2, 3) AND \"CredentialGeneration\" >= 1)\nOR (\"Status\" = 4 AND \"CredentialGeneration\" >= 0)");
 
                             t.HasCheckConstraint("ck_agents_host_name", "\"HostName\" IS NULL OR \"HostName\" ~ '[^[:space:]]'");

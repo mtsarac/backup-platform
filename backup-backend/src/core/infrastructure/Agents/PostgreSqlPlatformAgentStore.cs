@@ -1,4 +1,5 @@
 using BackupPlatform.Agents.Connectivity;
+using BackupPlatform.Agents.Credentials;
 using BackupPlatform.Agents.Platform;
 using BackupPlatform.Application.Lists;
 using BackupPlatform.Application.Platform;
@@ -119,6 +120,60 @@ public sealed class PostgreSqlPlatformAgentStore(DbContextOptions<PlatformDbCont
                       where agent.Status == AgentStatus.Active
                          && record.LastHeartbeatAt != null
                          && record.LastHeartbeatAt <= cutoff
+                         && (agent.CertificateExpiresAt == null || agent.CertificateExpiresAt > now)
+                         && context.AgentCredentials.Any(credential => credential.AgentId == agent.Id && credential.Status == AgentCredentialStatus.Active)
                       select agent.Id).CountAsync(cancellationToken);
+    }
+
+    public async Task<AgentCertificateSummary> SummarizeCertificatesAsync(DateTimeOffset now, TimeSpan warningWindow, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        var current = now.ToUniversalTime();
+        var warningCutoff = current + warningWindow;
+        var revoked = await context.Agents.AsNoTracking()
+            .CountAsync(agent => agent.CertificateBound && agent.Status == AgentStatus.Revoked, cancellationToken);
+        var certificates = await context.Agents.AsNoTracking()
+            .Where(agent => agent.CertificateBound && agent.Status != AgentStatus.Revoked)
+            .GroupBy(_ => 1)
+            .Select(group => new
+            {
+                Nearest = group.Where(agent => agent.CertificateExpiresAt != null
+                        && agent.CertificateRecordedAt != null
+                        && agent.CertificateExpiresAt > agent.CertificateRecordedAt)
+                    .Min(agent => agent.CertificateExpiresAt),
+                ExpiringSoon = group.Count(agent => agent.CertificateExpiresAt != null
+                    && agent.CertificateRecordedAt != null
+                    && agent.CertificateExpiresAt > agent.CertificateRecordedAt
+                    && agent.CertificateExpiresAt > current
+                    && agent.CertificateExpiresAt <= warningCutoff),
+                Expired = group.Count(agent => agent.CertificateExpiresAt != null
+                    && agent.CertificateRecordedAt != null
+                    && agent.CertificateExpiresAt > agent.CertificateRecordedAt
+                    && agent.CertificateExpiresAt <= current),
+                Unknown = group.Count(agent => agent.CertificateExpiresAt == null
+                    || agent.CertificateRecordedAt == null
+                    || agent.CertificateExpiresAt <= agent.CertificateRecordedAt)
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+        var credentials = await (from credential in context.AgentCredentials.AsNoTracking()
+                                 join agent in context.Agents.AsNoTracking() on credential.AgentId equals agent.Id
+                                 where agent.Status != AgentStatus.Revoked && credential.Status != AgentCredentialStatus.Revoked
+                                 group credential by 1 into grouped
+                                 select new
+                                 {
+                                     Nearest = grouped.Min(credential => credential.ExpiresAt),
+                                     Expired = grouped.Count(credential => credential.ExpiresAt != null && credential.ExpiresAt <= current),
+                                     Unknown = grouped.Count(credential => credential.ExpiresAt != null && credential.ExpiresAt <= credential.IssuedAt)
+                                 })
+            .SingleOrDefaultAsync(cancellationToken);
+        return new AgentCertificateSummary(
+            certificates?.Nearest,
+            certificates?.ExpiringSoon ?? 0,
+            certificates?.Expired ?? 0,
+            certificates?.Unknown ?? 0,
+            revoked,
+            credentials?.Nearest,
+            credentials?.Expired ?? 0,
+            credentials?.Unknown ?? 0);
     }
 }

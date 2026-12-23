@@ -14,6 +14,10 @@ public sealed class AgentCertificateAuthority(X509Certificate2 issuer, TimeProvi
     private sealed record Identity(Guid Agent, Guid Tenant, Guid Credential, int Generation);
     public void Dispose() => issuer.Dispose();
 
+    public DateTimeOffset IssuerExpiresAt => issuer.NotAfter.ToUniversalTime();
+
+    public string IssuerSubject => issuer.Subject;
+
     public string Issue(string signingRequestPem, AgentIdentity identity)
     {
         if (signingRequestPem.Length is < 32 or > 16384) throw new ArgumentException("Invalid signing request.");

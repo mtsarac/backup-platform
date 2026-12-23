@@ -5,10 +5,13 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using BackupPlatform.Agents.Credentials;
 using BackupPlatform.Api.Monitoring;
+using BackupPlatform.Api.Security;
 using BackupPlatform.Domain.Agents;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -171,11 +174,12 @@ public sealed class PlatformSystemStatusIntegrationTests(PostgreSqlFixture fixtu
     }
 
     [Fact]
-    public async Task No_public_https_endpoint_produces_no_certificate_line()
+    public async Task No_public_https_endpoint_produces_no_public_certificate_line()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
         var admin = await PlatformAdminAsync(world);
-        Assert.Equal(0, (await StatusAsync(admin)).GetProperty("certificates").GetArrayLength());
+        var certificates = (await StatusAsync(admin)).GetProperty("certificates").EnumerateArray().ToList();
+        Assert.DoesNotContain(certificates, entry => entry.GetProperty("source").GetString() == PublicHttpsCertificateObserver.Source);
     }
 
     [Fact]
@@ -190,8 +194,8 @@ public sealed class PlatformSystemStatusIntegrationTests(PostgreSqlFixture fixtu
         });
         await using var _ = isolated;
         await using var __ = world;
-        var entry = Assert.Single((await StatusAsync(admin)).GetProperty("certificates").EnumerateArray());
-        Assert.Equal(PublicHttpsCertificateStates.Unreachable, entry.GetProperty("state").GetString());
+        var entry = PublicHttpsEntry(await StatusAsync(admin));
+        Assert.Equal(CertificateStates.Unreachable, entry.GetProperty("state").GetString());
     }
 
     [Fact]
@@ -208,8 +212,8 @@ public sealed class PlatformSystemStatusIntegrationTests(PostgreSqlFixture fixtu
         });
         await using var _ = isolated;
         await using var __ = world;
-        var entry = Assert.Single((await StatusAsync(admin)).GetProperty("certificates").EnumerateArray());
-        Assert.Equal(PublicHttpsCertificateStates.Unreachable, entry.GetProperty("state").GetString());
+        var entry = PublicHttpsEntry(await StatusAsync(admin));
+        Assert.Equal(CertificateStates.Unreachable, entry.GetProperty("state").GetString());
         Assert.Equal(PublicHttpsCertificateObserver.TimeoutDetail, entry.GetProperty("detail").GetString());
     }
 
@@ -225,8 +229,8 @@ public sealed class PlatformSystemStatusIntegrationTests(PostgreSqlFixture fixtu
         });
         await using var _ = isolated;
         await using var __ = world;
-        var entry = Assert.Single((await StatusAsync(admin)).GetProperty("certificates").EnumerateArray());
-        Assert.Equal(PublicHttpsCertificateStates.Unreachable, entry.GetProperty("state").GetString());
+        var entry = PublicHttpsEntry(await StatusAsync(admin));
+        Assert.Equal(CertificateStates.Unreachable, entry.GetProperty("state").GetString());
         Assert.Equal(PublicHttpsCertificateObserver.ValidationFailedDetail, entry.GetProperty("detail").GetString());
     }
 
@@ -244,17 +248,17 @@ public sealed class PlatformSystemStatusIntegrationTests(PostgreSqlFixture fixtu
         });
         await using var _ = isolated;
         await using var __ = world;
-        var entry = Assert.Single((await StatusAsync(admin)).GetProperty("certificates").EnumerateArray());
-        Assert.Equal(PublicHttpsCertificateStates.Expired, entry.GetProperty("state").GetString());
+        var entry = PublicHttpsEntry(await StatusAsync(admin));
+        Assert.Equal(CertificateStates.Expired, entry.GetProperty("state").GetString());
         Assert.NotEqual(JsonValueKind.Null, entry.GetProperty("expiresAt").ValueKind);
     }
 
     [Theory]
-    [InlineData(PublicHttpsCertificateStates.Valid)]
-    [InlineData(PublicHttpsCertificateStates.Expiring)]
-    [InlineData(PublicHttpsCertificateStates.Expired)]
-    [InlineData(PublicHttpsCertificateStates.Unreachable)]
-    [InlineData(PublicHttpsCertificateStates.Unknown)]
+    [InlineData(CertificateStates.Valid)]
+    [InlineData(CertificateStates.Expiring)]
+    [InlineData(CertificateStates.Expired)]
+    [InlineData(CertificateStates.Unreachable)]
+    [InlineData(CertificateStates.Unknown)]
     public async Task Every_public_https_state_appears_as_its_own_certificate_line(string state)
     {
         var (isolated, world, admin) = await IsolatedWorldAsync(new MutableClock(), new Dictionary<string, string?>
@@ -267,10 +271,167 @@ public sealed class PlatformSystemStatusIntegrationTests(PostgreSqlFixture fixtu
         });
         await using var _ = isolated;
         await using var __ = world;
-        var entry = Assert.Single((await StatusAsync(admin)).GetProperty("certificates").EnumerateArray());
+        var entry = PublicHttpsEntry(await StatusAsync(admin));
         Assert.Equal(PublicHttpsCertificateObserver.Source, entry.GetProperty("source").GetString());
         Assert.Equal(state, entry.GetProperty("state").GetString());
         Assert.Equal(14, entry.GetProperty("warningDays").GetInt32());
+    }
+
+    [Fact]
+    public async Task Agent_issuer_and_credential_entries_are_separate_with_their_own_thresholds()
+    {
+        var clock = new MutableClock();
+        using var authorityKey = RSA.Create(2048);
+        var issuerRequest = new CertificateRequest("CN=test-agent-ca", authorityKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        issuerRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        using var authority = issuerRequest.CreateSelfSigned(clock.GetUtcNow().AddMinutes(-5), clock.GetUtcNow().AddDays(20));
+        var (isolated, world, admin) = await IsolatedWorldAsync(clock, new Dictionary<string, string?>
+        {
+            ["Monitoring:AgentCertificateWarningDays"] = "30",
+            ["Monitoring:IssuerCertificateWarningDays"] = "1"
+        }, services => services.AddSingleton(new AgentCertificateAuthority(authority, clock, TimeSpan.FromDays(7))));
+        await using var _ = isolated;
+        await using var __ = world;
+        await world.EnrollAsync(await world.CreateTenantAsync());
+
+        var document = await StatusAsync(admin);
+
+        var agent = Entry(document, CertificateSources.AgentMtls);
+        Assert.Equal(30, agent.GetProperty("warningDays").GetInt32());
+        Assert.Equal(CertificateStates.Valid, agent.GetProperty("state").GetString());
+        Assert.Equal(JsonValueKind.Null, agent.GetProperty("expiresAt").ValueKind);
+        var issuer = Entry(document, CertificateSources.Issuer);
+        Assert.Equal(1, issuer.GetProperty("warningDays").GetInt32());
+        Assert.Equal(CertificateStates.Valid, issuer.GetProperty("state").GetString());
+        Assert.Equal(authority.NotAfter.ToUniversalTime(), issuer.GetProperty("expiresAt").GetDateTimeOffset());
+        var credential = Entry(document, CertificateSources.Credential);
+        Assert.Equal(0, credential.GetProperty("warningDays").GetInt32());
+        Assert.Equal(CertificateStates.Unknown, credential.GetProperty("state").GetString());
+        Assert.Equal(JsonValueKind.Null, credential.GetProperty("expiresAt").ValueKind);
+    }
+
+    [Fact]
+    public async Task A_preexisting_agent_certificate_without_a_recorded_expiry_is_unknown_and_never_valid()
+    {
+        var clock = new MutableClock();
+        var (isolated, world, admin) = await IsolatedWorldAsync(clock);
+        await using var _ = isolated;
+        await using var __ = world;
+        var agent = await world.EnrollAsync(await world.CreateTenantAsync());
+        await using (var context = isolated.CreatePlatformContext())
+        {
+            (await context.Agents.SingleAsync(row => row.Id == new AgentId(agent.AgentId))).BindCertificate();
+            await context.SaveChangesAsync();
+        }
+
+        var entry = Entry(await StatusAsync(admin), CertificateSources.AgentMtls);
+
+        Assert.Equal(CertificateStates.Unknown, entry.GetProperty("state").GetString());
+        Assert.NotEqual(CertificateStates.Valid, entry.GetProperty("state").GetString());
+        Assert.Equal(JsonValueKind.Null, entry.GetProperty("expiresAt").ValueKind);
+    }
+
+    [Fact]
+    public async Task An_expired_agent_certificate_is_shown_and_its_agent_is_not_silent()
+    {
+        var clock = new MutableClock();
+        var (isolated, world, admin) = await IsolatedWorldAsync(clock);
+        await using var _ = isolated;
+        await using var __ = world;
+        var setup = await world.CreateTenantAsync();
+        var expired = await world.EnrollAsync(setup);
+        var healthy = await world.EnrollAsync(setup);
+        using (var first = await world.HeartbeatAsync(expired)) Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        using (var second = await world.HeartbeatAsync(healthy)) Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        await SetCertificateAsync(isolated, expired.AgentId, clock.GetUtcNow().AddDays(-1), clock.GetUtcNow().AddDays(-10));
+        await SetCertificateAsync(isolated, healthy.AgentId, clock.GetUtcNow().AddDays(30), clock.GetUtcNow().AddDays(-1));
+
+        clock.Advance(TimeSpan.FromMinutes(16));
+        var document = await StatusAsync(admin);
+
+        var entry = Entry(document, CertificateSources.AgentMtls);
+        Assert.Equal(CertificateStates.Expired, entry.GetProperty("state").GetString());
+        Assert.Equal(1, entry.GetProperty("count").GetInt32());
+        Assert.Equal(1, document.GetProperty("agents").GetProperty("silent").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_renewal_records_a_new_expiry_and_clears_the_agent_certificate_condition()
+    {
+        var clock = new MutableClock();
+        using var authorityKey = RSA.Create(2048);
+        var issuerRequest = new CertificateRequest("CN=test-agent-ca", authorityKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        issuerRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        using var authority = issuerRequest.CreateSelfSigned(clock.GetUtcNow().AddMinutes(-5), clock.GetUtcNow().AddDays(365));
+        var (isolated, world, admin) = await IsolatedWorldAsync(clock, null, services =>
+            services.AddSingleton(new AgentCertificateAuthority(authority, clock, TimeSpan.FromDays(30))));
+        await using var _ = isolated;
+        await using var __ = world;
+        var agent = await world.EnrollAsync(await world.CreateTenantAsync());
+        using (var issued = await IssueCertificateAsync(world, agent))
+            Assert.Equal(CertificateStates.Valid, Entry(await StatusAsync(admin), CertificateSources.AgentMtls).GetProperty("state").GetString());
+
+        clock.Advance(TimeSpan.FromDays(25));
+        admin = await PlatformAdminAsync(world);
+        Assert.Equal(CertificateStates.Expiring, Entry(await StatusAsync(admin), CertificateSources.AgentMtls).GetProperty("state").GetString());
+
+        var renewedAt = clock.GetUtcNow();
+        var renewedExpiry = renewedAt.AddDays(30);
+        await using (var scope = world.Factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IAgentRegistryStore>().RecordCertificateIssuedAsync(
+                new TenantId(agent.TenantId), new AgentId(agent.AgentId), "renewed", renewedExpiry, renewedAt, default);
+        }
+
+        var renewed = Entry(await StatusAsync(admin), CertificateSources.AgentMtls);
+        Assert.Equal(CertificateStates.Valid, renewed.GetProperty("state").GetString());
+        Assert.Equal(renewedExpiry, renewed.GetProperty("expiresAt").GetDateTimeOffset());
+    }
+
+    [Fact]
+    public async Task A_pending_credential_secret_expiry_is_shown_separately_from_the_certificate()
+    {
+        var clock = new MutableClock();
+        var (isolated, world, admin) = await IsolatedWorldAsync(clock);
+        await using var _ = isolated;
+        await using var __ = world;
+        var agent = await world.EnrollAsync(await world.CreateTenantAsync());
+        using (var rotate = await world.AgentCallAsync(HttpMethod.Post, "/api/agent/credential/rotate", agent.CredentialId, agent.Secret))
+            Assert.True(rotate.StatusCode == HttpStatusCode.Created, $"{rotate.StatusCode}: {await rotate.Content.ReadAsStringAsync()}");
+
+        var document = await StatusAsync(admin);
+        var credential = Entry(document, CertificateSources.Credential);
+        Assert.Equal(clock.GetUtcNow().AddHours(24), credential.GetProperty("expiresAt").GetDateTimeOffset());
+        Assert.Equal(CertificateStates.Valid, credential.GetProperty("state").GetString());
+        Assert.Equal(JsonValueKind.Null, Entry(document, CertificateSources.AgentMtls).GetProperty("expiresAt").ValueKind);
+
+        clock.Advance(TimeSpan.FromHours(25));
+        admin = await PlatformAdminAsync(world);
+
+        Assert.Equal(CertificateStates.Expired, Entry(await StatusAsync(admin), CertificateSources.Credential).GetProperty("state").GetString());
+    }
+
+    private static JsonElement Entry(JsonElement document, string source) =>
+        document.GetProperty("certificates").EnumerateArray().Single(entry => entry.GetProperty("source").GetString() == source);
+
+    private static JsonElement PublicHttpsEntry(JsonElement document) => Entry(document, PublicHttpsCertificateObserver.Source);
+
+    private static async Task SetCertificateAsync(PostgreSqlFixture fixture, Guid agentId, DateTimeOffset expiresAt, DateTimeOffset recordedAt)
+    {
+        await using var context = fixture.CreatePlatformContext();
+        var agent = await context.Agents.SingleAsync(row => row.Id == new AgentId(agentId));
+        agent.BindCertificate();
+        agent.RecordCertificate(expiresAt, recordedAt);
+        await context.SaveChangesAsync();
+    }
+
+    private static async Task<X509Certificate2> IssueCertificateAsync(AgentWorld world, EnrolledAgent agent)
+    {
+        using var key = RSA.Create(2048);
+        var csr = new CertificateRequest("CN=backup-agent", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).CreateSigningRequestPem();
+        using var response = await world.SendAgentAsync(HttpMethod.Post, "/api/agent/certificate/enroll", agent.CredentialId, agent.Secret, body: new { signingRequestPem = csr });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return X509Certificate2.CreateFromPem(AgentWorld.ReadJson(response).GetProperty("certificatePem").GetString()!);
     }
 
     private static int FreePort()

@@ -14,6 +14,16 @@ public sealed record PlatformAgentRow(
 public sealed record PlatformAgentView(
     string TenantName, AgentStatusView Agent, int CapabilityCount, string? CapabilityRevision, DateTimeOffset? CapabilitiesReportedAt);
 
+public sealed record AgentCertificateSummary(
+    DateTimeOffset? NearestCertificateExpiry,
+    int CertificatesExpiringSoon,
+    int CertificatesExpired,
+    int CertificatesUnknown,
+    int CertificatesRevoked,
+    DateTimeOffset? NearestCredentialExpiry,
+    int CredentialsExpired,
+    int CredentialsUnknown);
+
 public interface IPlatformAgentStore
 {
     Task<PagedResult<PlatformAgentRow>> ListAsync(
@@ -22,6 +32,8 @@ public interface IPlatformAgentStore
     Task<AgentConnectivitySummary> SummarizeAsync(TenantId? tenantId, DateTimeOffset now, TimeSpan offlineTimeout, CancellationToken cancellationToken);
 
     Task<int> CountSilentAsync(DateTimeOffset now, TimeSpan silentAfter, CancellationToken cancellationToken);
+
+    Task<AgentCertificateSummary> SummarizeCertificatesAsync(DateTimeOffset now, TimeSpan warningWindow, CancellationToken cancellationToken);
 }
 
 public sealed class PlatformAgentQueryService(
@@ -44,4 +56,7 @@ public sealed class PlatformAgentQueryService(
 
     public Task<int> CountSilentAsync(TimeSpan silentAfter, CancellationToken cancellationToken) =>
         store.CountSilentAsync(timeProvider.GetUtcNow(), silentAfter, cancellationToken);
+
+    public Task<AgentCertificateSummary> SummarizeCertificatesAsync(TimeSpan warningWindow, CancellationToken cancellationToken) =>
+        store.SummarizeCertificatesAsync(timeProvider.GetUtcNow(), warningWindow, cancellationToken);
 }

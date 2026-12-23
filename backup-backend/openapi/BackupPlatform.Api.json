@@ -24136,6 +24136,11 @@
               "null",
               "string"
             ]
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },

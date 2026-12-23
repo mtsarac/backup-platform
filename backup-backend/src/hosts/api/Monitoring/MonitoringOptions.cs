@@ -8,6 +8,8 @@ public sealed class MonitoringOptions
     public const int DefaultAlertHourlyCap = 20;
     public const int DefaultPublicHttpsTimeoutSeconds = 10;
     public const int DefaultPublicHttpsWarningDays = 14;
+    public const int DefaultAgentCertificateWarningDays = 7;
+    public const int DefaultIssuerCertificateWarningDays = 30;
     public const int DefaultConditionRetentionDays = 30;
     public const int DefaultDeliveryMaxAttempts = 6;
     public const int DefaultDeliveryRetryBaseSeconds = 30;
@@ -26,6 +28,10 @@ public sealed class MonitoringOptions
     public bool RecoveryNotificationsEnabled { get; set; } = true;
 
     public int ConditionRetentionDays { get; set; } = DefaultConditionRetentionDays;
+
+    public int AgentCertificateWarningDays { get; set; } = DefaultAgentCertificateWarningDays;
+
+    public int IssuerCertificateWarningDays { get; set; } = DefaultIssuerCertificateWarningDays;
 
     public int DeliveryMaxAttempts { get; set; } = DefaultDeliveryMaxAttempts;
 
@@ -48,6 +54,10 @@ public sealed class MonitoringOptions
     public TimeSpan PublicHttpsTimeout => TimeSpan.FromSeconds(PublicHttps.TimeoutSeconds);
 
     public TimeSpan PublicHttpsWarning => TimeSpan.FromDays(PublicHttps.WarningDays);
+
+    public TimeSpan AgentCertificateWarning => TimeSpan.FromDays(AgentCertificateWarningDays);
+
+    public TimeSpan IssuerCertificateWarning => TimeSpan.FromDays(IssuerCertificateWarningDays);
 
     public void ThrowIfInvalid()
     {
@@ -93,6 +103,14 @@ public sealed class MonitoringOptions
         if (PublicHttps.WarningDays is < 0 or > 3650)
         {
             throw new InvalidOperationException($"Monitoring:PublicHttps:WarningDays must be between 0 and 3650 (was {PublicHttps.WarningDays}).");
+        }
+        if (AgentCertificateWarningDays is < 0 or > 3650)
+        {
+            throw new InvalidOperationException($"Monitoring:AgentCertificateWarningDays must be between 0 and 3650 (was {AgentCertificateWarningDays}).");
+        }
+        if (IssuerCertificateWarningDays is < 0 or > 3650)
+        {
+            throw new InvalidOperationException($"Monitoring:IssuerCertificateWarningDays must be between 0 and 3650 (was {IssuerCertificateWarningDays}).");
         }
     }
 }

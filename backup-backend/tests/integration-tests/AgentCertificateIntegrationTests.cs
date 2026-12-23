@@ -1,8 +1,12 @@
-using System.Net.Http.Json;
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using BackupPlatform.Agents.Credentials;
 using BackupPlatform.Api.Security;
+using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Tenancy;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BackupPlatform.IntegrationTests;
@@ -39,6 +43,48 @@ public sealed class AgentCertificateIntegrationTests(PostgreSqlFixture fixture) 
         using var audit = await admin.GetAsync($"/api/platform/audit?tenantId={agent.TenantId}&pageSize=50");
         Assert.Contains(AgentWorld.ReadJson(audit).GetProperty("items").EnumerateArray(),
             entry => entry.GetProperty("action").GetString() == "agent.certificate_issued" && entry.GetProperty("targetId").GetString() == agent.AgentId.ToString());
+    }
+
+    [Fact]
+    public async Task IssuingACertificateRecordsItsExpiryAndARenewalReplacesIt()
+    {
+        var clock = new MutableClock();
+        using var authorityKey = RSA.Create(2048);
+        var issuerRequest = new CertificateRequest("CN=agent-test-ca", authorityKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        issuerRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        using var authority = issuerRequest.CreateSelfSigned(clock.GetUtcNow().AddMinutes(-5), clock.GetUtcNow().AddDays(365));
+        await using var world = await AgentWorld.CreateAsync(fixture, clock: clock, configureServices: services =>
+            services.AddSingleton(new AgentCertificateAuthority(authority, clock, TimeSpan.FromDays(7))));
+        var setup = await world.CreateTenantAsync();
+        var agent = await world.EnrollAsync(setup);
+
+        using (var first = await IssueCertificateAsync(world, agent))
+            Assert.Equal(first.NotAfter.ToUniversalTime(), await CertificateExpiryOfAsync(world, agent.AgentId));
+
+        var renewedAt = clock.GetUtcNow().AddDays(2);
+        var renewedExpiry = renewedAt.AddDays(5);
+        await using (var scope = world.Factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IAgentRegistryStore>().RecordCertificateIssuedAsync(
+                new TenantId(agent.TenantId), new AgentId(agent.AgentId), "renewed", renewedExpiry, renewedAt, default);
+        }
+
+        Assert.Equal(renewedExpiry, await CertificateExpiryOfAsync(world, agent.AgentId));
+    }
+
+    private static async Task<X509Certificate2> IssueCertificateAsync(AgentWorld world, EnrolledAgent agent)
+    {
+        using var key = RSA.Create(2048);
+        var csr = new CertificateRequest("CN=backup-agent", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).CreateSigningRequestPem();
+        using var response = await world.SendAgentAsync(HttpMethod.Post, "/api/agent/certificate/enroll", agent.CredentialId, agent.Secret, body: new { signingRequestPem = csr });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return X509Certificate2.CreateFromPem(AgentWorld.ReadJson(response).GetProperty("certificatePem").GetString()!);
+    }
+
+    private static async Task<DateTimeOffset?> CertificateExpiryOfAsync(AgentWorld world, Guid agentId)
+    {
+        await using var context = world.Database.CreatePlatformContext();
+        return (await context.Agents.AsNoTracking().SingleAsync(row => row.Id == new AgentId(agentId))).CertificateExpiresAt;
     }
 
     [Fact]
