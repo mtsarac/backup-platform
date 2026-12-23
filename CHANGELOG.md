@@ -26,6 +26,8 @@ The format is based on Keep a Changelog.
 - backup: the decision is checked again before the backend deletes and before an agent picks the task up; when it cannot be confirmed, the backup stays
 - backup: deleting a backup by hand is refused only while a later differential or log backup still needs it, so a single SQL Server full and the newest backup may be deleted
 - backup: tenant deletion also takes over failed, stopped and quarantined copies
+- backup: retention counts a copy only when the object has the recorded size, takes its time from the database, and cancels a deletion at the end of its lease
+- backup: a log backup that finishes just before a full but reaches past it now belongs to that full, so log backups stay restorable on a busy database
 - backup: name a server without TLS instead of invalid configuration
 - docs: the command that removes the recovery shares from the server now removes them; if you ran the earlier one, run it again and list the kit directory
 - docs: the security model states the enforced password minimum of 8 characters, and 12 for the bootstrap administrator
