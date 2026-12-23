@@ -184,7 +184,7 @@ class RunIntegrationTests(unittest.TestCase):
     def test_part_peak_memory_is_the_largest_descendant_even_when_nobody_reaps_it(self):
         rss = self.root / "peak"
         orphaning = "import subprocess, sys; subprocess.Popen([sys.executable, '-c', 'import time; a = bytearray(200_000_000); time.sleep(3)']); import time; time.sleep(3)"
-        tool = REPO / "scripts/integration/integration_parts.py"
+        tool = REPO / "scripts/integration/integration-parts.py"
         subprocess.run([sys.executable, str(tool), "measure", str(rss), sys.executable, "-c", orphaning], check=True, timeout=15)
         self.assertGreater(int(rss.read_text()), 150_000_000)
 

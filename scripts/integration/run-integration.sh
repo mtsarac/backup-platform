@@ -181,7 +181,7 @@ integration_slices_for_path() {
             printf 'all\n' ;;
         scripts/integration/run-integration.sh|\
         scripts/integration/test-run-integration.py|\
-        scripts/integration/integration_parts.py|\
+        scripts/integration/integration-parts.py|\
         scripts/lib/common.sh|\
         scripts/lib/assert-test-results.py)
             printf 'all\n' ;;
@@ -378,7 +378,7 @@ monotonic_ns() {
 }
 
 run_in_parts() {
-    local parts_tool="$REPO_ROOT/scripts/integration/integration_parts.py" filter_args=() part_count part part_start part_status=0 status
+    local parts_tool="$REPO_ROOT/scripts/integration/integration-parts.py" filter_args=() part_count part part_start part_status=0 status
     [[ -z $filter_expr ]] || filter_args=(--filter "$filter_expr")
     if ((${#build_args[@]} == 0)); then
         run_redacted dotnet build tests/integration-tests -c Release
