@@ -326,17 +326,14 @@ public sealed class StorageAreaAdministrationService(
     }
 
     private Dictionary<string, CentralAreaCapacity> CapacityByArea(IReadOnlyList<StorageAreaEntry> areas) =>
-        capacity.ProbeVolumes(areas
-                .Select(area => new CentralAreaRoot(area.Id.ToString("N"), area.RootDirectory, area.ReservedFreeBytes,
-                    MountCheckRequired: area.MountCheckRequired, MountSource: area.MountSource))
-                .ToList())
+        capacity.ProbeVolumes(areas.Select(CentralStorageAreas.CapacityRoot).ToList())
             .SelectMany(volume => volume.Areas)
             .GroupBy(area => area.AreaId, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
 
     private static StorageAreaView ToView(StorageAreaEntry area, IReadOnlyDictionary<string, CentralAreaCapacity> capacities, int workspaceCount)
     {
-        var measured = capacities.GetValueOrDefault(area.Id.ToString("N"));
+        var measured = capacities.GetValueOrDefault(CentralStorageAreas.CapacityKey(area));
         var view = measured is null
             ? new StorageAreaCapacityView(null, null, null, 0, StorageCapacityStatus.CapacityUnavailable, false, StorageAreaUnavailableReason.Unreadable)
             : new StorageAreaCapacityView(measured.TotalBytes, measured.UsedBytes, measured.FreeBytes, measured.AllocatableBytes, measured.Status, measured.Available,

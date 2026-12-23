@@ -10,10 +10,10 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.IntegrationTests;
 
-internal sealed class RunStoreFacade(DbContextOptions<PlatformDbContext> options, IBackupAdmissionPolicy admission, BackupExecutionOptions? limits = null, Func<double>? jitter = null,
+internal sealed class RunStoreFacade(DbContextOptions<PlatformDbContext> options, IBackupAdmissionPolicy admission, TimeSpan reservationTimeToLive, BackupExecutionOptions? limits = null, Func<double>? jitter = null,
     NotificationOptions? notifications = null, ILogger<PostgreSqlBackupRunPlatformStore>? log = null, FeatureFlags? flags = null) : IBackupRunStore, IBackupRunPlatformStore
 {
-    private readonly PostgreSqlBackupRunPlatformStore _platform = new(options, limits, jitter, notifications, log, flags);
+    private readonly PostgreSqlBackupRunPlatformStore _platform = new(options, reservationTimeToLive, limits, jitter, notifications, log, flags);
     private IBackupRunStore For(TenantId tenantId) => new PostgreSqlBackupRunStore(options, new MutableTenantContext(tenantId), admission, flags);
 
     public Task<BackupJob?> CreateJobAsync(BackupJob job, CancellationToken cancellationToken, UserId? actor = null) => For(job.TenantId).CreateJobAsync(job, cancellationToken, actor);

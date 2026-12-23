@@ -19,7 +19,7 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
     private static readonly TimeSpan Lease = TimeSpan.FromMinutes(2);
     private static readonly string SourceHash = new('a', 64);
     private static readonly string ArtifactHash = new('b', 64);
-    private RunStoreFacade Store(PostgreSqlFixture? database = null) => new(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql((database ?? fixture).ConnectionString).Options, AdmitAllBackupAdmission.Instance);
+    private RunStoreFacade Store(PostgreSqlFixture? database = null) => new(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql((database ?? fixture).ConnectionString).Options, AdmitAllBackupAdmission.Instance, new BackupPlatform.ManagedService.Quota.QuotaOptions().ReservationTimeToLive);
 
     [Fact]
     public async Task ConcurrentManualRequestsAndPollsCreateOneRunAndOneExclusiveClaim()
@@ -560,7 +560,7 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
         Assert.NotNull((await Store().StartRunAsync(seed.TenantId, seed.JobId, "count", Now, default)).Run);
         var counter = new CountingInterceptor();
         var options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(fixture.ConnectionString).AddInterceptors(counter).Options;
-        var store = new RunStoreFacade(options, AdmitAllBackupAdmission.Instance);
+        var store = new RunStoreFacade(options, AdmitAllBackupAdmission.Instance, new BackupPlatform.ManagedService.Quota.QuotaOptions().ReservationTimeToLive);
 
         Assert.NotNull(await store.ClaimNextAsync(seed.TenantId, seed.AgentId, Now, Lease, default));
 

@@ -1,10 +1,14 @@
 using System.Net;
 using System.Text.Json;
+using BackupPlatform.Api.Backups;
 using BackupPlatform.Api.Storage;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Storage;
 using BackupPlatform.IntegrationTests.ManagedService;
+using BackupPlatform.StorageProviders.Central;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using static BackupPlatform.IntegrationTests.ManagedService.ManagedServiceTestSupport;
 
 namespace BackupPlatform.IntegrationTests;
@@ -666,5 +670,59 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
         Assert.Equal(tenant.Tenant.Id.Value, item.GetProperty("id").GetGuid());
         Assert.Equal(tenant.Tenant.Name, item.GetProperty("name").GetString());
         Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(admin, HttpMethod.Get, $"{AreasPath}/{Guid.NewGuid()}/workspaces")).Status);
+    }
+
+    private async Task<StorageAreaAdministrationService> AdministerAsync(StorageArea area, CentralStorageCapacityClient capacity)
+    {
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            context.StorageAreas.Add(area);
+            await context.SaveChangesAsync();
+        }
+        return new StorageAreaAdministrationService(fixture.Options,
+            new StorageAreaCatalog(fixture.Options, new StorageAreaCatalogOptions()), capacity, TimeProvider.System,
+            NullLogger<StorageAreaAdministrationService>.Instance);
+    }
+
+    [Fact]
+    public async Task The_area_list_subtracts_upload_space_in_flight()
+    {
+        var root = NewDirectory("in-flight");
+        var area = new StorageArea(Guid.NewGuid(), UniqueName(), root, "volume-" + Guid.NewGuid().ToString("N"), null, true, false, null, DateTimeOffset.UtcNow);
+        var capacity = new CentralStorageCapacityClient(new BackupStorageOptions(),
+            queryCapacity: _ => (1_000_000, 400_000, 600_000),
+            areas: () => [CentralStorageAreas.CapacityRoot(area.ToEntry())],
+            volumeIdentity: path => path);
+        var administration = await AdministerAsync(area, capacity);
+
+        Assert.Equal(550_000, (await administration.ListAsync(default)).Single(view => view.Id == area.Id).Capacity.AllocatableBytes);
+        Assert.Equal(CentralSpaceDecision.Accepted,
+            capacity.TryReserveUpload(new CentralStorageProvider(new CentralStorageOptions(root, "scope")), 250_000, out var lease));
+        try
+        {
+            Assert.Equal(300_000, (await administration.ListAsync(default)).Single(view => view.Id == area.Id).Capacity.AllocatableBytes);
+        }
+        finally
+        {
+            lease!.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task An_area_with_a_missing_mount_shows_no_space()
+    {
+        var root = NewDirectory("not-a-mount");
+        var area = new StorageArea(Guid.NewGuid(), UniqueName(), root, "volume-" + Guid.NewGuid().ToString("N"), null, true, true,
+            "/dev/does-not-exist", DateTimeOffset.UtcNow);
+        var capacity = new CentralStorageCapacityClient(new BackupStorageOptions(),
+            queryCapacity: _ => (1_000_000, 400_000, 600_000), volumeIdentity: path => path);
+        var administration = await AdministerAsync(area, capacity);
+
+        var view = (await administration.ListAsync(default)).Single(item => item.Id == area.Id);
+
+        Assert.False(view.Capacity.Available);
+        Assert.Null(view.Capacity.FreeBytes);
+        Assert.Equal(0, view.Capacity.AllocatableBytes);
+        Assert.NotNull(view.Capacity.UnavailableReason);
     }
 }

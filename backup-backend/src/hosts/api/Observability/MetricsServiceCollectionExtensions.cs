@@ -34,18 +34,23 @@ public static class MetricsServiceCollectionExtensions
         services.AddSingleton<HeartbeatAgeGauges>();
         services.AddOpenTelemetry().WithMetrics(metrics =>
         {
-            metrics.AddMeter(PlatformMetrics.MeterName);
+            MetricsServiceCollectionExtensions.ConfigurePlatformMetrics(metrics);
             metrics.AddAspNetCoreInstrumentation();
             metrics.AddHttpClientInstrumentation();
             metrics.AddRuntimeInstrumentation();
-            metrics.AddView(instrument => new MetricStreamConfiguration
-            {
-                TagKeys = instrument.Name.StartsWith("http.server", StringComparison.Ordinal) ? ServerTagKeys
-                    : instrument.Name.StartsWith("http.client", StringComparison.Ordinal) ? ClientTagKeys
-                    : null
-            });
             metrics.AddPrometheusExporter();
         });
         return services;
+    }
+
+    internal static void ConfigurePlatformMetrics(MeterProviderBuilder metrics)
+    {
+        foreach (var meter in ExportedMeters) metrics.AddMeter(meter);
+        metrics.AddView(instrument => new MetricStreamConfiguration
+        {
+            TagKeys = instrument.Name.StartsWith("http.server", StringComparison.Ordinal) ? ServerTagKeys
+                : instrument.Name.StartsWith("http.client", StringComparison.Ordinal) ? ClientTagKeys
+                : null
+        });
     }
 }

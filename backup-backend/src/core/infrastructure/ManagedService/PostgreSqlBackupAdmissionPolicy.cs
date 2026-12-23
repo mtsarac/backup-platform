@@ -158,7 +158,7 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
     }
 
     internal static async Task<MeasuredOutcome> DecideMeasuredSizeAsync(
-        PlatformDbContext context, TenantId tenantId, BackupRun run, long sizeBytes, DateTimeOffset now, CancellationToken cancellationToken)
+        PlatformDbContext context, TenantId tenantId, BackupRun run, long sizeBytes, DateTimeOffset now, TimeSpan reservationTimeToLive, CancellationToken cancellationToken)
     {
         var policy = await TenantUsageEngine.ResolvePolicyAsync(context, tenantId, cancellationToken);
         var entitlement = await PostgreSqlTenantEntitlementReader.ResolveAsync(context, tenantId, now, cancellationToken);
@@ -173,7 +173,7 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
         var (usage, _) = await TenantUsageEngine.EnsureCurrentAsync(context, tenantId, policy, now, cancellationToken);
         var decision = QuotaAdmissionDecision.Decide(entitlement, policy, usage.UsedBytes, usage.ReservedBytes, bytes);
         if (!decision.Allowed) return decision.DenialCode == QuotaAdmissionDecision.QuotaExceededCode ? MeasuredOutcome.Denied : MeasuredOutcome.Conflict;
-        if (await TenantUsageEngine.InsertReservationAsync(context, tenantId, run.Id, bytes, now, new QuotaOptions().ReservationTimeToLive, cancellationToken) != 1)
+        if (await TenantUsageEngine.InsertReservationAsync(context, tenantId, run.Id, bytes, now, reservationTimeToLive, cancellationToken) != 1)
             return MeasuredOutcome.Conflict;
         await context.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE quota_reservations SET "Measured" = TRUE
