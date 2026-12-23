@@ -342,6 +342,7 @@ describe('SecurityPage', () => {
     apiMock.mockImplementation(async (path) => path === 'auth/security' ? { hasTotp: false, remainingRecoveryCodes: 0 } : {})
     mount()
     await screen.findByRole('heading', { name: 'Güvenlik ayarları' })
+    await openPassword()
     const current = screen.getByLabelText(/^Mevcut şifre/)
     const next = screen.getByLabelText(/^Yeni şifre$/)
     const confirmation = screen.getByLabelText(/^Yeni şifre \(tekrar\)/)
