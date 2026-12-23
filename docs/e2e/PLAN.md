@@ -56,7 +56,7 @@ Legend: **UI** = doable fully in UI; **API** = needs API/CLI for part; **VM** = 
 |---|---|---|---|
 | Password login | `/login` → login + password | land on `/` (tenant select) or `/tenants/:id` | UI |
 | Wrong password | bad password | stays on login, error alert | UI |
-| Forced password change | first login of new/temp-password user | change form, ≥12 chars, then in | UI |
+| Forced password change | first login of new/temp-password user | change form, ≥8 chars, then in | UI |
 | Remember me / logout / session expiry | checkbox, logout, expiry banner | session ends | UI |
 | Forgot / reset password, email verification | `/forgot-password`, `/reset-password`, `/verify-email` | needs mail (no SMTP in stack: mailpit/greenmail from lab or notification transport) | UI + mail sink |
 | TOTP second factor | `/account/security` enroll, recovery codes regenerate, remove; login with code / recovery code | | UI (code computed in test) |

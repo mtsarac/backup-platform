@@ -22,6 +22,8 @@ The format is based on Keep a Changelog.
 
 ### Fixed
 - backup: name a server without TLS instead of invalid configuration
+- docs: the command that removes the recovery shares from the server now removes them; if you ran the earlier one, run it again and list the kit directory
+- docs: the security model states the enforced password minimum of 8 characters, and 12 for the bootstrap administrator
 
 ## [0.4.0] - 2026-12-12
 
