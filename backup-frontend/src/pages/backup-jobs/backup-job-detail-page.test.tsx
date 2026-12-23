@@ -130,7 +130,7 @@ it.each([
 it('gives the reason and the matching action when the computer is offline', async () => {
   vi.mocked(getAgents).mockResolvedValue(agent('offline'))
   mount()
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Yedekleme bilgisayarı çevrimdışı.'))
+  expect(await screen.findByText(/Yedekleme bilgisayarı çevrimdışı\./)).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Bilgisayarı kontrol et' })).toHaveAttribute('href', '/tenants/tenant-a/agents/agent-a')
 })
 

@@ -79,7 +79,9 @@ describe('editing a section in place', () => {
     mount()
     await change('Zamanlama')
     expect(screen.getByRole('heading', { level: 2, name: 'Zamanlama' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 3, name: 'Yedek zamanlaması' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Şimdi yedekle' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
   it('saves with one PUT and returns to reading', async () => {

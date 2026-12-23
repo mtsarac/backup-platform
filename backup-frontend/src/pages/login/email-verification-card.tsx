@@ -33,11 +33,11 @@ export function EmailVerificationRow({ emailVerified }: { emailVerified: boolean
   }
 
   return <SettingRow name={tx('E-posta doğrulama')}
-    value={<div className="space-y-2">
-      <p>{emailVerified
+    value={<div className="space-y-1">
+      <p>{emailVerified ? tx('Doğrulandı') : availability.data && !availability.data.available ? tx('Bu platformda kullanılamıyor') : tx('Doğrulanmadı')}</p>
+      <p className="text-muted-foreground">{emailVerified
         ? tx('E-posta adresiniz doğrulandı; şifre sıfırlama bağlantıları bu adrese gönderilebilir.')
         : tx('Doğrulama isteğe bağlıdır. Şifre sıfırlama bağlantısı yalnızca doğrulanmış adreslere gönderilir.')}</p>
-      {!emailVerified && availability.data && !availability.data.available && <Notice tone="warning">{tx('E-posta ile kurtarma bu platformda kullanılamıyor.')}</Notice>}
       {sent && <Notice tone="success">{tx('Doğrulama e-postası gönderildi. Bağlantı 24 saat geçerlidir.')}</Notice>}
       {failed && <Notice tone="warning">{tx('İşlem başarısız oldu.')}</Notice>}
     </div>}

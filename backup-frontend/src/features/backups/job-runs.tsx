@@ -16,7 +16,7 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { statusLabel } from '@/lib/status'
 
 const listConfig = {
-  search: true,
+  search: false,
   pageKey: 'page',
   filters: { status: runStatuses },
   sort: { first: { createdAt: 'desc', status: 'asc', size: 'asc', duration: 'asc' }, default: { key: 'createdAt', dir: 'desc' } },
@@ -37,7 +37,7 @@ export function JobRuns({ jobId }: { jobId: string }) {
   ]
   return <Section card flush title={tx('Yedekleme denemeleri')}>
     <DataTable rows={entries} columns={columns} keyExtractor={entry => entry.key} caption={tx('Yedekleme denemeleri')} sort={sortProps(state)}
-      toolbar={{ search: { value: state.search, onChange: state.setSearch, label: tx('Ara'), placeholder: tx('İş, bilgisayar veya veritabanı') }, facets: [{ key: 'status', label: tx('Durum'), value: state.filters.status, onChange: value => state.setFilter('status', value), options: [{ value: '', label: tx('Tüm durumlar') }, ...runStatuses.map(value => ({ value, label: statusLabel('general', value) }))] }], active: state.filtering, onClear: state.clear }}
+      toolbar={{ facets: [{ key: 'status', label: tx('Durum'), value: state.filters.status, onChange: value => state.setFilter('status', value), options: [{ value: '', label: tx('Tüm durumlar') }, ...runStatuses.map(value => ({ value, label: statusLabel('general', value) }))] }], active: state.filtering, onClear: state.clear }}
       filtering={state.filtering} onClearFilters={state.filtering ? state.clear : undefined}
       isPending={runs.isPending} error={runs.error} onRetry={() => void runs.refetch()}
       emptyMessage={totalCount ? pastLastPageMessage() : state.filtering ? tx('Bu filtrelere uygun yedekleme denemesi bulunamadı.') : tx('Bu iş için henüz yedekleme kaydı yok.')}

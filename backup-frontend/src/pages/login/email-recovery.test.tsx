@@ -124,7 +124,7 @@ describe('email recovery screens', () => {
   it('says so when the platform cannot send verification mail', async () => {
     apiMock.mockResolvedValue({ available: false })
     mount(<EmailVerificationRow emailVerified={false} />)
-    expect(await screen.findByText('E-posta ile kurtarma bu platformda kullanılamıyor.')).toBeInTheDocument()
+    expect(await screen.findByText('Bu platformda kullanılamıyor')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Doğrulama e-postası gönder' })).not.toBeInTheDocument()
   })
   it('still offers password reset and email verification below the desktop breakpoint', async () => {

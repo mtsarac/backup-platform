@@ -1,6 +1,6 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useLargeScreen } from '@/hooks/use-large-screen'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { ErrorNotice } from '@/components/ui/notice'
 import { Fact, Facts, Section, SettingRow, SettingRows } from '@/components/ui/section'
@@ -38,21 +38,21 @@ function SourceFields({ form }: { form: JobFormState }) {
   const { text, number } = fieldKit(errors)
   const group = { configuration, errors, onChange: setConfiguration, agentId: values.agentId, browseSupported: agent?.capabilities?.some(item => item.identifier === FILE_BROWSE_CAPABILITY && item.support === 'Supported') ?? false }
   return <div className="space-y-4">
-    <FormGrid>{text('name', tx('İş adı'), values.name, name => set({ name }), false, true)}</FormGrid>
+    <FormGrid>
+      {text('name', tx('İş adı'), values.name, name => set({ name }), false, true)}
+      {configuration.engine !== 'file-system' && number('configuration.port', tx('Port'), configuration.port, port => setConfiguration({ ...configuration, port }))}
+    </FormGrid>
     <Facts>
       <Fact label={tx('Yedekleme bilgisayarı')}>{agent?.hostName ?? job?.agentName ?? tx('Adsız bilgisayar')}</Fact>
       <Fact label={tx('Veri türü')}>{configuration.engine === 'file-system' ? tx('Dosya / Klasör') : configuration.engine === 'mssql' ? 'Microsoft SQL Server' : 'PostgreSQL'}</Fact>
     </Facts>
-    {configuration.engine === 'file-system' ? <FileSourceGroup {...group} /> : <>
-      <DatabaseSourceGroup {...group} />
-      <FormGrid>{number('configuration.port', tx('Port'), configuration.port, port => setConfiguration({ ...configuration, port }))}</FormGrid>
-    </>}
+    {configuration.engine === 'file-system' ? <FileSourceGroup {...group} /> : <DatabaseSourceGroup {...group} />}
   </div>
 }
 
 type Setting = EditSection | 'bandwidth'
 
-export function JobSections({ job, initialEdit }: { job: BackupJob; initialEdit?: EditSection | null }) {
+export function JobSections({ job, initialEdit, onOpenChange, children }: { job: BackupJob; initialEdit?: EditSection | null; onOpenChange: (open: boolean) => void; children: ReactNode }) {
   useLanguage()
   const large = useLargeScreen()
   const [editing, setEditing] = useState<Setting | null>(() => large && initialEdit ? initialEdit : null)
@@ -69,6 +69,7 @@ export function JobSections({ job, initialEdit }: { job: BackupJob; initialEdit?
     else if (last.current) openers.current.get(last.current)?.focus()
     last.current = editing
   }, [editing])
+  useEffect(() => onOpenChange(editing !== null), [editing, onOpenChange])
   const dirty = editing !== null && editing !== 'bandwidth' && form.dirty
   function begin(setting: Setting) {
     if (setting !== 'bandwidth') form.restart(job)
@@ -103,24 +104,24 @@ export function JobSections({ job, initialEdit }: { job: BackupJob; initialEdit?
         <form noValidate aria-label={title} className="space-y-4" onSubmit={submit}>
           {editing === 'source' && <SourceFields form={form} />}
           {editing === 'storage' && <StorageStep form={form} />}
-          {editing === 'schedule' && <ScheduleQuestion form={form} headingLevel={3} />}
-          {editing === 'protection' && <><RetentionQuestion form={form} headingLevel={3} /><ProtectionStep form={form} headingLevel={3} /></>}
+          {editing === 'schedule' && <ScheduleQuestion form={form} />}
+          {editing === 'protection' && <><RetentionQuestion form={form} /><ProtectionStep form={form} /></>}
           {form.cannotSave && editing === 'storage' && <StorageBlockedNotice />}
           {form.saveError && <ErrorNotice title={tx('İş kaydedilemedi')} error={form.saveError} />}
-          <div className="flex flex-wrap items-center gap-2">
+          {hasNonStandardSettings(job) && <p className="text-sm text-muted-foreground">{tx('Bu işte standart dışı gelişmiş ayarlar var; korunuyor.')}</p>}
+          <div className="sticky bottom-0 -mx-6 -mb-3 flex flex-wrap items-center gap-2 border-t border-border bg-popover px-6 py-3">
             <Button type="submit" disabled={form.save.isPending || form.cannotSave}>{form.save.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button>
             <Button type="button" variant="outline" disabled={form.save.isPending} onClick={stop}>{tx('Vazgeç')}</Button>
           </div>
-          {hasNonStandardSettings(job) && <p className="text-sm text-muted-foreground">{tx('Bu işte standart dışı gelişmiş ayarlar var; korunuyor.')}</p>}
         </form>
       </Section>
       <UnsavedChangesGuard dirty={dirty} />
     </>
   }
-  return <Section card title={tx('İş ayarları')}>
+  return <>{children}<Section card title={tx('İş ayarları')}>
     <SettingRows>
       {editSections.map(section => <SettingRow key={section} name={sectionTitle(section)} value={value(section)} action={change(section, sectionTitle(section))} />)}
       <SettingRow name={tx('Yükleme hızı sınırı')} value={limits.error ? tx('Bilinmiyor') : !limits.data ? tx('Yükleniyor') : limit == null ? tx('Sınırsız') : formatBandwidth(limit)} action={change('bandwidth', tx('Yükleme hızı sınırı'))} />
     </SettingRows>
-  </Section>
+  </Section></>
 }

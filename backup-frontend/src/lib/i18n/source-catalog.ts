@@ -3129,7 +3129,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "E-posta adresiniz doğrulandı; şifre sıfırlama bağlantıları bu adrese gönderilebilir.": {"tr":"E-posta adresiniz doğrulandı; şifre sıfırlama bağlantıları bu adrese gönderilebilir.","en":"Your email address is verified; password reset links can be sent to it."},
   "E-posta adresinizi doğrulamak için onaylayın.": {"tr":"E-posta adresinizi doğrulamak için onaylayın.","en":"Confirm to verify your email address."},
   "E-posta doğrulama": {"tr":"E-posta doğrulama","en":"Email verification"},
-  "E-posta ile kurtarma bu platformda kullanılamıyor.": {"tr":"E-posta ile kurtarma bu platformda kullanılamıyor.","en":"Email recovery is not available on this platform."},
+  "Bu platformda kullanılamıyor": {"tr":"Bu platformda kullanılamıyor","en":"Not available on this platform"},
   "E-posta ile kurtarma bu platformda kullanılamıyor. Bir Platform Yöneticisinden geçici şifre isteyin.": {"tr":"E-posta ile kurtarma bu platformda kullanılamıyor. Bir Platform Yöneticisinden geçici şifre isteyin.","en":"Email recovery is not available on this platform. Ask a Platform Administrator for a temporary password."},
   "Gönderiliyor...": {"tr":"Gönderiliyor...","en":"Sending..."},
   "Güvenlik ayarlarından yeni bir doğrulama e-postası isteyin.": {"tr":"Güvenlik ayarlarından yeni bir doğrulama e-postası isteyin.","en":"Request a new verification email from the security settings."},
