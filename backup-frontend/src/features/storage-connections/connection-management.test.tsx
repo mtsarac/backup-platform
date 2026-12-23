@@ -236,6 +236,16 @@ describe('Storage connections list and detail', () => {
     expect(screen.getByRole('button', { name: 'Kapasiteyi sorgula' })).toBeDisabled()
   })
 
+  it('keeps the capacity probe button usable when the target is unreachable', async () => {
+    vi.mocked(api.getTenantConnectionCapacity).mockResolvedValue({
+      connectionId: 'conn-local', totalBytes: null, usedBytes: null, freeBytes: null,
+      status: 'CapacityUnavailable', reportedAt: '2026-10-21T10:00:00Z',
+    })
+    mount(detail('conn-local'))
+    expect(await screen.findByText('Kapasite bilgisi alınamadı')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Kapasiteyi sorgula' })).toBeEnabled()
+  })
+
   it.each([
     { used: 79_900, status: 'Available' as const, tone: 'bg-primary' },
     { used: 80_000, status: 'Warning' as const, tone: 'bg-warning' },

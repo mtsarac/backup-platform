@@ -28,14 +28,14 @@ public sealed class PostgreSqlStorageCapacityTaskQueue(DbContextOptions<Platform
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await LockAsync(db, tenantId, connectionId, cancellationToken);
         var pending = await PendingAsync(db, tenantId, connectionId, now, cancellationToken);
+        var connection = await db.StorageConnections.SingleOrDefaultAsync(c => c.Id == connectionId && c.TenantId == tenantId, cancellationToken);
+        var agents = connection is null ? [] : await StorageCapacityAgentRouting.ResolveAsync(db, connection, now, connectivity, cancellationToken);
         if (pending.Count > 0)
         {
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return Pending(pending[0]);
+            return agents.Count == 0 ? Unavailable(connectionId, now) : Pending(pending[0]);
         }
-        var connection = await db.StorageConnections.SingleOrDefaultAsync(c => c.Id == connectionId && c.TenantId == tenantId, cancellationToken);
-        var agents = connection is null ? [] : await StorageCapacityAgentRouting.ResolveAsync(db, connection, now, connectivity, cancellationToken);
         StorageCapacityResponse response;
         if (agents.Count == 0)
         {
@@ -60,10 +60,10 @@ public sealed class PostgreSqlStorageCapacityTaskQueue(DbContextOptions<Platform
         await using var db = PlatformOperationsDbContext.Create(options);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await LockAsync(db, tenantId, connectionId, cancellationToken);
-        var tasks = await PendingAsync(db, tenantId, connectionId, now, cancellationToken);
+        var pending = await PendingAsync(db, tenantId, connectionId, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return tasks.Count == 0 ? null : Pending(tasks[0]);
+        return pending.Count == 0 ? null : Pending(pending[0]);
     }
 
     public async Task<StorageCapacityResponse?> GetPendingAsync(TenantId tenantId, Guid connectionId, DateTimeOffset now, CancellationToken cancellationToken)
@@ -95,7 +95,8 @@ public sealed class PostgreSqlStorageCapacityTaskQueue(DbContextOptions<Platform
             var connection = await db.StorageConnections.SingleOrDefaultAsync(c => c.Id == connectionId && c.TenantId == identity.TenantId, cancellationToken);
             CapacityProbeTaskRequest? request = null;
             if (task is not null && task.AgentId == identity.AgentId.Value && (task.LeaseExpiresAt is null || task.LeaseExpiresAt <= now)
-                && connection is { EffectiveEnabled: true })
+                && connection is not null
+                && await StorageCapacityAgentRouting.IsEligibleAsync(db, connection, identity.AgentId.Value, now, connectivity, cancellationToken))
             {
                 task.Claim(now, connection.UpdatedAt);
                 request = new CapacityProbeTaskRequest
@@ -170,12 +171,11 @@ public sealed class PostgreSqlStorageCapacityTaskQueue(DbContextOptions<Platform
         if (round.Any(t => t.CompletedAt is null)) return;
         var results = round.Where(t => t.CompletionJson is not null).OrderBy(t => t.CompletedAt).ThenBy(t => t.Id)
             .Select(t => JsonSerializer.Deserialize<CapacityProbeTaskResult>(t.CompletionJson!)!).ToList();
+        if (results.Count == 0) return;
         var measured = results.Where(r => r.Succeeded).MinBy(r => r.FreeBytes);
         var snapshot = measured is not null
             ? StorageCapacitySnapshot.AvailableResult(finished.TenantId, finished.ConnectionId, measured.TotalBytes, measured.UsedBytes, measured.FreeBytes, now)
-            : results.Count > 0
-                ? StorageCapacitySnapshot.UnavailableResult(finished.TenantId, finished.ConnectionId, now, results[0].ErrorCode)
-                : StorageCapacitySnapshot.UnavailableResult(finished.TenantId, finished.ConnectionId, now, "Capacity probe expired or its agent is unavailable.");
+            : StorageCapacitySnapshot.UnavailableResult(finished.TenantId, finished.ConnectionId, now, results[0].ErrorCode);
         await PostgreSqlStorageCapacitySnapshotStore.SaveInTransactionAsync(db, snapshot, notifications, time, cancellationToken);
     }
 
@@ -193,7 +193,8 @@ public sealed class PostgreSqlStorageCapacityTaskQueue(DbContextOptions<Platform
     {
         if (task.ExpiresAt <= now || task.Attempts >= 3 && task.LeaseExpiresAt <= now) return false;
         var connection = await db.StorageConnections.AsNoTracking().SingleOrDefaultAsync(c => c.Id == task.ConnectionId && c.TenantId == task.TenantId, cancellationToken);
-        return connection is { EffectiveEnabled: true };
+        return connection is not null
+            && await StorageCapacityAgentRouting.IsEligibleAsync(db, connection, task.AgentId, now, connectivity, cancellationToken);
     }
 
     private static Task LockAsync(PlatformDbContext db, TenantId tenantId, Guid connectionId, CancellationToken cancellationToken) =>
@@ -202,6 +203,12 @@ public sealed class PostgreSqlStorageCapacityTaskQueue(DbContextOptions<Platform
     private static StorageCapacityResponse Pending(StorageCapacityTask task) => new()
     {
         ConnectionId = task.ConnectionId, TaskId = task.Id, Status = "Pending", ReportedAt = task.CreatedAt
+    };
+
+    private static StorageCapacityResponse Unavailable(Guid connectionId, DateTimeOffset now) => new()
+    {
+        ConnectionId = connectionId, Status = StorageCapacityStatus.CapacityUnavailable, ReportedAt = now,
+        ErrorMessage = "No authorized compatible online agent is available."
     };
 
     private static bool Valid(CapacityProbeTaskResult result) => result.Succeeded
