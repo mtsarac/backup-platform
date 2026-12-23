@@ -380,4 +380,19 @@ public sealed class RestorePointResolverTests
         Assert.Equal(T0.AddMinutes(15), insideGap.Target!.NearestBefore!.LatestAt);
         Assert.Equal(T0.AddMinutes(45), insideGap.Target.NearestAfter!.EarliestAt);
     }
+
+    [Fact]
+    public void A_log_and_a_differential_of_the_same_second_are_ordered_by_last_lsn()
+    {
+        var full = Full(T0);
+        var first = Log(T0.AddMinutes(15), 200m, 300m);
+        var second = Log(T0.AddMinutes(30), 300m, 400m);
+        var differential = Member(BackupTypes.Differential, T0.AddMinutes(30), 200m, 450m, differentialBase: 100m, anchor: full.ArtifactId)
+            with { ArtifactId = Guid.Empty };
+
+        var resolution = RestorePointResolver.Resolve([full, first, second, differential], T0.AddMinutes(20), Now);
+
+        Assert.Equal(RestorePointTargetOutcome.Covered, resolution.Target!.Outcome);
+        Assert.Equal([full.ArtifactId, first.ArtifactId, second.ArtifactId], resolution.Target.Members.Select(member => member.ArtifactId));
+    }
 }

@@ -304,4 +304,16 @@ public sealed class RetentionCutTests
 
         Assert.True(await history.Cut().IsNeededByLaterBackupAsync(log.ArtifactId));
     }
+
+    [Fact]
+    public async Task A_log_and_a_differential_of_the_same_second_as_the_anchor_are_kept()
+    {
+        var history = new History();
+        var older = history.Full(1, 100, 110);
+        var anchor = history.Full(3, 200, 210);
+        history.Log(3, 110, 220);
+        history.Differential(3, anchor, 230);
+
+        Assert.Equal([older], await history.ExpiredAsync(10));
+    }
 }

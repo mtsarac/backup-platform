@@ -96,7 +96,7 @@ public static class RestorePointResolver
         var paths = new List<RestorePointPath>();
         foreach (var family in members.Where(member => member.DatabaseFamilyId != Guid.Empty).GroupBy(member => member.DatabaseFamilyId))
         {
-            var ordered = family.OrderBy(member => member.BackupFinishedAt).ThenBy(member => member.ArtifactId).ToArray();
+            var ordered = family.OrderBy(member => member.BackupFinishedAt).ThenBy(member => member.LastLsn).ThenBy(member => member.ArtifactId).ToArray();
             foreach (var anchor in ordered.Where(member => member.BackupType == BackupTypes.Full && !member.IsCopyOnly && member.IsRestorable))
             {
                 if (BuildPath(anchor, ordered) is { } path) paths.Add(path);
