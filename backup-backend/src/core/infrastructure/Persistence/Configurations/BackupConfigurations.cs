@@ -164,6 +164,7 @@ internal sealed class BackupRunConfiguration : IEntityTypeConfiguration<BackupRu
         builder.HasIndex(run => new { run.TenantId, run.JobId, run.BackupType, run.ScheduledOccurrence }).IsUnique().HasFilter("\"ScheduledOccurrence\" IS NOT NULL");
         builder.HasIndex(run => new { run.ClaimDeadline, run.Id }).HasFilter("\"Status\" = 1 AND \"ClaimDeadline\" IS NOT NULL");
         builder.HasIndex(run => new { run.TenantId, run.SizeAnomalyStatus, run.CompletedAt });
+        builder.HasIndex(run => new { run.CompletedAt, run.Id }).HasDatabaseName("ix_backup_runs_failed_completed").HasFilter("\"Status\" IN (5, 7)");
     }
 }
 

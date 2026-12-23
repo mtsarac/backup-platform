@@ -1432,6 +1432,10 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasIndex("ClaimDeadline", "Id")
                         .HasFilter("\"Status\" = 1 AND \"ClaimDeadline\" IS NOT NULL");
 
+                    b.HasIndex("CompletedAt", "Id")
+                        .HasDatabaseName("ix_backup_runs_failed_completed")
+                        .HasFilter("\"Status\" IN (5, 7)");
+
                     b.HasIndex("JobId", "TenantId");
 
                     b.HasIndex("NextAttemptAt", "Id")
@@ -2987,6 +2991,44 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_platform_alert_settings_ranges", "\"ReminderHours\" BETWEEN 0 AND 168 AND \"HourlyCap\" BETWEEN 1 AND 200");
 
                             t.HasCheckConstraint("ck_platform_alert_settings_singleton", "\"Id\" = 1");
+                        });
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Monitoring.PlatformFailedRunDigestEntry", b =>
+                {
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("TerminalStatus")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("RunId", "TerminalStatus");
+
+                    b.HasIndex("CompletedAt")
+                        .HasDatabaseName("ix_platform_failed_run_digest_entries_completed");
+
+                    b.ToTable("platform_failed_run_digest_entries", (string)null);
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Monitoring.PlatformFailedRunDigestState", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("LastDigestAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("WatermarkAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("platform_failed_run_digest_state", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_platform_failed_run_digest_state_singleton", "\"Id\" = 1");
                         });
                 });
 

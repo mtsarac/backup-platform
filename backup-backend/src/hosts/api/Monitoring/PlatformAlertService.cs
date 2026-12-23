@@ -12,6 +12,7 @@ public sealed class PlatformAlertService(
     IPlatformAlertStore store,
     IPlatformStatusSnapshotSource status,
     MonitoringOptions options,
+    NotificationOptions notifications,
     TimeProvider time,
     ILogger<PlatformAlertService> logger)
 {
@@ -81,6 +82,7 @@ public sealed class PlatformAlertService(
                         "Alert recovered", $"{condition.SubjectName} recovered.", NotificationSeverity.Info, deliveryNow);
                 }
             }
+            count += await DigestFailedRunsAsync(session, transports, now, deliveryNow);
             return count;
         }, 0, cancellationToken);
         return acquired ? written : null;
@@ -151,5 +153,37 @@ public sealed class PlatformAlertService(
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(endpoint)))[..8];
         var room = PlatformAlertDelivery.MaximumRecipientLength - hash.Length - 1;
         return (display.Length <= room ? display : display[..room]) + "#" + hash;
+    }
+
+    private async Task<int> DigestFailedRunsAsync(IPlatformAlertSession session, IReadOnlyList<TransportTarget> transports, DateTimeOffset now, DateTimeOffset deliveryNow)
+    {
+        var state = await session.GetFailedRunDigestStateAsync();
+        if (state is null)
+        {
+            session.AddFailedRunDigestState(new PlatformFailedRunDigestState(now, null));
+            return 0;
+        }
+        if (state.LastDigestAt is { } last && now - last < options.FailedRunDigestInterval) return 0;
+        var since = state.WatermarkAt;
+        var workspaces = await session.ListFailedRunDigestWorkspacesAsync(since);
+        if (workspaces.Count == 0) return 0;
+        var content = FailedRunDigest.Build(workspaces, await session.ListFailedRunDigestCausesAsync(since), options.FailedRunDigest.MaxRuns, notifications.PublicBaseUrl);
+        if (content is null) return 0;
+        var eventKey = $"{FailedRunDigest.ConditionKey}#{Guid.NewGuid():N}";
+        var count = 0;
+        foreach (var transport in transports)
+        {
+            foreach (var recipient in transport.Recipients)
+            {
+                if (await session.DeliveryExistsAsync(PlatformAlertDelivery.KeyOf(eventKey, recipient, transport.Name))) continue;
+                session.AddDelivery(new PlatformAlertDelivery(Guid.NewGuid(), FailedRunDigest.ConditionKey, eventKey, recipient, transport.Name,
+                    content.Title, content.Body, NotificationSeverity.Critical, deliveryNow));
+                count++;
+            }
+        }
+        if (count == 0) return 0;
+        if (await session.RecordFailedRunsDigestedAsync(since) is { } newest)
+            state.Advance(newest - FailedRunDigestPolicy.Overlap, now);
+        return count;
     }
 }

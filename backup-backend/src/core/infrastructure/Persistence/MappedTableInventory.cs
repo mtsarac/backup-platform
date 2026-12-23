@@ -42,6 +42,7 @@ public static class MappedTableInventory
         "login_throttle_entries", "notification_history_settings", "notification_transport_settings",
         "passkey_challenges", "passkey_credentials", "password_credentials", "plans", "platform_agent_settings",
         "platform_alert_conditions", "platform_alert_deliveries", "platform_alert_settings",
+        "platform_failed_run_digest_entries", "platform_failed_run_digest_state",
         "platform_audit_retention_settings", "platform_secrets", "quota_policies", "recovery_codes",
         "storage_areas", "totp_credentials", "transfer_schedule_windows", "user_sessions", "users"
     ];

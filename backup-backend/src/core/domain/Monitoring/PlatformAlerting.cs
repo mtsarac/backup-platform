@@ -312,3 +312,44 @@ public sealed class PlatformAlertSettings
         return true;
     }
 }
+
+public sealed class PlatformFailedRunDigestState
+{
+    public const int SingletonId = 1;
+
+    private PlatformFailedRunDigestState() { }
+
+    public PlatformFailedRunDigestState(DateTimeOffset watermarkAt, DateTimeOffset? lastDigestAt)
+    {
+        Id = SingletonId;
+        WatermarkAt = BackupGuard.Timestamp(watermarkAt);
+        LastDigestAt = lastDigestAt is { } at ? BackupGuard.Timestamp(at) : null;
+    }
+
+    public int Id { get; private set; }
+    public DateTimeOffset WatermarkAt { get; private set; }
+    public DateTimeOffset? LastDigestAt { get; private set; }
+
+    public void Advance(DateTimeOffset watermarkAt, DateTimeOffset digestedAt)
+    {
+        WatermarkAt = BackupGuard.Timestamp(watermarkAt);
+        LastDigestAt = BackupGuard.Timestamp(digestedAt);
+    }
+}
+
+public sealed class PlatformFailedRunDigestEntry
+{
+    private PlatformFailedRunDigestEntry() { }
+
+    public PlatformFailedRunDigestEntry(Guid runId, BackupStatus terminalStatus, DateTimeOffset completedAt)
+    {
+        BackupGuard.Id(runId);
+        RunId = runId;
+        TerminalStatus = terminalStatus;
+        CompletedAt = BackupGuard.Timestamp(completedAt);
+    }
+
+    public Guid RunId { get; private set; }
+    public BackupStatus TerminalStatus { get; private set; }
+    public DateTimeOffset CompletedAt { get; private set; }
+}

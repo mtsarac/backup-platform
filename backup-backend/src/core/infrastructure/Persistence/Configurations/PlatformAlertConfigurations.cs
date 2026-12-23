@@ -99,3 +99,28 @@ internal sealed class PlatformAlertSettingsConfiguration : IEntityTypeConfigurat
         builder.Property(settings => settings.UpdatedAt).HasColumnType("timestamp with time zone").IsRequired();
     }
 }
+
+internal sealed class PlatformFailedRunDigestStateConfiguration : IEntityTypeConfiguration<PlatformFailedRunDigestState>
+{
+    public void Configure(EntityTypeBuilder<PlatformFailedRunDigestState> builder)
+    {
+        builder.ToTable("platform_failed_run_digest_state", table => table.HasCheckConstraint("ck_platform_failed_run_digest_state_singleton", "\"Id\" = 1"));
+        builder.HasKey(state => state.Id);
+        builder.Property(state => state.Id).ValueGeneratedNever();
+        builder.Property(state => state.WatermarkAt).HasColumnType("timestamp with time zone").IsRequired();
+        builder.Property(state => state.LastDigestAt).HasColumnType("timestamp with time zone");
+    }
+}
+
+internal sealed class PlatformFailedRunDigestEntryConfiguration : IEntityTypeConfiguration<PlatformFailedRunDigestEntry>
+{
+    public void Configure(EntityTypeBuilder<PlatformFailedRunDigestEntry> builder)
+    {
+        builder.ToTable("platform_failed_run_digest_entries");
+        builder.HasKey(entry => new { entry.RunId, entry.TerminalStatus });
+        builder.Property(entry => entry.RunId).ValueGeneratedNever();
+        builder.Property(entry => entry.TerminalStatus).HasConversion<int>();
+        builder.Property(entry => entry.CompletedAt).HasColumnType("timestamp with time zone").IsRequired();
+        builder.HasIndex(entry => entry.CompletedAt).HasDatabaseName("ix_platform_failed_run_digest_entries_completed");
+    }
+}
