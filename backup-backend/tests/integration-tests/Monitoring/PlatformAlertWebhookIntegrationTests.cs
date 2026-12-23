@@ -384,38 +384,52 @@ public sealed class PlatformAlertWebhookIntegrationTests
     }
 
     [Fact]
-    public async Task A_hanging_webhook_receiver_does_not_hold_up_email()
+    public async Task A_hanging_webhook_receiver_does_not_delay_the_next_round_of_email()
     {
         await using var smtp = new TestSmtpServer();
-        using var emailArrived = new ManualResetEventSlim();
-        smtp.MessageReceived += () => emailArrived.Set();
+        var emails = 0;
+        using var twoEmails = new ManualResetEventSlim();
+        smtp.MessageReceived += () => { if (Interlocked.Increment(ref emails) >= 2) twoEmails.Set(); };
         using var webhookEntered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        var emailWasSentFirst = 0;
         await using var hook = new TestHttpsServer(_ =>
         {
             webhookEntered.Set();
-            Interlocked.Exchange(ref emailWasSentFirst, emailArrived.Wait(TimeSpan.FromSeconds(20)) ? 1 : -1);
-            release.Wait(TimeSpan.FromSeconds(20));
+            release.Wait(TimeSpan.FromSeconds(30));
             return new TestResponse(200);
         });
         await WithWorldAsync(async world =>
         {
             await world.ConfigureSmtpAsync(smtp.Port);
+            world.Monitoring.AlertsEnabled = true;
             await world.ConfigureWebhookAsync(hook.Url());
             await world.AddPlatformAdminAsync("ops@example.com");
-            var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot(areas: PlatformAlertWorld.Area(StorageCapacityStatus.Critical)) };
-            await world.Service(source).SweepAsync(default);
-            Assert.Equal(2, (await world.DeliveriesAsync()).Count);
+            var first = PlatformAlertWorld.Area(StorageCapacityStatus.Critical);
+            var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot(areas: first) };
+            var service = world.Service(source);
+            await service.SweepAsync(default);
 
-            var (worker, provider) = world.DeliveryWorker(hook.Port);
+            var (emailWorker, webhookWorker, provider) = world.DeliveryWorkers(hook.Port);
             await using var _ = provider;
-            var processing = worker.RunOnceAsync(default);
-            Assert.True(webhookEntered.Wait(TimeSpan.FromSeconds(20)));
-            release.Set();
-            await processing;
+            try
+            {
+                await webhookWorker.StartAsync(default);
+                if (!webhookEntered.Wait(TimeSpan.FromSeconds(10)))
+                    Assert.Fail(string.Join(",", (await world.DeliveriesAsync()).Select(delivery => $"{delivery.Transport}:{delivery.Status}:{delivery.ErrorCode}:{delivery.AttemptCount}")));
+
+                source.Document = PlatformAlertWorld.Snapshot(areas: [first, PlatformAlertWorld.Area(StorageCapacityStatus.Critical)]);
+                await service.SweepAsync(default);
+                await emailWorker.StartAsync(default);
+
+                Assert.True(twoEmails.Wait(TimeSpan.FromSeconds(20)));
+            }
+            finally
+            {
+                release.Set();
+                await webhookWorker.StopAsync(default);
+                await emailWorker.StopAsync(default);
+            }
         });
-        Assert.Equal(1, Volatile.Read(ref emailWasSentFirst));
     }
 
     [Fact]

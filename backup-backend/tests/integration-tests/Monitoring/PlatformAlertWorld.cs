@@ -64,7 +64,7 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
         return new PlatformAlertWebhookSender(http, Secrets, Clock, new PostgreSqlNotificationStore(Database.Options, Clock));
     }
 
-    public (PlatformAlertDeliveryWorker Worker, ServiceProvider Provider) DeliveryWorker(int webhookPort)
+    public (PlatformAlertDeliveryWorker Email, PlatformAlertDeliveryWorker Webhook, ServiceProvider Provider) DeliveryWorkers(int webhookPort)
     {
         var services = new ServiceCollection();
         services.AddSingleton<IPlatformAlertStore>(Store());
@@ -74,8 +74,12 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
         services.AddSingleton<ILogger<PlatformAlertDeliveryProcessor>>(NullLogger<PlatformAlertDeliveryProcessor>.Instance);
         services.AddScoped<PlatformAlertDeliveryProcessor>();
         var provider = services.BuildServiceProvider();
-        return (new PlatformAlertDeliveryWorker(provider.GetRequiredService<IServiceScopeFactory>(), Monitoring,
-            NullLogger<PlatformAlertDeliveryWorker>.Instance), provider);
+        return (
+            new PlatformAlertDeliveryWorker(provider.GetRequiredService<IServiceScopeFactory>(), Monitoring,
+                PlatformAlertDelivery.EmailTransport, NullLogger<PlatformAlertDeliveryWorker>.Instance),
+            new PlatformAlertDeliveryWorker(provider.GetRequiredService<IServiceScopeFactory>(), Monitoring,
+                PlatformAlertDelivery.WebhookTransport, NullLogger<PlatformAlertDeliveryWorker>.Instance),
+            provider);
     }
 
     public static SystemStatusArea Area(string state, Guid? id = null) => new(

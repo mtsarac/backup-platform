@@ -52,7 +52,7 @@ public sealed class PlatformAlertSweepWorker(
 }
 
 public sealed class PlatformAlertDeliveryWorker(
-    IServiceScopeFactory scopes, MonitoringOptions options, ILogger<PlatformAlertDeliveryWorker> logger) : BackgroundService
+    IServiceScopeFactory scopes, MonitoringOptions options, string transport, ILogger<PlatformAlertDeliveryWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
 
@@ -66,7 +66,7 @@ public sealed class PlatformAlertDeliveryWorker(
             {
                 try { await RunOnceAsync(stoppingToken); }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-                catch (Exception exception) { logger.LogError("The platform alert delivery pass failed ({ExceptionType}); it runs again on its next tick.", exception.GetType().Name); }
+                catch (Exception exception) { logger.LogError("The platform alert delivery pass for {Transport} failed ({ExceptionType}); it runs again on its next tick.", transport, exception.GetType().Name); }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }
@@ -74,14 +74,6 @@ public sealed class PlatformAlertDeliveryWorker(
     }
 
     public async Task<int> RunOnceAsync(CancellationToken cancellationToken)
-    {
-        var counts = await Task.WhenAll(
-            RunTransportAsync(PlatformAlertDelivery.EmailTransport, cancellationToken),
-            RunTransportAsync(PlatformAlertDelivery.WebhookTransport, cancellationToken));
-        return counts.Sum();
-    }
-
-    private async Task<int> RunTransportAsync(string transport, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<PlatformAlertDeliveryProcessor>()

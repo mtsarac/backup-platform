@@ -347,8 +347,16 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertDeliveryProcessor>();
         services.AddSingleton<BackupPlatform.Api.Monitoring.PlatformAlertSweepWorker>();
         services.AddHostedService(provider => provider.GetRequiredService<BackupPlatform.Api.Monitoring.PlatformAlertSweepWorker>());
-        services.AddSingleton<BackupPlatform.Api.Monitoring.PlatformAlertDeliveryWorker>();
-        services.AddHostedService(provider => provider.GetRequiredService<BackupPlatform.Api.Monitoring.PlatformAlertDeliveryWorker>());
+        services.AddHostedService(provider => new BackupPlatform.Api.Monitoring.PlatformAlertDeliveryWorker(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            provider.GetRequiredService<BackupPlatform.Api.Monitoring.MonitoringOptions>(),
+            BackupPlatform.Domain.Monitoring.PlatformAlertDelivery.EmailTransport,
+            provider.GetRequiredService<ILogger<BackupPlatform.Api.Monitoring.PlatformAlertDeliveryWorker>>()));
+        services.AddHostedService(provider => new BackupPlatform.Api.Monitoring.PlatformAlertDeliveryWorker(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            provider.GetRequiredService<BackupPlatform.Api.Monitoring.MonitoringOptions>(),
+            BackupPlatform.Domain.Monitoring.PlatformAlertDelivery.WebhookTransport,
+            provider.GetRequiredService<ILogger<BackupPlatform.Api.Monitoring.PlatformAlertDeliveryWorker>>()));
         services.TryAddSingleton(provider =>
         {
             var configuration = provider.GetRequiredService<IConfiguration>().GetSection("Storage:Move");
