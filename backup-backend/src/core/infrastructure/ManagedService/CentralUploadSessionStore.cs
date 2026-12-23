@@ -28,7 +28,7 @@ public sealed class CentralUploadSessionStore(DbContextOptions<PlatformDbContext
         var refused = new CentralUploadTicket(CentralUploadOpen.Refused);
         if (partialMaxAge <= TimeSpan.Zero || !ManagedBackupLayout.TryParseStorageKey(finalKey, out var final) || final is null || final.IsPartial)
             return refused;
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, command.TenantId);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (!await BackupRunQueries.LockAgentAsync(context, command.TenantId, command.AgentId, cancellationToken)) return refused;
         var run = await BackupRunQueries.Runs(context).SingleOrDefaultAsync(run => run.TenantId == command.TenantId && run.AgentId == command.AgentId
@@ -76,7 +76,7 @@ public sealed class CentralUploadSessionStore(DbContextOptions<PlatformDbContext
         var refused = new CentralUploadTicket(CentralUploadOpen.Refused);
         if (totalSizeBytes <= 0 || offsetBytes < 0 || offsetBytes >= totalSizeBytes || leaseDuration <= TimeSpan.Zero || partialMaxAge <= TimeSpan.Zero
             || !ManagedBackupLayout.TryParseStorageKey(finalKey, out var final) || final is null || final.IsPartial) return refused;
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, command.TenantId);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (!await BackupRunQueries.LockAgentAsync(context, command.TenantId, command.AgentId, cancellationToken)) return refused;
         var run = await BackupRunQueries.Runs(context).SingleOrDefaultAsync(run => run.TenantId == command.TenantId && run.AgentId == command.AgentId
@@ -185,7 +185,7 @@ public sealed class CentralUploadSessionStore(DbContextOptions<PlatformDbContext
             || !ManagedBackupLayout.TryParseStorageKey(finalKey, out var final) || final is null || final.IsPartial
             || !ManagedBackupLayout.TryParseStorageKey(temporaryKey, out var temporary) || temporary is null || !temporary.IsPartial
             || !ManagedBackupLayout.IsPartialSibling(finalKey, temporaryKey)) return refused;
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, command.TenantId);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (!await BackupRunQueries.LockAgentAsync(context, command.TenantId, command.AgentId, cancellationToken)) return refused;
         var run = await BackupRunQueries.Runs(context).SingleOrDefaultAsync(run => run.TenantId == command.TenantId && run.AgentId == command.AgentId
@@ -239,7 +239,7 @@ public sealed class CentralUploadSessionStore(DbContextOptions<PlatformDbContext
     public async Task<bool> ExtendAsync(BackupLeaseCommand command, Guid sessionId, long bytesWritten, TimeSpan leaseDuration, CancellationToken cancellationToken, bool publishing = false)
     {
         if (sessionId == Guid.Empty || bytesWritten < 0 || leaseDuration <= TimeSpan.Zero) return false;
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, command.TenantId);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (!await BackupRunQueries.LockAgentAsync(context, command.TenantId, command.AgentId, cancellationToken)) return false;
         var run = await BackupRunQueries.Runs(context).SingleOrDefaultAsync(run => run.TenantId == command.TenantId
@@ -269,7 +269,7 @@ public sealed class CentralUploadSessionStore(DbContextOptions<PlatformDbContext
 
     public async Task<bool> PublishAsync(Guid tenantId, Guid sessionId, long sizeBytes, string checksum, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, new TenantId(tenantId));
         await context.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE central_upload_sessions SET "State" = 'Published', "SizeBytes" = {sizeBytes}, "Checksum" = {checksum}, "UpdatedAt" = {now}
             WHERE "Id" = {sessionId} AND "TenantId" = {tenantId} AND "State" = 'Publishing'
@@ -282,7 +282,7 @@ public sealed class CentralUploadSessionStore(DbContextOptions<PlatformDbContext
 
     public async Task AbortAsync(Guid tenantId, Guid sessionId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, new TenantId(tenantId));
         await context.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE central_upload_sessions SET "State" = 'Aborted', "UpdatedAt" = {now}
             WHERE "Id" = {sessionId} AND "TenantId" = {tenantId} AND "State" IN ('Open', 'Publishing')
@@ -292,7 +292,7 @@ public sealed class CentralUploadSessionStore(DbContextOptions<PlatformDbContext
     public async Task SuspendAsync(Guid tenantId, Guid sessionId, long bytesWritten, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var clamped = Math.Max(0, bytesWritten);
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, new TenantId(tenantId));
         await context.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE central_upload_sessions SET "BytesWritten" = {clamped}, "LeaseUntil" = {now}, "UpdatedAt" = {now}
             WHERE "Id" = {sessionId} AND "TenantId" = {tenantId} AND "State" = 'Open'
@@ -302,7 +302,7 @@ public sealed class CentralUploadSessionStore(DbContextOptions<PlatformDbContext
     public async Task ReleaseAfterRecoveryAsync(Guid tenantGuid, Guid runId, Guid attemptId, bool abandonRun, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var tenantId = new TenantId(tenantGuid);
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, tenantId);
         var owner = await context.BackupRuns.AsNoTracking()
             .Where(run => run.TenantId == tenantId && run.Id == runId)
             .Select(run => run.AgentId)
