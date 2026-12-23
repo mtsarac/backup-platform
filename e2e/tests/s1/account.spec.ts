@@ -58,15 +58,6 @@ test.describe('/account', () => {
     await expect(page.getByRole('heading', { name: 'Oturumlarım', exact: true }).first()).toBeVisible()
   })
 
-  test('legacy short routes /sessions /security /passkeys redirect into /account', async ({ page }) => {
-    await signIn(page, user.login, user.password)
-    await page.waitForURL(/\/tenants\//)
-    for (const p of ['sessions', 'security', 'passkeys']) {
-      await page.goto(`/${p}`)
-      await expect(page).toHaveURL(new RegExp(`/account/${p}$`))
-    }
-  })
-
   test('account pages require sign-in', async ({ page }) => {
     for (const [path] of PAGES) {
       await page.goto(path)

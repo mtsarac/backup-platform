@@ -7,7 +7,7 @@ import { platformAdmin, renderPlatform, tenantOwner } from '@/features/platform/
 import { AppShell } from './app-shell'
 import { PlatformShell } from './platform-shell'
 
-vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a', tenant: { tenantId: 'tenant-a', name: 'Acme' }, switchTenant: vi.fn() }) }))
+vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a', tenant: { tenantId: 'tenant-a', name: 'Acme' } }) }))
 vi.mock('@/features/notifications/in-app', () => ({ InAppNotifications: () => <button type="button">Bildirimler</button> }))
 
 const tenants = [{ tenantId: 'tenant-a', name: 'Acme' } as never]
