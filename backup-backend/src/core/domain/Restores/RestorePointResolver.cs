@@ -227,7 +227,7 @@ public static class RestorePointResolver
         var proven = anchor.At;
         foreach (var log in ordered.Where(member => member.IsLog && member.Ordinal > anchor.Ordinal && member.Ordinal < nextPoint))
         {
-            if (proven >= target) break;
+            if (proven >= target && log.At > target) break;
             result.Add(log);
             proven = log.At;
         }
