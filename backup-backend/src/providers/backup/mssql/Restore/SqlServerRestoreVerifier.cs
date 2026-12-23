@@ -198,7 +198,7 @@ internal sealed partial class SqlServerRestoreVerifier(ILogger logger, TimeProvi
         }
         catch (SqlException exception) when (!cancellationToken.IsCancellationRequested)
         {
-            LogCheckFailed(logger, exception, RestoreVerificationCheck.Integrity, exception.Number);
+            LogCheckFailed(logger, RestoreVerificationCheck.Integrity, exception.Number, exception.Class, exception.State, exception.GetType().Name);
             return IntegrityCheckFrom(exception.Number);
         }
         catch (Exception) when (cancellationToken.IsCancellationRequested)
@@ -263,7 +263,7 @@ internal sealed partial class SqlServerRestoreVerifier(ILogger logger, TimeProvi
             }
             catch (SqlException exception) when (!cancellationToken.IsCancellationRequested)
             {
-                LogCheckFailed(logger, exception, RestoreVerificationCheck.DataReadable, exception.Number);
+                LogCheckFailed(logger, RestoreVerificationCheck.DataReadable, exception.Number, exception.Class, exception.State, exception.GetType().Name);
                 var kind = SqlServerFailureClassifier.ClassifyNumber(exception.Number, SqlServerOperationPhase.Command).Kind;
                 var reason = kind is DatabaseFailureKind.Timeout or DatabaseFailureKind.PermissionDenied ? SqlServerVerificationReasons.ForKind(kind) : SqlServerVerificationReasons.TableUnreadable;
                 return (new RestoreVerificationCheck(RestoreVerificationCheck.DataReadable, false, reason, "A user table of the verification database could not be read."), total, read);
@@ -283,8 +283,8 @@ internal sealed partial class SqlServerRestoreVerifier(ILogger logger, TimeProvi
     private static RestoreVerificationReport Failed(string checkId, DatabaseFailureKind kind) => new([
         new RestoreVerificationCheck(checkId, false, SqlServerVerificationReasons.ForKind(kind), SqlServerFailureClassifier.MessageFor(kind))]);
 
-    [LoggerMessage(EventId = 45, Level = LogLevel.Warning, Message = "SQL Server verification check failed: Check={Check} SqlErrorNumber={SqlErrorNumber}")]
-    private static partial void LogCheckFailed(ILogger logger, Exception exception, string check, int sqlErrorNumber);
+    [LoggerMessage(EventId = 45, Level = LogLevel.Warning, Message = "SQL Server verification check failed: Check={Check} SqlErrorNumber={SqlErrorNumber} SqlErrorClass={SqlErrorClass} SqlErrorState={SqlErrorState} ExceptionType={ExceptionType}")]
+    private static partial void LogCheckFailed(ILogger logger, string check, int sqlErrorNumber, int sqlErrorClass, int sqlErrorState, string exceptionType);
 
     [LoggerMessage(EventId = 46, Level = LogLevel.Warning, Message = "SQL Server verification database drop step failed: SqlErrorNumber={SqlErrorNumber}")]
     private static partial void LogDropFailed(ILogger logger, Exception exception, int sqlErrorNumber);
