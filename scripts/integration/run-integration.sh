@@ -415,6 +415,7 @@ run_in_parts() {
     for part in "${parts_to_run[@]}"; do
         printf 'Integration part %s/%s\n' "$part" "$part_count"
         part_start="$(monotonic_ns)"
+        rm -rf -- "$results_dir/part-$part" "$results_dir/part-$part.rss"
         set +e
         run_redacted python3 "$parts_tool" measure "$results_dir/part-$part.rss" \
             dotnet test tests/integration-tests -c Release --no-build \
