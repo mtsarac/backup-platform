@@ -728,6 +728,7 @@ class RunIntegrationTests(unittest.TestCase):
         self.assertIn("no tests, the plan has 1 parts", other.stdout)
         self.assertEqual(self.part_runs(), [])
         self.assertTrue((results / "plan.sha256").is_file())
+        self.assertTrue((results / "no-tests").is_file())
         self.assertFalse((results / "part-4").exists())
 
     def test_the_longest_class_gets_its_own_part(self):
