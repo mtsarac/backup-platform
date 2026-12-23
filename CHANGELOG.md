@@ -7,7 +7,6 @@ The format is based on Keep a Changelog.
 ## [Unreleased]
 
 ### Changed
-- retention: a large first marking runs in pieces of 500 backups, newest first, so the workspace is not locked for the whole run
 - storage: central storage is declared only by platform storage areas, and the central root, reserve and mount environment settings are removed
 - backup: a job's single schedule and backup type are replaced by a per-type backup plan (full required, differential and transaction log optional); jobs and their schedules, chains and old recovery kits are deliberately reset at upgrade, interrupted backups and restores are cancelled, and preproduction state does not survive
 - recovery: split the kit's shares with the vetted SecretSharingDotNet library in a versioned `BPSHARE2:` format
@@ -15,6 +14,7 @@ The format is based on Keep a Changelog.
 - recovery: keep the matching old kit and `bp-recovery` executable for a retained artifact until it is retired, and get owner approval before resetting retained data
 - backup: run admission refuses a system database or snapshot on a chain plan, a copy-only chain plan, a second chain-enabled job on one database, a missing agent backup capability, and a typed manual run without a chain; a manual run accepts a backup type
 - backup: every plan entry keeps its own cron, time zone, grace and effective-from, occurrences are recorded per backup type, and coinciding due types are admitted full, then differential, then log while the others are recorded as overlap skips
+- retention: a large first marking runs in pieces of 500 backups, newest first, so the workspace is not locked for the whole run
 
 ### Added
 - platform: serve a Prometheus metrics endpoint with token or isolated-listener authentication and a bounded label set
