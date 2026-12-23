@@ -126,6 +126,24 @@ public sealed class NotificationStoreIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_tenant_delivery_list_reads_in_the_tenant_scope()
+    {
+        var tenant = await TenantAsync();
+        var channel = await _world.AddEmailAsync(tenant);
+        await _world.ConfigureSmtpAsync(1);
+        Assert.Equal(NotificationOutcome.Changed, (await _world.Admin().RequestTestAsync(tenant, channel.Id, _world.Actor, default)).Outcome);
+        await fixture.ExecuteAsync("""
+            CREATE POLICY test_refuses_platform_scope ON public."notification_deliveries" AS RESTRICTIVE FOR SELECT TO backup_platform_runtime
+                USING (COALESCE(current_setting('app.platform_operation', true), '') <> 'on');
+            """);
+
+        var own = await _world.Admin().ListDeliveriesAsync(tenant, null, null, null, new ListQuery(), default);
+
+        Assert.Equal(1, own.TotalCount);
+        Assert.Empty(await _world.DeliveriesAsync(tenant));
+    }
+
+    [Fact]
     public async Task Names_and_targets_are_unique_within_a_tenant_only_and_the_number_of_channels_is_bounded()
     {
         var a = await TenantAsync();

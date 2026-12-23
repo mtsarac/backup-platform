@@ -60,7 +60,7 @@ public sealed class InAppNotificationPushIntegrationTests : IAsyncLifetime
         await using (var context = fixture.CreatePlatformContext())
         {
             context.NotificationEvents.Add(missed);
-            context.UserNotifications.Add(new UserNotification(Guid.NewGuid(), missed.Id, account.UserId));
+            context.UserNotifications.Add(new UserNotification(Guid.NewGuid(), missed.Id, account.UserId, null));
             await context.SaveChangesAsync();
         }
         await Eventually.AssertAsync(() => received.Any(item => item.EventId == missed.Id), 40_000);
@@ -70,11 +70,31 @@ public sealed class InAppNotificationPushIntegrationTests : IAsyncLifetime
         await using (var context = fixture.CreatePlatformContext())
         {
             context.NotificationEvents.Add(offline);
-            context.UserNotifications.Add(new UserNotification(Guid.NewGuid(), offline.Id, account.UserId));
+            context.UserNotifications.Add(new UserNotification(Guid.NewGuid(), offline.Id, account.UserId, null));
             await context.SaveChangesAsync();
         }
         await client.StartAsync();
         await Eventually.AssertAsync(() => received.Any(item => item.EventId == offline.Id), 10_000);
+    }
+
+    [Fact]
+    public async Task RecordingTheSameNotificationTwiceInATenantScopeKeepsOneRow()
+    {
+        await using var node = await AgentWorld.CreateAsync(fixture);
+        var setup = await node.CreateTenantAsync(false);
+        var notification = new NotificationEvent(Guid.NewGuid(), setup.Tenant.Id, "security_event", NotificationPhase.Raised,
+            NotificationSeverity.Critical, new NotificationSubject("account", null, "Duplicate"), null, "duplicate-event", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            await context.Database.ExecuteSqlInterpolatedAsync($"SELECT set_config('app.platform_operation', '', true), set_config('app.tenant_id', {setup.Tenant.Id.Value.ToString("D")}, true)");
+            await UserNotificationWriter.RecordAsync(context, notification, [setup.Account.UserId], false, false, null, default);
+            await context.SaveChangesAsync();
+            await UserNotificationWriter.RecordAsync(context, notification, [setup.Account.UserId], false, false, null, default);
+            await transaction.CommitAsync();
+        }
+        await using var check = fixture.CreatePlatformContext();
+        Assert.Equal(1, await check.UserNotifications.CountAsync(row => row.EventId == notification.Id));
     }
 
     [Fact]
@@ -96,7 +116,7 @@ public sealed class InAppNotificationPushIntegrationTests : IAsyncLifetime
         var tenantEvent = new NotificationEvent(Guid.NewGuid(), setup.Tenant.Id, "security_event", NotificationPhase.Raised,
             NotificationSeverity.Critical, new NotificationSubject("account", null, "Private"), null, "revoked-membership", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
         context.NotificationEvents.Add(tenantEvent);
-        context.UserNotifications.Add(new UserNotification(Guid.NewGuid(), tenantEvent.Id, setup.Account.UserId));
+        context.UserNotifications.Add(new UserNotification(Guid.NewGuid(), tenantEvent.Id, setup.Account.UserId, setup.Tenant.Id));
         await context.SaveChangesAsync();
         var fanout = node.Factory.Services.GetRequiredService<InAppNotificationFanout>();
         await fanout.ReconcileAsync(default);
@@ -106,7 +126,7 @@ public sealed class InAppNotificationPushIntegrationTests : IAsyncLifetime
         await context.UserSessions.Where(row => row.Id == session.Id).ExecuteDeleteAsync();
         var afterLogout = Event("revoked-session");
         context.NotificationEvents.Add(afterLogout);
-        context.UserNotifications.Add(new UserNotification(Guid.NewGuid(), afterLogout.Id, setup.Account.UserId));
+        context.UserNotifications.Add(new UserNotification(Guid.NewGuid(), afterLogout.Id, setup.Account.UserId, null));
         await context.SaveChangesAsync();
         await fanout.ReconcileAsync(default);
         Assert.DoesNotContain(received, item => item.EventId == afterLogout.Id);

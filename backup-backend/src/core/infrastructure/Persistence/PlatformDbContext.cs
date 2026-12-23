@@ -68,8 +68,11 @@ public class PlatformDbContext : DbContext
     private Guid CurrentTenantGuid => _tenantId?.Value ?? Guid.Empty;
     internal bool IsPlatformOperations => _platformOperations;
     private protected TenantId? SharedTenantId { get; init; }
-    internal (TenantId? Tenant, bool PlatformOperation) SessionScope =>
-        SharedTenantId is { } shared ? (shared, false) : (_tenantId, _platformOperations);
+    private protected UserId? SharedUserId { get; init; }
+    internal (TenantId? Tenant, bool PlatformOperation, UserId? User) SessionScope =>
+        SharedUserId is { } user ? (null, false, user)
+        : SharedTenantId is { } shared ? (shared, false, null)
+        : (_tenantId, _platformOperations, null);
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.AddInterceptors(DatabaseSessionSettings.Interceptors);

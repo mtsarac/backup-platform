@@ -111,7 +111,7 @@ public sealed class TenantRowLevelSecurityIntegrationTests(PostgreSqlFixture fix
     public async Task StartupRefusesATenantPolicyTableMissingItsExpectedPolicy()
     {
         await WithOwnerSqlAsync("DROP POLICY tenant_read ON public.\"backup_shares\"",
-            $"CREATE POLICY tenant_read ON public.\"backup_shares\" FOR SELECT USING ({TenantPolicyConvention.Predicate("backup_shares")})",
+            $"CREATE POLICY tenant_read ON public.\"backup_shares\" FOR SELECT USING ({TenantPolicyConvention.ReadPredicate("backup_shares")})",
             "is missing its expected policy \"tenant_read\"");
     }
 
@@ -126,7 +126,7 @@ public sealed class TenantRowLevelSecurityIntegrationTests(PostgreSqlFixture fix
     [Fact]
     public async Task StartupRefusesAWidenedPolicyThatKeepsBothSettings()
     {
-        var predicate = TenantPolicyConvention.Predicate("backup_shares");
+        var predicate = TenantPolicyConvention.ReadPredicate("backup_shares");
         await WithOwnerSqlAsync($"ALTER POLICY tenant_read ON public.\"backup_shares\" USING (true OR {predicate})",
             $"ALTER POLICY tenant_read ON public.\"backup_shares\" USING ({predicate})",
             "read policy expression differs from the expected tenant scope");
@@ -135,7 +135,7 @@ public sealed class TenantRowLevelSecurityIntegrationTests(PostgreSqlFixture fix
     [Fact]
     public async Task StartupRefusesAWidenedWriteUsingPolicy()
     {
-        var predicate = TenantPolicyConvention.Predicate("backup_shares");
+        var predicate = TenantPolicyConvention.ReadPredicate("backup_shares");
         await WithOwnerSqlAsync($"ALTER POLICY tenant_write ON public.\"backup_shares\" USING (true OR {predicate})",
             $"ALTER POLICY tenant_write ON public.\"backup_shares\" USING ({predicate})",
             "write policy expression differs from the expected tenant scope");
@@ -144,10 +144,19 @@ public sealed class TenantRowLevelSecurityIntegrationTests(PostgreSqlFixture fix
     [Fact]
     public async Task StartupRefusesAWidenedWriteCheckPolicy()
     {
-        var predicate = TenantPolicyConvention.Predicate("backup_shares");
+        var predicate = TenantPolicyConvention.ReadPredicate("backup_shares");
         await WithOwnerSqlAsync($"ALTER POLICY tenant_write ON public.\"backup_shares\" WITH CHECK (true OR {predicate})",
             $"ALTER POLICY tenant_write ON public.\"backup_shares\" WITH CHECK ({predicate})",
             "write policy expression differs from the expected tenant scope");
+    }
+
+    [Fact]
+    public async Task StartupRefusesAWidenedUpdatePolicy()
+    {
+        var predicate = TenantPolicyConvention.UpdatePredicate("user_notifications")!;
+        await WithOwnerSqlAsync($"ALTER POLICY tenant_update ON public.\"user_notifications\" USING (true OR {predicate})",
+            $"ALTER POLICY tenant_update ON public.\"user_notifications\" USING ({predicate})",
+            "policy \"tenant_update\" expression differs from the expected tenant scope");
     }
 
     [Fact]
@@ -156,6 +165,22 @@ public sealed class TenantRowLevelSecurityIntegrationTests(PostgreSqlFixture fix
         await WithOwnerSqlAsync("REVOKE UPDATE ON public.\"backup_shares\" FROM backup_platform_runtime",
             "GRANT UPDATE ON public.\"backup_shares\" TO backup_platform_runtime",
             "is missing the UPDATE grant");
+    }
+
+    [Fact]
+    public async Task StartupRefusesATableWideUpdateGrantOnUserNotifications()
+    {
+        await WithOwnerSqlAsync("GRANT UPDATE ON public.\"user_notifications\" TO backup_platform_runtime",
+            "REVOKE UPDATE ON public.\"user_notifications\" FROM backup_platform_runtime; GRANT UPDATE (\"ReadAt\", \"EmailHandledAt\", \"RecognizedAt\") ON public.\"user_notifications\" TO backup_platform_runtime",
+            "has a table wide UPDATE grant on table \"public.user_notifications\"");
+    }
+
+    [Fact]
+    public async Task StartupRefusesAMissingColumnUpdateGrant()
+    {
+        await WithOwnerSqlAsync("REVOKE UPDATE (\"RecognizedAt\") ON public.\"user_notifications\" FROM backup_platform_runtime",
+            "GRANT UPDATE (\"RecognizedAt\") ON public.\"user_notifications\" TO backup_platform_runtime",
+            "is missing the UPDATE grant on column \"user_notifications.RecognizedAt\"");
     }
 
     [Fact]

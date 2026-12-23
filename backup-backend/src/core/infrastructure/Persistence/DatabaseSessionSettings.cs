@@ -9,17 +9,19 @@ public static class DatabaseSessionSettings
 {
     public const string TenantId = "app.tenant_id";
     public const string PlatformOperation = "app.platform_operation";
+    public const string UserId = "app.user_id";
     public const string TenantIdSql = $"NULLIF(current_setting('{TenantId}', true), '')::uuid";
     public const string PlatformOperationSql = $"COALESCE(current_setting('{PlatformOperation}', true), '') = 'on'";
+    public const string UserIdSql = $"NULLIF(current_setting('{UserId}', true), '')::uuid";
 
     internal static IInterceptor[] Interceptors { get; } = [new Commands(), new Transactions()];
 
     private const string PrefixStart = $"SELECT set_config('{TenantId}', ";
 
-    private static (string TenantId, string PlatformOperation) Values(PlatformDbContext context)
+    private static (string TenantId, string PlatformOperation, string UserId) Values(PlatformDbContext context)
     {
-        var (tenant, platform) = context.SessionScope;
-        return (tenant?.Value.ToString("D") ?? string.Empty, platform ? "on" : string.Empty);
+        var (tenant, platform, user) = context.SessionScope;
+        return (tenant?.Value.ToString("D") ?? string.Empty, platform ? "on" : string.Empty, user?.Value.ToString("D") ?? string.Empty);
     }
 
     private sealed class Commands : DbCommandInterceptor
@@ -98,8 +100,8 @@ public static class DatabaseSessionSettings
         private static void Enclose(DbCommand command, CommandEventData eventData)
         {
             if (eventData.Context is not PlatformDbContext context || !NeedsSettings(command, eventData)) return;
-            var (tenant, platform) = Values(context);
-            command.CommandText = $"{PrefixStart}'{tenant}', true), set_config('{PlatformOperation}', '{platform}', true);\n{command.CommandText}";
+            var (tenant, platform, user) = Values(context);
+            command.CommandText = $"{PrefixStart}'{tenant}', true), set_config('{PlatformOperation}', '{platform}', true), set_config('{UserId}', '{user}', true);\n{command.CommandText}";
         }
 
         private static void RefuseScalar(DbCommand command, CommandEventData eventData)
@@ -147,12 +149,13 @@ public static class DatabaseSessionSettings
 
         private static DbCommand SettingsCommand(DbConnection connection, DbTransaction transaction, PlatformDbContext context)
         {
-            var (tenant, platform) = Values(context);
+            var (tenant, platform, user) = Values(context);
             var command = connection.CreateCommand();
             command.Transaction = transaction;
-            command.CommandText = $"SELECT set_config('{TenantId}', @tenant, true), set_config('{PlatformOperation}', @platform, true)";
+            command.CommandText = $"SELECT set_config('{TenantId}', @tenant, true), set_config('{PlatformOperation}', @platform, true), set_config('{UserId}', @user, true)";
             Add(command, "tenant", tenant);
             Add(command, "platform", platform);
+            Add(command, "user", user);
             return command;
         }
 

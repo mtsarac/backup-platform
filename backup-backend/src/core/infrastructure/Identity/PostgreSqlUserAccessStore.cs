@@ -18,7 +18,7 @@ public sealed class PostgreSqlUserAccessStore(DbContextOptions<PlatformDbContext
 
     public async Task<IReadOnlyList<TenantAccess>> ListTenantsAsync(UserId userId, CancellationToken cancellationToken)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformOperationsDbContext.CreateForUser(options, userId);
         var user = await context.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
         if (user is null || user.Role == UserRole.PlatformAdmin) return [];
         return await (from membership in context.TenantMemberships
@@ -30,7 +30,7 @@ public sealed class PostgreSqlUserAccessStore(DbContextOptions<PlatformDbContext
 
     public async Task<TenantAccess?> GetMembershipAsync(UserId userId, TenantId tenantId, CancellationToken cancellationToken)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformOperationsDbContext.CreateForUser(options, userId);
         var user = await context.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
         if (user is null || user.Role == UserRole.PlatformAdmin) return null;
         return await (from membership in context.TenantMemberships

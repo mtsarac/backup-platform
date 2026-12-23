@@ -9,6 +9,7 @@ using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.Infrastructure.Lists;
 using BackupPlatform.Infrastructure.Persistence;
+using BackupPlatform.Domain.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using NpgsqlTypes;
 using Npgsql;
@@ -29,6 +30,122 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
         foreach (var table in new[] { "backup_jobs", "backup_runs", "backup_artifacts", "restore_operations", "storage_connections" })
             await AssertTableIsolationAsync(table, "TenantId", a.TenantId.Value, b.TenantId.Value);
         await ProveExposureWithoutPolicyAsync("backup_runs");
+    }
+
+    [Fact]
+    public async Task AUserScopeReachesOnlyOwnMembershipsAndTheirTenants()
+    {
+        var tenantA = await _kit.AddTenantAsync();
+        var tenantB = await _kit.AddTenantAsync();
+        var member = UserId.New();
+        var other = UserId.New();
+        await using (var database = fixture.CreatePlatformContext())
+        {
+            database.Users.Add(new User(member, "RLS member"));
+            database.Users.Add(new User(other, "RLS other"));
+            database.TenantMemberships.Add(new TenantMembership(tenantA, member));
+            database.TenantMemberships.Add(new TenantMembership(tenantA, other));
+            database.TenantMemberships.Add(new TenantMembership(tenantB, other));
+            await database.SaveChangesAsync();
+        }
+        await using var connection = await OpenRuntimeAsync();
+
+        Assert.Equal([tenantA.Value.ToString("D")], await UserRowsAsync(connection, member.Value, "SELECT \"TenantId\"::text FROM public.\"tenant_memberships\" ORDER BY 1"));
+        Assert.Equal([tenantA.Value.ToString("D")], await UserRowsAsync(connection, member.Value, "SELECT \"Id\"::text FROM public.\"tenants\" ORDER BY 1"));
+        Assert.Equal(new[] { tenantA.Value.ToString("D"), tenantB.Value.ToString("D") }.Order(StringComparer.Ordinal), await UserRowsAsync(connection, other.Value, "SELECT \"TenantId\"::text FROM public.\"tenant_memberships\" ORDER BY 1"));
+        Assert.Empty(await UserRowsAsync(connection, null, "SELECT \"TenantId\"::text FROM public.\"tenant_memberships\""));
+        Assert.Empty(await UserRowsAsync(connection, Guid.Empty, "SELECT \"TenantId\"::text FROM public.\"tenant_memberships\""));
+        Assert.Equal(1, await CountAsync(connection, tenantA.Value, false, "SELECT count(*) FROM public.\"tenants\""));
+        Assert.Equal(0, await CountAsync(connection, tenantB.Value, false, $"SELECT count(*) FROM public.\"tenants\" WHERE \"Id\" = '{tenantA.Value}'"));
+
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege,
+            (await UserDeniedAsync(connection, member.Value, $"INSERT INTO public.\"tenant_memberships\" (\"TenantId\", \"UserId\") VALUES ('{tenantB.Value}', '{member.Value}')")).SqlState);
+        Assert.Equal(0, await UserExecuteAsync(connection, member.Value, $"UPDATE public.\"tenant_memberships\" SET \"UserId\" = \"UserId\" WHERE \"TenantId\" = '{tenantA.Value}'"));
+        Assert.Equal(0, await UserExecuteAsync(connection, member.Value, $"DELETE FROM public.\"tenant_memberships\" WHERE \"TenantId\" = '{tenantA.Value}'"));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege,
+            (await UserDeniedAsync(connection, member.Value, $"INSERT INTO public.\"tenants\" (\"Id\", \"Name\") VALUES ('{Guid.NewGuid()}', 'RLS forged')")).SqlState);
+        Assert.Equal(0, await UserExecuteAsync(connection, member.Value, $"UPDATE public.\"tenants\" SET \"Name\" = \"Name\" WHERE \"Id\" = '{tenantA.Value}'"));
+        Assert.Equal(0, await UserExecuteAsync(connection, member.Value, $"DELETE FROM public.\"tenants\" WHERE \"Id\" = '{tenantA.Value}'"));
+    }
+
+    [Fact]
+    public async Task UserNotificationsAndTheirEventsAreLimitedToTheRecipient()
+    {
+        var tenantA = await _kit.AddTenantAsync();
+        var member = UserId.New();
+        var other = UserId.New();
+        var ownEvent = Guid.NewGuid();
+        var foreignEvent = Guid.NewGuid();
+        var memberNotification = Guid.NewGuid();
+        await using (var database = fixture.CreatePlatformContext())
+        {
+            database.Users.Add(new User(member, "RLS member"));
+            database.Users.Add(new User(other, "RLS other"));
+            await database.SaveChangesAsync();
+        }
+        await fixture.ExecuteAsync($$"""
+            INSERT INTO public."notification_events" ("Id", "TenantId", "Type", "Phase", "Severity", "SubjectKind", "SubjectName", "FactsJson", "DedupKey", "OccurredAt", "CreatedAt") VALUES
+              ('{{ownEvent}}', '{{tenantA.Value}}', 'backup_failed', 'Raised', 'Warning', 'backup', 'own event', '{}', 'rls-own', now(), now()),
+              ('{{foreignEvent}}', '{{tenantA.Value}}', 'backup_failed', 'Raised', 'Warning', 'backup', 'foreign event', '{}', 'rls-foreign', now(), now());
+            INSERT INTO public."user_notifications" ("Id", "EventId", "UserId", "TenantId") VALUES
+              ('{{memberNotification}}', '{{ownEvent}}', '{{member.Value}}', '{{tenantA.Value}}'),
+              ('{{Guid.NewGuid()}}', '{{ownEvent}}', '{{other.Value}}', '{{tenantA.Value}}'),
+              ('{{Guid.NewGuid()}}', '{{foreignEvent}}', '{{other.Value}}', '{{tenantA.Value}}');
+            """);
+        await using var connection = await OpenRuntimeAsync();
+
+        Assert.Equal([memberNotification.ToString("D")], await UserRowsAsync(connection, member.Value, "SELECT \"Id\"::text FROM public.\"user_notifications\" ORDER BY 1"));
+        Assert.Empty(await UserRowsAsync(connection, member.Value, $"SELECT \"Id\"::text FROM public.\"user_notifications\" WHERE \"UserId\" = '{other.Value}'"));
+        Assert.Equal([ownEvent.ToString("D")], await UserRowsAsync(connection, member.Value, "SELECT \"Id\"::text FROM public.\"notification_events\" ORDER BY 1"));
+        Assert.Empty(await UserRowsAsync(connection, member.Value, $"SELECT \"Id\"::text FROM public.\"notification_events\" WHERE \"Id\" = '{foreignEvent}'"));
+        Assert.Equal(1, await UserExecuteAsync(connection, member.Value, "UPDATE public.\"user_notifications\" SET \"ReadAt\" = now() WHERE \"ReadAt\" IS NULL"));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege,
+            (await UserDeniedAsync(connection, member.Value, $"UPDATE public.\"user_notifications\" SET \"EventId\" = '{foreignEvent}'")).SqlState);
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege,
+            (await UserDeniedAsync(connection, member.Value, $"UPDATE public.\"user_notifications\" SET \"UserId\" = '{other.Value}'")).SqlState);
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege,
+            (await UserDeniedAsync(connection, member.Value, $"INSERT INTO public.\"user_notifications\" (\"Id\", \"EventId\", \"UserId\", \"TenantId\") VALUES ('{Guid.NewGuid()}', '{ownEvent}', '{member.Value}', '{tenantA.Value}')")).SqlState);
+        Assert.Equal(0, await UserExecuteAsync(connection, member.Value, "DELETE FROM public.\"user_notifications\""));
+        Assert.Empty(await UserRowsAsync(connection, null, "SELECT \"Id\"::text FROM public.\"user_notifications\""));
+        Assert.Empty(await UserRowsAsync(connection, Guid.Empty, "SELECT \"Id\"::text FROM public.\"user_notifications\""));
+
+        Assert.Equal(0, await CountAsync(connection, tenantA.Value, false, "SELECT count(*) FROM public.\"user_notifications\""));
+        Assert.Equal(0, await ExecuteAsync(connection, tenantA.Value, false, "UPDATE public.\"user_notifications\" SET \"ReadAt\" = now()"));
+        Assert.Equal(0, await ExecuteAsync(connection, tenantA.Value, false, "DELETE FROM public.\"user_notifications\""));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege,
+            (await DeniedAsync(connection, tenantA.Value, false, $"INSERT INTO public.\"user_notifications\" (\"Id\", \"EventId\", \"UserId\", \"TenantId\") VALUES ('{Guid.NewGuid()}', '{ownEvent}', '{other.Value}', '{Guid.NewGuid()}')")).SqlState);
+        Assert.Equal(1, await ExecuteAsync(connection, tenantA.Value, false, $"INSERT INTO public.\"user_notifications\" (\"Id\", \"EventId\", \"UserId\", \"TenantId\") VALUES ('{Guid.NewGuid()}', '{foreignEvent}', '{member.Value}', '{tenantA.Value}')"));
+        Assert.Equal(3, await CountAsync(connection, null, true, $"SELECT count(*) FROM public.\"user_notifications\" WHERE \"EventId\" IN ('{ownEvent}', '{foreignEvent}')"));
+
+        var tenantB = await _kit.AddTenantAsync();
+        var tenantBEvent = Guid.NewGuid();
+        var platformEvent = Guid.NewGuid();
+        await fixture.ExecuteAsync($$"""
+            INSERT INTO public."notification_events" ("Id", "TenantId", "Type", "Phase", "Severity", "SubjectKind", "SubjectName", "FactsJson", "DedupKey", "OccurredAt", "CreatedAt") VALUES
+              ('{{tenantBEvent}}', '{{tenantB.Value}}', 'backup_failed', 'Raised', 'Warning', 'backup', 'tenant b event', '{}', 'rls-tenant-b', now(), now()),
+              ('{{platformEvent}}', NULL, 'security_alert', 'Raised', 'Warning', 'user', 'platform event', '{}', 'rls-platform', now(), now());
+            """);
+        string Insert(Guid eventId, string tenant) =>
+            $"INSERT INTO public.\"user_notifications\" (\"Id\", \"EventId\", \"UserId\", \"TenantId\") VALUES ('{Guid.NewGuid()}', '{eventId}', '{member.Value}', {tenant})";
+        var ownTenant = $"'{tenantA.Value}'";
+        foreach (var eventId in new[] { tenantBEvent, platformEvent })
+            Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, (await DeniedAsync(connection, tenantA.Value, false, Insert(eventId, ownTenant))).SqlState);
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await DeniedAsync(connection, tenantA.Value, false, Insert(platformEvent, "NULL"))).SqlState);
+        var sharedEvent = Guid.NewGuid();
+        await fixture.ExecuteAsync($$"""
+            INSERT INTO public."notification_events" ("Id", "TenantId", "Type", "Phase", "Severity", "SubjectKind", "SubjectName", "FactsJson", "DedupKey", "OccurredAt", "CreatedAt")
+            VALUES ('{{sharedEvent}}', '{{tenantA.Value}}', 'artifact_shared', 'Raised', 'Info', 'artifact', 'shared', '{}', 'rls-shared', now(), now());
+            """);
+        foreach (var (eventId, tenant, platform) in new[] { (sharedEvent, ownTenant, false), (platformEvent, "NULL", true) })
+        {
+            await using var transaction = await connection.BeginTransactionAsync();
+            await SetScopeAsync(connection, transaction, platform ? null : tenantA.Value, platform);
+            await using var insert = new NpgsqlCommand(Insert(eventId, tenant), connection, transaction);
+            Assert.Equal(1, await insert.ExecuteNonQueryAsync());
+            await transaction.CommitAsync();
+        }
+        Assert.Equal(new[] { sharedEvent.ToString("D"), platformEvent.ToString("D") }.Order(StringComparer.Ordinal),
+            await UserRowsAsync(connection, member.Value, $"SELECT \"Id\"::text FROM public.\"notification_events\" WHERE \"Id\" IN ('{sharedEvent}', '{platformEvent}', '{tenantBEvent}') ORDER BY 1"));
     }
 
     [Fact]
@@ -205,12 +322,51 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
         Assert.Contains("IX_backup_runs_TenantId", runPlan, StringComparison.Ordinal);
     }
 
-    private static async Task<string> ExplainAsync(NpgsqlConnection connection, Guid tenant, string sql, Action<NpgsqlCommand>? parameters = null)
+    [Fact]
+    public async Task InboxAndAuditListQueriesKeepTheirIndexes()
+    {
+        var tenant = await _kit.AddTenantAsync();
+        var user = UserId.New();
+        await using (var database = fixture.CreatePlatformContext())
+        {
+            database.Users.Add(new User(user, "Plan inbox user"));
+            await database.SaveChangesAsync();
+        }
+        await fixture.ExecuteAsync($$"""
+            INSERT INTO public."notification_events" ("Id", "TenantId", "Type", "Phase", "Severity", "SubjectKind", "SubjectName", "FactsJson", "DedupKey", "OccurredAt", "CreatedAt")
+            SELECT gen_random_uuid(), '{{tenant.Value}}', 'backup_failed', 'Raised', 'Warning', 'backup', 'plan', '{}', 'plan-' || entry, now() - (entry || ' seconds')::interval, now()
+            FROM generate_series(1, 5000) entry;
+            INSERT INTO public."user_notifications" ("Id", "EventId", "UserId")
+            SELECT gen_random_uuid(), notification_event."Id", '{{user.Value}}' FROM public."notification_events" notification_event WHERE notification_event."DedupKey" LIKE 'plan-%';
+            INSERT INTO public."audit_events" ("Id", "At", "ActorUserId", "ActorKind", "Action", "TenantId", "TargetType", "TargetId", "DetailsJson")
+            SELECT gen_random_uuid(), now() - (entry || ' seconds')::interval, '{{user.Value}}', 4, 'backup_job.created', '{{tenant.Value}}', 'backup_job', entry::text, '{}'
+            FROM generate_series(1, 5000) entry;
+            """);
+
+        await using var connection = await OpenRuntimeAsync();
+        var inboxPlan = await ExplainAsync(connection, null, false, user.Value, """
+            SELECT "Id", "EventId", "ReadAt", "RecognizedAt" FROM public."user_notifications" WHERE "UserId" = @user
+            """, command => command.Parameters.AddWithValue("user", user.Value));
+        var auditPlan = await ExplainAsync(connection, null, true, null, """
+            SELECT "Id", "At", "ActorUserId", "ActorKind", "Action", "TenantId", "TargetType", "TargetId", "DetailsJson"
+            FROM public."audit_events" WHERE "TenantId" = @tenant ORDER BY "At" DESC, "Id" DESC LIMIT 50
+            """, command => command.Parameters.AddWithValue("tenant", tenant.Value));
+
+        output.WriteLine($"inbox list plan:{Environment.NewLine}{inboxPlan}");
+        output.WriteLine($"audit list plan:{Environment.NewLine}{auditPlan}");
+        Assert.Contains("IX_user_notifications_UserId", inboxPlan, StringComparison.Ordinal);
+        Assert.Contains("IX_audit_events_TenantId_At", auditPlan, StringComparison.Ordinal);
+    }
+
+    private static Task<string> ExplainAsync(NpgsqlConnection connection, Guid tenant, string sql, Action<NpgsqlCommand>? parameters = null) =>
+        ExplainAsync(connection, tenant, false, null, sql, parameters);
+
+    private static async Task<string> ExplainAsync(NpgsqlConnection connection, Guid? tenant, bool platform, Guid? user, string sql, Action<NpgsqlCommand>? parameters = null)
     {
         await using var transaction = await connection.BeginTransactionAsync();
         try
         {
-            await SetScopeAsync(connection, transaction, tenant, false);
+            await SetScopeAsync(connection, transaction, tenant, platform, user);
             await using var command = new NpgsqlCommand("EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) " + sql, connection, transaction);
             parameters?.Invoke(command);
             await using var reader = await command.ExecuteReaderAsync();
@@ -376,11 +532,12 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
         return connection;
     }
 
-    private static async Task SetScopeAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid? tenant, bool platform)
+    private static async Task SetScopeAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid? tenant, bool platform, Guid? user = null)
     {
-        await using var command = new NpgsqlCommand("SELECT set_config('app.tenant_id', @tenant, true), set_config('app.platform_operation', @platform, true)", connection, transaction);
+        await using var command = new NpgsqlCommand("SELECT set_config('app.tenant_id', @tenant, true), set_config('app.platform_operation', @platform, true), set_config('app.user_id', @user, true)", connection, transaction);
         command.Parameters.AddWithValue("tenant", tenant?.ToString("D") ?? string.Empty);
         command.Parameters.AddWithValue("platform", platform ? "on" : string.Empty);
+        command.Parameters.AddWithValue("user", user?.ToString("D") ?? string.Empty);
         await command.ExecuteNonQueryAsync();
     }
 
@@ -425,6 +582,54 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
         try
         {
             await SetScopeAsync(connection, transaction, tenant, platform);
+            await using var command = new NpgsqlCommand(sql, connection, transaction);
+            return await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync());
+        }
+        finally
+        {
+            await transaction.RollbackAsync();
+        }
+    }
+
+    private static async Task<string[]> UserRowsAsync(NpgsqlConnection connection, Guid? user, string sql)
+    {
+        await using var transaction = await connection.BeginTransactionAsync();
+        try
+        {
+            await SetScopeAsync(connection, transaction, null, false, user);
+            await using var command = new NpgsqlCommand(sql, connection, transaction);
+            await using var reader = await command.ExecuteReaderAsync();
+            var rows = new List<string>();
+            while (await reader.ReadAsync()) rows.Add(reader.GetString(0));
+            return rows.ToArray();
+        }
+        finally
+        {
+            await transaction.RollbackAsync();
+        }
+    }
+
+    private static async Task<int> UserExecuteAsync(NpgsqlConnection connection, Guid? user, string sql)
+    {
+        await using var transaction = await connection.BeginTransactionAsync();
+        try
+        {
+            await SetScopeAsync(connection, transaction, null, false, user);
+            await using var command = new NpgsqlCommand(sql, connection, transaction);
+            return await command.ExecuteNonQueryAsync();
+        }
+        finally
+        {
+            await transaction.RollbackAsync();
+        }
+    }
+
+    private static async Task<PostgresException> UserDeniedAsync(NpgsqlConnection connection, Guid? user, string sql)
+    {
+        await using var transaction = await connection.BeginTransactionAsync();
+        try
+        {
+            await SetScopeAsync(connection, transaction, null, false, user);
             await using var command = new NpgsqlCommand(sql, connection, transaction);
             return await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync());
         }

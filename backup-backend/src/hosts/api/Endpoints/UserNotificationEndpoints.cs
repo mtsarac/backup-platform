@@ -3,8 +3,10 @@ using System.Text;
 using BackupPlatform.Api.Push;
 using BackupPlatform.Application.Identity;
 using BackupPlatform.Domain.Audit;
+using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Notifications;
+using BackupPlatform.Domain.Tenancy;
 using BackupPlatform.Identity;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -22,32 +24,47 @@ public static class UserNotificationEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> ListAsync(ICurrentUser currentUser, DbContextOptions<PlatformDbContext> options, CancellationToken cancellationToken)
+    private static async Task<IResult> ListAsync(ICurrentUser currentUser, IUserAccessStore userAccessStore, ICentralAuthorizationService authorization,
+        DbContextOptions<PlatformDbContext> options, CancellationToken cancellationToken)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
         var userId = currentUser.UserId!;
-        var rows = await (from item in context.VisibleUserNotifications(userId).AsNoTracking()
+        await using var context = PlatformOperationsDbContext.CreateForUser(options, userId);
+        var rows = await (from item in context.UserNotifications.AsNoTracking()
             join notificationEvent in context.NotificationEvents.AsNoTracking() on item.EventId equals notificationEvent.Id
             where item.UserId == userId
             orderby notificationEvent.OccurredAt descending, item.Id
-            select new { item.Id, item.EventId, notificationEvent.Type, notificationEvent.SubjectName, notificationEvent.OccurredAt, item.ReadAt, item.RecognizedAt, notificationEvent.TenantId, notificationEvent.SubjectKind, notificationEvent.SubjectId, notificationEvent.Severity, notificationEvent.Phase, notificationEvent.Facts })
-            .ToListAsync(cancellationToken);
-        return Results.Ok(rows.Select(row => new InAppNotificationMessage(row.Id, row.EventId, row.Type, row.SubjectName, row.OccurredAt, row.ReadAt, row.RecognizedAt, row.TenantId?.Value, row.SubjectKind, row.SubjectId, row.Severity.ToString().ToLowerInvariant(), row.Phase.ToString().ToLowerInvariant(), row.Facts)));
+            select new
+            {
+                item.Id, item.EventId, notificationEvent.Type, notificationEvent.SubjectName, notificationEvent.OccurredAt, item.ReadAt, item.RecognizedAt,
+                notificationEvent.TenantId, notificationEvent.SubjectKind, notificationEvent.SubjectId, notificationEvent.Severity, notificationEvent.Phase, notificationEvent.Facts
+            }).ToListAsync(cancellationToken);
+        var platformAdmin = await authorization.IsPlatformAdminAsync(userId, cancellationToken);
+        var memberships = (await userAccessStore.ListTenantsAsync(userId, cancellationToken)).Select(access => access.TenantId).ToHashSet();
+        return Results.Ok(rows
+            .Where(row => row.TenantId is null || platformAdmin || memberships.Contains(row.TenantId))
+            .Select(row => new InAppNotificationMessage(row.Id, row.EventId, row.Type, row.SubjectName, row.OccurredAt, row.ReadAt, row.RecognizedAt,
+                row.TenantId?.Value, row.SubjectKind, row.SubjectId, row.Severity.ToString().ToLowerInvariant(), row.Phase.ToString().ToLowerInvariant(), row.Facts)));
     }
 
-    private static async Task<IResult> ReadAsync(Guid id, ICurrentUser currentUser, DbContextOptions<PlatformDbContext> options, TimeProvider time, CancellationToken cancellationToken)
+    private static async Task<IResult> ReadAsync(Guid id, ICurrentUser currentUser, IUserAccessStore userAccessStore, ICentralAuthorizationService authorization,
+        DbContextOptions<PlatformDbContext> options, TimeProvider time, CancellationToken cancellationToken)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
         var userId = currentUser.UserId!;
-        var query = context.VisibleUserNotifications(userId).Where(item => item.Id == id);
-        var updated = await query.Where(item => item.ReadAt == null)
+        await using var context = PlatformOperationsDbContext.CreateForUser(options, userId);
+        var row = await context.UserNotifications.AsNoTracking().SingleOrDefaultAsync(item => item.Id == id && item.UserId == userId, cancellationToken);
+        if (row is null) return Results.NotFound();
+        if (row.TenantId is { } tenantId && !await authorization.IsPlatformAdminAsync(userId, cancellationToken)
+            && !(await userAccessStore.ListTenantsAsync(userId, cancellationToken)).Any(access => access.TenantId == tenantId))
+            return Results.NotFound();
+        await context.UserNotifications.Where(item => item.Id == id && item.UserId == userId && item.ReadAt == null)
             .ExecuteUpdateAsync(set => set.SetProperty(item => item.ReadAt, time.GetUtcNow()), cancellationToken);
-        return updated != 0 || await query.AnyAsync(cancellationToken) ? Results.NoContent() : Results.NotFound();
+        return Results.NoContent();
     }
 
     private static async Task<IResult> RecognizeAsync(Guid id, ICurrentUser currentUser, DbContextOptions<PlatformDbContext> options, TimeProvider time, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var userId = currentUser.UserId!;
         var notificationEvent = await (from item in context.VisibleUserNotifications(userId).AsNoTracking()
             join joined in context.NotificationEvents.AsNoTracking() on item.EventId equals joined.Id
@@ -74,6 +91,7 @@ public static class UserNotificationEndpoints
         context.RecordAudit(AuditEvent.Record(now, userId, AuditActorKind.User, AuditActions.SignInRecognized, null,
             "user", userId.ToString(), new Dictionary<string, object?> { ["result"] = "recognized" }));
         await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return Results.NoContent();
     }
 }

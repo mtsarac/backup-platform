@@ -14,6 +14,7 @@ internal sealed class UserNotificationConfiguration : IEntityTypeConfiguration<U
         builder.HasKey(notification => notification.Id);
         builder.Property(notification => notification.Id).ValueGeneratedNever();
         builder.Property(notification => notification.UserId).HasConversion<UserIdConverter>().IsRequired();
+        builder.Property(notification => notification.TenantId).HasConversion<TenantIdConverter>();
         builder.Property(notification => notification.ReadAt).HasColumnType("timestamp with time zone");
         builder.Property(notification => notification.EmailHandledAt).HasColumnType("timestamp with time zone");
         builder.Property(notification => notification.RecognizedAt).HasColumnType("timestamp with time zone");

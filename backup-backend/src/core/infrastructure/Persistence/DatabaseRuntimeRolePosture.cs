@@ -141,8 +141,41 @@ public static class DatabaseRuntimeRolePosture
                 var schema = reader.GetString(0);
                 var table = reader.GetString(1);
                 if (schema == "public" && !inventory.Contains(table)) continue;
+                if (schema == "public" && table == "user_notifications" && reader.GetString(2) == "UPDATE") continue;
                 if (!reader.GetBoolean(3))
                     failures.Add($"runtime role \"{currentUser}\" is missing the {reader.GetString(2)} grant on table \"{schema}.{table}\"");
+            }
+        }
+
+        await using (var tableWideUpdate = new NpgsqlCommand("""
+            SELECT has_table_privilege(current_user, relation.oid, 'UPDATE')
+            FROM pg_class relation
+            JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace
+            WHERE namespace.nspname = 'public' AND relation.relname = 'user_notifications'
+            """, connection))
+        {
+            if ((bool)(await tableWideUpdate.ExecuteScalarAsync(cancellationToken))!)
+                failures.Add($"runtime role \"{currentUser}\" has a table wide UPDATE grant on table \"public.user_notifications\"");
+        }
+        var updatableColumns = new HashSet<string>(StringComparer.Ordinal) { "ReadAt", "EmailHandledAt", "RecognizedAt" };
+        await using (var columns = new NpgsqlCommand("""
+            SELECT attribute.attname, has_column_privilege(current_user, relation.oid, attribute.attnum, 'UPDATE')
+            FROM pg_class relation
+            JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace
+            JOIN pg_attribute attribute ON attribute.attrelid = relation.oid
+            WHERE namespace.nspname = 'public' AND relation.relname = 'user_notifications'
+              AND attribute.attnum > 0 AND NOT attribute.attisdropped
+            ORDER BY attribute.attnum
+            """, connection))
+        await using (var reader = await columns.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var column = reader.GetString(0);
+                if (reader.GetBoolean(1) == updatableColumns.Contains(column)) continue;
+                failures.Add(reader.GetBoolean(1)
+                    ? $"runtime role \"{currentUser}\" has an UPDATE grant on column \"user_notifications.{column}\""
+                    : $"runtime role \"{currentUser}\" is missing the UPDATE grant on column \"user_notifications.{column}\"");
             }
         }
 
@@ -324,26 +357,31 @@ public static class DatabaseRuntimeRolePosture
                 if (!state.Enabled) failures.Add($"protected table \"{entry.Name}\" has row level security disabled");
                 if (!state.Forced) failures.Add($"protected table \"{entry.Name}\" has row level security not forced");
                 var actual = policies.TryGetValue(entry.Name, out var rows) ? rows : [];
-                foreach (var expected in new[] { TenantPolicyConvention.ReadPolicy, TenantPolicyConvention.WritePolicy })
+                var expectedPolicies = TenantPolicyConvention.Policies(entry.Name);
+                foreach (var expected in expectedPolicies)
                 {
-                    if (actual.All(row => row.Name != expected))
-                        failures.Add($"protected table \"{entry.Name}\" is missing its expected policy \"{expected}\"");
+                    if (actual.All(row => row.Name != expected.Name))
+                        failures.Add($"protected table \"{entry.Name}\" is missing its expected policy \"{expected.Name}\"");
                 }
-                (string? Qual, string? WithCheck)? canonical = canProbe ? await ExpectedExpressionsAsync(connection, entry.Name, cancellationToken) : null;
+                Dictionary<string, (string? Qual, string? WithCheck)>? canonical = canProbe ? await ExpectedExpressionsAsync(connection, entry.Name, cancellationToken) : null;
                 foreach (var row in actual)
                 {
-                    if (row.Name is not (TenantPolicyConvention.ReadPolicy or TenantPolicyConvention.WritePolicy))
+                    var expected = expectedPolicies.FirstOrDefault(policy => policy.Name == row.Name);
+                    if (expected is null)
+                    {
                         failures.Add($"protected table \"{entry.Name}\" has an unexpected policy \"{row.Name}\"");
-                    else if (row.Permissive != "PERMISSIVE" || !row.Roles.Contains("public"))
+                        continue;
+                    }
+                    var label = row.Name == TenantPolicyConvention.ReadPolicy ? "read policy"
+                        : row.Name == TenantPolicyConvention.WritePolicy ? "write policy"
+                        : $"policy \"{row.Name}\"";
+                    if (row.Permissive != "PERMISSIVE" || !row.Roles.Contains("public"))
                         failures.Add($"protected table \"{entry.Name}\" policy \"{row.Name}\" is not a permissive public policy");
-                    else if (row.Name == TenantPolicyConvention.ReadPolicy && row.Command != "SELECT")
-                        failures.Add($"protected table \"{entry.Name}\" read policy is not for SELECT");
-                    else if (row.Name == TenantPolicyConvention.WritePolicy && row.Command != "ALL")
-                        failures.Add($"protected table \"{entry.Name}\" write policy is not for ALL");
-                    else if (canonical is { } readExpectation && row.Name == TenantPolicyConvention.ReadPolicy && row.Qual != readExpectation.Qual)
-                        failures.Add($"protected table \"{entry.Name}\" read policy expression differs from the expected tenant scope: expected {readExpectation.Qual}, found {row.Qual}");
-                    else if (canonical is { } writeExpectation && row.Name == TenantPolicyConvention.WritePolicy && (row.Qual != writeExpectation.Qual || row.WithCheck != writeExpectation.WithCheck))
-                        failures.Add($"protected table \"{entry.Name}\" write policy expression differs from the expected tenant scope: expected {writeExpectation.Qual} / {writeExpectation.WithCheck}, found {row.Qual} / {row.WithCheck}");
+                    else if (row.Command != expected.Command)
+                        failures.Add($"protected table \"{entry.Name}\" {label} is not for {expected.Command}");
+                    else if (canonical is not null && canonical.TryGetValue(expected.Name, out var expression)
+                        && (row.Qual != expression.Qual || row.WithCheck != expression.WithCheck))
+                        failures.Add($"protected table \"{entry.Name}\" {label} expression differs from the expected tenant scope: expected {expression.Qual} / {expression.WithCheck}, found {row.Qual} / {row.WithCheck}");
                 }
             }
         }
@@ -376,33 +414,30 @@ public static class DatabaseRuntimeRolePosture
         return false;
     }
 
-    private static async Task<(string? Qual, string? WithCheck)> ExpectedExpressionsAsync(NpgsqlConnection connection, string table, CancellationToken cancellationToken)
+    private static async Task<Dictionary<string, (string? Qual, string? WithCheck)>> ExpectedExpressionsAsync(NpgsqlConnection connection, string table, CancellationToken cancellationToken)
     {
-        var predicate = TenantPolicyConvention.Predicate(table);
         try
         {
             var columns = await ProbeColumnsAsync(connection, table, cancellationToken);
             await using (var create = new NpgsqlCommand($"CREATE TEMP TABLE pg_temp.\"{table}\" ({columns})", connection))
                 await create.ExecuteNonQueryAsync(cancellationToken);
-            await using (var policy = new NpgsqlCommand($"""
-                CREATE POLICY probe_read ON pg_temp."{table}" FOR SELECT USING ({predicate});
-                CREATE POLICY probe_write ON pg_temp."{table}" FOR ALL USING ({predicate}) WITH CHECK ({predicate});
-                """, connection))
-                await policy.ExecuteNonQueryAsync(cancellationToken);
+            foreach (var policy in TenantPolicyConvention.Policies(table))
+            {
+                var usingClause = policy.Using is { } usingExpression ? $" USING ({usingExpression})" : string.Empty;
+                var withCheck = policy.WithCheck is { } check ? $" WITH CHECK ({check})" : string.Empty;
+                await using var statement = new NpgsqlCommand($"CREATE POLICY {policy.Name} ON pg_temp.\"{table}\" FOR {policy.Command}{usingClause}{withCheck}", connection);
+                await statement.ExecuteNonQueryAsync(cancellationToken);
+            }
             await using var read = new NpgsqlCommand("""
                 SELECT policyname, qual, with_check FROM pg_policies
                 WHERE schemaname = (SELECT nspname FROM pg_namespace WHERE oid = pg_my_temp_schema()) AND tablename = @table
                 """, connection);
             read.Parameters.AddWithValue("table", table);
             await using var reader = await read.ExecuteReaderAsync(cancellationToken);
-            string? qual = null;
-            string? withCheck = null;
+            var expressions = new Dictionary<string, (string? Qual, string? WithCheck)>(StringComparer.Ordinal);
             while (await reader.ReadAsync(cancellationToken))
-            {
-                if (reader.GetString(0) == "probe_read") qual = reader.IsDBNull(1) ? null : reader.GetString(1);
-                if (reader.GetString(0) == "probe_write") withCheck = reader.IsDBNull(2) ? null : reader.GetString(2);
-            }
-            return (qual, withCheck);
+                expressions[reader.GetString(0)] = (reader.IsDBNull(1) ? null : reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2));
+            return expressions;
         }
         finally
         {
