@@ -13,9 +13,10 @@ export function Why({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
-export function Question({ title, why, children, headingLevel, compact, table, headingRef }: { title: string; why: string; children?: ReactNode; headingLevel?: 2 | 3; compact?: boolean; table?: boolean; headingRef?: Ref<HTMLHeadingElement> }) {
+export function Question({ title, why, children, headingLevel, compact, table, headingRef }: { title: ReactNode; why: string; children?: ReactNode; headingLevel?: 2 | 3; compact?: boolean; table?: boolean; headingRef?: Ref<HTMLHeadingElement> }) {
   useLanguage()
-  return <Section card={!compact} flush={table} title={title} headingLevel={headingLevel} headingRef={headingRef} headerClassName={compact ? 'border-0 pb-0' : undefined} description={compact ? undefined : <Why>{why}</Why>}>{children}</Section>
+  if (compact) return <div className="space-y-4">{headingLevel && <h3 className="text-base font-semibold text-foreground">{title}</h3>}{children}</div>
+  return <Section card flush={table} title={title} headingLevel={headingLevel} headingRef={headingRef} description={<Why>{why}</Why>}>{children}</Section>
 }
 
 export function PresetChoice({ label, options }: { label: string; options: readonly { text: string; pressed: boolean; onSelect: () => void }[]}) {

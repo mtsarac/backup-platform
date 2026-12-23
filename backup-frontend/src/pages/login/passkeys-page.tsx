@@ -123,34 +123,9 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
     { key: 'createdAt', header: tx('Kayıt tarihi'), sortable: true, render: passkey => formatDateTime(passkey.createdAt) },
     { key: 'lastUsedAt', header: tx('Son kullanım'), sortable: true, render: passkey => passkey.lastUsedAt ? formatDateTime(passkey.lastUsedAt) : '-' },
   ]
-  const body = (
-    <div className="space-y-6">
-      {!embedded && <PageHeader
-        title={tx('Geçiş anahtarları')}
-        description={tx('Geçiş anahtarlarınızı görüntüleyin ve yönetin.')}
-        actions={
-          large ? (
-          <Button
-            disabled={addOpen || addPending}
-            onClick={() => {
-              setAddOpen(true)
-              setAddError(null)
-              setAddName('')
-              setAddPassword('')
-            }}
-          >
-            <Plus aria-hidden="true" className="size-4" />
-            {tx('Geçiş anahtarı ekle')}
-          </Button>
-          ) : undefined}
-        tabs={<AccountTabs />}
-      />}
-
-      {!large && <DesktopNotice />}
-      {recoveryCodes.length > 0 && <RecoveryCodesDialog codes={recoveryCodes} onClose={() => setRecoveryCodes([])} />}
-
+  const forms = <>
       {large && addOpen && (
-        <Section card headingLevel={embedded ? 3 : 2} title={tx('Geçiş anahtarı ekle')}><form onSubmit={handleAdd} className="space-y-4">
+        <Section card title={tx('Geçiş anahtarı ekle')}><form onSubmit={handleAdd} className="space-y-4">
           <Field label={tx('Geçiş anahtarı adı')} required>
             {(control) => (
               <TextInput
@@ -197,7 +172,7 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
       )}
 
       {large && deleteTarget && (
-        <Section card headingLevel={embedded ? 3 : 2} title={tx('Geçiş anahtarı kaldır')}><form onSubmit={handleDelete} className="space-y-4">
+        <Section card title={tx('Geçiş anahtarı kaldır')}><form onSubmit={handleDelete} className="space-y-4">
           <p className="text-sm text-muted-foreground">
             {tx('Bu geçiş anahtarını kaldırmak istediğinizden emin misiniz?')} (<strong>{deleteTarget.name}</strong>)
           </p>
@@ -235,8 +210,8 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
           </div>
         </form></Section>
       )}
-
-      <DataTable caption={tx('Geçiş anahtarları')} rows={table.items} columns={columns} keyExtractor={passkey => passkey.id}
+  </>
+  const list = <DataTable caption={tx('Geçiş anahtarları')} rows={table.items} columns={columns} keyExtractor={passkey => passkey.id}
         sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'name' | 'createdAt' | 'lastUsedAt', dir) }}
         toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('Geçiş anahtarı ara'), placeholder: tx('Ad') }, onClear: () => table.setSearch('') }}
         pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize }}
@@ -244,8 +219,36 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
         emptyMessage={tx('Henüz geçiş anahtarı eklenmedi.')}
         rowActions={large ? passkey => <DropdownMenuItem onClick={() => { setDeleteTarget(passkey); setDeleteError(null); setDeletePassword('') }}>{tx('Kaldır')}</DropdownMenuItem> : undefined}
         rowActionsLabel={passkey => passkey.name} />
-    </div>
-  )
-  return embedded ? <Section card flush title={tx('Geçiş anahtarları')} description={tx('Geçiş anahtarlarınızı görüntüleyin ve yönetin.')}
-    actions={large && <Button disabled={addOpen || addPending} onClick={() => { setAddOpen(true); setAddError(null); setAddName(''); setAddPassword('') }}><Plus aria-hidden="true" className="size-4" />{tx('Geçiş anahtarı ekle')}</Button>}>{body}</Section> : body
+  return <div className="space-y-6">
+      {!embedded && <PageHeader
+        title={tx('Geçiş anahtarları')}
+        description={tx('Geçiş anahtarlarınızı görüntüleyin ve yönetin.')}
+        actions={
+          large ? (
+          <Button
+            disabled={addOpen || addPending}
+            onClick={() => {
+              setAddOpen(true)
+              setAddError(null)
+              setAddName('')
+              setAddPassword('')
+            }}
+          >
+            <Plus aria-hidden="true" className="size-4" />
+            {tx('Geçiş anahtarı ekle')}
+          </Button>
+          ) : undefined}
+        tabs={<AccountTabs />}
+      />}
+
+      {!large && <DesktopNotice />}
+      {recoveryCodes.length > 0 && <RecoveryCodesDialog codes={recoveryCodes} onClose={() => setRecoveryCodes([])} />}
+    {embedded
+      ? <>
+        <Section card flush title={tx('Geçiş anahtarları')} description={tx('Geçiş anahtarlarınızı görüntüleyin ve yönetin.')}
+          actions={large && <Button disabled={addOpen || addPending} onClick={() => { setAddOpen(true); setAddError(null); setAddName(''); setAddPassword('') }}><Plus aria-hidden="true" className="size-4" />{tx('Geçiş anahtarı ekle')}</Button>}>{list}</Section>
+        {forms}
+      </>
+      : <>{forms}{list}</>}
+  </div>
 }

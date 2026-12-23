@@ -21,7 +21,7 @@ describe('Section', () => {
     expect(within(region).getByText('içerik')).toBeInTheDocument()
   })
 
-  it('draws the card only when asked, and never around a table section', () => {
+  it('draws a card only when asked, and never around a table section', () => {
     render(<>
       <Section title="Plain">a</Section>
       <Section title="Boxed" card>b</Section>
@@ -33,17 +33,25 @@ describe('Section', () => {
     expect(card('Listed')).toBeNull()
   })
 
-  it('leaves a table section without any frame of its own once the page has moved to cards', () => {
+  it('frames the table of a page that has not moved to cards, and leaves a moved table section to the table', () => {
     render(<>
       <Section title="Old" flush>a</Section>
-      <Section title="New" card flush><p>b</p></Section>
+      <Section title="New" card flush>b</Section>
     </>)
-    expect(screen.getByRole('region', { name: 'Old' }).lastElementChild).toHaveClass('border')
-    expect(screen.getByText('b').parentElement).not.toHaveClass('border')
+    const framed = (name: string) => screen.getByRole('region', { name }).querySelector('[data-slot=table-frame]') !== null
+    expect(framed('Old')).toBe(true)
+    expect(framed('New')).toBe(false)
   })
 
-  it('keeps the danger tone on a card', () => {
-    render(<Section title="Sil" card tone="danger">x</Section>)
-    expect(screen.getByRole('region', { name: 'Sil' })).toHaveClass('border-destructive/30')
+  it('marks a danger zone with and without the card', () => {
+    render(<>
+      <Section title="Sil" tone="danger">x</Section>
+      <Section title="Hesabı sil" card tone="danger">y</Section>
+      <Section title="Profil" card>z</Section>
+    </>)
+    const tone = (name: string) => screen.getByRole('region', { name }).getAttribute('data-tone')
+    expect(tone('Sil')).toBe('danger')
+    expect(tone('Hesabı sil')).toBe('danger')
+    expect(tone('Profil')).toBeNull()
   })
 })

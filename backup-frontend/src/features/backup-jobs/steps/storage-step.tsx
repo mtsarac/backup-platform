@@ -22,7 +22,7 @@ export function StorageStep({ form }: { form: JobFormState }) {
   }
 
   return <>
-    <Question compact={Boolean(form.job)} title={form.job ? tx("Hedef") : tx("Yedek nereye yazılsın?")} why={tx("Yedeğin güvenle saklanacağı yeri seçmeniz gerekir; seçmezseniz varsayılan depolama kullanılır.")}>
+    <Question compact={Boolean(form.job)} title={tx("Yedek nereye yazılsın?")} why={tx("Yedeğin güvenle saklanacağı yeri seçmeniz gerekir; seçmezseniz varsayılan depolama kullanılır.")}>
       <div role="group" aria-label={tx('Yeni depolama hedefi ekle')} className="mb-4 flex flex-wrap gap-2">
         <Button type="button" variant="outline" size="sm" disabled={!form.values.agentId} onClick={() => setAddingDisk(true)}>{tx('Yerel disk ekle')}</Button>
         {addableProviders.map(([provider, label]) => <Button key={provider} type="button" variant="outline" size="sm" onClick={() => setAddingProvider(provider)}>{tx('{0} ekle', { '0': label })}</Button>)}

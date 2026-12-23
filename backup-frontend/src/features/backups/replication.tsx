@@ -104,7 +104,7 @@ export function ReplicationSection({
   useLanguage()
   if (!replication) return null
   return (
-    <Section card flush title={tx("Replikasyon")} description={replicationCounts(replication)} actions={<ReplicationBadge replication={replication} />}>
+    <Section card flush={replication.destinations.length > 0} title={tx("Replikasyon")} description={replicationCounts(replication)} actions={<ReplicationBadge replication={replication} />}>
       <div className="space-y-3">
         {replication.status === 'Degraded' && <Notice tone="warning">{tx("Yedek kullanılabilir ve politika karşılanıyor; mevcut doğrulanmış replikalardan indirme ve geri yükleme yapılabilir.")}</Notice>}
         {replication.status === 'InsufficientReplicas' && <Notice tone="warning">{tx("Politikanın gerektirdiği replika sayısına ulaşılamadı; ancak mevcut doğrulanmış replikalardan indirme ve geri yükleme mümkündür.")}</Notice>}

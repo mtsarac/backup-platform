@@ -83,7 +83,7 @@ export function MembershipsSection({ tenantId, tenantName, scope = 'platform' }:
   ]
   return <div className="space-y-6">
     {large && <AddMemberForm tenantId={tenantId} formRef={formRef} scope={scope} />}
-    <Section card={scope === 'tenant'} flush title={tx("Üyelikler")} description={tx("Üyeliği kaldırmak kullanıcı hesabını silmez.")}>
+    <Section card={scope === 'tenant'} flush={scope === 'tenant'} title={tx("Üyelikler")} description={tx("Üyeliği kaldırmak kullanıcı hesabını silmez.")}>
       {isForbidden(query.error)
         ? <AccessDenied what={scope === 'platform' ? platformOnlyMessage() : tx('Bu çalışma alanının üyelerini görüntüleme yetkiniz yok.')} />
         : <DataTable caption={tx('Üyelikler')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(member) => member.userId}

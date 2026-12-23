@@ -19,9 +19,9 @@ export function Section({ title, description, actions, children, card, flush, cl
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>}
-    {children !== undefined && <div className={cn('empty:hidden', flush && (card ? 'space-y-3' : 'overflow-hidden rounded-lg border border-border bg-background **:data-[slot=data-table]:rounded-none **:data-[slot=data-table]:border-0'), (title || actions) && (flush ? 'mt-3' : 'pt-4'))}>{children}</div>}
+    {children !== undefined && <div data-slot={flush && !card ? 'table-frame' : undefined} className={cn('empty:hidden', flush && (card ? 'space-y-3' : 'overflow-hidden rounded-lg border border-border bg-background **:data-[slot=data-table]:rounded-none **:data-[slot=data-table]:border-0'), (title || actions) && (flush ? 'mt-3' : 'pt-4'))}>{children}</div>}
   </>
-  return <section data-slot={framed ? 'card' : undefined} aria-labelledby={labelledBy} className={cn('min-w-0', framed && [cardClass, 'p-6 **:data-[slot=card]:border-0 **:data-[slot=card]:bg-transparent **:data-[slot=card]:p-0'], tone === 'danger' && !flush && cn('border-destructive/30', !framed && 'rounded-lg border p-4'), className)}>{content}</section>
+  return <section data-slot={framed ? 'card' : undefined} data-tone={tone === 'danger' ? tone : undefined} aria-labelledby={labelledBy} className={cn('min-w-0', framed && [cardClass, 'p-6 **:data-[slot=card]:border-0 **:data-[slot=card]:bg-transparent **:data-[slot=card]:p-0'], tone === 'danger' && !flush && cn('border-destructive/30', !framed && 'rounded-lg border p-4'), className)}>{content}</section>
 }
 
 export function Facts({ children, columns = 2 }: { children: ReactNode; columns?: 1 | 2 | 3 }) {

@@ -79,7 +79,7 @@ function TrialRestore({ tenantId, artifact }: { tenantId: string; artifact: NonN
   const blocked = restoreIneligibility(artifact)
   return <div className="space-y-3">
     <div className="space-y-1">
-      <h3 className="font-medium text-foreground">{tx('Deneme geri yüklemesi')}</h3>
+      <h4 className="font-medium text-foreground">{tx('Deneme geri yüklemesi')}</h4>
       <p className="text-sm text-muted-foreground">{tx('Yedeği yeni bir veritabanı olarak geri yükler; asıl verinize dokunmaz.')}</p>
     </div>
     {choice && 'skipped' in choice ? <p className="text-sm text-muted-foreground">{tx('Atlandı.')}</p>

@@ -1,4 +1,3 @@
-import { Section } from '@/components/ui/section'
 import { useId, useState } from 'react'
 import { Clock } from 'lucide-react'
 import { tx, useLanguage } from '@/lib/i18n'
@@ -121,7 +120,9 @@ export function ScheduleQuestion({ form, headingLevel }: Props) {
   const canType = values.configuration.engine === 'mssql'
   const fullZone = entryOf(values, 'Full')?.schedule.timeZone ?? 'UTC'
   const add = (backupType: BackupType) => set(current => ({ plan: [...current.plan, { backupType, schedule: defaultSchedule(backupType, fullZone), draft: null }] }))
-  return <Section card={!form.job} headingLevel={headingLevel} headerClassName={form.job ? 'border-0 pb-0' : undefined} title={<span className="flex items-center gap-2"><Clock aria-hidden className="size-4" />{tx('Yedek zamanlaması')}</span>} description={tx('Her yedek türünün kendi zamanlaması vardır. Tam yedek zorunludur; fark ve işlem günlüğü yedekleri isteğe bağlıdır.')}>
+  const why = tx('Her yedek türünün kendi zamanlaması vardır. Tam yedek zorunludur; fark ve işlem günlüğü yedekleri isteğe bağlıdır.')
+  return <Question compact={Boolean(form.job)} headingLevel={headingLevel} why={why} title={<span className="flex items-center gap-2"><Clock aria-hidden className="size-4" />{tx('Yedek zamanlaması')}</span>}>
+    {form.job && <p className="text-sm text-muted-foreground">{why}</p>}
     <div className="space-y-6">
       <ScheduleEntryEditor form={form} backupType="Full" headingLevel={headingLevel} />
       {canType && ['Differential', 'TransactionLog'].map(type => {
@@ -132,7 +133,7 @@ export function ScheduleQuestion({ form, headingLevel }: Props) {
           : <Button key={backupType} type="button" variant="outline" onClick={() => add(backupType)}>{tx('{0} zamanlaması ekle', { '0': statusLabel('backupType', backupType) })}</Button>
       })}
     </div>
-  </Section>
+  </Question>
 }
 
 export function RetentionQuestion({ form, headingLevel }: Props) {
