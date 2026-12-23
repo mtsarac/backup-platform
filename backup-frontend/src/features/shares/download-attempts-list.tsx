@@ -3,9 +3,7 @@ import type { Column } from '@/components/data/data-list'
 import { DataTable, type DataTableFacet } from '@/components/data/data-table'
 import { AccessDenied } from '@/components/auth/access-denied'
 import { Button } from '@/components/ui/button'
-import { Field } from '@/components/ui/field'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { TextInput } from '@/components/ui/text-input'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { isForbidden } from '@/lib/api/client'
@@ -23,20 +21,17 @@ export function DownloadAttemptsList({ scope, tenantFilter }: { scope: DownloadA
   const query = useDownloadAttempts(scope, toServerQuery(state))
 
   const columns: Column<DownloadAttemptView>[] = [
-    ...(platform ? [{ key: 'tenant', header: tx('Tenant'), sortable: true, render: (attempt: DownloadAttemptView) => attempt.tenantName || attempt.tenantId }] : []),
-    { key: 'artifact', header: tx('Yedek dosyası'), sortable: true, card: 'title', render: attempt => attempt.artifactName || attempt.artifactId },
-    { key: 'share', header: tx('Paylaşım'), render: attempt => attempt.shareId ? <span title={attempt.shareId}>#{attempt.shareId.slice(0, 8)}</span> : '-' },
-    { key: 'user', header: tx('Kullanıcı'), sortable: true, render: attempt => attempt.initiatingUserDisplayName || attempt.initiatingUserId },
-    { key: 'startedAt', header: tx('Başlangıç'), sortable: true, render: attempt => formatDateTime(attempt.startedAtUtc) },
-    { key: 'endedAt', header: tx('Bitiş'), sortable: true, render: attempt => (attempt.endedAtUtc ? formatDateTime(attempt.endedAtUtc) : '-') },
-    { key: 'result', header: tx('Sonuç'), sortable: true, card: 'status', render: attempt => <StatusBadge domain="downloadAttempt" status={attempt.result} /> },
-    { key: 'bytes', header: tx('Aktarılan veri'), sortable: true, render: attempt => formatBytes(attempt.bytesTransferred) },
-    {
-      key: 'failureReason',
-      header: tx('Hata / Red gerekçesi'),
-      wrap: true,
-      render: attempt => attempt.failureReason ? <span className="block min-w-48 text-destructive">{describeFailure(attempt.failureReason).what}</span> : '-',
-    },
+    { key: 'startedAt', header: tx('Tarih'), sortable: true, width: 'w-40', render: attempt => formatDateTime(attempt.startedAtUtc) },
+    ...(platform ? [{ key: 'tenant', header: tx('Çalışma alanı'), sortable: true, wrap: true, render: (attempt: DownloadAttemptView) => attempt.tenantName || attempt.tenantId }] : []),
+    { key: 'artifact', header: tx('Yedek dosyası'), sortable: true, card: 'title', wrap: true, render: attempt => attempt.artifactName || attempt.artifactId },
+    { key: 'user', header: tx('Kullanıcı'), sortable: true, wrap: true, render: attempt => attempt.initiatingUserDisplayName || attempt.initiatingUserId },
+    { key: 'result', header: tx('Sonuç'), sortable: true, wrap: true, card: 'status', width: 'w-[30%]', render: attempt => <div className="flex flex-wrap items-center gap-2">
+      <StatusBadge domain="downloadAttempt" status={attempt.result} />
+      {attempt.failureReason && <span className="text-destructive">{describeFailure(attempt.failureReason).what}</span>}
+    </div> },
+    { key: 'share', header: tx('Paylaşım'), hiddenByDefault: true, render: attempt => attempt.shareId ? <span title={attempt.shareId}>#{attempt.shareId.slice(0, 8)}</span> : '-' },
+    { key: 'endedAt', header: tx('Bitiş'), sortable: true, hiddenByDefault: true, wrap: true, render: attempt => (attempt.endedAtUtc ? formatDateTime(attempt.endedAtUtc) : '-') },
+    { key: 'bytes', header: tx('Aktarılan veri'), sortable: true, hiddenByDefault: true, render: attempt => formatBytes(attempt.bytesTransferred) },
   ]
   const details = (attempt: DownloadAttemptView) => {
     if (!attempt.failureReason) return []
@@ -47,14 +42,12 @@ export function DownloadAttemptsList({ scope, tenantFilter }: { scope: DownloadA
   const resultNames: Record<string, string> = { all: tx('Tümü'), Completed: tx('Tamamlandı'), Failed: tx('Başarısız'), Cancelled: tx('İptal edildi'), Refused: tx('Reddedildi') }
   const resultFacet: DataTableFacet = { key: 'result', label: tx('Sonuç'), value: state.filters.result, onChange: value => state.setFilter('result', value), options: Object.entries(resultNames).map(([value, label]) => ({ value: value === 'all' ? '' : value, label })) }
   const toolbar = {
-    search: { value: state.search, onChange: state.setSearch, label: tx('İndirme girişimi ara'), placeholder: tx('Yedek dosyası, kullanıcı veya sonuç') },
+    search: { value: state.search, onChange: state.setSearch, label: tx('İndirme girişimi ara'), placeholder: tx('Paylaşım, dosya, kullanıcı') },
     facets: [resultFacet],
-    extra: platform ? <>
+    extra: <>
       {tenantFilter}
-      <Field label={tx('Paylaşım')}>{control => <TextInput {...control} aria-label={tx('Paylaşım ID')} value={state.filters.shareId} onChange={event => state.setFilter('shareId', event.target.value)} />}</Field>
-      <Field label={tx('Yedek dosyası')}>{control => <TextInput {...control} aria-label={tx('Yedek dosyası ID')} value={state.filters.artifactId} onChange={event => state.setFilter('artifactId', event.target.value)} />}</Field>
-      <Field label={tx('Kullanıcı')}>{control => <TextInput {...control} aria-label={tx('Kullanıcı ID')} value={state.filters.userId} onChange={event => state.setFilter('userId', event.target.value)} />}</Field>
-    </> : undefined,
+      {(state.filters.shareId || state.filters.artifactId || state.filters.userId) && <span className="text-sm text-muted-foreground">{tx('Bağlantıdan gelen paylaşım, dosya veya kullanıcı filtresi uygulanıyor.')}</span>}
+    </>,
     active: state.filtering,
     onClear: state.filtering ? state.clear : undefined,
   }

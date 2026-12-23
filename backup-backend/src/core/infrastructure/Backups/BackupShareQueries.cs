@@ -148,8 +148,9 @@ internal static class BackupShareQueries
             rows = rows.Where(r => r.Result == wanted);
         }
 
+        var shareTerm = query.Search?.TrimStart('#').ToLowerInvariant() ?? string.Empty;
         var page = await rows
-            .ApplySearch(query, r => r.ArtifactName, r => r.UserName, r => r.TenantName, r => r.Result)
+            .ApplySearchOr(query, r => shareTerm != string.Empty && r.ShareId != null && r.ShareId.ToString()!.Contains(shareTerm), r => r.ArtifactName, r => r.UserName, r => r.TenantName, r => r.Result)
             .ApplySort(AttemptSorts, query, "startedAt", r => r.Id)
             .ToPagedResultAsync(query, cancellationToken);
 

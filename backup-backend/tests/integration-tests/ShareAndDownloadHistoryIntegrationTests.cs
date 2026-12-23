@@ -88,6 +88,8 @@ public sealed class ShareAndDownloadHistoryIntegrationTests(PostgreSqlFixture fi
 
         var byShare = await AttemptsAsync(platform, $"/api/platform/download-attempts?shareId={shareId}");
         Assert.Equal(new[] { completedId, failedId }.Order(), byShare.Select(item => item.GetProperty("id").GetGuid()).Order());
+        var bySearch = await AttemptsAsync(platform, $"/api/platform/download-attempts?search=%23{shareId.ToString()[..8]}");
+        Assert.Equal(new[] { completedId, failedId }.Order(), bySearch.Select(item => item.GetProperty("id").GetGuid()).Order());
 
         var completed = Assert.Single(await AttemptsAsync(platform, $"/api/platform/download-attempts?shareId={shareId}&result=Completed"));
         Assert.Equal(completedId, completed.GetProperty("id").GetGuid());

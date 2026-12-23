@@ -967,6 +967,18 @@ describe('BackupShare frontend', () => {
     expect(await screen.findByText(/Dosya sağlama toplamı doğrulaması başarısız/)).toBeVisible()
   })
 
+  it('keeps a share filter from a link without its own field and clears it in one action', async () => {
+    permissions.role = 'PlatformAdmin'
+    request.mockImplementation(async (path: string) => path.includes('platform/download-attempts') ? attemptPage([failedAttempt]) : [])
+    renderPlatformSharesPage('/platform/shares?tab=attempts&shareId=share-platform-1')
+    expect(await screen.findByText('Bağlantıdan gelen paylaşım, dosya veya kullanıcı filtresi uygulanıyor.')).toBeInTheDocument()
+    expect(request.mock.calls.some(([path]) => String(path).includes('download-attempts') && String(path).includes('shareId=share-platform-1'))).toBe(true)
+    expect(screen.queryByRole('textbox', { name: 'Paylaşım ID' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Bitiş' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
+    await waitFor(() => expect(screen.queryByText('Bağlantıdan gelen paylaşım, dosya veya kullanıcı filtresi uygulanıyor.')).not.toBeInTheDocument())
+  })
+
   it('opens the platform download history when its search is in the URL', async () => {
     permissions.role = 'PlatformAdmin'
     request.mockImplementation(async (path: string) => {
