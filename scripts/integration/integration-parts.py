@@ -11,7 +11,7 @@ from collections import Counter
 from pathlib import Path
 
 MAX_PARTS = 6
-TARGET_SECONDS = 1680
+TARGET_SECONDS = 1200
 DEFAULT_CLASS_SECONDS = 1.0
 CLASS_TIMES = Path(__file__).with_name("integration-class-times.txt")
 SAMPLE_SECONDS = 1
