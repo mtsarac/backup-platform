@@ -125,6 +125,11 @@ internal sealed class FakeRetentionStore(CallJournal? journal = null) : IBackupR
         return Task.FromResult(ClaimBatches.Count > 0 ? ClaimBatches.Dequeue() : Array.Empty<ClaimedReplicaDeletion>());
     }
 
+    public Func<Guid, TimeSpan?> Remaining { get; set; } = _ => TimeSpan.FromMinutes(10);
+
+    public Task<TimeSpan?> RemainingDeletionLeaseAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken) =>
+        Task.FromResult(Remaining(replicaId));
+
     public Task<bool> CompleteDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken)
     {
         _journal.Add($"complete:{replicaId}");
@@ -304,13 +309,16 @@ internal sealed class FakeStorage(CallJournal? journal = null) : IStorageProvide
     public Task<StorageVerificationResult> VerifyAsync(StorageObjectKey key, StorageVerificationExpectation expected, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
-    public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
+    public Func<CancellationToken, Task>? BeforeDelete { get; set; }
+
+    public async Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
     {
+        if (BeforeDelete is { } wait) await wait(cancellationToken);
         _journal.Add($"delete:{key.Value}");
         OnDelete?.Invoke(key);
         if (DeleteFault(key) is { } fault) throw fault;
-        if (KeepAfterDelete.Contains(key.Value)) return Task.FromResult(true);
-        return Task.FromResult(_entries.RemoveAll(entry => entry.Key.Value == key.Value) > 0);
+        if (KeepAfterDelete.Contains(key.Value)) return true;
+        return _entries.RemoveAll(entry => entry.Key.Value == key.Value) > 0;
     }
 
     public async IAsyncEnumerable<StorageEntry> EnumerateAsync(
@@ -366,7 +374,7 @@ internal static class RetentionFixtures
         (prefix is null ? "" : prefix + "/") + ManagedBackupLayout.AttemptScope(tenant, job, run, attempt) + "/" + (name ?? ManagedName);
 
     public static ClaimedReplicaDeletion Claim(string key, int attempt = 1, Guid? replicaId = null, string provider = "local", string target = "default") =>
-        new(replicaId ?? Guid.NewGuid(), TenantId.New(), Guid.NewGuid(), provider, target, key, Guid.NewGuid(), attempt, DateTimeOffset.MaxValue);
+        new(replicaId ?? Guid.NewGuid(), TenantId.New(), Guid.NewGuid(), provider, target, key, Guid.NewGuid(), attempt);
 
     public static BackupAttemptActivity Activity(Guid tenant, Guid job, Guid run, Guid attempt, BackupStatus runStatus, BackupStatus? attemptStatus = null) =>
         new(attempt, new TenantId(tenant), job, run, attemptStatus ?? runStatus, runStatus);

@@ -234,6 +234,13 @@ public sealed class BackupArtifact : ITenantOwned
         return true;
     }
 
+    public bool ReturnWithheld(Guid replicaId)
+    {
+        if (_replicas.SingleOrDefault(replica => replica.Id == replicaId) is not { } replica || !replica.ReturnWithheld()) return false;
+        RetentionAppliedAt = null;
+        return true;
+    }
+
     public int Teardown(DateTimeOffset now, BackupDeleteReason reason) =>
         _replicas.Count(replica => replica.TakeForTeardown(now, reason, RetentionGracePeriod));
 

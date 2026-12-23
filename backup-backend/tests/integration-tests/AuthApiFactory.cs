@@ -61,6 +61,8 @@ internal sealed class AuthApiFactory(
             {
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton(timeProvider);
+                services.RemoveAll<BackupPlatform.Application.Backups.IRetentionClock>();
+                services.AddSingleton<BackupPlatform.Application.Backups.IRetentionClock>(CallerRetentionClock.Instance);
             }
             if (agentOptions is not null)
             {

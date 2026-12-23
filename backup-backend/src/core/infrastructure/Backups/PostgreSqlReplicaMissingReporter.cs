@@ -14,6 +14,7 @@ public sealed class PostgreSqlReplicaMissingReporter(DbContextOptions<PlatformDb
             .Select(r => (Guid?)r.ArtifactId).SingleOrDefaultAsync(cancellationToken);
         if (artifactId is not { } artifact) return;
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await RetentionArtifacts.LockRetentionAsync(context, tenantId, cancellationToken);
         await context.Database.SqlQuery<Guid>($"""
             SELECT "Id" AS "Value" FROM backup_artifacts WHERE "TenantId" = {tenantId.Value} AND "Id" = {artifact} FOR NO KEY UPDATE
             """).ToListAsync(cancellationToken);

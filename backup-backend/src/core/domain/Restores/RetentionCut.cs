@@ -5,12 +5,15 @@ namespace BackupPlatform.Domain.Restores;
 public sealed record RetentionCopy(Guid ReplicaId, bool Evidence, bool Going, string? AgentDestination = null, bool CurrentDestination = true);
 
 public sealed record RetentionBackup(Guid ArtifactId, string Database, Guid? FamilyId, string BackupType, DateTimeOffset FinishedAt,
-    DateTimeOffset ProvenThrough, bool Successful, IReadOnlyList<RetentionCopy> Copies);
+    DateTimeOffset ProvenThrough, bool Successful, IReadOnlyList<RetentionCopy> Copies, Guid ForkId = default, decimal FirstLsn = 0, decimal LastLsn = 0,
+    decimal? DifferentialBaseLsn = null);
 
 public sealed class RetentionCut(IReadOnlyList<RetentionBackup> backups, IReadOnlyList<RestoreChainMember> members, string currentDatabase,
     Func<RetentionCopy, Task<bool>> isConfirmed)
 {
     private sealed record Witness(RetentionBackup Backup, bool Backend, IReadOnlySet<string> AgentDestinations);
+
+    private readonly Dictionary<Guid, RestoreChainMember> _members = members.ToDictionary(member => member.ArtifactId);
 
     private readonly RetentionBackup[] _newestFirst = [.. backups.OrderByDescending(backup => backup.FinishedAt).ThenByDescending(backup => backup.ArtifactId)];
 
@@ -36,7 +39,7 @@ public sealed class RetentionCut(IReadOnlyList<RetentionBackup> backups, IReadOn
                 if (holdsKept || stream.Any(backup => backup.FinishedAt >= cutoff))
                 {
                     witness = await AnchorAsync(family, stream, cutoff);
-                    older = stream.Where(backup => backup.FinishedAt < witness?.Backup.FinishedAt);
+                    older = witness is null ? [] : stream.Where(backup => !StaysWith(witness.Backup, backup));
                 }
                 else older = stream;
             }
@@ -62,16 +65,26 @@ public sealed class RetentionCut(IReadOnlyList<RetentionBackup> backups, IReadOn
     public async Task<bool> IsNeededByLaterBackupAsync(Guid artifactId)
     {
         if (_newestFirst.FirstOrDefault(backup => backup.ArtifactId == artifactId) is not { FamilyId: { } family } target) return false;
-        foreach (var later in _newestFirst.Reverse().Where(backup => backup.FamilyId == family && backup.FinishedAt > target.FinishedAt))
+        var fork = _newestFirst.Where(backup => backup.FamilyId == family && backup.ForkId == target.ForkId && backup.ArtifactId != artifactId).ToArray();
+        if (target.BackupType == BackupTypes.Full && fork.Any(backup => backup.BackupType == BackupTypes.Differential
+                && backup.DifferentialBaseLsn == target.FirstLsn && StillExists(backup))) return true;
+        foreach (var later in fork.Where(backup => backup.FinishedAt > target.FinishedAt || backup.FinishedAt == target.FinishedAt && backup.LastLsn > target.LastLsn)
+                     .OrderBy(backup => backup.FinishedAt).ThenBy(backup => backup.LastLsn))
         {
             if (later.BackupType != BackupTypes.Full)
             {
-                if (later.Copies.Any(copy => !copy.Going)) return true;
+                if (StillExists(later)) return true;
             }
-            else if (await ConfirmAsync(later) is not null) return false;
+            else if (later.LastLsn >= target.LastLsn && await ConfirmAsync(later) is not null) return false;
         }
         return false;
     }
+
+    private static bool StillExists(RetentionBackup backup) => backup.Copies.Any(copy => !copy.Going);
+
+    private bool StaysWith(RetentionBackup anchor, RetentionBackup backup) =>
+        backup.FinishedAt >= anchor.FinishedAt
+        || _members.TryGetValue(anchor.ArtifactId, out var full) && _members.TryGetValue(backup.ArtifactId, out var member) && RestorePointResolver.Follows(full, member);
 
     private bool IsCurrent(RetentionBackup backup) => string.Equals(backup.Database, currentDatabase, StringComparison.OrdinalIgnoreCase);
 
@@ -100,28 +113,34 @@ public sealed class RetentionCut(IReadOnlyList<RetentionBackup> backups, IReadOn
 
     private async Task<Witness?> AnchorAsync(Guid family, IEnumerable<RetentionBackup> newestFirst, DateTimeOffset cutoff)
     {
-        var chain = members.Where(member => member.DatabaseFamilyId == family).ToArray();
-        var all = RangesByFork(chain, cutoff);
+        var chain = _members.Values.Where(member => member.DatabaseFamilyId == family).ToArray();
+        RestoreChainMember[][] views = [chain, .. chain.GroupBy(member => member.RecoveryForkId).Select(fork => fork.ToArray())];
+        var promised = views.Select(view => Ranges(view, cutoff)).ToArray();
         foreach (var full in newestFirst.Where(backup => backup.BackupType == BackupTypes.Full && backup.FinishedAt <= cutoff))
         {
-            if (await ConfirmAsync(full) is not { } witness) continue;
-            var remaining = RangesByFork([.. chain.Where(member => member.BackupFinishedAt >= full.FinishedAt)], cutoff);
-            if (all.All(fork => remaining.TryGetValue(fork.Key, out var ranges) && ranges.SequenceEqual(fork.Value))) return witness;
+            if (NeedsOlderBase(full, newestFirst) || await ConfirmAsync(full) is not { } witness) continue;
+            if (views.Select((view, index) => Ranges([.. view.Where(member => Stays(full, member))], cutoff).SequenceEqual(promised[index])).All(same => same))
+                return witness;
         }
         return null;
     }
 
-    private static Dictionary<Guid, List<RestorePointRange>> RangesByFork(IReadOnlyList<RestoreChainMember> chain, DateTimeOffset cutoff)
+    private bool Stays(RetentionBackup anchor, RestoreChainMember member) =>
+        _members.TryGetValue(anchor.ArtifactId, out var full) ? RestorePointResolver.Follows(full, member) : member.BackupFinishedAt >= anchor.FinishedAt;
+
+    private static bool NeedsOlderBase(RetentionBackup anchor, IEnumerable<RetentionBackup> stream)
     {
-        var forks = chain.ToDictionary(member => member.ArtifactId, member => member.RecoveryForkId);
-        return RestorePointResolver.Paths(chain)
-            .GroupBy(path => forks[path.Members[0].ArtifactId])
-            .Select(fork => (fork.Key, Ranges: Merge(fork.SelectMany(RestorePointResolver.Segments)
-                .Where(range => range.LatestAt >= cutoff)
-                .Select(range => range.EarliestAt < cutoff ? range with { EarliestAt = cutoff } : range))))
-            .Where(fork => fork.Ranges.Count > 0)
-            .ToDictionary(fork => fork.Key, fork => fork.Ranges);
+        var fulls = stream.Where(backup => backup.BackupType == BackupTypes.Full).ToLookup(backup => backup.FinishedAt >= anchor.FinishedAt, backup => (backup.ForkId, backup.FirstLsn));
+        var kept = fulls[true].ToHashSet();
+        var older = fulls[false].ToHashSet();
+        return stream.Any(backup => backup.BackupType == BackupTypes.Differential && backup.FinishedAt >= anchor.FinishedAt && StillExists(backup)
+            && backup.DifferentialBaseLsn is { } baseLsn && older.Contains((backup.ForkId, baseLsn)) && !kept.Contains((backup.ForkId, baseLsn)));
     }
+
+    private static List<RestorePointRange> Ranges(IReadOnlyList<RestoreChainMember> view, DateTimeOffset cutoff) =>
+        Merge(RestorePointResolver.Paths(view).SelectMany(RestorePointResolver.Segments)
+            .Where(range => range.LatestAt >= cutoff)
+            .Select(range => range.EarliestAt < cutoff ? range with { EarliestAt = cutoff } : range));
 
     private static List<RestorePointRange> Merge(IEnumerable<RestorePointRange> ranges)
     {

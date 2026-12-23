@@ -19,7 +19,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BackupPlatform.Infrastructure.Backups;
 
 public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<PlatformDbContext> options, IStoredObjectProbe probe,
-    BackupRetentionOptions? retention = null, TimeProvider? clock = null, AgentConnectivityOptions? connectivity = null) : IBackupRetentionPlatformStore
+    BackupRetentionOptions? retention = null, IRetentionClock? clock = null, AgentConnectivityOptions? connectivity = null) : IBackupRetentionPlatformStore
 {
     public async Task<BackupArtifactRecord?> GetArtifactAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken)
     {
@@ -28,6 +28,8 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
     }
 
     private readonly BackupRetentionOptions retentionOptions = retention ?? new BackupRetentionOptions();
+
+    private readonly IRetentionClock time = clock ?? new DatabaseRetentionClock(options);
 
     private RetentionDecision Decision() => new(probe, retentionOptions.DeletionProbeBudget, (connectivity ?? new AgentConnectivityOptions()).OfflineTimeout);
 
@@ -43,7 +45,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
 
     public async Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken, Guid? afterJobId = null)
     {
-        now = now.ToUniversalTime();
+        now = (await time.NowAsync(now, cancellationToken)).ToUniversalTime();
         var take = Math.Clamp(limit, 1, MaxScanBatch);
         var after = afterJobId ?? Guid.Empty;
         List<JobRow> jobs;
@@ -133,7 +135,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         bool dispatchExternalToAgents = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(owner);
-        now = now.ToUniversalTime();
+        now = (await time.NowAsync(now, cancellationToken)).ToUniversalTime();
         var take = Math.Clamp(limit, 1, MaxClaimBatch);
         var claimed = new List<ClaimedReplicaDeletion>(take);
         DueReplica? after = null;
@@ -229,7 +231,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
             var approved = await decision.ApproveAsync(context, tenantId, jobId, guarded, byUser, now, cancellationToken);
             held.UnionWith(guarded.Where(id => !approved.Contains(id)));
         }
-        var grantedAt = clock?.GetUtcNow() is { } current && current > now ? current : now;
+        var grantedAt = (await time.NowAsync(now, cancellationToken)).ToUniversalTime();
         var agentReplicaIds = ids.Where(id => replicas[id].OwningAgentId is not null).ToArray();
         HashSet<Guid> revokedReplicas = [];
         if (agentReplicaIds.Length != 0)
@@ -247,7 +249,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         {
             if (held.Contains(replica.Id))
             {
-                RetentionDecision.Withhold(context, artifacts.Single(artifact => artifact.Id == replica.ArtifactId), replica, now, retentionOptions);
+                decision.Withhold(context, artifacts.Single(artifact => artifact.Id == replica.ArtifactId), replica, now, retentionOptions);
                 changed = true;
                 continue;
             }
@@ -272,8 +274,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
             if (!replica.BeginDelete(Guid.NewGuid(), owner, grantedAt, lease)) continue;
             changed = true;
             claimed.Add(new ClaimedReplicaDeletion(replica.Id, replica.TenantId, replica.ArtifactId, replica.StorageProvider, replica.StorageTarget,
-                replica.Key, replica.DeleteLeaseToken!.Value, replica.DeleteAttempts,
-                replica.DeleteLeaseExpiresAt!.Value));
+                replica.Key, replica.DeleteLeaseToken!.Value, replica.DeleteAttempts));
         }
         if (!changed) return [];
         await context.SaveChangesAsync(cancellationToken);
@@ -284,6 +285,16 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
     private static Guid[] Guarded(IEnumerable<BackupReplica> due, bool byUser) =>
         [.. due.Where(replica => replica.DeleteOperationId is null
             && replica.DeleteReason == (byUser ? BackupDeleteReason.Manual : BackupDeleteReason.RetentionExpired)).Select(replica => replica.Id)];
+
+    public async Task<TimeSpan?> RemainingDeletionLeaseAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        now = (await time.NowAsync(now, cancellationToken)).ToUniversalTime();
+        await using var context = PlatformOperationsDbContext.Create(options);
+        var expiresAt = await context.BackupReplicas.AsNoTracking()
+            .Where(replica => replica.Id == replicaId && replica.Status == BackupReplicaStatus.Deleting && replica.DeleteLeaseToken == leaseToken)
+            .Select(replica => replica.DeleteLeaseExpiresAt).SingleOrDefaultAsync(cancellationToken);
+        return expiresAt > now ? expiresAt - now : null;
+    }
 
     public async Task<bool> CompleteDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken)
     {

@@ -19,7 +19,7 @@ internal static class AgentReplicaDeletionTestKit
     public static AgentIdentity Identity(StoreAgent agent) => new(agent.AgentId, agent.TenantId, Guid.NewGuid(), 1);
 
     public static AgentReplicaDeletionService Service(RetentionServiceWorld world, TimeProvider clock) =>
-        new(new PostgreSqlAgentReplicaDeletionStore(world.DbOptions(), Options, DelegateProbe.AllStored), Options, clock);
+        new(new PostgreSqlAgentReplicaDeletionStore(world.DbOptions(), Options, DelegateProbe.AllStored, CallerRetentionClock.Instance), Options, clock);
 
     public static async Task<SeededWorld> SeedAsync(RetentionServiceWorld world, string prefix = "managed/base", BackupRetentionPolicy? policy = null)
     {

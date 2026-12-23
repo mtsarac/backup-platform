@@ -11,7 +11,7 @@ namespace BackupPlatform.Infrastructure.Restores;
 internal static class RestorePointMemberQuery
 {
     internal static async Task<IReadOnlyList<RestoreChainMember>> LoadAsync(PlatformDbContext context, TenantId tenantId, Guid jobId,
-        DateTimeOffset rangeFrom, DateTimeOffset to, DateTimeOffset now, CancellationToken cancellationToken)
+        DateTimeOffset rangeFrom, DateTimeOffset to, DateTimeOffset now, CancellationToken cancellationToken, bool existingOnly = false)
     {
         var chainIds = await context.BackupChains.AsNoTracking()
             .Where(chain => chain.TenantId == tenantId && chain.JobId == jobId && chain.CreatedAt <= to && (chain.ClosedAt == null || chain.ClosedAt >= rangeFrom))
@@ -34,6 +34,7 @@ internal static class RestorePointMemberQuery
                           where artifact.TenantId == tenantId && chain.TenantId == tenantId && chain.JobId == jobId
                               && chain.CreatedAt <= to && (chain.ClosedAt == null || chain.ClosedAt >= rangeFrom)
                               && artifact.BackupFinishedAt != null && artifact.BackupFinishedAt <= to
+                              && (!existingOnly || artifact.Replicas.Any(replica => replica.Status != BackupReplicaStatus.Deleted))
                               && (artifact.BackupType != BackupTypes.TransactionLog || artifact.BackupFinishedAt >= rangeFrom || lookback.Contains(artifact.Id))
                           select new
                           {

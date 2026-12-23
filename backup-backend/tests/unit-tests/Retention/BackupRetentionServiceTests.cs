@@ -467,12 +467,27 @@ public sealed class BackupRetentionServiceTests
     {
         var rig = new Rig();
         var key = KeyOf(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
-        rig.Store.ClaimBatches.Enqueue([Claim(key) with { LeaseExpiresAt = rig.Clock.GetUtcNow() }]);
+        rig.Store.ClaimBatches.Enqueue([Claim(key)]);
+        rig.Store.Remaining = _ => null;
 
         var result = await rig.Service.RunCycleAsync(CancellationToken.None);
 
         Assert.Equal(new RetentionCycleResult(0, 0, 1, 0, 0, 1), result);
         Assert.Empty(rig.Store.Completions);
+    }
+
+    [Fact]
+    public async Task AProviderCallStillRunningAtTheEndOfTheLeaseIsCancelled()
+    {
+        var rig = new Rig();
+        var key = KeyOf(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        rig.Store.ClaimBatches.Enqueue([Claim(key)]);
+        rig.Store.Remaining = _ => TimeSpan.FromMilliseconds(50);
+        rig.Storage.BeforeDelete = token => Task.Delay(Timeout.InfiniteTimeSpan, token);
+
+        var result = await rig.Service.RunCycleAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.Equal(new RetentionCycleResult(0, 0, 1, 0, 0, 1), result);
     }
 
     [Fact]

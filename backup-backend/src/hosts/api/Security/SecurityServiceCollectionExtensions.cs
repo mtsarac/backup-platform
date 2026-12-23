@@ -442,6 +442,7 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<AgentReplicaDeletionService>();
         services.AddSingleton<RetentionScanState>();
         services.AddScoped<IStoredObjectProbe, StorageObjectProbe>();
+        services.AddScoped<IRetentionClock, DatabaseRetentionClock>();
         services.AddScoped<BackupRetentionService>();
         services.AddScoped<BackupStorageSweeper>();
         services.AddScoped<BackupArtifactService>();

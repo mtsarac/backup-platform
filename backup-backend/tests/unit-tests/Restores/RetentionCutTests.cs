@@ -26,13 +26,17 @@ public sealed class RetentionCutTests
         public RetentionBackup Log(int day, decimal first, decimal last, Guid? fork = null) =>
             Chain(day, BackupTypes.TransactionLog, first, last, fork);
 
-        private RetentionBackup Chain(int day, string type, decimal first, decimal last, Guid? fork)
+        public RetentionBackup Differential(int day, RetentionBackup baseFull, decimal last) =>
+            Chain(day, BackupTypes.Differential, baseFull.FirstLsn, last, baseFull.ForkId, baseFull.FirstLsn);
+
+        private RetentionBackup Chain(int day, string type, decimal first, decimal last, Guid? fork, decimal? baseLsn = null)
         {
-            var backup = Add(day, "Sales", Family, type, true);
+            var backup = Add(day, "Sales", Family, type, true) with { ForkId = fork ?? Fork, FirstLsn = first, LastLsn = last, DifferentialBaseLsn = baseLsn };
+            Backups[^1] = backup;
             Members.Add(new RestoreChainMember
             {
                 ArtifactId = backup.ArtifactId, ChainId = Family, AnchorArtifactId = backup.ArtifactId, DatabaseName = "Sales",
-                DatabaseFamilyId = Family, BackupType = type, FirstLsn = first, LastLsn = last, RecoveryForkId = fork ?? Fork,
+                DatabaseFamilyId = Family, BackupType = type, FirstLsn = first, LastLsn = last, RecoveryForkId = fork ?? Fork, DifferentialBaseLsn = baseLsn,
                 BackupFinishedAt = backup.FinishedAt
             });
             return backup;
@@ -136,15 +140,84 @@ public sealed class RetentionCutTests
     }
 
     [Fact]
-    public async Task A_log_that_ends_past_the_full_and_finished_before_it_holds_the_cut_only_until_the_next_full()
+    public async Task On_a_busy_database_the_cut_moves_on_with_every_full_although_a_log_crosses_each_of_them()
     {
         var history = new History();
-        var first = history.Full(1, 100, 110);
-        history.Log(2, 110, 200);
-        history.Full(3, 210, 220);
-        history.Log(4, 200, 215);
+        var fulls = new[] { history.Full(1, 90, 100) };
+        var crossing = new List<RetentionBackup>();
+        history.Log(2, 100, 150);
+        for (var week = 1; week <= 3; week++)
+        {
+            var end = week * 100 + 100;
+            crossing.Add(history.Log(week * 10, end - 50, end + 5));
+            fulls = [.. fulls, history.Full(week * 10 + 1, end - 10, end)];
+            history.Log(week * 10 + 2, end + 5, end + 50);
+        }
 
-        Assert.DoesNotContain(first, await history.ExpiredAsync(10));
+        for (var week = 1; week <= 3; week++)
+        {
+            var expired = await history.ExpiredAsync(week * 10 + 5);
+
+            Assert.Equal(fulls.Take(week), expired.Intersect(fulls).OrderBy(full => full.FinishedAt));
+            Assert.DoesNotContain(crossing[week - 1], expired);
+        }
+    }
+
+    [Fact]
+    public async Task A_differential_that_needs_an_older_full_keeps_that_full()
+    {
+        var history = new History();
+        var older = history.Full(1, 100, 110);
+        history.Log(2, 110, 200);
+        history.Full(3, 200, 210);
+        history.Differential(4, older, 250);
+        history.Log(20, 210, 300);
+
+        Assert.DoesNotContain(older, await history.ExpiredAsync(10));
+    }
+
+    [Fact]
+    public async Task A_log_of_another_fork_cannot_hide_the_range_only_the_old_full_restores()
+    {
+        var history = new History();
+        var old = history.Full(1, 100, 110);
+        history.Full(4, 100, 110, OtherFork);
+        history.Log(5, 110, 200, OtherFork);
+        history.Log(6, 110, 200);
+
+        Assert.DoesNotContain(old, await history.ExpiredAsync(4));
+    }
+
+    [Fact]
+    public async Task Manual_deletion_looks_for_dependents_on_the_fork_of_the_backup()
+    {
+        var history = new History();
+        var full = history.Full(1, 100, 110);
+        history.Full(2, 100, 110, OtherFork);
+        history.Log(3, 110, 200);
+
+        Assert.True(await history.Cut().IsNeededByLaterBackupAsync(full.ArtifactId));
+    }
+
+    [Fact]
+    public async Task Manual_deletion_keeps_the_base_of_a_later_differential()
+    {
+        var history = new History();
+        var full = history.Full(1, 100, 110);
+        history.Full(2, 200, 210);
+        history.Differential(3, full, 250);
+
+        Assert.True(await history.Cut().IsNeededByLaterBackupAsync(full.ArtifactId));
+    }
+
+    [Fact]
+    public async Task Manual_deletion_orders_backups_with_the_same_finish_time_by_lsn()
+    {
+        var history = new History();
+        var first = history.Log(1, 100, 150);
+        history.Log(1, 150, 200);
+
+        Assert.True(await history.Cut().IsNeededByLaterBackupAsync(first.ArtifactId));
     }
 
     [Fact]

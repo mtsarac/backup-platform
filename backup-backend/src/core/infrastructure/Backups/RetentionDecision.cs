@@ -42,6 +42,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
                           join attempt in context.BackupRunAttempts.AsNoTracking() on new { artifact.AttemptId, artifact.TenantId } equals new { AttemptId = attempt.Id, attempt.TenantId }
                           join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
                           where artifact.TenantId == tenantId && run.JobId == jobId
+                              && artifact.Replicas.Any(replica => replica.Status != BackupReplicaStatus.Deleted)
                           select new { Artifact = artifact, Replicas = artifact.Replicas.ToList(), attempt.Status, run.Configuration })
             .ToListAsync(cancellationToken);
 
@@ -56,7 +57,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
             var destination = replica.ExecutionLocation == BackupStorageExecutionLocation.Agent
                 ? $"{replica.OwningAgentId}/{replica.StorageProvider}/{replica.StorageTarget}"
                 : null;
-            return new(replica.Id, !going && !revoked && BackupRetrievability.CanStillBeRetrieved(artifact, replica, agentId), going, destination,
+            return new(replica.Id, !going && !(revoked && destination is not null) && BackupRetrievability.CanStillBeRetrieved(artifact, replica, agentId), going, destination,
                 destination is null || replica.OwningAgentId == agentId.Value && local.Contains((replica.StorageProvider, replica.StorageTarget)));
         }
 
@@ -68,10 +69,11 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
             return new RetentionBackup(row.Artifact.Id, row.Configuration.Database, family, row.Artifact.BackupType, finished, proven,
                 row.Status == BackupStatus.Succeeded,
                 [.. row.Replicas.Where(replica => replica.VerificationState == "Verified" && replica.Status is not (BackupReplicaStatus.Deleted or BackupReplicaStatus.Quarantined))
-                    .Select(replica => Copy(row.Artifact, replica))]);
+                    .Select(replica => Copy(row.Artifact, replica))],
+                row.Artifact.RecoveryForkId ?? Guid.Empty, row.Artifact.FirstLsn ?? 0, row.Artifact.LastLsn ?? 0, row.Artifact.DifferentialBaseLsn);
         }).ToList();
         var evidence = backups.Where(backup => backup.Copies.Any(copy => copy.Evidence)).Select(backup => backup.ArtifactId).ToHashSet();
-        var members = (await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId, DateTimeOffset.MinValue, DateTimeOffset.MaxValue, now, cancellationToken))
+        var members = (await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId, DateTimeOffset.MinValue, DateTimeOffset.MaxValue, now, cancellationToken, existingOnly: true))
             .Select(member => member with { IsRestorable = evidence.Contains(member.ArtifactId) }).ToList();
         var cut = new RetentionCut(backups, members, job.Configuration.Database,
             copy => ConfirmAsync(replicas[copy.ReplicaId], agentOnline, cancellationToken));
@@ -93,6 +95,10 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
             var expired = await cut.ExpiredAsync(now - job.RetentionPolicy.KeepFor);
             approved.UnionWith(guarded.Where(replica => expired.Contains(replica.Id)).Select(replica => replica.Id));
         }
+
+        foreach (var replica in guarded.Where(replica => !approved.Contains(replica.Id) && replica.ExecutionLocation == BackupStorageExecutionLocation.Backend
+            && replica.Status is BackupReplicaStatus.Deleting or BackupReplicaStatus.DeleteFailed))
+            await ConfirmAsync(replica, agentOnline, cancellationToken);
 
         return approved;
     }
@@ -122,13 +128,20 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
         return _confirmed[replica.Id] = found;
     }
 
-    internal static void Withhold(PlatformDbContext context, BackupArtifact artifact, BackupReplica replica, DateTimeOffset now, BackupRetentionOptions options)
+    internal void Withhold(PlatformDbContext context, BackupArtifact artifact, BackupReplica replica, DateTimeOffset now, BackupRetentionOptions options)
     {
         if (artifact.Withhold(replica.Id))
         {
             context.RecordAudit(AuditEvent.Record(now, UserId.System, AuditActorKind.System, AuditActions.BackupArtifactDeleteCancelled, artifact.TenantId,
                 "backup_artifact", artifact.Id.ToString("D"),
                 new Dictionary<string, object?> { ["result"] = "withheld", ["reason"] = BackupDeleteFailureCodes.NeededForRestore, ["replicaId"] = replica.Id.ToString("D") }));
+            return;
+        }
+        if (_confirmed.GetValueOrDefault(replica.Id) && artifact.ReturnWithheld(replica.Id))
+        {
+            context.RecordAudit(AuditEvent.Record(now, UserId.System, AuditActorKind.System, AuditActions.BackupArtifactDeleteCancelled, artifact.TenantId,
+                "backup_artifact", artifact.Id.ToString("D"),
+                new Dictionary<string, object?> { ["result"] = "returned", ["reason"] = BackupDeleteFailureCodes.NeededForRestore, ["replicaId"] = replica.Id.ToString("D") }));
             return;
         }
         DateTimeOffset? nextAttemptAt = replica.DeleteAttempts + 1 >= options.DeletePermanentFailureAttempts

@@ -177,6 +177,21 @@ public sealed class BackupReplica : ITenantOwned
         return true;
     }
 
+    internal bool ReturnWithheld()
+    {
+        if (Status is not (BackupReplicaStatus.Deleting or BackupReplicaStatus.DeleteFailed) || ExecutionLocation != BackupStorageExecutionLocation.Backend
+            || DeleteAbandonedAt is not null || !WasVerified) return false;
+        MakeAvailable();
+        DeleteAttempts = 0;
+        DeleteOperationId = null;
+        DeleteAgentId = null;
+        DeleteNextAttemptAt = null;
+        DeleteFailureCode = null;
+        ClearLease();
+        ClearCompletion();
+        return true;
+    }
+
     private void MakeAvailable()
     {
         Status = BackupReplicaStatus.Available;
