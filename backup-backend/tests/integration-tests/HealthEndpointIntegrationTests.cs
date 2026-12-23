@@ -15,6 +15,7 @@ public sealed class HealthEndpointIntegrationTests(PostgreSqlFixture fixture) : 
         await using var world = await AgentWorld.CreateAsync(fixture);
         using var response = await world.Anonymous.GetAsync("/health/live");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
         var body = AgentWorld.ReadJson(response);
         Assert.Equal("ok", body.GetProperty("status").GetString());
         var check = Assert.Single(body.GetProperty("checks").EnumerateArray());
@@ -28,6 +29,7 @@ public sealed class HealthEndpointIntegrationTests(PostgreSqlFixture fixture) : 
         await using var world = await WorldWithConnections(fixture, fixture.ConnectionString, fixture.OwnerConnectionString);
         using var response = await world.Anonymous.GetAsync("/health/ready");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
         var body = AgentWorld.ReadJson(response);
         Assert.Equal("degraded", body.GetProperty("status").GetString());
         var checks = Checks(body);
