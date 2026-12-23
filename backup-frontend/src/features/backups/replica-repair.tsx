@@ -33,7 +33,7 @@ export function ReplicaRepair({ artifact, replication }: { artifact: BackupArtif
     const previous = seenFinished.current
     seenFinished.current = finished
     if (previous === undefined || finished === undefined || previous === finished) return
-    void queryClient.invalidateQueries({ queryKey: ['tenant', tenantId, 'backup-artifacts'], predicate: (query) => query.queryKey[3] !== 'repairs' })
+    void queryClient.invalidateQueries({ queryKey: ['tenant', tenantId, 'backup-artifacts', 'detail'] })
     void queryClient.invalidateQueries({ queryKey: ['tenant', tenantId, 'backup-runs'] })
     void queryClient.invalidateQueries({ queryKey: storageQueryKeys.quota(tenantId) })
   }, [finished, queryClient, tenantId])

@@ -313,10 +313,19 @@ describe('Backup file actions on small and large screens', () => {
   })
 
 
-  it('has no detectable accessibility violations on desktop', async () => {
+  it('keeps a deleted backup as history without a delete action or internal ids', async () => {
+    serve(artifact({ state: 'Deleted', replicas: [{ ...replica, status: 'Deleted', usable: false, deletedAt: '2026-10-06T10:00:00Z' }] }))
+    mount()
+    await screen.findByText(/Bu yedek geri yüklenemez/)
+    expect(screen.queryByRole('button', { name: 'Sil' })).not.toBeInTheDocument()
+    for (const internal of ['replica-internal', 'not-shown-key', 'attempt-internal']) expect(screen.queryByText(internal)).not.toBeInTheDocument()
+  })
+
+  it.each([true, false])('has no detectable accessibility violations (large screen: %s)', async (large) => {
+    setViewport(large)
     serve(artifact())
     mount()
-    await screen.findByRole('button', { name: 'Sil' })
+    await screen.findByRole('button', { name: 'İndir' })
     expect((await axe.run(document.body, noContrast)).violations).toEqual([])
   })
 })
