@@ -10,7 +10,11 @@ using BackupPlatform.Identity;
 using BackupPlatform.Infrastructure.Notifications;
 using BackupPlatform.IntegrationTests.Notifications;
 using BackupPlatform.Notifications;
+using BackupPlatform.Notifications.Senders;
+using BackupPlatform.SecretProviders.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.Monitoring;
@@ -19,7 +23,13 @@ internal sealed class FakeStatusSource : IPlatformStatusSnapshotSource
 {
     public SystemStatusResponse Document { get; set; } = new(DateTimeOffset.UnixEpoch, [], new SystemStatusAgentSection(0, 15), [], 0, []);
 
-    public Task<SystemStatusResponse> CollectAsync(CancellationToken cancellationToken) => Task.FromResult(Document);
+    public int Collects { get; private set; }
+
+    public Task<SystemStatusResponse> CollectAsync(CancellationToken cancellationToken)
+    {
+        Collects++;
+        return Task.FromResult(Document);
+    }
 }
 
 internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
@@ -43,8 +53,34 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
         new PostgreSqlNotificationStore(Database.Options, Clock), Secrets, new NotificationNetworkGuard(Notifications),
         client => client.ServerCertificateValidationCallback = (_, _, _, _) => true);
 
-    public PlatformAlertDeliveryProcessor Processor() =>
-        new(Store(), Mailer(), Monitoring, Clock, NullLogger<PlatformAlertDeliveryProcessor>.Instance);
+    public PlatformAlertDeliveryProcessor Processor(int webhookPort = 443) =>
+        new(Store(), [new PlatformAlertEmailSender(Mailer()), WebhookSender(webhookPort)], Monitoring, NullLogger<PlatformAlertDeliveryProcessor>.Instance);
+
+    public PlatformAlertWebhookSender WebhookSender(int port)
+    {
+        var options = new NotificationOptions { AllowedPrivateNetworks = ["127.0.0.0/8"], AdditionalHttpsPorts = [port] };
+        var http = new NotificationHttpClient(new NotificationNetworkGuard(options),
+            handler => handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true);
+        return new PlatformAlertWebhookSender(http, Secrets, Clock, new PostgreSqlNotificationStore(Database.Options, Clock));
+    }
+
+    public (PlatformAlertDeliveryWorker Email, PlatformAlertDeliveryWorker Webhook, ServiceProvider Provider) DeliveryWorkers(int webhookPort)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IPlatformAlertStore>(Store());
+        services.AddSingleton(Monitoring);
+        services.AddSingleton<IPlatformAlertSender>(new PlatformAlertEmailSender(Mailer()));
+        services.AddSingleton<IPlatformAlertSender>(WebhookSender(webhookPort));
+        services.AddSingleton<ILogger<PlatformAlertDeliveryProcessor>>(NullLogger<PlatformAlertDeliveryProcessor>.Instance);
+        services.AddScoped<PlatformAlertDeliveryProcessor>();
+        var provider = services.BuildServiceProvider();
+        return (
+            new PlatformAlertDeliveryWorker(provider.GetRequiredService<IServiceScopeFactory>(), Monitoring,
+                PlatformAlertDelivery.EmailTransport, NullLogger<PlatformAlertDeliveryWorker>.Instance),
+            new PlatformAlertDeliveryWorker(provider.GetRequiredService<IServiceScopeFactory>(), Monitoring,
+                PlatformAlertDelivery.WebhookTransport, NullLogger<PlatformAlertDeliveryWorker>.Instance),
+            provider);
+    }
 
     public static SystemStatusArea Area(string state, Guid? id = null) => new(
         id ?? Guid.NewGuid(), $"area-{Guid.NewGuid():N}"[..12], true, false, state,
@@ -53,8 +89,8 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
     public static SystemStatusResponse Snapshot(int silentAgents = 0, IReadOnlyList<SystemStatusCertificate>? certificates = null, params SystemStatusArea[] areas) =>
         new(DateTimeOffset.UnixEpoch, areas, new SystemStatusAgentSection(silentAgents, 15), certificates ?? [], 0, []);
 
-    public static SystemStatusCertificate Certificate(string state, DateTimeOffset? expiresAt = null, int? daysRemaining = null, string source = PublicHttpsCertificateObserver.Source, int warningDays = 14, int count = 0) => new(
-        source, state, $"{source}.example.com", expiresAt, daysRemaining, warningDays, null, count);
+    public static SystemStatusCertificate Certificate(string state, DateTimeOffset? expiresAt = null, int? daysRemaining = null, string source = PublicHttpsCertificateObserver.Source, int warningDays = 14, int count = 0, string? subject = null) => new(
+        source, state, subject ?? $"{source}.example.com", expiresAt, daysRemaining, warningDays, null, count);
 
     public async Task ConfigureSmtpAsync(int port)
     {
@@ -67,6 +103,47 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
         }, Clock.GetUtcNow());
         context.NotificationTransports.Add(transport);
         await context.SaveChangesAsync();
+    }
+
+
+    public async Task ConfigureWebhookAsync(string endpoint, WebhookAuthentication authentication = WebhookAuthentication.None, string? secret = null, bool enabled = true)
+    {
+        await using var context = Database.CreatePlatformContext();
+        var transport = new NotificationTransportSettings(NotificationTransports.Webhook, Clock.GetUtcNow());
+        transport.Apply(enabled, new Dictionary<string, string>
+        {
+            ["endpoint"] = endpoint, ["authentication"] = authentication.ToString().ToLowerInvariant()
+        }, Clock.GetUtcNow());
+        if (secret is not null)
+        {
+            var reference = $"nt-webhook-{Guid.NewGuid():N}";
+            await Secrets.SetAsync(new SecretReference(reference), new SecretValue(secret), default);
+            transport.AttachSecret(reference, Clock.GetUtcNow());
+        }
+        context.NotificationTransports.Add(transport);
+        await context.SaveChangesAsync();
+    }
+
+    public async Task SetWebhookEnabledAsync(bool enabled)
+    {
+        await using var context = Database.CreatePlatformContext();
+        var settings = await context.NotificationTransports.SingleAsync(row => row.Key == NotificationTransports.Webhook);
+        settings.Apply(enabled, settings.Configuration, Clock.GetUtcNow());
+        await context.SaveChangesAsync();
+    }
+
+    public async Task SetWebhookEndpointAsync(string endpoint)
+    {
+        await using var context = Database.CreatePlatformContext();
+        var settings = await context.NotificationTransports.SingleAsync(row => row.Key == NotificationTransports.Webhook);
+        settings.Apply(settings.Enabled, new Dictionary<string, string> { ["endpoint"] = endpoint, ["authentication"] = "none" }, Clock.GetUtcNow());
+        await context.SaveChangesAsync();
+    }
+
+    public async Task<NotificationTransportSettings?> WebhookSettingsAsync()
+    {
+        await using var context = Database.CreatePlatformContext();
+        return await context.NotificationTransports.AsNoTracking().SingleOrDefaultAsync(row => row.Key == NotificationTransports.Webhook);
     }
 
     public async Task<Account> AddPlatformAdminAsync(string email, bool disabled = false)
@@ -101,6 +178,24 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
         await using var context = Database.CreatePlatformContext();
         return await context.PlatformAlertDeliveries.AsNoTracking().OrderBy(delivery => delivery.CreatedAt).ThenBy(delivery => delivery.Id).ToListAsync();
     }
+
+    public async Task<DateTimeOffset> DatabaseNowAsync()
+    {
+        await using var context = Database.CreatePlatformContext();
+        var value = await context.Database.SqlQuery<DateTime>($"SELECT now() AS \"Value\"").SingleAsync();
+        return new DateTimeOffset(value.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(value, DateTimeKind.Utc) : value.ToUniversalTime());
+    }
+
+    public async Task MakePendingDeliveriesDueAsync()
+    {
+        await using var context = Database.CreatePlatformContext();
+        var due = await DatabaseNowAsync() - TimeSpan.FromMinutes(1);
+        await context.PlatformAlertDeliveries.Where(delivery => delivery.Status == NotificationDeliveryStatus.Pending)
+            .ExecuteUpdateAsync(set => set.SetProperty(delivery => delivery.NextAttemptAt, due));
+    }
+
+    public NotificationTransportService TransportService() => new(
+        new PostgreSqlNotificationStore(Database.Options, Clock), Secrets, Notifications, Clock, NullLogger<NotificationTransportService>.Instance);
 
     public async Task<IReadOnlyList<AuditEvent>> AlertAuditAsync()
     {

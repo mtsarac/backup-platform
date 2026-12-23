@@ -28,6 +28,8 @@ public sealed record AgentCertificateSummary(
     public int CredentialsImpaired => CredentialsExpired + CredentialsRevoked + CredentialsMissing;
 }
 
+public sealed record AgentHealthSummary(int Silent, AgentCertificateSummary Certificates);
+
 public interface IPlatformAgentStore
 {
     Task<PagedResult<PlatformAgentRow>> ListAsync(
@@ -35,9 +37,7 @@ public interface IPlatformAgentStore
 
     Task<AgentConnectivitySummary> SummarizeAsync(TenantId? tenantId, DateTimeOffset now, TimeSpan offlineTimeout, CancellationToken cancellationToken);
 
-    Task<int> CountSilentAsync(DateTimeOffset now, TimeSpan silentAfter, CancellationToken cancellationToken);
-
-    Task<AgentCertificateSummary> SummarizeCertificatesAsync(DateTimeOffset now, TimeSpan warningWindow, CancellationToken cancellationToken);
+    Task<AgentHealthSummary> ReadHealthAsync(DateTimeOffset now, TimeSpan silentAfter, TimeSpan warningWindow, CancellationToken cancellationToken);
 }
 
 public sealed class PlatformAgentQueryService(
@@ -58,9 +58,6 @@ public sealed class PlatformAgentQueryService(
     public Task<AgentConnectivitySummary> SummarizeAsync(TenantId? tenantId, CancellationToken cancellationToken) =>
         store.SummarizeAsync(tenantId, timeProvider.GetUtcNow(), options.OfflineTimeout, cancellationToken);
 
-    public Task<int> CountSilentAsync(TimeSpan silentAfter, CancellationToken cancellationToken) =>
-        store.CountSilentAsync(timeProvider.GetUtcNow(), silentAfter, cancellationToken);
-
-    public Task<AgentCertificateSummary> SummarizeCertificatesAsync(TimeSpan warningWindow, CancellationToken cancellationToken) =>
-        store.SummarizeCertificatesAsync(timeProvider.GetUtcNow(), warningWindow, cancellationToken);
+    public Task<AgentHealthSummary> ReadHealthAsync(TimeSpan silentAfter, TimeSpan warningWindow, CancellationToken cancellationToken) =>
+        store.ReadHealthAsync(timeProvider.GetUtcNow(), silentAfter, warningWindow, cancellationToken);
 }

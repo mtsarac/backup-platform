@@ -13,9 +13,10 @@ public sealed class NotificationNetworkException(string code, Exception? inner =
     public string Code { get; } = code;
 }
 
-public sealed class NotificationNetworkGuard(NotificationOptions options)
+public sealed class NotificationNetworkGuard(NotificationOptions options, Func<string, CancellationToken, Task<IPAddress[]>>? resolve = null)
 {
     private readonly IPNetwork[] _allowed = options.AllowedPrivateNetworks.Select(IPNetwork.Parse).ToArray();
+    private readonly Func<string, CancellationToken, Task<IPAddress[]>> _resolve = resolve ?? Dns.GetHostAddressesAsync;
 
     public bool IsHttpsPortAllowed(int port) => options.IsHttpsPortAllowed(port);
 
@@ -30,7 +31,7 @@ public sealed class NotificationNetworkGuard(NotificationOptions options)
         }
         else
         {
-            try { answers = await Dns.GetHostAddressesAsync(host, cancellationToken).ConfigureAwait(false); }
+            try { answers = await _resolve(host, cancellationToken).ConfigureAwait(false); }
             catch (SocketException exception) { throw new NotificationNetworkException(NotificationNetworkException.DnsFailed, exception); }
         }
         if (answers.Length == 0) throw new NotificationNetworkException(NotificationNetworkException.DnsFailed);

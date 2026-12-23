@@ -281,6 +281,18 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
         context.RecordAudit(AuditEvent.Record(time.GetUtcNow(), actor.UserId, actor.Kind, change.AuditAction, null, NotificationAuditActions.TransportTarget, key,
             new Dictionary<string, object?> { ["enabled"] = settings.Enabled, ["hasSecret"] = settings.HasSecret }));
         await context.SaveChangesAsync(cancellationToken);
+        if (!settings.Enabled)
+        {
+            var now = time.GetUtcNow();
+            await context.PlatformAlertDeliveries
+                .Where(delivery => delivery.Transport == key && delivery.Status == NotificationDeliveryStatus.Pending)
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(delivery => delivery.Status, NotificationDeliveryStatus.Cancelled)
+                    .SetProperty(delivery => delivery.ErrorCode, "transport_disabled")
+                    .SetProperty(delivery => delivery.NextAttemptAt, (DateTimeOffset?)null)
+                    .SetProperty(delivery => delivery.CompletedAt, now)
+                    .SetProperty(delivery => delivery.UpdatedAt, now), cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
         return new(NotificationOutcome.Changed, settings, change.ObsoleteSecret);
     }

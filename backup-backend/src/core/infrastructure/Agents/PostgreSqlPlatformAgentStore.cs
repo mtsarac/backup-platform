@@ -117,11 +117,19 @@ public sealed class PostgreSqlPlatformAgentStore(DbContextOptions<PlatformDbCont
             Revoked: Count((status, _) => status == AgentStatus.Revoked));
     }
 
-    public async Task<int> CountSilentAsync(DateTimeOffset now, TimeSpan silentAfter, CancellationToken cancellationToken)
+    public async Task<AgentHealthSummary> ReadHealthAsync(DateTimeOffset now, TimeSpan silentAfter, TimeSpan warningWindow, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
+        await using var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, cancellationToken);
         var current = now.ToUniversalTime();
-        var cutoff = (current - silentAfter).ToUniversalTime();
+        var silent = await CountSilentAsync(context, current, (current - silentAfter).ToUniversalTime(), cancellationToken);
+        var certificates = await SummarizeCertificatesAsync(context, current, current + warningWindow, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new AgentHealthSummary(silent, certificates);
+    }
+
+    private static async Task<int> CountSilentAsync(PlatformDbContext context, DateTimeOffset current, DateTimeOffset cutoff, CancellationToken cancellationToken)
+    {
         var expiredCertificateAgents = context.Agents.AsNoTracking()
             .Where(CertificateIsCoherent)
             .Where(agent => agent.CertificateExpiresAt <= current)
@@ -134,11 +142,9 @@ public sealed class PostgreSqlPlatformAgentStore(DbContextOptions<PlatformDbCont
                       select agent.Id).CountAsync(cancellationToken);
     }
 
-    public async Task<AgentCertificateSummary> SummarizeCertificatesAsync(DateTimeOffset now, TimeSpan warningWindow, CancellationToken cancellationToken)
+    private static async Task<AgentCertificateSummary> SummarizeCertificatesAsync(
+        PlatformDbContext context, DateTimeOffset current, DateTimeOffset warningCutoff, CancellationToken cancellationToken)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
-        var current = now.ToUniversalTime();
-        var warningCutoff = current + warningWindow;
         var bound = context.Agents.AsNoTracking().Where(agent => agent.CertificateBound && agent.Status != AgentStatus.Revoked);
         var known = await bound.Where(CertificateIsCoherent).GroupBy(_ => 1).Select(group => new
         {
@@ -168,7 +174,7 @@ public sealed class PostgreSqlPlatformAgentStore(DbContextOptions<PlatformDbCont
                                           && credential.ExpiresAt > current
                                        orderby credential.ExpiresAt
                                        select credential.ExpiresAt).FirstOrDefaultAsync(cancellationToken);
-        var impaired = activeAgents - usableAgents;
+        var impaired = Math.Max(0, activeAgents - usableAgents);
         var expired = Math.Min(expiredCredentials, impaired);
         var revokedCredentialAgents = await context.Agents.AsNoTracking()
             .Where(agent => agent.Status == AgentStatus.Active)
@@ -185,7 +191,7 @@ public sealed class PostgreSqlPlatformAgentStore(DbContextOptions<PlatformDbCont
             nearestCredential,
             expired,
             revokedCredentialCount,
-            impaired - expired - revokedCredentialCount);
+            Math.Max(0, impaired - expired - revokedCredentialCount));
     }
 
     private static IQueryable<Agent> AgentsWithUsableCredential(PlatformDbContext context, DateTimeOffset now) =>

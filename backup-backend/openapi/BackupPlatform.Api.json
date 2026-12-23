@@ -6428,6 +6428,100 @@
         }
       }
     },
+    "/api/platform/notification-transports/webhook": {
+      "put": {
+        "tags": [
+          "NotificationEndpoints"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookTransportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookTransportResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/notification-transports/webhook/test": {
+      "post": {
+        "tags": [
+          "NotificationEndpoints"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationTestResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/notification-transports/webhook/secret": {
+      "put": {
+        "tags": [
+          "BackupPlatform.Api"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSecretRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookTransportResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "BackupPlatform.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookTransportResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/platform/notification-transports/{key}/secret": {
       "put": {
         "tags": [
@@ -18317,6 +18411,16 @@
                 "$ref": "#/components/schemas/SmsTransportResponse"
               }
             ]
+          },
+          "webhook": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WebhookTransportResponse"
+              }
+            ]
           }
         }
       },
@@ -25230,6 +25334,75 @@
           "PlatformAdmin",
           "UserAdmin"
         ]
+      },
+      "WebhookTransportRequest": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "endpoint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authentication": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "WebhookTransportResponse": {
+        "required": [
+          "enabled",
+          "configured",
+          "endpoint",
+          "authentication",
+          "hasSecret",
+          "secretUpdatedAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "endpoint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authentication": {
+            "type": "string"
+          },
+          "hasSecret": {
+            "type": "boolean"
+          },
+          "secretUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
       },
       "WorkspaceMoveRequest": {
         "type": "object",

@@ -163,4 +163,30 @@ public sealed class NotificationNetworkGuardTests
         Assert.Equal([IPAddress.Loopback], await guard.ResolveAsync("127.0.0.1", CancellationToken.None));
         await Assert.ThrowsAsync<NotificationNetworkException>(() => guard.ResolveAsync("10.1.2.3", CancellationToken.None));
     }
+
+    [Fact]
+    public async Task A_name_is_checked_again_on_every_resolution()
+    {
+        var answers = new Queue<IPAddress[]>([[IPAddress.Parse("93.184.216.34")], [IPAddress.Loopback]]);
+        var guard = new NotificationNetworkGuard(new NotificationOptions { AllowedPrivateNetworks = [] }, (_, _) => Task.FromResult(answers.Dequeue()));
+
+        Assert.Equal([IPAddress.Parse("93.184.216.34")], await guard.ResolveAsync("rebind.example", CancellationToken.None));
+        var failure = await Assert.ThrowsAsync<NotificationNetworkException>(() => guard.ResolveAsync("rebind.example", CancellationToken.None));
+
+        Assert.Equal(NotificationNetworkException.Denied, failure.Code);
+    }
+}
+
+public sealed class NotificationTargetDisplayTests
+{
+    [Fact]
+    public void A_long_webhook_authority_is_shortened_for_display()
+    {
+        var url = "https://" + new string('a', 250) + ".example/hook";
+
+        var display = NotificationTargets.Display(NotificationChannelKind.Webhook, url);
+
+        Assert.True(display.Length <= NotificationTargets.MaximumDisplayLength);
+        Assert.EndsWith("…", display);
+    }
 }
