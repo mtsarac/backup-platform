@@ -171,16 +171,19 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
                 item.CreatedAt, item.ClosedAt, item.LastMemberAt, item.BrokenReason))
             .FirstOrDefaultAsync(cancellationToken);
         RestorePointWindowView? window = null;
+        var onlyByDownload = false;
         if (jobId is not null)
         {
             var members = await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId.Value, now, cancellationToken);
-            window = RestorePointWindow.From(RestorePointResolver.Resolve(members, null, now).Paths, rows.FirstOrDefault()?.Job.RetentionPolicy.KeepFor, now);
+            var resolution = RestorePointResolver.Resolve(members, null, now);
+            window = RestorePointWindow.From(resolution.Paths, rows.FirstOrDefault()?.Job.RetentionPolicy.KeepFor, now);
+            onlyByDownload = resolution.RestoreOnlyByDownload;
         }
         return rows.Select(row =>
         {
             var view = BackupOrchestrator.ToView(row.Job, now);
             var last = row.LastRun;
-            return view with { AgentName = row.AgentName, AgentRevoked = row.AgentRevoked, Chain = chain, RestorableWindow = window, LastRun = last is null ? null : new(last.Id, BackupOrchestrator.RunStatus(last.Status, last.CancellationRequestedAt), last.CreatedAt, last.StartedAt, last.CompletedAt, last.TerminalReason) };
+            return view with { AgentName = row.AgentName, AgentRevoked = row.AgentRevoked, Chain = chain, RestorableWindow = window, RestoreOnlyByDownload = onlyByDownload, LastRun = last is null ? null : new(last.Id, BackupOrchestrator.RunStatus(last.Status, last.CancellationRequestedAt), last.CreatedAt, last.StartedAt, last.CompletedAt, last.TerminalReason) };
         }).ToArray();
     }
 

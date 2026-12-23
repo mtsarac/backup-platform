@@ -13,7 +13,7 @@ import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { PageHeader } from '@/components/ui/page-header'
 import { useAgents } from '@/features/agents/hooks'
 import { AgentLogs } from '@/features/agent-logs/agent-logs'
-import { archiveBackupJob, getBackupJobHealth, getHealthTimeline } from '@/features/backup-jobs/api'
+import { archiveBackupJob, getBackupJob, getBackupJobHealth, getHealthTimeline } from '@/features/backup-jobs/api'
 import { useBackupJobs, useRunBackupJob, useToggleBackupJob } from '@/features/backup-jobs/hooks'
 import { jobStatus, jobStatusLabel, jobStatusLevel } from '@/features/backup-jobs/job-status'
 import { JobSections } from '@/features/backup-jobs/job-sections'
@@ -58,6 +58,7 @@ function JobDetail({ job }: { job: BackupJob }) {
   const [actionError, setActionError] = useState<unknown>(null)
   const health = useQuery({ queryKey: ['tenant', tenantId, 'backup-jobs', job.id, 'health'], queryFn: ({ signal }) => getBackupJobHealth(tenantId, job.id, signal) })
   const timeline = useQuery({ queryKey: ['tenant', tenantId, 'backup-jobs', 'health-timeline'], queryFn: ({ signal }) => getHealthTimeline(tenantId, signal) })
+  const detail = useQuery({ queryKey: ['tenant', tenantId, 'backup-jobs', job.id, 'detail'], queryFn: ({ signal }) => getBackupJob(tenantId, job.id, signal) })
   const agents = useAgents(tenantId)
   const successes = useBackups({ status: 'Succeeded', jobId: job.id, page: 1, pageSize: 1 })
   const active = Boolean(job.lastRun && isActiveRun(job.lastRun.status))
@@ -115,6 +116,7 @@ function JobDetail({ job }: { job: BackupJob }) {
       </>} />
     <div role="tabpanel" id={`job-panel-${tab}`} aria-labelledby={`job-tab-${tab}`} className="space-y-5">
     <PlanAccessNotice access={access} />
+    {detail.data?.restoreOnlyByDownload && <Notice tone="warning">{tx('Bu işin yedekleri doğrudan geri yüklenemiyor. Yedek dosyalarını indirebilirsiniz.')}</Notice>}
     {(health.isError || timeline.isError || agents.isError || successes.isError) && <ErrorNotice title={tx('Sağlık bilgisi alınamadı.')} error={health.error ?? timeline.error ?? agents.error ?? successes.error} />}
     {actionError !== null && (overlap
       ? <Notice title={tx('Zaten sürüyor')} action={<Link className={linkClass} to={`${base}/backup-runs/${overlap}`}>{tx('Süren denemeyi aç')}</Link>}>{tx('Başka bir yedekleme denemesi sürdüğü için yenisi başlatılmadı.')}</Notice>

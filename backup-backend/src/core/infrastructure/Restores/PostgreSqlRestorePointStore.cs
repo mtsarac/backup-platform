@@ -77,6 +77,10 @@ internal static class RestorePointMemberQuery
         return [.. rows.GroupBy(row => row.ArtifactId).Select(copies =>
         {
             var row = copies.First();
+            var sources = copies.Select(copy => new RestoreSource(copy.BackupType, copy.SourceMetadataJson,
+                copy.Status, null, copy.VerificationState, copy.VerifiedAt is null ? null : DateTimeOffset.UnixEpoch, copy.ChecksumAlgorithm,
+                copy.ChecksumLength, copy.ExecutionLocation, copy.OwningAgentId, copy.StorageProvider, copy.StorageTarget, copy.StorageConnectionId));
+            var restorable = sources.Any(source => Restorable(source));
             return new RestoreChainMember
             {
                 ArtifactId = row.ArtifactId,
@@ -96,9 +100,8 @@ internal static class RestorePointMemberQuery
                 HasBulkLoggedData = row.HasBulkLoggedData ?? false,
                 RecoveryModel = row.RecoveryModel,
                 IsCopyOnly = row.IsCopyOnly ?? false,
-                IsRestorable = copies.Any(copy => Restorable(new RestoreSource(copy.BackupType, copy.SourceMetadataJson,
-                    copy.Status, null, copy.VerificationState, copy.VerifiedAt is null ? null : DateTimeOffset.UnixEpoch, copy.ChecksumAlgorithm,
-                    copy.ChecksumLength, copy.ExecutionLocation, copy.OwningAgentId, copy.StorageProvider, copy.StorageTarget, copy.StorageConnectionId))),
+                IsRestorable = restorable,
+                IsDownloadable = !restorable && sources.Any(source => BackupRetrievability.CanBeDownloaded(source, job.AgentId, job.Revoked)),
                 AdmissionState = row.AdmissionState,
                 BrokenReason = row.BrokenReason
             };

@@ -420,6 +420,38 @@ public sealed class RestorePlanPrecheckListingTests(PostgreSqlFixture fixture) :
         Assert.Contains("restore.part.refused", actions);
     }
 
+    [Fact]
+    public async Task A_copy_on_backend_local_storage_is_refused_by_the_start_and_the_precheck_and_not_listed()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        await CompleteFullAsync(harness, store, agent, job, "local-full", T0, Chain(T0.AddMinutes(1), first: ExactLsn, last: ExactLsn + 10));
+        await EnableRestoreAsync(agent);
+        var now = T0.AddHours(3);
+        var target = T0.AddMinutes(1);
+        var valid = await Service(agent.TenantId, now).PrecheckAsync(agent.TenantId, job.Id, new RestorePlanPrecheckRequest(At: target), default);
+        Assert.Equal(RestorePlanCheckOutcome.Valid, valid.Outcome);
+        var localDisk = await BackupStoreHarness.EnsureConnectionAsync(fixture, agent.TenantId, "local");
+        await using (var context = fixture.CreatePlatformContext())
+            await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE backup_replicas SET \"StorageProvider\" = 'local', \"StorageConnectionId\" = {localDisk.Id} WHERE \"TenantId\" = {agent.TenantId.Value}");
+
+        var created = await new RestoreStoreFacade(fixture.Options).CreateChainAsync(ChainCommand(agent, job, valid.PrecheckId!.Value, now: now), default);
+        var precheck = await Service(agent.TenantId, now).PrecheckAsync(agent.TenantId, job.Id, new RestorePlanPrecheckRequest(At: target), default);
+        var listing = await new RestorePointService(new PostgreSqlRestorePointStore(fixture.Options, new MutableTenantContext(agent.TenantId)), new FixedTime(now))
+            .ListAsync(agent.TenantId, new RestorePointQuery(job.Id, T0, now), default);
+
+        Assert.NotEqual(RestoreChainCreateOutcome.Created, created.Outcome);
+        Assert.Null(created.Operation);
+        Assert.Equal(RestorePlanCheckOutcome.Invalid, precheck.Outcome);
+        Assert.Empty(listing.Paths);
+        await using var check = fixture.CreatePlatformContext();
+        var artifact = await check.BackupArtifacts.AsNoTracking().Include(entity => entity.Replicas).SingleAsync(entity => entity.TenantId == agent.TenantId);
+        Assert.Equal(RestoreSourceRejection.NoAccessibleReplica,
+            RestoreSourceEvaluator.Evaluate(artifact, artifact.Replicas.Single(), agent.AgentId, now, allowChainTypes: true).Rejection);
+    }
+
     private async Task EnableRestoreAsync(StoreAgent agent)
     {
         await using var context = fixture.CreatePlatformContext();

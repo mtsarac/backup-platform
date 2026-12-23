@@ -14058,6 +14058,8 @@ export interface components {
             agentRevoked: boolean;
             chain?: null | components["schemas"]["BackupChainView"];
             restorableWindow?: null | components["schemas"]["RestorePointWindowView"];
+            /** @default false */
+            restoreOnlyByDownload: boolean;
         };
         BackupLastRunView: {
             /** Format: uuid */
@@ -16061,6 +16063,8 @@ export interface components {
         RestorePointResolution: {
             paths: components["schemas"]["RestorePointPath"][];
             target: null | components["schemas"]["RestorePointTargetResolution"];
+            /** @default false */
+            restoreOnlyByDownload: boolean;
         };
         /** @enum {unknown} */
         RestorePointTargetOutcome: "Covered" | "Uncovered" | "NoPath";

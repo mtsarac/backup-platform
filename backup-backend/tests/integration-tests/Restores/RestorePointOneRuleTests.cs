@@ -146,7 +146,9 @@ public sealed class RestorePointOneRuleTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal(RestorePlanCheckOutcome.Invalid, precheck.Outcome);
         var detail = await new PostgreSqlBackupUiStore(fixture.Options, new MutableTenantContext(world.Agent.TenantId))
             .GetJobAsync(world.Agent.TenantId, world.Job.Id, now, default);
-        if (stillOffered is null) Assert.Null(detail!.RestorableWindow);
+        Assert.Equal(stillOffered is null, detail!.RestoreOnlyByDownload);
+        Assert.Equal(stillOffered is null, listing.RestoreOnlyByDownload);
+        if (stillOffered is null) Assert.Null(detail.RestorableWindow);
         else Assert.Equal(stillOffered, detail!.RestorableWindow!.LatestAt);
     }
 

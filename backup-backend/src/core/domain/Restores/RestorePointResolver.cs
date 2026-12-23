@@ -22,6 +22,7 @@ public sealed record RestoreChainMember
     public bool HasBulkLoggedData { get; init; }
     public bool IsCopyOnly { get; init; }
     public bool IsRestorable { get; init; } = true;
+    public bool IsDownloadable { get; init; }
     public BackupChainAdmissionState AdmissionState { get; init; } = BackupChainAdmissionState.Active;
     public string? RecoveryModel { get; init; }
     public string? BrokenReason { get; init; }
@@ -76,7 +77,7 @@ public sealed record RestorePointTargetResolution([property: JsonConverter(typeo
     public bool IsCovered => Outcome == RestorePointTargetOutcome.Covered;
 }
 
-public sealed record RestorePointResolution(IReadOnlyList<RestorePointPath> Paths, RestorePointTargetResolution? Target);
+public sealed record RestorePointResolution(IReadOnlyList<RestorePointPath> Paths, RestorePointTargetResolution? Target, bool RestoreOnlyByDownload = false);
 
 public static class RestorePointResolver
 {
@@ -90,7 +91,8 @@ public static class RestorePointResolver
     {
         ArgumentNullException.ThrowIfNull(members);
         var paths = BuildPaths(members);
-        return new(paths, (latest || target is not null) ? ResolveTarget(paths, target, now, latest) : null);
+        return new(paths, (latest || target is not null) ? ResolveTarget(paths, target, now, latest) : null,
+            !members.Any(member => member.IsRestorable) && members.Any(member => member.IsDownloadable));
     }
 
     public static IReadOnlyList<RestorePointPath> Paths(IReadOnlyList<RestoreChainMember> members) => BuildPaths(members);
