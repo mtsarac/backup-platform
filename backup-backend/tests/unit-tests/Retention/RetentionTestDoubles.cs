@@ -107,7 +107,7 @@ internal sealed class FakeRetentionStore(CallJournal? journal = null) : IBackupR
     public Task<BackupReplicaRetryResult> RetryDeleteAsync(TenantId tenantId, Guid artifactId, Guid replicaId, Guid requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
-    public Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken, RetentionCursor? after = null)
+    public Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken, Guid? afterJobId = null)
     {
         ApplyCalls.Add((now, limit));
         _journal.Add("apply");
@@ -117,7 +117,7 @@ internal sealed class FakeRetentionStore(CallJournal? journal = null) : IBackupR
     public List<bool> DispatchedExternal { get; } = [];
 
     public Task<IReadOnlyList<ClaimedReplicaDeletion>> ClaimDueDeletionsAsync(string owner, DateTimeOffset now, TimeSpan lease, int limit, CancellationToken cancellationToken,
-        bool dispatchExternalToAgents = false, Func<BackupReplica, CancellationToken, Task<bool>>? isStored = null)
+        bool dispatchExternalToAgents = false)
     {
         ClaimCalls.Add((owner, now, lease, limit));
         DispatchedExternal.Add(dispatchExternalToAgents);
@@ -366,7 +366,7 @@ internal static class RetentionFixtures
         (prefix is null ? "" : prefix + "/") + ManagedBackupLayout.AttemptScope(tenant, job, run, attempt) + "/" + (name ?? ManagedName);
 
     public static ClaimedReplicaDeletion Claim(string key, int attempt = 1, Guid? replicaId = null, string provider = "local", string target = "default") =>
-        new(replicaId ?? Guid.NewGuid(), TenantId.New(), Guid.NewGuid(), provider, target, key, Guid.NewGuid(), attempt);
+        new(replicaId ?? Guid.NewGuid(), TenantId.New(), Guid.NewGuid(), provider, target, key, Guid.NewGuid(), attempt, DateTimeOffset.MaxValue);
 
     public static BackupAttemptActivity Activity(Guid tenant, Guid job, Guid run, Guid attempt, BackupStatus runStatus, BackupStatus? attemptStatus = null) =>
         new(attempt, new TenantId(tenant), job, run, attemptStatus ?? runStatus, runStatus);

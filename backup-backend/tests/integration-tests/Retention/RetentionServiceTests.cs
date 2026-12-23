@@ -78,7 +78,7 @@ public sealed class RetentionServiceTests
 
     private static readonly DateTimeOffset A = RetentionServiceWorld.Accepted;
 
-    private static BackupRetentionPolicy Expiring => RetentionKit.Policy(keepFor: TimeSpan.FromHours(2), grace: TimeSpan.FromHours(1));
+    private static BackupRetentionPolicy Expiring => RetentionKit.Policy(keepFor: TimeSpan.FromHours(2) - TimeSpan.FromSeconds(1), grace: TimeSpan.FromHours(1));
 
     private static async Task<RetentionCycleResult> CycleAsync(BackupRetentionService service, MutableClock clock, DateTimeOffset at)
     {
@@ -436,7 +436,7 @@ public sealed class RetentionServiceTests
     {
         await RetentionServiceWorld.RunAsync(async world =>
         {
-            var seeded = await world.SeedAsync(Expiring);
+            var seeded = await world.SeedAsync(RetentionKit.Policy(keepFor: TimeSpan.FromHours(2), grace: TimeSpan.FromHours(1)));
             var clock = new MutableClock(A);
             var artifacts = world.Artifacts(clock);
 
@@ -453,7 +453,7 @@ public sealed class RetentionServiceTests
             var service = world.Service("node-a", clock);
             var result = await CycleAsync(service, clock, A + TimeSpan.FromHours(2));
 
-            Assert.Equal(new RetentionCycleResult(1, 0, 0, 0, 0, 0), result);
+            Assert.Equal(new RetentionCycleResult(0, 0, 0, 0, 0, 0), result);
             Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(seeded.Backup.ReplicaId)).Status);
             Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(later.ReplicaId)).Status);
         });
@@ -464,7 +464,7 @@ public sealed class RetentionServiceTests
     {
         await RetentionServiceWorld.RunAsync(async world =>
         {
-            var seeded = await world.SeedAsync(Expiring);
+            var seeded = await world.SeedAsync(RetentionKit.Policy(keepFor: TimeSpan.FromHours(2), grace: TimeSpan.FromHours(1)));
             var artifacts = world.Artifacts(new MutableClock(A));
 
             await Assert.ThrowsAsync<ArgumentException>(() => artifacts.ChangeJobRetentionAsync(

@@ -497,20 +497,17 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
 
 
     [Fact]
-    public async Task Retention_touches_nothing_before_expiry_then_moves_every_replica_including_an_orphan()
+    public async Task Retention_moves_every_approved_replica_including_an_orphan()
     {
         var multi = await SetupAsync(required: 2);
         var (started, claim) = await StartAndClaimAsync(multi, T0);
         await BackupStoreHarness.CompleteAsync(World.RunStore(), claim, Report(multi, T0, 100, new HashSet<string> { "central", "sftp" }, new HashSet<string> { "google-drive" }, claim), T0);
         var artifactId = (await ReloadAsync(multi, started.Id)).CurrentAttempt.Artifacts.Single().Id;
-        var expiry = (await ReloadAsync(multi, started.Id)).CurrentAttempt.Artifacts.Single().RetentionExpiresAt;
 
-        int before = 0, after = 0;
-        await World.ChangeArtifactAsync(artifactId, artifact => before = artifact.ApplyRetention(T0.AddMinutes(1)));
-        await World.ChangeArtifactAsync(artifactId, artifact => after = artifact.ApplyRetention(expiry!.Value.AddMinutes(1)));
+        var moved = 0;
+        await World.ChangeArtifactAsync(artifactId, artifact => moved = artifact.ApplyRetention(T0.AddDays(40), artifact.Replicas.Select(replica => replica.Id).ToHashSet()));
 
-        Assert.Equal(0, before);
-        Assert.Equal(2, after);
+        Assert.Equal(2, moved);
         await using var context = fixture.CreatePlatformContext();
         var replicas = await context.BackupReplicas.AsNoTracking().Where(r => r.ArtifactId == artifactId).ToListAsync();
         Assert.All(replicas, replica => Assert.Equal(BackupReplicaStatus.DeletePending, replica.Status));

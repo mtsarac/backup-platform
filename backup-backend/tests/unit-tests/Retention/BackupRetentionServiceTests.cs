@@ -463,10 +463,23 @@ public sealed class BackupRetentionServiceTests
     }
 
     [Fact]
+    public async Task WorkWhoseLeaseRanOutNeverStartsTheDeletion()
+    {
+        var rig = new Rig();
+        var key = KeyOf(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        rig.Store.ClaimBatches.Enqueue([Claim(key) with { LeaseExpiresAt = rig.Clock.GetUtcNow() }]);
+
+        var result = await rig.Service.RunCycleAsync(CancellationToken.None);
+
+        Assert.Equal(new RetentionCycleResult(0, 0, 1, 0, 0, 1), result);
+        Assert.Empty(rig.Store.Completions);
+    }
+
+    [Fact]
     public async Task ExpiryRepeatsWhileBatchesAreFullButNeverBeyondTheCycleBound()
     {
         var rig = new Rig(new BackupRetentionOptions { BatchSize = 2, MaxBatchesPerCycle = 3 });
-        for (var i = 0; i < 5; i++) rig.Store.Applications.Enqueue(new BackupRetentionApplication(2, i == 1 ? 1 : 2));
+        for (var i = 0; i < 5; i++) rig.Store.Applications.Enqueue(new BackupRetentionApplication(2, i == 1 ? 1 : 2, Guid.NewGuid()));
 
         var result = await rig.Service.RunCycleAsync(CancellationToken.None);
 
@@ -479,9 +492,9 @@ public sealed class BackupRetentionServiceTests
     public async Task ExpiryStopsAtTheFirstBatchThatIsNotFull()
     {
         var rig = new Rig(new BackupRetentionOptions { BatchSize = 2, MaxBatchesPerCycle = 10 });
-        rig.Store.Applications.Enqueue(new BackupRetentionApplication(2, 2));
+        rig.Store.Applications.Enqueue(new BackupRetentionApplication(2, 2, Guid.NewGuid()));
         rig.Store.Applications.Enqueue(new BackupRetentionApplication(1, 1));
-        rig.Store.Applications.Enqueue(new BackupRetentionApplication(2, 2));
+        rig.Store.Applications.Enqueue(new BackupRetentionApplication(2, 2, Guid.NewGuid()));
 
         var result = await rig.Service.RunCycleAsync(CancellationToken.None);
 

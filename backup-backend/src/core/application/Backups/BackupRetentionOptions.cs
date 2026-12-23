@@ -31,6 +31,8 @@ public sealed class BackupRetentionOptions
 
     public int DeletePermanentFailureAttempts { get; init; } = 6;
 
+    public TimeSpan DeletionProbeBudget { get; init; } = TimeSpan.FromSeconds(30);
+
 
     public bool StorageSweepEnabled { get; init; } = true;
     public TimeSpan StorageSweepInterval { get; init; } = TimeSpan.FromHours(1);

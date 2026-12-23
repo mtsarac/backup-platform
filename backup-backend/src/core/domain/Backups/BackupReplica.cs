@@ -160,12 +160,52 @@ public sealed class BackupReplica : ITenantOwned
 
     internal bool CancelDelete(BackupDeleteReason? onlyReason = null)
     {
-        if (Status != BackupReplicaStatus.DeletePending || VerificationState != "Verified" || (onlyReason is not null && DeleteReason != onlyReason)) return false;
+        if (Status != BackupReplicaStatus.DeletePending || !WasVerified || (onlyReason is not null && DeleteReason != onlyReason)) return false;
+        MakeAvailable();
+        return true;
+    }
+
+    public bool WasVerified => VerificationState == "Verified" || VerificationMethod == MissingVerificationMethod;
+
+    public bool RevokeUntouchedDispatch()
+    {
+        if (Status != BackupReplicaStatus.Deleting || DeleteOperationId is null || DeleteAttempts != 0 || DeleteLeaseToken is not null || !WasVerified) return false;
+        MakeAvailable();
+        DeleteOperationId = null;
+        DeleteNextAttemptAt = null;
+        DeleteFailureCode = null;
+        return true;
+    }
+
+    private void MakeAvailable()
+    {
         Status = BackupReplicaStatus.Available;
         DeleteRequestedAt = null;
         DeleteReason = null;
         DeleteRequestedByUserId = null;
         DeleteAfter = null;
+    }
+
+    public bool TakeForTeardown(DateTimeOffset now, BackupDeleteReason reason, TimeSpan grace)
+    {
+        if (Status == BackupReplicaStatus.Deleted || DeleteReason == reason || DeleteAbandonedAt is not null
+            || Status == BackupReplicaStatus.Deleting && DeleteLeaseExpiresAt > now) return false;
+        var keepsDeadline = Status == BackupReplicaStatus.DeletePending && DeleteAfter < now + grace;
+        Status = BackupReplicaStatus.DeletePending;
+        DeleteReason = reason;
+        DeleteRequestedByUserId = null;
+        if (!keepsDeadline)
+        {
+            DeleteRequestedAt = BackupGuard.Timestamp(now);
+            DeleteAfter = BackupGuard.Timestamp(now + grace);
+        }
+        DeleteAttempts = 0;
+        DeleteOperationId = null;
+        DeleteAgentId = null;
+        DeleteNextAttemptAt = null;
+        DeleteFailureCode = null;
+        ClearLease();
+        ClearCompletion();
         return true;
     }
 
@@ -219,8 +259,7 @@ public sealed class BackupReplica : ITenantOwned
 
     public bool WithholdDelete(string failureCode, DateTimeOffset? nextAttemptAt)
     {
-        if (ExecutionLocation != BackupStorageExecutionLocation.Backend || DeleteOperationId is not null
-            || Status is not (BackupReplicaStatus.Deleting or BackupReplicaStatus.DeleteFailed)) return false;
+        if (Status is not (BackupReplicaStatus.Deleting or BackupReplicaStatus.DeleteFailed) || DeleteAbandonedAt is not null) return false;
         BackupGuard.Reference(failureCode);
         Status = BackupReplicaStatus.DeleteFailed;
         DeleteFailureCode = failureCode;

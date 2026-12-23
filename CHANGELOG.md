@@ -21,9 +21,11 @@ The format is based on Keep a Changelog.
 - platform: list each plan's workspaces and the workspaces without a plan on the overview
 
 ### Fixed
-- backup: retention keeps every point inside the job's current keep period restorable, always keeps the newest successful backup, frees older chains, removes surplus copies and checks again right before the physical delete
-- backup: a copy removes another one only when the restoring agent can read it and the backend can see it, so a copy that only an agent holds never justifies deleting another copy
-- backup: a delete that was already handed over is held back with `needed_for_restore` when a restore needs it, and its retries stop after the permanent failure attempt limit
+- backup: retention cuts off only the old end of each database: everything from the newest full that is confirmed to exist at or before the keep period stays, with all its copies; single logs, differentials and surplus copies are no longer removed
+- backup: the job's current keep period decides, and the newest backup that is confirmed now stays, also for a database that has failed for weeks; retention switched off deletes nothing
+- backup: the decision is checked again before the backend deletes and before an agent picks the task up; when it cannot be confirmed, the backup stays
+- backup: deleting a backup by hand is refused only while a later differential or log backup still needs it, so a single SQL Server full and the newest backup may be deleted
+- backup: tenant deletion also takes over failed, stopped and quarantined copies
 - backup: name a server without TLS instead of invalid configuration
 - docs: the command that removes the recovery shares from the server now removes them; if you ran the earlier one, run it again and list the kit directory
 - docs: the security model states the enforced password minimum of 8 characters, and 12 for the bootstrap administrator

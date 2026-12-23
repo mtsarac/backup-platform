@@ -297,7 +297,7 @@ public sealed class BackupJobArchiveApiTests(PostgreSqlFixture fixture) : IClass
         try
         {
             await using var scenario = await BackupApiScenario.CreateAsync(fixture, WorkerConfiguration(root), new MutableClock(Start));
-            var jobId = await CreateJobAsync(scenario, Policy(true, 2, 2));
+            var jobId = await CreateJobAsync(scenario, Policy(true, 1.5, 2));
             string path = string.Empty;
             var backup = await AcceptBackupAsync(scenario, jobId, claim => ManagedKey(scenario, jobId, claim), key =>
             {

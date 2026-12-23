@@ -1,3 +1,4 @@
+using BackupPlatform.Agents.Connectivity;
 using BackupPlatform.Application.Lists;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Infrastructure.Lists;
@@ -17,7 +18,8 @@ using BackupPlatform.Infrastructure.ManagedService;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant) : IBackupRetentionStore
+public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant, IStoredObjectProbe probe,
+    BackupRetentionOptions? retention = null, AgentConnectivityOptions? connectivity = null) : IBackupRetentionStore
 {
     private PlatformDbContext Open(TenantId tenantId) => PlatformDbContext.ForTenant(options, tenant, tenantId);
 
@@ -46,7 +48,9 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
                 var jobId = await RetentionPaths.JobIdAsync(context, tenantId, artifact.AttemptId, token);
                 if (jobId is null) return "restore_path";
                 if (artifact.ChainId is not null && (await RetentionPaths.PinnedReplicaIdsAsync(context, tenantId, token)).Overlaps(requested)) return "restore_path";
-                var approved = await RetentionDeletionGate.ApproveAsync(context, tenantId, jobId.Value, requested, RetentionStage.ManualMark, now, null, token);
+                using var decision = new RetentionDecision(probe, (retention ?? new BackupRetentionOptions()).DeletionProbeBudget,
+                    (connectivity ?? new AgentConnectivityOptions()).OfflineTimeout);
+                var approved = await decision.ApproveAsync(context, tenantId, jobId.Value, requested, byUser: true, now, token);
                 return requested.All(approved.Contains) ? null : "restore_path";
             });
         if (result is null) return new BackupArtifactDeleteResult(BackupArtifactDeleteKind.NotFound, null);

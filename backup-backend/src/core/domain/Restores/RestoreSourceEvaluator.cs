@@ -19,22 +19,12 @@ public static class RestoreSourceEvaluator
         ArgumentNullException.ThrowIfNull(artifact);
         ArgumentNullException.ThrowIfNull(replica);
         ArgumentNullException.ThrowIfNull(targetAgent);
-        var decision = Readability(artifact, replica, targetAgent, directStorage, allowChainTypes);
-        if (decision.Rejection is RestoreSourceRejection.ReplicaNotFound or RestoreSourceRejection.BackupTypeUnsupported) return decision;
-        return replica.Status == BackupReplicaStatus.Available || replica.Status == BackupReplicaStatus.DeletePending && replica.DeleteAfter > now
-            ? decision
-            : RestoreSourceDecision.Reject(RestoreSourceRejection.ReplicaNotRestorable);
-    }
-
-    public static RestoreSourceDecision Readability(BackupArtifact artifact, BackupReplica replica, AgentId targetAgent, bool directStorage = false,
-        bool allowChainTypes = false)
-    {
-        ArgumentNullException.ThrowIfNull(artifact);
-        ArgumentNullException.ThrowIfNull(replica);
-        ArgumentNullException.ThrowIfNull(targetAgent);
         if (replica.ArtifactId != artifact.Id || replica.TenantId != artifact.TenantId) return RestoreSourceDecision.Reject(RestoreSourceRejection.ReplicaNotFound);
         if (!allowChainTypes && artifact.BackupType != BackupTypes.Full) return RestoreSourceDecision.Reject(RestoreSourceRejection.BackupTypeUnsupported);
         if (BackupArtifactEngine.Read(artifact.SourceMetadataJson) is null || BackupArtifactEngine.IsPhysical(artifact.SourceMetadataJson)) return RestoreSourceDecision.Reject(RestoreSourceRejection.BackupTypeUnsupported);
+        if (replica.Status != BackupReplicaStatus.Available &&
+            !(replica.Status == BackupReplicaStatus.DeletePending && replica.DeleteAfter > now))
+            return RestoreSourceDecision.Reject(RestoreSourceRejection.ReplicaNotRestorable);
         if (replica.VerificationState != "Verified" || replica.VerifiedAt is null) return RestoreSourceDecision.Reject(RestoreSourceRejection.ReplicaNotVerified);
         if (replica.ChecksumAlgorithm != "sha256" || replica.Checksum.Length != 64) return RestoreSourceDecision.Reject(RestoreSourceRejection.ChecksumUnavailable);
         if (replica.ExecutionLocation == BackupStorageExecutionLocation.Agent)

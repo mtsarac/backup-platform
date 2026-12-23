@@ -80,25 +80,12 @@ public sealed class RetentionArtifactDomainTests
 
 
     [Fact]
-    public void RetentionDoesNothingOneTickBeforeExpiryAndActsAtTheExactExpiry()
-    {
-        var artifact = Artifact(replicas: 2);
-
-        Assert.Equal(0, artifact.ApplyRetention(Expiry - TimeSpan.FromTicks(1)));
-        Assert.Null(artifact.RetentionAppliedAt);
-        Assert.All(artifact.Replicas, replica => Assert.Equal(BackupReplicaStatus.Available, replica.Status));
-
-        Assert.Equal(2, artifact.ApplyRetention(Expiry));
-        Assert.Equal(Expiry, artifact.RetentionAppliedAt);
-    }
-
-    [Fact]
     public void RetentionSoftDeletesWithTheArtifactsOwnGraceAndRetentionReasonAndNoRequester()
     {
         var artifact = Artifact(replicas: 3);
         var scanAt = Expiry.AddHours(5);
 
-        artifact.ApplyRetention(scanAt);
+        Apply(artifact, scanAt);
 
         Assert.All(artifact.Replicas, replica =>
         {
@@ -116,11 +103,11 @@ public sealed class RetentionArtifactDomainTests
     public void RetentionIsIdempotent()
     {
         var artifact = Artifact(replicas: 2);
-        artifact.ApplyRetention(Expiry);
+        Apply(artifact, Expiry);
         var applied = artifact.RetentionAppliedAt;
         var deleteAfter = artifact.Replicas.Select(replica => replica.DeleteAfter).ToList();
 
-        Assert.Equal(0, artifact.ApplyRetention(Expiry.AddDays(3)));
+        Assert.Equal(0, Apply(artifact, Expiry.AddDays(3)));
 
         Assert.Equal(applied, artifact.RetentionAppliedAt);
         Assert.Equal(deleteAfter, artifact.Replicas.Select(replica => replica.DeleteAfter));
@@ -134,7 +121,7 @@ public sealed class RetentionArtifactDomainTests
         Assert.Equal(1, artifact.ApplyRetention(Expiry, new HashSet<Guid> { artifact.Replicas.First().Id }));
         Assert.Null(artifact.RetentionAppliedAt);
 
-        Assert.Equal(1, artifact.ApplyRetention(Expiry.AddDays(30)));
+        Assert.Equal(1, Apply(artifact, Expiry.AddDays(30)));
         Assert.NotNull(artifact.RetentionAppliedAt);
     }
 
@@ -150,7 +137,7 @@ public sealed class RetentionArtifactDomainTests
         Assert.Equal(2, artifact.CancelDelete(cancelledAt));
         Assert.Null(artifact.RetentionPinnedAt);
 
-        Assert.Equal(2, artifact.ApplyRetention(Expiry));
+        Assert.Equal(2, Apply(artifact, Expiry));
 
         Assert.Equal(BackupReplicaStatus.Deleting, running.Status);
         Assert.Equal(token, running.DeleteLeaseToken);
@@ -167,7 +154,7 @@ public sealed class RetentionArtifactDomainTests
         var replica = artifact.Replicas[0];
         var deleteAfter = replica.DeleteAfter;
 
-        Assert.Equal(0, artifact.ApplyRetention(Expiry));
+        Assert.Equal(0, Apply(artifact, Expiry));
 
         Assert.Equal(BackupDeleteReason.Manual, replica.DeleteReason);
         Assert.Equal(user, replica.DeleteRequestedByUserId);
@@ -178,13 +165,13 @@ public sealed class RetentionArtifactDomainTests
     public void ACancelledDeleteOfAnExpiredBackupPinsItSoRetentionDoesNotDeleteItAgain()
     {
         var artifact = Artifact(replicas: 2);
-        artifact.ApplyRetention(Expiry);
+        Apply(artifact, Expiry);
         var cancelledAt = Expiry.AddHours(1);
 
         Assert.Equal(2, artifact.CancelDelete(cancelledAt));
 
         Assert.Equal(cancelledAt, artifact.RetentionPinnedAt);
-        Assert.Equal(0, artifact.ApplyRetention(Expiry.AddDays(30)));
+        Assert.Equal(0, Apply(artifact, Expiry.AddDays(30)));
         Assert.All(artifact.Replicas, replica => Assert.Equal(BackupReplicaStatus.Available, replica.Status));
         Assert.Equal(BackupArtifactState.Available, artifact.State);
     }
@@ -207,7 +194,7 @@ public sealed class RetentionArtifactDomainTests
             Assert.Null(replica.DeleteRequestedByUserId);
             Assert.Null(replica.DeleteAfter);
         });
-        Assert.Equal(2, artifact.ApplyRetention(Expiry));
+        Assert.Equal(2, Apply(artifact, Expiry));
     }
 
     [Fact]
@@ -218,7 +205,7 @@ public sealed class RetentionArtifactDomainTests
         Assert.Equal(0, artifact.CancelDelete(Expiry.AddDays(1)));
 
         Assert.Null(artifact.RetentionPinnedAt);
-        Assert.Equal(1, artifact.ApplyRetention(Expiry.AddDays(1)));
+        Assert.Equal(1, Apply(artifact, Expiry.AddDays(1)));
     }
 
     [Fact]
@@ -246,7 +233,7 @@ public sealed class RetentionArtifactDomainTests
     public void CancellingTwiceRestoresOnceAndThePinKeepsItsFirstTimestamp()
     {
         var artifact = Artifact();
-        artifact.ApplyRetention(Expiry);
+        Apply(artifact, Expiry);
         var first = Expiry.AddHours(1);
         Assert.Equal(1, artifact.CancelDelete(first));
 
@@ -335,4 +322,7 @@ public sealed class RetentionArtifactDomainTests
         Assert.Equal(BackupReplicaStatus.Deleted, gone.Status);
         Assert.Equal(BackupReplicaStatus.DeletePending, back.Status);
     }
+
+    private static int Apply(BackupArtifact artifact, DateTimeOffset now) =>
+        artifact.ApplyRetention(now, artifact.Replicas.Select(replica => replica.Id).ToHashSet());
 }

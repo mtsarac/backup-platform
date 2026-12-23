@@ -247,12 +247,12 @@ internal sealed class FlakyRetentionStore(IBackupRetentionPlatformStore inner) :
 
     public void FailNextCompletions(int count) => _completeFailures = count;
 
-    public Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken, RetentionCursor? after = null) =>
-        inner.ApplyExpiredRetentionAsync(now, limit, cancellationToken, after);
+    public Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken, Guid? afterJobId = null) =>
+        inner.ApplyExpiredRetentionAsync(now, limit, cancellationToken, afterJobId);
 
     public Task<IReadOnlyList<ClaimedReplicaDeletion>> ClaimDueDeletionsAsync(string owner, DateTimeOffset now, TimeSpan lease, int limit, CancellationToken cancellationToken,
-        bool dispatchExternalToAgents = false, Func<BackupReplica, CancellationToken, Task<bool>>? isStored = null) =>
-        inner.ClaimDueDeletionsAsync(owner, now, lease, limit, cancellationToken, dispatchExternalToAgents, isStored);
+        bool dispatchExternalToAgents = false) =>
+        inner.ClaimDueDeletionsAsync(owner, now, lease, limit, cancellationToken, dispatchExternalToAgents);
 
     public Task<bool> CompleteDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken)
     {

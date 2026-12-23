@@ -1,0 +1,148 @@
+using BackupPlatform.Agents.Connectivity;
+using BackupPlatform.Application.Backups;
+using BackupPlatform.Contracts.Backups;
+using BackupPlatform.Domain.Agents;
+using BackupPlatform.Domain.Audit;
+using BackupPlatform.Domain.Backups;
+using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Restores;
+using BackupPlatform.Infrastructure.Persistence;
+using BackupPlatform.Infrastructure.Restores;
+using Microsoft.EntityFrameworkCore;
+
+namespace BackupPlatform.Infrastructure.Backups;
+
+internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budget, TimeSpan agentOfflineAfter, AgentId? pollingAgent = null) : IDisposable
+{
+    private readonly Dictionary<Guid, bool> _confirmed = [];
+    private CancellationTokenSource? _deadline;
+    private bool _frozen;
+
+    public void Freeze() => _frozen = true;
+
+    public void Dispose() => _deadline?.Dispose();
+
+    public async Task<IReadOnlySet<Guid>> ApproveAsync(PlatformDbContext context, TenantId tenantId, Guid jobId, IReadOnlyCollection<Guid> replicaIds,
+        bool byUser, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var none = new HashSet<Guid>();
+        await context.Database.SqlQuery<Guid>($"SELECT \"Id\" AS \"Value\" FROM backup_jobs WHERE \"Id\" = {jobId} AND \"TenantId\" = {tenantId.Value} FOR SHARE")
+            .ToListAsync(cancellationToken);
+        var job = await context.BackupJobs.AsNoTracking().SingleOrDefaultAsync(entity => entity.TenantId == tenantId && entity.Id == jobId, cancellationToken);
+        if (job is null) return none;
+        var agentId = job.AgentId;
+        var agentActive = await context.Agents.AsNoTracking()
+            .AnyAsync(agent => agent.TenantId == tenantId && agent.Id == agentId && agent.Status == AgentStatus.Active, cancellationToken);
+        var revoked = !agentActive && await context.Agents.AsNoTracking()
+            .AnyAsync(agent => agent.TenantId == tenantId && agent.Id == agentId && agent.Status == AgentStatus.Revoked, cancellationToken);
+        var seenSince = now - agentOfflineAfter;
+        var agentOnline = agentActive && (agentId.Equals(pollingAgent) || await context.AgentConnectivity.AsNoTracking()
+            .AnyAsync(record => record.TenantId == tenantId && record.AgentId == agentId && record.LastSeenAt >= seenSince, cancellationToken));
+        var rows = await (from artifact in context.BackupArtifacts.AsNoTracking()
+                          join attempt in context.BackupRunAttempts.AsNoTracking() on new { artifact.AttemptId, artifact.TenantId } equals new { AttemptId = attempt.Id, attempt.TenantId }
+                          join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
+                          where artifact.TenantId == tenantId && run.JobId == jobId
+                          select new { Artifact = artifact, Replicas = artifact.Replicas.ToList(), attempt.Status, run.Configuration })
+            .ToListAsync(cancellationToken);
+
+        var replicas = rows.SelectMany(row => row.Replicas).ToDictionary(replica => replica.Id);
+        var local = job.Configuration.Destinations.Where(destination => destination.StorageExecutionLocation == BackupStorageExecutionLocation.Agent)
+            .Select(destination => (destination.StorageProvider, Target: destination.StorageTarget ?? destination.StorageProvider)).ToHashSet();
+
+        RetentionCopy Copy(BackupArtifact artifact, BackupReplica replica)
+        {
+            var going = replica.Status is BackupReplicaStatus.Deleting or BackupReplicaStatus.DeleteFailed
+                || replica.Status == BackupReplicaStatus.DeletePending && replica.DeleteReason != BackupDeleteReason.RetentionExpired;
+            var destination = replica.ExecutionLocation == BackupStorageExecutionLocation.Agent
+                ? $"{replica.OwningAgentId}/{replica.StorageProvider}/{replica.StorageTarget}"
+                : null;
+            return new(replica.Id, !going && !revoked && BackupRetrievability.CanStillBeRetrieved(artifact, replica, agentId), going, destination,
+                destination is null || replica.OwningAgentId == agentId.Value && local.Contains((replica.StorageProvider, replica.StorageTarget)));
+        }
+
+        var backups = rows.Select(row =>
+        {
+            var family = row.Artifact.IsCopyOnly == true ? null : row.Artifact.DatabaseFamilyId;
+            var finished = (family is null ? null : row.Artifact.BackupFinishedAt) ?? row.Artifact.AcceptedAt ?? row.Artifact.CreatedAt;
+            var proven = family is not null && row.Artifact.LastValidRestoreTime is { } valid && valid < finished ? valid : finished;
+            return new RetentionBackup(row.Artifact.Id, row.Configuration.Database, family, row.Artifact.BackupType, finished, proven,
+                row.Status == BackupStatus.Succeeded,
+                [.. row.Replicas.Where(replica => replica.VerificationState == "Verified" && replica.Status is not (BackupReplicaStatus.Deleted or BackupReplicaStatus.Quarantined))
+                    .Select(replica => Copy(row.Artifact, replica))]);
+        }).ToList();
+        var evidence = backups.Where(backup => backup.Copies.Any(copy => copy.Evidence)).Select(backup => backup.ArtifactId).ToHashSet();
+        var members = (await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId, DateTimeOffset.MinValue, DateTimeOffset.MaxValue, now, cancellationToken))
+            .Select(member => member with { IsRestorable = evidence.Contains(member.ArtifactId) }).ToList();
+        var cut = new RetentionCut(backups, members, job.Configuration.Database,
+            copy => ConfirmAsync(replicas[copy.ReplicaId], agentOnline, cancellationToken));
+
+        var requested = replicaIds.Where(replicas.ContainsKey).Select(id => replicas[id]).ToList();
+        var approved = requested.Where(replica => !replica.WasVerified).Select(replica => replica.Id).ToHashSet();
+        var guarded = requested.Where(replica => replica.WasVerified).ToList();
+        if (guarded.Count == 0) return approved;
+
+        if (byUser)
+        {
+            foreach (var artifact in guarded.GroupBy(replica => replica.ArtifactId))
+            {
+                if (!await cut.IsNeededByLaterBackupAsync(artifact.Key)) approved.UnionWith(artifact.Select(replica => replica.Id));
+            }
+        }
+        else if (job.RetentionPolicy.Enabled)
+        {
+            var expired = await cut.ExpiredAsync(now - job.RetentionPolicy.KeepFor);
+            approved.UnionWith(guarded.Where(replica => expired.Contains(replica.Id)).Select(replica => replica.Id));
+        }
+
+        return approved;
+    }
+
+    private async Task<bool> ConfirmAsync(BackupReplica replica, bool agentOnline, CancellationToken cancellationToken)
+    {
+        if (replica.ExecutionLocation == BackupStorageExecutionLocation.Agent) return agentOnline;
+        if (_confirmed.TryGetValue(replica.Id, out var known)) return known;
+        if (_frozen) return false;
+        if (_deadline is null)
+        {
+            _deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            _deadline.CancelAfter(budget);
+        }
+
+        var found = false;
+        try
+        {
+            found = !_deadline.IsCancellationRequested
+                && await stored.IsStoredAsync(replica, _deadline.Token).WaitAsync(_deadline.Token);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+        }
+
+        return _confirmed[replica.Id] = found;
+    }
+
+    internal static void Withhold(PlatformDbContext context, BackupArtifact artifact, BackupReplica replica, DateTimeOffset now, BackupRetentionOptions options)
+    {
+        if (artifact.Withhold(replica.Id))
+        {
+            context.RecordAudit(AuditEvent.Record(now, UserId.System, AuditActorKind.System, AuditActions.BackupArtifactDeleteCancelled, artifact.TenantId,
+                "backup_artifact", artifact.Id.ToString("D"),
+                new Dictionary<string, object?> { ["result"] = "withheld", ["reason"] = "needed_for_restore", ["replicaId"] = replica.Id.ToString("D") }));
+            return;
+        }
+        DateTimeOffset? nextAttemptAt = replica.DeleteAttempts + 1 >= options.DeletePermanentFailureAttempts
+            ? null : now + options.DeleteRetryDelay(Math.Max(1, replica.DeleteAttempts));
+        if (!replica.WithholdDelete(BackupDeleteFailureCodes.NeededForRestore, nextAttemptAt)) return;
+        context.RecordAudit(AuditEvent.Record(now, UserId.System, AuditActorKind.System, AuditActions.BackupReplicaPhysicalDeleteFailed, replica.TenantId,
+            "backup_replica", replica.Id.ToString("D"),
+            new Dictionary<string, object?>
+            {
+                ["artifactId"] = replica.ArtifactId.ToString("D"),
+                ["result"] = nextAttemptAt is null ? "retries_stopped" : "retry_scheduled",
+                ["absenceVerified"] = false,
+                ["failureCode"] = BackupDeleteFailureCodes.NeededForRestore,
+                ["attempt"] = replica.DeleteAttempts,
+                ["nextAttemptAt"] = replica.DeleteNextAttemptAt
+            }));
+    }
+}

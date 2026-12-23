@@ -9,7 +9,23 @@ public sealed record RetentionCycleResult(int ArtifactsExamined, int ReplicasMar
 
 public sealed class RetentionScanState
 {
-    public RetentionCursor? Cursor { get; set; }
+    public Guid? AfterJobId { get; set; }
+}
+
+public interface IStoredObjectProbe
+{
+    Task<bool> IsStoredAsync(BackupReplica replica, CancellationToken cancellationToken);
+}
+
+public sealed class StorageObjectProbe(IBackupStorageResolver storages) : IStoredObjectProbe
+{
+    public async Task<bool> IsStoredAsync(BackupReplica replica, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(replica);
+        return storages.Resolve(replica.TenantId, replica.StorageProvider, replica.StorageTarget) is { } provider
+            && StorageObjectKey.TryCreate(replica.Key, out var key) && key is not null
+            && await provider.ExistsAsync(key, cancellationToken);
+    }
 }
 
 public sealed class BackupRetentionService(
@@ -24,17 +40,17 @@ public sealed class BackupRetentionService(
         for (var batch = 0; batch < options.MaxBatchesPerCycle; batch++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var applied = await store.ApplyExpiredRetentionAsync(time.GetUtcNow(), options.BatchSize, cancellationToken, position.Cursor);
-            position.Cursor = applied.ArtifactsExamined < options.BatchSize ? null : applied.Next;
+            var applied = await store.ApplyExpiredRetentionAsync(time.GetUtcNow(), options.BatchSize, cancellationToken, position.AfterJobId);
+            position.AfterJobId = applied.Next;
             examined += applied.ArtifactsExamined;
             marked += applied.ReplicasMoved;
-            if (applied.ArtifactsExamined < options.BatchSize) break;
+            if (applied.Next is null) break;
         }
 
         for (var batch = 0; batch < options.MaxBatchesPerCycle; batch++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var claims = await store.ClaimDueDeletionsAsync(node.Value, time.GetUtcNow(), options.DeleteLeaseDuration, options.BatchSize, cancellationToken, dispatchExternalToAgents: true, isStored: IsStoredAsync);
+            var claims = await store.ClaimDueDeletionsAsync(node.Value, time.GetUtcNow(), options.DeleteLeaseDuration, options.BatchSize, cancellationToken, dispatchExternalToAgents: true);
             claimed += claims.Count;
             foreach (var claim in claims)
             {
@@ -68,16 +84,18 @@ public sealed class BackupRetentionService(
         return total;
     }
 
-    private async Task<bool> IsStoredAsync(BackupReplica replica, CancellationToken cancellationToken) =>
-        storages.Resolve(replica.TenantId, replica.StorageProvider, replica.StorageTarget) is { } provider
-        && StorageObjectKey.TryCreate(replica.Key, out var key) && key is not null
-        && await provider.ExistsAsync(key, cancellationToken);
+    private const string LeaseOver = "lease_over";
 
     private enum Outcome { Deleted, Failed, LeaseLost, Unrecorded }
 
     private async Task<Outcome> DeleteAsync(ClaimedReplicaDeletion claim, CancellationToken cancellationToken)
     {
         var failureCode = await TryDeletePhysicallyAsync(claim, cancellationToken);
+        if (failureCode == LeaseOver)
+        {
+            logger.LogWarning("Backup replica {ReplicaId} was not deleted because its delete lease ran out first; it is claimed again.", claim.ReplicaId);
+            return Outcome.LeaseLost;
+        }
         try
         {
             if (failureCode is null)
@@ -110,6 +128,7 @@ public sealed class BackupRetentionService(
         {
             await using var operation = await gate.TryEnterAsync(claim.TenantId, cancellationToken);
             if (operation is null) return BackupDeleteFailureCodes.StorageMoving;
+            if (time.GetUtcNow() >= claim.LeaseExpiresAt) return LeaseOver;
             var provider = storages.Resolve(claim.TenantId, claim.StorageProvider, claim.StorageTarget);
             if (provider is null) return BackupDeleteFailureCodes.StorageNotConfigured;
             if (!provider.Capabilities.Supports(StorageCapabilityIds.Delete)) return BackupDeleteFailureCodes.DeleteNotSupported;

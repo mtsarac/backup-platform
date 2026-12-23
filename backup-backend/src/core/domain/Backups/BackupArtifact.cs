@@ -214,11 +214,12 @@ public sealed class BackupArtifact : ITenantOwned
         : _replicas.Any(replica => replica.Status is BackupReplicaStatus.DeletePending or BackupReplicaStatus.Deleting or BackupReplicaStatus.DeleteFailed) ? BackupArtifactState.DeletePending
         : BackupArtifactState.Unverified;
 
-    public int ApplyRetention(DateTimeOffset now, IReadOnlySet<Guid>? approvedReplicaIds = null)
+    public int ApplyRetention(DateTimeOffset now, IReadOnlySet<Guid> approvedReplicaIds)
     {
-        if (!HasExpired(now) || RetentionPinnedAt is not null) return 0;
+        ArgumentNullException.ThrowIfNull(approvedReplicaIds);
+        if (RetentionPinnedAt is not null) return 0;
         var moved = _replicas.Where(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified"
-                && approvedReplicaIds?.Contains(replica.Id) != false).ToList()
+                && approvedReplicaIds.Contains(replica.Id)).ToList()
             .Count(replica => replica.RequestDelete(now, BackupDeleteReason.RetentionExpired, RetentionGracePeriod, null));
         if (!_replicas.Any(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified"))
             RetentionAppliedAt ??= BackupGuard.Timestamp(now);
@@ -227,10 +228,14 @@ public sealed class BackupArtifact : ITenantOwned
 
     public bool Withhold(Guid replicaId)
     {
-        if (_replicas.SingleOrDefault(replica => replica.Id == replicaId) is not { } replica || !replica.CancelDelete()) return false;
+        if (_replicas.SingleOrDefault(replica => replica.Id == replicaId) is not { } replica
+            || !replica.CancelDelete() && !replica.RevokeUntouchedDispatch()) return false;
         RetentionAppliedAt = null;
         return true;
     }
+
+    public int Teardown(DateTimeOffset now, BackupDeleteReason reason) =>
+        _replicas.Count(replica => replica.TakeForTeardown(now, reason, RetentionGracePeriod));
 
     public BackupArtifactDeleteOutcome RequestDelete(DateTimeOffset now, Guid? requestedBy, BackupDeleteReason reason = BackupDeleteReason.Manual)
     {
@@ -243,8 +248,9 @@ public sealed class BackupArtifact : ITenantOwned
 
     public int CancelDelete(DateTimeOffset now, BackupDeleteReason? onlyReason = null)
     {
+        var automatic = _replicas.Any(replica => replica.Status == BackupReplicaStatus.DeletePending && replica.DeleteReason == BackupDeleteReason.RetentionExpired);
         var restored = _replicas.Count(replica => replica.CancelDelete(onlyReason));
-        if (restored > 0 && onlyReason is null && HasExpired(now)) RetentionPinnedAt ??= BackupGuard.Timestamp(now);
+        if (restored > 0 && onlyReason is null && (automatic || HasExpired(now))) RetentionPinnedAt ??= BackupGuard.Timestamp(now);
         return restored;
     }
     internal bool SameResult(BackupArtifact other) => SizeBytes == other.SizeBytes && SourceChecksum == other.SourceChecksum &&

@@ -11,10 +11,19 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests;
 
-internal sealed class RetentionStoreFacade(DbContextOptions<PlatformDbContext> options, BackupRetentionOptions? retention = null) : IBackupRetentionStore, IBackupRetentionPlatformStore
+internal sealed class DelegateProbe(Func<BackupReplica, CancellationToken, Task<bool>> isStored) : IStoredObjectProbe
 {
-    private readonly PostgreSqlBackupRetentionPlatformStore _platform = new(options, retention);
-    private IBackupRetentionStore For(TenantId tenantId) => new PostgreSqlBackupRetentionStore(options, new MutableTenantContext(tenantId));
+    public static DelegateProbe AllStored { get; } = new((_, _) => Task.FromResult(true));
+
+    public Task<bool> IsStoredAsync(BackupReplica replica, CancellationToken cancellationToken) => isStored(replica, cancellationToken);
+}
+
+internal sealed class RetentionStoreFacade(DbContextOptions<PlatformDbContext> options, BackupRetentionOptions? retention = null, IStoredObjectProbe? probe = null)
+    : IBackupRetentionStore, IBackupRetentionPlatformStore
+{
+    private readonly IStoredObjectProbe _probe = probe ?? DelegateProbe.AllStored;
+    private readonly PostgreSqlBackupRetentionPlatformStore _platform = new(options, probe ?? DelegateProbe.AllStored, retention);
+    private IBackupRetentionStore For(TenantId tenantId) => new PostgreSqlBackupRetentionStore(options, new MutableTenantContext(tenantId), _probe, retention);
 
     public Task<BackupArtifactDeleteResult> RequestDeleteAsync(TenantId tenantId, Guid artifactId, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken) => For(tenantId).RequestDeleteAsync(tenantId, artifactId, requestedByUserId, now, cancellationToken);
     public Task<BackupArtifactCancelResult> CancelDeleteAsync(TenantId tenantId, Guid artifactId, DateTimeOffset now, CancellationToken cancellationToken, Guid? requestedByUserId = null) => For(tenantId).CancelDeleteAsync(tenantId, artifactId, now, cancellationToken, requestedByUserId);
@@ -23,8 +32,8 @@ internal sealed class RetentionStoreFacade(DbContextOptions<PlatformDbContext> o
     public Task<BackupArtifactRecord?> GetArtifactAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken) => For(tenantId).GetArtifactAsync(tenantId, artifactId, cancellationToken);
     public Task<IReadOnlyList<BackupArtifactRecord>> ListArtifactsAsync(TenantId tenantId, Guid? jobId, int limit, CancellationToken cancellationToken) => For(tenantId).ListArtifactsAsync(tenantId, jobId, limit, cancellationToken);
     public Task<PagedResult<BackupArtifactRecord>> QueryArtifactsAsync(TenantId tenantId, BackupArtifactQuery query, CancellationToken cancellationToken) => For(tenantId).QueryArtifactsAsync(tenantId, query, cancellationToken);
-    public Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken, RetentionCursor? after = null) => _platform.ApplyExpiredRetentionAsync(now, limit, cancellationToken, after);
-    public Task<IReadOnlyList<ClaimedReplicaDeletion>> ClaimDueDeletionsAsync(string owner, DateTimeOffset now, TimeSpan lease, int limit, CancellationToken cancellationToken, bool dispatchExternalToAgents = false, Func<BackupReplica, CancellationToken, Task<bool>>? isStored = null) => _platform.ClaimDueDeletionsAsync(owner, now, lease, limit, cancellationToken, dispatchExternalToAgents, isStored);
+    public Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken, Guid? afterJobId = null) => _platform.ApplyExpiredRetentionAsync(now, limit, cancellationToken, afterJobId);
+    public Task<IReadOnlyList<ClaimedReplicaDeletion>> ClaimDueDeletionsAsync(string owner, DateTimeOffset now, TimeSpan lease, int limit, CancellationToken cancellationToken, bool dispatchExternalToAgents = false) => _platform.ClaimDueDeletionsAsync(owner, now, lease, limit, cancellationToken, dispatchExternalToAgents);
     public Task<bool> CompleteDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken) => _platform.CompleteDeletionAsync(replicaId, leaseToken, now, cancellationToken);
     public Task<bool> FailDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, string failureCode, DateTimeOffset? nextAttemptAt, CancellationToken cancellationToken) => _platform.FailDeletionAsync(replicaId, leaseToken, now, failureCode, nextAttemptAt, cancellationToken);
     public Task<IReadOnlySet<string>> FindReferencedKeysAsync(string storageProvider, IReadOnlyCollection<string> keys, CancellationToken cancellationToken) => _platform.FindReferencedKeysAsync(storageProvider, keys, cancellationToken);
