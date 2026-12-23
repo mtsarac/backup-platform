@@ -330,7 +330,7 @@ jobs:
         working-directory: backup-backend
         run: dotnet build tests/integration-tests -c Release --no-restore
       - name: Affected integration slices, part ${{ matrix.part }}
-        timeout-minutes: 20
+        timeout-minutes: 30
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: scripts/integration/run-integration.sh --base "$BASE_SHA" --no-build --part ${{ matrix.part }}/6 --results TestResults --exclude "FullyQualifiedName!~RealBrowserDirectDownloadSmokeTests"

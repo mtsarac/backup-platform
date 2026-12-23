@@ -220,7 +220,7 @@ class RunIntegrationTests(unittest.TestCase):
         for number in range(1, 4):
             self.calls_file.unlink(missing_ok=True)
             results = self.root / f"results-{number}"
-            result = self.invoke("--part", f"{number}/3", "--results", str(results), env_overrides={**times, "BP_TEST_LIST": ",".join(tests)})
+            result = self.invoke("--full", "--part", f"{number}/3", "--results", str(results), env_overrides={**times, "BP_TEST_LIST": ",".join(tests)})
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(len(self.part_runs()), 1)
             self.assertIn(f"part {number}/3: tests=", result.stdout)
@@ -234,23 +234,23 @@ class RunIntegrationTests(unittest.TestCase):
         for requested in ("1/2", "5/4", "0/4", "x"):
             with self.subTest(requested=requested):
                 self.calls_file.unlink(missing_ok=True)
-                result = self.invoke("--part", requested, env_overrides={**times, "BP_TEST_LIST": ",".join(tests)})
+                result = self.invoke("--full", "--part", requested, env_overrides={**times, "BP_TEST_LIST": ",".join(tests)})
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual(self.part_runs(), [])
 
     def test_a_retried_part_that_writes_no_results_is_not_covered_by_the_earlier_ones(self):
         results = self.root / "kept"
         times = self.times({"App.ATests": 900, "App.BTests": 900})
-        first = self.invoke("--part", "1/2", "--results", str(results), env_overrides=times)
+        first = self.invoke("--full", "--part", "1/2", "--results", str(results), env_overrides=times)
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
-        retried = self.invoke("--part", "1/2", "--results", str(results), env_overrides={**times, "BP_TEST_NO_TRX": "1"})
+        retried = self.invoke("--full", "--part", "1/2", "--results", str(results), env_overrides={**times, "BP_TEST_NO_TRX": "1"})
         self.assertNotEqual(retried.returncode, 0, retried.stdout + retried.stderr)
         self.assertIn("not_run=1", retried.stdout)
 
     def plan_of(self, number, tests, expected_parts=3):
         results = self.root / "plans" / f"part-{number}"
         times = self.times({t.rsplit(".", 1)[0]: 500 for t in tests})
-        result = self.invoke("--part", f"{number}/{expected_parts}", "--results", str(results), env_overrides={**times, "BP_TEST_LIST": ",".join(tests)})
+        result = self.invoke("--full", "--part", f"{number}/{expected_parts}", "--results", str(results), env_overrides={**times, "BP_TEST_LIST": ",".join(tests)})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         digest = (results / "plan.sha256").read_text(encoding="utf-8")
         self.assertIn(f"plan sha256={digest}", result.stdout)
@@ -718,11 +718,11 @@ class RunIntegrationTests(unittest.TestCase):
     def test_a_small_selection_runs_one_part_and_the_other_matrix_parts_do_nothing(self):
         tests = "App.ATests.One,App.BTests.Two"
         times = self.times({"App.ATests": 100, "App.BTests": 100})
-        first = self.invoke("--part", "1/6", env_overrides={**times, "BP_TEST_LIST": tests})
+        first = self.invoke("--full", "--part", "1/6", env_overrides={**times, "BP_TEST_LIST": tests})
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
         self.assertEqual(len(self.part_runs()), 1)
         self.calls_file.unlink(missing_ok=True)
-        other = self.invoke("--part", "4/6", env_overrides={**times, "BP_TEST_LIST": tests})
+        other = self.invoke("--full", "--part", "4/6", env_overrides={**times, "BP_TEST_LIST": tests})
         self.assertEqual(other.returncode, 0, other.stdout + other.stderr)
         self.assertIn("no tests, the plan has 1 parts", other.stdout)
         self.assertEqual(self.part_runs(), [])
