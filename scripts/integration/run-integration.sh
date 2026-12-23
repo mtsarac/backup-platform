@@ -29,6 +29,7 @@ while (($#)); do
                 'Usage: run-integration.sh [--full] [--base REF] [--no-build] [--select-only] [--exclude FILTER]' \
                 'Runs integration test slices affected by paths changed since REF (default origin/main or main).' \
                 '--full runs the entire integration-tests project.' \
+                'A full run, requested or escalated, uses several consecutive test processes so each one returns its memory.' \
                 '--no-build reuses existing Release build output.' \
                 '--select-only prints the resolved selection without running tests.' \
                 '--exclude adds a dotnet test filter exclusion, for example FullyQualifiedName!~SomeTests.'
@@ -180,6 +181,7 @@ integration_slices_for_path() {
             printf 'all\n' ;;
         scripts/integration/run-integration.sh|\
         scripts/integration/test-run-integration.py|\
+        scripts/integration/integration_parts.py|\
         scripts/lib/common.sh|\
         scripts/lib/assert-test-results.py)
             printf 'all\n' ;;
@@ -366,19 +368,61 @@ fi
 
 make_runtime_dir
 results_dir=$RUNTIME_DIR
+
+elapsed_since() {
+    python3 -c 'import sys, time; print(f"{(time.monotonic_ns() - int(sys.argv[1])) / 1e9:.1f}")' "$1"
+}
+
+monotonic_ns() {
+    python3 -c 'import time; print(time.monotonic_ns())'
+}
+
+run_in_parts() {
+    local parts_tool="$REPO_ROOT/scripts/integration/integration_parts.py" filter_args=() part_count part part_start part_status=0 status
+    [[ -z $filter_expr ]] || filter_args=(--filter "$filter_expr")
+    if ((${#build_args[@]} == 0)); then
+        run_redacted dotnet build tests/integration-tests -c Release
+    fi
+    if ! dotnet test tests/integration-tests -c Release --no-build --list-tests "${filter_args[@]}" > "$results_dir/listed.txt" 2>&1; then
+        run_redacted cat "$results_dir/listed.txt"
+        fail 'Could not list the integration tests.'
+    fi
+    part_count="$(python3 "$parts_tool" plan "$results_dir/listed.txt" tests/integration-tests "$filter_expr" "$results_dir")"
+    for ((part = 1; part <= part_count; part++)); do
+        printf 'Integration part %s/%s\n' "$part" "$part_count"
+        part_start="$(monotonic_ns)"
+        set +e
+        run_redacted python3 "$parts_tool" measure "$results_dir/part-$part.rss" \
+            dotnet test tests/integration-tests -c Release --no-build \
+            --logger "trx;LogFileName=result.trx" --results-directory "$results_dir/part-$part" \
+            --filter "$(< "$results_dir/part-$part.filter")" -- xUnit.MaxParallelThreads="${BP_TEST_THREADS:-4}"
+        status=$?
+        ((status == 0)) && python3 "$REPO_ROOT/scripts/lib/assert-test-results.py" "$results_dir/part-$part/result.trx"
+        status=$?
+        set -e
+        ((status == 0)) || part_status=$status
+        elapsed_since "$part_start" > "$results_dir/part-$part.seconds"
+    done
+    python3 "$parts_tool" summary "$results_dir" "$cmd_display" "$(elapsed_since "$start_ns")" "$part_status"
+}
+
+start_ns="$(monotonic_ns)"
+cd -- "$checkout_root/backup-backend"
+if [[ $run_all == true ]]; then
+    run_in_parts
+    exit
+fi
+
 test_args=(tests/integration-tests -c Release "${build_args[@]}")
 [[ -z $filter_expr ]] || test_args+=(--filter "$filter_expr")
 test_args+=(-- xUnit.MaxParallelThreads="${BP_TEST_THREADS:-4}")
-
-start_ns="$(python3 -c 'import time; print(time.monotonic_ns())')"
-cd -- "$checkout_root/backup-backend"
 set +e
 run_redacted dotnet test --logger "trx;LogFileName=result.trx" --results-directory "$results_dir" "${test_args[@]}"
 dotnet_status=$?
 python3 "$REPO_ROOT/scripts/lib/assert-test-results.py" "$results_dir/result.trx"
 verify_status=$?
 set -e
-end_ns="$(python3 -c 'import time; print(time.monotonic_ns())')"
+end_ns="$(monotonic_ns)"
 
 python3 -c '
 import sys, xml.etree.ElementTree as ET
