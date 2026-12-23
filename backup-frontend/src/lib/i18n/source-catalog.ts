@@ -903,6 +903,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "İşlem": {"tr":"İşlem","en":"Action"},
   "Sonuç": {"tr":"Sonuç","en":"Result"},
   "Tür": {"tr":"Tür","en":"Type"},
+  "Bildirim gönderimi": { tr: "Bildirim gönderimi", en: "Notification delivery" },
   "Diğer detaylar ({0})": {"tr":"Diğer detaylar ({0})","en":"Other details ({0})"},
   "Sırala": {"tr":"Sırala","en":"Sort by"},
   "{0}, artan": {"tr":"{0}, artan","en":"{0}, ascending"},

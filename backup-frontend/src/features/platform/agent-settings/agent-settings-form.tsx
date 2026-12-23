@@ -28,7 +28,7 @@ export function AgentSettingsForm({ settings }: { settings: AgentSettings }) {
     if (valid) save.mutate({ serverUrl: serverUrl.trim() || null, enrollmentTokenLifetimeMinutes: minutes })
   }
 
-  return <Section title={tx("Kurulum ayarları")} description={tx("Tüm çalışma alanları için geçerlidir; çalışma alanı kullanıcıları bu değerleri görmez ve değiştiremez.")} headerClassName="flex-nowrap" actions={<Button type="submit" form={formId} disabled={save.isPending || !valid}>{save.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button>}>
+  return <Section card title={tx("Kurulum ayarları")} description={tx("Tüm çalışma alanları için geçerlidir; çalışma alanı kullanıcıları bu değerleri görmez ve değiştiremez.")} headerClassName="flex-nowrap" actions={<Button type="submit" form={formId} disabled={save.isPending || !valid}>{save.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button>}>
     <form id={formId} onSubmit={submit} noValidate className="space-y-4">
       <Field label={tx("Sunucu HTTPS adresi")} error={urlError} hint={tx("Yedekleme bilgisayarları bu adrese bağlanır. Yalnızca https, sunucu adı ve isteğe bağlı port yazın; yol, sorgu veya kullanıcı bilgisi eklemeyin.")}>
         {(control) => <TextInput {...control} type="url"  value={serverUrl} placeholder="https://backup.example.com" onChange={(event) => setServerUrl(event.target.value)} />}

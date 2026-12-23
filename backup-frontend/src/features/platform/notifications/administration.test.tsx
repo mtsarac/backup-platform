@@ -4,8 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as clientModule from '@/lib/api/client'
 import { apiRequest } from '@/lib/api/client'
 import { renderPlatform } from '@/features/platform/test-utils'
+import { actionName } from '@/lib/accessible-name'
 import { axeViolations } from '@/test/axe'
 import { NotificationAdministration } from './administration'
+import { PlatformNotificationTransportsPage } from '@/pages/platform/platform-notification-transports-page'
 
 vi.mock('@/lib/api/client', async (importOriginal) => ({ ...(await importOriginal<typeof clientModule>()), apiRequest: vi.fn() }))
 
@@ -25,6 +27,7 @@ beforeEach(() => {
       if (json && typeof json === 'object' && 'retentionDays' in json && typeof json.retentionDays === 'number') retentionDays = json.retentionDays
       return { retentionDays } as never
     }
+    if (path === 'platform/notification-transports') return { email: { enabled: false, configured: false, host: null, port: null, security: 'starttls', username: null, fromAddress: null, fromName: null, hasSecret: false, secretUpdatedAt: null, updatedAt: null }, sms: null } as never
     throw new Error('Unexpected request')
   })
 })
@@ -43,7 +46,10 @@ describe('notification administration', () => {
 
   it('validates and saves retention independently of audit history', async () => {
     const user = userEvent.setup()
-    const { unmount } = renderPlatform(<NotificationAdministration />)
+    const open = () => user.click(screen.getByRole('button', { name: actionName('Değiştir', 'Bildirim geçmişi saklama süresi') }))
+    const { unmount } = renderPlatform(<PlatformNotificationTransportsPage />)
+    expect(await screen.findByText('90 gün')).toBeInTheDocument()
+    await open()
     const input = await screen.findByLabelText('Saklama süresi (gün)')
     expect(input).toHaveValue(90)
     await user.clear(input)
@@ -55,8 +61,10 @@ describe('notification administration', () => {
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('platform/notifications/history-retention', { method: 'PUT', json: { retentionDays: 120 } }))
     expect(await screen.findByText('Saklama süresi kaydedildi.')).toBeInTheDocument()
     unmount()
-    renderPlatform(<NotificationAdministration />)
-    expect(await screen.findByLabelText('Saklama süresi (gün)')).toHaveValue(120)
+    renderPlatform(<PlatformNotificationTransportsPage />)
+    await screen.findByText('120 gün')
+    await open()
+    expect(screen.getByLabelText('Saklama süresi (gün)')).toHaveValue(120)
   })
 
   it('preserves a failed delivery and reports a failed retry', async () => {
