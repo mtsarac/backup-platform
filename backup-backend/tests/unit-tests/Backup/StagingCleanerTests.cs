@@ -251,7 +251,7 @@ public sealed class StagingCleanerTests : IDisposable
         Assert.Contains(_log.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.Contains("list-failed", StringComparison.Ordinal));
     }
 
-    [LinuxFact]
+    [ListDeniedDirectoryFact]
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public async Task ADirectoryThatCannotBeListedIsReportedAsAFailureCodeNotThrown()
     {
@@ -259,10 +259,6 @@ public sealed class StagingCleanerTests : IDisposable
         File.SetUnixFileMode(_t.StagingPath, UnixFileMode.None);
         try
         {
-            if (CanStillList(_t.StagingPath))
-            {
-                return;
-            }
 
             var report = await RunAsync();
 
@@ -361,18 +357,6 @@ public sealed class StagingCleanerTests : IDisposable
         Assert.DoesNotContain(Path.GetTempPath().TrimEnd(Path.DirectorySeparatorChar), text, StringComparison.Ordinal);
     }
 
-    private static bool CanStillList(string directory)
-    {
-        try
-        {
-            _ = Directory.EnumerateFileSystemEntries(directory).FirstOrDefault();
-            return true;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return false;
-        }
-    }
 
     private static bool CanStillWrite(string directory)
     {
@@ -386,6 +370,33 @@ public sealed class StagingCleanerTests : IDisposable
         catch (UnauthorizedAccessException)
         {
             return false;
+        }
+    }
+}
+
+public sealed class ListDeniedDirectoryFactAttribute : FactAttribute
+{
+    public ListDeniedDirectoryFactAttribute()
+    {
+        if (!OperatingSystem.IsLinux()) { Skip = "Requires Linux."; return; }
+        var probe = Directory.CreateTempSubdirectory("list-denied-probe-");
+        try
+        {
+            File.SetUnixFileMode(probe.FullName, UnixFileMode.None);
+            try
+            {
+                _ = Directory.EnumerateFileSystemEntries(probe.FullName).FirstOrDefault();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return;
+            }
+            Skip = "SKIPPED, NOT PASSED: this account can still list a directory with no permissions (for example root), so a list access denial cannot be simulated.";
+        }
+        finally
+        {
+            File.SetUnixFileMode(probe.FullName, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            probe.Delete();
         }
     }
 }

@@ -402,6 +402,8 @@ public sealed class PersistenceTests(PostgreSqlFixture fixture) : IClassFixture<
             platform.Users.Add(user);
             await platform.SaveChangesAsync();
         }
+        await using var verification = fixture.CreatePlatformContext();
+        Assert.Equal("Admin candidate", (await verification.Users.SingleAsync(row => row.Id == user.Id)).DisplayName);
     }
     [Fact]
     public async Task TenantCanCreateAndRemoveItsAgentsAndMemberships()

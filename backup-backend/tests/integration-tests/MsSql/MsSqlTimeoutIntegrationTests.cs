@@ -59,15 +59,13 @@ public sealed class MsSqlTimeoutIntegrationTests(MsSqlFixture fixture)
 
         var stopwatch = Stopwatch.StartNew();
         var discovery = provider.DiscoverAsync(fixture.Settings, fixture.Admin, cancellation.Token);
+        var finishedBeforeCancel = discovery.IsCompleted;
         await cancellation.CancelAsync();
-        try
-        {
-            await discovery;
-        }
-        catch (OperationCanceledException)
-        {
-        }
+        var failure = await Record.ExceptionAsync(() => discovery);
+        stopwatch.Stop();
 
+        if (finishedBeforeCancel) Assert.Null(failure);
+        else Assert.IsAssignableFrom<OperationCanceledException>(failure);
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"Discovery took {stopwatch.Elapsed}.");
     }
 

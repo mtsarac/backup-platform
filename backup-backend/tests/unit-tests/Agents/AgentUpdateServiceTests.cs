@@ -269,10 +269,9 @@ public sealed class AgentUpdateServiceTests : IDisposable
         Assert.True(AgentUpdateService.NeedsDownload(releases, "2.0.1"));
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task Linux_activation_rolls_back_failed_start_but_keeps_acknowledged_release_and_preserves_state()
     {
-        if (!OperatingSystem.IsLinux()) return;
         foreach (var version in new[] { "1.0.0", "2.0.0" })
         {
             Directory.CreateDirectory(Path.Combine(_root, "releases", version));
@@ -304,10 +303,9 @@ public sealed class AgentUpdateServiceTests : IDisposable
         Assert.Empty(Directory.EnumerateFileSystemEntries(_root, ".link-*"));
     }
 
-    [Fact]
+    [LinuxFact]
     public void Linux_activation_keeps_current_release_when_link_rename_fails()
     {
-        if (!OperatingSystem.IsLinux()) return;
         foreach (var version in new[] { "1.0.0", "2.0.0" })
         {
             Directory.CreateDirectory(Path.Combine(_root, "releases", version));
