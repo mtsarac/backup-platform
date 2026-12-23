@@ -230,12 +230,12 @@ function BackupDetail({ id }: { id: string }) {
       </div>
       <QueryState isPending={query.isPending} error={query.error} empty={!query.isPending && !run} emptyState={<EmptyState icon={History} message={tx("Bu yedekleme denemesi bulunamadı. Yedekleme denemeleri listesinden yeniden seçin.")} action={<Link className={buttonVariants()} to={`/tenants/${tenantId}/backup-runs`}>{tx("Yedekleme denemeleri")}</Link>} />}>
         {run && <>
-          <Card as="dl" padding="lg" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {tab !== 'replication' && <Card as="dl" padding="lg" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <FactCard label={tx('Yedek sonucu')}><StatusBadge status={run.status} className="whitespace-nowrap" /></FactCard>
             <FactCard label={tx('Bütünlük')}>{facts ? <StatusBadge level={facts.integrity.level} className="whitespace-nowrap">{facts.integrity.label}</StatusBadge> : <span className="whitespace-nowrap">{tx('Ölçülmedi')}</span>}{facts?.integrity.text && <p className="break-words text-muted-foreground">{facts.integrity.text}</p>}</FactCard>
             <FactCard label={tx('Doğrulanmış kopyalar')}>{facts ? <StatusBadge level={facts.verifiedCopies.level} className="whitespace-nowrap">{facts.verifiedCopies.label}</StatusBadge> : <span className="whitespace-nowrap">{tx('Bilinmiyor')}</span>}{facts?.verifiedCopies.text && <p className="break-words text-muted-foreground">{facts.verifiedCopies.text}</p>}</FactCard>
             <FactCard label={tx('Geri yükleme testi')}>{facts ? <StatusBadge level={facts.restoreTest.level} className="whitespace-nowrap">{facts.restoreTest.label}</StatusBadge> : <span className="whitespace-nowrap">{tx('Bilinmiyor')}</span>}{facts?.restoreTest.text && <p className="break-words text-muted-foreground">{facts.restoreTest.text}</p>}</FactCard>
-          </Card>
+          </Card>}
           <ConfirmDialog destructive open={confirmCancel && canCancelRun(run.status)} onClose={() => setConfirmCancel(false)} title={tx("Bu yedekleme denemesi iptal edilsin mi?")} confirmLabel={tx("İptali onayla")}
             consequence={{
               what: tx("Yedekleme bilgisayarına iptal isteği iletilir. İşlem durana kadar deneme iptal edilmiş sayılmaz; yarım kalan yedek kullanılamaz."),
