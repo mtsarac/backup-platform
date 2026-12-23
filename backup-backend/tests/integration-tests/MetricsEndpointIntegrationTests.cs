@@ -2,8 +2,12 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
 using BackupPlatform.Api.Observability;
+using BackupPlatform.Application.Observability;
+using BackupPlatform.Contracts.Backups;
+using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Storage;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BackupPlatform.IntegrationTests;
 
@@ -14,6 +18,57 @@ public sealed class MetricsSerialCollection;
 public sealed class MetricsEndpointIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private const string Token = "integration-metrics-token-0123456789";
+    private static readonly string[] RefusalReasons =
+    [
+        "central_upload_refused", "invalid_request", "lease_conflict", "upload_cancelled", "upload_state_conflict",
+        CentralUploadErrors.Incomplete, CentralUploadErrors.InsufficientSpace, CentralUploadErrors.IntegrityMismatch,
+        CentralUploadErrors.OffsetMismatch, CentralUploadErrors.QuotaExceeded, CentralUploadErrors.Unavailable,
+        CentralUploadErrors.UploadInProgress, BackupPlatform.Application.Storage.WorkspaceFenceRefusal.StorageMoving
+    ];
+
+    private static readonly Dictionary<string, string[]> AllowedLabels = new(StringComparer.Ordinal)
+    {
+        ["agent_heartbeat_age_max_seconds"] = ["otel_scope_name", "otel_scope_version"],
+        ["agent_heartbeat_age_seconds"] = ["otel_scope_name", "otel_scope_version", "le"],
+        ["aspnetcore_authentication_authenticate_duration_seconds_bucket"] = ["otel_scope_name", "aspnetcore_authentication_result", "aspnetcore_authentication_scheme", "le"],
+        ["aspnetcore_authentication_authenticate_duration_seconds_count"] = ["otel_scope_name", "aspnetcore_authentication_result", "aspnetcore_authentication_scheme"],
+        ["aspnetcore_authentication_authenticate_duration_seconds_sum"] = ["otel_scope_name", "aspnetcore_authentication_result", "aspnetcore_authentication_scheme"],
+        ["aspnetcore_authentication_challenges_total"] = ["otel_scope_name", "aspnetcore_authentication_scheme"],
+        ["aspnetcore_authentication_sign_ins_total"] = ["otel_scope_name", "aspnetcore_authentication_scheme"],
+        ["aspnetcore_authorization_attempts_total"] = ["otel_scope_name", "aspnetcore_authorization_result", "aspnetcore_user_is_authenticated"],
+        ["aspnetcore_rate_limiting_active_request_leases"] = ["otel_scope_name", "aspnetcore_rate_limiting_policy"],
+        ["aspnetcore_rate_limiting_request_lease_duration_seconds_bucket"] = ["otel_scope_name", "aspnetcore_rate_limiting_policy", "le"],
+        ["aspnetcore_rate_limiting_request_lease_duration_seconds_count"] = ["otel_scope_name", "aspnetcore_rate_limiting_policy"],
+        ["aspnetcore_rate_limiting_request_lease_duration_seconds_sum"] = ["otel_scope_name", "aspnetcore_rate_limiting_policy"],
+        ["aspnetcore_rate_limiting_requests_total"] = ["otel_scope_name", "aspnetcore_rate_limiting_policy", "aspnetcore_rate_limiting_result"],
+        ["aspnetcore_routing_match_attempts_total"] = ["otel_scope_name", "aspnetcore_routing_is_fallback", "aspnetcore_routing_match_status", "http_route"],
+        ["backup_runs_total"] = ["otel_scope_name", "otel_scope_version", "outcome"],
+        ["central_upload_refusals_total"] = ["otel_scope_name", "otel_scope_version", "reason"],
+        ["dotnet_assembly_count"] = ["otel_scope_name"],
+        ["dotnet_exceptions_total"] = ["otel_scope_name", "error_type"],
+        ["dotnet_gc_collections_total"] = ["otel_scope_name", "gc_heap_generation"],
+        ["dotnet_gc_heap_total_allocated_bytes_total"] = ["otel_scope_name"],
+        ["dotnet_gc_last_collection_heap_fragmentation_size_bytes"] = ["otel_scope_name", "gc_heap_generation"],
+        ["dotnet_gc_last_collection_heap_size_bytes"] = ["otel_scope_name", "gc_heap_generation"],
+        ["dotnet_gc_last_collection_memory_committed_size_bytes"] = ["otel_scope_name"],
+        ["dotnet_gc_pause_time_seconds_total"] = ["otel_scope_name"],
+        ["dotnet_jit_compilation_time_seconds_total"] = ["otel_scope_name"],
+        ["dotnet_jit_compiled_il_size_bytes_total"] = ["otel_scope_name"],
+        ["dotnet_jit_compiled_methods_total"] = ["otel_scope_name"],
+        ["dotnet_monitor_lock_contentions_total"] = ["otel_scope_name"],
+        ["dotnet_process_cpu_count"] = ["otel_scope_name"],
+        ["dotnet_process_cpu_time_seconds_total"] = ["otel_scope_name", "cpu_mode"],
+        ["dotnet_process_memory_working_set_bytes"] = ["otel_scope_name"],
+        ["dotnet_thread_pool_queue_length"] = ["otel_scope_name"],
+        ["dotnet_thread_pool_thread_count"] = ["otel_scope_name"],
+        ["dotnet_thread_pool_work_item_count_total"] = ["otel_scope_name"],
+        ["dotnet_timer_count"] = ["otel_scope_name"],
+        ["http_server_active_requests"] = ["otel_scope_name", "http_request_method"],
+        ["http_server_request_duration_seconds_bucket"] = ["otel_scope_name", "http_request_method", "http_response_status_code", "http_route", "le"],
+        ["http_server_request_duration_seconds_count"] = ["otel_scope_name", "http_request_method", "http_response_status_code", "http_route"],
+        ["http_server_request_duration_seconds_sum"] = ["otel_scope_name", "http_request_method", "http_response_status_code", "http_route"],
+        ["target_info"] = ["telemetry_sdk_name", "telemetry_sdk_language", "telemetry_sdk_version", "service_name"]
+    };
 
     private static Dictionary<string, string?> Enabled(string? listener = null)
     {
@@ -221,10 +276,24 @@ public sealed class MetricsEndpointIntegrationTests(PostgreSqlFixture fixture) :
         {
             using var response = await world.Anonymous.GetAsync(path);
         }
+        var metrics = world.Factory.Services.GetRequiredService<PlatformMetrics>();
+        foreach (var status in new[] { BackupStatus.Succeeded, BackupStatus.Failed, BackupStatus.Cancelled, BackupStatus.AgentLost })
+            metrics.RecordBackupRun(status);
+        foreach (var reason in RefusalReasons) metrics.RecordCentralUploadRefusal(reason);
         var document = await ScrapeAsync(world.Anonymous, Token);
+        AssertLabels(document);
         var series = SeriesCount(document);
         Assert.True(series <= MetricsSeriesBound.FixedSeries,
             $"{series} series exceeds the documented bound {MetricsSeriesBound.FixedSeries} (hosts/api/Observability/METRICS.md).");
     }
 
+    private static void AssertLabels(string document)
+    {
+        foreach (var line in document.Split('\n').Where(line => line.Length != 0 && !line.StartsWith('#')))
+        {
+            var name = line.Split('{', ' ')[0];
+            Assert.True(AllowedLabels.TryGetValue(name, out var allowed), $"Undocumented metric {name}.");
+            Assert.All(TagKeys(line), key => Assert.Contains(key, allowed!));
+        }
+    }
 }
