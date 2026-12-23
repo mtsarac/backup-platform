@@ -147,11 +147,14 @@ internal sealed class FakeRetentionStore(CallJournal? journal = null) : IBackupR
         return Task.FromResult(FailResult(replicaId));
     }
 
-    public Task<BackupArtifactDeleteResult> RequestDeleteAsync(TenantId tenantId, Guid artifactId, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken)
+    public Task<BackupArtifactDeleteResult> RequestDeleteAsync(TenantId tenantId, Guid artifactId, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken, BackupDeleteWarning? seenWarning = null)
     {
         DeleteRequests.Add((tenantId, artifactId, requestedByUserId, now));
         return Task.FromResult(OnRequestDelete(tenantId, artifactId, now));
     }
+
+    public Task<BackupDeletionCheck?> CheckDeleteAsync(TenantId tenantId, Guid artifactId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        Task.FromResult<BackupDeletionCheck?>(null);
 
     public Task<BackupArtifactCancelResult> CancelDeleteAsync(TenantId tenantId, Guid artifactId, DateTimeOffset now, CancellationToken cancellationToken, Guid? requestedByUserId = null)
     {

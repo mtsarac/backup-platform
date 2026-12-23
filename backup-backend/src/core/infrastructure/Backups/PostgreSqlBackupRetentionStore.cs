@@ -27,8 +27,26 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
 
     private const int MutationAttempts = 3;
 
-    public async Task<BackupArtifactDeleteResult> RequestDeleteAsync(TenantId tenantId, Guid artifactId, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken)
+    private static readonly TimeSpan DialogProbeBudget = TimeSpan.FromSeconds(10);
+
+    public async Task<BackupDeletionCheck?> CheckDeleteAsync(TenantId tenantId, Guid artifactId, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        await using var context = Open(tenantId);
+        var attemptId = await context.BackupArtifacts.Where(entity => entity.TenantId == tenantId && entity.Id == artifactId)
+            .Select(entity => (Guid?)entity.AttemptId).SingleOrDefaultAsync(cancellationToken);
+        if (attemptId is null) return null;
+        if (await RetentionPaths.JobIdAsync(context, tenantId, attemptId.Value, cancellationToken) is not { } jobId) return new(BackupDeleteWarning.None);
+        var budget = (retention ?? new BackupRetentionOptions()).DeletionProbeBudget;
+        using var decision = Decision(budget < DialogProbeBudget ? budget : DialogProbeBudget);
+        return await decision.CheckRemainingAsync(context, tenantId, jobId, artifactId, now, cancellationToken);
+    }
+
+    private RetentionDecision Decision(TimeSpan budget) => new(probe, budget, (connectivity ?? new AgentConnectivityOptions()).OfflineTimeout);
+
+    public async Task<BackupArtifactDeleteResult> RequestDeleteAsync(TenantId tenantId, Guid artifactId, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken,
+        BackupDeleteWarning? seenWarning = null)
+    {
+        BackupDeletionCheck? unseen = null;
         var result = await MutateArtifactAsync(tenantId, artifactId, artifact => artifact.RequestDelete(now, requestedByUserId), cancellationToken,
             (context, artifact, outcome) =>
             {
@@ -42,18 +60,24 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
             },
             refuse: async (context, artifact, token) =>
             {
+                unseen = null;
                 var requested = artifact.Replicas.Where(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified")
                     .Select(replica => replica.Id).ToArray();
                 if (requested.Length == 0) return null;
                 var jobId = await RetentionPaths.JobIdAsync(context, tenantId, artifact.AttemptId, token);
                 if (jobId is null) return "restore_path";
                 if (artifact.ChainId is not null && (await RetentionPaths.PinnedReplicaIdsAsync(context, tenantId, token)).Overlaps(requested)) return "restore_path";
-                using var decision = new RetentionDecision(probe, (retention ?? new BackupRetentionOptions()).DeletionProbeBudget,
-                    (connectivity ?? new AgentConnectivityOptions()).OfflineTimeout);
+                using var decision = Decision((retention ?? new BackupRetentionOptions()).DeletionProbeBudget);
                 var approved = await decision.ApproveAsync(context, tenantId, jobId.Value, requested, byUser: true, now, token);
-                return requested.All(approved.Contains) ? null : "restore_path";
+                if (!requested.All(approved.Contains)) return "restore_path";
+                if (seenWarning is not { } seen) return null;
+                var check = await decision.CheckRemainingAsync(context, tenantId, jobId.Value, artifactId, now, token);
+                if (check.Warning <= seen) return null;
+                unseen = check;
+                return "warning_required";
             });
         if (result is null) return new BackupArtifactDeleteResult(BackupArtifactDeleteKind.NotFound, null);
+        if (unseen is not null) return new BackupArtifactDeleteResult(BackupArtifactDeleteKind.WarningRequired, null, Check: unseen);
         if (result.Refusal is { } refusal) return new BackupArtifactDeleteResult(BackupArtifactDeleteKind.NeededByRestorePath, null, refusal);
         var kind = result.Outcome switch
         {

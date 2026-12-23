@@ -15,8 +15,24 @@ public sealed record BackupArtifactQuery(ListQuery List, Guid? JobId = null, Gui
 public sealed record ClaimedReplicaDeletion(
     Guid ReplicaId, TenantId TenantId, Guid ArtifactId, string StorageProvider, string StorageTarget, string Key, Guid LeaseToken, int Attempt);
 
-public enum BackupArtifactDeleteKind { NotFound = 1, Requested, AlreadyInProgress, AlreadyDeleted, NeededByRestorePath }
-public sealed record BackupArtifactDeleteResult(BackupArtifactDeleteKind Kind, BackupArtifactRecord? Artifact, string? Reason = null);
+public enum BackupArtifactDeleteKind { NotFound = 1, Requested, AlreadyInProgress, AlreadyDeleted, NeededByRestorePath, WarningRequired }
+public sealed record BackupArtifactDeleteResult(BackupArtifactDeleteKind Kind, BackupArtifactRecord? Artifact, string? Reason = null, BackupDeletionCheck? Check = null);
+
+public enum BackupDeleteWarning { None = 0, OthersUnconfirmed, LastBackup }
+public sealed record BackupDeletionCheck(BackupDeleteWarning Warning, string? Reason = null)
+{
+    public const string AgentOffline = "agent_offline";
+    public const string StorageUnreachable = "storage_unreachable";
+    public const string LastBackupCode = "last_backup";
+    public const string OthersUnconfirmedCode = "other_backups_unconfirmed";
+
+    public static string? Code(BackupDeleteWarning warning) => warning switch
+    {
+        BackupDeleteWarning.LastBackup => LastBackupCode,
+        BackupDeleteWarning.OthersUnconfirmed => OthersUnconfirmedCode,
+        _ => null
+    };
+}
 
 public enum BackupArtifactCancelKind { NotFound = 1, Restored, NothingToCancel, QuotaExceeded }
 public sealed record BackupArtifactCancelResult(BackupArtifactCancelKind Kind, BackupArtifactRecord? Artifact);
@@ -47,7 +63,9 @@ public sealed record PendingStorageCleanup(
 
 public interface IBackupRetentionStore
 {
-    Task<BackupArtifactDeleteResult> RequestDeleteAsync(TenantId tenantId, Guid artifactId, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<BackupArtifactDeleteResult> RequestDeleteAsync(TenantId tenantId, Guid artifactId, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken,
+        BackupDeleteWarning? seenWarning = null);
+    Task<BackupDeletionCheck?> CheckDeleteAsync(TenantId tenantId, Guid artifactId, DateTimeOffset now, CancellationToken cancellationToken);
     Task<BackupArtifactCancelResult> CancelDeleteAsync(TenantId tenantId, Guid artifactId, DateTimeOffset now, CancellationToken cancellationToken, Guid? requestedByUserId = null);
     Task<BackupReplicaAbandonResult> AbandonDeleteAsync(TenantId tenantId, Guid artifactId, Guid replicaId, Guid requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken);
     Task<BackupReplicaRetryResult> RetryDeleteAsync(TenantId tenantId, Guid artifactId, Guid replicaId, Guid requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken);

@@ -7,6 +7,7 @@ The format is based on Keep a Changelog.
 ## [Unreleased]
 
 ### Changed
+- api: deleting the last restorable backup of a job, or one whose other backups cannot be confirmed, is refused with `last_backup` or `other_backups_unconfirmed` until the request carries `seenWarning`
 - storage: central storage is declared only by platform storage areas, and the central root, reserve and mount environment settings are removed
 - backup: a job's single schedule and backup type are replaced by a per-type backup plan (full required, differential and transaction log optional); jobs and their schedules, chains and old recovery kits are deliberately reset at upgrade, interrupted backups and restores are cancelled, and preproduction state does not survive
 - recovery: split the kit's shares with the vetted SecretSharingDotNet library in a versioned `BPSHARE2:` format
@@ -16,6 +17,7 @@ The format is based on Keep a Changelog.
 - backup: every plan entry keeps its own cron, time zone, grace and effective-from, occurrences are recorded per backup type, and coinciding due types are admitted full, then differential, then log while the others are recorded as overlap skips
 
 ### Added
+- backup: the delete dialog warns before the last restorable backup of a job is deleted and explains why a deletion is refused
 - platform: serve a Prometheus metrics endpoint with token or isolated-listener authentication and a bounded label set
 - storage: central storage is tested on setup and periodically, with retry
 - platform: list each plan's workspaces and the workspaces without a plan on the overview

@@ -1,7 +1,7 @@
 import { apiRequest, tenantPath } from '@/lib/api/client'
 import { query } from '@/features/platform/api'
 import { dayEndInstant, dayStartInstant } from '@/features/lists/day-range'
-import type { ArtifactFilters, ArtifactList, BackupArtifact, DownloadAvailability, DownloadStatus, PreparedDownload, ReplicaRepairOperation, StartReplicaRepairRequest } from './types'
+import type { ArtifactFilters, ArtifactList, BackupArtifact, DownloadAvailability, DownloadStatus, PreparedDownload, ReplicaRepairOperation, StartReplicaRepairRequest, DeletionCheck } from './types'
 
 export function listArtifacts(tenantId: string, { from, to, ...filters }: ArtifactFilters, signal: AbortSignal) {
   const bounds = { from: from ? dayStartInstant(from) : undefined, to: to ? dayEndInstant(to) : undefined }
@@ -12,8 +12,13 @@ export function getArtifact(tenantId: string, id: string, signal: AbortSignal) {
   return apiRequest<BackupArtifact>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}`), { signal })
 }
 
-export function deleteArtifact(tenantId: string, id: string) {
-  return apiRequest<BackupArtifact>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}`), { method: 'DELETE' })
+export function checkArtifactDeletion(tenantId: string, id: string, signal: AbortSignal) {
+  return apiRequest<DeletionCheck>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}/delete-check`), { signal })
+}
+
+export function deleteArtifact(tenantId: string, id: string, seenWarning?: string | null) {
+  const seen = seenWarning ? `?seenWarning=${encodeURIComponent(seenWarning)}` : ''
+  return apiRequest<BackupArtifact>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}${seen}`), { method: 'DELETE' })
 }
 
 export function cancelArtifactDeletion(tenantId: string, id: string) {

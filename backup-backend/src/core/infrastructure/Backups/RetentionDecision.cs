@@ -25,14 +25,14 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
 
     public void Dispose() => _deadline?.Dispose();
 
-    public async Task<IReadOnlySet<Guid>> ApproveAsync(PlatformDbContext context, TenantId tenantId, Guid jobId, IReadOnlyCollection<Guid> replicaIds,
-        bool byUser, DateTimeOffset now, CancellationToken cancellationToken)
+    private sealed record JobBackups(BackupJob Job, IReadOnlyDictionary<Guid, BackupReplica> Replicas, IReadOnlyList<RetentionBackup> Backups, bool AgentOnline);
+
+    private async Task<JobBackups?> LoadAsync(PlatformDbContext context, TenantId tenantId, Guid jobId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var none = new HashSet<Guid>();
         await context.Database.SqlQuery<Guid>($"SELECT \"Id\" AS \"Value\" FROM backup_jobs WHERE \"Id\" = {jobId} AND \"TenantId\" = {tenantId.Value} FOR SHARE")
             .ToListAsync(cancellationToken);
         var job = await context.BackupJobs.AsNoTracking().SingleOrDefaultAsync(entity => entity.TenantId == tenantId && entity.Id == jobId, cancellationToken);
-        if (job is null) return none;
+        if (job is null) return null;
         var agentId = job.AgentId;
         var agentActive = await context.Agents.AsNoTracking()
             .AnyAsync(agent => agent.TenantId == tenantId && agent.Id == agentId && agent.Status == AgentStatus.Active, cancellationToken);
@@ -75,6 +75,36 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
                     .Select(replica => Copy(row.Artifact, replica))],
                 row.Artifact.RecoveryForkId ?? Guid.Empty, row.Artifact.FirstLsn ?? 0, row.Artifact.LastLsn ?? 0, row.Artifact.DifferentialBaseLsn);
         }).ToList();
+        return new(job, replicas, backups, agentOnline);
+    }
+
+    public async Task<BackupDeletionCheck> CheckRemainingAsync(PlatformDbContext context, TenantId tenantId, Guid jobId, Guid artifactId,
+        DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (await LoadAsync(context, tenantId, jobId, now, cancellationToken) is not { } loaded
+            || !loaded.Backups.Any(backup => backup.ArtifactId == artifactId && IsRestorable(backup))) return new(BackupDeleteWarning.None);
+        string? unconfirmed = null;
+        foreach (var other in loaded.Backups.Where(backup => backup.ArtifactId != artifactId && IsRestorable(backup)).OrderByDescending(backup => backup.FinishedAt))
+        {
+            foreach (var copy in other.Copies.Where(copy => copy.Evidence))
+            {
+                var replica = loaded.Replicas[copy.ReplicaId];
+                if (await ConfirmAsync(replica, loaded.AgentOnline, cancellationToken)) return new(BackupDeleteWarning.None);
+                unconfirmed ??= replica.ExecutionLocation == BackupStorageExecutionLocation.Agent
+                    ? BackupDeletionCheck.AgentOffline : BackupDeletionCheck.StorageUnreachable;
+            }
+        }
+        return unconfirmed is null ? new(BackupDeleteWarning.LastBackup) : new(BackupDeleteWarning.OthersUnconfirmed, unconfirmed);
+
+        static bool IsRestorable(RetentionBackup backup) => backup.Successful && backup.Copies.Any(copy => copy.Evidence);
+    }
+
+    public async Task<IReadOnlySet<Guid>> ApproveAsync(PlatformDbContext context, TenantId tenantId, Guid jobId, IReadOnlyCollection<Guid> replicaIds,
+        bool byUser, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var none = new HashSet<Guid>();
+        if (await LoadAsync(context, tenantId, jobId, now, cancellationToken) is not { } loaded) return none;
+        var (job, replicas, backups, agentOnline) = loaded;
         var evidence = backups.Where(backup => backup.Copies.Any(copy => copy.Evidence)).Select(backup => backup.ArtifactId).ToHashSet();
         var members = (await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId, DateTimeOffset.MinValue, DateTimeOffset.MaxValue, now, cancellationToken, existingOnly: true))
             .Select(member => member with { IsRestorable = evidence.Contains(member.ArtifactId) }).ToList();

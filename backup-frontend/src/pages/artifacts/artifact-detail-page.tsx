@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ArtifactDeletedNotice } from '@/features/artifacts/artifact-details'
 import { ArtifactAnswers } from '@/features/artifacts/artifact-answers'
 import { ArtifactTechnical } from '@/features/artifacts/artifact-technical'
+import { DeletionWarning } from '@/features/artifacts/deletion-warning'
 import { ArtifactDownload } from '@/features/artifacts/artifact-download'
 import { ArtifactSharesSection } from '@/features/artifacts/artifact-shares'
 import { ArtifactVerificationSection } from '@/features/restores/verification'
@@ -16,7 +17,7 @@ import { artifactName, artifactState, canCancelDeletion, deletionInProgress } fr
 import { ReplicationSection } from '@/features/backups/replication'
 import type { ReplicationDestination } from '@/features/artifacts/types'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
-import { useArtifact, useArtifactActions, useReplicaRepair, useRepairStatus, useArtifactRepairs } from '@/features/artifacts/hooks'
+import { useArtifact, useArtifactActions, useReplicaRepair, useRepairStatus, useArtifactRepairs, useDeletionCheck, isUnseenWarning } from '@/features/artifacts/hooks'
 import { useRestores } from '@/features/restores/hooks'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { useAuth } from '@/features/auth/use-auth'
@@ -57,6 +58,7 @@ export function ArtifactDetail({ id, answers = true, verification = true, techni
   const [repairError, setRepairError] = useState<ErrorDescription | null>(null)
   const [repairDestination, setRepairDestination] = useState<ReplicationDestination | null>(null)
   const [now, setNow] = useState(() => Date.now())
+  const deletion = useDeletionCheck(tenantId, id, dialogOpen)
   const { startRepair, cancelRepair } = useReplicaRepair(tenantId, id)
   const repairQuery = useRepairStatus(tenantId, id, activeRepairId)
   const restoreTests = useRestores({ purpose: 'Verification', artifactId: id, pageSize: 10 })
@@ -127,10 +129,13 @@ export function ArtifactDetail({ id, answers = true, verification = true, techni
   function startDelete() {
     if (repairFinished) setActiveRepairId(null)
     setNotice('')
-    requestDelete.mutate(undefined, { onSuccess: () => {
-      setDialogOpen(false)
-      setNotice(tx('Silme isteği alındı. Bekleme süresi başladı; fiziksel dosyalar hemen silinmez.'))
-    } })
+    requestDelete.mutate(deletion.check.data?.warning, {
+      onSuccess: () => {
+        setDialogOpen(false)
+        setNotice(tx('Silme isteği alındı. Bekleme süresi başladı; fiziksel dosyalar hemen silinmez.'))
+      },
+      onError: deletion.showRefusedWarning,
+    })
   }
   function cancelDeletion() {
     if (repairFinished) setActiveRepairId(null)
@@ -188,14 +193,17 @@ export function ArtifactDetail({ id, answers = true, verification = true, techni
           {technical && <ArtifactTechnical artifact={artifact} replication={artifact.replication && <ReplicationSection replication={artifact.replication} onRepair={(destination) => { if (repairFinished) setActiveRepairId(null); setRepairError(null); setRepairDestination(destination) }} repairingDestinationId={repairFinished ? null : repairingDestId} canRepair={canRepair && large} repairs={repairsQuery.data} />} />}
         </>}
       </QueryState>
-      <ConfirmDialog open={dialogOpen && canRequestDelete} onClose={() => setDialogOpen(false)} title={tx("Yedek dosyası için silme isteği")} name={artifact ? artifactName(artifact) : ''}
+      <ConfirmDialog open={dialogOpen && canRequestDelete} onClose={() => { setDialogOpen(false); requestDelete.reset() }} title={tx("Yedek dosyası için silme isteği")} name={artifact ? artifactName(artifact) : ''}
         destructive
         consequence={{
           what: tx("Yedek dosyası hemen silinmez; bekleme süresi başlar. Süre dolunca kopyalar kalıcı olarak kaldırılır, geçmiş kaydı korunur. Kalan süre bu sayfada görünür."),
           who: tx("Bu dosyadan yapılacak indirmeler ve geri yüklemeler, bekleme süresi dolduktan sonra kullanılamaz."),
           reversible: tx("Evet, fiziksel silme başlamadan önce bu sayfadan “Silmeyi iptal et” ile vazgeçebilirsiniz. Süre dolunca silme geri alınamaz."),
         }}
-        pending={requestDelete.isPending} error={requestDelete.error} confirmLabel={tx("Bekleme süresini başlat")} onConfirm={startDelete} />
+        pending={requestDelete.isPending} error={deletion.check.error ?? (isUnseenWarning(requestDelete.error) ? null : requestDelete.error)}
+        confirmLabel={tx("Bekleme süresini başlat")} confirmDisabled={!deletion.check.isSuccess || deletion.check.isFetching} onConfirm={startDelete}>
+        <DeletionWarning checking={deletion.check.isFetching} check={deletion.check.data} refused={isUnseenWarning(requestDelete.error)} />
+      </ConfirmDialog>
       <ConfirmDialog destructive open={abandonReplicaId !== null} onClose={() => setAbandonReplicaId(null)} title={tx('Kopya silme denemeleri durdurulsun mu?')}
         consequence={{
           what: tx('Bu kopya için otomatik silme denemeleri durur. Dosyanın silindiği doğrulanmaz.'),

@@ -24,6 +24,8 @@ vi.mock('@/features/auth/use-auth', () => ({ useAuth: () => ({ user: { role: 'Us
 
 vi.mock('@/features/artifacts/hooks', () => ({
   useArtifact: () => ({ data: state.artifact, isPending: false, error: null, refetch: vi.fn() }),
+  useDeletionCheck: () => ({ check: { isSuccess: true, isFetching: false, error: null }, showRefusedWarning: vi.fn() }),
+  isUnseenWarning: () => false,
   useArtifactActions: () => ({
     requestDelete: { isPending: false, error: null, mutate: vi.fn(), reset: vi.fn() },
     cancelDelete: { isPending: false, error: null, mutate: vi.fn(), reset: vi.fn() },

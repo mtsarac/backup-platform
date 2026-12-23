@@ -16,6 +16,7 @@ public static class BackupArtifactEndpoints
         var tenant = endpoints.MapTenantGroup();
         tenant.MapGet("/backup-artifacts", ListAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).WithListQuery().Produces<PagedResult<BackupArtifactView>>();
         tenant.MapGet("/backup-artifacts/{artifactId:guid}", GetAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupArtifactView>();
+        tenant.MapGet("/backup-artifacts/{artifactId:guid}/delete-check", CheckDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupDeletionCheckView>();
         tenant.MapDelete("/backup-artifacts/{artifactId:guid}", DeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupArtifactView>(StatusCodes.Status202Accepted);
         tenant.MapPost("/backup-artifacts/{artifactId:guid}/cancel-delete", CancelDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupArtifactView>();
         tenant.MapPost("/backup-artifacts/{artifactId:guid}/replicas/{replicaId:guid}/abandon-delete", AbandonDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupArtifactView>();
@@ -48,10 +49,24 @@ public static class BackupArtifactEndpoints
         return artifact is null ? Results.NotFound() : Results.Ok(artifact);
     }
 
-    private static async Task<IResult> DeleteAsync(Guid artifactId, ITenantContext tenant, ICurrentUser user, BackupArtifactService service, CancellationToken cancellationToken)
+    private static async Task<IResult> CheckDeleteAsync(Guid artifactId, ITenantContext tenant, BackupArtifactService service, CancellationToken cancellationToken)
+    {
+        var check = await service.CheckDeleteAsync(tenant.TenantId!, artifactId, cancellationToken);
+        return check is null ? Results.NotFound() : Results.Ok(new BackupDeletionCheckView(BackupDeletionCheck.Code(check.Warning), check.Reason));
+    }
+
+    private static async Task<IResult> DeleteAsync(Guid artifactId, string? seenWarning, ITenantContext tenant, ICurrentUser user, BackupArtifactService service, CancellationToken cancellationToken)
     {
         if (user.UserId is not { } actor) return Results.Unauthorized();
-        var response = await service.RequestDeleteAsync(tenant.TenantId!, artifactId, actor.Value, cancellationToken);
+        BackupDeleteWarning? seen = seenWarning switch
+        {
+            null => BackupDeleteWarning.None,
+            BackupDeletionCheck.LastBackupCode => BackupDeleteWarning.LastBackup,
+            BackupDeletionCheck.OthersUnconfirmedCode => BackupDeleteWarning.OthersUnconfirmed,
+            _ => null
+        };
+        if (seen is null) return Results.BadRequest(new { error = "invalid_request", message = "Unknown deletion warning." });
+        var response = await service.RequestDeleteAsync(tenant.TenantId!, artifactId, actor.Value, cancellationToken, seen.Value);
         return response.Kind switch
         {
             BackupArtifactDeleteKind.Requested or BackupArtifactDeleteKind.AlreadyInProgress =>
@@ -60,6 +75,8 @@ public static class BackupArtifactEndpoints
                 Results.Conflict(new { error = "already_deleted", message = "Every replica of this backup has already been deleted." }),
             BackupArtifactDeleteKind.NeededByRestorePath =>
                 Results.Conflict(new { error = "needed_by_restore_path", reason = response.Reason, message = "A restorable backup path still needs this backup. Delete is refused until an alternative path covers the same restore window." }),
+            BackupArtifactDeleteKind.WarningRequired =>
+                Results.Conflict(new { error = BackupDeletionCheck.Code(response.Check!.Warning), reason = response.Check.Reason, message = "This deletion needs a warning that was not shown yet." }),
             _ => Results.NotFound()
         };
     }
