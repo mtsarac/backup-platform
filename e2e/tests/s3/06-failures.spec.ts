@@ -112,7 +112,7 @@ test('stopped PostgreSQL server surfaces clear UI failure/retry notice, and run 
   }
   const retryBtn = page.getByRole('button', { name: 'Yeniden dene' }).first()
   if (await retryBtn.isVisible({ timeout: 2000 }).catch(() => false)) await retryBtn.click()
-  await expect(page.getByText('Çoğaltma sağlıklı')).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByText('Kopyalar sağlam')).toBeVisible({ timeout: 90_000 })
   w.expectClean()
 })
 
@@ -145,7 +145,7 @@ test('backup job with invalid PostgreSQL credential fails run with clear auth er
   vm(`sudo -n -u postgres psql -q -c "alter role ${PG.user} password 'wrong-password-s3'"`)
   try {
     await page.getByRole('button', { name: 'Yeniden dene' }).first().click()
-    await expect(page.getByText('Çoğaltma sağlıklı')).toBeVisible({ timeout: 90_000 })
+    await expect(page.getByText('Kopyalar sağlam')).toBeVisible({ timeout: 90_000 })
   } finally {
     vm(`sudo -n -u postgres psql -q -c "alter role ${PG.user} password '${PG.password}'"`)
   }

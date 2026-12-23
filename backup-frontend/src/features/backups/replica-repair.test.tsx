@@ -70,6 +70,7 @@ function serve(current: BackupArtifact) {
       return repairs[0]
     }
     if (path.endsWith('/repairs')) return repairs
+    if (path.endsWith('/storage-connections')) return { items: [{ id: 'central-conn', name: 'Merkez arşiv' }, { id: 'sftp-conn', name: 'Ankara sunucusu' }] }
     return { items: [], page: 1, pageSize: 10, totalCount: 0 }
   })
 }
@@ -79,8 +80,8 @@ async function openCopies() {
     <MemoryRouter initialEntries={['/tenants/tenant-a/backup-runs/run-id']}><Routes><Route path="/tenants/:tenantId/backup-runs/:id" element={<BackupDetailPage />} /></Routes></MemoryRouter>
   </QueryClientProvider>)
   const user = userEvent.setup()
-  await user.click(screen.getByRole('tab', { name: 'Çoğaltma' }))
-  await screen.findByRole('region', { name: 'Çoğaltma' })
+  await user.click(screen.getByRole('tab', { name: 'Kopyalar' }))
+  await screen.findByRole('region', { name: 'Kopyalar' })
   return user
 }
 
@@ -115,7 +116,7 @@ describe('repair of a copy on the backup page', () => {
     repairs = [repair({ transferredBytes: 2 * 1024 * 1024 })]
     serve(artifact())
     const user = await openCopies()
-    expect(await screen.findByText(/Onarılıyor: aktarılıyor ve doğrulanıyor/)).toHaveTextContent('2 MB aktarıldı')
+    expect(await screen.findByText(/Sağlam kopyadan aktarılıyor ve doğrulanıyor/)).toHaveTextContent('2 MB aktarıldı')
     expect(repairButton()).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Onarımı iptal et' }))
@@ -171,9 +172,42 @@ describe('repair of a copy on the backup page', () => {
     repairs = [repair()]
     serve(artifact())
     await openCopies()
-    expect(await screen.findByText(/Onarılıyor/)).toBeVisible()
+    expect(await screen.findByText(/Sağlam kopyadan aktarılıyor/)).toBeVisible()
     for (const name of ['Onar', 'Onarımı iptal et']) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
     expect(posted()).toHaveLength(0)
+  })
+
+  it('tells copies apart by the connection name and says how many are missing', async () => {
+    serve(artifact())
+    await openCopies()
+    const table = screen.getByRole('table', { name: 'Hedef sonuçları' })
+    expect(await within(table).findByText('Ankara sunucusu')).toBeVisible()
+    expect(within(table).getByText('Merkez arşiv')).toBeVisible()
+    expect(screen.getByText('1 kopya eksik')).toBeVisible()
+    expect(screen.getByText('1 sağlam kopya var, 2 gerekli')).toBeVisible()
+  })
+
+  it('shows a running repair as the state of the copy instead of the old failure', async () => {
+    repairs = [repair()]
+    serve(artifact())
+    await openCopies()
+    const table = screen.getByRole('table', { name: 'Hedef sonuçları' })
+    expect(await within(table).findByText('Onarılıyor')).toBeVisible()
+    expect(within(table).queryByText('Başarısız')).not.toBeInTheDocument()
+    expect(within(table).queryByText('Depolama geçici olarak kullanılamıyor.')).not.toBeInTheDocument()
+  })
+
+  it('moves the focus to the new button when the pressed one disappears', async () => {
+    serve(artifact())
+    const user = await openCopies()
+    await user.click(await screen.findByRole('button', { name: 'Onar' }))
+    await user.click(screen.getByRole('button', { name: 'Onarımı başlat' }))
+    const cancel = await screen.findByRole('button', { name: 'Onarımı iptal et' })
+    await waitFor(() => expect(cancel).toHaveFocus())
+
+    await user.click(cancel)
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Onar' })).toHaveFocus())
   })
 
   it('has no detectable accessibility violations', async () => {

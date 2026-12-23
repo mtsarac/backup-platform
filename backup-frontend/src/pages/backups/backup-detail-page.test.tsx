@@ -26,7 +26,7 @@ const state = vi.hoisted(() => ({
   resume: { isPending: false, error: null as unknown, mutateAsync: vi.fn(), reset: vi.fn() },
 }))
 vi.mock('@tanstack/react-query', async importOriginal => ({ ...await importOriginal<typeof import('@tanstack/react-query')>(), useQueryClient: () => ({ refetchQueries: vi.fn() }) }))
-vi.mock('@/lib/api/client', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/api/client')>(), apiRequest: vi.fn().mockResolvedValue([]) }))
+vi.mock('@/lib/api/client', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/api/client')>(), apiRequest: vi.fn(async (path: string) => path.endsWith('/storage-connections') ? { items: [] } : []) }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
 vi.mock('@/features/backups/hooks', () => ({ useBackup: () => state.query, useBackupActions: () => ({ retry: state.retry, cancel: state.cancel, pause: state.pause, resume: state.resume }) }))
 vi.mock('@/features/artifacts/artifact-actions', () => ({ ArtifactActions: ({ id }: { id: string }) => <div data-testid="artifact-detail">{id}</div> }))
@@ -335,7 +335,7 @@ describe('run detail controls and attention', () => {
   it('has the six detail tabs and exactly one technical details section', () => {
     state.query.data = makeRun({ status: 'Succeeded' })
     renderDetail()
-    for (const name of ['Özet', 'Denemeler', 'Çoğaltma', 'Dosya işlemleri', 'Geri yükleme testi', 'Teknik ayrıntılar']) expect(screen.getByRole('tab', { name: new RegExp(`^${name}`) })).toBeInTheDocument()
+    for (const name of ['Özet', 'Denemeler', 'Kopyalar', 'Dosya işlemleri', 'Geri yükleme testi', 'Teknik ayrıntılar']) expect(screen.getByRole('tab', { name: new RegExp(`^${name}`) })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Teknik ayrıntılar' }))
     expect(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })).toHaveLength(1)
   })

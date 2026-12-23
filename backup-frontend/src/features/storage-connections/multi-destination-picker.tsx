@@ -247,7 +247,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
 
         <div className="grid gap-3 sm:grid-cols-2 pt-2">
           <div>
-            <label htmlFor="add-replication-destination" className="block text-xs font-medium text-muted-foreground mb-1">{tx("Yeni Replikasyon Hedefi Ekle")}</label>
+            <label htmlFor="add-replication-destination" className="block text-xs font-medium text-muted-foreground mb-1">{tx("Yeni kopya hedefi ekle")}</label>
             <Select
               id="add-replication-destination"
              
@@ -265,7 +265,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
                 }
               }}
             >
-              <option value="">{tx("+ Replikasyon hedefi seçin…")}</option>
+              <option value="">{tx("+ Kopya hedefi seçin…")}</option>
               <optgroup label={tx("Varsayılan sağlayıcı hedefleri")}>
                 {providers.filter(p => p.availability === 'Available' && p.executionLocation).map(p => {
                   const defaultConnection = connections.find(c => c.providerType === p.providerType && c.isDefault)

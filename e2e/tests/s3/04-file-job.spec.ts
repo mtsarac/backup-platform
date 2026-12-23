@@ -63,7 +63,7 @@ test('job wizard creates a file job, Run now backs up the directory, and file re
   await page.getByRole('link', { name: jobName }).click()
   await page.getByRole('button', { name: 'Şimdi yedekle' }).click()
   await page.getByRole('link', { name: 'Denemeyi aç' }).click()
-  await expect(page.getByText('Çoğaltma sağlıklı')).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByText('Kopyalar sağlam')).toBeVisible({ timeout: 90_000 })
   await page.getByRole('link', { name: 'Geri yükle', exact: true }).click()
   await page.getByRole('button', { name: 'Devam et →' }).click()
   await page.getByLabel('Alternatif konum').check()
@@ -104,7 +104,7 @@ test('job detail renames a job, fires a scheduled occurrence on time, and pauses
     await expect(page.getByRole('link', { name: renamedScheduledName }).first()).toBeVisible({ timeout: 2000 })
   }).toPass({ timeout: 120_000, intervals: [5000] })
   await page.getByRole('link', { name: renamedScheduledName }).first().click()
-  await expect(page.getByText('Çoğaltma sağlıklı')).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByText('Kopyalar sağlam')).toBeVisible({ timeout: 90_000 })
 
   await page.goto(tenantPath(tenantId, `backup-jobs/${scheduledJobId}`))
   await page.getByRole('button', { name: 'Zamanlamayı durdur' }).click()
@@ -136,7 +136,7 @@ test('job detail configures multi-destination replication and retention, verifie
   // Add second local volume destination and require 2 verified replicas
   await page.getByRole('button', { name: 'Değiştir: Hedef' }).click()
   await page.locator('summary', { hasText: /Başka hedef ekle/ }).click()
-  await page.getByLabel('Yeni Çoğaltma Hedefi Ekle').selectOption(secondConnId)
+  await page.getByLabel('Yeni kopya hedefi ekle').selectOption(secondConnId)
   await page.getByLabel(/Gerekli doğrulanmış kopya sayısı/i).fill('2')
   await page.getByRole('button', { name: 'Kaydet' }).click()
   await expect(page.getByRole('button', { name: 'Değiştir: Hedef' })).toBeVisible()
@@ -148,12 +148,12 @@ test('job detail configures multi-destination replication and retention, verifie
   await page.getByRole('button', { name: 'Kaydet' }).click()
   await expect(page.getByText('7 gün')).toBeVisible()
 
-  // Trigger run and verify 2 verified replicas in Çoğaltma tab + 2 kopya in list
+  // Trigger run and verify 2 verified replicas in Kopyalar tab + 2 kopya in list
   await page.getByRole('button', { name: 'Şimdi yedekle' }).click()
   await page.getByRole('link', { name: 'Denemeyi aç' }).click()
   const runPanel = page.getByRole('region', { name: 'Yedekleme denemesi' })
-  await expect(runPanel.getByText('Çoğaltma sağlıklı')).toBeVisible({ timeout: 90_000 })
-  await runPanel.getByRole('tab', { name: 'Çoğaltma' }).click()
+  await expect(runPanel.getByText('Kopyalar sağlam')).toBeVisible({ timeout: 90_000 })
+  await runPanel.getByRole('tab', { name: 'Kopyalar' }).click()
   await expect(runPanel.getByRole('tabpanel').getByText('Doğrulandı', { exact: true })).toHaveCount(2)
   await runPanel.getByRole('tab', { name: 'Özet' }).click()
 

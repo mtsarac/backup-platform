@@ -100,7 +100,7 @@ test.describe('replica repair', () => {
     if (await alreadyInProgress.isVisible().catch(() => false)) {
       await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
       await page.reload()
-      await expect(page.getByText('Replication healthy').first()).toBeVisible({ timeout: 60_000 })
+      await expect(page.getByText('All copies sound').first()).toBeVisible({ timeout: 60_000 })
     } else {
       await expect(page.getByText('The replica was successfully repaired and verified.')).toBeVisible({ timeout: 60_000 })
     }
@@ -116,7 +116,7 @@ test.describe('replica repair', () => {
     expect(sha256(getObject(repaired.targetDest.bucket, objectKey(w.t, repaired.targetDest, repaired.targetKey)))).toBe(a.checksum)
     await signIn(page, w.t.account)
     await page.goto(runUrl(a.runId))
-    await expect(page.getByText('Replication healthy').first()).toBeVisible()
+    await expect(page.getByText('All copies sound').first()).toBeVisible()
     await page.getByRole('tab', { name: 'Replication' }).click()
     await expect(page.getByRole('tabpanel').getByText('Verified', { exact: true })).toHaveCount(2)
   })

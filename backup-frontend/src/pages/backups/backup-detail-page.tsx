@@ -191,7 +191,7 @@ function BackupDetail({ id }: { id: string }) {
   const tabs: { value: Tab; label: string }[] = [
     { value: 'summary', label: tx('Özet') },
     { value: 'attempts', label: run ? tx('Denemeler ({0})', { '0': run.attempts.length }) : tx('Denemeler') },
-    { value: 'replication', label: tx('Çoğaltma') },
+    { value: 'replication', label: tx('Kopyalar') },
     { value: 'files', label: tx('Dosya işlemleri') },
     { value: 'restoreTest', label: tx('Geri yükleme testi') },
     { value: 'technical', label: tx('Teknik ayrıntılar') },
@@ -278,7 +278,7 @@ function BackupDetail({ id }: { id: string }) {
             {tab === 'attempts' && <AttemptsTable attempts={run.attempts} onSummary={() => setTab('summary')} />}
             {tab === 'replication' && <>
               {replication && <ReplicaRepair artifact={artifact} replication={replication} />}
-              {!replication && <Card padding="none"><EmptyState message={tx("Çoğaltma bilgisi yok.")} /></Card>}
+              {!replication && <Card padding="none"><EmptyState message={tx("Kopya bilgisi yok.")} /></Card>}
             </>}
             {tab === 'files' && (artifact ? <div className="space-y-6">
               <ArtifactSummary artifact={artifact} />

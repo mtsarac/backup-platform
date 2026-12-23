@@ -3,7 +3,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { tx, useLanguage } from '@/lib/i18n'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { ReplicationSection } from '@/features/backups/replication'
+import { copyKey, repairOf, ReplicationSection } from '@/features/backups/replication'
+import { useTenantConnections } from '@/features/storage-connections/hooks'
 import { isRepairRunning, useArtifactRepairs, useReplicaRepair } from '@/features/artifacts/hooks'
 import type { BackupArtifact, ReplicationDestination, ReplicationHealth } from '@/features/artifacts/types'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
@@ -24,6 +25,9 @@ export function ReplicaRepair({ artifact, replication }: { artifact: BackupArtif
   const { startRepair, cancelRepair } = useReplicaRepair(tenantId, id)
   const [destination, setDestination] = useState<ReplicationDestination | null>(null)
   const [watchedId, setWatchedId] = useState<string | null>(null)
+  const connections = useTenantConnections()
+  const names = new Map(connections.data?.items.map((connection) => [connection.id, connection.name] as const))
+  const pressed = useRef<{ key: string; starts: boolean } | null>(null)
   const watched = repairs.data?.find((repair) => repair.id === watchedId)
   const canRepair = enabled && large && artifact.replicas.some((replica) => replica.verificationState === 'Verified' && replica.status === 'Available')
 
@@ -38,9 +42,27 @@ export function ReplicaRepair({ artifact, replication }: { artifact: BackupArtif
     void queryClient.invalidateQueries({ queryKey: storageQueryKeys.quota(tenantId) })
   }, [finished, queryClient, tenantId])
 
+  useEffect(() => {
+    const press = pressed.current
+    if (!press || destination) return
+    const target = replication.destinations.find((candidate) => copyKey(candidate) === press.key)
+    if (!target) return
+    const repair = repairOf(target, repairs.data)
+    const running = repair !== undefined && isRepairRunning(repair)
+    if (press.starts ? !running && target.state !== 'Verified' : running) return
+    pressed.current = null
+    const timer = window.setTimeout(() => {
+      const next = document.querySelector<HTMLElement>(`[data-copy-action="${press.key}"]`) ?? document.querySelector<HTMLElement>(`[data-copy="${press.key}"]`)
+      next?.focus()
+    })
+    return () => window.clearTimeout(timer)
+  }, [destination, repairs.data, replication.destinations])
+
   function start() {
     if (!destination) return
+    pressed.current = { key: copyKey(destination), starts: true }
     startRepair.mutate({ storageConnectionId: destination.storageConnectionId, storageProvider: destination.storageProvider }, {
+      onError: () => { pressed.current = null },
       onSuccess: (repair) => {
         setDestination(null)
         setWatchedId(repair.id)
@@ -56,11 +78,16 @@ export function ReplicaRepair({ artifact, replication }: { artifact: BackupArtif
     <ReplicationSection replication={replication}
       repairs={repairs.data}
       onRepair={canRepair && repairs.data ? (target) => { startRepair.reset(); setDestination(target) } : undefined}
-      onCancel={enabled && large ? (repairId) => { setWatchedId(repairId); cancelRepair.mutate(repairId) } : undefined}
-      cancelling={cancelRepair.isPending} />
-    <ConfirmDialog destructive={false} open={destination !== null && canRepair} onClose={() => setDestination(null)} title={tx("Replika onarılsın mı?")}
+      onCancel={enabled && large ? (repairId, target) => {
+        pressed.current = { key: copyKey(target), starts: false }
+        setWatchedId(repairId)
+        cancelRepair.mutate(repairId)
+      } : undefined}
+      cancelling={cancelRepair.isPending}
+      names={names} />
+    <ConfirmDialog destructive={false} open={destination !== null && canRepair} onClose={() => setDestination(null)} finalFocus={() => !pressed.current} title={tx("Replika onarılsın mı?")}
       consequence={{
-        what: <>{tx("Doğrulanmış bir kopyadan")}{' '}<strong>{destination ? storageProviderLabel(destination.storageProvider) : ''}</strong>{' '}{tx("hedefine yeni bir kopya aktarılır ve sağlama toplamı doğrulanır.")}</>,
+        what: <>{tx("Sağlam bir kopyadan")}{' '}<strong>{destination ? storageProviderLabel(destination.storageProvider) : ''}</strong>{' '}{tx("hedefine yeni bir kopya aktarılır ve sağlama toplamı doğrulanır.")}</>,
         who: tx("Depolama alanı ve aktarım kotası kullanılır. Kaynak kopya korunur."),
         reversible: tx("Evet. Onarım sürerken iptal edebilirsiniz; kaynak kopyanız değişmez."),
       }}

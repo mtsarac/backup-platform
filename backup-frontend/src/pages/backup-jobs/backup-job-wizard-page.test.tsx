@@ -482,7 +482,7 @@ describe('adım adım sihirbaz', () => {
     renderPage()
     await reach(1)
     await waitFor(() => expect(screen.getByLabelText('Depolama bağlantısı')).toBeEnabled())
-    fireEvent.change(screen.getByLabelText('Yeni çoğaltma hedefi ekle'), { target: { value: 'default:central' } })
+    fireEvent.change(screen.getByLabelText('Yeni kopya hedefi ekle'), { target: { value: 'default:central' } })
     const count = screen.getByLabelText('Gerekli doğrulanmış kopya sayısı')
     fireEvent.change(count, { target: { value: '1.5' } })
     next()
@@ -667,7 +667,7 @@ describe('adım adım sihirbaz', () => {
     await waitFor(() => expect(screen.getByLabelText('Depolama bağlantısı')).toBeEnabled())
     const more = screen.getByText('Başka hedef ekle', { selector: 'summary' }).closest('details')!
     expect(more).not.toHaveAttribute('open')
-    fireEvent.change(within(more).getByLabelText('Yeni çoğaltma hedefi ekle'), { target: { value: 'default:central' } })
+    fireEvent.change(within(more).getByLabelText('Yeni kopya hedefi ekle'), { target: { value: 'default:central' } })
     fireEvent.change(within(more).getByLabelText('Gerekli doğrulanmış kopya sayısı'), { target: { value: '2' } })
     next(2)
     await submit()
