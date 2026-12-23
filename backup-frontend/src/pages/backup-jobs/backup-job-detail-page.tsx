@@ -27,7 +27,17 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 import { ApiError } from '@/lib/api/client'
 import { tx, useLanguage } from '@/lib/i18n'
 import { useLargeScreen } from '@/hooks/use-large-screen'
-import { BandwidthLimitSection } from '@/features/upload-bandwidth/bandwidth-limit-section'
+import { Tabs } from '@/components/ui/tabs'
+import { JobRuns } from '@/features/backups/job-runs'
+import { oneOf, useUrlParams } from '@/features/lists/url-params'
+import { formatDateTime } from '@/lib/format'
+
+const tabs = [
+  { value: 'overview', get label() { return tx('Özet') } },
+  { value: 'history', get label() { return tx('Geçmiş') } },
+  { value: 'logs', get label() { return tx('Günlükler') } },
+] as const
+const tabValues = tabs.map(tab => tab.value)
 
 function JobDetail({ job }: { job: BackupJob }) {
   const large = useLargeScreen()
@@ -39,6 +49,8 @@ function JobDetail({ job }: { job: BackupJob }) {
   const navigate = useNavigate()
   const client = useQueryClient()
   const base = `/tenants/${tenantId}`
+  const { get, update } = useUrlParams()
+  const tab = oneOf(get('tab'), tabValues) ?? 'overview'
   const [confirm, setConfirm] = useState(false)
   const [startedRun, setStartedRun] = useState<string>()
   const [actionError, setActionError] = useState<unknown>(null)
@@ -75,10 +87,15 @@ function JobDetail({ job }: { job: BackupJob }) {
     if (wasActive.current && !active) void Promise.all(['backup-jobs', 'backup-runs', 'dashboard'].map(key => client.invalidateQueries({ queryKey: ['tenant', tenantId, key] })))
     wasActive.current = active
   }, [active, client, tenantId])
+  const next = job.enabled && !job.agentRevoked && planEntry(job, 'Full')?.schedule.enabled ? planEntry(job, 'Full')?.schedule.nextOccurrenceAt : undefined
+  const lastSuccess = successes.data?.items?.[0]
   const overlap = actionError instanceof ApiError && actionError.status === 409 && actionError.activeRunId
   return <div className="min-w-0 space-y-5">
     <PageHeader crumbs={[{ label: tx('Yedekleme işleri'), to: `${base}/backup-jobs${listSearch}` }, { label: job.name }]} title={job.name} description={`${job.agentName ?? tx('Adsız bilgisayar')} · ${job.configuration.database}`}
+      tabs={<Tabs label={tx('Yedekleme işi bölümleri')} idPrefix="job" value={tab} items={tabs} onChange={value => update({ tab: value === 'overview' ? undefined : value, edit: undefined, page: undefined, q: undefined, status: undefined }, { state: location.state })} />}
       actions={large && <DropdownMenu><DropdownMenuTrigger className={buttonVariants({ variant: 'outline' })}>{tx('Diğer')}</DropdownMenuTrigger><DropdownMenuContent><DropdownMenuItem onClick={() => setConfirm(true)}>{tx('Korunan veriyi kaldır…')}</DropdownMenuItem></DropdownMenuContent></DropdownMenu>} />
+    <div role="tabpanel" id={`job-panel-${tab}`} aria-labelledby={`job-tab-${tab}`} className="space-y-5">
+    {tab === 'overview' && <>
     <div role="status" className="space-y-1">
       {status && <p className="font-medium"><StatusBadge level={jobStatusLevel[status]}>{jobStatusLabel(status, lastRun.data?.attempts.at(-1)?.progressPercent)}</StatusBadge></p>}
       {reason && <p className="text-sm text-muted-foreground">{reason}</p>}
@@ -95,10 +112,15 @@ function JobDetail({ job }: { job: BackupJob }) {
       {offline && <Link className={buttonVariants({ variant: 'outline' })} to={`${base}/agents/${job.agentId}`}>{tx('Bilgisayarı kontrol et')}</Link>}
       {!offline && reasons.includes('capacity_critical') && <Link className={buttonVariants({ variant: 'outline' })} to={`${base}/storage`}>{tx('Depolamayı yönet')}</Link>}
     </div>
+    {(next || lastSuccess) && <p className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">
+      {next && <span>{tx('Sıradaki')}: {formatDateTime(next)}</span>}
+      {lastSuccess && <span>{tx('Son başarılı yedek')}: <Link className={linkClass} to={`${base}/backup-runs/${lastSuccess.id}`}>{formatDateTime(lastSuccess.completedAt ?? lastSuccess.createdAt)}</Link></span>}
+    </p>}
     <JobSections job={job} initialEdit={initialEdit} />
-    <BandwidthLimitSection target={{ scope: 'job', id: job.id }} name={job.name} />
-    <AgentLogs tenantId={tenantId} jobId={job.id} />
-    <Link className={`inline-block text-sm ${linkClass}`} to={`${base}/backup-runs?jobId=${encodeURIComponent(job.id)}`}>{tx('Tüm denemeler')}</Link>
+    </>}
+    {tab === 'history' && <JobRuns jobId={job.id} />}
+    {tab === 'logs' && <AgentLogs tenantId={tenantId} jobId={job.id} />}
+    </div>
     <ConfirmDialog destructive open={confirm} onClose={() => setConfirm(false)} title={tx('Korunan veriyi kaldır…')} name={job.name} pending={archive.isPending} error={archive.error} confirmLabel={tx('Korunan veriyi kaldır')} onConfirm={() => archive.mutate()} consequence={{ what: tx('Yedekleriniz silinmez; bu iş artık çalışmaz ve listede görünmez.'), who: job.name, reversible: tx('Bu işlem geri alınamaz.') }} />
   </div>
 }

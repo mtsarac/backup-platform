@@ -31,6 +31,8 @@ function mount() {
   return { cache, ...render(view(cache)) }
 }
 
+const openPassword = async () => userEvent.click(await screen.findByRole('button', { name: 'Değiştir: Şifre' }))
+
 describe('SecurityPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -46,6 +48,7 @@ describe('SecurityPage', () => {
     apiMock.mockImplementation(async (path: string) => path === 'auth/security' ? { hasTotp: false, remainingRecoveryCodes: 0 } : {})
     mount()
     await screen.findByRole('heading', { name: 'Güvenlik ayarları' })
+    await openPassword()
     await userEvent.type(screen.getByLabelText(/^Mevcut şifre/), 'old-password')
     await userEvent.type(screen.getByLabelText(/^Yeni şifre$/), 'a-strong-password')
     expect(screen.getByRole('list', { name: 'Parola kuralları' })).toBeInTheDocument()
@@ -59,6 +62,7 @@ describe('SecurityPage', () => {
     apiMock.mockImplementation(async (path: string) => path === 'auth/security' ? { hasTotp: false, remainingRecoveryCodes: 0 } : {})
     mount()
     await screen.findByRole('heading', { name: 'Güvenlik ayarları' })
+    await openPassword()
     await userEvent.type(screen.getByLabelText(/^Yeni şifre$/), 'password')
     expect(screen.getByRole('listitem', { name: 'Yaygın bir parola değil (karşılanmadı)' })).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText(/^Yeni şifre \(tekrar\)/), 'different')
@@ -297,7 +301,7 @@ describe('SecurityPage', () => {
     mount()
     await screen.findByRole('heading', { name: 'Güvenlik ayarları' })
     expect(await screen.findByRole('button', { name: 'Doğrulama e-postası gönder' })).toBeInTheDocument()
-    expect(screen.getByText('Şifre değiştir')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Değiştir: Şifre' })).toBeVisible()
     if (width >= 1024) {
       expect(screen.getByRole('button', { name: 'TOTP’yi kaldır' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Kurtarma kodlarını yeniden oluştur' })).toBeInTheDocument()
@@ -363,6 +367,7 @@ describe('SecurityPage', () => {
     })
     mount()
     await screen.findByRole('heading', { name: 'Güvenlik ayarları' })
+    await openPassword()
     await userEvent.type(screen.getByLabelText(/^Mevcut şifre/), 'wrong-password')
     await userEvent.type(screen.getByLabelText(/^Yeni şifre$/), 'a-strong-password')
     await userEvent.type(screen.getByLabelText(/^Yeni şifre \(tekrar\)/), 'a-strong-password')

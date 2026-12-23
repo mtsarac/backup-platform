@@ -6,7 +6,7 @@ const item = (type: string): InAppNotification => ({ id: 'n1', eventId: 'e1', ty
 
 describe('notificationTarget', () => {
   it('sends tenant users to the tenant security settings for security notifications', () => {
-    expect(notificationTarget(item('security_suspicious_login'), 'UserAdmin', 'tenant-a')?.href).toBe('/tenants/tenant-a/settings/security')
+    expect(notificationTarget(item('security_suspicious_login'), 'UserAdmin', 'tenant-a')?.href).toBe('/tenants/tenant-a/settings/sessions')
     expect(notificationTarget(item('security_password_changed'), 'UserAdmin', 'tenant-a')?.href).toBe('/tenants/tenant-a/settings/security')
   })
 

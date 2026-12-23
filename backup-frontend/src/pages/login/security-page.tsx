@@ -1,5 +1,9 @@
-import { Section } from '@/components/ui/section'
-import { useState, type FormEvent } from 'react'
+import { Section, SettingRow, SettingRows } from '@/components/ui/section'
+import { buttonVariants } from '@/components/ui/button-variants'
+import { PasskeysPage } from '@/pages/login/passkeys-page'
+import { actionName } from '@/lib/accessible-name'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { QueryState } from '@/components/data/query-state'
 import { Button } from '@/components/ui/button'
@@ -12,7 +16,7 @@ import { PasswordField } from '@/components/ui/password-field'
 import { TextInput } from '@/components/ui/text-input'
 import { PageHeader } from '@/components/ui/page-header'
 import { AccountTabs } from '@/pages/account/account-layout'
-import { EmailVerificationCard } from './email-verification-card'
+import { EmailVerificationRow } from './email-verification-card'
 import { RecoveryCodesDialog } from '@/features/auth/recovery-codes-dialog'
 import { usePageTitle } from '@/hooks/use-page-title'
 import type { RecoveryCodes, SecurityStatus, TotpSetup } from '@/features/auth/types'
@@ -20,10 +24,13 @@ import { apiRequest } from '@/lib/api/client'
 import { tx, useLanguage } from '@/lib/i18n'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 
+type Open = 'password' | 'passkeys'
+
 export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
   useLanguage()
   usePageTitle(tx('Güvenlik ayarları'))
   const large = useLargeScreen()
+  const [open, setOpen] = useState<Open | null>(null)
   const cache = useQueryClient()
   const security = useQuery({
     queryKey: ['auth', 'security'],
@@ -146,6 +153,16 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
   }
 
 
+  const openers = useRef(new Map<Open, HTMLButtonElement | null>())
+  const last = useRef<Open | null>(null)
+  useEffect(() => {
+    if (!open && last.current) openers.current.get(last.current)?.focus()
+    last.current = open
+  }, [open])
+  const opener = (name: Open, label: string, title: string) => <Button ref={node => { openers.current.set(name, node) }} variant="outline" size="sm" aria-label={label === tx('Değiştir') ? tx('Değiştir: {0}', { '0': title }) : actionName(label, title)} onClick={() => setOpen(name)}>{label}</Button>
+  const status = security.data
+  const recovery = Boolean(status?.hasTotp || status?.hasPasskeys)
+
   return (
     <div className="space-y-6">
       {!embedded && <PageHeader
@@ -154,36 +171,29 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
         tabs={<AccountTabs />}
       />}
 
-      <QueryState isPending={security.isPending} error={security.error} onRetry={() => { void security.refetch() }}>
-        <div className="space-y-6">
-          {security.data?.hasEmail && <EmailVerificationCard emailVerified={security.data.emailVerified} />}
-          {security.data?.hasEmail === false && <Notice tone="warning">{tx('E-posta adresiniz yok. E-posta ile parola sıfırlama kullanılamaz; parolanızı yöneticiniz sıfırlayabilir.')}</Notice>}
-          <Section card title={tx('İki faktörlü doğrulama (TOTP)')}
-            description={security.data?.hasTotp
-              ? tx('Hesabınız bir kimlik doğrulama uygulamasıyla korunuyor.')
-              : tx('Hesabınızı bir kimlik doğrulama uygulaması (Google Authenticator vb.) ile koruyun.')}
-            actions={large && (security.data?.hasTotp ? (
-              <Button variant="destructive" size="sm" onClick={() => { setRemoveError(null); setRemoveOpen(true) }}>
-                {tx('TOTP’yi kaldır')}
-              </Button>
-            ) : (
-              <Button size="sm" disabled={setupPending} onClick={() => { void startSetup() }}>
-                {tx('TOTP etkinleştir')}
-              </Button>
-            ))}>
+      {open ? <div className="space-y-4">
+        <Button type="button" variant="ghost" onClick={() => setOpen(null)}>{tx('Giriş ve kurtarmaya dön')}</Button>
+        {open === 'password' ? <ChangePasswordCard /> : <PasskeysPage embedded />}
+      </div> : <QueryState isPending={security.isPending} error={security.error} onRetry={() => { void security.refetch() }}>
+        <Section card title={tx('Giriş ve kurtarma')}>
+          <div className="space-y-4">
+            {status?.hasEmail === false && <Notice tone="warning">{tx('E-posta adresiniz yok. E-posta ile parola sıfırlama kullanılamaz; parolanızı yöneticiniz sıfırlayabilir.')}</Notice>}
+            <SettingRows>
+              <SettingRow name={tx('Şifre')} value={tx('Hesap şifreniz')} action={opener('password', tx('Değiştir'), tx('Şifre'))} />
+              <SettingRow name={tx('İki faktörlü doğrulama (TOTP)')} value={<span>{status?.hasTotp ? tx('Hesabınız bir kimlik doğrulama uygulamasıyla korunuyor.') : tx('Hesabınızı bir kimlik doğrulama uygulaması (Google Authenticator vb.) ile koruyun.')}</span>} action={large && (status?.hasTotp
+                ? <Button variant="destructive" size="sm" onClick={() => { setRemoveError(null); setRemoveOpen(true) }}>{tx('TOTP’yi kaldır')}</Button>
+                : <Button variant="outline" size="sm" disabled={setupPending} onClick={() => { void startSetup() }}>{tx('TOTP etkinleştir')}</Button>)} />
+              {recovery && <SettingRow name={tx('Kurtarma kodları')} value={tx('Kalan kullanılabilir kurtarma kodu: {0}', { '0': status!.remainingRecoveryCodes })}
+                action={large && <Button variant="outline" size="sm" onClick={() => { setRegenError(null); setRegenOpen(true) }}>{tx('Kurtarma kodlarını yeniden oluştur')}</Button>} />}
+              {status?.hasEmail && <EmailVerificationRow emailVerified={Boolean(status.emailVerified)} />}
+              <SettingRow name={tx('Geçiş anahtarları')} value={status?.hasPasskeys ? tx('Kayıtlı') : tx('Yok')} action={embedded
+                ? opener('passkeys', tx('Yönet'), tx('Geçiş anahtarları'))
+                : <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} aria-label={actionName(tx('Yönet'), tx('Geçiş anahtarları'))} to="/account/passkeys">{tx('Yönet')}</Link>} />
+            </SettingRows>
             {!large && <DesktopNotice />}
-          </Section>
-
-          {(security.data?.hasTotp || security.data?.hasPasskeys) && (
-            <Section card title={tx('Kurtarma kodları')} description={tx('Kalan kullanılabilir kurtarma kodu: {0}', { '0': security.data.remainingRecoveryCodes })}
-              actions={large && <Button variant="outline" size="sm" onClick={() => { setRegenError(null); setRegenOpen(true) }}>
-                {tx('Kurtarma kodlarını yeniden oluştur')}
-              </Button>} />
-          )}
-        </div>
-      </QueryState>
-
-      <ChangePasswordCard />
+          </div>
+        </Section>
+      </QueryState>}
 
       {large && setupOpen && setupData && (
         <FormDialog

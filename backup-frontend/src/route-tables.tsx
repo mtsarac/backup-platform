@@ -43,6 +43,7 @@ import {
   SettingsLayout,
   ProfileSettingsPage,
   SecuritySettingsPage,
+  SessionsSettingsPage,
   PersonalNotificationsPage,
   GeneralSettingsPage,
   MembersSettingsPage,
@@ -82,6 +83,7 @@ export const tenantRoutes = <>
     <Route index element={<Navigate to="profile" replace />} />
     <Route path="profile" element={<ProfileSettingsPage />} />
     <Route path="security" element={<SecuritySettingsPage />} />
+    <Route path="sessions" element={<SessionsSettingsPage />} />
     <Route path="personal-notifications" element={<PersonalNotificationsPage />} />
     <Route path="general" element={<GeneralSettingsPage />} />
     <Route path="members" element={<MembersSettingsPage />} />

@@ -1,10 +1,13 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useLargeScreen } from '@/hooks/use-large-screen'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { ErrorNotice } from '@/components/ui/notice'
-import { Fact, Facts, Section } from '@/components/ui/section'
-import { DiscardDialog, UnsavedChangesGuard } from '@/features/backup-jobs/discard-changes-link'
+import { Fact, Facts, Section, SettingRow, SettingRows } from '@/components/ui/section'
+import { BandwidthLimitSection } from '@/features/upload-bandwidth/bandwidth-limit-section'
+import { useUploadBandwidth } from '@/features/upload-bandwidth/hooks'
+import { formatBandwidth } from '@/features/upload-bandwidth/units'
+import { UnsavedChangesGuard } from '@/features/backup-jobs/discard-changes-link'
 import { fieldKit } from '@/features/backup-jobs/job-field-kit'
 import { FormGrid } from '@/features/backup-jobs/job-form-fields'
 import { hasNonStandardSettings, initialValues } from '@/features/backup-jobs/job-form-values'
@@ -47,20 +50,29 @@ function SourceFields({ form }: { form: JobFormState }) {
   </div>
 }
 
+type Setting = EditSection | 'bandwidth'
+
 export function JobSections({ job, initialEdit }: { job: BackupJob; initialEdit?: EditSection | null }) {
   useLanguage()
   const large = useLargeScreen()
-  const [editing, setEditing] = useState<EditSection | null>(() => large && initialEdit ? initialEdit : null)
-  const [asked, setAsked] = useState<EditSection | null>(null)
+  const [editing, setEditing] = useState<Setting | null>(() => large && initialEdit ? initialEdit : null)
   const form = useJobForm({ job, onSaved: () => setEditing(null) })
+  const limits = useUploadBandwidth()
   const input = summaryInput(form)
   const rows = summaryRows({ ...input, agentLabel: job.agentRevoked ? `${job.agentName ?? tx('Adsız bilgisayar')} · ${tx('Bilgisayar iptal edildi')}` : input.agentLabel, values: initialValues(job) })
     .map(row => job.agentRevoked && row.step === 'schedule' ? { ...row, value: tx('Zamanlanmadı') } : row)
-  const dirty = editing !== null && form.dirty
-  function begin(section: EditSection) {
-    form.restart(job)
-    setAsked(null)
-    setEditing(section)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const openers = useRef(new Map<Setting, HTMLButtonElement | null>())
+  const last = useRef<Setting | null>(null)
+  useEffect(() => {
+    if (editing) heading.current?.focus()
+    else if (last.current) openers.current.get(last.current)?.focus()
+    last.current = editing
+  }, [editing])
+  const dirty = editing !== null && editing !== 'bandwidth' && form.dirty
+  function begin(setting: Setting) {
+    if (setting !== 'bandwidth') form.restart(job)
+    setEditing(setting)
   }
   function stop() {
     form.restart()
@@ -68,22 +80,31 @@ export function JobSections({ job, initialEdit }: { job: BackupJob; initialEdit?
   }
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (editing === null) return
+    if (editing === null || editing === 'bandwidth') return
     const found = validateEdit(editing, form.values)
     form.setClientErrors(found)
     if (Object.keys(found).length === 0) form.submit()
   }
-  return <div className="space-y-5">
-    {editSections.map(section => {
-      const title = sectionTitle(section)
-      const open = editing === section
-      return <Section card key={section} title={title} actions={large && !open && <Button type="button" variant="outline" size="sm" aria-label={tx('Değiştir: {0}', { '0': title })} onClick={() => dirty ? setAsked(section) : begin(section)}>{tx('Değiştir')}</Button>}>
-        {open ? <form noValidate aria-label={title} className="space-y-4" onSubmit={submit}>
-          {section === 'source' && <SourceFields form={form} />}
-          {section === 'storage' && <StorageStep form={form} />}
-          {section === 'schedule' && <ScheduleQuestion form={form} headingLevel={3} />}
-          {section === 'protection' && <><RetentionQuestion form={form} headingLevel={3} /><ProtectionStep form={form} headingLevel={3} /></>}
-          {form.cannotSave && section === 'storage' && <StorageBlockedNotice />}
+  const change = (setting: Setting, title: string) => large && <Button ref={node => { openers.current.set(setting, node) }} type="button" variant="outline" size="sm" aria-label={tx('Değiştir: {0}', { '0': title })} onClick={() => begin(setting)}>{tx('Değiştir')}</Button>
+  const value = (section: EditSection) => {
+    const own = rows.filter(row => row.step === section && row.label !== tx('İş adı'))
+    return own.map(row => own.length > 1 && section !== 'source' ? `${row.label}: ${row.value}` : row.value).join(' · ')
+  }
+  const limit = limits.data?.jobs?.find(item => item.jobId === job.id)?.bytesPerSecond
+  if (editing === 'bandwidth') return <div className="space-y-4">
+    <Button type="button" variant="ghost" onClick={() => setEditing(null)}>{tx('İş ayarlarına dön')}</Button>
+    <BandwidthLimitSection target={{ scope: 'job', id: job.id }} name={job.name} headingRef={heading} />
+  </div>
+  if (editing) {
+    const title = sectionTitle(editing)
+    return <>
+      <Section card title={title} headingRef={heading}>
+        <form noValidate aria-label={title} className="space-y-4" onSubmit={submit}>
+          {editing === 'source' && <SourceFields form={form} />}
+          {editing === 'storage' && <StorageStep form={form} />}
+          {editing === 'schedule' && <ScheduleQuestion form={form} headingLevel={3} />}
+          {editing === 'protection' && <><RetentionQuestion form={form} headingLevel={3} /><ProtectionStep form={form} headingLevel={3} /></>}
+          {form.cannotSave && editing === 'storage' && <StorageBlockedNotice />}
           {form.saveError && <ErrorNotice title={tx('İş kaydedilemedi')} error={form.saveError} />}
           <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" disabled={form.save.isPending || form.cannotSave}>{form.save.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button>
@@ -91,10 +112,14 @@ export function JobSections({ job, initialEdit }: { job: BackupJob; initialEdit?
           </div>
           {hasNonStandardSettings(job) && <p className="text-sm text-muted-foreground">{tx('Bu işte standart dışı gelişmiş ayarlar var; korunuyor.')}</p>}
         </form>
-          : <dl className="space-y-3">{rows.filter(row => row.step === section).map(row => <div key={row.label}><dt className="text-sm text-muted-foreground">{row.label}</dt><dd className="mt-0.5 break-words text-foreground">{row.value}</dd></div>)}</dl>}
       </Section>
-    })}
-    <UnsavedChangesGuard dirty={dirty} />
-    <DiscardDialog open={asked !== null} title={tx('Değişiklikler kaydedilmedi')} onClose={() => setAsked(null)} onDiscard={() => asked && begin(asked)} />
-  </div>
+      <UnsavedChangesGuard dirty={dirty} />
+    </>
+  }
+  return <Section card title={tx('İş ayarları')}>
+    <SettingRows>
+      {editSections.map(section => <SettingRow key={section} name={sectionTitle(section)} value={value(section)} action={change(section, sectionTitle(section))} />)}
+      <SettingRow name={tx('Yükleme hızı sınırı')} value={limits.error ? tx('Bilinmiyor') : !limits.data ? tx('Yükleniyor') : limit == null ? tx('Sınırsız') : formatBandwidth(limit)} action={change('bandwidth', tx('Yükleme hızı sınırı'))} />
+    </SettingRows>
+  </Section>
 }

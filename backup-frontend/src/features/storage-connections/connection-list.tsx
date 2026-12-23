@@ -72,8 +72,8 @@ export function ConnectionList() {
     { key: 'health', header: tx('Durum'), card: 'status', width: 'w-[14%]', wrap: true, sortable: true, render: connection => <HealthBadge connection={connection} /> },
     { key: 'capacity', hideBelowWide: true, header: tx('Boş alan'), wrap: true, render: connection => <CapacityCell connection={connection} /> },
     { key: 'lastTest', hideBelowWide: true, header: tx('Son test'), sortable: true, render: connection => <LastTestCell connection={connection} /> },
-    { key: 'provider', header: tx('Sağlayıcı'), sortable: true, render: connection => <span title={tx(connection.providerDisplayName)} className={large ? 'block truncate' : undefined}>{tx(connection.providerDisplayName)}</span> },
-    { key: 'ownership', header: tx('Yönetim'), render: connection => <StatusBadge domain="ownership" status={connection.ownership}>{large ? connection.ownership === 'PlatformManaged' ? tx('Platform') : tx('Çalışma alanı') : undefined}</StatusBadge> },
+    { key: 'provider', header: tx('Sağlayıcı'), width: 'w-[23%]', sortable: true, render: connection => <span title={tx(connection.providerDisplayName)} className={large ? 'block truncate' : undefined}>{tx(connection.providerDisplayName)}</span> },
+    { key: 'ownership', header: tx('Yönetim'), width: 'w-[14%]', render: connection => <StatusBadge domain="ownership" status={connection.ownership}>{large ? connection.ownership === 'PlatformManaged' ? tx('Platform') : tx('Çalışma alanı') : undefined}</StatusBadge> },
     ...(large ? [{ key: 'actions', header: tx('İşlemler'), card: 'actions' as const, render: (connection: ConnectionView) => <DropdownMenu>
       <DropdownMenuTrigger render={<Button size="icon" variant="ghost" aria-label={actionName(tx('İşlemler'), connectionDisplayName(connection))} />}>
         <MoreHorizontal aria-hidden="true" className="size-4" />

@@ -203,7 +203,7 @@ describe('editing a section in place', () => {
     setViewport(false)
     try {
       mount([job], '/tenants/tenant-a/backup-jobs/job-a?edit=source')
-      await screen.findByRole('heading', { name: 'Kaynak' })
+      await screen.findByRole('heading', { name: 'İş ayarları' })
       expect(screen.queryByRole('form', { name: 'Kaynak' })).not.toBeInTheDocument()
     } finally { setViewport(true) }
   })
@@ -252,7 +252,7 @@ describe('retention and encryption', () => {
 
   it('shows a stored "Optional" as Açık and keeps Optional on the wire until the switch is flipped', async () => {
     mount()
-    expect(await screen.findByText('Şifreleme')).toBeInTheDocument()
+    expect(await screen.findByText(/Şifreleme: Açık/)).toBeInTheDocument()
     expect(screen.queryByText('İsteğe bağlı')).not.toBeInTheDocument()
     await change('Saklama ve şifreleme')
     expect(screen.getByRole('switch', { name: 'Şifreleme: Açık' })).toBeChecked()
@@ -321,27 +321,24 @@ describe('values outside the presets', () => {
 })
 
 describe('leaving with unsaved changes', () => {
-  it('asks before another section opens, and keeps editing when told to stay', async () => {
+  it('shows only the setting being edited and returns to the list with focus on its opener', async () => {
+    mount()
+    await change('Zamanlama')
+    expect(screen.queryByRole('button', { name: 'Değiştir: Hedef' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Zamanlama' })).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Değiştir: Zamanlama' })).toHaveFocus())
+    expect(screen.getByRole('button', { name: 'Değiştir: Hedef' })).toBeInTheDocument()
+  })
+
+  it('asks before another tab opens, and keeps editing when told to stay', async () => {
     mount()
     await change('Zamanlama')
     fireEvent.change(screen.getByLabelText('Saat'), { target: { value: '08:00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Değiştir: Hedef' }))
-    const dialog = within(await screen.findByRole('alertdialog', { name: 'Değişiklikler kaydedilmedi' }))
-    fireEvent.click(dialog.getByRole('button', { name: 'Vazgeç' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Günlükler' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Değişiklikler kaydedilmedi' })).getByRole('button', { name: 'Vazgeç' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     expect(screen.getByRole('form', { name: 'Zamanlama' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Değiştir: Hedef' }))
-    fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Değişiklikler kaydedilmedi' })).getByRole('button', { name: 'Değişiklikleri at' }))
-    expect(await screen.findByRole('form', { name: 'Hedef' })).toBeInTheDocument()
-    expect(screen.queryByRole('form', { name: 'Zamanlama' })).not.toBeInTheDocument()
-  })
-
-  it('opens another section at once when nothing changed', async () => {
-    mount()
-    await change('Zamanlama')
-    fireEvent.click(screen.getByRole('button', { name: 'Değiştir: Hedef' }))
-    expect(await screen.findByRole('form', { name: 'Hedef' })).toBeInTheDocument()
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 
   it('asks before the page is left for the list', async () => {

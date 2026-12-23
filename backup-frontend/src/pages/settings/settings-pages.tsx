@@ -4,7 +4,6 @@ import { QueryState } from '@/components/data/query-state'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Fact, Facts, Section } from '@/components/ui/section'
 import { AccountPage } from '@/pages/account/account-page'
-import { PasskeysPage } from '@/pages/login/passkeys-page'
 import { SecurityPage } from '@/pages/login/security-page'
 import { SessionsPage } from '@/pages/login/sessions-page'
 import { useAuth } from '@/features/auth/use-auth'
@@ -22,11 +21,12 @@ export function ProfileSettingsPage() {
 
 export function SecuritySettingsPage() {
   useLanguage()
-  return <div className="space-y-6">
-    <SecurityPage embedded />
-    <SessionsPage embedded />
-    <PasskeysPage embedded />
-  </div>
+  return <SecurityPage embedded />
+}
+
+export function SessionsSettingsPage() {
+  useLanguage()
+  return <SessionsPage embedded />
 }
 
 export function PersonalNotificationsPage() {
