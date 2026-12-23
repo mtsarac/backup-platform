@@ -213,7 +213,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
     {
         var claim = await platformStore.GetAttemptAsync(identity.TenantId, identity.AgentId, attemptId, cancellationToken);
         if (claim is null) return BackupMutationResult.NotFound;
-        if (!BackupInputValidation.IsValidCompletion(request, claim.Run.Configuration))
+        if (!BackupInputValidation.IsValidCompletion(request, claim.Run.Configuration, claim.Run.BackupType))
         {
             throw new ArgumentException("Invalid completion metadata.");
         }

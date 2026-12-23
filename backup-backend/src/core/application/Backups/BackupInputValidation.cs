@@ -98,7 +98,7 @@ public static class BackupInputValidation
 
     private const int MaxDestinations = 16;
 
-    public static bool IsValidCompletion(BackupTaskCompletionRequest request, BackupConfiguration configuration)
+    public static bool IsValidCompletion(BackupTaskCompletionRequest request, BackupConfiguration configuration, string backupType)
     {
         if (request.LeaseToken == Guid.Empty || request.Destinations is not { Count: <= MaxDestinations } || request.Destinations.Any(d => d is null)) return false;
         if (request.StagingNeededBytes is not null || request.StagingAvailableBytes is not null)
@@ -115,7 +115,7 @@ public static class BackupInputValidation
         if (request.Status is not ("Succeeded" or "Failed" or "Cancelled") || request.Artifact is not { } a) return false;
         if (request.Status == "Succeeded" && request.FailureCode is not null) return false;
         if (a.SizeBytes <= 0 || a.CreatedAt == default || a.ChecksumAlgorithm != "sha256" || !Checksum(a.SourceChecksum) || !Checksum(a.ArtifactChecksum) ||
-            !ValidEncryption(a) || a.Replicas is null || a.Replicas.Count > snapshot.Count || !Metadata(a, configuration)) return false;
+            !ValidEncryption(a) || a.Replicas is null || a.Replicas.Count > snapshot.Count || !Metadata(a, configuration, backupType)) return false;
         var policyFailureWithCopies = configuration.EnforceThreeTwoOne && request.Status == "Failed" && request.FailureCode == BackupFailureCodes.StorageUnavailable
             && a.Replicas.Count > 0 && (!BackupReplicationEvaluator.MeetsThreeTwoOne(
                 snapshot.Where(destination => a.Replicas.Any(replica => replica.StorageProvider == destination.StorageProvider
@@ -182,7 +182,7 @@ public static class BackupInputValidation
         recipients.Select(r => r.Type).Distinct().Count() == recipients.Count &&
         recipients.SingleOrDefault(r => r.Type == BackupRecipientTypes.TenantWrap) is { } wrap && wrap.KeyId == a.EncryptionKeyId && wrap.KeyVersion == a.EncryptionKeyVersion;
 
-    private static bool Metadata(BackupTaskArtifact artifact, BackupConfiguration configuration)
+    private static bool Metadata(BackupTaskArtifact artifact, BackupConfiguration configuration, string backupType)
     {
         if (artifact.SourceMetadataJson is not { Length: <= 16384 } || artifact.AppliedOptionsJson is not { Length: <= 4096 }) return false;
         try
@@ -193,7 +193,7 @@ public static class BackupInputValidation
             if (root.ValueKind != JsonValueKind.Object || options.RootElement.ValueKind != JsonValueKind.Object) return false;
             if (!root.TryGetProperty("engine", out var engine) || engine.GetString() != configuration.Engine ||
                 !root.TryGetProperty("databaseName", out var database) || database.GetString() != configuration.Database ||
-                !root.TryGetProperty("backupType", out var type) || type.GetString() != "Full" ||
+                !root.TryGetProperty("backupType", out var type) || type.GetString() != backupType ||
                 !root.TryGetProperty("backupStartedAt", out var start) || !start.TryGetDateTimeOffset(out var started) || started == default ||
                 !root.TryGetProperty("backupFinishedAt", out var finish) || !finish.TryGetDateTimeOffset(out var finished) || finished < started || finished > artifact.CreatedAt ||
                 !root.TryGetProperty("backupVerification", out var verification) || verification.ValueKind != JsonValueKind.Object ||
