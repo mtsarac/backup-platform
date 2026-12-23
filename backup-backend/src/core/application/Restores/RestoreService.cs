@@ -311,7 +311,7 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         RestoreAgentFailureCodes.StorageUnavailable => "The backup storage was temporarily unavailable.",
         RestoreAgentFailureCodes.StorageHostKeyMismatch => "The backup storage server's SSH host key does not match the pinned fingerprint; verify the server before changing the fingerprint.",
         RestoreAgentFailureCodes.BackupInvalid => "The database engine reported the backup as unreadable or invalid.",
-        RestoreAgentFailureCodes.BackupTypeUnsupported => "Only a single full database backup can be restored.",
+        RestoreAgentFailureCodes.BackupTypeUnsupported => "A backup file is not of a type that this restore can apply.",
         RestoreAgentFailureCodes.IncompatibleVersion => "The target database engine version cannot restore this backup.",
         RestoreAgentFailureCodes.FileMappingFailed => "The database files could not be mapped to locations on the target server.",
         RestoreAgentFailureCodes.PreCheckFailed => "The restore pre-check failed; the target database was not touched.",
