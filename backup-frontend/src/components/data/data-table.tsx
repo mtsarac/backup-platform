@@ -107,7 +107,7 @@ function SortHeader<T>({ column, sort }: { column: Column<T>; sort: SortState })
   const active = sort.key === column.key
   const Icon = !active ? ChevronsUpDown : sort.direction === 'asc' ? ArrowUp : ArrowDown
   const next = active ? (sort.direction === 'asc' ? 'desc' : 'asc') : sort.first[column.key] ?? 'asc'
-  return <Button type="button" variant="ghost" size="sm" className="-ml-2 min-h-0 w-full min-w-0 justify-start" onClick={() => sort.onChange(column.key, next)}>
+  return <Button type="button" variant="ghost" size="sm" className="-ml-2 w-full min-w-control justify-start" onClick={() => sort.onChange(column.key, next)}>
     <span className="truncate">{column.header}</span><Icon aria-hidden="true" className={cn('size-3.5 shrink-0', !active && 'opacity-50')} />
   </Button>
 }
@@ -119,12 +119,12 @@ function ariaSort<T>(column: Column<T>, sort?: SortState) {
 }
 
 function headClass<T>(column: Column<T>) {
-  return cn('h-8', column.card === 'actions' && 'w-20 sticky right-0 bg-card text-right', column.key === '__select' && 'w-10', column.numeric && 'text-right')
+  return cn('h-control', column.card === 'actions' && 'w-20 sticky right-0 bg-card text-right', column.key === '__select' && 'w-10', column.numeric && 'text-right')
 }
 
 function cellClass<T>(column: Column<T>) {
-  if (column.card === 'actions') return 'h-8 px-3 py-0 align-middle sticky right-0 bg-card whitespace-nowrap text-right'
-  return cn('h-8 overflow-hidden text-ellipsis px-3 py-0 align-middle [&_a]:min-h-0', column.numeric && 'text-right tabular-nums', column.wrap ? '[overflow-wrap:anywhere]' : 'whitespace-nowrap')
+  if (column.card === 'actions') return 'h-control px-3 py-0 align-middle sticky right-0 bg-card whitespace-nowrap text-right'
+  return cn('h-control overflow-hidden text-ellipsis px-3 py-0 align-middle', column.numeric && 'text-right tabular-nums', column.wrap ? '[overflow-wrap:anywhere]' : 'whitespace-nowrap')
 }
 
 function Grid<T>({ rows, columns, keyExtractor, caption, sort, expansion }: Pick<DataTableProps<T>, 'rows' | 'columns' | 'keyExtractor' | 'caption' | 'sort'> & { expansion?: DataTableExpansion<T> }) {
@@ -161,7 +161,7 @@ function Grid<T>({ rows, columns, keyExtractor, caption, sort, expansion }: Pick
         {table.getRowModel().rows.map(row => {
           const expanded = expansion?.isExpanded(row.original) ?? false
           return <Fragment key={row.id}>
-            <TableRow className="h-8">
+            <TableRow className="h-control">
               {row.getVisibleCells().map(cell => (
                 <TableCell key={cell.id} className={cellClass(source(cell.column.id))}>
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -260,7 +260,7 @@ export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPen
       if (!large) return items && items.length > 0 ? <Button type="button" variant="ghost" size="sm" onClick={() => setDetailsRow(row)}>{tx('Teknik ayrıntılar')}</Button> : null
       if (!menu && (!items || items.length === 0)) return null
       return <DropdownMenu>
-        <DropdownMenuTrigger render={<Button type="button" size="icon" variant="ghost" className="size-6! min-h-0! min-w-0!" aria-label={actionName(tx('İşlemler'), rowActionsLabel?.(row) ?? tx('Satır işlemleri'))} />}>
+        <DropdownMenuTrigger render={<Button type="button" size="icon" variant="ghost" aria-label={actionName(tx('İşlemler'), rowActionsLabel?.(row) ?? tx('Satır işlemleri'))} />}>
           <EllipsisVertical aria-hidden="true" className="size-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent>

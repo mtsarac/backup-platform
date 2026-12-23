@@ -53,19 +53,25 @@ describe('DataTable', () => {
     expect(cell).toHaveClass('sticky', 'right-0', 'bg-card', 'text-right')
   })
 
-  it('keeps every desktop row at a fixed 32 px box, including rows with a disabled action', () => {
+  it('keeps every desktop row at the control target, 32 px with a fine pointer and 44 px on a coarse one', () => {
     setViewport(true)
     const cols: Column<Pc>[] = [
       ...columns,
       { key: 'actions', card: 'actions', header: 'İşlemler', render: () => <button type="button" disabled>Sil</button> },
     ]
-    render(<DataTable {...base} columns={cols} rows={[...rows, { id: '3', name: 'Üçüncü' }]} />)
+    render(<DataTable {...base} columns={cols} rows={[...rows, { id: '3', name: 'Üçüncü' }]} rowActions={() => <button type="button">Aç</button>} sort={{ key: 'name', direction: 'asc', first: { name: 'asc' }, onChange: vi.fn() }} />)
     const body = screen.getAllByRole('row').slice(1)
     expect(body).toHaveLength(3)
     for (const row of body) {
-      expect(row).toHaveClass('h-8')
-      for (const cell of within(row).getAllByRole('cell')) expect(cell).toHaveClass('h-8', 'py-0')
+      expect(row).toHaveClass('h-control')
+      for (const cell of within(row).getAllByRole('cell')) expect(cell).toHaveClass('h-control', 'py-0')
     }
+    const menu = screen.getAllByRole('button', { name: /İşlemler/ })[0]!
+    expect(menu).toHaveClass('min-h-control', 'min-w-control')
+    expect(menu).not.toHaveClass('size-6')
+    const heading = screen.getByRole('button', { name: 'Ad' })
+    expect(heading).toHaveClass('min-h-control', 'min-w-control')
+    expect(heading).not.toHaveClass('min-h-0')
   })
 
   it('puts the table in a focusable, named scroll group', () => {
