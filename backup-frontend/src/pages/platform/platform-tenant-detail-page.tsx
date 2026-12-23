@@ -102,13 +102,12 @@ function RecentAudit({ tenantId }: { tenantId: string }) {
 
 function Header({ tenant }: { tenant: PlatformTenantDetail }) {
   useLanguage()
-  const large = useLargeScreen()
   return <PageHeader crumbs={[platformCrumb, { label: tx('Çalışma alanları'), to: platformPaths.tenants }, { label: tenant.name }]} title={tenant.name}
     meta={<>
       <StatusBadge variant={tenant.enrollment.enabled ? 'success' : 'neutral'}>{tenant.enrollment.enabled ? tx('Kayıt açık') : tx('Kayıt kapalı')}</StatusBadge>
     </>}
     actions={<div className="flex flex-wrap gap-2">
-      {large && <Link className={buttonVariants({ variant: 'outline' })} to={`/tenants/${encodeURIComponent(tenant.tenantId)}`}>{tx("Yönet")}</Link>}
+      <Link className={buttonVariants({ variant: 'outline' })} to={`/tenants/${encodeURIComponent(tenant.tenantId)}`}>{tx("Yönet")}</Link>
       <Link className={buttonVariants({ variant: 'outline' })} to={platformPaths.agents(tenant.tenantId)}>{tx("Yedekleme bilgisayarlarını görüntüle")}</Link>
     </div>} />
 }
