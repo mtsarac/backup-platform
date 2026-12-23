@@ -27,6 +27,20 @@ internal sealed class AuthApiFactory(
     IReadOnlyDictionary<string, string?>? configuration = null,
     Action<IServiceCollection>? configureServices = null) : WebApplicationFactory<Program>
 {
+    private readonly TestHostRateLimiters _rateLimiters = new();
+
+    public override async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await base.DisposeAsync();
+        }
+        finally
+        {
+            await _rateLimiters.DisposeAsync();
+        }
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -54,7 +68,8 @@ internal sealed class AuthApiFactory(
         {
             services.RemoveAll<DbContextOptions<PlatformDbContext>>();
             services.AddSingleton(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(connectionString).Options);
-            services.AddTransient<IStartupFilter>(_ => new AuthProbeStartupFilter());
+            services.AddTransient<IStartupFilter>(_ => new AuthProbeStartupFilter(_rateLimiters));
+            services.ConfigureHttpClientDefaults(client => client.SetHandlerLifetime(Timeout.InfiniteTimeSpan));
             if (timeProvider is not null)
             {
                 services.RemoveAll<TimeProvider>();
@@ -94,10 +109,15 @@ internal sealed class AuthApiFactory(
     });
 }
 
-internal sealed class AuthProbeStartupFilter : IStartupFilter
+internal sealed class AuthProbeStartupFilter(TestHostRateLimiters rateLimiters) : IStartupFilter
 {
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
     {
+        app.Use(pipeline =>
+        {
+            rateLimiters.Watch(pipeline);
+            return pipeline;
+        });
         app.UseRouting();
         next(app);
         app.UseEndpoints(endpoints =>
