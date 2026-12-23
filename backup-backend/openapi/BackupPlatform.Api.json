@@ -7870,6 +7870,13 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "seenWarning",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -7879,6 +7886,36 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BackupArtifactView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tenants/{tenantId}/backup-artifacts/{artifactId}/delete-check": {
+      "get": {
+        "tags": [
+          "BackupArtifactEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "artifactId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupDeletionCheckView"
                 }
               }
             }
@@ -13495,6 +13532,27 @@
             "format": "date-time"
           },
           "brokenReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "BackupDeletionCheckView": {
+        "required": [
+          "warning",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "warning": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
             "type": [
               "null",
               "string"

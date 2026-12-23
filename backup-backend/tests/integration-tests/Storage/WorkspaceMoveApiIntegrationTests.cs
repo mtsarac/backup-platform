@@ -177,7 +177,7 @@ public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) 
         var (source, target) = await CreateBoundAreasAsync(admin, scenario.TenantId);
         var backup = await scenario.AcceptBackupAsync();
         var stored = await PlaceArtifactAsync(scenario, source, backup);
-        using (var deleted = await scenario.Admin.SendAsync(HttpMethod.Delete, $"{scenario.Root}/backup-artifacts/{backup.ArtifactId}", null))
+        using (var deleted = await scenario.Admin.SendAsync(HttpMethod.Delete, $"{scenario.Root}/backup-artifacts/{backup.ArtifactId}?seenWarning=last_backup", null))
             Assert.Equal(HttpStatusCode.Accepted, deleted.StatusCode);
         var requested = await RequestMoveAsync(admin, scenario.TenantId, target.Id);
         Assert.Equal(HttpStatusCode.Accepted, requested.Status);

@@ -491,7 +491,7 @@ def pol06_concurrent(t, ag):
     assert observed and not any(x[0] == "error" for x in observed), observed
     target = art_of(d)["id"]; before_del = after
     bar = threading.Barrier(2); result = {}
-    def delete(): bar.wait(); r = t.raw("DELETE", f"/backup-artifacts/{target}"); result["delete"] = (r.status_code, r.text[:200])
+    def delete(): bar.wait(); r = t.raw("DELETE", f"/backup-artifacts/{target}?seenWarning=last_backup"); result["delete"] = (r.status_code, r.text[:200])
     def rebuild(): bar.wait(); result["rebuild"] = platform(t, "POST", "/storage-usage/rebuild")
     a = threading.Thread(target=delete); b = threading.Thread(target=rebuild); a.start(); b.start(); a.join(); b.join()
     assert result["delete"][0] in (200, 202, 204), result
@@ -585,7 +585,7 @@ def pol06_cleanup(t, ag):
     arts = all_artifacts(t); deletes = []
     for a in arts:
         if a["state"] == "Available":
-            r = t.raw("DELETE", f"/backup-artifacts/{a['id']}")
+            r = t.raw("DELETE", f"/backup-artifacts/{a['id']}?seenWarning=last_backup")
             deletes.append((a["id"], r.status_code))
             assert r.status_code in (200, 202, 204), (a["id"], r.status_code, r.text[:150])
     end = time.time() + 400

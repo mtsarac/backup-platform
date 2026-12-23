@@ -33,6 +33,7 @@ const messages: Record<string, string> = {
   get DatabaseUnavailable() { return tx("Database bağlantısı geçici olarak kullanılamıyor.") },
   get DatabaseNotFound() { return tx("Database bulunamadı. Kaynak yapılandırmasını kontrol edin.") },
   get not_cancellable() { return tx("Silme iptal edilemez; fiziksel silme başlamış veya bekleyen bir istek yok.") },
+  get restore_path() { return tx("Başka geri yükleme noktaları bu yedeğe ihtiyaç duyuyor. Önce bu yedekten sonra alınan fark ve işlem günlüğü yedeklerini en yenisinden başlayarak silin ya da saklama süresinin bunları kaldırmasını bekleyin. Süren bir geri yükleme bu yedeği kullanıyorsa, bitince yeniden deneyin.") },
   get already_deleted() { return tx("Bu backup dosyalarının tüm replikaları zaten silindi.") },
   get restore_exceeds_quota() { return tx("Silme iptal edilirse depolama kotası aşılır; yedek geri alınamadı. Önce yer açın.") },
   get agent_unavailable() { return tx("Agent kullanılamıyor. Agent'ın tekrar bağlanması bekleniyor.") },

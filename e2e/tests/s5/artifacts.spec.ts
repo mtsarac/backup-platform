@@ -90,7 +90,7 @@ test.describe('artifact detail (inside the run detail)', () => {
       ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }) : route.continue())
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await confirmDelete(page)
-    await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
+    await expect(page.getByRole('dialog').getByRole('alert').filter({ hasNotText: /last restorable backup|cannot be confirmed/ })).toBeVisible()
     await expect(page.getByRole('dialog')).toBeVisible()
   })
 

@@ -1,4 +1,13 @@
 export const sourceCatalog: Record<string, { tr: string; en: string }> = {
+  "Bu, son yedek": { tr: "Bu, son yedek", en: "This is the last backup" },
+  "Diğer yedekler kontrol ediliyor…": { tr: "Diğer yedekler kontrol ediliyor…", en: "Checking the other backups…" },
+  "Bu, geri yüklenebilir son yedek": { tr: "Bu, geri yüklenebilir son yedek", en: "This is the last restorable backup" },
+  "Silerseniz bir sonraki yedek çalışana kadar bu işte geri yüklenecek bir yedek kalmaz.": { tr: "Silerseniz bir sonraki yedek çalışana kadar bu işte geri yüklenecek bir yedek kalmaz.", en: "If you delete it, this job has nothing to restore from until the next backup runs." },
+  "Diğer yedeklerin yerinde olduğu şu an doğrulanamıyor": { tr: "Diğer yedeklerin yerinde olduğu şu an doğrulanamıyor", en: "The other backups cannot be confirmed right now" },
+  "Depolama alanından doğrulama alınamıyor.": { tr: "Depolama alanından doğrulama alınamıyor.", en: "The storage does not confirm them." },
+  "Diğer yedekler kullanılamıyorsa, bu silme sonrası bir sonraki yedek çalışana kadar geri yüklenecek bir yedek kalmaz.": { tr: "Diğer yedekler kullanılamıyorsa, bu silme sonrası bir sonraki yedek çalışana kadar geri yüklenecek bir yedek kalmaz.", en: "If they are not usable, this deletion leaves nothing to restore from until the next backup runs." },
+  "Silinmedi: siz bu pencereyi açtıktan sonra durum değişti. Uyarıyı okuyup yeniden onaylayın.": { tr: "Silinmedi: siz bu pencereyi açtıktan sonra durum değişti. Uyarıyı okuyup yeniden onaylayın.", en: "Not deleted: things changed after you opened this window. Read the warning and confirm again." },
+  "Başka geri yükleme noktaları bu yedeğe ihtiyaç duyuyor. Önce bu yedekten sonra alınan fark ve işlem günlüğü yedeklerini en yenisinden başlayarak silin ya da saklama süresinin bunları kaldırmasını bekleyin. Süren bir geri yükleme bu yedeği kullanıyorsa, bitince yeniden deneyin.": { tr: "Başka geri yükleme noktaları bu yedeğe ihtiyaç duyuyor. Önce bu yedekten sonra alınan fark ve işlem günlüğü yedeklerini en yenisinden başlayarak silin ya da saklama süresinin bunları kaldırmasını bekleyin. Süren bir geri yükleme bu yedeği kullanıyorsa, bitince yeniden deneyin.", en: "Other restore points need this backup. First delete the differential and log backups taken after it, newest first, or wait for retention to remove them. If a running restore uses this backup, try again when it has finished." },
   "Replika sayfaları": { tr: "Replika sayfaları", en: "Replica pages" },
   "Paylaşım sayfaları": { tr: "Paylaşım sayfaları", en: "Share pages" },
   "Restore testi sayfaları": { tr: "Restore testi sayfaları", en: "Restore test pages" },

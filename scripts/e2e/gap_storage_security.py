@@ -184,7 +184,7 @@ def main():
         run('STO-04/smb-reachable',lambda:smb_case(api.env['PUBLIC_HOST'],'Data',True))
         run('STO-04/smb-unreachable',lambda:smb_case('192.0.2.1','gap-sp-sec',False))
     finally:
-        for aid in artifacts: T.raw('DELETE','/backup-artifacts/'+aid)
+        for aid in artifacts: T.raw('DELETE','/backup-artifacts/'+aid+'?seenWarning=last_backup')
         for jid in jobs:
             T.raw('POST','/backup-jobs/'+jid+'/disable',{}); T.raw('DELETE','/backup-jobs/'+jid)
         for cid in connections: T.raw('DELETE','/storage-connections/'+cid)

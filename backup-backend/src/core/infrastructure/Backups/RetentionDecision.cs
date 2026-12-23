@@ -6,6 +6,7 @@ using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Restores;
+using BackupPlatform.Domain.Storage;
 using BackupPlatform.Infrastructure.Persistence;
 using BackupPlatform.Infrastructure.Restores;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
 {
     private static readonly TimeSpan ReturnDelayAfterLease = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan NeededCopyCheckInterval = TimeSpan.FromHours(1);
+    private static readonly TimeSpan RemainingCopyProbeLimit = TimeSpan.FromSeconds(3);
 
     private readonly Dictionary<Guid, bool> _confirmed = [];
     private CancellationTokenSource? _deadline;
@@ -112,17 +114,13 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
         if (replica.ExecutionLocation == BackupStorageExecutionLocation.Agent) return agentOnline;
         if (_confirmed.TryGetValue(replica.Id, out var known)) return known;
         if (_frozen) return false;
-        if (_deadline is null)
-        {
-            _deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            _deadline.CancelAfter(budget);
-        }
+        var deadline = Deadline(cancellationToken);
 
         var found = false;
         try
         {
-            found = !_deadline.IsCancellationRequested
-                && await stored.IsStoredAsync(replica, _deadline.Token).WaitAsync(_deadline.Token);
+            found = !deadline.IsCancellationRequested
+                && await stored.IsStoredAsync(replica, deadline).WaitAsync(deadline);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -130,6 +128,92 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
         }
 
         return _confirmed[replica.Id] = found;
+    }
+
+    private CancellationToken Deadline(CancellationToken cancellationToken)
+    {
+        if (_deadline is null)
+        {
+            _deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            _deadline.CancelAfter(budget);
+        }
+        return _deadline.Token;
+    }
+
+    public async Task<BackupDeletionCheck> CheckRemainingAsync(PlatformDbContext context, TenantId tenantId, Guid jobId, Guid artifactId,
+        DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var job = await context.BackupJobs.AsNoTracking().SingleOrDefaultAsync(entity => entity.TenantId == tenantId && entity.Id == jobId, cancellationToken);
+        if (job is null) return new(BackupDeleteWarning.None);
+        var agentId = job.AgentId;
+        var agentStatus = await context.Agents.AsNoTracking().Where(agent => agent.TenantId == tenantId && agent.Id == agentId)
+            .Select(agent => (AgentStatus?)agent.Status).SingleOrDefaultAsync(cancellationToken);
+        var seenSince = now - agentOfflineAfter;
+        var agentOnline = agentStatus == AgentStatus.Active && await context.AgentConnectivity.AsNoTracking()
+            .AnyAsync(record => record.TenantId == tenantId && record.AgentId == agentId && record.LastSeenAt >= seenSince, cancellationToken);
+        var rows = await (from artifact in context.BackupArtifacts.AsNoTracking()
+                          join attempt in context.BackupRunAttempts.AsNoTracking() on new { artifact.AttemptId, artifact.TenantId } equals new { AttemptId = attempt.Id, attempt.TenantId }
+                          join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
+                          where artifact.TenantId == tenantId && run.JobId == jobId && attempt.Status == BackupStatus.Succeeded
+                              && (artifact.Id == artifactId || artifact.BackupType == BackupTypes.Full
+                                  && artifact.Replicas.Any(replica => replica.Status == BackupReplicaStatus.Available))
+                          select new { Artifact = artifact, Replicas = artifact.Replicas.ToList(), run.Configuration })
+            .ToListAsync(cancellationToken);
+
+        IEnumerable<BackupReplica> Usable(BackupArtifact artifact, IEnumerable<BackupReplica> replicas) => replicas.Where(replica =>
+            replica.Status == BackupReplicaStatus.Available
+            && !(agentStatus == AgentStatus.Revoked && replica.ExecutionLocation == BackupStorageExecutionLocation.Agent)
+            && BackupRetrievability.CanStillBeRetrieved(artifact, replica, agentId));
+
+        var target = rows.SingleOrDefault(row => row.Artifact.Id == artifactId);
+        if (target is null || !Usable(target.Artifact, target.Replicas).Any()) return new(BackupDeleteWarning.None);
+        var downloadOnly = BackupArtifactEngine.IsPhysical(target.Artifact.SourceMetadataJson);
+        var others = rows.Where(row => row != target
+                && string.Equals(row.Configuration.Database, target.Configuration.Database, StringComparison.OrdinalIgnoreCase)
+                && (downloadOnly || !BackupArtifactEngine.IsPhysical(row.Artifact.SourceMetadataJson)))
+            .OrderByDescending(row => row.Artifact.CreatedAt)
+            .SelectMany(row => Usable(row.Artifact, row.Replicas))
+            .OrderBy(replica => replica.ExecutionLocation == BackupStorageExecutionLocation.Agent ? 0
+                : replica.StorageProvider == StorageProviderTypes.Central ? 1 : 2);
+
+        string? unconfirmed = null;
+        var silent = new HashSet<(string, string)>();
+        foreach (var replica in others)
+        {
+            if (replica.ExecutionLocation == BackupStorageExecutionLocation.Agent)
+            {
+                if (agentOnline) return new(BackupDeleteWarning.None);
+                unconfirmed ??= BackupDeletionCheck.AgentOffline;
+                continue;
+            }
+            if (await ProbeRemainingAsync(replica, silent, cancellationToken)) return new(BackupDeleteWarning.None);
+            unconfirmed ??= BackupDeletionCheck.StorageUnreachable;
+        }
+        return unconfirmed is null
+            ? new(BackupDeleteWarning.LastBackup, downloadOnly ? BackupDeletionCheck.DownloadOnly : null)
+            : new(BackupDeleteWarning.OthersUnconfirmed, unconfirmed);
+    }
+
+    private async Task<bool> ProbeRemainingAsync(BackupReplica replica, HashSet<(string, string)> silent, CancellationToken cancellationToken)
+    {
+        if (_confirmed.TryGetValue(replica.Id, out var known)) return known;
+        var storage = (replica.StorageProvider, replica.StorageTarget);
+        var deadline = Deadline(cancellationToken);
+        if (deadline.IsCancellationRequested || silent.Contains(storage)) return false;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(deadline);
+        limit.CancelAfter(RemainingCopyProbeLimit);
+        var probe = stored.IsStoredAsync(replica, limit.Token);
+        try
+        {
+            return await probe.WaitAsync(limit.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            _ = probe.ContinueWith(static abandoned => abandoned.Exception, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            silent.Add(storage);
+            return false;
+        }
     }
 
     internal void Withhold(PlatformDbContext context, BackupArtifact artifact, BackupReplica replica, DateTimeOffset now, BackupRetentionOptions options)

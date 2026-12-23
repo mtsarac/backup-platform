@@ -51,7 +51,7 @@ public sealed class StorageSweeperIntegrationTests
             Assert.Equal(1, available.KeptReferenced);
             Assert.Equal(0, available.OrphansDeleted);
 
-            var requested = await world.Artifacts(clock).RequestDeleteAsync(backup.TenantId, backup.ArtifactId, Guid.NewGuid(), CancellationToken.None);
+            var requested = await world.Artifacts(clock).RequestDeleteAsync(backup.TenantId, backup.ArtifactId, Guid.NewGuid(), CancellationToken.None, BackupDeleteWarning.LastBackup);
             Assert.Equal(BackupArtifactDeleteKind.Requested, requested.Kind);
             Assert.Equal(1, (await sweeper.SweepAsync(CancellationToken.None)).KeptReferenced);
             Assert.True(world.Exists(backup.Key));

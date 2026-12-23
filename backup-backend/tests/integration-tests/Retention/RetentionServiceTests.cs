@@ -204,7 +204,7 @@ public sealed class RetentionServiceTests
             var requestClock = new MutableClock(A + TimeSpan.FromMinutes(10));
             var user = Guid.NewGuid();
 
-            var requested = await world.Artifacts(requestClock).RequestDeleteAsync(manual.TenantId, manual.ArtifactId, user, CancellationToken.None);
+            var requested = await world.Artifacts(requestClock).RequestDeleteAsync(manual.TenantId, manual.ArtifactId, user, CancellationToken.None, BackupDeleteWarning.LastBackup);
 
             Assert.Equal(BackupArtifactDeleteKind.Requested, requested.Kind);
             var soft = await world.ReplicaAsync(manual.ReplicaId);
@@ -418,7 +418,7 @@ public sealed class RetentionServiceTests
 
             Assert.Null(await artifacts.GetAsync(stranger, backup.ArtifactId, CancellationToken.None));
             Assert.Empty(await artifacts.ListAsync(stranger, null, 50, CancellationToken.None));
-            var delete = await artifacts.RequestDeleteAsync(stranger, backup.ArtifactId, Guid.NewGuid(), CancellationToken.None);
+            var delete = await artifacts.RequestDeleteAsync(stranger, backup.ArtifactId, Guid.NewGuid(), CancellationToken.None, BackupDeleteWarning.LastBackup);
             var cancel = await artifacts.CancelDeleteAsync(stranger, backup.ArtifactId, CancellationToken.None);
 
             Assert.Equal(BackupArtifactDeleteKind.NotFound, delete.Kind);

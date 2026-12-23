@@ -8715,7 +8715,9 @@ export interface paths {
         post?: never;
         delete: {
             parameters: {
-                query?: never;
+                query?: {
+                    seenWarning?: string;
+                };
                 header?: never;
                 path: {
                     artifactId: string;
@@ -8735,6 +8737,43 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tenants/{tenantId}/backup-artifacts/{artifactId}/delete-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    artifactId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BackupDeletionCheckView"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -13748,6 +13787,10 @@ export interface components {
             /** Format: date-time */
             lastMemberAt: string;
             brokenReason: null | string;
+        };
+        BackupDeletionCheckView: {
+            warning: null | string;
+            reason: null | string;
         };
         BackupDeletionPauseRequest: {
             paused?: null | boolean;

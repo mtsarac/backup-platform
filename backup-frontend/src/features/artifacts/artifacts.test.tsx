@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import axe from 'axe-core'
 import { render } from '@/test/render'
 import { setViewport } from '@/test/viewport'
@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes, useParams } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ArtifactDetail } from '@/pages/artifacts/artifact-detail-page'
-import { apiRequest } from '@/lib/api/client'
+import { ApiError, apiRequest } from '@/lib/api/client'
 import type { BackupArtifact, BackupReplica } from './types'
 import { canCancelDeletion, deletionHasScheduledWork, deletionInProgress } from './format'
 import { getDownloadAvailability } from './api'
@@ -17,7 +17,13 @@ vi.mock('@/lib/api/client', () => ({
   apiRequest: vi.fn(),
   API_BASE_URL: '/api',
   tenantPath: (tenantId: string, path: string) => `tenants/${tenantId}/${path}`,
-  ApiError: class ApiError extends Error {},
+  ApiError: class ApiError extends Error {
+    status: number
+    code?: string
+    reason?: string
+    fields = {}
+    constructor(status: number, body: { error?: string; reason?: string } = {}) { super(); this.status = status; this.code = body.error; this.reason = body.reason }
+  },
 }))
 const permissions = vi.hoisted(() => ({ role: 'UserAdmin' }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
@@ -59,11 +65,19 @@ function mount() {
 }
 const request = vi.mocked(apiRequest)
 const noRestoreTargets = { agents: [], targets: [] }
-const answering = (path: string, current: unknown) => path.endsWith('/restore-targets') ? noRestoreTargets : path.includes('/restores?') ? { items: [], page: 1, pageSize: 10, totalCount: 0, totalPages: 1 } : current
+const answering = (path: string, current: unknown) => path.endsWith('/delete-check') ? { warning: null, reason: null } : path.endsWith('/restore-targets') ? noRestoreTargets : path.includes('/restores?') ? { items: [], page: 1, pageSize: 10, totalCount: 0, totalPages: 1 } : current
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 beforeEach(() => { permissions.role = 'UserAdmin' })
 const trigger = () => screen.getByRole("button", { name: "Teknik ayrıntılar" })
 const openDetails = () => fireEvent.click(trigger())
+
+async function openDeletion() {
+  mount()
+  fireEvent.click(await screen.findByRole('button', { name: 'Sil' }))
+  const dialog = await screen.findByRole('alertdialog')
+  fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Accounting' } })
+  return { dialog, confirm: within(dialog).getByRole('button', { name: 'Bekleme süresini başlat' }) }
+}
 
 describe('Backup dosyaları', () => {
   it('does not offer artifact content to a platform administrator', async () => {
@@ -109,6 +123,79 @@ describe('Backup dosyaları', () => {
     expect(request.mock.calls.some(([, options]) => options?.method === 'DELETE')).toBe(false)
   })
 
+  it('warns before the last backup is deleted and sends that the warning was seen', async () => {
+    request.mockImplementation(async (path, options) => path.endsWith('/delete-check') ? { warning: 'last_backup', reason: null }
+      : options?.method === 'DELETE' ? pending() : answering(path, artifact()))
+    const { dialog, confirm } = await openDeletion()
+    expect(await within(dialog).findByText('Bu, geri yüklenebilir son yedek')).toBeInTheDocument()
+    await waitFor(() => expect(confirm).toBeEnabled())
+    expect((await axe.run(dialog, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
+    fireEvent.click(confirm)
+    await screen.findByText(/Silme isteği alındı/)
+    expect(request).toHaveBeenCalledWith('tenants/tenant-a/backup-artifacts/artifact-a?seenWarning=last_backup', { method: 'DELETE' })
+  })
+
+  it('shows the warning when the server refuses because the backup became the last one', async () => {
+    request.mockImplementation(async (path, options) => {
+      if (options?.method === 'DELETE') throw new ApiError(409, { error: 'last_backup' })
+      return answering(path, artifact())
+    })
+    const { dialog, confirm } = await openDeletion()
+    await waitFor(() => expect(confirm).toBeEnabled())
+    fireEvent.click(confirm)
+    expect(await within(dialog).findByText(/^Silinmedi:/)).toBeInTheDocument()
+    expect(within(dialog).getByText('Bu, geri yüklenebilir son yedek')).toBeInTheDocument()
+    await waitFor(() => expect(within(dialog).getByRole('alert').parentElement).toHaveFocus())
+    expect(dialog).not.toHaveTextContent('409')
+  })
+
+  it('says last backup without restorable for a backup that can only be downloaded', async () => {
+    request.mockImplementation(async (path) => path.endsWith('/delete-check') ? { warning: 'last_backup', reason: 'download_only' } : answering(path, artifact()))
+    const { dialog } = await openDeletion()
+    expect(await within(dialog).findByText('Bu, son yedek')).toBeInTheDocument()
+  })
+
+  it('asks the server again each time the dialog opens, also with the cache time of the app', async () => {
+    let checks = 0
+    request.mockImplementation(async (path) => {
+      if (path.endsWith('/delete-check')) checks += 1
+      return answering(path, artifact())
+    })
+    const client = mount()
+    client.setDefaultOptions({ queries: { retry: false, staleTime: 30_000 } })
+    for (const expected of [1, 2]) {
+      fireEvent.click(await screen.findByRole('button', { name: 'Sil' }))
+      await waitFor(() => expect(checks).toBe(expected))
+      fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Vazgeç' }))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    }
+  })
+
+  it('offers to try again when the check fails', async () => {
+    let failing = true
+    request.mockImplementation(async (path) => {
+      if (path.endsWith('/delete-check') && failing) throw new ApiError(500)
+      return answering(path, artifact())
+    })
+    const { dialog, confirm } = await openDeletion()
+    const retry = await within(dialog).findByRole('button', { name: 'Yeniden dene' })
+    expect(confirm).toBeDisabled()
+    failing = false
+    fireEvent.click(retry)
+    await waitFor(() => expect(confirm).toBeEnabled())
+  })
+
+  it('says why a deletion is refused when other restore points need the backup', async () => {
+    request.mockImplementation(async (path, options) => {
+      if (options?.method === 'DELETE') throw new ApiError(409, { error: 'needed_by_restore_path', reason: 'restore_path' })
+      return answering(path, artifact())
+    })
+    const { dialog, confirm } = await openDeletion()
+    await waitFor(() => expect(confirm).toBeEnabled())
+    fireEvent.click(confirm)
+    expect(await within(dialog).findByText(/Başka geri yükleme noktaları bu yedeğe ihtiyaç duyuyor/)).toBeInTheDocument()
+  })
+
   it('silme isteği için dosyanın adını yazdırır ve fiziksel silme yerine bekleme süresini başlatır', async () => {
     let current = artifact()
     request.mockImplementation(async (path, options) => {
@@ -127,7 +214,7 @@ describe('Backup dosyaları', () => {
     fireEvent.click(confirm)
     expect(request.mock.calls.some(([, options]) => options?.method === 'DELETE')).toBe(false)
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Accounting' } })
-    expect(confirm).toBeEnabled()
+    await waitFor(() => expect(confirm).toBeEnabled())
     fireEvent.click(confirm)
     await screen.findByText(/Silme isteği alındı/)
     expect(request).toHaveBeenCalledWith('tenants/tenant-a/backup-artifacts/artifact-a', { method: 'DELETE' })

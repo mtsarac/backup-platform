@@ -12,6 +12,7 @@ type ArtifactState = 'Available' | 'DeletePending' | 'Deleting' | 'DeleteFailed'
 
 export type BackupReplica = Schemas['BackupReplicaView']
 export type BackupArtifact = Schemas['BackupArtifactView']
+export type DeletionCheck = Schemas['BackupDeletionCheckView']
 export type ArtifactList = Schemas['PagedResultOfBackupArtifactView']
 export type DownloadAvailability = Schemas['DownloadAvailability']
 export type PreparedDownload = Schemas['PreparedDownload']

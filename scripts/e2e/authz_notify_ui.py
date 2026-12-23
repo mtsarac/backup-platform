@@ -97,7 +97,7 @@ def probes():
         ("job.bw", "PUT", f"/upload-bandwidth/jobs/{j}", {"bytesPerSecond": 1000000}),
         ("run.get", "GET", f"/backup-runs/{r}", None), ("run.cancel", "POST", f"/backup-runs/{r}/cancel", {}), ("run.retry", "POST", f"/backup-runs/{r}/retry", {}),
         ("run.pause", "POST", f"/backup-runs/{r}/pause", {}), ("run.resume", "POST", f"/backup-runs/{r}/resume", {}),
-        ("artifact.get", "GET", f"/backup-artifacts/{a}", None), ("artifact.delete", "DELETE", f"/backup-artifacts/{a}", None),
+        ("artifact.get", "GET", f"/backup-artifacts/{a}", None), ("artifact.delete", "DELETE", f"/backup-artifacts/{a}?seenWarning=last_backup", None),
         ("artifact.cancel-delete", "POST", f"/backup-artifacts/{a}/cancel-delete", {}), ("artifact.repair", "POST", f"/backup-artifacts/{a}/repairs", {}),
         ("artifact.repairs", "GET", f"/backup-artifacts/{a}/repairs", None), ("artifact.download-availability", "GET", f"/backup-artifacts/{a}/download-availability", None),
         ("artifact.download", "POST", f"/backup-artifacts/{a}/downloads", {}), ("artifact.restore-targets", "GET", f"/backup-artifacts/{a}/restore-targets", None),
@@ -199,7 +199,7 @@ def role_matrix():
         ("restores", "GET", "/restores", None, V), ("restores", "POST", f"/backup-artifacts/{g}/restore", {}, O), ("restores", "POST", f"/backup-artifacts/{g}/restore-precheck", {}, O),
         ("restores", "GET", f"/backup-artifacts/{g}/restore-targets", None, V), ("restores", "POST", f"/restores/{g}/cancel", {}, O),
         ("restores", "POST", f"/restores/{g}/rollback-removal", {}, A),
-        ("artifacts", "GET", "/backup-artifacts", None, V), ("artifacts", "GET", f"/backup-artifacts/{g}", None, V), ("artifacts", "DELETE", f"/backup-artifacts/{g}", None, A),
+        ("artifacts", "GET", "/backup-artifacts", None, V), ("artifacts", "GET", f"/backup-artifacts/{g}", None, V), ("artifacts", "DELETE", f"/backup-artifacts/{g}?seenWarning=last_backup", None, A),
         ("artifacts", "POST", f"/backup-artifacts/{g}/cancel-delete", {}, A), ("artifacts", "POST", f"/backup-artifacts/{g}/repairs", {}, O),
         ("artifacts", "GET", f"/backup-artifacts/{g}/download-availability", None, A), ("artifacts", "POST", f"/backup-artifacts/{g}/downloads", {}, A),
         ("notifications", "GET", "/notifications/policy", None, A), ("notifications", "PUT", "/notifications/policy", {}, A), ("notifications", "GET", "/notifications/channels", None, A),
@@ -493,7 +493,7 @@ def teardown():
     for j in t.call("GET", "/backup-jobs"):
         if j["name"].startswith("e2e-authz") and j["enabled"]: t.raw("POST", f"/backup-jobs/{j['id']}/disable", {})
     for a in t.call("GET", "/backup-artifacts?pageSize=100")["items"]:
-        if (a.get("jobName") or "").startswith("e2e-authz") and a.get("state") == "Available": out["artifact " + a["id"][:8]] = t.raw("DELETE", f"/backup-artifacts/{a['id']}").status_code
+        if (a.get("jobName") or "").startswith("e2e-authz") and a.get("state") == "Available": out["artifact " + a["id"][:8]] = t.raw("DELETE", f"/backup-artifacts/{a['id']}?seenWarning=last_backup").status_code
     return out
 
 
