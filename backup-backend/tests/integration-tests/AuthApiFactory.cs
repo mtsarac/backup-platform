@@ -54,7 +54,9 @@ internal sealed class AuthApiFactory(
         {
             services.RemoveAll<DbContextOptions<PlatformDbContext>>();
             services.AddSingleton(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(connectionString).Options);
-            services.AddTransient<IStartupFilter>(_ => new AuthProbeStartupFilter());
+            services.AddSingleton<TestHostRateLimiters>();
+            services.AddTransient<IStartupFilter, AuthProbeStartupFilter>();
+            services.ConfigureHttpClientDefaults(client => client.SetHandlerLifetime(Timeout.InfiniteTimeSpan));
             if (timeProvider is not null)
             {
                 services.RemoveAll<TimeProvider>();
@@ -94,10 +96,15 @@ internal sealed class AuthApiFactory(
     });
 }
 
-internal sealed class AuthProbeStartupFilter : IStartupFilter
+internal sealed class AuthProbeStartupFilter(TestHostRateLimiters rateLimiters) : IStartupFilter
 {
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
     {
+        app.Use(pipeline =>
+        {
+            rateLimiters.Watch(pipeline);
+            return pipeline;
+        });
         app.UseRouting();
         next(app);
         app.UseEndpoints(endpoints =>
