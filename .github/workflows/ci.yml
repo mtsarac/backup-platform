@@ -51,6 +51,7 @@ jobs:
         working-directory: .
         run: |
           python3 scripts/integration/test-run-integration.py
+          python3 scripts/integration/test-guarded-gate.py
           python3 .github/scripts/test-report-nightly-failure.py
           python3 scripts/integration/test-agent-update.py
           python3 scripts/integration/test-upgrade-from-release.py
@@ -376,7 +377,6 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-        if: needs.guarded-integration-select.outputs.guarded == 'true'
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v8
@@ -389,12 +389,9 @@ jobs:
         run: python3 scripts/integration/integration-parts.py compare-plans plans 6
       - name: All parts finished
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          IS_DRAFT: ${{ github.event.pull_request.draft }}
+          SELECT_RESULT: ${{ needs.guarded-integration-select.result }}
           GUARDED: ${{ needs.guarded-integration-select.outputs.guarded }}
           PARTS_RESULT: ${{ needs.guarded-integration-parts.result }}
-        run: |
-          if [[ $GUARDED != true ]]; then
-            echo '::notice::No guarded integration slices are affected; the integration gate passes.'
-          elif [[ $PARTS_RESULT != success ]]; then
-            echo "::error::Guarded integration parts ended as $PARTS_RESULT; a part failed, was cancelled or did not run."
-            exit 1
-          fi
+        run: scripts/integration/guarded-gate.sh

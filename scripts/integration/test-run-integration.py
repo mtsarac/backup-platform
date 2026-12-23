@@ -718,14 +718,17 @@ class RunIntegrationTests(unittest.TestCase):
     def test_a_small_selection_runs_one_part_and_the_other_matrix_parts_do_nothing(self):
         tests = "App.ATests.One,App.BTests.Two"
         times = self.times({"App.ATests": 100, "App.BTests": 100})
-        first = self.invoke("--full", "--part", "1/6", env_overrides={**times, "BP_TEST_LIST": tests})
+        results = self.root / "small-results"
+        first = self.invoke("--full", "--part", "1/6", "--results", str(results), env_overrides={**times, "BP_TEST_LIST": tests})
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
         self.assertEqual(len(self.part_runs()), 1)
         self.calls_file.unlink(missing_ok=True)
-        other = self.invoke("--full", "--part", "4/6", env_overrides={**times, "BP_TEST_LIST": tests})
+        other = self.invoke("--full", "--part", "4/6", "--results", str(results), env_overrides={**times, "BP_TEST_LIST": tests})
         self.assertEqual(other.returncode, 0, other.stdout + other.stderr)
         self.assertIn("no tests, the plan has 1 parts", other.stdout)
         self.assertEqual(self.part_runs(), [])
+        self.assertTrue((results / "plan.sha256").is_file())
+        self.assertFalse((results / "part-4").exists())
 
     def test_the_longest_class_gets_its_own_part(self):
         names = ["App.SlowTests", *[f"App.Fast{i}Tests" for i in range(10)]]
@@ -749,6 +752,8 @@ class RunIntegrationTests(unittest.TestCase):
         self.assertIn("needs: [guarded-integration-select, guarded-integration-parts]", gate)
         self.assertIn("compare-plans plans 6", gate)
         self.assertIn("needs.guarded-integration-parts.result", gate)
+        self.assertIn("SELECT_RESULT: ${{ needs.guarded-integration-select.result }}", gate)
+        self.assertIn("run: scripts/integration/guarded-gate.sh", gate)
 
     def test_a_new_push_cancels_the_running_ci_of_a_pull_request_only(self):
         workflow = (REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8")
