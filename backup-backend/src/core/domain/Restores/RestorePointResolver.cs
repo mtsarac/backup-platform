@@ -26,7 +26,10 @@ public sealed record RestoreChainMember
     public string? RecoveryModel { get; init; }
     public string? BrokenReason { get; init; }
 
-    public DateTimeOffset ProvenThrough => LastValidRestoreTime is { } valid && valid < BackupFinishedAt ? valid : BackupFinishedAt;
+    public DateTimeOffset ProvenThrough => ProvenEnd(BackupFinishedAt, LastValidRestoreTime);
+
+    public static DateTimeOffset ProvenEnd(DateTimeOffset finishedAt, DateTimeOffset? lastValidRestoreTime) =>
+        lastValidRestoreTime is { } valid && valid < finishedAt ? valid : finishedAt;
 }
 
 public enum RestorePointPathKind

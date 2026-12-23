@@ -197,6 +197,9 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         new(identity.TenantId, identity.AgentId, attemptId, leaseToken, time.GetUtcNow());
 
 
+    private static DateTimeOffset? StopTime(DateTimeOffset? target, DateTimeOffset? lastLogEndsAt) =>
+        target >= lastLogEndsAt ? null : target;
+
     public static RestoreTaskSnapshot ToSnapshot(RestoreClaim claim)
     {
         var operation = claim.Operation;
@@ -228,7 +231,7 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
             OperationId = operation.Id, AttemptId = attempt.Id, AttemptNumber = attempt.Number, TenantId = operation.TenantId.Value, Purpose = operation.Purpose.ToString(),
             LeaseToken = attempt.LeaseToken!.Value, LeaseExpiresAt = attempt.LeaseExpiresAt!.Value,
             Parts = parts,
-            StopAt = operation.EffectiveTargetTime,
+            StopAt = StopTime(operation.EffectiveTargetTime, claim.PartReplicas?.MaxBy(part => part.Ordinal)?.LogEndsAt),
             Target = new RestoreTaskTarget
             {
                 Host = operation.Target.Host, Port = operation.Target.Port, IntegratedSecurity = operation.Target.IntegratedSecurity,
