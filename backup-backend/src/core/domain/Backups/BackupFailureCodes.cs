@@ -61,7 +61,7 @@ public static class BackupFailureCodes
         [ServerCertificateUntrusted] = false,
         [ServerTlsUnavailable] = false,
         [AgentNotConfigured] = false,
-        [WalSegmentRemoved] = false,
+        [WalSegmentRemoved] = true,
         [StagingInvalid] = false,
         [SnapshotFailed] = true
     };

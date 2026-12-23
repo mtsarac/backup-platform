@@ -11,7 +11,8 @@ public sealed class BackupFailureCodesTests
         BackupFailureCodes.OperationTimedOut,
         BackupFailureCodes.StorageUnavailable,
         BackupFailureCodes.ReplicaVerificationFailed,
-        BackupFailureCodes.SnapshotFailed
+        BackupFailureCodes.SnapshotFailed,
+        BackupFailureCodes.WalSegmentRemoved
     ];
 
     private static readonly string[] NonRetryable =
@@ -35,8 +36,7 @@ public sealed class BackupFailureCodesTests
         BackupFailureCodes.StorageHostKeyMismatch,
         BackupFailureCodes.ServerCertificateUntrusted,
         BackupFailureCodes.ServerTlsUnavailable,
-        BackupFailureCodes.AgentNotConfigured,
-        BackupFailureCodes.WalSegmentRemoved
+        BackupFailureCodes.AgentNotConfigured
     ];
 
     public static TheoryData<string> RetryableAgentCodes => new(Retryable);
