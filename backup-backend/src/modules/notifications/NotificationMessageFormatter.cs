@@ -61,7 +61,7 @@ public static class NotificationMessageFormatter
         };
         var severityWord = SeverityText(e.Severity, tr);
         var label = e.Phase == NotificationPhase.Raised ? severityWord
-            : e.Phase == NotificationPhase.Recovered ? (tr ? "Çözüldü" : "Recovered") : (tr ? "Test" : "Test");
+            : e.Phase == NotificationPhase.Recovered ? (tr ? "Çözüldü" : "Recovered") : "Test";
         var text = tr
             ? $"{detail}\n\nÖnem derecesi: {severityWord}\nZaman (UTC): {e.OccurredAt.UtcDateTime:yyyy-MM-dd HH:mm:ss}\n\nBu ileti {Product} tarafından otomatik olarak gönderilmiştir. Bildirimleri web konsolunda Bildirimler bölümünden yönetebilirsiniz."
             : $"{detail}\n\nSeverity: {severityWord}\nTime (UTC): {e.OccurredAt.UtcDateTime:yyyy-MM-dd HH:mm:ss}\n\nThis is an automated message from {Product}. Manage notifications under Notifications in the web console.";

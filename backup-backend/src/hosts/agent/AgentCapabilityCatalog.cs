@@ -57,7 +57,6 @@ public sealed class AgentCapabilityCatalog
         Unsupported(PostgreSqlCapabilityIds.IncrementalBackup.Value),
         Unsupported(PostgreSqlCapabilityIds.WalArchiving.Value),
         Supported(DownloadTaskTypes.Capability),
-        Supported(TaskStorageProtocol.Capability),
         Supported(TaskStorageProtocol.DirectCapability),
         Supported(ReplicaLifecycleProtocol.Capability),
         Supported("storage.s3"),

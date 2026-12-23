@@ -72,20 +72,12 @@ public sealed class AgentUpdateManifestTests
     [Fact]
     public void UpdateEligibility_DeterminesIfUpdateNeededOrRefused()
     {
-        var currentVersion = new Version(1, 2, 0);
         var targetVersion = new Version(2, 0, 0);
 
-        Assert.True(AgentUpdatePolicy.IsEligible(currentVersion, targetVersion, out var reason));
-        Assert.Equal(AgentUpdateEligibility.Eligible, reason);
-
-        Assert.False(AgentUpdatePolicy.IsEligible(new Version(2, 0, 0), targetVersion, out reason));
-        Assert.Equal(AgentUpdateEligibility.AlreadyUpToDate, reason);
-
-        Assert.False(AgentUpdatePolicy.IsEligible(new Version(2, 1, 0), targetVersion, out reason));
-        Assert.Equal(AgentUpdateEligibility.CurrentIsNewer, reason);
-
-        Assert.True(AgentUpdatePolicy.IsEligible(new Version(0, 9, 0), targetVersion, out reason));
-        Assert.Equal(AgentUpdateEligibility.Eligible, reason);
+        Assert.True(AgentUpdatePolicy.IsEligible(new Version(1, 2, 0), targetVersion));
+        Assert.False(AgentUpdatePolicy.IsEligible(new Version(2, 0, 0), targetVersion));
+        Assert.False(AgentUpdatePolicy.IsEligible(new Version(2, 1, 0), targetVersion));
+        Assert.True(AgentUpdatePolicy.IsEligible(new Version(0, 9, 0), targetVersion));
     }
 
     [Theory]
@@ -95,5 +87,5 @@ public sealed class AgentUpdateManifestTests
     [InlineData("0.3.1", "0.3.0", false)]
     [InlineData("1.0.10", "0.3.0", false)]
     public void Zero_series_releases_follow_plain_version_order(string current, string target, bool eligible) =>
-        Assert.Equal(eligible, AgentUpdatePolicy.IsEligible(Version.Parse(current), Version.Parse(target), out _));
+        Assert.Equal(eligible, AgentUpdatePolicy.IsEligible(Version.Parse(current), Version.Parse(target)));
 }

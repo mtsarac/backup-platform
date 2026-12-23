@@ -12,10 +12,6 @@ using BackupPlatform.Domain.Identity;
 
 namespace BackupPlatform.Api.Endpoints;
 
-public sealed class CreateEnrollmentTokenRequest
-{
-}
-
 public sealed class UpdatePlatformAgentSettingsRequest
 {
     public string? ServerUrl { get; init; }

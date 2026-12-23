@@ -26,24 +26,7 @@ public sealed record AgentUpdateManifestPayload
     }
 }
 
-public enum AgentUpdateEligibility
-{
-    Eligible,
-    AlreadyUpToDate,
-    CurrentIsNewer
-}
-
 public static class AgentUpdatePolicy
 {
-    public static bool IsEligible(Version current, Version target, out AgentUpdateEligibility reason)
-    {
-        if (current >= target)
-        {
-            reason = current == target ? AgentUpdateEligibility.AlreadyUpToDate : AgentUpdateEligibility.CurrentIsNewer;
-            return false;
-        }
-
-        reason = AgentUpdateEligibility.Eligible;
-        return true;
-    }
+    public static bool IsEligible(Version current, Version target) => current < target;
 }

@@ -29,12 +29,11 @@ public sealed class PostgreSqlRestoreProvider : IDatabaseRestoreProvider, IResto
         try
         {
             ValidateName(request.DatabaseName, request.Mode);
-            var tool = await RestoreToolAsync(cancellationToken).ConfigureAwait(false);
+            await RestoreToolAsync(cancellationToken).ConfigureAwait(false);
             items.Add(Pass("postgres.tools", "pg_restore is available."));
             var target = PostgreSqlConnectionTarget.Create(connection, credential);
             await using var session = await PostgreSqlSession.OpenAsync(target, "postgres", _logger, cancellationToken).ConfigureAwait(false);
             await CheckTargetAsync(session, request.DatabaseName, request.Mode, request.TerminateActiveConnections, items, cancellationToken).ConfigureAwait(false);
-            _ = tool;
         }
         catch (Exception exception) when (IsExpected(exception)) { items.Add(FailedItem("postgres.restore", exception)); }
         return new BackupPreCheckReport(items);

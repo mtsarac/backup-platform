@@ -101,13 +101,6 @@ public sealed class WorkspaceMove : ITenantOwned
     public bool IsTerminal => State is WorkspaceMoveState.Completed or WorkspaceMoveState.Failed;
     public bool NeedsFence => State is WorkspaceMoveState.Pending or WorkspaceMoveState.Copying
         or WorkspaceMoveState.Verifying or WorkspaceMoveState.Committing;
-    public bool NeedsCleanup => CommittedAt is not null && CleanupState != WorkspaceMoveCleanupState.Done;
-
-    public void StartAttempt(DateTimeOffset now)
-    {
-        AttemptCount++;
-        UpdatedAt = BackupGuard.Timestamp(now);
-    }
 
     public void Enter(WorkspaceMoveState state, string phase, DateTimeOffset now)
     {

@@ -122,9 +122,8 @@ public static class AgentStorageTransferEndpoints
 
     internal static ScopedAccessGrant GrantFor(AccessGrantOperation operation, AgentIdentity identity,
         DirectAccessFence fence, DateTimeOffset now) =>
-        new(identity.TenantId, identity.AgentId, operation, fence.ObjectKey ?? string.Empty, fence.Connection!,
-            fence.RunId, fence.OperationId, fence.LeaseToken,
-            ScopedAccessGrant.EffectiveExpiry(now, fence.LeaseExpiresAt), ScopedAccessGrant.MethodsFor(operation));
+        ScopedAccessGrant.Create(operation, identity, fence.Connection!, fence.ObjectKey ?? string.Empty,
+            fence.RunId, fence.OperationId, fence.LeaseToken, fence.LeaseExpiresAt, now);
 
     internal static async Task<IResult> RefuseAsync(IAccessGrantAuditor auditor, AccessGrantRefusal? refusal,
         IResult result, CancellationToken cancellationToken)
