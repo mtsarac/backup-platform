@@ -302,7 +302,7 @@ public sealed class CentralUploadSessionStore(DbContextOptions<PlatformDbContext
     public async Task ReleaseAfterRecoveryAsync(Guid tenantGuid, Guid runId, Guid attemptId, bool abandonRun, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var tenantId = new TenantId(tenantGuid);
-        await using var context = PlatformOperationsDbContext.CreateScoped(options, tenantId);
+        await using var context = PlatformOperationsDbContext.Create(options);
         var owner = await context.BackupRuns.AsNoTracking()
             .Where(run => run.TenantId == tenantId && run.Id == runId)
             .Select(run => run.AgentId)

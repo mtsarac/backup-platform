@@ -198,6 +198,21 @@ public sealed class TenantRowLevelSecurityIntegrationTests(PostgreSqlFixture fix
         }
     }
 
+    [Fact]
+    public async Task StartupReportsAMissingPublicSchemaUsageBeforeThePolicyProbe()
+    {
+        await fixture.ExecuteAsync("REVOKE USAGE ON SCHEMA public FROM PUBLIC, backup_platform_runtime");
+        try
+        {
+            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => DatabaseRuntimeRolePosture.ValidateAsync(fixture.ConnectionString));
+            Assert.Contains("is missing the USAGE grant on schema \"public\"", failure.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await fixture.ExecuteAsync("GRANT USAGE ON SCHEMA public TO PUBLIC, backup_platform_runtime");
+        }
+    }
+
     private async Task WithOwnerSqlAsync(string change, string restore, string expected)
     {
         await fixture.ExecuteAsync(change);

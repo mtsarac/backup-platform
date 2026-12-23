@@ -23,11 +23,17 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     target_agent uuid := CASE WHEN TG_OP = 'INSERT' THEN NEW."AgentId" ELSE OLD."AgentId" END;
                     no_scope uuid := '00000000-0000-0000-0000-000000000000';
                 BEGIN
-                    IF EXISTS (SELECT 1 FROM public.backup_capacity_counters
-                               WHERE "Scope" = 'global' AND "TenantId" = no_scope AND "AgentId" = no_scope) THEN
+                    BEGIN
+                        INSERT INTO public.backup_capacity_counters ("Scope", "TenantId", "AgentId", "Held", "UpdatedAt")
+                        VALUES ('global', no_scope, no_scope, 0, now()) ON CONFLICT ("Scope", "TenantId", "AgentId") DO NOTHING;
                         UPDATE public.backup_capacity_counters SET "Held" = GREATEST("Held" + delta, 0), "UpdatedAt" = now()
                         WHERE "Scope" = 'global' AND "TenantId" = no_scope AND "AgentId" = no_scope;
-                    END IF;
+                        IF NOT FOUND THEN
+                            RAISE EXCEPTION 'The global capacity counter could not be updated; capacity reservation changes must run as a platform operation.';
+                        END IF;
+                    EXCEPTION WHEN insufficient_privilege THEN
+                        RAISE EXCEPTION 'The global capacity counter is not writable in this session; capacity reservation changes must run as a platform operation.';
+                    END;
                     INSERT INTO public.backup_capacity_counters ("Scope", "TenantId", "AgentId", "Held", "UpdatedAt")
                     VALUES ('tenant', target_tenant, no_scope, 0, now()) ON CONFLICT ("Scope", "TenantId", "AgentId") DO NOTHING;
                     UPDATE public.backup_capacity_counters SET "Held" = GREATEST("Held" + delta, 0), "UpdatedAt" = now()

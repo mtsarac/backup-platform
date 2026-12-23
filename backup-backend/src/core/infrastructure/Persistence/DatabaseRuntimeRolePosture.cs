@@ -280,7 +280,8 @@ public static class DatabaseRuntimeRolePosture
         await SetSearchPathAsync(connection, ProbeSearchPath, cancellationToken);
         try
         {
-            var canProbe = await CheckTempPrivilegeAsync(connection, currentUser, failures, cancellationToken);
+            var canProbe = await CheckTempPrivilegeAsync(connection, currentUser, failures, cancellationToken)
+                && await CanUsePublicSchemaAsync(connection, cancellationToken);
             var protection = new Dictionary<string, (bool Enabled, bool Forced)>(StringComparer.Ordinal);
             await using (var command = new NpgsqlCommand("""
                 SELECT relation.relname, relation.relrowsecurity, relation.relforcerowsecurity
@@ -348,7 +349,7 @@ public static class DatabaseRuntimeRolePosture
         }
         finally
         {
-            await SetSearchPathAsync(connection, previousSearchPath, cancellationToken);
+            await SetSearchPathAsync(connection, previousSearchPath, CancellationToken.None);
         }
     }
 
@@ -406,7 +407,7 @@ public static class DatabaseRuntimeRolePosture
         finally
         {
             await using var drop = new NpgsqlCommand($"DROP TABLE IF EXISTS pg_temp.\"{table}\"", connection);
-            await drop.ExecuteNonQueryAsync(cancellationToken);
+            await drop.ExecuteNonQueryAsync(CancellationToken.None);
         }
     }
 
@@ -426,6 +427,12 @@ public static class DatabaseRuntimeRolePosture
         var columns = new List<string>();
         while (await reader.ReadAsync(cancellationToken)) columns.Add(reader.GetString(0));
         return string.Join(", ", columns);
+    }
+
+    private static async Task<bool> CanUsePublicSchemaAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("SELECT has_schema_privilege(current_user, 'public', 'USAGE')", connection);
+        return (bool)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 
     private sealed record RoleRow(string Name, bool Superuser, bool BypassRls, bool CreateDatabase, bool CreateRole, bool Replication);
