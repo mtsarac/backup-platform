@@ -77,7 +77,11 @@ function TrialRestore({ tenantId, artifact }: { tenantId: string; artifact: NonN
   useLanguage()
   const [choice, setChoice] = useState<{ skipped: true } | { restoreId: string } | null>(null)
   const blocked = restoreIneligibility(artifact)
-  return <Section headingLevel={3} title={tx('Deneme geri yüklemesi')} description={tx('Yedeği yeni bir veritabanı olarak geri yükler; asıl verinize dokunmaz.')}>
+  return <div className="space-y-3">
+    <div className="space-y-1">
+      <h3 className="font-medium text-foreground">{tx('Deneme geri yüklemesi')}</h3>
+      <p className="text-sm text-muted-foreground">{tx('Yedeği yeni bir veritabanı olarak geri yükler; asıl verinize dokunmaz.')}</p>
+    </div>
     {choice && 'skipped' in choice ? <p className="text-sm text-muted-foreground">{tx('Atlandı.')}</p>
       : choice ? <RestoreOutcome tenantId={tenantId} restoreId={choice.restoreId} />
       : blocked ? <p className="text-sm text-muted-foreground">{blocked}</p>
@@ -85,7 +89,7 @@ function TrialRestore({ tenantId, artifact }: { tenantId: string; artifact: NonN
         <RestoreTestStarter tenantId={tenantId} artifact={artifact} label={tx('Geri yüklemeyi dene')} onStarted={restoreId => setChoice({ restoreId })} />
         <Button type="button" variant="outline" onClick={() => setChoice({ skipped: true })}>{tx('Atla')}</Button>
       </div>}
-  </Section>
+  </div>
 }
 
 function RestoreOutcome({ tenantId, restoreId }: { tenantId: string; restoreId: string }) {

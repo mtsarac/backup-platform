@@ -47,8 +47,8 @@ export function AccountPage({ embedded = false }: { embedded?: boolean }) {
   return <div className="space-y-6">
     {!embedded && <PageHeader title={tx('Hesap')} description={tx('Oturum açtığınız hesabın bilgileri.')} tabs={<AccountTabs />} />}
     <Section card title={tx('Profiliniz')} description={tx('Bu çalışma alanında nasıl göründüğünüz.')}>
-        <Facts columns={1}><Fact label={tx('Görünen ad')}>{user?.displayName}</Fact></Facts>
-      </Section>
+      <Facts columns={1}><Fact label={tx('Görünen ad')}>{user?.displayName}</Fact></Facts>
+    </Section>
     <Section card title={tx('Tehlikeli bölge')} description={tx('Hesabınızı silme talebi gönderin.')} tone="danger">
       <div className="space-y-4">
         <p className="text-sm text-muted-foreground">{tx('Silme talebi gönderdiğinizde hesabınız hemen devre dışı bırakılır ve 30 gün sonra kalıcı olarak silinir.')}</p>
