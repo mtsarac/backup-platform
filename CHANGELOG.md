@@ -7,6 +7,7 @@ The format is based on Keep a Changelog.
 ## [Unreleased]
 
 ### Changed
+- health: `/health/ready` also checks the storage areas, keeps serving while at least one area is usable, and reports only stable codes and states without area names, paths or exception text
 - storage: central storage is declared only by platform storage areas, and the central root, reserve and mount environment settings are removed
 - backup: a job's single schedule and backup type are replaced by a per-type backup plan (full required, differential and transaction log optional); jobs and their schedules, chains and old recovery kits are deliberately reset at upgrade, interrupted backups and restores are cancelled, and preproduction state does not survive
 - recovery: split the kit's shares with the vetted SecretSharingDotNet library in a versioned `BPSHARE2:` format

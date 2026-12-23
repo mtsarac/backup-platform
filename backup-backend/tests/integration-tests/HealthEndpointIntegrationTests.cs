@@ -23,16 +23,19 @@ public sealed class HealthEndpointIntegrationTests(PostgreSqlFixture fixture) : 
     }
 
     [Fact]
-    public async Task Readiness_is_anonymous_and_passes_with_a_healthy_database_and_schema()
+    public async Task Readiness_is_anonymous_and_reports_a_healthy_database_and_schema()
     {
         await using var world = await WorldWithConnections(fixture, fixture.ConnectionString, fixture.OwnerConnectionString);
         using var response = await world.Anonymous.GetAsync("/health/ready");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = AgentWorld.ReadJson(response);
-        Assert.Equal("ok", body.GetProperty("status").GetString());
+        Assert.Equal("degraded", body.GetProperty("status").GetString());
         var checks = Checks(body);
         Assert.Equal("pass", checks["database"]);
         Assert.Equal("pass", checks["migrations"]);
+        var storage = body.GetProperty("checks").EnumerateArray().Single(check => check.GetProperty("code").GetString() == "storage");
+        Assert.Equal("degraded", storage.GetProperty("outcome").GetString());
+        Assert.Equal(["no_area_configured"], storage.GetProperty("codes").EnumerateArray().Select(code => code.GetString()));
     }
 
     [Fact]
