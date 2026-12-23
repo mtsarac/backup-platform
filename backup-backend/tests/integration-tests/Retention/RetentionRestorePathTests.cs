@@ -646,7 +646,7 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
         Assert.Equal(promised, await RangesAsync(agent.TenantId, job.Id, retryAt));
     }
 
-    private sealed record OldChains(StoreAgent Agent, BackupJob Job, Guid[] Old);
+    private sealed record OldChains(StoreAgent Agent, BackupJob Job, Guid[] OldArtifactIds);
 
     private async Task<OldChains> SeedThreeChainsAsync()
     {
@@ -696,12 +696,14 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => interrupted.ApplyExpiredRetentionAsync(now, 1000, crash.Token));
 
         BackupReplicaStatus available = BackupReplicaStatus.Available, pending = BackupReplicaStatus.DeletePending;
-        Assert.Equal([available, available, pending, pending], await StatusesAsync(seed.Old));
+        Assert.Equal([available, available, pending, pending], await StatusesAsync(seed.OldArtifactIds));
         Assert.Equal(whole, await RangesAsync(seed.Agent.TenantId, seed.Job.Id, due));
 
         await ScanAsync(now, Retention(options: new BackupRetentionOptions { DeletionMarkPieceSize = 1 }));
 
-        Assert.Equal([pending, pending, pending, pending], await StatusesAsync(seed.Old));
+        Assert.Equal([pending, pending, pending, pending], await StatusesAsync(seed.OldArtifactIds));
+        var resumed = new[] { await ReplicaOfAsync(seed.OldArtifactIds[0]), await ReplicaOfAsync(seed.OldArtifactIds[1]) };
+        Assert.Single(resumed.Select(replica => replica.DeleteAfter).Distinct());
     }
 
     [Fact]
@@ -713,17 +715,17 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
         await using (var holder = fixture.CreatePlatformContext())
         {
             await using var held = await holder.Database.BeginTransactionAsync();
-            var locked = seed.Old[2];
+            var locked = seed.OldArtifactIds[2];
             await holder.Database.SqlQuery<Guid>($"SELECT \"Id\" AS \"Value\" FROM backup_artifacts WHERE \"Id\" = {locked} FOR UPDATE").ToListAsync();
 
             await ScanAsync(now);
 
-            Assert.Equal([available, available, available, pending], await StatusesAsync(seed.Old));
+            Assert.Equal([available, available, available, pending], await StatusesAsync(seed.OldArtifactIds));
         }
 
         await ScanAsync(now);
 
-        Assert.Equal([pending, pending, pending, pending], await StatusesAsync(seed.Old));
+        Assert.Equal([pending, pending, pending, pending], await StatusesAsync(seed.OldArtifactIds));
     }
 
     private async Task<RestorePointWindowView?> WindowAsync(TenantId tenantId, Guid jobId, DateTimeOffset now)

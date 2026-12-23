@@ -86,7 +86,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         return new BackupRetentionApplication(examined, moved, jobs.Count < take ? null : jobs[^1].Id);
     }
 
-    private sealed record MarkedPiece(int Examined, int Moved, bool More);
+    private sealed record MarkedPiece(int Examined, int Moved, bool HasMore);
 
     private async Task<(int Examined, int Moved)> MarkJobAsync(TenantId tenantId, Guid jobId, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -98,7 +98,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
             examined += piece.Examined;
             moved += piece.Moved;
         }
-        while (piece.More);
+        while (piece.HasMore);
         return (examined, moved);
     }
 
