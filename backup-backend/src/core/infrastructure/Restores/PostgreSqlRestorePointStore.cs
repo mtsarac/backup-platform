@@ -55,7 +55,6 @@ internal static class RestorePointMemberQuery
                               artifact.IsCopyOnly,
                               artifact.SourceMetadataJson,
                               replica.Status,
-                              replica.DeleteAfter,
                               replica.VerificationState,
                               replica.VerifiedAt,
                               replica.ChecksumAlgorithm,
@@ -66,6 +65,14 @@ internal static class RestorePointMemberQuery
                               replica.StorageTarget,
                               replica.StorageConnectionId
                           }).ToListAsync(cancellationToken);
+
+        var verdicts = new Dictionary<RestoreSource, bool>();
+        bool Restorable(in RestoreSource source)
+        {
+            if (!verdicts.TryGetValue(source, out var verdict))
+                verdicts[source] = verdict = BackupRetrievability.CanBeRestored(source, job.AgentId, job.Revoked, job.Direct, now);
+            return verdict;
+        }
 
         return [.. rows.GroupBy(row => row.ArtifactId).Select(copies =>
         {
@@ -89,10 +96,9 @@ internal static class RestorePointMemberQuery
                 HasBulkLoggedData = row.HasBulkLoggedData ?? false,
                 RecoveryModel = row.RecoveryModel,
                 IsCopyOnly = row.IsCopyOnly ?? false,
-                IsRestorable = copies.Any(copy => BackupRetrievability.CanBeRestored(new RestoreSource(copy.BackupType, copy.SourceMetadataJson,
-                    copy.Status, copy.DeleteAfter, copy.VerificationState, copy.VerifiedAt, copy.ChecksumAlgorithm, copy.ChecksumLength,
-                    copy.ExecutionLocation, copy.OwningAgentId, copy.StorageProvider, copy.StorageTarget, copy.StorageConnectionId),
-                    job.AgentId, job.Revoked, job.Direct, now)),
+                IsRestorable = copies.Any(copy => Restorable(new RestoreSource(copy.BackupType, copy.SourceMetadataJson,
+                    copy.Status, null, copy.VerificationState, copy.VerifiedAt is null ? null : DateTimeOffset.UnixEpoch, copy.ChecksumAlgorithm,
+                    copy.ChecksumLength, copy.ExecutionLocation, copy.OwningAgentId, copy.StorageProvider, copy.StorageTarget, copy.StorageConnectionId))),
                 AdmissionState = row.AdmissionState,
                 BrokenReason = row.BrokenReason
             };

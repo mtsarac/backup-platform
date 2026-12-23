@@ -316,4 +316,22 @@ public sealed class RetentionCutTests
 
         Assert.Equal([older], await history.ExpiredAsync(10));
     }
+
+    [Fact]
+    public async Task The_older_chain_stays_whole_as_soon_as_the_next_full_can_no_longer_be_restored()
+    {
+        var history = new History();
+        var older = history.Full(1, 100, 110);
+        var log = history.Log(2, 110, 200);
+        var newer = history.Full(3, 200, 210);
+        history.Log(4, 210, 300);
+
+        Assert.Equal([older, log], await history.ExpiredAsync(10));
+
+        var index = history.Members.FindIndex(member => member.ArtifactId == newer.ArtifactId);
+        history.Members[index] = history.Members[index] with { IsRestorable = false };
+        history.Lost.Add(newer.ArtifactId);
+
+        Assert.Empty(await history.ExpiredAsync(10));
+    }
 }
