@@ -14,13 +14,16 @@ internal sealed class TestHostRateLimiters : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        foreach (var middleware in _pipelines.SelectMany(RateLimitingMiddlewares).ToArray())
+        var found = _pipelines.Select(pipeline => RateLimitingMiddlewares(pipeline).ToArray()).ToArray();
+        _pipelines.Clear();
+        if (found.Any(middlewares => middlewares.Length == 0))
+            throw new InvalidOperationException($"A test host pipeline has no {Middleware}; test hosts would stay in memory.");
+        foreach (var middleware in found.SelectMany(middlewares => middlewares))
         {
             var field = middleware.GetType().GetField(EndpointLimiter, BindingFlags.Instance | BindingFlags.NonPublic)
                 ?? throw new InvalidOperationException($"{Middleware} no longer has {EndpointLimiter}; test hosts would stay in memory.");
             await ((PartitionedRateLimiter<HttpContext>)field.GetValue(middleware)!).DisposeAsync();
         }
-        _pipelines.Clear();
     }
 
     private static IEnumerable<object> RateLimitingMiddlewares(RequestDelegate pipeline)

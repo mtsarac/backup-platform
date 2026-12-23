@@ -27,20 +27,6 @@ internal sealed class AuthApiFactory(
     IReadOnlyDictionary<string, string?>? configuration = null,
     Action<IServiceCollection>? configureServices = null) : WebApplicationFactory<Program>
 {
-    private readonly TestHostRateLimiters _rateLimiters = new();
-
-    public override async ValueTask DisposeAsync()
-    {
-        try
-        {
-            await base.DisposeAsync();
-        }
-        finally
-        {
-            await _rateLimiters.DisposeAsync();
-        }
-    }
-
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -68,7 +54,8 @@ internal sealed class AuthApiFactory(
         {
             services.RemoveAll<DbContextOptions<PlatformDbContext>>();
             services.AddSingleton(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(connectionString).Options);
-            services.AddTransient<IStartupFilter>(_ => new AuthProbeStartupFilter(_rateLimiters));
+            services.AddSingleton<TestHostRateLimiters>();
+            services.AddTransient<IStartupFilter, AuthProbeStartupFilter>();
             services.ConfigureHttpClientDefaults(client => client.SetHandlerLifetime(Timeout.InfiniteTimeSpan));
             if (timeProvider is not null)
             {
