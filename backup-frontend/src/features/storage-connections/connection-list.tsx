@@ -63,13 +63,13 @@ export function ConnectionList() {
     defaultSort: { key: 'name', dir: 'asc' },
   })
   const columns: Column<ConnectionView>[] = [
-    { key: 'name', header: tx('Ad'), card: 'title', sortable: true, render: connection => <span className={cn('flex flex-wrap items-center gap-x-2 gap-y-1', large && !connection.administrativelyDisabled && 'flex-nowrap')}>
+    { key: 'name', header: tx('Ad'), card: 'title', width: 'w-[17%]', sortable: true, render: connection => <span className={cn('flex flex-wrap items-center gap-x-2 gap-y-1', large && !connection.administrativelyDisabled && 'flex-nowrap')}>
       <ProviderIcon providerType={connection.providerType} />
       <Link to={connectionPath(tenantId, connection.id)} title={connectionDisplayName(connection)} className={`${linkClass} ${rowLinkClass} min-w-control`}><span className="truncate">{connectionDisplayName(connection)}</span></Link>
       {showsDefaultBadge(connection) && <Badge tone="accent">{tx("Varsayılan")}</Badge>}
       {connection.administrativelyDisabled && <span className="basis-full text-sm text-muted-foreground">{tx(platformLockState)}</span>}
     </span> },
-    { key: 'health', header: tx('Durum'), card: 'status', wrap: true, sortable: true, render: connection => <HealthBadge connection={connection} /> },
+    { key: 'health', header: tx('Durum'), card: 'status', width: 'w-[14%]', wrap: true, sortable: true, render: connection => <HealthBadge connection={connection} /> },
     { key: 'capacity', hideBelowWide: true, header: tx('Boş alan'), wrap: true, render: connection => <CapacityCell connection={connection} /> },
     { key: 'lastTest', hideBelowWide: true, header: tx('Son test'), sortable: true, render: connection => <LastTestCell connection={connection} /> },
     { key: 'provider', header: tx('Sağlayıcı'), sortable: true, render: connection => <span title={tx(connection.providerDisplayName)} className={large ? 'block truncate' : undefined}>{tx(connection.providerDisplayName)}</span> },
