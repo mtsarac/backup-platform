@@ -127,6 +127,18 @@ public sealed class RetentionArtifactDomainTests
     }
 
     [Fact]
+    public void AKeptCopyLeavesTheArtifactOpenForALaterScan()
+    {
+        var artifact = Artifact(replicas: 2);
+
+        Assert.Equal(1, artifact.ApplyRetention(Expiry, keepOneUsable: true));
+        Assert.Null(artifact.RetentionAppliedAt);
+
+        Assert.Equal(1, artifact.ApplyRetention(Expiry.AddDays(30)));
+        Assert.NotNull(artifact.RetentionAppliedAt);
+    }
+
+    [Fact]
     public void RetentionMovesOnlyAvailableReplicasAndLeavesALiveDeleteAlone()
     {
         var artifact = Artifact(replicas: 3);
