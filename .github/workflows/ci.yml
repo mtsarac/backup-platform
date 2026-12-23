@@ -329,10 +329,14 @@ jobs:
       - name: Build integration tests (Release)
         working-directory: backup-backend
         run: dotnet build tests/integration-tests -c Release --no-restore
+      - name: Publish the Agent.Host for the smoke tests
+        working-directory: backup-backend
+        run: dotnet publish src/hosts/agent/BackupPlatform.Agent.Host.csproj -c Release --no-restore -o "$RUNNER_TEMP/agent-host" -p:SkipDirectDownloadBuild=true --nologo
       - name: Affected integration slices, part ${{ matrix.part }}
         timeout-minutes: 30
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BACKUP_PLATFORM_TEST_AGENT_HOST_PATH: ${{ runner.temp }}/agent-host/BackupPlatform.Agent.Host
         run: scripts/integration/run-integration.sh --base "$BASE_SHA" --no-build --part ${{ matrix.part }}/6 --results TestResults --exclude "FullyQualifiedName!~RealBrowserDirectDownloadSmokeTests"
       - name: Plan hash
         if: ${{ !cancelled() }}

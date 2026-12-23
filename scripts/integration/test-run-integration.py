@@ -742,6 +742,8 @@ class RunIntegrationTests(unittest.TestCase):
         self.assertIn("fail-fast: false", parts)
         self.assertIn("part: [1, 2, 3, 4, 5, 6]", parts)
         self.assertIn("--part ${{ matrix.part }}/6", parts)
+        self.assertIn("Publish the Agent.Host for the smoke tests", parts)
+        self.assertIn("BACKUP_PLATFORM_TEST_AGENT_HOST_PATH", parts)
         self.assertIn("    name: Guarded integration\n", gate)
         self.assertIn("if: ${{ always() }}", gate)
         self.assertIn("needs: [guarded-integration-select, guarded-integration-parts]", gate)

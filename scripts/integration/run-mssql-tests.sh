@@ -53,7 +53,7 @@ if [[ "$agent" == true || "$restore" == true ]]; then
             *) fail 'Unsupported Linux architecture; supply a published Agent.Host path.' ;;
         esac
         make_runtime_dir
-        run_redacted dotnet publish src/hosts/agent -c Release -r "$runtime" --self-contained true -p:AgentPlatform=Linux -o "$RUNTIME_DIR/agent-host"
+        MSBUILDDISABLENODEREUSE=1 run_redacted dotnet publish src/hosts/agent -c Release -r "$runtime" --self-contained true -p:AgentPlatform=Linux -p:UseSharedCompilation=false -nodeReuse:false -o "$RUNTIME_DIR/agent-host"
         export BACKUP_PLATFORM_TEST_AGENT_HOST_PATH="$RUNTIME_DIR/agent-host/BackupPlatform.Agent.Host"
     fi
     [[ "$BACKUP_PLATFORM_TEST_AGENT_HOST_PATH" == /* && -x "$BACKUP_PLATFORM_TEST_AGENT_HOST_PATH" ]] || fail 'AGENT_HOST_PATH must be an absolute executable published Agent.Host path.'
