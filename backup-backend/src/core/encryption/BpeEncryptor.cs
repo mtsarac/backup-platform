@@ -108,7 +108,7 @@ public static class BpeEncryptor
                 }
 
                 json.WriteStartObject();
-                json.WriteString("type", BpeFormat.TypeName(recipient.Type));
+                json.WriteString("type", recipient.Type.WireName());
                 json.WriteString("key_id", BpeFormat.KeyId(recipient.PublicKey));
                 json.WriteNumber("key_version", recipient.KeyVersion);
                 json.WriteString("wrapped_dek", Convert.ToBase64String(recipient.PublicKey.Encrypt(dek, RSAEncryptionPadding.OaepSHA256)));

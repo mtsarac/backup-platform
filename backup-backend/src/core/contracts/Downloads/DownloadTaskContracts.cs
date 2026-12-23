@@ -4,7 +4,6 @@ public static class DownloadTaskTypes
 {
     public const string BackupDownload = "backup-download";
     public const string Capability = "storage.download.direct-v1";
-    public const string LeaseHeader = "X-Backup-Download-Lease";
 }
 
 public sealed record DownloadTaskSnapshot

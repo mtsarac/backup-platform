@@ -450,7 +450,6 @@ public static class SecurityServiceCollectionExtensions
         services.AddHostedService(provider => provider.GetRequiredService<AuditAndShareHistoryPruningWorker>());
         services.AddScoped<IReplicaRepairStore, PostgreSqlReplicaRepairStore>();
         services.AddScoped<IReplicaRepairPlatformStore, PostgreSqlReplicaRepairPlatformStore>();
-        services.AddScoped<IReplicaRepairPlatformStore, PostgreSqlReplicaRepairPlatformStore>();
         services.AddScoped<IReplicaMissingReporter, PostgreSqlReplicaMissingReporter>();
         services.AddScoped<ReplicaRepairService>();
         services.AddSingleton<BackupPlatform.Api.Backups.AutomaticReplicaRepairWorker>();

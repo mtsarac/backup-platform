@@ -22,6 +22,4 @@ internal static class PostgreSqlIdentifiers
     public static bool IsProtectedDatabase(string name) =>
         name.Equals("postgres", StringComparison.OrdinalIgnoreCase) || name.Equals("template0", StringComparison.OrdinalIgnoreCase)
         || name.Equals("template1", StringComparison.OrdinalIgnoreCase);
-
-    public static string ScratchDatabaseName() => $"bp_restore_{Guid.NewGuid():N}"[..27];
 }

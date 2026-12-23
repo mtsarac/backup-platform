@@ -47,7 +47,6 @@ internal sealed class DatabaseRestoreContext
     public IDatabaseRestoreProvider? Provider { get; }
     public IReadOnlyList<IStorageProvider?> Storages { get; }
 
-    public IStorageProvider? StorageForCurrent => Storages[CurrentIndex];
     public RestoreStageTracker Tracker { get; }
     public ILogger Logger { get; }
     public TimeProvider Time { get; }

@@ -46,8 +46,6 @@ public static class PostgreSqlReasons
     public const string RestoreRolePrivilege = "restore-role-privilege";
     public const string RestoreFailed = "restore-failed";
     public const string RestoreTimeout = "restore-timeout";
-    public const string TargetCreateFailed = "target-create-failed";
-    public const string TargetSwapFailed = "target-swap-failed";
     public const string ExtensionUnavailable = "extension-unavailable";
     public const string RoleMissing = "role-missing";
     public const string ExtensionRequiresSuperuser = "extension-requires-superuser";
@@ -70,12 +68,8 @@ public static class PostgreSqlWarningCodes
     public const string ChecksumUnavailable = "checksum-unavailable";
     public const string StagingCleanupFailed = "staging-cleanup-failed";
     public const string OwnershipNotPreserved = "ownership-not-preserved";
-    public const string DatabaseSettingsNotPreserved = "database-settings-not-preserved";
-    public const string OwnerNotRestored = "database-owner-not-restored";
     public const string ConnectionsTerminated = "connections-terminated";
     public const string TargetCleanupFailed = "target-cleanup-failed";
     public const string RestoredDataRetained = "restored-data-retained";
-    public const string StatisticsNotRefreshed = "statistics-not-refreshed";
-    public const string ClientEncodingUnknown = "client-encoding-unknown";
     public const string LargeObjectPrivilegeUnverified = "large-object-privilege-unverified";
 }

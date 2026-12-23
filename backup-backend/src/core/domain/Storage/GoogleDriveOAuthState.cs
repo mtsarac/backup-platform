@@ -52,6 +52,4 @@ public sealed class GoogleDriveOAuthState : ITenantOwned
     public bool Used { get; private set; }
 
     public bool IsExpired(DateTimeOffset now) => now.ToUniversalTime() >= ExpiresAt;
-
-    public void MarkUsed() => Used = true;
 }

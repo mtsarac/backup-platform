@@ -2,7 +2,6 @@ namespace BackupPlatform.Contracts.Backups;
 
 public static class TaskStorageProtocol
 {
-    public const string Capability = "storage.backend-relay";
     public const string DirectCapability = "storage.agent-direct";
     public const string LeaseHeader = "X-Task-Lease";
     public const string KeyHeader = "X-Storage-Key";
