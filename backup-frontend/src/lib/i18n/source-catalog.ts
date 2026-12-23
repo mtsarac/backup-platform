@@ -2163,6 +2163,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Veritabanı parolası": {"tr":"Veritabanı parolası","en":"Database password"},
   "Veritabanı parolasını girin.": {"tr":"Veritabanı parolasını girin.","en":"Enter the database password."},
   "Şifreleme": {"tr":"Şifreleme","en":"Encryption"},
+  "Test henüz sonuçlanmadı.": {"tr":"Test henüz sonuçlanmadı.","en":"The test has no result yet."},
   "Yedek saklama": {"tr":"Yedek saklama","en":"Backup retention"},
   "Anahtar sürümü": {"tr":"Anahtar sürümü","en":"Key version"},
   "Alıcılar": {"tr":"Alıcılar","en":"Recipients"},

@@ -29,6 +29,7 @@ export function VerificationDetail({ restore }: { restore: RestoreView }) {
           {restore.verificationOutcome && <Fact label={tx("Sonuç")}><StatusBadge domain="verification" status={restore.verificationOutcome} /></Fact>}
           {verification && <Fact label={tx("Tablolar")}>{verification.readableTableCount ?? '-'}{' '}{tx("okunabilir /")}{' '}{verification.userTableCount ?? '-'}{' '}{tx("kullanıcı tablosu")}</Fact>}
         </Facts>}
+        {!restore.verificationOutcome && !verification && <p className="text-sm text-muted-foreground">{tx("Test henüz sonuçlanmadı.")}</p>}
         {restore.verificationOutcome === 'Failed' && (restore.reason || restore.failureCode) && <VerificationFailure restore={restore} />}
         {checks.length > 0 && <><ul aria-label={tx("Doğrulama kontrolleri")} className="divide-y divide-border text-sm">{checks.map((check) => <li key={check.checkId} className="flex flex-wrap justify-between gap-2 py-3">
           <span className="min-w-0 break-words">{verificationCheckLabel(check.checkId)}</span><span className="font-medium">{check.status === 'Passed' ? tx('Geçti') : tx('Başarısız')}</span></li>)}</ul>

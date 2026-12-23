@@ -177,7 +177,7 @@ export function TenantKeysSection({ tenantId, tenantName, encryption, platformVi
       </div>
     </Section>}
 
-    {large && <Section card>
+    {large && <Section>
       <details open={advancedOpen} className="group text-sm">
         <summary onClick={event => { event.preventDefault(); setAdvancedOpen(open => !open) }} className={cn(disclosureTriggerClass, 'list-none group-open:text-foreground [&::-webkit-details-marker]:hidden')}><DisclosureChevron className="group-open:rotate-90" />{tx('Gelişmiş')}</summary>
         <p className="pt-2 text-sm text-muted-foreground">{tx("Anahtar çiftini başka bir araçla oluşturduysanız genel anahtarı buradan yükleyebilirsiniz. Özel anahtarınızı asla yüklemeyin.")}</p>
