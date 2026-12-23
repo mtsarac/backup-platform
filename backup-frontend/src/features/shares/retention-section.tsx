@@ -42,8 +42,7 @@ export function RetentionSection() {
         <Button type="button" variant="ghost" disabled={updateRetention.isPending} onClick={() => { setRetentionOverride(null); setRetentionError(null) }}>{tx('Vazgeç')}</Button>
       </> : undefined}
     >
-      <form id="audit-retention-form" onSubmit={handleRetentionSubmit} noValidate className="space-y-4">
-        {!large && <DesktopNotice />}
+      {large ? <form id="audit-retention-form" onSubmit={handleRetentionSubmit} noValidate className="space-y-4">
         <Field label={tx('Saklama süresi (gün)')} error={retentionError ?? undefined}>
           {(control) => (
             <TextInput
@@ -60,7 +59,10 @@ export function RetentionSection() {
         {updateRetention.isSuccess && (
           <Notice tone="success">{tx('Saklama süresi güncellendi.')}</Notice>
         )}
-      </form>
+      </form> : <div className="space-y-2 text-sm">
+        <p className="text-foreground">{tx('Saklama süresi (gün)')}: {retentionValue}</p>
+        <DesktopNotice />
+      </div>}
     </Section>
   </Card>
 }

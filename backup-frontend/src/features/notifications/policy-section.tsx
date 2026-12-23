@@ -8,6 +8,7 @@ import { Section } from '@/components/ui/section'
 import { QueryState } from '@/components/data/query-state'
 import { useNotificationPolicy, useUpdateNotificationPolicy } from './hooks'
 import { visibleChannelKinds, visibleEventTypes } from './types'
+import { eventTypeLabels } from './labels'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import type { NotificationPolicy } from './types'
@@ -31,8 +32,14 @@ function PolicyForm({ policy }: { policy: NotificationPolicy }) {
     <Button type="button" variant="ghost" disabled={save.isPending} onClick={() => { setEnabled(policy.enabled); setRecovery(policy.recoveryNotifications) }}>{tx('Vazgeç')}</Button>
   </> : undefined}>
     <form id="notification-policy-form" onSubmit={submit} noValidate className="space-y-6">
-      <CheckField role="switch" className="font-medium" label={tx("Bildirimler etkin")} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
-      <CheckField label={tx("Düzelme bildirimleri gönder")} checked={recovery} onChange={(event) => setRecovery(event.target.checked)} />
+      {large ? <>
+        <CheckField role="switch" className="font-medium" label={tx("Bildirimler etkin")} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
+        <CheckField label={tx("Düzelme bildirimleri gönder")} checked={recovery} onChange={(event) => setRecovery(event.target.checked)} />
+      </> : <dl className="space-y-1 text-sm">
+        <div><dt className="inline text-muted-foreground">{tx("Bildirimler etkin")}: </dt><dd className="inline text-foreground">{enabled ? tx('Açık') : tx('Kapalı')}</dd></div>
+        <div><dt className="inline text-muted-foreground">{tx("Düzelme bildirimleri gönder")}: </dt><dd className="inline text-foreground">{recovery ? tx('Açık') : tx('Kapalı')}</dd></div>
+        <div><dt className="inline text-muted-foreground">{tx("Olaylar")}: </dt><dd className="inline text-foreground">{visibleEventTypes().map(type => eventTypeLabels[type] ?? type).join(', ')}</dd></div>
+      </dl>}
       {!large && <DesktopNotice />}
       {save.isError && <ErrorNotice error={save.error} />}
       {save.isSuccess && <Notice tone="success">{tx("Politika kaydedildi.")}</Notice>}

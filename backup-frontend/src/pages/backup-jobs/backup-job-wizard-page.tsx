@@ -1,7 +1,7 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { DesktopNotice, ErrorNotice } from '@/components/ui/notice'
-import { buttonVariants } from '@/components/ui/button-variants'
+import { linkClass } from '@/components/ui/form-styles'
 import { PageHeader } from '@/components/ui/page-header'
 import { QueryState } from '@/components/data/query-state'
 import { useTenant } from '@/features/tenancy/use-tenant'
@@ -31,7 +31,7 @@ export function BackupJobWizardPage() {
     <PageHeader crumbs={[{ label: tx('Yedekleme işleri'), to: `/tenants/${tenantId}/backup-jobs` }, { label: tx('Yeni iş') }]} title={tx('Yeni yedekleme işi')} description={tx("Kaynak, depolama, zamanlama ve koruma ayarlarını adım adım belirleyin.")} />
     {large ? <PlanGate>{body}</PlanGate> : <>
       <DesktopNotice />
-      <Link to={`/tenants/${tenantId}/backup-jobs`} className={buttonVariants({ variant: 'outline' })}>{tx('Yedekleme işleri')}</Link>
+      <Link to={`/tenants/${tenantId}/backup-jobs`} className={linkClass}>{tx('Yedekleme işleri')}</Link>
     </>}
   </div>
 }

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { QueryState } from '@/components/data/query-state'
 import { DesktopNotice, ErrorNotice } from '@/components/ui/notice'
-import { buttonVariants } from '@/components/ui/button-variants'
+import { linkClass } from '@/components/ui/form-styles'
 import { PageHeader } from '@/components/ui/page-header'
 import { Stepper } from '@/components/ui/stepper'
 import { useAgents } from '@/features/agents/hooks'
@@ -41,7 +41,7 @@ export function FirstBackupPage() {
       </QueryState>
     </PlanGate> : <>
       <DesktopNotice />
-      <Link to={base} className={buttonVariants({ variant: 'outline' })}>{tx('Ana sayfa')}</Link>
+      <Link to={base} className={linkClass}>{tx('Ana sayfa')}</Link>
     </>}
   </div>
 }
