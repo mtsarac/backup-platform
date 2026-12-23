@@ -223,6 +223,8 @@ public sealed record RestorePreCheckRequest
 
 public sealed record RestoreInspectionRequest
 {
+    public TimeProvider? Clock { get; init; }
+
     public static readonly TimeSpan DefaultVerifyTimeout = TimeSpan.FromHours(2);
 
     public RestoreInspectionRequest(DatabaseServerPath serverFile, bool runVerifyOnly, TimeSpan? verifyTimeout = null, AgentPath? agentFile = null)
@@ -292,6 +294,8 @@ public sealed record DatabaseRestoreStep(DatabaseServerPath ServerFile, RestoreB
 
 public sealed record DatabaseRestoreRequest
 {
+    public TimeProvider? Clock { get; init; }
+
     public static readonly TimeSpan DefaultRestoreTimeout = TimeSpan.FromHours(12);
 
     public DatabaseRestoreRequest(

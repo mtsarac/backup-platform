@@ -47,7 +47,7 @@ public sealed class PostgreSqlRestoreProvider : IDatabaseRestoreProvider, IResto
         {
             var tool = await RestoreToolAsync(cancellationToken).ConfigureAwait(false);
             var path = AgentFile(request.AgentFile);
-            var inspection = await PostgreSqlArchive.ReadAsync(path, tool, request.RunVerifyOnly, request.VerifyTimeout, _clock, cancellationToken).ConfigureAwait(false);
+            var inspection = await PostgreSqlArchive.ReadAsync(path, tool, request.RunVerifyOnly, request.VerifyTimeout, request.Clock ?? _clock, cancellationToken).ConfigureAwait(false);
             return new RestoreInspectionResult(inspection, null);
         }
         catch (Exception exception) when (IsExpected(exception))

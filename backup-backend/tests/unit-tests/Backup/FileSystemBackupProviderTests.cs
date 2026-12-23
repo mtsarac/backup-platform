@@ -84,6 +84,30 @@ public sealed class FileSystemBackupProviderTests
         finally { Directory.Delete(source, recursive: true); }
     }
 
+    [Fact]
+    public async Task A_file_backup_stamps_its_times_from_the_clock_of_the_request()
+    {
+        using var harness = new PipelineHarness();
+        var source = Path.Combine(Path.GetTempPath(), "bp-file-source-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(source);
+        try
+        {
+            await File.WriteAllBytesAsync(Path.Combine(source, "data"), new byte[1024]);
+            var archives = new FileSystemBackupProvider([], OperatingSystem.IsWindows() ? new RecordingWindowsPermissions() : null);
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(source) }, archives, TimeProvider.System);
+            var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero));
+            var request = new FullBackupRequest("files", harness.Staging, "backup.zip", new FullBackupOptions
+            {
+                Files = new FileBackupSelection([], [], [], "Skip")
+            }) { Clock = clock };
+
+            var result = await engine.ExecuteFullBackupAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance, request, null, default);
+
+            Assert.Equal((clock.GetUtcNow(), clock.GetUtcNow()), (result.StartedAt, result.FinishedAt));
+        }
+        finally { Directory.Delete(source, recursive: true); }
+    }
+
     private sealed class DiskFullProgress : IProgress<BackupProgress>
     {
         public void Report(BackupProgress value) => throw new IOException("disk full");

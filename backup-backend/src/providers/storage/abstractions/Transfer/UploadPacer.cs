@@ -80,35 +80,44 @@ public sealed class UploadPacer : IAsyncDisposable
         _sliceTaken |= policy.HoldsSlice;
         _grantedAt = asked;
         _validFor = policy.ValidFor;
-        _limiter.SetRate(policy.BytesPerSecond);
+        _limiter.SetRate(Expired ? 0 : policy.BytesPerSecond);
     }
 
-    private TimeSpan RemainingAt(long stamp) => _validFor - _time.GetElapsedTime(_grantedAt, stamp);
+    private TimeSpan Remaining => _validFor - _time.GetElapsedTime(_grantedAt);
 
-    private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
+    private bool Expired => _policy.HoldsSlice && Remaining <= TimeSpan.Zero;
+
+    private TimeSpan NotPastTheGrant(TimeSpan delay) => _policy.HoldsSlice && Remaining is var left && left > TimeSpan.Zero && left < delay ? left : delay;
+
+    private void CloseIfExpired()
+    {
+        if (Expired) _limiter.SetRate(0);
+    }
 
     private async Task RenewAsync(CancellationToken cancellationToken)
     {
         try
         {
-            var delay = _policy.RefreshAfter;
+            var delay = NotPastTheGrant(_policy.RefreshAfter);
             while (true)
             {
                 await Task.Delay(delay, _time, cancellationToken).ConfigureAwait(false);
+                CloseIfExpired();
                 var asked = _time.GetTimestamp();
                 using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 try
                 {
                     var fetch = _source.FetchAsync(release: false, attempt.Token);
-                    var policy = _policy.HoldsSlice ? await fetch.WaitAsync(Max(RemainingAt(asked), TimeSpan.Zero), _time, cancellationToken).ConfigureAwait(false) : await fetch.ConfigureAwait(false);
+                    var patience = Remaining is var left && left > TimeSpan.Zero ? left : _validFor;
+                    var policy = _policy.HoldsSlice ? await fetch.WaitAsync(patience, _time, cancellationToken).ConfigureAwait(false) : await fetch.ConfigureAwait(false);
                     Apply(policy, asked);
-                    delay = _policy.RefreshAfter;
+                    delay = Expired ? RetryDelay : NotPastTheGrant(_policy.RefreshAfter);
                 }
                 catch (Exception exception) when (exception is TimeoutException || exception is UploadPolicyException { Transient: true })
                 {
                     await attempt.CancelAsync().ConfigureAwait(false);
-                    delay = RetryDelay;
-                    if (_policy.HoldsSlice && RemainingAt(_time.GetTimestamp()) <= TimeSpan.Zero) _limiter.SetRate(0);
+                    CloseIfExpired();
+                    delay = NotPastTheGrant(RetryDelay);
                 }
             }
         }

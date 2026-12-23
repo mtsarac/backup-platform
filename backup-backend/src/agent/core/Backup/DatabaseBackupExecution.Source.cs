@@ -53,7 +53,7 @@ internal sealed partial class DatabaseBackupExecution
                 _request.BackupTimeout,
                 _request.VerifyTimeout,
                 _request.StagingOnFailure,
-                _request.BackupType);
+                _request.BackupType) { Clock = _time };
             result = await provider.ExecuteFullBackupAsync(
                 _request.Connection,
                 _request.Credential,

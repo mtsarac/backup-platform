@@ -201,6 +201,8 @@ public enum StagingFailurePolicy
 
 public sealed record FullBackupRequest
 {
+    public TimeProvider? Clock { get; init; }
+
     public static readonly TimeSpan DefaultBackupTimeout = TimeSpan.FromHours(12);
     public static readonly TimeSpan DefaultVerifyTimeout = TimeSpan.FromHours(2);
 

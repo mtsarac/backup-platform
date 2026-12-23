@@ -10,8 +10,8 @@ namespace BackupPlatform.BackupProviders.MSSQL;
 public sealed class SqlServerRestoreProvider : IDatabaseRestoreProvider, IRestoreVerificationProvider
 {
     private readonly ILogger<SqlServerRestoreProvider> _logger;
-    private readonly SqlServerRestoreInspector _inspector;
-    private readonly SqlServerRestoreExecutor _executor;
+    private readonly TimeProvider _time;
+    private readonly SqlServerRestoreSettings _settings;
     private readonly SqlServerRestoreVerifier _verifier;
 
     public SqlServerRestoreProvider(ILogger<SqlServerRestoreProvider> logger, TimeProvider? timeProvider = null)
@@ -24,10 +24,9 @@ public sealed class SqlServerRestoreProvider : IDatabaseRestoreProvider, IRestor
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(settings);
         _logger = logger;
-        var time = timeProvider ?? TimeProvider.System;
-        _inspector = new SqlServerRestoreInspector(logger, time);
-        _executor = new SqlServerRestoreExecutor(logger, time, settings);
-        _verifier = new SqlServerRestoreVerifier(logger, time, settings);
+        _time = timeProvider ?? TimeProvider.System;
+        _settings = settings;
+        _verifier = new SqlServerRestoreVerifier(logger, _time, settings);
     }
 
     public DatabaseEngineId Engine => DatabaseEngineId.MsSql;
@@ -86,7 +85,7 @@ public sealed class SqlServerRestoreProvider : IDatabaseRestoreProvider, IRestor
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(credential);
         ArgumentNullException.ThrowIfNull(request);
-        return _inspector.InspectAsync(connection, credential, request, cancellationToken);
+        return new SqlServerRestoreInspector(_logger, request.Clock ?? _time).InspectAsync(connection, credential, request, cancellationToken);
     }
 
     public async Task<RestorePlanResult> PlanRestoreAsync(
@@ -139,7 +138,7 @@ public sealed class SqlServerRestoreProvider : IDatabaseRestoreProvider, IRestor
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(credential);
         ArgumentNullException.ThrowIfNull(request);
-        return _executor.ExecuteAsync(connection, credential, request, progress, cancellationToken);
+        return new SqlServerRestoreExecutor(_logger, request.Clock ?? _time, _settings).ExecuteAsync(connection, credential, request, progress, cancellationToken);
     }
 
     public Task<RestoreVerificationReport> VerifyDatabaseAsync(
