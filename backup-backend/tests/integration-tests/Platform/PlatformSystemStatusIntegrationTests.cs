@@ -329,6 +329,12 @@ public sealed class PlatformSystemStatusIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal(CertificateStates.Unknown, entry.GetProperty("state").GetString());
         Assert.NotEqual(CertificateStates.Valid, entry.GetProperty("state").GetString());
         Assert.Equal(JsonValueKind.Null, entry.GetProperty("expiresAt").ValueKind);
+
+        await SetCertificateAsync(isolated, agent.AgentId, clock.GetUtcNow().AddDays(-2), clock.GetUtcNow().AddDays(-1));
+
+        entry = Entry(await StatusAsync(admin), CertificateSources.AgentMtls);
+        Assert.Equal(CertificateStates.Unknown, entry.GetProperty("state").GetString());
+        Assert.Equal(JsonValueKind.Null, entry.GetProperty("expiresAt").ValueKind);
     }
 
     [Fact]
