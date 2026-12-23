@@ -47,7 +47,7 @@ function HealthNotice({ connection, oauth, freshTest }: { connection: Connection
     control={large && describeFailure(test.code, 'storageConnection').actionKind === 'fixCredentials' && (connection.permissions.canManageSecret || connection.permissions.canEdit) ? <Link className={buttonVariants({ variant: 'outline' })} to={connection.permissions.canManageSecret ? '?tab=credentials' : '?tab=configuration'}>{tx("Bilgileri düzelt")}</Link> : undefined} />
   if (freshTest?.status === 'Succeeded') return <Notice tone="success">{testMessage(freshTest)}</Notice>
   if (freshTest?.status === 'NotTestable') return <Notice tone="info" title={tx("Bu hedef Agent tarafında denetlenir")}>{testMessage(freshTest)}</Notice>
-  if (health.key === 'untested') return <Notice tone="info" title={tx("Bağlantı henüz test edilmedi")}>{tx("Çalıştığından emin olmak için “Test et” düğmesini kullanın.")}</Notice>
+  if (health.key === 'untested') return <Notice tone="info" title={tx("Bağlantı henüz test edilmedi")}>{large ? tx("Çalıştığından emin olmak için “Test et” düğmesini kullanın.") : tx('Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.')}</Notice>
   if (health.key === 'agent-side' && test) return <Notice tone="info" title={tx("Bu hedef Agent tarafında denetlenir")}>{testMessage(test)}</Notice>
   return null
 }
