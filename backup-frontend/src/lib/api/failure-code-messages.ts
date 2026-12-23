@@ -74,6 +74,7 @@ export const codeMessages: Record<string, string> = {
   get invalid_location() { return tx("Silinecek dosyanın konumu geçersiz.") },
   get delete_not_supported() { return tx("Bu depolama dosya silmeyi desteklemiyor.") },
   get delete_not_verified() { return tx("Dosyanın silindiği doğrulanamadı.") },
+  get needed_for_restore() { return tx("Geri yükleme için gerekli olduğundan silinmedi.") },
   get LeaseLost() { return tx("Yedekleme bilgisayarı görevi sürdüremedi; onarım tamamlanmadı.") },
   get DestinationNotConfigured() { return tx("Onarım hedefi yapılandırılmamış.") },
   get repair_not_found() { return tx("Onarım kaydı bulunamadı.") },

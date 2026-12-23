@@ -686,6 +686,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Hiçbir hedefte doğrulanmış kopya yok; indirme ve geri yükleme kullanılamaz.": {"tr":"Hiçbir hedefte doğrulanmış kopya yok; indirme ve geri yükleme kullanılamaz.","en":"No destination has a verified copy; downloads and restores are unavailable."},
   "Hedef sonuçları": {"tr":"Hedef sonuçları","en":"Destination results"},
   "Yönetici tarafından istendi": {"tr":"Yönetici tarafından istendi","en":"Requested by administrator"},
+  "Geri yükleme için gerekli olduğundan silinmedi.": {"tr":"Geri yükleme için gerekli olduğundan silinmedi.","en":"Not deleted because a restore needs it."},
+  "Çalışma alanı silindi": {"tr":"Çalışma alanı silindi","en":"Workspace deleted"},
   "Saklama süresi doldu": {"tr":"Saklama süresi doldu","en":"Retention period expired"},
   "Fiziksel dosyalar silindi. Bu yedek geri yüklenemez; kayıt yalnızca yedekleme geçmişidir.": {"tr":"Fiziksel dosyalar silindi. Bu yedek geri yüklenemez; kayıt yalnızca yedekleme geçmişidir.","en":"The physical files have been deleted. This backup cannot be restored; the record is only backup history."},
   "Backup bilgileri": {"tr":"Yedekleme bilgileri","en":"Backup details"},

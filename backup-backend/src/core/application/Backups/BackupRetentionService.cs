@@ -7,18 +7,25 @@ namespace BackupPlatform.Application.Backups;
 
 public sealed record RetentionCycleResult(int ArtifactsExamined, int ReplicasMarkedForDeletion, int DeletionsClaimed, int Deleted, int Failed, int LeaseLost);
 
+public sealed class RetentionScanState
+{
+    public RetentionCursor? Cursor { get; set; }
+}
+
 public sealed class BackupRetentionService(
     IBackupRetentionPlatformStore store, IBackupStorageResolver storages, BackupRetentionOptions options, BackupNodeIdentity node, TimeProvider time,
-    IWorkspaceOperationGate gate, ILogger<BackupRetentionService> logger)
+    IWorkspaceOperationGate gate, ILogger<BackupRetentionService> logger, RetentionScanState? scan = null)
 {
     public async Task<RetentionCycleResult> RunCycleAsync(CancellationToken cancellationToken)
     {
+        var position = scan ?? new RetentionScanState();
         int examined = 0, marked = 0, claimed = 0, deleted = 0, failed = 0, leaseLost = 0;
 
         for (var batch = 0; batch < options.MaxBatchesPerCycle; batch++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var applied = await store.ApplyExpiredRetentionAsync(time.GetUtcNow(), options.BatchSize, cancellationToken);
+            var applied = await store.ApplyExpiredRetentionAsync(time.GetUtcNow(), options.BatchSize, cancellationToken, position.Cursor);
+            position.Cursor = applied.ArtifactsExamined < options.BatchSize ? null : applied.Next;
             examined += applied.ArtifactsExamined;
             marked += applied.ReplicasMoved;
             if (applied.ArtifactsExamined < options.BatchSize) break;
@@ -27,7 +34,7 @@ public sealed class BackupRetentionService(
         for (var batch = 0; batch < options.MaxBatchesPerCycle; batch++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var claims = await store.ClaimDueDeletionsAsync(node.Value, time.GetUtcNow(), options.DeleteLeaseDuration, options.BatchSize, cancellationToken, dispatchExternalToAgents: true);
+            var claims = await store.ClaimDueDeletionsAsync(node.Value, time.GetUtcNow(), options.DeleteLeaseDuration, options.BatchSize, cancellationToken, dispatchExternalToAgents: true, isStored: IsStoredAsync);
             claimed += claims.Count;
             foreach (var claim in claims)
             {
@@ -60,6 +67,11 @@ public sealed class BackupRetentionService(
 
         return total;
     }
+
+    private async Task<bool> IsStoredAsync(BackupReplica replica, CancellationToken cancellationToken) =>
+        storages.Resolve(replica.TenantId, replica.StorageProvider, replica.StorageTarget) is { } provider
+        && StorageObjectKey.TryCreate(replica.Key, out var key) && key is not null
+        && await provider.ExistsAsync(key, cancellationToken);
 
     private enum Outcome { Deleted, Failed, LeaseLost, Unrecorded }
 

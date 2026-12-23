@@ -22,7 +22,6 @@ public sealed record RestoreChainMember
     public bool HasBulkLoggedData { get; init; }
     public bool IsCopyOnly { get; init; }
     public bool IsRestorable { get; init; } = true;
-    public bool IsCommittedForRemoval { get; init; }
     public BackupChainAdmissionState AdmissionState { get; init; } = BackupChainAdmissionState.Active;
     public string? RecoveryModel { get; init; }
     public string? BrokenReason { get; init; }
@@ -120,13 +119,12 @@ public static class RestorePointResolver
                 logChainEnded = false;
                 continue;
             }
-            if (member.BackupType != BackupTypes.TransactionLog || logChainEnded) continue;
+            if (member.BackupType != BackupTypes.TransactionLog || logChainEnded || !member.IsRestorable) continue;
             if (member.RecoveryForkId != anchor.RecoveryForkId || member.FirstLsn > coveredThroughLsn)
             {
                 logChainEnded = true;
                 continue;
             }
-            if (!member.IsRestorable) continue;
             if (member.LastLsn <= coveredThroughLsn) continue;
             var previous = joined[^1];
             if (member.HasBulkLoggedData && member.ProvenThrough > previous.ProvenThrough)

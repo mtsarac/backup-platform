@@ -107,7 +107,7 @@ internal sealed class FakeRetentionStore(CallJournal? journal = null) : IBackupR
     public Task<BackupReplicaRetryResult> RetryDeleteAsync(TenantId tenantId, Guid artifactId, Guid replicaId, Guid requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
-    public Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken)
+    public Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken, RetentionCursor? after = null)
     {
         ApplyCalls.Add((now, limit));
         _journal.Add("apply");
@@ -117,7 +117,7 @@ internal sealed class FakeRetentionStore(CallJournal? journal = null) : IBackupR
     public List<bool> DispatchedExternal { get; } = [];
 
     public Task<IReadOnlyList<ClaimedReplicaDeletion>> ClaimDueDeletionsAsync(string owner, DateTimeOffset now, TimeSpan lease, int limit, CancellationToken cancellationToken,
-        bool dispatchExternalToAgents = false)
+        bool dispatchExternalToAgents = false, Func<BackupReplica, CancellationToken, Task<bool>>? isStored = null)
     {
         ClaimCalls.Add((owner, now, lease, limit));
         DispatchedExternal.Add(dispatchExternalToAgents);

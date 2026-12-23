@@ -214,22 +214,22 @@ public sealed class BackupArtifact : ITenantOwned
         : _replicas.Any(replica => replica.Status is BackupReplicaStatus.DeletePending or BackupReplicaStatus.Deleting or BackupReplicaStatus.DeleteFailed) ? BackupArtifactState.DeletePending
         : BackupArtifactState.Unverified;
 
-    public int ApplyRetention(DateTimeOffset now, bool keepOneUsable = false, IReadOnlySet<Guid>? protectedReplicaIds = null)
+    public int ApplyRetention(DateTimeOffset now, IReadOnlySet<Guid>? approvedReplicaIds = null)
     {
         if (!HasExpired(now) || RetentionPinnedAt is not null) return 0;
-        var candidates = _replicas.Where(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified"
-            && protectedReplicaIds?.Contains(replica.Id) != true).ToList();
-        if (keepOneUsable)
-        {
-            var keeper = _replicas.FirstOrDefault(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified"
-                    && protectedReplicaIds?.Contains(replica.Id) == true)
-                ?? candidates.FirstOrDefault();
-            if (keeper is not null) candidates.Remove(keeper);
-        }
-        var moved = candidates.Count(replica => replica.RequestDelete(now, BackupDeleteReason.RetentionExpired, RetentionGracePeriod, null));
+        var moved = _replicas.Where(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified"
+                && approvedReplicaIds?.Contains(replica.Id) != false).ToList()
+            .Count(replica => replica.RequestDelete(now, BackupDeleteReason.RetentionExpired, RetentionGracePeriod, null));
         if (!_replicas.Any(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified"))
             RetentionAppliedAt ??= BackupGuard.Timestamp(now);
         return moved;
+    }
+
+    public bool Withhold(Guid replicaId)
+    {
+        if (_replicas.SingleOrDefault(replica => replica.Id == replicaId) is not { } replica || !replica.CancelDelete()) return false;
+        RetentionAppliedAt = null;
+        return true;
     }
 
     public BackupArtifactDeleteOutcome RequestDelete(DateTimeOffset now, Guid? requestedBy, BackupDeleteReason reason = BackupDeleteReason.Manual)

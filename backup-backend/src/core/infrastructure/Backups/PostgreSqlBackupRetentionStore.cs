@@ -40,12 +40,14 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
             },
             refuse: async (context, artifact, token) =>
             {
-                if (artifact.ChainId is null) return null;
+                var requested = artifact.Replicas.Where(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified")
+                    .Select(replica => replica.Id).ToArray();
+                if (requested.Length == 0) return null;
                 var jobId = await RetentionPaths.JobIdAsync(context, tenantId, artifact.AttemptId, token);
-                if (jobId is null) return null;
-                var pinned = await RetentionPaths.PinnedReplicaIdsAsync(context, tenantId, token);
-                var keepFrom = RetentionPaths.KeepFrom(now, artifact.AcceptedAt, artifact.RetentionExpiresAt);
-                return await RetentionPaths.IsNeededAsync(context, tenantId, jobId.Value, artifactId, now, keepFrom, pinned, token) ? "restore_path" : null;
+                if (jobId is null) return "restore_path";
+                if (artifact.ChainId is not null && (await RetentionPaths.PinnedReplicaIdsAsync(context, tenantId, token)).Overlaps(requested)) return "restore_path";
+                var approved = await RetentionDeletionGate.ApproveAsync(context, tenantId, jobId.Value, requested, RetentionStage.ManualMark, now, null, token);
+                return requested.All(approved.Contains) ? null : "restore_path";
             });
         if (result is null) return new BackupArtifactDeleteResult(BackupArtifactDeleteKind.NotFound, null);
         if (result.Refusal is { } refusal) return new BackupArtifactDeleteResult(BackupArtifactDeleteKind.NeededByRestorePath, null, refusal);

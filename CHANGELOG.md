@@ -21,6 +21,9 @@ The format is based on Keep a Changelog.
 - platform: list each plan's workspaces and the workspaces without a plan on the overview
 
 ### Fixed
+- backup: retention keeps every point inside the job's current keep period restorable, always keeps the newest successful backup, frees older chains, removes surplus copies and checks again right before the physical delete
+- backup: a copy removes another one only when the restoring agent can read it and the backend can see it, so a copy that only an agent holds never justifies deleting another copy
+- backup: a delete that was already handed over is held back with `needed_for_restore` when a restore needs it, and its retries stop after the permanent failure attempt limit
 - backup: name a server without TLS instead of invalid configuration
 - docs: the command that removes the recovery shares from the server now removes them; if you ran the earlier one, run it again and list the kit directory
 - docs: the security model states the enforced password minimum of 8 characters, and 12 for the bootstrap administrator

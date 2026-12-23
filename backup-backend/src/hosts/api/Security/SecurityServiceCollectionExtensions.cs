@@ -440,6 +440,7 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<IBackupRetentionPlatformStore, PostgreSqlBackupRetentionPlatformStore>();
         services.AddScoped<IAgentReplicaDeletionStore, PostgreSqlAgentReplicaDeletionStore>();
         services.AddScoped<AgentReplicaDeletionService>();
+        services.AddSingleton<RetentionScanState>();
         services.AddScoped<BackupRetentionService>();
         services.AddScoped<BackupStorageSweeper>();
         services.AddScoped<BackupArtifactService>();

@@ -30,7 +30,7 @@ public static class RestorePointWindow
         if (keepFor is { } keep)
         {
             var keepFrom = (now ?? latest.LatestAt) - keep;
-            exceeds = RetentionPathGuard.Merge(paths.SelectMany(RestorePointResolver.Segments))
+            exceeds = RetentionCoverage.Merge(paths.SelectMany(RestorePointResolver.Segments))
                 .Any(range => range.EarliestAt < keepFrom && range.LatestAt >= keepFrom);
         }
         return new(earliest, latest.LatestAt, latest.LatestIsConservative, paths.Count, latest.BrokenReason, exceeds);

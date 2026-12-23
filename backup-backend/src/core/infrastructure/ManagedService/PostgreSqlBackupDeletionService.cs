@@ -68,7 +68,7 @@ public sealed class PostgreSqlBackupDeletionService(DbContextOptions<PlatformDbC
         var artifacts = await context.BackupArtifacts.Include(a => a.Replicas)
             .Where(a => a.TenantId == tenantId && a.Replicas.Any(r => r.Status == BackupReplicaStatus.Available))
             .OrderBy(a => a.Id).Take(ArtifactBatch).AsSplitQuery().ToListAsync(cancellationToken);
-        var moved = artifacts.Count(a => a.RequestDelete(now, null, tenantDeletion ? BackupDeleteReason.Manual : BackupDeleteReason.PlanExpired) == BackupArtifactDeleteOutcome.Requested);
+        var moved = artifacts.Count(a => a.RequestDelete(now, null, tenantDeletion ? BackupDeleteReason.TenantDeleted : BackupDeleteReason.PlanExpired) == BackupArtifactDeleteOutcome.Requested);
         if (moved == 0) return 0;
         context.RecordAudit(AuditEvent.Record(now, UserId.System, AuditActorKind.System, "backup_deletion.requested", tenantId, "tenant", tenantId.Value.ToString("D"),
             new Dictionary<string, object?> { ["artifacts"] = moved, ["deadline"] = tenant.BackupDeletionDeadline, ["reason"] = tenantDeletion ? "tenant_deletion" : BackupDeletionRecord.SubscriptionExpired }));

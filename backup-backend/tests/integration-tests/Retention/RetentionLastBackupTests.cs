@@ -119,7 +119,7 @@ public sealed class RetentionLastBackupTests
         await BackupStoreHarness.WithIsolatedDatabaseAsync(async harness =>
         {
             var world = new RetentionWorld(harness.Database);
-            var backup = await world.SeedAsync(RetentionKit.Policy(keepFor: TimeSpan.FromDays(1), grace: TimeSpan.FromHours(1)));
+            var backup = await world.SeedAsync(RetentionKit.Policy(keepFor: TimeSpan.FromDays(1), grace: TimeSpan.FromHours(1)), withNewer: true);
             var now = RetentionWorld.Accepted.AddDays(2);
             await using (var context = harness.Database.CreatePlatformContext())
             {

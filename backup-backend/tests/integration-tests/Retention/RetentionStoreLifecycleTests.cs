@@ -96,11 +96,12 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
 
             var batch = await store.ApplyExpiredRetentionAsync(late, 2, default);
 
-            Assert.Equal(new BackupRetentionApplication(2, 2), batch);
+            Assert.Equal((2, 2), (batch.ArtifactsExamined, batch.ReplicasMoved));
             Assert.Equal(BackupReplicaStatus.DeletePending, (await world.ReplicaAsync(first.ReplicaId)).Status);
             Assert.Equal(BackupReplicaStatus.DeletePending, (await world.ReplicaAsync(second.ReplicaId)).Status);
             Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(third.ReplicaId)).Status);
-            Assert.Equal(new BackupRetentionApplication(1, 1), await store.ApplyExpiredRetentionAsync(late, 2, default));
+            var rest = await store.ApplyExpiredRetentionAsync(late, 2, default);
+            Assert.Equal((1, 1), (rest.ArtifactsExamined, rest.ReplicasMoved));
             Assert.Equal(BackupReplicaStatus.DeletePending, (await world.ReplicaAsync(third.ReplicaId)).Status);
             Assert.Equal(new BackupRetentionApplication(0, 0), await store.ApplyExpiredRetentionAsync(late, 2, default));
         });

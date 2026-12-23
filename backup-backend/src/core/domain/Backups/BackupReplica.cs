@@ -217,6 +217,19 @@ public sealed class BackupReplica : ITenantOwned
         return true;
     }
 
+    public bool WithholdDelete(string failureCode, DateTimeOffset? nextAttemptAt)
+    {
+        if (ExecutionLocation != BackupStorageExecutionLocation.Backend || DeleteOperationId is not null
+            || Status is not (BackupReplicaStatus.Deleting or BackupReplicaStatus.DeleteFailed)) return false;
+        BackupGuard.Reference(failureCode);
+        Status = BackupReplicaStatus.DeleteFailed;
+        DeleteFailureCode = failureCode;
+        DeleteNextAttemptAt = nextAttemptAt is { } next ? BackupGuard.Timestamp(next) : null;
+        DeleteAttempts = checked(DeleteAttempts + 1);
+        ClearLease();
+        return true;
+    }
+
     public bool RetryDelete(DateTimeOffset now)
     {
         if (ExecutionLocation != BackupStorageExecutionLocation.Backend || AgentExecuted || DeleteOperationId is not null || Status != BackupReplicaStatus.DeleteFailed

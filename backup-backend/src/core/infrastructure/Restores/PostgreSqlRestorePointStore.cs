@@ -19,7 +19,7 @@ internal static class RestorePointMemberQuery
         if (chainIds.Count == 0) return [];
 
         var lookback = new List<Guid>();
-        foreach (var chainId in chainIds)
+        foreach (var chainId in rangeFrom == DateTimeOffset.MinValue ? [] : chainIds)
         {
             var id = await context.BackupArtifacts.AsNoTracking()
                 .Where(artifact => artifact.TenantId == tenantId && artifact.ChainId == chainId && artifact.BackupType == BackupTypes.TransactionLog
@@ -58,8 +58,7 @@ internal static class RestorePointMemberQuery
                               chain.BrokenReason,
                               IsRestorable = artifact.Replicas.Any(replica => replica.VerificationState == "Verified" &&
                                   (replica.Status == BackupReplicaStatus.Available ||
-                                   (replica.Status == BackupReplicaStatus.DeletePending && replica.DeleteAfter > now))),
-                              IsCommittedForRemoval = !artifact.Replicas.Any(replica => replica.VerificationState == "Verified" && replica.Status == BackupReplicaStatus.Available)
+                                   (replica.Status == BackupReplicaStatus.DeletePending && replica.DeleteAfter > now)))
                           }).ToListAsync(cancellationToken);
 
         return [.. rows.Select(row => new RestoreChainMember
@@ -82,7 +81,6 @@ internal static class RestorePointMemberQuery
             RecoveryModel = row.RecoveryModel,
             IsCopyOnly = row.IsCopyOnly ?? false,
             IsRestorable = row.IsRestorable,
-            IsCommittedForRemoval = row.IsCommittedForRemoval,
             AdmissionState = row.AdmissionState,
             BrokenReason = row.BrokenReason
         })];

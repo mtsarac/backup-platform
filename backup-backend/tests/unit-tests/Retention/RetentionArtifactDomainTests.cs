@@ -131,7 +131,7 @@ public sealed class RetentionArtifactDomainTests
     {
         var artifact = Artifact(replicas: 2);
 
-        Assert.Equal(1, artifact.ApplyRetention(Expiry, keepOneUsable: true));
+        Assert.Equal(1, artifact.ApplyRetention(Expiry, new HashSet<Guid> { artifact.Replicas.First().Id }));
         Assert.Null(artifact.RetentionAppliedAt);
 
         Assert.Equal(1, artifact.ApplyRetention(Expiry.AddDays(30)));

@@ -432,7 +432,7 @@ public sealed class RetentionServiceTests
     }
 
     [Fact]
-    public async Task ChangingAJobsRetentionOnlyShapesBackupsAcceptedAfterwards()
+    public async Task ALongerJobRetentionAlsoKeepsBackupsThatHaveNotBeenDeletedYet()
     {
         await RetentionServiceWorld.RunAsync(async world =>
         {
@@ -453,8 +453,8 @@ public sealed class RetentionServiceTests
             var service = world.Service("node-a", clock);
             var result = await CycleAsync(service, clock, A + TimeSpan.FromHours(2));
 
-            Assert.Equal(new RetentionCycleResult(1, 1, 0, 0, 0, 0), result);
-            Assert.Equal(BackupReplicaStatus.DeletePending, (await world.ReplicaAsync(seeded.Backup.ReplicaId)).Status);
+            Assert.Equal(new RetentionCycleResult(1, 0, 0, 0, 0, 0), result);
+            Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(seeded.Backup.ReplicaId)).Status);
             Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(later.ReplicaId)).Status);
         });
     }

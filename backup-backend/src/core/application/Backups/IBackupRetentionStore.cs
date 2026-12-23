@@ -27,7 +27,9 @@ public sealed record BackupReplicaAbandonResult(BackupReplicaAbandonKind Kind, B
 public enum BackupReplicaRetryKind { NotFound = 1, Retried, NotEligible }
 public sealed record BackupReplicaRetryResult(BackupReplicaRetryKind Kind, BackupArtifactRecord? Artifact);
 
-public sealed record BackupRetentionApplication(int ArtifactsExamined, int ReplicasMoved);
+public sealed record RetentionCursor(DateTimeOffset ExpiresAt, Guid ArtifactId);
+
+public sealed record BackupRetentionApplication(int ArtifactsExamined, int ReplicasMoved, RetentionCursor? Next = null);
 
 public sealed record BackupAttemptActivity(Guid AttemptId, TenantId TenantId, Guid JobId, Guid RunId, BackupStatus AttemptStatus, BackupStatus RunStatus)
 {
@@ -58,9 +60,9 @@ public interface IBackupRetentionStore
 
 public interface IBackupRetentionPlatformStore
 {
-    Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken);
+    Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken, RetentionCursor? after = null);
     Task<IReadOnlyList<ClaimedReplicaDeletion>> ClaimDueDeletionsAsync(string owner, DateTimeOffset now, TimeSpan lease, int limit, CancellationToken cancellationToken,
-        bool dispatchExternalToAgents = false);
+        bool dispatchExternalToAgents = false, Func<BackupReplica, CancellationToken, Task<bool>>? isStored = null);
     Task<bool> CompleteDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken);
     Task<bool> FailDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, string failureCode, DateTimeOffset? nextAttemptAt, CancellationToken cancellationToken);
     Task<BackupArtifactRecord?> GetArtifactAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken);
