@@ -164,6 +164,33 @@ public sealed partial class ManualReplicaRepairIntegrationTests
     }
 
     [Fact]
+    public async Task ARepairThatIsClaimedAgainNeverWritesToAKeyItUsedBefore()
+    {
+        var setup = await SetupAsync(verified: new HashSet<string> { "central", "google-drive" });
+        var clock = new MutableClock(BackupStoreHarness.T0);
+        var service = new ReplicaRepairService(setup.RepairStore, setup.RepairStore, setup.Resolver, clock, NullLogger<ReplicaRepairService>.Instance);
+        var destination = (InMemoryStorageProvider)setup.Resolver.Resolve(setup.Agent.TenantId, "sftp", setup.Sftp.Id.ToString("D"))!;
+        var written = new List<string>();
+        destination.BeforePut = key =>
+        {
+            written.Add(key.Value);
+            if (written.Count < 3) throw new IOException("Connection lost while publishing.");
+        };
+        var started = await service.StartRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, new(StorageConnectionId: setup.Sftp.Id), null, default);
+
+        var result = started.Operation!;
+        for (var claim = 0; claim < 3; claim++)
+        {
+            result = (await service.ExecuteRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, started.Operation!.Id))!;
+            clock.Advance(TimeSpan.FromHours(2));
+        }
+
+        Assert.Equal("Succeeded", result.Status);
+        Assert.Equal(3, written.Distinct().Count());
+        Assert.Equal(written[2], result.TargetKey);
+    }
+
+    [Fact]
     public async Task RepeatedOrphanRecordingKeepsOneDurableReplica()
     {
         var setup = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, new HashSet<string> { "central", "google-drive" });

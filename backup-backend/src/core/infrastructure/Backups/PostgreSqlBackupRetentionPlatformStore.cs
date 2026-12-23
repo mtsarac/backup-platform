@@ -86,7 +86,23 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         return new BackupRetentionApplication(examined, moved, jobs.Count < take ? null : jobs[^1].Id);
     }
 
+    private sealed record MarkedPiece(int Examined, int Moved, bool More);
+
     private async Task<(int Examined, int Moved)> MarkJobAsync(TenantId tenantId, Guid jobId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        int examined = 0, moved = 0;
+        MarkedPiece piece;
+        do
+        {
+            piece = await MarkPieceAsync(tenantId, jobId, now, cancellationToken);
+            examined += piece.Examined;
+            moved += piece.Moved;
+        }
+        while (piece.More);
+        return (examined, moved);
+    }
+
+    private async Task<MarkedPiece> MarkPieceAsync(TenantId tenantId, Guid jobId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         using var decision = Decision();
         await using var context = PlatformOperationsDbContext.Create(options);
@@ -100,15 +116,25 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
                                     && replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified"
                                     && attempt.Status != BackupStatus.Pending && attempt.Status != BackupStatus.Leased
                                     && attempt.Status != BackupStatus.Running && attempt.Status != BackupStatus.Paused
-                                select new { ArtifactId = artifact.Id, ReplicaId = replica.Id }).ToListAsync(cancellationToken);
+                                select new
+                                {
+                                    ArtifactId = artifact.Id, ReplicaId = replica.Id, artifact.FirstLsn,
+                                    FinishedAt = (artifact.IsCopyOnly == true || artifact.DatabaseFamilyId == null ? null : artifact.BackupFinishedAt)
+                                        ?? artifact.AcceptedAt ?? artifact.CreatedAt
+                                }).ToListAsync(cancellationToken);
         var requested = candidates.Select(candidate => candidate.ReplicaId).ToArray();
         var approved = await decision.ApproveAsync(context, tenantId, jobId, requested, byUser: false, now, cancellationToken);
-        if (approved.Count == 0) return (0, 0);
+        if (approved.Count == 0) return new(0, 0, false);
 
-        var locked = new List<Guid>();
-        foreach (var artifactId in candidates.Where(candidate => approved.Contains(candidate.ReplicaId)).Select(candidate => candidate.ArtifactId).Distinct().Order())
+        var newestFirst = candidates.Where(candidate => approved.Contains(candidate.ReplicaId))
+            .OrderByDescending(candidate => candidate.FinishedAt).ThenByDescending(candidate => candidate.FirstLsn)
+            .Select(candidate => candidate.ArtifactId).Distinct().ToList();
+        var piece = newestFirst.Take(retentionOptions.DeletionMarkPieceSize).ToList();
+        var locked = new List<Guid>(piece.Count);
+        foreach (var artifactId in piece)
         {
-            if (await RetentionArtifacts.LockArtifactAsync(context, tenantId, artifactId, skipLocked: true, cancellationToken)) locked.Add(artifactId);
+            if (!await RetentionArtifacts.LockArtifactAsync(context, tenantId, artifactId, skipLocked: true, cancellationToken)) break;
+            locked.Add(artifactId);
         }
         decision.Freeze();
         approved = await decision.ApproveAsync(context, tenantId, jobId, requested, byUser: false, now, cancellationToken);
@@ -126,7 +152,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         }
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return (locked.Count, moved);
+        return new(locked.Count, moved, moved > 0 && locked.Count == piece.Count && newestFirst.Count > piece.Count);
     }
 
     private sealed record DueReplica(Guid ReplicaId, Guid TenantId, Guid ArtifactId, Guid JobId, DateTimeOffset DueAt);
