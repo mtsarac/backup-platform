@@ -17,7 +17,8 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 {
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     TerminalStatus = table.Column<int>(type: "integer", nullable: false),
-                    CompletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    CompletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    DigestKey = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: false)
                 },
                 constraints: table =>
                 {
@@ -48,6 +49,11 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 name: "ix_platform_failed_run_digest_entries_completed",
                 table: "platform_failed_run_digest_entries",
                 column: "CompletedAt");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_platform_failed_run_digest_entries_digest",
+                table: "platform_failed_run_digest_entries",
+                column: "DigestKey");
         }
 
         /// <inheritdoc />

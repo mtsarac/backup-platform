@@ -13,7 +13,7 @@ public sealed class FailedRunDigestTests
     private const string Base = "https://backup.example.com";
 
     private static FailedRunDigestWorkspace Workspace(Guid tenant, string name, int count) =>
-        new(tenant, name, count, Job, Run);
+        new(tenant, name, count, Job, Run, DateTimeOffset.UnixEpoch);
 
     private static FailedRunDigestCause Cause(Guid tenant, string? reason, int count) =>
         new(tenant, reason, count);

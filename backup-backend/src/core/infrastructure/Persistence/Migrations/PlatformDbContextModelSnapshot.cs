@@ -3005,10 +3005,18 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("DigestKey")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
                     b.HasKey("RunId", "TerminalStatus");
 
                     b.HasIndex("CompletedAt")
                         .HasDatabaseName("ix_platform_failed_run_digest_entries_completed");
+
+                    b.HasIndex("DigestKey")
+                        .HasDatabaseName("ix_platform_failed_run_digest_entries_digest");
 
                     b.ToTable("platform_failed_run_digest_entries", (string)null);
                 });

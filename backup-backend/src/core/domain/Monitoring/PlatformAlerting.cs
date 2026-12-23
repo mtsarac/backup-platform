@@ -339,17 +339,12 @@ public sealed class PlatformFailedRunDigestState
 
 public sealed class PlatformFailedRunDigestEntry
 {
-    private PlatformFailedRunDigestEntry() { }
+    public const int MaximumDigestKeyLength = 80;
 
-    public PlatformFailedRunDigestEntry(Guid runId, BackupStatus terminalStatus, DateTimeOffset completedAt)
-    {
-        BackupGuard.Id(runId);
-        RunId = runId;
-        TerminalStatus = terminalStatus;
-        CompletedAt = BackupGuard.Timestamp(completedAt);
-    }
+    private PlatformFailedRunDigestEntry() { DigestKey = null!; }
 
     public Guid RunId { get; private set; }
     public BackupStatus TerminalStatus { get; private set; }
     public DateTimeOffset CompletedAt { get; private set; }
+    public string DigestKey { get; private set; }
 }

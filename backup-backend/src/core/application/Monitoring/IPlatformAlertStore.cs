@@ -8,7 +8,7 @@ public sealed record PlatformAlertDeliveryWork(
     Guid DeliveryId, int Attempt, string Recipient, string Transport, string Title, string Body, NotificationSeverity Severity,
     string ConditionKey, string EventKey, DateTimeOffset CreatedAt, string SubjectKind, Guid? SubjectId, string SubjectName);
 
-public sealed record FailedRunDigestWorkspace(Guid TenantId, string TenantName, int Count, Guid RepresentativeJobId, Guid RepresentativeRunId);
+public sealed record FailedRunDigestWorkspace(Guid TenantId, string TenantName, int Count, Guid RepresentativeJobId, Guid RepresentativeRunId, DateTimeOffset LatestCompletedAt);
 
 public sealed record FailedRunDigestCause(Guid TenantId, string? TerminalReason, int Count);
 
@@ -34,9 +34,8 @@ public interface IPlatformAlertSession
     Task<IReadOnlyList<string>> ListAdministratorEmailsAsync();
     Task<PlatformFailedRunDigestState?> GetFailedRunDigestStateAsync();
     void AddFailedRunDigestState(PlatformFailedRunDigestState state);
-    Task<IReadOnlyList<FailedRunDigestWorkspace>> ListFailedRunDigestWorkspacesAsync(DateTimeOffset since);
-    Task<IReadOnlyList<FailedRunDigestCause>> ListFailedRunDigestCausesAsync(DateTimeOffset since);
-    Task<DateTimeOffset?> RecordFailedRunsDigestedAsync(DateTimeOffset since);
+    Task<IReadOnlyList<FailedRunDigestWorkspace>> RecordFailedRunsDigestedAsync(DateTimeOffset since, string digestKey);
+    Task<IReadOnlyList<FailedRunDigestCause>> ListFailedRunDigestCausesAsync(string digestKey);
     Task<DateTimeOffset> GetNowAsync();
     void AddDelivery(PlatformAlertDelivery delivery);
 }

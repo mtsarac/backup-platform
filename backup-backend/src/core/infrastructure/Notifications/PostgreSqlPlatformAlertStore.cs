@@ -268,50 +268,42 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
                    where user.Role == UserRole.PlatformAdmin && !user.IsManuallyDisabled
                        && !user.IsNoMembershipDisabled && user.DeletionRequestedAt == null && credential.Email != null
                    select credential.Email!).Distinct().OrderBy(email => email).ToListAsync();
-
-
         public Task<PlatformFailedRunDigestState?> GetFailedRunDigestStateAsync() =>
             context.PlatformFailedRunDigestState.SingleOrDefaultAsync(row => row.Id == PlatformFailedRunDigestState.SingletonId);
 
         public void AddFailedRunDigestState(PlatformFailedRunDigestState state) => context.PlatformFailedRunDigestState.Add(state);
 
-        public async Task<IReadOnlyList<FailedRunDigestWorkspace>> ListFailedRunDigestWorkspacesAsync(DateTimeOffset since) =>
+        public async Task<IReadOnlyList<FailedRunDigestWorkspace>> RecordFailedRunsDigestedAsync(DateTimeOffset since, string digestKey) =>
             await context.Database.SqlQuery<FailedRunDigestWorkspace>($"""
+                WITH inserted AS (
+                    INSERT INTO platform_failed_run_digest_entries ("RunId", "TerminalStatus", "CompletedAt", "DigestKey")
+                    SELECT r."Id", r."Status", r."CompletedAt", {digestKey}
+                    FROM backup_runs r
+                    WHERE r."CompletedAt" >= {since} AND r."Status" IN (5, 7)
+                    ON CONFLICT ("RunId", "TerminalStatus") DO NOTHING
+                    RETURNING "RunId", "TerminalStatus", "CompletedAt"
+                )
                 SELECT r."TenantId" AS "TenantId", t."Name" AS "TenantName", count(*)::int AS "Count",
-                       (array_agg(r."JobId" ORDER BY r."CompletedAt" DESC, r."Id" DESC))[1] AS "RepresentativeJobId",
-                       (array_agg(r."Id" ORDER BY r."CompletedAt" DESC, r."Id" DESC))[1] AS "RepresentativeRunId"
-                FROM backup_runs r
+                       (array_agg(r."JobId" ORDER BY i."CompletedAt" DESC, i."RunId" DESC))[1] AS "RepresentativeJobId",
+                       (array_agg(i."RunId" ORDER BY i."CompletedAt" DESC, i."RunId" DESC))[1] AS "RepresentativeRunId",
+                       max(i."CompletedAt") AS "LatestCompletedAt"
+                FROM inserted i
+                JOIN backup_runs r ON r."Id" = i."RunId" AND r."Status" = i."TerminalStatus"
                 JOIN tenants t ON t."Id" = r."TenantId"
-                WHERE r."CompletedAt" >= {since} AND r."Status" IN (5, 7)
-                  AND NOT EXISTS (SELECT 1 FROM platform_failed_run_digest_entries e WHERE e."RunId" = r."Id" AND e."TerminalStatus" = r."Status")
                 GROUP BY r."TenantId", t."Name"
                 ORDER BY count(*) DESC, t."Name"
                 """).ToListAsync();
 
-        public async Task<IReadOnlyList<FailedRunDigestCause>> ListFailedRunDigestCausesAsync(DateTimeOffset since) =>
+        public async Task<IReadOnlyList<FailedRunDigestCause>> ListFailedRunDigestCausesAsync(string digestKey) =>
             await context.Database.SqlQuery<FailedRunDigestCause>($"""
                 SELECT r."TenantId" AS "TenantId",
                        COALESCE(r."TerminalReason", CASE r."Status" WHEN 7 THEN 'AgentLost' ELSE NULL END) AS "TerminalReason",
                        count(*)::int AS "Count"
-                FROM backup_runs r
-                WHERE r."CompletedAt" >= {since} AND r."Status" IN (5, 7)
-                  AND NOT EXISTS (SELECT 1 FROM platform_failed_run_digest_entries e WHERE e."RunId" = r."Id" AND e."TerminalStatus" = r."Status")
+                FROM platform_failed_run_digest_entries e
+                JOIN backup_runs r ON r."Id" = e."RunId" AND r."Status" = e."TerminalStatus"
+                WHERE e."DigestKey" = {digestKey}
                 GROUP BY r."TenantId", COALESCE(r."TerminalReason", CASE r."Status" WHEN 7 THEN 'AgentLost' ELSE NULL END)
                 """).ToListAsync();
-
-        public async Task<DateTimeOffset?> RecordFailedRunsDigestedAsync(DateTimeOffset since)
-        {
-            await context.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO platform_failed_run_digest_entries ("RunId", "TerminalStatus", "CompletedAt")
-                SELECT r."Id", r."Status", r."CompletedAt" FROM backup_runs r
-                WHERE r."CompletedAt" >= {since} AND r."Status" IN (5, 7)
-                ON CONFLICT ("RunId", "TerminalStatus") DO NOTHING
-                """);
-            var value = await context.Database.SqlQuery<DateTime>($"""
-                SELECT max("CompletedAt") AS "Value" FROM platform_failed_run_digest_entries WHERE "CompletedAt" >= {since}
-                """).SingleAsync();
-            return new DateTimeOffset(value.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(value, DateTimeKind.Utc) : value.ToUniversalTime());
-        }
         public void AddDelivery(PlatformAlertDelivery delivery) => context.PlatformAlertDeliveries.Add(delivery);
     }
 }

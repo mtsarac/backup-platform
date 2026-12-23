@@ -234,13 +234,4 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
         await using var context = Database.CreatePlatformContext();
         return await context.PlatformFailedRunDigestEntries.CountAsync();
     }
-
-    public async Task<DateTimeOffset?> DigestWatermarkAsync()
-    {
-        await using var context = Database.CreatePlatformContext();
-        return await context.PlatformFailedRunDigestState.AsNoTracking()
-            .Where(row => row.Id == PlatformFailedRunDigestState.SingletonId)
-            .Select(row => (DateTimeOffset?)row.WatermarkAt).SingleOrDefaultAsync();
-    }
-
 }

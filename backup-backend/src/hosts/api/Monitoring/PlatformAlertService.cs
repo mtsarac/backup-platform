@@ -163,27 +163,24 @@ public sealed class PlatformAlertService(
             session.AddFailedRunDigestState(new PlatformFailedRunDigestState(now, null));
             return 0;
         }
+        if (!transports.Any(transport => transport.Recipients.Count > 0)) return 0;
         if (state.LastDigestAt is { } last && now - last < options.FailedRunDigestInterval) return 0;
-        var since = state.WatermarkAt;
-        var workspaces = await session.ListFailedRunDigestWorkspacesAsync(since);
+        var digestKey = $"{FailedRunDigest.ConditionKey}#{Guid.NewGuid():N}";
+        var workspaces = await session.RecordFailedRunsDigestedAsync(state.WatermarkAt, digestKey);
         if (workspaces.Count == 0) return 0;
-        var content = FailedRunDigest.Build(workspaces, await session.ListFailedRunDigestCausesAsync(since), options.FailedRunDigest.MaxRuns, notifications.PublicBaseUrl);
+        var content = FailedRunDigest.Build(workspaces, await session.ListFailedRunDigestCausesAsync(digestKey), options.FailedRunDigest.MaxRuns, notifications.PublicBaseUrl);
         if (content is null) return 0;
-        var eventKey = $"{FailedRunDigest.ConditionKey}#{Guid.NewGuid():N}";
         var count = 0;
         foreach (var transport in transports)
         {
             foreach (var recipient in transport.Recipients)
             {
-                if (await session.DeliveryExistsAsync(PlatformAlertDelivery.KeyOf(eventKey, recipient, transport.Name))) continue;
-                session.AddDelivery(new PlatformAlertDelivery(Guid.NewGuid(), FailedRunDigest.ConditionKey, eventKey, recipient, transport.Name,
+                session.AddDelivery(new PlatformAlertDelivery(Guid.NewGuid(), FailedRunDigest.ConditionKey, digestKey, recipient, transport.Name,
                     content.Title, content.Body, NotificationSeverity.Critical, deliveryNow));
                 count++;
             }
         }
-        if (count == 0) return 0;
-        if (await session.RecordFailedRunsDigestedAsync(since) is { } newest)
-            state.Advance(newest - FailedRunDigestPolicy.Overlap, now);
+        state.Advance(workspaces.Max(workspace => workspace.LatestCompletedAt) - FailedRunDigestPolicy.Overlap, now);
         return count;
     }
 }

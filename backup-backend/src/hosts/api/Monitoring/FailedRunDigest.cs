@@ -1,6 +1,7 @@
 using System.Text;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Monitoring;
+using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Monitoring;
 
 namespace BackupPlatform.Api.Monitoring;
@@ -11,7 +12,6 @@ public static class FailedRunDigest
 {
     public const string ConditionKey = "runs:digest";
     public const string AuditPath = "/platform/audit";
-    private const string UnknownCode = "not-a-code";
     private const int MaximumWorkspaceNameLength = PlatformAlertCondition.MaximumSubjectLength;
 
     public static FailedRunDigestContent? Build(
@@ -71,8 +71,9 @@ public static class FailedRunDigest
 
     private static string CauseText(string? code)
     {
-        var text = BackupOrchestrator.Reason(code ?? UnknownCode);
-        if (text is null || text == BackupOrchestrator.Reason(UnknownCode)) return "other";
+        if (code is null || !BackupFailureCodes.IsKnown(code)) return "other";
+        var text = BackupOrchestrator.Reason(code);
+        if (text is null) return "other";
         var trimmed = text.Trim().TrimEnd('.');
         if (trimmed.StartsWith("The ", StringComparison.Ordinal)) trimmed = trimmed[4..];
         return trimmed.Length == 0 ? "other" : char.ToLowerInvariant(trimmed[0]) + trimmed[1..];
