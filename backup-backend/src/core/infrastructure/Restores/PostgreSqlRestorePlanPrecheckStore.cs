@@ -22,6 +22,13 @@ public sealed class PostgreSqlRestorePlanPrecheckStore(DbContextOptions<Platform
         return await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId, from, to, now, cancellationToken);
     }
 
+    public async Task<bool> HaveSourceOffsetsAsync(TenantId tenantId, IReadOnlyList<Guid> artifactIds, CancellationToken cancellationToken)
+    {
+        await using var context = new PlatformDbContext(options, tenant);
+        return !await context.BackupArtifacts.AsNoTracking()
+            .AnyAsync(artifact => artifact.TenantId == tenantId && artifactIds.Contains(artifact.Id) && artifact.SourceUtcOffsetMinutes == null, cancellationToken);
+    }
+
     public async Task<RestorePlanPrecheck?> GetAsync(TenantId tenantId, Guid precheckId, CancellationToken cancellationToken)
     {
         await using var context = new PlatformDbContext(options, tenant);

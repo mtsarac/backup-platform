@@ -1,6 +1,9 @@
+using BackupPlatform.Application.Restores;
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.BackupProviders.MSSQL;
+using BackupPlatform.Domain.Restores;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Testcontainers.MsSql;
 
@@ -32,17 +35,61 @@ public sealed class MsSqlClockChangeIntegrationTests
         await CommitAsync(container, 3);
         var third = await NowAsync(container);
         await CommitAsync(container, 4);
+        await ExecuteAsync(container, """
+            CREATE EVENT SESSION bp_order ON SERVER ADD EVENT sqlserver.sql_batch_completed ADD TARGET package0.ring_buffer
+                WITH (MAX_DISPATCH_LATENCY = 1 SECONDS);
+            """);
+        await ExecuteAsync(container, "ALTER EVENT SESSION bp_order ON SERVER STATE = START;");
         var log = await BackUpAsync(container, directory, "log.trn", DatabaseBackupType.TransactionLog);
+        await AssertTheClockIsReadBeforeTheVerificationAsync(container);
 
         Assert.NotEqual(full.SourceUtcOffsetMinutes, log.SourceUtcOffsetMinutes);
         Assert.InRange(log.BackupFinishedAt, third, await NowAsync(container));
-        var offset = TimeSpan.FromMinutes(Math.Max(full.SourceUtcOffsetMinutes!.Value, log.SourceUtcOffsetMinutes!.Value));
-        var beforeChange = await RestoreAsync(container, "before_change", first.ToOffset(offset));
-        var afterChange = await RestoreAsync(container, "after_change", third.ToOffset(offset));
+        RestorePartReplica[] parts =
+        [
+            new(1, null!, RestoreSourceAccess.CentralStorage, "", "", null, full.SourceUtcOffsetMinutes),
+            new(2, null!, RestoreSourceAccess.CentralStorage, "", "", log.BackupFinishedAt, log.SourceUtcOffsetMinutes)
+        ];
+        var early = RestoreService.StopTime(first, parts);
+        var late = RestoreService.StopTime(third, parts);
+        var beforeChange = await RestoreAsync(container, "before_change", early.StopAt, early.EndOfLogAfterClockChange);
+        var afterChange = await RestoreAsync(container, "after_change", late.StopAt, late.EndOfLogAfterClockChange);
 
-        if (zoneBefore == Later) Assert.Equal("1", beforeChange);
-        else Assert.StartsWith("1", beforeChange, StringComparison.Ordinal);
-        Assert.StartsWith("1,2,3", afterChange, StringComparison.Ordinal);
+        if (zoneBefore == Later)
+        {
+            Assert.Equal("1", Rows(beforeChange));
+            Assert.Contains(afterChange.Result.Warnings, warning => warning.Code == "restored-to-end-of-log");
+            var withoutRecovery = await RestoreAsync(container, "no_recovery", late.StopAt, endOfLog: null);
+            Assert.Equal(DatabaseRestoreStatus.Failed, withoutRecovery.Result.Status);
+            Assert.Equal("RESTORING", withoutRecovery.Result.DatabaseState);
+        }
+        else
+        {
+            Assert.StartsWith("1", Rows(beforeChange), StringComparison.Ordinal);
+        }
+
+        Assert.StartsWith("1,2,3", Rows(afterChange), StringComparison.Ordinal);
+    }
+
+    private static string Rows((DatabaseRestoreResult Result, string? Rows) restore)
+    {
+        Assert.True(restore.Result.Status == DatabaseRestoreStatus.Succeeded, $"{restore.Result.Failure?.ReasonCode}: {restore.Result.Failure?.Message}");
+        return restore.Rows!;
+    }
+
+    private static async Task AssertTheClockIsReadBeforeTheVerificationAsync(MsSqlContainer container)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        var batches = (string)(await ExecuteAsync(container, """
+            SELECT STRING_AGG(CAST(node.value('(data[@name="batch_text"]/value)[1]', 'nvarchar(max)') AS nvarchar(max)), N'|')
+            FROM (SELECT CAST(t.target_data AS xml) AS data FROM sys.dm_xe_session_targets t
+                JOIN sys.dm_xe_sessions s ON s.address = t.event_session_address WHERE s.name = N'bp_order') buffer
+            CROSS APPLY buffer.data.nodes('//event') events(node);
+            """))!;
+        var backup = batches.IndexOf("BACKUP LOG", StringComparison.Ordinal);
+        var verification = batches.IndexOf("RESTORE VERIFYONLY", backup, StringComparison.Ordinal);
+        Assert.True(backup >= 0 && verification > backup, batches);
+        Assert.Contains("SYSUTCDATETIME", batches[backup..verification], StringComparison.Ordinal);
     }
 
     private static async Task ChangeClockAsync(MsSqlContainer container, string zone)
@@ -51,6 +98,26 @@ public sealed class MsSqlClockChangeIntegrationTests
         if (linked.ExitCode != 0) throw new InvalidOperationException(linked.Stderr);
         await container.StopAsync();
         await container.StartAsync();
+        await WaitForEveryDatabaseAsync(container);
+    }
+
+    private static async Task WaitForEveryDatabaseAsync(MsSqlContainer container)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        while (true)
+        {
+            try
+            {
+                await ExecuteAsync(container, "IF DB_ID('clock') IS NOT NULL EXEC('SELECT TOP 0 * FROM clock.sys.objects');");
+                await ExecuteAsync(container, "SELECT TOP 0 * FROM msdb.dbo.backupset;");
+                if (await ExecuteAsync(container, "SELECT COUNT(*) FROM sys.databases WHERE state <> 0;") is 0) return;
+            }
+            catch (SqlException) when (!timeout.IsCancellationRequested)
+            {
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(1), timeout.Token);
+        }
     }
 
     private static async Task<SqlConnection> OpenAsync(MsSqlContainer container)
@@ -87,15 +154,17 @@ public sealed class MsSqlClockChangeIntegrationTests
 
     private static async Task<DatabaseBackupChainMetadata> BackUpAsync(MsSqlContainer container, string directory, string file, DatabaseBackupType type)
     {
-        var result = await new SqlServerBackupProvider(NullLogger<SqlServerBackupProvider>.Instance).ExecuteFullBackupAsync(
+        var logger = new FailureLog();
+        var result = await new SqlServerBackupProvider(logger).ExecuteFullBackupAsync(
             Settings(container), Credential(),
             new FullBackupRequest("clock", StagingArea.Mapped(new DatabaseServerPath(Staging), new AgentPath(directory)), file, type: type),
             progress: null, CancellationToken.None);
-        Assert.True(result.Status == FullBackupStatus.Succeeded, $"{result.Failure?.ReasonCode}: {result.Failure?.Message}");
+        Assert.True(result.Status == FullBackupStatus.Succeeded, $"{type} {result.Failure?.ReasonCode}: {result.Failure?.Message} {string.Join(Environment.NewLine, logger.Failures)}");
         return result.ChainMetadata!;
     }
 
-    private static async Task<string> RestoreAsync(MsSqlContainer container, string target, DateTimeOffset stopAt)
+    private static async Task<(DatabaseRestoreResult Result, string? Rows)> RestoreAsync(MsSqlContainer container, string target,
+        DateTimeOffset? stopAt, DateTimeOffset? endOfLog)
     {
         var provider = new SqlServerRestoreProvider(NullLogger<SqlServerRestoreProvider>.Instance);
         var steps = new List<DatabaseRestoreStep>();
@@ -109,9 +178,25 @@ public sealed class MsSqlClockChangeIntegrationTests
         var planned = await provider.PlanRestoreAsync(Settings(container), Credential(),
             new RestorePlanRequest(target, DatabaseRestoreMode.NewDatabase, false, steps[0].Inspection), CancellationToken.None);
         var result = await provider.ExecuteRestoreAsync(Settings(container), Credential(),
-            new DatabaseRestoreRequest(target, steps, DatabaseRestoreMode.NewDatabase, false, planned.Plan!) { StopAt = stopAt },
+            new DatabaseRestoreRequest(target, steps, DatabaseRestoreMode.NewDatabase, false, planned.Plan!) { StopAt = stopAt, EndOfLogAfterClockChange = endOfLog },
             progress: null, CancellationToken.None);
-        Assert.True(result.Status == DatabaseRestoreStatus.Succeeded, $"{target}: {result.Failure?.ReasonCode}: {result.Failure?.Message}");
-        return (string)(await ExecuteAsync(container, $"SELECT STRING_AGG(id, ',') WITHIN GROUP (ORDER BY id) FROM [{target}].dbo.ledger;"))!;
+        var rows = result.Status == DatabaseRestoreStatus.Succeeded
+            ? (string?)await ExecuteAsync(container, $"SELECT STRING_AGG(id, ',') WITHIN GROUP (ORDER BY id) FROM [{target}].dbo.ledger;")
+            : null;
+        return (result, rows);
+    }
+
+    private sealed class FailureLog : ILogger<SqlServerBackupProvider>
+    {
+        public List<string> Failures { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel)) Failures.Add($"{formatter(state, exception)} {exception?.Message}");
+        }
     }
 }

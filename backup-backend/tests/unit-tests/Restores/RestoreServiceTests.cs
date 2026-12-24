@@ -722,6 +722,45 @@ public sealed class RestoreServiceTests
         return (operation, replica, new RestoreClaim(operation, operation.CurrentAttempt, replica));
     }
 
+    [Theory]
+    [InlineData(180, 180, 180, false)]
+    [InlineData(-300, -300, -300, false)]
+    [InlineData(330, 330, 330, false)]
+    [InlineData(120, 60, 120, true)]
+    [InlineData(60, 120, 120, true)]
+    public void AStopTimeIsCarriedOnTheLargerOffsetOfTheLastTwoParts(int previousOffset, int lastOffset, int expectedOffset, bool clockChanged)
+    {
+        var (claim, target, logEndsAt) = ChainClaim(previousOffset, lastOffset);
+
+        var snapshot = RestoreService.ToSnapshot(claim);
+
+        Assert.Equal(target, snapshot.StopAt);
+        Assert.Equal(TimeSpan.FromMinutes(expectedOffset), snapshot.StopAt!.Value.Offset);
+        Assert.Equal(clockChanged ? logEndsAt : null, snapshot.EndOfLogAfterClockChange);
+    }
+
+    [Theory]
+    [InlineData(null, 60)]
+    [InlineData(60, null)]
+    public void AStopTimeIsNeverWrittenWithoutTheOffsetOfTheSource(int? previousOffset, int? lastOffset) =>
+        Assert.Throws<InvalidOperationException>(() => RestoreService.ToSnapshot(ChainClaim(previousOffset, lastOffset).Claim));
+
+    private static (RestoreClaim Claim, DateTimeOffset Target, DateTimeOffset LogEndsAt) ChainClaim(int? previousOffset, int? lastOffset)
+    {
+        var (seed, replica, _) = Claimed();
+        var target = Now.AddMinutes(-10);
+        var logEndsAt = Now.AddMinutes(-5);
+        var operation = new RestoreOperation(Guid.NewGuid(), Tenant, Guid.NewGuid(), replica.Id, RestoreSourceAccess.CentralStorage, new AgentId(AgentGuid),
+            seed.Target, "Sales_Restored", RestoreMode.NewDatabase, false, seed.Options, "chain-key", seed.RequestFingerprint, null, Now,
+            requestedTargetTime: target, effectiveTargetTime: target);
+        operation.QueueFirstAttempt(Guid.NewGuid(), Now);
+        Claim(operation, Now.AddSeconds(10));
+        RestorePartReplica Part(int ordinal, DateTimeOffset? ends, int? offset) =>
+            new(ordinal, replica, RestoreSourceAccess.CentralStorage, BackupArtifact.PlainFormat, "", ends, offset);
+        return (new RestoreClaim(operation, operation.CurrentAttempt!, replica, PartReplicas: [Part(1, null, previousOffset), Part(2, logEndsAt, lastOffset)]),
+            target, logEndsAt);
+    }
+
     [Fact]
     public void ACentralClaimIsProjectedFieldByField()
     {

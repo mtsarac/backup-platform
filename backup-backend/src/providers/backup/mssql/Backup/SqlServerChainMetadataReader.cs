@@ -23,6 +23,7 @@ internal static class SqlServerChainMetadataReader
         DatabaseServerPath serverFile,
         SqlServerDatabaseInfo database,
         SqlServerClock beforeBackup,
+        SqlServerClock afterBackup,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -39,7 +40,7 @@ internal static class SqlServerChainMetadataReader
                 "The backup file does not contain exactly one backup set, so its chain metadata cannot be read.");
         }
 
-        return Map(rows[0], database, beforeBackup, await ReadClockAsync(session, cancellationToken).ConfigureAwait(false));
+        return Map(rows[0], database, beforeBackup, afterBackup);
     }
 
     internal static DatabaseBackupChainMetadata Map(IReadOnlyDictionary<string, object?> row, SqlServerDatabaseInfo database,
@@ -87,10 +88,8 @@ internal static class SqlServerChainMetadataReader
 
     private static int OffsetAt(DateTime finishedLocal, SqlServerClock beforeBackup, SqlServerClock afterBackup)
     {
-        var larger = Math.Max(beforeBackup.OffsetMinutes, afterBackup.OffsetMinutes);
-        return finishedLocal.AddMinutes(-larger) >= beforeBackup.Utc.AddSeconds(-2)
-            ? larger
-            : Math.Min(beforeBackup.OffsetMinutes, afterBackup.OffsetMinutes);
+        TimeSpan Distance(int offsetMinutes) => (afterBackup.Utc - finishedLocal.AddMinutes(-offsetMinutes)).Duration();
+        return Distance(beforeBackup.OffsetMinutes) < Distance(afterBackup.OffsetMinutes) ? beforeBackup.OffsetMinutes : afterBackup.OffsetMinutes;
     }
 
     private static DatabaseProviderException Missing(string column) =>

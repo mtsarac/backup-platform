@@ -57,7 +57,7 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
             {
                 BackupType = backupType, FirstLsn = (decimal)set[0]!, LastLsn = (decimal)set[1]!, AnchorBaseLsn = (decimal?)set[2],
                 DifferentialBaseLsn = (decimal?)set[3], DatabaseFamilyId = (Guid)set[4]!, RecoveryForkId = (Guid)set[5]!,
-                BackupFinishedAt = finished, LastValidRestoreTime = finished, RecoveryModel = "Full", IsCopyOnly = false, DatabaseName = "Database"
+                BackupFinishedAt = finished, LastValidRestoreTime = finished, RecoveryModel = "Full", IsCopyOnly = false, SourceUtcOffsetMinutes = 0, DatabaseName = "Database"
             });
         }
 

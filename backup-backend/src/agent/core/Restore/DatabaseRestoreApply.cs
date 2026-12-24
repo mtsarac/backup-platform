@@ -30,7 +30,10 @@ internal sealed class DatabaseRestoreApply(DatabaseRestoreContext context)
                 _context.Request.TerminateActiveConnections,
                 _context.Plan!,
                 _context.Request.RestoreTimeout,
-                _context.Request.StopAt) { Files = _context.Request.Files, Clock = _context.Time };
+                _context.Request.StopAt)
+            {
+                Files = _context.Request.Files, Clock = _context.Time, EndOfLogAfterClockChange = _context.Request.EndOfLogAfterClockChange
+            };
         }
         catch (ArgumentException exception)
         {

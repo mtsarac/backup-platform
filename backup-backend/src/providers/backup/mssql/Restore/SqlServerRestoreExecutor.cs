@@ -175,33 +175,11 @@ internal sealed partial class SqlServerRestoreExecutor(ILogger logger, TimeProvi
 
     private static int? FindBulkLoggedInterior(DatabaseRestoreRequest request)
     {
-        if (request.StopAt is not { } stopAt)
-        {
-            return null;
-        }
-
-        for (var index = 0; index < request.Steps.Count; index++)
-        {
-            var step = request.Steps[index];
-            if (step.Inspection.Header.Kind != RestoreBackupKind.TransactionLog || !step.Inspection.Header.HasBulkLoggedData)
-            {
-                continue;
-            }
-
-            var finish = step.Inspection.Header.BackupFinishedAt;
-            if (finish is null)
-            {
-                continue;
-            }
-
-            var start = index == 0 ? null : request.Steps[index - 1].Inspection.Header.BackupFinishedAt;
-            if (stopAt.DateTime < finish && (start is null || stopAt.DateTime > start))
-            {
-                return index + 1;
-            }
-        }
-
-        return null;
+        var header = request.Steps[^1].Inspection.Header;
+        return request.StopAt is { } stopAt && header is { Kind: RestoreBackupKind.TransactionLog, HasBulkLoggedData: true }
+            && stopAt.DateTime < header.BackupFinishedAt
+            ? request.Steps.Count
+            : null;
     }
 
     private async Task StepsAsync(
@@ -275,12 +253,43 @@ internal sealed partial class SqlServerRestoreExecutor(ILogger logger, TimeProvi
             run.MarkStep(statement.Ordinal, statement.Kind, "Applied", null);
         }
 
+        if (!await RecoverAfterClockChangeAsync(session, request, reporter, run, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
         run.RestoreFinishedAt = time.GetUtcNow();
         run.RestoreSucceeded = true;
         reporter.ReportPercent(100);
 
         reporter.EnterStage(RestoreExecutionStage.Finalizing);
         await NormalizeAccessAsync(session, request, sequence, run).ConfigureAwait(false);
+    }
+
+    private async Task<bool> RecoverAfterClockChangeAsync(
+        SqlServerSession session,
+        DatabaseRestoreRequest request,
+        SqlServerRestoreProgressReporter reporter,
+        RestoreRun run,
+        CancellationToken cancellationToken)
+    {
+        if (request.StopAt is null || request.EndOfLogAfterClockChange is not { } endOfLog
+            || await SqlServerRestoreTargetReader.ObserveAsync(session, request.DatabaseName, cancellationToken).ConfigureAwait(false)
+                is not { State: SqlServerDatabaseState.Restoring })
+        {
+            return true;
+        }
+
+        if (!await ExecuteStatementAsync(session, SqlServerRestoreCommandBuilder.BuildRecover(request.DatabaseName), request.RestoreTimeout,
+            reporter.OnInfoMessage, SqlServerRestoreStatement.Restore, reporter, run, cancellationToken).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        run.Warnings.Add(new BackupWarning(SqlServerRestoreWarningCodes.RestoredToEndOfLog,
+            string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The clock of the source server changed near the chosen time, so the last log was restored to its end: the data goes up to {endOfLog.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC.")));
+        return true;
     }
 
     private async Task<bool> ExecuteStatementAsync(

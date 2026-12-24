@@ -132,6 +132,35 @@ public sealed class RestorePlanPrecheckListingTests(PostgreSqlFixture fixture) :
     }
 
     [Fact]
+    public async Task A_time_inside_a_log_is_refused_when_the_offset_of_the_source_is_not_known()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent, BackupStorageExecutionLocation.Agent);
+        await CompleteFullAsync(harness, store, agent, job, "zone-full", T0, Chain(T0.AddMinutes(1), first: ExactLsn, last: ExactLsn + 10));
+        var logAt = T0.AddMinutes(10);
+        await CompleteLogAsync(store, agent, job, "zone-log", logAt, Chain(logAt.AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + 10, last: ExactLsn + 20));
+        await EnableRestoreAsync(agent);
+        var now = T0.AddHours(3);
+        var service = Service(agent.TenantId, now);
+        var inside = new RestorePlanPrecheckRequest(At: T0.AddMinutes(8));
+        var prechecked = await service.PrecheckAsync(agent.TenantId, job.Id, inside, default);
+        await using (var context = fixture.CreatePlatformContext())
+            await context.Database.ExecuteSqlAsync($"""UPDATE backup_artifacts SET "SourceUtcOffsetMinutes" = NULL WHERE "TenantId" = {agent.TenantId.Value}""");
+
+        var refused = await service.PrecheckAsync(agent.TenantId, job.Id, inside, default);
+        var started = await new RestoreStoreFacade(fixture.Options).CreateChainAsync(ChainCommand(agent, job, prechecked.PrecheckId!.Value, now: now), default);
+        var latest = await service.PrecheckAsync(agent.TenantId, job.Id, new RestorePlanPrecheckRequest(Latest: true), default);
+
+        Assert.Equal(RestorePlanCheckOutcome.Invalid, refused.Outcome);
+        Assert.Equal(RestorePlanReasons.SourceTimeZoneUnknown, refused.Reason);
+        Assert.Null(refused.PrecheckId);
+        Assert.Equal(RestoreSourceRejection.SourceTimeZoneUnknown, started.Rejection);
+        Assert.Equal(RestorePlanCheckOutcome.Valid, latest.Outcome);
+    }
+
+    [Fact]
     public async Task A_valid_plan_starts_a_chain_restore_with_ordered_parts_and_per_part_access()
     {
         var harness = new BackupStoreHarness(fixture);
@@ -461,6 +490,7 @@ public sealed class RestorePlanPrecheckListingTests(PostgreSqlFixture fixture) :
 
     private static WireChain Chain(DateTimeOffset at, string type = BackupTypes.Full, decimal? first = null, decimal? last = null) => new()
     {
+        SourceUtcOffsetMinutes = 0,
         BackupType = type,
         FirstLsn = first ?? ExactLsn,
         LastLsn = last ?? ExactLsn + 10,

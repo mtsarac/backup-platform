@@ -8,7 +8,7 @@ public sealed record RestorePlanPrecheckRequest(DateTimeOffset? At = null, bool 
     public void Validate()
     {
         if (At is not null && Latest) throw new ArgumentException("A target time and the latest choice are exclusive.", nameof(At));
-        if (At is { } at && at.Ticks % TimeSpan.TicksPerSecond != 0) throw new InvalidRestoreRequestException("at");
+        RestoreTargetTime.RequireWholeSeconds(At);
         if (PrecheckId == Guid.Empty) throw new InvalidRestoreRequestException("precheckId");
         if (AnchorPrecheckId == Guid.Empty) throw new InvalidRestoreRequestException("anchorPrecheckId");
     }
@@ -30,6 +30,7 @@ public interface IRestorePlanPrecheckStore
     Task<RestorePlanPrecheck?> GetAsync(TenantId tenantId, Guid precheckId, CancellationToken cancellationToken);
     Task SaveAsync(RestorePlanPrecheck precheck, CancellationToken cancellationToken);
     Task SupersedeAsync(TenantId tenantId, Guid precheckId, Guid supersededByPrecheckId, CancellationToken cancellationToken);
+    Task<bool> HaveSourceOffsetsAsync(TenantId tenantId, IReadOnlyList<Guid> artifactIds, CancellationToken cancellationToken);
     Task<AnchorPrecheckVersions?> GetAnchorPrecheckVersionsAsync(TenantId tenantId, Guid precheckId, Guid anchorArtifactId, CancellationToken cancellationToken);
 }
 
@@ -49,14 +50,16 @@ public sealed class RestorePlanPrecheckService(IRestorePlanPrecheckStore store, 
         if (request.PrecheckId is { } precheckId)
         {
             var stored = await store.GetAsync(tenantId, precheckId, cancellationToken) ?? throw new InvalidRestoreRequestException("precheckId");
-            var revalidated = RestorePlanValidator.Revalidate(stored.Plan, resolution, members, sourceVersion, targetVersion);
-            if (!revalidated.RequiresConfirmation) return View(stored.Id, revalidated, resolution, requiresConfirmation: false);
+            var revalidated = await RequireSourceOffsetsAsync(tenantId,
+                RestorePlanValidator.Revalidate(stored.Plan, resolution, members, sourceVersion, targetVersion), cancellationToken);
+            if (!revalidated.RequiresConfirmation) return View(revalidated.IsValid ? stored.Id : null, revalidated, resolution, requiresConfirmation: false);
             RestorePlanPrecheck? fresh = null;
             if (revalidated.Plan is not null) fresh = await SaveAsync(tenantId, jobId, revalidated.Plan, now, cancellationToken);
             if (fresh is not null) await store.SupersedeAsync(tenantId, stored.Id, fresh.Id, cancellationToken);
             return View(fresh?.Id, revalidated, resolution, requiresConfirmation: true);
         }
-        var check = RestorePlanValidator.Check(resolution, members, sourceVersion, targetVersion);
+        var check = await RequireSourceOffsetsAsync(tenantId,
+            RestorePlanValidator.Check(resolution, members, sourceVersion, targetVersion), cancellationToken);
         if (check.Plan is null) return View(null, check, resolution, requiresConfirmation: false);
         var saved = await SaveAsync(tenantId, jobId, check.Plan, now, cancellationToken);
         return View(saved.Id, check, resolution, requiresConfirmation: false);
@@ -72,6 +75,11 @@ public sealed class RestorePlanPrecheckService(IRestorePlanPrecheckStore store, 
             ?? throw new InvalidRestoreRequestException("anchorPrecheckId");
         return (versions.SourceVersion, versions.TargetVersion);
     }
+
+    private async Task<RestorePlanCheck> RequireSourceOffsetsAsync(TenantId tenantId, RestorePlanCheck check, CancellationToken cancellationToken) =>
+        check.Plan?.PartsNeedingSourceOffset() is { Count: > 0 } needed && !await store.HaveSourceOffsetsAsync(tenantId, needed, cancellationToken)
+            ? new(RestorePlanCheckOutcome.Invalid, null, RestorePlanReasons.SourceTimeZoneUnknown)
+            : check;
 
     private async Task<RestorePlanPrecheck> SaveAsync(TenantId tenantId, Guid jobId, RestorePlan plan, DateTimeOffset now, CancellationToken cancellationToken)
     {

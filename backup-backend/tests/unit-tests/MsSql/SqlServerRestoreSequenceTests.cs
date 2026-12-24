@@ -134,4 +134,28 @@ public sealed class SqlServerRestoreSequenceTests
 
         Assert.Equal(SqlServerRestoreReasons.BulkLoggedInteriorUnsupported, sequence.PreCheckFailure?.ReasonCode);
     }
+
+    [Fact]
+    public void AnEarlierBulkLoggedLogIsRestoredWholeAndNeverRefusesTheStopTimeOfALaterLog()
+    {
+        var request = Request(
+            Step(FullFile, RestoreBackupKind.Database, Start.AddHours(1)),
+            Step(LogFile, RestoreBackupKind.TransactionLog, Start.AddHours(3), bulkLogged: true),
+            Step(SecondLogFile, RestoreBackupKind.TransactionLog, Start.AddHours(4))) with { StopAt = Start.AddHours(2).AddMinutes(30) };
+
+        var sequence = SqlServerRestoreExecutor.Prepare(request);
+
+        Assert.Null(sequence.PreCheckFailure);
+        Assert.Contains("STOPAT", sequence.Steps[2].Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AStopTimeWithAFractionOfASecondIsRefusedAndNeverCut()
+    {
+        var request = Request(
+            Step(FullFile, RestoreBackupKind.Database, Start.AddHours(1)),
+            Step(LogFile, RestoreBackupKind.TransactionLog, Start.AddHours(3))) with { StopAt = Start.AddHours(2).AddMilliseconds(500) };
+
+        Assert.Throws<ArgumentException>(() => SqlServerRestoreExecutor.Prepare(request));
+    }
 }

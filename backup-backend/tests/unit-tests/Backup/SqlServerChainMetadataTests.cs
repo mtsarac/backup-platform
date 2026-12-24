@@ -79,6 +79,25 @@ public sealed class SqlServerChainMetadataTests
         Assert.Equal(expectedOffset, metadata.SourceUtcOffsetMinutes);
     }
 
+    [Theory]
+    [InlineData(120, 60, "02:15:00", "00:10:00", "01:15:01", "01:15:00", 60)]
+    [InlineData(60, 120, "03:05:00", "00:50:00", "01:05:01", "01:05:00", 120)]
+    [InlineData(60, 120, "01:55:00", "23:50:00", "00:55:01", "00:55:00", 60)]
+    [InlineData(120, 60, "02:55:00", "23:50:00", "00:55:01", "00:55:00", 120)]
+    public void Map_places_a_long_backup_over_a_change_of_the_clock_by_the_clock_read_right_after_it(int offsetBefore, int offsetAfter,
+        string localFinish, string utcBefore, string utcAfter, string expectedUtc, int expectedOffset)
+    {
+        var row = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["DatabaseName"] = "Sales", ["BackupType"] = 1, ["FirstLSN"] = 1m, ["LastLSN"] = 2m, ["BackupFinishDate"] = At(localFinish)
+        };
+
+        var metadata = SqlServerChainMetadataReader.Map(row, Database(), Clock(offsetBefore, At(utcBefore)), Clock(offsetAfter, At(utcAfter)));
+
+        Assert.Equal(new DateTimeOffset(At(expectedUtc), TimeSpan.Zero), metadata.BackupFinishedAt);
+        Assert.Equal(expectedOffset, metadata.SourceUtcOffsetMinutes);
+    }
+
     private static DateTime At(string time) => Finish.Date + TimeSpan.Parse(time, System.Globalization.CultureInfo.InvariantCulture);
 
     private static SqlServerClock Clock(int offsetMinutes, DateTime utc) => new(offsetMinutes, utc);
