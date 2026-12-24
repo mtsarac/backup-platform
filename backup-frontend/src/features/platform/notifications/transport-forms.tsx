@@ -12,9 +12,13 @@ import { transportVerdict } from './transport-verdict'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { TextInput } from '@/components/ui/text-input'
 import {
-  useClearEmailSecret, useClearSmsSecret, useSetEmailSecret, useSetSmsSecret, useUpdateEmailTransport, useUpdateSmsTransport,
+  useClearEmailSecret, useClearSmsSecret, useClearWebhookSecret, useSetEmailSecret, useSetSmsSecret, useSetWebhookSecret,
+  useTestWebhookTransport, useUpdateEmailTransport, useUpdateSmsTransport, useUpdateWebhookTransport,
 } from './hooks'
-import type { EmailSecurity, EmailTransport, SmsAuthentication, SmsTransport } from './types'
+import type { EmailSecurity, EmailTransport, SmsAuthentication, SmsTransport, WebhookAuthentication, WebhookTransport } from './types'
+import { Link } from 'react-router-dom'
+import { redactedEndpoint } from './redacted-endpoint'
+import { platformPaths } from '@/features/platform/paths'
 import { formatDateTime } from '@/lib/format'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { TechnicalDetails, type TechnicalItem } from '@/components/ui/technical-details'
@@ -197,6 +201,66 @@ export function SmsTransportCard({ transport, onCancel, onDirtyChange }: { trans
       </div>
     </form>
     {authentication !== 'none' && <SecretControl label={authentication === 'bearer' ? tx('Bearer token') : authentication === 'basic' ? tx('Parola') : tx('Header değeri')} transport={transport} onSet={setSecret} onClear={clearSecret} onDraftChange={setSecretTyped} />}
+    </div>
+  </Section>
+}
+
+const webhookAuthLabels: Record<WebhookAuthentication, string> = { get none() { return tx("Yok") }, get bearer() { return tx("Bearer token") }, get hmac() { return tx("HMAC imza") } }
+
+
+export function WebhookTransportCard({ transport, onCancel, onDirtyChange }: { transport: WebhookTransport } & OpenFormProps) {
+  useLanguage()
+  const formId = useId()
+  const save = useUpdateWebhookTransport()
+  const setSecret = useSetWebhookSecret()
+  const clearSecret = useClearWebhookSecret()
+  const test = useTestWebhookTransport()
+  const [enabled, setEnabled] = useState(transport.enabled)
+  const [endpoint, setEndpoint] = useState(transport.endpoint ?? '')
+  const [authentication, setAuthentication] = useState<WebhookAuthentication>(transport.authentication)
+  const [secretTyped, setSecretTyped] = useState(false)
+  const [tested, setTested] = useState<{ target: string; at: string } | null>(null)
+
+  const trimmed = endpoint.trim()
+  let endpointError: string | null = null
+  if (enabled && !trimmed) endpointError = tx('Etkinleştirmek için bir HTTPS adresi girin.')
+  else if (trimmed && (!/^https:\/\//.test(trimmed) || !URL.canParse(trimmed))) endpointError = tx('Adres https:// ile başlamalı ve geçerli olmalı.')
+
+  const dirty = secretTyped || enabled !== transport.enabled || trimmed !== (transport.endpoint ?? '') || authentication !== transport.authentication
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (endpointError) return
+    save.mutate({ enabled, endpoint: trimmed, authentication }, { onSuccess: (saved) => setEndpoint(saved.endpoint ?? '') })
+  }
+
+  function sendTest() {
+    test.mutate(undefined, { onSuccess: () => setTested({ target: redactedEndpoint(trimmed || transport.endpoint), at: new Date().toISOString() }) })
+  }
+
+  const status = transportVerdict(transport)
+  return <Section card headingRef={focusOnMount} title={tx("Webhook")} description={tx("Platform uyarıları bu adrese gönderilir. Gizli değer asla gösterilmez.")} headerClassName="flex-nowrap" actions={<StatusBadge level={status.level}>{status.label}</StatusBadge>}>
+    <div className="space-y-4">
+      <form id={formId} onSubmit={submit} noValidate className="space-y-3">
+        <CheckField label={tx("Webhook aktarımı etkin")} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
+        <Field label={tx("Uç nokta (https://…)")} hint={tx("Yalnızca HTTPS adresi kabul edilir; sorgu dizisi veya parola eklemeyin.")} error={endpointError}>
+          {(control) => <TextInput {...control} value={endpoint} autoComplete="off" onChange={(event) => setEndpoint(event.target.value)} />}
+        </Field>
+        <Field label={tx("Kimlik doğrulama")}>{(control) => <Select {...control} value={authentication} onChange={(event) => setAuthentication(event.target.value as WebhookAuthentication)}>{(Object.keys(webhookAuthLabels) as WebhookAuthentication[]).map((item) => <option key={item} value={item}>{webhookAuthLabels[item]}</option>)}</Select>}</Field>
+        <TechnicalDetails items={secretItems(transport)} />
+        {save.isError && <ErrorNotice error={save.error} />}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" disabled={save.isPending || Boolean(endpointError)}>{save.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button>
+          <Button type="button" variant="outline" disabled={save.isPending} onClick={onCancel}>{tx('Vazgeç')}</Button>
+          <Button type="button" variant="outline" disabled={!transport.configured || test.isPending} onClick={sendTest}>{test.isPending ? tx('Gönderiliyor…') : tx('Deneme gönder')}</Button>
+        </div>
+      </form>
+      {test.error && <ErrorNotice error={test.error} />}
+      {tested && <Notice tone="success" title={tx('Deneme gönderildi')}>
+        {tx('Yanıt (kısaltıldı): {0} · Saat: {1}', { '0': tested.target, '1': formatDateTime(tested.at) })} <Link to={platformPaths.failedDeliveries} className="underline">{tx('Başarısız gönderimler')}</Link>
+      </Notice>}
+      {authentication !== 'none' && <SecretControl label={tx('Webhook gizli değeri')} transport={transport} onSet={setSecret} onClear={clearSecret} onDraftChange={setSecretTyped} />}
     </div>
   </Section>
 }

@@ -5,6 +5,7 @@ type Schemas = components['schemas']
 
 export type EmailSecurity = 'starttls' | 'implicit' | 'none'
 export type SmsAuthentication = 'none' | 'bearer' | 'basic' | 'header'
+export type WebhookAuthentication = 'none' | 'bearer' | 'hmac'
 
 type EmailBody = Schemas['EmailTransportRequest']
 export type EmailTransportInput = Omit<Complete<EmailBody>, 'security' | 'username' | 'fromName'> & Pick<Required<EmailBody>, 'username' | 'fromName'> & { security: EmailSecurity }
@@ -16,7 +17,14 @@ export type SmsTransportInput = Omit<Complete<SmsBody>, 'provider' | 'authentica
 
 export type SmsTransport = Omit<Schemas['SmsTransportResponse'], 'provider' | 'authentication'> & { provider: 'generic-http'; authentication: SmsAuthentication }
 
-export type NotificationTransports = Omit<Schemas['NotificationTransportsResponse'], 'email' | 'sms'> & { email: EmailTransport; sms?: SmsTransport | null }
+export type NotificationTransports = Omit<Schemas['NotificationTransportsResponse'], 'email' | 'sms' | 'webhook'> & { email: EmailTransport; sms?: SmsTransport | null; webhook?: WebhookTransport | null }
+
+type WebhookBody = Schemas['WebhookTransportRequest']
+export type WebhookTransportInput = Omit<Complete<WebhookBody>, 'authentication'> & { authentication: WebhookAuthentication }
+
+export type WebhookTransport = Omit<Schemas['WebhookTransportResponse'], 'authentication'> & { authentication: WebhookAuthentication }
+
+export type NotificationTestResult = Schemas['NotificationTestResponse']
 
 export type FailedDelivery = Schemas['FailedDeliveryResponse']
 
