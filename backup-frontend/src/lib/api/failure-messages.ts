@@ -112,7 +112,7 @@ const messages: Record<string, string> = {
   get copy_only_confirmation_required() { return tx("Bu veritabanının zaten bir yedek zinciri var. Copy-only işi onaylayın ya da yedek türlerini mevcut işe ekleyin.") },
   get active_run() { return tx('Bu iş için zaten süren bir yedekleme vardı, bu yüzden atlandı.') },
   get grace_elapsed() { return tx('Yedekleme bilgisayarı çevrimdışıydı ve gecikme payı doldu.') },
-  get superseded_by_later_occurrence() { return tx('Daha sonraki bir zamanlama bu zamanı yerine geçti; yeni yedekleme başlatılmadı.') },
+  get superseded_by_later_occurrence() { return tx('Daha sonraki bir zamanlama bunun yerine geçti; yeni yedekleme başlatılmadı.') },
   get job_disabled() { return tx('İş devre dışı olduğu için bu zamanlama atlandı.') },
   get schedule_disabled() { return tx('Bu yedek türünün zamanlaması kapalı olduğu için atlandı.') },
   get no_active_chain() { return tx('Etkin bir yedek zinciri olmadığı için atlandı; önce tam yedek alın.') },

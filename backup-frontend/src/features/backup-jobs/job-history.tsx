@@ -40,7 +40,7 @@ export function JobHistory({ jobId }: { jobId: string }) {
       ? <Link className={linkClass} to={`/tenants/${tenantId}/backup-runs/${row.runId}`}>{formatDateTime(row.at)}</Link>
       : formatDateTime(row.at) },
     { key: 'backupType', sortable: true, header: tx('Tür'), render: row => statusLabel('backupType', row.backupType) },
-    { key: 'result', sortable: true, card: 'status', header: tx('Sonuç'), render: row => <span className="space-y-1">
+    { key: 'result', sortable: true, width: 'w-72', card: 'status', header: tx('Sonuç'), render: row => <span className="space-y-1">
       <StatusBadge status={row.result} domain={row.isRun ? 'general' : 'occurrenceOutcome'} />
       <span className="block text-xs text-muted-foreground">{row.isRun ? tx('Yedekleme') : tx('Atlanan zamanlama')}</span>
     </span> },

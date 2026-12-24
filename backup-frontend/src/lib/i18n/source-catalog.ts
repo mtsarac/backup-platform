@@ -4196,7 +4196,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Zincir yok": { tr: "Zincir yok", en: "No active chain" },
   "Bu iş için zaten süren bir yedekleme vardı, bu yüzden atlandı.": { tr: "Bu iş için zaten süren bir yedekleme vardı, bu yüzden atlandı.", en: "A backup was already running for this job, so it was skipped." },
   "Yedekleme bilgisayarı çevrimdışıydı ve gecikme payı doldu.": { tr: "Yedekleme bilgisayarı çevrimdışıydı ve gecikme payı doldu.", en: "The backup computer was offline and the grace period elapsed." },
-  "Daha sonraki bir zamanlama bu zamanı yerine geçti; yeni yedekleme başlatılmadı.": { tr: "Daha sonraki bir zamanlama bu zamanı yerine geçti; yeni yedekleme başlatılmadı.", en: "A later schedule superseded this time; no new backup was started." },
+  "Daha sonraki bir zamanlama bunun yerine geçti; yeni yedekleme başlatılmadı.": { tr: "Daha sonraki bir zamanlama bunun yerine geçti; yeni yedekleme başlatılmadı.", en: "A later schedule replaced this one; no new backup was started." },
   "İş devre dışı olduğu için bu zamanlama atlandı.": { tr: "İş devre dışı olduğu için bu zamanlama atlandı.", en: "This schedule was skipped because the job is disabled." },
   "Bu yedek türünün zamanlaması kapalı olduğu için atlandı.": { tr: "Bu yedek türünün zamanlaması kapalı olduğu için atlandı.", en: "Skipped because the schedule for this backup type is off." },
   "Etkin bir yedek zinciri olmadığı için atlandı; önce tam yedek alın.": { tr: "Etkin bir yedek zinciri olmadığı için atlandı; önce tam yedek alın.", en: "Skipped because there is no active backup chain. Take a full backup first." },
