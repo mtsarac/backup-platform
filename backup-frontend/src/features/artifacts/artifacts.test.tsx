@@ -10,7 +10,7 @@ import { ArtifactTechnical } from './artifact-technical'
 import { ApiError, apiRequest } from '@/lib/api/client'
 import type { BackupArtifact, BackupReplica } from './types'
 import { canCancelDeletion, deletionHasScheduledWork, deletionInProgress } from './format'
-import { getDownloadAvailability } from './api'
+import { getDownloadAvailability, getDownloadStatus, prepareDownload } from './api'
 import { failureMessage } from '@/lib/api/failure-messages'
 import type * as ArtifactApi from './api'
 
@@ -32,6 +32,8 @@ vi.mock('@/features/auth/use-auth', () => ({ useAuth: () => ({ user: { role: per
 
 vi.mock('./api', async (importOriginal) => ({
   ...await importOriginal<typeof ArtifactApi>(),
+  prepareDownload: vi.fn(),
+  getDownloadStatus: vi.fn(),
   getDownloadAvailability: vi.fn().mockResolvedValue({ available: false, reason: 'replica_unavailable', replicas: [], checksum: 'abc123', sizeBytes: 4096 }),
 }))
 const replica: BackupReplica = {
@@ -356,5 +358,25 @@ describe('technical details of a backup file', () => {
     expect(screen.getByRole('table', { name: 'Kopyalar' })).toHaveTextContent('Backup storage')
     expect(screen.getByText(/Fiziksel dosya kaldırıldı/)).toBeVisible()
     for (const internal of ['replica-internal', 'not-shown-key', 'attempt-internal']) expect(screen.queryByText(internal)).not.toBeInTheDocument()
+  })
+})
+
+describe('Download dialog', () => {
+  it('still starts a download that becomes ready after the dialog was closed', async () => {
+    request.mockImplementation(async (path) => answering(path, artifact()))
+    vi.mocked(getDownloadAvailability).mockResolvedValue({ available: true, replicas: [], checksum: 'abc123', sizeBytes: 4096 } as never)
+    vi.mocked(prepareDownload).mockResolvedValue({ sessionId: 's1', downloadUrl: '/api/downloads/s1', filename: 'a.bak' } as never)
+    let state = 'Preparing'
+    vi.mocked(getDownloadStatus).mockImplementation(async () => ({ state, transferredBytes: 0 }) as never)
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'İndir' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Yedeklemeyi indir' }))
+    await waitFor(() => expect(getDownloadStatus).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: 'Kapat' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    state = 'Ready'
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    click.mockRestore()
   })
 })

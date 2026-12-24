@@ -38,7 +38,7 @@ import { ArtifactVerificationSection } from '@/features/restores/verification'
 import { useRestores } from '@/features/restores/hooks'
 import { backupFacts } from '@/features/artifacts/backup-facts'
 import { restoreIneligibility } from '@/features/artifacts/restore-eligibility'
-import { artifactState } from '@/features/artifacts/format'
+import { artifactState, deletionInProgress } from '@/features/artifacts/format'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { Breadcrumbs } from '@/components/ui/page-header'
 
@@ -280,12 +280,10 @@ function BackupDetail({ id }: { id: string }) {
               {replication && <ReplicaRepair artifact={artifact} replication={replication} />}
               {!replication && <Card padding="none"><EmptyState message={tx("Kopya bilgisi yok.")} /></Card>}
             </>}
-            {tab === 'files' && (artifact ? <div className="space-y-6">
-              <div className="grid items-start gap-6 lg:grid-cols-2">
-                <ArtifactSummary artifact={artifact} />
-                <ArtifactRetention artifact={artifact} />
-              </div>
-              <ArtifactActions id={artifact.id} />
+            {tab === 'files' && (artifact ? <div className="grid items-start gap-6 lg:grid-cols-2">
+              <ArtifactSummary artifact={artifact} />
+              {!deletionInProgress(artifact) && <ArtifactRetention artifact={artifact} />}
+              <div className={deletionInProgress(artifact) ? 'min-w-0' : 'min-w-0 lg:col-span-2'}><ArtifactActions id={artifact.id} /></div>
             </div> : <Card padding="none"><EmptyState icon={History} message={tx("Bu denemede kayıtlı yedek dosyası yok.")} /></Card>)}
             {tab === 'restoreTest' && (artifact
               ? <ArtifactVerificationSection tenantId={tenantId} artifact={artifact} />

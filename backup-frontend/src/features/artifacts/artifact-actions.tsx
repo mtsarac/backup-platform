@@ -21,10 +21,10 @@ import { linkClass } from '@/components/ui/form-styles'
 import { storageProviderLabel } from '@/features/storage-connections/labels'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 
-function PartDialog({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+function PartDialog({ label, open = true, keepMounted, onClose, children }: { label: string; open?: boolean; keepMounted?: boolean; onClose: () => void; children: ReactNode }) {
   useLanguage()
-  return <Dialog.Root open onOpenChange={open => { if (!open) onClose() }} disablePointerDismissal>
-    <Dialog.Portal>
+  return <Dialog.Root open={open} onOpenChange={next => { if (!next) onClose() }} disablePointerDismissal>
+    <Dialog.Portal keepMounted={keepMounted}>
       <Dialog.Backdrop className="fixed inset-0 z-40 bg-scrim" />
       <DialogPopup aria-label={label} className="max-w-5xl">
         <DialogBody className="py-6 **:data-[slot=card]:max-w-none **:data-[slot=card]:border-0 **:data-[slot=card]:bg-transparent **:data-[slot=card]:p-0">{children}</DialogBody>
@@ -57,6 +57,7 @@ export function ArtifactActions({ id }: { id: string }) {
   const [abandonReplicaId, setAbandonReplicaId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [showDownload, setShowDownload] = useState(false)
+  const [downloadOpened, setDownloadOpened] = useState(false)
   const [showShares, setShowShares] = useState(false)
   const deletion = useDeletionCheck(tenantId, id, dialogOpen)
   const busy = requestDelete.isPending || cancelDelete.isPending || abandonDelete.isPending || retryDelete.isPending
@@ -89,7 +90,7 @@ export function ArtifactActions({ id }: { id: string }) {
           {artifact.state !== 'Deleted' && (canDownload || large && (artifact.state === 'Available' || canRequestDelete)) && <Section card title={tx('Yedek dosyası işlemleri')}>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
               <div role="group" aria-label={tx('Yedek dosyası işlemleri')} className="flex flex-wrap gap-2">
-                {canDownload && <Button variant="outline" aria-haspopup="dialog" onClick={() => setShowDownload(true)}>{tx('İndir')}</Button>}
+                {canDownload && <Button variant="outline" aria-haspopup="dialog" onClick={() => { setDownloadOpened(true); setShowDownload(true) }}>{tx('İndir')}</Button>}
                 {large && artifact.state === 'Available' && <Button variant="outline" aria-haspopup="dialog" onClick={() => setShowShares(true)}>{tx('Paylaş')}</Button>}
               </div>
               {large && canRequestDelete && <div className="w-full border-t border-border pt-3 sm:ml-auto sm:w-auto sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
@@ -97,7 +98,7 @@ export function ArtifactActions({ id }: { id: string }) {
               </div>}
             </div>
           </Section>}
-          {showDownload && canDownload && <PartDialog label={tx('İndir')} onClose={() => setShowDownload(false)}><ArtifactDownload tenantId={tenantId} artifactId={id} eligible={artifact.state === 'Available'} /></PartDialog>}
+          {downloadOpened && canDownload && <PartDialog label={tx('İndir')} open={showDownload} keepMounted onClose={() => setShowDownload(false)}><ArtifactDownload tenantId={tenantId} artifactId={id} eligible={artifact.state === 'Available'} hidden={!showDownload} /></PartDialog>}
           {large && showShares && artifact.state === 'Available' && <PartDialog label={tx('Paylaşımlar')} onClose={() => setShowShares(false)}><ArtifactSharesSection tenantId={tenantId} artifact={artifact} /></PartDialog>}
           {!large && artifact.state === 'Available' && <ArtifactSharesSection tenantId={tenantId} artifact={artifact} readOnly />}
           {user?.role === 'PlatformAdmin' && <Notice tone="info">{tx('Platform yöneticileri doğrudan indirme yapamaz. İndirmek için bu yedek dosyasına ait etkin bir paylaşım gerekir.')}</Notice>}
