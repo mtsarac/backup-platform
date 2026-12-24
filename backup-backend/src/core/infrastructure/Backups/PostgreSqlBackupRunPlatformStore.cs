@@ -150,12 +150,12 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         }, cancellationToken);
     public async Task<BackupMutationResult> CompleteAttemptAsync(BackupLeaseCommand command, ApplicationCompletion completion, CancellationToken cancellationToken)
     {
-        if (completion is { Outcome: "Failed", ReasonCode: BackupFailureCodes.QuotaExceeded })
+        if (completion is { Outcome: "Failed", ReasonCode: BackupFailureCodes.QuotaExceeded or BackupFailureCodes.ResultRefused or BackupFailureCodes.ServerOutdated })
         {
             await using var context = PlatformOperationsDbContext.Create(options);
             if (await context.BackupRunAttempts.AsNoTracking().AnyAsync(attempt => attempt.TenantId == command.TenantId && attempt.AgentId == command.AgentId
                 && attempt.Id == command.AttemptId && attempt.LeaseToken == command.LeaseToken && attempt.Status == BackupStatus.Failed
-                && attempt.TerminalReason == BackupFailureCodes.QuotaExceeded, cancellationToken))
+                && attempt.TerminalReason == completion.ReasonCode, cancellationToken))
                 return BackupMutationResult.Accepted;
         }
         return await CompleteAttemptCoreAsync(command, completion, cancellationToken);

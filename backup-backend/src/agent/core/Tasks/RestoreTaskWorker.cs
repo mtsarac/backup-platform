@@ -176,7 +176,7 @@ public sealed partial class RestoreTaskWorker : IAgentTaskSink
             await reporting.ConfigureAwait(false);
             if (!lifetime.IsCancellationRequested)
             {
-                await CompleteAsync(task.AttemptId, completion, lifetime.Token).ConfigureAwait(false);
+                await CompleteAsync(task, completion, lifetime.Token).ConfigureAwait(false);
             }
         }
         finally

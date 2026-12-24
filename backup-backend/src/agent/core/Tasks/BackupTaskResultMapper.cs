@@ -33,7 +33,9 @@ public enum BackupTaskFailureCode
     ServerCertificateUntrusted,
     ServerTlsUnavailable,
     AgentNotConfigured,
-    WalSegmentRemoved
+    WalSegmentRemoved,
+    ResultRefused,
+    ResultNotAccepted
 }
 
 internal static class BackupTaskResultMapper

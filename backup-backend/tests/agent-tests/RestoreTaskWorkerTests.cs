@@ -307,15 +307,16 @@ public sealed class RestoreTaskWorkerTests
     }
 
     [Fact]
-    public async Task A_conflicting_completion_is_not_retried()
+    public async Task A_refused_completion_is_reported_once_as_refused_and_nothing_is_sent_again()
     {
         await using var harness = new RestoreTaskHarness();
         harness.Client.OnComplete = _ => Fail<bool>(AgentBackendFailureKind.Rejected);
         harness.Start();
         Assert.True(harness.Worker.TryPublish(harness.Envelope()));
-        await Wait.UntilAsync(() => harness.Client.Completions.Count == 1, "completion");
+        await Wait.UntilAsync(() => harness.Client.Completions.Count == 2, "refused report");
         await harness.Time.AdvanceAsync(TimeSpan.FromSeconds(30));
-        Assert.Single(harness.Client.Completions);
+        Assert.Equal(2, harness.Client.Completions.Count);
+        Assert.Equal(RestoreAgentFailureCodes.ResultNotAccepted, harness.Client.Completions.Last().FailureCode);
     }
 
     [Fact]
