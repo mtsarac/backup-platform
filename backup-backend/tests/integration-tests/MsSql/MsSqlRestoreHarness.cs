@@ -126,7 +126,7 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture, ILogger<SqlServerR
     public async Task<string> CreateTargetAsync(string tag, int rows = 1)
     {
         var name = NewName(tag);
-        await fixture.ExecuteAsync($"CREATE DATABASE {Quote(name)}");
+        await fixture.ExecuteCreatingAsync(name, $"CREATE DATABASE {Quote(name)}");
         await ExecuteInAsync(name, "CREATE TABLE dbo.Notes (Id int IDENTITY PRIMARY KEY, Body nvarchar(400) NOT NULL); CREATE TABLE dbo.OnlyInTarget (Id int)");
         await ExecuteInAsync(name, $"INSERT dbo.Notes (Body) SELECT TOP ({rows}) N'target marker' FROM sys.all_columns");
         return name;

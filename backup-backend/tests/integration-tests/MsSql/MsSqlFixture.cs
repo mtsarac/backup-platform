@@ -120,18 +120,24 @@ public sealed class MsSqlFixture : IAsyncLifetime
     {
         _databases.Add(name);
         var identifier = SqlServerBackupCommandBuilder.QuoteIdentifier(name);
-        await ExecuteAsync($"CREATE DATABASE {identifier}");
+        await ExecuteCreatingAsync(name, $"CREATE DATABASE {identifier}");
         await GrantBackupOperatorsAsync(name);
     }
 
-    public Task ExecuteAsync(string sql) => SqlServerDeadlockRetry.RunAsync(async () =>
+    public Task ExecuteAsync(string sql) => SqlServerDeadlockRetry.RunAsync(() => ExecuteOnceAsync(sql));
+
+    public Task ExecuteCreatingAsync(string database, string sql) => SqlServerDeadlockRetry.RunAsync(
+        () => ExecuteOnceAsync(sql),
+        () => ExecuteAsync($"IF DB_ID({SqlServerBackupCommandBuilder.QuoteStringLiteral(database)}) IS NOT NULL DROP DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(database)}"));
+
+    public async Task ExecuteOnceAsync(string sql)
     {
         await using var connection = await OpenAdminAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
         command.CommandTimeout = 300;
         await command.ExecuteNonQueryAsync();
-    });
+    }
 
     public async Task<IReadOnlyList<object?[]>> QueryAsync(string sql)
     {
@@ -197,7 +203,7 @@ public sealed class MsSqlFixture : IAsyncLifetime
     private async Task CreateDatabaseAsync(string name, string recoveryModel)
     {
         _databases.Add(name);
-        await ExecuteAsync($"CREATE DATABASE [{name}]");
+        await ExecuteCreatingAsync(name, $"CREATE DATABASE [{name}]");
         await ExecuteAsync($"ALTER DATABASE [{name}] SET RECOVERY {recoveryModel}");
         await ExecuteAsync($"ALTER DATABASE [{name}] SET COMPATIBILITY_LEVEL = 130");
     }
