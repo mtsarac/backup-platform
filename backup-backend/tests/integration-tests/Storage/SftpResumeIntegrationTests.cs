@@ -130,6 +130,32 @@ public sealed class SftpResumeIntegrationTests
         await _provider.AbortTransferAsync(_key, state, CancellationToken.None);
     }
 
+    [Theory]
+    [InlineData(48, false)]
+    [InlineData(48, true)]
+    [InlineData(128, false)]
+    [InlineData(128, true)]
+    public async Task Abort_RemovesThePartialOfALongDatabaseName(int length, bool encrypted)
+    {
+        var database = string.Concat(Enumerable.Repeat("şğü_数据", length))[..length];
+        var name = BackupPlatform.Contracts.Backups.ManagedBackupLayout.StagedFileName(database, DateTimeOffset.UtcNow, Guid.NewGuid())
+            + (encrypted ? ".bpe" : "");
+        var key = new StorageObjectKey($"{_tenantId:N}/job/run/attempt/{name}");
+        var partial = new StorageObjectKey($"{_tenantId:N}/job/run/attempt/{TemporaryObjectName.Fixed(name)}");
+        var content = RandomNumberGenerator.GetBytes(300_000);
+        string? state = null;
+
+        await Assert.ThrowsAsync<StorageException>(() => _provider.PutAsync(key, new BreakingStream(content[..100_000]),
+            new(StorageOverwritePolicy.Fail, ContentChecksum.Sha256(SHA256.HashData(content)), content.Length)
+            { RecordCheckpointAsync = (checkpoint, _) => { state = checkpoint.ProviderState; return Task.CompletedTask; } },
+            null, CancellationToken.None));
+        Assert.True(await _provider.ExistsAsync(partial, CancellationToken.None));
+
+        await _provider.AbortTransferAsync(key, state!, CancellationToken.None);
+
+        Assert.False(await _provider.ExistsAsync(partial, CancellationToken.None));
+    }
+
     private sealed class BreakingStream(byte[] content) : MemoryStream(content)
     {
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
