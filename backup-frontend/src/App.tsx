@@ -6,8 +6,8 @@ import { PlatformAdminRoute } from './components/auth/platform-admin-route'
 import { QueryState } from './components/data/query-state'
 import { useAuth } from './features/auth/use-auth'
 import { TenantProvider } from './features/tenancy/tenant-provider'
-const ProductPage = lazy(() => import('./pages/product/product-page').then((m) => ({ default: m.ProductPage })))
-const PrivacyPage = lazy(() => import('./pages/privacy/privacy-page').then((m) => ({ default: m.PrivacyPage })))
+import { ProductPage } from './pages/product/product-page'
+import { PrivacyPage } from './pages/privacy/privacy-page'
 import { LoginPage } from './pages/login/login-page'
 import { Button } from './components/ui/button'
 import { NotFound } from './components/layout/not-found'

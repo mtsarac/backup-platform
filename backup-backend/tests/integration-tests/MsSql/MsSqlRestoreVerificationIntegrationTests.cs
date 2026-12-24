@@ -106,13 +106,24 @@ public sealed class MsSqlRestoreVerificationIntegrationTests(MsSqlFixture fixtur
     }
 
     [Fact]
-    public async Task APageDamagedAfterTheRestoreFailsTheIntegrityCheckAndStopsTheDependentCheck()
+    public Task APageDamagedAfterTheRestoreFailsTheIntegrityCheckAndStopsTheDependentCheck() =>
+        DamagedPageFailsTheIntegrityCheckAsync("DATA_PAGE");
+
+    [Fact]
+    public Task AnAllocationPageDamagedAfterTheRestoreFailsTheIntegrityCheckAndStopsTheDependentCheck() =>
+        DamagedPageFailsTheIntegrityCheckAsync("IAM_PAGE");
+
+    [Fact]
+    public Task AnIndexPageDamagedAfterTheRestoreFailsTheIntegrityCheckAndStopsTheDependentCheck() =>
+        DamagedPageFailsTheIntegrityCheckAsync("INDEX_PAGE");
+
+    private async Task DamagedPageFailsTheIntegrityCheckAsync(string pageType)
     {
         var name = await RestoredVerificationDatabaseAsync();
         var quoted = MsSqlRestoreHarness.Quote(name);
         var page = (await fixture.QueryAsync(
             $"SELECT TOP (1) allocated_page_file_id, allocated_page_page_id FROM sys.dm_db_database_page_allocations(DB_ID({MsSqlRestoreHarness.Literal(name)}), OBJECT_ID({MsSqlRestoreHarness.Literal($"{quoted}.dbo.Notes")}), NULL, NULL, 'DETAILED') "
-            + "WHERE page_type_desc = N'DATA_PAGE' ORDER BY allocated_page_page_id"))[0];
+            + $"WHERE page_type_desc = N'{pageType}' ORDER BY allocated_page_page_id"))[0];
         await fixture.ExecuteAsync($"ALTER DATABASE {quoted} SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
         await fixture.ExecuteAsync($"DBCC WRITEPAGE({MsSqlRestoreHarness.Literal(name)}, {page[0]}, {page[1]}, 200, 4, 0xDEADBEEF, 1)");
         await fixture.ExecuteAsync($"ALTER DATABASE {quoted} SET OFFLINE WITH ROLLBACK IMMEDIATE");

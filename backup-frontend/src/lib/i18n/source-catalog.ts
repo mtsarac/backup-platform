@@ -4024,4 +4024,10 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Bu alana bağlı çalışma alanlarının yedekleme durumu değişebilir.": { tr: "Bu alana bağlı çalışma alanlarının yedekleme durumu değişebilir.", en: "Backup availability may change for workspaces using this area." },
   "Hayır. Alan kaydı silinir.": { tr: "Hayır. Alan kaydı silinir.", en: "No. The area record is removed." },
   "Evet. Durum yeniden değiştirilebilir.": { tr: "Evet. Durum yeniden değiştirilebilir.", en: "Yes. The state can be changed again." },
+  "Liste güncel değil. Son güncelleme: {0}": { tr: "Liste güncel değil. Son güncelleme: {0}", en: "Out of date. Last updated: {0}" },
+  "Liste güncel değil. Son güncelleme zamanı bilinmiyor.": { tr: "Liste güncel değil. Son güncelleme zamanı bilinmiyor.", en: "Out of date. Last update time unknown." },
+  "Bazı sunucuların listesi güncel değil. En eski güncelleme: {0}": { tr: "Bazı sunucuların listesi güncel değil. En eski güncelleme: {0}", en: "Some server lists are out of date. Oldest update: {0}" },
+  "Bazı sunucuların listesi güncel değil. Son güncelleme zamanı bilinmiyor.": { tr: "Bazı sunucuların listesi güncel değil. Son güncelleme zamanı bilinmiyor.", en: "Some server lists are out of date. Last update time unknown." },
+  "Oturum": { tr: "Oturum", en: "Session" },
+  "Diğer oturumlar": { tr: "Diğer oturumlar", en: "Other sessions" },
 }

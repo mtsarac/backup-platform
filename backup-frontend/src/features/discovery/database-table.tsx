@@ -58,6 +58,7 @@ export function DatabaseTable({ instance, selected = [], onChange, onCredentials
   const clear = () => { setSearch(''); setAvailability(''); setPage(1) }
   return <DataTable rows={listed.rows} columns={shown} keyExtractor={db => db.name} caption={tx("Veritabanları")} emptyMessage={tx("Bu sunucuda listelenmiş veritabanı yok.")}
     filtering={Boolean(search.trim() || availability)} noResultsMessage={tx("Filtrelere uygun veritabanı bulunamadı.")} onClearFilters={clear}
+    staleData={stale ? { lastDataAt: instance.databasesCheckedAt } : undefined}
     sort={{ key: sort.key, direction: sort.direction, first: { name: 'asc', backup: 'asc', jobs: 'desc' }, onChange: (key, direction) => { setSort({ key, direction }); setPage(1) } }}
     toolbar={{
       search: { value: search, onChange: value => { setSearch(value); setPage(1) }, label: tx('Veritabanı ara'), placeholder: tx('Ad, neden veya iş') },
