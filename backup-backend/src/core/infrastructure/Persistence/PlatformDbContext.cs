@@ -220,6 +220,7 @@ public class PlatformDbContext : DbContext
         modelBuilder.Entity<NotificationEvent>().HasQueryFilter(notification =>
             IsPlatformOperations || (CurrentTenantId != null && notification.TenantId == CurrentTenantId));
         modelBuilder.Entity<UserNotification>().HasQueryFilter(_ => IsPlatformOperations);
+        modelBuilder.Entity<PlatformFailedRunDigestEntry>().HasQueryFilter(_ => IsPlatformOperations);
         modelBuilder.Entity<BackupDeletionRecord>().HasQueryFilter(record =>
             IsPlatformOperations || (CurrentTenantId != null && record.TenantId == CurrentTenantGuid));
         modelBuilder.Entity<BackupCapacityCounter>().HasQueryFilter(counter =>
