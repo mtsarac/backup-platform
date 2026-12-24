@@ -10,7 +10,10 @@ using Npgsql;
 
 namespace BackupPlatform.IntegrationTests;
 
-internal sealed record RestoreTask(Guid OperationId, Guid AttemptId, Guid LeaseToken, JsonElement Snapshot);
+internal sealed record RestoreTask(Guid OperationId, Guid AttemptId, Guid LeaseToken, JsonElement Snapshot)
+{
+    public Guid ArtifactId => Snapshot.GetProperty("parts")[0].GetProperty("artifactId").GetGuid();
+}
 
 internal sealed class RestoreApiScenario : IAsyncDisposable
 {

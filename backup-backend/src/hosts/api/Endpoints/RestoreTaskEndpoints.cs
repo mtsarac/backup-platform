@@ -1,3 +1,4 @@
+using BackupPlatform.Domain.Restores;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Backups;
@@ -14,7 +15,7 @@ public static class RestoreTaskEndpoints
     public static IEndpointRouteBuilder MapRestoreTaskEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var restores = endpoints.MapGroup("/api/agent/restores/{attemptId:guid}")
-            .WithMetadata(new AgentApiEndpoint(), new RequiresAgentProtocol(), new RequestSizeLimitAttribute(64 * 1024))
+            .WithMetadata(new AgentApiEndpoint(), new RequiresAgentProtocol(), new RequestSizeLimitAttribute(RestoreOperation.MaxResultJsonLength + 4 * 1024))
             .RequireAuthorization(AuthorizationPolicies.Agent);
         restores.MapPost("/start", StartAsync);
         restores.MapPost("/lease", RenewAsync);

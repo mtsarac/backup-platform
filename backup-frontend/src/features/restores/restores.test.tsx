@@ -585,6 +585,13 @@ describe('RestoreDetailPage', () => {
     for (const raw of ['restore-1', 'artifact-1', 'agent-1', 'replica-1', 'PartiallyRestored', 'SqlRestoreFailed', 'localhost']) expect(visibleLeaves(raw), raw).toEqual([])
   })
 
+  it('names the failed part of a chain restore with its type and reason', async () => {
+    const part = (ordinal: number, backupType: string, outcome: string, failureCode: string | null) => ({ ordinal, artifactId: `artifact-${ordinal}`, replicaId: `replica-${ordinal}`, backupType, outcome, failureCode })
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({ ...failed, failureCode: 'ReplicaUnavailable', result: { preCheck: [], warnings: [], fileMappings: [], checksumVerified: false, backupVerified: false, parts: [part(1, 'Full', 'NotApplied', null), part(2, 'TransactionLog', 'Failed', 'replica-checksum-mismatch')] } } as unknown as RestoreView)
+    renderWithClient(detailRoutes, detailUrl)
+    expect(await screen.findByText(/2\. parça \(İşlem günlüğü yedeklemesi\): Kopyanın içeriği yedekle eşleşmiyor\./)).toBeInTheDocument()
+  })
+
   it('keeps the technical details collapsed and copyable as one block', async () => {
     vi.mocked(RestoreApi.getRestore).mockResolvedValue(failed)
     renderWithClient(detailRoutes, detailUrl)

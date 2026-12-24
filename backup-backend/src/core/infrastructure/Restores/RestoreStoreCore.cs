@@ -473,12 +473,12 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
                     var token = Guid.NewGuid();
                     if (chosenCandidate.Id != next.ReplicaId && next.SwitchReplica(chosenCandidate, decision!.Access!.Value))
                         AddAudit(context, next, now, null, "restore.replica_fallback");
-                    var partReplicas = await ResolvePartReplicasAsync(context, next, agentId, now, direct, cancellationToken);
-                    if (partReplicas is null && next.Parts.Count > 0)
+                    var (partReplicas, unusable) = await ResolvePartReplicasAsync(context, next, agentId, now, direct, cancellationToken);
+                    if (unusable is not null)
                     {
                         var partFailToken = Guid.NewGuid();
                         next.Claim(partFailToken, now, leaseDuration);
-                        next.Complete(partFailToken, now, new RestoreCompletion(RestoreStatus.Failed, RestoreAgentFailureCodes.ReplicaUnavailable, RestoreTargetState.NotModified, null, TemporaryDatabaseRemoved: true));
+                        next.Complete(partFailToken, now, UnusablePart(next, unusable));
                         AddTerminalAudits(context);
                         await context.SaveChangesAsync(cancellationToken);
                         continue;
@@ -586,8 +586,8 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
 
         var token = Guid.NewGuid();
         op.Claim(token, now, leaseDuration);
-        var partReplicas = await ResolvePartReplicasAsync(context, op, agentId, now, direct, cancellationToken);
-        if (op.PinsAreActive && lockedReplica.Status is BackupReplicaStatus.Available or BackupReplicaStatus.DeletePending && (partReplicas is not null || op.Parts.Count == 0))
+        var (partReplicas, unusable) = await ResolvePartReplicasAsync(context, op, agentId, now, direct, cancellationToken);
+        if (op.PinsAreActive && lockedReplica.Status is BackupReplicaStatus.Available or BackupReplicaStatus.DeletePending && unusable is null)
         {
             var claim = new RestoreClaim(op, op.CurrentAttempt, lockedReplica, engine, artifact.Format, artifact.SourceChecksum, partReplicas);
             AddTerminalAudits(context);
@@ -596,7 +596,9 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
             return new(ClaimFinalizeOutcome.Claimed, claim);
         }
 
-        op.Complete(token, now, new RestoreCompletion(RestoreStatus.Failed, RestoreAgentFailureCodes.ReplicaUnavailable, RestoreTargetState.NotModified, null, TemporaryDatabaseRemoved: true));
+        op.Complete(token, now, unusable is null
+            ? new RestoreCompletion(RestoreStatus.Failed, RestoreAgentFailureCodes.ReplicaUnavailable, RestoreTargetState.NotModified, null, TemporaryDatabaseRemoved: true)
+            : UnusablePart(op, unusable));
         AddTerminalAudits(context);
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -665,12 +667,12 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
                                   select artifact.SourceMetadataJson).SingleOrDefaultAsync(cancellationToken);
             if (metadata is not null) engine = BackupArtifactEngine.Read(metadata);
         }
-        var replicaId = Guid.Empty;
+        Guid? missingReplicaId = null;
         Dictionary<Guid, RestorePartOutcome> before = [];
         var outcome = await MutateAttemptAsync(command, operation =>
         {
             before = operation.Parts.ToDictionary(part => part.Id, part => part.Outcome);
-            replicaId = operation.ReplicaId;
+            missingReplicaId = MissingReplica(operation, completion);
             if (operation.Purpose != RestorePurpose.Execution && completion.Status == RestoreStatus.Succeeded)
             {
                 var result = RestoreInputValidation.ReadResult(completion.ResultJson);
@@ -682,10 +684,19 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
             if (operation.IsTerminal && SameJson(operation.ResultJson, completion.ResultJson)) completion = completion with { ResultJson = operation.ResultJson };
             operation.Complete(command.LeaseToken, command.Now, completion);
         }, cancellationToken, (operation, context) => AddPartAudits(context, operation, before, command.Now));
-        if (outcome == BackupMutationResult.Accepted && completion.Status == RestoreStatus.Failed && replicaId != Guid.Empty
-            && RestoreInputValidation.ReadResult(completion.ResultJson)?.PreCheck.Any(item => item.CheckId == AgentSourceReplicaCheck && item.ReasonCode == AgentReplicaMissingReason) == true)
-            await new PostgreSqlReplicaMissingReporter(options).ReportMissingAsync(command.TenantId, replicaId, CancellationToken.None);
+        if (outcome == BackupMutationResult.Accepted && completion.Status == RestoreStatus.Failed && missingReplicaId is { } missing)
+            await new PostgreSqlReplicaMissingReporter(options).ReportMissingAsync(command.TenantId, missing, CancellationToken.None);
         return outcome;
+    }
+
+    private static Guid? MissingReplica(RestoreOperation operation, RestoreCompletion completion)
+    {
+        var result = RestoreInputValidation.ReadResult(completion.ResultJson);
+        if (result?.Parts.FirstOrDefault(part => part.FailureCode == AgentReplicaMissingReason) is { } failed)
+            return operation.Parts.SingleOrDefault(part => part.Ordinal == failed.Ordinal)?.ReplicaId ?? (operation.Parts.Count == 0 ? operation.ReplicaId : null);
+        return operation.Parts.Count < 2 && result?.PreCheck.Any(item => item.CheckId == AgentSourceReplicaCheck && item.ReasonCode == AgentReplicaMissingReason) == true
+            ? operation.ReplicaId
+            : null;
     }
 
     private const string AgentSourceReplicaCheck = "source.replica";
@@ -878,6 +889,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
             ["artifactId"] = operation.ArtifactId, ["replicaId"] = operation.ReplicaId, ["agentId"] = operation.AgentId.Value,
             ["target"] = new { host = operation.Target.Host, port = operation.Target.Port }, ["databaseName"] = operation.DatabaseName,
             ["purpose"] = operation.Purpose.ToString(), ["mode"] = operation.Mode.ToString(), ["precheckId"] = operation.PrecheckId,
+            ["chainId"] = operation.ChainId, ["requestedTargetTime"] = operation.RequestedTargetTime, ["effectiveTargetTime"] = operation.EffectiveTargetTime,
             ["result"] = action == "restore.replica_fallback" ? "changed" : "accepted",
             ["actor"] = actorId?.ToString(),
             ["role"] = actorRole
@@ -916,6 +928,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
                 }, operation.TenantId, "restore", operation.Id.ToString("D"), new Dictionary<string, object?>
                 {
                     ["artifactId"] = operation.ArtifactId, ["attemptId"] = operation.CurrentAttempt.Id,
+                    ["chainId"] = operation.ChainId, ["requestedTargetTime"] = operation.RequestedTargetTime, ["effectiveTargetTime"] = operation.EffectiveTargetTime,
                     ["result"] = operation.Status.ToString(), ["targetState"] = operation.TargetState?.ToString(), ["failure"] = operation.FailureCode,
                     ["outcome"] = RestoreService.VerificationOutcome(operation), ["cleanupState"] = operation.Cleanup.Kind == RestoreCleanupKind.None ? null : operation.Cleanup.State.ToString(),
                     ["durationMs"] = operation.StartedAt is { } started && operation.CompletedAt is { } completed ? (long)(completed - started).TotalMilliseconds : null
@@ -927,29 +940,43 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         context.RestoreOperations.Include(operation => operation.Attempts).Include(operation => operation.Parts).Include(operation => operation.Pins).AsSplitQuery();
 
 
-    private static async Task<IReadOnlyList<RestorePartReplica>?> ResolvePartReplicasAsync(PlatformDbContext context, RestoreOperation operation, AgentId agentId,
-        DateTimeOffset now, bool direct, CancellationToken cancellationToken)
+    private static async Task<(IReadOnlyList<RestorePartReplica>? Replicas, RestorePart? Unusable)> ResolvePartReplicasAsync(PlatformDbContext context,
+        RestoreOperation operation, AgentId agentId, DateTimeOffset now, bool direct, CancellationToken cancellationToken)
     {
-        if (operation.Parts.Count == 0) return null;
+        if (operation.Parts.Count == 0) return (null, null);
         var resolved = new List<RestorePartReplica>(operation.Parts.Count);
         foreach (var part in operation.Parts.OrderBy(part => part.Ordinal))
         {
             if (!await LockArtifactAsync(context, operation.TenantId, part.ArtifactId, cancellationToken) ||
-                !await LockReplicaAsync(context, operation.TenantId, part.ArtifactId, part.ReplicaId, cancellationToken)) return null;
+                !await LockReplicaAsync(context, operation.TenantId, part.ArtifactId, part.ReplicaId, cancellationToken)) return (null, part);
             var artifact = await context.BackupArtifacts.AsNoTracking().Include(entity => entity.Replicas)
                 .SingleOrDefaultAsync(entity => entity.TenantId == operation.TenantId && entity.Id == part.ArtifactId, cancellationToken);
-            if (artifact is null) return null;
-            var replica = artifact.Replicas.SingleOrDefault(entity => entity.Id == part.ReplicaId);
-            if (replica is null) return null;
+            var replica = artifact?.Replicas.SingleOrDefault(entity => entity.Id == part.ReplicaId);
+            if (artifact is null || replica is null) return (null, part);
             var decision = RestoreSourceEvaluator.Evaluate(artifact, replica, agentId, now, direct, allowChainTypes: true);
-            if (!decision.Eligible) return null;
+            if (!decision.Eligible) return (null, part);
             DateTimeOffset? logEndsAt = artifact.BackupType == BackupTypes.TransactionLog && artifact.BackupFinishedAt is { } finished
                 ? RestoreChainMember.ProvenEnd(finished, artifact.LastValidRestoreTime)
                 : null;
             resolved.Add(new RestorePartReplica(part.Ordinal, replica, decision.Access!.Value, artifact.Format, artifact.SourceChecksum, logEndsAt));
         }
-        return resolved;
+        return (resolved, null);
     }
+
+    private static RestoreCompletion UnusablePart(RestoreOperation operation, RestorePart unusable)
+    {
+        var result = new BackupPlatform.Contracts.Restores.RestoreTaskResult
+        {
+            PreCheck = [new(AgentSourceReplicaCheck, "Failed", "replica-unavailable", $"Part {unusable.Ordinal} ({unusable.BackupType}): No usable copy of this backup is available.")]
+        };
+        return new RestoreCompletion(RestoreStatus.Failed, RestoreAgentFailureCodes.ReplicaUnavailable, RestoreTargetState.NotModified,
+            System.Text.Json.JsonSerializer.Serialize(result, System.Text.Json.JsonSerializerOptions.Web), TemporaryDatabaseRemoved: true)
+        {
+            PartReports = [.. operation.Parts.Select(part => new RestorePartReport(part.Ordinal,
+                part.Ordinal == unusable.Ordinal ? RestorePartOutcome.Failed : RestorePartOutcome.Cancelled))]
+        };
+    }
+
     private static async Task<bool> LockArtifactAsync(PlatformDbContext context, TenantId tenantId, Guid artifactId, CancellationToken cancellationToken)
     {
         var locked = await context.Database.SqlQuery<Guid>(

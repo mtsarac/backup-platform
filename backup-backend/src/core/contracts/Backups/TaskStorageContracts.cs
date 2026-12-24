@@ -9,6 +9,7 @@ public static class TaskStorageProtocol
     public const string ChecksumHeader = "X-Storage-Sha256";
     public const string DestinationHeader = "X-Storage-Destination";
     public const string RestoreHeader = "X-Restore-Operation";
+    public const string ArtifactHeader = "X-Restore-Artifact";
 }
 
 public sealed record TaskStorageResponse

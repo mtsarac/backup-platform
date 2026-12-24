@@ -21,6 +21,7 @@ public sealed class ArtifactKeyEndpointApiTests(PostgreSqlFixture fixture) : ICl
         request.Headers.Add("X-Backup-Agent-Protocol", "1.0");
         request.Headers.Add(TaskStorageProtocol.LeaseHeader, (lease ?? task.LeaseToken).ToString("D"));
         request.Headers.Add(TaskStorageProtocol.RestoreHeader, task.OperationId.ToString("D"));
+        request.Headers.Add(TaskStorageProtocol.ArtifactHeader, task.ArtifactId.ToString("D"));
         return scenario.World.Anonymous.SendAsync(request);
     }
 

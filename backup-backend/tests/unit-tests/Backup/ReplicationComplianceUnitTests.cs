@@ -316,6 +316,17 @@ public sealed class ReplicationComplianceUnitTests
         Assert.False(BackupInputValidation.IsValidCompletion(request, Snapshot(2), BackupTypes.Full));
     }
 
+    [Theory]
+    [InlineData("Full", true)]
+    [InlineData("TransactionLog", false)]
+    public void A_completion_whose_chain_type_differs_from_the_run_type_is_refused(string chainType, bool accepted)
+    {
+        var request = Completion([ReplicaOf("central", Central), ReplicaOf("sftp", Sftp)], [Verified("central", Central), Verified("sftp", Sftp), Failed("google-drive", Drive)]);
+        request = request with { Artifact = request.Artifact! with { Chain = new BackupPlatform.Contracts.Backups.BackupChainMetadata { BackupType = chainType } } };
+
+        Assert.Equal(accepted, BackupInputValidation.IsValidCompletion(request, Snapshot(2), BackupTypes.Full));
+    }
+
     [Fact]
     public void A_complete_partial_success_is_accepted()
     {

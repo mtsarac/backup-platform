@@ -185,6 +185,7 @@ public static class BackupInputValidation
     private static bool Metadata(BackupTaskArtifact artifact, BackupConfiguration configuration, string backupType)
     {
         if (artifact.SourceMetadataJson is not { Length: <= 16384 } || artifact.AppliedOptionsJson is not { Length: <= 4096 }) return false;
+        if (artifact.Chain is { } chain && chain.BackupType != backupType) return false;
         try
         {
             using var source = JsonDocument.Parse(artifact.SourceMetadataJson, new JsonDocumentOptions { MaxDepth = 16 });
