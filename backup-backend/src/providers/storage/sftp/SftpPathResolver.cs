@@ -61,6 +61,6 @@ public sealed class SftpPathResolver
         var lastSlash = finalRemotePath.LastIndexOf('/');
         var dir = finalRemotePath[..lastSlash];
         var file = finalRemotePath[(lastSlash + 1)..];
-        return $"{dir}/.{file}.partial";
+        return $"{dir}/{TemporaryObjectName.Fixed(file)}";
     }
 }

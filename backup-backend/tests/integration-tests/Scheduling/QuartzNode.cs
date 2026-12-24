@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Npgsql;
+using Quartz;
 
 namespace BackupPlatform.IntegrationTests.Scheduling;
 
@@ -36,7 +37,9 @@ internal sealed class QuartzNode : IAsyncDisposable
         services.AddSingleton<IBackupAdmissionPolicy>(AdmitAllBackupAdmission.Instance);
         services.AddScoped<ITenantContext>(_ => new MutableTenantContext(null));
         services.AddScoped<IBackupRunStore, PostgreSqlBackupRunStore>();
-        services.AddScoped<IBackupRunPlatformStore, PostgreSqlBackupRunPlatformStore>();
+        services.AddScoped<IBackupRunPlatformStore>(provider => new PostgreSqlBackupRunPlatformStore(
+            provider.GetRequiredService<DbContextOptions<PlatformDbContext>>(),
+            new BackupPlatform.ManagedService.Quota.QuotaOptions().ReservationTimeToLive));
         services.AddSingleton(signal ?? new RecordingSignal());
         services.AddBackupScheduling();
         return new QuartzNode(services.BuildServiceProvider());
@@ -54,6 +57,12 @@ internal sealed class QuartzNode : IAsyncDisposable
     {
         foreach (var hosted in _provider.GetServices<IHostedService>()) await hosted.StartAsync(CancellationToken.None);
         _started = true;
+    }
+
+    public async Task<bool> SchedulerStartedAsync()
+    {
+        var scheduler = await _provider.GetRequiredService<ISchedulerFactory>().GetScheduler();
+        return scheduler.Status == SchedulerStatus.Running;
     }
 
     public async ValueTask DisposeAsync()
@@ -91,6 +100,16 @@ internal sealed class QuartzNode : IAsyncDisposable
         await using var connection = await RuntimeSession.OpenPlatformAsync(database.ConnectionString);
         await using var command = new NpgsqlCommand("SELECT job_name FROM quartz.qrtz_job_details WHERE job_group = 'backup-schedule' AND (@job::text IS NULL OR job_name = @job) ORDER BY job_name", connection);
         command.Parameters.AddWithValue("job", jobId is { } id ? id.ToString("N") : DBNull.Value);
+        var names = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync()) names.Add(reader.GetString(0));
+        return names;
+    }
+
+    public static async Task<IReadOnlyList<string>> InstanceNamesAsync(PostgreSqlFixture database)
+    {
+        await using var connection = await RuntimeSession.OpenPlatformAsync(database.ConnectionString);
+        await using var command = new NpgsqlCommand("SELECT instance_name FROM quartz.qrtz_scheduler_state ORDER BY instance_name", connection);
         var names = new List<string>();
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync()) names.Add(reader.GetString(0));

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Agent.Core.Restore;
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.Encryption;

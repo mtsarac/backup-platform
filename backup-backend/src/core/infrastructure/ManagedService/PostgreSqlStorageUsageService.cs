@@ -9,6 +9,7 @@ using BackupPlatform.Infrastructure.Lists;
 using BackupPlatform.Infrastructure.Persistence;
 using BackupPlatform.ManagedService.Administration;
 using BackupPlatform.ManagedService.Entitlement;
+using BackupPlatform.ManagedService.Plans;
 using BackupPlatform.ManagedService.Quota;
 using BackupPlatform.ManagedService.Subscriptions;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +22,7 @@ public sealed class PostgreSqlStorageUsageService(
 {
     public async Task<TenantStorageUsageView?> GetUsageAsync(TenantId tenantId, CancellationToken cancellationToken)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, tenantId);
         if (!await context.Tenants.AnyAsync(tenant => tenant.Id == tenantId, cancellationToken))
         {
             return null;
@@ -32,7 +33,7 @@ public sealed class PostgreSqlStorageUsageService(
 
     public async Task<TenantQuotaStatus?> GetQuotaStatusAsync(TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, tenantId);
         if (!await context.Tenants.AnyAsync(tenant => tenant.Id == tenantId, cancellationToken))
         {
             return null;
@@ -54,6 +55,10 @@ public sealed class PostgreSqlStorageUsageService(
         public long? Limit { get; init; }
         public QuotaState? State { get; init; }
         public EntitlementStatus Status { get; init; }
+        public TenantSubscription? Subscription { get; init; }
+        public Plan? Plan { get; init; }
+        public QuotaPolicy? PlanPolicy { get; init; }
+        public TenantStorageUsage? Usage { get; init; }
     }
 
     private static readonly SortMap<Standing> StandingSorts = SortMap<Standing>.Create()
@@ -62,37 +67,48 @@ public sealed class PostgreSqlStorageUsageService(
         .Value("quota", row => row.Limit)
         .Ordinal("state", row => row.State, QuotaState.OverQuota, QuotaState.Critical, QuotaState.Normal, QuotaState.Unlimited, QuotaState.Warning);
 
-    private static IQueryable<Standing> Standings(PlatformDbContext context, IQueryable<Tenant> tenants, DateTimeOffset now) =>
+    private static IQueryable<Standing> Standings(
+        PlatformDbContext context, IQueryable<Tenant> tenants, QuotaPolicy defaultPolicy, DateTimeOffset now) =>
         from tenant in tenants
-        let sub = context.TenantSubscriptions.Where(row => row.TenantId == tenant.Id)
-            .OrderBy(PostgreSqlTenantEntitlementReader.OpenFirst).ThenByDescending(row => row.CreatedAt).ThenByDescending(row => row.Id).FirstOrDefault()
-        let plan = context.Plans.Where(row => sub != null && row.Id == sub.PlanId).FirstOrDefault()
-        let usage = context.TenantStorageUsages.Where(row => row.TenantId == tenant.Id).FirstOrDefault()
-        let policy = context.QuotaPolicies.Where(row => row.Enabled && (row.IsDefault || (plan != null && row.Key == plan.QuotaPolicyReference)))
-            .OrderBy(row => plan != null && row.Key == plan.QuotaPolicyReference ? 0 : 1).First()
-        let status = sub == null ? EntitlementStatus.NoSubscription
-            : sub.Status == SubscriptionStatus.Active ? (sub.EndsAt != null && sub.EndsAt <= now ? EntitlementStatus.Expired : EntitlementStatus.Active)
-            : sub.Status == SubscriptionStatus.Suspended ? (sub.EndsAt != null && sub.EndsAt <= now ? EntitlementStatus.Expired : EntitlementStatus.Suspended)
+        from subscription in context.TenantSubscriptions.AsNoTracking().Where(row => row.TenantId == tenant.Id)
+            .OrderBy(PostgreSqlTenantEntitlementReader.OpenFirst).ThenByDescending(row => row.CreatedAt).ThenByDescending(row => row.Id)
+            .Take(1).DefaultIfEmpty()
+        join plan in context.Plans.AsNoTracking() on subscription!.PlanId equals plan.Id into plans
+        from plan in plans.DefaultIfEmpty()
+        join usage in context.TenantStorageUsages.AsNoTracking() on tenant.Id equals usage.TenantId into usages
+        from usage in usages.DefaultIfEmpty()
+        join planPolicy in context.QuotaPolicies.AsNoTracking().Where(row => row.Enabled) on plan!.QuotaPolicyReference equals planPolicy.Key into policies
+        from planPolicy in policies.DefaultIfEmpty()
+        let status = subscription == null ? EntitlementStatus.NoSubscription
+            : subscription.EndsAt <= now ? EntitlementStatus.Expired
+            : subscription.Status == SubscriptionStatus.Active ? EntitlementStatus.Active
+            : subscription.Status == SubscriptionStatus.Suspended ? EntitlementStatus.Suspended
             : EntitlementStatus.Expired
         let limit = status == EntitlementStatus.Expired ? (long?)0
-            : sub == null ? null
-            : sub.StorageLimitOverrideKind == StorageLimitOverrideKind.Limited ? sub.StorageLimitOverrideBytes
-            : sub.StorageLimitOverrideKind == StorageLimitOverrideKind.Unlimited ? null
+            : subscription == null ? null
+            : subscription.StorageLimitOverrideKind == StorageLimitOverrideKind.Limited ? subscription.StorageLimitOverrideBytes
+            : subscription.StorageLimitOverrideKind == StorageLimitOverrideKind.Unlimited ? null
             : plan!.StorageLimitBytes
-        let committed = usage == null ? 0L : usage.UsedBytes + usage.ReservedBytes
+        let committed = (decimal)usage!.UsedBytes + usage.ReservedBytes
+        let critical = planPolicy == null ? defaultPolicy.CriticalThresholdPercent : planPolicy.CriticalThresholdPercent
+        let warning = planPolicy == null ? defaultPolicy.WarningThresholdPercent : planPolicy.WarningThresholdPercent
         select new Standing
         {
             TenantId = tenant.Id,
             Name = tenant.Name,
-            Used = usage == null ? null : committed,
+            Used = usage == null ? null : committed > long.MaxValue ? long.MaxValue : (long)committed,
             Limit = limit,
             State = usage == null ? null
                 : limit == null ? QuotaState.Unlimited
                 : limit <= 0 || committed >= limit ? QuotaState.OverQuota
-                : committed * 100 >= limit * policy.CriticalThresholdPercent ? QuotaState.Critical
-                : committed * 100 >= limit * policy.WarningThresholdPercent ? QuotaState.Warning
+                : committed * 100 >= (decimal)limit * critical ? QuotaState.Critical
+                : committed * 100 >= (decimal)limit * warning ? QuotaState.Warning
                 : QuotaState.Normal,
-            Status = status
+            Status = status,
+            Subscription = subscription,
+            Plan = plan,
+            PlanPolicy = planPolicy,
+            Usage = usage
         };
 
     public async Task<StorageUsageListResult> ListStorageUsageAsync(
@@ -100,54 +116,32 @@ public sealed class PostgreSqlStorageUsageService(
     {
         ArgumentNullException.ThrowIfNull(filter);
         await using var context = PlatformOperationsDbContext.Create(options);
-        var sold = await Standings(context, context.Tenants.AsNoTracking(), now)
+        var defaultPolicy = await context.QuotaPolicies.AsNoTracking().SingleAsync(policy => policy.IsDefault, cancellationToken);
+        var standings = Standings(context, context.Tenants.AsNoTracking(), defaultPolicy, now);
+        var sold = await standings
             .Where(row => (row.Status == EntitlementStatus.Active || row.Status == EntitlementStatus.Suspended) && row.Limit > 0)
             .SumAsync(row => (decimal?)row.Limit, cancellationToken) ?? 0m;
         var soldBytes = sold >= long.MaxValue ? long.MaxValue : (long)sold;
-        var rows = Standings(context, context.Tenants.AsNoTracking().ApplySearch(query, tenant => tenant.Name), now);
+        var rows = standings.ApplySearch(query, row => row.Name);
         if (filter.SubscriptionStatus is { } status) rows = rows.Where(row => row.Status == status);
         if (filter.State is { } state) rows = rows.Where(row => row.State == state);
-        if (filter.NeedsAttention) rows = rows.Where(row => row.State == QuotaState.Warning || row.State == QuotaState.Critical || row.State == QuotaState.OverQuota);
+        if (filter.NeedsAttention) rows = rows.Where(row => new QuotaState?[] { QuotaState.Warning, QuotaState.Critical, QuotaState.OverQuota }.Contains(row.State));
         var slice = await rows.ApplySort(StandingSorts, query, "tenant", row => row.TenantId).ToPagedResultAsync(query, cancellationToken);
-        var policies = await context.QuotaPolicies.AsNoTracking().Where(policy => policy.Enabled).ToListAsync(cancellationToken);
-        var standings = await ResolveStandingsAsync(context, [.. slice.Items.Select(row => new TenantName(row.TenantId, row.Name))], policies, now, cancellationToken);
-        return new StorageUsageListResult(standings, slice.TotalCount, query.Page, query.PageSize, soldBytes);
+        var items = slice.Items.Select(row => ResolveStanding(row, defaultPolicy, now)).ToList();
+        return new StorageUsageListResult(items, slice.TotalCount, query.Page, query.PageSize, soldBytes);
     }
 
-    private sealed record TenantName(TenantId Id, string Name);
-
-    private static async Task<List<TenantStorageUsageListItem>> ResolveStandingsAsync(
-        PlatformDbContext context, List<TenantName> tenants, List<QuotaPolicy> enabledPolicies, DateTimeOffset now, CancellationToken cancellationToken)
+    private static TenantStorageUsageListItem ResolveStanding(Standing row, QuotaPolicy defaultPolicy, DateTimeOffset now)
     {
-        if (tenants.Count == 0)
+        var entitlement = TenantEntitlement.Resolve(row.TenantId, row.Subscription, row.Plan, now);
+        var policy = (row.PlanPolicy ?? defaultPolicy).ForPackage(entitlement.StorageLimit is { IsUnlimited: false });
+        var stored = row.Usage;
+        var usageCurrent = stored is not null && new UsageRow(stored.UsedBytes, stored.ReservedBytes, stored.PolicyId, stored.PolicyVersion, stored.AccountingMode, stored.CalculatedAt, stored.Revision, stored.PackageEnforced).IsComputedUnder(policy);
+        var quota = TenantQuotaStatus.Resolve(entitlement, policy, stored?.UsedBytes ?? 0, stored?.ReservedBytes ?? 0, stored?.CalculatedAt ?? default) with
         {
-            return [];
-        }
-        var ids = tenants.Select(tenant => tenant.Id).ToList();
-        var subscriptions = await context.TenantSubscriptions.AsNoTracking().Where(row => ids.Contains(row.TenantId)).ToListAsync(cancellationToken);
-        var planIds = subscriptions.Select(row => row.PlanId).Distinct().ToList();
-        var plans = (await context.Plans.AsNoTracking().Where(plan => planIds.Contains(plan.Id)).ToListAsync(cancellationToken)).ToDictionary(plan => plan.Id);
-        var usages = (await context.TenantStorageUsages.AsNoTracking().Where(row => ids.Contains(row.TenantId)).ToListAsync(cancellationToken)).ToDictionary(row => row.TenantId);
-        var openFirst = PostgreSqlTenantEntitlementReader.OpenFirst.Compile();
-        var currentByTenant = subscriptions.GroupBy(row => row.TenantId).ToDictionary(
-            group => group.Key,
-            group => group.OrderBy(openFirst).ThenByDescending(row => row.CreatedAt).ThenByDescending(row => row.Id.Value).First());
-        var items = new List<TenantStorageUsageListItem>(tenants.Count);
-        foreach (var tenant in tenants)
-        {
-            currentByTenant.TryGetValue(tenant.Id, out var current);
-            var plan = current is null ? null : plans[current.PlanId];
-            var entitlement = TenantEntitlement.Resolve(tenant.Id, current, plan, now);
-            var policy = TenantUsageEngine.ChoosePolicy(enabledPolicies, plan?.QuotaPolicyReference).ForPackage(entitlement.StorageLimit is { IsUnlimited: false });
-            var hasUsage = usages.TryGetValue(tenant.Id, out var stored);
-            var usageCurrent = hasUsage && new UsageRow(stored!.UsedBytes, stored.ReservedBytes, stored.PolicyId, stored.PolicyVersion, stored.AccountingMode, stored.CalculatedAt, stored.Revision, stored.PackageEnforced).IsComputedUnder(policy);
-            var quota = TenantQuotaStatus.Resolve(entitlement, policy, stored?.UsedBytes ?? 0, stored?.ReservedBytes ?? 0, stored?.CalculatedAt ?? default) with
-            {
-                Plan = plan is null ? null : new TenantPlanSummary(plan.Name, plan.IsSystem, plan.SystemKey, current!.EndsAt)
-            };
-            items.Add(new TenantStorageUsageListItem(tenant.Id, tenant.Name, quota, hasUsage, usageCurrent, stored?.CalculatedAt));
-        }
-        return items;
+            Plan = row.Plan is { } plan ? new TenantPlanSummary(plan.Name, plan.IsSystem, plan.SystemKey, row.Subscription!.EndsAt) : null
+        };
+        return new TenantStorageUsageListItem(row.TenantId, row.Name, quota, stored is not null, usageCurrent, stored?.CalculatedAt);
     }
 
     private static async Task<TenantPlanSummary?> ReadPlanSummaryAsync(PlatformDbContext context, TenantEntitlement entitlement, CancellationToken cancellationToken)

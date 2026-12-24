@@ -48,7 +48,7 @@ export function ArtifactSharesSection({
   const table = useClientTable<BackupShareView, 'creator' | 'expiresAt' | 'status' | 'reason'>({
     rows: filteredShares,
     searchText: share => `${share.createdByDisplayName ?? ''} ${share.createdByUserId} ${share.reason ?? ''} ${share.status}`,
-    sortValue: (share, key) => key === 'creator' ? share.createdByDisplayName || share.createdByUserId : key === 'expiresAt' ? share.expiresAtUtc : key === 'status' ? share.status : share.reason ?? '',
+    sortValue: (share, key) => key === 'creator' ? share.createdByDisplayName || share.createdByUserId : key === 'expiresAt' ? share.expiresAtUtc : key === 'status' ? share.status : share.reason,
     first: { creator: 'asc', expiresAt: 'desc', status: 'asc', reason: 'asc' },
     defaultSort: { key: 'expiresAt', dir: 'desc' },
   })
@@ -92,21 +92,20 @@ export function ArtifactSharesSection({
   }
   return (
     <div ref={sectionRef} tabIndex={-1} className="outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-    <Section
-      title={tx('Paylaşımlar')}
-      actions={readOnly || !large ? undefined :
-        <Button
-          size="sm"
-          disabled={!canCreate}
-          onClick={() => {
-            createMutation.reset()
-            setDialogOpen(true)
-          }}
-        >
-          {tx('Paylaşım oluştur')}
-        </Button>
-      }
-    >
+    <Section flush
+    title={tx('Paylaşımlar')}
+    actions={readOnly || !large ? undefined :
+      <Button
+        size="sm"
+        disabled={!canCreate}
+        onClick={() => {
+          createMutation.reset()
+          setDialogOpen(true)
+        }}
+      >
+        {tx('Paylaşım oluştur')}
+      </Button>
+    }>
       <div className="space-y-4">
         {notice && <Notice tone="success">{notice}</Notice>}
         {!readOnly && !hasDownloadableReplica && (

@@ -578,12 +578,12 @@ public sealed class RestoreServiceTests
         var identity = Identity();
 
         var result = await h.Service.CompleteAsync(identity, AttemptId,
-            new RestoreTaskCompletionRequest { LeaseToken = LeaseToken, Status = "Failed", FailureCode = RestoreFailureCodes.InsufficientDiskSpace, TargetState = "NotModified" }, default);
+            new RestoreTaskCompletionRequest { LeaseToken = LeaseToken, Status = "Failed", FailureCode = RestoreAgentFailureCodes.InsufficientDiskSpace, TargetState = "NotModified" }, default);
 
         Assert.Equal(BackupMutationResult.NotFound, result);
         var (command, completion) = Assert.Single(h.Store.Completions);
         Assert.Equal(new RestoreLeaseCommand(identity.TenantId, identity.AgentId, AttemptId, LeaseToken, Now.AddMinutes(7)), command);
-        Assert.Equal(new RestoreCompletion(RestoreStatus.Failed, RestoreFailureCodes.InsufficientDiskSpace, RestoreTargetState.NotModified, null), completion);
+        Assert.Equal(new RestoreCompletion(RestoreStatus.Failed, RestoreAgentFailureCodes.InsufficientDiskSpace, RestoreTargetState.NotModified, null), completion);
     }
 
     [Fact]
@@ -622,18 +622,25 @@ public sealed class RestoreServiceTests
     }
 
 
-    private static List<string> AllFailureCodeConstants() => typeof(RestoreFailureCodes)
+    private static IEnumerable<string> Declared(Type type) => type
         .GetFields(BindingFlags.Public | BindingFlags.Static)
         .Where(field => field.IsLiteral && field.FieldType == typeof(string))
-        .Select(field => (string)field.GetRawConstantValue()!)
-        .ToList();
+        .Select(field => (string)field.GetRawConstantValue()!);
+
+    private static List<string> AllFailureCodeConstants() =>
+        Declared(typeof(RestoreFailureCodes)).Union(Declared(typeof(RestoreAgentFailureCodes))).ToList();
+
+    [Fact]
+    public void EveryDeclaredAgentCodeExceptCancelledIsReportable() => Assert.Equal(
+        Declared(typeof(RestoreAgentFailureCodes)).Where(code => code != RestoreAgentFailureCodes.Cancelled).Order(StringComparer.Ordinal),
+        RestoreAgentFailureCodes.Reportable.Order(StringComparer.Ordinal));
 
     public static TheoryData<string> FailureCodesExceptInternalError
     {
         get
         {
             var data = new TheoryData<string>();
-            foreach (var code in AllFailureCodeConstants().Where(code => code != RestoreFailureCodes.InternalError)) data.Add(code);
+            foreach (var code in AllFailureCodeConstants().Where(code => code != RestoreAgentFailureCodes.InternalError)) data.Add(code);
             return data;
         }
     }
@@ -654,14 +661,14 @@ public sealed class RestoreServiceTests
     [Fact]
     public void NoTwoFailureCodesShareASentence()
     {
-        var specific = AllFailureCodeConstants().Where(code => code != RestoreFailureCodes.InternalError).Select(code => RestoreService.Reason(code)).ToArray();
+        var specific = AllFailureCodeConstants().Where(code => code != RestoreAgentFailureCodes.InternalError).Select(code => RestoreService.Reason(code)).ToArray();
         Assert.Equal(specific.Length, specific.Distinct().Count());
     }
 
     [Fact]
     public void InternalErrorAndAnyUnknownCodeShareTheGenericInternalErrorSentence()
     {
-        Assert.Equal(GenericReason, RestoreService.Reason(RestoreFailureCodes.InternalError));
+        Assert.Equal(GenericReason, RestoreService.Reason(RestoreAgentFailureCodes.InternalError));
         Assert.Equal(GenericReason, RestoreService.Reason("SomethingTheBackendNeverHeardOf"));
         Assert.Equal(GenericReason, RestoreService.Reason(""));
         Assert.Equal(GenericReason, RestoreService.Reason("sqlrestorefailed"));
@@ -713,6 +720,46 @@ public sealed class RestoreServiceTests
         operation.QueueFirstAttempt(Guid.NewGuid(), Now);
         Claim(operation, Now.AddSeconds(10));
         return (operation, replica, new RestoreClaim(operation, operation.CurrentAttempt, replica));
+    }
+
+    [Theory]
+    [InlineData(180, 180, 180, false)]
+    [InlineData(-300, -300, -300, false)]
+    [InlineData(330, 330, 330, false)]
+    [InlineData(120, 60, 120, true)]
+    [InlineData(60, 120, 120, true)]
+    public void AStopTimeIsCarriedOnTheLargerOffsetOfTheLastTwoParts(int previousOffset, int lastOffset, int expectedOffset, bool clockChanged)
+    {
+        var (claim, target, logEndsAt) = ChainClaim(previousOffset, lastOffset);
+
+        var snapshot = RestoreService.ToSnapshot(claim);
+
+        Assert.Equal(target, snapshot.StopAt);
+        Assert.Equal(TimeSpan.FromMinutes(expectedOffset), snapshot.StopAt!.Value.Offset);
+        Assert.Equal(clockChanged ? logEndsAt : null, snapshot.EndOfLogAfterClockChange);
+        Assert.Equal(clockChanged ? Math.Abs(previousOffset - lastOffset) : null, snapshot.ClockChangeMinutes);
+    }
+
+    [Theory]
+    [InlineData(null, 60)]
+    [InlineData(60, null)]
+    public void AStopTimeIsNeverWrittenWithoutTheOffsetOfTheSource(int? previousOffset, int? lastOffset) =>
+        Assert.Throws<InvalidOperationException>(() => RestoreService.ToSnapshot(ChainClaim(previousOffset, lastOffset).Claim));
+
+    private static (RestoreClaim Claim, DateTimeOffset Target, DateTimeOffset LogEndsAt) ChainClaim(int? previousOffset, int? lastOffset)
+    {
+        var (seed, replica, _) = Claimed();
+        var target = Now.AddMinutes(-10);
+        var logEndsAt = Now.AddMinutes(-5);
+        var operation = new RestoreOperation(Guid.NewGuid(), Tenant, Guid.NewGuid(), replica.Id, RestoreSourceAccess.CentralStorage, new AgentId(AgentGuid),
+            seed.Target, "Sales_Restored", RestoreMode.NewDatabase, false, seed.Options, "chain-key", seed.RequestFingerprint, null, Now,
+            requestedTargetTime: target, effectiveTargetTime: target);
+        operation.QueueFirstAttempt(Guid.NewGuid(), Now);
+        Claim(operation, Now.AddSeconds(10));
+        RestorePartReplica Part(int ordinal, DateTimeOffset? ends, int? offset) =>
+            new(ordinal, replica, RestoreSourceAccess.CentralStorage, BackupArtifact.PlainFormat, "", ends, offset);
+        return (new RestoreClaim(operation, operation.CurrentAttempt!, replica, PartReplicas: [Part(1, null, previousOffset), Part(2, logEndsAt, lastOffset)]),
+            target, logEndsAt);
     }
 
     [Fact]
@@ -926,12 +973,12 @@ public sealed class RestoreServiceTests
     [Fact]
     public void AFailedRestoreShowsItsCodeASentenceAndWhatWasLeftOnTheTarget()
     {
-        var operation = Terminal(new RestoreCompletion(RestoreStatus.Failed, RestoreFailureCodes.SqlRestoreFailed, RestoreTargetState.PartiallyRestored, null));
+        var operation = Terminal(new RestoreCompletion(RestoreStatus.Failed, RestoreAgentFailureCodes.SqlRestoreFailed, RestoreTargetState.PartiallyRestored, null));
         var view = RestoreService.ToView(operation, includeResult: true);
 
         Assert.Equal(RestoreStatus.Failed, view.Status);
         Assert.Equal("SqlRestoreFailed", view.FailureCode);
-        Assert.Equal(RestoreService.Reason(RestoreFailureCodes.SqlRestoreFailed), view.Reason);
+        Assert.Equal(RestoreService.Reason(RestoreAgentFailureCodes.SqlRestoreFailed), view.Reason);
         Assert.Equal(RestoreTargetState.PartiallyRestored, view.TargetState);
         Assert.Equal(RestoreService.TargetStateSummary(RestoreTargetState.PartiallyRestored), view.TargetStateSummary);
         Assert.False(view.ReplicaPinned);

@@ -13,11 +13,11 @@ import { formatBytes } from '@/lib/format'
 import { storageProviderLabel } from '@/features/storage-connections/labels'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 
-export function ArtifactDownload({ tenantId, artifactId, eligible }: { tenantId: string; artifactId: string; eligible: boolean }) {
+export function ArtifactDownload({ tenantId, artifactId, eligible, hidden }: { tenantId: string; artifactId: string; eligible: boolean; hidden?: boolean }) {
   useLanguage()
-  return <DownloadController key={`${tenantId}:${artifactId}:${eligible}`} tenantId={tenantId} artifactId={artifactId} eligible={eligible} />
+  return <DownloadController key={`${tenantId}:${artifactId}:${eligible}`} tenantId={tenantId} artifactId={artifactId} eligible={eligible} hidden={hidden} />
 }
-function DownloadController({ tenantId, artifactId, eligible }: { tenantId: string; artifactId: string; eligible: boolean }) {
+function DownloadController({ tenantId, artifactId, eligible, hidden }: { tenantId: string; artifactId: string; eligible: boolean; hidden?: boolean }) {
   useLanguage()
   const large = useLargeScreen()
   const [decrypt, setDecrypt] = useState(false)
@@ -26,7 +26,7 @@ function DownloadController({ tenantId, artifactId, eligible }: { tenantId: stri
     enabled: eligible,
     availabilityKey: ['tenant', tenantId, 'backup-artifacts', 'download-availability', artifactId],
     fetchAvailability: signal => getDownloadAvailability(tenantId, artifactId, signal),
-    refetchInterval: 10_000,
+    refetchInterval: hidden ? false : 10_000,
     prepare: replica => decrypt ? prepareDownload(tenantId, artifactId, replica, true) : prepareDownload(tenantId, artifactId, replica),
     fetchStatus: (sessionId, signal) => getDownloadStatus(tenantId, artifactId, sessionId, signal),
     statusKey: sessionId => ['tenant', tenantId, 'backup-artifacts', 'download-status', artifactId, sessionId],
@@ -53,7 +53,7 @@ function DownloadController({ tenantId, artifactId, eligible }: { tenantId: stri
           {session?.decrypted && <Fact label={tx("Çözülmüş dosyanın SHA256 checksum değeri")}><code className="block break-all font-mono text-sm">{session.checksum}</code></Fact>}
         </Facts>
         <label className="block text-sm font-medium text-foreground">{tx("İndirme hedefi")}<Select className="mt-1" aria-label={tx("İndirme hedefi")} value={replicaId} disabled={busy} onChange={event => setReplicaId(event.target.value)}>
-            <option value="">{tx("Otomatik · en uygun doğrulanmış replika")}</option>
+            <option value="">{tx("Otomatik · en uygun sağlam kopya")}</option>
             {availability.data.replicas.map(replica => <option key={replica.replicaId} value={replica.replicaId} disabled={!replica.available}>{storageProviderLabel(replica.storageProvider)} · {replica.storageTarget}{!replica.available ? ` · ${failureMessage(replica.reason)}` : ''}</option>)}
           </Select>
         </label>
@@ -65,7 +65,7 @@ function DownloadController({ tenantId, artifactId, eligible }: { tenantId: stri
           <RadioField label={<span><span className="block font-medium">{tx("Şifreli dosya (.bpe) · varsayılan")}</span><span className="block text-muted-foreground">{tx("Depolanan dosya olduğu gibi iner ve anahtar olmadan okunamaz. Çevrimdışı çözmek için bp-decrypt kullanılır.")}</span></span>} className="items-start rounded-lg bg-muted p-3" name="download-form" checked={!decrypt} onChange={() => setDecrypt(false)} />
           <RadioField label={<span><span className="block font-medium">{tx("Çözülmüş dosya")}</span><span className="block text-muted-foreground">{tx("Harici depolamada Agent dosyanın tamamını özel geçici alanda çözer; şifreli ve düz veri checksum doğrulanmadan düz veri gönderilmez. Yetkili anahtar erişimi audit kaydına yazılır. İndirilen dosya şifresizdir, güvenle saklayın.")}</span></span>} className="items-start rounded-lg bg-muted p-3" name="download-form" checked={decrypt} onChange={() => setDecrypt(true)} />
         </fieldset>}
-        {!availability.data.available && <Notice tone="warning">{tx("İndirme kullanılamıyor: Hiçbir doğrulanmış kopya erişilebilir değil (")}{failureMessage(availability.data.reason)}).</Notice>}
+        {!availability.data.available && <Notice tone="warning">{tx("İndirme kullanılamıyor: hiçbir sağlam kopyaya erişilemiyor.")}{' '}{failureMessage(availability.data.reason)}</Notice>}
         {large ? <Button disabled={busy || !availability.data.available || Boolean(selected && !selected.available)} onClick={() => void flow.start()}>{flow.pending || flow.state === 'Preparing' ? tx('İndirme hazırlanıyor…') : availability.data.format === 'v2-bpe' && decrypt ? tx('Çözülmüş dosyayı indir') : tx('Download Backup')}</Button> : <DesktopNotice />}
       </>}
       <DownloadFlowStatus flow={flow} onRetry={large && !busy && availability.data?.available && !(selected && !selected.available) ? () => void flow.start() : undefined} />

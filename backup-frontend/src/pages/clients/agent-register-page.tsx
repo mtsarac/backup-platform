@@ -66,7 +66,7 @@ function EnrollmentContent({ tenantId }: { tenantId: string }) {
       </Section>}
     </QueryState>
     <Section title={tx("Bekleyen kayıt anahtarları")} description={tx("Anahtarın değeri güvenlik nedeniyle gösterilmez. Süresi dolan, kullanılan veya iptal edilen anahtarlar listelenmez.")} flush actions={large ? <Button disabled={!policy.data?.enabled || Boolean(policy.error) || changePolicy.isPending} onClick={() => setCreateOpen(true)}>{tx("Yedekleme bilgisayarı ekle")}</Button> : undefined}>
-      <QueryState isPending={tokens.isPending} error={tokens.error}><DataList rows={tokens.data ?? []} columns={columns} keyExtractor={(token) => token.tokenId} emptyIcon={KeyRound} emptyMessage={tx("Bekleyen kayıt anahtarı yok.")} className="rounded-none border-0" /></QueryState>
+      <QueryState isPending={tokens.isPending} error={tokens.error}><DataList rows={tokens.data ?? []} columns={columns} keyExtractor={(token) => token.tokenId} emptyIcon={KeyRound} emptyMessage={tx("Bekleyen kayıt anahtarı yok.")} /></QueryState>
     </Section>
     {large && createOpen && policy.data?.enabled && !changePolicy.isPending && <AddAgentDialog tenantId={tenantId} onClose={() => setCreateOpen(false)} />}
     <ConfirmDialog destructive open={Boolean(selected)} onClose={() => setSelected(null)} title={tx("Kayıt anahtarı iptal edilsin mi?")}

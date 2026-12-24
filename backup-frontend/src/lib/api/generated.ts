@@ -3358,6 +3358,13 @@ export interface paths {
                         "application/json": components["schemas"]["TenantDeletionStatus"];
                     };
                 };
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         put?: never;
@@ -3384,6 +3391,123 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["TenantDeletionRequestedResponse"];
                     };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/tenants/{tenantId}/deletion/replicas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    state?: string;
+                    Page?: string;
+                    PageSize?: number;
+                    Search?: string;
+                    Sort?: string;
+                    Dir?: string;
+                };
+                header?: never;
+                path: {
+                    tenantId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PagedResultOfTenantDeletionReplica"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/tenants/{tenantId}/deletion/retry-stopped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tenantId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TenantDeletionRetry"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/tenants/{tenantId}/deletion/replicas/{replicaId}/retry-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tenantId: string;
+                    replicaId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -7093,6 +7217,20 @@ export interface paths {
                         "application/json": components["schemas"]["EmailTransportResponse"];
                     };
                 };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         post?: never;
@@ -7131,6 +7269,20 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["SmsTransportResponse"];
                     };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -7257,6 +7409,152 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/notification-transports/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WebhookTransportRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WebhookTransportResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/notification-transports/webhook/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationTestResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/notification-transports/webhook/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NotificationSecretRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WebhookTransportResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WebhookTransportResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/platform/notification-transports/{key}/secret": {
         parameters: {
             query?: never;
@@ -7325,6 +7623,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    channelKind?: string;
+                    status?: string;
                     Page?: string;
                     PageSize?: number;
                     Search?: string;
@@ -7792,6 +8092,20 @@ export interface paths {
                         "application/json": components["schemas"]["BackupJobView"];
                     };
                 };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         post?: never;
@@ -7970,6 +8284,20 @@ export interface paths {
                         "application/json": components["schemas"]["BackupJobView"];
                     };
                 };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         post?: never;
@@ -8049,6 +8377,20 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["BackupJobView"];
                     };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -8583,7 +8925,9 @@ export interface paths {
         post?: never;
         delete: {
             parameters: {
-                query?: never;
+                query?: {
+                    seenWarning?: string;
+                };
                 header?: never;
                 path: {
                     artifactId: string;
@@ -8603,6 +8947,43 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tenants/{tenantId}/backup-artifacts/{artifactId}/delete-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    artifactId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BackupDeletionCheckView"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -10416,6 +10797,20 @@ export interface paths {
                         "application/json": components["schemas"]["UploadBandwidthLimitResponse"];
                     };
                 };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         post?: never;
@@ -10536,6 +10931,20 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["UploadBandwidthAssignmentResponse"];
                     };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -13249,6 +13658,7 @@ export interface components {
             state?: string;
             fullBackup?: string;
             fullBackupReasonCode?: null | string;
+            recoveryModel?: null | string;
         };
         AgentDiscoveredInstance: {
             instanceKey?: string;
@@ -13595,6 +14005,8 @@ export interface components {
             backupFinishedAt?: string;
             /** Format: date-time */
             lastValidRestoreTime?: null | string;
+            /** Format: int32 */
+            sourceUtcOffsetMinutes?: null | number;
             recoveryModel?: string;
             hasBulkLoggedData?: boolean;
             isCopyOnly?: boolean;
@@ -13616,6 +14028,10 @@ export interface components {
             /** Format: date-time */
             lastMemberAt: string;
             brokenReason: null | string;
+        };
+        BackupDeletionCheckView: {
+            warning: null | string;
+            reason: null | string;
         };
         BackupDeletionPauseRequest: {
             paused?: null | boolean;
@@ -13644,6 +14060,9 @@ export interface components {
             /** Format: uuid */
             replicaId: null | string;
             replicaStatus: null | string;
+            refusalCode?: null | string;
+            /** Format: date-time */
+            refusalAt?: null | string;
         };
         BackupExecutionConfiguration: {
             engine?: string;
@@ -13757,6 +14176,9 @@ export interface components {
             agentRevoked: boolean;
             chain?: null | components["schemas"]["BackupChainView"];
             restorableWindow?: null | components["schemas"]["RestorePointWindowView"];
+            /** @default false */
+            restoreOnlyByDownload: boolean;
+            version?: null | string;
         };
         BackupLastRunView: {
             /** Format: uuid */
@@ -13815,6 +14237,7 @@ export interface components {
             entries: components["schemas"]["BackupPlanEntryRequest"][];
             /** @default false */
             confirmNextFullIsAnchor: boolean;
+            version?: null | string;
         };
         BackupPlanView: {
             entries: components["schemas"]["BackupPlanEntryView"][];
@@ -13910,6 +14333,7 @@ export interface components {
             keepForSeconds?: null | number;
             /** Format: double */
             deleteGracePeriodSeconds?: null | number;
+            version?: null | string;
         };
         BackupRetentionPolicyView: {
             enabled: boolean;
@@ -13953,6 +14377,28 @@ export interface components {
             lastFailureRetryable: null | boolean;
             overlapPolicy: components["schemas"]["BackupOverlapPolicy"];
             policy: components["schemas"]["BackupRetryPolicyView"];
+        };
+        BackupRunChainMemberView: {
+            /** Format: uuid */
+            runId: string;
+            /** Format: uuid */
+            artifactId: string;
+            backupType: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: double */
+            firstLsn?: null | number;
+            /** Format: double */
+            lastLsn?: null | number;
+        };
+        BackupRunChainView: {
+            /** Format: uuid */
+            id: string;
+            admissionState: string;
+            brokenReason: null | string;
+            members: components["schemas"]["BackupRunChainMemberView"][];
         };
         BackupRunPage: {
             items: components["schemas"]["BackupRunView"][];
@@ -14003,6 +14449,7 @@ export interface components {
             sizeAnomalyDeviationRatio?: null | number;
             /** Format: int64 */
             sizeAnomalyBaselineBytes?: null | number;
+            chain?: null | components["schemas"]["BackupRunChainView"];
             isSizeAnomaly?: boolean;
             pauseReason?: null | components["schemas"]["BackupPauseReasonView"];
             pauseRequested?: boolean;
@@ -14163,6 +14610,7 @@ export interface components {
         BandwidthProfileAssignmentRequest: {
             /** Format: uuid */
             profileId: null | string;
+            version?: null | string;
         };
         BandwidthProfileView: {
             /** Format: uuid */
@@ -14426,6 +14874,7 @@ export interface components {
             state: string;
             fullBackup: string;
             fullBackupReasonCode: null | string;
+            recoveryModel: null | string;
             presence: string;
             /** Format: date-time */
             lastSeenAt: string;
@@ -14606,6 +15055,7 @@ export interface components {
             username?: null | string;
             fromAddress?: null | string;
             fromName?: null | string;
+            version?: null | string;
         };
         EmailTransportResponse: {
             enabled: boolean;
@@ -14622,6 +15072,7 @@ export interface components {
             secretUpdatedAt: null | string;
             /** Format: date-time */
             updatedAt: null | string;
+            version?: null | string;
         };
         EmailVerificationConfirmationRequest: {
             token: null | string;
@@ -14699,6 +15150,8 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             completedAt: null | string;
+            /** Format: date-time */
+            nextAttemptAt: null | string;
         };
         FileBrowseCompletion: {
             succeeded?: boolean;
@@ -14918,6 +15371,7 @@ export interface components {
         NotificationTransportsResponse: {
             email: components["schemas"]["EmailTransportResponse"];
             sms?: null | components["schemas"]["SmsTransportResponse"];
+            webhook?: null | components["schemas"]["WebhookTransportResponse"];
         };
         PagedResultOfBackupArtifactView: {
             items: components["schemas"]["BackupArtifactView"][];
@@ -15020,6 +15474,15 @@ export interface components {
         };
         PagedResultOfSubscriptionResponse: {
             items: components["schemas"]["SubscriptionResponse"][];
+            /** Format: int64 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+        };
+        PagedResultOfTenantDeletionReplica: {
+            items: components["schemas"]["TenantDeletionReplica"][];
             /** Format: int64 */
             totalCount: number;
             /** Format: int32 */
@@ -15287,7 +15750,6 @@ export interface components {
             membershipCount: number;
             isDisabled: boolean;
             isManuallyDisabled: boolean;
-            isSecurityDisabled: boolean;
             isNoMembershipDisabled: boolean;
             manualDisableReason: null | string;
             /** Format: date-time */
@@ -15751,6 +16213,8 @@ export interface components {
         RestorePointResolution: {
             paths: components["schemas"]["RestorePointPath"][];
             target: null | components["schemas"]["RestorePointTargetResolution"];
+            /** @default false */
+            restoreOnlyByDownload: boolean;
         };
         /** @enum {unknown} */
         RestorePointTargetOutcome: "Covered" | "Uncovered" | "NoPath";
@@ -16033,6 +16497,7 @@ export interface components {
             username?: null | string;
             headerName?: null | string;
             sender?: null | string;
+            version?: null | string;
         };
         SmsTransportResponse: {
             enabled: boolean;
@@ -16048,6 +16513,7 @@ export interface components {
             secretUpdatedAt: null | string;
             /** Format: date-time */
             updatedAt: null | string;
+            version?: null | string;
         };
         StartChainRestoreRequest: {
             /** Format: uuid */
@@ -16138,6 +16604,7 @@ export interface components {
             rootDirectory?: null | string;
             /** Format: int64 */
             reservedFreeBytes?: null | number;
+            clearReservedFreeBytes?: null | boolean;
             enabled?: null | boolean;
             mountCheck?: null | components["schemas"]["StorageAreaMountCheckRequest"];
         };
@@ -16160,6 +16627,8 @@ export interface components {
             workspaceCount: number;
             serving: boolean;
             capacity: components["schemas"]["StorageAreaCapacityView"];
+            /** Format: date-time */
+            lastCheckedAt: null | string;
         };
         StorageAreaWorkspaceListResponse: {
             items: components["schemas"]["StorageAreaWorkspaceView"][];
@@ -16523,18 +16992,12 @@ export interface components {
         TenantDeletionReplica: {
             /** Format: uuid */
             replicaId: string;
-            /** Format: uuid */
-            artifactId: string;
+            fileName: string;
             provider: string;
-            target: string;
-            key: string;
-            status: string;
-            /** Format: uuid */
-            agentId: null | string;
-            /** Format: date-time */
-            deleteAfter: null | string;
-            /** Format: date-time */
-            abandonedAt: null | string;
+            storageName: null | string;
+            state: string;
+            canRetry: boolean;
+            failureCode: null | string;
         };
         TenantDeletionRequest: {
             confirmation?: null | string;
@@ -16542,10 +17005,23 @@ export interface components {
         TenantDeletionRequestedResponse: {
             requested: boolean;
         };
+        TenantDeletionRetry: {
+            /** Format: int32 */
+            retried: number;
+        };
         TenantDeletionStatus: {
             /** Format: date-time */
             requestedAt: string;
-            pendingReplicas: components["schemas"]["TenantDeletionReplica"][];
+            /** Format: int32 */
+            deleted: number;
+            /** Format: int32 */
+            waiting: number;
+            /** Format: int32 */
+            stopped: number;
+            /** Format: int32 */
+            retryable: number;
+            /** Format: int32 */
+            unverified: number;
         };
         TenantEncryptionResponse: {
             platformRecovery: components["schemas"]["PlatformRecoveryResponse"];
@@ -16657,6 +17133,7 @@ export interface components {
             plan?: null | components["schemas"]["BackupPlanRequest"];
             retention?: null | components["schemas"]["BackupRetentionPolicyRequest"];
             enabled?: null | boolean;
+            version?: null | string;
         };
         UpdateNotificationChannelRequest: {
             name?: null | string;
@@ -16701,6 +17178,7 @@ export interface components {
         UploadBandwidthLimitRequest: {
             /** Format: int64 */
             bytesPerSecond: null | number;
+            version?: null | string;
         };
         UploadBandwidthLimitResponse: {
             scope: string;
@@ -16762,6 +17240,24 @@ export interface components {
         };
         /** @enum {unknown} */
         UserRole: "PlatformAdmin" | "UserAdmin";
+        WebhookTransportRequest: {
+            enabled?: null | boolean;
+            endpoint?: null | string;
+            authentication?: null | string;
+            version?: null | string;
+        };
+        WebhookTransportResponse: {
+            enabled: boolean;
+            configured: boolean;
+            endpoint: null | string;
+            authentication: string;
+            hasSecret: boolean;
+            /** Format: date-time */
+            secretUpdatedAt: null | string;
+            /** Format: date-time */
+            updatedAt: null | string;
+            version?: null | string;
+        };
         WorkspaceMoveRequest: {
             /** Format: uuid */
             workspaceId?: string;

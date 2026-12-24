@@ -59,7 +59,7 @@ public static class DiscoveryMerger
         var byName = stored.ToDictionary(database => database.Name, StringComparer.Ordinal);
         foreach (var database in reported)
         {
-            var observation = new DatabaseObservation(database.Name, database.IsSystem, database.State, database.FullBackup, database.FullBackupReasonCode);
+            var observation = new DatabaseObservation(database.Name, database.IsSystem, database.State, database.FullBackup, database.FullBackupReasonCode, database.RecoveryModel);
             if (byName.TryGetValue(database.Name, out var existing))
             {
                 existing.Observe(observation, now);

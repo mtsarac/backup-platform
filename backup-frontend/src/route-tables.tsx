@@ -29,7 +29,6 @@ import {
   PlatformStorageAreasPage,
   PlatformStorageConnectionsPage,
   PlatformStorageLayout,
-  PlatformStorageConnectionsRedirect,
   PlatformQuotaPoliciesPage,
   PlatformTenantsPage,
   PlatformTenantDetailPage,
@@ -38,12 +37,13 @@ import {
   PlatformAgentDetailPage,
   PlatformAuditPage,
   NotificationsPage,
-  PlatformNotificationTransportsPage,
+  NotificationAdministration, PlatformNotificationTransportsPage,
   PlatformAgentSettingsPage,
   EncryptionPage,
   SettingsLayout,
   ProfileSettingsPage,
   SecuritySettingsPage,
+  SessionsSettingsPage,
   PersonalNotificationsPage,
   GeneralSettingsPage,
   MembersSettingsPage,
@@ -83,6 +83,7 @@ export const tenantRoutes = <>
     <Route index element={<Navigate to="profile" replace />} />
     <Route path="profile" element={<ProfileSettingsPage />} />
     <Route path="security" element={<SecuritySettingsPage />} />
+    <Route path="sessions" element={<SessionsSettingsPage />} />
     <Route path="personal-notifications" element={<PersonalNotificationsPage />} />
     <Route path="general" element={<GeneralSettingsPage />} />
     <Route path="members" element={<MembersSettingsPage />} />
@@ -106,7 +107,6 @@ export const platformRoutes = <>
     <Route path="areas" element={<PlatformStorageAreasPage />} />
     <Route path="connections" element={<PlatformStorageConnectionsPage />} />
   </Route>
-  <Route path="storage-connections" element={<PlatformStorageConnectionsRedirect />} />
   <Route path="quota-policies" element={<PlatformQuotaPoliciesPage />} />
   <Route path="users" element={<PlatformUsersPage />} />
   <Route path="agents" element={<PlatformAgentsPage />} />
@@ -116,6 +116,7 @@ export const platformRoutes = <>
   <Route path="settings" element={<Navigate to="/platform/notification-transports" replace />} />
   <Route element={<PlatformSettingsLayout />}>
     <Route path="notification-transports" element={<PlatformNotificationTransportsPage />} />
+    <Route path="failed-deliveries" element={<NotificationAdministration />} />
     <Route path="agent-settings" element={<PlatformAgentSettingsPage />} />
   </Route>
   <Route path="*" element={<NotFound />} />

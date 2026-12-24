@@ -326,6 +326,34 @@ public sealed class CentralStorageCapacityTests : IDisposable
         upload!.Dispose();
     }
 
+    [Fact]
+    public void A_reservation_on_a_shared_disk_is_counted_for_the_other_area()
+    {
+        var first = Subdirectory("shared-first");
+        var second = Subdirectory("shared-second");
+        var client = new CentralStorageCapacityClient(
+            Options(),
+            queryCapacity: _ => (1000, 0, 500),
+            areas: Areas(new CentralAreaRoot("first", first, 0), new CentralAreaRoot("second", second, 0)),
+            volumeIdentity: _ => "volume-shared");
+
+        var before = Assert.Single(client.ProbeVolumes());
+        Assert.True(before.Shared);
+        Assert.Equal("volume-shared", before.VolumeId);
+        Assert.Equal(500, before.AllocatableBytes);
+
+        Assert.Equal(CentralSpaceDecision.Accepted, client.TryReserveUpload(Provider(first), 300, out var lease));
+        using (lease)
+        {
+            var after = Assert.Single(client.ProbeVolumes());
+            Assert.Equal("volume-shared", after.VolumeId);
+            Assert.Equal(200, after.AllocatableBytes);
+            Assert.Equal(CentralSpaceDecision.InsufficientSpace, client.TryReserveUpload(Provider(second), 250, out _));
+            Assert.Equal(CentralSpaceDecision.Accepted, client.TryReserveUpload(Provider(second), 200, out var secondLease));
+            secondLease!.Dispose();
+        }
+    }
+
     private sealed class FixedStorages(IStorageProvider provider) : IBackupStorageResolver
     {
         public IStorageProvider? Resolve(TenantId tenantId, string storageProvider, string storageTarget) =>

@@ -197,6 +197,19 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         new(identity.TenantId, identity.AgentId, attemptId, leaseToken, time.GetUtcNow());
 
 
+    public static (DateTimeOffset? StopAt, DateTimeOffset? EndOfLogAfterClockChange, int? ClockChangeMinutes) StopTime(DateTimeOffset? target, IReadOnlyList<RestorePartReplica>? parts)
+    {
+        var newestFirst = parts?.OrderByDescending(part => part.Ordinal).ToArray() ?? [];
+        var logEndsAt = newestFirst.FirstOrDefault()?.LogEndsAt;
+        if (target is not { } time || time >= logEndsAt) return default;
+        if (newestFirst.Length > 0 && logEndsAt is null) return (time, null, null);
+        var offsets = newestFirst.Take(2)
+            .Select(part => part.SourceUtcOffsetMinutes ?? throw new InvalidOperationException("A restore to a point in time needs the offset of the source."))
+            .DefaultIfEmpty(0).ToArray();
+        var change = offsets.Max() - offsets.Min();
+        return (time.ToOffset(TimeSpan.FromMinutes(offsets.Max())), change == 0 ? null : logEndsAt, change == 0 ? null : change);
+    }
+
     public static RestoreTaskSnapshot ToSnapshot(RestoreClaim claim)
     {
         var operation = claim.Operation;
@@ -222,13 +235,16 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
                 })
                 .ToArray()
             : [new RestoreTaskPart { Ordinal = 1, ArtifactId = operation.ArtifactId, ReplicaId = operation.ReplicaId, BackupType = BackupTypes.Full, Source = source }];
+        var stop = StopTime(operation.EffectiveTargetTime, claim.PartReplicas);
         return new RestoreTaskSnapshot
         {
             Engine = claim.Engine,
             OperationId = operation.Id, AttemptId = attempt.Id, AttemptNumber = attempt.Number, TenantId = operation.TenantId.Value, Purpose = operation.Purpose.ToString(),
             LeaseToken = attempt.LeaseToken!.Value, LeaseExpiresAt = attempt.LeaseExpiresAt!.Value,
             Parts = parts,
-            StopAt = operation.EffectiveTargetTime,
+            StopAt = stop.StopAt,
+            EndOfLogAfterClockChange = stop.EndOfLogAfterClockChange,
+            ClockChangeMinutes = stop.ClockChangeMinutes,
             Target = new RestoreTaskTarget
             {
                 Host = operation.Target.Host, Port = operation.Target.Port, IntegratedSecurity = operation.Target.IntegratedSecurity,
@@ -304,33 +320,38 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
     public static string? Reason(string? code) => code switch
     {
         null => null,
-        RestoreFailureCodes.ReplicaUnavailable => "The backup file could not be found or read in storage.",
-        RestoreFailureCodes.ArtifactTransferFailed => "The backup file could not be copied to the agent's staging directory.",
-        RestoreFailureCodes.ArtifactKeyUnavailable => "The encryption key of this backup is not available (its wrap key may have been retired), so the backup cannot be decrypted.",
-        RestoreFailureCodes.ChecksumMismatch => "The backup file does not match its recorded checksum; nothing was restored.",
-        RestoreFailureCodes.StorageUnavailable => "The backup storage was temporarily unavailable.",
-        RestoreFailureCodes.StorageHostKeyMismatch => "The backup storage server's SSH host key does not match the pinned fingerprint; verify the server before changing the fingerprint.",
-        RestoreFailureCodes.BackupInvalid => "The database engine reported the backup as unreadable or invalid.",
-        RestoreFailureCodes.BackupTypeUnsupported => "Only a single full database backup can be restored.",
-        RestoreFailureCodes.IncompatibleVersion => "The target database engine version cannot restore this backup.",
-        RestoreFailureCodes.FileMappingFailed => "The database files could not be mapped to locations on the target server.",
-        RestoreFailureCodes.PreCheckFailed => "The restore pre-check failed; the target database was not touched.",
-        RestoreFailureCodes.TargetDatabaseExists => "The target database already exists and this restore is not allowed to replace it.",
-        RestoreFailureCodes.TargetDatabaseNotFound => "The database to replace does not exist on the target server.",
-        RestoreFailureCodes.TargetInUse => "The target database has active connections.",
-        RestoreFailureCodes.TargetProtected => "The target database is protected and cannot be restored over.",
-        RestoreFailureCodes.InsufficientDiskSpace => "There is not enough disk space for the restore, on the agent's staging volume or on the target server.",
-        RestoreFailureCodes.SqlRestoreFailed => "The restore could not be completed.",
-        RestoreFailureCodes.DatabaseUnavailable => "The database server could not be reached.",
-        RestoreFailureCodes.OperationTimedOut => "A restore operation timed out.",
-        RestoreFailureCodes.AuthenticationFailed => "The database credentials were rejected.",
-        RestoreFailureCodes.PermissionDenied => "A required permission is missing.",
-        RestoreFailureCodes.ServerCertificateUntrusted => "The database server's certificate could not be verified.",
-        RestoreFailureCodes.VerificationFailed => "The backup restored, but the restored database did not pass its integrity or data-read checks.",
-        RestoreFailureCodes.InvalidConfiguration => "The restore configuration is invalid.",
-        RestoreFailureCodes.UnsupportedCapability => "The agent or the database does not support a requested restore capability.",
-        RestoreFailureCodes.StagingInvalid => "The staging directory is not usable.",
-        RestoreFailureCodes.AgentNotConfigured => "The agent is not set up to run this restore: its staging folder, local backup folder or database client tools are missing.",
+        RestoreAgentFailureCodes.ReplicaUnavailable => "The backup file could not be found or read in storage.",
+        RestoreAgentFailureCodes.ArtifactTransferFailed => "The backup file could not be copied to the agent's staging directory.",
+        RestoreAgentFailureCodes.ArtifactKeyUnavailable => "The encryption key of this backup is not available (its wrap key may have been retired), so the backup cannot be decrypted.",
+        RestoreAgentFailureCodes.ChecksumMismatch => "The backup file does not match its recorded checksum; nothing was restored.",
+        RestoreAgentFailureCodes.StorageUnavailable => "The backup storage was temporarily unavailable.",
+        RestoreAgentFailureCodes.StorageHostKeyMismatch => "The backup storage server's SSH host key does not match the pinned fingerprint; verify the server before changing the fingerprint.",
+        RestoreAgentFailureCodes.BackupInvalid => "The database engine reported the backup as unreadable or invalid.",
+        RestoreAgentFailureCodes.BackupTypeUnsupported => "A backup file is not of a type that this restore can apply.",
+        RestoreAgentFailureCodes.IncompatibleVersion => "The target database engine version cannot restore this backup.",
+        RestoreAgentFailureCodes.FileMappingFailed => "The database files could not be mapped to locations on the target server.",
+        RestoreAgentFailureCodes.PreCheckFailed => "The restore pre-check failed; the target database was not touched.",
+        RestoreAgentFailureCodes.TargetDatabaseExists => "The target database already exists and this restore is not allowed to replace it.",
+        RestoreAgentFailureCodes.TargetDatabaseNotFound => "The database to replace does not exist on the target server.",
+        RestoreAgentFailureCodes.TargetInUse => "The target database has active connections.",
+        RestoreAgentFailureCodes.TargetProtected => "The target database is protected and cannot be restored over.",
+        RestoreAgentFailureCodes.InsufficientDiskSpace => "There is not enough disk space for the restore, on the agent's staging volume or on the target server.",
+        RestoreAgentFailureCodes.SqlRestoreFailed => "The restore could not be completed.",
+        RestoreAgentFailureCodes.DatabaseUnavailable => "The database server could not be reached.",
+        RestoreAgentFailureCodes.OperationTimedOut => "A restore operation timed out.",
+        RestoreAgentFailureCodes.AuthenticationFailed => "The database credentials were rejected.",
+        RestoreAgentFailureCodes.PermissionDenied => "A required permission is missing.",
+        RestoreAgentFailureCodes.ServerCertificateUntrusted => "The database server's certificate could not be verified.",
+        RestoreAgentFailureCodes.VerificationFailed => "The backup restored, but the restored database did not pass its integrity or data-read checks.",
+        RestoreAgentFailureCodes.InvalidConfiguration => "The restore configuration is invalid.",
+        RestoreAgentFailureCodes.UnsupportedCapability => "The agent or the database does not support a requested restore capability.",
+        RestoreAgentFailureCodes.StagingInvalid => "The staging directory is not usable.",
+        RestoreAgentFailureCodes.AgentNotConfigured => "The agent is not set up to run this restore: its staging folder, local backup folder or database client tools are missing.",
+        RestoreAgentFailureCodes.ServerTlsUnavailable => "The database server does not offer an encrypted connection; enable TLS on it or turn off connection encryption.",
+        RestoreAgentFailureCodes.ProtocolVersionUnsupported => "The agent is too old or too new for this restore task; update the agent and start the restore again.",
+        RestoreAgentFailureCodes.UnsupportedLayout => "The database files of this backup chain do not match its full backup, so the chain cannot be restored; choose an earlier point or take a new full backup.",
+        RestoreAgentFailureCodes.ResultRefused => "The server did not accept the result because the backup program does not fit this server; update the backup program.",
+        RestoreAgentFailureCodes.ResultNotAccepted => "The server did not accept the result of the restore.",
         RestoreFailureCodes.Cancelled => "The restore was cancelled.",
         RestoreFailureCodes.AgentLost => "The agent lease expired before the restore completed.",
         RestoreFailureCodes.NotClaimed => "No agent picked up the restore in time, so it was withdrawn without touching the target.",
@@ -365,6 +386,7 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         RestoreSourceRejection.ReplicaNotVerified => "The replica has not been verified, so it is not used for a restore.",
         RestoreSourceRejection.ChecksumUnavailable => "The replica has no recorded SHA-256 checksum to verify its bytes against.",
         RestoreSourceRejection.BackupTypeUnsupported => "Only a full database backup artifact can be restored directly; restore a differential or transaction log backup through the backup job's chain restore, and a physical PostgreSQL base backup cannot be restored.",
+        RestoreSourceRejection.SourceTimeZoneUnknown => RestorePlanReasons.SourceTimeZoneUnknownMessage,
         RestoreSourceRejection.AgentTransferRequired => "The only usable replica is stored on another agent's local disk. Transferring a backup between agents is not supported: " +
             "restore with the agent that owns the replica, or use a backup stored in central storage.",
         _ => "No replica of this backup is reachable by the selected agent."

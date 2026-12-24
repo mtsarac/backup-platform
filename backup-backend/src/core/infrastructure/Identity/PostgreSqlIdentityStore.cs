@@ -374,7 +374,7 @@ public sealed class PostgreSqlIdentityStore(DbContextOptions<PlatformDbContext> 
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         return await context.Users.AsNoTracking().Where(row => row.Id == userId)
-            .Select(row => row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null)
+            .Select(row => row.IsManuallyDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null)
             .SingleOrDefaultAsync(cancellationToken) ||
             await PostgreSqlUserAccessStore.HasOnlyDeletingTenantsAsync(context, userId, cancellationToken);
     }
@@ -465,7 +465,7 @@ public sealed class PostgreSqlIdentityStore(DbContextOptions<PlatformDbContext> 
         if (user.Role == UserRole.PlatformAdmin)
         {
             var otherAdmins = await context.Users.CountAsync(row => row.Id != userId && row.Role == UserRole.PlatformAdmin
-                && !row.IsManuallyDisabled && !row.IsSecurityDisabled && !row.IsNoMembershipDisabled && row.DeletionRequestedAt == null, cancellationToken);
+                && !row.IsManuallyDisabled && !row.IsNoMembershipDisabled && row.DeletionRequestedAt == null, cancellationToken);
             if (otherAdmins == 0) return AccountDeletionRequestOutcome.LastPlatformAdmin;
         }
         else if (await PostgreSqlUserAccessStore.HasNoOtherTenantAdminAsync(context, userId, cancellationToken))

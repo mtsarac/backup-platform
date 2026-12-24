@@ -24,7 +24,7 @@ using DomainCompletion = BackupPlatform.Domain.Backups.BackupCompletion;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDbContext> options, BackupExecutionOptions? limits = null, Func<double>? jitter = null, NotificationOptions? notifications = null, ILogger<PostgreSqlBackupRunPlatformStore>? log = null, FeatureFlags? flags = null, PlatformMetrics? metrics = null) : IBackupRunPlatformStore
+public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDbContext> options, TimeSpan reservationTimeToLive, BackupExecutionOptions? limits = null, Func<double>? jitter = null, NotificationOptions? notifications = null, ILogger<PostgreSqlBackupRunPlatformStore>? log = null, FeatureFlags? flags = null, PlatformMetrics? metrics = null) : IBackupRunPlatformStore
 {
     private readonly BackupExecutionOptions _limits = limits ?? new BackupExecutionOptions();
     private readonly ILogger logger = log ?? NullLogger<PostgreSqlBackupRunPlatformStore>.Instance;
@@ -104,7 +104,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         if (!run.CurrentAttempt.HasLease(command.LeaseToken, command.Now + elapsed.Elapsed)) return conflict;
         if (!await TenantUsageEngine.LockTenantAsync(context, command.TenantId, cancellationToken)) return conflict;
         if (!run.CurrentAttempt.HasLease(command.LeaseToken, command.Now + elapsed.Elapsed)) return conflict;
-        var outcome = await PostgreSqlBackupAdmissionPolicy.DecideMeasuredSizeAsync(context, command.TenantId, run, sizeBytes, command.Now, cancellationToken);
+        var outcome = await PostgreSqlBackupAdmissionPolicy.DecideMeasuredSizeAsync(context, command.TenantId, run, sizeBytes, command.Now, reservationTimeToLive, cancellationToken);
         if (outcome == MeasuredOutcome.Conflict || !run.CurrentAttempt.HasLease(command.LeaseToken, command.Now + elapsed.Elapsed)) return conflict;
         if (outcome == MeasuredOutcome.Denied)
         {
@@ -150,12 +150,12 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         }, cancellationToken);
     public async Task<BackupMutationResult> CompleteAttemptAsync(BackupLeaseCommand command, ApplicationCompletion completion, CancellationToken cancellationToken)
     {
-        if (completion is { Outcome: "Failed", ReasonCode: BackupFailureCodes.QuotaExceeded })
+        if (completion is { Outcome: "Failed", ReasonCode: BackupFailureCodes.QuotaExceeded or BackupFailureCodes.ResultRefused or BackupFailureCodes.ServerOutdated })
         {
             await using var context = PlatformOperationsDbContext.Create(options);
             if (await context.BackupRunAttempts.AsNoTracking().AnyAsync(attempt => attempt.TenantId == command.TenantId && attempt.AgentId == command.AgentId
                 && attempt.Id == command.AttemptId && attempt.LeaseToken == command.LeaseToken && attempt.Status == BackupStatus.Failed
-                && attempt.TerminalReason == BackupFailureCodes.QuotaExceeded, cancellationToken))
+                && attempt.TerminalReason == completion.ReasonCode, cancellationToken))
                 return BackupMutationResult.Accepted;
         }
         return await CompleteAttemptCoreAsync(command, completion, cancellationToken);
@@ -169,17 +169,21 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             return MutateAsync(command, run => run.Pause(command.LeaseToken, command.Now, reason), cancellationToken);
         }
         CentralUploadEvidence? centralEvidence = null;
-        var chainAnchorMissing = false;
+        string? chainFailureCode = null;
         var connections = new Dictionary<string, Guid>(StringComparer.Ordinal);
         IReadOnlyList<BackupArtifactResult> retained = [];
-        return MutateAsync(command, run => run.Complete(command.LeaseToken, command.Now, MapCompletion(command, ApplyCentralEvidence(chainAnchorMissing ? ChainFailed(completion) : completion, centralEvidence), run, connections, retained), Jitter()), cancellationToken,
+        return MutateAsync(command, run => run.Complete(command.LeaseToken, command.Now, MapCompletion(command, ApplyCentralEvidence(chainFailureCode is { } failedCode ? ChainFailed(completion, failedCode) : completion, centralEvidence), run, connections, retained), Jitter()), cancellationToken,
             async (context, run) =>
             {
                 if (completion.Outcome == "Succeeded" && completion.Artifact?.ChainMetadata is { } chain && chain.BackupType != BackupTypes.Full && !chain.IsCopyOnly)
                 {
                     var active = await ActiveChainAsync(context, run, chain.DatabaseName, cancellationToken);
-                    chainAnchorMissing = active is null
-                        || chain.BackupType == BackupTypes.Differential && !await DifferentialAnchorMatchesAsync(context, active, chain, cancellationToken);
+                    chainFailureCode = active is null
+                        ? await context.BackupChains.AsNoTracking().AnyAsync(item => item.TenantId == run.TenantId && item.JobId == run.JobId
+                            && item.DatabaseName.ToLower() == chain.DatabaseName.ToLower() && item.AdmissionState == BackupChainAdmissionState.Broken, cancellationToken)
+                            ? BackupFailureCodes.ChainBroken : BackupFailureCodes.ChainAnchorMissing
+                        : chain.BackupType == BackupTypes.Differential && !await DifferentialAnchorMatchesAsync(context, active, chain, cancellationToken)
+                            ? BackupFailureCodes.ChainAnchorMissing : null;
                 }
                 var centralProtocol = await context.AgentCapabilities.AsNoTracking().AnyAsync(capability =>
                     capability.TenantId == command.TenantId && capability.AgentId == command.AgentId
@@ -361,7 +365,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         try
         {
             var baseline = await context.BackupRuns.AsNoTracking()
-                .Where(previous => previous.TenantId == run.TenantId && previous.JobId == run.JobId && previous.Status == BackupStatus.Succeeded && previous.Id != run.Id)
+                .Where(previous => previous.TenantId == run.TenantId && previous.JobId == run.JobId && previous.BackupType == run.BackupType && previous.Status == BackupStatus.Succeeded && previous.Id != run.Id)
                 .OrderByDescending(previous => previous.CompletedAt ?? previous.CreatedAt).ThenByDescending(previous => previous.Id).Take(10)
                 .Select(previous => previous.Attempts.Where(attempt => attempt.Status == BackupStatus.Succeeded)
                     .SelectMany(attempt => attempt.Artifacts).Sum(artifact => artifact.SizeBytes)).ToListAsync(cancellationToken);
@@ -391,8 +395,8 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             logger.LogError(exception, "Size anomaly evaluation failed for backup run {RunId}; the run completes without an anomaly verdict.", run.Id);
         }
     }
-    private static ApplicationCompletion ChainFailed(ApplicationCompletion completion) =>
-        completion with { Outcome = "Failed", ReasonCode = BackupFailureCodes.ChainAnchorMissing, Artifact = null, Destinations = null };
+    private static ApplicationCompletion ChainFailed(ApplicationCompletion completion, string code) =>
+        completion with { Outcome = "Failed", ReasonCode = code, Artifact = null, Destinations = null };
 
     private static async Task PublishChainAsync(PlatformDbContext context, BackupRun run, bool wasTerminal, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -482,13 +486,13 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             && artifact.RecoveryModel is { } recovery && artifact.SourceDatabaseName is { } databaseName
             ? new BackupPlatform.Domain.Backups.BackupChainMetadata(artifact.BackupType, first, last, artifact.AnchorBaseLsn,
                 artifact.DifferentialBaseLsn, family, fork, artifact.ForkPointLsn, finished, artifact.LastValidRestoreTime, recovery,
-                artifact.HasBulkLoggedData ?? false, artifact.IsCopyOnly ?? false, databaseName)
+                artifact.HasBulkLoggedData ?? false, artifact.IsCopyOnly ?? false, databaseName, artifact.SourceUtcOffsetMinutes)
             : null;
 
     private static BackupPlatform.Domain.Backups.BackupChainMetadata? ToDomainChain(BackupPlatform.Contracts.Backups.BackupChainMetadata? chain) =>
         chain is null ? null : new BackupPlatform.Domain.Backups.BackupChainMetadata(chain.BackupType, chain.FirstLsn, chain.LastLsn, chain.AnchorBaseLsn, chain.DifferentialBaseLsn,
             chain.DatabaseFamilyId, chain.RecoveryForkId, chain.ForkPointLsn, chain.BackupFinishedAt, chain.LastValidRestoreTime, chain.RecoveryModel,
-            chain.HasBulkLoggedData, chain.IsCopyOnly, chain.DatabaseName);
+            chain.HasBulkLoggedData, chain.IsCopyOnly, chain.DatabaseName, chain.SourceUtcOffsetMinutes);
 
     private static BackupPlatform.Contracts.Backups.BackupChainMetadata? ToContractChain(BackupPlatform.Domain.Backups.BackupChainMetadata? chain) =>
         chain is null ? null : new BackupPlatform.Contracts.Backups.BackupChainMetadata
@@ -506,7 +510,8 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             RecoveryModel = chain.RecoveryModel,
             HasBulkLoggedData = chain.HasBulkLoggedData,
             IsCopyOnly = chain.IsCopyOnly,
-            DatabaseName = chain.DatabaseName
+            DatabaseName = chain.DatabaseName,
+            SourceUtcOffsetMinutes = chain.SourceUtcOffsetMinutes
         };
     private sealed class CentralUploadEvidence
     {

@@ -6,10 +6,9 @@ import { ownershipLabel } from '@/features/storage/labels'
 import { errorMessage } from '@/lib/api/failure-messages'
 import type { ConnectionView, ProviderDescriptor } from './types'
 import { addedDestinations, connectionUnavailableReason, primaryDestination, resolveDestinationConnection } from './job-connection-picker-utils'
-import { connectionDisplayName, executionLocationLabel } from './labels'
+import { connectionDisplayName, connectionProviderLabel, executionLocationLabel } from './labels'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Card } from '@/components/ui/card'
 import { Disclosure } from '@/components/ui/disclosure'
 import { actionName } from '@/lib/accessible-name'
 
@@ -141,7 +140,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
               <option value={JSON.stringify([item.providerType, null])} disabled={item.availability !== 'Available' || !item.executionLocation || !item.topology || (item.providerType === primary.storageProvider && Boolean(unavailable))}>{defaultOptionLabel(defaultConnection, tx(item.displayName), unavailable)}</option>
               {connections.filter(connection => connection.providerType === item.providerType && !connection.isDefault).map(connection => {
                 const reason = connectionUnavailableReason(connection, item)
-                return <option key={connection.id} value={JSON.stringify([item.providerType, connection.id])} disabled={Boolean(reason)}>{[connectionDisplayName(connection), tx(item.displayName), pickerOwnership(connection.ownership), reason ?? tx('Kullanılabilir')].filter(Boolean).join(' · ')}</option>
+                return <option key={connection.id} value={JSON.stringify([item.providerType, connection.id])} disabled={Boolean(reason)}>{[connectionDisplayName(connection), connectionProviderLabel(connection), pickerOwnership(connection.ownership), reason ?? tx('Kullanılabilir')].filter(Boolean).join(' · ')}</option>
               })}
             </optgroup>
           })}
@@ -165,12 +164,12 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
       <div className="space-y-1">
         {searchable ? <SearchablePicker label={tx("Depolama bağlantısı")} value={selectedConnectionId ?? ''} disabled={pending || Boolean(error)} onChange={chooseConnection}
           options={[
-            { value: '', label: defaultTarget ? connectionDisplayName(defaultTarget) : tx('Varsayılan'), description: [tx(provider?.displayName ?? primary.storageProvider), defaultReason ?? tx('Kullanılabilir')].filter(Boolean).join(' · ') },
+            { value: '', label: defaultTarget ? connectionDisplayName(defaultTarget) : tx('Varsayılan'), description: [defaultTarget && !connectionProviderLabel(defaultTarget) ? null : tx(provider?.displayName ?? primary.storageProvider), defaultReason ?? tx('Kullanılabilir')].filter(Boolean).join(' · ') },
             ...(selectedMissing ? [{ value: primary.storageConnectionId!, label: primary.storageConnectionId!, description: tx('Bağlantı bulunamadı') }] : []),
             ...connections.filter(connection => connection.providerType === primary.storageProvider && !connection.isDefault).map(connection => {
               const descriptor = providers.find(item => item.providerType === connection.providerType)
               const unavailable = connectionUnavailableReason(connection, descriptor)
-              return { value: connection.id, label: connectionDisplayName(connection), description: [tx(connection.providerDisplayName), unavailable ?? tx('Kullanılabilir')].filter(Boolean).join(' · ') }
+              return { value: connection.id, label: connectionDisplayName(connection), description: [connectionProviderLabel(connection), unavailable ?? tx('Kullanılabilir')].filter(Boolean).join(' · ') }
             }),
           ]} /> : <>
           <label htmlFor="primary-storage-connection" className="block text-sm font-medium text-foreground">{tx("Depolama bağlantısı")}</label>
@@ -180,7 +179,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
             {connections.filter(connection => connection.providerType === primary.storageProvider && !connection.isDefault).map(connection => {
               const descriptor = providers.find(item => item.providerType === connection.providerType)
               const unavailable = connectionUnavailableReason(connection, descriptor)
-              return <option key={connection.id} value={connection.id} disabled={Boolean(unavailable)}>{[connectionDisplayName(connection), tx(connection.providerDisplayName), pickerOwnership(connection.ownership), unavailable ?? tx('Kullanılabilir')].filter(Boolean).join(' · ')}</option>
+              return <option key={connection.id} value={connection.id} disabled={Boolean(unavailable)}>{[connectionDisplayName(connection), connectionProviderLabel(connection), pickerOwnership(connection.ownership), unavailable ?? tx('Kullanılabilir')].filter(Boolean).join(' · ')}</option>
             })}
           </Select>
         </>}
@@ -196,7 +195,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
         <p className="text-xs text-muted-foreground">{tx("Bu yedekleme işinin birden fazla depolama konumuna kopyalanmasını yapılandırın.")}</p>
         {replicationError && <p id="replication-error" role="alert" className="text-sm text-error">{replicationError}</p>}
 
-        <div className="space-y-2">
+        <div className="divide-y divide-border">
           {destinations.map((dest, index) => {
             const destConn = dest.storageConnectionId
               ? connections.find(c => c.id === dest.storageConnectionId)
@@ -205,7 +204,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
             const unavailable = connectionUnavailableReason(destConn, destProv)
 
             return (
-              <Card key={`${dest.storageProvider}:${dest.storageConnectionId ?? 'default'}`} className="flex flex-col justify-between gap-2 text-sm sm:flex-row sm:items-center">
+              <div key={`${dest.storageProvider}:${dest.storageConnectionId ?? 'default'}`} className="flex flex-col justify-between gap-2 py-3 text-sm sm:flex-row sm:items-center">
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
                     {!dest.isPrimary && <span className="font-medium text-foreground">{tx(destProv?.displayName ?? dest.storageProvider)}</span>}
@@ -241,14 +240,14 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
                     >{tx("Kaldır")}</Button>
                   )}
                 </div>
-              </Card>
+              </div>
             )
           })}
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2 pt-2">
           <div>
-            <label htmlFor="add-replication-destination" className="block text-xs font-medium text-muted-foreground mb-1">{tx("Yeni Replikasyon Hedefi Ekle")}</label>
+            <label htmlFor="add-replication-destination" className="block text-xs font-medium text-muted-foreground mb-1">{tx("Yeni kopya hedefi ekle")}</label>
             <Select
               id="add-replication-destination"
              
@@ -266,7 +265,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
                 }
               }}
             >
-              <option value="">{tx("+ Replikasyon hedefi seçin…")}</option>
+              <option value="">{tx("+ Kopya hedefi seçin…")}</option>
               <optgroup label={tx("Varsayılan sağlayıcı hedefleri")}>
                 {providers.filter(p => p.availability === 'Available' && p.executionLocation).map(p => {
                   const defaultConnection = connections.find(c => c.providerType === p.providerType && c.isDefault)
@@ -283,7 +282,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
                   const unavail = connectionUnavailableReason(c, descriptor)
                   const alreadyAdded = destinations.some(d => d.storageProvider === c.providerType && d.storageConnectionId === c.id)
                   return (
-                    <option key={c.id} value={c.id} disabled={Boolean(unavail) || alreadyAdded}>{connectionDisplayName(c)} ({tx(c.providerDisplayName)}) {unavail ? `· ${unavail}` : ''} {alreadyAdded ? tx('(Eklendi)') : ''}
+                    <option key={c.id} value={c.id} disabled={Boolean(unavail) || alreadyAdded}>{connectionDisplayName(c)}{connectionProviderLabel(c) ? ` (${connectionProviderLabel(c)})` : ''} {unavail ? `· ${unavail}` : ''} {alreadyAdded ? tx('(Eklendi)') : ''}
                     </option>
                   )
                 })}

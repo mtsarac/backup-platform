@@ -85,7 +85,7 @@ export function ProductPage() {
           <a className={buttonVariants({ className: 'min-h-11' })} href="#demo">{tx("Demo talep et")}</a>
         </>}
       />
-      <Section title={tx("Özellikler")}>
+      <Section plain title={tx("Özellikler")}>
         <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map(([title, text]) => <li key={title()} className="space-y-1">
             <h3 className="text-sm font-semibold">{title()}</h3>
@@ -93,7 +93,7 @@ export function ProductPage() {
           </li>)}
         </ul>
       </Section>
-      <Section title={tx("Nasıl çalışır")}>
+      <Section plain title={tx("Nasıl çalışır")}>
         <ol className="grid gap-6 sm:grid-cols-3">
           {STEPS.map(([title, text]) => <li key={title()} className="space-y-1">
             <h3 className="text-sm font-semibold">{title()}</h3>
@@ -101,7 +101,7 @@ export function ProductPage() {
           </li>)}
         </ol>
       </Section>
-      <Section title={tx("Paketler")} description={tx("Kota, tüm hedefler toplamında sayılır.")}>
+      <Section plain title={tx("Paketler")} description={tx("Kota, tüm hedefler toplamında sayılır.")}>
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {PLANS_GB.map(gb => <Card as="li" key={gb}>
             <h3 className="text-lg font-semibold">{gb} GB</h3>
@@ -110,7 +110,7 @@ export function ProductPage() {
         </ul>
       </Section>
       <div id="demo" className="scroll-mt-6">
-        <Section title={tx("Demo talebi")}>
+        <Section plain title={tx("Demo talebi")}>
           <p className="text-sm text-muted-foreground">{tx("Ürünü denemek için demo talep edebilirsiniz.")}</p>
           <p className="text-sm text-muted-foreground">{tx("Verilerinizin nasıl işlendiğini ")}<Link className="text-primary underline-offset-4 hover:underline" to={ROUTES.PRIVACY}>{tx("Gizlilik politikası")}</Link>{tx(" sayfasından öğrenebilirsiniz.")}</p>
           <form ref={formRef} onSubmit={submit} className="mt-4 max-w-xl space-y-4">

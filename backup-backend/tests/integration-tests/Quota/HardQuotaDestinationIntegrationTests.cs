@@ -71,6 +71,21 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     }
 
     [Fact]
+    public async Task MeasuredReservationUsesTheConfiguredTimeToLive()
+    {
+        var world = new QuotaWorld(fixture) { QuotaOptions = new QuotaOptions { ReservationTimeToLive = TimeSpan.FromMinutes(30) } };
+        var policy = await world.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
+        var agent = await world.AgentAsync(1000, policy.Key);
+        var job = await world.JobAsync(agent);
+        var store = world.RunStore();
+        var run = await StartAsync(store, job, "measured-ttl", T0);
+        var claim = await ClaimStartedAsync(store, agent, T0);
+        var command = new BackupLeaseCommand(agent.TenantId, agent.AgentId, claim.Attempt.Id, claim.Attempt.LeaseToken!.Value, T0);
+        Assert.True((await store.DecideMeasuredSizeAsync(command, 100, default)).Allowed);
+        Assert.Equal(T0 + TimeSpan.FromMinutes(30), (await ReservationOfAsync(fixture, agent.TenantId, run.Id)).ExpiresAt);
+    }
+
+    [Fact]
     public async Task ConcurrentFirstMeasuredSizesCannotReserveTheSameCapacity()
     {
         var (first, firstJob) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, 100);

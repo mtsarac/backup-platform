@@ -128,7 +128,7 @@ Every snapshot the agent creates is named `bp_<32 hex>`. At start and then hourl
 
 ### PostgreSQL physical and streaming copies
 
-Set `Agent__Backup__PostgreSql__BackupMode=Physical` (WAL fetch) or `Streaming` (concurrent WAL streaming) in the service environment. The default `Logical` retains `pg_dump`/`pg_restore`. Physical modes require PostgreSQL 13+ and matching-major `pg_basebackup`, `pg_verifybackup` and `pg_waldump` in `Agent__Backup__PostgreSql__ClientToolsDirectory` or `PATH`, a replication-enabled login, replication access in `pg_hba.conf` and available WAL senders (two for streaming). Streaming uses PostgreSQL's temporary slot lifecycle, not a persistent replication slot. WAL fetch requires enough WAL retention through the end of the copy.
+For physical copies set `Agent__Backup__PostgreSql__BackupMode=Streaming` (concurrent WAL streaming, recommended) in the service environment; `Physical` (WAL fetch) collects WAL only at the end and fails on a busy server that has already removed it. The default `Logical` retains `pg_dump`/`pg_restore`. Physical modes require PostgreSQL 13+ and matching-major `pg_basebackup`, `pg_verifybackup` and `pg_waldump` in `Agent__Backup__PostgreSql__ClientToolsDirectory` or `PATH`, a replication-enabled login, replication access in `pg_hba.conf` and available WAL senders (two for streaming). Streaming uses PostgreSQL's temporary slot lifecycle, not a persistent replication slot. WAL fetch requires enough WAL retention through the end of the copy (`wal_keep_size`), otherwise the backup fails with `WalSegmentRemoved`.
 
 Physical mode captures **the whole cluster**, including other databases and roles, even though a job names one database for ownership/reporting. Only enable it where the tenant owns the cluster. All external tablespaces are remapped into the owned staging workspace; `pg_verifybackup` validates the SHA-256 backup manifest and required WAL before tar/gzip packaging. The existing pipeline hashes, encrypts and verifies stored replicas. Allow staging space for both the unpacked cluster and final archive.
 
@@ -180,9 +180,20 @@ A Python scenario harness for a lab with the real stack and agents: Linux and Wi
 | S1 auth | `bash e2e/auth-stack.sh` (`bps1`) | `tests/s1` (also set `E2E_MAILPIT_URL=http://127.0.0.1:8026`) | `.state-auth.json`, `https://localhost:6273` |
 | S2 default | `bash e2e/up.sh` (`bpe2e`; creates `.env.e2e` with `POSTGRES_PORT=5433` if missing) | `tests/s2/pages.spec.ts tests/s2/platform.spec.ts tests/s2/settings.spec.ts tests/s2/storage.spec.ts` | `.state.json` (default), `https://<PUBLIC_HOST>:5173` |
 | S2 sinks | `bash e2e/s2-stack.sh` (`bps2`) | `tests/s2/s2-sinks.spec.ts` | `.state-s2.json`, `https://localhost:7473` |
-| S5 | `bash e2e/s5-stack.sh` (`bps5`) | `tests/s5 tests/s5-real` | `.state-s5.json`, `https://localhost:7273` |
+| S5 | `bash e2e/s5-stack.sh` (project `bps5-<worktree-id>`, derived ports `FRONTEND_PORT`, `FRONTEND_HTTP_PORT`, `POSTGRES_PORT` and subnet `S5_NETWORK_PREFIX=<derived>`; all overridable via the environment) | `tests/s5 tests/s5-real` | `.state-s5.json`, `https://localhost:$FRONTEND_PORT`, plus `E2E_MINIO_CONTAINER`, `E2E_POSTGRES_CONTAINER` from `bash e2e/s5-stack.sh env` |
 
-Run a slice as, for example, `E2E_STATE_FILE=.state-s5.json E2E_BASE_URL=https://localhost:7273 E2E_API_URL=https://localhost:7273 PUBLIC_HOST=localhost bun run test tests/s5 tests/s5-real`. The S2 default stack takes its admin password from `BOOTSTRAP_ADMIN_PASSWORD` in `.env.e2e`; CI writes `PUBLIC_HOST=localhost` there. The CI job for S2 sinks first runs `sudo ip address add 192.168.122.1/32 dev lo`; the stack script's certificate also names that address. `e2e/tests/s3` and `e2e/tests/s4` need the lab VMs and are not run by the workflow; see [`docs/e2e/PLAN.md`](../docs/e2e/PLAN.md). A failed CI run uploads `e2e/playwright-report/` and `e2e/test-results/` as the `playwright-<slice>` artifact.
+Run a slice as, for example, `mapfile -t s5_env < <(bash e2e/s5-stack.sh env); (cd e2e && env "${s5_env[@]}" bun run test tests/s5 tests/s5-real)`. Override `COMPOSE_PROJECT_NAME`, `FRONTEND_PORT`, `FRONTEND_HTTP_PORT`, `POSTGRES_PORT` or `S5_NETWORK_PREFIX` to run S5 next to another worktree's stack; `bash e2e/s5-stack.sh down` removes only that project. `E2E_POSTGRES_CONTAINER` is used by `global-setup.ts` and `tests/s1/helpers.ts` to clear login throttle entries. All stack scripts mount the shared `e2e/compose/docker-compose.e2e-storage.yml` volume at `/app/e2e-storage` and register it as a Central storage area in `seed.ts`. The S2 default stack takes its admin password from `BOOTSTRAP_ADMIN_PASSWORD` in `.env.e2e`; CI writes `PUBLIC_HOST=localhost` there. `e2e/tests/s3` and `e2e/tests/s4` need the lab VMs and are not run by the workflow; see [`docs/e2e/PLAN.md`](../docs/e2e/PLAN.md). A failed CI run uploads `e2e/playwright-report/` and `e2e/test-results/` as the `playwright-<slice>` artifact.
+
+S2 sink address overrides (defaults work on the compose network; CI sets `S2_SINK_HOST=192.168.122.1` after adding that loopback alias):
+
+| Variable | Default | Used for |
+|---|---|---|
+| `S2_SINK_HOST` | `172.36.0.1` | Certificate SAN and SMB NAS host |
+| `S2_S3_HOST`, `S2_S3_PORT` | `minio`, `9000` | S3 endpoint in `tests/s2` |
+| `S2_SFTP_HOST`, `S2_SFTP_PORT` | `sftp`, `22` | SFTP endpoint in `tests/s2` |
+| `S2_SFTP_SCAN_HOST`, `S2_SFTP_SCAN_PORT` | `127.0.0.1`, `2222` | Host-side `ssh-keyscan` for the SFTP fingerprint |
+| `S2_MINIO_HOST`, `S2_MAILPIT_HOST`, `S2_WEBHOOK_HOST` | `bps2-minio`, `bps2-mailpit`, `bps2-webhook` | Compose DNS names in `s2-sinks.spec.ts` |
+| `E2E_MAILPIT_URL`, `E2E_WEBHOOK_URL` | `http://127.0.0.1:8027`, `http://127.0.0.1:8028` | Host-side Mailpit and webhook control APIs |
 
 ## `/tmp` policy
 
@@ -531,7 +542,7 @@ in the state file. The runner stays alive for this browser verification; stop it
 service, remove the disposable certificate, stop the stack and drop only its owned databases/containers/runtime directories.
 It refuses to replace an existing `BackupAgent` service.
 
-`browser-smoke-env.sh --download` can also create just the Owner/token fixture and configured Central root.
+`browser-smoke-env.sh --download` can also create just the Owner/token fixture and a registered central storage area.
 `download-smoke-fixture.py` exposes `setup`, real-Agent `backup` and bounded `verify` commands; all secrets remain in owner-only
 runtime files. `windows/Download-Smoke.ps1` configures only the onboarding-owned service, grants staging access to the SQL service,
 no longer injects any database login: the fixtures store the SQL login through the API (`POST .../agents/{id}/database-logins`).

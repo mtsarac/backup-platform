@@ -9,7 +9,7 @@ import type { Column, SortState } from './data-list'
 interface Pc { id: string; name: string }
 const rows: Pc[] = [{ id: '1', name: 'Ofis-PC' }, { id: '2', name: 'Depo-PC' }]
 const columns: Column<Pc>[] = [{ key: 'name', header: 'Ad', sortable: true, render: pc => pc.name }]
-const base = { rows, columns, keyExtractor: (pc: Pc) => pc.id, caption: 'Bilgisayarlar', emptyMessage: 'Bilgisayar yok.' }
+const base = { rows, columns, keyExtractor: (pc: Pc) => pc.id, caption: 'Bilgisayarlar', emptyMessage: 'Bilgisayar yok.', exception: 'few-rows-one-field' as const }
 
 function Counter() {
   const [count, setCount] = useState(0)
@@ -65,7 +65,7 @@ describe('DataTable', () => {
     for (const row of body) {
       expect(row).toHaveClass('h-control')
       for (const cell of within(row).getAllByRole('cell')) {
-        expect(cell).toHaveClass('h-control', 'py-0')
+        expect(cell).toHaveClass('h-control', cell.classList.contains('sticky') ? 'py-0' : 'py-1.5')
         expect(cell.className).not.toMatch(/(?:^|\s)min-[hw]-0!?(?:\s|$)/)
         expect(cell.className).not.toContain('ring-inset')
         expect(cell.className).not.toContain('outline-offset')
@@ -131,6 +131,46 @@ describe('DataTable', () => {
     expect(screen.getByText('Bilgisayar yok.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
     expect(onClearFilters).toHaveBeenCalled()
+  })
+
+  it('keeps its rows and shows the last data time when the backend marks the data stale', () => {
+    render(<DataTable {...base} staleData={{ lastDataAt: '2026-12-20T10:30:00Z' }} />)
+    expect(screen.getByText('Liste güncel değil. Son güncelleme: 20 Ara 2026 10:30')).toBeInTheDocument()
+    expect(screen.getByRole('table')).toHaveTextContent('Ofis-PC')
+  })
+
+  it('says the last data time is unknown when stale data has no source time', () => {
+    render(<DataTable {...base} staleData={{ lastDataAt: null }} />)
+    expect(screen.getByText('Liste güncel değil. Son güncelleme zamanı bilinmiyor.')).toBeInTheDocument()
+    expect(screen.getByRole('table')).toHaveTextContent('Ofis-PC')
+  })
+
+  it('says only some server lists are out of date when the stale data is partial', () => {
+    render(<DataTable {...base} staleData={{ lastDataAt: '2026-12-20T10:30:00Z', partial: true }} />)
+    expect(screen.getByText('Bazı sunucuların listesi güncel değil. En eski güncelleme: 20 Ara 2026 10:30')).toBeInTheDocument()
+    expect(screen.getByRole('table')).toHaveTextContent('Ofis-PC')
+  })
+
+  it('says the update time is unknown when partial stale data has no source time', () => {
+    render(<DataTable {...base} staleData={{ lastDataAt: null, partial: true }} />)
+    expect(screen.getByText('Bazı sunucuların listesi güncel değil. Son güncelleme zamanı bilinmiyor.')).toBeInTheDocument()
+  })
+
+  it('does not treat a refetch as stale', () => {
+    render(<DataTable {...base} isFetching />)
+    expect(screen.queryByText(/güncel değil/)).toBeNull()
+    expect(screen.getByRole('table')).toHaveTextContent('Ofis-PC')
+  })
+
+  it('keeps stale distinct from loading, empty and no results', () => {
+    const { rerender } = render(<DataTable {...base} isPending />)
+    expect(screen.queryByText(/güncel değil/)).toBeNull()
+    rerender(<DataTable {...base} rows={[]} />)
+    expect(screen.getByText('Bilgisayar yok.')).toBeInTheDocument()
+    expect(screen.queryByText(/güncel değil/)).toBeNull()
+    rerender(<DataTable {...base} rows={[]} filtering />)
+    expect(screen.getByText('Filtrelere uygun kayıt bulunamadı.')).toBeInTheDocument()
+    expect(screen.queryByText(/güncel değil/)).toBeNull()
   })
 
   it('pages through the pagination props', async () => {

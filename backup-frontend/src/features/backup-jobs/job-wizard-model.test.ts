@@ -106,6 +106,13 @@ describe('editing an existing job', () => {
     expect(Object.keys(validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', configuration: files }))).toEqual(['configuration.database'])
     expect(validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', configuration: { ...files, database: 'customerfiles' } })).toEqual({})
   })
+  it('asks for at least one folder or file when no file path is selected, and keeps the technical text for invalid paths', () => {
+    const files = { ...values.configuration, engine: 'file-system' as const, database: 'src', files: { paths: [] as string[], includes: ['**'], excludes: [] as string[], symlinkPolicy: 'Skip' as const } }
+    const source = { ...values, sourceMode: 'manual' as const, name: 'n', configuration: files }
+    expect(validateEdit('source', source)['configuration.files.paths']).toBe('Yedeklenecek en az bir klasör veya dosya seçin.')
+    const invalid = { ...files, files: { ...files.files, paths: ['/abs/path'] } }
+    expect(validateEdit('source', { ...source, configuration: invalid })['configuration.files.paths']).toBe('1–256 geçerli göreli yol girin.')
+  })
   const standard = { ...initialValues().configuration, host: 'h', database: 'd' }
   const job = { name: 'n', agentId: 'a', configuration: standard, retryPolicy: initialValues().retry, overlapPolicy: 'Skip', plan: { entries: [{ backupType: 'Full' as const, schedule: initialValues().plan[0]!.schedule }] }, retention: initialValues().retention } as BackupJob
   it.each([
@@ -132,5 +139,15 @@ describe('job summary source row', () => {
     render(createElement('div', null, row.value))
     expect(screen.getByText(/Klasörün tamamı/)).toBeInTheDocument()
     expect(screen.queryByText(/^\.$/)).not.toBeInTheDocument()
+  })
+})
+
+describe('job summary schedule', () => {
+  it('names the backup types in the chosen language', () => {
+    const values = initialValues()
+    const full = values.plan[0]!
+    const plan = (['Full', 'Differential', 'TransactionLog'] as const).map(backupType => ({ ...full, backupType }))
+    const text = () => String(summaryRows({ values: { ...values, plan }, agentLabel: '', connections: [] }).find(row => row.step === 'schedule')!.value)
+    expect(text()).toMatch(/^Tam yedek: .* · Fark yedeği: .* · İşlem günlüğü yedeği: /)
   })
 })

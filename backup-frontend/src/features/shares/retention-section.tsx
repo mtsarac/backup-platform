@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Field } from '@/components/ui/field'
 import { DesktopNotice, Notice } from '@/components/ui/notice'
 import { Section } from '@/components/ui/section'
@@ -33,15 +32,12 @@ export function RetentionSection() {
       },
     })
   }
-  return <Card padding="lg">
-    <Section
-      title={tx('Denetim ve paylaşım geçmişi saklama süresi')}
-      description={tx('Paylaşım geçmişi ve denetim kayıtlarının sistem genelinde saklanma süresi (varsayılan 365 gün).')}
-      actions={large ? <>
-        <Button type="submit" form="audit-retention-form" disabled={updateRetention.isPending}>{updateRetention.isPending ? tx('Kaydediliyor…') : tx('Saklama süresini kaydet')}</Button>
-        <Button type="button" variant="ghost" disabled={updateRetention.isPending} onClick={() => { setRetentionOverride(null); setRetentionError(null) }}>{tx('Vazgeç')}</Button>
-      </> : undefined}
-    >
+  return <Section title={tx('Denetim ve paylaşım geçmişi saklama süresi')}
+  description={tx('Paylaşım geçmişi ve denetim kayıtlarının sistem genelinde saklanma süresi (varsayılan 365 gün).')}
+  actions={large ? <>
+    <Button type="submit" form="audit-retention-form" disabled={updateRetention.isPending}>{updateRetention.isPending ? tx('Kaydediliyor…') : tx('Saklama süresini kaydet')}</Button>
+    <Button type="button" variant="ghost" disabled={updateRetention.isPending} onClick={() => { setRetentionOverride(null); setRetentionError(null) }}>{tx('Vazgeç')}</Button>
+  </> : undefined}>
       {large ? <form id="audit-retention-form" onSubmit={handleRetentionSubmit} noValidate className="space-y-4">
         <Field label={tx('Saklama süresi (gün)')} error={retentionError ?? undefined}>
           {(control) => (
@@ -64,5 +60,4 @@ export function RetentionSection() {
         <DesktopNotice />
       </div>}
     </Section>
-  </Card>
 }

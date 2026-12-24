@@ -268,7 +268,7 @@ describe('MultiDestinationPicker', () => {
     expect(screen.getByText("Birincil")).toBeInTheDocument()
     expect(screen.getByText(/Toplam 1 hedef/)).toBeInTheDocument()
 
-    const select = screen.getByLabelText("Yeni çoğaltma hedefi ekle")
+    const select = screen.getByLabelText("Yeni kopya hedefi ekle")
     fireEvent.change(select, { target: { value: 'conn-sftp-1' } })
 
     expect(onChange).toHaveBeenCalled()
@@ -457,7 +457,7 @@ describe('MultiDestinationPicker', () => {
     render(<MultiDestinationPicker configuration={config} connections={[dummyConnections[0]!, central]} providers={dummyProviders} pending={false} error={null} existingTarget={false} compact onChange={() => {}} onRefresh={() => {}} />)
     const names = (select: HTMLElement) => within(select).getAllByRole('option').map(option => option.textContent)
     expect(names(screen.getByLabelText('Depolama hedefi')).filter(text => text?.includes('Merkezi depolama'))).toEqual(['Merkezi depolama · Platform yönetimli · Kullanılabilir'])
-    expect(names(screen.getByLabelText('Yeni çoğaltma hedefi ekle')).filter(text => text?.includes('Merkezi depolama')).map(text => text?.trim())).toEqual(['Merkezi depolama'])
+    expect(names(screen.getByLabelText('Yeni kopya hedefi ekle')).filter(text => text?.includes('Merkezi depolama')).map(text => text?.trim())).toEqual(['Merkezi depolama'])
   })
 
   it('lists the central default once in the wizard connection select', () => {

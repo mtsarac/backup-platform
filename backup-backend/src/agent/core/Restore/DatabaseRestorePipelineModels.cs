@@ -123,11 +123,14 @@ public sealed record DatabaseRestorePipelineRequest
     public TimeSpan? RestoreTimeout { get; }
 
     public DateTimeOffset? StopAt { get; }
+
+    public DateTimeOffset? EndOfLogAfterClockChange { get; init; }
+    public int? ClockChangeMinutes { get; init; }
 }
 
 public sealed record RestoreStageRecord(RestoreExecutionStage Stage, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt);
 
-public sealed record RestorePipelineFailure(string Code, RestoreExecutionStage Stage, string ReasonCode, string Message);
+public sealed record RestorePipelineFailure(string Code, RestoreExecutionStage Stage, string ReasonCode, string Message, int? Part = null);
 
 public sealed record DatabaseRestorePipelineResult
 {

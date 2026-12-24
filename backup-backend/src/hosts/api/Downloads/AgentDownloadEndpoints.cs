@@ -54,7 +54,7 @@ public static class AgentDownloadEndpoints
     private static Task<IResult> CompleteAsync(Guid sessionId, DownloadTaskCompletionRequest request, ICurrentAgent agent, AgentDownloadSource source,
         ILogger<AgentDownloadSource> logger, CancellationToken cancellationToken) => GuardAsync(async () =>
     {
-        if (request.Status is not ("Completed" or "Failed" or "Cancelled")) return Results.BadRequest();
+        if (request.Status is not ("Completed" or "Failed" or "Cancelled")) return BackupTaskEndpoints.Invalid();
         return await source.CompleteAsync(agent.Identity!, sessionId, request, cancellationToken) ? Results.NoContent() : Rejected();
     }, logger, sessionId, cancellationToken);
 

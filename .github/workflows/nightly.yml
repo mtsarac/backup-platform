@@ -23,6 +23,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       include_connectivity: true
+      include_release_upgrade: true
     permissions:
       contents: read
 
@@ -33,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6]
     env:
       BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY: /usr/lib/postgresql/18/bin
       BACKUP_PLATFORM_TEST_POSTGRES_OLD_TOOLS_DIRECTORY: /usr/lib/postgresql/16/bin
@@ -65,10 +66,15 @@ jobs:
       - name: Build integration tests
         working-directory: backup-backend
         run: dotnet build tests/integration-tests -c Release --no-restore
+      - name: Publish the Agent.Host for the smoke tests
+        working-directory: backup-backend
+        run: dotnet publish src/hosts/agent/BackupPlatform.Agent.Host.csproj -c Release --no-restore -o "$RUNNER_TEMP/agent-host" -p:SkipDirectDownloadBuild=true --nologo
       - name: Integration tests
         timeout-minutes: 45
+        env:
+          BACKUP_PLATFORM_TEST_AGENT_HOST_PATH: ${{ runner.temp }}/agent-host/BackupPlatform.Agent.Host
         run: >
-          scripts/integration/run-integration.sh --no-build --part ${{ matrix.part }}/4 --results TestResults
+          scripts/integration/run-integration.sh --full --no-build --part ${{ matrix.part }}/6 --results TestResults
           --exclude "FullyQualifiedName!~RealBrowserDirectDownloadSmokeTests"
       - name: Plan hash
         if: ${{ !cancelled() }}
@@ -80,7 +86,7 @@ jobs:
           overwrite: true
           if-no-files-found: error
       - name: Test report
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && hashFiles('TestResults/no-tests') == '' }}
         run: python3 .github/scripts/trx_report.py --require-passed TestResults
       - name: Failure diagnostics
         if: ${{ failure() && !cancelled() }}
@@ -110,7 +116,7 @@ jobs:
           path: plans
       - name: Every part ran the same plan
         id: plans
-        run: python3 scripts/integration/integration-parts.py compare-plans plans 4
+        run: python3 scripts/integration/integration-parts.py compare-plans plans 6
       - name: Open or update bug issue
         if: ${{ always() && github.ref == 'refs/heads/main' }}
         env:

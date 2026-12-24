@@ -24,7 +24,7 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
         EnsureDirectories(session.Store, directory, create: true);
         var finalPath = Join(segments);
         if (Probe(session.Store, finalPath) is not null) { if (put.Overwrite == StorageOverwritePolicy.Fail || IsDirectory(session.Store, finalPath)) throw AlreadyExists(); }
-        var temporaryName = $".{key.FileName}.{Guid.NewGuid():N}.partial";
+        var temporaryName = TemporaryObjectName.Unique(key.FileName);
         var temporaryPath = Join([.. directory, temporaryName]);
         if (put.RecordCheckpointAsync is { } record) await record(new(0, temporaryName), token).ConfigureAwait(false);
         var status = session.Store.CreateFile(out var handle, out _, temporaryPath, AccessMask.GENERIC_WRITE | AccessMask.DELETE | AccessMask.SYNCHRONIZE, SmbAttributes.Normal,

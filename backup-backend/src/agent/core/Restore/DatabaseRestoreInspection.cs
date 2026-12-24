@@ -1,5 +1,6 @@
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.Contracts.Backups;
+using BackupPlatform.Contracts.Restores;
 
 namespace BackupPlatform.Agent.Core.Restore;
 

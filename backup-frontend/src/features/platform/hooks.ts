@@ -1,20 +1,22 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  addMembership, assignTemporaryPassword, completeTenantDeletion, createTenant, createUser, disableUser, enableUser, forceFinishTenantDeletion, getAudit, getMemberships, getPlatformAgent, getPlatformEncryptionStatus,
-  getPlatformAgents, getSummary, getTenant, getTenantDeletion, getTenantMemberCandidates, getTenantMembers, getTenants, getUsers, removeMembership, removeTenantMember, renameTenant, requestTenantDeletion, setTenantEnrollment, updateUser, addTenantMember,
+  addMembership, assignTemporaryPassword, completeTenantDeletion, createTenant, createUser, disableUser, forceFinishTenantDeletion, retryTenantDeletionReplica, retryStoppedTenantDeletion, getTenantDeletionReplicas, getAudit, getMemberships, getPlatformAgent, getPlatformEncryptionStatus,
+  getPlatformAgents, getSummary, getSystemStatus, getTenant, getTenantDeletion, getTenantMemberCandidates, getTenantMembers, getTenants, getUsers, removeMembership, removeTenantMember, renameTenant, requestTenantDeletion, setTenantEnrollment, updateUser, addTenantMember,
 } from './api'
 import type { PlanFilters } from './plans/types'
 import type { StorageUsageFilters } from '@/features/storage/types'
-import type { AuditFilters, CreateUserInput, ListQueryParams, PageParams, PlatformAgentFilters, SearchParams, UpdateUserInput } from './types'
+import type { AuditFilters, CreateUserInput, ListQueryParams, PageParams, PlatformAgentFilters, SearchParams, TenantDeletionReplicaQuery, UpdateUserInput } from './types'
 
 export const platformKeys = {
   all: ['platform'] as const,
   summary: ['platform', 'summary'] as const,
   encryptionStatus: ['platform', 'encryption-status'] as const,
+  systemStatus: ['platform', 'system-status'] as const,
   tenants: ['platform', 'tenants'] as const,
   tenantList: (params: SearchParams) => ['platform', 'tenants', 'list', params] as const,
   tenant: (tenantId: string) => ['platform', 'tenants', 'detail', tenantId] as const,
   tenantDeletion: (tenantId: string) => ['platform', 'tenants', 'deletion', tenantId] as const,
+  tenantDeletionReplicas: (tenantId: string, params: TenantDeletionReplicaQuery) => ['platform', 'tenants', 'deletion', tenantId, 'replicas', params] as const,
   membershipPage: (tenantId: string, params: PageParams) => ['platform', 'tenants', 'memberships', tenantId, params] as const,
   tenantMembershipPage: (tenantId: string, params: PageParams) => ['tenant', tenantId, 'members', params] as const,
   tenantMemberCandidates: (tenantId: string, params: SearchParams) => ['tenant', tenantId, 'member-candidates', params] as const,
@@ -47,6 +49,10 @@ export function usePlatformEncryptionStatus() {
   return useQuery({ queryKey: platformKeys.encryptionStatus, queryFn: ({ signal }) => getPlatformEncryptionStatus(signal) })
 }
 
+export function useSystemStatus() {
+  return useQuery({ queryKey: platformKeys.systemStatus, queryFn: ({ signal }) => getSystemStatus(signal) })
+}
+
 export function usePlatformTenants(params: SearchParams) {
   return useQuery({ queryKey: platformKeys.tenantList(params), queryFn: ({ signal }) => getTenants(params, signal), placeholderData: keepPreviousData })
 }
@@ -59,19 +65,25 @@ export function useTenantDeletion(tenantId: string) {
   return useQuery({ queryKey: platformKeys.tenantDeletion(tenantId), queryFn: ({ signal }) => getTenantDeletion(tenantId, signal), enabled: Boolean(tenantId), retry: false })
 }
 
-function useDeletionMutation(run: (name: string) => Promise<unknown>) {
+function useDeletionMutation(run: (input: string) => Promise<unknown>) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: run,
-    onSuccess: () => {
+    onSettled: () => {
       void client.invalidateQueries({ queryKey: platformKeys.tenants })
       void client.invalidateQueries({ queryKey: platformKeys.audit })
     },
   })
 }
 
+export function useTenantDeletionReplicas(tenantId: string, params: TenantDeletionReplicaQuery) {
+  return useQuery({ queryKey: platformKeys.tenantDeletionReplicas(tenantId, params), queryFn: ({ signal }) => getTenantDeletionReplicas(tenantId, params, signal), placeholderData: keepPreviousData })
+}
+
+export const useRetryStoppedTenantDeletion = (tenantId: string) => useDeletionMutation(() => retryStoppedTenantDeletion(tenantId))
 export const useRequestTenantDeletion = (tenantId: string) => useDeletionMutation((name) => requestTenantDeletion(tenantId, name))
 export const useCompleteTenantDeletion = (tenantId: string) => useDeletionMutation((name) => completeTenantDeletion(tenantId, name))
+export const useRetryTenantDeletionReplica = (tenantId: string) => useDeletionMutation((replicaId) => retryTenantDeletionReplica(tenantId, replicaId))
 export const useForceFinishTenantDeletion = (tenantId: string) => useDeletionMutation((name) => forceFinishTenantDeletion(tenantId, name))
 
 export function usePlatformMemberships(tenantId: string, params: PageParams) {
@@ -206,17 +218,6 @@ export function useDisableUser(id: string) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (reason?: string) => disableUser(id, reason),
-    onSuccess: () => Promise.all([
-      client.invalidateQueries({ queryKey: platformKeys.users }),
-      client.invalidateQueries({ queryKey: platformKeys.audit }),
-    ]),
-  })
-}
-
-export function useEnableUser(id: string) {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: () => enableUser(id),
     onSuccess: () => Promise.all([
       client.invalidateQueries({ queryKey: platformKeys.users }),
       client.invalidateQueries({ queryKey: platformKeys.audit }),

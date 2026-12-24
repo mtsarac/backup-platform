@@ -24,6 +24,7 @@ interface ConfirmProps {
   children?: ReactNode
   name?: string
   desktopException?: boolean
+  finalFocus?: () => boolean
 }
 
 const isDescribed = (error: unknown): error is ErrorDescription => typeof error === 'object' && error !== null && 'what' in error
@@ -37,7 +38,7 @@ function Consequences({ consequence }: { consequence: Consequence }) {
   </dl>
 }
 
-function Body({ title, consequence, pending, error, errorScope, onConfirm, confirmLabel, confirmDisabled, destructive, children, name, desktopException }: Omit<ConfirmProps, 'open' | 'onClose'>) {
+function Body({ title, consequence, pending, error, errorScope, onConfirm, confirmLabel, confirmDisabled, destructive, children, name, desktopException, finalFocus }: Omit<ConfirmProps, 'open' | 'onClose'>) {
   const large = useLargeScreen()
   const cancelRef = useRef<HTMLButtonElement>(null)
   const inputId = useId()
@@ -45,7 +46,7 @@ function Body({ title, consequence, pending, error, errorScope, onConfirm, confi
   const blockedByWidth = !large && !desktopException
   const blocked = pending || confirmDisabled || blockedByWidth || (name !== undefined && typed !== name)
   function submit(event: FormEvent) { event.preventDefault(); event.stopPropagation(); if (!blocked) onConfirm() }
-  return <AlertDialogPopup size="md" initialFocus={name === undefined ? cancelRef : undefined}>
+  return <AlertDialogPopup size="md" initialFocus={name === undefined ? cancelRef : undefined} finalFocus={finalFocus}>
     <AlertDialogHeader title={title} />
     <form onSubmit={submit} className="contents">
       <DialogBody>

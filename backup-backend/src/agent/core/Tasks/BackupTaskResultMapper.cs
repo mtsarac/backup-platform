@@ -32,7 +32,10 @@ public enum BackupTaskFailureCode
     StorageHostKeyMismatch,
     ServerCertificateUntrusted,
     ServerTlsUnavailable,
-    AgentNotConfigured
+    AgentNotConfigured,
+    WalSegmentRemoved,
+    ResultRefused,
+    ResultNotAccepted
 }
 
 internal static class BackupTaskResultMapper
@@ -113,6 +116,7 @@ internal static class BackupTaskResultMapper
             BackupFailureCause.ServerCertificateUntrusted => BackupTaskFailureCode.ServerCertificateUntrusted,
             BackupFailureCause.ServerTlsUnavailable => BackupTaskFailureCode.ServerTlsUnavailable,
             BackupFailureCause.AgentNotConfigured => BackupTaskFailureCode.AgentNotConfigured,
+            BackupFailureCause.WalSegmentRemoved => BackupTaskFailureCode.WalSegmentRemoved,
             _ => MapKind(failure?.Kind)
         };
 
@@ -163,6 +167,7 @@ internal static class BackupTaskResultMapper
                 ForkPointLsn = chain.ForkPointLsn,
                 BackupFinishedAt = chain.BackupFinishedAt,
                 LastValidRestoreTime = chain.LastValidRestoreTime,
+                SourceUtcOffsetMinutes = chain.SourceUtcOffsetMinutes,
                 RecoveryModel = chain.RecoveryModel,
                 HasBulkLoggedData = chain.HasBulkLoggedData,
                 IsCopyOnly = chain.IsCopyOnly,

@@ -51,6 +51,9 @@ services:
       Metrics__Enabled: ${METRICS_ENABLED:-false}
       Metrics__Token: ${METRICS_TOKEN:-}
       Metrics__Listener: ${METRICS_LISTENER:-}
+      # Failed-run digest: at most one message per interval, covering at most this many runs in detail.
+      Monitoring__FailedRunDigest__IntervalSeconds: ${MONITORING_FAILED_RUN_DIGEST_INTERVAL_SECONDS:-3600}
+      Monitoring__FailedRunDigest__MaxRuns: ${MONITORING_FAILED_RUN_DIGEST_MAX_RUNS:-50}
     depends_on:
       postgres:
         condition: service_healthy

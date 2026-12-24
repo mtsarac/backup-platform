@@ -1,3 +1,7 @@
+using Npgsql;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
+using BackupPlatform.Api.Databases;
 using System.Net;
 using System.Text.Json;
 using BackupPlatform.Agents.Capabilities;
@@ -145,6 +149,93 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
             Assert.Equal(HttpStatusCode.BadRequest, outOfRange.StatusCode);
     }
 
+    private async Task<(AgentWorld World, MutableClock Clock, TenantSetup Setup, Guid AgentId, Guid InstanceId)> DiscoveredInstanceAsync()
+    {
+        var clock = new MutableClock();
+        var world = await AgentWorld.CreateAsync(fixture, clock: clock);
+        var setup = await world.CreateTenantAsync();
+        var agent = await world.EnrollAsync(setup);
+        await DeclareDiscoveryAsync(world, agent);
+        await ScanReasonAsync(world, agent);
+        var plan = (await ClaimAsync(world, agent))!.Value;
+        (await ReportAsync(world, agent, plan.GetProperty("scanId").GetGuid(), SqlServerReport())).Dispose();
+        var instanceId = (await InstancesAsync(setup)).EnumerateArray().Single().GetProperty("id").GetGuid();
+        return (world, clock, setup, agent.AgentId, instanceId);
+    }
+
+    private static object LoginBody(string userName) =>
+        new { databaseLogin = new { userName, password = "Discovery-Test-1!" }, integratedSecurity = false, encrypt = true, trustServerCertificate = true };
+
+    private async Task<int> LoginSecretsAsync(Guid agentId)
+    {
+        await using var context = fixture.CreatePlatformContext();
+        var prefix = $"dbc-{agentId:N}-%";
+        return await context.Database.SqlQuery<int>($"select count(*)::int as \"Value\" from platform_secrets where \"Name\" like {prefix}").SingleAsync();
+    }
+
+    private static Task<int> SweepAfterGraceAsync(AgentWorld world, MutableClock clock)
+    {
+        clock.Advance(JobCredentialSweepWorker.Grace + TimeSpan.FromMinutes(1));
+        return world.Factory.Services.GetRequiredService<JobCredentialSweepWorker>().SweepAsync(default);
+    }
+
+    [Fact]
+    public async Task A_discovery_login_whose_bind_never_finished_is_removed_by_the_sweep()
+    {
+        var (world, clock, setup, agentId, instanceId) = await DiscoveredInstanceAsync();
+        await using var owned = world;
+        await using (var locked = await RuntimeSession.OpenPlatformAsync(fixture.ConnectionString))
+        {
+            await new NpgsqlCommand("BEGIN", locked).ExecuteNonQueryAsync();
+            await new NpgsqlCommand($"SELECT 1 FROM discovery_instances WHERE \"Id\" = '{instanceId}' FOR UPDATE", locked).ExecuteNonQueryAsync();
+            using var abort = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => setup.Admin.SendAsync(HttpMethod.Put, $"{Root(setup)}/instances/{instanceId}/credential",
+                LoginBody("sa"), cancellationToken: abort.Token));
+            await Task.Delay(500);
+            await new NpgsqlCommand("ROLLBACK", locked).ExecuteNonQueryAsync();
+        }
+        Assert.Equal(1, await LoginSecretsAsync(agentId));
+
+        await SweepAfterGraceAsync(world, clock);
+
+        Assert.Equal(0, await LoginSecretsAsync(agentId));
+    }
+
+    [Fact]
+    public async Task A_replaced_discovery_login_goes_with_the_sweep_after_the_grace_period_and_the_bound_one_stays()
+    {
+        var (world, clock, setup, agentId, instanceId) = await DiscoveredInstanceAsync();
+        await using var owned = world;
+        var path = $"{Root(setup)}/instances/{instanceId}/credential";
+        using (var first = await setup.Admin.SendAsync(HttpMethod.Put, path, LoginBody("first"))) Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        await SweepAfterGraceAsync(world, clock);
+        Assert.Equal(1, await LoginSecretsAsync(agentId));
+
+        using (var second = await setup.Admin.SendAsync(HttpMethod.Put, path, LoginBody("second"))) Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Equal(2, await LoginSecretsAsync(agentId));
+
+        await SweepAfterGraceAsync(world, clock);
+
+        Assert.Equal(1, await LoginSecretsAsync(agentId));
+    }
+
+    [Fact]
+    public async Task Binding_a_login_that_was_swept_is_refused_and_asks_for_it_again()
+    {
+        var (world, clock, setup, agentId, instanceId) = await DiscoveredInstanceAsync();
+        await using var owned = world;
+        using var stored = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/agents/{agentId}/database-logins",
+            new { userName = "sa", password = "Discovery-Test-1!" });
+        var reference = AgentWorld.ReadJson(stored).GetProperty("reference").GetString();
+        await SweepAfterGraceAsync(world, clock);
+
+        using var bind = await setup.Admin.SendAsync(HttpMethod.Put, $"{Root(setup)}/instances/{instanceId}/credential",
+            new { credentialReference = reference, integratedSecurity = false, encrypt = true, trustServerCertificate = true });
+
+        Assert.Equal(HttpStatusCode.BadRequest, bind.StatusCode);
+        Assert.Equal("login_expired", AgentWorld.ReadJson(bind).GetProperty("code").GetString());
+    }
+
     [Fact]
     public async Task A_bound_credential_is_verified_by_a_targeted_scan_whose_plan_carries_only_the_reference()
     {
@@ -186,8 +277,8 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
 
         var databases = new List<AgentDiscoveredDatabase>
         {
-            new() { Name = "master", IsSystem = true, State = DiscoveryDatabaseStates.Online, FullBackup = DiscoverySupportNames.Unsupported },
-            new() { Name = "Sales", State = DiscoveryDatabaseStates.Online, FullBackup = DiscoverySupportNames.Supported }
+            new() { Name = "master", IsSystem = true, State = DiscoveryDatabaseStates.Online, FullBackup = DiscoverySupportNames.Unsupported, RecoveryModel = DiscoveryRecoveryModels.Simple },
+            new() { Name = "Sales", State = DiscoveryDatabaseStates.Online, FullBackup = DiscoverySupportNames.Supported, RecoveryModel = DiscoveryRecoveryModels.Full }
         };
         (await ReportAsync(world, agent, manual.GetProperty("scanId").GetGuid(), SqlServerReport(DiscoveryAccess.Authenticated, databases))).Dispose();
 
@@ -196,6 +287,10 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
         Assert.Equal(2, json.GetProperty("databases").GetArrayLength());
         Assert.Equal(1, json.GetProperty("databaseCounts").GetProperty("backupEligible").GetInt32());
         Assert.Equal("Authenticated", json.GetProperty("access").GetString());
+
+        var reported = json.GetProperty("databases").EnumerateArray().ToDictionary(row => row.GetProperty("name").GetString()!);
+        Assert.Equal("Simple", reported["master"]!.GetProperty("recoveryModel").GetString());
+        Assert.Equal("Full", reported["Sales"]!.GetProperty("recoveryModel").GetString());
     }
 
     [Fact]

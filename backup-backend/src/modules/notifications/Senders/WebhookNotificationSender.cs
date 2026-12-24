@@ -1,7 +1,3 @@
-using System.Globalization;
-using System.Net.Http.Headers;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.SecretProviders.Abstractions;
@@ -14,7 +10,7 @@ public sealed class WebhookNotificationSender(NotificationHttpClient http, ISecr
 
     public async Task<SendOutcome> SendAsync(DeliveryWork work, CancellationToken cancellationToken)
     {
-        if (work.Target is null || NotificationTargets.Normalize(NotificationChannelKind.Webhook, work.Target) is null) return SendOutcome.Permanent("invalid_endpoint");
+        if (work.Target is null) return SendOutcome.Permanent("invalid_endpoint");
         var body = JsonSerializer.SerializeToUtf8Bytes(new
         {
             id = work.Event.Id,
@@ -28,28 +24,6 @@ public sealed class WebhookNotificationSender(NotificationHttpClient http, ISecr
             facts = work.Event.Facts,
             attempt = work.Attempt
         });
-        using var request = new HttpRequestMessage(HttpMethod.Post, work.Target) { Content = new ByteArrayContent(body) };
-        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-        request.Headers.TryAddWithoutValidation("Idempotency-Key", work.DeliveryId.ToString("D"));
-        request.Headers.TryAddWithoutValidation("User-Agent", "BackupPlatform-Notifications/1");
-        if (work.Authentication != WebhookAuthentication.None)
-        {
-            if (work.SecretReference is null) return SendOutcome.Permanent("secret_missing");
-            string secret;
-            try { secret = (await secrets.ResolveAsync(new SecretReference(work.SecretReference), cancellationToken)).Reveal(); }
-            catch (SecretUnavailableException) { return SendOutcome.Permanent("secret_unavailable"); }
-            if (work.Authentication == WebhookAuthentication.Bearer)
-            {
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
-            }
-            else
-            {
-                var timestamp = time.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
-                var signature = Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(timestamp + ".").Concat(body).ToArray()));
-                request.Headers.TryAddWithoutValidation("X-Backup-Timestamp", timestamp);
-                request.Headers.TryAddWithoutValidation("X-Backup-Signature", "sha256=" + signature);
-            }
-        }
-        return await http.SendAsync(request, cancellationToken);
+        return await WebhookDispatch.SendAsync(http, secrets, time, work.Target, work.Authentication, work.SecretReference, work.DeliveryId, body, cancellationToken);
     }
 }

@@ -42,11 +42,13 @@ a five-second wait bound; the underlying synchronous read can remain blocked aft
 mount can leave a partial file or published object on the old filesystem and must be investigated.
 
 The container healthcheck calls `/health/live`, which only proves the process is serving, so a storage failure does not
-restart the container. `/health/ready` checks the database and pending migrations and gates traffic and deploys. The
-mount guard is enforced on central operations themselves, so a lost mount fails the write rather than being reported by
-a probe. A successful operation only means the mount identity check passed at that instant; it does not prove storage
-health or prevent the operation race described below. With the guard disabled, directory-backed storage is unaffected.
-Each mountinfo read has a five-second wait bound; the underlying synchronous read can remain blocked after a timeout.
+restart the container. `/health/ready` checks the database, pending migrations and the storage areas (existence,
+readability, writability and mount identity), and gates traffic and deploys. A missing mount is reported as
+unavailable, not as an empty directory on the disk below. The mount guard is also enforced on central operations
+themselves, so a lost mount fails the write as well as appearing in readiness. A successful operation only means the
+mount identity check passed at that instant; it does not prove storage health or prevent the operation race described
+below. With the guard disabled, directory-backed storage is unaffected. Each mountinfo read has a five-second wait
+bound; the underlying synchronous read can remain blocked after a timeout.
 
 ## Deployment prerequisites (the guard does not replace them)
 

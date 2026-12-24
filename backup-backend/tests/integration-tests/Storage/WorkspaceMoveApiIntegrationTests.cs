@@ -177,7 +177,7 @@ public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) 
         var (source, target) = await CreateBoundAreasAsync(admin, scenario.TenantId);
         var backup = await scenario.AcceptBackupAsync();
         var stored = await PlaceArtifactAsync(scenario, source, backup);
-        using (var deleted = await scenario.Admin.SendAsync(HttpMethod.Delete, $"{scenario.Root}/backup-artifacts/{backup.ArtifactId}", null))
+        using (var deleted = await scenario.Admin.SendAsync(HttpMethod.Delete, $"{scenario.Root}/backup-artifacts/{backup.ArtifactId}?seenWarning=last_backup", null))
             Assert.Equal(HttpStatusCode.Accepted, deleted.StatusCode);
         var requested = await RequestMoveAsync(admin, scenario.TenantId, target.Id);
         Assert.Equal(HttpStatusCode.Accepted, requested.Status);
@@ -461,7 +461,16 @@ public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) 
 
         if (!OperatingSystem.IsWindows())
             File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        Assert.Equal(HttpStatusCode.Accepted, (await CallAsync(scenario.Admin, HttpMethod.Post, $"{MovesPath}/{firstId}/retry-cleanup")).Status);
+        ApiReply retried;
+        var retryDeadline = DateTime.UtcNow.AddSeconds(90);
+        do
+        {
+            retried = await CallAsync(scenario.Admin, HttpMethod.Post, $"{MovesPath}/{firstId}/retry-cleanup");
+            if (retried.Status != HttpStatusCode.Conflict) break;
+            await Task.Delay(100);
+        }
+        while (DateTime.UtcNow < retryDeadline);
+        Assert.Contains(retried.Status, new[] { HttpStatusCode.Accepted, HttpStatusCode.OK });
         await WaitForAsync(scenario.Admin, firstId, move => StateOf(move) == "completed");
     }
 

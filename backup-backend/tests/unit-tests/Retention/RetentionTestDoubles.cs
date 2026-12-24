@@ -107,22 +107,29 @@ internal sealed class FakeRetentionStore(CallJournal? journal = null) : IBackupR
     public Task<BackupReplicaRetryResult> RetryDeleteAsync(TenantId tenantId, Guid artifactId, Guid replicaId, Guid requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
-    public Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken)
+    public Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken, Guid? afterJobId = null)
     {
         ApplyCalls.Add((now, limit));
         _journal.Add("apply");
         return Task.FromResult(Applications.Count > 0 ? Applications.Dequeue() : new BackupRetentionApplication(0, 0));
     }
 
-    public List<bool> DispatchedExternal { get; } = [];
-
-    public Task<IReadOnlyList<ClaimedReplicaDeletion>> ClaimDueDeletionsAsync(string owner, DateTimeOffset now, TimeSpan lease, int limit, CancellationToken cancellationToken,
-        bool dispatchExternalToAgents = false)
+    public Task<IReadOnlyList<ClaimedReplicaDeletion>> ClaimDueDeletionsAsync(string owner, DateTimeOffset now, TimeSpan lease, int limit, CancellationToken cancellationToken)
     {
         ClaimCalls.Add((owner, now, lease, limit));
-        DispatchedExternal.Add(dispatchExternalToAgents);
         _journal.Add("claim");
         return Task.FromResult(ClaimBatches.Count > 0 ? ClaimBatches.Dequeue() : Array.Empty<ClaimedReplicaDeletion>());
+    }
+
+    public Func<Guid, TimeSpan?> Remaining { get; set; } = _ => TimeSpan.FromMinutes(10);
+
+    public TimeSpan LeaseLookupDelay { get; set; }
+
+    public async Task<TimeSpan?> RemainingDeletionLeaseAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var remaining = Remaining(replicaId);
+        await Task.Delay(LeaseLookupDelay, cancellationToken);
+        return remaining;
     }
 
     public Task<bool> CompleteDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken)
@@ -140,11 +147,14 @@ internal sealed class FakeRetentionStore(CallJournal? journal = null) : IBackupR
         return Task.FromResult(FailResult(replicaId));
     }
 
-    public Task<BackupArtifactDeleteResult> RequestDeleteAsync(TenantId tenantId, Guid artifactId, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken)
+    public Task<BackupArtifactDeleteResult> RequestDeleteAsync(TenantId tenantId, Guid artifactId, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken, BackupDeleteWarning? seenWarning = null)
     {
         DeleteRequests.Add((tenantId, artifactId, requestedByUserId, now));
         return Task.FromResult(OnRequestDelete(tenantId, artifactId, now));
     }
+
+    public Task<BackupDeletionCheck?> CheckDeleteAsync(TenantId tenantId, Guid artifactId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        Task.FromResult<BackupDeletionCheck?>(null);
 
     public Task<BackupArtifactCancelResult> CancelDeleteAsync(TenantId tenantId, Guid artifactId, DateTimeOffset now, CancellationToken cancellationToken, Guid? requestedByUserId = null)
     {
@@ -304,13 +314,17 @@ internal sealed class FakeStorage(CallJournal? journal = null) : IStorageProvide
     public Task<StorageVerificationResult> VerifyAsync(StorageObjectKey key, StorageVerificationExpectation expected, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
-    public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
+    public Func<CancellationToken, Task>? BeforeDelete { get; set; }
+
+    public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => Task.CompletedTask;
+    public async Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
     {
+        if (BeforeDelete is { } wait) await wait(cancellationToken);
         _journal.Add($"delete:{key.Value}");
         OnDelete?.Invoke(key);
         if (DeleteFault(key) is { } fault) throw fault;
-        if (KeepAfterDelete.Contains(key.Value)) return Task.FromResult(true);
-        return Task.FromResult(_entries.RemoveAll(entry => entry.Key.Value == key.Value) > 0);
+        if (KeepAfterDelete.Contains(key.Value)) return true;
+        return _entries.RemoveAll(entry => entry.Key.Value == key.Value) > 0;
     }
 
     public async IAsyncEnumerable<StorageEntry> EnumerateAsync(

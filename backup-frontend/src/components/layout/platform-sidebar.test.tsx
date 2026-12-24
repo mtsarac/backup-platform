@@ -35,8 +35,13 @@ describe('Platform sidebar', () => {
       ['Denetim kaydı', '/platform/audit'],
       ['Paylaşılan yedekler', '/platform/shares'],
     ])
-    expect(links('Ayarlar')).toEqual([['Platform ayarları', '/platform/settings']])
+    expect(links('Ayarlar')).toEqual([['Platform ayarları', '/platform/notification-transports']])
     expect(within(nav()).getByRole('link', { name: 'Çalışma alanı arayüzüne dön' })).toHaveAttribute('href', '/')
+  })
+
+  it.each(['/platform/notification-transports', '/platform/agent-settings'])('marks the settings entry current on %s', (path) => {
+    renderPlatform(<PlatformSidebar />, { path })
+    expect(within(group('Ayarlar')).getByRole('link')).toHaveAttribute('aria-current', 'page')
   })
 
   it('uses plain words in either language', () => {

@@ -2558,6 +2558,144 @@
                 }
               }
             }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/platform/tenants/{tenantId}/deletion/replicas": {
+      "get": {
+        "tags": [
+          "PlatformEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Page",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Dir",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfTenantDeletionReplica"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/tenants/{tenantId}/deletion/retry-stopped": {
+      "post": {
+        "tags": [
+          "PlatformEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantDeletionRetry"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/tenants/{tenantId}/deletion/replicas/{replicaId}/retry-delete": {
+      "post": {
+        "tags": [
+          "PlatformEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "replicaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -6303,6 +6441,12 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }
@@ -6332,6 +6476,12 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }
@@ -6428,6 +6578,106 @@
         }
       }
     },
+    "/api/platform/notification-transports/webhook": {
+      "put": {
+        "tags": [
+          "NotificationEndpoints"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookTransportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookTransportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/api/platform/notification-transports/webhook/test": {
+      "post": {
+        "tags": [
+          "NotificationEndpoints"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationTestResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/notification-transports/webhook/secret": {
+      "put": {
+        "tags": [
+          "BackupPlatform.Api"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSecretRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookTransportResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "BackupPlatform.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookTransportResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/platform/notification-transports/{key}/secret": {
       "put": {
         "tags": [
@@ -6486,6 +6736,20 @@
           "NotificationEndpoints"
         ],
         "parameters": [
+          {
+            "name": "channelKind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "Page",
             "in": "query",
@@ -6857,6 +7121,12 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       },
@@ -7066,6 +7336,12 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }
@@ -7147,6 +7423,12 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }
@@ -7776,6 +8058,13 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "seenWarning",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -7785,6 +8074,36 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BackupArtifactView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tenants/{tenantId}/backup-artifacts/{artifactId}/delete-check": {
+      "get": {
+        "tags": [
+          "BackupArtifactEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "artifactId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupDeletionCheckView"
                 }
               }
             }
@@ -9531,6 +9850,12 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }
@@ -9640,6 +9965,12 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }
@@ -12016,6 +12347,12 @@
               "null",
               "string"
             ]
+          },
+          "recoveryModel": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -13339,6 +13676,13 @@
             ],
             "format": "date-time"
           },
+          "sourceUtcOffsetMinutes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
           "recoveryModel": {
             "type": "string"
           },
@@ -13401,6 +13745,27 @@
             "format": "date-time"
           },
           "brokenReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "BackupDeletionCheckView": {
+        "required": [
+          "warning",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "warning": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
             "type": [
               "null",
               "string"
@@ -13524,6 +13889,19 @@
               "null",
               "string"
             ]
+          },
+          "refusalCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "refusalAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -13985,6 +14363,16 @@
                 "$ref": "#/components/schemas/RestorePointWindowView"
               }
             ]
+          },
+          "restoreOnlyByDownload": {
+            "type": "boolean",
+            "default": false
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -14242,6 +14630,12 @@
           "confirmNextFullIsAnchor": {
             "type": "boolean",
             "default": false
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -14561,6 +14955,12 @@
               "number"
             ],
             "format": "double"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -14710,6 +15110,81 @@
           },
           "policy": {
             "$ref": "#/components/schemas/BackupRetryPolicyView"
+          }
+        }
+      },
+      "BackupRunChainMemberView": {
+        "required": [
+          "runId",
+          "artifactId",
+          "backupType",
+          "createdAt",
+          "sizeBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "artifactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "backupType": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "firstLsn": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "lastLsn": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "BackupRunChainView": {
+        "required": [
+          "id",
+          "admissionState",
+          "brokenReason",
+          "members"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "admissionState": {
+            "type": "string"
+          },
+          "brokenReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupRunChainMemberView"
+            }
           }
         }
       },
@@ -14913,6 +15388,16 @@
               "integer"
             ],
             "format": "int64"
+          },
+          "chain": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BackupRunChainView"
+              }
+            ]
           },
           "isSizeAnomaly": {
             "type": "boolean"
@@ -15494,6 +15979,12 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -16412,6 +16903,7 @@
           "state",
           "fullBackup",
           "fullBackupReasonCode",
+          "recoveryModel",
           "presence",
           "lastSeenAt",
           "jobs"
@@ -16431,6 +16923,12 @@
             "type": "string"
           },
           "fullBackupReasonCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recoveryModel": {
             "type": [
               "null",
               "string"
@@ -17162,6 +17660,12 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -17237,6 +17741,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -17440,7 +17950,8 @@
           "attempts",
           "errorCode",
           "createdAt",
-          "completedAt"
+          "completedAt",
+          "nextAttemptAt"
         ],
         "type": "object",
         "properties": {
@@ -17501,6 +18012,13 @@
             "format": "date-time"
           },
           "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "nextAttemptAt": {
             "type": [
               "null",
               "string"
@@ -18317,6 +18835,16 @@
                 "$ref": "#/components/schemas/SmsTransportResponse"
               }
             ]
+          },
+          "webhook": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WebhookTransportResponse"
+              }
+            ]
           }
         }
       },
@@ -18652,6 +19180,35 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SubscriptionResponse"
+            }
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedResultOfTenantDeletionReplica": {
+        "required": [
+          "items",
+          "totalCount",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TenantDeletionReplica"
             }
           },
           "totalCount": {
@@ -19625,7 +20182,6 @@
           "membershipCount",
           "isDisabled",
           "isManuallyDisabled",
-          "isSecurityDisabled",
           "isNoMembershipDisabled",
           "manualDisableReason",
           "deletionRequestedAt"
@@ -19662,9 +20218,6 @@
             "type": "boolean"
           },
           "isManuallyDisabled": {
-            "type": "boolean"
-          },
-          "isSecurityDisabled": {
             "type": "boolean"
           },
           "isNoMembershipDisabled": {
@@ -21356,6 +21909,10 @@
                 "$ref": "#/components/schemas/RestorePointTargetResolution"
               }
             ]
+          },
+          "restoreOnlyByDownload": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -22505,6 +23062,12 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -22576,6 +23139,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -22935,6 +23504,12 @@
             ],
             "format": "int64"
           },
+          "clearReservedFreeBytes": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
           "enabled": {
             "type": [
               "null",
@@ -22967,7 +23542,8 @@
           "updatedAt",
           "workspaceCount",
           "serving",
-          "capacity"
+          "capacity",
+          "lastCheckedAt"
         ],
         "type": "object",
         "properties": {
@@ -23020,6 +23596,13 @@
           },
           "capacity": {
             "$ref": "#/components/schemas/StorageAreaCapacityView"
+          },
+          "lastCheckedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -24367,14 +24950,12 @@
       "TenantDeletionReplica": {
         "required": [
           "replicaId",
-          "artifactId",
+          "fileName",
           "provider",
-          "target",
-          "key",
-          "status",
-          "agentId",
-          "deleteAfter",
-          "abandonedAt"
+          "storageName",
+          "state",
+          "canRetry",
+          "failureCode"
         ],
         "type": "object",
         "properties": {
@@ -24382,42 +24963,29 @@
             "type": "string",
             "format": "uuid"
           },
-          "artifactId": {
-            "type": "string",
-            "format": "uuid"
+          "fileName": {
+            "type": "string"
           },
           "provider": {
             "type": "string"
           },
-          "target": {
-            "type": "string"
-          },
-          "key": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "agentId": {
+          "storageName": {
             "type": [
               "null",
               "string"
-            ],
-            "format": "uuid"
+            ]
           },
-          "deleteAfter": {
+          "state": {
+            "type": "string"
+          },
+          "canRetry": {
+            "type": "boolean"
+          },
+          "failureCode": {
             "type": [
               "null",
               "string"
-            ],
-            "format": "date-time"
-          },
-          "abandonedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
+            ]
           }
         }
       },
@@ -24443,10 +25011,26 @@
           }
         }
       },
+      "TenantDeletionRetry": {
+        "required": [
+          "retried"
+        ],
+        "type": "object",
+        "properties": {
+          "retried": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "TenantDeletionStatus": {
         "required": [
           "requestedAt",
-          "pendingReplicas"
+          "deleted",
+          "waiting",
+          "stopped",
+          "retryable",
+          "unverified"
         ],
         "type": "object",
         "properties": {
@@ -24454,11 +25038,25 @@
             "type": "string",
             "format": "date-time"
           },
-          "pendingReplicas": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TenantDeletionReplica"
-            }
+          "deleted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stopped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "retryable": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unverified": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -24873,6 +25471,12 @@
               "null",
               "boolean"
             ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -25032,6 +25636,12 @@
               "integer"
             ],
             "format": "int64"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -25230,6 +25840,87 @@
           "PlatformAdmin",
           "UserAdmin"
         ]
+      },
+      "WebhookTransportRequest": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "endpoint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authentication": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "WebhookTransportResponse": {
+        "required": [
+          "enabled",
+          "configured",
+          "endpoint",
+          "authentication",
+          "hasSecret",
+          "secretUpdatedAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "endpoint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authentication": {
+            "type": "string"
+          },
+          "hasSecret": {
+            "type": "boolean"
+          },
+          "secretUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "WorkspaceMoveRequest": {
         "type": "object",

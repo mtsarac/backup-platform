@@ -1,7 +1,7 @@
 import { webcrypto } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  RecoveryKeyCryptoUnavailableError, downloadPrivateKey, generateRecoveryKeyPair, keyIdFromPrivatePem, keyIdFromPublicPem,
+  RecoveryKeyCryptoUnavailableError, downloadPrivateKey, generateRecoveryKeyPair, keyIdFromPrivatePem,
 } from './recovery-key'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -26,7 +26,6 @@ describe('recovery key crypto', () => {
 
     expect(pair.publicPem).toMatch(/^-----BEGIN PUBLIC KEY-----\n/)
     expect(pair.keyId).toHaveLength(32)
-    expect(await keyIdFromPublicPem(pair.publicPem)).toBe(pair.keyId)
     expect(await keyIdFromPrivatePem(privatePem)).toBe(pair.keyId)
   })
 

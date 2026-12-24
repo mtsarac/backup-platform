@@ -112,6 +112,13 @@ public sealed class ConfiguredBackupStorageResolver : IBackupStorageResolver
         public Task<Stream> OpenReadAsync(StorageObjectKey key, CancellationToken cancellationToken) =>
             ExecuteAsync((provider, token) => provider.OpenReadAsync(key, token), cancellationToken);
 
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) =>
+            ExecuteAsync(async (provider, cancellation) =>
+            {
+                await provider.AbortTransferAsync(key, providerState, cancellation);
+                return true;
+            }, cancellationToken);
+
         public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken) =>
             ExecuteAsync((provider, token) => provider.DeleteAsync(key, token), cancellationToken);
         public IAsyncEnumerable<StorageEntry> EnumerateAsync(StorageObjectKey? prefix, DateTimeOffset modifiedBefore, CancellationToken cancellationToken) =>
@@ -166,6 +173,13 @@ public sealed class ConfiguredBackupStorageResolver : IBackupStorageResolver
         public Task<Stream> OpenReadAsync(StorageObjectKey key, CancellationToken cancellationToken) =>
             ExecuteAsync((provider, token) => provider.OpenReadAsync(key, token), cancellationToken);
 
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) =>
+            ExecuteAsync(async (provider, cancellation) =>
+            {
+                await provider.AbortTransferAsync(key, providerState, cancellation);
+                return true;
+            }, cancellationToken);
+
         public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken) =>
             ExecuteAsync((provider, token) => provider.DeleteAsync(key, token), cancellationToken);
 
@@ -201,6 +215,12 @@ public sealed class ConfiguredBackupStorageResolver : IBackupStorageResolver
         public Task<StorageVerificationResult> VerifyAsync(StorageObjectKey key, StorageVerificationExpectation expected, CancellationToken token) =>
             ExecuteAsync((provider, cancellation) => provider.VerifyAsync(key, expected, cancellation), token);
         public Task<Stream> OpenReadAsync(StorageObjectKey key, CancellationToken token) => ExecuteAsync((provider, cancellation) => provider.OpenReadAsync(key, cancellation), token);
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken token) =>
+            ExecuteAsync(async (provider, cancellation) =>
+            {
+                await provider.AbortTransferAsync(key, providerState, cancellation);
+                return true;
+            }, token);
         public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken token) => ExecuteAsync((provider, cancellation) => provider.DeleteAsync(key, cancellation), token);
         public IAsyncEnumerable<StorageEntry> EnumerateAsync(StorageObjectKey? prefix, DateTimeOffset modifiedBefore, CancellationToken token) =>
             throw new StorageException(StorageFailureKind.NotSupported, "Connection storage cannot be enumerated.");

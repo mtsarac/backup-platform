@@ -18,10 +18,6 @@ export async function listShares(tenantId: string, artifactId?: string, signal?:
   return apiRequest<BackupShareView[]>(`tenants/${encodeURIComponent(tenantId)}/backup-shares${query}`, { signal })
 }
 
-export async function getShare(tenantId: string, shareId: string, signal?: AbortSignal): Promise<BackupShareView> {
-  return apiRequest<BackupShareView>(`tenants/${encodeURIComponent(tenantId)}/backup-shares/${encodeURIComponent(shareId)}`, { signal })
-}
-
 export async function createShare(tenantId: string, artifactId: string, request: CreateShareRequest): Promise<BackupShareView> {
   return apiRequest<BackupShareView>(`tenants/${encodeURIComponent(tenantId)}/backup-artifacts/${encodeURIComponent(artifactId)}/shares`, {
     method: 'POST',
@@ -38,10 +34,6 @@ export async function listPlatformShares(
   if (params?.status) search.set('status', params.status)
   const query = search.toString() ? `?${search.toString()}` : ''
   return apiRequest<BackupShareView[]>(`platform/backup-shares${query}`, { signal })
-}
-
-export async function getPlatformShare(shareId: string, signal?: AbortSignal): Promise<BackupShareView> {
-  return apiRequest<BackupShareView>(`platform/backup-shares/${encodeURIComponent(shareId)}`, { signal })
 }
 
 export async function createPlatformShare(request: CreatePlatformShareRequest): Promise<BackupShareView> {

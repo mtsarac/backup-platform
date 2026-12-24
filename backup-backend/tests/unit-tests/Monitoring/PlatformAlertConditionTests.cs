@@ -54,7 +54,7 @@ public sealed class PlatformAlertConditionTests
         var condition = New();
         condition.ObserveActive(Critical, admitted: true, Reminder, Start);
 
-        Assert.Equal(PlatformAlertDecision.None, condition.ObserveResolved(recoveryAdmitted: false, Start.AddHours(1)));
+        Assert.Equal(PlatformAlertDecision.None, condition.ObserveResolved(recoveryAdmitted: false, count: 0, Start.AddHours(1)));
         Assert.False(condition.IsActive);
         Assert.Equal("area:1:capacity#1.recovered", condition.EventKey(PlatformAlertDecision.Recover));
     }
@@ -65,8 +65,8 @@ public sealed class PlatformAlertConditionTests
         var condition = New();
         condition.ObserveActive(Critical, admitted: true, Reminder, Start);
 
-        Assert.Equal(PlatformAlertDecision.Recover, condition.ObserveResolved(recoveryAdmitted: true, Start.AddHours(1)));
-        Assert.Equal(PlatformAlertDecision.None, condition.ObserveResolved(recoveryAdmitted: true, Start.AddHours(2)));
+        Assert.Equal(PlatformAlertDecision.Recover, condition.ObserveResolved(recoveryAdmitted: true, count: 0, Start.AddHours(1)));
+        Assert.Equal(PlatformAlertDecision.None, condition.ObserveResolved(recoveryAdmitted: true, count: 0, Start.AddHours(2)));
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public sealed class PlatformAlertConditionTests
         var condition = New();
         condition.ObserveActive(Warning, admitted: false, Reminder, Start);
 
-        Assert.Equal(PlatformAlertDecision.None, condition.ObserveResolved(recoveryAdmitted: true, Start.AddHours(1)));
+        Assert.Equal(PlatformAlertDecision.None, condition.ObserveResolved(recoveryAdmitted: true, count: 0, Start.AddHours(1)));
     }
 
     [Fact]
@@ -83,9 +83,83 @@ public sealed class PlatformAlertConditionTests
     {
         var condition = New();
         condition.ObserveActive(Critical, admitted: true, Reminder, Start);
-        condition.ObserveResolved(recoveryAdmitted: true, Start.AddHours(1));
+        condition.ObserveResolved(recoveryAdmitted: true, count: 0, Start.AddHours(1));
 
         Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Critical, admitted: true, Reminder, Start.AddHours(2)));
         Assert.Equal("area:1:capacity#2.1", condition.EventKey(PlatformAlertDecision.Raise));
+    }
+
+    [Fact]
+    public void A_warning_is_sent_once_and_reminds_only_while_critical()
+    {
+        var condition = New();
+
+        Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Warning, admitted: true, Reminder, Start));
+        Assert.Equal(PlatformAlertDecision.None, condition.ObserveActive(Warning, admitted: true, Reminder, Start.AddDays(2)));
+        Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Critical, admitted: true, Reminder, Start.AddDays(2).AddMinutes(1)));
+        Assert.Equal(PlatformAlertDecision.Remind, condition.ObserveActive(Critical, admitted: true, Reminder, Start.AddDays(3).AddMinutes(2)));
+    }
+
+    [Fact]
+    public void A_higher_count_sends_at_most_hourly_and_a_lower_count_sends_nothing()
+    {
+        var condition = New();
+
+        Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Critical with { Count = 5 }, admitted: true, TimeSpan.Zero, Start));
+        Assert.Equal(PlatformAlertDecision.None, condition.ObserveActive(Critical with { Count = 6 }, admitted: true, TimeSpan.Zero, Start.AddMinutes(30)));
+        Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Critical with { Count = 6 }, admitted: true, TimeSpan.Zero, Start.AddMinutes(61)));
+        Assert.Equal(PlatformAlertDecision.None, condition.ObserveActive(Critical with { Count = 2 }, admitted: true, TimeSpan.Zero, Start.AddHours(3)));
+    }
+
+    [Fact]
+    public void An_aggregate_condition_closes_only_at_zero()
+    {
+        var condition = New();
+        condition.ObserveActive(Critical with { Count = 3 }, admitted: true, Reminder, Start);
+
+        Assert.Equal(PlatformAlertDecision.None, condition.ObserveResolved(recoveryAdmitted: true, count: 2, Start.AddHours(1)));
+        Assert.True(condition.IsActive);
+        Assert.Equal(PlatformAlertDecision.Recover, condition.ObserveResolved(recoveryAdmitted: true, count: 0, Start.AddHours(2)));
+    }
+
+    [Fact]
+    public void A_fall_invalidates_a_pending_increase_and_a_later_rise_sends()
+    {
+        var condition = New();
+
+        Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Critical with { Count = 1 }, admitted: true, TimeSpan.Zero, Start));
+        Assert.Equal(PlatformAlertDecision.None, condition.ObserveActive(Critical with { Count = 3 }, admitted: true, TimeSpan.Zero, Start.AddMinutes(30)));
+        Assert.Equal(PlatformAlertDecision.None, condition.ObserveActive(Critical with { Count = 2 }, admitted: true, TimeSpan.Zero, Start.AddMinutes(61)));
+        Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Critical with { Count = 3 }, admitted: true, TimeSpan.Zero, Start.AddMinutes(90)));
+    }
+
+    [Fact]
+    public void A_later_rise_after_a_fall_sends_once_the_hour_passed()
+    {
+        var condition = New();
+
+        Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Critical with { Count = 5 }, admitted: true, TimeSpan.Zero, Start));
+        Assert.Equal(PlatformAlertDecision.None, condition.ObserveActive(Critical with { Count = 2 }, admitted: true, TimeSpan.Zero, Start.AddMinutes(10)));
+        Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Critical with { Count = 3 }, admitted: true, TimeSpan.Zero, Start.AddMinutes(61)));
+    }
+
+    [Fact]
+    public void A_growing_certificate_warning_is_sent_once()
+    {
+        var condition = New();
+
+        Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Warning with { Count = 1 }, admitted: true, Reminder, Start));
+        Assert.Equal(PlatformAlertDecision.None, condition.ObserveActive(Warning with { Count = 4 }, admitted: true, Reminder, Start.AddHours(2)));
+    }
+
+    [Fact]
+    public void A_rise_held_back_by_the_hour_is_not_lost_when_the_number_falls_once()
+    {
+        var condition = New();
+
+        Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Critical with { Count = 1 }, admitted: true, TimeSpan.Zero, Start));
+        Assert.Equal(PlatformAlertDecision.None, condition.ObserveActive(Critical with { Count = 50 }, admitted: true, TimeSpan.Zero, Start.AddMinutes(10)));
+        Assert.Equal(PlatformAlertDecision.None, condition.ObserveActive(Critical with { Count = 49 }, admitted: true, TimeSpan.Zero, Start.AddMinutes(20)));
+        Assert.Equal(PlatformAlertDecision.Raise, condition.ObserveActive(Critical with { Count = 50 }, admitted: true, TimeSpan.Zero, Start.AddMinutes(61)));
     }
 }

@@ -17,6 +17,8 @@ public enum SmsAuthentication { None, Bearer, Basic, Header }
 
 public sealed record SmsSettings(string Provider, string Endpoint, SmsAuthentication Authentication, string? Username, string? HeaderName, string? Sender);
 
+public sealed record WebhookSettings(string Endpoint, WebhookAuthentication Authentication);
+
 public static partial class NotificationTransportRules
 {
     public const string GenericHttpProvider = "generic-http";
@@ -61,10 +63,36 @@ public static partial class NotificationTransportRules
         return complete ? new SmsSettings(GenericHttpProvider, endpoint, authentication, username, header, c.GetValueOrDefault("sender")) : null;
     }
 
-    public static bool IsAvailable(NotificationTransportSettings? settings) => ReadEmail(settings) is not null || ReadSms(settings) is not null;
+    public static WebhookSettings? ReadWebhook(NotificationTransportSettings? settings, bool requireEnabled = true)
+    {
+        if (settings is null || (requireEnabled && !settings.Enabled) || settings.Key != NotificationTransports.Webhook) return null;
+        var c = settings.Configuration;
+        if (NotificationTargets.Normalize(NotificationChannelKind.Webhook, c.GetValueOrDefault("endpoint")) is null) return null;
+        if (!Enum.TryParse<WebhookAuthentication>(c.GetValueOrDefault("authentication") ?? "none", ignoreCase: true, out var authentication) || !Enum.IsDefined(authentication)) return null;
+        if (authentication != WebhookAuthentication.None && !settings.HasSecret) return null;
+        return new WebhookSettings(c["endpoint"], authentication);
+    }
+
+    public static bool IsAvailable(NotificationTransportSettings? settings) => ReadEmail(settings) is not null || ReadSms(settings) is not null || ReadWebhook(settings) is not null;
 
     public static bool IsConfigured(NotificationTransportSettings? settings) =>
-        ReadEmail(settings, requireEnabled: false) is not null || ReadSms(settings, requireEnabled: false) is not null;
+        ReadEmail(settings, requireEnabled: false) is not null || ReadSms(settings, requireEnabled: false) is not null || ReadWebhook(settings, requireEnabled: false) is not null;
+
+    public static Dictionary<string, string> ValidateWebhook(IReadOnlyDictionary<string, string?> values, bool enabled)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        var endpoint = Clean(values, "endpoint");
+        if (endpoint is not null)
+        {
+            result["endpoint"] = NotificationTargets.Normalize(NotificationChannelKind.Webhook, endpoint) ?? throw new InvalidNotificationException("endpoint", "invalid_value");
+        }
+        else if (enabled) throw new InvalidNotificationException("endpoint", "required");
+        var authentication = Clean(values, "authentication") ?? "none";
+        if (!Enum.TryParse<WebhookAuthentication>(authentication, ignoreCase: true, out var parsed) || authentication.All(char.IsDigit) || !Enum.IsDefined(parsed))
+            throw new InvalidNotificationException("authentication", "invalid_value");
+        result["authentication"] = parsed.ToString().ToLowerInvariant();
+        return result;
+    }
 
     public static Dictionary<string, string> ValidateEmail(IReadOnlyDictionary<string, string?> values, bool enabled)
     {

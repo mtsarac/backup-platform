@@ -9,7 +9,6 @@ namespace BackupPlatform.Agent.Core.Tasks;
 public sealed partial class RestoreTaskWorker
 {
     private static readonly TimeSpan ProgressInterval = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan CompletionRetry = TimeSpan.FromSeconds(2);
 
     private async Task RenewLoopAsync(RestoreTaskSnapshot task, BackupTaskLease lease, CancellationTokenSource requestedCancel, CancellationToken cancellationToken)
     {
@@ -79,19 +78,16 @@ public sealed partial class RestoreTaskWorker
         }
     }
 
-    private async Task CompleteAsync(Guid attemptId, RestoreTaskCompletionRequest completion, CancellationToken cancellationToken)
+    private async Task CompleteAsync(RestoreTaskSnapshot task, RestoreTaskCompletionRequest completion, CancellationToken cancellationToken)
     {
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var response = await BackupTaskLease.CallAsync(_identities, null, identity => _client.CompleteAsync(identity, attemptId, completion, cancellationToken), cancellationToken).ConfigureAwait(false);
-            if (response.IsSuccess || !BackupTaskLease.IsRetryable(response.Failure))
-            {
-                return;
-            }
-            var delay = response.Failure.RetryAfter is { } requested && requested > CompletionRetry ? requested : CompletionRetry;
-            await _time.ObserveAsync("restore worker", Task.Delay(delay, _time, cancellationToken)).ConfigureAwait(false);
-        }
+        var state = task.Purpose == "Execution" && completion.TargetState != nameof(DatabaseRestoreTargetState.NotModified)
+            ? DatabaseRestoreTargetState.Unknown : DatabaseRestoreTargetState.NotModified;
+        await ResultDelivery.SendAsync(
+            report => BackupTaskLease.CallAsync(_identities, null, identity => _client.CompleteAsync(identity, task.AttemptId, report, cancellationToken), cancellationToken),
+            delay => _time.ObserveAsync("restore worker", Task.Delay(delay, _time, cancellationToken)),
+            _logger, cancellationToken, completion,
+            blamesAgent => [RestoreTaskResultMapper.Failure(completion.LeaseToken,
+                blamesAgent ? RestoreAgentFailureCodes.ResultRefused : RestoreAgentFailureCodes.ResultNotAccepted, state)]).ConfigureAwait(false);
     }
 
     private sealed class TaskProgress : IProgress<RestoreProgress>

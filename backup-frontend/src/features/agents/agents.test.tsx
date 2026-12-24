@@ -14,6 +14,7 @@ import { AgentRegisterPage } from '@/pages/clients/agent-register-page'
 import { AddAgentDialog } from './add-agent-dialog'
 import type { AgentDetail, CreatedEnrollmentToken } from './types'
 import * as api from './api'
+import { ApiError } from '@/lib/api/client'
 import * as jobsApi from '@/features/backup-jobs/api'
 import * as discoveryApi from '@/features/discovery/api'
 import { makeDatabase, makeDetail, makeInstance, supportedAgent } from '@/features/discovery/test-fixtures'
@@ -48,6 +49,11 @@ function mount(content: ReactNode, path = '/tenants/tenant-a/agents') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const view = render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><Routes><Route path="/tenants/:tenantId/agents/:id" element={content} /><Route path="*" element={content} /></Routes></MemoryRouter></QueryClientProvider>)
   return { client, ...view }
+}
+
+async function openRevoke() {
+  await userEvent.click(await screen.findByRole('button', { name: 'Diğer' }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Bilgisayar kaydını iptal et…' }))
 }
 
 beforeEach(() => {
@@ -201,7 +207,7 @@ describe('Backup computer page', () => {
     vi.mocked(uploadApi.getUploadBandwidth).mockResolvedValue({ minimumBytesPerSecond: 100000, maximumBytesPerSecond: 1_250_000_000, tenant: { bytesPerSecond: null, profileId: null }, agents: [{ agentId: 'agent-a', bytesPerSecond: 500_000_000, profileId: null }], jobs: [] })
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
     expect(await screen.findByText(/Mbit\/sn/)).toBeVisible()
-    await userEvent.click(screen.getByRole('button', { name: 'Düzenle - SQL-01' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Düzenle: Yükleme hızı sınırı' }))
     expect(await screen.findByRole('dialog')).toHaveAccessibleName(/SQL-01/)
   })
 
@@ -248,7 +254,7 @@ describe('Backup computer page', () => {
     const section = within(await screen.findByRole('region', { name: 'Bu bilgisayarda bulunan veritabanları' }))
     expect(await section.findByText('ERP')).toBeVisible()
     expect(section.getAllByText('Son bilinen liste').length).toBeGreaterThan(0)
-    expect(section.getByText('Veritabanları listelenemiyor; son başarılı aramadan kalan liste gösteriliyor.')).toBeVisible()
+    expect(section.getByText('Liste güncel değil. Son güncelleme: 2 Eki 2026 08:00')).toBeVisible()
     expect(section.queryByText('Yedeklenemez')).not.toBeInTheDocument()
     expect(section.queryByText('Yedeklenebilir')).not.toBeInTheDocument()
   })
@@ -346,17 +352,44 @@ describe('Backup computer page', () => {
     expect(screen.queryByText(/yedekleme programının çalıştığını kontrol edin/)).not.toBeInTheDocument()
   })
 
+  it('shows the upload limit as a row of the computer information card', async () => {
+    mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+    const card = await screen.findByRole('region', { name: 'Bilgisayar bilgileri' })
+    expect(within(card).getByText('Yükleme hızı sınırı')).toBeInTheDocument()
+    expect(await within(card).findByRole('button', { name: 'Düzenle: Yükleme hızı sınırı' })).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Profil ata' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Bilgisayar kaydı' })).not.toBeInTheDocument()
+  })
+
+  it('shows a rounded limit without a profile, one technical details block and no repeated last seen', async () => {
+    vi.mocked(uploadApi.getUploadBandwidth).mockResolvedValue({ minimumBytesPerSecond: 1000, maximumBytesPerSecond: 1_000_000_000, tenant: { bytesPerSecond: null, profileId: null }, agents: [{ agentId: 'agent-a', bytesPerSecond: 10_485_760, profileId: null }], jobs: [] })
+    mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+    const card = await screen.findByRole('region', { name: 'Bilgisayar bilgileri' })
+    expect(await within(card).findByText('83,9 Mbit/sn')).toBeInTheDocument()
+    expect(within(card).queryByText(/Atanan profil/)).not.toBeInTheDocument()
+    expect(within(card).queryByText('Son görülme')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
+    expect(screen.getByRole('region', { name: 'Teknik ayrıntılar' })).toHaveTextContent('10.485.760 B/sn')
+  })
+
+  it('offers no revoke for a computer that is already revoked', async () => {
+    vi.mocked(api.getAgent).mockResolvedValue({ ...agent, status: 'Revoked', operationalStatus: 'Revoked' })
+    mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+    await screen.findByRole('heading', { level: 1, name: 'SQL-01' })
+    expect(screen.queryByRole('button', { name: 'Diğer' })).not.toBeInTheDocument()
+  })
+
   it('hides revoking a computer on a phone', async () => {
     setViewport(false)
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
     await screen.findByRole('heading', { level: 1 })
-    expect(screen.queryByRole('button', { name: 'Bilgisayar kaydını iptal et' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Diğer' })).not.toBeInTheDocument()
   })
 
   it('requires focused confirmation before an administrator removes a computer and invalidates only related scopes', async () => {
     const { client } = mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
     const invalidate = vi.spyOn(client, 'invalidateQueries')
-    fireEvent.click(await screen.findByRole('button', { name: 'Bilgisayar kaydını iptal et' }))
+    await openRevoke()
     const dialog = await screen.findByRole('alertdialog')
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Vazgeç' })).toHaveFocus())
     expect(api.revokeAgent).not.toHaveBeenCalled()
@@ -367,12 +400,15 @@ describe('Backup computer page', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['tenant', 'tenant-a', 'backup-jobs'] })
   })
 
-  it('colours the confirm button red like the button that opened the dialog', async () => {
+  it('confirms revoking with a destructive button and keeps a refusal in the dialog', async () => {
+    vi.mocked(api.revokeAgent).mockRejectedValue(new ApiError(403, { error: 'forbidden' }))
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
-    const trigger = await screen.findByRole('button', { name: 'Bilgisayar kaydını iptal et' })
-    fireEvent.click(trigger)
+    await openRevoke()
     const dialog = await screen.findByRole('alertdialog')
-    expect(within(dialog).getByRole('button', { name: 'İptali onayla' }).className).toBe(trigger.className)
+    const confirm = within(dialog).getByRole('button', { name: 'İptali onayla' })
+    expect(confirm.className).toContain('destructive')
+    fireEvent.click(confirm)
+    expect(await within(dialog).findByRole('alert')).toBeInTheDocument()
   })
 
   it('for a revoked computer shows the exact last seen time and no list of databases to back up', async () => {
@@ -396,7 +432,7 @@ describe('Backup computer page', () => {
     await openTab('Yedekleme işleri')
     expect(within((await screen.findByRole('link', { name: 'Muhasebe' })).closest('tr')!).getByText('İlk yedek bekleniyor')).toBeInTheDocument()
     await openTab('Özet')
-    fireEvent.click(screen.getByRole('button', { name: 'Bilgisayar kaydını iptal et' }))
+    await openRevoke()
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'İptali onayla' }))
     const header = (await screen.findByRole('heading', { level: 1, name: 'SQL-01' })).closest('header')!
     await waitFor(() => expect(within(header).getByText('İptal edildi')).toBeInTheDocument())

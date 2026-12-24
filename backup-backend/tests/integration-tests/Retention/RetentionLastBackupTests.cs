@@ -43,7 +43,7 @@ public sealed class RetentionLastBackupTests
             var second = await RetentionKit.SeedAsync(harness, agent, job, RetentionWorld.Accepted.AddHours(2));
             var now = RetentionWorld.Accepted.AddDays(2);
             var store = world.Store();
-            await store.ApplyExpiredRetentionAsync(now, 1, default);
+            await store.ApplyExpiredRetentionAsync(now, 100, default);
             Assert.Equal(BackupReplicaStatus.DeletePending, (await world.ReplicaAsync(first.ReplicaId)).Status);
             Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(protectedBackup.ReplicaId)).Status);
             Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(second.ReplicaId)).Status);
@@ -119,12 +119,12 @@ public sealed class RetentionLastBackupTests
         await BackupStoreHarness.WithIsolatedDatabaseAsync(async harness =>
         {
             var world = new RetentionWorld(harness.Database);
-            var backup = await world.SeedAsync(RetentionKit.Policy(keepFor: TimeSpan.FromDays(1), grace: TimeSpan.FromHours(1)));
+            var backup = await world.SeedAsync(RetentionKit.Policy(keepFor: TimeSpan.FromDays(1), grace: TimeSpan.FromHours(1)), withNewer: true);
             var now = RetentionWorld.Accepted.AddDays(2);
             await using (var context = harness.Database.CreatePlatformContext())
             {
                 var artifact = await context.BackupArtifacts.Include(row => row.Replicas).SingleAsync(row => row.Id == backup.ArtifactId);
-                Assert.Equal(1, artifact.ApplyRetention(now));
+                Assert.Equal(1, artifact.ApplyRetention(now, artifact.Replicas.Select(replica => replica.Id).ToHashSet()));
                 await context.SaveChangesAsync();
             }
             var store = world.Store();

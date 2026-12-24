@@ -144,6 +144,9 @@ public sealed class BackupReplica : ITenantOwned
         DeletedAt = null;
         DeleteAttempts = 0;
         DeleteAbandonedAt = null;
+        DeleteOperationId = null;
+        DeleteAgentId = null;
+        ClearCompletion();
     }
 
     internal bool RequestDelete(DateTimeOffset now, BackupDeleteReason reason, TimeSpan grace, Guid? requestedBy)
@@ -160,12 +163,67 @@ public sealed class BackupReplica : ITenantOwned
 
     internal bool CancelDelete(BackupDeleteReason? onlyReason = null)
     {
-        if (Status != BackupReplicaStatus.DeletePending || VerificationState != "Verified" || (onlyReason is not null && DeleteReason != onlyReason)) return false;
+        if (Status != BackupReplicaStatus.DeletePending || !WasVerified || (onlyReason is not null && DeleteReason != onlyReason)) return false;
+        MakeAvailable();
+        return true;
+    }
+
+    public bool WasVerified => VerificationState == "Verified" || VerificationMethod == MissingVerificationMethod;
+
+    public bool RevokeUntouchedDispatch()
+    {
+        if (Status != BackupReplicaStatus.Deleting || DeleteOperationId is null || DeleteAttempts != 0 || DeleteLeaseToken is not null || !WasVerified) return false;
+        MakeAvailable();
+        DeleteOperationId = null;
+        DeleteNextAttemptAt = null;
+        DeleteFailureCode = null;
+        return true;
+    }
+
+    internal bool ReturnWithheld()
+    {
+        if (Status is not (BackupReplicaStatus.Deleting or BackupReplicaStatus.DeleteFailed) || ExecutionLocation != BackupStorageExecutionLocation.Backend
+            || DeleteAbandonedAt is not null || !WasVerified) return false;
+        MakeAvailable();
+        DeleteAttempts = 0;
+        DeleteOperationId = null;
+        DeleteAgentId = null;
+        DeleteNextAttemptAt = null;
+        DeleteFailureCode = null;
+        ClearLease();
+        ClearCompletion();
+        return true;
+    }
+
+    private void MakeAvailable()
+    {
         Status = BackupReplicaStatus.Available;
         DeleteRequestedAt = null;
         DeleteReason = null;
         DeleteRequestedByUserId = null;
         DeleteAfter = null;
+    }
+
+    public bool TakeForTeardown(DateTimeOffset now, BackupDeleteReason reason, TimeSpan grace)
+    {
+        if (Status == BackupReplicaStatus.Deleted || DeleteReason == reason || DeleteAbandonedAt is not null
+            || Status == BackupReplicaStatus.Deleting && DeleteLeaseExpiresAt > now) return false;
+        var keepsDeadline = Status == BackupReplicaStatus.DeletePending && DeleteAfter < now + grace;
+        Status = BackupReplicaStatus.DeletePending;
+        DeleteReason = reason;
+        DeleteRequestedByUserId = null;
+        if (!keepsDeadline)
+        {
+            DeleteRequestedAt = BackupGuard.Timestamp(now);
+            DeleteAfter = BackupGuard.Timestamp(now + grace);
+        }
+        DeleteAttempts = 0;
+        DeleteOperationId = null;
+        DeleteAgentId = null;
+        DeleteNextAttemptAt = null;
+        DeleteFailureCode = null;
+        ClearLease();
+        ClearCompletion();
         return true;
     }
 
@@ -217,10 +275,24 @@ public sealed class BackupReplica : ITenantOwned
         return true;
     }
 
+    public bool WithholdDelete(string failureCode, DateTimeOffset? nextAttemptAt)
+    {
+        if (Status is not (BackupReplicaStatus.Deleting or BackupReplicaStatus.DeleteFailed) || DeleteAbandonedAt is not null) return false;
+        BackupGuard.Reference(failureCode);
+        Status = BackupReplicaStatus.DeleteFailed;
+        DeleteFailureCode = failureCode;
+        DeleteNextAttemptAt = nextAttemptAt is { } next ? BackupGuard.Timestamp(next) : null;
+        ClearLease();
+        return true;
+    }
+
+    public bool IsDeletionStopped => Status == BackupReplicaStatus.DeleteFailed && DeleteNextAttemptAt is null && DeleteAbandonedAt is null;
+
+    public bool CanRetryDelete => IsDeletionStopped && ExecutionLocation == BackupStorageExecutionLocation.Backend && !AgentExecuted && DeleteOperationId is null;
+
     public bool RetryDelete(DateTimeOffset now)
     {
-        if (ExecutionLocation != BackupStorageExecutionLocation.Backend || AgentExecuted || DeleteOperationId is not null || Status != BackupReplicaStatus.DeleteFailed
-            || DeleteNextAttemptAt is not null || DeleteAbandonedAt is not null) return false;
+        if (!CanRetryDelete) return false;
         DeleteNextAttemptAt = BackupGuard.Timestamp(now);
         return true;
     }

@@ -414,6 +414,7 @@ internal sealed class BackupFactConfiguration : IEntityTypeConfiguration<BackupL
         builder.HasOne<BackupRunAttempt>().WithMany().HasForeignKey(fact => new { fact.AttemptId, fact.TenantId })
             .HasPrincipalKey(attempt => new { attempt.Id, attempt.TenantId }).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(fact => new { fact.TenantId, fact.RunId, fact.At });
+        builder.HasIndex(fact => fact.At).HasDatabaseName("ix_backup_lifecycle_facts_failed_at").HasFilter("\"Kind\" = 'BackupRunFailed'");
     }
 }
 
@@ -485,6 +486,20 @@ internal sealed class ReplicaRepairOperationConfiguration : IEntityTypeConfigura
         builder.HasIndex(repair => new { repair.NextRetryAt, repair.Id })
             .HasDatabaseName("ix_replica_repair_due")
             .HasFilter("\"Status\" = 'Pending'");
+    }
+}
+
+internal sealed class ReplicaRepairRefusalConfiguration : IEntityTypeConfiguration<ReplicaRepairRefusal>
+{
+    public void Configure(EntityTypeBuilder<ReplicaRepairRefusal> builder)
+    {
+        BackupMapping.Base(builder, "replica_repair_refusals");
+        builder.Property(refusal => refusal.StorageProvider).HasMaxLength(128).IsRequired();
+        builder.Property(refusal => refusal.Code).HasMaxLength(128).IsRequired();
+        builder.Property(refusal => refusal.RefusedAt).IsRequired();
+        builder.HasOne<BackupArtifact>().WithMany().HasForeignKey(refusal => new { refusal.ArtifactId, refusal.TenantId })
+            .HasPrincipalKey(artifact => new { artifact.Id, artifact.TenantId }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(refusal => new { refusal.TenantId, refusal.ArtifactId, refusal.StorageConnectionId, refusal.StorageProvider }).HasDatabaseName("ux_replica_repair_refusals").IsUnique();
     }
 }
 

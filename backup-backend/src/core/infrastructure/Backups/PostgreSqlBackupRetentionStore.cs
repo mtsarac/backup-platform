@@ -1,3 +1,4 @@
+using BackupPlatform.Agents.Connectivity;
 using BackupPlatform.Application.Lists;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Infrastructure.Lists;
@@ -17,7 +18,8 @@ using BackupPlatform.Infrastructure.ManagedService;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant) : IBackupRetentionStore
+public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant, IStoredObjectProbe probe,
+    BackupRetentionOptions? retention = null, AgentConnectivityOptions? connectivity = null) : IBackupRetentionStore
 {
     private PlatformDbContext Open(TenantId tenantId) => PlatformDbContext.ForTenant(options, tenant, tenantId);
 
@@ -25,8 +27,26 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
 
     private const int MutationAttempts = 3;
 
-    public async Task<BackupArtifactDeleteResult> RequestDeleteAsync(TenantId tenantId, Guid artifactId, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken)
+    private static readonly TimeSpan DialogProbeBudget = TimeSpan.FromSeconds(10);
+
+    public async Task<BackupDeletionCheck?> CheckDeleteAsync(TenantId tenantId, Guid artifactId, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        await using var context = Open(tenantId);
+        var attemptId = await context.BackupArtifacts.Where(entity => entity.TenantId == tenantId && entity.Id == artifactId)
+            .Select(entity => (Guid?)entity.AttemptId).SingleOrDefaultAsync(cancellationToken);
+        if (attemptId is null) return null;
+        if (await RetentionPaths.JobIdAsync(context, tenantId, attemptId.Value, cancellationToken) is not { } jobId) return new(BackupDeleteWarning.None);
+        var budget = (retention ?? new BackupRetentionOptions()).DeletionProbeBudget;
+        using var decision = Decision(budget < DialogProbeBudget ? budget : DialogProbeBudget);
+        return await decision.CheckRemainingAsync(context, tenantId, jobId, artifactId, now, cancellationToken);
+    }
+
+    private RetentionDecision Decision(TimeSpan budget) => new(probe, budget, (connectivity ?? new AgentConnectivityOptions()).OfflineTimeout);
+
+    public async Task<BackupArtifactDeleteResult> RequestDeleteAsync(TenantId tenantId, Guid artifactId, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken,
+        BackupDeleteWarning? seenWarning = null)
+    {
+        BackupDeletionCheck? unseen = null;
         var result = await MutateArtifactAsync(tenantId, artifactId, artifact => artifact.RequestDelete(now, requestedByUserId), cancellationToken,
             (context, artifact, outcome) =>
             {
@@ -36,17 +56,33 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
                 context.RecordAudit(AuditEvent.Record(
                     now, actorId, actorKind, AuditActions.BackupArtifactDeleteRequested, tenantId,
                     "backup_artifact", artifactId.ToString("D"),
-                    new Dictionary<string, object?> { ["result"] = "delete_pending", ["reason"] = "Manual" }));
+                    new Dictionary<string, object?>
+                    {
+                        ["result"] = "delete_pending",
+                        ["reason"] = "Manual",
+                        ["confirmedWarning"] = seenWarning is { } shown ? BackupDeletionCheck.Code(shown) : null
+                    }));
             },
             refuse: async (context, artifact, token) =>
             {
-                if (artifact.ChainId is null) return null;
+                unseen = null;
+                var requested = artifact.Replicas.Where(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified")
+                    .Select(replica => replica.Id).ToArray();
+                if (requested.Length == 0) return null;
                 var jobId = await RetentionPaths.JobIdAsync(context, tenantId, artifact.AttemptId, token);
-                if (jobId is not { } id) return null;
-                var pinned = await RetentionPaths.PinnedReplicaIdsAsync(context, tenantId, token);
-                return await RetentionPaths.IsNeededAsync(context, tenantId, id, artifactId, now, pinned, token) ? "restore_path" : null;
+                if (jobId is null) return "restore_path";
+                if (artifact.ChainId is not null && (await RetentionPaths.PinnedReplicaIdsAsync(context, tenantId, token)).Overlaps(requested)) return "restore_path";
+                using var decision = Decision((retention ?? new BackupRetentionOptions()).DeletionProbeBudget);
+                var approved = await decision.ApproveAsync(context, tenantId, jobId.Value, requested, byUser: true, now, token);
+                if (!requested.All(approved.Contains)) return "restore_path";
+                if (seenWarning is not { } seen) return null;
+                var check = await decision.CheckRemainingAsync(context, tenantId, jobId.Value, artifactId, now, token);
+                if (check.Warning <= seen) return null;
+                unseen = check;
+                return "warning_required";
             });
         if (result is null) return new BackupArtifactDeleteResult(BackupArtifactDeleteKind.NotFound, null);
+        if (unseen is not null) return new BackupArtifactDeleteResult(BackupArtifactDeleteKind.WarningRequired, null, Check: unseen);
         if (result.Refusal is { } refusal) return new BackupArtifactDeleteResult(BackupArtifactDeleteKind.NeededByRestorePath, null, refusal);
         var kind = result.Outcome switch
         {

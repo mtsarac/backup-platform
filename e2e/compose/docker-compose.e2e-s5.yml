@@ -1,33 +1,30 @@
-# Isolated stack for S5 (project bps5): the shared lab API has no backend-readable storage and denies private S3 endpoints, so real artifact bytes (download SHA-256,
-# missing replica, repair) need their own backend with a MinIO next to it. Only ports, subnet, names and the S3 wiring differ from docker-compose.yml.
-#   bash e2e/s5-stack.sh   # up + bootstrap admin + seed; prints the E2E_* variables to run the specs against it
 services:
   postgres:
-    container_name: bps5-postgres
+    container_name: ${COMPOSE_PROJECT_NAME}-postgres
     ports: !override
-      - "127.0.0.1:5435:5432"
+      - "127.0.0.1:${POSTGRES_PORT}:5432"
   api:
-    container_name: bps5-api
+    container_name: ${COMPOSE_PROJECT_NAME}-api
     environment:
-      Authentication__TrustedProxies: 172.35.0.10
+      Authentication__TrustedProxies: ${S5_NETWORK_PREFIX}.10
       SSL_CERT_FILE: /etc/ssl/s5-minio.crt
-      Backups__S3__AllowedPrivateNetworks__0: 172.35.0.0/24
+      Backups__S3__AllowedPrivateNetworks__0: ${S5_NETWORK_PREFIX}.0/24
       Features__replicaRepair: "true"
     volumes:
       - api_dp_keys:/app/dp-keys
       - api_gdrive_staging:/app/gdrive-staging
       - ./e2e/.s5-certs/public.crt:/etc/ssl/s5-minio.crt:ro
   frontend:
-    container_name: bps5-frontend
+    container_name: ${COMPOSE_PROJECT_NAME}-frontend
     ports: !override
-      - "7273:443"
-      - "7274:80"
+      - "127.0.0.1:${FRONTEND_PORT}:443"
+      - "127.0.0.1:${FRONTEND_HTTP_PORT}:80"
     networks:
       default:
-        ipv4_address: 172.35.0.10
+        ipv4_address: ${S5_NETWORK_PREFIX}.10
   minio:
     image: bitnamilegacy/minio:latest
-    container_name: bps5-minio
+    container_name: ${COMPOSE_PROJECT_NAME}-minio
     restart: unless-stopped
     entrypoint: ["/opt/bitnami/minio/bin/minio"]
     command: ["server", "/bitnami/minio/data", "--address", ":9000", "--certs-dir", "/certs"]
@@ -40,4 +37,4 @@ networks:
   default:
     ipam: !override
       config:
-        - subnet: 172.35.0.0/24
+        - subnet: ${S5_NETWORK_PREFIX}.0/24

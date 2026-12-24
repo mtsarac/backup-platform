@@ -171,7 +171,7 @@ public sealed class AgentReplicaDeletionApiTests(PostgreSqlFixture database) : I
         return BackupApiScenario.CreateAsync(database, settings, new MutableClock(Start));
     }
 
-    private static async Task<AcceptedBackup> AcceptAgentBackupAsync(BackupApiScenario scenario, Action<string>? stage = null)
+    internal static async Task<AcceptedBackup> AcceptAgentBackupAsync(BackupApiScenario scenario, Action<string>? stage = null)
     {
         using var created = await scenario.CreateJobRawAsync(new
         {
@@ -198,7 +198,7 @@ public sealed class AgentReplicaDeletionApiTests(PostgreSqlFixture database) : I
         return backup;
     }
 
-    private static async Task MakeDueAsync(BackupApiScenario scenario)
+    internal static async Task MakeDueAsync(BackupApiScenario scenario)
     {
         scenario.Clock.Advance(TimeSpan.FromSeconds(2));
         await RunRetentionAsync(scenario);

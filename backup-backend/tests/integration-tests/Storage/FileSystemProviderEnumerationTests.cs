@@ -34,6 +34,32 @@ public abstract partial class FileSystemProviderContractTests
         Assert.Equal(10, entries.Single(e => e.Key.Value == "top.bak").SizeBytes);
     }
 
+    [Theory]
+    [InlineData(48, false)]
+    [InlineData(48, true)]
+    [InlineData(128, false)]
+    [InlineData(128, true)]
+    public async Task AnInterruptedUploadOfALongNameIsListedAndAbortRemovesIt(int length, bool encrypted)
+    {
+        var database = string.Concat(Enumerable.Repeat("şğü_数据", length))[..length];
+        var key = new StorageObjectKey(BackupPlatform.Contracts.Backups.ManagedBackupLayout.StagedFileName(database, DateTimeOffset.UtcNow, Guid.NewGuid())
+            + (encrypted ? ".bpe" : ""));
+        string? state = null;
+        var options = new StoragePutOptions(StorageOverwritePolicy.Fail)
+        {
+            KeepPartialOnFailure = true,
+            RecordCheckpointAsync = (checkpoint, _) => { state = checkpoint.ProviderState; return Task.CompletedTask; }
+        };
+
+        await Assert.ThrowsAnyAsync<Exception>(() => Provider.PutAsync(key,
+            new PatternStream(2 * 1024 * 1024, _ => throw new IOException("interrupted")), options, null, default));
+
+        var leftover = Assert.Single(await EnumerateAllAsync());
+        Assert.Equal(StorageEntryKind.UnpublishedUpload, leftover.Kind);
+        await Provider.AbortTransferAsync(key, state!, default);
+        Assert.Empty(AllFiles());
+    }
+
     [Fact]
     public async Task EnumerateReturnsOnlyFilesLastModifiedBeforeTheCutoff()
     {

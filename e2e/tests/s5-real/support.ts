@@ -3,7 +3,7 @@ import { state } from '../../state'
 import { enrollAgent, seedTenant, type ProtocolAgent, type S5Tenant } from '../../protocol-agent'
 import { createS3Connection, createS3Job, runWithRealBytes, type S3Dest } from '../../s3-artifact'
 
-export { english, signIn, tenantUrl, watch } from '../s5/support'
+export { english, openFileOperations, signIn, tenantUrl, watch } from '../s5/support'
 export const rand = Math.random().toString(36).slice(2, 7)
 
 export type RealWorld = { t: S5Tenant; agent: ProtocolAgent; dests: [S3Dest, S3Dest]; jobId: string; mk: () => ReturnType<typeof runWithRealBytes> }

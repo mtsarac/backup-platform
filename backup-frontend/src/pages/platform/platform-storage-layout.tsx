@@ -1,5 +1,5 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import { Outlet } from 'react-router-dom'
 import { PageHeader } from '@/components/ui/page-header'
 import { RouteTabs } from '@/components/ui/tabs'
 import { platformPaths } from '@/features/platform/paths'
@@ -17,7 +17,3 @@ export function PlatformStorageLayout() {
   </div>
 }
 
-export function PlatformStorageConnectionsRedirect() {
-  const { search } = useLocation()
-  return <Navigate replace to={`${platformPaths.storageConnections}${search}`} />
-}

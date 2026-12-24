@@ -22,7 +22,7 @@ def quota(t):
         seed_run = ops.lc(t, ops.start(t, job), 300)
         assert seed_run["status"] == "Succeeded" and len(seed_run["attempts"]) == 1, f"seed failed: {seed_run['status']}"
         seed = ops.artifacts_of(seed_run)[0]
-        t.call("DELETE", f"/backup-artifacts/{seed['id']}"); time.sleep(45)
+        t.call("DELETE", f"/backup-artifacts/{seed['id']}?seenWarning=last_backup"); time.sleep(45)
         used0 = t.call("GET", "/storage-quota")["usedBytes"]; limit = used0 + 150 * 1024 * 1024
         override({"kind": "limited", "bytes": limit}); arts, outcomes = [], []
         for i in range(5):
@@ -41,7 +41,7 @@ def quota(t):
         assert (blocked[1] == "refused-at-admission" and blocked[2:] == (409, "quota_exceeded")) or (blocked[1] == "Failed" and blocked[2] == "QuotaExceeded"), f"run failed for a reason other than quota: {blocked}"
         assert used["usedBytes"] + seed["sizeBytes"] + 1024 * 1024 > limit, f"quota blocked with ample headroom: {outcomes} {used}"
         assert used["usedBytes"] <= limit, f"usage {used['usedBytes']} exceeds the limit {limit}"
-        for a in arts: t.call("DELETE", f"/backup-artifacts/{a['id']}")
+        for a in arts: t.call("DELETE", f"/backup-artifacts/{a['id']}?seenWarning=last_backup")
         end = time.time() + 400; after = used
         while time.time() < end:
             after = t.call("GET", "/storage-quota")

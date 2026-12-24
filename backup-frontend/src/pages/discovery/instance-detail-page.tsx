@@ -169,13 +169,12 @@ export function InstanceDetailPage() {
       </>} />
     <QueryState isPending={query.isPending} error={query.error} notFound={{ backTo: discoveredDatabasesPath(tenantId), backLabel: tx('Bulunan veritabanları') }}>
       {instance && <>
-        {warned && <section aria-labelledby="instance-warnings" className="space-y-3">
-          <h2 id="instance-warnings" className="text-base font-semibold text-foreground">{tx("Uyarılar")}</h2>
+        {warned && <Section title={tx("Uyarılar")}><div className="space-y-3">
           {instance.presence === 'Missing' && <Notice tone="warning" title={tx("Sunucu bulunamadı")}>{tx("Son aramalarda bu veritabanı sunucusu bulunamadı; kaydı silinmedi.")}</Notice>}
           {accessWarning && <AccessNotice instance={instance} save={save} verify={verify} />}
           {noAddress && <Notice tone="warning">{tx("Bu sunucunun adresi bilinmediği için yedekleme işi oluşturulamıyor.")}</Notice>}
           {failure && <CredentialFeedback error={failure} />}
-        </section>}
+        </div></Section>}
         {alreadyRequested && <Notice>{tx("Doğrulama zaten isteniyor…")}</Notice>}
         {verifying && <Verifying />}
         <CredentialSection key={instance.id} instance={instance} save={save} verify={verify} needsLogin={needsLogin} />

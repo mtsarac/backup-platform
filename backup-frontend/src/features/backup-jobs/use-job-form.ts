@@ -8,7 +8,7 @@ import type { DiscoveryInstanceDetail } from '@/features/discovery/types'
 import { useSaveBackupJob } from '@/features/backup-jobs/hooks'
 import type { FieldErrors } from '@/features/backup-jobs/job-field-kit'
 import { initialValues, planForEngine, resetSource, switchEngine, type Engine, type EngineMemory, type JobDraft, type JobPrefill, type JobValues } from '@/features/backup-jobs/job-form-values'
-import { stepOfField, validateJob } from '@/features/backup-jobs/job-wizard-model'
+import { stepOfField, validateJob, type EditSection } from '@/features/backup-jobs/job-wizard-model'
 import { useTenantConnections, useTenantProviders } from '@/features/storage-connections/hooks'
 import { connectionUnavailableReason, managedStorageDestination, primaryDestination, resolveDestinationConnection } from '@/features/storage-connections/job-connection-picker-utils'
 import type { BackupConfiguration, BackupJob, BackupJobInput } from '@/features/backup-jobs/types'
@@ -124,13 +124,13 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
     setClientErrors({})
     save.reset()
   }
-  function submit() {
+  function submit(section?: EditSection) {
     if (saving.current || cannotSave) return
     saving.current = true
     const { name, agentId, enabled, plan, overlap, retry, retention } = values
-    const input: BackupJobInput = { name, agentId, configuration, retryPolicy: retry, overlapPolicy: overlap, ...(!job ? { enabled } : {}), plan: { entries: plan.map(entry => ({ backupType: entry.backupType, schedule: entry.schedule })) }, retention }
+    const input: BackupJobInput = { name, agentId, configuration, retryPolicy: retry, overlapPolicy: overlap, ...(!job ? { enabled } : {}), plan: { entries: plan.map(entry => ({ backupType: entry.backupType, schedule: entry.schedule })), ...(values.confirmAnchor ? { confirmNextFullIsAnchor: true } : {}) }, retention }
     if (multi) { void createMany(input); return }
-    save.mutate(input, {
+    save.mutate(section ? { section, base: saved, values } : job ? { input, base: saved, values } : input, {
       onSuccess: created => finish([{ id: created.id, name }]),
       onError: error => {
         if (error instanceof ApiError && ['storage_connection_disabled', 'storage_connection_unavailable'].includes(error.reason ?? error.code ?? '')) refreshConnections()

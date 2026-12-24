@@ -7,7 +7,7 @@ export const platformPaths = {
   storageConnections: '/platform/storage/connections',
   storageAreas: '/platform/storage/areas',
   notificationTransports: '/platform/notification-transports',
-  settings: '/platform/settings',
+  failedDeliveries: '/platform/failed-deliveries',
   agentSettings: '/platform/agent-settings',
   quotaPolicies: '/platform/quota-policies',
   users: '/platform/users',

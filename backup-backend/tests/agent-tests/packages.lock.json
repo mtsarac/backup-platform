@@ -220,7 +220,7 @@
         "type": "Project",
         "dependencies": {
           "BackupPlatform.Contracts": "[1.0.0, )",
-          "SecretSharingDotNet": "[1.1.0, )"
+          "SecretSharingDotNet": "[1.2.0, )"
         }
       },
       "backupplatform.snapshotproviders.abstractions": {
@@ -306,9 +306,9 @@
       },
       "SecretSharingDotNet": {
         "type": "CentralTransitive",
-        "requested": "[1.1.0, )",
-        "resolved": "1.1.0",
-        "contentHash": "1yeNBwzymlvdXz5WAl41ejGK47R0A67Zu2h1Csah1OEi1cRGNwc4av1hrXrN0RXqQ6RkTyfRkrS0EvZdCWEV1g=="
+        "requested": "[1.2.0, )",
+        "resolved": "1.2.0",
+        "contentHash": "5Y3Fwst1EYqKh7zWr/CS75T++2+JptCm/OXulvMlwqcf6w1kvodZC32ThmtYaQhkLBusnNa/JFkUxdj80Mzt7Q=="
       },
       "SMBLibrary": {
         "type": "CentralTransitive",

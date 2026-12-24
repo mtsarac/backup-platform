@@ -15,6 +15,9 @@ const directCallExceptions: Record<string, Record<string, string>> = {
   createFileBrowse: { 'src/features/file-browsing/hooks.ts': 'runs inside the file browse mutation' },
   cancelUserDeletion: { 'src/pages/platform/platform-users-page.tsx': 'the row menu is hidden below 1024 px' },
   enableUser: { 'src/pages/platform/platform-users-page.tsx': 'the row menu is hidden below 1024 px' },
+  saveBackupJob: { 'src/features/backup-jobs/save-section.ts': 'runs inside the save job mutation' },
+  changeBackupPlan: { 'src/features/backup-jobs/save-section.ts': 'runs inside the save job mutation' },
+  changeBackupRetention: { 'src/features/backup-jobs/save-section.ts': 'runs inside the save job mutation' },
   storeDatabaseLogin: { 'src/features/restores/stored-login-panel.tsx': 'the restore wizard is hidden below 1024 px' },
 }
 

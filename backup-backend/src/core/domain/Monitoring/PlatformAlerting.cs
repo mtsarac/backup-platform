@@ -28,12 +28,16 @@ public sealed record PlatformAlertObservation(
     NotificationSeverity Severity,
     bool IsActive,
     string Title,
-    string Body);
+    string Body,
+    int Count = 0,
+    bool Deliverable = true,
+    bool Readable = true);
 
 public sealed class PlatformAlertCondition
 {
     public const int MaximumKeyLength = 200;
     public const int MaximumSubjectLength = 100;
+    public static readonly TimeSpan CountIncreaseInterval = TimeSpan.FromHours(1);
 
     private PlatformAlertCondition()
     {
@@ -71,6 +75,8 @@ public sealed class PlatformAlertCondition
     public int Sequence { get; private set; }
     public bool Notified { get; private set; }
     public NotificationSeverity NotifiedSeverity { get; private set; }
+    public int? LastNotifiedCount { get; private set; }
+    public int? LastObservedCount { get; private set; }
     public DateTimeOffset? FirstSeenAt { get; private set; }
     public DateTimeOffset LastObservedAt { get; private set; }
     public DateTimeOffset? LastNotifiedAt { get; private set; }
@@ -85,10 +91,12 @@ public sealed class PlatformAlertCondition
     public PlatformAlertDecision ObserveActive(PlatformAlertObservation observation, bool admitted, TimeSpan reminderInterval, DateTimeOffset now)
     {
         var at = BackupGuard.Timestamp(now);
+        var previousCount = LastObservedCount;
         SubjectName = observation.Subject;
         SubjectId = observation.SubjectId;
         Severity = observation.Severity;
         LastObservedAt = at;
+        LastObservedCount = observation.Count;
         if (!IsActive)
         {
             State = PlatformAlertState.Active;
@@ -99,20 +107,27 @@ public sealed class PlatformAlertCondition
             ResolvedAt = null;
         }
         if (!admitted) return PlatformAlertDecision.None;
-        if (!Notified) return Notify(observation.Severity, at);
-        if (observation.Severity > NotifiedSeverity) return Notify(observation.Severity, at);
-        if (reminderInterval > TimeSpan.Zero && at - LastNotifiedAt!.Value >= reminderInterval)
+        if (!Notified) return Notify(observation.Severity, observation.Count, at);
+        if (observation.Severity > NotifiedSeverity) return Notify(observation.Severity, observation.Count, at);
+        var fell = previousCount is { } previous && observation.Count < previous;
+        if (observation.Count < LastNotifiedCount) LastNotifiedCount = observation.Count;
+        LastNotifiedCount ??= observation.Count;
+        if (!fell && observation.Severity >= NotificationSeverity.Critical && observation.Count > LastNotifiedCount!.Value
+            && at - LastNotifiedAt!.Value >= CountIncreaseInterval)
+            return Notify(observation.Severity, observation.Count, at);
+        if (observation.Severity >= NotificationSeverity.Critical && reminderInterval > TimeSpan.Zero && at - LastNotifiedAt!.Value >= reminderInterval)
         {
             LastNotifiedAt = at;
+            LastNotifiedCount = observation.Count;
             Sequence++;
             return PlatformAlertDecision.Remind;
         }
         return PlatformAlertDecision.None;
     }
 
-    public PlatformAlertDecision ObserveResolved(bool recoveryAdmitted, DateTimeOffset now)
+    public PlatformAlertDecision ObserveResolved(bool recoveryAdmitted, int count, DateTimeOffset now)
     {
-        if (!IsActive) return PlatformAlertDecision.None;
+        if (!IsActive || count > 0) return PlatformAlertDecision.None;
         var at = BackupGuard.Timestamp(now);
         State = PlatformAlertState.Resolved;
         ResolvedAt = at;
@@ -124,10 +139,11 @@ public sealed class PlatformAlertCondition
 
     public void RecordSuppressed() => SuppressedCount++;
 
-    private PlatformAlertDecision Notify(NotificationSeverity severity, DateTimeOffset at)
+    private PlatformAlertDecision Notify(NotificationSeverity severity, int count, DateTimeOffset at)
     {
         Notified = true;
         NotifiedSeverity = severity;
+        LastNotifiedCount = count;
         LastNotifiedAt = at;
         Sequence++;
         return PlatformAlertDecision.Raise;
@@ -147,6 +163,7 @@ public sealed class PlatformAlertDelivery
     public const int MaximumSubjectLength = 200;
     public const int MaximumBodyLength = 2000;
     public const string EmailTransport = "email";
+    public const string WebhookTransport = "webhook";
 
     private PlatformAlertDelivery()
     {
@@ -294,4 +311,40 @@ public sealed class PlatformAlertSettings
         UpdatedAt = BackupGuard.Timestamp(now);
         return true;
     }
+}
+
+public sealed class PlatformFailedRunDigestState
+{
+    public const int SingletonId = 1;
+
+    private PlatformFailedRunDigestState() { }
+
+    public PlatformFailedRunDigestState(DateTimeOffset watermarkAt, DateTimeOffset? lastDigestAt)
+    {
+        Id = SingletonId;
+        WatermarkAt = BackupGuard.Timestamp(watermarkAt);
+        LastDigestAt = lastDigestAt is { } at ? BackupGuard.Timestamp(at) : null;
+    }
+
+    public int Id { get; private set; }
+    public DateTimeOffset WatermarkAt { get; private set; }
+    public DateTimeOffset? LastDigestAt { get; private set; }
+
+    public void Advance(DateTimeOffset watermarkAt, DateTimeOffset digestedAt)
+    {
+        if (watermarkAt > WatermarkAt) WatermarkAt = BackupGuard.Timestamp(watermarkAt);
+        LastDigestAt = BackupGuard.Timestamp(digestedAt);
+    }
+}
+
+public sealed class PlatformFailedRunDigestEntry
+{
+    private PlatformFailedRunDigestEntry() { }
+
+    public Guid RunId { get; private set; }
+    public BackupStatus TerminalStatus { get; private set; }
+    public int AttemptNumber { get; private set; }
+    public DateTimeOffset CompletedAt { get; private set; }
+    public Guid TenantId { get; private set; }
+    public string? TerminalReason { get; private set; }
 }

@@ -76,17 +76,18 @@ test.skip('UserAdmin downloads agent-local backup artifact over WebRTC direct ch
   const runPanel = page.getByRole('region', { name: 'Yedekleme denemesi' })
   await runPanel.locator('summary').filter({ hasText: /^Diğer$/ }).click()
   await runPanel.getByRole('button', { name: 'İndir', exact: true }).click()
+  const downloadDialog = page.getByRole('dialog', { name: 'İndir' })
 
-  const codeEl = runPanel.locator('code').first()
+  const codeEl = downloadDialog.locator('code').first()
   await expect(codeEl).toBeVisible()
   expectedChecksum = (await codeEl.textContent())!.trim()
   expect(expectedChecksum).toMatch(/^[0-9a-f]{64}$/)
 
-  await runPanel.getByRole('button', { name: /Yedeklemeyi İndir|Download Backup/ }).click()
-  const saveBtn = runPanel.getByRole('button', { name: 'Dosyayı kaydet' })
+  await downloadDialog.getByRole('button', { name: /Yedeklemeyi İndir|Download Backup/ }).click()
+  const saveBtn = downloadDialog.getByRole('button', { name: 'Dosyayı kaydet' })
   await expect(saveBtn).toBeVisible({ timeout: 30_000 })
   await saveBtn.click()
-  await expect(runPanel.getByRole('button', { name: 'Doğrulandı ve diske kaydedildi.' })).toBeVisible({ timeout: 60_000 })
+  await expect(downloadDialog.getByRole('button', { name: 'Doğrulandı ve diske kaydedildi.' })).toBeVisible({ timeout: 60_000 })
 
   const saved = await page.evaluate(() => {
     const f = (window as unknown as { __s3SavedFile?: { name: string; chunks: number[][]; closed: boolean } }).__s3SavedFile
@@ -113,9 +114,9 @@ test('UserAdmin creates, extends, and revokes a BackupShare; PlatformAdmin sees 
   const runPanel = page.getByRole('region', { name: 'Yedekleme denemesi' })
   await runPanel.locator('summary').filter({ hasText: /^Diğer$/ }).click()
   await runPanel.getByRole('button', { name: 'Paylaş', exact: true }).click()
-  await runPanel.getByRole('button', { name: 'Paylaşım oluştur' }).click()
+  await page.getByRole('dialog', { name: 'Paylaşımlar' }).getByRole('button', { name: 'Paylaşım oluştur' }).click()
 
-  const createDialog = page.getByRole('dialog')
+  const createDialog = page.getByRole('dialog', { name: 'Yeni paylaşım oluştur' })
   await createDialog.getByPlaceholder('Paylaşım gerekçesini yazın').fill(shareReason)
   await createDialog.getByRole('button', { name: 'Paylaşım oluştur' }).click()
   await expect(page.getByText('Paylaşım başarıyla oluşturuldu.')).toBeVisible()
@@ -161,7 +162,7 @@ test('UserAdmin creates, extends, and revokes a BackupShare; PlatformAdmin sees 
     const revokedAdminRow = adminPage.getByRole('row', { name: new RegExp(shareReason) })
     await expect(revokedAdminRow).toContainText('İptal edildi')
     await expect(revokedAdminRow.getByRole('button', { name: 'İndir' })).toHaveCount(0)
-    await adminPage.locator('summary', { hasText: /İndirme girişimleri/ }).click()
+    await adminPage.getByRole('tab', { name: 'İndirme girişimleri' }).click()
     await expect(adminPage.getByRole('row', { name: /e2e-s3 tenant/ }).first()).toBeVisible()
   } finally {
     await adminCtx.close()

@@ -49,7 +49,6 @@ public sealed partial class RestoreTaskWorker : IAgentTaskSink
     {
         var now = _time.GetUtcNow();
         if (task is not { Restore: { } restore }
-            || !RestoreTaskProtocol.IsSupported(restore.Version)
             || !HasMatchingPurpose(task.Type, restore.Purpose)
             || !Guid.TryParse(task.Id, out var id) || id != restore.AttemptId
             || restore.AttemptId == Guid.Empty || restore.OperationId == Guid.Empty || restore.TenantId == Guid.Empty
@@ -177,7 +176,7 @@ public sealed partial class RestoreTaskWorker : IAgentTaskSink
             await reporting.ConfigureAwait(false);
             if (!lifetime.IsCancellationRequested)
             {
-                await CompleteAsync(task.AttemptId, completion, lifetime.Token).ConfigureAwait(false);
+                await CompleteAsync(task, completion, lifetime.Token).ConfigureAwait(false);
             }
         }
         finally

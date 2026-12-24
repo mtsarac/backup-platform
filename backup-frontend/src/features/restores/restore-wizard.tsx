@@ -281,14 +281,14 @@ export function RestoreWizard({ tenantId, artifact, targets, prefill }: RestoreW
   const shown = confirming && precheckPassed ? 'confirm' : step
   const checking = confirming && !precheckPassed && precheckError == null
   const checkPanel = checking && (precheckFailed && precheckData
-    ? <Section title={tx("Ön kontrol")}><PrecheckResults data={precheckData} failed passed={false} onRecheck={() => void triggerPrecheck(true)} recheckDisabled={startPrecheck.isPending || startRestore.isPending}
+    ? <Section flush title={tx("Ön kontrol")}><PrecheckResults data={precheckData} failed passed={false} onRecheck={() => void triggerPrecheck(true)} recheckDisabled={startPrecheck.isPending || startRestore.isPending}
       trust={{ note: tx("Bu güven yalnızca bu geri yükleme için geçerlidir; sertifika kaydedilmez."), pending: startPrecheck.isPending, onConfirm: () => { setTrustCertificate(true); void triggerPrecheck(true, true) } }} /></Section>
     : <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 aria-hidden="true" className="size-4 animate-spin" />{tx("Ön kontrol çalışıyor…")}</p>)
   const stepLabels = skipSource ? [tx('Nereye ve nasıl'), tx('Onay')] : [tx('Kaynak'), tx('Nereye ve nasıl'), tx('Onay')]
   const current = (shown === 'source' ? 0 : shown === 'target' ? 1 : 2) - (skipSource ? 1 : 0)
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <Stepper steps={stepLabels} current={current} />
       <RestoreSourceSummary artifact={artifact} isPg={isPg} />
 
@@ -307,22 +307,8 @@ export function RestoreWizard({ tenantId, artifact, targets, prefill }: RestoreW
       )}
 
       {shown === 'target' && (
-        <div className="space-y-5">
+        <div className="space-y-4">
         {usablePrefill && <Notice tone="info">{tx("Önceki geri yüklemenin bilgisayarı, hedef sunucusu ve modu dolduruldu. Başlamadan önce yeni bir ön kontrol çalışır ve onayınız istenir.")}</Notice>}
-        <RestoreTargetStep
-          tenantId={tenantId}
-          instancePrefix={instancePrefix}
-          isPg={isPg}
-          engineName={engineName}
-          ownTarget={ownTarget}
-          selectedAgentId={selectedAgentId}
-          targetType={targetType}
-          otherTarget={otherTarget}
-          invalidateDiscovery={invalidateDiscovery}
-          setTargetType={(type) => { setTrustCertificate(false); setTargetType(type) }}
-          changeOtherTarget={changeOtherTarget}
-          onLoginPendingChange={setLoginPending}
-        />
         <RestoreModeStep
           instancePrefix={instancePrefix}
           isPg={isPg}
@@ -345,6 +331,22 @@ export function RestoreWizard({ tenantId, artifact, targets, prefill }: RestoreW
           loginPending={loginPending}
           precheckBlocked={Boolean(checking && precheckFailed)}
           checkPanel={checkPanel}
+          target={
+            <RestoreTargetStep
+              tenantId={tenantId}
+              instancePrefix={instancePrefix}
+              isPg={isPg}
+              engineName={engineName}
+              ownTarget={ownTarget}
+              selectedAgentId={selectedAgentId}
+              targetType={targetType}
+              otherTarget={otherTarget}
+              invalidateDiscovery={invalidateDiscovery}
+              setTargetType={(type) => { setTrustCertificate(false); setTargetType(type) }}
+              changeOtherTarget={changeOtherTarget}
+              onLoginPendingChange={setLoginPending}
+            />
+          }
           onSelectNewDatabase={selectNewDatabase}
           onSelectReplaceExisting={selectReplaceExisting}
           onRefreshDiscovery={() => void triggerDiscovery()}

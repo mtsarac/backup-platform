@@ -144,6 +144,37 @@ public sealed class UserNotificationIntegrationTests : IAsyncLifetime
         Assert.Equal(decidedAt, (await InboxItemAsync(a.Admin, "85.105.22.14")).GetProperty("recognizedAt").GetString());
     }
 
+    [Fact]
+    public async Task Recognize_leaves_nothing_half_done_when_the_audit_entry_fails()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var a = await world.CreateTenantAsync(false);
+        await RecordSuspiciousSignInAsync(a.Account.UserId, "device-audit", "85.105.22.16");
+        var id = (await InboxItemAsync(a.Admin, "85.105.22.16")).GetProperty("id").GetGuid();
+        await fixture.ExecuteAsync($$"""
+            CREATE FUNCTION public.test_refuse_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit refused'; END $$;
+            CREATE TRIGGER test_refuse_audit BEFORE INSERT ON public."audit_events" FOR EACH ROW
+                WHEN (NEW."ActorUserId" = '{{a.Account.UserId.Value}}') EXECUTE FUNCTION public.test_refuse_audit();
+            """);
+        try
+        {
+            await Assert.ThrowsAsync<DbUpdateException>(() => a.Admin.SendAsync(HttpMethod.Post, $"/api/notifications/in-app/{id}/recognize"));
+        }
+        finally
+        {
+            await fixture.ExecuteAsync("""
+                DROP TRIGGER test_refuse_audit ON public."audit_events";
+                DROP FUNCTION public.test_refuse_audit();
+                """);
+        }
+
+        await using var check = fixture.CreatePlatformContext();
+        var row = await check.UserNotifications.AsNoTracking().SingleAsync(item => item.Id == id);
+        Assert.Null(row.RecognizedAt);
+        Assert.Null(row.ReadAt);
+        Assert.DoesNotContain(await check.KnownSignIns.ToListAsync(), item => item.UserId == a.Account.UserId && item.IpAddress == "85.105.22.16");
+    }
+
     private async Task RecordSuspiciousSignInAsync(UserId userId, string device, string ip)
     {
         var now = DateTimeOffset.UtcNow;

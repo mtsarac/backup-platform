@@ -101,6 +101,7 @@ public sealed class GoogleDriveConnectionTesterTests
             return Task.FromResult(new StorageVerificationResult(new StorageLocation(Id, key), status, StorageVerificationMethod.ReadBack, expected.SizeBytes, expected.Checksum));
         }
 
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
         {
             DeleteCalled = true;

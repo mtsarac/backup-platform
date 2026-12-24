@@ -1,6 +1,7 @@
 using BackupPlatform.Agent.Core.Backup;
 using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.BackupProviders.Abstractions.Database;
+using BackupPlatform.Contracts.Restores;
 using BackupPlatform.StorageProviders.Abstractions;
 using Microsoft.Extensions.Logging;
 

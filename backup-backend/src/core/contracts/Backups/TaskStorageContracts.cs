@@ -5,9 +5,11 @@ public static class TaskStorageProtocol
     public const string DirectCapability = "storage.agent-direct";
     public const string LeaseHeader = "X-Task-Lease";
     public const string KeyHeader = "X-Storage-Key";
+    public const string ProviderStateHeader = "X-Storage-Provider-State";
     public const string ChecksumHeader = "X-Storage-Sha256";
     public const string DestinationHeader = "X-Storage-Destination";
     public const string RestoreHeader = "X-Restore-Operation";
+    public const string ArtifactHeader = "X-Restore-Artifact";
 }
 
 public sealed record TaskStorageResponse
@@ -38,6 +40,7 @@ public static class CentralUploadErrors
     public const string Unavailable = "storage_unavailable";
     public const string Incomplete = "upload_incomplete";
     public const string OffsetMismatch = "offset_mismatch";
+    public const string UnusableName = "unusable_storage_name";
 }
 
 public sealed record TaskStorageAccessResponse

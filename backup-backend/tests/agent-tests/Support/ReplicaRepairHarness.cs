@@ -235,6 +235,7 @@ internal sealed class MemoryRepairProvider(string providerId, string name, Concu
         return Task.FromResult(new StorageVerificationResult(location, status, StorageVerificationMethod.ReadBack, bytes.Length, actual));
     }
 
+    public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => Task.CompletedTask;
     public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
     {
         events.Enqueue($"delete:{name}");

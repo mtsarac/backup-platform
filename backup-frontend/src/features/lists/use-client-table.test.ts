@@ -41,3 +41,29 @@ describe('useClientTable', () => {
     expect(result.current.items.map((row) => row.name)).toEqual(['alpha'])
   })
 })
+
+describe('useClientTable matching and ordering', () => {
+  const people = [{ name: 'Işık', seen: '2026-10-02' }, { name: 'Çağrı', seen: null }, { name: 'Ali', seen: '2026-10-01' }]
+  const table = () => renderHook(() => useClientTable<(typeof people)[number], 'seen'>({
+    rows: people,
+    searchText: (row) => row.name,
+    sortValue: (row) => row.seen,
+    first: { seen: 'asc' },
+    defaultSort: { key: 'seen', dir: 'asc' },
+  }))
+
+  it('folds Turkish letters in search', () => {
+    const { result } = table()
+    act(() => result.current.setSearch('ISIK'))
+    expect(result.current.items.map((row) => row.name)).toEqual(['Işık'])
+    act(() => result.current.setSearch('cagri'))
+    expect(result.current.items.map((row) => row.name)).toEqual(['Çağrı'])
+  })
+
+  it('keeps missing values last in both directions', () => {
+    const { result } = table()
+    expect(result.current.items.map((row) => row.name)).toEqual(['Ali', 'Işık', 'Çağrı'])
+    act(() => result.current.toggleSort('seen'))
+    expect(result.current.items.map((row) => row.name)).toEqual(['Işık', 'Ali', 'Çağrı'])
+  })
+})

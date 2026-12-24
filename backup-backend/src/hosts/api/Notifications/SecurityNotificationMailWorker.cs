@@ -72,7 +72,7 @@ public sealed class SecurityNotificationMailWorker(DbContextOptions<PlatformDbCo
             LEFT JOIN password_credentials c ON c."UserId" = n."UserId"
             LEFT JOIN demo_request_email_optins o ON o."UserId" = n."UserId"
               AND EXISTS (SELECT 1 FROM users u WHERE u."Id" = n."UserId" AND u."Role" = 1
-                          AND NOT u."IsManuallyDisabled" AND NOT u."IsSecurityDisabled" AND NOT u."IsNoMembershipDisabled")
+                          AND NOT u."IsManuallyDisabled" AND NOT u."IsNoMembershipDisabled")
             WHERE n."EmailHandledAt" IS NULL
             ORDER BY e."OccurredAt"
             LIMIT {BatchSize}

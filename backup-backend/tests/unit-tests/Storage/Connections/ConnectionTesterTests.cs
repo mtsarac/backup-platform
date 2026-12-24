@@ -81,6 +81,7 @@ public sealed class ConnectionTesterTests : IDisposable
             return Task.FromResult(new StorageVerificationResult(new StorageLocation(Id, key), VerifyStatus, StorageVerificationMethod.ReadBack, null, null));
         }
 
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
         {
             Calls.Add("delete");

@@ -26,12 +26,13 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 import { usePlanAccess } from '@/features/subscription/plan-access'
 import { PlanAccessNotice } from '@/features/subscription/plan-access-notice'
 import { failureMessage } from '@/lib/api/failure-messages'
-import { formatBytes, formatDateTime } from '@/lib/format'
+import { formatBytes, formatDateTime, formatPercent } from '@/lib/format'
 import { tx, useLanguage } from '@/lib/i18n'
 import type { StatusLevel } from '@/lib/status'
 import { ProtectionLegend, ProtectionStrip } from './protection-strip'
 import { useProtection } from './use-protection'
 import { useClientTable } from '@/features/lists/use-client-table'
+import { foldSearch } from '@/features/lists/fold-search'
 import { actionName } from '@/lib/accessible-name'
 
 type Protection = ReturnType<typeof useProtection>
@@ -109,9 +110,9 @@ function JobsTable({ rows, agents, base }: { rows: ProtectionRow[]; agents: Prot
     : status === 'attention' ? row.baseStatus === 'attention'
     : status === 'first' ? !row.hasSucceeded
     : row.baseStatus === 'current'
-  const needle = search.toLocaleLowerCase()
+  const needle = foldSearch(search.trim())
   const filtered = rows.filter(row => matchesStatus(row)
-    && `${row.job.name} ${row.job.configuration.database} ${row.job.agentName ?? ''}`.toLocaleLowerCase().includes(needle))
+    && foldSearch(`${row.job.name} ${row.job.configuration.database} ${row.job.agentName ?? ''}`).includes(needle))
   const table = useClientTable<ProtectionRow, 'name' | 'status'>({
     rows: filtered,
     searchText: () => '',
@@ -133,7 +134,7 @@ function JobsTable({ rows, agents, base }: { rows: ProtectionRow[]; agents: Prot
       <StatusBadge className="whitespace-nowrap" variant={variantOf[jobStatusLevel[row.status]]}>{jobStatusLabel(row.status, row.percent)}</StatusBadge>
     </div> },
   ]
-  return <Section title={tx('Korunan veriler')}>
+  return <Section flush title={tx('Korunan veriler')}>
     <DataTable
       rows={table.items}
       columns={columns}
@@ -192,8 +193,8 @@ function RevokedJobs({ rows, base }: { rows: ProtectionRow[]; base: string }) {
     </div> },
     { key: 'status', header: tx('Durum'), card: 'status', sortable: true, render: () => <StatusBadge variant={variantOf[jobStatusLevel.revoked]}>{jobStatusLabel('revoked')}</StatusBadge> },
   ]
-  return <Section title={tx('Bilgisayarı iptal edilmiş işler')} headingLevel={3}>
-    <DataTable rows={table.items} columns={columns} keyExtractor={row => row.job.id} caption={tx('Bilgisayarı iptal edilmiş işler')} emptyMessage=""
+  return <Section flush title={tx('Bilgisayarı iptal edilmiş işler')} headingLevel={3}>
+    <DataTable exception="few-rows-one-field" rows={table.items} columns={columns} keyExtractor={row => row.job.id} caption={tx('Bilgisayarı iptal edilmiş işler')} emptyMessage=""
       sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'name' | 'status', dir) }}
       toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('İş ara'), placeholder: tx('İş, bilgisayar veya veritabanı') }, onClear: () => table.setSearch('') }}
       pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize, label: tx('İptal edilmiş iş sayfaları') }} />
@@ -209,11 +210,11 @@ function Steps({ p, base }: { p: Protection; base: string }) {
   ]
   const current = steps.findIndex(step => !step.done)
   return <Section title={tx('Başlangıç adımları')}>
-    <Card as="ol" padding="none" className="divide-y divide-border">{steps.map((step, index) => <li key={step.label} aria-current={index === current ? 'step' : undefined} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <ol className="divide-y divide-border">{steps.map((step, index) => <li key={step.label} aria-current={index === current ? 'step' : undefined} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
       <span className="flex items-center gap-2">{step.done ? <Check aria-hidden="true" className="size-4 text-success" /> : <Circle aria-hidden="true" className="size-4 text-muted-foreground" />}
         <span className={step.done ? 'text-muted-foreground' : 'font-medium text-foreground'}>{step.label}</span>{step.done && <span className="sr-only">{tx('Tamamlandı')}</span>}</span>
       {index === current && <Link className={buttonVariants({ variant: 'outline', className: mutating })} to={step.to}>{tx('Başla')}</Link>}
-    </li>)}</Card>
+    </li>)}</ol>
   </Section>
 }
 
@@ -221,13 +222,13 @@ function StorageCard({ p, base }: { p: Protection; base: string }) {
   const quota = p.quota
   const limited = quota && !quota.unlimited && quota.limitBytes != null && quota.limitBytes > 0
   const percent = limited ? (quota.usedBytes / quota.limitBytes!) * 100 : null
-  const used = formatBytes(quota?.usedBytes ?? p.dashboard?.artifacts.sizeBytes ?? 0)
+  const used = formatBytes(quota?.usedBytes ?? p.dashboard?.artifacts.sizeBytes)
   const capacity = limited ? formatBytes(quota.limitBytes!) : tx('Sınırsız')
   return <Section title={tx('Depolama')} actions={<Link className={`${linkClass} leading-7`} to={`${base}/storage`}>{tx('Yönet')}</Link>}>
     <p className="text-lg font-semibold tabular-nums text-foreground">{used} / {capacity}</p>
     {quota?.plan && <p className="text-sm text-muted-foreground">{tx('Plan')}: {quota.plan.name}</p>}
     {limited && <div className="mt-2 space-y-1">
-      <ProgressBar label={tx('Kota kullanımı')} value={percent} valueText={`${Math.round(percent!)}%`} tone={quota.state === 'Normal' ? 'primary' : 'warning'} />
+      <ProgressBar label={tx('Kota kullanımı')} value={percent} valueText={formatPercent(percent, { maximumFractionDigits: 0 })} tone={quota.state === 'Normal' ? 'primary' : 'warning'} />
     </div>}
   </Section>
 }
@@ -268,11 +269,11 @@ export function DashboardPage() {
     <QueryState isPending={p.isPending} error={p.error} onRetry={p.refetch}>
       <div className="space-y-6">
         {band && <AttentionBand band={band} base={base} />}
-        {!empty && <div className="grid gap-4 sm:grid-cols-3">
-          <KpiCard icon={ShieldCheck} label={tx('Korunan bilgisayar')} value={p.agents.length} hint={offline > 0 ? tx('{0} çevrimdışı', { '0': offline }) : tx('Tümü çevrimiçi')} />
-          <KpiCard icon={Database} label={tx('Etkin yedekleme işi')} value={p.rows.length} hint={tx('{0} dikkat gerektiriyor', { '0': counts.attention })} />
-          <KpiCard icon={CheckCircle2} label={tx('Son 24 saatte başarılı')} value={recentSucceeded} hint={tx('{0} başarısız', { '0': recentFailed })} />
-        </div>}
+        {!empty && <Card padding="none" className="grid divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <KpiCard bare icon={ShieldCheck} label={tx('Korunan bilgisayar')} value={p.agents.length} hint={offline > 0 ? tx('{0} çevrimdışı', { '0': offline }) : tx('Tümü çevrimiçi')} />
+          <KpiCard bare icon={Database} label={tx('Etkin yedekleme işi')} value={p.rows.length} hint={tx('{0} dikkat gerektiriyor', { '0': counts.attention })} />
+          <KpiCard bare icon={CheckCircle2} label={tx('Son 24 saatte başarılı')} value={recentSucceeded} hint={tx('{0} başarısız', { '0': recentFailed })} />
+        </Card>}
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="space-y-6">
             {empty && <Steps p={p} base={base} />}

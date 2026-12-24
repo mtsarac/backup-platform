@@ -4,8 +4,6 @@ import {
   createShare,
   extendShare,
   getAuditRetention,
-  getPlatformShare,
-  getShare,
   listDownloadAttempts,
   listPlatformShares,
   listShares,
@@ -31,14 +29,6 @@ export function useShares(tenantId: string, artifactId?: string) {
   })
 }
 
-export function useShare(tenantId: string, shareId: string) {
-  return useQuery({
-    queryKey: ['share', tenantId, shareId],
-    queryFn: ({ signal }) => getShare(tenantId, shareId, signal),
-    enabled: Boolean(tenantId && shareId),
-  })
-}
-
 export function useCreateShare(tenantId: string, artifactId: string) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -53,14 +43,6 @@ export function usePlatformShares(params?: { tenantId?: string; status?: string 
   return useQuery({
     queryKey: ['platform-shares', params?.tenantId ?? '', params?.status ?? ''],
     queryFn: ({ signal }) => listPlatformShares(params, signal),
-  })
-}
-
-export function usePlatformShare(shareId: string) {
-  return useQuery({
-    queryKey: ['platform-share', shareId],
-    queryFn: ({ signal }) => getPlatformShare(shareId, signal),
-    enabled: Boolean(shareId),
   })
 }
 

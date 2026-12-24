@@ -121,6 +121,7 @@ public sealed class WorkspacePlacementServiceTests : IDisposable
     {
         public List<StorageAreaEntry> Areas { get; } = [];
         IReadOnlyList<StorageAreaEntry> IStorageAreaCatalog.Areas => Areas;
+        public Task EnsureLoadedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public IReadOnlyDictionary<Guid, Guid> WorkspaceAreaIds => new Dictionary<Guid, Guid>();
         public bool TryGetAreaForWorkspace(Guid workspaceId, out StorageAreaEntry area) { area = null!; return false; }
         public bool IsAvailable(Guid areaId) => true;

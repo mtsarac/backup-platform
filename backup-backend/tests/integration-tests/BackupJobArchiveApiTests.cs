@@ -297,20 +297,20 @@ public sealed class BackupJobArchiveApiTests(PostgreSqlFixture fixture) : IClass
         try
         {
             await using var scenario = await BackupApiScenario.CreateAsync(fixture, WorkerConfiguration(root), new MutableClock(Start));
-            var jobId = await CreateJobAsync(scenario, Policy(true, 2, 2));
+            var jobId = await CreateJobAsync(scenario, Policy(true, 1.5, 2));
             string path = string.Empty;
             var backup = await AcceptBackupAsync(scenario, jobId, claim => ManagedKey(scenario, jobId, claim), key =>
             {
                 path = Path.Combine(root, key.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, "backup bytes");
+                File.WriteAllText(path, new string('b', 1024));
             });
             scenario.Clock.Advance(TimeSpan.FromSeconds(1));
             var newer = await AcceptBackupAsync(scenario, jobId, claim => ManagedKey(scenario, jobId, claim), key =>
             {
                 var newerPath = Path.Combine(root, key.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(newerPath)!);
-                File.WriteAllText(newerPath, "newer backup bytes");
+                File.WriteAllText(newerPath, new string('n', 1024));
             });
             await ArchiveOkAsync(scenario, jobId);
 

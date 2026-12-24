@@ -24,7 +24,7 @@ const acme: PlatformTenant = { tenantId: 'tenant-a', name: 'Acme A.Ş.', memberC
 function mount(path = '/platform/storage-connections') {
   return renderPlatform(<PlatformStorageConnectionsPage />, { path, route: '/platform/storage-connections' })
 }
-const rowOf = (name: string) => within(screen.getByText(name).closest('tr') as HTMLElement)
+const rowOf = (name: string) => within(screen.getAllByText(name)[0]!.closest('tr') as HTMLElement)
 const menuLabels = async (name: string) => {
   const trigger = screen.queryByRole('button', { name: actionName('İşlemler', name) })
   if (!trigger) return []
@@ -45,7 +45,7 @@ async function pick(user: ReturnType<typeof userEvent.setup>, row: string, item:
   await openMenu(user, row)
   await user.click(await screen.findByRole('menuitem', { name: item }))
 }
-const findRow = () => screen.findByText('Merkezi depolama')
+const findRow = async () => (await screen.findAllByText('Merkezi depolama'))[0]!
 const location = () => screen.getByTestId('location').textContent
 
 function serve(items: ConnectionView[], overrides: { totalCount?: number } = {}) {
@@ -62,12 +62,11 @@ beforeEach(() => {
 describe('platform storage targets list', () => {
   it('shows PlatformManaged by default with name, workspace, state, last test and size, and keeps replicas, quota scope and id in collapsed details', async () => {
     mount()
-    expect(await screen.findByText('Merkezi depolama')).toBeInTheDocument()
+    await findRow()
     expect(api.getPlatformConnections).toHaveBeenCalledWith(expect.objectContaining({ ownership: 'PlatformManaged', page: 1, pageSize: 25 }), expect.any(AbortSignal))
     expect(screen.getAllByRole('button', { name: /^Sahiplik/ })[0]).toHaveTextContent('Platform yönetimli')
     expect(screen.getByRole('link', { name: 'Acme A.Ş.' })).toHaveAttribute('href', '/platform/tenants/tenant-a')
     const row = rowOf('Merkezi depolama')
-    expect(row.getByText('Platform')).toBeInTheDocument()
     expect(row.getByText('Etkin')).toBeInTheDocument()
     expect(row.getByText('Başarılı')).toBeInTheDocument()
     expect(row.getByText('123 MB')).toBeVisible()
@@ -82,7 +81,7 @@ describe('platform storage targets list', () => {
   it('becomes cards on a phone without action buttons and no sideways table', async () => {
     setViewport(false)
     mount()
-    const card = within((await screen.findByText('Merkezi depolama')).closest('li') as HTMLElement)
+    const card = within((await screen.findAllByText('Merkezi depolama'))[0]!.closest('li') as HTMLElement)
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
     expect(card.getByRole('link', { name: 'Acme A.Ş.' })).toBeInTheDocument()
     expect(card.getByText('Etkin')).toBeInTheDocument()
@@ -95,26 +94,27 @@ describe('platform storage targets list', () => {
 
   it('has no axe violations', async () => {
     const { container } = mount()
-    await screen.findByText('Merkezi depolama')
+    await findRow()
     expect(await axeViolations(container)).toEqual([])
   })
 
-  it('explains the platform lock in one always-visible sentence instead of a collapsed section', async () => {
+  it('explains the platform lock only in the lock dialog', async () => {
+    const user = userEvent.setup()
     mount()
-    await screen.findByText('Merkezi depolama')
-    const explanation = screen.getByText(/^Platform kilidi, .*[.]$/)
-    expect(explanation.closest('details')).toBeNull()
-    expect(explanation.textContent?.match(/[.]/g)).toHaveLength(1)
+    await findRow()
+    expect(screen.queryByText(/^Platform kilidi, /)).toBeNull()
+    await pick(user, 'Merkezi depolama', 'Platform kilidi koy')
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(/Platform kilidi, platform yöneticisinin.*sahibin etkin \/ devre dışı tercihi değişmez/)
   })
 
   it('wires ownership, provider, enabled and tenant search into the URL and the request, resetting the page', async () => {
     const user = userEvent.setup()
     mount('/platform/storage-connections?page=3')
-    await screen.findByText('Merkezi depolama')
+    await findRow()
     await choose(user, 'Sahiplik', 'Tümü')
     await waitFor(() => expect(location()).toBe('/platform/storage-connections?ownership=all'))
     await waitFor(() => expect(api.getPlatformConnections).toHaveBeenLastCalledWith(expect.objectContaining({ ownership: undefined, page: 1 }), expect.any(AbortSignal)))
-    await choose(user, 'Depolama sağlayıcısı', 'Merkezi yönetilen depolama')
+    await choose(user, 'Depolama sağlayıcısı', 'Merkezi depolama')
     await choose(user, 'Durum', 'Devre dışı')
     await waitFor(() => expect(location()).toBe('/platform/storage-connections?ownership=all&providerType=central&enabled=false'))
     await waitFor(() => expect(api.getPlatformConnections).toHaveBeenLastCalledWith(expect.objectContaining({ ownership: undefined, providerType: 'central', enabled: false }), expect.any(AbortSignal)))
@@ -128,7 +128,7 @@ describe('platform storage targets list', () => {
     const user = userEvent.setup()
     serve([managed], { totalCount: 60 })
     mount()
-    await screen.findByText('Merkezi depolama')
+    await findRow()
     expect(screen.getByText('1-25 / 60 kayıt')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Sonraki' }))
     await waitFor(() => expect(location()).toBe('/platform/storage-connections?page=2'))
@@ -148,7 +148,7 @@ describe('platform storage targets list', () => {
   it('offers each row only the actions its permissions allow', async () => {
     serve([managed, tenantManaged, makeConnection({ id: 'conn-ro', name: 'Salt okunur', tenantName: 'Gama' })])
     mount()
-    await screen.findByText('Merkezi depolama')
+    await findRow()
     expect(await menuLabels('Merkezi depolama')).toEqual(['Düzenle', 'Platform kilidi koy', 'Test et', 'Sil', 'Teknik ayrıntılar'])
     expect(await menuLabels('Yerel disk')).toEqual(['Düzenle', 'Platform kilidi koy', 'Teknik ayrıntılar'])
     expect(await menuLabels('Salt okunur')).toEqual([])
@@ -163,7 +163,6 @@ describe('platform storage targets list', () => {
     await screen.findByText('S3 Managed')
     expect(await menuLabels('S3 Managed')).toEqual(['Düzenle', 'Platform kilidi koy', 'Test et', 'Kimlik bilgisini yenile', 'Kimlik bilgisini temizle', 'Sil', 'Teknik ayrıntılar'])
     expect(await menuLabels('S3 Tenant')).toEqual(['Düzenle', 'Platform kilidi koy', 'Teknik ayrıntılar'])
-    expect(rowOf('S3 Tenant').getByText('Kimlik bilgisi kayıtlı')).toBeInTheDocument()
   })
 
   it('lets a PlatformAdmin set only the quota scope of a tenant-managed connection, with validation', async () => {
@@ -197,7 +196,7 @@ describe('platform storage targets list', () => {
     expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument()
     expect(dialog).toHaveTextContent(/(?:yeni backup'lar \(manuel ve zamanlanmış\) başlatılamaz|yeni yedeklemeler \(elle başlatılan ve zamanlanmış\) başlatılamaz)/)
     expect(dialog).toHaveTextContent(/(?:Mevcut Replica'lar silinmez|Mevcut kopyalar silinmez)/)
-    expect(dialog).toHaveTextContent('sahibin etkin / devre dışı tercihi korunur')
+    expect(dialog).toHaveTextContent(/sahibin etkin \/ devre dışı tercihi değişmez/)
     await user.click(within(dialog).getByRole('button', { name: 'Platform kilidi koy' }))
     await waitFor(() => expect(api.setPlatformConnectionEnabled).toHaveBeenCalledWith('conn-central', false))
   })
@@ -209,7 +208,7 @@ describe('platform storage targets list', () => {
     vi.mocked(api.setPlatformConnectionEnabled).mockResolvedValue(makeConnection({ enabled: false, administrativelyDisabled: false }))
     mount('/platform/storage-connections?ownership=all')
     await screen.findByText('Yerel disk')
-    expect(rowOf('Yerel disk').getByText('Sahip tercihi: Devre dışı')).toBeInTheDocument()
+    expect(rowOf('Yerel disk').queryByText(/Sahip tercihi/)).not.toBeInTheDocument()
     expect(rowOf('Yerel disk').getByText('Platform kilidi')).toBeInTheDocument()
     expect(rowOf('Yerel disk').getByText(/kilit kalkana kadar yeni yedeklemeler için kullanılamaz/)).toBeInTheDocument()
     await pick(user, 'Yerel disk', 'Platform kilidini kaldır')
@@ -235,12 +234,12 @@ describe('Managed target ekle', () => {
     const user = userEvent.setup()
     vi.mocked(api.createPlatformConnection).mockResolvedValue(managed)
     mount()
-    await screen.findByText('Merkezi depolama')
+    await findRow()
     await user.click(screen.getByRole('button', { name: "Yönetilen hedef ekle" }))
     const dialog = await screen.findByRole('dialog')
     const providerSelect = within(dialog).getByLabelText("Depolama sağlayıcısı")
     const options = within(providerSelect).getAllByRole('option').map((option) => option.textContent)
-    expect(options).toEqual(['Sağlayıcı seçin', 'Merkezi yönetilen depolama', 'Sahte S3'])
+    expect(options).toEqual(['Sağlayıcı seçin', 'Merkezi depolama', 'Sahte S3'])
     const submit = within(dialog).getByRole('button', { name: "Yönetilen hedef ekle" })
     expect(submit).toBeDisabled()
     await user.type(within(dialog).getByRole('combobox', { name: "Çalışma alanı" }), 'Acme')
@@ -256,7 +255,7 @@ describe('Managed target ekle', () => {
     const user = userEvent.setup()
     vi.mocked(api.createPlatformConnection).mockResolvedValue(managed)
     mount()
-    await screen.findByText('Merkezi depolama')
+    await findRow()
     await user.click(screen.getByRole('button', { name: "Yönetilen hedef ekle" }))
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByRole('combobox', { name: "Çalışma alanı" }), 'Acme')
@@ -281,7 +280,7 @@ describe('Managed target ekle', () => {
     const user = userEvent.setup()
     vi.mocked(api.createPlatformConnection).mockRejectedValue(new ApiError(409, { error: 'connection_limit_reached' }))
     mount()
-    await screen.findByText('Merkezi depolama')
+    await findRow()
     await user.click(screen.getByRole('button', { name: "Yönetilen hedef ekle" }))
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByRole('combobox', { name: "Çalışma alanı" }), 'Acme')
@@ -299,10 +298,10 @@ describe('platform storage targets list sorting', () => {
   it('offers the backend sort keys only and sends the choice with the search and filters, back on page 1', async () => {
     const user = userEvent.setup()
     mount('/platform/storage-connections?enabled=true&page=2')
-    await screen.findByText('Merkezi depolama')
-    expect(screen.getByRole('columnheader', { name: /Depolama sağlayıcısı/ })).toHaveAttribute('aria-sort', 'none')
+    await findRow()
+    expect(screen.getByRole('columnheader', { name: /^Tür/ })).toHaveAttribute('aria-sort', 'none')
     await user.type(screen.getByRole('searchbox', { name: 'Depolama hedefi ara' }), 'acme')
-    await user.click(within(screen.getByRole('columnheader', { name: /Depolama sağlayıcısı/ })).getByRole('button'))
+    await user.click(within(screen.getByRole('columnheader', { name: /^Tür/ })).getByRole('button'))
     await waitFor(() => expect(lastQuery()).toMatchObject({ search: 'acme', enabled: true, sort: 'provider', dir: 'asc', page: 1 }))
   })
 

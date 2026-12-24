@@ -135,6 +135,13 @@ describe('error description', () => {
     expect([login, hostKey]).not.toContain(failureMessage('AuthenticationFailed'))
   })
 
+  it('explains area lifecycle refusals in plain language', () => {
+    expect(failureMessage('area_has_workspaces')).toBe('Bu depolama alanında çalışma alanı var; önce çalışma alanlarını başka bir alana taşıyın.')
+    expect(failureMessage('area_has_pending_move')).toContain('süren bir taşıma')
+    expect(failureMessage('area_disabled')).toContain('devre dışı')
+    expect(failureMessage('area_not_found')).toContain('bulunamadı')
+  })
+
   it('names an untrusted server certificate instead of showing the raw code, for backups and restores alike', () => {
     for (const scope of [undefined, 'restore' as const]) {
       const message = failureMessage('ServerCertificateUntrusted', scope)
@@ -243,6 +250,30 @@ describe('backend codes that had no mapping', () => {
   })
 })
 
+describe('storage area refusal codes', () => {
+  const codes = ['invalid_path', 'path_not_directory', 'path_not_writable', 'root_taken', 'name_taken', 'path_overlaps', 'mount_mismatch', 'invalid_value', 'required', 'unexpected', 'invalid_request']
+
+  it.each(codes)('gives %s a plain Turkish and English sentence with a next step, without the raw code', async (code) => {
+    const turkish = describeError(new ApiError(400, { error: code }), 'storageArea')
+    expect(turkish.banner).toBe(false)
+    expect(turkish.technical).toEqual([])
+    const turkishText = [turkish.what, turkish.action].filter(Boolean).join(' ')
+    expect(turkishText).not.toContain(code)
+    expect(turkishText.length).toBeGreaterThan(30)
+
+    await changeLanguage('en')
+    try {
+      const english = describeError(new ApiError(400, { error: code }), 'storageArea')
+      const englishText = [english.what, english.action].filter(Boolean).join(' ')
+      expect(englishText).not.toBe(turkishText)
+      expect(englishText).not.toContain(code)
+      expect(englishText.length).toBeGreaterThan(25)
+    } finally {
+      changeLanguage('tr')
+    }
+  })
+})
+
 describe('error tiers', () => {
   it('maps a known validation error to field errors without a banner', () => {
     const description = describeError(new ApiError(400, { error: 'invalid_request', field: 'name', code: 'invalid_length' }))
@@ -263,5 +294,33 @@ describe('error tiers', () => {
     expect(unknown.banner).toBe(true)
     expect(unknown.technical.some(item => item.value === 'some_new_backend_code')).toBe(true)
     expect(describeError(new Error('offline')).banner).toBe(true)
+  })
+})
+
+describe('restore part and chain reasons', () => {
+  it.each([
+    ['replica-checksum-mismatch', 'Kopyanın içeriği yedekle eşleşmiyor.'],
+    ['replica-missing', 'Yedek kopyası depolamada bulunamadı.'],
+    ['artifact-key-unavailable', 'Yedeğin şifre çözme anahtarı alınamadı.'],
+    ['ReplicaUnavailable', 'Kopya geri yükleme için kullanılamıyor.'],
+  ])('maps part failure %s to plain words', (code, expected) => {
+    expect(describeFailure(code, 'restore').what).toBe(expected)
+  })
+
+  it.each(['log-coverage', 'log-fork', 'differential-base', 'required-member', 'external-full', 'external-log', 'reset-fork'])(
+    'explains broken chain %s and the next step', (code) => {
+      const description = describeFailure(code)
+      expect(description.what).not.toBe(code)
+      expect(description.action).toMatch(/Yeni bir tam yedek alın/)
+    })
+})
+
+describe('delivery failure scope', () => {
+  it('keeps shared codes general outside notifications and delivery-specific inside them', () => {
+    expect(failureMessage('timeout')).toBe('Zaman aşımına uğradı.')
+    expect(failureMessage('timeout', 'delivery')).toBe('Bildirim gönderimi zaman aşımına uğradı. Biraz sonra yeniden deneyin.')
+    expect(failureMessage('unreachable')).toBe('Sunucuya bağlanılamadı.')
+    expect(failureMessage('unreachable', 'delivery')).toBe('Bildirim sunucusuna ulaşılamadı. Adresi ve ağı kontrol edin.')
+    expect(failureMessage('hourly_cap')).toBe('Saatlik bildirim sınırı aşıldığı için bu bildirim gönderilmedi.')
   })
 })

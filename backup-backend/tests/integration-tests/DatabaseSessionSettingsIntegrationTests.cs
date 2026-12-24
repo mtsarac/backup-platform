@@ -106,6 +106,46 @@ public sealed class DatabaseSessionSettingsIntegrationTests(PostgreSqlFixture fi
         await using (var context = Tenant(options, null)) Assert.Equal(Nothing, await SettingsAsync(context));
     }
 
+    private const string UserObserved =
+        "COALESCE(current_setting('app.tenant_id', true), '') || '|' || COALESCE(current_setting('app.platform_operation', true), '') || '|' || COALESCE(current_setting('app.user_id', true), '')";
+
+    private static Task<string> UserSettingsAsync(PlatformDbContext context, CancellationToken cancellationToken = default) =>
+        context.Database.SqlQueryRaw<string>($"SELECT {UserObserved} AS \"Value\"").SingleAsync(cancellationToken);
+
+    private static async Task<string> DirectUserSettingAsync(string connectionString)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand("SELECT COALESCE(current_setting('app.user_id', true), '')", connection);
+        return (string)(await command.ExecuteScalarAsync())!;
+    }
+
+    [Fact]
+    public async Task AUserScopeSetsTheUserAloneAndAReusedConnectionLeavesNothingBehind()
+    {
+        var options = SingleConnectionOptions(out var connectionString);
+        var userA = UserId.New();
+        var userB = UserId.New();
+        var backend = (await DirectAsync(connectionString)).Backend;
+
+        await using (var context = PlatformOperationsDbContext.CreateForUser(options, userA))
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            Assert.Equal($"||{userA.Value:D}", await UserSettingsAsync(context));
+            await transaction.CommitAsync();
+        }
+        Assert.Equal((Nothing, backend), await DirectAsync(connectionString));
+        Assert.Equal(string.Empty, await DirectUserSettingAsync(connectionString));
+
+        await using (var context = PlatformOperationsDbContext.CreateForUser(options, userB))
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            Assert.Equal($"||{userB.Value:D}", await UserSettingsAsync(context));
+        }
+        Assert.Equal((Nothing, backend), await DirectAsync(connectionString));
+        Assert.Equal(string.Empty, await DirectUserSettingAsync(connectionString));
+    }
+
     [Theory]
     [InlineData(Ending.Commit, false)]
     [InlineData(Ending.Rollback, false)]

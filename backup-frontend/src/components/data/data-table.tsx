@@ -19,9 +19,15 @@ import { TechnicalDetailsPanel } from '@/components/ui/technical-details-panel'
 import type { TechnicalItem } from '@/components/ui/technical-details'
 import { useLargeScreen, useWideScreen } from '@/hooks/use-large-screen'
 import { actionName } from '@/lib/accessible-name'
+import { formatDateTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { DataList, type Column, type SortState } from './data-list'
 import { Pagination } from './pagination'
+
+export interface DataTableStaleData {
+  lastDataAt?: string | null
+  partial?: boolean
+}
 
 export interface DataTablePagination {
   page: number
@@ -58,6 +64,7 @@ export interface DataTableFacet {
 export interface DataTableToolbar {
   search?: DataTableSearch
   facets?: readonly DataTableFacet[]
+  filter?: ReactNode
   extra?: ReactNode
   trailing?: ReactNode
   active?: boolean
@@ -71,12 +78,22 @@ export interface DataTableSelection<T> {
   selectable?: (row: T) => boolean
 }
 
-export interface DataTableProps<T> {
+export type DataTableException =
+  | 'activity-feed'
+  | 'no-search-single-job'
+  | 'few-rows-one-field'
+  | 'no-useful-filter'
+
+export type DataTableFullToolbar = DataTableToolbar & { search: DataTableSearch } & (
+  | { facets: readonly DataTableFacet[]; filter?: ReactNode }
+  | { filter: ReactNode; facets?: readonly DataTableFacet[] }
+)
+
+interface DataTableCoreProps<T> {
   rows: readonly T[]
   columns: readonly Column<T>[]
   keyExtractor: (row: T) => string
   caption: string
-  sort?: SortState
   isPending?: boolean
   isFetching?: boolean
   error?: unknown
@@ -86,16 +103,21 @@ export interface DataTableProps<T> {
   filtering?: boolean
   emptyAction?: ReactNode
   onClearFilters?: () => void
-  toolbar?: DataTableToolbar
-  pagination?: DataTablePagination
   columnVisibility?: boolean
   selection?: DataTableSelection<T>
   rowActions?: (row: T) => ReactNode
   rowActionsLabel?: (row: T) => string
   details?: (row: T) => readonly TechnicalItem[] | undefined
   expansion?: DataTableExpansion<T>
+  staleData?: DataTableStaleData
   className?: string
 }
+
+export type DataTableProps<T> = DataTableCoreProps<T> & (
+  | { toolbar: DataTableFullToolbar | undefined; sort: SortState | undefined; pagination: DataTablePagination | undefined; exception?: DataTableException }
+  | { exception: DataTableException; toolbar?: DataTableToolbar; sort?: SortState; pagination?: DataTablePagination }
+)
+
 export interface DataTableExpansion<T> {
   isExpanded: (row: T) => boolean
   render: (row: T) => ReactNode
@@ -119,12 +141,12 @@ function ariaSort<T>(column: Column<T>, sort?: SortState) {
 }
 
 function headClass<T>(column: Column<T>) {
-  return cn('h-control', column.card === 'actions' && 'w-20 sticky right-0 bg-card text-right', column.key === '__select' && 'w-[calc(var(--control-target)+1.5rem)]', column.numeric && 'text-right')
+  return cn('h-control', column.card === 'actions' && 'w-20 sticky right-0 bg-card text-right', column.width, column.key === '__select' && 'w-[calc(var(--control-target)+1.5rem)]', column.numeric && 'text-right')
 }
 
 function cellClass<T>(column: Column<T>) {
   if (column.card === 'actions') return 'h-control px-3 py-0 align-middle sticky right-0 bg-card whitespace-nowrap text-right'
-  return cn('h-control overflow-hidden text-ellipsis px-3 py-0 align-middle [&_a]:-mx-1 [&_a]:px-1', column.numeric && 'text-right tabular-nums', column.wrap ? '[overflow-wrap:anywhere]' : 'whitespace-nowrap')
+  return cn('h-control overflow-hidden text-ellipsis px-3 py-1.5 align-middle [&_a]:relative [&_a]:-mx-1 [&_a]:px-1 [&_a]:min-h-0 [&_a]:after:absolute [&_a]:after:inset-x-0 [&_a]:after:-inset-y-2 [&_a]:after:content-[""]', column.numeric && 'text-right tabular-nums', column.wrap ? '[overflow-wrap:anywhere]' : 'whitespace-nowrap')
 }
 
 function Grid<T>({ rows, columns, keyExtractor, caption, sort, expansion }: Pick<DataTableProps<T>, 'rows' | 'columns' | 'keyExtractor' | 'caption' | 'sort'> & { expansion?: DataTableExpansion<T> }) {
@@ -187,6 +209,14 @@ function Loading({ caption }: { caption: string }) {
   </Card>
 }
 
+function StaleDataLine({ lastDataAt, partial }: DataTableStaleData) {
+  const time = lastDataAt ? formatDateTime(lastDataAt, tx('Bilinmiyor')) : null
+  const text = partial
+    ? time ? tx('Bazı sunucuların listesi güncel değil. En eski güncelleme: {0}', { '0': time }) : tx('Bazı sunucuların listesi güncel değil. Son güncelleme zamanı bilinmiyor.')
+    : time ? tx('Liste güncel değil. Son güncelleme: {0}', { '0': time }) : tx('Liste güncel değil. Son güncelleme zamanı bilinmiyor.')
+  return <p className="min-h-5 text-xs text-muted-foreground">{text}</p>
+}
+
 function FacetFilter({ facet }: { facet: DataTableFacet }) {
   const [open, setOpen] = useState(false)
   const active = facet.options.find(option => option.value === facet.value)
@@ -223,6 +253,7 @@ function Toolbar<T>({ toolbar, columns, hidden, onToggle }: { toolbar: DataTable
   return <div className="flex flex-wrap items-center gap-2">
     {toolbar.search && <SearchInput className="w-full sm:w-56" value={toolbar.search.value} onCommit={toolbar.search.onChange} label={toolbar.search.label} placeholder={toolbar.search.placeholder} />}
     {toolbar.facets?.map(facet => <FacetFilter key={facet.key} facet={facet} />)}
+    {toolbar.filter}
     {toolbar.extra}
     {active && toolbar.onClear && <Button type="button" variant="ghost" size="sm" onClick={toolbar.onClear}>{tx('Filtreleri temizle')}</Button>}
     <div className="ms-auto"><ColumnChooser columns={columns} hidden={hidden} onToggle={onToggle} /></div>
@@ -230,7 +261,7 @@ function Toolbar<T>({ toolbar, columns, hidden, onToggle }: { toolbar: DataTable
   </div>
 }
 
-export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPending, isFetching, error, onRetry, emptyMessage, noResultsMessage, filtering, emptyAction, onClearFilters, toolbar, pagination, columnVisibility = true, selection, rowActions, rowActionsLabel, details, expansion, className }: DataTableProps<T>) {
+export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPending, isFetching, error, onRetry, emptyMessage, noResultsMessage, filtering, emptyAction, onClearFilters, toolbar, pagination, columnVisibility = true, selection, rowActions, rowActionsLabel, details, expansion, staleData, className }: DataTableProps<T>) {
   useLanguage()
   const large = useLargeScreen()
   const wide = useWideScreen()
@@ -241,7 +272,7 @@ export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPen
   const clampTo = pagination && pastEnd > 0 && pagination.page > pastEnd ? pastEnd : null
   const onPageChange = pagination?.onPageChange
   useEffect(() => { if (clampTo !== null) onPageChange?.(clampTo, { replace: true }) }, [clampTo, onPageChange])
-  const effectiveHidden = Object.fromEntries(columns.map(column => [column.key, hidden[column.key] ?? (columnVisibility && large && !wide && column.hideBelowWide === true)]))
+  const effectiveHidden = Object.fromEntries(columns.map(column => [column.key, hidden[column.key] ?? (columnVisibility && large && (column.hiddenByDefault === true || !wide && column.hideBelowWide === true))]))
   const toggleColumn = (key: string) => setHidden(current => ({ ...current, [key]: !effectiveHidden[key] }))
   const visible = columns.filter(column => !effectiveHidden[column.key])
   const selected = selection?.selected ?? []
@@ -295,6 +326,7 @@ export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPen
       </Card>}
       {isPending ? <Loading caption={caption} /> : error ? <ErrorNotice title={tx('Veriler alınamadı')} error={error} onRetry={onRetry} /> : <div aria-busy={isFetching || undefined} className="space-y-4">
         {isFetching && <p role="status" className="sr-only">{tx('Güncelleniyor…')}</p>}
+        {staleData && rows.length > 0 && <StaleDataLine {...staleData} />}
         {body}
         {pagination && <Pagination {...pagination} page={clampTo ?? pagination.page} />}
       </div>}

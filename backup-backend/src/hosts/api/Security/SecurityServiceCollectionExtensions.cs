@@ -149,7 +149,14 @@ public static class SecurityServiceCollectionExtensions
             return options;
         });
         services.AddScoped<IBackupRunStore, PostgreSqlBackupRunStore>();
-        services.AddScoped<IBackupRunPlatformStore, PostgreSqlBackupRunPlatformStore>();
+        services.AddScoped<IBackupRunPlatformStore>(provider => new PostgreSqlBackupRunPlatformStore(
+            provider.GetRequiredService<DbContextOptions<PlatformDbContext>>(),
+            provider.GetRequiredService<QuotaOptions>().ReservationTimeToLive,
+            provider.GetService<BackupExecutionOptions>(),
+            notifications: provider.GetService<NotificationOptions>(),
+            log: provider.GetService<ILogger<PostgreSqlBackupRunPlatformStore>>(),
+            flags: provider.GetService<BackupPlatform.Contracts.Flags.FeatureFlags>(),
+            metrics: provider.GetService<BackupPlatform.Application.Observability.PlatformMetrics>()));
         services.AddScoped<CentralUploadSessionStore>();
         services.AddSingleton<BackupPlatform.Api.Endpoints.CentralUploadFaults>();
         services.AddScoped<IBackupUiStore, PostgreSqlBackupUiStore>();
@@ -342,11 +349,21 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertService>();
         services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertSettingsService>();
         services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertMailer>();
+        services.AddScoped<BackupPlatform.Api.Monitoring.IPlatformAlertSender, BackupPlatform.Api.Monitoring.PlatformAlertEmailSender>();
+        services.AddScoped<BackupPlatform.Api.Monitoring.IPlatformAlertSender, BackupPlatform.Api.Monitoring.PlatformAlertWebhookSender>();
         services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertDeliveryProcessor>();
         services.AddSingleton<BackupPlatform.Api.Monitoring.PlatformAlertSweepWorker>();
         services.AddHostedService(provider => provider.GetRequiredService<BackupPlatform.Api.Monitoring.PlatformAlertSweepWorker>());
-        services.AddSingleton<BackupPlatform.Api.Monitoring.PlatformAlertDeliveryWorker>();
-        services.AddHostedService(provider => provider.GetRequiredService<BackupPlatform.Api.Monitoring.PlatformAlertDeliveryWorker>());
+        services.AddHostedService(provider => new BackupPlatform.Api.Monitoring.PlatformAlertDeliveryWorker(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            provider.GetRequiredService<BackupPlatform.Api.Monitoring.MonitoringOptions>(),
+            BackupPlatform.Domain.Monitoring.PlatformAlertDelivery.EmailTransport,
+            provider.GetRequiredService<ILogger<BackupPlatform.Api.Monitoring.PlatformAlertDeliveryWorker>>()));
+        services.AddHostedService(provider => new BackupPlatform.Api.Monitoring.PlatformAlertDeliveryWorker(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            provider.GetRequiredService<BackupPlatform.Api.Monitoring.MonitoringOptions>(),
+            BackupPlatform.Domain.Monitoring.PlatformAlertDelivery.WebhookTransport,
+            provider.GetRequiredService<ILogger<BackupPlatform.Api.Monitoring.PlatformAlertDeliveryWorker>>()));
         services.TryAddSingleton(provider =>
         {
             var configuration = provider.GetRequiredService<IConfiguration>().GetSection("Storage:Move");
@@ -440,6 +457,9 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<IBackupRetentionPlatformStore, PostgreSqlBackupRetentionPlatformStore>();
         services.AddScoped<IAgentReplicaDeletionStore, PostgreSqlAgentReplicaDeletionStore>();
         services.AddScoped<AgentReplicaDeletionService>();
+        services.AddSingleton<RetentionScanState>();
+        services.AddScoped<IStoredObjectProbe, StorageObjectProbe>();
+        services.AddScoped<IRetentionClock, DatabaseRetentionClock>();
         services.AddScoped<BackupRetentionService>();
         services.AddScoped<BackupStorageSweeper>();
         services.AddScoped<BackupArtifactService>();

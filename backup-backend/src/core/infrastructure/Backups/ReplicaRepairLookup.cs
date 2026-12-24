@@ -1,3 +1,4 @@
+using BackupPlatform.StorageProviders.Abstractions;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
@@ -23,7 +24,7 @@ internal sealed class ReplicaRepairLookup(Func<TenantId?, PlatformDbContext> ope
             .SingleOrDefaultAsync(r => r.TenantId == tenantId && r.Id == operationId, cancellationToken);
 
         if (operation is null || !operation.HasLease(leaseToken, now)) return false;
-        if (operation.TargetKey != targetKey && !ManagedBackupLayout.IsPartialSibling(operation.TargetKey, targetKey)) return false;
+        if (operation.TargetKey != targetKey && !TemporaryObjectName.IsSibling(operation.TargetKey, targetKey)) return false;
 
         var hasVerified = await context.BackupReplicas
             .AnyAsync(r => r.TenantId == tenantId && r.ArtifactId == operation.ArtifactId &&

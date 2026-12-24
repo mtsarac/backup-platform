@@ -166,7 +166,7 @@ public sealed class BackupChainAdmissionTests(PostgreSqlFixture fixture) : IClas
 
         var run = await store.GetRunAsync(job.TenantId, started.Run!.Id, default);
         Assert.Equal(BackupStatus.Failed, run!.Status);
-        Assert.Equal(BackupFailureCodes.ChainAnchorMissing, run.TerminalReason);
+        Assert.Equal(BackupFailureCodes.ChainBroken, run.TerminalReason);
         await using var check = fixture.CreatePlatformContext();
         Assert.Empty(await check.BackupArtifacts.Where(item => item.TenantId == agent.TenantId && item.AttemptId == claim.Attempt.Id).ToListAsync());
     }
@@ -227,6 +227,7 @@ public sealed class BackupChainAdmissionTests(PostgreSqlFixture fixture) : IClas
 
     private static WireChain Chain(DateTimeOffset at, string type = BackupTypes.Full, bool copyOnly = false) => new()
     {
+        SourceUtcOffsetMinutes = 0,
         BackupType = type,
         FirstLsn = Lsn,
         LastLsn = Lsn + 10,

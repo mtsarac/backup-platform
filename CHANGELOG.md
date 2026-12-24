@@ -21,6 +21,19 @@ The format is based on Keep a Changelog.
 - platform: list each plan's workspaces and the workspaces without a plan on the overview
 
 ### Fixed
+- security: the inbox and the pre-tenant membership list read only the signed-in user's rows, a tenant session no longer reaches other users' notifications, and the runtime role may change only the read and recognized state of a notification
+- backup: retention cuts off only the old end of each database: everything from the newest full that is confirmed to exist at or before the keep period stays, with all its copies; single logs, differentials and surplus copies are no longer removed
+- backup: the job's current keep period decides, and the newest backup that is confirmed now stays, also for a database that has failed for weeks; retention switched off deletes nothing
+- backup: the decision is checked again before the backend deletes and before an agent picks the task up; when it cannot be confirmed, the backup stays
+- backup: deleting a backup by hand is refused only while a later differential or log backup still needs it, so a single SQL Server full and the newest backup may be deleted
+- backup: tenant deletion also takes over failed, stopped and quarantined copies
+- backup: retention counts a copy only when the object has the recorded size and can be read, takes its time from the database, and cancels a deletion at the end of its lease
+- backup: a full that a log backup reaches past does not cut off the older chain; the next full without one does
+- backup: a delete that was attempted and is no longer allowed makes the copy available again 15 minutes after its lease, once it can be read; until then it is checked hourly
+- ui: the platform settings menu entry is highlighted on its pages, the job summary and schedule step use the translated backup type names, every search box and the agent log search match Turkish letters alike, lists keep missing values last, and picked days for a plan end and artifact filters end in the application time zone
+- storage: an abandoned SFTP or SMB upload now has its partial file removed, also by the agent cleanup after a restart
+- security: a stored database login that nothing uses is deleted after a grace period, and saving a job, restore or discovery instance with a deleted login asks for it again
+- download: a transfer that fails after its share was revoked is recorded as cancelled by revocation
 - backup: name a server without TLS instead of invalid configuration
 - docs: the command that removes the recovery shares from the server now removes them; if you ran the earlier one, run it again and list the kit directory
 - docs: the security model states the enforced password minimum of 8 characters, and 12 for the bootstrap administrator

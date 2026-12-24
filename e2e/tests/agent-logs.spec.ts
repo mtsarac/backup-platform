@@ -69,7 +69,7 @@ test('agent logs can be filtered, followed and downloaded', async ({ page }) => 
     await expect(logs.getByText('Backup cleanup failed')).toBeVisible({ timeout: 15_000 })
     const download = page.waitForEvent('download')
     await logs.getByRole('button', { name: 'İndir' }).click()
-    for (const path of [`backup-jobs/${job.id}`, `backup-runs/${run.id}`]) {
+    for (const path of [`backup-jobs/${job.id}?tab=logs`, `backup-runs/${run.id}`]) {
       await page.goto(`/tenants/${s.tenantId}/${path}`)
       await expect(page.getByRole('region', { name: 'Bilgisayar günlükleri' }).getByText('Backup stage failed')).toBeVisible()
     }

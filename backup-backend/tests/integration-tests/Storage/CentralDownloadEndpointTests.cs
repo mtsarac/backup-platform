@@ -96,6 +96,7 @@ public sealed class CentralDownloadEndpointTests(PostgreSqlFixture fixture) : IC
         request.Headers.Add("X-Backup-Agent-Protocol", "1.0");
         request.Headers.Add(TaskStorageProtocol.LeaseHeader, (lease ?? a.Task.LeaseToken).ToString("D"));
         request.Headers.Add(TaskStorageProtocol.RestoreHeader, a.Task.OperationId.ToString("D"));
+        request.Headers.Add(TaskStorageProtocol.ArtifactHeader, a.Task.ArtifactId.ToString("D"));
         return request;
     }
 

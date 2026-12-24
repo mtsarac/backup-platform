@@ -1,3 +1,11 @@
+using BackupPlatform.Agents.Capabilities;
+using BackupPlatform.Application.Agents;
+using BackupPlatform.Contracts.Backups;
+using BackupPlatform.Domain.Capabilities;
+using BackupPlatform.Domain.Identity;
+using BackupPlatform.StorageProviders.Abstractions;
+using BackupPlatform.StorageProviders.Central;
+using Microsoft.Extensions.DependencyInjection;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Infrastructure.Backups;
@@ -164,6 +172,125 @@ public sealed partial class ManualReplicaRepairIntegrationTests
     }
 
     [Fact]
+    public async Task ARepairThatIsClaimedAgainNeverWritesToAKeyItUsedBefore()
+    {
+        var setup = await SetupAsync(verified: new HashSet<string> { "central", "google-drive" });
+        var clock = new MutableClock(BackupStoreHarness.T0);
+        var service = new ReplicaRepairService(setup.RepairStore, setup.RepairStore, setup.Resolver, clock, NullLogger<ReplicaRepairService>.Instance);
+        var destination = (InMemoryStorageProvider)setup.Resolver.Resolve(setup.Agent.TenantId, "sftp", setup.Sftp.Id.ToString("D"))!;
+        var written = new List<string>();
+        destination.BeforePut = key =>
+        {
+            written.Add(key.Value);
+            if (written.Count < 3) throw new IOException("Connection lost while publishing.");
+        };
+        var started = await service.StartRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, new(StorageConnectionId: setup.Sftp.Id), null, default);
+
+        var result = started.Operation!;
+        for (var claim = 0; claim < 3; claim++)
+        {
+            result = (await service.ExecuteRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, started.Operation!.Id))!;
+            clock.Advance(TimeSpan.FromHours(2));
+        }
+
+        Assert.Equal("Succeeded", result.Status);
+        Assert.Equal(3, written.Distinct().Count());
+        Assert.Equal(written[2], result.TargetKey);
+    }
+
+    private sealed class WithManagedStorage(TestStorageResolver managed, IBackupStorageResolver others) : IBackupStorageResolver
+    {
+        public IReadOnlyList<BackupManagedStorage> ManagedStorages => managed.ManagedStorages;
+
+        public IStorageProvider? Resolve(TenantId tenantId, string storageProvider, string storageTarget) =>
+            managed.Resolve(tenantId, storageProvider, storageTarget) ?? others.Resolve(tenantId, storageProvider, storageTarget);
+    }
+
+    [Fact]
+    public async Task AResumedCleanupOfAnEarlierRepairKeepsTheCopyTheAutomaticRepairPublishedInCentralStorage()
+    {
+        var setup = await SetupAsync(verified: new HashSet<string> { "google-drive" });
+        var root = Directory.CreateTempSubdirectory("bp-repair-sweep-").FullName;
+        try
+        {
+            var central = new CountingStorage(new CentralStorageProvider(new CentralStorageOptions(root, setup.Agent.TenantId.Value.ToString("N"))));
+            var managed = new TestStorageResolver();
+            managed.Add(new StorageProviderId("central"), "central", setup.Agent.TenantId, central);
+            var resolver = new WithManagedStorage(managed, setup.Resolver);
+            var sourceKey = setup.Artifact.Replicas.Single().Key;
+            var earlierKey = $"{sourceKey[..sourceKey.LastIndexOf('/')]}/{ManagedBackupLayout.RepairFileName(Guid.NewGuid(), Guid.NewGuid())}";
+            await central.PutAsync(new StorageObjectKey(earlierKey), new MemoryStream(Content),
+                new StoragePutOptions(StorageOverwritePolicy.Fail), null, default);
+            var clock = new MutableClock(DateTimeOffset.UtcNow.AddDays(1));
+            var sweeper = new BackupStorageSweeper(new RetentionStoreFacade(World.Options()), resolver, new BackupRetentionOptions(), clock, NullLogger<BackupStorageSweeper>.Instance);
+            central.FailNextDelete(new IOException("The process stopped while deleting."));
+
+            Assert.Equal(1, (await sweeper.SweepAsync(default)).Failed);
+
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddSingleton<TimeProvider>(new MutableClock(BackupStoreHarness.T0));
+            services.AddSingleton<IBackupStorageResolver>(resolver);
+            services.AddScoped<IReplicaRepairStore>(_ => new ReplicaRepairStoreFacade(World.Options()));
+            services.AddScoped<IReplicaRepairPlatformStore>(_ => new ReplicaRepairStoreFacade(World.Options()));
+            services.AddScoped<ReplicaRepairService>();
+            await using var provider = services.BuildServiceProvider();
+            using var worker = new BackupPlatform.Api.Backups.AutomaticReplicaRepairWorker(provider.GetRequiredService<IServiceScopeFactory>(),
+                new MutableClock(BackupStoreHarness.T0), NullLogger<BackupPlatform.Api.Backups.AutomaticReplicaRepairWorker>.Instance);
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await worker.TickAsync(setup.Agent.TenantId, deadline.Token);
+            await worker.WaitForRunningTasksAsync(deadline.Token);
+            await using var context = fixture.CreatePlatformContext();
+            var repaired = await context.BackupReplicas.AsNoTracking().SingleAsync(r => r.TenantId == setup.Agent.TenantId && r.StorageProvider == "central");
+            Assert.NotEqual(earlierKey, repaired.Key);
+
+            clock.Advance(TimeSpan.FromDays(1));
+            var resumed = await sweeper.SweepAsync(default);
+
+            Assert.Equal(1, resumed.OrphansDeleted);
+            Assert.False(await central.ExistsAsync(new StorageObjectKey(earlierKey), default));
+            Assert.True(await central.ExistsAsync(new StorageObjectKey(repaired.Key), default));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AnAgentThatClaimsARepairAgainCannotPublishToTheKeyOfItsEarlierClaim()
+    {
+        var setup = await SetupAsync(verified: new HashSet<string> { "google-drive" });
+        var clock = new MutableClock(BackupStoreHarness.T0);
+        var service = new ReplicaRepairService(setup.RepairStore, setup.RepairStore, setup.Resolver, clock, NullLogger<ReplicaRepairService>.Instance);
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            context.AgentCapabilities.Add(new AgentCapabilityRecord(setup.Agent.AgentId, setup.Agent.TenantId, ReplicaLifecycleProtocol.Capability,
+                CapabilitySupport.Supported, null, "repair-tests", BackupStoreHarness.T0));
+            await context.SaveChangesAsync();
+        }
+        var identity = new AgentIdentity(setup.Agent.AgentId, setup.Agent.TenantId, Guid.NewGuid(), 1);
+        var started = await service.StartRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, new(StorageConnectionId: setup.Sftp.Id), null, default, executeInBackground: false);
+        var source = setup.Artifact.Replicas.Single(r => r.StorageProvider == "google-drive");
+        string KeyOf(Guid leaseToken) => $"{source.Key[..source.Key.LastIndexOf('/')]}/{ManagedBackupLayout.RepairFileName(started.Operation!.Id, leaseToken)}";
+
+        var first = (await service.ClaimForAgentAsync(identity, default))!;
+        Assert.Equal(BackupMutationResult.Accepted, await service.PinForAgentAsync(identity, first.OperationId,
+            new() { LeaseToken = first.LeaseToken, SourceReplicaId = source.Id, TargetKey = KeyOf(first.LeaseToken) }, default));
+        clock.Advance(TimeSpan.FromHours(1));
+        await setup.RepairStore.RecoverStaleRepairsAsync(clock.GetUtcNow(), TimeSpan.Zero, default);
+        clock.Advance(TimeSpan.FromHours(1));
+        var second = (await service.ClaimForAgentAsync(identity, default))!;
+
+        Assert.Equal(first.OperationId, second.OperationId);
+        Assert.NotEqual(KeyOf(first.LeaseToken), KeyOf(second.LeaseToken));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.PinForAgentAsync(identity, second.OperationId,
+            new() { LeaseToken = second.LeaseToken, SourceReplicaId = source.Id, TargetKey = KeyOf(first.LeaseToken) }, default));
+        Assert.Equal(BackupMutationResult.Accepted, await service.PinForAgentAsync(identity, second.OperationId,
+            new() { LeaseToken = second.LeaseToken, SourceReplicaId = source.Id, TargetKey = KeyOf(second.LeaseToken) }, default));
+    }
+
+    [Fact]
     public async Task RepeatedOrphanRecordingKeepsOneDurableReplica()
     {
         var setup = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, new HashSet<string> { "central", "google-drive" });
@@ -225,7 +352,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         destination.BeforePut = key =>
         {
             var slash = key.Value.LastIndexOf('/');
-            partialKey = $"{key.Value[..(slash + 1)]}.{key.Value[(slash + 1)..]}.partial";
+            partialKey = key.Value[..(slash + 1)] + BackupPlatform.StorageProviders.Abstractions.TemporaryObjectName.Fixed(key.Value[(slash + 1)..]);
             destination.Storage[partialKey] = Content;
             throw new BackupPlatform.StorageProviders.Abstractions.StorageException(
                 BackupPlatform.StorageProviders.Abstractions.StorageFailureKind.Io, "Unpublished upload could not be removed.",
@@ -267,12 +394,16 @@ public sealed partial class ManualReplicaRepairIntegrationTests
             clock.Advance(TimeSpan.FromMinutes(11));
             await setup.RepairStore.RecoverStaleRepairsAsync(clock.GetUtcNow(), TimeSpan.Zero, deadline.Token);
             var retention = new RetentionStoreFacade(World.Options());
-            var claims = await retention.ClaimDueDeletionsAsync("old-target-cleanup", clock.GetUtcNow(), TimeSpan.FromMinutes(1), 500, deadline.Token);
-            foreach (var claim in claims.Where(c => c.Key == oldKey))
-            {
-                await destination.DeleteAsync(new(claim.Key), deadline.Token);
-                Assert.True(await retention.CompleteDeletionAsync(claim.ReplicaId, claim.LeaseToken, clock.GetUtcNow(), deadline.Token));
-            }
+            await retention.ClaimDueDeletionsAsync("old-target-cleanup", clock.GetUtcNow(), TimeSpan.FromMinutes(1), 500, deadline.Token);
+            await using (var capabilities = fixture.CreatePlatformContext())
+                await AgentReplicaDeletionTestKit.EnableLifecycleAsync(capabilities, setup.Agent);
+            var deletion = AgentReplicaDeletionTestKit.Service(World.Options(), clock);
+            var identity = AgentReplicaDeletionTestKit.Identity(setup.Agent);
+            var task = await deletion.ClaimAsync(identity, deadline.Token);
+            Assert.NotNull(task);
+            Assert.Equal(oldKey, task.StorageKey);
+            await destination.DeleteAsync(new(task.StorageKey), deadline.Token);
+            Assert.Equal(BackupMutationResult.Accepted, await deletion.CompleteAsync(identity, task.ReplicaId, AgentReplicaDeletionTestKit.Success(task), deadline.Token));
             var replacement = await setup.RepairStore.ClaimOperationAsync(setup.Agent.TenantId, started.Operation.Id, Guid.NewGuid(),
                 "takeover", clock.GetUtcNow(), TimeSpan.FromMinutes(10), deadline.Token);
             Assert.NotNull(replacement);

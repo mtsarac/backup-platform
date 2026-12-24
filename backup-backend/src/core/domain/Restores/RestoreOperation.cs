@@ -6,7 +6,7 @@ namespace BackupPlatform.Domain.Restores;
 
 public sealed class RestoreOperation : ITenantOwned
 {
-    public const int MaxResultJsonLength = 65536;
+    public const int MaxResultJsonLength = 256 * 1024;
     private static readonly HashSet<string> SystemDatabases = new(StringComparer.OrdinalIgnoreCase) { "master", "model", "msdb", "tempdb", "mssqlsystemresource" };
 
     private readonly List<RestoreReplicaPin> _pins = [];
@@ -170,6 +170,14 @@ public sealed class RestoreOperation : ITenantOwned
         return pin;
     }
 
+    public RestoreReadSource? ReadSource(Guid artifactId)
+    {
+        if (_parts.Count == 0) return artifactId == ArtifactId ? new RestoreReadSource(1, ArtifactId, ReplicaId) : null;
+        return _parts.SingleOrDefault(part => part.ArtifactId == artifactId) is { } part
+            ? new RestoreReadSource(part.Ordinal, part.ArtifactId, part.ReplicaId)
+            : null;
+    }
+
     public bool SwitchReplica(BackupReplica newReplica, RestoreSourceAccess access, int ordinal = 1)
     {
         var pin = _pins.SingleOrDefault(pin => pin.Ordinal == ordinal);
@@ -298,3 +306,5 @@ public sealed class RestoreOperation : ITenantOwned
 
     public void ReportCleanup(Guid token, bool removed, string? failureCode, DateTimeOffset now) => Cleanup = Cleanup.Reported(token, removed, failureCode, now);
 }
+
+public sealed record RestoreReadSource(int Ordinal, Guid ArtifactId, Guid ReplicaId);

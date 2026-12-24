@@ -20,7 +20,7 @@ export function pageParam(value: string): number {
 export function useUrlParams() {
   const [params, setParams] = useSearchParams()
   const get = (key: string) => params.get(key) ?? ''
-  const update = useCallback((changes: Record<string, string | number | undefined>, options?: { replace?: boolean }) => {
+  const update = useCallback((changes: Record<string, string | number | undefined>, options?: { replace?: boolean; state?: unknown }) => {
     setParams((current) => {
       const next = new URLSearchParams(current)
       for (const [key, value] of Object.entries(changes)) {

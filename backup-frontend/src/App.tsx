@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { tx, useLanguage } from '@/lib/i18n'
-import { createBrowserRouter, Navigate, Route, RouterProvider, Routes } from 'react-router-dom'
+import { createBrowserRouter, Route, RouterProvider, Routes } from 'react-router-dom'
 import { ProtectedRoute } from './components/auth/protected-route'
 import { PlatformAdminRoute } from './components/auth/platform-admin-route'
 import { QueryState } from './components/data/query-state'
@@ -48,7 +48,6 @@ export function AppRoutes() {
           <Route path="passkeys" element={<PasskeysPage />} />
         </Route>
       </Route>
-      {['sessions', 'security', 'passkeys'].map((page) => <Route key={page} path={`/${page}`} element={<Navigate to={`/account/${page}`} replace />} />)}
       <Route path="/tenants/:tenantId/*" element={<TenantProvider><AppShell><Routes>{tenantRoutes}</Routes></AppShell></TenantProvider>} />
       <Route path="/platform" element={<PlatformAdminRoute />}>
         <Route element={<PlatformShell />}>{platformRoutes}</Route>

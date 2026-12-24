@@ -15,7 +15,7 @@ public sealed class SqlServerRestoreSequenceTests
     private static RestoreBackupInspection Inspection(RestoreBackupKind kind, DateTimeOffset finishedAt, bool bulkLogged = false) =>
         new(
             new RestoreBackupHeader("Sales", kind, new Version(16, 0, 1000), "SOURCE", 160, "Latin1_General_CI_AS",
-                finishedAt.AddMinutes(-1).UtcDateTime, finishedAt.UtcDateTime, 1, 100, false, true, false, false, Guid.NewGuid(),
+                finishedAt.AddMinutes(-1).DateTime, finishedAt.DateTime, 1, 100, false, true, false, false, Guid.NewGuid(),
                 HasBulkLoggedData: bulkLogged),
             [new RestoreBackupFile("Sales", "/source/Sales.mdf", RestoreFileKind.Data, "PRIMARY", 100)],
             true, null, null);
@@ -58,7 +58,7 @@ public sealed class SqlServerRestoreSequenceTests
     }
 
     [Fact]
-    public void ALogSequenceRestoresEveryLogButTheLastWithoutRecoveryAndAppliesTheSameStopTime()
+    public void ALogSequenceRestoresEveryLogButTheLastWithoutRecoveryAndStopsOnlyInTheLast()
     {
         var stopAt = Start.AddHours(3).AddMinutes(20);
         var request = Request(
@@ -72,7 +72,8 @@ public sealed class SqlServerRestoreSequenceTests
         Assert.Equal(4, sequence.Steps.Count);
         Assert.All(sequence.Steps.Take(3), statement => Assert.Contains("NORECOVERY", statement.Sql, StringComparison.Ordinal));
         Assert.Contains("RECOVERY", sequence.Steps[3].Sql, StringComparison.Ordinal);
-        Assert.All(sequence.Steps.Skip(2), statement => Assert.Contains("STOPAT = N'2026-12-20T13:20:00'", statement.Sql, StringComparison.Ordinal));
+        Assert.DoesNotContain("STOPAT", sequence.Steps[2].Sql, StringComparison.Ordinal);
+        Assert.Contains("STOPAT = N'2026-12-20T13:20:00'", sequence.Steps[3].Sql, StringComparison.Ordinal);
         Assert.All(sequence.Steps.Skip(2), statement => Assert.Equal(RestoreBackupKind.TransactionLog, statement.Kind));
     }
 
@@ -106,5 +107,55 @@ public sealed class SqlServerRestoreSequenceTests
         Assert.Equal(2, sequence.Steps.Count);
         Assert.Contains("STOPAT", sequence.Steps[1].Sql, StringComparison.Ordinal);
         Assert.Contains("RECOVERY", sequence.Steps[1].Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheStopTimeIsWrittenOnTheClockOfTheSource()
+    {
+        var stopAt = Start.AddHours(1).AddMinutes(30).ToOffset(TimeSpan.FromHours(3));
+        var request = Request(
+            Step(FullFile, RestoreBackupKind.Database, Start.AddHours(4)),
+            Step(LogFile, RestoreBackupKind.TransactionLog, Start.AddHours(6))) with { StopAt = stopAt };
+
+        var sequence = SqlServerRestoreExecutor.Prepare(request);
+
+        Assert.Contains("STOPAT = N'2026-12-20T14:30:00'", sequence.Steps[1].Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ABulkLoggedInteriorIsJudgedOnTheClockOfTheSource()
+    {
+        var request = Request(
+            Step(FullFile, RestoreBackupKind.Database, Start.AddHours(4)),
+            Step(LogFile, RestoreBackupKind.TransactionLog, Start.AddHours(6), bulkLogged: true))
+            with { StopAt = Start.AddHours(2).ToOffset(TimeSpan.FromHours(3)) };
+
+        var sequence = SqlServerRestoreExecutor.Prepare(request);
+
+        Assert.Equal(SqlServerRestoreReasons.BulkLoggedInteriorUnsupported, sequence.PreCheckFailure?.ReasonCode);
+    }
+
+    [Fact]
+    public void AnEarlierBulkLoggedLogIsRestoredWholeAndNeverRefusesTheStopTimeOfALaterLog()
+    {
+        var request = Request(
+            Step(FullFile, RestoreBackupKind.Database, Start.AddHours(1)),
+            Step(LogFile, RestoreBackupKind.TransactionLog, Start.AddHours(3), bulkLogged: true),
+            Step(SecondLogFile, RestoreBackupKind.TransactionLog, Start.AddHours(4))) with { StopAt = Start.AddHours(2).AddMinutes(30) };
+
+        var sequence = SqlServerRestoreExecutor.Prepare(request);
+
+        Assert.Null(sequence.PreCheckFailure);
+        Assert.Contains("STOPAT", sequence.Steps[2].Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AStopTimeWithAFractionOfASecondIsRefusedAndNeverCut()
+    {
+        var request = Request(
+            Step(FullFile, RestoreBackupKind.Database, Start.AddHours(1)),
+            Step(LogFile, RestoreBackupKind.TransactionLog, Start.AddHours(3))) with { StopAt = Start.AddHours(2).AddMilliseconds(500) };
+
+        Assert.Throws<ArgumentException>(() => SqlServerRestoreExecutor.Prepare(request));
     }
 }

@@ -12,6 +12,10 @@ on:
         type: boolean
         required: false
         default: false
+      include_release_upgrade:
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -51,6 +55,7 @@ jobs:
         working-directory: .
         run: |
           python3 scripts/integration/test-run-integration.py
+          python3 scripts/integration/test-guarded-gate.py
           python3 .github/scripts/test-report-nightly-failure.py
           python3 scripts/integration/test-agent-update.py
           python3 scripts/integration/test-upgrade-from-release.py
@@ -114,7 +119,11 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           REF: ${{ github.ref }}
-        run: scripts/integration/run-upgrade-from-release.sh --detect
+          FORCE: ${{ inputs.include_release_upgrade }}
+        run: |
+          args=()
+          if [ "$FORCE" = true ]; then args+=(--force); fi
+          scripts/integration/run-upgrade-from-release.sh --detect "${args[@]}"
       - name: Skip without persistence changes
         if: steps.detect.outputs.run != 'true'
         run: echo "::notice::No persistence-affecting changes; the release upgrade does not run."
@@ -263,15 +272,13 @@ jobs:
           cat vulnerable.txt
           if grep -q 'has the following vulnerable packages' vulnerable.txt; then exit 1; fi
 
-  guarded-integration:
-    name: Guarded integration
+  guarded-integration-select:
+    name: Guarded integration selection
     if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
-    runs-on: ubuntu-24.04
-    timeout-minutes: 240
-    env:
-      BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY: /usr/lib/postgresql/18/bin
-      BACKUP_PLATFORM_TEST_POSTGRES_OLD_TOOLS_DIRECTORY: /usr/lib/postgresql/16/bin
-      BP_TEST_THREADS: 2
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      guarded: ${{ steps.select.outputs.guarded }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -290,18 +297,35 @@ jobs:
           else
             echo 'guarded=true' >> "$GITHUB_OUTPUT"
           fi
+
+  guarded-integration-parts:
+    name: Guarded integration part ${{ matrix.part }}
+    needs: guarded-integration-select
+    if: needs.guarded-integration-select.outputs.guarded == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    env:
+      BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY: /usr/lib/postgresql/18/bin
+      BACKUP_PLATFORM_TEST_POSTGRES_OLD_TOOLS_DIRECTORY: /usr/lib/postgresql/16/bin
+      BP_TEST_THREADS: 4
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-dotnet@v6
-        if: steps.select.outputs.guarded == 'true'
         with:
           dotnet-version: 10.0.x
       - uses: actions/cache@v6
-        if: steps.select.outputs.guarded == 'true'
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('backup-backend/Directory.Packages.props', 'backup-backend/Directory.Build.props', 'backup-backend/Directory.Build.targets', 'backup-backend/dotnet-tools.json', 'backup-backend/**/*.csproj', 'backup-backend/**/packages.lock.json') }}
           restore-keys: nuget-${{ runner.os }}-
       - name: Install PostgreSQL tools
-        if: steps.select.outputs.guarded == 'true'
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
           curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc > /dev/null
@@ -309,15 +333,73 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y postgresql-18 postgresql-client-16
       - name: Restore (locked)
-        if: steps.select.outputs.guarded == 'true'
         working-directory: backup-backend
         run: dotnet restore BackupPlatform.sln --locked-mode
       - name: Build integration tests (Release)
-        if: steps.select.outputs.guarded == 'true'
         working-directory: backup-backend
         run: dotnet build tests/integration-tests -c Release --no-restore
-      - name: Affected integration slices
-        if: steps.select.outputs.guarded == 'true'
+      - name: Publish the Agent.Host for the smoke tests
+        working-directory: backup-backend
+        run: dotnet publish src/hosts/agent/BackupPlatform.Agent.Host.csproj -c Release --no-restore -o "$RUNNER_TEMP/agent-host" -p:SkipDirectDownloadBuild=true --nologo
+      - name: Affected integration slices, part ${{ matrix.part }}
+        timeout-minutes: 30
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: flock /tmp/bp-heavy.lock scripts/integration/run-integration.sh --base "$BASE_SHA" --no-build --exclude "FullyQualifiedName!~RealBrowserDirectDownloadSmokeTests"
+          BACKUP_PLATFORM_TEST_AGENT_HOST_PATH: ${{ runner.temp }}/agent-host/BackupPlatform.Agent.Host
+        run: scripts/integration/run-integration.sh --base "$BASE_SHA" --no-build --part ${{ matrix.part }}/6 --results TestResults --exclude "FullyQualifiedName!~RealBrowserDirectDownloadSmokeTests"
+      - name: Plan hash
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: guarded-integration-plan-${{ matrix.part }}
+          path: TestResults/plan.sha256
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
+      - name: Test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: guarded-integration-results-${{ matrix.part }}
+          path: TestResults/part-${{ matrix.part }}/result.trx
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: ignore
+      - name: Test report
+        if: ${{ !cancelled() && hashFiles('TestResults/no-tests') == '' }}
+        run: python3 .github/scripts/trx_report.py --require-passed TestResults
+      - name: Failure diagnostics
+        if: ${{ failure() && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: guarded-integration-failure-${{ matrix.part }}
+          path: TestResults
+          retention-days: 7
+          if-no-files-found: ignore
+
+  guarded-integration:
+    name: Guarded integration
+    needs: [guarded-integration-select, guarded-integration-parts]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        if: needs.guarded-integration-select.outputs.guarded == 'true'
+        with:
+          pattern: guarded-integration-plan-*
+          path: plans
+      - name: Every part ran the same plan
+        if: needs.guarded-integration-select.outputs.guarded == 'true'
+        run: python3 scripts/integration/integration-parts.py compare-plans plans 6
+      - name: All parts finished
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          IS_DRAFT: ${{ github.event.pull_request.draft }}
+          SELECT_RESULT: ${{ needs.guarded-integration-select.result }}
+          GUARDED: ${{ needs.guarded-integration-select.outputs.guarded }}
+          PARTS_RESULT: ${{ needs.guarded-integration-parts.result }}
+        run: scripts/integration/guarded-gate.sh

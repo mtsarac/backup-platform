@@ -99,7 +99,9 @@ public enum BackupFailureCause
     ServerCertificateUntrusted,
     ServerTlsUnavailable,
 
-    AgentNotConfigured
+    AgentNotConfigured,
+
+    WalSegmentRemoved
 }
 
 public sealed record BackupFailure
@@ -400,7 +402,8 @@ public sealed record DatabaseBackupChainMetadata(
     string RecoveryModel,
     bool HasBulkLoggedData,
     bool IsCopyOnly,
-    string DatabaseName);
+    string DatabaseName,
+    int? SourceUtcOffsetMinutes = null);
 
 public static class DatabaseBackupTypeNames
 {

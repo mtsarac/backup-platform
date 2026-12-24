@@ -14,18 +14,33 @@ import { TechnicalDetails } from '@/components/ui/technical-details'
 import { compareDate, compareNumber } from '@/features/lists/compare'
 import { useClientList } from '@/features/lists/use-client-list'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
+import { focusOnMount } from '@/lib/focus-on-mount'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { isForbidden } from '@/lib/api/client'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
 import { formatDateTime } from '@/lib/format'
+import { keyLabel } from './key-text'
 import { useWrapKeyActions, useWrapKeys } from './hooks'
 import type { WrapKey } from './types'
 
 const listConfig = { search: true, filters: { state: ['Active', 'Retired', 'DecryptOnly'] }, sort: { first: { created: 'desc' }, default: { key: 'created', dir: 'desc' } }, paramPrefix: 'keys-' } as const
 const comparators = { created: (a: WrapKey, b: WrapKey) => compareDate(a.createdAt, b.createdAt) }
 
-function keyLabel(key: WrapKey) {
-  return key.state === 'Active' ? tx('Etkin anahtar') : key.state === 'Retired' ? tx('Kullanımdan kaldırılmış anahtar') : tx('Önceki anahtar')
+export function RotateKeyButton({ tenantId, tenantName, size }: { tenantId: string; tenantName: string; size?: 'sm' }) {
+  useLanguage()
+  const { rotate } = useWrapKeyActions(tenantId)
+  const [rotating, setRotating] = useState(false)
+  return <>
+    <Button size={size} onClick={() => { rotate.reset(); setRotating(true) }}>{tx("Anahtarı döndür")}</Button>
+    <ConfirmDialog destructive={false} open={rotating} onClose={() => setRotating(false)} title={tx("Anahtar döndürülsün mü?")}
+      consequence={{
+        what: tx("“{0}” için yeni bir anahtar sürümü etkin olur; şu anki anahtar yalnızca çözme için kalır.", { "0": tenantName }),
+        who: tx("Bundan sonra alınacak şifreli yedekler yeni anahtarı kullanır; eski yedekler değişmez ve okunmaya devam eder."),
+        reversible: tx("Hayır. Yeni anahtar sürümü silinemez; ancak eski dosyalarınız etkilenmez."),
+      }}
+      confirmLabel={tx("Döndür")} pending={rotate.isPending} error={rotate.error}
+      onConfirm={() => rotate.mutate(undefined, { onSuccess: () => setRotating(false) })} />
+  </>
 }
 
 export function WrapKeysSection({ tenantId, tenantName, editable = true }: { tenantId: string; tenantName: string; editable?: boolean }) {
@@ -33,8 +48,7 @@ export function WrapKeysSection({ tenantId, tenantName, editable = true }: { ten
   const large = useLargeScreen()
   const canEdit = editable && large
   const keys = useWrapKeys(tenantId)
-  const { rotate, retire } = useWrapKeyActions(tenantId)
-  const [rotating, setRotating] = useState(false)
+  const { retire } = useWrapKeyActions(tenantId)
   const [retiring, setRetiring] = useState<WrapKey | null>(null)
   const state = useListState(listConfig)
   const list = useClientList(keys.data?.items ?? [], state, { searchText: key => `${keyLabel(key)} ${key.state}`, filters: { state: (key, value) => key.state === value }, comparators, tieBreak: (a, b) => compareNumber(b.version, a.version), pageSize: state.pageSize })
@@ -44,8 +58,8 @@ export function WrapKeysSection({ tenantId, tenantName, editable = true }: { ten
     { key: 'created', header: tx('Oluşturulma'), sortable: true, render: key => <RelativeTime value={key.createdAt} /> },
     { key: 'artifacts', header: tx('Korunan yedek sayısı'), render: key => <span className="tabular-nums">{key.artifactCount}</span> },
   ]
-  return <Section title={tx("Şifreleme anahtarları")} description={tx("Anahtarı döndürmek yeni yedeklerde yeni bir anahtar kullanılmasını sağlar. Eski yedekler önceki anahtarla açılmaya devam eder.")}
-    actions={canEdit && <Button onClick={() => { rotate.reset(); setRotating(true) }}>{tx("Anahtarı döndür")}</Button>}>
+  return <Section flush headingRef={focusOnMount} title={tx("Şifreleme anahtarları")} description={tx("Anahtarı döndürmek yeni yedeklerde yeni bir anahtar kullanılmasını sağlar. Eski yedekler önceki anahtarla açılmaya devam eder.")}
+    actions={canEdit && <RotateKeyButton tenantId={tenantId} tenantName={tenantName} />}>
     {isForbidden(keys.error)
       ? <AccessDenied what={platformOnlyMessage()} />
       : keys.data && keys.data.items.length === 0
@@ -64,14 +78,6 @@ export function WrapKeysSection({ tenantId, tenantName, editable = true }: { ten
                 { label: tx('Oluşturulma zamanı'), value: formatDateTime(key.createdAt) },
               ]
             }} />}
-    <ConfirmDialog destructive={false} open={rotating} onClose={() => setRotating(false)} title={tx("Anahtar döndürülsün mü?")}
-      consequence={{
-        what: tx("“{0}” için yeni bir anahtar sürümü etkin olur; şu anki anahtar yalnızca çözme için kalır.", { "0": tenantName }),
-        who: tx("Bundan sonra alınacak şifreli yedekler yeni anahtarı kullanır; eski yedekler değişmez ve okunmaya devam eder."),
-        reversible: tx("Hayır. Yeni anahtar sürümü silinemez; ancak eski dosyalarınız etkilenmez."),
-      }}
-      confirmLabel={tx("Döndür")} pending={rotate.isPending} error={rotate.error}
-      onConfirm={() => rotate.mutate(undefined, { onSuccess: () => setRotating(false) })} />
     <ConfirmDialog destructive open={Boolean(retiring)} onClose={() => setRetiring(null)} name={tenantName} title={tx("Anahtar emekli edilsin mi?")}
       consequence={{
         what: retiring && <div className="space-y-3">

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as api from '@/features/platform/api'
 import * as encryptionApi from '@/features/artifact-encryption/api'
@@ -25,8 +25,8 @@ const tenant: PlatformTenantDetail = { tenantId: 'tenant-a', name: 'Acme A.Ş.',
 const ayse: PlatformMembership = { userId: 'user-1', displayName: 'Ayşe Yılmaz', loginIdentifier: 'ayse' }
 const can: PlatformMembership = { userId: 'user-2', displayName: 'Can Demir', loginIdentifier: null }
 const users: PlatformUser[] = [
-  { userId: 'user-3', displayName: 'Deniz Kaya', username: 'deniz', email: 'deniz@example.com', role: 'UserAdmin', membershipCount: 0, isDisabled: false, isManuallyDisabled: false, isSecurityDisabled: false, isNoMembershipDisabled: false, manualDisableReason: null, deletionRequestedAt: null },
-  { userId: 'user-4', displayName: 'Root', username: 'root', email: 'root@example.com', role: 'PlatformAdmin', membershipCount: 0, isDisabled: false, isManuallyDisabled: false, isSecurityDisabled: false, isNoMembershipDisabled: false, manualDisableReason: null, deletionRequestedAt: null },
+  { userId: 'user-3', displayName: 'Deniz Kaya', username: 'deniz', email: 'deniz@example.com', role: 'UserAdmin', membershipCount: 0, isDisabled: false, isManuallyDisabled: false, isNoMembershipDisabled: false, manualDisableReason: null, deletionRequestedAt: null },
+  { userId: 'user-4', displayName: 'Root', username: 'root', email: 'root@example.com', role: 'PlatformAdmin', membershipCount: 0, isDisabled: false, isManuallyDisabled: false, isNoMembershipDisabled: false, manualDisableReason: null, deletionRequestedAt: null },
 ]
 const audit: PlatformAuditEntry = { id: 'audit-1', at: '2026-10-06T08:00:00Z', actorUserId: 'admin-id', actorDisplayName: 'Platform Operatörü', actorKind: 'PlatformAdmin', action: 'membership.role_changed', tenantId: 'tenant-a', tenantName: 'Acme A.Ş.', targetType: 'Membership', targetId: 'user-1', details: { role: 'Admin', changed: true, note: null } }
 
@@ -37,6 +37,7 @@ function mount(tab = '') {
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(api.getTenant).mockResolvedValue(tenant)
+  vi.mocked(api.getTenantDeletion).mockResolvedValue(null)
   vi.mocked(api.getMemberships).mockResolvedValue(paged([ayse, can]))
   vi.mocked(api.getUsers).mockResolvedValue(paged(users))
   vi.mocked(api.getAudit).mockResolvedValue(paged([audit]))
@@ -48,6 +49,18 @@ beforeEach(() => {
   vi.mocked(storageApi.getPlatformTenantQuota).mockRejectedValue(new ApiError(503))
   vi.mocked(storageApi.getStorageAreas).mockResolvedValue({ items: [] })
 })
+
+function resizableViewport() {
+  let width = 1440
+  const listeners = new Set<() => void>()
+  window.matchMedia = ((query: string) => ({
+    get matches() { const minimum = /min-width:\s*(\d+)px/.exec(query); return !minimum || width >= Number(minimum[1]) },
+    media: query, onchange: null,
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener), removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia
+  return (next: number) => act(() => { width = next; for (const listener of listeners) listener() })
+}
 
 async function pickUser(name: string) {
   await userEvent.click(screen.getByRole('combobox', { name: 'Kullanıcı' }))
@@ -85,7 +98,7 @@ describe('platform tenant detail', () => {
     expect(rows).toHaveLength(2)
     for (const row of rows) {
       expect(row).toHaveClass('h-control')
-      for (const cell of within(row).getAllByRole('cell')) expect(cell).toHaveClass('h-control', 'py-0')
+      for (const cell of within(row).getAllByRole('cell')) expect(cell).toHaveClass('h-control', cell.classList.contains('sticky') ? 'py-0' : 'py-1.5')
       const trigger = within(row).getByRole('button', { name: /İşlemler/ })
       expect(trigger.className).toContain('min-h-control')
       expect(trigger.className).toContain('min-w-control')
@@ -121,6 +134,7 @@ describe('platform tenant detail', () => {
     expect(api.getMemberships).toHaveBeenLastCalledWith('tenant-a', { page: 1, pageSize: 25, search: 'ayse', sort: 'username', dir: 'desc' }, expect.any(AbortSignal))
 
     await userEvent.click(screen.getByRole('tab', { name: 'Güvenlik' }))
+    await userEvent.click(await screen.findByRole('button', { name: actionName('Yönet', 'Şifreleme anahtarları') }))
     await screen.findByRole('button', { name: 'Oluşturulma' })
     expect(screen.getByTestId('location')).toHaveTextContent('tab=security')
     expect(screen.getByTestId('location')).toHaveTextContent('members-search=ayse&members-sort=username&members-dir=desc')
@@ -161,8 +175,8 @@ describe('platform tenant detail', () => {
     ] })
     vi.mocked(encryptionApi.removeTenantRecoveryKey).mockResolvedValue(undefined)
     const { container } = mount('security')
-    await userEvent.click(await screen.findByText('Gelişmiş'))
-    const field = await screen.findByRole('textbox', { name: 'Genel anahtar (PEM)' })
+    await userEvent.click(await screen.findByRole('button', { name: actionName('Yönet', 'Şifreleme anahtarları') }))
+    expect(screen.queryByText('Çalışma alanı kurtarma anahtarı')).not.toBeInTheDocument()
     expect(screen.getByText('Etkin anahtar önce döndürülmelidir.')).toBeInTheDocument()
     const keysTable = await screen.findByRole('table', { name: 'Şifreleme anahtarları' })
     const keyMenus = within(keysTable).getAllByRole('button', { name: actionName('İşlemler', 'Satır işlemleri') })
@@ -177,6 +191,13 @@ describe('platform tenant detail', () => {
     expect(api.getMemberships).not.toHaveBeenCalled()
     expect(api.getAudit).not.toHaveBeenCalled()
     expect(connectionApi.getPlatformTenantConnections).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
+    await userEvent.click(await screen.findByRole('button', { name: actionName('Değiştir', 'Çalışma alanı kurtarma anahtarı') }))
+    expect(screen.queryByRole('table', { name: 'Şifreleme anahtarları' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByText('Gelişmiş'))
+    const field = await screen.findByRole('textbox', { name: 'Genel anahtar (PEM)' })
+    expect(screen.getByText(/en az 4096 bit/)).toBeInTheDocument()
+    expect(await axeViolations(container)).toEqual([])
     fireEvent.change(field, { target: { value: 'accidental PRIVATE KEY input' } })
     await userEvent.click(screen.getByRole('button', { name: 'Anahtarı değiştir' }))
     expect(encryptionApi.setTenantRecoveryKey).not.toHaveBeenCalled()
@@ -202,13 +223,26 @@ describe('platform tenant detail', () => {
       { version: 1, keyId: 'prev-wrap-id', state: 'DecryptOnly', artifactCount: 2, createdAt: '2026-10-18T10:00:00Z' },
     ] })
     const { container } = mount('security')
+    expect(await screen.findByText('Kurtarma anahtarı eklenmiş')).toBeInTheDocument()
+    expect(screen.getByText(/Platform kurtarma anahtarı hazır/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Değiştir/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: actionName('Yönet', 'Şifreleme anahtarları') }))
     expect(await screen.findByText('Etkin anahtar')).toBeInTheDocument()
     expect(screen.getByText('Önceki anahtar')).toBeInTheDocument()
-    expect(await screen.findByText('Kurtarma anahtarı eklenmiş')).toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: 'İşlemler' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Anahtarı döndür|Emekli et|İşlemler|Anahtarı kaldır|Anahtarı değiştir|Anahtarı kaydet/ })).not.toBeInTheDocument()
     expect(screen.queryByText('Gelişmiş')).not.toBeInTheDocument()
     expect(await axeViolations(container)).toEqual([])
+  })
+
+  it('opens on the deletion tab while the tenant is being deleted and links to it from the summary', async () => {
+    vi.mocked(api.getTenantDeletion).mockResolvedValue({ requestedAt: '2026-12-01T09:00:00Z', deleted: 0, waiting: 1, stopped: 0, retryable: 0, unverified: 0 })
+    vi.mocked(api.getTenantDeletionReplicas).mockResolvedValue(paged([]))
+    mount()
+    expect(await screen.findByRole('tab', { name: 'Silme' })).toHaveAttribute('aria-selected', 'true')
+    await userEvent.click(screen.getByRole('tab', { name: 'Özet' }))
+    await userEvent.click(await screen.findByRole('link', { name: 'Silme durumunu aç' }))
+    expect(screen.getByRole('tab', { name: 'Silme' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('exposes six URL-addressable sections and loads only the active section', async () => {
@@ -299,16 +333,62 @@ describe('platform tenant detail', () => {
     expect(screen.getByText('ayse')).toBeInTheDocument()
   })
 
-  it('renames the tenant', async () => {
+  it('renames the tenant from a row that shows only the form while open', async () => {
     vi.mocked(api.renameTenant).mockResolvedValue({ tenantId: 'tenant-a', name: 'Acme Corp', memberCount: 2, agentCount: 4, enrollmentEnabled: true, planId: null, planName: null })
     mount()
-    const input = await screen.findByLabelText('Ad')
+    await userEvent.click(await screen.findByRole('button', { name: actionName('Değiştir', 'Çalışma alanı adı') }))
+    expect(screen.queryByText('Son denetim kayıtları')).not.toBeInTheDocument()
+    const input = screen.getByLabelText(/^Ad/)
     await userEvent.clear(input)
     await userEvent.type(input, 'Acme Corp')
+    await userEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Vazgeç' }))
+    expect(input).toHaveValue('Acme Corp')
     vi.mocked(api.getTenant).mockResolvedValue({ ...tenant, name: 'Acme Corp' })
-    await userEvent.click(screen.getByRole('button', { name: 'Yeniden adlandır' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     expect(api.renameTenant).toHaveBeenCalledWith('tenant-a', 'Acme Corp')
     expect(await screen.findByRole('heading', { name: 'Acme Corp' })).toBeInTheDocument()
+    expect(await screen.findByText('Çalışma alanı adı güncellendi.')).toBeInTheDocument()
+    expect(screen.getByText('Son denetim kayıtları')).toBeInTheDocument()
+  })
+
+  it('keeps an open rename form on a narrow screen without saving and drops it on another tab', async () => {
+    const resize = resizableViewport()
+    mount()
+    await userEvent.click(await screen.findByRole('button', { name: actionName('Değiştir', 'Çalışma alanı adı') }))
+    await userEvent.type(screen.getByLabelText(/^Ad/), ' 2')
+    resize(1023)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled())
+    expect(screen.getByLabelText(/^Ad/)).toHaveValue('Acme A.Ş. 2')
+    expect(screen.getByText(/daha geniş bir ekran gerekir/)).toBeInTheDocument()
+    resize(1440)
+    await userEvent.click(screen.getByRole('tab', { name: 'Kişiler' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Değişiklikleri at' }))
+    await screen.findByText('Ayşe Yılmaz')
+    await userEvent.click(screen.getByRole('tab', { name: 'Özet' }))
+    expect(await screen.findByRole('button', { name: actionName('Değiştir', 'Çalışma alanı adı') })).toBeInTheDocument()
+    expect(screen.queryByLabelText(/^Ad/)).not.toBeInTheDocument()
+    expect(api.renameTenant).not.toHaveBeenCalled()
+  })
+
+  it('keeps the open recovery key form on a narrow screen with nothing to send', async () => {
+    vi.mocked(encryptionApi.getTenantEncryption).mockResolvedValue(makeTenantEncryption())
+    const resize = resizableViewport()
+    mount('security')
+    await userEvent.click(await screen.findByRole('button', { name: actionName('Değiştir', 'Çalışma alanı kurtarma anahtarı') }))
+    expect(screen.getByRole('heading', { name: 'Çalışma alanı kurtarma anahtarı' })).toHaveFocus()
+    resize(1023)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Kurtarma anahtarı oluştur' })).toBeDisabled())
+    expect(screen.getByText(/daha geniş bir ekran gerekir/)).toBeInTheDocument()
+    resize(1440)
+  })
+
+  it.each([[403, 'Bu alan yalnızca platform yöneticileri içindir.', false], [500, 'Veriler alınamadı', true]])('shows a %i on the keys as what it is', async (status, text, retry) => {
+    vi.mocked(encryptionApi.getWrapKeys).mockRejectedValue(new ApiError(status))
+    vi.mocked(encryptionApi.getTenantEncryption).mockResolvedValue(makeTenantEncryption())
+    mount('security')
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(Boolean(screen.queryByRole('button', { name: 'Yeniden dene' }))).toBe(retry)
   })
 
   it('asks for confirmation before changing the enrollment policy', async () => {
@@ -483,12 +563,13 @@ describe('platform tenant detail', () => {
     const { container } = mount('storage')
     const connectionsSection = await screen.findByRole('region', { name: 'Depolama bağlantıları' })
     const storageSection = await screen.findByRole('region', { name: /Depolama ve Kota/ })
-    await within(connectionsSection).findByText('Merkezi depolama')
-    await within(storageSection).findByText('Kalan')
+    await within(connectionsSection).findAllByText('Merkezi depolama')
+    await within(storageSection).findByText('Geçerli limit')
     expect(connectionsSection).not.toHaveClass('bg-card')
     expect(container.querySelectorAll('.text-card-foreground .text-card-foreground')).toHaveLength(0)
     expect(within(storageSection).getByText('Abonelik yok').closest('[data-variant]')).toHaveAttribute('data-variant', 'neutral')
-    expect(within(storageSection).getByText('Kalan').nextElementSibling).toHaveTextContent('-')
+    expect(within(storageSection).queryByText('Kalan')).not.toBeInTheDocument()
+    expect(within(storageSection).queryByRole('meter')).not.toBeInTheDocument()
     expect(await axeViolations(container)).toEqual([])
   })
 })
@@ -497,7 +578,7 @@ function makeArea(id: string, name: string, overrides: Partial<StorageArea> = {}
   return {
     id, name, rootDirectory: `/srv/${id}`, volumeIdentity: `volume-${id}`, reservedFreeBytes: 0, enabled: true,
     mountCheckRequired: false, mountSource: null, createdAt: '2026-10-01T09:00:00Z', updatedAt: '2026-10-01T09:00:00Z',
-    workspaceCount: 0, serving: true,
+    workspaceCount: 0, serving: true, lastCheckedAt: '2026-10-01T09:00:00Z',
     capacity: { totalBytes: 1000, usedBytes: 100, freeBytes: 900, allocatableBytes: 800, status: 'ok', available: true, unavailableReason: null, diagnostic: null },
     ...overrides,
   }

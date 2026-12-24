@@ -17,9 +17,8 @@ public sealed class User
     public UserId Id { get; }
     public string DisplayName { get; private set; }
     public UserRole Role { get; private set; }
-    public bool IsDisabled => IsManuallyDisabled || IsSecurityDisabled || IsNoMembershipDisabled || IsDeletionRequested;
+    public bool IsDisabled => IsManuallyDisabled || IsNoMembershipDisabled || IsDeletionRequested;
     public bool IsManuallyDisabled { get; private set; }
-    public bool IsSecurityDisabled { get; private set; }
     public bool IsNoMembershipDisabled { get; private set; }
     public DateTimeOffset? DeletionRequestedAt { get; private set; }
     public bool IsDeletionRequested => DeletionRequestedAt is not null;
@@ -41,14 +40,12 @@ public sealed class User
         ManualDisableReason = null;
     }
 
-    public void SetSecurityDisabled(bool disabled) => IsSecurityDisabled = disabled;
     public void SetNoMembershipDisabled(bool disabled) => IsNoMembershipDisabled = disabled;
 
     public void Disable() => DisableManual(null);
     public void Enable()
     {
         EnableManual();
-        IsSecurityDisabled = false;
         IsNoMembershipDisabled = false;
     }
     public void Rename(string displayName)

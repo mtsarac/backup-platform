@@ -215,6 +215,7 @@ describe('cookie session UI', () => {
     await waitFor(() => expect(screen.getByTestId('loc')).toHaveTextContent('/tenants/22222222-2222-4222-8222-222222222222/settings?tab=general'))
 
     await userEvent.click(screen.getByRole('button', { name: 'Go Account' }))
+    await screen.findByRole('link', { name: 'Çalışma alanlarına dön' })
     await userEvent.click(await screen.findByRole('button', { name: 'Çıkış' }))
     await waitFor(() => expect(screen.getByTestId('loc')).toHaveTextContent('/login'))
 

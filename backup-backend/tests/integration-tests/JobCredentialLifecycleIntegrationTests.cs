@@ -199,4 +199,102 @@ public sealed class JobCredentialLifecycleIntegrationTests(PostgreSqlFixture fix
         await using var context = fixture.CreatePlatformContext();
         Assert.Equal(1, await context.Database.SqlQuery<int>($"select count(*)::int as \"Value\" from platform_secrets where \"Name\" = {IdempotencyFingerprintKey.SecretName}").SingleAsync());
     }
+
+    private static object Referencing(Guid agentId, string reference) => new
+    {
+        name = "Lifecycle", agentId,
+        configuration = new BackupExecutionConfiguration
+        {
+            Database = "master", Host = "sql-server", IntegratedSecurity = false, DatabaseCredentialReference = reference, Destinations = BackupTestDestinations.LocalBackend,
+            EncryptionPolicy = "Off"
+        }
+    };
+
+    private static async Task<string> StoreLoginAsync(BackupApiScenario scenario)
+    {
+        using var response = await scenario.Admin.SendAsync(HttpMethod.Post, $"{scenario.Root}/agents/{scenario.Agent.AgentId}/database-logins", new { userName = "sa", password = Password });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return AgentWorld.ReadJson(response).GetProperty("reference").GetString()!;
+    }
+
+    private static async Task AssertLoginExpiredAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("login_expired", AgentWorld.ReadJson(response).GetProperty("code").GetString());
+    }
+
+    private static Task<int> SweepAfterGraceAsync(BackupApiScenario scenario)
+    {
+        scenario.Clock.Advance(JobCredentialSweepWorker.Grace + TimeSpan.FromMinutes(1));
+        return scenario.World.Factory.Services.GetRequiredService<JobCredentialSweepWorker>().SweepAsync(default);
+    }
+
+    [Fact]
+    public async Task A_job_saved_after_its_login_was_swept_is_refused_and_asks_for_the_login_again()
+    {
+        await ClearClaimsAsync();
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
+        var reference = await StoreLoginAsync(scenario);
+        Assert.Equal(1, await SweepAfterGraceAsync(scenario));
+
+        using var response = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.Root + "/backup-jobs", Referencing(scenario.Agent.AgentId, reference), headers: Key("late"));
+
+        await AssertLoginExpiredAsync(response);
+        await using var context = fixture.CreatePlatformContext();
+        Assert.Equal(0, await context.BackupJobs.CountAsync(job => job.IdempotencyKey == "late"));
+    }
+
+    [Fact]
+    public async Task A_save_that_meets_the_sweep_waits_for_it_and_is_refused_once_the_login_is_gone()
+    {
+        await ClearClaimsAsync();
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
+        var services = scenario.World.Factory.Services;
+        var reference = await StoreLoginAsync(scenario);
+        scenario.Clock.Advance(JobCredentialSweepWorker.Grace + TimeSpan.FromMinutes(1));
+        var vault = services.GetRequiredService<DatabaseCredentialVault>();
+        var selected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sweep = Task.Run(() => services.GetRequiredService<IJobCredentialClaims>().SweepStaleAsync(scenario.Clock.GetUtcNow() - JobCredentialSweepWorker.Grace, 10, async (stale, token) =>
+        {
+            selected.SetResult();
+            await gate.Task;
+            await vault.DeleteStoredAsync(stale, token);
+        }, default));
+        await selected.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+        var save = Task.Run(() => scenario.Admin.SendAsync(HttpMethod.Post, scenario.Root + "/backup-jobs", Referencing(scenario.Agent.AgentId, reference), headers: Key("meet")));
+        await Task.WhenAny(save, Task.Delay(TimeSpan.FromSeconds(2)));
+        Assert.False(save.IsCompleted, "the save overtook the sweep's lock on the claim");
+        gate.SetResult();
+        Assert.Equal(1, await sweep);
+
+        using var response = await save.WaitAsync(TimeSpan.FromSeconds(60));
+        await AssertLoginExpiredAsync(response);
+    }
+
+    [Fact]
+    public async Task A_replaced_login_stays_while_a_run_that_has_not_ended_uses_it()
+    {
+        await ClearClaimsAsync();
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
+        var agent = scenario.Agent.AgentId;
+        var first = await StoreLoginAsync(scenario);
+        using var created = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.Root + "/backup-jobs", Referencing(agent, first), headers: Key("run"));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var jobId = AgentWorld.ReadJson(created).GetProperty("id").GetGuid();
+        var runId = await scenario.StartRunAsync(jobId);
+        using var updated = await scenario.Admin.SendAsync(HttpMethod.Put, $"{scenario.Root}/backup-jobs/{jobId}", Body(agent));
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        var secrets = scenario.World.Factory.Services.GetRequiredService<ISecretStore>();
+
+        await SweepAfterGraceAsync(scenario);
+        Assert.True(await secrets.ExistsAsync(new SecretReference(first), default));
+
+        using var cancel = await scenario.CancelRawAsync(runId);
+        Assert.True(cancel.IsSuccessStatusCode);
+        await SweepAfterGraceAsync(scenario);
+        Assert.False(await secrets.ExistsAsync(new SecretReference(first), default));
+        Assert.Equal(1, await SecretsAsync(agent));
+    }
 }

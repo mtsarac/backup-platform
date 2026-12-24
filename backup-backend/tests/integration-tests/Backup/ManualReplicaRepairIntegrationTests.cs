@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Security.Cryptography;
+using BackupPlatform.Contracts.Restores;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
@@ -19,6 +20,8 @@ using Microsoft.AspNetCore.Hosting;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Application.Storage;
+using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.Domain.Tenancy;
 using BackupPlatform.Infrastructure.Backups;
@@ -119,6 +122,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
             return Task.FromResult(new StorageVerificationResult(new StorageLocation(Id, key), StorageVerificationStatus.Missing, StorageVerificationMethod.ReadBack, null, null));
         }
 
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => Task.CompletedTask;
         public async Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
         {
             if (BeforeDelete is not null) await BeforeDelete(key);
@@ -482,8 +486,8 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
             setup.Agent.TenantId, setup.Artifact.Id, setup.Sftp.Id, null, BackupStoreHarness.T0, default);
 
         Assert.Equal(allowed, admission.Allowed);
-        Assert.Equal(allowed ? null : ReplicaRepairFailureCodes.QuotaExceeded, admission.DenialCode);
-        Assert.Equal(allowed ? null : "Storage quota limit exceeded: quota_exceeded.", admission.DenialReason);
+        Assert.Equal(allowed ? null : BackupAdmissionDenialCodes.QuotaExceeded, admission.DenialCode);
+        Assert.Equal(allowed ? null : "Replica repair was not admitted: quota_exceeded.", admission.DenialReason);
         var usageAfter = await World.StoredUsageAsync(setup.Agent.TenantId);
         Assert.NotNull(usageBefore);
         Assert.NotNull(usageAfter);
@@ -514,7 +518,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
 
         var second = await setup.RepairService.StartRepairAsync(tenantId, setup.Artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Drive.Id), null, default);
         Assert.False(second.Success);
-        Assert.Equal(ReplicaRepairFailureCodes.QuotaExceeded, second.Code);
+        Assert.Equal(BackupAdmissionDenialCodes.QuotaExceeded, second.Code);
         Assert.DoesNotContain(await setup.RepairStore.ListOperationsAsync(tenantId, setup.Artifact.Id, default), op => op.StorageConnectionId == setup.Drive.Id);
 
         Assert.True(await setup.RepairService.CancelRepairAsync(tenantId, setup.Artifact.Id, first.Operation!.Id, default));
@@ -540,7 +544,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
             setup.RepairService.StartRepairAsync(tenantId, setup.Artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Drive.Id), null, default));
 
         Assert.Single(results, result => result.Success);
-        Assert.Single(results, result => result is { Success: false, Code: ReplicaRepairFailureCodes.QuotaExceeded });
+        Assert.Single(results, result => result is { Success: false, Code: BackupAdmissionDenialCodes.QuotaExceeded });
         var usage = await World.StoredUsageAsync(tenantId);
         Assert.Equal((Content.Length, Content.Length), (usage!.UsedBytes, usage.ReservedBytes));
     }
@@ -722,7 +726,8 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
             await using var context = fixture.CreatePlatformContext();
             var now = clock.GetUtcNow();
             await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE backup_replicas SET \"DeleteAfter\" = {now} WHERE \"TenantId\" = {session.TenantId.Value} AND \"ArtifactId\" = {session.ArtifactId}");
-            Assert.DoesNotContain(await retention.ClaimDueDeletionsAsync("while-reading", now, TimeSpan.FromMinutes(2), 500, default), claim => claim.ReplicaId == fallback.Id);
+            await retention.ClaimDueDeletionsAsync("while-reading", now, TimeSpan.FromMinutes(2), 500, default);
+            Assert.Equal(BackupReplicaStatus.DeletePending, (await context.BackupReplicas.AsNoTracking().SingleAsync(replica => replica.Id == fallback.Id)).Status);
         };
         var service = new DownloadService(store, setup.Resolver, new NoAgentDownloadSource(), clock, NullLogger<DownloadService>.Instance);
         var http = new DefaultHttpContext();
@@ -733,7 +738,9 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var completed = (await store.GetAsync(session.TenantId, session.Id, default))!;
         Assert.Equal((DownloadState.Completed, fallback.Id, (long)Content.Length), (completed.State, completed.ReplicaId, completed.TransferredBytes));
         Assert.NotNull(completed.ReleasedAt);
-        Assert.Contains(await retention.ClaimDueDeletionsAsync("after-download", clock.GetUtcNow(), TimeSpan.FromMinutes(2), 500, default), claim => claim.ReplicaId == fallback.Id);
+        await retention.ClaimDueDeletionsAsync("after-download", clock.GetUtcNow(), TimeSpan.FromMinutes(2), 500, default);
+        await using var after = fixture.CreatePlatformContext();
+        Assert.True((await after.BackupReplicas.SingleAsync(replica => replica.Id == fallback.Id)).WaitingForAgent);
     }
 
     [Fact]
@@ -1108,6 +1115,145 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
     }
 
     [Fact]
+    public async Task DiscoveryRecordsTheQuotaRefusalRetriesHourlyAndCreatesTheRepairAfterSpaceIsFreed()
+    {
+        var setup = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, new HashSet<string> { "central", "sftp" });
+        var now = BackupStoreHarness.T0;
+        var scopes = QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.ProviderType, ["google-drive"])]);
+        var policy = await CreatePolicyAsync(World, QuotaEnforcementMode.BlockNewBackups, QuotaAccountingMode.PhysicalReplicaBytes, scopes);
+        await World.AssignAsync(setup.Agent.TenantId, await World.PlanAsync(1, policy));
+
+        Assert.Empty(await setup.RepairStore.DiscoverEligibleRepairsAsync(now, 10, default, setup.Agent.TenantId));
+        var refusal = Assert.Single(await setup.RepairStore.ListRefusalsAsync(setup.Agent.TenantId, [setup.Artifact.Id], default));
+        Assert.Equal(setup.Drive.Id, refusal.StorageConnectionId);
+        Assert.Equal(BackupAdmissionDenialCodes.QuotaExceeded, refusal.Code);
+        Assert.Equal(now, refusal.RefusedAt);
+        Assert.Equal(1, await RefusalAuditCountAsync(setup.Artifact.Id));
+
+        Assert.Empty(await setup.RepairStore.DiscoverEligibleRepairsAsync(now.AddMinutes(30), 10, default, setup.Agent.TenantId));
+        refusal = Assert.Single(await setup.RepairStore.ListRefusalsAsync(setup.Agent.TenantId, [setup.Artifact.Id], default));
+        Assert.Equal(now, refusal.RefusedAt);
+        Assert.Equal(1, await RefusalAuditCountAsync(setup.Artifact.Id));
+
+        Assert.Empty(await setup.RepairStore.DiscoverEligibleRepairsAsync(now.AddMinutes(61), 10, default, setup.Agent.TenantId));
+        refusal = Assert.Single(await setup.RepairStore.ListRefusalsAsync(setup.Agent.TenantId, [setup.Artifact.Id], default));
+        Assert.Equal(now.AddMinutes(61), refusal.RefusedAt);
+        Assert.Equal(1, await RefusalAuditCountAsync(setup.Artifact.Id));
+
+        await World.AssignAsync(setup.Agent.TenantId, await World.PlanAsync(1_000_000, policy));
+        Assert.Empty(await setup.RepairStore.DiscoverEligibleRepairsAsync(now.AddMinutes(91), 10, default, setup.Agent.TenantId));
+        var repair = Assert.Single(await setup.RepairStore.DiscoverEligibleRepairsAsync(now.AddMinutes(122), 10, default, setup.Agent.TenantId));
+        Assert.Equal(setup.Drive.Id, repair.StorageConnectionId);
+        Assert.Empty(await setup.RepairStore.ListRefusalsAsync(setup.Agent.TenantId, [setup.Artifact.Id], default));
+    }
+
+    [Fact]
+    public async Task DiscoveryAuditsOnlyWhenTheRefusalReasonChanges()
+    {
+        var setup = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, new HashSet<string> { "central", "sftp" });
+        var now = BackupStoreHarness.T0;
+        var scopes = QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.ProviderType, ["google-drive"])]);
+        var policy = await CreatePolicyAsync(World, QuotaEnforcementMode.BlockNewBackups, QuotaAccountingMode.PhysicalReplicaBytes, scopes);
+        await World.AssignAsync(setup.Agent.TenantId, await World.PlanAsync(1, policy));
+        Assert.Empty(await setup.RepairStore.DiscoverEligibleRepairsAsync(now, 10, default, setup.Agent.TenantId));
+        Assert.Equal(1, await RefusalAuditCountAsync(setup.Artifact.Id));
+
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            context.WorkspaceFences.Add(new WorkspaceFence(setup.Agent.TenantId, now.AddMinutes(61)));
+            await context.SaveChangesAsync();
+        }
+
+        Assert.Empty(await setup.RepairStore.DiscoverEligibleRepairsAsync(now.AddMinutes(61), 10, default, setup.Agent.TenantId));
+        var refusal = Assert.Single(await setup.RepairStore.ListRefusalsAsync(setup.Agent.TenantId, [setup.Artifact.Id], default));
+        Assert.Equal(WorkspaceFenceRefusal.StorageMoving, refusal.Code);
+        Assert.Equal(2, await RefusalAuditCountAsync(setup.Artifact.Id));
+
+        Assert.Empty(await setup.RepairStore.DiscoverEligibleRepairsAsync(now.AddMinutes(122), 10, default, setup.Agent.TenantId));
+        refusal = Assert.Single(await setup.RepairStore.ListRefusalsAsync(setup.Agent.TenantId, [setup.Artifact.Id], default));
+        Assert.Equal(now.AddMinutes(122), refusal.RefusedAt);
+        Assert.Equal(2, await RefusalAuditCountAsync(setup.Artifact.Id));
+    }
+
+    private async Task<int> RefusalAuditCountAsync(Guid artifactId)
+    {
+        await using var context = fixture.CreatePlatformContext();
+        return await context.AuditEvents.AsNoTracking()
+            .CountAsync(audit => audit.Action == AuditActions.ReplicaRepairRefused && audit.TargetId == artifactId.ToString("D"));
+    }
+
+    [Fact]
+    public async Task DiscoveryOverTenThousandRefusedCopiesCreatesNothing()
+    {
+        var setup = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, new HashSet<string> { "central", "sftp" });
+        var now = BackupStoreHarness.T0;
+        var seededIds = new List<Guid>(10_000);
+        await using (var seedContext = fixture.CreatePlatformContext())
+        {
+            var baseAttempt = await seedContext.BackupRunAttempts.AsNoTracking().SingleAsync(a => a.Id == setup.Artifact.AttemptId);
+            for (var i = 0; i < 10_000; i++)
+            {
+                var timestamp = now.AddMinutes(1).AddSeconds(i);
+                var attempt = new BackupRunAttempt(Guid.NewGuid(), setup.Agent.TenantId, baseAttempt.RunId, setup.Agent.AgentId, i + 2, timestamp);
+                var token = Guid.NewGuid();
+                attempt.Claim(token, timestamp, TimeSpan.FromMinutes(5));
+                attempt.Start(token, timestamp, "1.0", "1.0", "Linux");
+                var artifact = new BackupArtifact(Guid.NewGuid(), setup.Agent.TenantId, attempt.Id, 100, Checksum, Checksum, "sha256", timestamp, "{}", "{}");
+                foreach (var (provider, connection) in new[] { ("central", setup.Central), ("sftp", setup.Sftp) })
+                {
+                    artifact.AddReplica(new BackupReplica(Guid.NewGuid(), setup.Agent.TenantId, artifact.Id, provider,
+                        provider == "central" ? "central" : connection.Id.ToString("D"), $"discovery-{artifact.Id:N}-{provider}", 100,
+                        Checksum, "sha256", "Verified", "ReadBack", timestamp, timestamp,
+                        BackupStorageExecutionLocation.Backend, null, storageConnectionId: connection.Id));
+                }
+                attempt.Complete(token, timestamp, new BackupPlatform.Domain.Backups.BackupCompletion(BackupStatus.Succeeded, null, artifact), new BackupRetentionPolicy());
+                seedContext.BackupRunAttempts.Add(attempt);
+                seedContext.BackupArtifacts.Add(artifact);
+                seededIds.Add(artifact.Id);
+                if (seededIds.Count % 100 == 0)
+                {
+                    await seedContext.SaveChangesAsync();
+                    seedContext.ChangeTracker.Clear();
+                }
+            }
+            await seedContext.SaveChangesAsync();
+        }
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            foreach (var chunk in seededIds.Append(setup.Artifact.Id).Chunk(500))
+            {
+                context.ReplicaRepairRefusals.AddRange(chunk.Select(id => new ReplicaRepairRefusal(Guid.NewGuid(), setup.Agent.TenantId, id,
+                    setup.Drive.Id, "google-drive", BackupAdmissionDenialCodes.QuotaExceeded, now)));
+                await context.SaveChangesAsync();
+                context.ChangeTracker.Clear();
+            }
+        }
+        await using (var analyzeContext = fixture.CreatePlatformContext())
+            await analyzeContext.Database.ExecuteSqlRawAsync("ANALYZE backup_artifacts; ANALYZE backup_replicas; ANALYZE backup_run_attempts; ANALYZE backup_runs");
+
+        var loadOptions = new DbContextOptionsBuilder<BackupPlatform.Infrastructure.Persistence.PlatformDbContext>()
+            .UseNpgsql(new NpgsqlConnectionStringBuilder(fixture.ConnectionString) { CommandTimeout = 300 }.ConnectionString).Options;
+        Assert.Empty(await new ReplicaRepairStoreFacade(loadOptions).DiscoverEligibleRepairsAsync(now.AddMinutes(30), 10, default, setup.Agent.TenantId));
+        var refusal = Assert.Single(await setup.RepairStore.ListRefusalsAsync(setup.Agent.TenantId, [seededIds[0]], default));
+        Assert.Equal(now, refusal.RefusedAt);
+
+        await using (var cleanup = fixture.CreatePlatformContext())
+        {
+            foreach (var chunk in seededIds.Chunk(1000))
+            {
+                await cleanup.ReplicaRepairRefusals.Where(r => chunk.Contains(r.ArtifactId)).ExecuteDeleteAsync();
+                await cleanup.BackupReplicas.Where(r => chunk.Contains(r.ArtifactId)).ExecuteDeleteAsync();
+                await cleanup.BackupArtifacts.Where(a => chunk.Contains(a.Id)).ExecuteDeleteAsync();
+            }
+
+            var seededAttempts = await cleanup.BackupRunAttempts.AsNoTracking()
+                .Where(a => a.TenantId == setup.Agent.TenantId && a.Number >= 2).Select(a => a.Id).ToListAsync();
+            foreach (var chunk in seededAttempts.Chunk(1000))
+                await cleanup.BackupRunAttempts.Where(a => chunk.Contains(a.Id)).ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
     public async Task DiscoveryDoesNotLockHealthyRowsWhileWaitingToReserveAnActionableRepair()
     {
         var setup = await SetupAsync(verified: new HashSet<string> { "central", "google-drive" });
@@ -1309,7 +1455,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
             ((InMemoryStorageProvider)setup.Resolver.Resolve(setup.Agent.TenantId, replica.StorageProvider, replica.StorageTarget)!).ShouldFailRead = true;
         Assert.Null(await store.ClaimNextAsync(setup.Agent.TenantId, setup.Agent.AgentId, now, RestoreWorld.Lease, RestoreWorld.Unclaimed, default));
         var failed = await world.OperationAsync(operation.Id);
-        Assert.Equal((RestoreStatus.Failed, RestoreTargetState.NotModified, RestoreFailureCodes.ReplicaUnavailable),
+        Assert.Equal((RestoreStatus.Failed, RestoreTargetState.NotModified, RestoreAgentFailureCodes.ReplicaUnavailable),
             (failed.Status, failed.TargetState, failed.FailureCode));
         Assert.False(failed.Pins[0].IsActive);
         Assert.Null(failed.StartedAt);
@@ -1516,6 +1662,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         await retention.RequestDeleteAsync(setup.Agent.TenantId, setup.Artifact.Id, null, BackupStoreHarness.T0, default);
         var deletions = await retention.ClaimDueDeletionsAsync("quarantine-test", BackupStoreHarness.T0.AddYears(1), TimeSpan.FromMinutes(1), 500, default);
         Assert.DoesNotContain(deletions, deletion => deletion.Key == conflict.Key);
+        Assert.Equal(BackupReplicaStatus.Quarantined, (await context.BackupReplicas.AsNoTracking().SingleAsync(r => r.Id == conflict.Id)).Status);
         Assert.Equal(existing, destination.Storage[conflict.Key]);
     }
 

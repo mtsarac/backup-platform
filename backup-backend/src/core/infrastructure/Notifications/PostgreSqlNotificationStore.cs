@@ -1,3 +1,4 @@
+using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Lists;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Contracts.Flags;
@@ -20,6 +21,8 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
 
     private PlatformDbContext Open() => PlatformOperationsDbContext.Create(options);
 
+    private PlatformDbContext Open(TenantId tenantId) => PlatformOperationsDbContext.CreateScoped(options, tenantId);
+
     private static Task LockAsync(PlatformDbContext context, string scope, CancellationToken cancellationToken) =>
         context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({scope}, 0))", cancellationToken);
 
@@ -28,7 +31,7 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
 
     public async Task<IReadOnlyList<NotificationChannelRecord>?> ListChannelsAsync(TenantId tenantId, CancellationToken cancellationToken)
     {
-        await using var context = Open();
+        await using var context = Open(tenantId);
         if (!await context.Tenants.AnyAsync(tenant => tenant.Id == tenantId, cancellationToken)) return null;
         var channels = await context.NotificationChannels.AsNoTracking().Where(channel => channel.TenantId == tenantId)
             .OrderBy(channel => channel.NormalizedName).ThenBy(channel => channel.Id).ToListAsync(cancellationToken);
@@ -42,7 +45,7 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
 
     public async Task<NotificationChannelRecord?> GetChannelAsync(TenantId tenantId, Guid id, CancellationToken cancellationToken)
     {
-        await using var context = Open();
+        await using var context = Open(tenantId);
         var channel = await context.NotificationChannels.AsNoTracking().SingleOrDefaultAsync(row => row.TenantId == tenantId && row.Id == id, cancellationToken);
         return channel is null ? null : new(channel, await LastAsync(context, tenantId, id, cancellationToken));
     }
@@ -58,7 +61,7 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
 
     public async Task<ChannelMutationResult> CreateChannelAsync(NotificationChannel channel, NotificationActor actor, int maximumChannels, CancellationToken cancellationToken)
     {
-        await using var context = Open();
+        await using var context = Open(channel.TenantId);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await LockAsync(context, TenantLock(channel.TenantId), cancellationToken);
         if (!await context.Tenants.AnyAsync(tenant => tenant.Id == channel.TenantId, cancellationToken)) return new(NotificationOutcome.TenantNotFound);
@@ -73,7 +76,7 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
     public async Task<ChannelMutationResult> MutateChannelAsync(
         TenantId tenantId, Guid id, NotificationActor actor, Func<NotificationChannel, ChannelChange?> mutate, CancellationToken cancellationToken)
     {
-        await using var context = Open();
+        await using var context = Open(tenantId);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await LockAsync(context, TenantLock(tenantId), cancellationToken);
         var channel = await context.NotificationChannels.SingleOrDefaultAsync(row => row.TenantId == tenantId && row.Id == id, cancellationToken);
@@ -88,7 +91,7 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
 
     public async Task<ChannelMutationResult> DeleteChannelAsync(TenantId tenantId, Guid id, NotificationActor actor, CancellationToken cancellationToken)
     {
-        await using var context = Open();
+        await using var context = Open(tenantId);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await LockAsync(context, TenantLock(tenantId), cancellationToken);
         var channel = await context.NotificationChannels.SingleOrDefaultAsync(row => row.TenantId == tenantId && row.Id == id, cancellationToken);
@@ -131,20 +134,20 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
 
     public async Task<NotificationPolicy?> GetPolicyAsync(TenantId tenantId, CancellationToken cancellationToken)
     {
-        await using var context = Open();
+        await using var context = Open(tenantId);
         return await context.NotificationPolicies.AsNoTracking().SingleOrDefaultAsync(policy => policy.TenantId == tenantId, cancellationToken);
     }
 
     public async Task<(NotificationPolicy Policy, bool Changed)?> UpdatePolicyAsync(
         TenantId tenantId, NotificationActor actor, Func<NotificationPolicy, bool> apply, CancellationToken cancellationToken)
     {
-        await using var context = Open();
+        await using var context = Open(tenantId);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await LockAsync(context, TenantLock(tenantId), cancellationToken);
         if (!await context.Tenants.AnyAsync(tenant => tenant.Id == tenantId, cancellationToken)) return null;
         var existing = await context.NotificationPolicies.SingleOrDefaultAsync(policy => policy.TenantId == tenantId, cancellationToken);
         var policy = existing ?? NotificationPolicy.Defaults(tenantId, time.GetUtcNow());
-        if (!apply(policy)) return (policy, false);
+        if (!apply(policy) && existing is not null) return (policy, false);
         if (existing is null) context.NotificationPolicies.Add(policy);
         context.RecordAudit(AuditEvent.Record(time.GetUtcNow(), actor.UserId, actor.Kind, NotificationAuditActions.PolicyUpdated, tenantId, NotificationAuditActions.PolicyTarget,
             policy.Id.ToString("D"), new Dictionary<string, object?>
@@ -190,15 +193,19 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
             if (filter.Kind is { } kind) rows = rows.Where(row => row.Delivery.ChannelKind == kind);
             if (filter.EventType is { } eventType) rows = rows.Where(row => row.Event.Type == eventType);
             return rows;
-        }, query, cancellationToken);
+        }, query, cancellationToken, tenantId);
 
-    public Task<PagedResult<NotificationDeliveryRecord>> ListFailedDeliveriesAsync(ListQuery query, CancellationToken cancellationToken) =>
-        PageDeliveriesAsync(rows => rows.Where(row => row.Delivery.Status == NotificationDeliveryStatus.Failed), query, cancellationToken);
+    public Task<PagedResult<NotificationDeliveryRecord>> ListFailedDeliveriesAsync(ListQuery query, DeliveryFilter filter, CancellationToken cancellationToken)
+    {
+        var statuses = filter.Status is { } status ? new[] { status } : [NotificationDeliveryStatus.Failed, NotificationDeliveryStatus.Suppressed];
+        var kind = filter.Kind;
+        return PageDeliveriesAsync(rows => rows.Where(row => statuses.Contains(row.Delivery.Status) && (kind == null || row.Delivery.ChannelKind == kind.Value)), query, cancellationToken);
+    }
 
     private async Task<PagedResult<NotificationDeliveryRecord>> PageDeliveriesAsync(
-        Func<IQueryable<DeliveryRow>, IQueryable<DeliveryRow>> scope, ListQuery query, CancellationToken cancellationToken)
+        Func<IQueryable<DeliveryRow>, IQueryable<DeliveryRow>> scope, ListQuery query, CancellationToken cancellationToken, TenantId? tenantId = null)
     {
-        await using var context = Open();
+        await using var context = tenantId is { } tenant ? Open(tenant) : Open();
         var rows = from delivery in context.NotificationDeliveries.AsNoTracking()
                    join notificationEvent in context.NotificationEvents.AsNoTracking() on new { delivery.EventId, delivery.TenantId } equals new { EventId = notificationEvent.Id, notificationEvent.TenantId }
                    select new DeliveryRow { Delivery = delivery, Event = notificationEvent };
@@ -262,23 +269,46 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
     public async Task<NotificationTransportSettings?> GetTransportAsync(string key, CancellationToken cancellationToken)
     {
         await using var context = Open();
-        return await context.NotificationTransports.AsNoTracking().SingleOrDefaultAsync(settings => settings.Key == key, cancellationToken);
+        var settings = await context.NotificationTransports.AsNoTracking().SingleOrDefaultAsync(item => item.Key == key, cancellationToken);
+        if (settings is not null) settings.SetVersion(context.Entry(settings).Property<uint>("xmin").CurrentValue.ToString());
+        return settings;
     }
 
     public async Task<TransportMutationResult> MutateTransportAsync(
-        string key, NotificationActor actor, Func<NotificationTransportSettings, TransportChange?> mutate, CancellationToken cancellationToken)
+        string key, NotificationActor actor, Func<NotificationTransportSettings, TransportChange?> mutate, CancellationToken cancellationToken, string? expectedVersion = null, bool enforceVersion = false)
     {
         await using var context = Open();
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await LockAsync(context, "notifications:transport:" + key, cancellationToken);
         var existing = await context.NotificationTransports.SingleOrDefaultAsync(settings => settings.Key == key, cancellationToken);
+        if (enforceVersion)
+        {
+            var parsed = BackupVersion.Parse(expectedVersion);
+            var current = existing is null ? (uint?)null : context.Entry(existing).Property<uint>("xmin").CurrentValue;
+            if (existing is null ? expectedVersion is not null : parsed is null || parsed != current)
+                return new(NotificationOutcome.VersionConflict);
+        }
         var settings = existing ?? new NotificationTransportSettings(key, time.GetUtcNow());
+        settings.SetVersion((existing is null ? (uint?)null : context.Entry(existing).Property<uint>("xmin").CurrentValue)?.ToString());
         var change = mutate(settings);
         if (change is null) return new(NotificationOutcome.Unchanged, settings);
         if (existing is null) context.NotificationTransports.Add(settings);
         context.RecordAudit(AuditEvent.Record(time.GetUtcNow(), actor.UserId, actor.Kind, change.AuditAction, null, NotificationAuditActions.TransportTarget, key,
             new Dictionary<string, object?> { ["enabled"] = settings.Enabled, ["hasSecret"] = settings.HasSecret }));
         await context.SaveChangesAsync(cancellationToken);
+        settings.SetVersion(context.Entry(settings).Property<uint>("xmin").CurrentValue.ToString());
+        if (!settings.Enabled)
+        {
+            var now = time.GetUtcNow();
+            await context.PlatformAlertDeliveries
+                .Where(delivery => delivery.Transport == key && delivery.Status == NotificationDeliveryStatus.Pending)
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(delivery => delivery.Status, NotificationDeliveryStatus.Cancelled)
+                    .SetProperty(delivery => delivery.ErrorCode, "transport_disabled")
+                    .SetProperty(delivery => delivery.NextAttemptAt, (DateTimeOffset?)null)
+                    .SetProperty(delivery => delivery.CompletedAt, now)
+                    .SetProperty(delivery => delivery.UpdatedAt, now), cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
         return new(NotificationOutcome.Changed, settings, change.ObsoleteSecret);
     }
@@ -286,7 +316,7 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
 
     public async Task<bool> InTenantSessionAsync(TenantId tenantId, Func<INotificationSession, Task> work, CancellationToken cancellationToken)
     {
-        await using var context = Open();
+        await using var context = Open(tenantId);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await LockAsync(context, TenantLock(tenantId), cancellationToken);
         if (!await context.Tenants.AnyAsync(tenant => tenant.Id == tenantId, cancellationToken)) return false;

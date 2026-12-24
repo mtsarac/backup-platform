@@ -11,8 +11,6 @@ export const quotaStates: readonly QuotaState[] = ['Normal', 'Warning', 'Critica
 export type ScopeKind = 'all' | 'providerType' | 'ownershipType' | 'quotaScope' | 'storageConnection'
 export type ScopeSelector = Omit<components['schemas']['QuotaScopeSelectorResponse'], 'kind' | 'values'> & { kind: ScopeKind; values?: string[] }
 
-export type PlanSummary = components['schemas']['QuotaPlanResponse']
-
 export type TenantQuota = components['schemas']['TenantQuotaResponse']
 
 export type PlatformTenantQuota = Omit<components['schemas']['PlatformTenantQuotaResponse'], 'includedStorageScopes'> & { includedStorageScopes: ScopeSelector[] }

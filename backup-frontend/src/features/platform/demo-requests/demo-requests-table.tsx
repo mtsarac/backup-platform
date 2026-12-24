@@ -35,7 +35,7 @@ export function DemoRequestsTable() {
     onClear: state.filtering ? state.clear : undefined,
   }
   return <div className="space-y-4">
-    <DataTable
+    <DataTable exception="no-useful-filter"
       rows={data?.items ?? []}
       columns={columns}
       keyExtractor={(row) => row.id}

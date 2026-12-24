@@ -193,7 +193,7 @@ public sealed class MsSqlRestoreInspectionIntegrationTests(MsSqlFixture fixture,
     }
 
     [Fact]
-    public async Task ADifferentialBackupIsNotSupported()
+    public async Task ADifferentialBackupIsInspectedAsAChainPart()
     {
         await _harness.FullBackupAsync();
         var (server, agent) = _harness.NewServerFile("diff");
@@ -201,15 +201,12 @@ public sealed class MsSqlRestoreInspectionIntegrationTests(MsSqlFixture fixture,
 
         var result = await InspectAsync(new StagedRestoreSource(fixture.Source, Path.GetFileName(agent), server, agent, 0));
 
-        Assert.Null(result.Inspection);
-        Assert.Equal(RestoreFailureKind.BackupInvalid, result.Failure!.Kind);
-        Assert.Equal(RestoreReasonCodes.BackupTypeUnsupported, result.Failure.ReasonCode);
-        Assert.Equal(BackupFailureCause.Unsupported, result.Failure.Cause);
-        Assert.Contains("differential", result.Failure.Message, StringComparison.Ordinal);
+        Assert.Null(result.Failure);
+        Assert.Equal(RestoreBackupKind.Differential, result.Inspection!.Header.Kind);
     }
 
     [Fact]
-    public async Task ATransactionLogBackupIsNotSupported()
+    public async Task ATransactionLogBackupIsInspectedAsAChainPart()
     {
         await _harness.FullBackupAsync();
         var (server, agent) = _harness.NewServerFile("log");
@@ -217,8 +214,8 @@ public sealed class MsSqlRestoreInspectionIntegrationTests(MsSqlFixture fixture,
 
         var result = await InspectAsync(new StagedRestoreSource(fixture.Source, Path.GetFileName(agent), server, agent, 0));
 
-        Assert.Equal(RestoreReasonCodes.BackupTypeUnsupported, result.Failure!.ReasonCode);
-        Assert.Contains("transaction log", result.Failure.Message, StringComparison.Ordinal);
+        Assert.Null(result.Failure);
+        Assert.Equal(RestoreBackupKind.TransactionLog, result.Inspection!.Header.Kind);
     }
 
     [Fact]

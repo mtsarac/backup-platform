@@ -5,6 +5,7 @@ using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Storage;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
+using BackupPlatform.Domain.Backups;
 using BackupPlatform.SecretProviders.Abstractions;
 using BackupPlatform.Storage;
 using BackupPlatform.Api.Storage;
@@ -24,7 +25,7 @@ public static class BackupTaskEndpoints
         tasks.MapPost("/quota-reservation", AdjustQuotaReservationAsync);
         tasks.MapPost("/quota-decision", DecideMeasuredSizeAsync);
         tasks.MapPost("/progress", ProgressAsync).WithMetadata(new RequestSizeLimitAttribute(8 * 1024 * 1024));
-        tasks.MapPost("/complete", CompleteAsync);
+        tasks.MapPost("/complete", CompleteAsync).WithMetadata(new CompletesBackupAttempt());
         tasks.MapGet("/retained-transfer-release", CanReleaseRetainedTransferAsync);
         var deletions = endpoints.MapGroup("/api/agent/replica-deletions/{replicaId:guid}")
             .WithMetadata(new AgentApiEndpoint(), new AllowTenantCleanup(), new RequiresAgentProtocol(), new RequestSizeLimitAttribute(4 * 1024))
@@ -109,7 +110,11 @@ public static class BackupTaskEndpoints
         BackupOrchestrator service, CancellationToken cancellationToken)
     {
         try { return Mutation(await service.CompleteAsync(agent.Identity!, attemptId, request, cancellationToken)); }
-        catch (ArgumentException) { return Invalid(); }
+        catch (ArgumentException)
+        {
+            await service.EndRefusedAsync(agent.Identity!, attemptId, request.LeaseToken, BackupFailureCodes.ResultRefused, cancellationToken);
+            return Invalid();
+        }
     }
     private static async Task<IResult> RenewDeletionAsync(Guid replicaId, DeleteReplicaLeaseRequest request, ICurrentAgent agent,
         AgentReplicaDeletionService service, CancellationToken cancellationToken)

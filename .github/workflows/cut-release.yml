@@ -55,6 +55,11 @@ jobs:
         run: |
           sha="${INPUT_SHA:-$DEFAULT_SHA}"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
       - name: Require main and the repository owner
         if: ${{ inputs.dry_run != true }}
         env:
@@ -62,11 +67,6 @@ jobs:
           ACTOR: ${{ github.actor }}
           OWNER: ${{ github.repository_owner }}
         run: python3 .github/scripts/cut-release.py guard --ref "$REF" --actor "$ACTOR" --owner "$OWNER"
-      - uses: actions/checkout@v7
-        with:
-          ref: main
-          fetch-depth: 0
-          persist-credentials: false
       - name: Plan version and notes
         id: plan
         env:
@@ -101,24 +101,27 @@ jobs:
         run: python3 .github/scripts/cut-release.py preflight
 
   write:
-    name: Write CHANGELOG
+    name: Push the release branch
     needs: [plan, preflight]
     if: ${{ inputs.dry_run != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
+      pull-requests: read
     outputs:
-      merged-sha: ${{ steps.write.outputs.merged-sha }}
-      changed: ${{ steps.write.outputs.changed }}
+      version: ${{ steps.write.outputs.version }}
+      branch: ${{ steps.write.outputs.branch }}
+      tested-sha: ${{ steps.write.outputs.tested-sha }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
-      - name: Commit CHANGELOG and fast-forward main
+      - name: Commit CHANGELOG, push the branch and print the pull request link
         id: write
         env:
+          GH_TOKEN: ${{ github.token }}
           SHA: ${{ needs.plan.outputs.sha }}
           BUMP: ${{ inputs.bump }}
           NEXT_VERSION: ${{ inputs.version }}
@@ -127,38 +130,3 @@ jobs:
           args=(--sha "$SHA" --bump "$BUMP" --expect-version "$EXPECT_VERSION")
           if [ -n "$NEXT_VERSION" ]; then args+=(--next-version "$NEXT_VERSION"); fi
           python3 .github/scripts/cut-release.py write "${args[@]}"
-
-  nightly:
-    name: Nightly on merged commit
-    needs: [plan, write]
-    runs-on: ubuntu-latest
-    timeout-minutes: 115
-    permissions:
-      contents: read
-      actions: write
-    steps:
-      - name: Dispatch and wait for Nightly
-        env:
-          GH_TOKEN: ${{ github.token }}
-          MERGED_SHA: ${{ needs.write.outputs.merged-sha }}
-        run: python3 .github/scripts/cut-release.py nightly --sha "$MERGED_SHA" --timeout-minutes 100
-
-  publish:
-    name: Tag and publish
-    needs: [plan, write, nightly]
-    runs-on: ubuntu-latest
-    timeout-minutes: 100
-    permissions:
-      contents: write
-      actions: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: main
-          fetch-depth: 0
-      - name: Tag, dispatch Release and verify
-        env:
-          GH_TOKEN: ${{ github.token }}
-          MERGED_SHA: ${{ needs.write.outputs.merged-sha }}
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: python3 .github/scripts/cut-release.py publish --sha "$MERGED_SHA" --version "$VERSION" --timeout-minutes 90

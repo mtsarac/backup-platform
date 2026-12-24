@@ -75,7 +75,7 @@ public sealed class RestorePointListingTests(PostgreSqlFixture fixture) : IClass
         var other = TenantId.New();
         var otherStore = new PostgreSqlRestorePointStore(fixture.Options, new MutableTenantContext(other));
         Assert.False(await otherStore.ExistsAsync(other, job.Id, default));
-        Assert.Empty(await otherStore.ListMembersAsync(other, job.Id, T0.AddDays(-1), T0.AddDays(1), T0.AddHours(1), default));
+        Assert.Empty(await otherStore.ListMembersAsync(other, job.Id, T0.AddHours(1), default));
         var service = new RestorePointService(otherStore, new FixedTime(T0.AddHours(1)));
         await Assert.ThrowsAsync<JobNotFoundException>(() => service.ListAsync(other, new RestorePointQuery(job.Id, T0.AddDays(-1), T0.AddDays(1)), default));
     }
@@ -118,8 +118,8 @@ public sealed class RestorePointListingTests(PostgreSqlFixture fixture) : IClass
         var at = T0;
         var replicas = new BackupReplicaResult[]
         {
-            new("local", "default", "tenant/job/run/attempt/primary.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Failed", "ReadBack", at, null),
-            new("local", "alternate", "tenant/job/run/attempt/alternate.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)
+            new("central", "default", "tenant/job/run/attempt/primary.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Failed", "ReadBack", at, null),
+            new("central", "alternate", "tenant/job/run/attempt/alternate.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)
         };
         await harness.StartRunAsync(store, job, "replica-full", at);
         var claim = (await BackupStoreHarness.ClaimAsync(store, agent, at))!;
@@ -165,10 +165,10 @@ public sealed class RestorePointListingTests(PostgreSqlFixture fixture) : IClass
 
     private async Task<BackupJob> AddChainJobAsync(BackupStoreHarness harness, StoreAgent agent)
     {
-        var connection = await BackupStoreHarness.EnsureConnectionAsync(fixture, agent.TenantId, "local");
+        var connection = await BackupStoreHarness.EnsureConnectionAsync(fixture, agent.TenantId, "central");
         var configuration = new BackupConfiguration(DatabaseEngines.MsSql, "Database", "localhost", null, true, null,
             true, false, "default", "", false, "Preferred", "Preferred")
-        { Destinations = [new BackupDestination("local", connection.Id, true) { StorageExecutionLocation = BackupStorageExecutionLocation.Backend }] };
+        { Destinations = [new BackupDestination("central", connection.Id, true) { StorageExecutionLocation = BackupStorageExecutionLocation.Backend }] };
         BackupSchedule Schedule() => BackupSchedule.Create(true, "0 * * * *", "UTC", null, T0);
         var plan = new[] { BackupPlanEntry.Create(BackupTypes.Full, Schedule()), BackupPlanEntry.Create(BackupTypes.Differential, Schedule()), BackupPlanEntry.Create(BackupTypes.TransactionLog, Schedule()) };
         await using (var context = fixture.CreatePlatformContext())
@@ -186,11 +186,12 @@ public sealed class RestorePointListingTests(PostgreSqlFixture fixture) : IClass
     private static Completion Success(DateTimeOffset at, WireChain chain, IReadOnlyList<BackupReplicaResult>? replicas = null) =>
         new("Succeeded", null, new BackupArtifactResult(100, BackupStoreHarness.SourceHash, BackupStoreHarness.ArtifactHash, "sha256", at,
             "{\"Engine\":\"mssql\",\"DatabaseName\":\"Database\"}", "{\"CopyOnly\":false}",
-            replicas ?? [new BackupReplicaResult("local", "default", "tenant/job/run/attempt/backup.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)],
+            replicas ?? [new BackupReplicaResult("central", "default", "tenant/job/run/attempt/backup.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)],
             ChainMetadata: chain));
 
     private static WireChain Chain(DateTimeOffset at, string type = BackupTypes.Full, decimal? first = null, decimal? last = null) => new()
     {
+        SourceUtcOffsetMinutes = 0,
         BackupType = type,
         FirstLsn = first ?? ExactLsn,
         LastLsn = last ?? ExactLsn + 10,

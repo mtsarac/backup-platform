@@ -3,8 +3,6 @@ import type { components } from '@/lib/api/generated'
 
 type Schemas = components['schemas']
 
-export type ShareStatus = 'Active' | 'Expired' | 'Revoked'
-
 export type BackupShareView = Schemas['BackupShareView']
 export type CreatePlatformShareRequest = Schemas['CreatePlatformBackupShareRequest']
 export type CreateShareRequest = Schemas['CreateBackupShareRequest']

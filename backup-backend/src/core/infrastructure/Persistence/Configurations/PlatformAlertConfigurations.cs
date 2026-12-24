@@ -46,7 +46,7 @@ internal sealed class PlatformAlertDeliveryConfiguration : IEntityTypeConfigurat
             table.HasCheckConstraint("ck_platform_alert_deliveries_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
             table.HasCheckConstraint("ck_platform_alert_deliveries_status", $"\"Status\" IN ({NotificationMapping.Statuses})");
             table.HasCheckConstraint("ck_platform_alert_deliveries_severity", $"\"Severity\" IN ({NotificationMapping.Severities})");
-            table.HasCheckConstraint("ck_platform_alert_deliveries_transport", "\"Transport\" IN ('email')");
+            table.HasCheckConstraint("ck_platform_alert_deliveries_transport", "\"Transport\" IN ('email','webhook')");
             table.HasCheckConstraint("ck_platform_alert_deliveries_attempts", "\"AttemptCount\" >= 0");
             table.HasCheckConstraint("ck_platform_alert_deliveries_state",
                 "(\"Status\" = 'Pending' AND \"NextAttemptAt\" IS NOT NULL AND \"LeaseOwner\" IS NULL AND \"CompletedAt\" IS NULL) OR " +
@@ -97,5 +97,31 @@ internal sealed class PlatformAlertSettingsConfiguration : IEntityTypeConfigurat
         builder.Property(settings => settings.RecoveryNotificationsEnabled).IsRequired();
         builder.Property(settings => settings.UpdatedBy).HasConversion<UserIdConverter>().HasColumnType("uuid").IsRequired();
         builder.Property(settings => settings.UpdatedAt).HasColumnType("timestamp with time zone").IsRequired();
+    }
+}
+
+internal sealed class PlatformFailedRunDigestStateConfiguration : IEntityTypeConfiguration<PlatformFailedRunDigestState>
+{
+    public void Configure(EntityTypeBuilder<PlatformFailedRunDigestState> builder)
+    {
+        builder.ToTable("platform_failed_run_digest_state", table => table.HasCheckConstraint("ck_platform_failed_run_digest_state_singleton", "\"Id\" = 1"));
+        builder.HasKey(state => state.Id);
+        builder.Property(state => state.Id).ValueGeneratedNever();
+        builder.Property(state => state.WatermarkAt).HasColumnType("timestamp with time zone").IsRequired();
+        builder.Property(state => state.LastDigestAt).HasColumnType("timestamp with time zone");
+    }
+}
+
+internal sealed class PlatformFailedRunDigestEntryConfiguration : IEntityTypeConfiguration<PlatformFailedRunDigestEntry>
+{
+    public void Configure(EntityTypeBuilder<PlatformFailedRunDigestEntry> builder)
+    {
+        builder.ToTable("platform_failed_run_digest_entries");
+        builder.HasKey(entry => new { entry.RunId, entry.TerminalStatus, entry.AttemptNumber });
+        builder.Property(entry => entry.RunId).ValueGeneratedNever();
+        builder.Property(entry => entry.TerminalStatus).HasConversion<int>();
+        builder.Property(entry => entry.CompletedAt).HasColumnType("timestamp with time zone").IsRequired();
+        builder.Property(entry => entry.TerminalReason).HasMaxLength(128);
+        builder.HasIndex(entry => entry.CompletedAt).HasDatabaseName("ix_platform_failed_run_digest_entries_completed");
     }
 }

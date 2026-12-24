@@ -1,3 +1,4 @@
+using BackupPlatform.Application.Storage;
 using BackupPlatform.Api.Flags;
 using BackupPlatform.Contracts.Flags;
 using BackupPlatform.Domain.Backups;
@@ -16,6 +17,8 @@ public static class BackupArtifactEndpoints
         var tenant = endpoints.MapTenantGroup();
         tenant.MapGet("/backup-artifacts", ListAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).WithListQuery().Produces<PagedResult<BackupArtifactView>>();
         tenant.MapGet("/backup-artifacts/{artifactId:guid}", GetAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupArtifactView>();
+        tenant.MapGet("/backup-artifacts/{artifactId:guid}/delete-check", CheckDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess)
+            .RequireRateLimiting(AgentRateLimitOptions.Policies.DeletionCheck).Produces<BackupDeletionCheckView>();
         tenant.MapDelete("/backup-artifacts/{artifactId:guid}", DeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupArtifactView>(StatusCodes.Status202Accepted);
         tenant.MapPost("/backup-artifacts/{artifactId:guid}/cancel-delete", CancelDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupArtifactView>();
         tenant.MapPost("/backup-artifacts/{artifactId:guid}/replicas/{replicaId:guid}/abandon-delete", AbandonDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupArtifactView>();
@@ -42,16 +45,33 @@ public static class BackupArtifactEndpoints
         return Results.Ok(await service.QueryAsync(tenant.TenantId!, query, cancellationToken));
     }
 
-    private static async Task<IResult> GetAsync(Guid artifactId, ITenantContext tenant, BackupArtifactService service, CancellationToken cancellationToken)
+    private static async Task<IResult> GetAsync(Guid artifactId, ITenantContext tenant, BackupArtifactService service, IReplicaRepairPlatformStore repairs, CancellationToken cancellationToken)
     {
         var artifact = await service.GetAsync(tenant.TenantId!, artifactId, cancellationToken);
-        return artifact is null ? Results.NotFound() : Results.Ok(artifact);
+        if (artifact is null) return Results.NotFound();
+        var refusals = ReplicationRefusalMerge.ByDestination(
+            await repairs.ListRefusalsAsync(tenant.TenantId!, [artifact.Id], cancellationToken));
+        return Results.Ok(ReplicationRefusalMerge.WithRefusals(artifact, refusals));
     }
 
-    private static async Task<IResult> DeleteAsync(Guid artifactId, ITenantContext tenant, ICurrentUser user, BackupArtifactService service, CancellationToken cancellationToken)
+    private static async Task<IResult> CheckDeleteAsync(Guid artifactId, ITenantContext tenant, BackupArtifactService service, CancellationToken cancellationToken)
+    {
+        var check = await service.CheckDeleteAsync(tenant.TenantId!, artifactId, cancellationToken);
+        return check is null ? Results.NotFound() : Results.Ok(new BackupDeletionCheckView(BackupDeletionCheck.Code(check.Warning), check.Reason));
+    }
+
+    private static async Task<IResult> DeleteAsync(Guid artifactId, string? seenWarning, ITenantContext tenant, ICurrentUser user, BackupArtifactService service, CancellationToken cancellationToken)
     {
         if (user.UserId is not { } actor) return Results.Unauthorized();
-        var response = await service.RequestDeleteAsync(tenant.TenantId!, artifactId, actor.Value, cancellationToken);
+        BackupDeleteWarning? seen = seenWarning switch
+        {
+            null => BackupDeleteWarning.None,
+            BackupDeletionCheck.LastBackupCode => BackupDeleteWarning.LastBackup,
+            BackupDeletionCheck.OthersUnconfirmedCode => BackupDeleteWarning.OthersUnconfirmed,
+            _ => null
+        };
+        if (seen is null) return Results.BadRequest(new { error = "invalid_request", message = "Unknown deletion warning." });
+        var response = await service.RequestDeleteAsync(tenant.TenantId!, artifactId, actor.Value, cancellationToken, seen.Value);
         return response.Kind switch
         {
             BackupArtifactDeleteKind.Requested or BackupArtifactDeleteKind.AlreadyInProgress =>
@@ -60,6 +80,8 @@ public static class BackupArtifactEndpoints
                 Results.Conflict(new { error = "already_deleted", message = "Every replica of this backup has already been deleted." }),
             BackupArtifactDeleteKind.NeededByRestorePath =>
                 Results.Conflict(new { error = "needed_by_restore_path", reason = response.Reason, message = "A restorable backup path still needs this backup. Delete is refused until an alternative path covers the same restore window." }),
+            BackupArtifactDeleteKind.WarningRequired =>
+                Results.Conflict(new { error = BackupDeletionCheck.Code(response.Check!.Warning), reason = response.Check.Reason, message = "This deletion needs a warning that was not shown yet." }),
             _ => Results.NotFound()
         };
     }
@@ -119,11 +141,12 @@ public static class BackupArtifactEndpoints
             {
                 "artifact_not_found" or "storage_connection_not_found" =>
                     Results.NotFound(new { error = result.Code, message = result.Message }),
-                ReplicaRepairFailureCodes.AlreadyVerified or "repair_already_in_progress" or ReplicaRepairFailureCodes.ArtifactExpired or "artifact_deleted" =>
+                ReplicaRepairFailureCodes.AlreadyVerified or "repair_already_in_progress" or ReplicaRepairFailureCodes.ArtifactExpired or "artifact_deleted" or WorkspaceFenceRefusal.StorageMoving =>
                     Results.Conflict(new { error = result.Code, message = result.Message }),
                 "unauthorized_destination" or "storage_connection_disabled" =>
                     Results.BadRequest(new { error = result.Code, message = result.Message }),
-                ReplicaRepairFailureCodes.NoVerifiedSourceAvailable or ReplicaRepairFailureCodes.QuotaExceeded =>
+                ReplicaRepairFailureCodes.NoVerifiedSourceAvailable or BackupAdmissionDenialCodes.QuotaExceeded
+                    or BackupAdmissionDenialCodes.SubscriptionRequired =>
                     Results.UnprocessableEntity(new { error = result.Code, message = result.Message }),
                 _ => Results.BadRequest(new { error = result.Code ?? "repair_failed", message = result.Message ?? "Failed to start replica repair." })
             };
@@ -151,11 +174,11 @@ public static class BackupArtifactEndpoints
         CancellationToken cancellationToken)
     {
         var success = await service.CancelRepairAsync(tenant.TenantId!, artifactId, repairId, cancellationToken);
-        if (!success)
-            return Results.NotFound(new { error = "repair_not_found", message = "Repair operation not found or cannot be cancelled." });
-
         var operation = await service.GetRepairAsync(tenant.TenantId!, artifactId, repairId, cancellationToken);
-        return Results.Ok(operation);
+        if (success) return Results.Ok(operation);
+        return operation is null
+            ? Results.NotFound(new { error = "repair_not_found", message = "Repair operation not found." })
+            : Results.Conflict(new { error = "repair_already_finished", message = "The repair has already finished." });
     }
 
     private static async Task<IResult> ListRepairsAsync(

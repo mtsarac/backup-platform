@@ -50,7 +50,8 @@ public enum RestoreCreateOutcome
 
 public sealed record RestoreCreateResult(RestoreCreateOutcome Outcome, RestoreOperation? Operation = null, RestoreSourceRejection? Rejection = null);
 
-public sealed record RestorePartReplica(int Ordinal, BackupReplica Replica, RestoreSourceAccess Access, string Format, string SourceChecksum);
+public sealed record RestorePartReplica(int Ordinal, BackupReplica Replica, RestoreSourceAccess Access, string Format, string SourceChecksum,
+    DateTimeOffset? LogEndsAt = null, int? SourceUtcOffsetMinutes = null);
 
 public sealed record RestoreClaim(RestoreOperation Operation, RestoreAttempt Attempt, BackupReplica Replica, string Engine = DatabaseEngines.MsSql, string ArtifactFormat = BackupArtifact.PlainFormat, string SourceChecksum = "",
     IReadOnlyList<RestorePartReplica>? PartReplicas = null);

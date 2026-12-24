@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { render } from '@/test/render'
-import { MemoryRouter } from 'react-router-dom'
+import { DataRouter } from '@/test/data-router'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { userEvent } from '@testing-library/user-event'
 import { axeViolations } from '@/test/axe'
@@ -19,9 +19,9 @@ vi.mock('@/lib/api/client', async (importOriginal) => ({
 function view(cache: QueryClient) {
   return (
     <QueryClientProvider client={cache}>
-      <MemoryRouter>
+      <DataRouter>
         <SecurityPage />
-      </MemoryRouter>
+      </DataRouter>
     </QueryClientProvider>
   )
 }
@@ -30,6 +30,8 @@ function mount() {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return { cache, ...render(view(cache)) }
 }
+
+const openPassword = async () => userEvent.click(await screen.findByRole('button', { name: 'Değiştir: Şifre' }))
 
 describe('SecurityPage', () => {
   beforeEach(() => {
@@ -46,6 +48,7 @@ describe('SecurityPage', () => {
     apiMock.mockImplementation(async (path: string) => path === 'auth/security' ? { hasTotp: false, remainingRecoveryCodes: 0 } : {})
     mount()
     await screen.findByRole('heading', { name: 'Güvenlik ayarları' })
+    await openPassword()
     await userEvent.type(screen.getByLabelText(/^Mevcut şifre/), 'old-password')
     await userEvent.type(screen.getByLabelText(/^Yeni şifre$/), 'a-strong-password')
     expect(screen.getByRole('list', { name: 'Parola kuralları' })).toBeInTheDocument()
@@ -59,6 +62,7 @@ describe('SecurityPage', () => {
     apiMock.mockImplementation(async (path: string) => path === 'auth/security' ? { hasTotp: false, remainingRecoveryCodes: 0 } : {})
     mount()
     await screen.findByRole('heading', { name: 'Güvenlik ayarları' })
+    await openPassword()
     await userEvent.type(screen.getByLabelText(/^Yeni şifre$/), 'password')
     expect(screen.getByRole('listitem', { name: 'Yaygın bir parola değil (karşılanmadı)' })).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText(/^Yeni şifre \(tekrar\)/), 'different')
@@ -297,7 +301,7 @@ describe('SecurityPage', () => {
     mount()
     await screen.findByRole('heading', { name: 'Güvenlik ayarları' })
     expect(await screen.findByRole('button', { name: 'Doğrulama e-postası gönder' })).toBeInTheDocument()
-    expect(screen.getByText('Şifre değiştir')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Değiştir: Şifre' })).toBeVisible()
     if (width >= 1024) {
       expect(screen.getByRole('button', { name: 'TOTP’yi kaldır' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Kurtarma kodlarını yeniden oluştur' })).toBeInTheDocument()
@@ -338,6 +342,7 @@ describe('SecurityPage', () => {
     apiMock.mockImplementation(async (path) => path === 'auth/security' ? { hasTotp: false, remainingRecoveryCodes: 0 } : {})
     mount()
     await screen.findByRole('heading', { name: 'Güvenlik ayarları' })
+    await openPassword()
     const current = screen.getByLabelText(/^Mevcut şifre/)
     const next = screen.getByLabelText(/^Yeni şifre$/)
     const confirmation = screen.getByLabelText(/^Yeni şifre \(tekrar\)/)
@@ -363,10 +368,24 @@ describe('SecurityPage', () => {
     })
     mount()
     await screen.findByRole('heading', { name: 'Güvenlik ayarları' })
+    await openPassword()
     await userEvent.type(screen.getByLabelText(/^Mevcut şifre/), 'wrong-password')
     await userEvent.type(screen.getByLabelText(/^Yeni şifre$/), 'a-strong-password')
     await userEvent.type(screen.getByLabelText(/^Yeni şifre \(tekrar\)/), 'a-strong-password')
     await userEvent.click(screen.getByRole('button', { name: 'Şifreyi değiştir' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Mevcut şifreniz hatalı.')
+  })
+
+  it('asks before "back" throws away a typed password', async () => {
+    setViewportWidth(1024)
+    apiMock.mockImplementation(async (path) => path === 'auth/security' ? { hasTotp: false, remainingRecoveryCodes: 0 } : {})
+    mount()
+    await openPassword()
+    expect(screen.getByRole('heading', { name: 'Şifre değiştir' })).toHaveFocus()
+    await userEvent.type(screen.getByLabelText(/^Mevcut şifre/), 'old-password')
+    await userEvent.click(screen.getByRole('button', { name: 'Giriş ve kurtarmaya dön' }))
+    expect(screen.getByLabelText(/^Mevcut şifre/)).toHaveValue('old-password')
+    await userEvent.click(await screen.findByRole('button', { name: 'Değişiklikleri at' }))
+    expect(await screen.findByRole('button', { name: 'Değiştir: Şifre' })).toBeInTheDocument()
   })
 })

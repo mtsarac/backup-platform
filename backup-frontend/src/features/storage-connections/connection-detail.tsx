@@ -20,9 +20,9 @@ import { useGoogleOAuth } from './use-google-oauth'
 import { describeFailure, errorMessage } from '@/lib/api/failure-messages'
 import { CapabilityChips, CapacityPill, HealthBadge, SecretStatus } from './connection-parts'
 import { useTenantConnectionCapacity, useProbeTenantConnectionCapacity, useTenantConnectionOps, useTenantConnections, useTenantProviders } from './hooks'
-import { configurationSummary, connectionDisplayName, connectionHealth, disableEffects, enableEffect, footprintItems, platformLockState, showsDefaultBadge, testMessage, testTechnical } from './labels'
+import { configurationSummary, connectionDisplayName, connectionHealth, connectionProviderLabel, disableEffects, enableEffect, footprintItems, platformLockState, showsDefaultBadge, testMessage, testTechnical } from './labels'
 import type { ConnectionView, ProviderDescriptor } from './types'
-import { formatBytes, formatDateTime, formatRelativeTime } from '@/lib/format'
+import { formatBytes, formatDateTime, formatPercent, formatRelativeTime } from '@/lib/format'
 import { RelativeTime } from '@/components/data/relative-time'
 import { ProgressBar } from '@/components/data/progress-bar'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -71,19 +71,17 @@ function CapacitySection({ connection }: { connection: ConnectionView }) {
       : tx("Yeterli boş alan var.")
 
   return (
-    <Section
-      title={<span className="flex flex-wrap items-center gap-2"><span>{tx("Depolama alanı")}</span><CapacityPill status={capacity?.status} /></span>}
-      actions={large &&
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={probe.isPending || awaitingAgent || notMeasurable}
-          onClick={() => probe.mutate()}
-        >
-          {probe.isPending || awaitingAgent ? tx("Sorgulanıyor…") : tx("Kapasiteyi sorgula")}
-        </Button>
-      }
-    >
+    <Section title={<span className="flex flex-wrap items-center gap-2"><span>{tx("Depolama alanı")}</span><CapacityPill status={capacity?.status} /></span>}
+    actions={large &&
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={probe.isPending || awaitingAgent || notMeasurable}
+        onClick={() => probe.mutate()}
+      >
+        {probe.isPending || awaitingAgent ? tx("Sorgulanıyor…") : tx("Kapasiteyi sorgula")}
+      </Button>
+    }>
       {awaitingAgent && (
         <p role="status" className="text-sm text-muted-foreground">{tx("Kapasite sorgusu sırada; Agent yanıtı bekleniyor.")}</p>
       )}
@@ -110,7 +108,7 @@ function CapacitySection({ connection }: { connection: ConnectionView }) {
           <div className="space-y-1">
             <div className="flex justify-between text-xs text-muted-foreground">
               <span>{tx("Doluluk oranı")}</span>
-              <span>{percentUsed}%</span>
+              <span>{formatPercent(percentUsed)}</span>
             </div>
             <ProgressBar label={tx("Doluluk oranı")} value={percentUsed} tone={isCritical ? 'error' : isWarning ? 'warning' : 'primary'} />
           </div>
@@ -241,7 +239,7 @@ export function ConnectionDetail() {
   if (!connection) return <><PageHeader title={tx("Bağlantı bulunamadı")} crumbs={crumbs} /><Notice tone="warning" title={tx("Bu bağlantı yok veya bu tenant altında erişilemiyor")} action={<Link to={storage} className={buttonVariants({ variant: 'outline', size: 'sm' })}>{tx("Bağlantılara dön")}</Link>} /></>
 
   return <>
-    <PageHeader crumbs={crumbs} title={connectionDisplayName(connection)} description={<>{tx(connection.providerDisplayName)}{connection.lastTest && <> · {tx("Son test")}: <RelativeTime value={connection.lastTest.testedAt} /></>}</>}
+    <PageHeader crumbs={crumbs} title={connectionDisplayName(connection)} description={<>{connectionProviderLabel(connection)}{connection.lastTest && <>{connectionProviderLabel(connection) && ' · '}{tx("Son test")}: <RelativeTime value={connection.lastTest.testedAt} /></>}</>}
       meta={<><HealthBadge connection={connection} /><StatusBadge domain="ownership" status={connection.ownership} />{showsDefaultBadge(connection) && <Badge tone="accent">{tx("Varsayılan")}</Badge>}</>}
       actions={<ConnectionActions connection={connection} descriptor={descriptor} ops={ops} show={['test']} />} />
     <Tabs idPrefix="connection" label={tx("Bağlantı bölümleri")} value={active} items={visibleTabs} onChange={(value) => setParams(value === 'overview' ? {} : { tab: value }, { replace: true })} />

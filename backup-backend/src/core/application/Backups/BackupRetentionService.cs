@@ -7,27 +7,68 @@ namespace BackupPlatform.Application.Backups;
 
 public sealed record RetentionCycleResult(int ArtifactsExamined, int ReplicasMarkedForDeletion, int DeletionsClaimed, int Deleted, int Failed, int LeaseLost);
 
+public interface IRetentionClock
+{
+    Task<DateTimeOffset> NowAsync(DateTimeOffset callerNow, CancellationToken cancellationToken);
+    DateTimeOffset Resolve(DateTimeOffset databaseNow, DateTimeOffset callerNow);
+}
+
+public sealed class RetentionScanState
+{
+    public Guid? AfterJobId { get; set; }
+}
+
+public interface IStoredObjectProbe
+{
+    Task<bool> IsStoredAsync(BackupReplica replica, CancellationToken cancellationToken);
+}
+
+public sealed class StorageObjectProbe(IBackupStorageResolver storages, ILogger<StorageObjectProbe> logger) : IStoredObjectProbe
+{
+    private const int FirstBytes = 16;
+
+    public async Task<bool> IsStoredAsync(BackupReplica replica, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(replica);
+        try
+        {
+            if (storages.Resolve(replica.TenantId, replica.StorageProvider, replica.StorageTarget) is not { } provider
+                || !StorageObjectKey.TryCreate(replica.Key, out var key) || key is null
+                || await provider.GetMetadataAsync(key, cancellationToken) is not { } metadata || metadata.SizeBytes != replica.SizeBytes) return false;
+            await using var content = await provider.OpenReadAsync(key, cancellationToken);
+            return await content.ReadAsync(new byte[FirstBytes], cancellationToken) > 0;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning("Backup replica {ReplicaId} could not be confirmed and is treated as not stored: {ErrorType}.", replica.Id, exception.GetType().Name);
+            return false;
+        }
+    }
+}
+
 public sealed class BackupRetentionService(
     IBackupRetentionPlatformStore store, IBackupStorageResolver storages, BackupRetentionOptions options, BackupNodeIdentity node, TimeProvider time,
-    IWorkspaceOperationGate gate, ILogger<BackupRetentionService> logger)
+    IWorkspaceOperationGate gate, ILogger<BackupRetentionService> logger, RetentionScanState? scan = null)
 {
     public async Task<RetentionCycleResult> RunCycleAsync(CancellationToken cancellationToken)
     {
+        var position = scan ?? new RetentionScanState();
         int examined = 0, marked = 0, claimed = 0, deleted = 0, failed = 0, leaseLost = 0;
 
         for (var batch = 0; batch < options.MaxBatchesPerCycle; batch++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var applied = await store.ApplyExpiredRetentionAsync(time.GetUtcNow(), options.BatchSize, cancellationToken);
+            var applied = await store.ApplyExpiredRetentionAsync(time.GetUtcNow(), options.BatchSize, cancellationToken, position.AfterJobId);
+            position.AfterJobId = applied.Next;
             examined += applied.ArtifactsExamined;
             marked += applied.ReplicasMoved;
-            if (applied.ArtifactsExamined < options.BatchSize) break;
+            if (applied.Next is null) break;
         }
 
         for (var batch = 0; batch < options.MaxBatchesPerCycle; batch++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var claims = await store.ClaimDueDeletionsAsync(node.Value, time.GetUtcNow(), options.DeleteLeaseDuration, options.BatchSize, cancellationToken, dispatchExternalToAgents: true);
+            var claims = await store.ClaimDueDeletionsAsync(node.Value, time.GetUtcNow(), options.DeleteLeaseDuration, options.BatchSize, cancellationToken);
             claimed += claims.Count;
             foreach (var claim in claims)
             {
@@ -61,11 +102,18 @@ public sealed class BackupRetentionService(
         return total;
     }
 
+    private const string LeaseOver = "lease_over";
+
     private enum Outcome { Deleted, Failed, LeaseLost, Unrecorded }
 
     private async Task<Outcome> DeleteAsync(ClaimedReplicaDeletion claim, CancellationToken cancellationToken)
     {
         var failureCode = await TryDeletePhysicallyAsync(claim, cancellationToken);
+        if (failureCode == LeaseOver)
+        {
+            logger.LogWarning("Backup replica {ReplicaId} was not deleted because its delete lease ran out first; it is claimed again.", claim.ReplicaId);
+            return Outcome.LeaseLost;
+        }
         try
         {
             if (failureCode is null)
@@ -104,10 +152,22 @@ public sealed class BackupRetentionService(
             if (!provider.Capabilities.Supports(StorageCapabilityIds.VerifyAbsence)) return BackupDeleteFailureCodes.DeleteNotVerified;
             if (!StorageObjectKey.TryCreate(claim.Key, out var key) || key is null) return BackupDeleteFailureCodes.InvalidLocation;
 
-            await provider.DeleteAsync(key, cancellationToken);
-            if (await provider.ExistsAsync(key, cancellationToken))
+            var asked = time.GetTimestamp();
+            if (await store.RemainingDeletionLeaseAsync(claim.ReplicaId, claim.LeaseToken, time.GetUtcNow(), cancellationToken) is not { } granted
+                || granted - time.GetElapsedTime(asked) is var remaining && remaining <= TimeSpan.Zero) return LeaseOver;
+            using var lease = new CancellationTokenSource(remaining, time);
+            using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease.Token);
+            try
             {
-                return BackupDeleteFailureCodes.DeleteNotVerified;
+                await provider.DeleteAsync(key, bounded.Token);
+                if (await provider.ExistsAsync(key, bounded.Token))
+                {
+                    return BackupDeleteFailureCodes.DeleteNotVerified;
+                }
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && lease.IsCancellationRequested)
+            {
+                return LeaseOver;
             }
 
             return null;

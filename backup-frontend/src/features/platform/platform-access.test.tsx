@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import { Route } from 'react-router-dom'
@@ -107,8 +108,9 @@ describe('platform dashboard', () => {
     expect(card('Yedekleme bilgisayarları')).toHaveTextContent('6 çevrimiçi · 0 iptal edilmiş')
     expect(screen.queryByText('Başarısız yedeklemeler · son 24 saat')).not.toBeInTheDocument()
     expect(screen.queryByText('Çevrimdışı')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: 'Kapasite' }))
     expect(await screen.findByText('Henüz depolama kullanım kaydı yok.')).toBeVisible()
-    expect(storageApi.getStorageUsage).toHaveBeenCalledWith({ page: 1, pageSize: 5 }, expect.any(AbortSignal))
+    expect(storageApi.getStorageUsage).toHaveBeenCalledWith({ page: 1, pageSize: 3 }, expect.any(AbortSignal))
     expect(screen.getByRole('link', { name: 'Tüm depolama kullanımı' })).toHaveAttribute('href', '/platform/storage')
   })
 })

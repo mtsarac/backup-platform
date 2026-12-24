@@ -1,6 +1,7 @@
 using BackupPlatform.Agent.Core.Backup;
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.Contracts.Backups;
+using BackupPlatform.Contracts.Restores;
 
 namespace BackupPlatform.Agent.Core.Restore;
 
@@ -29,7 +30,11 @@ internal sealed class DatabaseRestoreApply(DatabaseRestoreContext context)
                 _context.Request.TerminateActiveConnections,
                 _context.Plan!,
                 _context.Request.RestoreTimeout,
-                _context.Request.StopAt) { Files = _context.Request.Files, Clock = _context.Time };
+                _context.Request.StopAt)
+            {
+                Files = _context.Request.Files, Clock = _context.Time, EndOfLogAfterClockChange = _context.Request.EndOfLogAfterClockChange,
+                ClockChangeMinutes = _context.Request.ClockChangeMinutes
+            };
         }
         catch (ArgumentException exception)
         {

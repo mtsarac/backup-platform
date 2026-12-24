@@ -261,9 +261,16 @@ body {
   outline-offset: 2px;
 }
 
+:is(h1, h2, h3)[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 table :is(a[href], button, summary, [role="checkbox"]):focus-visible {
   outline: 3px solid var(--ring);
   outline-offset: -3px;
   box-shadow: none;
 }
 
+html:has([data-sticky-actions]) {
+  scroll-padding-bottom: 6rem;
+}

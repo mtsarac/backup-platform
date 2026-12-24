@@ -38,11 +38,11 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 
 ## Prohibitions
 
-- Code MUST NOT use a gradient. (lint; Tailwind 4 gradient utilities pending #1040)
+- Code MUST NOT use a gradient. (lint)
 - Code MUST NOT use glassmorphism, backdrop blur or a frosted panel. (lint)
 - Code MUST NOT use a large shadow. Only the shadcn defaults on layers are allowed; a work surface MUST stay flat. (lint and human review)
-- Code MUST NOT use an emoji as an icon. Icons MUST come from `lucide-react`. (human review; lint pending #1040)
-- Code MUST NOT use decorative animation. Only base component state transitions and loading indicators are allowed. (human review; lint pending #1040)
+- Code MUST NOT use an emoji as an icon. Icons MUST come from `lucide-react`. (lint and human review)
+- Code MUST NOT use decorative animation. Only loading indicators (`animate-spin`, `animate-pulse`) and open or close transitions (`animate-in`, `animate-out` with their fade, zoom and slide companions, and `transition-*` utilities) are allowed. (lint and human review)
 - A card MUST NOT frame a single value, a page or another card. (human review)
 - A page MUST NOT define its own table, list, card or button. (human review)
 - Feature code MUST NOT hand-write surface or control styling, and MUST NOT use a raw `<input>`, `<button>` or `<select>`. (lint)
@@ -63,13 +63,14 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 ## Shared patterns
 
 - `PageHeader` MUST be used once per page and once per layout, above the tab content, holding the only `h1`, optional breadcrumbs, an optional meta row, the description and the right-side actions. Tabs MUST sit below it. (human review)
-- `Section` MUST be a bordered card from the shared component, never a border drawn by a page. It has a title, an optional description, an optional action on the same header row and the content. (component test; pending #1032, #1033, #1034)
-- The shared card MUST be introduced with the old default, pages MUST move over in groups, and the card MUST become the default only after that. A step MUST NOT leave a nested card. (component test; pending #1032, #1033, #1034)
-- A `Section` MUST NOT nest in another `Section` or in a card. A table MUST stand in its own frame instead of inside a section card. (human review; pending #1032)
+- `Section` MUST be a bordered card from the shared component, never a border drawn by a page. It has a title, an optional description, an optional action on the same header row and the content. (component test)
+- `plain` MAY be used only on the public product and privacy pages and inside another card or dialog, because those places already provide a frame; a new page MUST use the card default. The component test names every allowed place. (component test)
+- A `Section` MUST NOT nest in another `Section` or in a card. A table MUST stand in its own frame instead of inside a section card. (human review)
 - Filter and search controls MUST sit in one toolbar row above the list, wrapping only when space runs out. Active filters MUST be visible and cleared in one action. (component test)
 - Form fields MUST come from `Field` plus `components/ui` controls, with label, hint and error bound for accessibility. A dialog form MUST use the shared dialog pattern. A validation message MUST say what is wrong and how to fix it. (component test)
 - Errors MUST be mapped once in `src/lib/api/failure-messages.ts`. Known codes become plain field or inline messages; the technical banner is for 5xx and unknown codes only. (component test)
 - A known error code MUST never show its raw code, HTTP status or backend message. A code that falls through to the technical banner MUST be fixed in the mapping, not with a page-level banner. (component test)
+- A detail or settings page MUST show one topic at a time, and at 1440 x 900 its content MUST fit without scrolling with usual data; a table pages inside its frame. What does not fit MUST go into tabs with their own URL, or into one card with rows (name, present value, action on the right) instead of one card per value. A list page whose table shows its 25-row page MAY scroll. Tabs MUST NOT nest. Not met yet: the file operations tab of a backup (#1114). (browser check)
 - `EmptyState` MUST be used when a list or section has no data: a title, one sentence, at most one action, no illustration. (component test)
 - `Toast` MUST be used for transient feedback only. A failure that needs a decision MUST stay on the page. (human review)
 - The sidebar MUST use the shadcn `Sidebar`, with an icon per item and short group labels, collapsing to icons only. There is no tenant switcher. (human review)
@@ -80,12 +81,12 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 - `DataTable` MUST handle loading (skeleton rows), empty (`EmptyState`) and error states inside the component. (component test)
 - A page MUST pass columns and data. It MUST NOT render a table or build a list or card grid for tabular data. (lint no-raw-table and human review)
 - File trees and activity feeds MAY use their own presentation. `src/features/file-browsing/file-tree-picker.tsx` is the tree example; a flat activity log may stay in `DataTable`. (human review)
-- Every table MUST have search, at least one filter, sorting and paging. Once every table has them, the `DataTable` interface MUST require them so a missing one fails the type check. (component test; pending #1036, #1037)
+- Every table MUST have search, at least one filter, sorting and paging. Once every table has them, the `DataTable` interface MUST require them so a missing one fails the type check. Two exceptions: a table whose rows all belong to one job and have nothing to search has no search field, and a list that can hold only a few rows with one meaningful field needs no filter. (component test)
 - Loading, empty, no results, error, stale and unknown MUST be distinct states with distinct text. (component test)
-- Stale data MUST keep its rows and show the last data time, or say the time is unknown. The backend decides what is stale; a refetch or a client fetch time does not. (component test; pending #1035)
+- Stale data MUST keep its rows and show the last data time, or say the time is unknown. The backend decides what is stale; a refetch or a client fetch time does not. (component test)
 - Row actions MUST live in a trailing menu inside the row. An action repeated per row MUST NOT be a primary button. (human review)
 - Numeric, size, percentage and duration cells MUST be right-aligned with tabular numerals. (human review)
-- A table MUST be its own frame, never a table inside a card inside a table. (human review; pending #1032)
+- A table MUST be its own frame, never a table inside a card inside a table. (human review)
 
 ## Sizes
 
@@ -119,7 +120,7 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 - Escape MUST do nothing while the operation runs. An outside press MUST never close the dialog. (component test)
 - An option that can lose data MUST NOT be the default. A duplicate submit MUST be blocked while an action runs. (component test)
 - A button label MUST name the action, never a generic "OK". (human review)
-- A question heading MAY appear only in a wizard step and a confirmation dialog. (human review; pending #1032)
+- A question heading MAY appear only in a wizard step and a confirmation dialog. (human review)
 - A wizard step MUST show one primary action; Back MUST be outline or ghost. (human review)
 
 ## Text and formatting
@@ -128,7 +129,7 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 - A shortened label MUST keep its full text available on hover, keyboard focus and touch, and showing it MUST NOT start the action behind it. (browser check; pending #1038)
 - A page description, hint or error MUST wrap and MUST NOT be cut. (browser check; pending #1038)
 - Switching Turkish and English MUST keep controls and table columns in place. (browser check; pending #1038)
-- Sizes, dates, durations and percentages MUST use the shared formatters in `src/lib/format.ts`. A missing or unknown value MUST show as such, never as zero. (component test; pending #1039 for remaining manual formatting)
+- Sizes, dates, durations and percentages MUST use the shared formatters in `src/lib/format.ts`. A missing or unknown value MUST show as such, never as zero. (component test and lint)
 - At 200% text size, content and function MUST remain complete, with nothing lost. (browser check; pending #1038)
 
 ## Outcomes
@@ -153,7 +154,7 @@ Each row is a MUST. A component test checks it where one exists; otherwise human
 | No results | Say the filters matched nothing; offer to clear them |
 | Error | A persistent inline message with a retry or a next step |
 | No access | Say access is missing, never an empty list or a system error |
-| Stale | Show the last data time; never present old data as current (pending #1035) |
+| Stale | Show the last data time; never present old data as current |
 | Unknown | Never show as zero, success or healthy |
 
 - The last successful backup and the last data update MUST stay separate facts. (component test)
@@ -173,11 +174,13 @@ Lint is not the whole document. These are exactly the rules it checks today.
 - `no-base-control`: a raw `<button>`, `<input>`, `<select>`, `<textarea>`, `<dialog>` or `<h1>`; a hand-styled card surface; a locally defined `Table`, `Card`, `Button`, `Input`, `Select`, `Textarea`, `Dialog` or `Badge`; a direct `@base-ui/react` import.
 - `no-literal-colors`: a hex, `rgb()`, `hsl()`, `oklch()` and similar literal in a JSX class string or in a color-like inline style property.
 - `no-palette-classes`: a Tailwind palette class such as `bg-red-500` in a JSX class string.
-- `no-decorative-effects`: `bg-gradient-*`, an arbitrary linear, radial or conic gradient, `from-`, `via-` or `to-*`, `backdrop-blur*`, `blur*`, `drop-shadow*` or `shadow*` (except `shadow-none`) in a JSX class string.
+- `no-decorative-effects`: `bg-gradient-*`, Tailwind 4 `bg-linear-*`, `bg-radial*` or `bg-conic*`, an arbitrary linear, radial or conic gradient, `from-`, `via-` or `to-*`, `backdrop-blur*`, `blur*`, `drop-shadow*` or `shadow*` (except `shadow-none`) in a JSX class string.
 - `no-em-dash`: an em dash in a string literal, template text, JSX text or identifier.
 - `no-comments`: any comment except a tooling directive (`@ts-`, oxlint or eslint, `@vitest`, biome, istanbul or c8, `#__PURE__`, `// <`).
-- Production scope: the visual rules are errors on `src/features/**/*.tsx`, `src/pages/**/*.tsx`, `src/components/data/**/*.tsx` and `src/components/layout/**/*.tsx`, excluding tests. Em dash and comments are errors on all `src/**/*.ts` and `src/**/*.tsx`. `src/lib/api/generated.ts` is ignored.
-- Pending #1040: lint does not yet report Tailwind 4 `bg-linear-*`, `bg-radial*` or `bg-conic*`, does not check emoji or animation, and has no test of the production configuration.
+- `no-hand-format`: `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString` or `toFixed`, an `Intl.NumberFormat` or `Intl.RelativeTimeFormat`, or an `Intl.DateTimeFormat` with `dateStyle` or `timeStyle`, outside `src/lib/format.ts`. Calendar weekday and month labels and `formatToParts` parsing are not display formatting and stay allowed.
+- `no-emoji`: an Extended_Pictographic character or a regional indicator in a string literal, template text or JSX text. An emoji used as an image or through a variable is human review.
+- `no-decorative-animation`: an `animate-*` class other than `animate-spin`, `animate-pulse`, `animate-in`, `animate-out` or `animate-none`; an arbitrary `[animation:...]` property; or an inline `animation*` style property other than `none`. Transition choices and keyframes in `index.css` are human review.
+- Production scope: the visual rules are errors on `src/features/**/*.tsx`, `src/pages/**/*.tsx`, `src/components/data/**/*.tsx` and `src/components/layout/**/*.tsx`, excluding tests. Em dash, comments and hand formatting are errors on all `src/**/*.ts` and `src/**/*.tsx`, excluding tests and `src/lib/format.ts` for hand formatting. `src/lib/api/generated.ts` is ignored.
 
 ## Changing this document
 

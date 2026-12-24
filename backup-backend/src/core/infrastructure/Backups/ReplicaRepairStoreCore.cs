@@ -23,10 +23,36 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
         Guid? excludeOperationId = null) =>
         verification.AdmitRepairAsync(tenantId, artifactId, storageConnectionId, storageProvider, now, cancellationToken, excludeOperationId);
 
+    public Task RecordRefusalAsync(TenantId tenantId, Guid artifactId, Guid? storageConnectionId, Guid? operationId,
+        string code, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        persistence.RecordRefusalAsync(tenantId, artifactId, storageConnectionId, operationId, code, requestedByUserId, now, cancellationToken);
+
+    public async Task RecordAutomaticRefusalAsync(TenantId tenantId, Guid artifactId, Guid storageConnectionId, string storageProvider,
+        string code, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var context = open(tenantId);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.SqlQuery<Guid>($"""
+            SELECT "Id" AS "Value" FROM backup_artifacts
+            WHERE "TenantId" = {tenantId.Value} AND "Id" = {artifactId} FOR NO KEY UPDATE
+            """).ToListAsync(cancellationToken);
+        await ReplicaRepairPersistence.UpsertAutomaticRefusalAsync(context, tenantId, artifactId, storageConnectionId, storageProvider, code, now, cancellationToken);
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<ReplicaRepairRefusalView>> ListRefusalsAsync(TenantId tenantId, IReadOnlyList<Guid> artifactIds, CancellationToken cancellationToken)
+    {
+        await using var context = open(tenantId);
+        var rows = await context.ReplicaRepairRefusals.AsNoTracking()
+            .Where(r => artifactIds.Contains(r.ArtifactId)).ToListAsync(cancellationToken);
+        return [.. rows.Select(r => new ReplicaRepairRefusalView(r.ArtifactId, r.StorageConnectionId, r.StorageProvider, r.Code, r.RefusedAt))];
+    }
+
     public Task<ReplicaRepairAdmissionResult> CreateOperationAsync(
         ReplicaRepairOperation operation,
         CancellationToken cancellationToken) =>
-        persistence.CreateOperationAsync(operation, cancellationToken);
+        persistence.CreateOperationAsync(operation, () => verification.RecheckAsync(operation, cancellationToken), cancellationToken);
 
     public Task<bool> PinSourceAsync(TenantId tenantId, Guid operationId, Guid leaseToken, Guid sourceReplicaId, DateTimeOffset now, CancellationToken cancellationToken) =>
         persistence.PinSourceAsync(tenantId, operationId, leaseToken, sourceReplicaId, now, cancellationToken);

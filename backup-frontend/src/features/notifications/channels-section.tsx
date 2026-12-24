@@ -55,14 +55,14 @@ export function ChannelsSection() {
   const [target, setTarget] = useState<{ channel: NotificationChannel; dialog: Dialog } | null>(null)
   const items = channels.data?.items ?? []
   const tested = items.find(channel => channel.id === test.variables)
-  const addButton = large ? <Button onClick={() => setAdding(true)}>{tx("Kanal ekle")}</Button> : undefined
+  const addButton = large ? <Button variant="outline" onClick={() => setAdding(true)}>{tx("Kanal ekle")}</Button> : undefined
 
   const [enabledFilter, setEnabledFilter] = useState('')
   const filteredItems = enabledFilter ? items.filter(channel => enabledFilter === 'enabled' ? channel.enabled : !channel.enabled) : items
   const table = useClientTable<NotificationChannel, 'name' | 'status' | 'lastDelivery'>({
     rows: filteredItems,
     searchText: channel => `${channel.name} ${channel.targetDisplay} ${kindLabels[channel.kind]}`,
-    sortValue: (channel, key) => key === 'name' ? channel.name : key === 'status' ? (channel.enabled ? 'Active' : 'Disabled') : channel.lastDelivery?.at ?? '',
+    sortValue: (channel, key) => key === 'name' ? channel.name : key === 'status' ? (channel.enabled ? 'Active' : 'Disabled') : channel.lastDelivery?.at ?? null,
     first: { name: 'asc', status: 'asc', lastDelivery: 'desc' },
     defaultSort: { key: 'name', dir: 'asc' },
   })
@@ -86,7 +86,7 @@ export function ChannelsSection() {
     },
   ]
 
-  return <Section title={tx("Kanallar")} description={tx("Bildirimlerin gönderileceği adresler. Hedefler güvenlik için yalnızca kısaltılmış biçimde gösterilir.")}>
+  return <Section flush title={tx("Kanallar")} description={tx("Bildirimlerin gönderileceği adresler. Hedefler güvenlik için yalnızca kısaltılmış biçimde gösterilir.")}>
     <div className="space-y-4">
       {toggle.error && <ErrorNotice error={toggle.error} />}
       {test.error && <ErrorNotice error={test.error} />}

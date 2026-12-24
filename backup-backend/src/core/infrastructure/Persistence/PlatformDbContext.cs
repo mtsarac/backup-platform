@@ -68,8 +68,11 @@ public class PlatformDbContext : DbContext
     private Guid CurrentTenantGuid => _tenantId?.Value ?? Guid.Empty;
     internal bool IsPlatformOperations => _platformOperations;
     private protected TenantId? SharedTenantId { get; init; }
-    internal (TenantId? Tenant, bool PlatformOperation) SessionScope =>
-        SharedTenantId is { } shared ? (shared, false) : (_tenantId, _platformOperations);
+    private protected UserId? SharedUserId { get; init; }
+    internal (TenantId? Tenant, bool PlatformOperation, UserId? User) SessionScope =>
+        SharedUserId is { } user ? (null, false, user)
+        : SharedTenantId is { } shared ? (shared, false, null)
+        : (_tenantId, _platformOperations, null);
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.AddInterceptors(DatabaseSessionSettings.Interceptors);
@@ -104,6 +107,7 @@ public class PlatformDbContext : DbContext
     public DbSet<BackupReplica> BackupReplicas => Set<BackupReplica>();
     public DbSet<BackupDestinationOutcome> BackupDestinationOutcomes => Set<BackupDestinationOutcome>();
     public DbSet<ReplicaRepairOperation> ReplicaRepairOperations => Set<ReplicaRepairOperation>();
+    public DbSet<ReplicaRepairRefusal> ReplicaRepairRefusals => Set<ReplicaRepairRefusal>();
     public DbSet<TenantWrapKey> TenantWrapKeys => Set<TenantWrapKey>();
     public DbSet<TenantRecoveryKey> TenantRecoveryKeys => Set<TenantRecoveryKey>();
     public DbSet<BackupLifecycleFact> BackupLifecycleFacts => Set<BackupLifecycleFact>();
@@ -152,6 +156,8 @@ public class PlatformDbContext : DbContext
     public DbSet<PlatformAlertCondition> PlatformAlertConditions => Set<PlatformAlertCondition>();
     public DbSet<PlatformAlertDelivery> PlatformAlertDeliveries => Set<PlatformAlertDelivery>();
     public DbSet<PlatformAlertSettings> PlatformAlertSettings => Set<PlatformAlertSettings>();
+    public DbSet<PlatformFailedRunDigestState> PlatformFailedRunDigestState => Set<PlatformFailedRunDigestState>();
+    public DbSet<PlatformFailedRunDigestEntry> PlatformFailedRunDigestEntries => Set<PlatformFailedRunDigestEntry>();
     public DbSet<DiscoveryAgentState> DiscoveryAgentStates => Set<DiscoveryAgentState>();
     public DbSet<DiscoveredInstance> DiscoveredInstances => Set<DiscoveredInstance>();
     public DbSet<DiscoveredDatabase> DiscoveredDatabases => Set<DiscoveredDatabase>();
@@ -171,6 +177,8 @@ public class PlatformDbContext : DbContext
         }
         return _companion;
     }
+
+    internal DbContextOptions<PlatformDbContext> Options => _options;
 
     internal PlatformDbContext PlatformSide() => _platformOperations ? this : PlatformCompanion();
 
@@ -213,6 +221,7 @@ public class PlatformDbContext : DbContext
         modelBuilder.Entity<NotificationEvent>().HasQueryFilter(notification =>
             IsPlatformOperations || (CurrentTenantId != null && notification.TenantId == CurrentTenantId));
         modelBuilder.Entity<UserNotification>().HasQueryFilter(_ => IsPlatformOperations);
+        modelBuilder.Entity<PlatformFailedRunDigestEntry>().HasQueryFilter(_ => IsPlatformOperations);
         modelBuilder.Entity<BackupDeletionRecord>().HasQueryFilter(record =>
             IsPlatformOperations || (CurrentTenantId != null && record.TenantId == CurrentTenantGuid));
         modelBuilder.Entity<BackupCapacityCounter>().HasQueryFilter(counter =>

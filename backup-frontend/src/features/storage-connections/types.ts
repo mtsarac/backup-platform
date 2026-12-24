@@ -3,13 +3,10 @@ import type { ListQueryParams } from '@/features/platform/types'
 
 type Schemas = components['schemas']
 
-export type ProviderAvailability = Schemas['StorageProviderAvailability']
 export type ProviderTopology = NonNullable<Schemas['StorageTopology']>
 export type ExecutionLocation = NonNullable<Schemas['BackupStorageExecutionLocation']>
 export type ConnectionOwnership = Schemas['StorageOwnership']
-export type ConfigFieldKind = Schemas['StorageFieldKind']
 export type TestMode = Schemas['StorageTestMode']
-export type TestStatus = Schemas['StorageTestStatus']
 
 export const connectionOwnerships: readonly ConnectionOwnership[] = ['PlatformManaged', 'TenantManaged']
 
