@@ -411,6 +411,21 @@ class MetricsContract(unittest.TestCase):
                 block.append(line)
             self.assertFalse(any(line.strip().startswith('ports:') for line in block), f'{relative} publishes an api port')
 
+    def test_image_healthcheck_uses_liveness_and_does_not_expose_metrics_port(self):
+        text = (REPO / 'backup-backend/Dockerfile').read_text(encoding='utf-8')
+        healthcheck = text[text.index('HEALTHCHECK'):]
+        self.assertIn('/health/live', healthcheck)
+        self.assertNotIn('/health/ready', healthcheck)
+        self.assertNotIn('/api/readiness', healthcheck)
+        self.assertNotIn('EXPOSE 9464', text)
+
+    def test_proxies_never_route_metrics_publicly(self):
+        for relative in ('backup-frontend/nginx.conf', 'backup-frontend/nginx.traefik.conf',
+                         'deploy/docker-compose.prod.yml', 'deploy/docker-compose.traefik.yml', 'docker-compose.yml'):
+            text = (REPO / relative).read_text(encoding='utf-8')
+            self.assertNotIn('/metrics', text, relative)
+            self.assertNotIn('9464', text, relative)
+
 class ScriptsReadme(unittest.TestCase):
     def test_every_entry_script_has_a_readme_command(self):
         readme = (REPO / 'scripts/README.md').read_text(encoding='utf-8')

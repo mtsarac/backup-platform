@@ -297,6 +297,24 @@ describe('error tiers', () => {
   })
 })
 
+describe('restore part and chain reasons', () => {
+  it.each([
+    ['replica-checksum-mismatch', 'Kopyanın içeriği yedekle eşleşmiyor.'],
+    ['replica-missing', 'Yedek kopyası depolamada bulunamadı.'],
+    ['artifact-key-unavailable', 'Yedeğin şifre çözme anahtarı alınamadı.'],
+    ['ReplicaUnavailable', 'Kopya geri yükleme için kullanılamıyor.'],
+  ])('maps part failure %s to plain words', (code, expected) => {
+    expect(describeFailure(code, 'restore').what).toBe(expected)
+  })
+
+  it.each(['log-coverage', 'log-fork', 'differential-base', 'required-member', 'external-full', 'external-log', 'reset-fork'])(
+    'explains broken chain %s and the next step', (code) => {
+      const description = describeFailure(code)
+      expect(description.what).not.toBe(code)
+      expect(description.action).toMatch(/Yeni bir tam yedek alın/)
+    })
+})
+
 describe('delivery failure scope', () => {
   it('keeps shared codes general outside notifications and delivery-specific inside them', () => {
     expect(failureMessage('timeout')).toBe('Zaman aşımına uğradı.')

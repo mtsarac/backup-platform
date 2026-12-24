@@ -39,7 +39,7 @@ export function FileRestoreConfirmStep({ agent, agentId, original, name, scope, 
   return (
     <div className="space-y-4">
       <div className="grid items-start gap-4 lg:grid-cols-2">
-      <Section card title={tx("Onay")} description={tx("Bilgileri kontrol edin. Onayınızdan sonra seçtiğiniz yedekleme bilgisayarı geri yüklemeyi başlatır.")}>
+      <Section title={tx("Onay")} description={tx("Bilgileri kontrol edin. Onayınızdan sonra seçtiğiniz yedekleme bilgisayarı geri yüklemeyi başlatır.")}>
         <div className="space-y-4">
           <Facts>
             <Fact label={tx("Yedekleme bilgisayarı")}>{agent?.hostName ?? agentId}</Fact>
@@ -58,7 +58,7 @@ export function FileRestoreConfirmStep({ agent, agentId, original, name, scope, 
           ]} />
         </div>
       </Section>
-      {precheckData && <Section card title={tx("Ön kontrol")}>
+      {precheckData && <Section title={tx("Ön kontrol")}>
         <PrecheckResults data={precheckData} failed={false} passed={precheckPassed} fileArchive onRecheck={onRecheck} recheckDisabled={precheckStarting || restoreStarting} />
       </Section>}
       </div>

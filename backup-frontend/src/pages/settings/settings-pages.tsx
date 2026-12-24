@@ -33,7 +33,7 @@ export function PersonalNotificationsPage() {
   useLanguage()
   const { tenantId } = useTenant()
   const policy = useNotificationPolicy()
-  return <Section card title={tx('Bildirim tercihlerim')} description={tx('Bildirimler çalışma alanına gönderilir; hangi olayların bildirileceğini çalışma alanı bildirimi belirler.')}>
+  return <Section title={tx('Bildirim tercihlerim')} description={tx('Bildirimler çalışma alanına gönderilir; hangi olayların bildirileceğini çalışma alanı bildirimi belirler.')}>
       <QueryState isPending={policy.isPending} error={policy.error}>
         {policy.data && <div className="space-y-4">
           <Facts columns={2}>
@@ -50,7 +50,7 @@ export function PersonalNotificationsPage() {
 export function GeneralSettingsPage() {
   useLanguage()
   const { tenant } = useTenant()
-  return <Section card title={tx('Genel')} description={tx('Bu çalışma alanının temel bilgileri.')}>
+  return <Section title={tx('Genel')} description={tx('Bu çalışma alanının temel bilgileri.')}>
       <Facts columns={1}>
         <Fact label={tx('Çalışma alanı adı')}>{tenant.name}</Fact>
       </Facts>

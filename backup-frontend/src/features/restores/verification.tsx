@@ -27,8 +27,7 @@ export function ArtifactVerificationSection({ tenantId, artifact, readOnly = fal
   const history = useRestores({ purpose: 'Verification', artifactId: artifact.id, pageSize: state.pageSize, ...(state.page > 1 && { page: state.page }), ...(state.search.trim() && { search: state.search.trim() }), ...(state.filters.status && { status: state.filters.status }), ...(!state.defaultSort && { sort: state.sort.key, dir: state.sort.dir }) })
   if (restoreIneligibility(artifact)) return null
   const rows = history.data?.items ?? []
-  return <Section card flush={rows.length > 0} title={tx("Geri yükleme testi")} description={tx("Backup'ın gerçekten geri yüklenebildiğini geçici, izole bir Database üzerinde kanıtlayın.")}
->
+  return <Section flush={rows.length > 0} title={tx("Geri yükleme testi")} description={tx("Backup'ın gerçekten geri yüklenebildiğini geçici, izole bir Database üzerinde kanıtlayın.")}>
     <div className="space-y-4">
       {history.error ? <ErrorNotice title={tx("Restore testleri yüklenemedi")} error={history.error} scope="restore" onRetry={() => void history.refetch()} />
         : rows.length === 0 && !history.isPending && <p className="text-sm text-muted-foreground">{tx("Henüz test edilmedi.")}</p>}

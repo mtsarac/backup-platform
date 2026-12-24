@@ -36,7 +36,7 @@ export function SubscriptionHistory({ tenantId }: { tenantId: string }) {
     { key: 'startsAt', sortable: true, header: tx('Başlangıç'), render: (row) => formatDateTime(row.startsAt, unknown) },
     { key: 'endsAt', header: tx('Bitiş'), render: (row) => row.endsAt ? formatDateTime(row.endsAt, unknown) : tx('Süresiz') },
   ]
-  return <Section card flush title={tx("Abonelik geçmişi")} description={tx("Değiştirilen ve süresi dolan abonelikler korunur.")}>
+  return <Section flush title={tx("Abonelik geçmişi")} description={tx("Değiştirilen ve süresi dolan abonelikler korunur.")}>
     {isForbidden(query.error)
         ? <AccessDenied what={platformOnlyMessage()} />
         : <DataTable

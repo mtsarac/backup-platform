@@ -42,7 +42,7 @@ function useBandwidthLimit(target: BandwidthTarget, name: string, subject = name
 export function BandwidthLimitSection({ target, name, headingRef }: { target: BandwidthTarget; name: string; headingRef?: Ref<HTMLHeadingElement> }) {
   useLanguage()
   const { limits, actions, dialogs, limit, profile, technical } = useBandwidthLimit(target, name)
-  return <Section card headingRef={headingRef} title={tx('Yükleme hızı sınırı')} description={tx('Bu hedefin yükleme hızı sınırı ve bant genişliği profili.')} actions={actions}>
+  return <Section headingRef={headingRef} title={tx('Yükleme hızı sınırı')} description={tx('Bu hedefin yükleme hızı sınırı ve bant genişliği profili.')} actions={actions}>
     <QueryState isPending={limits.isPending} error={limits.error}>
       {limits.data && <div className="space-y-2">
         <p className="text-sm text-foreground">{limit}</p>

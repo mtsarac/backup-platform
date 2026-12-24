@@ -62,7 +62,7 @@ function RenameForm({ tenantId, name, onClose }: { tenantId: string; name: strin
     if (!large) return
     rename.mutate(draft.trim(), { onSuccess: () => onClose(true) })
   }
-  return <Section card headingRef={focusOnMount} title={tx("Çalışma alanı adı")} description={tx("Ad tüm listelerde ve audit kayıtlarında görünür.")}>
+  return <Section headingRef={focusOnMount} title={tx("Çalışma alanı adı")} description={tx("Ad tüm listelerde ve audit kayıtlarında görünür.")}>
     <form onSubmit={submit} className="space-y-4">
       <div className="max-w-xl"><Field label={tx("Ad")} required>{(control) => <TextInput {...control} value={draft} maxLength={200} required aria-invalid={invalid} onChange={(event) => setDraft(event.target.value)} />}</Field></div>
       {rename.error && <p role="alert" className="text-sm text-error">{errorMessage(rename.error)}</p>}
@@ -83,7 +83,7 @@ function EnrollmentSection({ tenant, editable }: { tenant: PlatformTenantDetail;
   const change = useSetTenantEnrollment(tenant.tenantId)
   const enabled = tenant.enrollment.enabled
   return <>
-    <Section card title={tx("Yedekleme bilgisayarı kaydı")} description={tx("Kaydı kapatmak mevcut yedekleme bilgisayarlarını etkilemez; yalnızca yeni kayıtları engeller.")}
+    <Section title={tx("Yedekleme bilgisayarı kaydı")} description={tx("Kaydı kapatmak mevcut yedekleme bilgisayarlarını etkilemez; yalnızca yeni kayıtları engeller.")}
       actions={editable && <Button role="switch" aria-checked={enabled} aria-label={tx("Yeni yedekleme bilgisayarı kayıtlarına izin ver")} variant="outline" onClick={() => { change.reset(); setConfirmOpen(true) }}>{enabled ? tx('Kaydı kapat') : tx('Kaydı aç')}</Button>} />
     <ConfirmDialog destructive={false} open={confirmOpen} onClose={() => setConfirmOpen(false)} title={enabled ? tx('Bilgisayar kaydı kapatılsın mı?') : tx('Bilgisayar kaydı açılsın mı?')}
       consequence={{
@@ -99,7 +99,7 @@ function EnrollmentSection({ tenant, editable }: { tenant: PlatformTenantDetail;
 function RecentAudit({ tenantId }: { tenantId: string }) {
   useLanguage()
   const query = usePlatformAudit({ tenantId, page: 1, pageSize: 3 })
-  return <Section card flush title={tx("Son audit kayıtları")} actions={<Link className={`${linkClass} text-sm`} to={platformPaths.audit(tenantId)}>{tx("Tüm audit kayıtları")}</Link>}>
+  return <Section flush title={tx("Son audit kayıtları")} actions={<Link className={`${linkClass} text-sm`} to={platformPaths.audit(tenantId)}>{tx("Tüm audit kayıtları")}</Link>}>
     <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>
       {query.data && <AuditTable exception="activity-feed" rows={query.data.items} showTenant={false} emptyMessage={tx("Bu tenant için audit kaydı yok.")} />}
     </QueryState>
@@ -154,7 +154,7 @@ function TenantTabs({ tenant }: { tenant: PlatformTenantDetail }) {
             <KpiCard bare icon={CalendarClock} to={`/tenants/${encodeURIComponent(tenant.tenantId)}/backup-jobs`} label={tx("Etkin yedekleme işleri")} value={tenant.enabledBackupJobs} />
           </Card>
           {renamed && <Notice tone="success">{tx("Tenant adı güncellendi.")}</Notice>}
-          {large && <Section card><SettingRows>
+          {large && <Section ><SettingRows>
             <SettingRow name={tx("Çalışma alanı adı")} value={tenant.name} action={<Button ref={renameButton} variant="outline" size="sm" aria-label={actionName(tx("Değiştir"), tx("Çalışma alanı adı"))} onClick={() => { setRenamed(false); setRenaming(true) }}>{tx("Değiştir")}</Button>} />
           </SettingRows></Section>}
           <RecentAudit tenantId={tenant.tenantId} />
@@ -168,7 +168,7 @@ function TenantTabs({ tenant }: { tenant: PlatformTenantDetail }) {
         <PlatformTenantConnections tenantId={tenant.tenantId} tenantName={tenant.name} editable={large} />
       </>}
       {tab === 'computers' && <>
-        <Section card title={tx("Yedekleme bilgisayarlarının durumu")}><AgentBreakdown counts={tenant.agents} /></Section>
+        <Section title={tx("Yedekleme bilgisayarlarının durumu")}><AgentBreakdown counts={tenant.agents} /></Section>
         <EnrollmentSection tenant={tenant} editable={large} />
         <TechnicalDetails items={[{ label: tx('Kayıt ayarı son değişiklik'), value: formatDateTime(tenant.enrollment.changedAt) }]} />
       </>}

@@ -14263,6 +14263,28 @@ export interface components {
             overlapPolicy: components["schemas"]["BackupOverlapPolicy"];
             policy: components["schemas"]["BackupRetryPolicyView"];
         };
+        BackupRunChainMemberView: {
+            /** Format: uuid */
+            runId: string;
+            /** Format: uuid */
+            artifactId: string;
+            backupType: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: double */
+            firstLsn?: null | number;
+            /** Format: double */
+            lastLsn?: null | number;
+        };
+        BackupRunChainView: {
+            /** Format: uuid */
+            id: string;
+            admissionState: string;
+            brokenReason: null | string;
+            members: components["schemas"]["BackupRunChainMemberView"][];
+        };
         BackupRunPage: {
             items: components["schemas"]["BackupRunView"][];
             /** Format: int64 */
@@ -14312,6 +14334,7 @@ export interface components {
             sizeAnomalyDeviationRatio?: null | number;
             /** Format: int64 */
             sizeAnomalyBaselineBytes?: null | number;
+            chain?: null | components["schemas"]["BackupRunChainView"];
             isSizeAnomaly?: boolean;
             pauseReason?: null | components["schemas"]["BackupPauseReasonView"];
             pauseRequested?: boolean;

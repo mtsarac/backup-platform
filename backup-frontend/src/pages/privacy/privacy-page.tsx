@@ -25,10 +25,10 @@ export function PrivacyPage() {
     <main className="mx-auto max-w-3xl space-y-10 px-4 py-12">
       <PageHeader title={tx("Gizlilik politikası")} description={tx("Bu metin KVKK ve GDPR ilkelerine uygun olarak hazırlanmış bir örnektir; bağlayıcı politika metni değildir.")} />
       <Notice tone="warning" title={tx("Örnek metin")}>{tx("Bu metin bir örnektir ve şirket tarafından gözden geçirilip düzeltilecektir. Hukuki danışmanlık yerine geçmez.")}</Notice>
-      <Section title={tx("Veri sorumlusu")}>
+      <Section plain title={tx("Veri sorumlusu")}>
         <p className="text-sm leading-6">{tx("Şirket unvanı, adresi ve iletişim bilgileri bu alanda duyurulacaktır. Bu bölüm, şirket bilgileri netleştiğinde güncellenecektir.")}</p>
       </Section>
-      <Section title={tx("Toplanan veriler ve işlenme amaçları")}>
+      <Section plain title={tx("Toplanan veriler ve işlenme amaçları")}>
         <ul className="list-disc space-y-2 pl-5 text-sm leading-6">
           <li>{tx("Hesap verileri: kullanıcı adları, adlar ve e-posta adresleri, hesapların oluşturulması ve hizmetin sunulması için işlenir.")}</li>
           <li>{tx("Demo talebi verileri: ad, şirket, e-posta ve mesaj bilgileri, talebinizi yanıtlamak için işlenir.")}</li>
@@ -36,17 +36,17 @@ export function PrivacyPage() {
           <li>{tx("Müşteri yedek verileri: yedeklenen dosyalar ve veritabanları, kiracının talimatı doğrultusunda yedekleme ve geri yükleme için işlenir.")}</li>
         </ul>
       </Section>
-      <Section title={tx("Saklama süreleri")}>
+      <Section plain title={tx("Saklama süreleri")}>
         <ul className="list-disc space-y-2 pl-5 text-sm leading-6">
           <li>{tx("Demo talepleri, silininceye kadar saklanır.")}</li>
           <li>{tx("Silinen hesaplara ait veriler, 30 gün sonra kaldırılır.")}</li>
           <li>{tx("Yedekler, kiracının belirlediği saklama süresine göre tutulur.")}</li>
         </ul>
       </Section>
-      <Section title={tx("Haklarınız")}>
+      <Section plain title={tx("Haklarınız")}>
         <p className="text-sm leading-6">{tx("Kişisel verilerinize erişme, yanlış verilerin düzeltilmesini isteme ve verilerinizin silinmesini talep etme hakkına sahipsiniz. Talepleriniz için aşağıdaki iletişim kanalını kullanabilirsiniz.")}</p>
       </Section>
-      <Section title={tx("İletişim")}>
+      <Section plain title={tx("İletişim")}>
         <p className="text-sm leading-6">{tx("İletişim adresi ve e-postası: bu bilgiler şirket bilgileri netleştiğinde buraya yazılacaktır.")}</p>
       </Section>
     </main>

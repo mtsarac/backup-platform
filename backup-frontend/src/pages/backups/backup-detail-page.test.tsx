@@ -392,3 +392,93 @@ it('shows the run in the content header breadcrumb with the history list as its 
   expect(within(nav).getByRole('link', { name: 'Yedekleme denemeleri' })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs')
   expect(within(nav).getByText('Günlük SQL yedeği')).toHaveAttribute('aria-current', 'page')
 })
+
+describe('run detail backup type and chain', () => {
+  const chainId = 'chain-11111111-1111-4111-8111-111111111111'
+  const member = (runId: string, backupType: string, createdAt: string) => ({
+    runId, artifactId: `artifact-${runId}`, backupType, createdAt, sizeBytes: 1024, firstLsn: 1000, lastLsn: 2000,
+  })
+  const members = [
+    member('run-full', 'Full', '2026-10-06T09:00:00Z'),
+    member('run-diff', 'Differential', '2026-10-06T10:00:00Z'),
+    member('run-log-1', 'TransactionLog', '2026-10-06T10:15:00Z'),
+    member('run-log-2', 'TransactionLog', '2026-10-06T10:30:00Z'),
+    member('run-log-3', 'TransactionLog', '2026-10-06T10:45:00Z'),
+  ]
+  const chain = { id: chainId, admissionState: 'Active', brokenReason: null, members }
+  const factValue = (label: string) => within(within(screen.getByRole('region', { name: 'Yedekleme denemesi özeti' })).getByText(label).parentElement!).getByRole('definition')
+
+  it('shows the chain state and opens the shared chain table from the summary', () => {
+    state.query.data = makeRun({ id: 'run-log-3', backupType: 'TransactionLog', status: 'Succeeded', chain })
+    renderDetail()
+    expect(factValue('Zincir')).toHaveTextContent('Kesintisiz')
+    expect(screen.getByRole('tab', { name: 'Zincir' })).toBeInTheDocument()
+    expect(screen.queryByText(/Her satır aynı zincirin/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Zinciri göster' }))
+    expect(screen.getByRole('table', { name: 'Zincirdeki yedekler' })).toBeInTheDocument()
+    expect(screen.getByText(/Zincir, tam, fark ve işlem günlüğü yedeklerinin birlikte geri yüklendiği dizidir/)).toBeInTheDocument()
+    expect(screen.queryByText('Yedek sonucu')).not.toBeInTheDocument()
+    expect(screen.getAllByText('1,02 KB').length).toBe(5)
+    expect(screen.getAllByRole('link', { name: 'Yedeği aç' }).map(link => link.getAttribute('href'))).toContain('/tenants/tenant-a/backup-runs/run-log-3')
+    expect(screen.getAllByRole('link', { name: 'Yedeği aç' })).toHaveLength(5)
+    expect(screen.queryByText(chainId)).not.toBeInTheDocument()
+    expect(screen.queryByText(/1000 - 2000/)).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Yedek türü' })[0]!).toBeInTheDocument()
+  })
+
+  it.each([['Full', 'Tam yedek'], ['Differential', 'Fark yedeği'], ['TransactionLog', 'İşlem günlüğü yedeği']] as const)('names the %s backup type on the run detail', (backupType, label) => {
+    state.query.data = makeRun({ backupType, status: 'Succeeded', chain })
+    renderDetail()
+    expect(factValue('Yedek türü')).toHaveTextContent(label)
+    expect(factValue('Zincir')).toHaveTextContent('Kesintisiz')
+  })
+
+  it('pages two hundred chain members and filters by type', () => {
+    const many = Array.from({ length: 200 }, (_, index) => member(`run-${index}`, index === 0 ? 'Full' : 'TransactionLog', `2026-10-06T${String(Math.floor(index / 60) + 8).padStart(2, '0')}:${String(index % 60).padStart(2, '0')}:00Z`))
+    state.query.data = makeRun({ id: 'run-0', backupType: 'Full', status: 'Succeeded', chain: { id: chainId, admissionState: 'Active', brokenReason: null, members: many } })
+    renderDetail()
+    fireEvent.click(screen.getByRole('button', { name: 'Zinciri göster' }))
+    expect(screen.getByRole('table', { name: 'Zincirdeki yedekler' })).toBeInTheDocument()
+    expect(within(screen.getByRole('table', { name: 'Zincirdeki yedekler' })).getAllByRole('row')).toHaveLength(11)
+    expect(screen.getByText(/200/)).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Yedek türü' })[0]!)
+    fireEvent.click(screen.getByRole('button', { name: 'Tam yedek' }))
+    expect(within(screen.getByRole('table', { name: 'Zincirdeki yedekler' })).getAllByRole('row')).toHaveLength(2)
+  })
+
+  it('explains a closed chain in the chain tab', () => {
+    state.query.data = makeRun({ id: 'run-full', backupType: 'Full', status: 'Succeeded', chain: { id: chainId, admissionState: 'Closed', brokenReason: null, members: members.slice(0, 1) } })
+    renderDetail()
+    expect(factValue('Zincir')).toHaveTextContent('Kapandı')
+    fireEvent.click(screen.getByRole('button', { name: 'Zinciri göster' }))
+    expect(screen.getByText(/Yeni bir tam yedek sonraki zinciri başlattı; bu zincir kapandı\./)).toBeInTheDocument()
+  })
+
+  it('keeps only this backup LSN range and the chain id under collapsed technical details', async () => {
+    const own = member('run-full', 'Full', '2026-10-06T09:00:00Z')
+    const other = { ...member('run-other', 'TransactionLog', '2026-10-06T10:00:00Z'), firstLsn: 9000, lastLsn: 9999 }
+    state.query.data = makeRun({ id: 'run-full', backupType: 'Full', status: 'Succeeded', chain: { id: chainId, admissionState: 'Active', brokenReason: null, members: [own, other] } })
+    renderDetail()
+    expect(factValue('Yedek türü')).toHaveTextContent('Tam yedek')
+    fireEvent.click(screen.getByRole('tab', { name: 'Teknik ayrıntılar' }))
+    const region = screen.getByRole('region', { name: 'Yedekleme denemesi ayrıntıları' })
+    await userEvent.click(within(region).getByRole('button', { name: 'Teknik ayrıntılar' }))
+    const details = within(screen.getByRole('region', { name: 'Teknik ayrıntılar' }))
+    expect(details.getByText(`${chainId}`)).toBeInTheDocument()
+    expect(details.getByText('1000 - 2000')).toBeInTheDocument()
+    expect(details.queryByText('9000 - 9999')).not.toBeInTheDocument()
+  })
+
+  it('shows the ChainBroken reason once without retry or chain for a failed run', async () => {
+    state.query.data = makeRun({ id: 'run-log-3', backupType: 'TransactionLog', status: 'Failed', reasonCode: 'ChainBroken', chain: null })
+    const { container } = renderDetail()
+    expect(screen.getAllByText('Bu yedeğin zinciri koptu, bu yüzden yedek saklanmadı. Yeni bir tam yedek alın.')).toHaveLength(1)
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(screen.queryByText('ChainBroken')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Yeniden dene' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Zincir' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Koptu')).not.toBeInTheDocument()
+    const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
+    expect(result.violations).toEqual([])
+  })
+})

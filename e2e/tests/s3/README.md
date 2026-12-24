@@ -1,4 +1,4 @@
-# E2E Slice S3 — Linux Agent (`virtual-fedora`)
+# E2E Slice S3: Linux Agent (virtual-fedora)
 
 Covers `docs/e2e/PLAN.md` Slice S3 and its screen checklist for `/agents*`, `/enrollment`, `/first-backup`, `/backup-jobs*`, `/backup-runs*`, `/restores*`, and `/backup-shares`.
 

@@ -43,7 +43,7 @@ export function DashboardStorage() {
     onChange: value => state.setFilter('quotaState', value === 'all' ? '' : value),
     options: Object.entries(quotaNames).map(([value, label]) => ({ value, label })),
   }
-  return <Section title={tx('Depolama kullanımı')} card flush
+  return <Section title={tx('Depolama kullanımı')} flush
     actions={<Link className={`${linkClass} text-sm`} to={platformPaths.storage}>{tx('Tüm depolama kullanımı')}</Link>}>
     {isForbidden(query.error)
       ? <AccessDenied what={platformOnlyMessage()} />
