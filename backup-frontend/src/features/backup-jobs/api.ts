@@ -11,14 +11,14 @@ export const getBackupJobs = (tenantId: string, signal?: AbortSignal, includeArc
 export const getBackupJob = (tenantId: string, id: string, signal?: AbortSignal) => apiRequest<BackupJob>(jobPath(tenantId, id), { signal })
 export const getBackupJobHealth = (tenantId: string, id: string, signal?: AbortSignal) => apiRequest<BackupJobHealth>(`${jobPath(tenantId, id)}/health`, { signal })
 export const getOccurrences = (tenantId: string, id: string, signal?: AbortSignal) => apiRequest<Occurrence[]>(`${jobPath(tenantId, id)}/schedule/occurrences?limit=10`, { signal })
-export function saveBackupJob(tenantId: string, input: BackupJobInput, id?: string, idempotencyKey?: string) {
+export function saveBackupJob(tenantId: string, input: BackupJobInput, id?: string, idempotencyKey?: string, version?: string | null) {
   const { plan, ...rest } = input
   const wirePlan = plan ? { entries: plan.entries.map(entry => ({ backupType: entry.backupType, schedule: { enabled: entry.schedule.enabled, cronExpression: entry.schedule.cronExpression, timeZone: entry.schedule.timeZone, missedRunGraceSeconds: entry.schedule.missedRunGraceSeconds } })), ...(plan.confirmNextFullIsAnchor ? { confirmNextFullIsAnchor: true } : {}) } : undefined
   if (!id) return apiRequest<BackupJob>(jobPath(tenantId), { method: 'POST', json: { ...rest, ...(wirePlan ? { plan: wirePlan } : {}) }, ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}) })
-  return apiRequest<BackupJob>(jobPath(tenantId, id), { method: 'PUT', json: { ...rest, ...(wirePlan ? { plan: wirePlan } : {}) } })
+  return apiRequest<BackupJob>(jobPath(tenantId, id), { method: 'PUT', json: { ...rest, ...(wirePlan ? { plan: wirePlan } : {}), ...(version != null ? { version } : {}) } })
 }
-export const changeBackupPlan = (tenantId: string, id: string, plan: NonNullable<BackupJobInput['plan']>) => apiRequest<BackupJob>(`${jobPath(tenantId, id)}/plan`, { method: 'PUT', json: plan })
-export const changeBackupRetention = (tenantId: string, id: string, retention: NonNullable<BackupJobInput['retention']>) => apiRequest<BackupJob>(`${jobPath(tenantId, id)}/retention`, { method: 'PUT', json: retention })
+export const changeBackupPlan = (tenantId: string, id: string, plan: NonNullable<BackupJobInput['plan']>, version?: string | null) => apiRequest<BackupJob>(`${jobPath(tenantId, id)}/plan`, { method: 'PUT', json: { ...plan, ...(version != null ? { version } : {}) } })
+export const changeBackupRetention = (tenantId: string, id: string, retention: NonNullable<BackupJobInput['retention']>, version?: string | null) => apiRequest<BackupJob>(`${jobPath(tenantId, id)}/retention`, { method: 'PUT', json: { ...retention, ...(version != null ? { version } : {}) } })
 export const setJobEnabled = (tenantId: string, id: string, enabled: boolean) => apiRequest<BackupJob>(`${jobPath(tenantId, id)}/${enabled ? 'enable' : 'disable'}`, { method: 'POST' })
 export const startJobRun = (tenantId: string, id: string, key: string) => apiRequest<BackupRun>(`${jobPath(tenantId, id)}/runs`, { method: 'POST', headers: { 'Idempotency-Key': key } })
 export const archiveBackupJob = (tenantId: string, id: string) => apiRequest<void>(jobPath(tenantId, id), { method: 'DELETE' })

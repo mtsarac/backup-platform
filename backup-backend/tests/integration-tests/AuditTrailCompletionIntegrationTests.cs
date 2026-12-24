@@ -23,7 +23,7 @@ public sealed class AuditTrailCompletionIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal("session", login.TargetType);
         Assert.Null(login.TenantId);
 
-        var anonymous = new BrowserSession(world.Factory.CreateBrowser());
+        var anonymous = new BrowserSession(world.Factory.CreateBrowser(), world.Database);
         foreach (var identifier in new[] { setup.Account.Identifier, "secret-input/not-a-login", null })
         {
             using var denied = await anonymous.SendAsync(HttpMethod.Post, "/api/auth/login",

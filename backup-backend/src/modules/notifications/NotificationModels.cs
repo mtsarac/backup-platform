@@ -51,7 +51,8 @@ public enum NotificationOutcome
     LimitReached,
     TransportNotConfigured,
     TestRateLimited,
-    ConcurrentUpdate
+    ConcurrentUpdate,
+    VersionConflict
 }
 
 public sealed record NotificationResult<T>(NotificationOutcome Outcome, T? Value = default) where T : class
@@ -121,7 +122,7 @@ public interface INotificationStore
     Task<int> GetHistoryRetentionDaysAsync(CancellationToken cancellationToken);
     Task SetHistoryRetentionDaysAsync(int days, NotificationActor actor, CancellationToken cancellationToken);
     Task<NotificationTransportSettings?> GetTransportAsync(string key, CancellationToken cancellationToken);
-    Task<TransportMutationResult> MutateTransportAsync(string key, NotificationActor actor, Func<NotificationTransportSettings, TransportChange?> mutate, CancellationToken cancellationToken);
+    Task<TransportMutationResult> MutateTransportAsync(string key, NotificationActor actor, Func<NotificationTransportSettings, TransportChange?> mutate, CancellationToken cancellationToken, string? expectedVersion = null, bool enforceVersion = false);
 
     Task<IReadOnlyList<NotificationPolicy>> ListEnabledPoliciesAsync(CancellationToken cancellationToken);
     Task<bool> InTenantSessionAsync(TenantId tenantId, Func<INotificationSession, Task> work, CancellationToken cancellationToken);
@@ -160,7 +161,7 @@ public sealed record NotificationDeliveryView(
     string TargetDisplay, string Status, int Attempts, string? ErrorCode, DateTimeOffset? NextAttemptAt, DateTimeOffset? SentAt, DateTimeOffset CreatedAt);
 
 public sealed record NotificationTransportView(
-    string Key, bool Enabled, bool Configured, IReadOnlyDictionary<string, string> Configuration, bool HasSecret, DateTimeOffset? SecretUpdatedAt, DateTimeOffset? UpdatedAt);
+    string Key, bool Enabled, bool Configured, IReadOnlyDictionary<string, string> Configuration, bool HasSecret, DateTimeOffset? SecretUpdatedAt, DateTimeOffset? UpdatedAt, string? Version = null);
 
 public sealed record PolicyCommand(
     bool? Enabled, IReadOnlyList<string>? EventTypes, string? MinimumSeverity, IReadOnlyList<string>? ChannelKinds, bool? RecoveryNotifications,
@@ -171,4 +172,4 @@ public sealed record CreateChannelCommand(string? Kind, string? Name, string? Ta
 
 public sealed record UpdateChannelCommand(string? Name, string? Target, string? Authentication);
 
-public sealed record TransportCommand(bool Enabled, IReadOnlyDictionary<string, string?> Values);
+public sealed record TransportCommand(bool Enabled, IReadOnlyDictionary<string, string?> Values, string? Version = null, bool CheckVersion = false);

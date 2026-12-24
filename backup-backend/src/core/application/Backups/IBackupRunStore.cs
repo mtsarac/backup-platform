@@ -58,7 +58,7 @@ public sealed record BackupRetryResult(BackupRetryOutcome Outcome, BackupRun? Ru
 public sealed record BackupRetryStarted(Guid RunId, AgentId AgentId);
 
 public sealed record BackupJobUpdate(string Name, AgentId AgentId, BackupConfiguration Configuration, BackupRetryPolicy? RetryPolicy, BackupOverlapPolicy? OverlapPolicy,
-    Action<BackupJob>? ApplyUnderLock = null, Action<BackupJob>? ObserveBeforeUpdate = null);
+    Action<BackupJob>? ApplyUnderLock = null, Action<BackupJob>? ObserveBeforeUpdate = null, uint? ExpectedVersion = null);
 
 public interface IBackupRunStore
 {

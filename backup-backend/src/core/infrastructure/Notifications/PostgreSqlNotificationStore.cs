@@ -1,3 +1,4 @@
+using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Lists;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Contracts.Flags;
@@ -268,23 +269,34 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
     public async Task<NotificationTransportSettings?> GetTransportAsync(string key, CancellationToken cancellationToken)
     {
         await using var context = Open();
-        return await context.NotificationTransports.AsNoTracking().SingleOrDefaultAsync(settings => settings.Key == key, cancellationToken);
+        var settings = await context.NotificationTransports.AsNoTracking().SingleOrDefaultAsync(item => item.Key == key, cancellationToken);
+        if (settings is not null) settings.SetVersion(context.Entry(settings).Property<uint>("xmin").CurrentValue.ToString());
+        return settings;
     }
 
     public async Task<TransportMutationResult> MutateTransportAsync(
-        string key, NotificationActor actor, Func<NotificationTransportSettings, TransportChange?> mutate, CancellationToken cancellationToken)
+        string key, NotificationActor actor, Func<NotificationTransportSettings, TransportChange?> mutate, CancellationToken cancellationToken, string? expectedVersion = null, bool enforceVersion = false)
     {
         await using var context = Open();
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await LockAsync(context, "notifications:transport:" + key, cancellationToken);
         var existing = await context.NotificationTransports.SingleOrDefaultAsync(settings => settings.Key == key, cancellationToken);
+        if (enforceVersion)
+        {
+            var parsed = BackupVersion.Parse(expectedVersion);
+            var current = existing is null ? (uint?)null : context.Entry(existing).Property<uint>("xmin").CurrentValue;
+            if (existing is null ? expectedVersion is not null : parsed is null || parsed != current)
+                return new(NotificationOutcome.VersionConflict);
+        }
         var settings = existing ?? new NotificationTransportSettings(key, time.GetUtcNow());
+        settings.SetVersion((existing is null ? (uint?)null : context.Entry(existing).Property<uint>("xmin").CurrentValue)?.ToString());
         var change = mutate(settings);
         if (change is null) return new(NotificationOutcome.Unchanged, settings);
         if (existing is null) context.NotificationTransports.Add(settings);
         context.RecordAudit(AuditEvent.Record(time.GetUtcNow(), actor.UserId, actor.Kind, change.AuditAction, null, NotificationAuditActions.TransportTarget, key,
             new Dictionary<string, object?> { ["enabled"] = settings.Enabled, ["hasSecret"] = settings.HasSecret }));
         await context.SaveChangesAsync(cancellationToken);
+        settings.SetVersion(context.Entry(settings).Property<uint>("xmin").CurrentValue.ToString());
         if (!settings.Enabled)
         {
             var now = time.GetUtcNow();

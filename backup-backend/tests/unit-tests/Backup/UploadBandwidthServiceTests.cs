@@ -115,7 +115,7 @@ public sealed class UploadBandwidthServiceTests
         public Task<UploadBandwidthSettings> GetAsync(TenantId tenantId, CancellationToken cancellationToken) =>
             Task.FromResult(new UploadBandwidthSettings(null, new Dictionary<Guid, long>(), new Dictionary<Guid, long>()));
 
-        public Task<bool> SetAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, long? bytesPerSecond, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
+        public Task<bool> SetAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, long? bytesPerSecond, UserId actor, DateTimeOffset now, CancellationToken cancellationToken, uint? expectedVersion = null)
         {
             Sets++;
             LastSet = bytesPerSecond;
@@ -136,7 +136,7 @@ public sealed class UploadBandwidthServiceTests
         public Task<bool> DeleteProfileAsync(TenantId tenantId, Guid profileId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) =>
             Task.FromResult(true);
 
-        public Task<bool> AssignProfileAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, Guid? profileId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) =>
+        public Task<bool> AssignProfileAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, Guid? profileId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken, uint? expectedVersion = null) =>
             Task.FromResult(true);
     }
 }

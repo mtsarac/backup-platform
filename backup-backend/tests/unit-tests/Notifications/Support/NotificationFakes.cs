@@ -38,7 +38,7 @@ internal class FakeNotificationStore : INotificationStore
     public Task<bool> RetryFailedDeliveryAsync(Guid id, NotificationActor actor, CancellationToken cancellationToken) => throw new NotSupportedException();
     public virtual Task<int> GetHistoryRetentionDaysAsync(CancellationToken cancellationToken) => Task.FromResult(90);
     public Task SetHistoryRetentionDaysAsync(int days, NotificationActor actor, CancellationToken cancellationToken) => throw new NotSupportedException();
-    public Task<TransportMutationResult> MutateTransportAsync(string key, NotificationActor actor, Func<NotificationTransportSettings, TransportChange?> mutate, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<TransportMutationResult> MutateTransportAsync(string key, NotificationActor actor, Func<NotificationTransportSettings, TransportChange?> mutate, CancellationToken cancellationToken, string? expectedVersion = null, bool enforceVersion = false) => throw new NotSupportedException();
     public Task<IReadOnlyList<NotificationPolicy>> ListEnabledPoliciesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<int> PruneAsync(DateTimeOffset olderThan, CancellationToken cancellationToken) => throw new NotSupportedException();
 }

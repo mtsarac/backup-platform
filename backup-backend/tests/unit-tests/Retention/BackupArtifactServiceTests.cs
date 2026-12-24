@@ -15,7 +15,7 @@ public sealed class BackupArtifactServiceTests
         public UserId? Actor { get; private set; }
         public DateTimeOffset? ChangedAt { get; private set; }
 
-        public Task<BackupJob?> ModifyJobAsync(TenantId tenantId, Guid jobId, Action<BackupJob> change, CancellationToken cancellationToken, UserId? actor = null, DateTimeOffset? now = null)
+        public Task<BackupJob?> ModifyJobAsync(TenantId tenantId, Guid jobId, Action<BackupJob> change, CancellationToken cancellationToken, UserId? actor = null, DateTimeOffset? now = null, uint? expectedVersion = null)
         {
             if (job is null || job.TenantId != tenantId || job.Id != jobId) return Task.FromResult<BackupJob?>(null);
             change(job);

@@ -11,16 +11,16 @@ namespace BackupPlatform.Application.Backups;
 
 public sealed record BackupRetryPolicyRequest(int? MaxAttempts = null, double? InitialDelaySeconds = null, double? MaxDelaySeconds = null, string? Backoff = null, double? Jitter = null);
 public sealed record BackupRetryPolicyView(int MaxAttempts, double InitialDelaySeconds, double MaxDelaySeconds, string Backoff, double Jitter);
-public sealed record BackupRetentionPolicyRequest(bool? Enabled = null, double? KeepForSeconds = null, double? DeleteGracePeriodSeconds = null);
+public sealed record BackupRetentionPolicyRequest(bool? Enabled = null, double? KeepForSeconds = null, double? DeleteGracePeriodSeconds = null, string? Version = null);
 public sealed record BackupRetentionPolicyView(bool Enabled, double KeepForSeconds, double DeleteGracePeriodSeconds);
 public sealed record CreateBackupJobRequest(string Name, Guid AgentId, BackupExecutionConfiguration Configuration, BackupRetryPolicyRequest? RetryPolicy = null, string? OverlapPolicy = null, BackupPlanRequest? Plan = null, BackupRetentionPolicyRequest? Retention = null, bool? Enabled = null);
 public sealed record UpdateBackupJobRequest(string Name, Guid AgentId, BackupExecutionConfiguration Configuration, BackupRetryPolicyRequest? RetryPolicy = null, string? OverlapPolicy = null,
-    BackupPlanRequest? Plan = null, BackupRetentionPolicyRequest? Retention = null, bool? Enabled = null);
+    BackupPlanRequest? Plan = null, BackupRetentionPolicyRequest? Retention = null, bool? Enabled = null, string? Version = null);
 public sealed record BackupJobUpdated(BackupJobView Job, string? ReplacedCredentialReference);
 public sealed record BackupLastRunView(Guid Id, BackupRunViewStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, string? ReasonCode);
 public sealed record BackupChainView(Guid Id, string AdmissionState, Guid AnchorArtifactId, string DatabaseName, Guid DatabaseFamilyId,
     DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt, DateTimeOffset LastMemberAt, string? BrokenReason);
-public sealed record BackupJobView(Guid Id, Guid AgentId, string Name, [property: JsonConverter(typeof(JsonStringEnumConverter<BackupOverlapPolicy>))] BackupOverlapPolicy OverlapPolicy, BackupRetryPolicyView RetryPolicy, bool Enabled, DateTimeOffset CreatedAt, BackupExecutionConfiguration Configuration, BackupPlanView? Plan = null, BackupRetentionPolicyView? Retention = null, BackupLastRunView? LastRun = null, string? AgentName = null, DateTimeOffset? NextOccurrenceAt = null, DateTimeOffset? ArchivedAt = null, bool AgentRevoked = false, BackupChainView? Chain = null, RestorePointWindowView? RestorableWindow = null, bool RestoreOnlyByDownload = false);
+public sealed record BackupJobView(Guid Id, Guid AgentId, string Name, [property: JsonConverter(typeof(JsonStringEnumConverter<BackupOverlapPolicy>))] BackupOverlapPolicy OverlapPolicy, BackupRetryPolicyView RetryPolicy, bool Enabled, DateTimeOffset CreatedAt, BackupExecutionConfiguration Configuration, BackupPlanView? Plan = null, BackupRetentionPolicyView? Retention = null, BackupLastRunView? LastRun = null, string? AgentName = null, DateTimeOffset? NextOccurrenceAt = null, DateTimeOffset? ArchivedAt = null, bool AgentRevoked = false, BackupChainView? Chain = null, RestorePointWindowView? RestorableWindow = null, bool RestoreOnlyByDownload = false, string? Version = null);
 public sealed record BackupRunChainMemberView(Guid RunId, Guid ArtifactId, string BackupType, DateTimeOffset CreatedAt, long SizeBytes, decimal? FirstLsn = null, decimal? LastLsn = null);
 public sealed record BackupRunChainView(Guid Id, string AdmissionState, string? BrokenReason, IReadOnlyList<BackupRunChainMemberView> Members);
 public sealed record BackupRunView(Guid Id, Guid JobId, Guid AgentId, BackupRunViewStatus Status, string BackupType, BackupTriggerView TriggerType, BackupExecutionConfiguration Configuration, int CurrentAttemptNumber, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, DateTimeOffset? CancellationRequestedAt, string? ReasonCode, string? Reason, BackupRetryView Retry, IReadOnlyList<BackupAttemptView> Attempts, DateTimeOffset? ScheduledFor = null, double? ScheduleDelaySeconds = null, DateTimeOffset? ClaimDeadline = null, BackupRetentionPolicyView? Retention = null, string? JobName = null, string? AgentName = null, BackupReplicationView? Replication = null, BackupSizeAnomalyView? SizeAnomalyStatus = null, double? SizeAnomalyDeviationRatio = null, long? SizeAnomalyBaselineBytes = null, BackupRunChainView? Chain = null)
@@ -130,7 +130,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
             {
                 previousReference = previous.Configuration.DatabaseCredentialReference;
                 wasCopyOnly = previous.Configuration.CopyOnly;
-            });
+            }, BackupVersion.Parse(request.Version));
         var job = await store.UpdateJobAsync(tenantId, jobId, command, cancellationToken, actor, now);
         if (job is null) return null;
         return new BackupJobUpdated(ToView(job, now), previousReference is not null && previousReference != job.Configuration.DatabaseCredentialReference ? previousReference : null);
