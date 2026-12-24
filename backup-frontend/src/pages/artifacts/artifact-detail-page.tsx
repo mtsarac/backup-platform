@@ -61,7 +61,7 @@ export function ArtifactDetail({ id, answers = true, verification = true, techni
   const deletion = useDeletionCheck(tenantId, id, dialogOpen)
   const { startRepair, cancelRepair } = useReplicaRepair(tenantId, id)
   const repairQuery = useRepairStatus(tenantId, id, activeRepairId)
-  const restoreTests = useRestores({ purpose: 'Verification', artifactId: id, pageSize: 10 })
+  const restoreTests = useRestores({ purpose: 'Verification', artifactId: id, pageSize: 10 }, Boolean(id))
   const latestRestoreTest = restoreTests.data?.items?.[0]
   const restoreTestOutcome = restoreTests.isPending || restoreTests.error ? undefined : latestRestoreTest ? latestRestoreTest.verificationOutcome ?? latestRestoreTest.status : null
   const repairsQuery = useArtifactRepairs(tenantId, id)

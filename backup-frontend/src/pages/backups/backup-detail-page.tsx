@@ -167,7 +167,7 @@ function BackupDetail({ id }: { id: string }) {
   const run = query.data
   const artifact = run?.attempts.flatMap(attempt => attempt.artifacts).at(-1)
   const replication = run?.replication ?? artifact?.replication
-  const restoreTests = useRestores({ purpose: 'Verification', artifactId: artifact?.id ?? 'missing', pageSize: 10 })
+  const restoreTests = useRestores({ purpose: 'Verification', artifactId: artifact?.id, pageSize: 10 }, Boolean(artifact?.id))
   const latestRestoreTest = restoreTests.data?.items?.[0]
   const restoreTestOutcome = restoreTests.isPending || restoreTests.error ? undefined : latestRestoreTest ? latestRestoreTest.verificationOutcome ?? latestRestoreTest.status : null
   const facts = artifact ? backupFacts(artifact, restoreTestOutcome) : undefined
