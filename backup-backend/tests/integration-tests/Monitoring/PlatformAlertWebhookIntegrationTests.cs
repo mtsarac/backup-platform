@@ -277,7 +277,7 @@ public sealed class PlatformAlertWebhookIntegrationTests
 
             var delivery = Assert.Single(await world.DeliveriesAsync());
             Assert.Equal((NotificationDeliveryStatus.Cancelled, "condition_recovered"), (delivery.Status, delivery.ErrorCode));
-            Assert.NotEqual(NotificationSeverity.Info, delivery.Severity);
+            Assert.DoesNotContain("sona erdi", delivery.Title);
         });
     }
 
@@ -595,7 +595,7 @@ public sealed class PlatformAlertWebhookIntegrationTests
             await world.Processor(hook.Port).ProcessAsync("owner-2", default);
 
             var delivery = Assert.Single(await world.DeliveriesAsync());
-            Assert.NotEqual(NotificationSeverity.Info, delivery.Severity);
+            Assert.DoesNotContain("sona erdi", delivery.Title);
         });
     }
 

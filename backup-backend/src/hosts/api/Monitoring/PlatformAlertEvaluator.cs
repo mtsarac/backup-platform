@@ -194,30 +194,30 @@ public static class PlatformAlertEvaluator
             CertificateSources.AgentMtls => entry.State switch
             {
                 CertificateStates.Unknown => tr
-                    ? ("Yedekleme bilgisayarı sertifikasının bitiş tarihi okunamıyor", "En az bir yedekleme bilgisayarı sertifikasının bitiş tarihi okunamıyor.", "Yedekleme bilgisayarlarını kontrol edin ve gerekiyorsa bilgisayarı yeniden kaydedin.")
-                    : ("Backup computer certificate expiry cannot be read", "The expiry date of at least one backup computer certificate cannot be read.", "Check the backup computers and register a computer again if needed."),
+                    ? ("Yedekleme bilgisayarı sertifikasının bitiş tarihi okunamıyor", "En az bir yedekleme bilgisayarı sertifikasının bitiş tarihi okunamıyor.", "Yedekleme bilgisayarlarını kontrol edin ve gerekiyorsa müşteriden bilgisayarı kendi çalışma alanında yeniden kaydetmesini isteyin.")
+                    : ("Backup computer certificate expiry cannot be read", "The expiry date of at least one backup computer certificate cannot be read.", "Check the backup computers and, if needed, ask the customer to register a computer again in their workspace."),
                 _ => tr
                     ? (entry.State == CertificateStates.Expired ? "Yedekleme bilgisayarı sertifikasının süresi doldu" : "Yedekleme bilgisayarı sertifikasının süresi dolmak üzere",
                         $"{entry.Count} yedekleme bilgisayarı sertifikasının süresi dolmuş veya {entry.WarningDays} gün içinde dolacak.",
-                        "Bu bilgisayarların açık ve bağlı olduğunu kontrol edin, sertifikası yenilenmeyen bilgisayarı yeniden kaydedin.")
+                        "Bu bilgisayarların açık ve bağlı olduğunu kontrol edin. Sertifikası yenilenmeyen bilgisayar için müşteriden kendi çalışma alanında yeniden kayıt yapmasını isteyin.")
                     : (entry.State == CertificateStates.Expired ? "Backup computer certificate has expired" : "Backup computer certificate is about to expire",
                         $"{entry.Count} backup computer {(entry.Count == 1 ? "certificate has" : "certificates have")} expired or will expire within {entry.WarningDays} days.",
-                        "Check that these computers are on and connected, and register again any computer whose certificate is not renewed.")
+                        "Check that these computers are on and connected. If a certificate is not renewed, ask the customer to register that computer again in their workspace.")
             },
             CertificateSources.Issuer => entry.State == CertificateStates.Expired
                 ? tr
-                    ? ("İmzalayan sertifikanın süresi doldu", $"Yedekleme bilgisayarı sertifikalarını imzalayan sertifikanın süresi {expiry} tarihinde doldu.", "Sunucu ayarlarındaki imzalayan sertifikayı yenileyin ve sunucuyu yeniden başlatın.")
-                    : ("Signing certificate has expired", $"The certificate that signs backup computer certificates expired on {expiry}.", "Renew the signing certificate in the server settings and restart the server.")
+                    ? ("İmzalayan sertifikanın süresi doldu", $"Yedekleme bilgisayarı sertifikalarını imzalayan sertifikanın süresi {expiry} tarihinde doldu.", "Bu iş web konsolundan yapılamaz. Sunucuyu yöneten kişi imzalayan sertifika dosyasını yenilemeli ve sunucuyu yeniden başlatmalı.")
+                    : ("Signing certificate has expired", $"The certificate that signs backup computer certificates expired on {expiry}.", "This cannot be done in the web console. The person who runs the server must renew the signing certificate file and restart the server.")
                 : tr
-                    ? ("İmzalayan sertifikanın süresi dolmak üzere", $"Yedekleme bilgisayarı sertifikalarını imzalayan sertifikanın süresi {expiry} tarihinde dolacak ({entry.DaysRemaining} gün kaldı).", "Süre dolmadan sunucu ayarlarındaki imzalayan sertifikayı yenileyin ve sunucuyu yeniden başlatın.")
-                    : ("Signing certificate is about to expire", $"The certificate that signs backup computer certificates expires on {expiry} ({entry.DaysRemaining} days left).", "Renew the signing certificate in the server settings before then and restart the server."),
+                    ? ("İmzalayan sertifikanın süresi dolmak üzere", $"Yedekleme bilgisayarı sertifikalarını imzalayan sertifikanın süresi {expiry} tarihinde dolacak ({entry.DaysRemaining} gün kaldı).", "Bu iş web konsolundan yapılamaz. Sunucuyu yöneten kişi süre dolmadan imzalayan sertifika dosyasını yenilemeli ve sunucuyu yeniden başlatmalı.")
+                    : ("Signing certificate is about to expire", $"The certificate that signs backup computer certificates expires on {expiry} ({entry.DaysRemaining} days left).", "This cannot be done in the web console. The person who runs the server must renew the signing certificate file before then and restart the server."),
             CertificateSources.Credential => entry.State == CertificateStates.Expired
                 ? tr
-                    ? ("Yedekleme bilgisayarı kimlik bilgisinin süresi doldu", $"{entry.Count} yedekleme bilgisayarının kimlik bilgisinin süresi dolmuş, eksik veya iptal edilmiş. Bu bilgisayarlar yedekleme yapamaz.", "Bu bilgisayarları web konsolundan yeniden kaydedin.")
-                    : ("Backup computer credential has expired", $"{entry.Count} backup {(entry.Count == 1 ? "computer has" : "computers have")} an expired, missing or revoked credential and cannot back up.", "Register these computers again from the web console.")
+                    ? ("Yedekleme bilgisayarı kimlik bilgisinin süresi doldu", $"{entry.Count} yedekleme bilgisayarının kimlik bilgisinin süresi dolmuş, eksik veya iptal edilmiş. Bu bilgisayarlar yedekleme yapamaz.", "Müşteriden bu bilgisayarları kendi çalışma alanında yeniden kaydetmesini isteyin.")
+                    : ("Backup computer credential has expired", $"{entry.Count} backup {(entry.Count == 1 ? "computer has" : "computers have")} an expired, missing or revoked credential and cannot back up.", "Ask the customer to register these computers again in their workspace.")
                 : tr
-                    ? ("Yedekleme bilgisayarı kimlik bilgisi eksik veya iptal edilmiş", $"{entry.Count} yedekleme bilgisayarının kimlik bilgisi eksik veya iptal edilmiş. Bu bilgisayarlar yedekleme yapamaz.", "Bu bilgisayarları web konsolundan yeniden kaydedin.")
-                    : ("Backup computer credential is missing or revoked", $"{entry.Count} backup {(entry.Count == 1 ? "computer has" : "computers have")} a missing or revoked credential and cannot back up.", "Register these computers again from the web console."),
+                    ? ("Yedekleme bilgisayarı kimlik bilgisi eksik veya iptal edilmiş", $"{entry.Count} yedekleme bilgisayarının kimlik bilgisi eksik veya iptal edilmiş. Bu bilgisayarlar yedekleme yapamaz.", "Müşteriden bu bilgisayarları kendi çalışma alanında yeniden kaydetmesini isteyin.")
+                    : ("Backup computer credential is missing or revoked", $"{entry.Count} backup {(entry.Count == 1 ? "computer has" : "computers have")} a missing or revoked credential and cannot back up.", "Ask the customer to register these computers again in their workspace."),
             _ => entry.State switch
             {
                 CertificateStates.Expired => tr
@@ -236,7 +236,7 @@ public static class PlatformAlertEvaluator
         };
         var onComputers = entry.Source is CertificateSources.AgentMtls or CertificateSources.Credential;
         var (path, page) = onComputers
-            ? (ComputersPath, tr ? "Bilgisayarları web konsolunda Yedekleme bilgisayarları sayfasında görebilirsiniz." : "You can see the computers in the web console under Backup computers.")
+            ? (ComputersPath, tr ? "Bilgisayarları ve çalışma alanlarını web konsolunda Yedekleme bilgisayarları sayfasında görebilirsiniz." : "You can see the computers and their workspaces in the web console under Backup computers.")
             : (CertificatesPath, tr ? "Durumu web konsolunda Platform özeti sayfasındaki Sertifikalar bölümünde görebilirsiniz." : "You can see it in the web console under Platform overview, Certificates.");
         return (title, Where($"{happened} {todo} {page}", path, publicBaseUrl, tr));
     }
