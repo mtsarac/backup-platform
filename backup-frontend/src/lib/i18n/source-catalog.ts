@@ -4182,4 +4182,5 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Bildirim kimlik bilgisi kullanılamıyor. Kimlik bilgisini yeniden ayarlayın.": { tr: "Bildirim kimlik bilgisi kullanılamıyor. Kimlik bilgisini yeniden ayarlayın.", en: "The notification credential is unavailable. Set the credential again." },
   "Bildirim gönderimi zaman aşımına uğradı. Biraz sonra yeniden deneyin.": { tr: "Bildirim gönderimi zaman aşımına uğradı. Biraz sonra yeniden deneyin.", en: "The notification delivery timed out. Try again later." },
   "Sertifikalara git": { tr: "Sertifikalara git", en: "Go to certificates" },
+  "Duran silmeler: {0}": { tr: "Duran silmeler: {0}", en: "Stopped deletions: {0}" },
 }

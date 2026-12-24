@@ -1,5 +1,6 @@
 using BackupPlatform.Api.Monitoring;
 using BackupPlatform.Application.Monitoring;
+using BackupPlatform.Application.Platform;
 using BackupPlatform.Domain.Agents;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Audit;

@@ -41,7 +41,7 @@ function CreateTenantDialog({ onClose, onCreated }: { onClose: () => void; onCre
 
 const tenantListConfig = {
   search: true,
-  filters: { enrollmentEnabled: ['true', 'false'] },
+  filters: { enrollmentEnabled: ['true', 'false'], tenantIds: 'text' },
   sort: { first: { name: 'asc', memberCount: 'asc', agentCount: 'asc', enrollmentEnabled: 'asc' }, default: { key: 'name', dir: 'asc' } },
 } as const
 

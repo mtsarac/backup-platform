@@ -2365,6 +2365,13 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "tenantIds",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -23288,6 +23295,11 @@
         }
       },
       "StoppedDeletionCounts": {
+        "required": [
+          "copies",
+          "tenants",
+          "customers"
+        ],
         "type": "object",
         "properties": {
           "copies": {
@@ -23295,6 +23307,33 @@
             "format": "int32"
           },
           "tenants": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "customers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoppedDeletionCustomer"
+            }
+          }
+        }
+      },
+      "StoppedDeletionCustomer": {
+        "required": [
+          "tenantId",
+          "name",
+          "copies"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "copies": {
             "type": "integer",
             "format": "int32"
           }

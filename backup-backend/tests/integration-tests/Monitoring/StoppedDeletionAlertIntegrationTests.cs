@@ -108,6 +108,7 @@ public sealed class StoppedDeletionAlertIntegrationTests
             Assert.Contains("deletions", SubjectOf(smtp.Messages[0]), StringComparison.OrdinalIgnoreCase);
             Assert.Contains("1 copies", BodyOf(smtp.Messages[0]));
             Assert.Contains("1 workspaces", BodyOf(smtp.Messages[0]));
+            Assert.Contains("Acme (1)", BodyOf(smtp.Messages[0]));
             var condition = Assert.Single(await world.ConditionsAsync());
             Assert.Equal("deletions:stopped", condition.Key);
             Assert.Equal(PlatformAlertKind.DeletionStopped, condition.Kind);
@@ -147,6 +148,7 @@ public sealed class StoppedDeletionAlertIntegrationTests
             Assert.Equal(2, smtp.Messages.Count);
             Assert.Contains("2 copies", BodyOf(smtp.Messages[1]));
             Assert.Contains("2 workspaces", BodyOf(smtp.Messages[1]));
+            Assert.Contains("Acme (1), Contoso (1)", BodyOf(smtp.Messages[1]));
 
             await SeedStoppedReplicaAsync(world.Database, secondTenant, world.Clock.GetUtcNow());
             Assert.Equal(0, await world.Service(await SourceAsync(store, world.Clock.GetUtcNow())).SweepAsync(default));
@@ -223,7 +225,9 @@ public sealed class StoppedDeletionAlertIntegrationTests
             var watch = Stopwatch.StartNew();
             var counts = await store.CountStoppedDeletionsAsync(default);
             watch.Stop();
-            Assert.Equal(new StoppedDeletionCounts(10_000, 2), counts);
+            Assert.Equal(10_000, counts.Copies);
+            Assert.Equal(2, counts.Tenants);
+            Assert.Equal(2, counts.Customers.Count);
             var replicaQueries = sql.Where(statement => statement.Contains("backup_replicas", StringComparison.OrdinalIgnoreCase)).ToList();
             Assert.Single(replicaQueries);
             Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"10,000 stopped copies took {watch.Elapsed}");
@@ -235,6 +239,54 @@ public sealed class StoppedDeletionAlertIntegrationTests
             Assert.Equal(1, await world.Processor().ProcessAsync("owner-1", default));
             Assert.Contains("10000 copies", BodyOf(smtp.Messages[0]));
             Assert.Contains("2 workspaces", BodyOf(smtp.Messages[0]));
+            Assert.Contains("Acme (5000), Contoso (5000)", BodyOf(smtp.Messages[0]));
+        });
+    }
+
+    [Fact]
+    public async Task Names_three_customers_and_counts_the_rest_in_one_query()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var now = world.Clock.GetUtcNow();
+            var acme = await SeedTenantAsync(world.Database, "Acme");
+            var contoso = await SeedTenantAsync(world.Database, "Contoso");
+            var globex = await SeedTenantAsync(world.Database, "Globex");
+            var initech = await SeedTenantAsync(world.Database, "Initech");
+            await SeedStoppedReplicaAsync(world.Database, acme, now);
+            await SeedStoppedReplicaAsync(world.Database, contoso, now);
+            await SeedStoppedReplicaAsync(world.Database, contoso, now);
+            await SeedStoppedReplicaAsync(world.Database, globex, now);
+            await SeedStoppedReplicaAsync(world.Database, globex, now);
+            await SeedStoppedReplicaAsync(world.Database, globex, now);
+            await SeedStoppedReplicaAsync(world.Database, initech, now);
+
+            var sql = new List<string>();
+            var options = new DbContextOptionsBuilder<PlatformDbContext>(world.Database.Options)
+                .AddInterceptors(new SqlRecorder(sql)).Options;
+            var store = new PostgreSqlPlatformAdministrationStore(options);
+            var counts = await store.CountStoppedDeletionsAsync(default);
+            Assert.Equal(7, counts.Copies);
+            Assert.Equal(4, counts.Tenants);
+            Assert.Equal([
+                new StoppedDeletionCustomer(globex, "Globex", 3),
+                new StoppedDeletionCustomer(contoso, "Contoso", 2),
+                new StoppedDeletionCustomer(acme, "Acme", 1)
+            ], counts.Customers.ToList());
+            Assert.Single(sql, statement => statement.Contains("backup_replicas", StringComparison.OrdinalIgnoreCase));
+
+            var filtered = await store.ListTenantsAsync(new BackupPlatform.Application.Lists.ListQuery(1, 20),
+                new PlatformTenantFilter(TenantIds: counts.Customers.Select(customer => new TenantId(customer.TenantId)).ToList()), default);
+            Assert.Equal(3, filtered.TotalCount);
+            Assert.DoesNotContain(filtered.Items, item => item.TenantId.Value == initech);
+
+            var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot() with { StoppedDeletions = counts } };
+            Assert.Equal(1, await world.Service(source).SweepAsync(default));
+            Assert.Equal(1, await world.Processor().ProcessAsync("owner-1", default));
+            Assert.Contains("7 copies in 4 workspaces have stopped deleting: Globex (3), Contoso (2), Acme (1) and 1 more.", BodyOf(smtp.Messages[0]));
         });
     }
 

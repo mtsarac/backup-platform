@@ -3220,6 +3220,7 @@ export interface paths {
                     planId?: string;
                     unassigned?: boolean;
                     enrollmentEnabled?: boolean;
+                    tenantIds?: string;
                 };
                 header?: never;
                 path?: never;
@@ -16456,9 +16457,17 @@ export interface components {
         };
         StoppedDeletionCounts: {
             /** Format: int32 */
-            copies?: number;
+            copies: number;
             /** Format: int32 */
-            tenants?: number;
+            tenants: number;
+            customers: components["schemas"]["StoppedDeletionCustomer"][];
+        };
+        StoppedDeletionCustomer: {
+            /** Format: uuid */
+            tenantId: string;
+            name: string;
+            /** Format: int32 */
+            copies: number;
         };
         StorageAreaAssignmentResponse: {
             /** Format: int32 */

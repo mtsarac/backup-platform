@@ -45,6 +45,14 @@ describe('platform tenants list', () => {
     expect(api.getTenants).toHaveBeenCalledWith({ page: 1, pageSize: 25 }, expect.any(AbortSignal))
   })
 
+  it('passes the tenantIds server filter from the URL to the tenant list', async () => {
+    vi.mocked(api.getTenants).mockResolvedValue(paged([acme]))
+    renderPlatform(<PlatformTenantsPage />, { path: '/platform/tenants?tenantIds=tenant-a,tenant-b', route: '/platform/tenants' })
+    expect(await screen.findByRole('link', { name: 'Acme A.Ş.' })).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Globex' })).toBeNull()
+    expect(api.getTenants).toHaveBeenCalledWith({ tenantIds: 'tenant-a,tenant-b', page: 1, pageSize: 25 }, expect.any(AbortSignal))
+  })
+
   it('shows workspace names, people, computers and enrollment as view-only cards on small screens', async () => {
     setViewport(false)
     renderPlatform(<PlatformTenantsPage />)
