@@ -64,7 +64,7 @@ function Segments<T extends string | number>({ label, value, options, disabled, 
   </div>
 }
 
-function ScheduleEntryEditor({ form, backupType, headingLevel, fullZone, now }: Props & { backupType: BackupType; fullZone: string; now: Date }) {
+function ScheduleEntryEditor({ form, backupType, headingLevel, fullZone, now, onToggle }: Props & { backupType: BackupType; fullZone: string; now: Date; onToggle: (enabled: boolean) => void }) {
   useLanguage()
   const { values, saved, set, errors } = form
   const titleId = useId()
@@ -89,7 +89,7 @@ function ScheduleEntryEditor({ form, backupType, headingLevel, fullZone, now }: 
   return <div className="space-y-3" aria-labelledby={titleId}>
     <div className="flex items-center justify-between gap-4">
       <Heading id={titleId} className="flex items-center gap-2 text-base font-semibold text-foreground"><Clock aria-hidden className="size-4" />{statusLabel('backupType', backupType)}</Heading>
-      <Switch id={switchId} aria-label={tx('{0} zamanlaması etkin', { '0': statusLabel('backupType', backupType) })} checked={schedule.enabled} onChange={event => apply(current => ({ schedule: { ...current.schedule, enabled: event.target.checked } }))} />
+      <Switch id={switchId} aria-label={tx('{0} zamanlaması etkin', { '0': statusLabel('backupType', backupType) })} checked={schedule.enabled} onChange={event => onToggle(event.target.checked)} />
     </div>
     <div>
       <Segments<ScheduleModel['kind']> label={tx('Zamanlama türü')} value={model.kind} disabled={!schedule.enabled} options={[['daily', tx('Her gün')], ['days', tx('Seçili günler')], ['hourly', tx('Saat aralığıyla')], ['minutes', tx('Dakika aralığıyla')]]} onChange={kind => {
@@ -135,14 +135,33 @@ function ScheduleEntryEditor({ form, backupType, headingLevel, fullZone, now }: 
   </div>
 }
 
+function CopyOnlyConfirm({ open, onClose, onConfirm }: { open: boolean; onClose: () => void; onConfirm: () => void }) {
+  useLanguage()
+  return <ConfirmDialog open={open} onClose={onClose} pending={false} destructive={false}
+    title={tx('Copy-only kapatılsın mı?')}
+    consequence={{ what: tx('Copy-only kapanır ve bir sonraki tam yedek, yeni yedek zincirinin dayanağı olur.'), who: tx('Bu işin koruduğu veritabanının yedekleri ve geri yükleme noktaları etkilenir.'), reversible: tx('Copy-only yeniden açılabilir; ancak zincir başladıktan sonra fark ve günlük yedeklerini kapatmanız gerekir.') }}
+    confirmLabel={tx('Copy-only kapat ve devam et')} onConfirm={onConfirm} />
+}
+
 export function ScheduleQuestion({ form, headingLevel }: Props) {
   useLanguage()
-  const { values, saved } = form
+  const { values, saved, set } = form
   const [now] = useState(() => new Date())
+  const [pending, setPending] = useState<BackupType | null>(null)
   const row = useOpenRow<BackupType>('Full')
   const fullZone = displayZone(values)
   const why = tx('Her yedek türünün kendi zamanlaması vardır.')
-  return <Question compact={Boolean(form.job)} headingLevel={headingLevel} title={<span className="flex items-center gap-2"><Clock aria-hidden className="size-4" />{tx('Yedek zamanlaması')}</span>} why={form.job ? why : ''}>
+  const setEnabled = (current: JobFormState['values'], backupType: BackupType, enabled: boolean) => ({
+    plan: entryOf(current, backupType)
+      ? withEntry(current, backupType, { schedule: { ...entryOf(current, backupType)!.schedule, enabled } }).plan
+      : [...current.plan, { backupType, schedule: defaultSchedule(backupType, displayZone(current)), draft: null }],
+  })
+  const onToggle = (backupType: BackupType, enabled: boolean) => {
+    if (backupType === 'Full' || !enabled || !values.configuration.copyOnly) set(current => setEnabled(current, backupType, enabled))
+    else setPending(backupType)
+  }
+  return <>
+    <Question compact={Boolean(form.job)} headingLevel={headingLevel} title={<span className="flex items-center gap-2"><Clock aria-hidden className="size-4" />{tx('Yedek zamanlaması')}</span>} why={form.job ? why : ''}>
     {form.job && <p className="text-sm text-muted-foreground">{why}</p>}
     <SettingRows>
       {values.plan.map(entry => {
@@ -159,9 +178,15 @@ export function ScheduleQuestion({ form, headingLevel }: Props) {
       })}
     </SettingRows>
     {row.open && entryOf(values, row.open) && <div className="border-t border-border pt-3">
-      <ScheduleEntryEditor form={form} backupType={row.open} headingLevel={headingLevel} fullZone={fullZone} now={now} />
+      <ScheduleEntryEditor form={form} backupType={row.open} headingLevel={headingLevel} fullZone={fullZone} now={now} onToggle={enabled => onToggle(row.open!, enabled)} />
     </div>}
-  </Question>
+    </Question>
+    <CopyOnlyConfirm open={pending !== null} onClose={() => setPending(null)} onConfirm={() => {
+      const backupType = pending!
+      setPending(null)
+      set(current => ({ ...setEnabled(current, backupType, true), configuration: { ...current.configuration, copyOnly: false }, confirmAnchor: true }))
+    }} />
+  </>
 }
 
 export function BackupTypesQuestion({ form, headingLevel }: Props) {
@@ -212,10 +237,7 @@ export function BackupTypesQuestion({ form, headingLevel }: Props) {
         {chain && <Notice tone="info">{tx('Copy-only kapalı. Bir sonraki tam yedek yeni zincirin dayanağı olur.')}</Notice>}
       </div>
     </Question>
-    <ConfirmDialog open={pending !== null} onClose={() => setPending(null)} pending={false} destructive={false}
-      title={tx('Copy-only kapatılsın mı?')}
-      consequence={{ what: tx('Copy-only kapanır ve bir sonraki tam yedek, yeni yedek zincirinin dayanağı olur.'), who: tx('Bu işin koruduğu veritabanının yedekleri ve geri yükleme noktaları etkilenir.'), reversible: tx('Copy-only yeniden açılabilir; ancak zincir başladıktan sonra fark ve günlük yedeklerini kapatmanız gerekir.') }}
-      confirmLabel={tx('Copy-only kapat ve devam et')} onConfirm={confirm} />
+    <CopyOnlyConfirm open={pending !== null} onClose={() => setPending(null)} onConfirm={confirm} />
   </>
 }
 
