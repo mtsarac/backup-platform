@@ -4014,4 +4014,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Deneme sıraya alındı": { tr: "Deneme sıraya alındı", en: "Test queued" },
   "Hedef: {0} · Saat: {1}. Ulaşmazsa": { tr: "Hedef: {0} · Saat: {1}. Ulaşmazsa", en: "Destination: {0} · Time: {1}. If it does not arrive, see" },
   "sayfasında görünür.": { tr: "sayfasında görünür.", en: "page." },
+  "Liste güncel değil. Son güncelleme: {0}": { tr: "Liste güncel değil. Son güncelleme: {0}", en: "Out of date. Last updated: {0}" },
+  "Liste güncel değil. Son güncelleme zamanı bilinmiyor.": { tr: "Liste güncel değil. Son güncelleme zamanı bilinmiyor.", en: "Out of date. Last update time unknown." },
+  "Bazı sunucuların listesi güncel değil. En eski güncelleme: {0}": { tr: "Bazı sunucuların listesi güncel değil. En eski güncelleme: {0}", en: "Some server lists are out of date. Oldest update: {0}" },
+  "Bazı sunucuların listesi güncel değil. Son güncelleme zamanı bilinmiyor.": { tr: "Bazı sunucuların listesi güncel değil. Son güncelleme zamanı bilinmiyor.", en: "Some server lists are out of date. Last update time unknown." },
 }

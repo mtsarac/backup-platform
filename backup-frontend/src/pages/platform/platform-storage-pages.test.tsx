@@ -108,6 +108,13 @@ describe('Platform Storage Usage Page states and operations', () => {
     expect(details.getByText('LogicalArtifactBytes')).toBeInTheDocument()
   })
 
+  it('shows the calculation time under the used value when the usage is not current', async () => {
+    vi.mocked(storageApi.getStorageUsage).mockResolvedValue(usagePage([{ ...sampleUsageRow, usageCurrent: false, calculatedAt: '2026-12-20T10:30:00Z' }]))
+    renderPlatform(<PlatformStoragePage />, { path: '/platform/storage', route: '/platform/storage' })
+    expect(await screen.findByText('Kullanım hesabı güncel değil')).toBeInTheDocument()
+    expect(screen.getByText('Son hesaplama: 20 Ara 2026 10:30')).toBeInTheDocument()
+  })
+
   it('keeps usage, standing and policy disclosure available in mobile cards', async () => {
     setViewport(false)
     renderPlatform(<PlatformStoragePage />, { path: '/platform/storage', route: '/platform/storage' })

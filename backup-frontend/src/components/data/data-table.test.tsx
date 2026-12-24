@@ -133,6 +133,46 @@ describe('DataTable', () => {
     expect(onClearFilters).toHaveBeenCalled()
   })
 
+  it('keeps its rows and shows the last data time when the backend marks the data stale', () => {
+    render(<DataTable {...base} staleData={{ lastDataAt: '2026-12-20T10:30:00Z' }} />)
+    expect(screen.getByText('Liste güncel değil. Son güncelleme: 20 Ara 2026 10:30')).toBeInTheDocument()
+    expect(screen.getByRole('table')).toHaveTextContent('Ofis-PC')
+  })
+
+  it('says the last data time is unknown when stale data has no source time', () => {
+    render(<DataTable {...base} staleData={{ lastDataAt: null }} />)
+    expect(screen.getByText('Liste güncel değil. Son güncelleme zamanı bilinmiyor.')).toBeInTheDocument()
+    expect(screen.getByRole('table')).toHaveTextContent('Ofis-PC')
+  })
+
+  it('says only some server lists are out of date when the stale data is partial', () => {
+    render(<DataTable {...base} staleData={{ lastDataAt: '2026-12-20T10:30:00Z', partial: true }} />)
+    expect(screen.getByText('Bazı sunucuların listesi güncel değil. En eski güncelleme: 20 Ara 2026 10:30')).toBeInTheDocument()
+    expect(screen.getByRole('table')).toHaveTextContent('Ofis-PC')
+  })
+
+  it('says the update time is unknown when partial stale data has no source time', () => {
+    render(<DataTable {...base} staleData={{ lastDataAt: null, partial: true }} />)
+    expect(screen.getByText('Bazı sunucuların listesi güncel değil. Son güncelleme zamanı bilinmiyor.')).toBeInTheDocument()
+  })
+
+  it('does not treat a refetch as stale', () => {
+    render(<DataTable {...base} isFetching />)
+    expect(screen.queryByText(/güncel değil/)).toBeNull()
+    expect(screen.getByRole('table')).toHaveTextContent('Ofis-PC')
+  })
+
+  it('keeps stale distinct from loading, empty and no results', () => {
+    const { rerender } = render(<DataTable {...base} isPending />)
+    expect(screen.queryByText(/güncel değil/)).toBeNull()
+    rerender(<DataTable {...base} rows={[]} />)
+    expect(screen.getByText('Bilgisayar yok.')).toBeInTheDocument()
+    expect(screen.queryByText(/güncel değil/)).toBeNull()
+    rerender(<DataTable {...base} rows={[]} filtering />)
+    expect(screen.getByText('Filtrelere uygun kayıt bulunamadı.')).toBeInTheDocument()
+    expect(screen.queryByText(/güncel değil/)).toBeNull()
+  })
+
   it('pages through the pagination props', async () => {
     const onPageChange = vi.fn()
     render(<DataTable {...base} pagination={{ page: 1, pageSize: 2, totalCount: 5, onPageChange }} />)
