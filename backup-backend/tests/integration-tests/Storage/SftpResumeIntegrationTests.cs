@@ -24,7 +24,7 @@ public sealed class SftpResumeIntegrationTests
     public SftpResumeIntegrationTests()
     {
         _key = new($"{_tenantId:N}/job/run/attempt/backup.bak");
-        _partial = new($"{_tenantId:N}/job/run/attempt/.backup.bak.partial");
+        _partial = new($"{_tenantId:N}/job/run/attempt/{TemporaryObjectName.Fixed("backup.bak")}");
         var options = new SftpStorageOptions(Host, Port, Username, KeyFile is null ? "password" : "private-key", BaseDir, Fingerprint, _tenantId, Guid.NewGuid());
         var credential = KeyFile is null ? new SftpCredential(Password, null, null) : new SftpCredential(null, File.ReadAllText(KeyFile), null);
         _provider = new(options, _ => ValueTask.FromResult(credential), new SftpNetworkOptions(allowedPrivateNetworks: AllowedNetworks));

@@ -198,6 +198,41 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         Assert.Equal(key, (await db.BackupReplicas.AsNoTracking().SingleAsync(row => row.ArtifactId == artifact.Id)).Key);
     }
 
+    [Theory]
+    [InlineData(48, false)]
+    [InlineData(48, true)]
+    [InlineData(128, false)]
+    [InlineData(128, true)]
+    public async Task ALongDatabaseNameUploadsToCentralStorage(int length, bool encrypted)
+    {
+        await using var a = await ArrangeAsync();
+        var data = Content(1024);
+        var key = ManagedBackupLayout.AttemptScope(a.Tenant.Value, a.Job, a.Run, a.Claim.AttemptId) + "/"
+            + ManagedBackupLayout.StagedFileName(string.Concat(Enumerable.Repeat("şğü_数据", length))[..length], DateTimeOffset.UtcNow, Guid.NewGuid())
+            + (encrypted ? ".bpe" : "");
+
+        using var response = await PutAsync(a, new ByteArrayContent(data), key);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(data, await File.ReadAllBytesAsync(a.PathOf(key)));
+    }
+
+    [Fact]
+    public async Task AKeyThatLeavesNoRoomForATemporaryNameEndsWithAPermanentRefusal()
+    {
+        await using var a = await ArrangeAsync();
+        var scope = ManagedBackupLayout.AttemptScope(a.Tenant.Value, a.Job, a.Run, a.Claim.AttemptId);
+        var name = ManagedBackupLayout.StagedFileName("a", DateTimeOffset.UtcNow, Guid.NewGuid());
+        var room = StorageObjectKey.MaxLength - scope.Length - name.Length - 2;
+        var prefix = string.Concat(Enumerable.Range(0, room).Select(index => index % 100 == 50 ? '/' : 'p'));
+
+        using var response = await PutAsync(a, new ByteArrayContent(Content(1024)), $"{prefix}/{scope}/{name}");
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("unusable_storage_name", ErrorOf(response));
+        Assert.Equal(["Aborted"], await StatesAsync(a));
+    }
+
     [Fact]
     public async Task ATamperedUploadIsRejectedAndNothingIsKept()
     {

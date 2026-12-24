@@ -178,7 +178,7 @@ public abstract partial class FileSystemProviderContractTests : IDisposable
         Assert.Null(await Provider.GetMetadataAsync(key, CancellationToken.None));
         var partial = Assert.Single(AllFiles());
         Assert.Equal(Path.GetDirectoryName(PhysicalPath(key.Value)), Path.GetDirectoryName(partial));
-        Assert.StartsWith(".in-flight.bak.", Path.GetFileName(partial), StringComparison.Ordinal);
+        Assert.StartsWith($".{TemporaryObjectName.Tag("in-flight.bak")}.", Path.GetFileName(partial), StringComparison.Ordinal);
         Assert.EndsWith(".partial", partial, StringComparison.Ordinal);
 
         await cancellation.CancelAsync();

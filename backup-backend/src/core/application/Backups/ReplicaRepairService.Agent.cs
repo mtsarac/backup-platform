@@ -260,7 +260,7 @@ public sealed partial class ReplicaRepairService
         if (request.OrphanKey is not { } orphanKey) return true;
         var orphanName = orphanKey[(orphanKey.LastIndexOf('/') + 1)..];
         if (operation.TargetKey is null || (orphanKey != operation.TargetKey
-            && (!ManagedBackupLayout.IsPartialSibling(operation.TargetKey, orphanKey) || !ManagedBackupLayout.IsManagedPartialName(orphanName))))
+            && (!TemporaryObjectName.IsSibling(operation.TargetKey, orphanKey) || !ManagedBackupLayout.IsManagedPartialName(orphanName))))
             throw new ArgumentException("The orphan key is not this repair's target.", nameof(request));
         var artifact = await platformStore.FindArtifactAsync(operation.TenantId, operation.ArtifactId, cancellationToken);
         if (artifact is null) return false;
