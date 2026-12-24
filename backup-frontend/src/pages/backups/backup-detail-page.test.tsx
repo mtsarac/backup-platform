@@ -422,6 +422,13 @@ describe('run detail backup type and chain', () => {
     expect(screen.queryByText(/1000 - 2000/)).not.toBeInTheDocument()
   })
 
+  it.each([['Full', 'Tam yedek'], ['Differential', 'Fark yedeği'], ['TransactionLog', 'Günlük yedeği']] as const)('names the %s backup type on the run detail', (backupType, label) => {
+    state.query.data = makeRun({ backupType, status: 'Succeeded', chain })
+    renderDetail()
+    expect(factValue('Yedek türü')).toHaveTextContent(label)
+    expect(factValue('Zincir')).toHaveTextContent('Etkin')
+  })
+
   it('keeps the chain id and LSN numbers under collapsed technical details', async () => {
     state.query.data = makeRun({ id: 'run-full', backupType: 'Full', status: 'Succeeded', chain: { id: chainId, admissionState: 'Active', brokenReason: null, members: members.slice(0, 1) } })
     renderDetail()

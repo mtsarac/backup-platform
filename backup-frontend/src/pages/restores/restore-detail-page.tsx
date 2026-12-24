@@ -160,9 +160,7 @@ function RestoreDetail({ id }: { id: string }) {
           dataImpact={fileRestore ? tx('Başarısız veya iptal edilmiş işlemden sonra hedef dosyaları ve varsa korunan geri dönüş verilerini kontrol edin; elle müdahale gerekebilir.') : tx("Bu durum veritabanının sağlıklı olduğunu göstermez. Hedef veritabanının durumunu kontrol edin; elle müdahale gerekebilir.")}
           control={restore.status === 'Failed' ? failureControl(restore.failureCode) : restore.status === 'Cancelled' ? failureControl(null, true) : undefined} /></section>}
         <Tabs label={tx("Geri yükleme bölümleri")} idPrefix="restore" value={tab} onChange={value => update({ tab: value === 'summary' ? undefined : value }, { state: location.state })} items={[
-          { value: 'summary', label: tx('Özet') }, { value: 'details', label: tx('Seçenekler') }, { value: 'attempts', label: tx('Denemeler') },
-          ...(partRows.length > 0 ? [{ value: 'parts' as const, label: tx('Parçalar') }] : []),
-          { value: 'checks', label: tx('Doğrulama sonucu') },
+          { value: 'summary', label: tx('Özet') }, { value: 'details', label: tx('Seçenekler') }, { value: 'attempts', label: tx('Denemeler') }, { value: 'parts', label: tx('Parçalar') }, { value: 'checks', label: tx('Doğrulama sonucu') },
         ]} />
         <div role="tabpanel" id={`restore-panel-${tab}`} aria-labelledby={`restore-tab-${tab}`} className="space-y-6">
           {tab === 'summary' && <>
