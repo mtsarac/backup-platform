@@ -14,7 +14,7 @@ public sealed class NotificationDeliveryListIntegrationTests(PostgreSqlFixture f
 
     private sealed record Scenario(AgentWorld World, BrowserSession Tenant, BrowserSession Platform, string TenantPath, string Tag, Dictionary<string, Guid> Ids);
 
-    private async Task<Scenario> SeedAsync()
+    private async Task<Scenario> SeedAsync(bool suppressed = false)
     {
         var world = await AgentWorld.CreateAsync(fixture);
         var setup = await world.CreateTenantAsync();
@@ -48,6 +48,7 @@ public sealed class NotificationDeliveryListIntegrationTests(PostgreSqlFixture f
         await AddAsync("d4", setup.Tenant.Id, new("Failed", NotificationChannelKind.Webhook, NotificationEventTypes.AgentOffline, "beta", 5, "http_500", 3));
         await AddAsync("d5", setup.Tenant.Id, new("Sent", NotificationChannelKind.Sms, NotificationEventTypes.BackupFailed, "gamma", 1, null, 4));
         await AddAsync("f1", other.Tenant.Id, new("Failed", NotificationChannelKind.Sms, NotificationEventTypes.BackupFailed, "omega", 2, "sms_rejected", 5));
+        if (suppressed) await AddAsync("d6", setup.Tenant.Id, new("Suppressed", NotificationChannelKind.Email, NotificationEventTypes.AgentOffline, "cap", 0, "hourly_cap", 6));
         return new Scenario(world, setup.Admin, platform, $"/api/tenants/{setup.Tenant.Id.Value}/notifications/deliveries", tag, ids);
     }
 
@@ -228,5 +229,21 @@ public sealed class NotificationDeliveryListIntegrationTests(PostgreSqlFixture f
 
         Assert.Equal(3, seen.Distinct().Count());
         Assert.Equal(Ids(await GetAsync(s.Platform, FailedPath, $"search={s.Tag}&sort=status&pageSize=100")), seen);
+    }
+
+    [Fact]
+    public async Task FailedDeliveries_FiltersByChannelKindAndSuppressedStatus()
+    {
+        var s = await SeedAsync(suppressed: true);
+        await using var _ = s.World;
+
+        Assert.Equal([s.Ids["d1"]], Ids(await GetAsync(s.Platform, FailedPath, $"search={s.Tag}&channelKind=email")));
+        Assert.Equal([s.Ids["d4"]], Ids(await GetAsync(s.Platform, FailedPath, $"search={s.Tag}&channelKind=webhook")));
+        Assert.Equal([s.Ids["f1"]], Ids(await GetAsync(s.Platform, FailedPath, $"search={s.Tag}&channelKind=sms")));
+        var suppressed = await GetAsync(s.Platform, FailedPath, $"search={s.Tag}&status=suppressed");
+        Assert.Equal([s.Ids["d6"]], Ids(suppressed));
+        Assert.Equal("hourly_cap", suppressed.GetProperty("items")[0].GetProperty("errorCode").GetString());
+        var all = await GetAsync(s.Platform, FailedPath, $"search={s.Tag}&status=all&channelKind=email&sort=createdAt&dir=asc");
+        Assert.Equal([s.Ids["d1"], s.Ids["d6"]], Ids(all));
     }
 }

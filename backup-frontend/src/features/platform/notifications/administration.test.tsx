@@ -5,13 +5,14 @@ import * as clientModule from '@/lib/api/client'
 import { apiRequest } from '@/lib/api/client'
 import { renderPlatform } from '@/features/platform/test-utils'
 import { actionName } from '@/lib/accessible-name'
+import { setViewport } from '@/test/viewport'
 import { axeViolations } from '@/test/axe'
 import { NotificationAdministration } from './administration'
 import { PlatformNotificationTransportsPage } from '@/pages/platform/platform-notification-transports-page'
 
 vi.mock('@/lib/api/client', async (importOriginal) => ({ ...(await importOriginal<typeof clientModule>()), apiRequest: vi.fn() }))
 
-const delivery = { id: 'delivery-1', tenantId: 'tenant-1', eventType: 'backup_failed', subjectName: 'Sunucu A', channelName: 'E-posta', targetDisplay: 'a***@example.com', attempts: 5, errorCode: 'delivery_failed', createdAt: '2026-01-01T12:00:00Z' }
+const delivery = { id: 'delivery-1', tenantId: 'tenant-1', eventType: 'backup_failed', subjectName: 'Sunucu A', channelKind: 'email', channelName: 'E-posta', targetDisplay: 'a***@example.com', attempts: 5, errorCode: 'delivery_failed', createdAt: '2026-01-01T12:00:00Z' }
 let items: typeof delivery[]
 let total = 1
 let retentionDays = 90
@@ -135,5 +136,35 @@ describe('notification administration', () => {
     const { container } = renderPlatform(<NotificationAdministration />)
     await screen.findByText(/Sunucu A/)
     expect(await axeViolations(container)).toEqual([])
+  })
+
+  it('filters failed deliveries by channel and status through the server query and URL', async () => {
+    const user = userEvent.setup()
+    renderPlatform(<NotificationAdministration />)
+    await screen.findByText(/Sunucu A/)
+    await user.click(screen.getAllByRole('button', { name: /^Kanal/ })[0]!)
+    await user.click(await screen.findByRole('button', { name: 'Webhook' }))
+    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=25&channelKind=webhook', expect.anything()))
+    await user.click(screen.getAllByRole('button', { name: /^Durum/ })[0]!)
+    await user.click(await screen.findByRole('button', { name: 'Sınır aşıldı' }))
+    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=25&channelKind=webhook&status=suppressed', expect.anything()))
+  })
+
+  it('shows plain final status text and real-route links, and hides retry on suppressed cap overflow', async () => {
+    items = [{ ...delivery, id: 'delivery-2', eventType: 'failed_run_digest', subjectName: '', errorCode: 'hourly_cap', attempts: 0 }]
+    setViewport(true)
+    renderPlatform(<NotificationAdministration />)
+    expect(await screen.findByText('Saatlik bildirim sınırı aşıldı; bu gönderim sınır nedeniyle yapılmadı.')).toBeInTheDocument()
+    expect(screen.queryByText('hourly_cap')).toBeNull()
+    expect(screen.getByText('Başarısız yedek özeti')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Denetim kaydına git' })).toHaveAttribute('href', '/platform/audit')
+    expect(screen.queryByRole('menuitem', { name: 'Gönderimi yeniden dene' })).toBeNull()
+  })
+
+  it('hides the retry control on a small screen', async () => {
+    setViewport(false)
+    renderPlatform(<NotificationAdministration />)
+    await screen.findByText(/Sunucu A/)
+    expect(screen.queryByRole('menuitem', { name: 'Gönderimi yeniden dene' })).toBeNull()
   })
 })

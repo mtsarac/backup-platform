@@ -285,10 +285,20 @@ public static class NotificationEndpoints
             return Results.Ok(result);
         });
 
-    private static Task<IResult> ListFailedDeliveriesAsync([AsParameters] ListParams list, INotificationStore store, CancellationToken cancellationToken) =>
+    private static Task<IResult> ListFailedDeliveriesAsync(string? channelKind, string? status, [AsParameters] ListParams list, INotificationStore store, CancellationToken cancellationToken) =>
         GuardAsync(async () =>
         {
-            var result = await store.ListFailedDeliveriesAsync(list.ToQuery(), cancellationToken);
+            var kind = channelKind is null or "all" ? (NotificationChannelKind?)null
+                : Enum.TryParse<NotificationChannelKind>(char.ToUpperInvariant(channelKind[0]) + channelKind[1..], out var parsed) ? parsed
+                : throw new InvalidNotificationException("channelKind", "invalid_value");
+            var deliveryStatus = status switch
+            {
+                null or "failed" => NotificationDeliveryStatus.Failed,
+                "suppressed" => NotificationDeliveryStatus.Suppressed,
+                "all" => (NotificationDeliveryStatus?)null,
+                _ => throw new InvalidNotificationException("status", "invalid_value")
+            };
+            var result = await store.ListFailedDeliveriesAsync(list.ToQuery(), new DeliveryFilter(deliveryStatus, kind, null), cancellationToken);
             return Results.Ok(new PagedResult<FailedDeliveryResponse>(
                 result.Items.Select(row => new FailedDeliveryResponse(
                     row.Delivery.Id, row.Delivery.TenantId.Value, row.Delivery.EventId, row.EventType,
