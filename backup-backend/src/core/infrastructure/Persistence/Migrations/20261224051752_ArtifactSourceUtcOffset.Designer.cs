@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BackupPlatform.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(PlatformDbContext))]
-    [Migration("20261223213003_ArtifactSourceUtcOffset")]
+    [Migration("20261224051752_ArtifactSourceUtcOffset")]
     partial class ArtifactSourceUtcOffset
     {
         /// <inheritdoc />
@@ -1080,6 +1080,10 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasAlternateKey("Id", "TenantId");
+
+                    b.HasIndex("At")
+                        .HasDatabaseName("ix_backup_lifecycle_facts_failed_at")
+                        .HasFilter("\"Kind\" = 'BackupRunFailed'");
 
                     b.HasIndex("TenantId");
 
@@ -2993,6 +2997,54 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_platform_alert_settings_ranges", "\"ReminderHours\" BETWEEN 0 AND 168 AND \"HourlyCap\" BETWEEN 1 AND 200");
 
                             t.HasCheckConstraint("ck_platform_alert_settings_singleton", "\"Id\" = 1");
+                        });
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Monitoring.PlatformFailedRunDigestEntry", b =>
+                {
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("TerminalStatus")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("AttemptNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TerminalReason")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.HasKey("RunId", "TerminalStatus", "AttemptNumber");
+
+                    b.HasIndex("CompletedAt")
+                        .HasDatabaseName("ix_platform_failed_run_digest_entries_completed");
+
+                    b.ToTable("platform_failed_run_digest_entries", (string)null);
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Monitoring.PlatformFailedRunDigestState", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("LastDigestAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("WatermarkAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("platform_failed_run_digest_state", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_platform_failed_run_digest_state_singleton", "\"Id\" = 1");
                         });
                 });
 
