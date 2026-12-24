@@ -264,7 +264,7 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
         var artifact = new BackupArtifact(Guid.NewGuid(), run.TenantId, run.CurrentAttempt.Id, 1024,
             checksum, checksum, "sha256", completedAt, "{}", "{}");
         var connectionId = Guid.NewGuid();
-        context.StorageConnections.Add(new StorageConnection(connectionId, run.TenantId, "Central", "central",
+        context.StorageConnections.Add(new StorageConnection(connectionId, run.TenantId, $"Central {Guid.NewGuid():N}"[..20], "central",
             StorageOwnership.PlatformManaged, StorageQuotaScopes.Managed, new Dictionary<string, string>(), false, completedAt));
         artifact.AddReplica(new BackupReplica(Guid.NewGuid(), run.TenantId, artifact.Id, "central", "default",
             "backup.bak", 1024, checksum, "sha256", "Verified", "ReadBack", completedAt, completedAt,

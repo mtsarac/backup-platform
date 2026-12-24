@@ -290,26 +290,22 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
                       )
                     ORDER BY f."At"
                     LIMIT {FailedRunDigestPolicy.PassLimit}
-                ), eligible AS MATERIALIZED (
-                    SELECT facts."RunId", facts."At", facts."TenantId", facts."TerminalStatus",
-                           facts."AttemptNumber", facts."TerminalReason"
-                    FROM facts
-                    WHERE NOT EXISTS (
-                        SELECT 1 FROM backup_run_attempts newer
-                        WHERE newer."RunId" = facts."RunId" AND newer."TenantId" = facts."TenantId"
-                          AND newer."Number" > facts."AttemptNumber" AND newer."Status" = {(int)BackupStatus.Succeeded}
-                    )
                 ), inserted AS (
                     INSERT INTO platform_failed_run_digest_entries
                         ("RunId", "TerminalStatus", "AttemptNumber", "CompletedAt", "TenantId", "TerminalReason")
-                    SELECT "RunId", "TerminalStatus", "AttemptNumber", "At", "TenantId", "TerminalReason" FROM eligible
+                    SELECT "RunId", "TerminalStatus", "AttemptNumber", "At", "TenantId", "TerminalReason" FROM facts
                     ON CONFLICT ("RunId", "TerminalStatus", "AttemptNumber") DO NOTHING
-                    RETURNING "TenantId", "TerminalReason", "CompletedAt", "RunId"
+                    RETURNING "RunId", "TenantId", "TerminalReason", "CompletedAt", "AttemptNumber"
                 ), grouped AS (
-                    SELECT "TenantId", "TerminalReason", count(*)::int AS "Count", max("CompletedAt") AS "LatestCompletedAt",
-                           (array_agg("RunId" ORDER BY "CompletedAt" DESC, "RunId" DESC))[1] AS "RepresentativeRunId"
-                    FROM inserted
-                    GROUP BY "TenantId", "TerminalReason"
+                    SELECT d."TenantId", d."TerminalReason", count(*)::int AS "Count", max(d."CompletedAt") AS "LatestCompletedAt",
+                           (array_agg(d."RunId" ORDER BY d."CompletedAt" DESC, d."RunId" DESC))[1] AS "RepresentativeRunId"
+                    FROM inserted d
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM backup_run_attempts newer
+                        WHERE newer."RunId" = d."RunId" AND newer."TenantId" = d."TenantId"
+                          AND newer."Number" > d."AttemptNumber" AND newer."Status" = {(int)BackupStatus.Succeeded}
+                    )
+                    GROUP BY d."TenantId", d."TerminalReason"
                 )
                 SELECT g."TenantId" AS "TenantId", t."Name" AS "TenantName", g."TerminalReason" AS "TerminalReason",
                        g."Count" AS "Count", r."JobId" AS "RepresentativeJobId", g."RepresentativeRunId" AS "RepresentativeRunId",

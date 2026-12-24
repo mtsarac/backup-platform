@@ -1,4 +1,5 @@
 using BackupPlatform.Api.Monitoring;
+using BackupPlatform.Application.Monitoring;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Monitoring;
 using BackupPlatform.Domain.Notifications;
@@ -379,5 +380,45 @@ public sealed class FailedRunDigestIntegrationTests
             Assert.Single(deliveries, delivery => delivery.ConditionKey != FailedRunDigest.ConditionKey && delivery.Status == NotificationDeliveryStatus.Pending);
             Assert.Single(deliveries, delivery => delivery.ErrorCode == "hourly_cap");
         });
+    }
+
+    [Fact]
+    public async Task A_pass_full_of_repaired_runs_ledgers_them_and_the_next_pass_reports_the_real_failure()
+    {
+        await using var smtp = new TestSmtpServer();
+        var limit = FailedRunDigestPolicy.PassLimit;
+        FailedRunDigestPolicy.PassLimit = 2;
+        try
+        {
+            await WithWorldAsync(async world =>
+            {
+                await world.ConfigureSmtpAsync(smtp.Port);
+                await world.AddPlatformAdminAsync("ops@example.com");
+                var service = world.Service(new FakeStatusSource());
+                var start = await world.Store().GetNowAsync(default);
+                await service.SweepAsync(default);
+                Guid? tenantId = null;
+                for (var index = 1; index <= 3; index++)
+                {
+                    var repaired = await world.SeedFailedRunAsync(start.AddMinutes(index), "Acme", tenantId: tenantId);
+                    tenantId = repaired.TenantId;
+                    await world.SucceedAfterManualRetryAsync(repaired.RunId, start.AddMinutes(index + 10));
+                }
+                await world.SeedFailedRunAsync(start.AddMinutes(20), "Beta", BackupFailureCodes.SqlBackupFailed);
+                await world.AgeLastDigestAsync(TimeSpan.FromHours(1));
+
+                Assert.Equal(0, await service.SweepAsync(default));
+                Assert.Equal(2, await world.DigestEntryCountAsync());
+                Assert.Empty(await DigestDeliveriesAsync(world));
+
+                Assert.Equal(1, await service.SweepAsync(default));
+                var delivery = Assert.Single(await DigestDeliveriesAsync(world));
+                Assert.StartsWith("1 backup run failed", delivery.Body);
+                Assert.Contains("Beta", delivery.Body);
+                Assert.DoesNotContain("Acme", delivery.Body);
+                Assert.Equal(4, await world.DigestEntryCountAsync());
+            });
+        }
+        finally { FailedRunDigestPolicy.PassLimit = limit; }
     }
 }
