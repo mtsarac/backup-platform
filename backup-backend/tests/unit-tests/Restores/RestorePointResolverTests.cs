@@ -506,4 +506,43 @@ public sealed class RestorePointResolverTests
 
         Assert.True(window!.ExceedsKeepFor);
     }
+
+    [Fact]
+    public void A_log_that_does_not_fit_does_not_end_the_way_of_a_full()
+    {
+        var full = Full(T0);
+        var first = Log(T0.AddMinutes(10), 200m, 250m);
+        var apart = Log(T0.AddMinutes(20), 260m, 270m);
+        var bridge = Log(T0.AddMinutes(20), 250m, 280m);
+
+        var target = RestorePointResolver.Resolve([full, first, apart, bridge], T0.AddMinutes(15), Now).Target!;
+
+        Assert.Equal([full.ArtifactId, first.ArtifactId, bridge.ArtifactId], target.Members.Select(member => member.ArtifactId));
+    }
+
+    [Fact]
+    public void A_differential_of_the_same_second_does_not_hide_the_log_that_leads_to_it()
+    {
+        var full = Full(T0);
+        var differential = Differential(T0.AddMinutes(30), full.ArtifactId);
+        var log = Log(T0.AddMinutes(30), 200m, 300m);
+
+        var target = RestorePointResolver.Resolve([full, differential, log], T0.AddMinutes(10), Now).Target!;
+
+        Assert.Equal([full.ArtifactId, log.ArtifactId], target.Members.Select(member => member.ArtifactId));
+    }
+
+    [Fact]
+    public void A_differential_of_a_new_recovery_fork_restores_with_its_full_and_the_logs_of_its_fork()
+    {
+        var full = Full(T0);
+        var fork = Guid.NewGuid();
+        var differential = Differential(T0.AddMinutes(30), full.ArtifactId) with { RecoveryForkId = fork };
+        var log = Log(T0.AddMinutes(40), 200m, 400m) with { RecoveryForkId = fork };
+
+        var target = RestorePointResolver.Resolve([full, differential, log], T0.AddMinutes(35), Now).Target!;
+
+        Assert.Equal([full.ArtifactId, differential.ArtifactId, log.ArtifactId], target.Members.Select(member => member.ArtifactId));
+        Assert.Equal([1, 2, 3], target.Members.Select(member => member.Ordinal));
+    }
 }

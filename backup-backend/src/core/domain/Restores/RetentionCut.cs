@@ -64,7 +64,7 @@ public sealed class RetentionCut(IReadOnlyList<RetentionBackup> backups, IReadOn
     {
         if (_newestFirst.FirstOrDefault(backup => backup.ArtifactId == artifactId) is not { FamilyId: { } family } target) return false;
         var fork = _newestFirst.Where(backup => backup.FamilyId == family && backup.ForkId == target.ForkId && backup.ArtifactId != artifactId).ToArray();
-        if (target.BackupType == BackupTypes.Full && fork.Any(backup => backup.BackupType == BackupTypes.Differential
+        if (target.BackupType == BackupTypes.Full && _newestFirst.Any(backup => backup.FamilyId == family && backup.BackupType == BackupTypes.Differential
                 && backup.DifferentialBaseLsn == target.FirstLsn && StillExists(backup))) return true;
         foreach (var later in fork.Where(backup => backup.FinishedAt > target.FinishedAt || backup.FinishedAt == target.FinishedAt && backup.LastLsn > target.LastLsn)
                      .OrderBy(backup => backup.FinishedAt).ThenBy(backup => backup.LastLsn))
@@ -125,11 +125,11 @@ public sealed class RetentionCut(IReadOnlyList<RetentionBackup> backups, IReadOn
 
     private static bool NeedsOlderBase(RetentionBackup anchor, IEnumerable<RetentionBackup> stream)
     {
-        var fulls = stream.Where(backup => backup.BackupType == BackupTypes.Full).ToLookup(backup => backup.FinishedAt >= anchor.FinishedAt, backup => (backup.ForkId, backup.FirstLsn));
+        var fulls = stream.Where(backup => backup.BackupType == BackupTypes.Full).ToLookup(backup => backup.FinishedAt >= anchor.FinishedAt, backup => backup.FirstLsn);
         var kept = fulls[true].ToHashSet();
         var older = fulls[false].ToHashSet();
         return stream.Any(backup => backup.BackupType == BackupTypes.Differential && backup.FinishedAt >= anchor.FinishedAt && StillExists(backup)
-            && backup.DifferentialBaseLsn is { } baseLsn && older.Contains((backup.ForkId, baseLsn)) && !kept.Contains((backup.ForkId, baseLsn)));
+            && backup.DifferentialBaseLsn is { } baseLsn && older.Contains(baseLsn) && !kept.Contains(baseLsn));
     }
 
     private static List<RestorePointRange> Ranges(IReadOnlyList<RestoreChainMember> view, DateTimeOffset cutoff) =>
