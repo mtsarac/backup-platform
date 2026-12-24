@@ -4,12 +4,12 @@ import { DesktopNotice } from '@/components/ui/notice'
 import { Section, SettingRow, SettingRows } from '@/components/ui/section'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { QueryState } from '@/components/data/query-state'
-import { useNotificationTransports } from '@/features/platform/notifications/hooks'
+import { useNotificationHistoryRetention, useNotificationTransports } from '@/features/platform/notifications/hooks'
 import { EmailTransportCard, SmsTransportCard } from '@/features/platform/notifications/transport-forms'
 import { transportVerdict } from '@/features/platform/notifications/transport-verdict'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
-import { NotificationAdministration, RetentionForm, useNotificationHistoryRetention } from '@/features/platform/notifications/administration'
+import { NotificationAdministration, RetentionForm } from '@/features/platform/notifications/administration'
 import { DiscardDialog, UnsavedChangesGuard } from '@/features/backup-jobs/discard-changes-link'
 import { actionName } from '@/lib/accessible-name'
 
@@ -24,6 +24,7 @@ export function PlatformNotificationTransportsPage() {
   const retention = useNotificationHistoryRetention()
   const { large } = useDesktopPage()
   const row = useOpenRow<Open>()
+  const failure = query.error ?? retention.error
   const email = query.data?.email
   const sms = isFeatureEnabled('sms') ? query.data?.sms : undefined
   const change = (name: Open, title: string) => large && <Button ref={row.opener(name)} variant="outline" size="sm" aria-label={actionName(tx('Değiştir'), title)} onClick={() => row.show(name)}>{tx('Değiştir')}</Button>
@@ -41,12 +42,13 @@ export function PlatformNotificationTransportsPage() {
       <DiscardDialog open={row.discarding} title={tx('Değişiklikler kaydedilmedi')} onClose={row.keep} onDiscard={row.close} />
     </div>}
     {(!row.open || !large) && <>
-      <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending || retention.isPending} error={query.error ?? retention.error}>
-        {email && retention.data && <Section card title={tx('Bildirim gönderimi')}>
+      <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending || retention.isPending} error={null}>
+        {failure && <QueryState forbiddenMessage={platformOnlyMessage} isPending={false} error={failure} />}
+        {(email || retention.data) && <Section card title={tx('Bildirim gönderimi')}>
           <SettingRows>
-            {transport('email', tx('E-posta (SMTP)'), email, email.fromAddress, tx('SMTP parolası'), email.hasSecret)}
+            {email && transport('email', tx('E-posta (SMTP)'), email, email.fromAddress, tx('SMTP parolası'), email.hasSecret)}
             {sms && transport('sms', tx('SMS ağ geçidi'), sms, sms.sender, tx('SMS kimlik bilgisi'), sms.hasSecret)}
-            <SettingRow name={tx('Bildirim geçmişi saklama süresi')} value={tx('{0} gün', { '0': retention.data.retentionDays })} action={change('retention', tx('Bildirim geçmişi saklama süresi'))} />
+            {retention.data && <SettingRow name={tx('Bildirim geçmişi saklama süresi')} value={tx('{0} gün', { '0': retention.data.retentionDays })} action={change('retention', tx('Bildirim geçmişi saklama süresi'))} />}
           </SettingRows>
         </Section>}
       </QueryState>

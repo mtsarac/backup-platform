@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { Column } from '@/components/data/data-list'
 import { DataTable } from '@/components/data/data-table'
 import { Button } from '@/components/ui/button'
@@ -15,15 +15,14 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { eventTypeLabels } from '@/features/notifications/labels'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
-import { failedDeliveryKeys, useFailedDeliveries } from './hooks'
+import { failedDeliveryKeys, retentionKey, useFailedDeliveries } from './hooks'
 import type { FailedDelivery, NotificationHistoryRetention as Retention } from './types'
-
-const retentionKey = ['platform', 'notification-history-retention'] as const
 
 const listConfig = {
   search: true,
   sort: { first: { createdAt: 'desc', kind: 'asc', eventType: 'asc', channel: 'asc', attempts: 'desc' }, default: { key: 'createdAt', dir: 'desc' } },
-  pageSize: 20,
+  pageSize: 3,
+  pageSizes: [3, 10, 25, 50],
 } as const
 export function NotificationAdministration() {
   useLanguage()
@@ -33,11 +32,11 @@ export function NotificationAdministration() {
   const retry = useMutation({ mutationFn: (id: string) => apiRequest<void>(`platform/notifications/deliveries/${encodeURIComponent(id)}/retry`, { method: 'POST' }), onSuccess: () => client.invalidateQueries({ queryKey: failedDeliveryKeys.all }) })
 
   const columns: Column<FailedDelivery>[] = [
-    { key: 'eventType', card: 'title', header: tx('Olay'), sortable: true, render: item => <span className="font-medium">{eventTypeLabels[item.eventType as keyof typeof eventTypeLabels] ?? item.eventType} · {item.subjectName}</span> },
-    { key: 'channel', header: tx('Kanal'), sortable: true, render: item => `${item.channelName} · ${item.targetDisplay}` },
-    { key: 'tenant', header: tx('Çalışma alanı'), render: item => item.tenantId },
-    { key: 'createdAt', header: tx('Zaman'), sortable: true, render: item => formatDateTime(item.createdAt) },
-    { key: 'attempts', header: tx('Deneme'), sortable: true, numeric: true, render: item => item.attempts },
+    { key: 'eventType', card: 'title', header: tx('Olay'), sortable: true, wrap: true, render: item => <span className="font-medium">{eventTypeLabels[item.eventType as keyof typeof eventTypeLabels] ?? item.eventType} · {item.subjectName}</span> },
+    { key: 'channel', header: tx('Kanal'), sortable: true, wrap: true, render: item => `${item.channelName} · ${item.targetDisplay}` },
+    { key: 'tenant', header: tx('Çalışma alanı'), hiddenByDefault: true, render: item => item.tenantId },
+    { key: 'createdAt', header: tx('Zaman'), sortable: true, wrap: true, render: item => formatDateTime(item.createdAt) },
+    { key: 'attempts', header: tx('Deneme'), sortable: true, hiddenByDefault: true, numeric: true, render: item => item.attempts },
     { key: 'errorCode', header: tx('Hata kodu'), render: item => item.errorCode ?? '-' },
   ]
   const toolbar = {
@@ -55,10 +54,6 @@ export function NotificationAdministration() {
             rowActionsLabel={item => item.subjectName ?? item.eventType}
             pagination={failed.data ? { page: state.page, pageSize: state.pageSize, totalCount: failed.data.totalCount, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, disabled: failed.isFetching, label: tx('Başarısız gönderim sayfaları') } : undefined} />
   </Section>
-}
-
-export function useNotificationHistoryRetention() {
-  return useQuery({ queryKey: retentionKey, queryFn: ({ signal }) => apiRequest<Retention>('platform/notifications/history-retention', { signal }) })
 }
 
 export function RetentionForm({ days: saved, onCancel, onDirtyChange }: { days: number; onCancel: () => void; onDirtyChange: (dirty: boolean) => void }) {

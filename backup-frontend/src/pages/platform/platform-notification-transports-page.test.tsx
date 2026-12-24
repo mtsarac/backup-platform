@@ -11,12 +11,13 @@ import { setViewportWidth } from '@/test/viewport'
 import { axeViolations } from '@/test/axe'
 import { actionName } from '@/lib/accessible-name'
 
+const retention = vi.hoisted(() => vi.fn())
 vi.mock('@/features/platform/notifications/api')
 vi.mock('@/features/platform/notifications/administration', () => ({
   NotificationAdministration: () => null,
   RetentionForm: () => null,
-  useNotificationHistoryRetention: () => ({ data: { retentionDays: 90 }, isPending: false, error: null }),
 }))
+vi.mock('@/features/platform/notifications/hooks', async (original) => ({ ...await original<object>(), useNotificationHistoryRetention: retention }))
 
 const SECRET = 'smtp-pass-123'
 const email = (overrides: Partial<EmailTransport> = {}): EmailTransport => ({
@@ -25,7 +26,7 @@ const email = (overrides: Partial<EmailTransport> = {}): EmailTransport => ({
 const sms: SmsTransport = { enabled: false, configured: false, provider: 'generic-http', endpoint: null, authentication: 'none', username: null, headerName: null, sender: null, hasSecret: false, secretUpdatedAt: null, updatedAt: null }
 const serve = (value: EmailTransport) => vi.mocked(api.getTransports).mockResolvedValue({ email: value, sms } satisfies NotificationTransports)
 
-beforeEach(() => { vi.resetAllMocks(); serve(email()) })
+beforeEach(() => { vi.resetAllMocks(); serve(email()); retention.mockReturnValue({ data: { retentionDays: 90 }, isPending: false, error: null }) })
 
 const open = async (title = 'E-posta (SMTP)') => userEvent.click(await screen.findByRole('button', { name: actionName('Değiştir', tx(title)) }))
 
@@ -178,6 +179,13 @@ describe('platform notification transports page', () => {
     expect(await screen.findByDisplayValue('https://sms.saved.example.com')).toBeVisible()
     setFeatureFlags({})
   })
+  it('keeps the transports when only the retention period cannot be loaded', async () => {
+    retention.mockReturnValue({ data: undefined, isPending: false, error: new Error('down') })
+    renderPlatform(<PlatformNotificationTransportsPage />)
+    expect(await screen.findByText(tx('E-posta (SMTP)'))).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Yeniden dene' })).toBeVisible()
+  })
+
   it.each([1023, 1024])('offers the transport forms only from 1024 px (%i)', async (width) => {
     setViewportWidth(width)
     renderPlatform(<PlatformNotificationTransportsPage />)

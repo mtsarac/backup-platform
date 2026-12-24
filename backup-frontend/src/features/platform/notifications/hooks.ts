@@ -1,3 +1,5 @@
+import { apiRequest } from '@/lib/api/client'
+import type { NotificationHistoryRetention } from './types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   clearEmailSecret, clearSmsSecret, getFailedDeliveries, getTransports, setEmailSecret, setSmsSecret, updateEmailTransport, updateSmsTransport,
@@ -30,4 +32,10 @@ export const useClearSmsSecret = () => useTransportMutation(() => clearSmsSecret
 
 export function useFailedDeliveries(params: ListQueryParams) {
   return useQuery({ queryKey: [...failedDeliveryKeys.all, params], queryFn: ({ signal }) => getFailedDeliveries(params, signal), placeholderData: keepPreviousData })
+}
+
+export const retentionKey = ['platform', 'notification-history-retention'] as const
+
+export function useNotificationHistoryRetention() {
+  return useQuery({ queryKey: retentionKey, queryFn: ({ signal }) => apiRequest<NotificationHistoryRetention>('platform/notifications/history-retention', { signal }) })
 }
