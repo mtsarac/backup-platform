@@ -234,6 +234,27 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
     }
 
     [Fact]
+    public async Task ARetainedSessionWithAnUnusableTemporaryNameIsRefusedForGoodAndExpires()
+    {
+        await using var a = await ArrangeAsync();
+        var key = a.NewKey();
+        using (var drop = await PutRangeAsync(a, new TruncatedContent(Content(512), 1024), key, 0, 1024, 1024))
+            Assert.Equal(CentralUploadErrors.Incomplete, ErrorOf(drop));
+        var unusable = new string('t', StorageObjectKey.MaxSegmentLength + 1);
+        await using (var db = fixture.CreatePlatformContext())
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE central_upload_sessions SET \"TemporaryKey\" = {unusable} WHERE \"AttemptId\" = {a.Claim.AttemptId}");
+
+        using var status = await GetStatusAsync(a, key);
+        await new CentralUploadRecoveryWorker(
+            fixture.Options, new TenantCentral(a.Root), new OffsetClock(TimeSpan.FromHours(7)), NullLogger<CentralUploadRecoveryWorker>.Instance)
+            .RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, status.StatusCode);
+        Assert.Equal(CentralUploadErrors.UnusableName, ErrorOf(status));
+        Assert.Equal(["Expired"], await StatesAsync(a));
+    }
+
+    [Fact]
     public async Task ATamperedUploadIsRejectedAndNothingIsKept()
     {
         await using var a = await ArrangeAsync();

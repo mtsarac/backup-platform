@@ -173,7 +173,7 @@ public static class CentralUploadEndpoints
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            if (exception is QuotaStopException or ArgumentException
+            if (exception is QuotaStopException
                 or StorageException { Kind: StorageFailureKind.IntegrityMismatch or StorageFailureKind.AlreadyExists or StorageFailureKind.AccessDenied or StorageFailureKind.InvalidConfiguration })
             {
                 try { await storage.DeleteAsync(temporaryKey, CancellationToken.None); } catch { }
@@ -181,7 +181,6 @@ public static class CentralUploadEndpoints
                 return exception switch
                 {
                     QuotaStopException => Refuse(metrics, CentralUploadErrors.QuotaExceeded, "The upload exceeded the storage quota and was stopped."),
-                    ArgumentException => RefuseUnusableName(metrics),
                     StorageException { Kind: StorageFailureKind.IntegrityMismatch } => Refuse(metrics, CentralUploadErrors.IntegrityMismatch, "The uploaded content does not match what was declared.", StatusCodes.Status422UnprocessableEntity),
                     _ => Refuse(metrics, "central_upload_refused", "The central upload could not be accepted.")
                 };

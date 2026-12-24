@@ -41,15 +41,20 @@ public sealed class SmbStorageProviderTests
     }
 
     [Theory]
-    [InlineData(48)]
-    [InlineData(128)]
-    public async Task Aborting_an_upload_goes_to_the_share_instead_of_reporting_success(int length)
+    [InlineData(48, false)]
+    [InlineData(48, true)]
+    [InlineData(128, false)]
+    [InlineData(128, true)]
+    public async Task Aborting_an_upload_goes_to_the_share_instead_of_reporting_success(int length, bool encrypted)
     {
+        var database = string.Concat(Enumerable.Repeat("şğü_数据", length))[..length];
+        var file = BackupPlatform.Contracts.Backups.ManagedBackupLayout.StagedFileName(database, DateTimeOffset.UnixEpoch, Guid.NewGuid())
+            + (encrypted ? ".bpe" : "");
         var provider = new SmbStorageProvider(new("nas.example", "backups", Guid.NewGuid(), Guid.NewGuid()),
             _ => ValueTask.FromResult(new SmbCredential("user", "secret\nusername=admin")), null);
 
         var error = await Assert.ThrowsAsync<StorageException>(
-            () => provider.AbortTransferAsync(new(new string('n', length)), TemporaryObjectName.Unique(new string('n', length)), default));
+            () => provider.AbortTransferAsync(new(file), TemporaryObjectName.Unique(file), default));
 
         Assert.Equal(StorageFailureKind.AuthenticationFailed, error.Kind);
     }
