@@ -54,13 +54,18 @@ describe('session management', () => {
     expect(within(panel).getByText(CH, { exact: false })).toBeInTheDocument()
   })
 
-  it('keeps the all-session action inside the settings danger zone', async () => {
+  it('puts ending all sessions beside the settings table heading, with no danger card', async () => {
     const { container } = mount(<SessionsPage embedded />)
     await screen.findByText(/Firefox · Linux/)
-    const danger = screen.getByRole('region', { name: 'Tehlikeli bölge' })
-    expect(within(danger).getByRole('button', { name: 'Tüm oturumları sonlandır' })).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Tüm oturumları sonlandır' })).toHaveLength(1)
+    const section = screen.getByRole('region', { name: 'Oturumlarım' })
+    expect(screen.queryByRole('region', { name: 'Tehlikeli bölge' })).not.toBeInTheDocument()
     expect(await axeViolations(container)).toEqual([])
+    await userEvent.click(within(section).getByRole('button', { name: 'Tüm oturumları sonlandır' }))
+    const dialog = screen.getByRole('alertdialog')
+    expect(within(dialog).getByText('Bu cihaz dahil tüm cihazlarda çıkış yapılır.')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Tüm oturumları sonlandır' }))
+    await waitFor(() => expect(api).toHaveBeenCalledWith('auth/sessions', { method: 'DELETE' }))
+    await waitFor(() => expect(clearAuth).toHaveBeenCalledOnce())
   })
   it('lists devices and revokes another session without clearing authentication', async () => {
     mount(<SessionsPage />)
