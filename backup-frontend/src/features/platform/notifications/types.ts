@@ -27,5 +27,5 @@ export type WebhookTransport = Omit<Schemas['WebhookTransportResponse'], 'authen
 export type NotificationTestResult = Schemas['NotificationTestResponse']
 
 export type FailedDelivery = Schemas['FailedDeliveryResponse']
-
+export interface FailedDeliveryQuery { search?: string; channelKind?: string; status?: string; sort?: string; dir?: 'asc' | 'desc'; page?: number; pageSize?: number }
 export type NotificationHistoryRetention = Schemas['NotificationHistoryRetentionResponse']

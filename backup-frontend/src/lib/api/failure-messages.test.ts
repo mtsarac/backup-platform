@@ -296,3 +296,13 @@ describe('error tiers', () => {
     expect(describeError(new Error('offline')).banner).toBe(true)
   })
 })
+
+describe('delivery failure scope', () => {
+  it('keeps shared codes general outside notifications and delivery-specific inside them', () => {
+    expect(failureMessage('timeout')).toBe('Zaman aşımına uğradı.')
+    expect(failureMessage('timeout', 'delivery')).toBe('Bildirim gönderimi zaman aşımına uğradı. Biraz sonra yeniden deneyin.')
+    expect(failureMessage('unreachable')).toBe('Sunucuya bağlanılamadı.')
+    expect(failureMessage('unreachable', 'delivery')).toBe('Bildirim sunucusuna ulaşılamadı. Adresi ve ağı kontrol edin.')
+    expect(failureMessage('hourly_cap')).toBe('Saatlik bildirim sınırı aşıldığı için bu bildirim gönderilmedi.')
+  })
+})

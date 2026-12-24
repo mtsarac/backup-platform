@@ -1,10 +1,9 @@
 import { apiRequest } from '@/lib/api/client'
-import type { NotificationHistoryRetention } from './types'
+import type { FailedDeliveryQuery, NotificationHistoryRetention } from './types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   clearEmailSecret, clearSmsSecret, clearWebhookSecret, getFailedDeliveries, getTransports, setEmailSecret, setSmsSecret, setWebhookSecret, testWebhookTransport, updateEmailTransport, updateSmsTransport, updateWebhookTransport,
 } from './api'
-import type { ListQueryParams } from '@/features/platform/types'
 import type { EmailTransportInput, SmsTransportInput, WebhookTransportInput } from './types'
 
 export const transportKeys = { all: ['platform', 'notification-transports'] as const }
@@ -35,7 +34,7 @@ export const useSetWebhookSecret = () => useTransportMutation((value: string) =>
 export const useClearWebhookSecret = () => useTransportMutation(() => clearWebhookSecret())
 export const useTestWebhookTransport = () => useTransportMutation(() => testWebhookTransport())
 
-export function useFailedDeliveries(params: ListQueryParams) {
+export function useFailedDeliveries(params: FailedDeliveryQuery) {
   return useQuery({ queryKey: [...failedDeliveryKeys.all, params], queryFn: ({ signal }) => getFailedDeliveries(params, signal), placeholderData: keepPreviousData })
 }
 

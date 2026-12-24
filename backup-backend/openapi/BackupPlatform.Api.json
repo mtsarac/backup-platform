@@ -6719,6 +6719,20 @@
         ],
         "parameters": [
           {
+            "name": "channelKind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "Page",
             "in": "query",
             "schema": {
@@ -17767,7 +17781,8 @@
           "attempts",
           "errorCode",
           "createdAt",
-          "completedAt"
+          "completedAt",
+          "nextAttemptAt"
         ],
         "type": "object",
         "properties": {
@@ -17828,6 +17843,13 @@
             "format": "date-time"
           },
           "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "nextAttemptAt": {
             "type": [
               "null",
               "string"
@@ -23300,6 +23322,12 @@
               "integer"
             ],
             "format": "int64"
+          },
+          "clearReservedFreeBytes": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           },
           "enabled": {
             "type": [

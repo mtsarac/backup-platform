@@ -65,7 +65,7 @@ describe('DataTable', () => {
     for (const row of body) {
       expect(row).toHaveClass('h-control')
       for (const cell of within(row).getAllByRole('cell')) {
-        expect(cell).toHaveClass('h-control', 'py-0')
+        expect(cell).toHaveClass('h-control', cell.classList.contains('sticky') ? 'py-0' : 'py-1.5')
         expect(cell.className).not.toMatch(/(?:^|\s)min-[hw]-0!?(?:\s|$)/)
         expect(cell.className).not.toContain('ring-inset')
         expect(cell.className).not.toContain('outline-offset')
