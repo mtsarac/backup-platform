@@ -30,6 +30,7 @@ export function SessionsPage({ embedded = false }: { embedded?: boolean }) {
   const [selected, setSelected] = useState<AccountSession | 'all' | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const [scope, setScope] = useState('')
   async function revoke() {
     if (!selected || pending) return
     setPending(true)
@@ -46,8 +47,10 @@ export function SessionsPage({ embedded = false }: { embedded?: boolean }) {
     } catch (error) { setError(error) } finally { setPending(false) }
   }
   const all = selected === 'all'
+  const allSessions = sessions.data ?? []
+  const filtered = allSessions.filter(session => !scope || (scope === 'current' ? session.isCurrent : !session.isCurrent))
   const table = useClientTable<AccountSession, 'device' | 'ipAddress' | 'lastActivityAt'>({
-    rows: sessions.data ?? [],
+    rows: filtered,
     searchText: session => `${deviceName(session.device)} ${session.ipAddress ?? ''}`,
     sortValue: (session, key) => key === 'device' ? deviceName(session.device) : key === 'ipAddress' ? session.ipAddress : session.lastActivityAt,
     first: { device: 'asc', ipAddress: 'asc', lastActivityAt: 'desc' },
@@ -59,9 +62,15 @@ export function SessionsPage({ embedded = false }: { embedded?: boolean }) {
     { key: 'lastActivityAt', header: tx('Son etkinlik'), sortable: true, render: session => formatDateTime(session.lastActivityAt) },
     ...(large ? [] : [{ key: 'revoke', card: 'actions' as const, header: tx('İşlemler'), render: (session: AccountSession) => <Button size="sm" variant="outline" disabled={pending} onClick={() => { setError(null); setSelected(session) }}>{tx('Oturumu sonlandır')}</Button> }]),
   ]
+  const clearFilters = () => { table.setSearch(''); setScope('') }
   const list = <DataTable caption={tx('Oturumlar')} rows={table.items} columns={columns} keyExtractor={session => session.id}
       sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'device' | 'ipAddress' | 'lastActivityAt', dir) }}
-      toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('Oturum ara'), placeholder: tx('Cihaz veya IP adresi') }, onClear: () => table.setSearch('') }}
+      toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('Oturum ara'), placeholder: tx('Cihaz veya IP adresi') }, facets: [{ key: 'scope', label: tx('Oturum'), value: scope, options: [
+        { value: '', label: tx('Tümü'), count: allSessions.length },
+        { value: 'current', label: tx('Bu oturum'), count: allSessions.filter(session => session.isCurrent).length },
+        { value: 'other', label: tx('Diğer oturumlar'), count: allSessions.filter(session => !session.isCurrent).length },
+      ], onChange: value => { setScope(value); table.setPage(1) } }], active: Boolean(scope || table.search), onClear: clearFilters }}
+      filtering={Boolean(scope || table.filtering)} onClearFilters={scope || table.filtering ? clearFilters : undefined}
       pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize }}
       isPending={sessions.isPending} error={sessions.error} onRetry={() => void sessions.refetch()}
       emptyMessage={tx('Henüz etkin oturum görünmüyor.')}

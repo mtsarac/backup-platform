@@ -42,6 +42,19 @@ describe('session management', () => {
     await screen.findByText(/Firefox · Linux/)
     expect(await axeViolations(container)).toEqual([])
   })
+
+  it('filters sessions between the current session and other sessions', async () => {
+    mount(<SessionsPage />)
+    await screen.findByText(/Firefox · Linux/)
+    await userEvent.click(screen.getAllByRole('button', { name: /^Oturum/ })[0]!)
+    await userEvent.click(await screen.findByRole('button', { name: 'Bu oturum' }))
+    expect(screen.getByText(/Firefox · Linux/)).toBeInTheDocument()
+    expect(screen.queryByText('Chrome · Windows')).toBeNull()
+    await userEvent.click(screen.getAllByRole('button', { name: /^Oturum/ })[0]!)
+    await userEvent.click(await screen.findByRole('button', { name: 'Diğer oturumlar' }))
+    expect(screen.getByText('Chrome · Windows')).toBeInTheDocument()
+    expect(screen.queryByText(/Firefox · Linux/)).toBeNull()
+  })
   it('shows a friendly device name and keeps the raw user agent in collapsed technical details', async () => {
     api.mockResolvedValue([...records, { id: 'ios', device: IOS, ipAddress: null, lastActivityAt: '2026-01-03T12:00:00Z', isCurrent: false }, { id: 'none', device: null, ipAddress: null, lastActivityAt: '2026-01-04T12:00:00Z', isCurrent: false }])
     mount(<SessionsPage />)
