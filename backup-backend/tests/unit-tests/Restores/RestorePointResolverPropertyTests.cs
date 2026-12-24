@@ -101,6 +101,14 @@ public sealed class RestorePointResolverPropertyTests
                 var from = range.EarliestAt > due ? range.EarliestAt : due;
                 Assert.True(Covers(after, from, range.LatestAt), $"seed {scenario.Seed} due {due:O}: retention lost {from:O} to {range.LatestAt:O}");
             }
+            var present = scenario.Backups.Where(backup => backup.Copies.Any(copy => !copy.Going)).Select(backup => backup.ArtifactId).ToHashSet();
+            var readableAgain = members.Select(member => member with { IsRestorable = present.Contains(member.ArtifactId) }).ToArray();
+            var later = Reference(readableAgain.Where(member => !gone.Contains(member.ArtifactId)));
+            foreach (var range in Reference(readableAgain).Where(range => range.LatestAt >= due))
+            {
+                var from = range.EarliestAt > due ? range.EarliestAt : due;
+                Assert.True(Covers(later, from, range.LatestAt), $"seed {scenario.Seed} due {due:O}: retention lost unreadable {from:O} to {range.LatestAt:O}");
+            }
         }
     }
 
@@ -254,7 +262,7 @@ public sealed class RestorePointResolverPropertyTests
                 bool verified = copyRoll != 0;
                 bool going = copyRoll == 1;
                 bool missing = copyRoll == 2;
-                bool evidence = verified && !going;
+                bool evidence = verified && !going && copyRoll != 3;
                 if (missing) lost.Add(replicaId);
 
                 var copies = new List<RetentionCopy>();

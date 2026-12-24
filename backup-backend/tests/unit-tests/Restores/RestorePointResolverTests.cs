@@ -545,4 +545,21 @@ public sealed class RestorePointResolverTests
         Assert.Equal([full.ArtifactId, differential.ArtifactId, log.ArtifactId], target.Members.Select(member => member.ArtifactId));
         Assert.Equal([1, 2, 3], target.Members.Select(member => member.Ordinal));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Latest_gives_the_newest_log_of_a_source_whose_clock_runs_ahead(bool olderPath)
+    {
+        var full = Full(Now.AddMinutes(-20));
+        var log = Log(Now.AddMinutes(5), 200m, 300m);
+        RestoreChainMember[] members = olderPath ? [Full(Now.AddHours(-2), first: 10m, last: 20m), full, log] : [full, log];
+
+        var resolution = RestorePointResolver.Resolve(members, null, Now, latest: true);
+
+        Assert.Equal(log.BackupFinishedAt, resolution.Target!.EffectiveAt);
+        Assert.Equal([full.ArtifactId, log.ArtifactId], resolution.Target.Members.Select(member => member.ArtifactId));
+        Assert.True(RestorePlanValidator.Check(resolution, members).IsValid);
+        Assert.False(RestorePointResolver.Resolve(members, log.BackupFinishedAt, Now).Target!.IsCovered);
+    }
 }

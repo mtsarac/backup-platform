@@ -50,6 +50,14 @@ public sealed class RetentionCutTests
             return backup;
         }
 
+        public void Unreadable(RetentionBackup backup)
+        {
+            var index = Backups.IndexOf(backup);
+            Backups[index] = backup with { Copies = [.. backup.Copies.Select(copy => copy with { Evidence = false })] };
+            var member = Members.FindIndex(item => item.ArtifactId == backup.ArtifactId);
+            Members[member] = Members[member] with { IsRestorable = false };
+        }
+
         public RetentionCut Cut() => new(Backups, Members, Database,
             copy => Task.FromResult(!Lost.Contains(Backups.Single(backup => backup.Copies.Any(item => item.ReplicaId == copy.ReplicaId)).ArtifactId)));
 
@@ -58,6 +66,21 @@ public sealed class RetentionCutTests
             var expired = await Cut().ExpiredAsync(T0.AddDays(dueDay));
             return [.. Backups.Where(backup => backup.Copies.Any(copy => expired.Contains(copy.ReplicaId)))];
         }
+    }
+
+    [Fact]
+    public async Task A_chain_with_an_unreadable_copy_is_kept_until_the_keep_period_has_passed_its_end()
+    {
+        var history = new History();
+        var oldest = history.Full(0, 100m, 120m);
+        history.Full(10, 110m, 115m, OtherFork);
+        history.Unreadable(history.Log(20, 120m, 130m));
+        history.Log(30, 130m, 140m);
+
+        Assert.DoesNotContain(oldest, await history.ExpiredAsync(15));
+
+        history.Full(40, 140m, 150m);
+        Assert.Contains(oldest, await history.ExpiredAsync(35));
     }
 
     [Fact]

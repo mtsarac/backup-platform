@@ -47,16 +47,15 @@ internal static class RestorePointMemberQuery
             .SingleOrDefaultAsync(cancellationToken);
 
     internal static async Task<IReadOnlyList<RestoreChainMember>> LoadAsync(PlatformDbContext context, TenantId tenantId, Guid jobId,
-        DateTimeOffset now, CancellationToken cancellationToken, DateTimeOffset? finishedThrough = null)
+        DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var through = finishedThrough ?? now;
         var job = await ReadJobAsync(context, tenantId, jobId, cancellationToken);
         if (job is null) return [];
 
         var rows = await (from chain in context.BackupChains.AsNoTracking()
                           join artifact in context.BackupArtifacts.AsNoTracking() on (Guid?)chain.Id equals artifact.ChainId
                           join replica in context.BackupReplicas.AsNoTracking() on artifact.Id equals replica.ArtifactId
-                          where chain.TenantId == tenantId && chain.JobId == jobId && artifact.TenantId == tenantId && artifact.BackupFinishedAt != null && artifact.BackupFinishedAt <= through
+                          where chain.TenantId == tenantId && chain.JobId == jobId && artifact.TenantId == tenantId && artifact.BackupFinishedAt != null
                               && replica.TenantId == tenantId && replica.Status != BackupReplicaStatus.Deleted
                           select new
                           {

@@ -257,12 +257,13 @@ public static class RestorePointResolver
         if (paths.Count == 0) return new(RestorePointTargetOutcome.NoPath, target, null, null, [], null, null, NoPathReason);
         if (latest)
         {
-            foreach (var path in paths.Where(path => path.LatestAt <= now).OrderByDescending(path => path.LatestAt))
+            // No STOPAT, so the platform clock does not decide: a source clock that runs ahead must not hide its newest backup.
+            foreach (var path in paths.OrderByDescending(path => path.LatestAt))
             {
                 if (MembersFor(path, path.LatestAt) is { } members)
                     return new(RestorePointTargetOutcome.Covered, null, path.LatestAt, path.ChainId, members, null, null, null);
             }
-            return new(RestorePointTargetOutcome.Uncovered, null, null, null, [], null, null, FutureReason);
+            return new(RestorePointTargetOutcome.Uncovered, null, null, null, [], null, null, NoPathReason);
         }
 
         var requested = target!.Value;
