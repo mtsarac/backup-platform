@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using BackupPlatform.StorageProviders.Abstractions;
+using BackupPlatform.StorageProviders.Sftp;
 
 namespace BackupPlatform.Agent.Transport;
 
@@ -9,10 +10,7 @@ public sealed class AgentOutboundGuard(
     TimeSpan? connectTimeout = null,
     Func<IPEndPoint, CancellationToken, ValueTask<Stream>>? connect = null)
 {
-    private static readonly IPNetwork[] CustomerNetworks = new[]
-    {
-        "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "127.0.0.0/8", "::1/128"
-    }.Select(IPNetwork.Parse).ToArray();
+    private static readonly IPNetwork[] AllowedPrivate = [.. SftpNetworkOptions.AgentDefaultPrivateNetworks.Select(IPNetwork.Parse), IPNetwork.Parse("::1/128")];
     private readonly Func<string, CancellationToken, Task<IPAddress[]>> _resolve = resolve ?? Dns.GetHostAddressesAsync;
     private readonly Func<IPEndPoint, CancellationToken, ValueTask<Stream>> _connect = connect ?? OpenSocketAsync;
     private readonly TimeSpan _connectTimeout = connectTimeout ?? TimeSpan.FromSeconds(10);
@@ -21,13 +19,12 @@ public sealed class AgentOutboundGuard(
     {
         address = OutboundAddressPolicy.Normalize(address);
         if (OutboundAddressPolicy.IsCloudMetadata(address)) return false;
-        return !OutboundAddressPolicy.IsRestricted(address) || CustomerNetworks.Any(network => network.Contains(address));
+        return !OutboundAddressPolicy.IsRestricted(address) || AllowedPrivate.Any(network => network.Contains(address));
     }
 
     public static HttpMessageHandler CreateHandler() => Wrap(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
-        UseProxy = false,
         PooledConnectionLifetime = TimeSpan.FromMinutes(2),
         ConnectCallback = new AgentOutboundGuard().ConnectAsync
     });
@@ -67,7 +64,6 @@ public sealed class AgentOutboundGuard(
                 last = new TimeoutException("The connection timed out.");
             }
             catch (SocketException exception) { last = exception; }
-            catch { throw; }
         }
         throw new StorageException(last is TimeoutException ? StorageFailureKind.Timeout : StorageFailureKind.NetworkUnavailable,
             last is TimeoutException ? "The connection timed out." : "The destination is unavailable.", last);

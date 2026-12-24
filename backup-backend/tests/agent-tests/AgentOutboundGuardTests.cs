@@ -30,7 +30,6 @@ public sealed class AgentOutboundGuardTests
     [InlineData("224.0.0.1")]
     [InlineData("255.255.255.255")]
     [InlineData("ff02::1")]
-    [InlineData("100.64.0.1")]
     public async Task DangerousNetworksAreRefused(string address)
     {
         Assert.False(AgentOutboundGuard.IsPermitted(IPAddress.Parse(address)));
@@ -50,6 +49,7 @@ public sealed class AgentOutboundGuardTests
     [InlineData("::1")]
     [InlineData("8.8.8.8")]
     [InlineData("::ffff:8.8.8.8")]
+    [InlineData("100.64.0.1")]
     public async Task CustomerNetworksAndPublicAddressesStayAllowed(string address)
     {
         Assert.True(AgentOutboundGuard.IsPermitted(IPAddress.Parse(address)));
@@ -161,12 +161,12 @@ public sealed class AgentOutboundGuardTests
     }
 
     [Fact]
-    public void TheGuardedStorageClientDisablesProxiesRedirectsAndClientCertificates()
+    public void TheGuardedStorageClientUsesTheSystemProxyAndNoRedirectsOrClientCertificates()
     {
         using var handler = AgentOutboundGuard.CreateHandler();
         var wrapper = Assert.IsAssignableFrom<DelegatingHandler>(handler);
         var sockets = Assert.IsType<SocketsHttpHandler>(wrapper.InnerHandler);
-        Assert.False(sockets.UseProxy);
+        Assert.True(sockets.UseProxy);
         Assert.False(sockets.AllowAutoRedirect);
         Assert.NotNull(sockets.ConnectCallback);
         Assert.Null(sockets.SslOptions.ClientCertificates);
@@ -236,7 +236,9 @@ public sealed class AgentOutboundGuardTests
             }, JsonSerializerOptions.Web)))
         };
         using var apiHttp = new HttpClient(api);
-        using var storageHttp = new HttpClient(AgentOutboundGuard.CreateHandler());
+        using var guarded = AgentOutboundGuard.CreateHandler();
+        Assert.IsType<SocketsHttpHandler>(Assert.IsAssignableFrom<DelegatingHandler>(guarded).InnerHandler).Proxy = null;
+        using var storageHttp = new HttpClient(guarded);
         var factory = new HttpTaskStorageProviderFactory(apiHttp, new AgentBackendEndpoint(new Uri("https://backup.example.test/")),
             new FakeCredentialStore(TestIdentity.Create()), storageHttp: storageHttp);
         var part = new RestoreTaskPart
@@ -259,6 +261,73 @@ public sealed class AgentOutboundGuardTests
         var error = await Assert.ThrowsAsync<StorageException>(() => provider.GetMetadataAsync(new StorageObjectKey(part.Source.StorageKey), default));
         Assert.Equal(StorageFailureKind.NetworkDenied, error.Kind);
         Assert.DoesNotContain(api.Requests, request => request.Uri.Host == "169.254.169.254");
+    }
+
+    [Fact]
+    public async Task APresignedRequestThroughAConfiguredProxyReachesTheTarget()
+    {
+        const string target = "http://s3.example.test/bucket/object?grant=get";
+        using var proxy = new TcpListener(IPAddress.Loopback, 0);
+        proxy.Start();
+        var proxyPort = ((IPEndPoint)proxy.LocalEndpoint).Port;
+        var seen = new List<string?>();
+        var server = Task.Run(async () =>
+        {
+            using var client = await proxy.AcceptTcpClientAsync();
+            await using var stream = client.GetStream();
+            var buffer = new byte[4096];
+            var builder = new StringBuilder();
+            while (!builder.ToString().Contains("\r\n\r\n", StringComparison.Ordinal))
+            {
+                var length = await stream.ReadAsync(buffer, default);
+                if (length == 0) break;
+                builder.Append(Encoding.ASCII.GetString(buffer, 0, length));
+            }
+            seen.Add(builder.ToString().Split('\r', '\n').FirstOrDefault());
+            var body = "replica bytes";
+            var response = $"HTTP/1.1 200 OK\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}";
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(response), default);
+        });
+
+        using var api = new FakeHttpHandler
+        {
+            Respond = (request, _) => Task.FromResult(FakeHttpHandler.Json(HttpStatusCode.OK, JsonSerializer.Serialize(new TaskStorageAccessResponse
+            {
+                ProviderType = "s3",
+                ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(5),
+                GetUrl = target,
+                HeadUrl = target
+            }, JsonSerializerOptions.Web)))
+        };
+        using var apiHttp = new HttpClient(api);
+        using var guarded = AgentOutboundGuard.CreateHandler();
+        Assert.IsType<SocketsHttpHandler>(Assert.IsAssignableFrom<DelegatingHandler>(guarded).InnerHandler).Proxy = new WebProxy($"http://127.0.0.1:{proxyPort}");
+        using var storageHttp = new HttpClient(guarded);
+        var factory = new HttpTaskStorageProviderFactory(apiHttp, new AgentBackendEndpoint(new Uri("https://backup.example.test/")),
+            new FakeCredentialStore(TestIdentity.Create()), storageHttp: storageHttp);
+        var part = new RestoreTaskPart
+        {
+            Ordinal = 1, ArtifactId = Guid.NewGuid(), ReplicaId = Guid.NewGuid(),
+            Source = new RestoreTaskSource
+            {
+                Access = "AgentDirect", StorageProvider = "s3", StorageTarget = Guid.NewGuid().ToString("D"),
+                StorageKey = "backups/part-1.bak", SizeBytes = 13, Checksum = new string('a', 64)
+            }
+        };
+        var task = new RestoreTaskSnapshot
+        {
+            OperationId = Guid.NewGuid(), AttemptId = Guid.NewGuid(), TenantId = Guid.NewGuid(), LeaseToken = Guid.NewGuid(),
+            Parts = [part], Target = new RestoreTaskTarget { Host = "database.test" }
+        };
+
+        var provider = factory.CreateRestore(task, part);
+        await using var content = await provider.OpenReadAsync(new StorageObjectKey(part.Source.StorageKey), default);
+        using var copy = new MemoryStream();
+        await content.CopyToAsync(copy);
+
+        Assert.Equal("replica bytes", Encoding.ASCII.GetString(copy.ToArray()));
+        await server;
+        Assert.Contains(target, seen[0], StringComparison.Ordinal);
     }
 
     [Fact]
