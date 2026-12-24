@@ -84,7 +84,7 @@ function DashboardAttention({ data, status, isPending, error, onRetry }: { data:
       : <div role="status" className={statusLineClass}>
         <StatusBadge level={highestLevel(items, failed ? 'attention' : 'safe')} />
         <h2>{failed ? tx('Sistem durumu alınamadı') : items.length > 0 ? tx("{0} konu ilgi bekliyor", { "0": items.length }) : tx('Her şey yolunda')}</h2>
-        {calm && <span className="text-sm font-normal text-muted-foreground">{tx('Kontrol')}: {formatDateTime(status!.generatedAt)}</span>}
+        {calm && <span className="text-sm font-normal text-muted-foreground">{tx('Kontrol saati: {0}', { '0': formatDateTime(status!.generatedAt) })}</span>}
       </div>}
     {failed && <ErrorNotice error={error} onRetry={onRetry} />}
     {items.length > 0 && <Card as="ul" padding="none" aria-label={tx("Dikkat gerektirenler")} className="divide-y divide-border">

@@ -316,7 +316,7 @@ describe('system status snapshot', () => {
     ])
     expect(list.queryByText(/Yedek disk/)).not.toBeInTheDocument()
     expect(list.getByText('Bilgisayar sertifikaları (mTLS): süresi doldu')).toBeVisible()
-    expect(list.getByText('Kimlik bilgisi gizli anahtar: bilinmiyor')).toBeVisible()
+    expect(list.getByText('Kimlik bilgisi gizli anahtarı: durumu bilinmiyor')).toBeVisible()
     expect(await axeViolations(document.body)).toEqual([])
   })
 
@@ -334,8 +334,8 @@ describe('system status snapshot', () => {
     expect(await within(section).findByText('Süresi doldu')).toBeVisible()
     expect(section.querySelectorAll('dt')).toHaveLength(3)
     expect(within(section).getByText('Bilinmiyor')).toBeVisible()
-    expect(within(section).getByText('Etkin')).toBeVisible()
-    expect(within(section).queryByText('Erişilemiyor')).not.toBeInTheDocument()
+    expect(within(section).getByText('Geçerli')).toBeVisible()
+    expect(within(section).queryByText('Ulaşılamadı')).not.toBeInTheDocument()
     expect(within(section).queryByText(/Genel HTTPS/)).not.toBeInTheDocument()
     expect(within(section).queryByText(/Agent mTLS|Agent credential/)).not.toBeInTheDocument()
     expect(await axeViolations(document.body)).toEqual([])
@@ -359,5 +359,12 @@ describe('system status snapshot', () => {
     expect(within(section).getByText('Unknown')).toBeVisible()
     expect(await axeViolations(document.body)).toEqual([])
     setLanguage('tr')
+  })
+
+  it('offers a retry in the certificates tab when the status cannot be loaded', async () => {
+    vi.mocked(api.getSystemStatus).mockRejectedValue(new Error('network down'))
+    renderPlatform(<PlatformDashboardPage />, { path: '/platform?tab=certificates', route: '/platform' })
+    expect(await screen.findByRole('button', { name: 'Yeniden dene' })).toBeVisible()
+    expect(await axeViolations(document.body)).toEqual([])
   })
 })

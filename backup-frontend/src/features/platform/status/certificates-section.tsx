@@ -12,11 +12,11 @@ export function CertificatesSection() {
   useLanguage()
   const status = useSystemStatus()
   const entries = [...(status.data?.certificates ?? [])].sort((a, b) => sourceOrder.indexOf(a.source) - sourceOrder.indexOf(b.source))
-  return <Section card title={tx('Sertifikalar')}>
-    {status.error && <ErrorNotice error={status.error} />}
+  return <Section card title={tx('Sertifikalar')} description={tx('Bilgisayar, veren ve genel HTTPS sertifikalarının durumu.')}>
+    {status.error && <ErrorNotice error={status.error} onRetry={() => void status.refetch()} />}
     {status.isPending && <div className="h-24 animate-pulse rounded-lg bg-muted" />}
     {status.isSuccess && (entries.length === 0
-      ? <EmptyState title={tx('Sertifikalar')} message={tx('Bu sayfada kayıt yok.')} />
+      ? <EmptyState title={tx('Sertifika kaydı yok')} message={tx('Henüz izlenen bir sertifika yok.')} />
       : <SettingRows>
         {entries.map(entry => <SettingRow key={entry.source}
           name={certificateSourceLabels[entry.source] ?? entry.subject}

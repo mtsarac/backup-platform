@@ -2,10 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { statusCatalog } from '@/features/platform/status/catalog'
 import { sourceCatalog } from './source-catalog'
-
-Object.assign(sourceCatalog, statusCatalog)
 
 const sources = import.meta.glob<string>(['/src/**/*.{ts,tsx}', '!/src/**/*.test.{ts,tsx}', '!/src/test/**', '!/src/lib/i18n/source-catalog.ts'], { query: '?raw', import: 'default', eager: true })
 const references = import.meta.glob<string>(['/src/**/*.{ts,tsx}', '!/src/lib/i18n/source-catalog.ts'], { query: '?raw', import: 'default', eager: true })
