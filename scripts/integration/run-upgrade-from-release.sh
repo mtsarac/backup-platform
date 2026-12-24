@@ -18,19 +18,22 @@ database_phase=0
 head_ref=
 changed_paths_file=
 release_dir=
+force=0
 api_pid=
 
 usage() {
     printf '%s\n' \
-        'Usage: run-upgrade-from-release.sh [--detect] [--release-dir DIR]' \
+        'Usage: run-upgrade-from-release.sh [--detect] [--force] [--release-dir DIR]' \
         'Upgrades a disposable PostgreSQL database from the pinned previous release to this checkout.' \
         '--detect prints run=true|false for the current event and writes it to GITHUB_OUTPUT when set.' \
+        '--force makes --detect print run=true regardless of the event and ref.' \
         '--release-dir reuses an already downloaded backend release archive directory.'
 }
 
 while (($#)); do
     case "$1" in
         --detect) detect=1 ;;
+        --force) force=1 ;;
         --base) (($# >= 2)) && [[ -n $2 && $2 != -* ]] || fail '--base needs a git ref.' 2; base_ref=$2; shift ;;
         --changed-paths) (($# >= 2)) && [[ -n $2 && $2 != -* ]] || fail '--changed-paths needs a file.' 2; changed_paths_file=$2; shift ;;
         --head) (($# >= 2)) && [[ -n $2 && $2 != -* ]] || fail '--head needs a git ref.' 2; head_ref=$2; shift ;;
@@ -88,6 +91,7 @@ is_persistence_path() {
 }
 
 detect_run() {
+    if (( force )); then emit_run true; return 0; fi
     local event=${EVENT_NAME:-} changed path
     base_ref=${base_ref:-${BASE_SHA:-}}
     head_ref=${head_ref:-${HEAD_SHA:-}}

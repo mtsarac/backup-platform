@@ -61,10 +61,9 @@ public sealed class BackupExecutionCompositionTests
     public void PostgreSqlClientToolsDirectoryMustBeAbsoluteWhenSet(string directory) =>
         Assert.Contains("PostgreSql:ClientToolsDirectory", Fail(("Agent:Backup:PostgreSql:ClientToolsDirectory", directory)), StringComparison.Ordinal);
 
-    [Fact]
+    [LinuxFact]
     public void MountRequiredAgentNeedsStableMountIdentity()
     {
-        if (!OperatingSystem.IsLinux()) return;
         Assert.Contains("ExpectedMountSource", Fail(
             ("Agent:Backup:CentralStorage:RootDirectory", Path.Combine(Root, "c")),
             ("Agent:Backup:CentralStorage:TenantScope", "tenant-a"),
@@ -235,5 +234,13 @@ public sealed class BackupExecutionCompositionTests
         var capabilities = host.Services.GetRequiredService<AgentCapabilityCatalog>().Capabilities;
 
         Assert.Equal(advertised, capabilities.Any(capability => capability.Identifier == "storage.central-upload"));
+    }
+}
+
+public sealed class LinuxFactAttribute : FactAttribute
+{
+    public LinuxFactAttribute()
+    {
+        if (!OperatingSystem.IsLinux()) Skip = "Requires Linux.";
     }
 }

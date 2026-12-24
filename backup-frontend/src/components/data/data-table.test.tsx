@@ -9,7 +9,7 @@ import type { Column, SortState } from './data-list'
 interface Pc { id: string; name: string }
 const rows: Pc[] = [{ id: '1', name: 'Ofis-PC' }, { id: '2', name: 'Depo-PC' }]
 const columns: Column<Pc>[] = [{ key: 'name', header: 'Ad', sortable: true, render: pc => pc.name }]
-const base = { rows, columns, keyExtractor: (pc: Pc) => pc.id, caption: 'Bilgisayarlar', emptyMessage: 'Bilgisayar yok.' }
+const base = { rows, columns, keyExtractor: (pc: Pc) => pc.id, caption: 'Bilgisayarlar', emptyMessage: 'Bilgisayar yok.', exception: 'few-rows-one-field' as const }
 
 function Counter() {
   const [count, setCount] = useState(0)
@@ -53,19 +53,38 @@ describe('DataTable', () => {
     expect(cell).toHaveClass('sticky', 'right-0', 'bg-card', 'text-right')
   })
 
-  it('keeps every desktop row at a fixed 32 px box, including rows with a disabled action', () => {
+  it('keeps every row control at the control target, with focus drawn inside', () => {
     setViewport(true)
     const cols: Column<Pc>[] = [
-      ...columns,
+      { key: 'name', header: 'Ad', sortable: true, render: pc => <a href={`#${pc.id}`}>{pc.name}</a> },
       { key: 'actions', card: 'actions', header: 'İşlemler', render: () => <button type="button" disabled>Sil</button> },
     ]
-    render(<DataTable {...base} columns={cols} rows={[...rows, { id: '3', name: 'Üçüncü' }]} />)
+    render(<DataTable {...base} columns={cols} rows={[...rows, { id: '3', name: 'Üçüncü' }]} rowActions={() => <button type="button">Aç</button>} selection={{ selected: [], onChange: vi.fn() }} sort={{ key: 'name', direction: 'asc', first: { name: 'asc' }, onChange: vi.fn() }} />)
     const body = screen.getAllByRole('row').slice(1)
     expect(body).toHaveLength(3)
     for (const row of body) {
-      expect(row).toHaveClass('h-8')
-      for (const cell of within(row).getAllByRole('cell')) expect(cell).toHaveClass('h-8', 'py-0')
+      expect(row).toHaveClass('h-control')
+      for (const cell of within(row).getAllByRole('cell')) {
+        expect(cell).toHaveClass('h-control', cell.classList.contains('sticky') ? 'py-0' : 'py-1.5')
+        expect(cell.className).not.toMatch(/(?:^|\s)min-[hw]-0!?(?:\s|$)/)
+        expect(cell.className).not.toContain('ring-inset')
+        expect(cell.className).not.toContain('outline-offset')
+      }
     }
+    const controls = [
+      ...screen.getAllByRole('button', { name: /İşlemler/ }),
+      screen.getByRole('button', { name: 'Ad' }),
+      ...screen.getAllByRole('checkbox'),
+    ]
+    for (const control of controls) {
+      expect(control.className).toContain('min-h-control')
+      expect(control.className).not.toMatch(/(?:^|\s)(?:size-6|min-h-0|min-w-0)!?(?:\s|$)/)
+    }
+    const select = screen.getAllByRole('checkbox')[0]!
+    expect(select).toHaveClass('min-h-control', 'min-w-control')
+    expect(select.querySelector('span')).toHaveClass('size-4')
+    expect(screen.getByRole('button', { name: 'Ad' })).toHaveClass('min-w-control')
+    expect(screen.getAllByRole('link')[0]!.closest('td')).toHaveClass('[&_a]:px-1', '[&_a]:-mx-1')
   })
 
   it('puts the table in a focusable, named scroll group', () => {
@@ -114,6 +133,46 @@ describe('DataTable', () => {
     expect(onClearFilters).toHaveBeenCalled()
   })
 
+  it('keeps its rows and shows the last data time when the backend marks the data stale', () => {
+    render(<DataTable {...base} staleData={{ lastDataAt: '2026-12-20T10:30:00Z' }} />)
+    expect(screen.getByText('Liste güncel değil. Son güncelleme: 20 Ara 2026 10:30')).toBeInTheDocument()
+    expect(screen.getByRole('table')).toHaveTextContent('Ofis-PC')
+  })
+
+  it('says the last data time is unknown when stale data has no source time', () => {
+    render(<DataTable {...base} staleData={{ lastDataAt: null }} />)
+    expect(screen.getByText('Liste güncel değil. Son güncelleme zamanı bilinmiyor.')).toBeInTheDocument()
+    expect(screen.getByRole('table')).toHaveTextContent('Ofis-PC')
+  })
+
+  it('says only some server lists are out of date when the stale data is partial', () => {
+    render(<DataTable {...base} staleData={{ lastDataAt: '2026-12-20T10:30:00Z', partial: true }} />)
+    expect(screen.getByText('Bazı sunucuların listesi güncel değil. En eski güncelleme: 20 Ara 2026 10:30')).toBeInTheDocument()
+    expect(screen.getByRole('table')).toHaveTextContent('Ofis-PC')
+  })
+
+  it('says the update time is unknown when partial stale data has no source time', () => {
+    render(<DataTable {...base} staleData={{ lastDataAt: null, partial: true }} />)
+    expect(screen.getByText('Bazı sunucuların listesi güncel değil. Son güncelleme zamanı bilinmiyor.')).toBeInTheDocument()
+  })
+
+  it('does not treat a refetch as stale', () => {
+    render(<DataTable {...base} isFetching />)
+    expect(screen.queryByText(/güncel değil/)).toBeNull()
+    expect(screen.getByRole('table')).toHaveTextContent('Ofis-PC')
+  })
+
+  it('keeps stale distinct from loading, empty and no results', () => {
+    const { rerender } = render(<DataTable {...base} isPending />)
+    expect(screen.queryByText(/güncel değil/)).toBeNull()
+    rerender(<DataTable {...base} rows={[]} />)
+    expect(screen.getByText('Bilgisayar yok.')).toBeInTheDocument()
+    expect(screen.queryByText(/güncel değil/)).toBeNull()
+    rerender(<DataTable {...base} rows={[]} filtering />)
+    expect(screen.getByText('Filtrelere uygun kayıt bulunamadı.')).toBeInTheDocument()
+    expect(screen.queryByText(/güncel değil/)).toBeNull()
+  })
+
   it('pages through the pagination props', async () => {
     const onPageChange = vi.fn()
     render(<DataTable {...base} pagination={{ page: 1, pageSize: 2, totalCount: 5, onPageChange }} />)
@@ -133,6 +192,26 @@ describe('DataTable', () => {
     expect(onPageChange).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Önceki' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Sonraki' })).toBeDisabled()
+  })
+
+  it('does not clamp against a total from a previous request', () => {
+    const onPageChange = vi.fn()
+    render(<DataTable {...base} isFetching pagination={{ page: 2, pageSize: 2, totalCount: 1, onPageChange }} />)
+    expect(onPageChange).not.toHaveBeenCalled()
+  })
+
+  it('does not clamp after an error that kept the old rows', () => {
+    const onPageChange = vi.fn()
+    render(<DataTable {...base} error={new Error('boom')} onRetry={vi.fn()} pagination={{ page: 2, pageSize: 2, totalCount: 1, onPageChange }} />)
+    expect(onPageChange).not.toHaveBeenCalled()
+  })
+
+  it('clamps to the last page once the total belongs to the shown request', () => {
+    const onPageChange = vi.fn()
+    const { rerender } = render(<DataTable {...base} isFetching pagination={{ page: 2, pageSize: 2, totalCount: 1, onPageChange }} />)
+    expect(onPageChange).not.toHaveBeenCalled()
+    rerender(<DataTable {...base} pagination={{ page: 2, pageSize: 2, totalCount: 1, onPageChange }} />)
+    expect(onPageChange).toHaveBeenCalledWith(1, { replace: true })
   })
 
   it('keeps the pager, with both page buttons disabled, when there are no records', () => {
@@ -182,7 +261,7 @@ describe('DataTable toolbar and filters', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
     expect(onPage).toHaveBeenCalledWith(3)
     await userEvent.click(screen.getByRole('combobox', { name: 'Sayfa boyutu' }))
-    await userEvent.click(screen.getByRole('option', { name: '25' }))
+    await userEvent.click(await screen.findByRole('option', { name: '25' }))
     expect(onPageSize).toHaveBeenCalledWith(25)
     await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
     expect(clear).toHaveBeenCalled()

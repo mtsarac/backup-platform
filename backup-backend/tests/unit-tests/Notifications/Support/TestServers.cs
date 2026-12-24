@@ -27,7 +27,7 @@ internal sealed record ReceivedRequest(string Method, string Path, IReadOnlyDict
     public string BodyText => Encoding.UTF8.GetString(Body);
 }
 
-internal sealed record TestResponse(int Status, IReadOnlyDictionary<string, string>? Headers = null);
+internal sealed record TestResponse(int Status, IReadOnlyDictionary<string, string>? Headers = null, string? Body = null);
 
 internal sealed class TestHttpsServer : IAsyncDisposable
 {
@@ -82,9 +82,11 @@ internal sealed class TestHttpsServer : IAsyncDisposable
             var request = new ReceivedRequest(start[0], start[1], headers, body);
             lock (_requests) _requests.Add(request);
             var response = _handler(request);
-            var text = new StringBuilder($"HTTP/1.1 {response.Status} X\r\nContent-Length: 0\r\nConnection: close\r\n");
+            var payload = Encoding.UTF8.GetBytes(response.Body ?? "");
+            var text = new StringBuilder($"HTTP/1.1 {response.Status} X\r\nContent-Length: {payload.Length}\r\nConnection: close\r\n");
             foreach (var (name, value) in response.Headers ?? new Dictionary<string, string>()) text.Append($"{name}: {value}\r\n");
             await ssl.WriteAsync(Encoding.ASCII.GetBytes(text + "\r\n"));
+            if (payload.Length > 0) await ssl.WriteAsync(payload);
             await ssl.FlushAsync();
         }
         catch (Exception exception) when (exception is IOException or SocketException or System.Security.Authentication.AuthenticationException or ObjectDisposedException)
@@ -126,6 +128,8 @@ internal sealed class TestSmtpServer : IAsyncDisposable
     public string DataReply { get; set; } = "250 queued";
     public List<string> Messages { get; } = [];
     public List<string> AuthAttempts { get; } = [];
+    public Dictionary<string, int> RejectedRecipients { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public event Action? MessageReceived;
 
     private async Task AcceptAsync()
     {
@@ -165,6 +169,7 @@ internal sealed class TestSmtpServer : IAsyncDisposable
                     {
                         data = false;
                         lock (Messages) Messages.Add(message.ToString());
+                        MessageReceived?.Invoke();
                         message.Clear();
                         await SendAsync(stream, DataReply);
                     }
@@ -193,6 +198,10 @@ internal sealed class TestSmtpServer : IAsyncDisposable
                         lock (AuthAttempts) AuthAttempts.Add(decoded.Length == 3 ? decoded[1] : "?");
                         var ok = Credentials is { } expected && decoded.Length == 3 && decoded[1] == expected.User && decoded[2] == expected.Password;
                         await SendAsync(stream, ok ? "235 authenticated" : "535 authentication failed");
+                        break;
+                    case "RCPT":
+                        var recipient = line.Split(':', 2).ElementAtOrDefault(1)?.Trim().Trim('<', '>') ?? "";
+                        await SendAsync(stream, RejectedRecipients.TryGetValue(recipient, out var rejection) ? $"{rejection} rejected" : "250 ok");
                         break;
                     case "DATA":
                         data = true;

@@ -1,5 +1,6 @@
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.Contracts.Backups;
+using BackupPlatform.Contracts.Restores;
 
 namespace BackupPlatform.Agent.Core.Restore;
 
@@ -20,7 +21,7 @@ internal sealed class DatabaseRestoreInspection(DatabaseRestoreContext context)
                 _context.Request.Connection,
                 _context.Request.Credential,
                 new RestoreInspectionRequest(_context.Request.Staging.ServerDirectory.Combine(part.StagedName!), _context.Request.VerifyBackup, _context.Request.VerifyTimeout,
-                    new AgentPath(_context.Staging.FilePath(part.StagedName!))),
+                    new AgentPath(_context.Staging.FilePath(part.StagedName!))) { Clock = _context.Time },
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException and not RestoreStageFailedException)

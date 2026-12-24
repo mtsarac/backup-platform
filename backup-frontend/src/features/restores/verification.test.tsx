@@ -56,8 +56,8 @@ function renderAt(ui: React.ReactElement, route = '/') {
   return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[route]}>{ui}</MemoryRouter></QueryClientProvider>)
 }
 const page = (items: RestoreView[]) => ({ items, totalCount: items.length, page: 1, pageSize: 10 })
-function renderDetail() {
-  return renderAt(<Routes><Route path="/restores/:id" element={<RestoreDetailPage />} /></Routes>, '/restores/ver-1')
+function renderDetail(search = '') {
+  return renderAt(<Routes><Route path="/restores/:id" element={<RestoreDetailPage />} /></Routes>, `/restores/ver-1${search}`)
 }
 
 beforeEach(() => {
@@ -146,6 +146,65 @@ describe('restore verification detail', () => {
     expect(screen.getByText(/4 okunabilir \/ 4 kullanıcı tablosu/)).toBeInTheDocument()
     expect(screen.getByText(/Geçici veritabanı kaldırıldı/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Temizliği yeniden dene' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the test result, the temporary database and the progress in one status card', async () => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue(withResult({ ...base, cleanup: cleanupOf({ state: 'Pending', attempts: 1, canRequest: true }) }))
+    renderDetail()
+    const card = await screen.findByRole('region', { name: 'Geri yükleme testi sonucu' })
+    expect(within(card).getByText(/4 okunabilir \/ 4 kullanıcı tablosu/)).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Temizliği yeniden dene' })).toBeInTheDocument()
+    expect(within(card).getByRole('progressbar', { name: 'Geri yükleme ilerlemesi' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Geçici veritabanı' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'İlerleme' })).not.toBeInTheDocument()
+  })
+
+  it('does not count a cleanup try before the first one', async () => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue(withResult({ ...base, cleanup: cleanupOf({ state: 'Pending', attempts: 0 }) }))
+    renderDetail()
+    expect(await screen.findByText(/otomatik yeniden denenecek/)).toBeInTheDocument()
+    expect(screen.queryByText(/deneme 0/)).not.toBeInTheDocument()
+  })
+
+  it('names the database status only when it differs from the target state', async () => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({ ...base, purpose: 'Execution', targetState: 'Online', result: { ...withResult(base).result!, databaseState: 'ONLINE' } })
+    renderDetail()
+    expect(await screen.findByText('Hedef veritabanının durumu')).toBeInTheDocument()
+    expect(screen.queryByText(/Veritabanı durumu:/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['the cleanup retry', 'Temizliği yeniden dene', { verificationOutcome: 'Failed' as const, cleanup: cleanupOf({ state: 'Pending', canRequest: true }) }],
+    ['the certificate trust', 'Güven ve yeniden dene', { status: 'Failed' as const, verificationOutcome: 'Failed' as const, failureCode: 'ServerCertificateUntrusted', cleanup: cleanupOf({}) }],
+    ['the rollback copy removal', 'Rollback kopyasını kaldır', { purpose: 'Execution' as const, cleanup: cleanupOf({ kind: 'RollbackCopy', state: 'Retained', canRequest: true, databaseName: 'bp_old_SalesDB_1' }) }],
+  ])('hides %s on a phone', async (_, button, patch) => {
+    setViewport(false)
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({ ...base, ...patch })
+    renderDetail()
+    await screen.findByRole('progressbar')
+    expect(screen.queryByRole('button', { name: new RegExp(button.replace('Rollback kopyasını', '(Rollback|Geri alma) kopyasını')) })).not.toBeInTheDocument()
+    setViewport(true)
+  })
+
+  it('labels the server message of a rollback copy as such', async () => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({ ...base, purpose: 'Execution', cleanup: cleanupOf({ kind: 'RollbackCopy', state: 'Retained', reason: 'locked' }) })
+    renderDetail()
+    fireEvent.click(await screen.findByRole('button', { name: 'Teknik ayrıntılar' }))
+    const panel = screen.getByRole('region', { name: 'Teknik ayrıntılar' })
+    expect(panel).toHaveTextContent(/(Rollback|Geri alma) kopyası sunucu mesajı: locked/)
+    expect(panel).not.toHaveTextContent('Geçici veritabanı sunucu mesajı')
+  })
+
+  it('names a differing database status beside the target state', async () => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({ ...base, purpose: 'Execution', targetState: 'PartiallyRestored', result: { ...withResult(base).result!, databaseState: 'RESTORING' } })
+    renderDetail()
+    expect(await screen.findByText(/Veritabanı durumu:/)).toBeInTheDocument()
+  })
+
+  it('opens the section named in the address', async () => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue(withResult({ ...base }))
+    renderDetail('?tab=attempts')
+    expect(await screen.findByRole('tab', { name: 'Denemeler' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('shows the run status once while no outcome is reported, and no outcome row', async () => {

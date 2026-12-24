@@ -6,7 +6,7 @@ export function notificationTarget(item: InAppNotification, role?: string, curre
   const tenantId = item.tenantId || currentTenantId
   const platform = role === 'PlatformAdmin'
   const tenant = tenantId ? encodeURIComponent(tenantId) : null
-  if (item.type === 'security_suspicious_login') return { href: tenant ? `/tenants/${tenant}/settings/security` : '/account/sessions', label: tx('Oturumlara git') }
+  if (item.type === 'security_suspicious_login') return { href: tenant ? `/tenants/${tenant}/settings/sessions` : '/account/sessions', label: tx('Oturumlara git') }
   if (item.type.startsWith('security_')) return { href: tenant ? `/tenants/${tenant}/settings/security` : '/account/security', label: tx('Güvenlik ayarlarına git') }
   if (shareEventTypes[item.type] === true || item.subjectKind === 'backup_share') return { href: platform ? '/platform/shares' : tenant ? `/tenants/${tenant}/backup-shares` : '/platform/shares', label: tx('Paylaşımlara git') }
   if (item.type === 'demo_request_created') return platform ? { href: '/platform/demo-requests', label: tx('Demo taleplerine git') } : null

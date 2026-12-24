@@ -1,9 +1,10 @@
 import { apiRequest, tenantPath } from '@/lib/api/client'
 import { query } from '@/features/platform/api'
-import type { ArtifactFilters, ArtifactList, BackupArtifact, DownloadAvailability, DownloadStatus, PreparedDownload, ReplicaRepairOperation, StartReplicaRepairRequest } from './types'
+import { dayEndInstant, dayStartInstant } from '@/features/lists/day-range'
+import type { ArtifactFilters, ArtifactList, BackupArtifact, DownloadAvailability, DownloadStatus, PreparedDownload, ReplicaRepairOperation, StartReplicaRepairRequest, DeletionCheck } from './types'
 
 export function listArtifacts(tenantId: string, { from, to, ...filters }: ArtifactFilters, signal: AbortSignal) {
-  const bounds = { from: from && new Date(`${from}T00:00:00`).toISOString(), to: to && new Date(`${to}T23:59:59.999`).toISOString() }
+  const bounds = { from: from ? dayStartInstant(from) : undefined, to: to ? dayEndInstant(to) : undefined }
   return apiRequest<ArtifactList>(`${tenantPath(tenantId, 'backup-artifacts')}${query({ ...filters, ...bounds })}`, { signal })
 }
 
@@ -11,8 +12,13 @@ export function getArtifact(tenantId: string, id: string, signal: AbortSignal) {
   return apiRequest<BackupArtifact>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}`), { signal })
 }
 
-export function deleteArtifact(tenantId: string, id: string) {
-  return apiRequest<BackupArtifact>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}`), { method: 'DELETE' })
+export function checkArtifactDeletion(tenantId: string, id: string, signal: AbortSignal) {
+  return apiRequest<DeletionCheck>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}/delete-check`), { signal })
+}
+
+export function deleteArtifact(tenantId: string, id: string, seenWarning?: string | null) {
+  const seen = seenWarning ? `?seenWarning=${encodeURIComponent(seenWarning)}` : ''
+  return apiRequest<BackupArtifact>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}${seen}`), { method: 'DELETE' })
 }
 
 export function cancelArtifactDeletion(tenantId: string, id: string) {
@@ -29,10 +35,6 @@ export function abandonReplicaDeletion(tenantId: string, id: string, replicaId: 
 
 export function startReplicaRepair(tenantId: string, id: string, request: StartReplicaRepairRequest) {
   return apiRequest<ReplicaRepairOperation>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}/repairs`), { method: 'POST', json: request })
-}
-
-export function getReplicaRepair(tenantId: string, id: string, repairId: string, signal?: AbortSignal) {
-  return apiRequest<ReplicaRepairOperation>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}/repairs/${encodeURIComponent(repairId)}`), { signal })
 }
 
 export function cancelReplicaRepair(tenantId: string, id: string, repairId: string) {

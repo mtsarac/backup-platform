@@ -177,6 +177,7 @@ public sealed record BackupChainMetadata
     public decimal? ForkPointLsn { get; init; }
     public DateTimeOffset BackupFinishedAt { get; init; }
     public DateTimeOffset? LastValidRestoreTime { get; init; }
+    public int? SourceUtcOffsetMinutes { get; init; }
     public string RecoveryModel { get; init; } = string.Empty;
     public bool HasBulkLoggedData { get; init; }
     public bool IsCopyOnly { get; init; }

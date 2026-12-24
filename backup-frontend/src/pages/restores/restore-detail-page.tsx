@@ -1,9 +1,13 @@
-import { currentLocale, tx, useLanguage } from '@/lib/i18n'
+import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
+import { oneOf, useUrlParams } from '@/features/lists/url-params'
 import { QueryState } from '@/components/data/query-state'
 import { ProgressBar } from '@/components/data/progress-bar'
 import { RelativeTime } from '@/components/data/relative-time'
+import { DataTable, type DataTableFacet } from '@/components/data/data-table'
+import type { Column } from '@/components/data/data-list'
+import { useClientTable } from '@/features/lists/use-client-table'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -11,7 +15,7 @@ import { linkClass } from '@/components/ui/form-styles'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { PageHeader } from '@/components/ui/page-header'
-import { Fact, Facts, Section } from '@/components/ui/section'
+import { Fact, Facts, Section, SettingRow } from '@/components/ui/section'
 import { Tabs } from '@/components/ui/tabs'
 import { TechnicalDetails, type TechnicalItem } from '@/components/ui/technical-details'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -19,26 +23,78 @@ import { useAgents } from '@/features/agents/hooks'
 import { useArtifact } from '@/features/artifacts/hooks'
 import { restoreTitle, sourceBackupLabel, useSourceDatabaseName } from '@/features/restores/source-backup'
 import { useCancelRestore, useRestore } from '@/features/restores/hooks'
-import { RollbackCopyPanel, VerificationDetail } from '@/features/restores/verification-detail'
-import { canCancelRestore, databaseStateLabel, isActiveRestore, precheckLabel, restoreModeLabel, restoreProgressPercent, restoreStageLabel, safeRestoreCode, targetStateDescription, targetStateLabel, technicalChecks, dedupeChecks, checkResultLabel } from '@/features/restores/presentation'
+import { RestoreStatusCard } from '@/features/restores/restore-status-card'
+import { canCancelRestore, databaseStateLabel, isActiveRestore, precheckLabel, verificationCheckLabel, restoreModeLabel, restoreProgressPercent, restoreStageLabel, safeRestoreCode, targetStateDescription, targetStateLabel, technicalChecks, dedupeChecks, checkResultLabel, restoreWarningText } from '@/features/restores/presentation'
 import type { RestorePrefill, RestoreStatus, RestoreView } from '@/features/restores/types'
 import { useTenant } from '@/features/tenancy/use-tenant'
-import { formatDateTime, formatDuration } from '@/lib/format'
+import { formatDateTime, formatDuration, formatPercent } from '@/lib/format'
 import { actionLabel, describeFailure } from '@/lib/api/failure-messages'
 import { useLargeScreen } from '@/hooks/use-large-screen'
+import { statusLabel } from '@/lib/status'
 
 function RestoreProgress({ stage, percent: rawPercent, at, label, status }: { stage: string | null; percent: number | null; at: string | null; label: string; status: RestoreStatus }) {
   useLanguage()
   const percent = restoreProgressPercent(rawPercent)
   const tone = status === 'Failed' || status === 'AgentLost' ? 'error' : status === 'Cancelled' ? 'warning' : undefined
   return <div className="space-y-2">
-    <p className="text-sm">{restoreStageLabel(stage)} · {percent == null ? tx('Yüzde bildirilmedi') : tx('%{0}', { '0': percent.toLocaleString(currentLocale(), { maximumFractionDigits: 1 }) })}</p>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+      <p className="text-sm">{restoreStageLabel(stage)} · {percent == null ? tx('Yüzde bildirilmedi') : formatPercent(percent)}</p>
+      <p className="text-xs text-muted-foreground">{tx("Son bildirim:")}{' '}<RelativeTime value={at} /></p>
+    </div>
     <ProgressBar label={label} value={percent} tone={tone} />
-    <p className="text-xs text-muted-foreground">{tx("Son bildirim:")}{' '}<RelativeTime value={at} /></p>
   </div>
 }
 
+const tabValues = ['summary', 'details', 'attempts', 'parts', 'checks'] as const
+
 const yesNo = (value?: boolean) => value ? tx('Evet') : tx('Hayır')
+
+function failedPart(restore: RestoreView | undefined, fallback: string) {
+  const parts = restore?.result?.parts ?? []
+  const part = parts.length > 1 ? parts.find((item) => item.outcome === 'Failed') : undefined
+  if (!part) return undefined
+  const reason = part.failureCode ? describeFailure(part.failureCode, 'restore').what : fallback
+  return tx('{0}. parça ({1}): {2}', { '0': part.ordinal, '1': statusLabel('backupType', part.backupType), '2': reason || fallback })
+}
+
+type RestorePartRow = { ordinal: number; backupType: string; outcome: string; failureCode?: string | null }
+type RestorePartSortKey = 'ordinal' | 'backupType' | 'outcome'
+
+function RestorePartsTable({ parts, backupDate }: { parts: readonly RestorePartRow[]; backupDate: string | null | undefined }) {
+  useLanguage()
+  const [outcome, setOutcome] = useState('')
+  const outcomes = [...new Set(parts.map(part => part.outcome))]
+  const table = useClientTable<RestorePartRow, RestorePartSortKey>({
+    rows: parts,
+    searchText: part => [tx('{0}. parça', { '0': part.ordinal }), statusLabel('backupType', part.backupType), statusLabel('restorePartOutcome', part.outcome)].join(' '),
+    sortValue: (part, key) => key === 'ordinal' ? part.ordinal : key === 'backupType' ? statusLabel('backupType', part.backupType) : statusLabel('restorePartOutcome', part.outcome),
+    first: { ordinal: 'asc', backupType: 'asc', outcome: 'asc' },
+    defaultSort: { key: 'ordinal', dir: 'asc' },
+    filter: outcome ? part => part.outcome === outcome : undefined,
+  })
+  const clear = () => {
+    table.setSearch('')
+    setOutcome('')
+  }
+  const columns: Column<RestorePartRow>[] = [
+    { key: 'ordinal', header: tx('Parça'), sortable: true, width: 'w-28', render: part => tx('{0}. parça', { '0': part.ordinal }) },
+    { key: 'backupType', header: tx('Yedek türü'), sortable: true, render: part => statusLabel('backupType', part.backupType) },
+    { key: 'outcome', header: tx('Sonuç'), sortable: true, render: part => <StatusBadge domain="restorePartOutcome" status={part.outcome} /> },
+    { key: 'reason', header: tx('Neden'), wrap: true, render: part => part.outcome === 'Failed' ? (part.failureCode ? describeFailure(part.failureCode, 'restore').what : tx('Bu parça uygulanamadı.')) : '-' },
+  ]
+  const outcomeFacet: DataTableFacet = { key: 'outcome', label: tx('Sonuç'), value: outcome, onChange: setOutcome, options: [{ value: '', label: tx('Tüm sonuçlar') }, ...outcomes.map(value => ({ value, label: statusLabel('restorePartOutcome', value) }))] }
+  return <DataTable
+    rows={table.items}
+    columns={columns}
+    keyExtractor={part => String(part.ordinal)}
+    caption={tx('Uygulanan parçalar')}
+    sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as RestorePartSortKey, dir) }}
+    toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('Ara'), placeholder: tx('Parça, tür veya sonuç') }, facets: [outcomeFacet], extra: backupDate ? <p className="text-sm text-muted-foreground">{tx('Yedek tarihi: {0}', { '0': formatDateTime(backupDate) })}</p> : undefined, active: table.filtering, onClear: clear }}
+    emptyMessage={tx('Bu filtrelerle parça bulunamadı.')}
+    onClearFilters={table.filtering ? clear : undefined}
+    pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize, label: tx('Parça sayfaları') }}
+  />
+}
 
 function technicalItems(restore: RestoreView): TechnicalItem[] {
   const target = `${restore.target.host}${restore.target.port ? `:${restore.target.port}` : ''}`
@@ -49,6 +105,9 @@ function technicalItems(restore: RestoreView): TechnicalItem[] {
     { label: tx('Yedekleme bilgisayarı kimliği'), value: restore.agentId },
     { label: tx('Yedek kopyası kimliği'), value: restore.replicaId },
     ...(restore.target.host ? [{ label: tx('Hedef sunucu'), value: target }] : []),
+    ...(restore.chainId ? [{ label: tx('Zincir kimliği'), value: restore.chainId }] : []),
+    ...(restore.parts ?? []).filter(part => part.outcome === 'Failed' && part.firstLsn != null && part.lastLsn != null)
+      .map(part => ({ label: tx('{0}. parça LSN aralığı', { '0': part.ordinal }), value: `${part.firstLsn} - ${part.lastLsn}` })),
     ...(restore.reason ? [{ label: tx('Sunucu mesajı'), value: restore.reason }] : []),
     ...(restore.targetState ? [{ label: tx('Hedef durumu kodu'), value: restore.targetState }] : []),
     { label: tx('Kaynak erişimi'), value: restore.sourceAccess === 'AgentLocal' ? tx('Yedekleme bilgisayarındaki kopya') : tx('Merkezi depolama') },
@@ -56,8 +115,10 @@ function technicalItems(restore: RestoreView): TechnicalItem[] {
     { label: tx('Oluşturulma'), value: formatDateTime(restore.createdAt) },
     ...(restore.cancellationRequestedAt ? [{ label: tx('İptal isteği'), value: formatDateTime(restore.cancellationRequestedAt) }] : []),
     { label: tx('Deneme sayısı'), value: String(restore.attempts.length) },
+    ...(restore.purpose === 'Verification' ? (restore.result?.verification?.checks ?? []).filter(check => check.message).map(check => ({ label: verificationCheckLabel(check.checkId), value: check.message })) : []),
+    ...(restore.cleanup?.reason && restore.cleanup.state !== 'Completed' ? [{ label: restore.cleanup.kind === 'RollbackCopy' ? tx('Rollback kopyası sunucu mesajı') : tx('Geçici Database sunucu mesajı'), value: restore.cleanup.reason }] : []),
     ...(restore.result ? technicalChecks(dedupeChecks(restore.result.preCheck ?? [])) : []),
-    ...(restore.result?.warnings?.map((warning, index) => ({ label: index === 0 ? warning.code : `${warning.code} (${index + 1})`, value: warning.message || safeRestoreCode(warning.code) })) ?? []),
+    ...(restore.result?.warnings?.map((warning, index) => ({ label: index === 0 ? warning.code : `${warning.code} (${index + 1})`, value: restoreWarningText(warning) ?? (warning.message || safeRestoreCode(warning.code)) })) ?? []),
   ]
 }
 
@@ -70,6 +131,7 @@ export function RestoreDetailPage() {
 function RestoreDetail({ id }: { id: string }) {
   useLanguage()
   const large = useLargeScreen()
+  const location = useLocation()
   const { tenantId } = useTenant()
   const query = useRestore(id)
   const cancel = useCancelRestore(id)
@@ -79,13 +141,21 @@ function RestoreDetail({ id }: { id: string }) {
   const artifact = useArtifact(tenantId, restore?.artifactId ?? '')
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [notice, setNotice] = useState('')
-  const [tab, setTab] = useState<'summary' | 'details' | 'attempts' | 'checks'>('summary')
+  const { get, update } = useUrlParams()
+  const tab = oneOf(get('tab'), tabValues) ?? 'summary'
   const mayCancel = Boolean(large && restore && canCancelRestore(restore.status, restore.cancellationRequestedAt))
   const computer = agents.data?.find((agent) => agent.agentId === restore?.agentId)?.hostName ?? tx('Yedekleme bilgisayarı bulunamadı')
   const { name: databaseOfBackup, createdAt: backupCreatedAt } = useSourceDatabaseName(restore)
   const sourceName = restore && sourceBackupLabel(databaseOfBackup, backupCreatedAt)
   const title = restore ? restoreTitle(restore, databaseOfBackup) : ''
   const failure = describeFailure(restore?.failureCode, 'restore')
+  const partFailure = failedPart(restore, failure.what)
+  const partRows: { ordinal: number; backupType: string; outcome: string; failureCode?: string | null }[] = restore?.result?.parts?.length ? restore.result.parts : restore?.parts ?? []
+  const chainDescription = partRows.length === 1
+    ? tx('Bu geri yükleme tek bir tam yedekten oluşur.')
+    : partRows.length > 1
+      ? tx('Bu geri yükleme {0} parçalı bir zincirden oluşur; parçalar sırayla uygulanır.', { '0': partRows.length })
+      : undefined
   function failureControl(code: string | null | undefined, cancelled = false) {
     if (!large || !restore || (!code && !cancelled)) return undefined
     const kind = cancelled ? 'retry' : describeFailure(code, 'restore').actionKind
@@ -105,10 +175,14 @@ function RestoreDetail({ id }: { id: string }) {
     } catch {
     }
   }
-  const source = restore && <Fact label={tx("Kaynak yedek")}>{artifact.data?.runId ? <Link className={linkClass} to={`/tenants/${tenantId}/backup-runs/${artifact.data.runId}`}>{sourceName}</Link> : sourceName}
-    {sourceJob && <p className="mt-1 text-sm text-muted-foreground">{sourceJob}</p>}
+  const source = restore && <SettingRow name={tx("Kaynak yedek")} value={<>
+    <span className="flex flex-wrap items-center gap-x-2">
+      {artifact.data?.runId ? <Link className={linkClass} to={`/tenants/${tenantId}/backup-runs/${artifact.data.runId}`}>{sourceName}</Link> : <span>{sourceName}</span>}
+      {!fileRestore && artifact.data?.backupType && <span className="text-muted-foreground">· {statusLabel('backupType', artifact.data.backupType)}</span>}
+      {sourceJob && <span className="text-muted-foreground">· {sourceJob}</span>}
+    </span>
     {artifact.error && <p className="mt-1 text-sm text-muted-foreground">{tx("Yedek dosyasının ayrıntıları yüklenemedi; geri yükleme kaydı yine de kullanılabilir.")}</p>}
-  </Fact>
+  </>} />
   return <div className="space-y-6">
     {!restore && <PageHeader title={tx("Geri yükleme")} crumbs={[{ label: tx('Geri yüklemeler'), to: `/tenants/${tenantId}/restores` }]} />}
     <QueryState isPending={query.isPending} error={query.error} notFound={{ backTo: `/tenants/${tenantId}/restores`, backLabel: tx("Geri yüklemeler") }} empty={!query.isPending && !restore} emptyState={<EmptyState message={tx("Bu geri yükleme bulunamadı. Geri yüklemeler listesinden yeniden seçin.")} action={<Link className={buttonVariants()} to={`/tenants/${tenantId}/restores`}>{tx("Geri yüklemeler")}</Link>} />} onRetry={() => void query.refetch()}>
@@ -123,29 +197,34 @@ function RestoreDetail({ id }: { id: string }) {
         {['Failed', 'Cancelled', 'AgentLost'].includes(restore.status) && restore.purpose !== 'Verification' && <section aria-label={tx("Geri yükleme sonucu uyarısı")}><ErrorNotice
           title={fileRestore ? tx('Hedef dosyaları kontrol edin') : tx("Hedef veritabanını kontrol edin")}
           {...failure}
+          {...(partFailure && restore.status === 'Failed' ? { what: partFailure } : {})}
           {...(restore.status === 'Failed' && restore.failureCode ? {} : { what: restore.status === 'AgentLost' ? tx('Yedekleme bilgisayarıyla bağlantı koptu.') : tx('Geri yükleme iptal edildi.') })}
           dataImpact={fileRestore ? tx('Başarısız veya iptal edilmiş işlemden sonra hedef dosyaları ve varsa korunan geri dönüş verilerini kontrol edin; elle müdahale gerekebilir.') : tx("Bu durum veritabanının sağlıklı olduğunu göstermez. Hedef veritabanının durumunu kontrol edin; elle müdahale gerekebilir.")}
           control={restore.status === 'Failed' ? failureControl(restore.failureCode) : restore.status === 'Cancelled' ? failureControl(null, true) : undefined} /></section>}
-        <Tabs label={tx("Geri yükleme bölümleri")} idPrefix="restore" value={tab} onChange={setTab} items={[
-          { value: 'summary', label: tx('Özet') }, { value: 'details', label: tx('Seçenekler') }, { value: 'attempts', label: tx('Denemeler') }, { value: 'checks', label: tx('Doğrulama sonucu') },
+        <Tabs label={tx("Geri yükleme bölümleri")} idPrefix="restore" value={tab} onChange={value => update({ tab: value === 'summary' ? undefined : value }, { state: location.state })} items={[
+          { value: 'summary', label: tx('Özet') }, { value: 'details', label: tx('Seçenekler') }, { value: 'attempts', label: tx('Denemeler') }, { value: 'parts', label: tx('Parçalar') }, { value: 'checks', label: tx('Doğrulama sonucu') },
         ]} />
         <div role="tabpanel" id={`restore-panel-${tab}`} aria-labelledby={`restore-tab-${tab}`} className="space-y-6">
           {tab === 'summary' && <>
-            {restore.purpose === 'Verification' && <VerificationDetail restore={restore} />}
-            <RollbackCopyPanel restore={restore} />
-            {restore.purpose !== 'Verification' && <Section title={fileRestore ? tx('Hedef dosyaların durumu') : tx("Hedef veritabanının durumu")} description={fileRestore ? undefined : targetStateDescription(restore.targetState, restore.mode)}>
-              <p className="font-medium text-foreground">{targetStateLabel(restore.targetState, Boolean(fileRestore))}</p>
-              {restore.result && !fileRestore && <p className="mt-2 text-sm">{tx("Veritabanı durumu:")}{' '}{databaseStateLabel(restore.result.databaseState)}</p>}
-            </Section>}
-            <Section title={tx("İlerleme")}><RestoreProgress stage={restore.progress.stage} percent={restore.progress.percent} at={restore.progress.at} status={restore.status} label={tx("Geri yükleme ilerlemesi")} /></Section>
-            <Section title={tx("Geri yükleme özeti")}><Facts columns={3}>
-              <Fact label={tx("Mod")}>{fileRestore ? restore.mode === 'ReplaceExistingDatabase' ? tx('Mevcut dosyaların üzerine yazmaya izin ver') : tx('Mevcut dosyaların üzerine yazılmaz') : restoreModeLabel(restore.mode)}</Fact>
+            <RestoreStatusCard restore={restore}
+              progress={<RestoreProgress stage={restore.progress.stage} percent={restore.progress.percent} at={restore.progress.at} status={restore.status} label={tx("Geri yükleme ilerlemesi")} />}
+              targetState={restore.purpose !== 'Verification' && <SettingRow name={fileRestore ? tx('Hedef dosyaların durumu') : tx("Hedef veritabanının durumu")} value={<>
+                <p><span className="font-medium">{targetStateLabel(restore.targetState, Boolean(fileRestore))}</span>
+                  {restore.result && !fileRestore && databaseStateLabel(restore.result.databaseState) !== targetStateLabel(restore.targetState) && <span> · {tx("Veritabanı durumu:")}{' '}{databaseStateLabel(restore.result.databaseState)}</span>}</p>
+                {!fileRestore && targetStateDescription(restore.targetState, restore.mode) && <p className="text-muted-foreground">{targetStateDescription(restore.targetState, restore.mode)}</p>}
+              </>} />}>
               {source}
-              <Fact label={tx("Yedekleme bilgisayarı")}>{computer}</Fact>
-              <Fact label={tx("Başlangıç")}><RelativeTime value={restore.startedAt} /></Fact>
-              <Fact label={tx("Bitiş")}><RelativeTime value={restore.completedAt} /></Fact>
-              {restore.completedAt && <Fact label={tx("Süre")}>{formatDuration(restore.startedAt, restore.completedAt)}</Fact>}
-            </Facts></Section>
+              {chainDescription && <SettingRow name={tx("Zincir")} value={chainDescription} />}
+              <SettingRow name={tx("Yedekleme bilgisayarı")} value={<span className="flex flex-wrap gap-x-4">
+                <span>{computer}</span>
+                <span>{tx("Mod")}: {fileRestore ? restore.mode === 'ReplaceExistingDatabase' ? tx('Mevcut dosyaların üzerine yazmaya izin ver') : tx('Mevcut dosyaların üzerine yazılmaz') : restoreModeLabel(restore.mode)}</span>
+              </span>} />
+              <SettingRow name={tx("Zaman")} value={<span className="flex flex-wrap gap-x-4">
+                <span>{tx("Başlangıç")}: <RelativeTime value={restore.startedAt} /></span>
+                <span>{tx("Bitiş")}: <RelativeTime value={restore.completedAt} /></span>
+                {restore.completedAt && <span>{tx("Süre")}: {formatDuration(restore.startedAt, restore.completedAt)}</span>}
+              </span>} />
+            </RestoreStatusCard>
           </>}
           {tab === 'details' && <Section title={tx("Seçenekler")}><Facts>
             <Fact label={tx("Dosya bütünlüğü kontrolü istendi")}>{yesNo(restore.options.verifyChecksum)}</Fact>
@@ -156,7 +235,7 @@ function RestoreDetail({ id }: { id: string }) {
             </> : <Fact label={tx("Aktif bağlantıları sonlandır")}>{yesNo(restore.options.terminateActiveConnections)}</Fact>}
           </Facts></Section>}
           {tab === 'attempts' && <Section title={tx("Denemeler")}>
-            {restore.attempts.length === 0 ? <EmptyState message={tx("Henüz deneme yok; yedekleme bilgisayarı görevi alınca deneme bilgileri burada görünür.")} action={<Button onClick={() => void query.refetch()}>{tx("Yenile")}</Button>} /> : <ol className="divide-y divide-border">{restore.attempts.map((attempt) => <li key={attempt.id} className="py-5 first:pt-0 last:pb-0"><article aria-label={tx("{0}. deneme", { "0": attempt.number })} className="space-y-4">
+            {restore.attempts.length === 0 ? <EmptyState message={tx("Henüz deneme yok; yedekleme bilgisayarı görevi alınca deneme bilgileri burada görünür.")} action={<Button onClick={() => void query.refetch()}>{tx("Yenile")}</Button>} /> : <ol className="divide-y divide-border">{restore.attempts.map((attempt) => <li key={attempt.id} className="py-5 first:pt-0 last:pb-0"><article aria-label={tx("{0}. deneme", { "0": attempt.number })} className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-medium">{tx("{0}. deneme", { "0": attempt.number })}</h3><StatusBadge status={attempt.status} /></div>
               <Facts columns={3}>
                 <Fact label={tx('Oluşturulma')}><RelativeTime value={attempt.createdAt} /></Fact>
@@ -169,11 +248,13 @@ function RestoreDetail({ id }: { id: string }) {
               {attempt.failureCode && <ErrorNotice failureCode={attempt.failureCode} scope="restore" control={restore.purpose === 'Execution' ? failureControl(attempt.failureCode) : undefined} />}
             </article></li>)}</ol>}
           </Section>}
+          {tab === 'parts' && <RestorePartsTable parts={partRows} backupDate={restore.result?.sourceBackup?.backupFinishedAt} />}
           {tab === 'checks' && <Section title={tx("Doğrulama sonucu")}>
             {restore.result ? <div className="space-y-4">
               <Facts><Fact label={tx("Dosya bütünlüğü doğrulandı")}>{yesNo(restore.result.checksumVerified)}</Fact><Fact label={tx("Yedek doğrulandı")}>{yesNo(restore.result.backupVerified)}</Fact></Facts>
               <ul className="divide-y divide-border text-sm">{dedupeChecks(restore.result.preCheck ?? []).map((check, index) => <li key={`${check.checkId}:${index}`} className="flex flex-wrap justify-between gap-2 py-3"><span className="min-w-0 break-words">{precheckLabel(check.checkId)}</span><span className="font-medium">{checkResultLabel(check.status)}</span></li>)}</ul>
-              {(restore.result.warnings?.length ?? 0) > 0 && <Notice tone="warning">{tx("Geri yükleme sırasında uyarılar bildirildi; ayrıntıları aşağıdaki teknik ayrıntılarda bulabilirsiniz.")}</Notice>}
+              {restore.result.warnings?.map((warning) => { const text = restoreWarningText(warning); return text && <Notice key={warning.code} tone="warning">{text}</Notice> })}
+              {restore.result.warnings?.some((warning) => !restoreWarningText(warning)) && <Notice tone="warning">{tx("Geri yükleme sırasında uyarılar bildirildi; ayrıntıları aşağıdaki teknik ayrıntılarda bulabilirsiniz.")}</Notice>}
             </div> : <EmptyState message={tx("Doğrulama sonucu henüz bildirilmedi; yedekleme bilgisayarı sonucu gönderince kontrol ayrıntıları burada görünür.")} action={<Button onClick={() => void query.refetch()}>{tx("Yenile")}</Button>} />}
           </Section>}
         </div>

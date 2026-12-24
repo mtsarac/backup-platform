@@ -106,7 +106,7 @@ internal static class RetentionApiSupport
     }
 
     public static Task<HttpResponseMessage> DeleteArtifactAsync(BackupApiScenario scenario, Guid artifactId, BrowserSession? session = null, string? root = null) =>
-        (session ?? scenario.Admin).SendAsync(HttpMethod.Delete, (root ?? scenario.Root) + $"/backup-artifacts/{artifactId}");
+        (session ?? scenario.Admin).SendAsync(HttpMethod.Delete, (root ?? scenario.Root) + $"/backup-artifacts/{artifactId}?seenWarning=last_backup");
 
     public static Task<HttpResponseMessage> CancelDeleteAsync(BackupApiScenario scenario, Guid artifactId, BrowserSession? session = null, string? root = null) =>
         (session ?? scenario.Admin).SendAsync(HttpMethod.Post, (root ?? scenario.Root) + $"/backup-artifacts/{artifactId}/cancel-delete");

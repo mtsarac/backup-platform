@@ -18,7 +18,7 @@ public sealed class PostgreSqlFixtureIsolationTests
         {
             await Task.WhenAll(fixtures.Select(fixture => fixture.InitializeAsync()));
             var templateName = await template.GetDatabaseNameAsync();
-            Assert.All(fixtures, fixture => Assert.False(new NpgsqlConnectionStringBuilder(fixture.ConnectionString).Pooling));
+            Assert.All(fixtures, fixture => Assert.True(new NpgsqlConnectionStringBuilder(fixture.ConnectionString).Pooling));
             Assert.Equal(fixtures.Length, fixtures.Select(fixture => new NpgsqlConnectionStringBuilder(fixture.ConnectionString).Database).Distinct().Count());
             var tenantIds = fixtures.Select(_ => TenantId.New()).ToArray();
             await Task.WhenAll(fixtures.Select(async (fixture, index) =>
@@ -137,6 +137,34 @@ public sealed class PostgreSqlFixtureIsolationTests
         command.Parameters.AddWithValue("first", firstName!);
         command.Parameters.AddWithValue("second", secondName!);
         Assert.Equal(0L, await command.ExecuteScalarAsync());
+    }
+
+    [Fact]
+    public async Task FixtureConnectionsArePooledAndReusedSoLongRunsDoNotExhaustEphemeralPorts()
+    {
+        var fixture = new PostgreSqlFixture();
+        try
+        {
+            await fixture.InitializeAsync();
+            var settings = new NpgsqlConnectionStringBuilder(fixture.ConnectionString);
+            Assert.True(settings.Pooling);
+            Assert.InRange(settings.MaxPoolSize, 1, 100);
+
+            int? firstBackend = null;
+            for (var index = 0; index < 20; index++)
+            {
+                await using var connection = new NpgsqlConnection(fixture.ConnectionString);
+                await connection.OpenAsync();
+                await using var command = new NpgsqlCommand("SELECT pg_backend_pid()", connection);
+                var backend = (int)(await command.ExecuteScalarAsync())!;
+                firstBackend ??= backend;
+                Assert.Equal(firstBackend, backend);
+            }
+        }
+        finally
+        {
+            await fixture.DisposeAsync();
+        }
     }
 
     [Fact]

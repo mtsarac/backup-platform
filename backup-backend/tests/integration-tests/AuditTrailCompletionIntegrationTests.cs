@@ -23,7 +23,7 @@ public sealed class AuditTrailCompletionIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal("session", login.TargetType);
         Assert.Null(login.TenantId);
 
-        var anonymous = new BrowserSession(world.Factory.CreateBrowser());
+        var anonymous = new BrowserSession(world.Factory.CreateBrowser(), world.Database);
         foreach (var identifier in new[] { setup.Account.Identifier, "secret-input/not-a-login", null })
         {
             using var denied = await anonymous.SendAsync(HttpMethod.Post, "/api/auth/login",
@@ -209,7 +209,7 @@ public sealed class AuditTrailCompletionIntegrationTests(PostgreSqlFixture fixtu
             replicaId = artifact.Replicas.First().Id;
         }
 
-        using var deleteResp = await scenario.Admin.SendAsync(HttpMethod.Delete, scenario.Root + $"/backup-artifacts/{artifactId}");
+        using var deleteResp = await scenario.Admin.SendAsync(HttpMethod.Delete, scenario.Root + $"/backup-artifacts/{artifactId}?seenWarning=last_backup");
         Assert.Equal(HttpStatusCode.Accepted, deleteResp.StatusCode);
 
         await using (var context = fixture.CreatePlatformContext())
@@ -227,7 +227,7 @@ public sealed class AuditTrailCompletionIntegrationTests(PostgreSqlFixture fixtu
             var cancelAudit = await context.AuditEvents.AsNoTracking().SingleOrDefaultAsync(e => e.Action == AuditActions.BackupArtifactDeleteCancelled && e.TargetId == artifactId.ToString("D"));
             Assert.NotNull(cancelAudit);
         }
-        using var deleteAgainResp = await scenario.Admin.SendAsync(HttpMethod.Delete, scenario.Root + $"/backup-artifacts/{artifactId}");
+        using var deleteAgainResp = await scenario.Admin.SendAsync(HttpMethod.Delete, scenario.Root + $"/backup-artifacts/{artifactId}?seenWarning=last_backup");
         Assert.Equal(HttpStatusCode.Accepted, deleteAgainResp.StatusCode);
 
         var retentionStore = new RetentionStoreFacade(fixture.Options);

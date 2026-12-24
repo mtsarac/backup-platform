@@ -6,7 +6,7 @@ namespace BackupPlatform.Domain.Restores;
 
 public sealed class RestoreOperation : ITenantOwned
 {
-    public const int MaxResultJsonLength = 65536;
+    public const int MaxResultJsonLength = 256 * 1024;
     private static readonly HashSet<string> SystemDatabases = new(StringComparer.OrdinalIgnoreCase) { "master", "model", "msdb", "tempdb", "mssqlsystemresource" };
 
     private readonly List<RestoreReplicaPin> _pins = [];
@@ -153,11 +153,11 @@ public sealed class RestoreOperation : ITenantOwned
         return attempt;
     }
 
-    public RestorePart QueuePart(Guid partId, string backupType, DateTimeOffset now, decimal? firstLsn = null, decimal? lastLsn = null)
+    public RestorePart QueuePart(Guid partId, string backupType, DateTimeOffset now, decimal? firstLsn = null, decimal? lastLsn = null, Guid? artifactId = null, Guid? replicaId = null)
     {
         if (IsTerminal) throw new InvalidOperationException("A terminal restore cannot take a part.");
         var ordinal = _parts.Count == 0 ? 1 : _parts.Max(part => part.Ordinal) + 1;
-        var part = new RestorePart(partId, TenantId, Id, ordinal, ArtifactId, ReplicaId, backupType, now, firstLsn, lastLsn);
+        var part = new RestorePart(partId, TenantId, Id, ordinal, artifactId ?? ArtifactId, replicaId ?? ReplicaId, backupType, now, firstLsn, lastLsn);
         _parts.Add(part);
         return part;
     }
@@ -168,6 +168,14 @@ public sealed class RestoreOperation : ITenantOwned
         var pin = new RestoreReplicaPin(Guid.NewGuid(), TenantId, Id, _pins.Count + 1, replicaId, now);
         _pins.Add(pin);
         return pin;
+    }
+
+    public RestoreReadSource? ReadSource(Guid artifactId)
+    {
+        if (_parts.Count == 0) return artifactId == ArtifactId ? new RestoreReadSource(1, ArtifactId, ReplicaId) : null;
+        return _parts.SingleOrDefault(part => part.ArtifactId == artifactId) is { } part
+            ? new RestoreReadSource(part.Ordinal, part.ArtifactId, part.ReplicaId)
+            : null;
     }
 
     public bool SwitchReplica(BackupReplica newReplica, RestoreSourceAccess access, int ordinal = 1)
@@ -217,7 +225,23 @@ public sealed class RestoreOperation : ITenantOwned
             throw new InvalidOperationException("An execution must leave the restored database online.");
         if (completion.RetainedDatabaseName is not null && (Purpose != RestorePurpose.Execution || Mode != RestoreMode.ReplaceExistingDatabase || completion.Status != RestoreStatus.Succeeded))
             throw new InvalidOperationException("Only a successful replace restore retains a rollback database.");
-        EndTerminal(attempt.Status, attempt.FailureCode, attempt.TargetState!.Value, completion.ResultJson, now, completion.TemporaryDatabaseRemoved, completion.RetainedDatabaseName);
+        ValidatePartReports(completion);
+        EndTerminal(attempt.Status, attempt.FailureCode, attempt.TargetState!.Value, completion.ResultJson, now, completion.TemporaryDatabaseRemoved, completion.RetainedDatabaseName, completion.PartReports);
+    }
+
+    private void ValidatePartReports(RestoreCompletion completion)
+    {
+        var ordinals = _parts.Select(part => part.Ordinal).ToHashSet();
+        var seen = new HashSet<int>();
+        foreach (var report in completion.PartReports)
+        {
+            if (!report.IsTerminal) throw new InvalidOperationException("A part report needs a terminal outcome.");
+            if (!seen.Add(report.Ordinal) || !ordinals.Contains(report.Ordinal)) throw new InvalidOperationException("A part report names an unknown or repeated part.");
+            if (completion.Status == RestoreStatus.Succeeded && report.Outcome != RestorePartOutcome.Applied)
+                throw new InvalidOperationException("A successful restore cannot report an unapplied part.");
+        }
+        if (completion.Status == RestoreStatus.Succeeded && completion.PartReports.Count > 0 && seen.Count != _parts.Count)
+            throw new InvalidOperationException("A successful restore reports every part.");
     }
 
     public void RequestCancellation(DateTimeOffset now)
@@ -246,7 +270,7 @@ public sealed class RestoreOperation : ITenantOwned
     }
 
     private void EndTerminal(RestoreStatus status, string? failureCode, RestoreTargetState targetState, string? resultJson, DateTimeOffset now,
-        bool temporaryDatabaseRemoved = true, string? retainedDatabaseName = null)
+        bool temporaryDatabaseRemoved = true, string? retainedDatabaseName = null, IReadOnlyList<RestorePartReport>? partReports = null)
     {
         Status = status;
         FailureCode = failureCode;
@@ -260,7 +284,9 @@ public sealed class RestoreOperation : ITenantOwned
             RestoreStatus.Cancelled => RestorePartOutcome.Cancelled,
             _ => RestorePartOutcome.Failed
         };
-        foreach (var part in _parts.Where(part => !part.IsTerminal)) part.Finish(partOutcome, now);
+        var reported = partReports?.ToDictionary(report => report.Ordinal) ?? [];
+        foreach (var part in _parts.Where(part => !part.IsTerminal))
+            part.Finish(reported.TryGetValue(part.Ordinal, out var report) ? report.Outcome : partOutcome, now);
         Cleanup = retainedDatabaseName is not null ? RestoreCleanup.Retain(retainedDatabaseName, now) : Cleanup.Ended(temporaryDatabaseRemoved, now);
     }
 
@@ -280,3 +306,5 @@ public sealed class RestoreOperation : ITenantOwned
 
     public void ReportCleanup(Guid token, bool removed, string? failureCode, DateTimeOffset now) => Cleanup = Cleanup.Reported(token, removed, failureCode, now);
 }
+
+public sealed record RestoreReadSource(int Ordinal, Guid ArtifactId, Guid ReplicaId);

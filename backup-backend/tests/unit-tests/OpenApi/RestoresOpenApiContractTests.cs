@@ -13,6 +13,7 @@ public sealed class RestoresOpenApiContractTests
         { "/api/tenants/{tenantId}/backup-artifacts/{artifactId}/restore-targets", "get", "200" },
         { "/api/tenants/{tenantId}/restores/{restoreId}/cancel", "post", "200" },
         { "/api/tenants/{tenantId}/restores/{restoreId}/cleanup/retry", "post", "202" },
+        { "/api/tenants/{tenantId}/backup-jobs/{jobId}/restores", "post", "202" },
         { "/api/tenants/{tenantId}/restores/{restoreId}/rollback-removal", "post", "202" },
         { "/api/tenants/{tenantId}/agents/{agentId}/database-logins", "post", "200" },
     };

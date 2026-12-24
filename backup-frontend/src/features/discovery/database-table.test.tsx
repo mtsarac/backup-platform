@@ -21,6 +21,14 @@ describe('DatabaseTable', () => {
     expect(rowNames()[0]).toContain('DB-03')
   })
 
+  it('folds Turkish letters in search', async () => {
+    setViewport(true)
+    render(<DatabaseTable instance={makeDetail({ databases: [makeDatabase({ name: 'Işıl' }), makeDatabase({ name: 'Depo' })] })} />)
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Veritabanı ara' }), 'ISIL')
+    await waitFor(() => expect(rowNames()).toHaveLength(1))
+    expect(rowNames()[0]).toContain('Işıl')
+  })
+
   it('sorts by the chosen column', async () => {
     setViewport(true)
     render(<DatabaseTable instance={many} />)
@@ -44,6 +52,25 @@ describe('DatabaseTable', () => {
     expect(screen.getByText('1-10 / 12 kayıt')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
     expect(await screen.findByText('11-12 / 12 kayıt')).toBeInTheDocument()
+  })
+
+  it('shows the last data time and keeps the rows when the backend reports a stale list', () => {
+    setViewport(true)
+    render(<DatabaseTable instance={makeDetail({ access: 'CredentialsRequired', databasesCheckedAt: '2026-12-20T10:30:00Z', databases: [makeDatabase({ name: 'ERP' })] })} />)
+    expect(screen.getByText('Liste güncel değil. Son güncelleme: 20 Ara 2026 10:30')).toBeInTheDocument()
+    expect(screen.getByRole('table')).toHaveTextContent('ERP')
+  })
+
+  it('says the last data time is unknown when a stale list has no check time', () => {
+    setViewport(true)
+    render(<DatabaseTable instance={makeDetail({ access: 'CredentialsRequired', databasesCheckedAt: null, databases: [makeDatabase({ name: 'ERP' })] })} />)
+    expect(screen.getByText('Liste güncel değil. Son güncelleme zamanı bilinmiyor.')).toBeInTheDocument()
+  })
+
+  it('has no axe violations on a stale list', async () => {
+    setViewport(true)
+    render(<DatabaseTable instance={makeDetail({ access: 'CredentialsRequired', databasesCheckedAt: '2026-12-20T10:30:00Z', databases: [makeDatabase({ name: 'ERP' })] })} />)
+    expect(await axeViolations(document.body)).toEqual([])
   })
 
   it('has no axe violations', async () => {

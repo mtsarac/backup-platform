@@ -12,6 +12,7 @@ internal sealed class TestAreaCatalog : IStorageAreaCatalog
     public HashSet<Guid> Available { get; } = [];
 
     public IReadOnlyList<StorageAreaEntry> Areas => Items;
+    public Task EnsureLoadedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public IReadOnlyDictionary<Guid, Guid> WorkspaceAreaIds => Bindings;
 

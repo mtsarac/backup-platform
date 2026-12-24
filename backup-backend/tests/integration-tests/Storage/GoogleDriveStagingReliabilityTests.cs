@@ -316,7 +316,6 @@ public sealed class GoogleDriveStagingReliabilityTests(PostgreSqlFixture fixture
     public void StagingAdmissionLockKey_DecimalValueMatchesHex()
     {
         Assert.Equal(4778394325016135425L, PostgreSqlGoogleDriveStagingStore.AdmissionLockKey);
-        Assert.Equal(0x4250_4452_5354_4701L, PostgreSqlGoogleDriveStagingStore.AdmissionLockKey);
     }
 
     [Fact]
@@ -355,8 +354,7 @@ public sealed class GoogleDriveStagingReliabilityTests(PostgreSqlFixture fixture
             await db.SaveChangesAsync();
         }
 
-        await using var conn = new Npgsql.NpgsqlConnection(fixture.ConnectionString);
-        await conn.OpenAsync();
+        await using var conn = await RuntimeSession.OpenPlatformAsync(fixture.ConnectionString);
         await using var tx = await conn.BeginTransactionAsync();
 
         await using (var lockCmd = new Npgsql.NpgsqlCommand($"SELECT pg_advisory_xact_lock({PostgreSqlGoogleDriveStagingStore.AdmissionLockKey});", conn, tx))

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { state } from '../../state'
-import { english, signIn, tenantUrl, watch, world, type World } from './support'
+import { english, openFileOperations, signIn, tenantUrl, watch, world, type World } from './support'
 
 let w: World
 test.beforeAll(async () => { w = await world() })
@@ -27,6 +27,7 @@ test.describe('tenant shares', () => {
     const health = watch(page)
     await signIn(page, w.populated.account)
     await page.goto(tenantUrl(w.populated, `/backup-runs/${w.runs.share}`))
+    await openFileOperations(page)
     await page.getByRole('button', { name: 'Share', exact: true }).click()
     await page.getByRole('button', { name: 'Create share' }).click()
     const dialog = page.getByRole('dialog')
@@ -49,12 +50,12 @@ test.describe('tenant shares', () => {
       await page.getByRole('menuitem', { name: 'Revoke' }).click()
     }
     await revoke()
-    const dialog = page.getByRole('dialog')
+    const dialog = page.getByRole('alertdialog', { name: 'Revoke share?' })
     await expect(dialog).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(row.getByText('Active')).toBeVisible()
     await revoke()
-    await dialog.getByRole('button', { name: /Revoke/ }).last().click()
+    await dialog.getByRole('button', { name: 'Revoke', exact: true }).click()
     await expect(row.getByText('Canceled')).toBeVisible()
     await expect(row.getByRole('button', { name: /Actions -/ })).toHaveCount(0)
   })
@@ -104,6 +105,7 @@ test.describe('platform shares', () => {
   test('platform admin creates a time-limited share in the customer workspace', async ({ page }) => {
     await signIn(page, state().accounts.platformAdmin)
     await page.goto(tenantUrl(w.populated, `/backup-runs/${w.runs.share}`))
+    await openFileOperations(page)
     await page.getByRole('button', { name: 'Share', exact: true }).click()
     await page.getByRole('button', { name: 'Create share' }).click()
     const dialog = page.getByRole('dialog')
@@ -149,11 +151,11 @@ test.describe('expired share', () => {
     const row = page.getByRole('row', { name: new RegExp(reason('expired-tenant')) })
     await expect(row.getByText('Expired', { exact: true })).toBeVisible()
     await expect(row.getByRole('button', { name: 'Revoke' })).toHaveCount(0)
-    await page.getByLabel('Status').click()
-    await page.getByRole('option', { name: 'Expired' }).click()
+    await page.getByRole('button', { name: 'Status', exact: true }).first().click()
+    await page.getByRole('button', { name: 'Expired', exact: true }).click()
     await expect(row).toBeVisible()
-    await page.getByLabel('Status').click()
-    await page.getByRole('option', { name: 'Active' }).click()
+    await page.getByRole('button', { name: /^Status: Expired/ }).click()
+    await page.getByRole('button', { name: 'Active', exact: true }).click()
     await expect(row).toHaveCount(0)
     health.expectClean()
   })
@@ -172,7 +174,7 @@ test.describe('expired share', () => {
     await admin.dispose()
 
     await page.reload()
-    await expect(page.getByRole('region', { name: 'Download attempts' })).toBeVisible()
+    await page.getByRole('tab', { name: 'Download attempts' }).click()
     const attempt = page.getByRole('table', { name: 'Download attempts' }).getByRole('row').filter({ hasText: w.populated.tenantName }).filter({ hasText: 'Refused' })
     await expect(attempt.first()).toBeVisible()
     await expect(attempt.first()).toContainText(/expired/i)

@@ -458,10 +458,10 @@ public sealed class DeleteReplicaTaskWorkerTests
         harness.Client.OnComplete = (_, _) => Task.FromResult(Fail<bool>(AgentBackendFailureKind.Rejected));
         harness.Start();
         Assert.True(harness.Worker.TryPublish(harness.Envelope()));
-        await Wait.UntilAsync(() => harness.Client.Completions.Count == 1, "terminal refusal");
+        await Wait.UntilAsync(() => harness.Client.Completions.Count == 2, "refusal and refused report");
         harness.Client.OnComplete = null;
         Assert.True(harness.Worker.TryPublish(harness.Envelope()));
-        await Wait.UntilAsync(() => harness.Client.Completions.Count == 2, "subsequent claim");
+        await Wait.UntilAsync(() => harness.Client.Completions.Count == 3, "subsequent claim");
         Assert.Equal(["delete", "exists", "delete", "exists"], harness.Storage.Calls.ToArray());
     }
 

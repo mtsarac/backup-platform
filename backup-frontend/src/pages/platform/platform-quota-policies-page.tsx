@@ -19,7 +19,7 @@ import { accountingModeLabels, enforcementModeLabels, scopeLabels } from '@/feat
 import type { QuotaPolicy } from '@/features/storage/types'
 import { useQuotaPolicies } from '@/features/platform/storage/hooks'
 import { QuotaPolicyDialog } from '@/features/platform/storage/quota-policy-dialog'
-import { formatDateTime } from '@/lib/format'
+import { formatDateTime, formatNumber } from '@/lib/format'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
 
 const listConfig = {
@@ -59,8 +59,8 @@ export function PlatformQuotaPoliciesPage() {
     { label: tx("Politika anahtarı"), value: policy.key },
     { label: tx("Politika sürümü"), value: String(policy.version) },
     { label: tx("Hesaplama modu"), value: accountingModeLabels[policy.accountingMode] },
-    { label: tx("Uyarı eşiği (%)"), value: String(policy.warningThresholdPercent) },
-    { label: tx("Kritik eşik (%)"), value: String(policy.criticalThresholdPercent) },
+    { label: tx("Uyarı eşiği (%)"), value: formatNumber(policy.warningThresholdPercent) },
+    { label: tx("Kritik eşik (%)"), value: formatNumber(policy.criticalThresholdPercent) },
     { label: tx("Kapsam"), value: scopeLabels(policy.includedStorageScopes).join('; ') },
     { label: tx("Oluşturulma zamanı"), value: formatDateTime(policy.createdAt) },
     { label: tx("Güncellendi"), value: formatDateTime(policy.updatedAt) },
@@ -81,7 +81,7 @@ export function PlatformQuotaPoliciesPage() {
     {isForbidden(query.error) ? <AccessDenied what={platformOnlyMessage()} /> : <>
       <DataTable caption={tx("Kota politikaları")} rows={list.rows} columns={columns} sort={sortProps(state)} keyExtractor={(policy) => policy.policyId}
         toolbar={policies.length > 0 || state.filtering ? toolbar : undefined} rowActions={rowActions} rowActionsLabel={(policy) => policy.name} details={details}
-        isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
+        isPending={query.isPending} isFetching={query.isFetching} error={query.error} onRetry={() => void query.refetch()}
         emptyMessage={policies.length === 0 ? tx("Tanımlı kota politikası bulunamadı.") : tx("Aramayla eşleşen kayıt yok.")}
         emptyAction={large && empty ? newPolicy : undefined}
         onClearFilters={state.filtering ? state.clear : undefined}

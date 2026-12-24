@@ -138,7 +138,7 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
         using (var seeded = await s3.PutAsync(
             S3Presigner.Presign(options, credential, HttpMethod.Put, new StorageObjectKey(scenario.Accepted.Key), null, now.AddMinutes(5), now),
             new ByteArrayContent(scenario.Bytes)))
-            Assert.True(seeded.IsSuccessStatusCode, "The source object could not be seeded.");
+            Assert.True(seeded.IsSuccessStatusCode, $"The source object could not be seeded: {(int)seeded.StatusCode} {await seeded.Content.ReadAsStringAsync()}");
 
         using (var heartbeat = await scenario.World.HeartbeatAsync(scenario.Backup.Agent))
             Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
@@ -192,7 +192,7 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
         using (var seeded = await s3.PutAsync(
             S3Presigner.Presign(options, credential, HttpMethod.Put, new StorageObjectKey(key), null, now.AddMinutes(5), now),
             new ByteArrayContent(payload)))
-            Assert.True(seeded.IsSuccessStatusCode, "The source object could not be seeded.");
+            Assert.True(seeded.IsSuccessStatusCode, $"The source object could not be seeded: {(int)seeded.StatusCode} {await seeded.Content.ReadAsStringAsync()}");
 
         await scenario.StartAsync(backup.ArtifactId, key: Guid.NewGuid().ToString("N"));
         var task = await scenario.MustPollRestoreAsync();
@@ -205,6 +205,7 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
         request.Headers.Add("X-Backup-Agent-Protocol", "1.0");
         request.Headers.Add(TaskStorageProtocol.LeaseHeader, task.LeaseToken.ToString("D"));
         request.Headers.Add(TaskStorageProtocol.RestoreHeader, task.OperationId.ToString("D"));
+        request.Headers.Add(TaskStorageProtocol.ArtifactHeader, task.ArtifactId.ToString("D"));
         using var response = await scenario.World.Anonymous.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -256,7 +257,7 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
         using (var seeded = await s3.PutAsync(
             S3Presigner.Presign(options, credential, HttpMethod.Put, new StorageObjectKey(sourceKey), null, signedAt.AddMinutes(5), signedAt),
             new ByteArrayContent(payload)))
-            Assert.True(seeded.IsSuccessStatusCode, "The source object could not be seeded.");
+            Assert.True(seeded.IsSuccessStatusCode, $"The source object could not be seeded: {(int)seeded.StatusCode} {await seeded.Content.ReadAsStringAsync()}");
 
         using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/agent/replica-repairs/{operationId}/storage/source/access");
         request.Headers.TryAddWithoutValidation("Authorization",
@@ -422,7 +423,7 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
         using (var wrongKey = await s3.SendAsync(wrongKeyRequest))
             Assert.Equal(HttpStatusCode.Forbidden, wrongKey.StatusCode);
         using (var uploaded = await s3.PutAsync(new Uri(part.Url), new ByteArrayContent(payload)))
-            Assert.True(uploaded.IsSuccessStatusCode, "The S3 target refused a granted part.");
+            Assert.True(uploaded.IsSuccessStatusCode, $"The S3 target refused a granted part: {(int)uploaded.StatusCode} {await uploaded.Content.ReadAsStringAsync()}");
 
         using (var abort = await TargetAbortRawAsync(scenario.World.Anonymous, scenario, operationId, lease, targetKey, first.UploadId))
             Assert.Equal(HttpStatusCode.OK, abort.StatusCode);

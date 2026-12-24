@@ -18,7 +18,7 @@ function TableRow({ className, ...props }: ComponentProps<'tr'>) {
 }
 
 function TableHead({ className, ...props }: ComponentProps<'th'>) {
-  return <th data-slot="table-head" className={cn('h-10 whitespace-nowrap px-3 text-left align-middle font-medium text-foreground', className)} {...props} />
+  return <th data-slot="table-head" className={cn('h-control whitespace-nowrap px-3 text-left align-middle font-medium text-foreground', className)} {...props} />
 }
 
 function TableCell({ className, ...props }: ComponentProps<'td'>) {

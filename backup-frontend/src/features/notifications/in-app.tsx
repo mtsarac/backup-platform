@@ -21,7 +21,9 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { eventTypeLabels, shareEventTypes } from './labels'
 import { NotificationDetailPanel } from './notification-panel'
+import { desktopException } from '@/lib/desktop-only'
 import { notificationTarget } from './notification-target'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 
 type Tone = 'error' | 'warning' | 'neutral'
 const failureTypes = new Set(['backup_failed', 'agent_offline', 'quota_critical', 'storage_capacity_critical', 'replica_degraded'])
@@ -44,6 +46,7 @@ export function InAppNotifications({ userId }: { userId: string }) {
 
 function InAppNotificationsConnected({ userId, client }: { userId: string; client: QueryClient }) {
   useLanguage()
+  const large = useLargeScreen()
   const auth = useContext(AuthContext)
   const tenant = useContext(TenantContext)
   const inRouter = useInRouterContext()
@@ -52,8 +55,14 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
   const [confirmItem, setConfirmItem] = useState<InAppNotification | null>(null)
   const key = ['in-app-notifications', userId] as const
   const list = useQuery({ queryKey: key, queryFn: ({ signal }) => apiRequest<InAppNotification[]>('notifications/in-app', { signal }) })
+  const readNotifications = (ids: string[]) => Promise.all(ids.map((id) => apiRequest<void>(`notifications/in-app/${encodeURIComponent(id)}/read`, { method: 'POST' })))
   const markRead = useMutation({
-    mutationFn: (ids: string[]) => Promise.all(ids.map((id) => apiRequest<void>(`notifications/in-app/${encodeURIComponent(id)}/read`, { method: 'POST' }))),
+    mutationFn: readNotifications,
+    onSettled: () => client.invalidateQueries({ queryKey: key }),
+  })
+  const markReadOnOpen = useMutation({
+    mutationFn: readNotifications,
+    meta: desktopException,
     onSettled: () => client.invalidateQueries({ queryKey: key }),
   })
 
@@ -62,6 +71,7 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
   const confirmSession = confirmSessionId ? sessions.data?.find((session) => session.id === confirmSessionId) : undefined
   const signOut = useMutation({
     mutationFn: () => apiRequest<void>(`auth/sessions/${encodeURIComponent(confirmSessionId ?? '')}`, { method: 'DELETE' }),
+    meta: desktopException,
     onSuccess: async () => {
       if (confirmSession?.isCurrent) { setConfirmItem(null); await auth?.clearAuth(); return }
       await client.invalidateQueries({ queryKey: ['auth', 'sessions'] })
@@ -111,7 +121,7 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
     return <li key={item.id} className={cn('relative flex items-start gap-3 px-4 py-3 hover:bg-muted', isUnread ? 'bg-accent/40' : 'text-muted-foreground')}>
       <span aria-hidden="true" className={cn('mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full', isUnread ? toneClass[tone] : 'bg-muted text-muted-foreground')}><Icon className="size-4" /></span>
       <div className="min-w-0 flex-1 space-y-0.5">
-        <Button type="button" variant="ghost" className="block h-auto max-w-full truncate px-0 text-left font-medium text-foreground hover:bg-transparent hover:underline" onClick={() => { setOpen(false); setSelectedId(item.id); if (isUnread) markRead.mutate([item.id]) }}>{title}</Button>
+        <Button type="button" variant="ghost" className="block h-auto max-w-full truncate px-0 text-left font-medium text-foreground hover:bg-transparent hover:underline" onClick={() => { setOpen(false); setSelectedId(item.id); if (isUnread) markReadOnOpen.mutate([item.id]) }}>{title}</Button>
         <p className="text-sm text-muted-foreground">{eventTypeLabels[item.type as keyof typeof eventTypeLabels] ?? item.type}</p>
         {security && <p className="text-xs text-muted-foreground">{tx('Zorunlu güvenlik bildirimi')}</p>}
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -119,7 +129,7 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
           <time dateTime={item.occurredAt} title={formatDateTime(item.occurredAt)}>{formatRelativeTime(item.occurredAt)}</time>
         </p>
       </div>
-      {isUnread && <Button variant="ghost" size="icon" className="relative z-10 -mr-2 shrink-0" disabled={markRead.isPending} aria-label={tx('Okundu olarak işaretle: {0}', { '0': title })} onClick={() => markRead.mutate([item.id])}><Check aria-hidden="true" /></Button>}
+      {large && isUnread && <Button variant="ghost" size="icon" className="relative z-10 -mr-2 shrink-0" disabled={markRead.isPending} aria-label={tx('Okundu olarak işaretle: {0}', { '0': title })} onClick={() => markRead.mutate([item.id])}><Check aria-hidden="true" /></Button>}
     </li>
   }
 
@@ -135,10 +145,11 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
     <PopoverContent align="end" sideOffset={8} collisionPadding={8} aria-label={tx('Bildirimler')} className="flex max-h-[min(80dvh,34rem)] w-96 max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-0">
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2">
         <h2 className="font-medium text-foreground">{tx('Bildirimler')}</h2>
-        {unread > 0 && <Button variant="ghost" size="sm" disabled={markRead.isPending} onClick={() => markRead.mutate(unreadItems.map((item) => item.id))}>{tx('Tümünü okundu işaretle')}</Button>}
+        {large && unread > 0 && <Button variant="ghost" size="sm" disabled={markRead.isPending} onClick={() => markRead.mutate(unreadItems.map((item) => item.id))}>{tx('Tümünü okundu işaretle')}</Button>}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {markRead.error && <ErrorNotice className="m-3" error={markRead.error} />}
+        {markReadOnOpen.error && <ErrorNotice className="m-3" error={markReadOnOpen.error} />}
         {list.isPending ? <div role="status" aria-label={tx('Yükleniyor')} className="space-y-3 p-4"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-4/5" /><span className="sr-only">{tx('Yükleniyor…')}</span></div>
           : list.error && !list.data ? <ErrorNotice className="m-3" title={tx('Veriler alınamadı')} error={list.error} onRetry={() => void list.refetch()} />
           : items.length === 0 ? <EmptyState message={tx('Henüz bildiriminiz yok.')} action={<Button variant="outline" disabled={list.isFetching} onClick={() => void list.refetch()}>{tx('Yenile')}</Button>} />
@@ -148,6 +159,6 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
     </PopoverContent>
     </Popover>
     {selected && <NotificationDetailPanel item={selected} href={selectedTarget?.href ?? null} linkLabel={selectedTarget?.label ?? null} userId={userId} onClose={() => setSelectedId(null)} onSignOutRequest={() => { setConfirmItem(selected); setSelectedId(null) }} />}
-    {confirmItem && <ConfirmDialog open onClose={() => setConfirmItem(null)} title={tx('Oturum sonlandırılsın mı?')} consequence={{ what: tx('Seçilen oturum sonlandırılır.'), who: confirmSession?.isCurrent ? tx('Bu cihazda çıkış yapılır.') : tx('Seçilen cihazda çıkış yapılır.'), reversible: tx('Yeniden giriş yapabilirsiniz.') }} pending={signOut.isPending} error={signOut.error} onConfirm={() => signOut.mutate()} confirmLabel={tx('Oturumu sonlandır')} />}
+    {confirmItem && <ConfirmDialog desktopException destructive={false} open onClose={() => setConfirmItem(null)} title={tx('Oturum sonlandırılsın mı?')} consequence={{ what: tx('Seçilen oturum sonlandırılır.'), who: confirmSession?.isCurrent ? tx('Bu cihazda çıkış yapılır.') : tx('Seçilen cihazda çıkış yapılır.'), reversible: tx('Yeniden giriş yapabilirsiniz.') }} pending={signOut.isPending} error={signOut.error} onConfirm={() => signOut.mutate()} confirmLabel={tx('Oturumu sonlandır')} />}
   </>
 }

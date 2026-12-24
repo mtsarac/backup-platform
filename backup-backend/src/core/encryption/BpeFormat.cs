@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
-using System.Text;
 
 namespace BackupPlatform.Encryption;
 
@@ -90,16 +89,7 @@ internal static class BpeFormat
         return aad;
     }
 
-    public static string KeyId(RSA key) =>
-        Convert.ToHexStringLower(SHA256.HashData(key.ExportSubjectPublicKeyInfo())[..16]);
-
-    public static string TypeName(BpeRecipientType type) => type switch
-    {
-        BpeRecipientType.TenantWrap => "tenant-wrap",
-        BpeRecipientType.PlatformRecovery => "platform-recovery",
-        BpeRecipientType.TenantRecovery => "tenant-recovery",
-        _ => throw new ArgumentOutOfRangeException(nameof(type))
-    };
+    public static string KeyId(RSA key) => BpeKeyId.FromSpki(key.ExportSubjectPublicKeyInfo());
 
     public static BpeRecipientType ParseTypeName(string? name) => name switch
     {
@@ -108,8 +98,6 @@ internal static class BpeFormat
         "tenant-recovery" => BpeRecipientType.TenantRecovery,
         _ => throw new BpeFormatException("Unknown recipient type.")
     };
-
-    public static string Utf8(byte[] bytes) => Encoding.UTF8.GetString(bytes);
 
     public sealed record Core(byte[] ArtifactId, int ChunkSize, byte[] NoncePrefix, long SourceSize);
 }
@@ -123,7 +111,13 @@ public enum BpeRecipientType
 
 public static class BpeRecipientTypes
 {
-    public static string WireName(this BpeRecipientType type) => BpeFormat.TypeName(type);
+    public static string WireName(this BpeRecipientType type) => type switch
+    {
+        BpeRecipientType.TenantWrap => "tenant-wrap",
+        BpeRecipientType.PlatformRecovery => "platform-recovery",
+        BpeRecipientType.TenantRecovery => "tenant-recovery",
+        _ => throw new ArgumentOutOfRangeException(nameof(type))
+    };
 }
 
 public sealed class BpeFormatException(string message) : Exception(message);

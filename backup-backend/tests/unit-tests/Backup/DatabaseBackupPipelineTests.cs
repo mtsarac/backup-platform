@@ -80,6 +80,16 @@ public sealed class DatabaseBackupPipelineTests : IDisposable
     }
 
     [Fact]
+    public async Task ADifferentialRunCarriesItsTypeThroughThePipeline()
+    {
+        var result = await _h.RunAsync(_h.Request() with { BackupType = DatabaseBackupType.Differential });
+
+        Assert.Equal(DatabaseBackupStatus.Succeeded, result.Status);
+        Assert.Equal(DatabaseBackupType.Differential, result.BackupType);
+        Assert.Equal(DatabaseBackupType.Differential, Assert.Single(_h.Provider.Requests).Type);
+    }
+
+    [Fact]
     public async Task StagingIsReleasedOnlyAfterTheReplicaWasVerified()
     {
         var result = await _h.RunAsync();
@@ -571,6 +581,20 @@ public sealed class DatabaseBackupPipelineTests : IDisposable
         Assert.Equal(BackupPipelineReasons.QuotaExceeded, result.Failure!.ReasonCode);
         Assert.Equal(StagingCleanupStatus.Deleted, result.StagingCleanup.Status);
         Assert.Empty(harness.StagedFiles);
+        Assert.Empty(harness.Storage.Objects);
+    }
+
+    [Fact]
+    public async Task ALogRunRefusedByQuotaIsNotPublished()
+    {
+        using var harness = new PipelineHarness();
+        harness.Storage.OnPut = (_, _, _, _) => throw new StorageException(StorageFailureKind.QuotaExceeded, "The storage package does not have room for this backup.");
+
+        var result = await harness.RunAsync(harness.Request() with { BackupType = DatabaseBackupType.TransactionLog });
+
+        Assert.Equal(DatabaseBackupStatus.Failed, result.Status);
+        Assert.Equal(BackupPipelineReasons.QuotaExceeded, result.Failure!.ReasonCode);
+        Assert.Equal(DatabaseBackupType.TransactionLog, Assert.Single(harness.Provider.Requests).Type);
         Assert.Empty(harness.Storage.Objects);
     }
 

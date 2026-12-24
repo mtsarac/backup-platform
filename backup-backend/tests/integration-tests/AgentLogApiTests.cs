@@ -17,8 +17,7 @@ public sealed class AgentLogApiTests(PostgreSqlFixture fixture) : IClassFixture<
         await using var world = await AgentWorld.CreateAsync(fixture);
         for (var attempt = 0; attempt < 50; attempt++)
         {
-            await using var connection = new Npgsql.NpgsqlConnection(fixture.ConnectionString);
-            await connection.OpenAsync();
+            await using var connection = await RuntimeSession.OpenPlatformAsync(fixture.ConnectionString);
             await using var command = new Npgsql.NpgsqlCommand("SELECT count(*) FROM agent_logs WHERE \"TenantId\" = @tenant", connection);
             command.Parameters.AddWithValue("tenant", tenant);
             if ((long)(await command.ExecuteScalarAsync())! == 1) return;
@@ -51,6 +50,23 @@ public sealed class AgentLogApiTests(PostgreSqlFixture fixture) : IClassFixture<
         Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
         using var rejected = await scenario.World.SendAgentAsync(HttpMethod.Post, "/api/agent/logs", agent.CredentialId, agent.Secret, body: new[] { new { id = Guid.NewGuid(), timestamp = DateTimeOffset.UtcNow, code = "password=hunter2", jobId = job, runId = (Guid?)null } });
         Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+    }
+
+    [Fact]
+    public async Task TextSearchTreatsTurkishLettersAlike()
+    {
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
+        var agent = scenario.Agent.AgentId;
+        var id = Guid.NewGuid();
+        await fixture.ExecuteAsync($"""
+            INSERT INTO agent_logs ("Id", "TenantId", "AgentId", "Timestamp", "ReceivedAt", "Code", "Message", "Level")
+            SELECT '{id}', "TenantId", "Id", now(), now(), 'agent.started', 'Çağrı IŞIĞI İşlendi', 'Information' FROM agents WHERE "Id" = '{agent}'
+            """);
+        foreach (var term in new[] { "cagri", "ışığı", "ISIGI", "islendi", "İŞLENDİ", " cagri " })
+        {
+            using var response = await scenario.Admin.GetAsync(scenario.Root + $"/agent-logs?agentId={agent}&text={Uri.EscapeDataString(term)}");
+            Assert.Equal(id, Assert.Single(AgentWorld.ReadJson(response).EnumerateArray()).GetProperty("id").GetGuid());
+        }
     }
 
     [Fact]

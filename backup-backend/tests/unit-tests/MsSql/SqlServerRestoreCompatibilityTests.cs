@@ -35,6 +35,15 @@ public sealed class SqlServerRestoreCompatibilityTests
         Assert.Contains(fragment, item.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(RestoreBackupKind.Differential)]
+    [InlineData(RestoreBackupKind.TransactionLog)]
+    public void ADifferentialOrLogPartPassesThePartCheckAndIsStillNotAnAnchor(RestoreBackupKind kind)
+    {
+        Assert.Equal(BackupPreCheckStatus.Passed, SqlServerRestoreCompatibility.CheckPartType(Header(kind)).Status);
+        Assert.Equal(BackupPreCheckStatus.Failed, SqlServerRestoreCompatibility.CheckBackupType(Header(kind)).Status);
+    }
+
     [Fact]
     public void AnEncryptedBackupFailsAsUnsupported()
     {

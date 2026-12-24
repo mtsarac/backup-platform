@@ -84,7 +84,7 @@ public sealed class FileBrowseTaskWorker(IFileBrowseTaskClient client, IAgentCre
                 response = AgentBackendResult<bool>.Fail(new AgentBackendFailure(AgentBackendFailureKind.Transient, "The browse backend could not be reached."));
             }
             if (response.IsSuccess) return;
-            if (response.Failure.Kind is not (AgentBackendFailureKind.Transient or AgentBackendFailureKind.RateLimited)) return;
+            if (!BackupTaskLease.IsRetryable(response.Failure)) return;
             var delay = response.Failure.RetryAfter is { } retry && retry > TimeSpan.FromSeconds(2) ? retry : TimeSpan.FromSeconds(2);
             await Task.Delay(delay, time, cancellationToken).ConfigureAwait(false);
         }

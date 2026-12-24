@@ -10,7 +10,10 @@ using Npgsql;
 
 namespace BackupPlatform.IntegrationTests;
 
-internal sealed record RestoreTask(Guid OperationId, Guid AttemptId, Guid LeaseToken, JsonElement Snapshot);
+internal sealed record RestoreTask(Guid OperationId, Guid AttemptId, Guid LeaseToken, JsonElement Snapshot)
+{
+    public Guid ArtifactId => Snapshot.GetProperty("parts")[0].GetProperty("artifactId").GetGuid();
+}
 
 internal sealed class RestoreApiScenario : IAsyncDisposable
 {
@@ -252,8 +255,7 @@ internal sealed class RestoreApiScenario : IAsyncDisposable
 
     public async Task<int> ExecuteAsync(string sql, params (string Name, object Value)[] parameters)
     {
-        await using var connection = new NpgsqlConnection(World.Database.OwnerConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(World.Database.OwnerConnectionString);
         await using var command = new NpgsqlCommand(sql, connection);
         foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value);
         return await command.ExecuteNonQueryAsync();

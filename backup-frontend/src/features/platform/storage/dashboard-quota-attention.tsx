@@ -2,6 +2,9 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { Link } from 'react-router-dom'
 import type { Column } from '@/components/data/data-list'
 import { DataTable, type DataTableFacet } from '@/components/data/data-table'
+import { AccessDenied } from '@/components/auth/access-denied'
+import { isForbidden } from '@/lib/api/client'
+import { platformOnlyMessage } from '@/lib/api/failure-messages'
 import { Section } from '@/components/ui/section'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { linkClass } from '@/components/ui/form-styles'
@@ -18,8 +21,8 @@ const listConfig = {
   search: true,
   filters: { quotaState: attentionStates },
   sort: { first: { tenant: 'asc', used: 'desc', quota: 'desc', state: 'asc' }, default: { key: 'tenant', dir: 'asc' } },
-  pageSize: 5,
-  pageSizes: [5, 10, 25],
+  pageSize: 3,
+  pageSizes: [3, 5, 10, 25],
   paramPrefix: 'attention-',
 } as const
 
@@ -41,9 +44,9 @@ export function DashboardQuotaAttention() {
     onChange: value => state.setFilter('quotaState', value === 'all' ? '' : value),
     options: Object.entries(quotaNames).map(([value, label]) => ({ value, label })),
   }
-  return <Section title={tx('Limite yakın ve limiti aşan çalışma alanları')} flush className="overflow-hidden"
+  return <Section title={tx('Limite yakın ve limiti aşan çalışma alanları')} flush
     actions={<Link className={`${linkClass} text-sm`} to={platformPaths.storage}>{tx('Tüm kota durumları')}</Link>}>
-    <DataTable caption={tx('Kota durumu')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(row) => row.tenantId}
+    {isForbidden(query.error) ? <AccessDenied what={platformOnlyMessage()} /> : <DataTable caption={tx('Kota durumu')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(row) => row.tenantId}
       toolbar={{
         search: { value: state.search, onChange: state.setSearch, label: tx('Çalışma alanı ara'), placeholder: tx('Çalışma alanı adı') },
         facets: [quotaFacet],
@@ -53,6 +56,6 @@ export function DashboardQuotaAttention() {
       filtering={state.filtering}
       emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : tx('Limite yaklaşan veya limiti aşan çalışma alanı yok.')}
       onClearFilters={state.filtering ? state.clear : undefined}
-      pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, disabled: query.isFetching, label: tx('Kota durumu sayfaları') }} />
+      pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, disabled: query.isFetching, label: tx('Kota durumu sayfaları') }} />}
   </Section>
 }

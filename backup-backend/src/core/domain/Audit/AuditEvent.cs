@@ -14,6 +14,7 @@ public enum AuditActorKind
 
 public static class AuditActions
 {
+    public const string TenantDeletionRetryRequested = "tenant.deletion_retry_requested";
     public const string TenantCreated = "tenant.created";
     public const string TenantRenamed = "tenant.renamed";
     public const string MembershipAdded = "membership.added";
@@ -81,6 +82,7 @@ public static class AuditActions
     public const string BackupReplicaOrphanRecorded = "backup_replica.orphan_recorded";
     public const string BackupReplicaQuarantined = "backup_replica.quarantined";
     public const string BackupStorageOrphanDeleteCompleted = "backup_storage.orphan_delete_completed";
+    public const string ReplicaRepairRefused = "replica_repair.refused";
 
     public const string UploadBandwidthLimitChanged = "upload_bandwidth.limit_changed";
     public const string BandwidthProfileCreated = "bandwidth_profile.created";
@@ -113,6 +115,14 @@ public static class AuditActions
     public const string StorageAreaDisabled = "storage_area.disabled";
     public const string StorageAreaEnabled = "storage_area.enabled";
     public const string StorageAreaDeleted = "storage_area.deleted";
+
+    public const string StorageMoveRequested = "storage_move.requested";
+    public const string StorageMoveStarted = "storage_move.started";
+    public const string StorageMoveFailed = "storage_move.failed";
+    public const string StorageMoveCompleted = "storage_move.completed";
+    public const string StorageMoveCommitted = "storage_move.committed";
+    public const string StorageMoveCleanupFailed = "storage_move.cleanup_failed";
+    public const string StorageMoveCleanupRetried = "storage_move.cleanup_retried";
 
 }
 

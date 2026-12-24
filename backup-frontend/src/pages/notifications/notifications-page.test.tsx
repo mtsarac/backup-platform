@@ -1,9 +1,9 @@
 import { formatDateTime } from '@/lib/format'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { render } from '@/test/render'
 import { axeViolations } from '@/test/axe'
 import { setViewport } from '@/test/viewport'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import type { UserEvent } from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -86,6 +86,7 @@ describe('URL state', () => {
   })
 
   it('restores delivery filters and page from the URL and drops unknown filter values', async () => {
+    vi.mocked(api.getDeliveries).mockResolvedValue({ items: [delivery()], totalCount: 60, page: 2, pageSize: 25 })
     mount('/?tab=deliveries&status=failed&kind=webhook&eventType=bogus&deliveries-page=2')
     await screen.findByText(/build-01/)
     expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 2, pageSize: 25, status: 'failed', kind: 'webhook', eventType: undefined }, expect.anything())
@@ -102,19 +103,45 @@ describe('URL state', () => {
 })
 
 describe('policy', () => {
-  it('saves fixed visible notification types and thresholds', async () => {
-    setFeatureFlags({})
+  it('sends only the switch that was changed, so stored channels, events and thresholds survive', async () => {
+    setFeatureFlags({ sms: true, sizeAnomaly: true })
+    vi.mocked(api.getPolicy).mockResolvedValue(policy({ eventTypes: ['backup_size_anomaly'], channelKinds: ['sms'], minimumSeverity: 'critical', staleAfterHours: 12 }))
     vi.mocked(api.updatePolicy).mockResolvedValue(policy())
     const user = userEvent.setup()
     mount()
     await user.click(await screen.findByLabelText('Bildirimler etkin'))
     await user.click(screen.getByRole('button', { name: 'Politikayı kaydet' }))
-    await waitFor(() => expect(api.updatePolicy).toHaveBeenCalledWith('tenant-a', {
-      enabled: true, eventTypes: ['backup_failed', 'backup_stale', 'agent_offline', 'quota_critical', 'replica_degraded', 'storage_capacity_critical'],
-      minimumSeverity: 'warning', channelKinds: ['email', 'webhook'], recoveryNotifications: true,
-      staleAfterHours: 48, agentOfflineAfterMinutes: 15, reminderIntervalHours: 24, maxNotificationsPerHour: 30,
-    }))
+    await waitFor(() => expect(vi.mocked(api.updatePolicy).mock.calls[0]?.[1]).toEqual({ enabled: true }))
   })
+
+  it('leaves a switch that was toggled back out of the save', async () => {
+    vi.mocked(api.updatePolicy).mockResolvedValue(policy())
+    const user = userEvent.setup()
+    mount()
+    const recovery = await screen.findByLabelText('Düzelme bildirimleri gönder')
+    await user.click(recovery)
+    await user.click(recovery)
+    await user.click(screen.getByRole('button', { name: 'Politikayı kaydet' }))
+    await waitFor(() => expect(vi.mocked(api.updatePolicy).mock.calls[0]?.[1]).toEqual({}))
+  })
+
+  it('shows the stored values after a save, including a change made elsewhere', async () => {
+    vi.mocked(api.updatePolicy).mockResolvedValue(policy({ enabled: true, recoveryNotifications: false }))
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByLabelText('Bildirimler etkin'))
+    await user.click(screen.getByRole('button', { name: 'Politikayı kaydet' }))
+    await waitFor(() => expect(screen.getByLabelText('Düzelme bildirimleri gönder')).not.toBeChecked())
+    expect(screen.getByLabelText('Bildirimler etkin')).toBeChecked()
+  })
+
+  it('lists the stored events, not every event, on the view-only layout', async () => {
+    setViewport(false)
+    mount()
+    expect(await screen.findByText('Olaylar:')).toBeInTheDocument()
+    expect(screen.getByText('Olaylar:').nextElementSibling?.textContent?.split(', ')).toHaveLength(2)
+  })
+
   it('shows only the enabled and recovery switches', async () => {
     mount()
     await screen.findByLabelText('Bildirimler etkin')
@@ -145,6 +172,19 @@ describe('channels', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
     expect(await screen.findByText('smtp_unavailable')).toBeInTheDocument()
     expect(screen.getByText('Kanal kimliği')).toBeInTheDocument()
+  })
+
+  it('keeps a channel with no delivery last when sorting by last delivery either way', async () => {
+    setViewport(true)
+    vi.mocked(api.getChannels).mockResolvedValue({ items: [channel({ id: 'c-none', name: 'Aaa', lastDelivery: null }), channel({ id: 'c-sent', name: 'Bbb', lastDelivery: { status: 'sent', at: '2026-10-14T10:00:00Z', errorCode: null } })] })
+    const user = userEvent.setup()
+    mount()
+    await row('Aaa')
+    const header = () => screen.getByRole('button', { name: 'Son gönderim' })
+    for (let click = 0; click < 2; click++) {
+      await user.click(header())
+      expect(header().closest('table')!.querySelectorAll('tbody tr')[1]).toHaveTextContent('Aaa')
+    }
   })
 
   it('offers the secret action only for a webhook that holds a secret', async () => {
@@ -324,7 +364,7 @@ describe('delivery history', () => {
     mount('/?tab=deliveries')
     await openTab(user, 'Gönderim geçmişi')
     await pickFilter(user, 'Durum', 'Başarısız')
-    await pickFilter(user, 'Kanal türü', 'Web Kancası')
+    await pickFilter(user, 'Kanal türü', 'Webhook')
     await pickFilter(user, 'Olay türü', 'Test bildirimi')
     await waitFor(() => expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', expect.objectContaining({ status: 'failed', kind: 'webhook', eventType: 'test' }), expect.anything()))
     const empty = screen.getByText('Aramayla eşleşen kayıt yok.').parentElement!
@@ -385,19 +425,42 @@ describe('delivery history', () => {
     await screen.findByText(/build-01/)
     expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 1, pageSize: 25, status: undefined, kind: undefined, eventType: undefined }, expect.anything())
     await pickFilter(user, 'Durum', 'Başarısız')
-    await pickFilter(user, 'Kanal türü', 'Web Kancası')
+    await pickFilter(user, 'Kanal türü', 'Webhook')
     await pickFilter(user, 'Olay türü', 'Test bildirimi')
     await waitFor(() => expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 1, pageSize: 25, status: 'failed', kind: 'webhook', eventType: 'test' }, expect.anything()))
   })
 
   it('sends search and sorting together with the filters, back on page 1', async () => {
+    vi.mocked(api.getDeliveries).mockResolvedValue({ items: [delivery()], totalCount: 60, page: 2, pageSize: 25 })
     const user = userEvent.setup()
     mount('/?tab=deliveries&status=failed&deliveries-page=2')
     await screen.findByText(/build-01/)
+    expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 2, pageSize: 25, status: 'failed' }, expect.anything())
     await user.type(screen.getByRole('searchbox', { name: 'Gönderim ara' }), 'smtp')
     await waitFor(() => expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 1, pageSize: 25, status: 'failed', search: 'smtp' }, expect.anything()))
     await user.click(screen.getByRole('button', { name: /Deneme/ }))
     await waitFor(() => expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 1, pageSize: 25, status: 'failed', search: 'smtp', sort: 'attempts', dir: 'desc' }, expect.anything()))
+  })
+
+  it('keeps page 2 while its answer is loading after a filter change', async () => {
+    const second = Promise.withResolvers<{ items: NotificationDelivery[]; totalCount: number; page: number; pageSize: number }>()
+    vi.mocked(api.getDeliveries)
+      .mockResolvedValueOnce({ items: [delivery()], totalCount: 1, page: 1, pageSize: 25 })
+      .mockImplementationOnce(() => second.promise)
+    const user = userEvent.setup()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    function Nav() {
+      const navigate = useNavigate()
+      const location = useLocation()
+      return <><output data-testid="loc">{location.search}</output><button type="button" onClick={() => navigate('/?tab=deliveries&deliveries-page=2')}>ikinci sayfa</button></>
+    }
+    render(<MemoryRouter initialEntries={['/?tab=deliveries']}><QueryClientProvider client={client}><DeliveriesPage /><Nav /></QueryClientProvider></MemoryRouter>)
+    await screen.findByText(/build-01/)
+    await user.click(screen.getByRole('button', { name: 'ikinci sayfa' }))
+    await waitFor(() => expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 2, pageSize: 25, status: undefined, kind: undefined, eventType: undefined }, expect.anything()))
+    expect(screen.getByTestId('loc')).toHaveTextContent('deliveries-page=2')
+    await act(async () => second.resolve({ items: [delivery()], totalCount: 60, page: 2, pageSize: 25 }))
+    expect(screen.getByTestId('loc')).toHaveTextContent('deliveries-page=2')
   })
 
   it('pages through results', async () => {

@@ -33,6 +33,8 @@ public interface IReplicaRepairOperations
         DateTimeOffset now,
         CancellationToken cancellationToken,
         Guid? excludeOperationId = null);
+    Task RecordRefusalAsync(TenantId tenantId, Guid artifactId, Guid? storageConnectionId, Guid? operationId,
+        string code, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken);
     Task<bool> PinSourceAsync(TenantId tenantId, Guid operationId, Guid leaseToken, Guid sourceReplicaId, string targetKey, DateTimeOffset now, CancellationToken cancellationToken);
     Task<bool> PinSourceAsync(TenantId tenantId, Guid operationId, Guid leaseToken, Guid sourceReplicaId, DateTimeOffset now, CancellationToken cancellationToken) =>
         PinSourceAsync(tenantId, operationId, leaseToken, sourceReplicaId, "default.bak", now, cancellationToken);
@@ -126,6 +128,8 @@ public interface IReplicaRepairStore : IReplicaRepairOperations
         CancellationToken cancellationToken);
 }
 
+public sealed record ReplicaRepairRefusalView(Guid ArtifactId, Guid StorageConnectionId, string StorageProvider, string Code, DateTimeOffset RefusedAt);
+
 public interface IReplicaRepairPlatformStore : IReplicaRepairOperations
 {
     Task<ReplicaRepairOperation?> ClaimDueRepairAsync(
@@ -151,4 +155,7 @@ public interface IReplicaRepairPlatformStore : IReplicaRepairOperations
         int maxBatch,
         CancellationToken cancellationToken,
         TenantId? tenantId = null);
+    Task RecordAutomaticRefusalAsync(TenantId tenantId, Guid artifactId, Guid storageConnectionId, string storageProvider,
+        string code, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ReplicaRepairRefusalView>> ListRefusalsAsync(TenantId tenantId, IReadOnlyList<Guid> artifactIds, CancellationToken cancellationToken);
 }

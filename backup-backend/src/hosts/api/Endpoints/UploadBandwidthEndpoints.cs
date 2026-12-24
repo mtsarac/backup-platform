@@ -9,8 +9,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace BackupPlatform.Api.Endpoints;
 
-public sealed record UploadBandwidthLimitRequest(long? BytesPerSecond);
-public sealed record BandwidthProfileAssignmentRequest(Guid? ProfileId);
+public sealed record UploadBandwidthLimitRequest(long? BytesPerSecond, string? Version = null);
+public sealed record BandwidthProfileAssignmentRequest(Guid? ProfileId, string? Version = null);
 public sealed record SaveBandwidthProfileRequest(string Name, string TimeZoneId, List<TransferScheduleWindowDto> Windows);
 
 public sealed record UploadBandwidthTenantResponse(long? BytesPerSecond, Guid? ProfileId);
@@ -33,14 +33,14 @@ public static class UploadBandwidthEndpoints
         limits.MapPut("/agents/{agentId:guid}", (Guid agentId, UploadBandwidthLimitRequest request, ITenantContext tenant, ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken) =>
             SetAsync(UploadBandwidthScope.Agent, agentId, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<UploadBandwidthLimitResponse>();
         limits.MapPut("/jobs/{jobId:guid}", (Guid jobId, UploadBandwidthLimitRequest request, ITenantContext tenant, ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken) =>
-            SetAsync(UploadBandwidthScope.Job, jobId, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<UploadBandwidthLimitResponse>();
+            SetAsync(UploadBandwidthScope.Job, jobId, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<UploadBandwidthLimitResponse>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status409Conflict);
 
         limits.MapPut("/tenant/profile", (BandwidthProfileAssignmentRequest request, ITenantContext tenant, ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken) =>
             AssignProfileAsync(UploadBandwidthScope.Tenant, tenant.TenantId!.Value, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<UploadBandwidthAssignmentResponse>();
         limits.MapPut("/agents/{agentId:guid}/profile", (Guid agentId, BandwidthProfileAssignmentRequest request, ITenantContext tenant, ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken) =>
             AssignProfileAsync(UploadBandwidthScope.Agent, agentId, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<UploadBandwidthAssignmentResponse>();
         limits.MapPut("/jobs/{jobId:guid}/profile", (Guid jobId, BandwidthProfileAssignmentRequest request, ITenantContext tenant, ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken) =>
-            AssignProfileAsync(UploadBandwidthScope.Job, jobId, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<UploadBandwidthAssignmentResponse>();
+            AssignProfileAsync(UploadBandwidthScope.Job, jobId, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<UploadBandwidthAssignmentResponse>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status409Conflict);
 
         var profiles = endpoints.MapTenantGroup("/bandwidth-profiles");
         profiles.MapGet("", ListProfilesAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BandwidthProfileView[]>();
@@ -103,25 +103,44 @@ public static class UploadBandwidthEndpoints
     private static async Task<IResult> AssignProfileAsync(UploadBandwidthScope scope, Guid scopeId, BandwidthProfileAssignmentRequest request,
         ITenantContext tenant, ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken)
     {
-        return await service.AssignProfileAsync(tenant.TenantId!, scope, scopeId, request.ProfileId, user.UserId!, cancellationToken)
-            ? Results.Ok(new UploadBandwidthAssignmentResponse(scope.ToString().ToLowerInvariant(), scopeId, request.ProfileId))
-            : Results.NotFound();
+        uint? version = null;
+        if (scope == UploadBandwidthScope.Job)
+        {
+            if (BackupVersion.Parse(request.Version) is not { } parsed) return VersionRequired();
+            version = parsed;
+        }
+        try
+        {
+            return await service.AssignProfileAsync(tenant.TenantId!, scope, scopeId, request.ProfileId, user.UserId!, cancellationToken, version)
+                ? Results.Ok(new UploadBandwidthAssignmentResponse(scope.ToString().ToLowerInvariant(), scopeId, request.ProfileId))
+                : Results.NotFound();
+        }
+        catch (JobVersionConflictException) { return Results.Conflict(new { error = "setting_changed" }); }
     }
 
     private static async Task<IResult> SetAsync(UploadBandwidthScope scope, Guid scopeId, UploadBandwidthLimitRequest request, ITenantContext tenant,
         ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken)
     {
+        uint? version = null;
+        if (scope == UploadBandwidthScope.Job)
+        {
+            if (BackupVersion.Parse(request.Version) is not { } parsed) return VersionRequired();
+            version = parsed;
+        }
         try
         {
-            return await service.SetAsync(tenant.TenantId!, scope, scopeId, request.BytesPerSecond, user.UserId!, cancellationToken)
+            return await service.SetAsync(tenant.TenantId!, scope, scopeId, request.BytesPerSecond, user.UserId!, cancellationToken, version)
                 ? Results.Ok(new UploadBandwidthLimitResponse(scope.ToString().ToLowerInvariant(), scopeId, request.BytesPerSecond))
                 : Results.NotFound();
         }
+        catch (JobVersionConflictException) { return Results.Conflict(new { error = "setting_changed" }); }
         catch (ArgumentOutOfRangeException)
         {
             return Results.BadRequest(new { error = "invalid_request", field = "bytesPerSecond", code = "out_of_range", message = "The upload limit is outside the supported range." });
         }
     }
+
+    private static IResult VersionRequired() => Results.BadRequest(new { error = "invalid_request", field = "version", code = "version_required", message = "Send the current version from the job answer." });
 
     private static async Task<IResult> PolicyAsync(Guid attemptId, UploadPolicyRequest request, ICurrentAgent agent, BackupOrchestrator orchestrator,
         UploadBandwidthService service, CancellationToken cancellationToken)

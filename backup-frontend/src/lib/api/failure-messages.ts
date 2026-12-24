@@ -1,6 +1,7 @@
 import { tx } from '@/lib/i18n'
 import { ApiError } from './client'
 import { isWebAuthnSupported } from '@/features/auth/webauthn'
+import { DesktopRequiredError } from '@/lib/desktop-only'
 import type { TechnicalItem } from '@/components/ui/technical-details'
 import { codeMessages } from './failure-code-messages'
 
@@ -9,10 +10,24 @@ const messages: Record<string, string> = {
   get tenant_name_taken() { return tx('Bu adla bir çalışma alanı zaten var. Farklı bir ad girin.') },
   get storage_area_unavailable() { return tx('Depolama alanı kullanılamıyor. Platform yöneticisi bir depolama alanı eklemeli.') },
   get area_disabled() { return tx('Seçilen depolama alanı devre dışı. Etkin bir alan seçin.') },
+  get workspace_busy() { return tx('Çalışma alanında süren bir yedekleme, geri yükleme veya açık bir yükleme oturumu var. İşlemler bitince yeniden deneyin.') },
+  get mount_access_active() { return tx('Çalışma alanına doğrudan disk erişimi açık. Erişimi kapatıp yeniden deneyin.') },
+  get move_in_progress() { return tx('Bu çalışma alanı için zaten bir taşıma sürüyor.') },
+  get previous_move_uncleaned() { return tx('Önceki başarısız taşımanın temizliği bitmedi. Temizliği yeniden deneyin.') },
+  get same_area() { return tx('Kaynak ve hedef depolama alanı aynı.') },
+  get area_not_found() { return tx('Seçilen depolama alanı bulunamadı.') },
+  get area_has_pending_move() { return tx('Bu depolama alanında süren bir taşıma var; silinemez veya yolu değiştirilemez.') },
+  get area_has_workspaces() { return tx('Bu depolama alanında çalışma alanı var; önce çalışma alanlarını başka bir alana taşıyın.') },
+  get storage_moving() { return tx('Depolama taşıması sürüyor. Bitince yeniden deneyin.') },
+  get move_not_found() { return tx('Taşıma kaydı bulunamadı.') },
+  get move_not_retryable() { return tx('Bu taşımanın temizliği yeniden denenemez.') },
   get platform_admin_membership_not_allowed() { return tx('Platform yöneticisinin çalışma alanı üyeliği olamaz.') },
   get user_admin_membership_required() { return tx('Kullanıcı yöneticisi için en az bir çalışma alanı seçin.') },
   get DirectPathUnavailable() { return tx('DirectPathUnavailable: Doğrudan Agent bağlantısı veya güvenli diske yazma desteği kullanılamıyor. Backend aktarımına geçilmez.') },
   get replica_unavailable() { return tx("Replica şu anda indirme için kullanılamıyor.") },
+  get not_retryable() { return tx('Bu kopyanın silinmesi yeniden denenemez.') },
+  get deletion_not_ready() { return tx('Silme henüz zorla bitirilemez. Bazı kopyaların silme denemesi sürüyor veya bekleme süresi dolmadı.') },
+  get deletion_not_requested() { return tx('Süren bir silme isteği yok.') },
   get replica_not_found() { return tx("Replica bulunamadı veya bu Backup altında erişilemiyor.") },
   get storage_read_not_supported() { return tx("Storage Provider güvenli indirmeyi desteklemiyor.") },
   get integrity_mismatch() { return tx("Dosya checksum doğrulaması başarısız. İndirme tamamlanmadı.") },
@@ -22,6 +37,7 @@ const messages: Record<string, string> = {
   get DatabaseUnavailable() { return tx("Database bağlantısı geçici olarak kullanılamıyor.") },
   get DatabaseNotFound() { return tx("Database bulunamadı. Kaynak yapılandırmasını kontrol edin.") },
   get not_cancellable() { return tx("Silme iptal edilemez; fiziksel silme başlamış veya bekleyen bir istek yok.") },
+  get restore_path() { return tx("Başka geri yükleme noktaları bu yedeğe ihtiyaç duyuyor. Önce bu yedekten sonra alınan fark ve işlem günlüğü yedeklerini en yenisinden başlayarak silin ya da saklama süresinin bunları kaldırmasını bekleyin. Süren bir geri yükleme bu yedeği kullanıyorsa, bitince yeniden deneyin.") },
   get already_deleted() { return tx("Bu backup dosyalarının tüm replikaları zaten silindi.") },
   get restore_exceeds_quota() { return tx("Silme iptal edilirse depolama kotası aşılır; yedek geri alınamadı. Önce yer açın.") },
   get agent_unavailable() { return tx("Agent kullanılamıyor. Agent'ın tekrar bağlanması bekleniyor.") },
@@ -37,8 +53,16 @@ const messages: Record<string, string> = {
   get ServerTlsUnavailable() { return tx('Sunucu şifreli bağlantıyı desteklemiyor. Sunucuya TLS ekleyin ya da "Bağlantıyı şifrele"yi kapatın (parolanız ağda açık gidebilir).') },
   get StorageAuthenticationFailed() { return tx("Storage kullanıcı adı veya parola/anahtar reddedildi. Bağlantının kimlik bilgilerini kontrol edin.") },
   get StorageHostKeyMismatch() { return tx("SFTP sunucusunun SSH anahtarı kayıtlı parmak iziyle uyuşmuyor; kimlik bilgisi gönderilmedi. Sunucuyu doğrulamadan parmak izini değiştirmeyin.") },
+  get WalSegmentRemoved() { return tx('PostgreSQL sunucusu, fiziksel yedeğin hâlâ ihtiyaç duyduğu WAL dosyalarını sildi. Yedekleme bilgisayarında PostgreSQL yedekleme modunu "Streaming" yapın ya da sunucuda wal_keep_size değerini artırın.') },
   get SnapshotFailed() { return tx("Kaynağın anlık görüntüsü (snapshot) alınamadı.") },
   get StagingInvalid() { return tx("Staging dizini veya SQL Server dosya eşlemesi geçersiz.") },
+  get ResultRefused() { return tx("Sunucu sonucu kabul etmedi: yedekleme bilgisayarındaki program bu sunucuyla uyuşmuyor. Yedekleme programını güncelleyip işlemi yeniden başlatın.") },
+  get download_result_refused() { return tx("Sunucu sonucu kabul etmedi: yedekleme bilgisayarındaki program bu sunucuyla uyuşmuyor. Yedekleme programını güncelleyip işlemi yeniden başlatın.") },
+  get result_refused() { return tx("Sunucu sonucu kabul etmedi: yedekleme bilgisayarındaki program bu sunucuyla uyuşmuyor. Yedekleme programını güncelleyip işlemi yeniden başlatın.") },
+  get ResultNotAccepted() { return tx("Sunucu işlemin sonucunu kabul etmedi. İşlemi yeniden başlatın; tekrarlarsa sistem yöneticinize başvurun.") },
+  get download_result_not_accepted() { return tx("Sunucu işlemin sonucunu kabul etmedi. İşlemi yeniden başlatın; tekrarlarsa sistem yöneticinize başvurun.") },
+  get result_not_accepted() { return tx("Sunucu işlemin sonucunu kabul etmedi. İşlemi yeniden başlatın; tekrarlarsa sistem yöneticinize başvurun.") },
+  get ServerOutdated() { return tx("Yedekleme bilgisayarındaki program sunucudan daha yeni olduğu için sonuç kabul edilmedi. Sistem yöneticinizden sunucuyu güncellemesini isteyin.") },
   get AgentNotConfigured() { return tx("Yedekleme bilgisayarındaki program bu yedek için hazır değil: geçici klasör, yedek klasörü, seçilen depolama veya veritabanı araçları eksik. Programı yeniden kurun veya depolama ayarını kontrol edin.") },
   get AgentLost() { return tx("Agent bağlantısı kaybedildi; bu attempt tamamlanamadı.") },
   get ScheduleGraceExpired() { return tx("Zamanlanan backup için tolerans süresi doldu.") },
@@ -56,6 +80,35 @@ const messages: Record<string, string> = {
   get UnsupportedCapability() { return tx("Agent veya SQL Server istenen özelliği desteklemiyor.") },
   get OperationTimedOut() { return tx("İşlem zaman aşımına uğradı.") },
   get InternalError() { return tx("İşlem tamamlanamadı. Sistem yöneticisiyle iletişime geçin.") },
+  get ChainAnchorMissing() { return tx("Bu yedeğin dayandığı tam yedek artık yok, bu yüzden yedek saklanmadı. Yeni bir tam yedek alın.") },
+  get system_database_master() { return tx("master sistem veritabanı yalnızca düz tam yedeklenebilir. Başka bir veritabanı seçin ya da diğer yedek türlerini kaldırın.") },
+  get system_database_tempdb() { return tx("tempdb sistem veritabanı yedeklenemez. Başka bir veritabanı seçin.") },
+  get system_database_model() { return tx("model sistem veritabanı yalnızca düz tam yedeklenebilir. Başka bir veritabanı seçin ya da diğer yedek türlerini kaldırın.") },
+  get database_snapshot() { return tx("Veritabanı anlık görüntüsü yalnızca düz tam yedeklenebilir. Kaynak veritabanını seçin.") },
+  get chain_copy_only() { return tx("Yalnızca kopya (copy-only) işi fark veya işlem günlüğü yedeği alamaz. Copy-only seçeneğini kapatın ya da bu türleri kaldırın.") },
+  get chain_job_exists() { return tx("Bu veritabanının yedek zincirini başka bir iş tutuyor. Yedek türlerini o işe ekleyin ya da o işi devre dışı bırakın.") },
+  get chain_required() { return tx("Henüz dayanılacak bir tam yedek yok. Önce tam yedek alın.") },
+  get chain_anchor_missing() { return tx("Bu yedeğin dayanacağı tam yedek artık yok. Yeni bir tam yedek alın.") },
+  get ChainBroken() { return tx('Bu yedeğin zinciri koptu, bu yüzden yedek saklanmadı. Yeni bir tam yedek alın.') },
+  get 'replica-missing'() { return tx('Yedek kopyası depolamada bulunamadı.') },
+  get 'replica-size-mismatch'() { return tx('Kopyanın boyutu yedekle eşleşmiyor.') },
+  get 'replica-checksum-mismatch'() { return tx('Kopyanın içeriği yedekle eşleşmiyor.') },
+  get 'replica-read-failed'() { return tx('Yedek kopyası okunamadı.') },
+  get 'artifact-key-unavailable'() { return tx('Yedeğin şifre çözme anahtarı alınamadı.') },
+  get 'artifact-authentication-failed'() { return tx('Şifreli yedeğin bütünlüğü doğrulanamadı.') },
+  get 'source-checksum-mismatch'() { return tx('Çözülen yedek özgün dosyayla eşleşmiyor.') },
+  get 'log-coverage'() { return tx('İşlem günlüğü yedeklerinde bir boşluk var; bu zincir artık kesintisiz geri yüklenemez.') },
+  get 'log-fork'() { return tx('İşlem günlüğü yedekleri farklı bir veritabanı geçmişine ait; bu zincir artık kesintisiz geri yüklenemez.') },
+  get 'differential-base'() { return tx('Fark yedeği dayandığı tam yedekle eşleşmiyor; bu zincir artık kesintisiz geri yüklenemez.') },
+  get 'required-member'() { return tx('Zincirin gerekli bir yedeği artık yok; kesintisiz geri yükleme yapılamaz.') },
+  get 'external-full'() { return tx('Başka bir araçtan alınan tam yedek zinciri kesti; kesintisiz geri yükleme yapılamaz.') },
+  get 'external-log'() { return tx('Başka bir araçtan alınan işlem günlüğü yedeği zinciri kesti; kesintisiz geri yükleme yapılamaz.') },
+  get 'reset-fork'() { return tx('Veritabanı kurtarma geçmişi sıfırlandı; bu zincir artık kesintisiz geri yüklenemez.') },
+  get recovery_model_simple() { return tx("Veritabanı SIMPLE kurtarma modelinde, işlem günlüğü yedeği alınamaz. Modeli FULL yapıp yeni bir tam yedek alın ya da işlem günlüğü yedeğini kaldırın.") },
+  get recovery_model_unknown() { return tx("Veritabanının kurtarma modeli henüz bilinmiyor. Önce tam yedek alın.") },
+  get agent_backup_type_unsupported() { return tx("Yedekleme bilgisayarındaki program bu yedek türünü desteklemiyor. Programı güncelleyin.") },
+  get backup_type_not_in_plan() { return tx("İşin planında bu yedek türü yok. Plana ekleyin ya da başka bir tür seçin.") },
+  get copy_only_confirmation_required() { return tx("Bu veritabanının zaten bir yedek zinciri var. Copy-only işi onaylayın ya da yedek türlerini mevcut işe ekleyin.") },
   get Cancelled() { return tx("İşlem iptal edildi.") },
   get overlap_skipped() { return tx("Backup zaten çalışıyor.") },
   get quota_exceeded() { return tx("Bu yedek, depolama kotasında kalan alana sığmıyor; yeni yedekleme başlatılmadı. Mevcut yedekler silinmedi ve geri yüklenebilir.") },
@@ -144,6 +197,8 @@ const messages: Record<string, string> = {
   get quota_policy_disabled() { return tx("Bu kota politikası devre dışı; plana atanamaz.") },
   get default_policy_required() { return tx("Varsayılan kota politikası devre dışı bırakılamaz.") },
   get unsupported_scope_kind() { return tx("Bu kapsam türü henüz desteklenmiyor.") },
+  get login_expired() { return tx("Kayıtlı veritabanı girişi artık yok. Kullanıcı adını ve parolayı yeniden girin.") },
+  get setting_changed() { return tx("Bu ayar siz düzenlerken başkası tarafından değiştirildi. Girdikleriniz duruyor; güncel değeri görmek için Vazgeç deyip ayarı yeniden açın.") },
   get idempotency_conflict() { return tx("Bu istek anahtarı farklı bir işlem için kullanıldı. Formu kapatıp yeniden açın.") },
   get notification_channel_not_found() { return tx("Bildirim kanalı bulunamadı. Liste güncel olmayabilir.") },
   get notification_channel_name_taken() { return tx("Bu ada sahip bir bildirim kanalı zaten var.") },
@@ -168,8 +223,43 @@ const messages: Record<string, string> = {
   get not_rsa() { return tx("Yalnızca RSA genel anahtarları desteklenir.") },
   get too_weak() { return tx("RSA anahtarı en az 4096 bit olmalıdır.") },
 }
-export type ErrorScope = 'restore' | 'storageConnection' | 'delete'
+export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'repairRefusal' | 'storageArea' | 'delivery'
 const scopedMessages: Record<ErrorScope, Record<string, string>> = {
+  delivery: {
+    get timeout() { return tx('Bildirim gönderimi zaman aşımına uğradı. Biraz sonra yeniden deneyin.') },
+    get network_denied() { return tx('Sunucuya erişim ağ güvenlik politikası tarafından engellendi. Platform yöneticisine başvurun.') },
+    get unreachable() { return tx('Bildirim sunucusuna ulaşılamadı. Adresi ve ağı kontrol edin.') },
+    get feature_disabled() { return tx('Bu özellik şu anda kapalı. Özelliği etkinleştirin.') },
+    get secret_unavailable() { return tx('Bildirim kimlik bilgisi kullanılamıyor. Kimlik bilgisini yeniden ayarlayın.') },
+    get invalid_endpoint() { return tx('Bildirim adresi geçersiz. Hedef adresi düzeltin.') },
+    get insecure_endpoint() { return tx('Bildirim adresi güvenli değil. HTTPS adresi kullanın.') },
+  },
+  repair: {
+    get quota_exceeded() { return tx("Bu kopya depolama kotasında kalan alana sığmıyor; onarım başlatılmadı. Mevcut kopyalar silinmedi.") },
+    get subscription_required() { return tx("Etkin bir abonelik bulunmadığı için onarım başlatılamadı.") },
+    get storage_connection_disabled() { return tx("Hedef depolama bağlantısı devre dışı; onarım başlatılamaz.") },
+    get QuotaExceeded() { return tx("Hedef depolamada bu kopya için yeterli boş alan yok; onarım tamamlanmadı.") },
+    get StorageInsufficientSpace() { return tx("Hedef depolamada bu kopya için yeterli boş alan yok; onarım tamamlanmadı.") },
+  },
+  repairRefusal: {
+    get quota_exceeded() { return tx("depolama kotasında yer yok") },
+    get subscription_required() { return tx("etkin abonelik yok") },
+    get subscription_not_active() { return tx("abonelik etkin değil") },
+    get subscription_expired() { return tx("abonelik süresi dolmuş") },
+    get storage_moving() { return tx("depolama taşınıyor") },
+    get storage_connection_disabled() { return tx("hedef depolama bağlantısı kapalı") },
+    get storage_connection_not_found() { return tx("hedef depolama bağlantısı bulunamadı") },
+    get storage_connection_unavailable() { return tx("hedef depolama bağlantısına ulaşılamıyor") },
+    get quota_size_unknown() { return tx("kopya boyutu bilinmiyor") },
+    get quota_bounded_upload_unsupported() { return tx("hedef kotayı uygulayamıyor") },
+    get unauthorized_destination() { return tx("hedef, yedeğin yapılandırmasında yok") },
+    get ArtifactExpired() { return tx("yedeğin saklama süresi doldu") },
+    get artifact_deleted() { return tx("yedek silindi") },
+    get NoVerifiedSourceAvailable() { return tx("doğrulanmış sağlam kopya yok") },
+    get attempt_not_found() { return tx("yedeği üreten deneme bulunamadı") },
+    get run_not_found() { return tx("yedeği üreten çalışma bulunamadı") },
+    get artifact_not_found() { return tx("yedek bulunamadı") },
+  },
   restore: {
   get ReplicaUnavailable() { return tx("Replica geri yükleme için kullanılamıyor.") }, get ArtifactTransferFailed() { return tx("Artifact aktarımı tamamlanamadı.") },
   get ArtifactKeyUnavailable() { return tx("Yedek şifreli ve şifreleme anahtarı kullanılamıyor (anahtar emekli edilmiş olabilir); yedek çözülemedi, geri yükleme başlatılmadı.") },
@@ -180,6 +270,8 @@ const scopedMessages: Record<ErrorScope, Record<string, string>> = {
   get TargetInUse() { return tx("Hedef Database kullanımda.") }, get TargetProtected() { return tx("Korunan hedef Database değiştirilemez.") },
   get InsufficientDiskSpace() { return tx("Hedefte yeterli disk alanı yok.") }, get SqlRestoreFailed() { return tx("Database geri yükleme işlemi tamamlanamadı.") },
   get VerificationFailed() { return tx("Backup geri yüklendi ancak geri yüklenen Database bütünlük veya veri okuma kontrollerinden geçemedi.") },
+  get ProtocolVersionUnsupported() { return tx("Yedekleme bilgisayarındaki programın sürümü bu geri yüklemeyle uyumlu değil. Programı güncelleyip geri yüklemeyi yeniden başlatın.") },
+  get UnsupportedLayout() { return tx("Yedek zincirindeki veritabanı dosyaları tam yedekle uyuşmuyor, zincir geri yüklenemiyor. Daha eski bir nokta seçin ya da yeni bir tam yedek alın.") },
   get confirmation_mismatch() { return tx("Yazdığınız Database adı eşleşmiyor.") }, get retention_not_elapsed() { return tx("Rollback kopyasının koruma süresi henüz dolmadı.") },
   get cleanup_not_applicable() { return tx("Bu işlem için temizlik şu anda uygulanamaz.") },
   get NotClaimed() { return tx("Restore süresi içinde Agent tarafından alınmadı. Hedef değiştirilmedi.") },
@@ -187,11 +279,26 @@ const scopedMessages: Record<ErrorScope, Record<string, string>> = {
   get agent_transfer_required() { return tx("Replica başka bir Agent üzerinde. Agentlar arası aktarım desteklenmiyor.") },
   get no_accessible_replica() { return tx("Bu Agent tarafından erişilebilen Replica yok.") }, get replica_not_restorable() { return tx("Replica geri yüklemeye uygun değil.") },
   get replica_not_verified() { return tx("Replica doğrulanmadı.") }, get checksum_unavailable() { return tx("Artifact checksum bilgisi yok.") }, get backup_type_unsupported() { return tx("Backup türü desteklenmiyor.") },
+  get source_time_zone_unknown() { return tx("Bu yedek için kaynak sunucunun saat dilimi bilinmiyor, bu yüzden belirli bir zamana dönülemez. En son noktaya dönün ya da yeni bir tam yedek alın.") },
+  get 'source-time-zone-unknown'() { return tx("Bu yedek için kaynak sunucunun saat dilimi bilinmiyor, bu yüzden belirli bir zamana dönülemez. En son noktaya dönün ya da yeni bir tam yedek alın.") },
   get overwrite_confirmation_required() { return tx("Üzerine yazmayı hedef Database adıyla onaylayın.") },
   },
   storageConnection: {
     get concurrent_update() { return tx('Bağlantı başka bir işlemle aynı anda değiştirildi. Sayfayı yenileyip tekrar deneyin.') },
     get rotation_test_failed() { return tx('Yeni kimlik bilgisi veya sunucu parmak izi doğrulanamadı. Mevcut bağlantı ve kimlik bilgisi korunuyor.') },
+  },
+  storageArea: {
+    get invalid_path() { return tx("Kök klasör yok veya okunamıyor. API konteynerinde görünen mutlak bir klasör girin.") },
+    get path_not_directory() { return tx("Girilen yol bir dosya. Klasör yolu girin.") },
+    get path_not_writable() { return tx("Kök klasör yazılabilir değil. Yazma izni verin veya başka klasör seçin.") },
+    get root_taken() { return tx("Bu kök zaten kayıtlı. Farklı bir klasör seçin.") },
+    get name_taken() { return tx("Bu ad zaten kullanılıyor. Farklı bir ad girin.") },
+    get path_overlaps() { return tx("Bu yol başka bir alanla çakışıyor. Çakışmayan bir klasör seçin.") },
+    get mount_mismatch() { return tx("Mount kaynağı eşleşmiyor. Doğru kaynağı girin veya kontrolü kapatın.") },
+    get invalid_value() { return tx("Alan değeri geçersiz. Ad, kök, rezerv ve mount kaynağını kontrol edin.") },
+    get required() { return tx("Mount kontrolü açıkken kaynak gerekir. Kaynağı girin veya kontrolü kapatın.") },
+    get unexpected() { return tx("Kontrol kapalıyken mount kaynağı girilemez. Kaynağı temizleyin veya kontrolü açın.") },
+    get invalid_request() { return tx("Alan bilgileri geçersiz. Ad, kök klasör ve rezerv değerlerini kontrol edip yeniden deneyin.") },
   },
   delete: {
     get unexpected() { return tx('Silme beklenmeyen bir nedenle tamamlanamadı.') },
@@ -200,7 +307,16 @@ const scopedMessages: Record<ErrorScope, Record<string, string>> = {
   },
 }
 const lookup = (table: Record<string, string>, code: string) => Object.hasOwn(table, code) ? table[code] : undefined
-const knownMessage = (code: string, scope?: ErrorScope) => (scope && lookup(scopedMessages[scope], code)) ?? lookup(messages, code) ?? lookup(codeMessages, code) ?? (/^http_[345]\d\d$/.test(code) ? tx('Bildirim sunucusu isteği reddetti.') : undefined)
+const httpFailureMessage = (code: string) => {
+  const status = Number(/^http_(\d{3})$/.exec(code)?.[1])
+  if (status === 401 || status === 403) return tx('Bildirim sunucusu kimlik doğrulamasını reddetti. Bildirim ayarlarını kontrol edin.')
+  if (status === 404) return tx('Bildirim hedefi bulunamadı. Hedef adresi kontrol edin.')
+  if (status === 429) return tx('Bildirim sunucusu çok fazla istek nedeniyle reddetti. Biraz sonra yeniden deneyin.')
+  if (status >= 500) return tx('Bildirim sunucusu hata döndürdü. Sunucuyu kontrol edip yeniden deneyin.')
+  if (status >= 300) return tx('Bildirim sunucusu isteği reddetti. Bildirim ayarlarını kontrol edin.')
+  return undefined
+}
+const knownMessage = (code: string, scope?: ErrorScope) => (scope && lookup(scopedMessages[scope], code)) ?? lookup(messages, code) ?? lookup(codeMessages, code) ?? httpFailureMessage(code)
 const isPlainCode = (code: string) => /^[A-Za-z0-9_.-]{1,80}$/.test(code)
 
 const unknownFailure = () => tx('Beklenmeyen bir sorun oluştu. Biraz sonra yeniden deneyin; sürerse aşağıdaki kodu destek ekibine iletin.')
@@ -257,9 +373,17 @@ export interface ErrorDescription {
 
 const certificateGuidance = { action: () => tx("Sunucu sizin sunucunuzsa sertifikasına güvenebilirsiniz; değilse sistem yöneticinize danışın.") }
 const isCertificateCode = (code: string | null | undefined) => code === 'ServerCertificateUntrusted' || code === 'server_certificate_untrusted'
+const chainBrokenGuidance = { action: () => tx('Yeni bir tam yedek alın.') }
 const guidance: Record<string, { dataImpact?: () => string; action?: () => string }> = {
   ServerCertificateUntrusted: certificateGuidance,
   server_certificate_untrusted: certificateGuidance,
+  'log-coverage': chainBrokenGuidance,
+  'log-fork': chainBrokenGuidance,
+  'differential-base': chainBrokenGuidance,
+  'required-member': chainBrokenGuidance,
+  'external-full': chainBrokenGuidance,
+  'external-log': chainBrokenGuidance,
+  'reset-fork': chainBrokenGuidance,
   'restore-role-privilege': { action: () => tx('Süper kullanıcı yetkisi olan bir PostgreSQL girişiyle yeniden deneyin.') },
   quota_exceeded: { action: () => tx("Depolama alanı açmak için yöneticinize danışın.") },
   quota_size_unknown: { action: () => tx("Bu işlem yapılamadı.") },
@@ -316,6 +440,7 @@ export function notFound(what: string): ErrorDescription {
 }
 
 export function describeError(error: unknown, scope?: ErrorScope): ErrorDescription {
+  if (error instanceof DesktopRequiredError) return { what: error.message, technical: [], banner: false }
   const what = errorMessage(error, scope)
   const key = error instanceof ApiError ? error.reason ?? error.code ?? '' : ''
   const fieldErrors = error instanceof ApiError && Object.keys(error.fields).length > 0

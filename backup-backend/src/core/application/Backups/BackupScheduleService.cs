@@ -7,10 +7,10 @@ namespace BackupPlatform.Application.Backups;
 public sealed record BackupScheduleRequest(bool? Enabled = null, string? CronExpression = null, string? TimeZone = null, double? MissedRunGraceSeconds = null);
 public sealed record BackupScheduleView(bool Enabled, string CronExpression, string TimeZone, double MissedRunGraceSeconds, DateTimeOffset EffectiveFrom, DateTimeOffset? NextOccurrenceAt);
 public sealed record BackupPlanEntryRequest(string BackupType, BackupScheduleRequest? Schedule = null);
-public sealed record BackupPlanRequest(IReadOnlyList<BackupPlanEntryRequest> Entries);
+public sealed record BackupPlanRequest(IReadOnlyList<BackupPlanEntryRequest> Entries, bool ConfirmNextFullIsAnchor = false, string? Version = null);
 public sealed record BackupPlanEntryView(string BackupType, BackupScheduleView Schedule);
 public sealed record BackupPlanView(IReadOnlyList<BackupPlanEntryView> Entries);
-public sealed record BackupOccurrenceView(Guid Id, DateTimeOffset ScheduledAt, string Outcome, string Reason, Guid? RunId, DateTimeOffset DecidedAt, double DelaySeconds);
+public sealed record BackupOccurrenceView(Guid Id, DateTimeOffset ScheduledAt, string BackupType, string Outcome, string Reason, Guid? RunId, DateTimeOffset DecidedAt, double DelaySeconds);
 
 public sealed record BackupSweepReport(int JobsEvaluated, int RunsCreated, int RunsExpired, BackupScheduleReconciliation? Reconciliation, IReadOnlyList<Exception> Errors);
 
@@ -88,8 +88,15 @@ public sealed class BackupScheduleService(
         {
             var plan = ToPlanDomain(request, target, now, options);
             BackupPlan.EnsureSupportedTypes(target.Configuration.Engine, plan);
+            if (request is not null && target.Configuration.CopyOnly && BackupPlan.IsChainPlan(plan))
+            {
+                if (!request.ConfirmNextFullIsAnchor)
+                    throw new InvalidBackupScheduleException("copyOnly", "copy_only_confirmation_required",
+                        "Enabling differential or log backups turns copy-only off and makes the next full the chain anchor; confirm it first.");
+                target.Reconfigure(target.Configuration with { CopyOnly = false });
+            }
             target.ChangePlan(plan);
-        }, cancellationToken, actor, now);
+        }, cancellationToken, actor, now, BackupVersion.Parse(request?.Version));
         if (job is null) return null;
         await TrySynchronizeAsync(tenantId, jobId, cancellationToken);
         return BackupOrchestrator.ToView(job, now);
@@ -122,14 +129,17 @@ public sealed class BackupScheduleService(
         return (await schedules.ListOccurrencesAsync(tenantId, jobId, limit, cancellationToken)).Select(ToView).ToArray();
     }
 
-    public static BackupOccurrenceView ToView(BackupScheduleOccurrence occurrence) => new(occurrence.Id, occurrence.ScheduledAt, occurrence.Outcome.ToString(),
+    public static BackupOccurrenceView ToView(BackupScheduleOccurrence occurrence) => new(occurrence.Id, occurrence.ScheduledAt, occurrence.BackupType, occurrence.Outcome.ToString(),
         occurrence.Reason, occurrence.RunId, occurrence.DecidedAt, Math.Max(0, (occurrence.DecidedAt - occurrence.ScheduledAt).TotalSeconds));
 
     public static BackupScheduleTarget? TargetFor(BackupJob job, DateTimeOffset now)
     {
-        var entry = job.FullEntry;
-        if (!job.Enabled || !entry.Schedule.Enabled) return null;
-        return entry.Schedule.NextOccurrenceAfter(now) is { } next ? new BackupScheduleTarget(job.TenantId, job.Id, entry.Schedule.Fingerprint, next) : null;
+        if (!job.Enabled) return null;
+        var entries = job.Plan.Where(entry => entry.Schedule.Enabled).ToArray();
+        if (entries.Length == 0 || BackupPlan.NextOccurrence(entries, now) is not { } next) return null;
+        var fingerprint = string.Join("|", entries.OrderBy(entry => BackupPlan.Priority(entry.BackupType))
+            .Select(entry => entry.BackupType + ":" + entry.Schedule.Fingerprint));
+        return new BackupScheduleTarget(job.TenantId, job.Id, fingerprint, next);
     }
 
     public static BackupSchedule ToDomain(BackupScheduleRequest request, BackupSchedule? existing, DateTimeOffset now, BackupSchedulingOptions options)
@@ -156,6 +166,7 @@ public sealed class BackupScheduleService(
             if (!BackupTypes.IsKnown(item.BackupType)) throw new InvalidBackupScheduleException("plan", "unknown_type", "The plan names an unknown backup type.");
             var current = existing?.Entry(item.BackupType);
             var schedule = item.Schedule ?? new BackupScheduleRequest();
+            if (schedule.CronExpression is null && current is null) schedule = schedule with { CronExpression = BackupPlan.DefaultCronFor(item.BackupType) };
             var enabled = schedule.Enabled ?? (item.BackupType == BackupTypes.Full ? true : current?.Schedule.Enabled ?? false);
             entries.Add(BackupPlanEntry.Create(item.BackupType, ToDomain(schedule with { Enabled = enabled }, current?.Schedule, now, options)));
         }

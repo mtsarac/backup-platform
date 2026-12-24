@@ -71,7 +71,7 @@ public sealed class AgentReplicaDeletionAuditTests
             var clock = new MutableClock(Due);
             var task = await ClaimAsync(world, seed, clock);
             var action = absenceVerified ? AuditActions.BackupReplicaPhysicalDeleteCompleted : AuditActions.BackupReplicaPhysicalDeleteFailed;
-            var store = new PostgreSqlAgentReplicaDeletionStore(FailingOptions(world.Harness.Database, action), Options);
+            var store = new PostgreSqlAgentReplicaDeletionStore(FailingOptions(world.Harness.Database, action), Options, DelegateProbe.AllStored, CallerRetentionClock.Instance);
             var request = absenceVerified ? Success(task) : Failure(task, DeleteReplicaFailureCodes.IoError);
             await Assert.ThrowsAsync<AuditCommitFailure>(() => store.CompleteAsync(AgentReplicaDeletionTestKit.Identity(seed.Agent), task.ReplicaId, request, Due, default));
             var replica = await world.ReplicaAsync(task.ReplicaId);

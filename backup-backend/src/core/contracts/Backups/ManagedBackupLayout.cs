@@ -13,7 +13,7 @@ public static class ManagedBackupLayout
     private const string RepairPattern = @"repair_[0-9a-f]{32}_[0-9a-f]{32}_FULL\.bak";
 
     private static readonly Regex ArtifactName = new($@"^(?:{ArtifactPattern}|{RepairPattern})\z", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-    private static readonly Regex PartialName = new($@"^\.(?:{ArtifactPattern}|{RepairPattern})(?:\.[0-9a-f]{{32}})?\.partial\z", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly Regex PartialName = new($@"^\.(?:[0-9a-f]{{32}}|{ArtifactPattern}|{RepairPattern})(?:\.[0-9a-f]{{32}})?\.partial\z", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     public static string StagedFileName(string databaseName, DateTimeOffset startedAt, Guid unique)
     {
@@ -48,19 +48,6 @@ public static class ManagedBackupLayout
     public static bool IsManagedArtifactName(string? fileName) => fileName is not null && fileName.Length <= 128 && ArtifactName.IsMatch(fileName);
 
     public static bool IsManagedPartialName(string? fileName) => fileName is not null && fileName.Length <= 192 && PartialName.IsMatch(fileName);
-
-    public static bool IsPartialSibling(string? targetKey, string? candidateKey)
-    {
-        if (string.IsNullOrEmpty(targetKey) || string.IsNullOrEmpty(candidateKey)) return false;
-        var targetSlash = targetKey.LastIndexOf('/');
-        var candidateSlash = candidateKey.LastIndexOf('/');
-        var targetScope = targetSlash >= 0 ? targetKey[..targetSlash] : "";
-        var candidateScope = candidateSlash >= 0 ? candidateKey[..candidateSlash] : "";
-        if (!string.Equals(targetScope, candidateScope, StringComparison.Ordinal)) return false;
-        var targetName = targetSlash >= 0 ? targetKey[(targetSlash + 1)..] : targetKey;
-        var candidateName = candidateSlash >= 0 ? candidateKey[(candidateSlash + 1)..] : candidateKey;
-        return candidateName.StartsWith($".{targetName}", StringComparison.Ordinal) && candidateName.EndsWith(".partial", StringComparison.Ordinal);
-    }
 
     public static bool TryParseStorageKey(string? key, out ManagedStorageKey? parsed)
     {

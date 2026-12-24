@@ -1,5 +1,6 @@
 using BackupPlatform.Agent.Core.Restore;
 using BackupPlatform.BackupProviders.Abstractions.Database;
+using BackupPlatform.Contracts.Restores;
 
 namespace BackupPlatform.UnitTests.RestorePipeline;
 

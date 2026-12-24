@@ -6,6 +6,8 @@ using BackupPlatform.AgentTests.Support;
 using BackupPlatform.Agent.Transport;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.StorageProviders.Abstractions;
+using BackupPlatform.BackupProviders.Abstractions.Database;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.AgentTests;
 
@@ -53,17 +55,82 @@ public sealed class RetainedUploadAborterTests
     }
 
     [Theory]
-    [InlineData("sftp", true)]
-    [InlineData("s3", false)]
-    public async Task Other_providers_and_foreign_keys_make_no_request(string provider, bool succeeds)
+    [InlineData("sftp", "sftp-v1")]
+    [InlineData("smb", ".Sales.bak.0123456789abcdef0123456789abcdef.partial")]
+    public async Task An_sftp_or_smb_upload_is_removed_through_the_backend_with_its_key_and_state(string provider, string state)
+    {
+        using var handler = new FakeHttpHandler();
+        handler.Respond = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+        var aborter = Aborter(handler, out var http);
+        using var client = http;
+
+        await aborter.AbortAsync(Attempt, new RetainedUpload(provider, Connection, Key, state), default);
+
+        var backend = Assert.Single(handler.Requests);
+        Assert.Equal($"/api/agent/tasks/{Attempt:D}/storage/abort-access", backend.Uri.AbsolutePath);
+        Assert.Equal(Key, backend.Headers[TaskStorageProtocol.KeyHeader]);
+        Assert.Equal(state, backend.Headers[TaskStorageProtocol.ProviderStateHeader]);
+    }
+
+    [Fact]
+    public async Task A_drive_upload_session_leaves_nothing_to_remove()
     {
         using var handler = new FakeHttpHandler();
         var aborter = Aborter(handler, out var http);
         using var client = http;
-        var key = succeeds ? Key : $"{Tenant:N}/{Job:N}/{Run:N}/{Guid.NewGuid():N}/Sales_20261010T120000Z_abcdef12_FULL.bak";
 
-        var abort = aborter.AbortAsync(Attempt, new RetainedUpload(provider, Connection, key, State), default);
-        if (succeeds) await abort; else await Assert.ThrowsAsync<StorageException>(() => abort);
+        await aborter.AbortAsync(Attempt, new RetainedUpload("google-drive", Connection, Key, State), default);
+
+        Assert.Empty(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData("sftp")]
+    [InlineData("smb")]
+    public async Task A_removal_the_backend_could_not_do_keeps_the_journal_until_a_later_cleaner_pass_succeeds(string provider)
+    {
+        var staging = Directory.CreateTempSubdirectory("bp-retained-");
+        try
+        {
+            var artifact = ManagedBackupLayout.StagedFileName("Sales", DateTimeOffset.UtcNow, Guid.NewGuid());
+            var journal = Path.Combine(staging.FullName, $"transfer-{Attempt:N}.json");
+            await File.WriteAllTextAsync(journal, JsonSerializer.Serialize(new
+            {
+                Artifact = new { FileName = artifact },
+                SourceFile = new { FileName = artifact },
+                Uploads = new[] { new RetainedUpload(provider, Connection, Key, "state") }
+            }));
+            var answer = HttpStatusCode.Conflict;
+            using var handler = new FakeHttpHandler();
+            handler.Respond = (_, _) => Task.FromResult(new HttpResponseMessage(answer));
+            var aborter = Aborter(handler, out var http);
+            using var client = http;
+            var cleaner = new StagingCleaner(new AgentStagingDirectory(new AgentPath(staging.FullName)), new StagingUsageRegistry(), TimeProvider.System,
+                NullLogger<StagingCleaner>.Instance, (_, _) => Task.FromResult(true), aborter);
+            var options = new StagingCleanupOptions();
+
+            await cleaner.RunAsync(options, default);
+            Assert.True(File.Exists(journal));
+            answer = HttpStatusCode.OK;
+            await cleaner.RunAsync(options, default);
+
+            Assert.False(File.Exists(journal));
+            Assert.Equal(2, handler.Requests.Count);
+        }
+        finally { staging.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("local", false)]
+    [InlineData("s3", true)]
+    public async Task An_unknown_provider_or_a_foreign_key_is_not_reported_as_removed(string provider, bool foreignKey)
+    {
+        using var handler = new FakeHttpHandler();
+        var aborter = Aborter(handler, out var http);
+        using var client = http;
+        var key = foreignKey ? $"{Tenant:N}/{Job:N}/{Run:N}/{Guid.NewGuid():N}/Sales_20261010T120000Z_abcdef12_FULL.bak" : Key;
+
+        await Assert.ThrowsAsync<StorageException>(() => aborter.AbortAsync(Attempt, new RetainedUpload(provider, Connection, key, State), default));
 
         Assert.Empty(handler.Requests);
     }

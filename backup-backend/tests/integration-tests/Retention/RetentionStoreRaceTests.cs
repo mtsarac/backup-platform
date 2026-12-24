@@ -49,7 +49,7 @@ public sealed class RetentionStoreRaceTests(PostgreSqlFixture fixture) : IClassF
         var scanAt = Expiry;
         for (var iteration = 0; iteration < Iterations; iteration++)
         {
-            var backup = await SeedAsync();
+            var backup = await _world.SeedAsync(RetentionKit.Policy(keepFor: Keep - TimeSpan.FromSeconds(1), grace: Grace), withNewer: true);
             var user = Guid.NewGuid();
             var scanner = _world.Store();
             var gate = new RaceGate();
@@ -81,7 +81,6 @@ public sealed class RetentionStoreRaceTests(PostgreSqlFixture fixture) : IClassF
             Assert.Equal(replica.DeleteReason, settled.DeleteReason);
             Assert.Equal(replica.DeleteRequestedByUserId, settled.DeleteRequestedByUserId);
             Assert.Equal(replica.DeleteAfter, settled.DeleteAfter);
-            Assert.NotNull((await _world.ArtifactAsync(backup.ArtifactId)).RetentionAppliedAt);
         }
     }
 

@@ -1,6 +1,7 @@
 using BackupPlatform.Agent.Core.Backup;
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.Contracts.Backups;
+using BackupPlatform.Contracts.Restores;
 using BackupPlatform.StorageProviders.Abstractions;
 using Microsoft.Extensions.Logging;
 
@@ -47,7 +48,6 @@ internal sealed class DatabaseRestoreContext
     public IDatabaseRestoreProvider? Provider { get; }
     public IReadOnlyList<IStorageProvider?> Storages { get; }
 
-    public IStorageProvider? StorageForCurrent => Storages[CurrentIndex];
     public RestoreStageTracker Tracker { get; }
     public ILogger Logger { get; }
     public TimeProvider Time { get; }
@@ -111,7 +111,7 @@ internal sealed class DatabaseRestoreContext
         BackupFailureCause cause = BackupFailureCause.Unclassified,
         Exception? exception = null)
     {
-        PreCheck.Add(new BackupPreCheckItem(checkId, BackupPreCheckStatus.Failed, reason, message, cause));
+        PreCheck.Add(new BackupPreCheckItem(checkId, BackupPreCheckStatus.Failed, reason, Named(message), cause));
         return Fail(stage, code, reason, message, exception);
     }
 
@@ -126,8 +126,11 @@ internal sealed class DatabaseRestoreContext
     public RestorePipelineFailure Classify(RestoreExecutionStage stage, string code, string reason, string message, Exception? exception)
     {
         DatabaseRestorePipeline.LogStageFailed(Logger, exception, stage, code, reason);
-        return new RestorePipelineFailure(code, stage, reason, message);
+        return new RestorePipelineFailure(code, stage, reason, Named(message), CurrentIndex < 0 ? null : Current.Ordinal);
     }
+
+    private string Named(string message) =>
+        CurrentIndex < 0 || Parts.Count < 2 ? message : $"Part {Current.Ordinal} ({Current.Part.BackupType}): {message}";
 
     public RestoreStageFailedException ProviderFailure(RestoreFailure failure)
     {

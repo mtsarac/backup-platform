@@ -37,7 +37,7 @@ public sealed class PostgreSqlServerWithoutTlsIntegrationTests(PostgreSqlProvide
             new RestorePreCheckRequest(fixture.Name(), DatabaseRestoreMode.NewDatabase, false, null), CancellationToken.None);
         var failed = Assert.Single(report.Items, item => item.ReasonCode == PostgreSqlReasons.ServerTlsUnavailable);
         Assert.Equal(BackupPreCheckStatus.Failed, failed.Status);
-        Assert.Equal(BackupFailureCause.InvalidConfiguration, failed.Cause);
+        Assert.Equal(BackupFailureCause.ServerTlsUnavailable, failed.Cause);
     }
 
     [Theory]
@@ -63,11 +63,11 @@ public sealed class PostgreSqlServerWithoutTlsIntegrationTests(PostgreSqlProvide
 
         var result = await pipeline.RunRestoreAsync(request, null, CancellationToken.None);
 
-        Assert.Equal("InvalidConfiguration", result.Failure!.Code);
+        Assert.Equal("ServerTlsUnavailable", result.Failure!.Code);
         Assert.Equal("server_tls_unavailable", result.Failure.ReasonCode);
         var failed = Assert.Single(result.PreCheck, item => item.Status == BackupPreCheckStatus.Failed);
         Assert.Equal("server_tls_unavailable", failed.ReasonCode);
-        Assert.Equal(BackupFailureCause.InvalidConfiguration, failed.Cause);
+        Assert.Equal(BackupFailureCause.ServerTlsUnavailable, failed.Cause);
     }
 
     [Fact]

@@ -23,6 +23,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       include_connectivity: true
+      include_release_upgrade: true
     permissions:
       contents: read
 
@@ -30,6 +31,10 @@ jobs:
     name: Integration
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
     env:
       BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY: /usr/lib/postgresql/18/bin
       BACKUP_PLATFORM_TEST_POSTGRES_OLD_TOOLS_DIRECTORY: /usr/lib/postgresql/16/bin
@@ -58,22 +63,36 @@ jobs:
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update
           sudo apt-get install -y postgresql-18 postgresql-client-16
-      - name: Integration tests
+      - name: Build integration tests
         working-directory: backup-backend
+        run: dotnet build tests/integration-tests -c Release --no-restore
+      - name: Publish the Agent.Host for the smoke tests
+        working-directory: backup-backend
+        run: dotnet publish src/hosts/agent/BackupPlatform.Agent.Host.csproj -c Release --no-restore -o "$RUNNER_TEMP/agent-host" -p:SkipDirectDownloadBuild=true --nologo
+      - name: Integration tests
+        timeout-minutes: 45
+        env:
+          BACKUP_PLATFORM_TEST_AGENT_HOST_PATH: ${{ runner.temp }}/agent-host/BackupPlatform.Agent.Host
         run: >
-          dotnet test tests/integration-tests -c Release --no-restore
-          --results-directory ../TestResults
-          --logger "trx;LogFileName=integration-tests.trx"
-          --filter "FullyQualifiedName!~RealBrowserDirectDownloadSmokeTests"
-          -- xUnit.MaxParallelThreads=4
-      - name: Test report
+          scripts/integration/run-integration.sh --full --no-build --part ${{ matrix.part }}/6 --results TestResults
+          --exclude "FullyQualifiedName!~RealBrowserDirectDownloadSmokeTests"
+      - name: Plan hash
         if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-integration-plan-${{ matrix.part }}
+          path: TestResults/plan.sha256
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
+      - name: Test report
+        if: ${{ !cancelled() && hashFiles('TestResults/no-tests') == '' }}
         run: python3 .github/scripts/trx_report.py --require-passed TestResults
       - name: Failure diagnostics
         if: ${{ failure() && !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: nightly-integration-failure
+          name: nightly-integration-failure-${{ matrix.part }}
           path: TestResults
           retention-days: 7
           if-no-files-found: ignore
@@ -81,7 +100,7 @@ jobs:
   report-failure:
     name: Report failure
     needs: [ci, integration]
-    if: ${{ always() && github.ref == 'refs/heads/main' && (needs.ci.result == 'failure' || needs.integration.result == 'failure') }}
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -91,17 +110,25 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: nightly-integration-plan-*
+          path: plans
+      - name: Every part ran the same plan
+        id: plans
+        run: python3 scripts/integration/integration-parts.py compare-plans plans 6
       - name: Open or update bug issue
+        if: ${{ always() && github.ref == 'refs/heads/main' }}
         env:
           GH_TOKEN: ${{ github.token }}
           CI_RESULT: ${{ needs.ci.result }}
           INTEGRATION_RESULT: ${{ needs.integration.result }}
+          PLAN_RESULT: ${{ steps.plans.outcome }}
         run: |
-          job_args=()
-          if [ "$CI_RESULT" = "failure" ]; then job_args+=(--failed-job "Fast CI"); fi
-          if [ "$INTEGRATION_RESULT" = "failure" ]; then job_args+=(--failed-job "Integration"); fi
           python3 .github/scripts/report-nightly-failure.py \
             --repo "$GITHUB_REPOSITORY" \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             --sha "$GITHUB_SHA" \
-            "${job_args[@]}"
+            --job-result "Fast CI=$CI_RESULT" \
+            --job-result "Integration=$INTEGRATION_RESULT" \
+            --job-result "Same plan=$PLAN_RESULT"

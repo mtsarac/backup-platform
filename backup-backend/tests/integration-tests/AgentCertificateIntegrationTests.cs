@@ -1,8 +1,13 @@
-using System.Net.Http.Json;
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using BackupPlatform.Agents.Credentials;
 using BackupPlatform.Api.Security;
+using BackupPlatform.Domain.Agents;
+using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Tenancy;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BackupPlatform.IntegrationTests;
@@ -42,14 +47,69 @@ public sealed class AgentCertificateIntegrationTests(PostgreSqlFixture fixture) 
     }
 
     [Fact]
+    public async Task IssuingACertificateRecordsItsExpiryAndARenewalReplacesIt()
+    {
+        var clock = new MutableClock();
+        using var authorityKey = RSA.Create(2048);
+        var issuerRequest = new CertificateRequest("CN=agent-test-ca", authorityKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        issuerRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        using var authority = issuerRequest.CreateSelfSigned(clock.GetUtcNow().AddMinutes(-5), clock.GetUtcNow().AddDays(365));
+        await using var world = await AgentWorld.CreateAsync(fixture, clock: clock, configureServices: services =>
+            services.AddSingleton(new AgentCertificateAuthority(authority, clock, TimeSpan.FromDays(7))));
+        var setup = await world.CreateTenantAsync();
+        var agent = await world.EnrollAsync(setup);
+
+        using (var first = await IssueCertificateAsync(world, agent))
+            Assert.Equal(first.NotAfter.ToUniversalTime(), await CertificateExpiryOfAsync(world, agent.AgentId));
+
+        var renewedAt = clock.GetUtcNow().AddDays(2);
+        var renewedExpiry = renewedAt.AddDays(5);
+        await using (var scope = world.Factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IAgentRegistryStore>().RecordCertificateIssuedAsync(
+                new TenantId(agent.TenantId), new AgentId(agent.AgentId), agent.CredentialId, "renewed", renewedExpiry, renewedAt, default);
+        }
+
+        Assert.Equal(renewedExpiry, await CertificateExpiryOfAsync(world, agent.AgentId));
+    }
+
+    private static async Task<X509Certificate2> IssueCertificateAsync(AgentWorld world, EnrolledAgent agent)
+    {
+        using var key = RSA.Create(2048);
+        var csr = new CertificateRequest("CN=backup-agent", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).CreateSigningRequestPem();
+        using var response = await world.SendAgentAsync(HttpMethod.Post, "/api/agent/certificate/enroll", agent.CredentialId, agent.Secret, body: new { signingRequestPem = csr });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return X509Certificate2.CreateFromPem(AgentWorld.ReadJson(response).GetProperty("certificatePem").GetString()!);
+    }
+
+    private static async Task<DateTimeOffset?> CertificateExpiryOfAsync(AgentWorld world, Guid agentId)
+    {
+        await using var context = world.Database.CreatePlatformContext();
+        return (await context.Agents.AsNoTracking().SingleAsync(row => row.Id == new AgentId(agentId))).CertificateExpiresAt;
+    }
+
+    private static async Task<Agent> AgentRowAsync(AgentWorld world, Guid agentId)
+    {
+        await using var context = world.Database.CreatePlatformContext();
+        return await context.Agents.AsNoTracking().SingleAsync(row => row.Id == new AgentId(agentId));
+    }
+
+    private static async Task<int> CredentialGenerationAsync(AgentWorld world, Guid credentialId)
+    {
+        await using var context = world.Database.CreatePlatformContext();
+        return (await context.AgentCredentials.AsNoTracking().SingleAsync(row => row.Id == credentialId)).Generation;
+    }
+
+    [Fact]
     public async Task CertificateRotationRequiresPendingProofAndImmediatelyFencesTheOldGeneration()
     {
+        var clock = new MutableClock();
         using var issuerKey = RSA.Create(2048);
         var issuerRequest = new CertificateRequest("CN=rotation-ca", issuerKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         issuerRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
-        using var issuer = issuerRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(30));
-        await using var world = await AgentWorld.CreateAsync(fixture, configureServices: services =>
-            services.AddSingleton(new AgentCertificateAuthority(issuer, TimeProvider.System, TimeSpan.FromDays(7))));
+        using var issuer = issuerRequest.CreateSelfSigned(clock.GetUtcNow().AddMinutes(-5), clock.GetUtcNow().AddDays(30));
+        await using var world = await AgentWorld.CreateAsync(fixture, clock: clock, configureServices: services =>
+            services.AddSingleton(new AgentCertificateAuthority(issuer, clock, TimeSpan.FromDays(7))));
         var setup = await world.CreateTenantAsync();
         var agent = await world.EnrollAsync(setup);
         using var key = RSA.Create(2048);
@@ -57,6 +117,7 @@ public sealed class AgentCertificateIntegrationTests(PostgreSqlFixture fixture) 
         using var enrolled = await world.SendAgentAsync(HttpMethod.Post, "/api/agent/certificate/enroll", agent.CredentialId, agent.Secret, body: new { signingRequestPem = csr });
         Assert.Equal(HttpStatusCode.OK, enrolled.StatusCode);
         using var oldCertificate = X509Certificate2.CreateFromPem(AgentWorld.ReadJson(enrolled).GetProperty("certificatePem").GetString()!);
+        Assert.Equal(oldCertificate.NotAfter.ToUniversalTime(), (await AgentRowAsync(world, agent.AgentId)).CertificateExpiresAt);
         Assert.Equal(200, await CertificateCallAsync("/api/agent/me", "GET", oldCertificate));
         using (var bearerMe = await world.AgentMeAsync(agent.CredentialId, agent.Secret))
         {
@@ -77,6 +138,7 @@ public sealed class AgentCertificateIntegrationTests(PostgreSqlFixture fixture) 
         using var rotateDoc = await System.Text.Json.JsonDocument.ParseAsync(rotateResponse.Response.Body);
         var pendingId = rotateDoc.RootElement.GetProperty("credentialId").GetGuid();
         var pendingSecret = rotateDoc.RootElement.GetProperty("secret").GetString()!;
+        clock.Advance(TimeSpan.FromHours(1));
         using (var bearerPendingEnroll = await world.SendAgentAsync(HttpMethod.Post, "/api/agent/certificate/enroll", pendingId, pendingSecret, body: new { signingRequestPem = csr }))
         {
             Assert.Equal(HttpStatusCode.Unauthorized, bearerPendingEnroll.StatusCode);
@@ -97,8 +159,15 @@ public sealed class AgentCertificateIntegrationTests(PostgreSqlFixture fixture) 
         Assert.Equal(200, rotatedResponse.Response.StatusCode);
         using var rotatedDoc = await System.Text.Json.JsonDocument.ParseAsync(rotatedResponse.Response.Body);
         using var newCertificate = X509Certificate2.CreateFromPem(rotatedDoc.RootElement.GetProperty("certificatePem").GetString()!);
+        var afterPending = await AgentRowAsync(world, agent.AgentId);
+        Assert.Equal(oldCertificate.NotAfter.ToUniversalTime(), afterPending.CertificateExpiresAt);
+        Assert.Equal(newCertificate.NotAfter.ToUniversalTime(), afterPending.PendingCertificateExpiresAt);
+        Assert.Equal((pendingId, 2), (afterPending.PendingCertificateCredentialId, (await CredentialGenerationAsync(world, pendingId))));
         Assert.Equal(401, await CertificateCallAsync("/api/agent/me", "GET", newCertificate));
         Assert.Equal(200, await CertificateCallAsync("/api/agent/credential/confirm", "POST", newCertificate));
+        var afterConfirm = await AgentRowAsync(world, agent.AgentId);
+        Assert.Equal(newCertificate.NotAfter.ToUniversalTime(), afterConfirm.CertificateExpiresAt);
+        Assert.Null(afterConfirm.PendingCertificateExpiresAt);
         Assert.Equal(401, await CertificateCallAsync("/api/agent/me", "GET", oldCertificate));
         Assert.Equal(200, await CertificateCallAsync("/api/agent/me", "GET", newCertificate));
         using var revoked = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/agents/{agent.AgentId}/revoke");

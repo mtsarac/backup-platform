@@ -2,8 +2,10 @@ namespace BackupPlatform.Api.Observability;
 
 public static class MetricsSeriesBound
 {
-    public const int FixedSeries = 600;
-    public const int PerAreaSeries = 2;
+    public const int PlatformMeter = 23;
+    public const int AspNetCoreMeters = 259;
+    public const int RuntimeMeter = 29;
+    public const int Exporter = 1;
 
-    public static int For(int areaCount) => FixedSeries + (PerAreaSeries * Math.Max(0, areaCount));
+    public const int FixedSeries = PlatformMeter + AspNetCoreMeters + RuntimeMeter + Exporter;
 }

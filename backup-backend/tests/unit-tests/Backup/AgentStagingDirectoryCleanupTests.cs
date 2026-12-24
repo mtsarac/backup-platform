@@ -105,7 +105,7 @@ public sealed class AgentStagingDirectoryCleanupTests : IDisposable
         Assert.True(_t.Exists("dangling.bak"));
     }
 
-    [LinuxFact]
+    [UnwritableDirectoryFact]
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public void AFileInADirectoryThatCannotBeModifiedIsAccessDenied()
     {
@@ -113,16 +113,6 @@ public sealed class AgentStagingDirectoryCleanupTests : IDisposable
         File.SetUnixFileMode(_t.StagingPath, UnixFileMode.UserRead | UnixFileMode.UserExecute);
         try
         {
-            var probe = _t.PathOf("probe");
-            try
-            {
-                File.WriteAllBytes(probe, [1]);
-                File.Delete(probe);
-                return;
-            }
-            catch (UnauthorizedAccessException)
-            {
-            }
 
             Assert.Equal(StagingDeleteOutcome.AccessDenied, _t.Staging.TryDeleteIdleFile("locked.bak"));
             Assert.True(_t.Exists("locked.bak"));

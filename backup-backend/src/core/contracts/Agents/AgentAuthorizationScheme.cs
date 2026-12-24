@@ -11,7 +11,7 @@ public static class AgentAuthorizationScheme
     {
         credentialId = Guid.Empty;
         secret = string.Empty;
-        const int prefixLength = 11 + 1;
+        var prefixLength = Name.Length + 1;
         if (headerValue is null
             || headerValue.Length != prefixLength + AgentSecretReference.ReferenceLength
             || !headerValue.StartsWith(Name, StringComparison.OrdinalIgnoreCase)

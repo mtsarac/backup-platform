@@ -11,28 +11,33 @@ public sealed class PostgreSqlCentralAuthorizationService(DbContextOptions<Platf
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     public async Task<TenantAccess?> EvaluateTenantAccessAsync(UserId userId, TenantId tenantId, CancellationToken cancellationToken)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
-        var user = await context.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
-        if (user is null || user.IsDisabled)
+        User user;
+        await using (var context = PlatformOperationsDbContext.CreateForUser(options, userId))
         {
-            return null;
+            var found = await context.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
+            if (found is null || found.IsDisabled)
+            {
+                return null;
+            }
+            user = found;
         }
         if (user.Role == UserRole.PlatformAdmin)
         {
-            var tenant = await context.Tenants.AsNoTracking().SingleOrDefaultAsync(t => t.Id == tenantId, cancellationToken);
+            await using var tenantContext = PlatformOperationsDbContext.CreateScoped(options, tenantId);
+            var tenant = await tenantContext.Tenants.AsNoTracking().SingleOrDefaultAsync(t => t.Id == tenantId, cancellationToken);
             return tenant is null ? null : new TenantAccess(tenant.Id, tenant.Name);
         }
 
-
-        return await (from membership in context.TenantMemberships.AsNoTracking()
-                      join tenant in context.Tenants.AsNoTracking() on membership.TenantId equals tenant.Id
+        await using var membershipContext = PlatformOperationsDbContext.CreateForUser(options, userId);
+        return await (from membership in membershipContext.TenantMemberships.AsNoTracking()
+                      join tenant in membershipContext.Tenants.AsNoTracking() on membership.TenantId equals tenant.Id
                       where membership.UserId == userId && membership.TenantId == tenantId
                       select new TenantAccess(tenant.Id, tenant.Name)).SingleOrDefaultAsync(cancellationToken);
     }
 
     public async Task<bool> EvaluateContentAccessAsync(UserId userId, TenantId tenantId, CancellationToken cancellationToken)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformOperationsDbContext.CreateForUser(options, userId);
         var user = await context.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
         if (user is null || user.IsDisabled || user.Role == UserRole.PlatformAdmin)
         {
@@ -48,7 +53,7 @@ public sealed class PostgreSqlCentralAuthorizationService(DbContextOptions<Platf
     public async Task<bool> IsPlatformAdminAsync(UserId userId, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        return await context.Users.AsNoTracking().AnyAsync(u => u.Id == userId && !u.IsManuallyDisabled && !u.IsSecurityDisabled && !u.IsNoMembershipDisabled && u.Role == UserRole.PlatformAdmin, cancellationToken);
+        return await context.Users.AsNoTracking().AnyAsync(u => u.Id == userId && !u.IsManuallyDisabled && !u.IsNoMembershipDisabled && u.Role == UserRole.PlatformAdmin, cancellationToken);
     }
     public async Task<DownloadAuthorizationResult> EvaluateDownloadAccessAsync(UserId userId, TenantId tenantId, Guid artifactId, Guid? shareId, CancellationToken cancellationToken, bool allowExpiredShare = false)
     {

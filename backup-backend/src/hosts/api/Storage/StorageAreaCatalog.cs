@@ -24,6 +24,7 @@ public sealed class StorageAreaCatalogOptions
 public interface IStorageAreaCatalog
 {
     IReadOnlyList<StorageAreaEntry> Areas { get; }
+    Task EnsureLoadedAsync(CancellationToken cancellationToken);
     IReadOnlyDictionary<Guid, Guid> WorkspaceAreaIds { get; }
     bool TryGetAreaForWorkspace(Guid workspaceId, out StorageAreaEntry area);
     bool IsAvailable(Guid areaId);
@@ -35,6 +36,9 @@ public sealed class StorageAreaCatalog(
     StorageAreaCatalogOptions settings) : IStorageAreaCatalog
 {
     private readonly SemaphoreSlim _refresh = new(1, 1);
+    private readonly Lock _loadGate = new();
+    private readonly TaskCompletionSource _listPublished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private Task? _load;
     private volatile StorageAreaSnapshot _snapshot = StorageAreaSnapshot.Empty;
     private volatile bool _loaded;
 
@@ -62,7 +66,23 @@ public sealed class StorageAreaCatalog(
     public async Task EnsureLoadedAsync(CancellationToken cancellationToken)
     {
         if (_loaded) return;
-        await RefreshAsync(cancellationToken);
+        Task load;
+        lock (_loadGate) load = _load ??= RefreshAsync(CancellationToken.None);
+        try
+        {
+            var completed = await Task.WhenAny(load, _listPublished.Task).WaitAsync(cancellationToken);
+            if (completed == _listPublished.Task && _loaded) return;
+            await load;
+            if (!_loaded) throw new InvalidOperationException("The storage area list did not load.");
+        }
+        catch
+        {
+            lock (_loadGate)
+            {
+                if (ReferenceEquals(_load, load) && load.IsCompleted) _load = null;
+            }
+            throw;
+        }
     }
 
     public async Task RefreshAsync(CancellationToken cancellationToken)
@@ -82,8 +102,10 @@ public sealed class StorageAreaCatalog(
             _snapshot = new StorageAreaSnapshot(
                 entries,
                 bindings.ToDictionary(binding => binding.TenantId.Value, binding => binding.StorageAreaId),
-                entries.Where(CanServe).Select(area => area.Id).ToHashSet());
+                _snapshot.AvailableAreaIds);
             _loaded = true;
+            _listPublished.TrySetResult();
+            _snapshot = _snapshot with { AvailableAreaIds = entries.Where(CanServe).Select(area => area.Id).ToHashSet() };
         }
         finally
         {

@@ -61,7 +61,7 @@ def cleanup(t, j, detail=None):
     try:
         if detail:
             for a in G.arts(detail):
-                r = t.raw('DELETE', '/backup-artifacts/'+a['id'])
+                r = t.raw('DELETE', '/backup-artifacts/'+a['id']+'?seenWarning=last_backup')
                 if r.status_code not in (200,202,204): print('cleanup artifact',r.status_code,a['id'],flush=True)
         t.raw('POST','/backup-jobs/'+j['id']+'/disable',{})
         policy(t,'jobs/'+j['id'],None); assign(t,'jobs/'+j['id'],None)

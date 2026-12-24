@@ -6,6 +6,7 @@ import type { AgentSettings } from '@/features/platform/agent-settings/api'
 import { renderPlatform, tenantOwner } from '@/features/platform/test-utils'
 import { PlatformAgentSettingsPage } from './platform-agent-settings-page'
 import { ApiError } from '@/lib/api/client'
+import { setViewportWidth } from '@/test/viewport'
 
 vi.mock('@/features/platform/agent-settings/api')
 
@@ -100,5 +101,19 @@ describe('PlatformAgentSettingsPage', () => {
     renderPlatform(<PlatformAgentSettingsPage />)
     expect(await screen.findByDisplayValue('https://saved.example.com')).toBeVisible()
     expect(screen.getByDisplayValue('60')).toBeVisible()
+  })
+  it.each([1023, 1024])('offers the settings form only from 1024 px (%i)', async (width) => {
+    setViewportWidth(width)
+    renderPlatform(<PlatformAgentSettingsPage />)
+    const notice = 'Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.'
+    if (width >= 1024) {
+      expect(await screen.findByLabelText('Sunucu HTTPS adresi')).toBeVisible()
+      expect(screen.queryByText(notice)).not.toBeInTheDocument()
+    } else {
+      expect(await screen.findByText(notice)).toBeVisible()
+      expect(screen.queryByLabelText('Sunucu HTTPS adresi')).not.toBeInTheDocument()
+    }
+    expect(api.updateAgentSettings).not.toHaveBeenCalled()
+    setViewportWidth(1440)
   })
 })

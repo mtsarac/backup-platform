@@ -179,7 +179,7 @@ public static class AgentUpdateCommands
             var manifest = await JsonSerializer.DeserializeAsync<AgentUpdateManifest>(metadata, cancellationToken: token).ConfigureAwait(false) ?? throw new InvalidDataException("Invalid manifest.");
             var target = AgentUpdateService.ValidateManifest(manifest, "win-x64", settings.TrustedKeys);
             if (!AgentUpdateService.CanonicalVersion(previous.Version, out var current)
-                || !AgentUpdatePolicy.IsEligible(current, target, out _)) throw new InvalidDataException("Update is not eligible.");
+                || !AgentUpdatePolicy.IsEligible(current, target)) throw new InvalidDataException("Update is not eligible.");
             var updater = new AgentUpdateService();
             var snapshotPackage = Path.Combine(snapshot, "package");
             await using (var source = new FileStream(Path.Combine(settings.Staging, "package"), FileMode.Open, FileAccess.Read, FileShare.Read))

@@ -10,8 +10,6 @@ export type StartRestoreVerificationRequest = Schemas['StartRestoreVerificationR
 export type StartRestorePrecheckRequest = Schemas['StartRestorePrecheckRequest']
 export type StartRestoreDiscoveryRequest = Schemas['StartRestoreDiscoveryRequest']
 export type RestoreProgress = Schemas['RestoreProgressView']
-export type RestoreAttempt = Schemas['RestoreAttemptView']
-export type VerificationResult = Schemas['RestoreVerificationResult']
 export type RestoreCleanup = Schemas['RestoreCleanupView']
 export type RestoreResult = Schemas['RestoreTaskResult']
 export type RestoreView = Schemas['RestoreView']
@@ -21,7 +19,6 @@ export type RestoreTargetState = NonNullable<RestoreView['targetState']>
 export type RestorePreCheckItem = Schemas['RestorePreCheckItemResult']
 export type RestorePage = Schemas['RestorePageView']
 export type RestoreTargetAgent = Schemas['RestoreTargetAgent']
-export type RestoreConfiguredTarget = Schemas['RestoreTargetJob']
 export type RestoreTargetsResponse = Schemas['RestoreTargets']
 export type DatabaseLoginReference = Schemas['DatabaseLoginReferenceResponse']
 

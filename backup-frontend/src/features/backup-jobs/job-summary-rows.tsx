@@ -29,7 +29,7 @@ export function summaryRows({ values, agentLabel, connections }: SummaryInput): 
       <ul className="space-y-1">{c.destinations.map((destination, index) => <li key={index}>{destinationName(destination, connections)}</li>)}</ul>
       {c.destinations.length > 1 && <span className="block text-sm text-muted-foreground">{tx("{0} hedeften en az {1} tanesi doğrulanmalıdır.", { "0": c.destinations.length, "1": c.requiredVerifiedReplicaCount })}</span>}
     </> },
-    { label: tx('Zamanlama'), step: 'schedule', value: plan.filter(entry => entry.schedule.enabled).map(entry => `${entry.backupType}: ${schedulePresetLabel(entry.schedule.cronExpression) ?? tx('Özel zamanlama')}`).join(' · ') || tx('Elle çalıştırılır (zamanlama yok)') },
+    { label: tx('Zamanlama'), step: 'schedule', value: plan.filter(entry => entry.schedule.enabled).map(entry => `${statusLabel('backupType', entry.backupType)}: ${schedulePresetLabel(entry.schedule.cronExpression) ?? tx('Özel zamanlama')}`).join(' · ') || tx('Elle çalıştırılır (zamanlama yok)') },
     { label: tx('Saklama'), step: 'protection', value: retentionText },
     { label: tx('Şifreleme'), step: 'protection', value: encryptionStateLabel(c.encryptionPolicy) },
   ]

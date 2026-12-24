@@ -1,6 +1,6 @@
 import { useLanguage } from '@/lib/i18n'
 import { useEffect, useRef, type ReactNode } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth/use-auth'
 import { TenantContext } from './tenant-context'
@@ -17,7 +17,6 @@ export function TenantProvider({ children }: { children: ReactNode }) {
   const context = useQuery({ queryKey: ['tenant', tenantId, 'context'], queryFn: ({ signal }) => apiRequest<TenantMembership>(`tenants/${encodeURIComponent(tenantId)}/context`, { signal }), enabled: user?.role === 'PlatformAdmin' && !membership && !!tenantId, retry: false })
   const tenant = membership ?? context.data
   const cache = useQueryClient()
-  const navigate = useNavigate()
   const previous = useRef(tenantId)
   useEffect(() => {
     const oldId = previous.current
@@ -29,10 +28,5 @@ export function TenantProvider({ children }: { children: ReactNode }) {
   }, [cache, tenantId])
   if (!membership && user?.role === 'PlatformAdmin' && context.isFetching) return <QueryState isPending error={null} />
   if (!tenant) return <NotFound standalone />
-  async function switchTenant(id: string) {
-    if (id === tenantId) return
-    if (!tenants.some(item => item.tenantId === id) && user?.role !== 'PlatformAdmin') return
-    navigate(`/tenants/${encodeURIComponent(id)}`)
-  }
-  return <TenantContext.Provider value={{ tenantId, tenant, switchTenant }}><div key={tenantId}>{children}</div></TenantContext.Provider>
+  return <TenantContext.Provider value={{ tenantId, tenant }}><div key={tenantId}>{children}</div></TenantContext.Provider>
 }

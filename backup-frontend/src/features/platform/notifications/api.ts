@@ -1,7 +1,7 @@
 import { apiRequest } from '@/lib/api/client'
 import { query } from '@/features/platform/api'
-import type { ListQueryParams, PagedResult } from '@/features/platform/types'
-import type { EmailTransport, FailedDelivery, EmailTransportInput, NotificationTransports, SmsTransport, SmsTransportInput } from './types'
+import type { PagedResult } from '@/features/platform/types'
+import type { EmailTransport, FailedDelivery, FailedDeliveryQuery, EmailTransportInput, NotificationTestResult, NotificationTransports, SmsTransport, SmsTransportInput, WebhookTransport, WebhookTransportInput } from './types'
 
 const base = 'platform/notification-transports'
 
@@ -33,6 +33,22 @@ export function clearSmsSecret() {
   return apiRequest<SmsTransport>(`${base}/sms/secret`, { method: 'DELETE' })
 }
 
-export function getFailedDeliveries(params: ListQueryParams, signal?: AbortSignal) {
+export function updateWebhookTransport(input: WebhookTransportInput) {
+  return apiRequest<WebhookTransport>(`${base}/webhook`, { method: 'PUT', json: input })
+}
+
+export function setWebhookSecret(value: string) {
+  return apiRequest<WebhookTransport>(`${base}/webhook/secret`, { method: 'PUT', json: { value } })
+}
+
+export function clearWebhookSecret() {
+  return apiRequest<WebhookTransport>(`${base}/webhook/secret`, { method: 'DELETE' })
+}
+
+export function testWebhookTransport() {
+  return apiRequest<NotificationTestResult>(`${base}/webhook/test`, { method: 'POST' })
+}
+
+export function getFailedDeliveries(params: FailedDeliveryQuery, signal?: AbortSignal) {
   return apiRequest<PagedResult<FailedDelivery>>(`platform/notifications/deliveries/failed${query(params)}`, { signal })
 }

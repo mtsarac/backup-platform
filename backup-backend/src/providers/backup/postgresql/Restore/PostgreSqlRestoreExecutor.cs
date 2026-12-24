@@ -16,7 +16,8 @@ internal static class PostgreSqlRestoreExecutor
     {
         if (request.Mode == DatabaseRestoreMode.IsolatedVerification)
             return await ExecuteVerificationAsync(provider, connection, credential, request, progress, cancellationToken).ConfigureAwait(false);
-        var started = provider.Clock.GetUtcNow();
+        var clock = request.Clock ?? provider.Clock;
+        var started = clock.GetUtcNow();
         DateTimeOffset? restoreStarted = null, restoreFinished = null;
         var warnings = new List<BackupWarning>();
         var scratch = $"bp_restore_{Guid.NewGuid():N}";
@@ -40,7 +41,7 @@ internal static class PostgreSqlRestoreExecutor
             PostgreSqlRestoreProvider.ValidateName(request.DatabaseName, request.Mode);
             var path = PostgreSqlRestoreProvider.AgentFile(request.Steps[0].AgentFile);
             var tool = await provider.RestoreToolAsync(token).ConfigureAwait(false);
-            var inspection = await PostgreSqlArchive.ReadAsync(path, tool, true, request.RestoreTimeout, provider.Clock, token).ConfigureAwait(false);
+            var inspection = await PostgreSqlArchive.ReadAsync(path, tool, true, request.RestoreTimeout, clock, token).ConfigureAwait(false);
             target = PostgreSqlConnectionTarget.Create(connection, credential);
             session = await PostgreSqlSession.OpenAsync(target, "postgres", provider.Logger, token).ConfigureAwait(false);
             await session.ExecuteAsync("SET standard_conforming_strings = on; SET statement_timeout = '30s'", MaintenanceTimeout, token).ConfigureAwait(false);
@@ -64,12 +65,12 @@ internal static class PostgreSqlRestoreExecutor
                 await MarkAsync(session, scratch, "scratch", request.DatabaseName, scratch, creation.Token).ConfigureAwait(false);
             }
             stage = RestoreExecutionStage.Restoring;
-            restoreStarted = provider.Clock.GetUtcNow();
+            restoreStarted = clock.GetUtcNow();
             Report(stage);
             await RunPgRestoreAsync(tool, target, scratch, path,
                 stripped ? ["--exit-on-error", "--no-owner", "--no-acl", "--no-tablespaces"] : ["--exit-on-error"],
                 request.RestoreTimeout, token).ConfigureAwait(false);
-            restoreFinished = provider.Clock.GetUtcNow();
+            restoreFinished = clock.GetUtcNow();
             if (!stripped)
                 foreach (var statement in sql.Skip(1).Where(statement => !statement.StartsWith("COMMENT ON DATABASE ", StringComparison.Ordinal)))
                     await session.ExecuteAsync(PostgreSqlArchive.RewriteDatabaseStatement(statement, inspection.Header.DatabaseName, scratch), MaintenanceTimeout, token).ConfigureAwait(false);
@@ -84,7 +85,7 @@ internal static class PostgreSqlRestoreExecutor
             {
                 commands.Add($"ALTER DATABASE {Q(request.DatabaseName)} ALLOW_CONNECTIONS false");
                 if (request.TerminateActiveConnections)
-                    commands.Add($"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = {Literal(request.DatabaseName)} AND pid <> pg_backend_pid()");
+                    commands.Add($"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = {Literal(request.DatabaseName)} AND pid <> pg_backend_pid() AND backend_type IS DISTINCT FROM {Literal(PostgreSqlRestoreProvider.AutovacuumWorkerBackendType)}");
                 commands.Add($"ALTER DATABASE {Q(request.DatabaseName)} RENAME TO {Q(retired)}");
                 commands.Add($"COMMENT ON DATABASE {Q(retired)} IS {Literal(Marker("previous", request.DatabaseName, scratch))}");
             }
@@ -137,8 +138,8 @@ internal static class PostgreSqlRestoreExecutor
                 await using var clean = await PostgreSqlSession.OpenAsync(target, "postgres", provider.Logger, cleanup.Token).ConfigureAwait(false);
                 if (await DatabaseOidAsync(clean, scratch, cleanup.Token).ConfigureAwait(false) == scratchOid)
                 {
-                    await clean.ExecuteAsync("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = @name AND datid::bigint = @oid",
-                        MaintenanceTimeout, cleanup.Token, ("name", scratch), ("oid", (long)scratchOid.Value)).ConfigureAwait(false);
+                    await clean.ExecuteAsync("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = @name AND datid::bigint = @oid AND backend_type IS DISTINCT FROM @autovacuumWorker",
+                        MaintenanceTimeout, cleanup.Token, ("name", scratch), ("oid", (long)scratchOid.Value), ("autovacuumWorker", PostgreSqlRestoreProvider.AutovacuumWorkerBackendType)).ConfigureAwait(false);
                     await clean.ExecuteAsync($"DROP DATABASE {Q(scratch)}", MaintenanceTimeout, cleanup.Token).ConfigureAwait(false);
                 }
             }
@@ -162,16 +163,16 @@ internal static class PostgreSqlRestoreExecutor
                 warnings.Add(new BackupWarning(PostgreSqlWarningCodes.ConnectionsTerminated, "Existing target connections were terminated as explicitly permitted."));
             Report(RestoreExecutionStage.Completed);
             return new DatabaseRestoreResult(DatabaseRestoreStatus.Succeeded, null, DatabaseRestoreTargetState.Online, "ONLINE", started,
-                provider.Clock.GetUtcNow(), restoreStarted, restoreFinished, [], warnings, previousOid is not null ? retired : null);
+                clock.GetUtcNow(), restoreStarted, restoreFinished, [], warnings, previousOid is not null ? retired : null);
         }
         failure ??= new RestoreFailure(RestoreFailureKind.SqlRestoreFailed, stage, PostgreSqlReasons.RestoreFailed, "The restore did not complete.");
         return new DatabaseRestoreResult(failure.Kind == RestoreFailureKind.Cancelled ? DatabaseRestoreStatus.Cancelled : DatabaseRestoreStatus.Failed,
             failure, targetState, previousOid is not null && targetState == DatabaseRestoreTargetState.NotModified ? "UNCHANGED" : null,
-            started, provider.Clock.GetUtcNow(), restoreStarted, restoreFinished, [], warnings);
+            started, clock.GetUtcNow(), restoreStarted, restoreFinished, [], warnings);
 
         void Report(RestoreExecutionStage current)
         {
-            try { progress?.Report(new RestoreProgress(current, current == RestoreExecutionStage.Completed ? 100 : null, null, null, provider.Clock.GetUtcNow())); }
+            try { progress?.Report(new RestoreProgress(current, current == RestoreExecutionStage.Completed ? 100 : null, null, null, clock.GetUtcNow())); }
             catch {  }
         }
     }
@@ -179,7 +180,8 @@ internal static class PostgreSqlRestoreExecutor
     private static async Task<DatabaseRestoreResult> ExecuteVerificationAsync(PostgreSqlRestoreProvider provider, DatabaseConnectionSettings connection,
         DatabaseCredential credential, DatabaseRestoreRequest request, IProgress<RestoreProgress>? progress, CancellationToken cancellationToken)
     {
-        var started = provider.Clock.GetUtcNow();
+        var clock = request.Clock ?? provider.Clock;
+        var started = clock.GetUtcNow();
         DateTimeOffset? restoreStarted = null, restoreFinished = null;
         PostgreSqlConnectionTarget? target = null;
         PostgreSqlSession? session = null;
@@ -196,7 +198,7 @@ internal static class PostgreSqlRestoreExecutor
             PostgreSqlRestoreProvider.ValidateName(request.DatabaseName, request.Mode);
             var path = PostgreSqlRestoreProvider.AgentFile(request.Steps[0].AgentFile);
             var tool = await provider.RestoreToolAsync(token).ConfigureAwait(false);
-            var inspection = await PostgreSqlArchive.ReadAsync(path, tool, true, request.RestoreTimeout, provider.Clock, token).ConfigureAwait(false);
+            var inspection = await PostgreSqlArchive.ReadAsync(path, tool, true, request.RestoreTimeout, clock, token).ConfigureAwait(false);
             target = PostgreSqlConnectionTarget.Create(connection, credential);
             session = await PostgreSqlSession.OpenAsync(target, "postgres", provider.Logger, token).ConfigureAwait(false);
             await session.ExecuteAsync("SET standard_conforming_strings = on; SET statement_timeout = '30s'", MaintenanceTimeout, token).ConfigureAwait(false);
@@ -215,10 +217,10 @@ internal static class PostgreSqlRestoreExecutor
                 await MarkAsync(session, request.DatabaseName, "verification", request.DatabaseName, request.DatabaseName, creation.Token).ConfigureAwait(false);
             }
             stage = RestoreExecutionStage.Restoring;
-            restoreStarted = provider.Clock.GetUtcNow();
+            restoreStarted = clock.GetUtcNow();
             Report(stage);
             await RunPgRestoreAsync(tool, target, request.DatabaseName, path, ["--exit-on-error", "--no-owner", "--no-acl", "--no-tablespaces"], request.RestoreTimeout, token).ConfigureAwait(false);
-            restoreFinished = provider.Clock.GetUtcNow();
+            restoreFinished = clock.GetUtcNow();
         }
         catch (OperationCanceledException)
         {
@@ -239,18 +241,18 @@ internal static class PostgreSqlRestoreExecutor
         {
             Report(RestoreExecutionStage.Completed);
             return new DatabaseRestoreResult(DatabaseRestoreStatus.Succeeded, null, DatabaseRestoreTargetState.Online, "ONLINE", started,
-                provider.Clock.GetUtcNow(), restoreStarted, restoreFinished, [], []);
+                clock.GetUtcNow(), restoreStarted, restoreFinished, [], []);
         }
 
         var targetState = created ? DatabaseRestoreTargetState.PartiallyRestored
             : !creationAttempted ? DatabaseRestoreTargetState.NotModified
             : await ProbeAfterUncertainCreateAsync(provider, target, request.DatabaseName).ConfigureAwait(false);
         return new DatabaseRestoreResult(failure.Kind == RestoreFailureKind.Cancelled ? DatabaseRestoreStatus.Cancelled : DatabaseRestoreStatus.Failed,
-            failure, targetState, null, started, provider.Clock.GetUtcNow(), restoreStarted, restoreFinished, [], []);
+            failure, targetState, null, started, clock.GetUtcNow(), restoreStarted, restoreFinished, [], []);
 
         void Report(RestoreExecutionStage current)
         {
-            try { progress?.Report(new RestoreProgress(current, current == RestoreExecutionStage.Completed ? 100 : null, null, null, provider.Clock.GetUtcNow())); }
+            try { progress?.Report(new RestoreProgress(current, current == RestoreExecutionStage.Completed ? 100 : null, null, null, clock.GetUtcNow())); }
             catch {  }
         }
     }

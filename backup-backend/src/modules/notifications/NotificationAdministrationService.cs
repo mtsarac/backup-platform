@@ -22,17 +22,26 @@ public sealed class NotificationAdministrationService(
 
     public async Task<NotificationResult<NotificationPolicyView>> UpdatePolicyAsync(TenantId tenantId, PolicyCommand command, NotificationActor actor, CancellationToken cancellationToken)
     {
-        var severity = ParseEnum<NotificationSeverity>(command.MinimumSeverity, "minimumSeverity");
-        var kinds = (command.ChannelKinds ?? throw new InvalidNotificationException("channelKinds", "required")).Select(kind => ParseEnum<NotificationChannelKind>(kind, "channelKinds")).ToList();
-        var types = command.EventTypes ?? throw new InvalidNotificationException("eventTypes", "required");
-        if (types.Any(type => !NotificationEventTypes.IsSelectable(type))) throw new InvalidNotificationException("eventTypes", "invalid_value");
+        var severity = command.MinimumSeverity is null ? (NotificationSeverity?)null : ParseEnum<NotificationSeverity>(command.MinimumSeverity, "minimumSeverity");
+        var kinds = command.ChannelKinds?.Select(kind => ParseEnum<NotificationChannelKind>(kind, "channelKinds")).ToList();
+        var types = command.EventTypes;
+        if (types?.Any(type => !NotificationEventTypes.IsSelectable(type)) == true) throw new InvalidNotificationException("eventTypes", "invalid_value");
         Check(command.StaleAfterHours, NotificationPolicy.MinimumStaleAfterHours, NotificationPolicy.MaximumStaleAfterHours, "staleAfterHours");
         Check(command.AgentOfflineAfterMinutes, NotificationPolicy.MinimumAgentOfflineMinutes, NotificationPolicy.MaximumAgentOfflineMinutes, "agentOfflineAfterMinutes");
         Check(command.ReminderIntervalHours, 0, NotificationPolicy.MaximumReminderIntervalHours, "reminderIntervalHours");
         Check(command.MaxNotificationsPerHour, NotificationPolicy.MinimumPerHour, Math.Min(NotificationPolicy.MaximumPerHour, options.MaxNotificationsPerHourCeiling), "maxNotificationsPerHour");
         var now = time.GetUtcNow();
-        var result = await store.UpdatePolicyAsync(tenantId, actor, policy => policy.Update(command.Enabled, types, severity, kinds, command.RecoveryNotifications,
-            command.StaleAfterHours, command.AgentOfflineAfterMinutes, command.ReminderIntervalHours, command.MaxNotificationsPerHour, now), cancellationToken);
+        var result = await store.UpdatePolicyAsync(tenantId, actor, policy => policy.Update(
+            command.Enabled ?? policy.Enabled,
+            types is null ? policy.EventTypes : [.. types, .. policy.EventTypes.Where(type => command.HiddenEventTypes?.Contains(type) == true)],
+            severity ?? policy.MinimumSeverity,
+            kinds is null ? policy.ChannelKinds : [.. kinds, .. policy.ChannelKinds.Where(kind => command.HiddenChannelKinds?.Contains(kind) == true)],
+            command.RecoveryNotifications ?? policy.RecoveryNotifications,
+            command.StaleAfterHours ?? policy.StaleAfterHours,
+            command.AgentOfflineAfterMinutes ?? policy.AgentOfflineAfterMinutes,
+            command.ReminderIntervalHours ?? policy.ReminderIntervalHours,
+            command.MaxNotificationsPerHour ?? policy.MaxNotificationsPerHour,
+            now), cancellationToken);
         if (result is null) return new(NotificationOutcome.TenantNotFound);
         return new(result.Value.Changed ? NotificationOutcome.Changed : NotificationOutcome.Unchanged, await ToViewAsync(result.Value.Policy, true, cancellationToken));
     }
@@ -258,7 +267,7 @@ public sealed class NotificationAdministrationService(
             ? parsed
             : throw new InvalidNotificationException(field, value is null ? "required" : "invalid_value");
 
-    private static void Check(int value, int minimum, int maximum, string field)
+    private static void Check(int? value, int minimum, int maximum, string field)
     {
         if (value < minimum || value > maximum) throw new InvalidNotificationException(field, "out_of_range");
     }

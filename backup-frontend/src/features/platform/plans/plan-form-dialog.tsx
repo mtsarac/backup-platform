@@ -73,7 +73,7 @@ export function EditPlanDialog({ plan, onClose }: { plan: Plan; onClose: () => v
     setConfirmation({ name: name.trim(), ...limit, ...(plan.quotaPolicyReference ? { quotaPolicyReference: plan.quotaPolicyReference } : {}) })
   }
   const field = update.error instanceof ApiError ? update.error.field : undefined
-  if (confirmation) return <ConfirmDialog open name={plan.name} title={tx("Plan değişikliği onaylansın mı?")}
+  if (confirmation) return <ConfirmDialog destructive={false} open name={plan.name} title={tx("Plan değişikliği onaylansın mı?")}
     consequence={{
       what: tx("“{0}” planının adı ve depolama limiti güncellenir.", { "0": plan.name }),
       who: tx("Bu planı kullanan tüm abonelerin depolama limiti değişir ({0} çalışma alanı). Yeni limitin üzerinde kalan çalışma alanlarında yeni yedekler engellenebilir.", { "0": plan.tenantCount }),

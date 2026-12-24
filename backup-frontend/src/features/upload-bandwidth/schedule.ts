@@ -1,6 +1,7 @@
 import { tx } from '@/lib/i18n'
 import type { TransferScheduleWindowDto } from './types'
 import { formatBandwidth } from './units'
+import { formatTimeOnly } from '@/lib/format'
 
 export const DAYS = [
   { value: 1, label: () => tx('Pazartesi') },
@@ -19,8 +20,6 @@ function dayLabel(days: ReadonlySet<number>) {
   return DAYS.filter(day => days.has(day.value)).map(day => day.label()).join(', ')
 }
 
-const clock = (time: string) => time.slice(0, 5)
-
 export function describeSchedule(windows: readonly TransferScheduleWindowDto[]): string[] {
   const groups = new Map<string, { start: string; end: string; bytesPerSecond: number; days: Set<number> }>()
   for (const window of windows) {
@@ -31,5 +30,5 @@ export function describeSchedule(windows: readonly TransferScheduleWindowDto[]):
   }
   return [...groups.values()]
     .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end) || a.bytesPerSecond - b.bytesPerSecond)
-    .map(group => `${dayLabel(group.days)} ${clock(group.start)}–${clock(group.end)}: ${group.bytesPerSecond === 0 ? tx('Aktarımı duraklat') : formatBandwidth(group.bytesPerSecond)}`)
+    .map(group => `${dayLabel(group.days)} ${formatTimeOnly(group.start)}–${formatTimeOnly(group.end)}: ${group.bytesPerSecond === 0 ? tx('Aktarımı duraklat') : formatBandwidth(group.bytesPerSecond)}`)
 }

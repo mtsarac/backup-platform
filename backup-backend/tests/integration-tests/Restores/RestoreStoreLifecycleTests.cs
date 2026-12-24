@@ -1,6 +1,7 @@
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Lists;
 using BackupPlatform.Application.Restores;
+using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Domain.Restores;
 using static BackupPlatform.IntegrationTests.RestoreWorld;
 
@@ -144,9 +145,9 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
     {
         var cases = new (RestoreCompletion Completion, RestoreStatus Status, string? Code, RestoreTargetState State)[]
         {
-            (Failed(RestoreFailureCodes.ChecksumMismatch), RestoreStatus.Failed, RestoreFailureCodes.ChecksumMismatch, RestoreTargetState.NotModified),
-            (Failed(RestoreFailureCodes.SqlRestoreFailed, RestoreTargetState.PartiallyRestored), RestoreStatus.Failed, RestoreFailureCodes.SqlRestoreFailed, RestoreTargetState.PartiallyRestored),
-            (Failed(RestoreFailureCodes.DatabaseUnavailable, RestoreTargetState.Unknown), RestoreStatus.Failed, RestoreFailureCodes.DatabaseUnavailable, RestoreTargetState.Unknown),
+            (Failed(RestoreAgentFailureCodes.ChecksumMismatch), RestoreStatus.Failed, RestoreAgentFailureCodes.ChecksumMismatch, RestoreTargetState.NotModified),
+            (Failed(RestoreAgentFailureCodes.SqlRestoreFailed, RestoreTargetState.PartiallyRestored), RestoreStatus.Failed, RestoreAgentFailureCodes.SqlRestoreFailed, RestoreTargetState.PartiallyRestored),
+            (Failed(RestoreAgentFailureCodes.DatabaseUnavailable, RestoreTargetState.Unknown), RestoreStatus.Failed, RestoreAgentFailureCodes.DatabaseUnavailable, RestoreTargetState.Unknown),
             (Cancelled(RestoreTargetState.NotModified), RestoreStatus.Cancelled, RestoreFailureCodes.Cancelled, RestoreTargetState.NotModified),
             (Cancelled(RestoreTargetState.PartiallyRestored), RestoreStatus.Cancelled, RestoreFailureCodes.Cancelled, RestoreTargetState.PartiallyRestored)
         };
@@ -287,7 +288,7 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
         var claim = await MustClaimAsync(store, seed.Agent, At(10));
 
         Assert.Equal(BackupMutationResult.Conflict, await CompleteAsync(store, claim, At(11), Succeeded()));
-        Assert.Equal(BackupMutationResult.Accepted, await CompleteAsync(store, claim, At(12), Failed(RestoreFailureCodes.PreCheckFailed)));
+        Assert.Equal(BackupMutationResult.Accepted, await CompleteAsync(store, claim, At(12), Failed(RestoreAgentFailureCodes.PreCheckFailed)));
         Assert.Equal(RestoreStatus.Failed, (await _world.OperationAsync(operation.Id)).Status);
     }
 

@@ -8,7 +8,7 @@ public sealed class WindowsStorageConfinementTests
     private sealed class GuardedProvider(string root, Func<Action>? beginWriteGuard = null)
         : FileSystemStorageProvider(StorageProviderId.Local, StorageTopology.AgentDirect, root, beginWriteGuard: beginWriteGuard, confineWrites: true);
 
-    private static string TemporaryName(string finalName) => $".{finalName}.{new string('a', 32)}.partial";
+    private static string TemporaryName(string finalName) => $".{TemporaryObjectName.Tag(finalName)}.{new string('a', 32)}.partial";
 
     private static async Task<Exception?> WriteAsync(IStorageProvider provider, string key, StoragePutOptions? options = null)
     {

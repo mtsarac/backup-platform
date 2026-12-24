@@ -32,7 +32,7 @@ public sealed class RetentionServiceTests
             var clock = new MutableClock(A);
             var logger = new CapturedLogger();
             var service = new BackupRetentionService(world.Store(), world.Resolver, new BackupRetentionOptions(),
-                new BackupNodeIdentity("node-a"), clock, logger);
+                new BackupNodeIdentity("node-a"), clock, new OpenWorkspaceGate(), logger);
             await CycleAsync(service, clock, A + TimeSpan.FromHours(2));
             world.Storage.FailNextDelete(storageException
                 ? new StorageException(StorageFailureKind.Unexpected, secret)
@@ -78,7 +78,7 @@ public sealed class RetentionServiceTests
 
     private static readonly DateTimeOffset A = RetentionServiceWorld.Accepted;
 
-    private static BackupRetentionPolicy Expiring => RetentionKit.Policy(keepFor: TimeSpan.FromHours(2), grace: TimeSpan.FromHours(1));
+    private static BackupRetentionPolicy Expiring => RetentionKit.Policy(keepFor: TimeSpan.FromHours(2) - TimeSpan.FromSeconds(1), grace: TimeSpan.FromHours(1));
 
     private static async Task<RetentionCycleResult> CycleAsync(BackupRetentionService service, MutableClock clock, DateTimeOffset at)
     {
@@ -204,7 +204,7 @@ public sealed class RetentionServiceTests
             var requestClock = new MutableClock(A + TimeSpan.FromMinutes(10));
             var user = Guid.NewGuid();
 
-            var requested = await world.Artifacts(requestClock).RequestDeleteAsync(manual.TenantId, manual.ArtifactId, user, CancellationToken.None);
+            var requested = await world.Artifacts(requestClock).RequestDeleteAsync(manual.TenantId, manual.ArtifactId, user, CancellationToken.None, BackupDeleteWarning.LastBackup);
 
             Assert.Equal(BackupArtifactDeleteKind.Requested, requested.Kind);
             var soft = await world.ReplicaAsync(manual.ReplicaId);
@@ -418,7 +418,7 @@ public sealed class RetentionServiceTests
 
             Assert.Null(await artifacts.GetAsync(stranger, backup.ArtifactId, CancellationToken.None));
             Assert.Empty(await artifacts.ListAsync(stranger, null, 50, CancellationToken.None));
-            var delete = await artifacts.RequestDeleteAsync(stranger, backup.ArtifactId, Guid.NewGuid(), CancellationToken.None);
+            var delete = await artifacts.RequestDeleteAsync(stranger, backup.ArtifactId, Guid.NewGuid(), CancellationToken.None, BackupDeleteWarning.LastBackup);
             var cancel = await artifacts.CancelDeleteAsync(stranger, backup.ArtifactId, CancellationToken.None);
 
             Assert.Equal(BackupArtifactDeleteKind.NotFound, delete.Kind);
@@ -432,11 +432,11 @@ public sealed class RetentionServiceTests
     }
 
     [Fact]
-    public async Task ChangingAJobsRetentionOnlyShapesBackupsAcceptedAfterwards()
+    public async Task ALongerJobRetentionAlsoKeepsBackupsThatHaveNotBeenDeletedYet()
     {
         await RetentionServiceWorld.RunAsync(async world =>
         {
-            var seeded = await world.SeedAsync(Expiring);
+            var seeded = await world.SeedAsync(RetentionKit.Policy(keepFor: TimeSpan.FromHours(2), grace: TimeSpan.FromHours(1)));
             var clock = new MutableClock(A);
             var artifacts = world.Artifacts(clock);
 
@@ -453,8 +453,8 @@ public sealed class RetentionServiceTests
             var service = world.Service("node-a", clock);
             var result = await CycleAsync(service, clock, A + TimeSpan.FromHours(2));
 
-            Assert.Equal(new RetentionCycleResult(1, 1, 0, 0, 0, 0), result);
-            Assert.Equal(BackupReplicaStatus.DeletePending, (await world.ReplicaAsync(seeded.Backup.ReplicaId)).Status);
+            Assert.Equal(new RetentionCycleResult(0, 0, 0, 0, 0, 0), result);
+            Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(seeded.Backup.ReplicaId)).Status);
             Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(later.ReplicaId)).Status);
         });
     }
@@ -464,7 +464,7 @@ public sealed class RetentionServiceTests
     {
         await RetentionServiceWorld.RunAsync(async world =>
         {
-            var seeded = await world.SeedAsync(Expiring);
+            var seeded = await world.SeedAsync(RetentionKit.Policy(keepFor: TimeSpan.FromHours(2), grace: TimeSpan.FromHours(1)));
             var artifacts = world.Artifacts(new MutableClock(A));
 
             await Assert.ThrowsAsync<ArgumentException>(() => artifacts.ChangeJobRetentionAsync(

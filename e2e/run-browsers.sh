@@ -34,9 +34,8 @@ if [[ $failed -eq 0 ]]; then
 fi
 docker compose -p bps1 -f docker-compose.yml -f e2e/compose/docker-compose.e2e-auth.yml down || true
 printf '\n=== starting S2 stack ===\n'
-printf '%s\n' 'POSTGRES_PASSWORD=postgres' 'POSTGRES_PORT=5443' 'PUBLIC_HOST=localhost' 'FRONTEND_PORT=7173' 'FRONTEND_HTTP_PORT=7174' 'BOOTSTRAP_ADMIN_PASSWORD=PlatformAdmin123!' > .env.e2e
-bash e2e/up.sh || true
-(cd e2e && PUBLIC_HOST=localhost E2E_BASE_URL=https://localhost:7173 E2E_API_URL=https://localhost:7173 bun seed.ts) || failed=1
+printf '%s\n' 'POSTGRES_PASSWORD=postgres' 'POSTGRES_PORT=5443' 'PUBLIC_HOST=localhost' 'FRONTEND_PORT=7173' 'FRONTEND_HTTP_PORT=7174' 'BOOTSTRAP_ADMIN_PASSWORD=PlatformAdmin123!' > .env.e2e-s2default
+E2E_ENV_FILE=.env.e2e-s2default bash e2e/up.sh || failed=1
 for b in "${browsers[@]}"; do
   printf '\n=== S2 on %s ===\n' "$b"
   if ! (cd e2e && env PUBLIC_HOST=localhost E2E_STATE_FILE=.state.json E2E_BASE_URL=https://localhost:7173 E2E_API_URL=https://localhost:7173 bunx playwright test --project="$b" tests/s2/pages.spec.ts tests/s2/platform.spec.ts tests/s2/settings.spec.ts tests/s2/storage.spec.ts); then
@@ -44,7 +43,7 @@ for b in "${browsers[@]}"; do
     failed=1
   fi
 done
-docker compose -p bpe2e --env-file .env.e2e down || true
+docker compose -p bpe2e --env-file .env.e2e-s2default down || true
 printf '\n=== starting S2-sinks stack ===\n'
 sudo -n ip address add 192.168.122.1/32 dev lo 2>/dev/null || true
 bash e2e/s2-stack.sh || failed=1
@@ -57,15 +56,19 @@ for b in "${browsers[@]}"; do
 done
 docker compose -p bps2 -f docker-compose.yml -f e2e/compose/docker-compose.e2e-s2.yml down || true
 printf '\n=== starting S5 stack ===\n'
-bash e2e/s5-stack.sh || failed=1
-for b in "${browsers[@]}"; do
-  printf '\n=== S5 on %s ===\n' "$b"
-  if ! (cd e2e && env PUBLIC_HOST=localhost E2E_STATE_FILE=.state-s5.json E2E_BASE_URL=https://localhost:7273 E2E_API_URL=https://localhost:7273 bunx playwright test --project="$b" tests/s5 tests/s5-real); then
-    printf 'FAILED: S5 on %s\n' "$b"
-    failed=1
-  fi
-done
-docker compose -p bps5 -f docker-compose.yml -f e2e/compose/docker-compose.e2e-s5.yml down || true
+if bash e2e/s5-stack.sh; then
+  mapfile -t s5_env < <(bash e2e/s5-stack.sh env)
+  for b in "${browsers[@]}"; do
+    printf '\n=== S5 on %s ===\n' "$b"
+    if ! (cd e2e && env "${s5_env[@]}" bunx playwright test --project="$b" tests/s5 tests/s5-real); then
+      printf 'FAILED: S5 on %s\n' "$b"
+      failed=1
+    fi
+  done
+else
+  failed=1
+fi
+bash e2e/s5-stack.sh down || failed=1
 if [[ $failed -ne 0 ]]; then
   printf '\nrun-browsers: failures reported above\n' >&2
   exit 1

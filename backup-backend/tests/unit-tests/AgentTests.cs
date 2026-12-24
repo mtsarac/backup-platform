@@ -29,6 +29,7 @@ public sealed class AgentTests
         Assert.Equal(AgentStatus.Revoked, agent.Status);
         Assert.Equal(tenantId, agent.TenantId);
         Assert.Equal(agentId, agent.Id);
+        Assert.Equal(platform, agent.Software.Platform);
     }
 
     [Fact]

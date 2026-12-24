@@ -277,27 +277,20 @@ public sealed class SignalRAgentPushChannelTests
     [Fact]
     public async Task Server_that_never_says_hello_fails_the_connect_after_the_hello_timeout()
     {
-        using var tcp = new TcpListener(IPAddress.Loopback, 0);
-        tcp.Start();
-        var port = ((IPEndPoint)tcp.LocalEndpoint).Port;
-        _ = Task.Run(async () =>
-        {
-            while (true)
-            {
-                var client = await tcp.AcceptTcpClientAsync();
-                _ = client;
-            }
-        });
-        await using var channel = CreateChannel(new Uri($"http://127.0.0.1:{port}/"), helloTimeout: TimeSpan.FromMilliseconds(300));
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        await using var server = await TestHubServer.StartAsync();
+        server.State.SendHello = false;
+        await using var channel = CreateChannel(server.BaseUri, helloTimeout: TimeSpan.FromMilliseconds(300));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 
         var outcome = await Record.ExceptionAsync(async () =>
         {
             var result = await channel.ConnectAsync(TestIdentity.Create(), new RecordingListener(), cts.Token);
             Assert.False(result.IsConnected);
+            Assert.Equal(AgentBackendFailureKind.Transient, result.Failure!.Kind);
+            Assert.Contains("hello", result.Failure.Description, StringComparison.OrdinalIgnoreCase);
         });
 
-        Assert.True(outcome is null or OperationCanceledException, outcome?.ToString());
+        Assert.Null(outcome);
     }
 
     [Fact]

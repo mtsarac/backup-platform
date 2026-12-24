@@ -144,4 +144,5 @@ public sealed record FullBackupPreCheckRequest
 
     public StagingArea? Staging { get; }
     public FileBackupSelection? Files { get; init; }
+    public DatabaseBackupType BackupType { get; init; } = DatabaseBackupType.Full;
 }

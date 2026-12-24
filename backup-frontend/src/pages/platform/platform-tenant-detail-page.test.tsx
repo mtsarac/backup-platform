@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as api from '@/features/platform/api'
 import * as encryptionApi from '@/features/artifact-encryption/api'
@@ -11,7 +11,7 @@ import { paged, renderPlatform } from '@/features/platform/test-utils'
 import type { PagedResult, PlatformAuditEntry, PlatformMembership, PlatformTenantDetail, PlatformUser } from '@/features/platform/types'
 import { ApiError } from '@/lib/api/client'
 import { PlatformTenantDetailPage } from './platform-tenant-detail-page'
-import { setViewport } from '@/test/viewport'
+import { setViewport, setViewportWidth } from '@/test/viewport'
 import { axeViolations } from '@/test/axe'
 import { actionName } from '@/lib/accessible-name'
 
@@ -19,13 +19,14 @@ vi.mock('@/features/platform/api')
 vi.mock('@/features/storage-connections/api')
 vi.mock('@/features/artifact-encryption/api')
 vi.mock('@/features/platform/storage/api')
+import type { StorageArea, WorkspaceMove } from '@/features/platform/storage/api'
 
 const tenant: PlatformTenantDetail = { tenantId: 'tenant-a', name: 'Acme A.Ş.', memberCount: 2, enabledBackupJobs: 5, agents: { total: 4, online: 2, offline: 1, unknown: 0, disabled: 1, revoked: 0 }, enrollment: { enabled: true, changedAt: '2026-10-05T09:00:00Z' } }
 const ayse: PlatformMembership = { userId: 'user-1', displayName: 'Ayşe Yılmaz', loginIdentifier: 'ayse' }
 const can: PlatformMembership = { userId: 'user-2', displayName: 'Can Demir', loginIdentifier: null }
 const users: PlatformUser[] = [
-  { userId: 'user-3', displayName: 'Deniz Kaya', username: 'deniz', email: 'deniz@example.com', role: 'UserAdmin', membershipCount: 0, isDisabled: false, isManuallyDisabled: false, isSecurityDisabled: false, isNoMembershipDisabled: false, manualDisableReason: null, deletionRequestedAt: null },
-  { userId: 'user-4', displayName: 'Root', username: 'root', email: 'root@example.com', role: 'PlatformAdmin', membershipCount: 0, isDisabled: false, isManuallyDisabled: false, isSecurityDisabled: false, isNoMembershipDisabled: false, manualDisableReason: null, deletionRequestedAt: null },
+  { userId: 'user-3', displayName: 'Deniz Kaya', username: 'deniz', email: 'deniz@example.com', role: 'UserAdmin', membershipCount: 0, isDisabled: false, isManuallyDisabled: false, isNoMembershipDisabled: false, manualDisableReason: null, deletionRequestedAt: null },
+  { userId: 'user-4', displayName: 'Root', username: 'root', email: 'root@example.com', role: 'PlatformAdmin', membershipCount: 0, isDisabled: false, isManuallyDisabled: false, isNoMembershipDisabled: false, manualDisableReason: null, deletionRequestedAt: null },
 ]
 const audit: PlatformAuditEntry = { id: 'audit-1', at: '2026-10-06T08:00:00Z', actorUserId: 'admin-id', actorDisplayName: 'Platform Operatörü', actorKind: 'PlatformAdmin', action: 'membership.role_changed', tenantId: 'tenant-a', tenantName: 'Acme A.Ş.', targetType: 'Membership', targetId: 'user-1', details: { role: 'Admin', changed: true, note: null } }
 
@@ -36,6 +37,7 @@ function mount(tab = '') {
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(api.getTenant).mockResolvedValue(tenant)
+  vi.mocked(api.getTenantDeletion).mockResolvedValue(null)
   vi.mocked(api.getMemberships).mockResolvedValue(paged([ayse, can]))
   vi.mocked(api.getUsers).mockResolvedValue(paged(users))
   vi.mocked(api.getAudit).mockResolvedValue(paged([audit]))
@@ -45,7 +47,20 @@ beforeEach(() => {
   vi.mocked(encryptionApi.getWrapKeys).mockResolvedValue({ items: [] })
   vi.mocked(encryptionApi.getTenantEncryption).mockRejectedValue(new ApiError(403))
   vi.mocked(storageApi.getPlatformTenantQuota).mockRejectedValue(new ApiError(503))
+  vi.mocked(storageApi.getStorageAreas).mockResolvedValue({ items: [] })
 })
+
+function resizableViewport() {
+  let width = 1440
+  const listeners = new Set<() => void>()
+  window.matchMedia = ((query: string) => ({
+    get matches() { const minimum = /min-width:\s*(\d+)px/.exec(query); return !minimum || width >= Number(minimum[1]) },
+    media: query, onchange: null,
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener), removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia
+  return (next: number) => act(() => { width = next; for (const listener of listeners) listener() })
+}
 
 async function pickUser(name: string) {
   await userEvent.click(screen.getByRole('combobox', { name: 'Kullanıcı' }))
@@ -75,19 +90,19 @@ describe('platform tenant detail', () => {
     expect(await axeViolations(container)).toEqual([])
   })
 
-  it('keeps member rows at the fixed 32 px box with a compact row-action trigger', async () => {
+  it('keeps member rows at the control target with a compact row-action trigger', async () => {
     setViewport(true)
     mount('people')
     await screen.findByText('Ayşe Yılmaz')
     const rows = screen.getAllByRole('row').filter((row) => within(row).queryByText('Ayşe Yılmaz') || within(row).queryByText('Can Demir'))
     expect(rows).toHaveLength(2)
     for (const row of rows) {
-      expect(row).toHaveClass('h-8')
-      for (const cell of within(row).getAllByRole('cell')) expect(cell).toHaveClass('h-8', 'py-0')
+      expect(row).toHaveClass('h-control')
+      for (const cell of within(row).getAllByRole('cell')) expect(cell).toHaveClass('h-control', cell.classList.contains('sticky') ? 'py-0' : 'py-1.5')
       const trigger = within(row).getByRole('button', { name: /İşlemler/ })
-      expect(trigger.className).toContain('size-6!')
-      expect(trigger.className).toContain('min-h-0!')
-      expect(trigger.className).toContain('min-w-0!')
+      expect(trigger.className).toContain('min-h-control')
+      expect(trigger.className).toContain('min-w-control')
+      expect(trigger.className).not.toContain('size-6')
     }
   })
 
@@ -119,6 +134,7 @@ describe('platform tenant detail', () => {
     expect(api.getMemberships).toHaveBeenLastCalledWith('tenant-a', { page: 1, pageSize: 25, search: 'ayse', sort: 'username', dir: 'desc' }, expect.any(AbortSignal))
 
     await userEvent.click(screen.getByRole('tab', { name: 'Güvenlik' }))
+    await userEvent.click(await screen.findByRole('button', { name: actionName('Yönet', 'Şifreleme anahtarları') }))
     await screen.findByRole('button', { name: 'Oluşturulma' })
     expect(screen.getByTestId('location')).toHaveTextContent('tab=security')
     expect(screen.getByTestId('location')).toHaveTextContent('members-search=ayse&members-sort=username&members-dir=desc')
@@ -159,8 +175,8 @@ describe('platform tenant detail', () => {
     ] })
     vi.mocked(encryptionApi.removeTenantRecoveryKey).mockResolvedValue(undefined)
     const { container } = mount('security')
-    await userEvent.click(await screen.findByText('Gelişmiş'))
-    const field = await screen.findByRole('textbox', { name: 'Genel anahtar (PEM)' })
+    await userEvent.click(await screen.findByRole('button', { name: actionName('Yönet', 'Şifreleme anahtarları') }))
+    expect(screen.queryByText('Çalışma alanı kurtarma anahtarı')).not.toBeInTheDocument()
     expect(screen.getByText('Etkin anahtar önce döndürülmelidir.')).toBeInTheDocument()
     const keysTable = await screen.findByRole('table', { name: 'Şifreleme anahtarları' })
     const keyMenus = within(keysTable).getAllByRole('button', { name: actionName('İşlemler', 'Satır işlemleri') })
@@ -175,6 +191,13 @@ describe('platform tenant detail', () => {
     expect(api.getMemberships).not.toHaveBeenCalled()
     expect(api.getAudit).not.toHaveBeenCalled()
     expect(connectionApi.getPlatformTenantConnections).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
+    await userEvent.click(await screen.findByRole('button', { name: actionName('Değiştir', 'Çalışma alanı kurtarma anahtarı') }))
+    expect(screen.queryByRole('table', { name: 'Şifreleme anahtarları' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByText('Gelişmiş'))
+    const field = await screen.findByRole('textbox', { name: 'Genel anahtar (PEM)' })
+    expect(screen.getByText(/en az 4096 bit/)).toBeInTheDocument()
+    expect(await axeViolations(container)).toEqual([])
     fireEvent.change(field, { target: { value: 'accidental PRIVATE KEY input' } })
     await userEvent.click(screen.getByRole('button', { name: 'Anahtarı değiştir' }))
     expect(encryptionApi.setTenantRecoveryKey).not.toHaveBeenCalled()
@@ -200,13 +223,26 @@ describe('platform tenant detail', () => {
       { version: 1, keyId: 'prev-wrap-id', state: 'DecryptOnly', artifactCount: 2, createdAt: '2026-10-18T10:00:00Z' },
     ] })
     const { container } = mount('security')
+    expect(await screen.findByText('Kurtarma anahtarı eklenmiş')).toBeInTheDocument()
+    expect(screen.getByText(/Platform kurtarma anahtarı hazır/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Değiştir/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: actionName('Yönet', 'Şifreleme anahtarları') }))
     expect(await screen.findByText('Etkin anahtar')).toBeInTheDocument()
     expect(screen.getByText('Önceki anahtar')).toBeInTheDocument()
-    expect(await screen.findByText('Kurtarma anahtarı eklenmiş')).toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: 'İşlemler' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Anahtarı döndür|Emekli et|İşlemler|Anahtarı kaldır|Anahtarı değiştir|Anahtarı kaydet/ })).not.toBeInTheDocument()
     expect(screen.queryByText('Gelişmiş')).not.toBeInTheDocument()
     expect(await axeViolations(container)).toEqual([])
+  })
+
+  it('opens on the deletion tab while the tenant is being deleted and links to it from the summary', async () => {
+    vi.mocked(api.getTenantDeletion).mockResolvedValue({ requestedAt: '2026-12-01T09:00:00Z', deleted: 0, waiting: 1, stopped: 0, retryable: 0, unverified: 0 })
+    vi.mocked(api.getTenantDeletionReplicas).mockResolvedValue(paged([]))
+    mount()
+    expect(await screen.findByRole('tab', { name: 'Silme' })).toHaveAttribute('aria-selected', 'true')
+    await userEvent.click(screen.getByRole('tab', { name: 'Özet' }))
+    await userEvent.click(await screen.findByRole('link', { name: 'Silme durumunu aç' }))
+    expect(screen.getByRole('tab', { name: 'Silme' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('exposes six URL-addressable sections and loads only the active section', async () => {
@@ -297,16 +333,62 @@ describe('platform tenant detail', () => {
     expect(screen.getByText('ayse')).toBeInTheDocument()
   })
 
-  it('renames the tenant', async () => {
+  it('renames the tenant from a row that shows only the form while open', async () => {
     vi.mocked(api.renameTenant).mockResolvedValue({ tenantId: 'tenant-a', name: 'Acme Corp', memberCount: 2, agentCount: 4, enrollmentEnabled: true, planId: null, planName: null })
     mount()
-    const input = await screen.findByLabelText('Ad')
+    await userEvent.click(await screen.findByRole('button', { name: actionName('Değiştir', 'Çalışma alanı adı') }))
+    expect(screen.queryByText('Son denetim kayıtları')).not.toBeInTheDocument()
+    const input = screen.getByLabelText(/^Ad/)
     await userEvent.clear(input)
     await userEvent.type(input, 'Acme Corp')
+    await userEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Vazgeç' }))
+    expect(input).toHaveValue('Acme Corp')
     vi.mocked(api.getTenant).mockResolvedValue({ ...tenant, name: 'Acme Corp' })
-    await userEvent.click(screen.getByRole('button', { name: 'Yeniden adlandır' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     expect(api.renameTenant).toHaveBeenCalledWith('tenant-a', 'Acme Corp')
     expect(await screen.findByRole('heading', { name: 'Acme Corp' })).toBeInTheDocument()
+    expect(await screen.findByText('Çalışma alanı adı güncellendi.')).toBeInTheDocument()
+    expect(screen.getByText('Son denetim kayıtları')).toBeInTheDocument()
+  })
+
+  it('keeps an open rename form on a narrow screen without saving and drops it on another tab', async () => {
+    const resize = resizableViewport()
+    mount()
+    await userEvent.click(await screen.findByRole('button', { name: actionName('Değiştir', 'Çalışma alanı adı') }))
+    await userEvent.type(screen.getByLabelText(/^Ad/), ' 2')
+    resize(1023)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled())
+    expect(screen.getByLabelText(/^Ad/)).toHaveValue('Acme A.Ş. 2')
+    expect(screen.getByText(/daha geniş bir ekran gerekir/)).toBeInTheDocument()
+    resize(1440)
+    await userEvent.click(screen.getByRole('tab', { name: 'Kişiler' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Değişiklikleri at' }))
+    await screen.findByText('Ayşe Yılmaz')
+    await userEvent.click(screen.getByRole('tab', { name: 'Özet' }))
+    expect(await screen.findByRole('button', { name: actionName('Değiştir', 'Çalışma alanı adı') })).toBeInTheDocument()
+    expect(screen.queryByLabelText(/^Ad/)).not.toBeInTheDocument()
+    expect(api.renameTenant).not.toHaveBeenCalled()
+  })
+
+  it('keeps the open recovery key form on a narrow screen with nothing to send', async () => {
+    vi.mocked(encryptionApi.getTenantEncryption).mockResolvedValue(makeTenantEncryption())
+    const resize = resizableViewport()
+    mount('security')
+    await userEvent.click(await screen.findByRole('button', { name: actionName('Değiştir', 'Çalışma alanı kurtarma anahtarı') }))
+    expect(screen.getByRole('heading', { name: 'Çalışma alanı kurtarma anahtarı' })).toHaveFocus()
+    resize(1023)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Kurtarma anahtarı oluştur' })).toBeDisabled())
+    expect(screen.getByText(/daha geniş bir ekran gerekir/)).toBeInTheDocument()
+    resize(1440)
+  })
+
+  it.each([[403, 'Bu alan yalnızca platform yöneticileri içindir.', false], [500, 'Veriler alınamadı', true]])('shows a %i on the keys as what it is', async (status, text, retry) => {
+    vi.mocked(encryptionApi.getWrapKeys).mockRejectedValue(new ApiError(status))
+    vi.mocked(encryptionApi.getTenantEncryption).mockResolvedValue(makeTenantEncryption())
+    mount('security')
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(Boolean(screen.queryByRole('button', { name: 'Yeniden dene' }))).toBe(retry)
   })
 
   it('asks for confirmation before changing the enrollment policy', async () => {
@@ -331,7 +413,7 @@ describe('platform tenant detail', () => {
     await waitFor(() => expect(api.getUsers).toHaveBeenLastCalledWith({ search: 'den', page: 1, pageSize: 20 }, expect.any(AbortSignal)))
     await userEvent.click(screen.getByRole('combobox', { name: 'Kullanıcı' }))
     expect(screen.queryByRole('option', { name: /Root/ })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('option', { name: 'Deniz Kaya (deniz)' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Deniz Kaya (deniz)' }))
     await pickUser('Deniz Kaya (deniz)')
     vi.mocked(api.getMemberships).mockResolvedValue(paged([ayse, can, { userId: 'user-3', displayName: 'Deniz Kaya', loginIdentifier: 'deniz' }]))
     await userEvent.click(screen.getByRole('button', { name: 'Üye ekle' }))
@@ -416,12 +498,12 @@ describe('platform tenant detail', () => {
     const managedHeading = (await screen.findAllByText('Merkezi depolama')).find(el => el.tagName === 'SPAN')!
     const managed = within(managedHeading.closest('tr') as HTMLElement)
     await userEvent.click(managed.getAllByRole('button', { name: /^İşlemler/ })[0]!)
-    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Düzenle', 'Platform kilidi koy', 'Test et', 'Sil'])
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Düzenle', 'Platform kilidi koy', 'Test et', 'Sil', 'Teknik ayrıntılar'])
     await userEvent.keyboard('{Escape}')
     const localHeading = screen.getByText('Yerel disk')
     const local = within(localHeading.closest('tr') as HTMLElement)
     await userEvent.click(local.getAllByRole('button', { name: /^İşlemler/ })[0]!)
-    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Düzenle', 'Platform kilidi koy'])
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Düzenle', 'Platform kilidi koy', 'Teknik ayrıntılar'])
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('columnheader', { name: "Çalışma alanı" })).not.toBeInTheDocument()
 
@@ -433,6 +515,20 @@ describe('platform tenant detail', () => {
     await userEvent.type(within(dialog).getByLabelText('Hedef adı'), 'İkinci hedef')
     await userEvent.click(within(dialog).getByRole('button', { name: "Yönetilen hedef ekle" }))
     await waitFor(() => expect(connectionApi.createPlatformConnection).toHaveBeenCalledWith('tenant-a', { providerType: 'central', name: 'İkinci hedef', ownership: 'PlatformManaged' }))
+
+  })
+
+  it('keeps one row menu and hides secondary connection columns at 1024 while the Columns menu can restore them', async () => {
+    setViewportWidth(1024)
+    vi.mocked(connectionApi.getPlatformTenantConnections).mockResolvedValue({ items: [makeManaged({ permissions: { canEdit: true, canSetQuotaScope: true, canToggle: true, canDelete: true, canManageSecret: true, canTest: true } })] })
+    mount('storage')
+
+    const table = await screen.findByRole('table', { name: 'Depolama hedefleri' })
+    expect(within(table).getByRole('columnheader', { name: 'Bağlantı' })).toBeInTheDocument()
+    expect(within(table).queryByRole('columnheader', { name: 'Sahiplik' })).not.toBeInTheDocument()
+    expect(await screen.findAllByRole('button', { name: /İşlemler/ })).toHaveLength(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Sütunlar' }))
+    expect(await screen.findByRole('checkbox', { name: 'Sahiplik' })).not.toBeChecked()
   })
 
   it('shows the authorization state for the connections section on 403', async () => {
@@ -467,13 +563,127 @@ describe('platform tenant detail', () => {
     const { container } = mount('storage')
     const connectionsSection = await screen.findByRole('region', { name: 'Depolama bağlantıları' })
     const storageSection = await screen.findByRole('region', { name: /Depolama ve Kota/ })
-    await within(connectionsSection).findByText('Merkezi depolama')
-    await within(storageSection).findByText('Kalan')
+    await within(connectionsSection).findAllByText('Merkezi depolama')
+    await within(storageSection).findByText('Geçerli limit')
     expect(connectionsSection).not.toHaveClass('bg-card')
     expect(container.querySelectorAll('.text-card-foreground .text-card-foreground')).toHaveLength(0)
     expect(within(storageSection).getByText('Abonelik yok').closest('[data-variant]')).toHaveAttribute('data-variant', 'neutral')
-    expect(within(storageSection).getByText('Kalan').nextElementSibling).toHaveTextContent('-')
+    expect(within(storageSection).queryByText('Kalan')).not.toBeInTheDocument()
+    expect(within(storageSection).queryByRole('meter')).not.toBeInTheDocument()
     expect(await axeViolations(container)).toEqual([])
+  })
+})
+
+function makeArea(id: string, name: string, overrides: Partial<StorageArea> = {}): StorageArea {
+  return {
+    id, name, rootDirectory: `/srv/${id}`, volumeIdentity: `volume-${id}`, reservedFreeBytes: 0, enabled: true,
+    mountCheckRequired: false, mountSource: null, createdAt: '2026-10-01T09:00:00Z', updatedAt: '2026-10-01T09:00:00Z',
+    workspaceCount: 0, serving: true, lastCheckedAt: '2026-10-01T09:00:00Z',
+    capacity: { totalBytes: 1000, usedBytes: 100, freeBytes: 900, allocatableBytes: 800, status: 'ok', available: true, unavailableReason: null, diagnostic: null },
+    ...overrides,
+  }
+}
+
+function makeMove(overrides: Partial<WorkspaceMove> = {}): WorkspaceMove {
+  return {
+    id: 'move-1', workspaceId: 'tenant-a', sourceAreaId: 'area-source', targetAreaId: 'area-target',
+    state: 'copying', phase: 'copy', cleanupState: 'none', totalBytes: 2048, copiedBytes: 1024, verifiedBytes: 512, reservedBytes: 2048,
+    attemptCount: 1, lastError: null, createdAt: '2026-10-01T09:00:00Z', updatedAt: '2026-10-01T09:01:00Z',
+    publishedAt: null, committedAt: null, completedAt: null, ...overrides,
+  }
+}
+
+describe('workspace storage move', () => {
+  beforeEach(() => {
+    const source = makeArea('area-source', 'Kaynak Alan', { workspaceCount: 1 })
+    const target = makeArea('area-target', 'Hedef Alan')
+    vi.mocked(storageApi.getStorageAreas).mockResolvedValue({ items: [source, target] })
+    vi.mocked(storageApi.getAreaWorkspaces).mockImplementation(async (areaId) => ({ items: areaId === source.id ? [{ id: 'tenant-a', name: 'Acme A.Ş.' }] : [] }))
+  })
+
+  async function startMove() {
+    await userEvent.click(await screen.findByRole('button', { name: 'Taşı' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('combobox', { name: 'Hedef depolama alanı' }))
+    await userEvent.click(await screen.findByRole('option', { name: /Hedef Alan/ }))
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Bu çalışma alanı için bakım penceresini onaylıyorum.' }))
+    return dialog
+  }
+
+  it('shows the assigned area, requires maintenance confirmation and renders the polled progress', async () => {
+    setViewport(true)
+    vi.mocked(storageApi.requestWorkspaceMove).mockResolvedValue({ moveId: 'move-1', state: 'pending' })
+    vi.mocked(storageApi.getWorkspaceMove).mockResolvedValue(makeMove())
+    const { container } = mount('storage')
+
+    expect(await screen.findByText('Kaynak Alan')).toBeInTheDocument()
+    const dialog = await startMove()
+    expect(within(dialog).getByRole('button', { name: 'Taşımayı başlat' })).toBeEnabled()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Taşımayı başlat' }))
+
+    await waitFor(() => expect(storageApi.requestWorkspaceMove).toHaveBeenCalledWith({ workspaceId: 'tenant-a', targetAreaId: 'area-target', maintenanceConfirmed: true }))
+    expect(await within(dialog).findByText('Kopyalanan')).toBeInTheDocument()
+    expect(within(dialog).getByText('Kopyalanıyor')).toBeInTheDocument()
+    expect(within(dialog).getByText(/512 B/)).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Kapat' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Ayrıntıları aç' }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(await axeViolations(container)).toEqual([])
+  })
+
+  it('refreshes the binding shown once the move completes', async () => {
+    setViewport(true)
+    vi.mocked(storageApi.requestWorkspaceMove).mockResolvedValue({ moveId: 'move-1', state: 'pending' })
+    vi.mocked(storageApi.getWorkspaceMove).mockResolvedValue(makeMove({ state: 'completed', cleanupState: 'done' }))
+    mount('storage')
+
+    await screen.findByText('Kaynak Alan')
+    const dialog = await startMove()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Taşımayı başlat' }))
+
+    expect(await within(dialog).findByText('Taşıma tamamlandı; çalışma alanı yeni depolama alanına bağlandı.')).toBeInTheDocument()
+    await waitFor(() => expect(storageApi.getStorageAreas).toHaveBeenCalledTimes(2))
+  })
+
+  it.each([
+    ['workspace_busy', 'Çalışma alanında süren bir yedekleme, geri yükleme veya açık bir yükleme oturumu var. İşlemler bitince yeniden deneyin.'],
+    ['mount_access_active', 'Çalışma alanına doğrudan disk erişimi açık. Erişimi kapatıp yeniden deneyin.'],
+    ['insufficient_space', 'Depolamada yeterli boş alan yok.'],
+  ])('shows the %s refusal as its own text', async (code, message) => {
+    setViewport(true)
+    vi.mocked(storageApi.requestWorkspaceMove).mockRejectedValue(new ApiError(409, { error: code }))
+    mount('storage')
+
+    await screen.findByText('Kaynak Alan')
+    const dialog = await startMove()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Taşımayı başlat' }))
+
+    expect(await within(dialog).findByText((content) => content.includes(message))).toBeInTheDocument()
+  })
+
+  it('shows a cleanup failure and retries it through the move endpoint', async () => {
+    setViewport(true)
+    vi.mocked(storageApi.requestWorkspaceMove).mockResolvedValue({ moveId: 'move-1', state: 'pending' })
+    vi.mocked(storageApi.getWorkspaceMove).mockResolvedValue(makeMove({ state: 'cleaning', cleanupState: 'failed' }))
+    vi.mocked(storageApi.retryWorkspaceMoveCleanup).mockResolvedValue({ outcome: 'retried' })
+    mount('storage')
+
+    await screen.findByText('Kaynak Alan')
+    const dialog = await startMove()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Taşımayı başlat' }))
+
+    expect(await within(dialog).findByText((content) => content.includes('Kaynak klasör temizlenemedi.'))).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Temizliği yeniden dene' }))
+    await waitFor(() => expect(storageApi.retryWorkspaceMoveCleanup).toHaveBeenCalledWith('move-1'))
+  })
+
+  it('offers no move control on small screens', async () => {
+    setViewport(false)
+    mount('storage')
+
+    expect(await screen.findByText('Kaynak Alan')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Taşı' })).not.toBeInTheDocument()
   })
 })
 

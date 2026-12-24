@@ -200,6 +200,7 @@ internal sealed partial class DatabaseBackupExecution
             Status = status,
             FinalStage = finalStage,
             Failure = failure,
+            BackupType = _request.BackupType,
             Source = provider?.Source ?? _retained?.Source,
             StartedAt = _startedAt,
             FinishedAt = _time.GetUtcNow(),

@@ -35,7 +35,7 @@ public sealed class S3NetworkPolicyTests
     [InlineData("64:ff9b::7f00:1")]
     [InlineData("64:ff9b::a9fe:a9fe")]
     [InlineData("2002:7f00:1::1")]
-    public void RestrictedAddressesAreRecognised(string address) => Assert.True(S3NetworkPolicy.IsRestricted(IPAddress.Parse(address)));
+    public void RestrictedAddressesAreRecognised(string address) => Assert.True(OutboundAddressPolicy.IsRestricted(IPAddress.Parse(address)));
 
     [Theory]
     [InlineData("8.8.8.8")]
@@ -44,7 +44,7 @@ public sealed class S3NetworkPolicyTests
     [InlineData("2606:4700:4700::1111")]
     [InlineData("::ffff:8.8.8.8")]
     [InlineData("64:ff9b::808:808")]
-    public void PublicAddressesAreNotRestricted(string address) => Assert.False(S3NetworkPolicy.IsRestricted(IPAddress.Parse(address)));
+    public void PublicAddressesAreNotRestricted(string address) => Assert.False(OutboundAddressPolicy.IsRestricted(IPAddress.Parse(address)));
 
     [Theory]
     [InlineData("127.0.0.1")]

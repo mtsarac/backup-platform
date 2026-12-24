@@ -6,7 +6,6 @@ import { createMemoryRouter, createRoutesFromElements, Route, RouterProvider, us
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthContext } from '@/features/auth/auth-context'
 import { TenantProvider } from '@/features/tenancy/tenant-provider'
-import { useTenant } from '@/features/tenancy/use-tenant'
 import { getTenantConnections, getTenantProviders } from '@/features/storage-connections/api'
 import { storageConnectionKeys } from '@/features/storage-connections/hooks'
 import { catalog, makeConnection, makeManaged } from '@/features/storage-connections/test-fixtures'
@@ -31,9 +30,8 @@ async function reachStorage(name: string) {
 }
 
 function PickerShell() {
-  const { switchTenant } = useTenant()
   const navigate = useNavigate()
-  return <><button onClick={async () => { await switchTenant('tenant-b') }}>Switch tenant</button><button onClick={() => navigate('/tenants/tenant-b')}>Direct navigation</button><BackupJobWizardPage /></>
+  return <><button onClick={() => navigate('/tenants/tenant-b')}>Direct navigation</button><BackupJobWizardPage /></>
 }
 
 function mount(cache: QueryClient) {
@@ -47,7 +45,7 @@ function mount(cache: QueryClient) {
 
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota()) })
 describe('job connection picker tenant lifecycle', () => {
-  it.each(['Switch tenant', 'Direct navigation'])('with %s cancels old requests, removes connection/provider/job caches and remounts the form', async action => {
+  it('cancels old requests, removes connection/provider/job caches and remounts the form', async () => {
     const cache = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
     const aConnections = [makeConnection(), makeManaged()]
     const lateRequest: { signal?: AbortSignal } = {}
@@ -72,11 +70,11 @@ describe('job connection picker tenant lifecycle', () => {
       fireEvent.change(picker, { target: { value: '' } })
       fireEvent.click(await within(document.getElementById(`${picker.id}-list`)!).findByRole('option', { name: option }))
     }
-    await choose('Depolama sağlayıcısı', /Merkezi yönetilen depolama|Managed Storage/)
+    await choose('Depolama sağlayıcısı', /Merkezi depolama|Managed Storage/)
     await choose('Depolama bağlantısı', /Merkezi depolama|Managed/)
     void cache.refetchQueries({ queryKey: storageConnectionKeys.tenantList('tenant-a') })
     await waitFor(() => expect(lateRequest.signal).toBeDefined())
-    await userEvent.click(screen.getByRole('button', { name: action }))
+    await userEvent.click(screen.getByRole('button', { name: 'Direct navigation' }))
     expect(await screen.findByRole('alertdialog')).toHaveTextContent('Kaydedilmemiş değişiklikler')
     expect(cache.getQueryData(['tenant', 'tenant-a', 'backup-jobs', 'job-a'])).toBeDefined()
     await userEvent.click(screen.getByRole('button', { name: 'Değişiklikleri at' }))
@@ -87,14 +85,14 @@ describe('job connection picker tenant lifecycle', () => {
     expect((screen.getByLabelText('Depolama sağlayıcısı') as HTMLInputElement).value).toMatch(/Local|Yerel/)
     fireEvent.change(connection, { target: { value: '' } })
     expect(screen.getByRole('option', { name: /B private Local.*Kullanılabilir/ })).toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: /Yönetilen Depolama|Merkezi depolama/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /Merkezi depolama/ })).not.toBeInTheDocument()
     expect(lateRequest.signal?.aborted).toBe(true)
     await waitFor(() => expect(cache.getQueryCache().findAll({ queryKey: ['tenant', 'tenant-a'] })).toHaveLength(0))
     expect(cache.getQueryData(storageConnectionKeys.tenantProviders('tenant-a'))).toBeUndefined()
     expect(cache.getQueryData(['tenant', 'tenant-a', 'backup-jobs', 'job-a'])).toBeUndefined()
     await act(async () => { resolveLate({ items: aConnections }); await lateResult })
     expect(cache.getQueryData(storageConnectionKeys.tenantList('tenant-a'))).toBeUndefined()
-    expect(screen.queryByRole('option', { name: /Yönetilen Depolama|Merkezi depolama/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /Merkezi depolama/ })).not.toBeInTheDocument()
     expect(getTenantConnections).toHaveBeenLastCalledWith('tenant-b', expect.any(AbortSignal))
     cache.clear()
   })

@@ -93,7 +93,7 @@ public sealed class MsSqlRestoreExecutionIntegrationTests(MsSqlFixture fixture) 
         var source = await _harness.FullBackupAsync();
         var target = _harness.NewName("race");
         var request = await _harness.BuildRequestAsync(source, target, DatabaseRestoreMode.NewDatabase);
-        await fixture.ExecuteAsync($"CREATE DATABASE {MsSqlRestoreHarness.Quote(target)}");
+        await fixture.ExecuteCreatingAsync(target, $"CREATE DATABASE {MsSqlRestoreHarness.Quote(target)}");
         await _harness.ExecuteInAsync(target, "CREATE TABLE dbo.Marker (Id int)");
 
         var result = await _harness.ExecuteAsync(request);

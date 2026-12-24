@@ -1,6 +1,7 @@
 using BackupPlatform.Agents.Capabilities;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Restores;
+using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Identity;
@@ -40,7 +41,7 @@ internal sealed class RestoreWorld(PostgreSqlFixture database)
 
     public RunStoreFacade BackupStore() => Harness.Store(BackupStoreHarness.Limits());
 
-    public PostgreSqlAgentReplicaDeletionStore AgentDeletionStore() => new(Options(), new BackupRetentionOptions());
+    public PostgreSqlAgentReplicaDeletionStore AgentDeletionStore() => new(Options(), new BackupRetentionOptions(), DelegateProbe.AllStored, CallerRetentionClock.Instance);
 
     private DbContextOptions<PlatformDbContext> Options() => new DbContextOptionsBuilder<PlatformDbContext>()
         .UseNpgsql(new NpgsqlConnectionStringBuilder(Database.ConnectionString) { MaxPoolSize = MaxStoreConnections }.ConnectionString).Options;
@@ -126,7 +127,7 @@ internal sealed class RestoreWorld(PostgreSqlFixture database)
 
     public static RestoreCompletion Succeeded(string? resultJson = "{\"databaseState\":\"ONLINE\"}") => new(RestoreStatus.Succeeded, null, RestoreTargetState.Online, resultJson);
 
-    public static RestoreCompletion Failed(string code = RestoreFailureCodes.SqlRestoreFailed, RestoreTargetState state = RestoreTargetState.NotModified) => new(RestoreStatus.Failed, code, state, null);
+    public static RestoreCompletion Failed(string code = RestoreAgentFailureCodes.SqlRestoreFailed, RestoreTargetState state = RestoreTargetState.NotModified) => new(RestoreStatus.Failed, code, state, null);
 
     public static RestoreCompletion Cancelled(RestoreTargetState state = RestoreTargetState.PartiallyRestored) => new(RestoreStatus.Cancelled, RestoreFailureCodes.Cancelled, state, null);
 
@@ -164,8 +165,7 @@ internal sealed class RestoreWorld(PostgreSqlFixture database)
 
     public async Task<int> ExecuteAsync(string sql, params (string Name, object Value)[] parameters)
     {
-        await using var connection = new NpgsqlConnection(Database.OwnerConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(Database.OwnerConnectionString);
         await using var command = new NpgsqlCommand(sql, connection);
         foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value);
         return await command.ExecuteNonQueryAsync();
@@ -173,8 +173,7 @@ internal sealed class RestoreWorld(PostgreSqlFixture database)
 
     public async Task<T?> ScalarAsync<T>(string sql, params (string Name, object Value)[] parameters)
     {
-        await using var connection = new NpgsqlConnection(Database.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(Database.ConnectionString);
         await using var command = new NpgsqlCommand(sql, connection);
         foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value);
         var value1 = await command.ExecuteScalarAsync();

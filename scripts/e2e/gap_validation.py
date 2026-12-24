@@ -34,7 +34,7 @@ def nul():
             r = s.post(f"{base}/api/auth/login", data=json.dumps({"loginIdentifier": ident, "password": "x"}, ensure_ascii=False).encode("utf-8", "surrogatepass") if "\ud800" not in ident else b'{"loginIdentifier":"ad\\ud800min","password":"x"}',
                        headers={"Content-Type": "application/json"}, timeout=30)
             codes.append(r.status_code); assert r.status_code in (400, 401) and clean(r), (name, repr(ident), r.status_code, r.text[:200])
-        a = admin(base); t0 = lib.Tenant("a") if False else None
+        a = admin(base)
         r = a.post(f"{base}/api/platform/tenants", json={"name": "nul\u0000tenant"}); assert r.status_code == 400 and clean(r), (r.status_code, r.text[:200]); codes.append(r.status_code)
         for path in ("/api/platform/users", "/api/platform/plans", "/api/platform/tenants"):
             r = a.get(f"{base}{path}?search=a%00b"); assert r.status_code == 400 and clean(r), (path, r.status_code, r.text[:200]); codes.append(r.status_code)

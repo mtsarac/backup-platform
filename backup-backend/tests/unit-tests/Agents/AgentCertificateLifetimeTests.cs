@@ -9,6 +9,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace BackupPlatform.UnitTests.Agents;
 
+[Collection("Agent mTLS issuer password")]
 public sealed class AgentCertificateLifetimeTests : IDisposable
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("mtls-lifetime").FullName;

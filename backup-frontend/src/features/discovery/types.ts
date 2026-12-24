@@ -2,9 +2,7 @@ import type { components } from '@/lib/api/generated'
 
 type Schemas = components['schemas']
 
-export type DiscoveryEngine = 'mssql' | 'postgres'
-export type DiscoverySource = 'Service' | 'Listener' | 'Docker'
-export type DiscoverySupport = 'Supported' | 'Unsupported' | 'Unknown'
+type DiscoveryEngine = 'mssql' | 'postgres'
 
 export type DiscoveryAgentStatus = Schemas['DiscoveryAgentStatus']
 export type DiscoveryInstanceSummary = Schemas['DiscoveryInstanceSummary']

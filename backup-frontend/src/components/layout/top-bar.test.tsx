@@ -5,7 +5,7 @@ import { ThemeProvider } from '@/components/theme-provider'
 import { platformAdmin, renderPlatform } from '@/features/platform/test-utils'
 import { TopBar } from './top-bar'
 
-vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a', tenant: { tenantId: 'tenant-a', name: 'Acme' }, switchTenant: vi.fn() }) }))
+vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a', tenant: { tenantId: 'tenant-a', name: 'Acme' } }) }))
 vi.mock('@/features/notifications/in-app', () => ({ InAppNotifications: () => <button type="button">Bildirimler</button> }))
 
 const renderBar = () => renderPlatform(<ThemeProvider><TopBar onMenuToggle={vi.fn()} /></ThemeProvider>, { tenants: [{ tenantId: 'tenant-a', name: 'Acme' } as never] })

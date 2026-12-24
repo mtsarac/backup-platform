@@ -137,6 +137,7 @@ public sealed class StorageAreaWorkspaceResolverTests : IDisposable
         }
 
         public IReadOnlyList<StorageAreaEntry> Areas => AreasById.Values.ToList();
+        public Task EnsureLoadedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public IReadOnlyDictionary<Guid, Guid> WorkspaceAreaIds => Bindings;
 
         public bool TryGetAreaForWorkspace(Guid workspaceId, out StorageAreaEntry area)

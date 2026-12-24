@@ -65,7 +65,7 @@ export function BackupJobsPage() {
   ]
   const create = large ? <Link className={buttonVariants()} to={`${base}/backup-jobs/new`}>{tx('Yedekleme işi oluştur')}</Link> : undefined
   return <QueryState isPending={data.isPending} error={data.error}>
-    {all.length === 0 ? <DataTable rows={[]} columns={columns} keyExtractor={row => row.job.id} caption={tx('Yedekleme işleri')} emptyMessage={tx('Henüz yedekleme işi oluşturulmadı.')} emptyAction={create}
+    {all.length === 0 ? <DataTable exception="few-rows-one-field" rows={[]} columns={columns} keyExtractor={row => row.job.id} caption={tx('Yedekleme işleri')} emptyMessage={tx('Henüz yedekleme işi oluşturulmadı.')} emptyAction={create}
       sort={sortProps(state)}
       toolbar={state.filtering ? { search: { value: state.search, onChange: state.setSearch, label: tx('İş, yedekleme bilgisayarı veya veritabanı ara'), placeholder: tx('İş, bilgisayar veya veritabanı') }, onClear: state.clear } : undefined}
       pagination={{ page: 1, pageSize: state.pageSize, totalCount: 0, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, label: tx('Yedekleme işi sayfaları') }} />

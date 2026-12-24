@@ -1,3 +1,4 @@
+using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Restores;
 using static BackupPlatform.UnitTests.RestoreFixtures;
@@ -662,10 +663,10 @@ public sealed class RestoreOperationTests
     {
         var operation = Running(out var token);
         var at = Now.AddMinutes(1);
-        operation.Complete(token, at, Failure(RestoreFailureCodes.InsufficientDiskSpace, RestoreTargetState.NotModified));
+        operation.Complete(token, at, Failure(RestoreAgentFailureCodes.InsufficientDiskSpace, RestoreTargetState.NotModified));
 
         Assert.Equal(RestoreStatus.Failed, operation.Status);
-        Assert.Equal(RestoreFailureCodes.InsufficientDiskSpace, operation.FailureCode);
+        Assert.Equal(RestoreAgentFailureCodes.InsufficientDiskSpace, operation.FailureCode);
         Assert.Equal(RestoreTargetState.NotModified, operation.TargetState);
         Assert.Null(operation.ResultJson);
         Assert.Equal(RestoreStages.Failed, operation.CurrentAttempt.ProgressStage);
@@ -702,7 +703,7 @@ public sealed class RestoreOperationTests
     {
         var operation = Queued();
         var token = Claim(operation);
-        operation.Complete(token, Now.AddSeconds(5), Failure(RestoreFailureCodes.StagingInvalid, RestoreTargetState.NotModified));
+        operation.Complete(token, Now.AddSeconds(5), Failure(RestoreAgentFailureCodes.StagingInvalid, RestoreTargetState.NotModified));
         Assert.Equal(RestoreStatus.Failed, operation.Status);
         Assert.Null(operation.StartedAt);
     }
@@ -739,7 +740,7 @@ public sealed class RestoreOperationTests
     public static TheoryData<RestoreCompletion, RestoreStatus> RepeatedOutcomes => new()
     {
         { Success("{\"databaseState\":\"ONLINE\"}"), RestoreStatus.Succeeded },
-        { Failure(RestoreFailureCodes.TargetInUse, RestoreTargetState.NotModified), RestoreStatus.Failed }
+        { Failure(RestoreAgentFailureCodes.TargetInUse, RestoreTargetState.NotModified), RestoreStatus.Failed }
     };
 
     [Theory]
@@ -763,13 +764,13 @@ public sealed class RestoreOperationTests
     public void ADifferentCompletionAfterTheTerminalOutcomeIsRefused()
     {
         var operation = Running(out var token);
-        operation.Complete(token, Now.AddSeconds(30), Failure(RestoreFailureCodes.TargetInUse, RestoreTargetState.NotModified));
+        operation.Complete(token, Now.AddSeconds(30), Failure(RestoreAgentFailureCodes.TargetInUse, RestoreTargetState.NotModified));
 
         Assert.Throws<InvalidOperationException>(() => operation.Complete(token, Now.AddSeconds(31), Success()));
-        Assert.Throws<InvalidOperationException>(() => operation.Complete(token, Now.AddSeconds(31), Failure(RestoreFailureCodes.SqlRestoreFailed, RestoreTargetState.NotModified)));
-        Assert.Throws<InvalidOperationException>(() => operation.Complete(token, Now.AddSeconds(31), Failure(RestoreFailureCodes.TargetInUse, RestoreTargetState.Unknown)));
+        Assert.Throws<InvalidOperationException>(() => operation.Complete(token, Now.AddSeconds(31), Failure(RestoreAgentFailureCodes.SqlRestoreFailed, RestoreTargetState.NotModified)));
+        Assert.Throws<InvalidOperationException>(() => operation.Complete(token, Now.AddSeconds(31), Failure(RestoreAgentFailureCodes.TargetInUse, RestoreTargetState.Unknown)));
         Assert.Equal(RestoreStatus.Failed, operation.Status);
-        Assert.Equal(RestoreFailureCodes.TargetInUse, operation.FailureCode);
+        Assert.Equal(RestoreAgentFailureCodes.TargetInUse, operation.FailureCode);
         Assert.Equal(RestoreTargetState.NotModified, operation.TargetState);
     }
 
@@ -810,7 +811,7 @@ public sealed class RestoreOperationTests
         var operation = Running(out var token);
         Assert.Throws<ArgumentException>(() => operation.Complete(token, Now.AddSeconds(1), Failure(RestoreFailureCodes.Cancelled, RestoreTargetState.NotModified)));
         Assert.Equal(RestoreStatus.Running, operation.Status);
-        operation.Complete(token, Now.AddSeconds(2), Failure(RestoreFailureCodes.SqlRestoreFailed, RestoreTargetState.PartiallyRestored));
+        operation.Complete(token, Now.AddSeconds(2), Failure(RestoreAgentFailureCodes.SqlRestoreFailed, RestoreTargetState.PartiallyRestored));
         Assert.Equal(RestoreStatus.Failed, operation.Status);
     }
 
@@ -894,7 +895,7 @@ public sealed class RestoreOperationTests
     {
         var operation = Running(out var token);
         operation.RequestCancellation(Now.AddSeconds(10));
-        operation.Complete(token, Now.AddSeconds(20), Failure(RestoreFailureCodes.SqlRestoreFailed, RestoreTargetState.PartiallyRestored));
+        operation.Complete(token, Now.AddSeconds(20), Failure(RestoreAgentFailureCodes.SqlRestoreFailed, RestoreTargetState.PartiallyRestored));
         Assert.Equal(RestoreStatus.Failed, operation.Status);
         Assert.Equal(Now.AddSeconds(10), operation.CancellationRequestedAt);
     }

@@ -5,6 +5,8 @@ public sealed class BackupsOpenApiContractTests
     public static TheoryData<string, string, string> FrontendOperations => new()
     {
         { "/api/tenants/{tenantId}/dashboard", "get", "200" },
+        { "/api/tenants/{tenantId}/backup-jobs/{jobId}/restore-points", "get", "200" },
+        { "/api/tenants/{tenantId}/backup-jobs/{jobId}/restore-precheck", "post", "200" },
         { "/api/tenants/{tenantId}/backup-jobs", "get", "200" },
         { "/api/tenants/{tenantId}/backup-jobs", "post", "201" },
         { "/api/tenants/{tenantId}/backup-jobs/{jobId}", "get", "200" },

@@ -132,8 +132,7 @@ internal sealed class ConnectionWorld(PostgreSqlFixture database)
 
     public static async Task<long> ScalarAsync(string connectionString, string sql, params (string Name, object Value)[] parameters)
     {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(connectionString);
         await using var command = new NpgsqlCommand(sql, connection);
         foreach (var (name, value) in parameters)
         {
@@ -144,8 +143,7 @@ internal sealed class ConnectionWorld(PostgreSqlFixture database)
 
     public static async Task<string> TextAsync(string connectionString, string sql, params (string Name, object Value)[] parameters)
     {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(connectionString);
         await using var command = new NpgsqlCommand(sql, connection);
         foreach (var (name, value) in parameters)
         {
@@ -156,8 +154,7 @@ internal sealed class ConnectionWorld(PostgreSqlFixture database)
 
     public static async Task ExecuteAsync(string connectionString, string sql, params (string Name, object Value)[] parameters)
     {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(connectionString);
         await using var command = new NpgsqlCommand(sql, connection);
         foreach (var (name, value) in parameters)
         {
@@ -168,8 +165,7 @@ internal sealed class ConnectionWorld(PostgreSqlFixture database)
 
     public static async Task<(long Logical, long Physical)> OracleAsync(string connectionString, TenantId tenantId, string? providerType = null, string? ownership = null, string? quotaScope = null)
     {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(connectionString);
         await using var command = new NpgsqlCommand("""
             WITH r AS (
               SELECT rep."ArtifactId", rep."SizeBytes" AS replica_bytes, art."SizeBytes" AS artifact_bytes

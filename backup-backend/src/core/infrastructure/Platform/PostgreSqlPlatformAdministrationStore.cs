@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+using BackupPlatform.Agents.Enrollment;
 using BackupPlatform.Application.Lists;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Domain.Agents;
@@ -23,13 +25,21 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
     public async Task<PlatformCounts> GetCountsAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        var since = now.AddHours(-24);
         return new PlatformCounts(
             await context.Tenants.LongCountAsync(cancellationToken),
             await context.Users.LongCountAsync(cancellationToken),
             await context.BackupJobs.LongCountAsync(job => job.Enabled && !context.Agents.Any(agent => agent.TenantId == job.TenantId && agent.Id == job.AgentId && agent.Status == AgentStatus.Revoked), cancellationToken),
-            await context.BackupRuns.LongCountAsync(run => run.CompletedAt >= since && (run.Status == BackupStatus.Failed || run.Status == BackupStatus.AgentLost), cancellationToken));
+            await FailedRunsSince(context, now.AddHours(-24)).LongCountAsync(cancellationToken));
     }
+
+    public async Task<long> CountFailedRunsAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        return await FailedRunsSince(context, now.AddHours(-24)).LongCountAsync(cancellationToken);
+    }
+
+    private static IQueryable<BackupRun> FailedRunsSince(PlatformDbContext context, DateTimeOffset since) =>
+        context.BackupRuns.Where(run => run.CompletedAt >= since && (run.Status == BackupStatus.Failed || run.Status == BackupStatus.AgentLost));
 
     private sealed class TenantRow
     {
@@ -88,12 +98,18 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
             tenant.Id, tenant.Name,
             await context.TenantMemberships.CountAsync(membership => membership.TenantId == tenantId, cancellationToken),
             await context.BackupJobs.CountAsync(job => job.TenantId == tenantId && job.Enabled && !context.Agents.Any(agent => agent.TenantId == job.TenantId && agent.Id == job.AgentId && agent.Status == AgentStatus.Revoked), cancellationToken),
-            policy?.IsEnabled ?? false, policy?.ChangedAt);
+            policy?.IsEnabled ?? TenantAgentEnrollmentPolicy.EnabledByDefault, policy?.ChangedAt);
     }
 
     public async Task<bool> IsTenantDeletingAsync(TenantId tenantId, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
+        return await context.Tenants.AnyAsync(tenant => tenant.Id == tenantId && tenant.DeletionRequestedAt != null, cancellationToken);
+    }
+
+    public async Task<bool> IsVerifiedTenantDeletingAsync(TenantId tenantId, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, tenantId);
         return await context.Tenants.AnyAsync(tenant => tenant.Id == tenantId && tenant.DeletionRequestedAt != null, cancellationToken);
     }
 
@@ -118,12 +134,118 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
 
     public async Task<TenantDeletionStatus?> GetTenantDeletionAsync(TenantId tenantId, CancellationToken cancellationToken)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, tenantId);
         var requested = await context.Tenants.Where(t => t.Id == tenantId).Select(t => t.DeletionRequestedAt).SingleOrDefaultAsync(cancellationToken);
         if (requested is null) return null;
-        var replicas = await context.BackupReplicas.AsNoTracking().Where(r => r.TenantId == tenantId && r.Status != BackupReplicaStatus.Deleted).ToListAsync(cancellationToken);
-        return new TenantDeletionStatus(requested.Value, replicas
-            .Select(r => new TenantDeletionReplica(r.Id, r.ArtifactId, r.StorageProvider, r.StorageTarget, r.Key, r.Status.ToString(), r.OwningAgentId, r.DeleteAfter, r.DeleteAbandonedAt)).ToArray());
+        var counts = await context.BackupReplicas.Where(r => r.TenantId == tenantId).GroupBy(_ => 1).Select(group => new
+        {
+            Total = group.Count(),
+            Deleted = group.Count(r => r.Status == BackupReplicaStatus.Deleted),
+            Unverified = group.Count(r => r.Status != BackupReplicaStatus.Deleted && r.DeleteAbandonedAt != null),
+            Stopped = group.Count(r => r.Status == BackupReplicaStatus.DeleteFailed && r.DeleteNextAttemptAt == null && r.DeleteAbandonedAt == null),
+            Retryable = group.Count(r => r.Status == BackupReplicaStatus.DeleteFailed && r.DeleteNextAttemptAt == null && r.DeleteAbandonedAt == null
+                && r.ExecutionLocation == BackupStorageExecutionLocation.Backend && r.StorageProvider != StorageProviderTypes.Sftp
+                && r.StorageProvider != StorageProviderTypes.GoogleDrive && r.DeleteOperationId == null)
+        }).SingleOrDefaultAsync(cancellationToken);
+        return counts is null
+            ? new TenantDeletionStatus(requested.Value, 0, 0, 0, 0, 0)
+            : new TenantDeletionStatus(requested.Value, counts.Deleted, counts.Total - counts.Deleted - counts.Unverified - counts.Stopped,
+                counts.Stopped, counts.Retryable, counts.Unverified);
+    }
+
+    private sealed class DeletionReplicaRow
+    {
+        public required Guid Id { get; init; }
+        public required string FileName { get; init; }
+        public required string Provider { get; init; }
+        public string? StorageName { get; init; }
+        public required int StateRank { get; init; }
+        public required BackupReplica Replica { get; init; }
+    }
+
+    private static readonly string[] DeletionStates = [TenantDeletionReplicaStates.Stopped, TenantDeletionReplicaStates.Waiting, TenantDeletionReplicaStates.Unverified];
+
+    private static readonly SortMap<DeletionReplicaRow> DeletionReplicaSorts = SortMap<DeletionReplicaRow>.Create()
+        .Value("state", row => row.StateRank)
+        .Text("fileName", row => row.FileName)
+        .Text("storageName", row => row.StorageName);
+
+    public async Task<PlatformChange<PagedResult<TenantDeletionReplica>>> ListTenantDeletionReplicasAsync(TenantId tenantId, ListQuery query, string? state, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, tenantId);
+        var tenant = await context.Tenants.Where(t => t.Id == tenantId).Select(t => new { t.DeletionRequestedAt }).SingleOrDefaultAsync(cancellationToken);
+        if (tenant is null) return new(PlatformChangeOutcome.TenantNotFound);
+        if (tenant.DeletionRequestedAt is null) return new(PlatformChangeOutcome.DeletionNotReady);
+        var rows = from replica in context.BackupReplicas.AsNoTracking()
+                   where replica.TenantId == tenantId && replica.Status != BackupReplicaStatus.Deleted
+                   join connection in context.StorageConnections.AsNoTracking()
+                       on new { replica.TenantId, Id = replica.StorageConnectionId } equals new { connection.TenantId, connection.Id } into connections
+                   from connection in connections.DefaultIfEmpty()
+                   select new DeletionReplicaRow
+                   {
+                       Id = replica.Id, Replica = replica, FileName = Regex.Replace(replica.Key, "^.*/", ""), Provider = replica.StorageProvider,
+                       StorageName = connection == null ? null : connection.Name,
+                       StateRank = replica.DeleteAbandonedAt != null ? 2 : replica.Status == BackupReplicaStatus.DeleteFailed && replica.DeleteNextAttemptAt == null ? 0 : 1
+                   };
+        if (state is not null)
+        {
+            var rank = Array.IndexOf(DeletionStates, state);
+            rows = rows.Where(row => row.StateRank == rank);
+        }
+        var page = await rows
+            .ApplySearch(query, row => row.FileName, row => row.StorageName)
+            .ApplySort(DeletionReplicaSorts, query, "state", row => row.Id)
+            .ToPagedResultAsync(query, cancellationToken);
+        return new(PlatformChangeOutcome.Changed, new([.. page.Items.Select(row => new TenantDeletionReplica(row.Id, row.FileName, row.Provider,
+            row.StorageName, DeletionStates[row.StateRank], row.Replica.CanRetryDelete, row.Replica.DeleteFailureCode))], page.TotalCount, page.Page, page.PageSize));
+    }
+
+    public async Task<PlatformChange<TenantDeletionRetry>> RetryStoppedTenantDeletionAsync(TenantId tenantId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, tenantId);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM tenants WHERE \"Id\" = {tenantId.Value} FOR UPDATE", cancellationToken);
+        var tenant = await context.Tenants.SingleOrDefaultAsync(t => t.Id == tenantId, cancellationToken);
+        if (tenant is null) return new(PlatformChangeOutcome.TenantNotFound);
+        if (tenant.DeletionRequestedAt is null) return new(PlatformChangeOutcome.DeletionNotReady);
+        var retried = await context.BackupReplicas
+            .Where(r => r.TenantId == tenantId && r.Status == BackupReplicaStatus.DeleteFailed && r.DeleteNextAttemptAt == null && r.DeleteAbandonedAt == null
+                && r.ExecutionLocation == BackupStorageExecutionLocation.Backend && r.StorageProvider != StorageProviderTypes.Sftp
+                && r.StorageProvider != StorageProviderTypes.GoogleDrive && r.DeleteOperationId == null)
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.DeleteNextAttemptAt, now), cancellationToken);
+        context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, AuditActions.TenantDeletionRetryRequested, tenantId,
+            "tenant", Id(tenantId), new Dictionary<string, object?> { ["replicas"] = retried }));
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new(PlatformChangeOutcome.Changed, new TenantDeletionRetry(retried));
+    }
+
+    private static bool Retry(PlatformDbContext context, BackupReplica replica, UserId actor, DateTimeOffset now)
+    {
+        if (!replica.RetryDelete(now)) return false;
+        context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, AuditActions.BackupReplicaDeleteRetryRequested, replica.TenantId,
+            "backup_replica", replica.Id.ToString("D"), new Dictionary<string, object?>
+            {
+                ["artifactId"] = replica.ArtifactId.ToString("D"), ["failureCode"] = replica.DeleteFailureCode, ["attempt"] = replica.DeleteAttempts
+            }));
+        return true;
+    }
+
+    public async Task<PlatformChangeOutcome> RetryTenantDeletionReplicaAsync(TenantId tenantId, Guid replicaId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.CreateScoped(options, tenantId);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM tenants WHERE \"Id\" = {tenantId.Value} FOR UPDATE", cancellationToken);
+        var tenant = await context.Tenants.SingleOrDefaultAsync(t => t.Id == tenantId, cancellationToken);
+        if (tenant is null) return PlatformChangeOutcome.TenantNotFound;
+        if (tenant.DeletionRequestedAt is null) return PlatformChangeOutcome.DeletionNotReady;
+        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM backup_replicas WHERE \"Id\" = {replicaId} AND \"TenantId\" = {tenantId.Value} FOR UPDATE", cancellationToken);
+        var replica = await context.BackupReplicas.SingleOrDefaultAsync(r => r.TenantId == tenantId && r.Id == replicaId && r.Status != BackupReplicaStatus.Deleted, cancellationToken);
+        if (replica is null) return PlatformChangeOutcome.ReplicaNotFound;
+        if (!Retry(context, replica, actor, now)) return PlatformChangeOutcome.ReplicaNotRetryable;
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return PlatformChangeOutcome.Changed;
     }
 
     public async Task<PlatformChangeOutcome> ForceFinishTenantDeletionAsync(TenantId tenantId, string? confirmation, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
@@ -189,7 +311,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         try { await context.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateException exception) when (IsNameConflict(exception)) { return new(PlatformChangeOutcome.TenantNameTaken); }
         await transaction.CommitAsync(cancellationToken);
-        return new(PlatformChangeOutcome.Changed, new PlatformTenantItem(tenant.Id, tenant.Name, 0, 0, false, null, null));
+        return new(PlatformChangeOutcome.Changed, new PlatformTenantItem(tenant.Id, tenant.Name, 0, 0, TenantAgentEnrollmentPolicy.EnabledByDefault, null, null));
     }
 
     public async Task<PlatformChange<PlatformTenantItem>> RenameTenantAsync(
@@ -228,7 +350,6 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         public required UserRole Role { get; init; }
         public required int MembershipCount { get; init; }
         public required bool IsManuallyDisabled { get; init; }
-        public required bool IsSecurityDisabled { get; init; }
         public required bool IsNoMembershipDisabled { get; init; }
         public string? ManualDisableReason { get; init; }
         public DateTimeOffset? DeletionRequestedAt { get; init; }
@@ -240,7 +361,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         .Text("email", row => row.Email)
         .Ordinal("role", row => row.Role, UserRole.UserAdmin, UserRole.PlatformAdmin)
         .Value("membershipCount", row => row.MembershipCount)
-        .Ordinal("isDisabled", row => row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null, true, false);
+        .Ordinal("isDisabled", row => row.IsManuallyDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null, true, false);
 
     private static IQueryable<UserRow> UsersQuery(PlatformOperationsDbContext context) =>
         from user in context.Users.AsNoTracking()
@@ -249,14 +370,14 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         select new UserRow
         {
             Id = user.Id, DisplayName = user.DisplayName, Role = user.Role,
-            IsManuallyDisabled = user.IsManuallyDisabled, IsSecurityDisabled = user.IsSecurityDisabled, IsNoMembershipDisabled = user.IsNoMembershipDisabled,
+            IsManuallyDisabled = user.IsManuallyDisabled, IsNoMembershipDisabled = user.IsNoMembershipDisabled,
             ManualDisableReason = user.ManualDisableReason, DeletionRequestedAt = user.DeletionRequestedAt,
             Login = credential == null ? null : credential.LoginIdentifier, Email = credential == null ? null : credential.Email,
             MembershipCount = context.TenantMemberships.Count(membership => membership.UserId == user.Id)
         };
 
     private static PagedResult<PlatformUserItem> ToUserPage(PagedResult<UserRow> page) => new(
-        page.Items.Select(row => new PlatformUserItem(row.Id, row.DisplayName, row.Login, row.Email, row.Role, row.MembershipCount, row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null, row.IsManuallyDisabled, row.IsSecurityDisabled, row.IsNoMembershipDisabled, row.ManualDisableReason, row.DeletionRequestedAt)).ToList(),
+        page.Items.Select(row => new PlatformUserItem(row.Id, row.DisplayName, row.Login, row.Email, row.Role, row.MembershipCount, row.IsManuallyDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null, row.IsManuallyDisabled, row.IsNoMembershipDisabled, row.ManualDisableReason, row.DeletionRequestedAt)).ToList(),
         page.TotalCount, page.Page, page.PageSize);
 
     public async Task<PagedResult<PlatformUserItem>> ListUsersAsync(ListQuery query, UserRole? role, bool? disabled, CancellationToken cancellationToken)
@@ -264,7 +385,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         await using var context = PlatformOperationsDbContext.Create(options);
         var page = await UsersQuery(context)
             .Where(row => role == null || row.Role == role)
-            .Where(row => disabled == null || (row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null) == disabled.Value)
+            .Where(row => disabled == null || (row.IsManuallyDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null) == disabled.Value)
             .ApplySearch(query, row => row.DisplayName, row => row.Login, row => row.Email)
             .ApplySort(UserSorts, query, "displayName", row => row.Id)
             .ToPagedResultAsync(query, cancellationToken);
@@ -303,7 +424,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         try { await context.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         { return new(PlatformChangeOutcome.LoginTaken); }
-        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(userId, displayName, username, email, role, tenantIds.Count, false, false, false, false, null));
+        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(userId, displayName, username, email, role, tenantIds.Count, false, false, false, null));
     }
 
     public async Task<PlatformChange<PlatformUserItem>> UpdateUserAsync(
@@ -320,7 +441,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         var credential = await context.PasswordCredentials.SingleOrDefaultAsync(row => row.UserId == userId, cancellationToken);
         if (credential is null) return new(PlatformChangeOutcome.UserNotFound);
         if (user.DisplayName == displayName && user.Role == role && credential.LoginIdentifier == username && credential.Email == email)
-            return new(PlatformChangeOutcome.Unchanged, new PlatformUserItem(userId, displayName, username, email, role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
+            return new(PlatformChangeOutcome.Unchanged, new PlatformUserItem(userId, displayName, username, email, role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
         var emailChanged = credential.NormalizedEmail != (email is null ? null : LoginIdentifierNormalizer.NormalizeEmail(email));
         user.Rename(displayName);
         user.ChangeRole(role);
@@ -332,7 +453,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         { return new(PlatformChangeOutcome.LoginTaken); }
         await transaction.CommitAsync(cancellationToken);
-        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(userId, displayName, username, email, role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
+        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(userId, displayName, username, email, role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
     }
 
     public async Task<PlatformChange<PlatformUserItem>> DisableUserAsync(
@@ -353,7 +474,6 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
                 SELECT "Id" AS "Value" FROM users
                 WHERE "Role" = {(int)UserRole.PlatformAdmin}
                   AND "IsManuallyDisabled" = false
-                  AND "IsSecurityDisabled" = false
                   AND "IsNoMembershipDisabled" = false
                 FOR UPDATE
                 """).ToListAsync(cancellationToken);
@@ -364,7 +484,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         }
         if (user.IsManuallyDisabled && user.ManualDisableReason == reason)
         {
-            return new(PlatformChangeOutcome.Unchanged, new PlatformUserItem(userId, user.DisplayName, credential?.LoginIdentifier, credential?.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
+            return new(PlatformChangeOutcome.Unchanged, new PlatformUserItem(userId, user.DisplayName, credential?.LoginIdentifier, credential?.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
         }
 
         user.DisableManual(reason);
@@ -374,7 +494,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         await SecurityNotifications.RecordAsync(context, userId, NotificationEventTypes.SecurityAccountDisabled, now, cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(userId, user.DisplayName, credential?.LoginIdentifier, credential?.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
+        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(userId, user.DisplayName, credential?.LoginIdentifier, credential?.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
     }
 
     public async Task<PlatformChange<PlatformUserItem>> EnableUserAsync(
@@ -391,7 +511,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
 
         if (!user.IsManuallyDisabled)
         {
-            return new(PlatformChangeOutcome.Unchanged, new PlatformUserItem(userId, user.DisplayName, credential?.LoginIdentifier, credential?.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
+            return new(PlatformChangeOutcome.Unchanged, new PlatformUserItem(userId, user.DisplayName, credential?.LoginIdentifier, credential?.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
         }
 
         user.EnableManual();
@@ -400,7 +520,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         await SecurityNotifications.RecordAsync(context, userId, NotificationEventTypes.SecurityAccountEnabled, now, cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(userId, user.DisplayName, credential?.LoginIdentifier, credential?.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
+        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(userId, user.DisplayName, credential?.LoginIdentifier, credential?.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
     }
 
     public async Task<PlatformChange<PlatformUserItem>> AssignTemporaryPasswordAsync(
@@ -421,7 +541,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         var count = await context.TenantMemberships.CountAsync(row => row.UserId == targetUserId, cancellationToken);
-        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(targetUserId, user.DisplayName, credential.LoginIdentifier, credential.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
+        return new(PlatformChangeOutcome.Changed, new PlatformUserItem(targetUserId, user.DisplayName, credential.LoginIdentifier, credential.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
     }
 
     private static readonly SortMap<MembershipRow> MembershipSorts = SortMap<MembershipRow>.Create()

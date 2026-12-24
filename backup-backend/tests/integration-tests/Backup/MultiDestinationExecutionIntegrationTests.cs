@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using BackupPlatform.Agents.Capabilities;
+using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Backups;
@@ -89,6 +90,22 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         Assert.NotNull(claim);
         await BackupStoreHarness.StartAttemptAsync(store, claim!, at);
         return (started.Run!, claim!);
+    }
+
+    private async Task DispatchDeletionsAsync(string node, DateTimeOffset now) =>
+        await new RetentionStoreFacade(World.Options()).ClaimDueDeletionsAsync(node, now, TimeSpan.FromMinutes(1), 500, default);
+
+    private async Task<BackupReplica[]> ReplicasAsync(Multi multi, Guid runId) =>
+        [.. (await ReloadAsync(multi, runId)).Attempts.SelectMany(attempt => attempt.Artifacts).SelectMany(artifact => artifact.Replicas)];
+
+    private async Task<DeleteReplicaTaskSnapshot[]> ClaimBothAsync(AgentIdentity identity, TimeProvider clock)
+    {
+        var service = AgentReplicaDeletionTestKit.Service(World.Options(), clock);
+        var first = await service.ClaimAsync(identity, default);
+        var second = await service.ClaimAsync(identity, default);
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        return [first, second];
     }
 
     private async Task<BackupRun> ReloadAsync(Multi multi, Guid runId) => (await World.RunStore().GetRunAsync(multi.Agent.TenantId, runId, default))!;
@@ -332,26 +349,33 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         Assert.Equal("Unavailable", BackupOrchestrator.ToView(run).Replication!.Status);
         await World.AssertUsedAsync(multi.Agent.TenantId, 200);
         await World.AssertNoDriftAsync(multi.Agent.TenantId);
-        var retention = new RetentionStoreFacade(World.Options());
-        var first = await retention.ClaimDueDeletionsAsync("before-restart", T0, TimeSpan.FromMinutes(1), 10, default);
-        Assert.Equal(2, first.Count);
-        foreach (var deletion in first)
-            Assert.True(await retention.FailDeletionAsync(deletion.ReplicaId, deletion.LeaseToken, T0, BackupDeleteFailureCodes.StorageUnavailable, T0.AddMinutes(1), default));
+        await using (var context = fixture.CreatePlatformContext())
+            await AgentReplicaDeletionTestKit.EnableLifecycleAsync(context, multi.Agent);
+        var clock = new MutableClock(T0);
+        var identity = AgentReplicaDeletionTestKit.Identity(multi.Agent);
+        await DispatchDeletionsAsync("before-restart", clock.GetUtcNow());
+        var first = await ClaimBothAsync(identity, clock);
+        foreach (var task in first)
+            Assert.Equal(BackupMutationResult.Accepted, await AgentReplicaDeletionTestKit.Service(World.Options(), clock)
+                .CompleteAsync(identity, task.ReplicaId, AgentReplicaDeletionTestKit.Failure(task, DeleteReplicaFailureCodes.IoError), default));
         await World.AssertUsedAsync(multi.Agent.TenantId, 200);
-        retention = new RetentionStoreFacade(World.Options());
-        var retry = await retention.ClaimDueDeletionsAsync("restarted", T0.AddMinutes(1), TimeSpan.FromMinutes(1), 10, default);
-        Assert.Equal(first.Select(d => d.ReplicaId).Order(), retry.Select(d => d.ReplicaId).Order());
-        var recovered = await new RetentionStoreFacade(World.Options())
-            .ClaimDueDeletionsAsync("after-worker-crash", T0.AddMinutes(2), TimeSpan.FromMinutes(1), 10, default);
-        Assert.Equal(2, recovered.Count);
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await DispatchDeletionsAsync("restarted", clock.GetUtcNow());
+        var retry = await ClaimBothAsync(identity, clock);
+        Assert.Equal(first.Select(task => task.ReplicaId).Order(), retry.Select(task => task.ReplicaId).Order());
+        clock.Advance(AgentReplicaDeletionTestKit.Options.DeleteLeaseDuration);
+        var recovered = await ClaimBothAsync(identity, clock);
+        var service = AgentReplicaDeletionTestKit.Service(World.Options(), clock);
         foreach (var stale in retry)
-            Assert.False(await retention.CompleteDeletionAsync(stale.ReplicaId, stale.LeaseToken, T0.AddMinutes(2), default));
+            Assert.Equal(BackupMutationResult.Conflict, await service.CompleteAsync(identity, stale.ReplicaId, AgentReplicaDeletionTestKit.Success(stale), default));
         await World.AssertUsedAsync(multi.Agent.TenantId, 200);
-        foreach (var deletion in recovered)
-            Assert.True(await retention.CompleteDeletionAsync(deletion.ReplicaId, deletion.LeaseToken, T0.AddMinutes(2), default));
+        foreach (var task in recovered)
+            Assert.Equal(BackupMutationResult.Accepted, await service.CompleteAsync(identity, task.ReplicaId, AgentReplicaDeletionTestKit.Success(task), default));
         await World.AssertUsedAsync(multi.Agent.TenantId, 0);
         await World.AssertNoDriftAsync(multi.Agent.TenantId);
-        Assert.Empty(await retention.ClaimDueDeletionsAsync("again", T0.AddDays(1), TimeSpan.FromMinutes(1), 10, default));
+        clock.Advance(TimeSpan.FromDays(1));
+        await DispatchDeletionsAsync("again", clock.GetUtcNow());
+        Assert.Null(await service.ClaimAsync(identity, default));
         Assert.Equal(BackupArtifactState.Deleted, (await ReloadAsync(multi, started.Id)).CurrentAttempt.Artifacts.Single().State);
     }
 
@@ -373,33 +397,25 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         var run = await ReloadAsync(multi, started.Id);
         Assert.Equal(2, run.CurrentAttempt.Artifacts.Single().Replicas.Count);
         await World.AssertUsedAsync(multi.Agent.TenantId, 200);
-        var retention = new RetentionStoreFacade(World.Options());
-        Assert.DoesNotContain(await retention.ClaimDueDeletionsAsync("live", T0.AddMinutes(1), TimeSpan.FromMinutes(1), 100, default),
-            deletion => deletion.TenantId == multi.Agent.TenantId);
+        await DispatchDeletionsAsync("live", T0.AddMinutes(1));
+        Assert.All(await ReplicasAsync(multi, started.Id), replica => Assert.False(replica.WaitingForAgent));
         var expired = claim.Attempt.LeaseExpiresAt!.Value.AddSeconds(1);
         await World.RunStore().ExpireStaleAsync(expired, default);
         Assert.Equal(BackupStatus.AgentLost, (await ReloadAsync(multi, started.Id)).Attempts.Single(attempt => attempt.Id == claim.Attempt.Id).Status);
         var finalKey = Key("sftp", claim);
         var slash = finalKey.LastIndexOf('/');
-        var partialKey = finalKey[..(slash + 1)] + "." + finalKey[(slash + 1)..] + ".partial";
+        var partialKey = finalKey[..(slash + 1)] + BackupPlatform.StorageProviders.Abstractions.TemporaryObjectName.Fixed(finalKey[(slash + 1)..]);
         var lockId = BackupPlatform.Infrastructure.Backups.BackupTransferLock.Id(multi.Sftp.Id, partialKey);
         await using (var writer = fixture.CreatePlatformContext())
             await writer.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO backup_transfer_leases (\"LockId\",\"OwnerId\",\"ExpiresAt\") VALUES ({lockId}, {Guid.NewGuid()}, clock_timestamp() + interval '5 minutes')");
-        var restarted = new RetentionStoreFacade(World.Options());
-        var first = (await restarted.ClaimDueDeletionsAsync("restarted", expired, TimeSpan.FromMinutes(1), 100, default))
-            .Where(deletion => deletion.TenantId == multi.Agent.TenantId).ToArray();
-        Assert.Equal("google-drive", Assert.Single(first).StorageProvider);
+        await DispatchDeletionsAsync("restarted", expired);
+        Assert.Equal(["google-drive"], (await ReplicasAsync(multi, started.Id)).Where(replica => replica.WaitingForAgent).Select(replica => replica.StorageProvider));
         await using (var release = fixture.CreatePlatformContext())
             await release.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM backup_transfer_leases WHERE \"LockId\" = {lockId}");
-        var second = (await restarted.ClaimDueDeletionsAsync("restarted", expired, TimeSpan.FromMinutes(1), 100, default))
-            .Where(deletion => deletion.TenantId == multi.Agent.TenantId).ToArray();
-        Assert.Equal("sftp", Assert.Single(second).StorageProvider);
-        var deletions = first.Concat(second).ToArray();
-        Assert.All(deletions, deletion =>
-        {
-            Assert.Equal(multi.Agent.TenantId, deletion.TenantId);
-            Assert.Equal(Key(deletion.StorageProvider, claim), deletion.Key);
-        });
+        await DispatchDeletionsAsync("restarted", expired);
+        var dispatched = await ReplicasAsync(multi, started.Id);
+        Assert.Equal(["google-drive", "sftp"], dispatched.Where(replica => replica.WaitingForAgent).Select(replica => replica.StorageProvider).Order());
+        Assert.All(dispatched, replica => Assert.Equal((multi.Agent.TenantId, Key(replica.StorageProvider, claim)), (replica.TenantId, replica.Key)));
         Assert.Equal(BackupMutationResult.Conflict, await World.RunStore().RecordTransferAsync(command with { Now = expired },
             new BackupTransferIntent(multi.Sftp.Id, Key("sftp", claim), 100, BackupStoreHarness.ArtifactHash), default));
         await World.AssertUsedAsync(multi.Agent.TenantId, 200);
@@ -430,10 +446,8 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         Assert.Equal("Degraded", BackupOrchestrator.ToView(run).Replication!.Status);
         await World.AssertUsedAsync(multi.Agent.TenantId, expectedBytes);
         await World.AssertNoDriftAsync(multi.Agent.TenantId);
-        var due = await new RetentionStoreFacade(World.Options())
-            .ClaimDueDeletionsAsync("cleanup", T0, TimeSpan.FromMinutes(1), 100, default);
-        var deletion = Assert.Single(due, candidate => candidate.TenantId == multi.Agent.TenantId);
-        Assert.Equal("google-drive", deletion.StorageProvider);
+        await DispatchDeletionsAsync("cleanup", T0);
+        Assert.Equal("google-drive", Assert.Single(await ReplicasAsync(multi, started.Id), replica => replica.WaitingForAgent).StorageProvider);
     }
 
     [Fact]
@@ -479,8 +493,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         await BackupStoreHarness.CompleteAsync(World.RunStore(), claim, Report(multi, T0, 100, new HashSet<string> { "central", "sftp" }), T0);
         var artifactId = (await ReloadAsync(multi, started.Id)).CurrentAttempt.Artifacts.Single().Id;
 
-        await using var connection = new NpgsqlConnection(fixture.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(fixture.ConnectionString);
         await using var duplicate = new NpgsqlCommand("""
             INSERT INTO backup_replicas ("Id","TenantId","ArtifactId","StorageProvider","StorageTarget","StorageConnectionId","ExecutionLocation","Key","SizeBytes","Checksum","ChecksumAlgorithm",
                 "VerificationState","VerificationMethod","CreatedAt","VerifiedAt","Status","DeleteAttempts")
@@ -498,20 +511,17 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
 
 
     [Fact]
-    public async Task Retention_touches_nothing_before_expiry_then_moves_every_replica_including_an_orphan()
+    public async Task Retention_moves_every_approved_replica_including_an_orphan()
     {
         var multi = await SetupAsync(required: 2);
         var (started, claim) = await StartAndClaimAsync(multi, T0);
         await BackupStoreHarness.CompleteAsync(World.RunStore(), claim, Report(multi, T0, 100, new HashSet<string> { "central", "sftp" }, new HashSet<string> { "google-drive" }, claim), T0);
         var artifactId = (await ReloadAsync(multi, started.Id)).CurrentAttempt.Artifacts.Single().Id;
-        var expiry = (await ReloadAsync(multi, started.Id)).CurrentAttempt.Artifacts.Single().RetentionExpiresAt;
 
-        int before = 0, after = 0;
-        await World.ChangeArtifactAsync(artifactId, artifact => before = artifact.ApplyRetention(T0.AddMinutes(1)));
-        await World.ChangeArtifactAsync(artifactId, artifact => after = artifact.ApplyRetention(expiry!.Value.AddMinutes(1)));
+        var moved = 0;
+        await World.ChangeArtifactAsync(artifactId, artifact => moved = artifact.ApplyRetention(T0.AddDays(40), artifact.Replicas.Select(replica => replica.Id).ToHashSet()));
 
-        Assert.Equal(0, before);
-        Assert.Equal(2, after);
+        Assert.Equal(2, moved);
         await using var context = fixture.CreatePlatformContext();
         var replicas = await context.BackupReplicas.AsNoTracking().Where(r => r.ArtifactId == artifactId).ToListAsync();
         Assert.All(replicas, replica => Assert.Equal(BackupReplicaStatus.DeletePending, replica.Status));

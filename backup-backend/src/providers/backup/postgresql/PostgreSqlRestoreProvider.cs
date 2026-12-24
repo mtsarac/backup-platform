@@ -11,6 +11,7 @@ namespace BackupPlatform.BackupProviders.PostgreSql;
 
 public sealed class PostgreSqlRestoreProvider : IDatabaseRestoreProvider, IRestoreVerificationProvider
 {
+    internal const string AutovacuumWorkerBackendType = "autovacuum worker";
     private readonly ILogger<PostgreSqlRestoreProvider> _logger;
     private readonly PostgreSqlClientTools _tools;
     private readonly TimeProvider _clock;
@@ -29,12 +30,11 @@ public sealed class PostgreSqlRestoreProvider : IDatabaseRestoreProvider, IResto
         try
         {
             ValidateName(request.DatabaseName, request.Mode);
-            var tool = await RestoreToolAsync(cancellationToken).ConfigureAwait(false);
+            await RestoreToolAsync(cancellationToken).ConfigureAwait(false);
             items.Add(Pass("postgres.tools", "pg_restore is available."));
             var target = PostgreSqlConnectionTarget.Create(connection, credential);
             await using var session = await PostgreSqlSession.OpenAsync(target, "postgres", _logger, cancellationToken).ConfigureAwait(false);
             await CheckTargetAsync(session, request.DatabaseName, request.Mode, request.TerminateActiveConnections, items, cancellationToken).ConfigureAwait(false);
-            _ = tool;
         }
         catch (Exception exception) when (IsExpected(exception)) { items.Add(FailedItem("postgres.restore", exception)); }
         return new BackupPreCheckReport(items);
@@ -47,7 +47,7 @@ public sealed class PostgreSqlRestoreProvider : IDatabaseRestoreProvider, IResto
         {
             var tool = await RestoreToolAsync(cancellationToken).ConfigureAwait(false);
             var path = AgentFile(request.AgentFile);
-            var inspection = await PostgreSqlArchive.ReadAsync(path, tool, request.RunVerifyOnly, request.VerifyTimeout, _clock, cancellationToken).ConfigureAwait(false);
+            var inspection = await PostgreSqlArchive.ReadAsync(path, tool, request.RunVerifyOnly, request.VerifyTimeout, request.Clock ?? _clock, cancellationToken).ConfigureAwait(false);
             return new RestoreInspectionResult(inspection, null);
         }
         catch (Exception exception) when (IsExpected(exception))
@@ -145,7 +145,7 @@ public sealed class PostgreSqlRestoreProvider : IDatabaseRestoreProvider, IResto
             throw PostgreSqlArchive.Failure(RestoreReasonCodes.TargetDatabaseExists, "A new restore never overwrites an existing database.");
         if (mode == DatabaseRestoreMode.ReplaceExistingDatabase && database is null)
             throw PostgreSqlArchive.Failure(RestoreReasonCodes.TargetDatabaseMissing, "Replacement requires an existing database and explicit upstream overwrite confirmation.");
-        if (database is not null && !terminate && await session.ScalarAsync("SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = @name)", token, ("name", name)).ConfigureAwait(false) is true)
+        if (database is not null && !terminate && await session.ScalarAsync("SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = @name AND backend_type IS DISTINCT FROM @autovacuumWorker)", token, ("name", name), ("autovacuumWorker", AutovacuumWorkerBackendType)).ConfigureAwait(false) is true)
             throw PostgreSqlArchive.Failure(RestoreReasonCodes.TargetInUse, "The target has active connections and session termination was not permitted.");
         items.Add(Pass("postgres.target", "The target database matches the selected restore mode."));
         return new RestoreTargetInfo(new DatabaseInstanceInfo(DatabaseEngineId.PostgreSql, "PostgreSQL", null, server.Version, null, server.HostPlatform),
@@ -197,18 +197,8 @@ public sealed class PostgreSqlRestoreProvider : IDatabaseRestoreProvider, IResto
         if (exception is PostgreSqlRestoreException postgres) return new(kind, stage, postgres.ReasonCode, postgres.Message, postgres.Cause);
         if (exception is DatabaseProviderException provider)
         {
-            var (code, cause) = provider.Kind switch
-            {
-                DatabaseFailureKind.AuthenticationFailed => (PostgreSqlReasons.AuthenticationFailed, BackupFailureCause.AuthenticationFailed),
-                DatabaseFailureKind.PermissionDenied => (PostgreSqlReasons.PermissionDenied, BackupFailureCause.PermissionDenied),
-                DatabaseFailureKind.Timeout => (PostgreSqlReasons.ConnectionTimeout, BackupFailureCause.Timeout),
-                DatabaseFailureKind.InvalidConfiguration => (PostgreSqlReasons.ConnectionSettingsInvalid, BackupFailureCause.Unclassified),
-                DatabaseFailureKind.ServerCertificateUntrusted => (PostgreSqlReasons.ServerCertificateUntrusted, BackupFailureCause.ServerCertificateUntrusted),
-                DatabaseFailureKind.ServerTlsUnavailable => (PostgreSqlReasons.ServerTlsUnavailable, BackupFailureCause.InvalidConfiguration),
-                DatabaseFailureKind.Unreachable => (PostgreSqlReasons.ServerUnreachable, BackupFailureCause.DatabaseUnavailable),
-                _ => (PostgreSqlReasons.UnexpectedError, BackupFailureCause.Unclassified)
-            };
-            return new(kind, stage, code, provider.Message, cause);
+            var failure = PostgreSqlFailures.FromConnection(provider, PostgreSqlReasons.UnexpectedError);
+            return new(kind, stage, failure.ReasonCode, failure.Message, failure.Cause);
         }
         return new(kind, stage, PostgreSqlReasons.ArchiveInvalid, "The archive or client tool could not be read safely. Details are available to the agent administrator.");
     }

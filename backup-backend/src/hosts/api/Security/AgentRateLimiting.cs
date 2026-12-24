@@ -18,6 +18,7 @@ public sealed class AgentRateLimitOptions
     public int ConnectPerAgent { get; init; } = 20;
     public int PasskeyLoginOptionsPerClient { get; init; } = 30;
     public int DemoRequestsPerClient { get; init; } = 5;
+    public int ParallelDeletionChecksPerTenant { get; init; } = 2;
 
     public static class Policies
     {
@@ -28,6 +29,7 @@ public sealed class AgentRateLimitOptions
         public const string Connect = "agent-connect";
         public const string PasskeyLoginOptions = "passkey-login-options";
         public const string DemoRequests = "demo-requests";
+        public const string DeletionCheck = "deletion-check";
     }
 }
 
@@ -141,6 +143,17 @@ public static class AgentRateLimiting
                 var limits = context.RequestServices.GetRequiredService<AgentRateLimitOptions>();
                 return RateLimitPartition.GetSlidingWindowLimiter(AgentClientKey.From(context.Connection.RemoteIpAddress),
                     _ => Window(limits, limits.DemoRequestsPerClient));
+            });
+            options.AddPolicy(AgentRateLimitOptions.Policies.DeletionCheck, context =>
+            {
+                var limits = context.RequestServices.GetRequiredService<AgentRateLimitOptions>();
+                return RateLimitPartition.GetConcurrencyLimiter(context.Request.RouteValues["tenantId"]?.ToString() ?? string.Empty,
+                    _ => new ConcurrencyLimiterOptions
+                    {
+                        PermitLimit = limits.ParallelDeletionChecksPerTenant,
+                        QueueLimit = limits.ParallelDeletionChecksPerTenant * 4,
+                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst
+                    });
             });
             options.OnRejected = async (context, cancellationToken) =>
             {

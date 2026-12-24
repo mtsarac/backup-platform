@@ -43,10 +43,14 @@ Once the stack is running, copy the shares to offline media and remove them from
 
 ```sh
 docker compose cp api:/app/recovery-kit ./recovery-kit
-docker compose exec api rm -f /app/recovery-kit/recovery-share-*.bpshare
+docker compose exec api sh -c 'rm -f /app/recovery-kit/recovery-share-*.bpshare'
+docker compose exec api ls /app/recovery-kit
 ```
 
-For a production deployment prefix both commands with
+The listing must show only `recovery-public.pem`. An earlier form of the removal command, without `sh -c`, reported success
+and removed nothing: if you used it, run the two `exec` commands on that server now.
+
+For a production deployment prefix all three commands with
 `docker compose -f deploy/docker-compose.prod.yml --env-file .env.prod` (or use the Traefik compose file). Hand each
 share to a different custodian and keep `recovery-public.pem` where the platform reads it.
 
@@ -168,8 +172,7 @@ on stderr, and the file must be shredded afterwards.
 The platform rows (tenants, jobs, storage settings, history) cannot be rebuilt, but the customer data can: the
 artifacts in storage plus the shares are enough.
 
-1. Collect the artifacts from every storage target, keeping their relative paths: the central storage root
-   (`<root>/tenants/<scope>/...`) or the SFTP, S3 or SMB replica.
+1. Collect the artifacts from every storage target, keeping their relative paths: the `<scope>/...` folders under each registered central storage area root, or the SFTP, S3 or SMB replica.
 2. Each `.bpe` artifact describes itself well enough to restore without the platform. Its header lists the
    recipient key ids, and the recovery key must be one of them (`bp-decrypt` names every recipient when the
    supplied key does not match). After decryption the engine archive carries its own header, for example the

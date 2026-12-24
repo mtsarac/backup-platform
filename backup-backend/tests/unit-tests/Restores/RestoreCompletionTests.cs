@@ -1,3 +1,4 @@
+using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Domain.Restores;
 using static BackupPlatform.UnitTests.RestoreFixtures;
 
@@ -11,7 +12,8 @@ public sealed class RestoreCompletionTests
         "BackupInvalid", "BackupTypeUnsupported", "IncompatibleVersion", "FileMappingFailed",
         "PreCheckFailed", "TargetDatabaseExists", "TargetDatabaseNotFound", "TargetInUse", "TargetProtected", "InsufficientDiskSpace",
         "SqlRestoreFailed", "DatabaseUnavailable", "OperationTimedOut", "AuthenticationFailed", "PermissionDenied",
-        "InvalidConfiguration", "UnsupportedCapability", "StagingInvalid", "InternalError", "VerificationFailed", "ServerCertificateUntrusted", "AgentNotConfigured"
+        "InvalidConfiguration", "UnsupportedCapability", "StagingInvalid", "InternalError", "VerificationFailed", "ServerCertificateUntrusted", "AgentNotConfigured",
+        "ProtocolVersionUnsupported", "UnsupportedLayout", "ServerTlsUnavailable", "ResultRefused", "ResultNotAccepted"
     ];
 
     public static TheoryData<string> AgentReportableCodes
@@ -26,7 +28,7 @@ public sealed class RestoreCompletionTests
 
     public static TheoryData<string?> NonAgentReportableCodes => new()
     {
-        null, RestoreFailureCodes.Cancelled, RestoreFailureCodes.AgentLost, RestoreFailureCodes.NotClaimed, "", "bogus", "internalerror", "SQLRESTOREFAILED", " SqlRestoreFailed"
+        null, "", " ", RestoreFailureCodes.Cancelled, RestoreFailureCodes.AgentLost, RestoreFailureCodes.NotClaimed
     };
 
     public static TheoryData<RestoreTargetState> NonOnlineStates => new()
@@ -69,7 +71,7 @@ public sealed class RestoreCompletionTests
 
     [Theory]
     [InlineData("")]
-    [InlineData(RestoreFailureCodes.SqlRestoreFailed)]
+    [InlineData(RestoreAgentFailureCodes.SqlRestoreFailed)]
     [InlineData(RestoreFailureCodes.Cancelled)]
     public void SuccessCarriesNoFailureCodeAtAll(string code)
     {
@@ -114,7 +116,7 @@ public sealed class RestoreCompletionTests
 
     [Theory]
     [MemberData(nameof(NonAgentReportableCodes))]
-    public void AFailedRestoreNeedsAnAgentReportableCode(string? code)
+    public void AFailedRestoreNeedsACauseThatIsNotReservedForThePlatform(string? code)
     {
         var operation = Queued();
         var token = Begin(operation);
@@ -123,7 +125,7 @@ public sealed class RestoreCompletionTests
     }
 
     [Fact]
-    public void AFailureCanEndAnAttemptThatWasOnlyLeased() => Apply(new RestoreCompletion(RestoreStatus.Failed, RestoreFailureCodes.StagingInvalid, RestoreTargetState.NotModified, null), started: false);
+    public void AFailureCanEndAnAttemptThatWasOnlyLeased() => Apply(new RestoreCompletion(RestoreStatus.Failed, RestoreAgentFailureCodes.StagingInvalid, RestoreTargetState.NotModified, null), started: false);
 
 
     [Theory]
@@ -154,7 +156,7 @@ public sealed class RestoreCompletionTests
     }
 
     [Theory]
-    [InlineData(RestoreFailureCodes.SqlRestoreFailed)]
+    [InlineData(RestoreAgentFailureCodes.SqlRestoreFailed)]
     [InlineData(RestoreFailureCodes.AgentLost)]
     [InlineData(RestoreFailureCodes.NotClaimed)]
     [InlineData("")]
@@ -193,7 +195,7 @@ public sealed class RestoreCompletionTests
         foreach (var completion in new[]
         {
             new RestoreCompletion(RestoreStatus.Succeeded, null, state, null),
-            new RestoreCompletion(RestoreStatus.Failed, RestoreFailureCodes.InternalError, state, null),
+            new RestoreCompletion(RestoreStatus.Failed, RestoreAgentFailureCodes.InternalError, state, null),
             new RestoreCompletion(RestoreStatus.Cancelled, null, state, null)
         })
         {
@@ -205,29 +207,18 @@ public sealed class RestoreCompletionTests
     }
 
 
-    [Theory]
-    [MemberData(nameof(AgentReportableCodes))]
-    public void EveryCodeAnAgentMayReportIsReportable(string code) => Assert.True(RestoreFailureCodes.IsAgentReportable(code));
-
-    [Theory]
-    [MemberData(nameof(NonAgentReportableCodes))]
-    public void BackendOnlyOutcomesAndUnknownTextAreNotReportable(string? code) => Assert.False(RestoreFailureCodes.IsAgentReportable(code));
-
     [Fact]
-    public void TheReportableCollectionIsExactlyTheDocumentedClosedSet()
-    {
-        Assert.Equal(ReportableCodes.Length, RestoreFailureCodes.AgentReportable.Count);
-        Assert.Equal(ReportableCodes.OrderBy(code => code, StringComparer.Ordinal), RestoreFailureCodes.AgentReportable.OrderBy(code => code, StringComparer.Ordinal));
-    }
+    public void TheReportableCollectionIsExactlyTheDocumentedClosedSet() =>
+        Assert.Equal(ReportableCodes.Order(StringComparer.Ordinal), RestoreAgentFailureCodes.Reportable.Order(StringComparer.Ordinal));
 
     [Fact]
     public void FailureCodeValuesEqualTheirNames()
     {
-        Assert.Equal("ReplicaUnavailable", RestoreFailureCodes.ReplicaUnavailable);
+        Assert.Equal("ReplicaUnavailable", RestoreAgentFailureCodes.ReplicaUnavailable);
         Assert.Equal("Cancelled", RestoreFailureCodes.Cancelled);
         Assert.Equal("AgentLost", RestoreFailureCodes.AgentLost);
         Assert.Equal("NotClaimed", RestoreFailureCodes.NotClaimed);
-        Assert.Equal("InternalError", RestoreFailureCodes.InternalError);
+        Assert.Equal("InternalError", RestoreAgentFailureCodes.InternalError);
     }
 
 

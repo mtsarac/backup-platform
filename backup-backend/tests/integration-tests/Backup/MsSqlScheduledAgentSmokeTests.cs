@@ -305,8 +305,7 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
 
     private async Task<int> RunCountAsync(Guid jobId)
     {
-        await using var connection = new NpgsqlConnection(database.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(database.ConnectionString);
         await using var command = new NpgsqlCommand("SELECT count(*) FROM backup_runs WHERE \"JobId\" = @job", connection);
         command.Parameters.AddWithValue("job", jobId);
         return Convert.ToInt32(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);

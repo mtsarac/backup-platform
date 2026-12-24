@@ -10,5 +10,5 @@ type CardProps<T extends ElementType> = { as?: T; tone?: keyof typeof tones; pad
 
 export function Card<T extends ElementType = 'div'>({ as, tone = 'default', padding = 'md', className, ...props }: CardProps<T>) {
   const Component: ElementType = as ?? 'div'
-  return <Component className={cn(cardClass, tones[tone], paddings[padding], className)} {...props} />
+  return <Component data-slot="card" className={cn(cardClass, tones[tone], paddings[padding], className)} {...props} />
 }

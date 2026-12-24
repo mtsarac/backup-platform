@@ -98,6 +98,7 @@ public sealed record DatabaseBackupPipelineRequest
 
     public ArtifactEncryption? Encryption { get; init; }
     public Guid AttemptId { get; init; }
+    public DatabaseBackupType BackupType { get; init; } = DatabaseBackupType.Full;
     public bool ResumeTransfer { get; init; }
     public CancellationToken PauseToken { get; init; }
     public CancellationToken TimeRulePauseToken { get; init; }

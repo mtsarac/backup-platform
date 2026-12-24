@@ -6,15 +6,33 @@ namespace BackupPlatform.Api.Health;
 
 public sealed record HealthProbeSettings(string RuntimeConnectionString, string MigrationConnectionString);
 
-public sealed class ReadinessProbe(PlatformDbContext database, HealthProbeSettings settings)
+public sealed class ReadinessProbe(PlatformDbContext database, HealthProbeSettings settings, StorageReadinessProbe storage, ILogger<ReadinessProbe> logger)
 {
     private const int TimeoutSeconds = 5;
 
     public async Task<IReadOnlyList<HealthCheckResult>> RunAsync(CancellationToken cancellationToken) =>
-    [
-        await CheckAsync("database", DatabaseAsync, cancellationToken),
-        await CheckAsync("migrations", MigrationsAsync, cancellationToken)
-    ];
+        await Task.WhenAll(
+            CheckAsync("database", DatabaseAsync, cancellationToken),
+            CheckAsync("migrations", MigrationsAsync, cancellationToken),
+            StorageAsync(cancellationToken));
+
+    private async Task<HealthCheckResult> StorageAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await storage.EvaluateAsync(cancellationToken);
+            return new HealthCheckResult("storage", result.Outcome, result.Codes);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning("Storage readiness check failed ({ExceptionType}).", exception.GetType().Name);
+            return new HealthCheckResult("storage", StorageReadinessOutcome.Fail, [StorageReadinessCode.Unavailable]);
+        }
+    }
 
     private static async Task<HealthCheckResult> CheckAsync(string code, Func<CancellationToken, Task> check, CancellationToken cancellationToken)
     {

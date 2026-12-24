@@ -43,6 +43,19 @@ public sealed class SmbStorageProvider(SmbStorageOptions configuration,
     public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken token) =>
         Run(key, (provider, cancellation) => provider.DeleteAsync(key, cancellation), (store, credential, cancellation) => store.DeleteAsync(key, credential, cancellation), token);
 
+    public async Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        if (!FileSystemStorageProvider.IsRetainedUploadName(key, providerState))
+            throw new StorageException(StorageFailureKind.InvalidConfiguration, "Invalid retained upload identity.");
+        await Run(key, async (provider, cancellation) =>
+            {
+                await provider.AbortTransferAsync(key, providerState, cancellation).ConfigureAwait(false);
+                return true;
+            },
+            (store, credential, cancellation) => store.DeleteAsync(new(string.Join('/', key.Segments.SkipLast(1).Append(providerState))), credential, cancellation), token).ConfigureAwait(false);
+    }
+
     public async Task<Stream> OpenReadAsync(StorageObjectKey key, CancellationToken token)
     {
         if (OperatingSystem.IsWindows()) return await Run(key, (provider, cancellation) => provider.OpenReadAsync(key, cancellation), null, token);

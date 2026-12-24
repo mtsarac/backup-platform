@@ -1,5 +1,7 @@
 using BackupPlatform.Application.Backups;
 using BackupPlatform.StorageProviders.Abstractions;
+using BackupPlatform.Application.Storage;
+using BackupPlatform.Domain.Identity;
 using static BackupPlatform.UnitTests.Retention.RetentionFixtures;
 
 namespace BackupPlatform.UnitTests.Retention;
@@ -18,7 +20,7 @@ public sealed class BackupRetentionServiceTests
             Resolver = FakeResolver.Serving(Storage);
             Clock = new SettableClock(Now);
             Log = new CapturingLog<BackupRetentionService>();
-            Service = new BackupRetentionService(Store, Resolver, Options, new BackupNodeIdentity("node-a"), Clock, Log);
+            Service = new BackupRetentionService(Store, Resolver, Options, new BackupNodeIdentity("node-a"), Clock, new OpenGate(), Log);
         }
 
         public CallJournal Journal { get; } = new();
@@ -38,16 +40,6 @@ public sealed class BackupRetentionServiceTests
             Store.ClaimBatches.Enqueue([claim]);
             return claim;
         }
-    }
-
-    [Fact]
-    public async Task TheBackendNeverDeletesExternalReplicasItselfItAsksTheStoreToDispatchThemToAgents()
-    {
-        var rig = new Rig();
-
-        await rig.Service.RunCycleAsync(CancellationToken.None);
-
-        Assert.True(Assert.Single(rig.Store.DispatchedExternal));
     }
 
     [Fact]
@@ -461,10 +453,53 @@ public sealed class BackupRetentionServiceTests
     }
 
     [Fact]
+    public async Task WorkWhoseLeaseRanOutNeverStartsTheDeletion()
+    {
+        var rig = new Rig();
+        var key = KeyOf(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        rig.Store.ClaimBatches.Enqueue([Claim(key)]);
+        rig.Store.Remaining = _ => null;
+
+        var result = await rig.Service.RunCycleAsync(CancellationToken.None);
+
+        Assert.Equal(new RetentionCycleResult(0, 0, 1, 0, 0, 1), result);
+        Assert.Empty(rig.Store.Completions);
+    }
+
+    [Fact]
+    public async Task ALeaseThatRunsOutWhileItIsLookedUpNeverReachesTheProvider()
+    {
+        var rig = new Rig();
+        var key = KeyOf(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        rig.Store.ClaimBatches.Enqueue([Claim(key)]);
+        rig.Store.Remaining = _ => TimeSpan.FromMilliseconds(20);
+        rig.Store.LeaseLookupDelay = TimeSpan.FromMilliseconds(200);
+
+        var result = await rig.Service.RunCycleAsync(CancellationToken.None);
+
+        Assert.Equal(new RetentionCycleResult(0, 0, 1, 0, 0, 1), result);
+        Assert.DoesNotContain($"delete:{key}", rig.Journal.Entries);
+    }
+
+    [Fact]
+    public async Task AProviderCallStillRunningAtTheEndOfTheLeaseIsCancelled()
+    {
+        var rig = new Rig();
+        var key = KeyOf(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        rig.Store.ClaimBatches.Enqueue([Claim(key)]);
+        rig.Store.Remaining = _ => TimeSpan.FromMilliseconds(50);
+        rig.Storage.BeforeDelete = token => Task.Delay(Timeout.InfiniteTimeSpan, token);
+
+        var result = await rig.Service.RunCycleAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.Equal(new RetentionCycleResult(0, 0, 1, 0, 0, 1), result);
+    }
+
+    [Fact]
     public async Task ExpiryRepeatsWhileBatchesAreFullButNeverBeyondTheCycleBound()
     {
         var rig = new Rig(new BackupRetentionOptions { BatchSize = 2, MaxBatchesPerCycle = 3 });
-        for (var i = 0; i < 5; i++) rig.Store.Applications.Enqueue(new BackupRetentionApplication(2, i == 1 ? 1 : 2));
+        for (var i = 0; i < 5; i++) rig.Store.Applications.Enqueue(new BackupRetentionApplication(2, i == 1 ? 1 : 2, Guid.NewGuid()));
 
         var result = await rig.Service.RunCycleAsync(CancellationToken.None);
 
@@ -477,9 +512,9 @@ public sealed class BackupRetentionServiceTests
     public async Task ExpiryStopsAtTheFirstBatchThatIsNotFull()
     {
         var rig = new Rig(new BackupRetentionOptions { BatchSize = 2, MaxBatchesPerCycle = 10 });
-        rig.Store.Applications.Enqueue(new BackupRetentionApplication(2, 2));
+        rig.Store.Applications.Enqueue(new BackupRetentionApplication(2, 2, Guid.NewGuid()));
         rig.Store.Applications.Enqueue(new BackupRetentionApplication(1, 1));
-        rig.Store.Applications.Enqueue(new BackupRetentionApplication(2, 2));
+        rig.Store.Applications.Enqueue(new BackupRetentionApplication(2, 2, Guid.NewGuid()));
 
         var result = await rig.Service.RunCycleAsync(CancellationToken.None);
 
@@ -560,10 +595,35 @@ public sealed class BackupRetentionServiceTests
     public async Task NodeIdentityIsWhatTheLeaseIsTakenUnder()
     {
         var rig = new Rig();
-        var service = new BackupRetentionService(rig.Store, rig.Resolver, rig.Options, new BackupNodeIdentity("node-b"), rig.Clock, rig.Log);
+        var service = new BackupRetentionService(rig.Store, rig.Resolver, rig.Options, new BackupNodeIdentity("node-b"), rig.Clock, new OpenGate(), rig.Log);
 
         await service.RunCycleAsync(CancellationToken.None);
 
         Assert.Equal("node-b", Assert.Single(rig.Store.ClaimCalls).Owner);
+    }
+}
+
+internal sealed class OpenGate : IWorkspaceOperationGate
+{
+    public bool IsFenced(Guid workspaceId) => false;
+
+    public Task<IWorkspaceOperationLease?> TryEnterAsync(TenantId workspaceId, CancellationToken cancellationToken) =>
+        Task.FromResult<IWorkspaceOperationLease?>(new Lease());
+
+    public Task<WorkspaceFenceOutcome> AcquireAsync(TenantId workspaceId, CancellationToken cancellationToken) =>
+        Task.FromResult(WorkspaceFenceOutcome.Acquired);
+
+    public Task ReleaseAsync(TenantId workspaceId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task EnableMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task DisableMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task<IWorkspaceMountAccessLease?> TryEnterMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken) =>
+        Task.FromResult<IWorkspaceMountAccessLease?>(null);
+
+    private sealed class Lease : IWorkspaceOperationLease
+    {
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

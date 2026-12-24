@@ -52,7 +52,7 @@ export function DeliveriesSection() {
     { name: 'eventType', label: tx('Olay türü'), names: { '': all, ...Object.fromEntries([...visibleEventTypes(), 'test' as const].map(item => [item, eventTypeLabels[item]])) } },
   ]
 
-  return <Section title={tx("Gönderim geçmişi")} description={tx("En yeni bildirim gönderimleri; silinen kanalların kayıtları korunur.")}>
+  return <Section flush title={tx("Gönderim geçmişi")} description={tx("En yeni bildirim gönderimleri; silinen kanalların kayıtları korunur.")}>
     <div className="space-y-4">
       <DataTable
         toolbar={{
@@ -81,6 +81,7 @@ export function DeliveriesSection() {
         caption={tx('Gönderim geçmişi')}
         sort={sortProps(state)}
         isPending={deliveries.isPending}
+        isFetching={deliveries.isFetching}
         error={deliveries.error}
         onRetry={() => void deliveries.refetch()}
         emptyMessage={state.filtering ? tx("Aramayla eşleşen kayıt yok.") : tx("Gönderim kaydı bulunamadı.")}

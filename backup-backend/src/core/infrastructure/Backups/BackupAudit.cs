@@ -96,7 +96,6 @@ internal static class BackupAudit
             {
                 ["jobId"] = run.JobId.ToString("D"), ["runId"] = run.Id.ToString("D"), ["attemptId"] = run.CurrentAttempt.Id.ToString("D"),
                 ["attemptNumber"] = run.CurrentAttempt.Number, ["status"] = status.ToString(), ["result"] = status.ToString(),
-                ["terminalReason"] = reason is null ? null : BackupFailureCodes.IsAgentReportable(reason) ||
-                    reason is BackupFailureCodes.AgentLost or BackupFailureCodes.Cancelled or BackupFailureCodes.ScheduleGraceExpired ? reason : "Unknown"
+                ["terminalReason"] = reason is null || BackupFailureCodes.IsKnown(reason) ? reason : "Unknown"
             }));
 }

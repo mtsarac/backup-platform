@@ -35,7 +35,7 @@ test('validation: too short, mismatch, same as current, breached password; nothi
   await signIn(page, u.login, u.password)
   const f = form(page)
   await f.next.fill('short'); await f.again.fill('short'); await f.submit.click()
-  await expect(page.getByRole('alert')).toContainText('en az 12 karakter')
+  await expect(page.getByRole('alert')).toContainText('en az 8 karakter')
   await f.next.fill(NEW); await f.again.fill(`${NEW}-different`); await f.submit.click()
   await expect(page.getByRole('alert')).toContainText('eşleşmiyor')
   await f.next.fill(u.password); await f.again.fill(u.password); await f.submit.click()

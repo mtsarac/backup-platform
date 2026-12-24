@@ -25,9 +25,7 @@ public sealed class ExternalReplicaDeletionTests
     private static async Task EnableLifecycleAsync(RetentionServiceWorld world, StoreAgent agent)
     {
         await using var context = world.Harness.Database.CreatePlatformContext();
-        context.AgentCapabilities.Add(new AgentCapabilityRecord(agent.AgentId, agent.TenantId, ReplicaLifecycleProtocol.Capability, CapabilitySupport.Supported, null, "revision-1",
-            RetentionServiceWorld.Accepted));
-        await context.SaveChangesAsync();
+        await AgentReplicaDeletionTestKit.EnableLifecycleAsync(context, agent);
     }
 
     private static async Task<DeleteReplicaTaskSnapshot> DispatchAndClaimAsync(RetentionServiceWorld world, SeededWorld seed, MutableClock clock, StoreAgent claimant)
@@ -81,7 +79,7 @@ public sealed class ExternalReplicaDeletionTests
             var stranger = await world.Harness.AddAgentAsync();
             await EnableLifecycleAsync(world, stranger);
             Assert.Null(await Service(world, clock).ClaimAsync(AgentReplicaDeletionTestKit.Identity(stranger), default));
-            Assert.Empty(await world.Store(Options).ClaimDueDeletionsAsync("other-backend", Due, Options.DeleteLeaseDuration, 100, default, dispatchExternalToAgents: true));
+            Assert.Empty(await world.Store(Options).ClaimDueDeletionsAsync("other-backend", Due, Options.DeleteLeaseDuration, 100, default));
             var colleague = await world.Harness.AddAgentToAsync(seed.Agent.TenantId);
             var sibling = new StoreAgent(seed.Agent.TenantId, colleague);
             await EnableLifecycleAsync(world, sibling);

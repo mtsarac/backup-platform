@@ -1,7 +1,7 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import type { ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { Archive, Bell, Building2, Gauge, History, KeyRound, Send, ShieldCheck, User, Users, type LucideIcon } from 'lucide-react'
+import { Archive, Bell, Building2, Gauge, History, KeyRound, MonitorSmartphone, Send, ShieldCheck, User, Users, type LucideIcon } from 'lucide-react'
 import { PageHeader } from '@/components/ui/page-header'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { useAuth } from '@/features/auth/use-auth'
@@ -56,6 +56,7 @@ export function SettingsLayout() {
       items: [
         { to: `${base}/profile`, label: tx('Profil'), icon: User },
         { to: `${base}/security`, label: tx('Güvenlik'), icon: ShieldCheck },
+        { to: `${base}/sessions`, label: tx('Oturumlarım'), icon: MonitorSmartphone },
         { to: `${base}/personal-notifications`, label: tx('Bildirim tercihlerim'), icon: Bell },
       ],
     },

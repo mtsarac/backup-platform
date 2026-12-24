@@ -5,6 +5,7 @@ namespace BackupPlatform.Application.Discovery;
 public static class DiscoveryReportValidator
 {
     private static readonly HashSet<string> Engines = [DiscoveryEngines.MsSql, DiscoveryEngines.PostgreSql];
+    private static readonly HashSet<string> RecoveryModels = [DiscoveryRecoveryModels.Simple, DiscoveryRecoveryModels.Full, DiscoveryRecoveryModels.BulkLogged, DiscoveryRecoveryModels.Unknown];
     private static readonly HashSet<string> Sources = [DiscoverySources.Service, DiscoverySources.Listener, DiscoverySources.Docker];
     private static readonly HashSet<string> SourceStates = [DiscoverySourceStates.Scanned, DiscoverySourceStates.Unavailable, DiscoverySourceStates.Disabled, DiscoverySourceStates.Failed];
     private static readonly HashSet<string> Outcomes = [DiscoveryOutcomes.Completed, DiscoveryOutcomes.Partial, DiscoveryOutcomes.Failed];
@@ -82,6 +83,7 @@ public static class DiscoveryReportValidator
             if (!DatabaseStates.Contains(database.State ?? string.Empty)) return $"{databasePath}.State";
             if (!Supports.Contains(database.FullBackup ?? string.Empty)) return $"{databasePath}.FullBackup";
             if (!IsCode(database.FullBackupReasonCode, optional: true)) return $"{databasePath}.FullBackupReasonCode";
+            if (database.RecoveryModel is { } recoveryModel && !RecoveryModels.Contains(recoveryModel)) return $"{databasePath}.RecoveryModel";
         }
         return null;
     }

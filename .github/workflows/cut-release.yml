@@ -1,0 +1,132 @@
+name: Cut release
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit the owner tested (default main HEAD)
+        required: false
+        type: string
+      bump:
+        description: Version choice
+        required: true
+        type: choice
+        default: auto
+        options:
+          - auto
+          - patch
+          - minor
+          - exact
+      version:
+        description: Exact version for bump exact (0.minor.patch)
+        required: false
+        type: string
+      dry_run:
+        description: Print the plan and change nothing
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cut-release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      previous-tag: ${{ steps.plan.outputs.previous-tag }}
+      reason: ${{ steps.plan.outputs.reason }}
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - name: Resolve the tested commit
+        id: resolve
+        env:
+          INPUT_SHA: ${{ inputs.sha }}
+          DEFAULT_SHA: ${{ github.sha }}
+        run: |
+          sha="${INPUT_SHA:-$DEFAULT_SHA}"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require main and the repository owner
+        if: ${{ inputs.dry_run != true }}
+        env:
+          REF: ${{ github.ref }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+        run: python3 .github/scripts/cut-release.py guard --ref "$REF" --actor "$ACTOR" --owner "$OWNER"
+      - name: Plan version and notes
+        id: plan
+        env:
+          SHA: ${{ steps.resolve.outputs.sha }}
+          BUMP: ${{ inputs.bump }}
+          NEXT_VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=(--sha "$SHA" --bump "$BUMP")
+          if [ -n "$NEXT_VERSION" ]; then args+=(--next-version "$NEXT_VERSION"); fi
+          if [ "$DRY_RUN" != true ]; then args+=(--require-main-head); fi
+          python3 .github/scripts/cut-release.py plan "${args[@]}"
+
+  preflight:
+    name: Preflight
+    needs: plan
+    if: ${{ inputs.dry_run != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check workflows and the previous cut
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/cut-release.py preflight
+
+  write:
+    name: Push the release branch
+    needs: [plan, preflight]
+    if: ${{ inputs.dry_run != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: read
+    outputs:
+      version: ${{ steps.write.outputs.version }}
+      branch: ${{ steps.write.outputs.branch }}
+      tested-sha: ${{ steps.write.outputs.tested-sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Commit CHANGELOG, push the branch and print the pull request link
+        id: write
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          BUMP: ${{ inputs.bump }}
+          NEXT_VERSION: ${{ inputs.version }}
+          EXPECT_VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          args=(--sha "$SHA" --bump "$BUMP" --expect-version "$EXPECT_VERSION")
+          if [ -n "$NEXT_VERSION" ]; then args+=(--next-version "$NEXT_VERSION"); fi
+          python3 .github/scripts/cut-release.py write "${args[@]}"

@@ -4,13 +4,11 @@ import type { Column } from '@/components/data/data-list'
 import { DataTable } from '@/components/data/data-table'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
-import { Fact, Facts, Section } from '@/components/ui/section'
+import { Fact, Facts, Section, SettingRow, SettingRows } from '@/components/ui/section'
 import { describeFailure } from '@/lib/api/failure-messages'
 import { artifactState, deletionReason } from './format'
 import { executionLocationLabel, storageProviderLabel } from '@/features/storage-connections/labels'
 import type { BackupArtifact, BackupReplica } from './types'
-import { ReplicationSummary } from '@/features/backups/replication'
-import { ArtifactEncryptionSection } from '@/features/artifact-encryption/artifact-encryption-section'
 import { formatBytes, formatDateTime } from '@/lib/format'
 import { useState } from 'react'
 import { useClientTable } from '@/features/lists/use-client-table'
@@ -27,41 +25,24 @@ export function ArtifactDeletedNotice({ artifact }: { artifact: ArtifactPresenta
 
 export function ArtifactSummary({ artifact }: { artifact: ArtifactPresentation }) {
   useLanguage()
-  return <Section title={tx("Backup bilgileri")} description={tx("Bu dosyanın kaynağı, boyutu ve durumu.")}>
-    <Facts columns={3}>
-      <Fact label={tx("Durum")}><StatusBadge status={artifactState(artifact)} /></Fact>
-      {artifact.replication && <Fact label={tx("Replikasyon")}><ReplicationSummary replication={artifact.replication} /></Fact>}
-      <Fact label={tx("Backup tipi")}>{artifact.backupType ? statusLabel('backupType', artifact.backupType) : '-'}</Fact>
-      <Fact label={tx("Database")}>{artifact.databaseName || '-'}</Fact>
-      <Fact label={tx("Backup Job")}>{artifact.jobName || '-'}</Fact>
-      <Fact label={tx("Agent")}>{artifact.agentName || '-'}</Fact>
-      <Fact label={tx("Boyut")}>{formatBytes(artifact.sizeBytes)}</Fact>
-      <Fact label={tx("Oluşturulma")}>{formatDateTime(artifact.createdAt)}</Fact>
-      <Fact label={tx("Kabul edilme")}>{formatDateTime(artifact.acceptedAt)}</Fact>
-    </Facts>
-  </Section>
-}
-
-export function ArtifactIntegrity({ artifact }: { artifact: ArtifactPresentation }) {
-  useLanguage()
-  return <Section title={tx("Bütünlük")} description={tx("Kaynak ve kayıtlı dosyanın checksum değerleri.")}>
-    <Facts columns={1}>
-      <Fact label={tx("Checksum algoritması")}>{artifact.checksumAlgorithm}</Fact>
-      <Fact label={tx("Kaynak checksum")}><code className="break-all font-mono text-sm">{artifact.sourceChecksum}</code></Fact>
-      <Fact label={tx("Backup checksum")}><code className="break-all font-mono text-sm">{artifact.artifactChecksum}</code></Fact>
-    </Facts>
+  return <Section title={tx("Backup bilgileri")}>
+    <SettingRows>
+      <SettingRow name={tx("Durum")} value={<StatusBadge status={artifactState(artifact)} />} />
+      <SettingRow name={tx("Boyut")} value={formatBytes(artifact.sizeBytes)} />
+      <SettingRow name={tx("Oluşturulma")} value={formatDateTime(artifact.createdAt)} />
+    </SettingRows>
   </Section>
 }
 
 export function ArtifactRetention({ artifact }: { artifact: ArtifactPresentation }) {
   useLanguage()
-  return <Section title={tx("Saklama ve silme")} description={tx("Dosyanın ne kadar saklanacağı ve silme sürecinin durumu.")}>
-    <Facts>
-      <Fact label={tx("Saklama süresi sonu")}>{artifact.retentionExpiresAt ? formatDateTime(artifact.retentionExpiresAt) : tx('Süre sınırı yok')}</Fact>
-      <Fact label={tx("Otomatik silme koruması")}>{artifact.retentionPinnedAt ? tx("Etkin · {0}", { "0": formatDateTime(artifact.retentionPinnedAt) }) : tx('Yok')}</Fact>
-      <Fact label={tx("Fiziksel silme en erken")}>{formatDateTime(artifact.deleteAfter)}</Fact>
-      <Fact label={tx("Silme nedeni")}>{deletionReason(artifact.deleteReason)}</Fact>
-    </Facts>
+  return <Section title={tx("Saklama ve silme")}>
+    <SettingRows>
+      <SettingRow name={tx("Saklama süresi sonu")} value={artifact.retentionExpiresAt ? formatDateTime(artifact.retentionExpiresAt) : tx('Süre sınırı yok')} />
+      <SettingRow name={tx("Otomatik silme koruması")} value={artifact.retentionPinnedAt ? tx("Etkin · {0}", { "0": formatDateTime(artifact.retentionPinnedAt) }) : tx('Yok')} />
+      {artifact.deleteAfter && <SettingRow name={tx("Fiziksel silme en erken")} value={formatDateTime(artifact.deleteAfter)} />}
+      {artifact.deleteReason && <SettingRow name={tx("Silme nedeni")} value={deletionReason(artifact.deleteReason)} />}
+    </SettingRows>
   </Section>
 }
 
@@ -125,7 +106,7 @@ export function ArtifactReplicas({ artifact }: { artifact: ArtifactPresentation 
   const table = useClientTable<ArtifactPresentation['replicas'][number], 'replica' | 'status' | 'created' | 'size' | 'usable' | 'verification' | 'method' | 'verifiedAt' | 'details'>({
     rows: replicas,
     searchText: replica => `${storageProviderLabel(replica.storageProvider)} ${replica.storageTarget ?? ''} ${replica.status} ${replica.verificationState}`,
-    sortValue: (replica, key) => key === 'replica' ? storageProviderLabel(replica.storageProvider) : key === 'status' ? replica.status : key === 'created' ? replica.createdAt : key === 'size' ? replica.sizeBytes : key === 'usable' ? String(replica.usable) : key === 'verification' ? replica.verificationState : key === 'method' ? replica.verificationMethod ?? '' : key === 'verifiedAt' ? replica.verifiedAt ?? '' : '',
+    sortValue: (replica, key) => key === 'replica' ? storageProviderLabel(replica.storageProvider) : key === 'status' ? replica.status : key === 'created' ? replica.createdAt : key === 'size' ? replica.sizeBytes : key === 'usable' ? String(replica.usable) : key === 'verification' ? replica.verificationState : key === 'method' ? replica.verificationMethod : key === 'verifiedAt' ? replica.verifiedAt : null,
     first: { replica: 'asc', status: 'asc', created: 'desc', size: 'desc', usable: 'asc', verification: 'asc', method: 'asc', verifiedAt: 'desc', details: 'asc' },
     defaultSort: { key: 'created', dir: 'desc' },
   })
@@ -148,26 +129,12 @@ export function ArtifactReplicas({ artifact }: { artifact: ArtifactPresentation 
     { key: 'verifiedAt', header: tx("Doğrulama zamanı"), sortable: true, render: replica => formatDateTime(replica.verifiedAt) },
     { key: 'details', header: tx("Checksum ve silme ayrıntıları"), wrap: true, render: replica => <ReplicaDetails replica={replica} /> },
   ]
-  return <section aria-label={tx("Replikalar")} className="space-y-3">
-    <h2 className="text-base font-semibold text-foreground">{tx("Replikalar")}{' '}<span className="font-normal text-muted-foreground">({artifact.replicas.length})</span></h2>
+  return <Section flush title={<>{tx("Replikalar")}{' '}<span className="font-normal text-muted-foreground">({artifact.replicas.length})</span></>}>
     <DataTable rows={table.items} columns={columns} keyExtractor={replica => replica.id} caption={tx("Replikalar")} emptyMessage={tx("Replika kaydı bulunamadı.")}
       sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'replica' | 'status' | 'created' | 'size' | 'usable' | 'verification' | 'method' | 'verifiedAt' | 'details', dir) }}
       toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('Replika ara'), placeholder: tx('Sağlayıcı, hedef veya durum') }, facets: [{ key: 'status', label: tx('Durum'), value: statusFilter, options: [{ value: '', label: tx('Tümü') }, ...[...new Set(artifact.replicas.map(replica => replica.status))].map(value => ({ value, label: value }))], onChange: value => { setStatusFilter(value); table.setPage(1) } }], onClear: () => { table.setSearch(''); setStatusFilter('') } }}
       filtering={table.filtering || statusFilter !== ''}
       onClearFilters={table.filtering || statusFilter !== '' ? () => { table.setSearch(''); setStatusFilter('') } : undefined}
       pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize, label: tx('Replika sayfaları') }} />
-  </section>
-}
-
-export function ArtifactDetails({ artifact }: { artifact: ArtifactPresentation }) {
-  useLanguage()
-  return <div className="space-y-6">
-    <ArtifactDeletedNotice artifact={artifact} />
-    <ArtifactSummary artifact={artifact} />
-    <ArtifactIntegrity artifact={artifact} />
-    <ArtifactEncryptionSection encryption={artifact.encryption} />
-    <ArtifactRetention artifact={artifact} />
-    <ArtifactMetadata artifact={artifact} />
-    <ArtifactReplicas artifact={artifact} />
-  </div>
+  </Section>
 }

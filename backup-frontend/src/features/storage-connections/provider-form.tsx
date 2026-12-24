@@ -1,5 +1,4 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { Card } from '@/components/ui/card'
 import { ConfigFieldInputs, SecretFieldInputs } from './descriptor-fields'
 import { activeSecretFields, editableConfigFields } from './descriptor-values'
 import type { FieldValues } from './descriptor-values'
@@ -15,10 +14,10 @@ export function ProviderFields({ provider, config, secret, error, onConfig, onSe
   const fields = activeSecretFields(provider.providerType, config, provider.secretFields)
   return <>
     {configFields.length > 0 && <ConfigFieldInputs providerType={provider.providerType} fields={configFields} values={config} invalidName={invalidFieldName(error, 'configuration')} onChange={onConfig} />}
-    {fields.length > 0 && <Card tone="subtle" className="space-y-3">
+    {fields.length > 0 && <div className="space-y-3">
       <p className="text-sm text-muted-foreground">{tx("Kimlik bilgisi değerleri yalnızca sunucuya gönderilir; kaydedildikten sonra bir daha gösterilmez.")}</p>
       <SecretFieldInputs providerType={provider.providerType} fields={fields} values={secret} invalidName={invalidFieldName(error, 'secret')} onChange={onSecret} />
-    </Card>}
+    </div>}
   </>
 }
 

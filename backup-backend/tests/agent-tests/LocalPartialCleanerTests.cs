@@ -108,6 +108,21 @@ public sealed class LocalPartialCleanerTests : IDisposable
         await Assert.ThrowsAsync<StorageException>(() => def.AbortTransferAsync(key, ".other.partial", CancellationToken.None));
     }
 
+    [Fact]
+    public async Task AbortTransfer_keeps_a_file_whose_name_only_looks_like_the_retained_upload_of_the_key()
+    {
+        var def = Volume("default");
+        var key = KeyOf(Guid.NewGuid());
+        var state = await LeavePartialAsync("default", key, age: false);
+        var similar = state.Insert(key.FileName.Length + 2, "old.");
+        var neighbor = Path.Combine(Dir("default", key), similar);
+        File.WriteAllText(neighbor, "x");
+
+        await Assert.ThrowsAsync<StorageException>(() => def.AbortTransferAsync(key, similar, CancellationToken.None));
+
+        Assert.True(File.Exists(neighbor));
+    }
+
     private sealed class CancelAfterStream(int bytes, CancellationTokenSource cancel) : Stream
     {
         private int _sent;

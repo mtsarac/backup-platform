@@ -61,6 +61,8 @@ services:
       # Signed agent updates: published releases live on a volume (they were lost on every recreate) and the manifest signing public key (PEM, "\n" escaped in .env) is trusted under the key id "release"; unset means no update can be published.
       AgentUpdates__PackagesDirectory: /app/agent-updates
       AgentUpdates__TrustedKeys__release: ${AGENT_UPDATE_PUBLIC_KEY:-}
+      Monitoring__FailedRunDigest__IntervalSeconds: ${MONITORING_FAILED_RUN_DIGEST_INTERVAL_SECONDS:-3600}
+      Monitoring__FailedRunDigest__MaxRuns: ${MONITORING_FAILED_RUN_DIGEST_MAX_RUNS:-50}
     depends_on:
       postgres:
         condition: service_healthy
@@ -75,7 +77,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=traefik-net"
-      - "traefik.http.routers.backup-api.rule=Host(`${PUBLIC_HOST}`) && (PathPrefix(`/api/`) || PathPrefix(`/hubs/`))"
+      - "traefik.http.routers.backup-api.rule=Host(`${PUBLIC_HOST}`) && (PathPrefix(`/api/`) || PathPrefix(`/hubs/`) || Path(`/health/ready`))"
       - "traefik.http.routers.backup-api.entrypoints=websecure"
       - "traefik.http.routers.backup-api.tls.options=backup-mtls@file"
       - "traefik.http.routers.backup-api.middlewares=protected@file,backup-strip-cert,backup-client-cert"
@@ -118,7 +120,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=traefik-net"
-      - "traefik.http.routers.backup-ui.rule=Host(`${PUBLIC_HOST}`) && !PathPrefix(`/api/`) && !PathPrefix(`/hubs/`)"
+      - "traefik.http.routers.backup-ui.rule=Host(`${PUBLIC_HOST}`) && !PathPrefix(`/api/`) && !PathPrefix(`/hubs/`) && !Path(`/health/ready`)"
       - "traefik.http.routers.backup-ui.entrypoints=websecure"
       - "traefik.http.routers.backup-ui.tls.options=backup-mtls@file"
       - "traefik.http.routers.backup-ui.middlewares=protected@file"

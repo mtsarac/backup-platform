@@ -9,7 +9,9 @@ namespace BackupPlatform.Infrastructure.Backups;
 
 public sealed class PostgreSqlReplicaRepairStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant) : IReplicaRepairStore
 {
-    private readonly ReplicaRepairStoreCore core = new(tenantId => PlatformDbContext.ForTenant(options, tenant, tenantId));
+    private readonly ReplicaRepairStoreCore core = new(tenantId => tenantId is null
+        ? PlatformOperationsDbContext.Create(options)
+        : PlatformDbContext.ForTenant(options, tenant, tenantId));
 
     public Task<ReplicaRepairOperation?> ClaimOperationAsync(TenantId tenantId, Guid operationId, Guid leaseToken, string leaseOwner, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken) => core.ClaimOperationAsync(tenantId, operationId, leaseToken, leaseOwner, now, leaseDuration, cancellationToken);
     public Task<ReplicaRepairOperationView?> GetOperationAsync(TenantId tenantId, Guid artifactId, Guid operationId, CancellationToken cancellationToken) => core.GetOperationAsync(tenantId, artifactId, operationId, cancellationToken);
@@ -24,6 +26,7 @@ public sealed class PostgreSqlReplicaRepairStore(DbContextOptions<PlatformDbCont
     public Task<bool> ScheduleRetryAsync(TenantId tenantId, Guid operationId, Guid leaseToken, string failureCode, string? reason, DateTimeOffset nextRetryAt, DateTimeOffset now, CancellationToken cancellationToken) => core.ScheduleRetryAsync(tenantId, operationId, leaseToken, failureCode, reason, nextRetryAt, now, cancellationToken);
     public Task RecordRepairOrphanAsync(TenantId tenantId, Guid artifactId, Guid storageConnectionId, string storageProvider, string storageTarget, string key, long sizeBytes, string checksum, DateTimeOffset now, CancellationToken cancellationToken, bool quarantine = false) => core.RecordRepairOrphanAsync(tenantId, artifactId, storageConnectionId, storageProvider, storageTarget, key, sizeBytes, checksum, now, cancellationToken, quarantine);
     public Task<BackupArtifact?> FindArtifactAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken) => core.FindArtifactAsync(tenantId, artifactId, cancellationToken);
+    public Task RecordRefusalAsync(TenantId tenantId, Guid artifactId, Guid? storageConnectionId, Guid? operationId, string code, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken) => core.RecordRefusalAsync(tenantId, artifactId, storageConnectionId, operationId, code, requestedByUserId, now, cancellationToken);
     public Task<bool> CancelOperationAsync(TenantId tenantId, Guid operationId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken) => core.CancelOperationAsync(tenantId, operationId, leaseToken, now, cancellationToken);
     public Task<ReplicaRepairAdmissionResult> CreateOperationAsync(ReplicaRepairOperation operation, CancellationToken cancellationToken) => core.CreateOperationAsync(operation, cancellationToken);
     public Task<bool> RequestCancellationAsync(TenantId tenantId, Guid artifactId, Guid operationId, DateTimeOffset now, CancellationToken cancellationToken) => core.RequestCancellationAsync(tenantId, artifactId, operationId, now, cancellationToken);

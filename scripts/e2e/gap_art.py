@@ -314,7 +314,7 @@ def recovery():
         finally:
             r=T.raw('DELETE','/encryption/recovery-key')
             assert r.status_code==204 and T.call('GET','/encryption')['tenantRecovery'] is None, 'recovery key cleanup failed'
-            for art in made: T.raw('DELETE','/backup-artifacts/'+art['id'])
+            for art in made: T.raw('DELETE','/backup-artifacts/'+art['id']+'?seenWarning=last_backup')
     return {'artifactIds':[x['id'] for x in made],'oldKeyRejected':True,'bothSourceChecksumsMatch':True,'recoveryKeyRemoved':True}
 
 @scenario('gap/ART-07/offline-pg-decrypt-restore')
@@ -342,7 +342,7 @@ def recovery_pg():
             finally:
                 r=T.raw('DELETE','/encryption/recovery-key')
                 assert r.status_code==204 and T.call('GET','/encryption')['tenantRecovery'] is None, 'recovery key cleanup failed'
-                if a: T.raw('DELETE','/backup-artifacts/'+a['id'])
+                if a: T.raw('DELETE','/backup-artifacts/'+a['id']+'?seenWarning=last_backup')
 
 @scenario('gap/ART-05/browser-direct-abort')
 def browser_abort():
@@ -421,7 +421,7 @@ def missing_replica():
         assert again.status_code==409, f'missing replica prepare={again.status_code}'
         return {'artifactId':a['id'],'sessionId':p['sessionId'],'contentStatus':result.status_code,'failureCode':status['failureCode'],'newPrepare':again.status_code}
     finally:
-        T.raw('DELETE','/backup-artifacts/'+a['id'])
+        T.raw('DELETE','/backup-artifacts/'+a['id']+'?seenWarning=last_backup')
 
 @scenario('gap/ART-04/tampered-ciphertext-decrypt')
 def tampered():
@@ -438,7 +438,7 @@ def tampered():
         return {'artifactId':a['id'],'sessionId':p['sessionId'],'contentStatus':result.status_code,'failureCode':status['failureCode']}
     finally:
         subprocess.run(['docker','exec','bpe2e-minio','sh','-c',alias+'mc --insecure rm '+shlex.quote(path)],capture_output=True,timeout=60)
-        T.raw('DELETE','/backup-artifacts/'+a['id'])
+        T.raw('DELETE','/backup-artifacts/'+a['id']+'?seenWarning=last_backup')
 
 if __name__=='__main__':
     import sys

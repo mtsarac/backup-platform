@@ -6,9 +6,9 @@ describe('backup type labels', () => {
   afterEach(() => changeLanguage('tr'))
 
   it('names full, differential and transaction log backups', () => {
-    expect(statusLabel('backupType', 'Full')).toBe('Tam yedekleme')
-    expect(statusLabel('backupType', 'Differential')).toBe('Fark yedeklemesi')
-    expect(statusLabel('backupType', 'TransactionLog')).toBe('İşlem günlüğü yedeklemesi')
+    expect(statusLabel('backupType', 'Full')).toBe('Tam yedek')
+    expect(statusLabel('backupType', 'Differential')).toBe('Fark yedeği')
+    expect(statusLabel('backupType', 'TransactionLog')).toBe('İşlem günlüğü yedeği')
   })
 
   it('follows the interface language', () => {

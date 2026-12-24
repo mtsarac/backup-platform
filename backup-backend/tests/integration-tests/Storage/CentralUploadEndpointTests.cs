@@ -11,11 +11,13 @@ using BackupPlatform.Agents.Capabilities;
 using BackupPlatform.Api.Backups;
 using BackupPlatform.Api.Endpoints;
 using BackupPlatform.Application.Backups;
+using BackupPlatform.Application.Storage;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.IntegrationTests.Quota;
+using BackupPlatform.Domain.Storage;
 using BackupPlatform.ManagedService.Quota;
 using BackupPlatform.StorageProviders.Abstractions;
 using BackupPlatform.StorageProviders.Central;
@@ -196,6 +198,62 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         Assert.Equal(key, (await db.BackupReplicas.AsNoTracking().SingleAsync(row => row.ArtifactId == artifact.Id)).Key);
     }
 
+    [Theory]
+    [InlineData(48, false)]
+    [InlineData(48, true)]
+    [InlineData(128, false)]
+    [InlineData(128, true)]
+    public async Task ALongDatabaseNameUploadsToCentralStorage(int length, bool encrypted)
+    {
+        await using var a = await ArrangeAsync();
+        var data = Content(1024);
+        var key = ManagedBackupLayout.AttemptScope(a.Tenant.Value, a.Job, a.Run, a.Claim.AttemptId) + "/"
+            + ManagedBackupLayout.StagedFileName(string.Concat(Enumerable.Repeat("şğü_数据", length))[..length], DateTimeOffset.UtcNow, Guid.NewGuid())
+            + (encrypted ? ".bpe" : "");
+
+        using var response = await PutAsync(a, new ByteArrayContent(data), key);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(data, await File.ReadAllBytesAsync(a.PathOf(key)));
+    }
+
+    [Fact]
+    public async Task AKeyThatLeavesNoRoomForATemporaryNameEndsWithAPermanentRefusal()
+    {
+        await using var a = await ArrangeAsync();
+        var scope = ManagedBackupLayout.AttemptScope(a.Tenant.Value, a.Job, a.Run, a.Claim.AttemptId);
+        var name = ManagedBackupLayout.StagedFileName("a", DateTimeOffset.UtcNow, Guid.NewGuid());
+        var room = StorageObjectKey.MaxLength - scope.Length - name.Length - 2;
+        var prefix = string.Concat(Enumerable.Range(0, room).Select(index => index % 100 == 50 ? '/' : 'p'));
+
+        using var response = await PutAsync(a, new ByteArrayContent(Content(1024)), $"{prefix}/{scope}/{name}");
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("unusable_storage_name", ErrorOf(response));
+        Assert.Equal(["Aborted"], await StatesAsync(a));
+    }
+
+    [Fact]
+    public async Task ARetainedSessionWithAnUnusableTemporaryNameIsRefusedForGoodAndExpires()
+    {
+        await using var a = await ArrangeAsync();
+        var key = a.NewKey();
+        using (var drop = await PutRangeAsync(a, new TruncatedContent(Content(512), 1024), key, 0, 1024, 1024))
+            Assert.Equal(CentralUploadErrors.Incomplete, ErrorOf(drop));
+        var unusable = new string('t', StorageObjectKey.MaxSegmentLength + 1);
+        await using (var db = fixture.CreatePlatformContext())
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE central_upload_sessions SET \"TemporaryKey\" = {unusable} WHERE \"AttemptId\" = {a.Claim.AttemptId}");
+
+        using var status = await GetStatusAsync(a, key);
+        await new CentralUploadRecoveryWorker(
+            fixture.Options, new TenantCentral(a.Root), new OffsetClock(TimeSpan.FromHours(7)), NullLogger<CentralUploadRecoveryWorker>.Instance)
+            .RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, status.StatusCode);
+        Assert.Equal(CentralUploadErrors.UnusableName, ErrorOf(status));
+        Assert.Equal(["Expired"], await StatesAsync(a));
+    }
+
     [Fact]
     public async Task ATamperedUploadIsRejectedAndNothingIsKept()
     {
@@ -226,6 +284,27 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal("lease_conflict", ErrorOf(response));
+        Assert.False(File.Exists(a.PathOf(key)));
+        Assert.Empty(await StatesAsync(a));
+    }
+
+    [Fact]
+    public async Task AFencedWorkspaceRefusesTheUploadAndKeepsNothing()
+    {
+        await using var a = await ArrangeAsync();
+        var key = a.NewKey();
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            db.WorkspaceFences.Add(new WorkspaceFence(a.Scenario.Setup.Tenant.Id, DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync();
+        }
+
+        using var response = await PutAsync(a, new ByteArrayContent(Content(1024)), key);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var refusal = AgentWorld.ReadJson(response);
+        Assert.Equal(WorkspaceFenceRefusal.StorageMoving, refusal.GetProperty("error").GetString());
+        Assert.Equal(WorkspaceFenceRefusal.StorageMovingMessage, refusal.GetProperty("message").GetString());
         Assert.False(File.Exists(a.PathOf(key)));
         Assert.Empty(await StatesAsync(a));
     }

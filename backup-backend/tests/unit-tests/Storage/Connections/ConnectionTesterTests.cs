@@ -81,6 +81,7 @@ public sealed class ConnectionTesterTests : IDisposable
             return Task.FromResult(new StorageVerificationResult(new StorageLocation(Id, key), VerifyStatus, StorageVerificationMethod.ReadBack, null, null));
         }
 
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
         {
             Calls.Add("delete");
@@ -196,23 +197,15 @@ public sealed class ConnectionTesterTests : IDisposable
         Assert.DoesNotContain(_root, result.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [UnwritableDirectoryFact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public async Task AnUnwritableRootFailsAsAccessDeniedAndLeavesNothingBehind()
     {
-        if (OperatingSystem.IsWindows()) return;
         var locked = Path.Combine(_root, "locked");
         Directory.CreateDirectory(locked);
         File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserExecute);
         try
         {
-            try
-            {
-                File.WriteAllText(Path.Combine(locked, "probe"), "x");
-                return;
-            }
-            catch (UnauthorizedAccessException)
-            {
-            }
 
             var result = await Run(RealProvider(locked));
 
