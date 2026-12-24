@@ -2,8 +2,6 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { RadioField } from '@/components/ui/radio-field'
 import { CheckField } from '@/components/ui/check-field'
 import { TextInput } from '@/components/ui/text-input'
-import { Section } from '@/components/ui/section'
-import { Why } from '@/features/backup-jobs/job-form-fields'
 import { StoredLoginPanel } from './stored-login-panel'
 import type { RestoreTarget } from './types'
 
@@ -26,8 +24,8 @@ export function RestoreTargetStep({ tenantId, instancePrefix, isPg, engineName, 
   useLanguage()
   const needsLogin = isPg || !otherTarget.integratedSecurity
   return (
-    <Section card title={tx("Hangi {0} sunucusuna geri yüklensin?", { "0": engineName })} description={<Why>{tx("Geri yüklemenin yapılacağı {0} sunucusunun bağlantı bilgisi gerekir.", { "0": engineName })}</Why>}>
-      <div className="space-y-4">
+    <fieldset className="space-y-3">
+        <legend className="mb-2 text-sm font-medium">{tx("{0} sunucusu", { "0": engineName })}</legend>
         <div className="flex flex-wrap gap-4 text-sm">
           <RadioField label={ownTarget ? tx("Yedeğin alındığı sunucu ({0})", { "0": `${ownTarget.host}${ownTarget.port ? `:${ownTarget.port}` : ''}` }) : tx("Yedeğin alındığı sunucu")} name="targetType"
               checked={targetType === 'own'}
@@ -54,7 +52,6 @@ export function RestoreTargetStep({ tenantId, instancePrefix, isPg, engineName, 
             {needsLogin && <StoredLoginPanel tenantId={tenantId} agentId={selectedAgentId} idPrefix={`${instancePrefix}-login`} host={otherTarget.host} reference={otherTarget.databaseCredentialReference} onPendingChange={onLoginPendingChange} onStored={(reference) => changeOtherTarget({ ...otherTarget, databaseCredentialReference: reference })} />}
           </div>
         )}
-      </div>
-    </Section>
+    </fieldset>
   )
 }

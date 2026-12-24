@@ -309,20 +309,6 @@ export function RestoreWizard({ tenantId, artifact, targets, prefill }: RestoreW
       {shown === 'target' && (
         <div className="space-y-5">
         {usablePrefill && <Notice tone="info">{tx("Önceki geri yüklemenin bilgisayarı, hedef sunucusu ve modu dolduruldu. Başlamadan önce yeni bir ön kontrol çalışır ve onayınız istenir.")}</Notice>}
-        <RestoreTargetStep
-          tenantId={tenantId}
-          instancePrefix={instancePrefix}
-          isPg={isPg}
-          engineName={engineName}
-          ownTarget={ownTarget}
-          selectedAgentId={selectedAgentId}
-          targetType={targetType}
-          otherTarget={otherTarget}
-          invalidateDiscovery={invalidateDiscovery}
-          setTargetType={(type) => { setTrustCertificate(false); setTargetType(type) }}
-          changeOtherTarget={changeOtherTarget}
-          onLoginPendingChange={setLoginPending}
-        />
         <RestoreModeStep
           instancePrefix={instancePrefix}
           isPg={isPg}
@@ -345,6 +331,22 @@ export function RestoreWizard({ tenantId, artifact, targets, prefill }: RestoreW
           loginPending={loginPending}
           precheckBlocked={Boolean(checking && precheckFailed)}
           checkPanel={checkPanel}
+          target={
+            <RestoreTargetStep
+              tenantId={tenantId}
+              instancePrefix={instancePrefix}
+              isPg={isPg}
+              engineName={engineName}
+              ownTarget={ownTarget}
+              selectedAgentId={selectedAgentId}
+              targetType={targetType}
+              otherTarget={otherTarget}
+              invalidateDiscovery={invalidateDiscovery}
+              setTargetType={(type) => { setTrustCertificate(false); setTargetType(type) }}
+              changeOtherTarget={changeOtherTarget}
+              onLoginPendingChange={setLoginPending}
+            />
+          }
           onSelectNewDatabase={selectNewDatabase}
           onSelectReplaceExisting={selectReplaceExisting}
           onRefreshDiscovery={() => void triggerDiscovery()}

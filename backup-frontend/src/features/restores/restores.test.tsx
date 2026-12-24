@@ -839,6 +839,14 @@ describe('RestoreWizardPage', () => {
     expect((await technicalWith('artifact-1')).getAllByText('artifact-1')).toHaveLength(1)
   })
 
+  it('asks for the target server and the mode in one card', async () => {
+    renderWithClient(wizardRoutes, wizardUrl)
+    const card = await screen.findByRole('region', { name: 'Nereye ve nasıl geri yüklensin?' })
+    expect(within(card).getByRole('radio', { name: 'Başka sunucu' })).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: /Yeni veritabanı/ })).toBeInTheDocument()
+    expect(within(card).getByRole('textbox', { name: /Yeni veritabanı adı/ })).toBeInTheDocument()
+  })
+
   it('does not reach Onay when the pre-check fails, and says why in the error pattern', async () => {
     const failed: RestoreView = { ...sampleRestore, id: 'failed-precheck', purpose: 'Precheck', status: 'Failed', failureCode: 'StorageUnavailable', reason: null }
     vi.mocked(RestoreApi.startRestorePrecheck).mockResolvedValue(failed)
