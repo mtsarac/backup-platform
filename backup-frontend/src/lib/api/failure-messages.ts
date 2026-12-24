@@ -238,6 +238,7 @@ const scopedMessages: Record<ErrorScope, Record<string, string>> = {
     get invalid_value() { return tx("Alan değeri geçersiz. Ad, kök, rezerv ve mount kaynağını kontrol edin.") },
     get required() { return tx("Mount kontrolü açıkken kaynak gerekir. Kaynağı girin veya kontrolü kapatın.") },
     get unexpected() { return tx("Kontrol kapalıyken mount kaynağı girilemez. Kaynağı temizleyin veya kontrolü açın.") },
+    get invalid_request() { return tx("Alan bilgileri geçersiz. Ad, kök klasör ve rezerv değerlerini kontrol edip yeniden deneyin.") },
   },
   delete: {
     get unexpected() { return tx('Silme beklenmeyen bir nedenle tamamlanamadı.') },

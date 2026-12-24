@@ -71,6 +71,14 @@ function lastCheckText(area: StorageArea) {
   return tx('Son kontrol: {0}', { '0': formatDateTime(area.lastCheckedAt, tx('Bilinmiyor')) })
 }
 
+function reservedText(area: StorageArea) {
+  return area.reservedFreeBytes === null ? tx('Otomatik (%5)') : formatBytes(area.reservedFreeBytes)
+}
+
+function mountText(area: StorageArea) {
+  return area.mountCheckRequired ? (area.mountSource ?? tx('Kaynak bilinmiyor')) : tx('Kapalı')
+}
+
 function volumeCounts(areas: readonly StorageArea[]) {
   return areas.reduce<Record<string, number>>((counts, area) => {
     counts[area.volumeIdentity] = (counts[area.volumeIdentity] ?? 0) + 1
@@ -205,15 +213,15 @@ export function PlatformStorageAreasPage() {
         aria-label={tx('{0} çalışma alanlarını aç', { '0': area.name })} className={linkClass}>{area.workspaceCount}</Link>
       <div className="text-xs text-muted-foreground">{area.serving ? tx('Hizmet veriyor') : tx('Hizmet vermiyor')}</div>
     </div> },
-    { key: 'reserved', header: tx('Ayrılan'), hiddenByDefault: true, numeric: true, render: (area) => area.reservedFreeBytes === null ? tx('Otomatik (%5)') : formatBytes(area.reservedFreeBytes) },
+    { key: 'reserved', header: tx('Ayrılan'), hiddenByDefault: true, numeric: true, render: reservedText },
     { key: 'root', header: tx('Kök klasör'), hiddenByDefault: true, wrap: true, render: (area) => area.rootDirectory },
-    { key: 'mount', header: tx('Mount kontrolü'), hiddenByDefault: true, wrap: true, render: (area) => area.mountCheckRequired ? (area.mountSource ?? tx('Kaynak bilinmiyor')) : tx('Kapalı') },
+    { key: 'mount', header: tx('Mount kontrolü'), hiddenByDefault: true, wrap: true, render: mountText },
     { key: 'reason', header: tx('Neden'), hiddenByDefault: true, wrap: true, render: (area) => reasonText(area) },
   ]
   const details = (area: StorageArea) => [
-    { label: tx('Ayrılan'), value: area.reservedFreeBytes === null ? tx('Otomatik (%5)') : formatBytes(area.reservedFreeBytes) },
+    { label: tx('Ayrılan'), value: reservedText(area) },
     { label: tx('Kök klasör'), value: area.rootDirectory },
-    { label: tx('Mount kontrolü'), value: area.mountCheckRequired ? (area.mountSource ?? tx('Kaynak bilinmiyor')) : tx('Kapalı') },
+    { label: tx('Mount kontrolü'), value: mountText(area) },
     { label: tx('Neden'), value: reasonText(area) },
     { label: tx('Birim kimliği'), value: area.volumeIdentity },
     { label: tx('Son kontrol'), value: formatDateTime(area.lastCheckedAt, tx('Bilinmiyor')) },

@@ -4006,6 +4006,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "{0} / {1}": { tr: "{0} / {1}", en: "{0} / {1}" },
   "{0} çalışma alanlarını aç": { tr: "{0} çalışma alanlarını aç", en: "Open workspaces of {0}" },
   "Çalışma alanlarını aç": { tr: "Çalışma alanlarını aç", en: "Open workspaces" },
+  "Alan bilgileri geçersiz. Ad, kök klasör ve rezerv değerlerini kontrol edip yeniden deneyin.": { tr: "Alan bilgileri geçersiz. Ad, kök klasör ve rezerv değerlerini kontrol edip yeniden deneyin.", en: "Area details are invalid. Check the name, root folder and reserve, then try again." },
   "Alan ekle": { tr: "Alan ekle", en: "Add area" },
   "Ulaşılamıyor": { tr: "Ulaşılamıyor", en: "Not reachable" },
 }

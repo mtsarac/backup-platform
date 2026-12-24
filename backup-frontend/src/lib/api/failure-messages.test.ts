@@ -244,7 +244,7 @@ describe('backend codes that had no mapping', () => {
 })
 
 describe('storage area refusal codes', () => {
-  const codes = ['invalid_path', 'path_not_directory', 'path_not_writable', 'root_taken', 'name_taken', 'path_overlaps', 'mount_mismatch', 'invalid_value', 'required', 'unexpected']
+  const codes = ['invalid_path', 'path_not_directory', 'path_not_writable', 'root_taken', 'name_taken', 'path_overlaps', 'mount_mismatch', 'invalid_value', 'required', 'unexpected', 'invalid_request']
 
   it.each(codes)('gives %s a plain Turkish and English sentence with a next step, without the raw code', async (code) => {
     const turkish = describeError(new ApiError(400, { error: code }), 'storageArea')
