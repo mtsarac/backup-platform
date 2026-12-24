@@ -23,7 +23,7 @@ public sealed record DiscoveryInstanceSummary(
 public sealed record DiscoveryJobReference(Guid Id, string Name, bool Enabled);
 
 public sealed record DiscoveryDatabaseView(
-    string Name, bool IsSystem, string State, string FullBackup, string? FullBackupReasonCode, string Presence, DateTimeOffset LastSeenAt,
+    string Name, bool IsSystem, string State, string FullBackup, string? FullBackupReasonCode, string? RecoveryModel, string Presence, DateTimeOffset LastSeenAt,
     IReadOnlyList<DiscoveryJobReference> Jobs);
 
 public sealed record DiscoveryInstanceDetail(DiscoveryInstanceSummary Instance, IReadOnlyList<DiscoveryDatabaseView> Databases);

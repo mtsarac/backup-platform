@@ -53,6 +53,7 @@ async function reachOptionsStep() {
   fireEvent.change(screen.getByLabelText('SQL Server ana bilgisayarı / veritabanı sunucusu'), { target: { value: 'sql' } })
   fireEvent.change(screen.getByLabelText('Veritabanı'), { target: { value: 'ERP' } })
   next(2)
+  fireEvent.click(screen.getByRole('tab', { name: 'Saklama ve koruma' }))
   await screen.findByRole('switch', { name: /^Şifreleme:/ })
 }
 
