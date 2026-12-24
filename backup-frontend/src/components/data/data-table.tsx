@@ -79,12 +79,10 @@ export interface DataTableSelection<T> {
 }
 
 export type DataTableException =
-  | 'file-tree'
   | 'activity-feed'
   | 'no-search-single-job'
   | 'few-rows-one-field'
-  | 'backend-search-only'
-  | 'detail-history'
+  | 'no-useful-filter'
 
 export type DataTableFullToolbar = DataTableToolbar & { search: DataTableSearch } & (
   | { facets: readonly DataTableFacet[]; filter?: ReactNode }

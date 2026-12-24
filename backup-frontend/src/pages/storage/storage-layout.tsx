@@ -62,7 +62,7 @@ export function StorageLayout() {
     </>}
     {failures.length === 0 && failed.data && (failed.data.totalCount > 0 || failedState.filtering) && <Section card flush title={tx('Silinemeyen yedek dosyaları')}>
       <div className="space-y-4">
-        <DataTable exception="backend-search-only" caption={tx('Silinemeyen yedek dosyaları')} rows={failed.data.items} columns={failedColumns(base)} keyExtractor={artifact => artifact.id} sort={sortProps(failedState)}
+        <DataTable exception="no-useful-filter" caption={tx('Silinemeyen yedek dosyaları')} rows={failed.data.items} columns={failedColumns(base)} keyExtractor={artifact => artifact.id} sort={sortProps(failedState)}
           toolbar={{ search: { value: failedState.search, onChange: failedState.setSearch, label: tx('Yedek dosyası ara'), placeholder: tx('İş, veritabanı veya dosya adı') }, onClear: failedState.clear }}
           filtering={failedState.filtering}
           noResultsMessage={tx('Aramanızla eşleşen yedek dosyası yok.')}
