@@ -117,6 +117,8 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
         ReplicaRepairOperation? reserveOn = null)
     {
         var entitlement = await PostgreSqlTenantEntitlementReader.ResolveAsync(context, tenantId, now, cancellationToken);
+        if (entitlement.DenialCode(EntitlementOperation.StartNewBackupRun) is { } subscriptionCode)
+            return BackupAdmissionDecision.Denied(subscriptionCode);
         var policy = await TenantUsageEngine.ResolvePolicyAsync(context, tenantId, cancellationToken);
         long additionalBytes = 0;
 

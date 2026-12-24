@@ -17,6 +17,7 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
 
     public async Task<ReplicaRepairAdmissionResult> CreateOperationAsync(
         ReplicaRepairOperation operation,
+        Func<Task<ReplicaRepairAdmissionResult>> recheck,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(operation);
@@ -28,6 +29,8 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
             """).ToListAsync(cancellationToken);
         if (!operation.IsTerminal)
         {
+            var current = await recheck();
+            if (!current.Allowed) return new(false, current.DenialCode, current.DenialReason);
             var decision = await ReserveQuotaAsync(context, operation, operation.CreatedAt, cancellationToken);
             if (!decision.Allowed)
                 return Denied(decision);
@@ -109,45 +112,34 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
         return true;
     }
 
-    public async Task<ReplicaRepairLeaseRenewal> RenewLeaseAsync(
+    public Task<ReplicaRepairLeaseRenewal> RenewLeaseAsync(
         TenantId tenantId,
         Guid operationId,
         Guid leaseToken,
         DateTimeOffset now,
         TimeSpan leaseDuration,
-        CancellationToken cancellationToken)
-    {
-        await using var context = open(tenantId);
-        var operation = await context.ReplicaRepairOperations
-            .SingleOrDefaultAsync(r => r.TenantId == tenantId && r.Id == operationId, cancellationToken);
+        CancellationToken cancellationToken) =>
+        ChangeLockedAsync(tenantId, operationId, operation =>
+        {
+            if (operation is null || !operation.HasLease(leaseToken, now)) return ReplicaRepairLeaseRenewal.Lost;
+            operation.RenewLease(leaseToken, now, leaseDuration);
+            return ReplicaRepairLeaseRenewal.Active(operation.CancellationRequestedAt != null);
+        }, cancellationToken);
 
-        if (operation is null || !operation.HasLease(leaseToken, now)) return ReplicaRepairLeaseRenewal.Lost;
-
-        var cancellationRequested = operation.CancellationRequestedAt != null;
-        operation.RenewLease(leaseToken, now, leaseDuration);
-        await context.SaveChangesAsync(cancellationToken);
-        return ReplicaRepairLeaseRenewal.Active(cancellationRequested);
-    }
-
-    public async Task<bool> UpdateProgressAsync(
+    public Task<bool> UpdateProgressAsync(
         TenantId tenantId,
         Guid operationId,
         Guid leaseToken,
         long transferredBytes,
         long totalBytes,
         DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        await using var context = open(tenantId);
-        var operation = await context.ReplicaRepairOperations
-            .SingleOrDefaultAsync(r => r.TenantId == tenantId && r.Id == operationId, cancellationToken);
-
-        if (operation is null || !operation.HasLease(leaseToken, now)) return false;
-
-        operation.UpdateProgress(leaseToken, transferredBytes, totalBytes, now);
-        await context.SaveChangesAsync(cancellationToken);
-        return true;
-    }
+        CancellationToken cancellationToken) =>
+        ChangeLockedAsync(tenantId, operationId, operation =>
+        {
+            if (operation is null || !operation.HasLease(leaseToken, now)) return false;
+            operation.UpdateProgress(leaseToken, transferredBytes, totalBytes, now);
+            return true;
+        }, cancellationToken);
 
     public async Task<BackupReplica> CompleteOperationAsync(
         TenantId tenantId,
@@ -158,8 +150,12 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
         CancellationToken cancellationToken)
     {
         await using var context = open(tenantId);
-        var operation = await context.ReplicaRepairOperations
-            .SingleOrDefaultAsync(r => r.TenantId == tenantId && r.Id == operationId, cancellationToken);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.SqlQuery<Guid>($"""
+            SELECT "Id" AS "Value" FROM backup_artifacts
+            WHERE "TenantId" = {tenantId.Value} AND "Id" = {newReplica.ArtifactId} FOR NO KEY UPDATE
+            """).ToListAsync(cancellationToken);
+        var operation = await LockOperationAsync(context, tenantId, operationId, cancellationToken);
 
         if (operation is null || !operation.HasLease(leaseToken, now))
             throw new InvalidOperationException("Repair operation lease is lost, expired, or invalid.");
@@ -171,75 +167,94 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
         if (artifact is null)
             throw new InvalidOperationException("Artifact not found during completion.");
 
+        var beingDeleted = !artifact.Replicas.Any(r => r.Status == BackupReplicaStatus.Available && r.VerificationState == "Verified")
+            && artifact.Replicas.Any(r => r.Status is BackupReplicaStatus.DeletePending or BackupReplicaStatus.Deleting
+                or BackupReplicaStatus.DeleteFailed or BackupReplicaStatus.Deleted);
         var existingVerified = artifact.Replicas.FirstOrDefault(r =>
             r.VerificationState == "Verified" &&
             r.Status != BackupReplicaStatus.Deleted &&
             r.StorageProvider == newReplica.StorageProvider &&
             r.StorageConnectionId == newReplica.StorageConnectionId);
 
-        if (existingVerified is not null)
+        BackupReplica result;
+        if (beingDeleted)
         {
+            result = Orphan(context, artifact, newReplica, now, "backup_being_deleted");
+            operation.Fail(leaseToken, "artifact_deleted", "The backup is being deleted; the written copy is removed.", now);
+        }
+        else if (existingVerified is not null)
+        {
+            if (existingVerified.Key != newReplica.Key) Orphan(context, artifact, newReplica, now, "destination_already_verified");
+            result = existingVerified;
             operation.Succeed(leaseToken, existingVerified.Id, now);
-            await context.SaveChangesAsync(cancellationToken);
-            return existingVerified;
         }
-
-        artifact.AddRepairedReplica(newReplica);
-
-        if (!context.BackupReplicas.Local.Contains(newReplica) && !await context.BackupReplicas.AnyAsync(r => r.Id == newReplica.Id, cancellationToken))
+        else
         {
-            context.BackupReplicas.Add(newReplica);
-        }
-        operation.Succeed(leaseToken, newReplica.Id, now);
-
-        try
-        {
-            await context.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            await context.Entry(operation).ReloadAsync(cancellationToken);
-            if (!operation.HasLease(leaseToken, now))
-                throw new InvalidOperationException("Repair operation lease is lost, expired, or invalid after reload.");
+            artifact.AddRepairedReplica(newReplica);
+            if (!context.BackupReplicas.Local.Contains(newReplica) && !await context.BackupReplicas.AnyAsync(r => r.Id == newReplica.Id, cancellationToken))
+                context.BackupReplicas.Add(newReplica);
+            result = newReplica;
             operation.Succeed(leaseToken, newReplica.Id, now);
-            await context.SaveChangesAsync(cancellationToken);
         }
-        return newReplica;
+
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return result;
     }
 
-    public async Task<bool> FailOperationAsync(
+    private static BackupReplica Orphan(PlatformDbContext context, BackupArtifact artifact, BackupReplica written, DateTimeOffset now, string reason)
+    {
+        var orphan = new BackupReplica(written.Id, written.TenantId, written.ArtifactId, written.StorageProvider, written.StorageTarget,
+            written.Key, written.SizeBytes, written.Checksum, written.ChecksumAlgorithm, "Failed", "RepairAbandoned", now, verifiedAt: null,
+            written.ExecutionLocation, written.OwningAgentId, storageConnectionId: written.StorageConnectionId);
+        artifact.AddOrphanReplica(orphan, now);
+        context.BackupReplicas.Add(orphan);
+        ReplicaRepairVerification.RecordOrphanTransition(context, orphan, now, reason);
+        return orphan;
+    }
+
+    private static Task<ReplicaRepairOperation?> LockOperationAsync(PlatformDbContext context, TenantId tenantId, Guid operationId, CancellationToken cancellationToken) =>
+        context.ReplicaRepairOperations.FromSqlInterpolated($"""
+            SELECT *, xmin FROM replica_repair_operations
+            WHERE "TenantId" = {tenantId.Value} AND "Id" = {operationId}
+            FOR UPDATE
+            """).SingleOrDefaultAsync(cancellationToken);
+
+    private async Task<T> ChangeLockedAsync<T>(TenantId tenantId, Guid operationId, Func<ReplicaRepairOperation?, T> change, CancellationToken cancellationToken)
+    {
+        await using var context = open(tenantId);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        var result = change(await LockOperationAsync(context, tenantId, operationId, cancellationToken));
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    public Task<bool> FailOperationAsync(
         TenantId tenantId,
         Guid operationId,
         Guid leaseToken,
         string failureCode,
         string? reason,
         DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        await using var context = open(tenantId);
-        var operation = await context.ReplicaRepairOperations
-            .SingleOrDefaultAsync(r => r.TenantId == tenantId && r.Id == operationId, cancellationToken);
-
-        if (operation is null) return false;
-
-        if (operation.HasLease(leaseToken, now))
+        CancellationToken cancellationToken) =>
+        ChangeLockedAsync(tenantId, operationId, operation =>
         {
-            operation.Fail(leaseToken, failureCode, reason, now);
-            await context.SaveChangesAsync(cancellationToken);
-            return true;
-        }
+            if (operation is null) return false;
+            if (operation.HasLease(leaseToken, now))
+            {
+                operation.Fail(leaseToken, failureCode, reason, now);
+                return true;
+            }
+            if (operation.Status == ReplicaRepairStatus.InProgress && operation.LeaseExpiresAt <= now && operation.LeaseToken == leaseToken)
+            {
+                operation.MarkStaleFailed(failureCode, reason, now);
+                return true;
+            }
+            return false;
+        }, cancellationToken);
 
-        if (operation.Status == ReplicaRepairStatus.InProgress && operation.LeaseExpiresAt <= now && operation.LeaseToken == leaseToken)
-        {
-            operation.MarkStaleFailed(failureCode, reason, now);
-            await context.SaveChangesAsync(cancellationToken);
-            return true;
-        }
-
-        return false;
-    }
-
-    public async Task<bool> ScheduleRetryAsync(
+    public Task<bool> ScheduleRetryAsync(
         TenantId tenantId,
         Guid operationId,
         Guid leaseToken,
@@ -247,23 +262,13 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
         string? reason,
         DateTimeOffset nextRetryAt,
         DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        await using var context = open(tenantId);
-        var operation = await context.ReplicaRepairOperations
-            .SingleOrDefaultAsync(r => r.TenantId == tenantId && r.Id == operationId, cancellationToken);
-
-        if (operation is null) return false;
-
-        if (operation.HasLease(leaseToken, now))
+        CancellationToken cancellationToken) =>
+        ChangeLockedAsync(tenantId, operationId, operation =>
         {
+            if (operation is null || !operation.HasLease(leaseToken, now)) return false;
             operation.ScheduleRetry(leaseToken, failureCode, reason, nextRetryAt, now);
-            await context.SaveChangesAsync(cancellationToken);
             return true;
-        }
-
-        return false;
-    }
+        }, cancellationToken);
 
     public async Task<bool> FailTargetConflictAsync(
         TenantId tenantId, Guid operationId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken)
@@ -323,6 +328,7 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
         var dueId = await context.Database.SqlQuery<Guid>($"""
             SELECT pending."Id" AS "Value" FROM replica_repair_operations pending
             WHERE pending."Status" = 'Pending' AND (pending."NextRetryAt" IS NULL OR pending."NextRetryAt" <= {now})
+              AND NOT EXISTS (SELECT 1 FROM workspace_fences fence WHERE fence."WorkspaceId" = pending."TenantId")
               AND ({tenantId == null} OR pending."TenantId" = {(tenantId == null ? Guid.Empty : tenantId.Value)})
               AND (NOT {backendExecutedOnly} OR (pending."StorageProvider" <> 'local' AND (pending."StorageProvider" NOT IN ('sftp', 'google-drive', 's3', 'smb')
                   OR EXISTS (
@@ -399,6 +405,7 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
             SELECT pending."Id" AS "Value" FROM replica_repair_operations pending
             WHERE pending."Status" = 'Pending' AND (pending."NextRetryAt" IS NULL OR pending."NextRetryAt" <= {now})
               AND pending."TenantId" = {identity.TenantId.Value}
+              AND NOT EXISTS (SELECT 1 FROM workspace_fences fence WHERE fence."WorkspaceId" = pending."TenantId")
               AND (
                   (pending."StorageProvider" IN ('sftp', 'google-drive', 's3', 'smb') AND EXISTS (SELECT 1 FROM backup_replicas source
                       WHERE source."TenantId" = pending."TenantId" AND source."ArtifactId" = pending."ArtifactId" AND source."Id" = pending."SourceReplicaId"
@@ -463,33 +470,25 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
         return true;
     }
 
-    public async Task<bool> CancelOperationAsync(
+    public Task<bool> CancelOperationAsync(
         TenantId tenantId,
         Guid operationId,
         Guid leaseToken,
         DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        await using var context = open(tenantId);
-        var operation = await context.ReplicaRepairOperations
-            .SingleOrDefaultAsync(r => r.TenantId == tenantId && r.Id == operationId, cancellationToken);
-
-        if (operation is null) return false;
-
-        if (operation.HasLease(leaseToken, now))
+        CancellationToken cancellationToken) =>
+        ChangeLockedAsync(tenantId, operationId, operation =>
         {
-            operation.Cancel(leaseToken, now);
-            await context.SaveChangesAsync(cancellationToken);
-            return true;
-        }
-
-        if (operation.Status == ReplicaRepairStatus.Pending)
-        {
-            operation.CancelPending(now);
-            await context.SaveChangesAsync(cancellationToken);
-            return true;
-        }
-
-        return false;
-    }
+            if (operation is null) return false;
+            if (operation.HasLease(leaseToken, now))
+            {
+                operation.Cancel(leaseToken, now);
+                return true;
+            }
+            if (operation.Status == ReplicaRepairStatus.Pending)
+            {
+                operation.CancelPending(now);
+                return true;
+            }
+            return false;
+        }, cancellationToken);
 }

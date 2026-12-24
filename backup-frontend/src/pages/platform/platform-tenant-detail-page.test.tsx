@@ -483,7 +483,7 @@ describe('platform tenant detail', () => {
     const { container } = mount('storage')
     const connectionsSection = await screen.findByRole('region', { name: 'Depolama bağlantıları' })
     const storageSection = await screen.findByRole('region', { name: /Depolama ve Kota/ })
-    await within(connectionsSection).findByText('Merkezi depolama')
+    await within(connectionsSection).findAllByText('Merkezi depolama')
     await within(storageSection).findByText('Kalan')
     expect(connectionsSection).not.toHaveClass('bg-card')
     expect(container.querySelectorAll('.text-card-foreground .text-card-foreground')).toHaveLength(0)

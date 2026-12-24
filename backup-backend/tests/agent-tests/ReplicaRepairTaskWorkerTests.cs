@@ -273,7 +273,7 @@ public sealed class ReplicaRepairTaskWorkerTests
     }
 
     [Theory]
-    [InlineData(StorageFailureKind.InsufficientSpace, "QuotaExceeded")]
+    [InlineData(StorageFailureKind.InsufficientSpace, "StorageInsufficientSpace")]
     [InlineData(StorageFailureKind.Timeout, "OperationTimedOut")]
     [InlineData(StorageFailureKind.Io, "StorageWriteFailed")]
     [InlineData(StorageFailureKind.AccessDenied, "StorageWriteFailed")]

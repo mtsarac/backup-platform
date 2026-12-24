@@ -85,7 +85,7 @@ async function openCopies() {
   return user
 }
 
-const repairButton = () => screen.queryByRole('button', { name: 'Onar' })
+const repairButton = () => screen.queryByRole('button', { name: /^Onar - / })
 const posted = () => request.mock.calls.filter(([, options]) => options?.method === 'POST')
 
 beforeEach(() => {
@@ -99,7 +99,7 @@ describe('repair of a copy on the backup page', () => {
   it('offers the repair for a broken copy, explains it and starts it after confirmation', async () => {
     serve(artifact())
     const user = await openCopies()
-    await user.click(await screen.findByRole('button', { name: 'Onar' }))
+    await user.click(await screen.findByRole('button', { name: /^Onar - / }))
     const dialog = screen.getByRole('alertdialog')
     expect(dialog).toHaveTextContent('Kaynak kopya korunur.')
     expect(posted()).toHaveLength(0)
@@ -119,7 +119,7 @@ describe('repair of a copy on the backup page', () => {
     expect(await screen.findByText(/Sağlam kopyadan aktarılıyor ve doğrulanıyor/)).toHaveTextContent('2 MB aktarıldı')
     expect(repairButton()).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Onarımı iptal et' }))
+    await user.click(screen.getByRole('button', { name: /^Onarımı iptal et - / }))
 
     expect(await screen.findByText('Onarım işlemi iptal edildi.')).toBeVisible()
     expect(posted()[0]![0]).toBe('tenants/tenant-a/backup-artifacts/artifact-1/repairs/repair-1/cancel')
@@ -134,7 +134,7 @@ describe('repair of a copy on the backup page', () => {
     start = () => { throw new ApiError(422, { error: code }) }
     serve(artifact())
     const user = await openCopies()
-    await user.click(await screen.findByRole('button', { name: 'Onar' }))
+    await user.click(await screen.findByRole('button', { name: /^Onar - / }))
     await user.click(screen.getByRole('button', { name: 'Onarımı başlat' }))
 
     await waitFor(() => expect(screen.getByRole('alertdialog')).toHaveTextContent(message))
@@ -152,7 +152,7 @@ describe('repair of a copy on the backup page', () => {
   it('offers the repair of an expired backup, because the server decides whether it is the newest', async () => {
     serve(artifact('Failed', true, { retentionExpiresAt: '2020-01-01T00:00:00Z' }))
     await openCopies()
-    expect(await screen.findByRole('button', { name: 'Onar' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^Onar - / })).toBeInTheDocument()
   })
 
   it.each([
@@ -173,7 +173,7 @@ describe('repair of a copy on the backup page', () => {
     serve(artifact())
     await openCopies()
     expect(await screen.findByText(/Sağlam kopyadan aktarılıyor/)).toBeVisible()
-    for (const name of ['Onar', 'Onarımı iptal et']) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+    for (const name of [/^Onar - /, /^Onarımı iptal et - /]) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
     expect(posted()).toHaveLength(0)
   })
 
@@ -200,20 +200,20 @@ describe('repair of a copy on the backup page', () => {
   it('moves the focus to the new button when the pressed one disappears', async () => {
     serve(artifact())
     const user = await openCopies()
-    await user.click(await screen.findByRole('button', { name: 'Onar' }))
+    await user.click(await screen.findByRole('button', { name: /^Onar - / }))
     await user.click(screen.getByRole('button', { name: 'Onarımı başlat' }))
-    const cancel = await screen.findByRole('button', { name: 'Onarımı iptal et' })
+    const cancel = await screen.findByRole('button', { name: /^Onarımı iptal et - / })
     await waitFor(() => expect(cancel).toHaveFocus())
 
     await user.click(cancel)
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Onar' })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Onar - / })).toHaveFocus())
   })
 
   it('has no detectable accessibility violations', async () => {
     serve(artifact())
     await openCopies()
-    await screen.findByRole('button', { name: 'Onar' })
+    await screen.findByRole('button', { name: /^Onar - / })
     expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations).toEqual([])
   })
 })

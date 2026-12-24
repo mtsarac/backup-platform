@@ -11,6 +11,7 @@ public static class ReplicaRepairFailureCodes
     public const string NoVerifiedSourceAvailable = "NoVerifiedSourceAvailable";
     public const string UnsupportedSource = "UnsupportedSource";
     public const string QuotaExceeded = "QuotaExceeded";
+    public const string StorageInsufficientSpace = "StorageInsufficientSpace";
     public const string Cancelled = "Cancelled";
     public const string OperationTimedOut = "OperationTimedOut";
     public const string LeaseLost = "LeaseLost";

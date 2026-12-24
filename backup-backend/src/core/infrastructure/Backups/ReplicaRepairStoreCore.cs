@@ -30,7 +30,7 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
     public Task<ReplicaRepairAdmissionResult> CreateOperationAsync(
         ReplicaRepairOperation operation,
         CancellationToken cancellationToken) =>
-        persistence.CreateOperationAsync(operation, cancellationToken);
+        persistence.CreateOperationAsync(operation, () => verification.RecheckAsync(operation, cancellationToken), cancellationToken);
 
     public Task<bool> PinSourceAsync(TenantId tenantId, Guid operationId, Guid leaseToken, Guid sourceReplicaId, DateTimeOffset now, CancellationToken cancellationToken) =>
         persistence.PinSourceAsync(tenantId, operationId, leaseToken, sourceReplicaId, now, cancellationToken);

@@ -13,6 +13,7 @@ import { failureMessage } from '@/lib/api/failure-messages'
 import { isRepairRunning } from '@/features/artifacts/hooks'
 import { formatDateTime } from '@/lib/format'
 import { storageProviderLabel } from '@/features/storage-connections/labels'
+import { actionName } from '@/lib/accessible-name'
 
 const isDamaged = (destination: ReplicationDestination) => destination.state !== 'Verified' && destination.state !== 'Failed' && destination.replicaStatus !== null && destination.replicaStatus !== 'Deleted'
 
@@ -48,11 +49,12 @@ interface RepairControls {
   repairs?: ReplicaRepairOperation[]
   onRepair?: (destination: ReplicationDestination) => void
   onCancel?: (repairId: string, destination: ReplicationDestination) => void
+  canRepairCopy?: (destination: ReplicationDestination) => boolean
   cancelling?: boolean
   names?: ReadonlyMap<string, string>
 }
 
-function DestinationTable({ replication, repairs, onRepair, onCancel, cancelling, names }: RepairControls & { replication: ReplicationHealth }) {
+function DestinationTable({ replication, repairs, onRepair, onCancel, canRepairCopy, cancelling, names }: RepairControls & { replication: ReplicationHealth }) {
   useLanguage()
   const [state, setState] = useState('')
   const stateOf = (destination: ReplicationDestination) => {
@@ -86,10 +88,11 @@ function DestinationTable({ replication, repairs, onRepair, onCancel, cancelling
   const action = (destination: ReplicationDestination) => {
     const repair = repairOf(destination, repairs)
     if (repair && isRepairRunning(repair)) return onCancel
-      ? <Button size="sm" variant="outline" data-copy-action={copyKey(destination)} disabled={cancelling || Boolean(repair.cancellationRequestedAt)} onClick={() => onCancel(repair.id, destination)}>{tx('Onarımı iptal et')}</Button>
+      ? <Button size="sm" variant="outline" className="aria-disabled:opacity-50" data-copy-action={copyKey(destination)} aria-label={actionName(tx('Onarımı iptal et'), nameOf(destination))}
+        aria-disabled={cancelling || Boolean(repair.cancellationRequestedAt)} onClick={() => { if (!cancelling && !repair.cancellationRequestedAt) onCancel(repair.id, destination) }}>{tx('Onarımı iptal et')}</Button>
       : '-'
-    return onRepair && destination.state !== 'Verified'
-      ? <Button size="sm" variant="outline" data-copy-action={copyKey(destination)} onClick={() => onRepair(destination)}>{tx('Onar')}</Button>
+    return onRepair && destination.state !== 'Verified' && (canRepairCopy?.(destination) ?? true)
+      ? <Button size="sm" variant="outline" data-copy-action={copyKey(destination)} aria-label={actionName(tx('Onar'), nameOf(destination))} onClick={() => onRepair(destination)}>{tx('Onar')}</Button>
       : '-'
   }
   const copy = (destination: ReplicationDestination) => {

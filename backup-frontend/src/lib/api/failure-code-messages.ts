@@ -82,6 +82,7 @@ export const codeMessages: Record<string, string> = {
   get run_not_found() { return tx("Bu yedeği üreten çalışma bulunamadı; onarım başlatılamaz.") },
   get lease_expired() { return tx("Onarım yarıda kesildi ve süresi doldu. Yeniden deneyin.") },
   get repair_not_found() { return tx("Onarım kaydı bulunamadı.") },
+  get repair_already_finished() { return tx("Onarım zaten tamamlandı.") },
   get CapacityUnavailable() { return tx("Depolamanın boş alanı ölçülemedi.") },
   get TargetNotFound() { return tx("Ölçülecek depolama bağlantısı bulunamadı.") },
   get ConnectionFailed() { return tx("Depolama sunucusuna bağlanılamadı.") },

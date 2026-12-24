@@ -77,7 +77,7 @@ test.describe('platform-managed storage connection CRUD (/platform/storage/conne
     const submit = dialog.getByRole('button', { name: 'Yönetilen hedef ekle' })
     await expect(submit).toBeDisabled()
     await pickTenant(dialog)
-    await dialog.getByLabel('Depolama sağlayıcısı').selectOption({ label: 'Merkezi yönetilen depolama' })
+    await dialog.getByLabel('Depolama sağlayıcısı').selectOption({ label: 'Merkezi depolama' })
     await expect(submit).toBeDisabled()
     await dialog.getByLabel('Hedef adı').fill(uniq('central'))
     await expect(submit).toBeEnabled()
@@ -104,7 +104,7 @@ test.describe('platform-managed storage connection CRUD (/platform/storage/conne
 
       const dialog = await openAddDialog(page)
       await pickTenant(dialog, lockTenant.tenantName)
-      await dialog.getByLabel('Depolama sağlayıcısı').selectOption({ label: 'Merkezi yönetilen depolama' })
+      await dialog.getByLabel('Depolama sağlayıcısı').selectOption({ label: 'Merkezi depolama' })
       await dialog.getByLabel('Hedef adı').fill(name)
       await dialog.getByLabel('Kota kapsamı (isteğe bağlı)').fill('s2-scope')
       await dialog.getByRole('button', { name: 'Yönetilen hedef ekle' }).click()
@@ -116,7 +116,7 @@ test.describe('platform-managed storage connection CRUD (/platform/storage/conne
       // A second central connection for the same tenant is refused cleanly
       const again = await openAddDialog(page)
       await pickTenant(again, lockTenant.tenantName)
-      await again.getByLabel('Depolama sağlayıcısı').selectOption({ label: 'Merkezi yönetilen depolama' })
+      await again.getByLabel('Depolama sağlayıcısı').selectOption({ label: 'Merkezi depolama' })
       await again.getByLabel('Hedef adı').fill(`${name}-2`)
       await again.getByRole('button', { name: 'Yönetilen hedef ekle' }).click()
       await expect(again.getByRole('alert').getByText('Bu depolama sağlayıcısı için bağlantı sınırına ulaşıldı.')).toBeVisible()

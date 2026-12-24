@@ -20,7 +20,7 @@ import { useGoogleOAuth } from './use-google-oauth'
 import { describeFailure, errorMessage } from '@/lib/api/failure-messages'
 import { CapabilityChips, CapacityPill, HealthBadge, SecretStatus } from './connection-parts'
 import { useTenantConnectionCapacity, useProbeTenantConnectionCapacity, useTenantConnectionOps, useTenantConnections, useTenantProviders } from './hooks'
-import { configurationSummary, connectionDisplayName, connectionHealth, disableEffects, enableEffect, footprintItems, platformLockState, showsDefaultBadge, testMessage, testTechnical } from './labels'
+import { configurationSummary, connectionDisplayName, connectionHealth, connectionProviderLabel, disableEffects, enableEffect, footprintItems, platformLockState, showsDefaultBadge, testMessage, testTechnical } from './labels'
 import type { ConnectionView, ProviderDescriptor } from './types'
 import { formatBytes, formatDateTime, formatRelativeTime } from '@/lib/format'
 import { RelativeTime } from '@/components/data/relative-time'
@@ -241,7 +241,7 @@ export function ConnectionDetail() {
   if (!connection) return <><PageHeader title={tx("Bağlantı bulunamadı")} crumbs={crumbs} /><Notice tone="warning" title={tx("Bu bağlantı yok veya bu tenant altında erişilemiyor")} action={<Link to={storage} className={buttonVariants({ variant: 'outline', size: 'sm' })}>{tx("Bağlantılara dön")}</Link>} /></>
 
   return <>
-    <PageHeader crumbs={crumbs} title={connectionDisplayName(connection)} description={<>{tx(connection.providerDisplayName)}{connection.lastTest && <> · {tx("Son test")}: <RelativeTime value={connection.lastTest.testedAt} /></>}</>}
+    <PageHeader crumbs={crumbs} title={connectionDisplayName(connection)} description={<>{connectionProviderLabel(connection)}{connection.lastTest && <>{connectionProviderLabel(connection) && ' · '}{tx("Son test")}: <RelativeTime value={connection.lastTest.testedAt} /></>}</>}
       meta={<><HealthBadge connection={connection} /><StatusBadge domain="ownership" status={connection.ownership} />{showsDefaultBadge(connection) && <Badge tone="accent">{tx("Varsayılan")}</Badge>}</>}
       actions={<ConnectionActions connection={connection} descriptor={descriptor} ops={ops} show={['test']} />} />
     <Tabs idPrefix="connection" label={tx("Bağlantı bölümleri")} value={active} items={visibleTabs} onChange={(value) => setParams(value === 'overview' ? {} : { tab: value }, { replace: true })} />

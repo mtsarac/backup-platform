@@ -8,7 +8,7 @@ import { useTenantConnections } from '@/features/storage-connections/hooks'
 import { isRepairRunning, useArtifactRepairs, useReplicaRepair } from '@/features/artifacts/hooks'
 import type { BackupArtifact, ReplicationDestination, ReplicationHealth } from '@/features/artifacts/types'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
-import { storageProviderLabel } from '@/features/storage-connections/labels'
+import { connectionDisplayName, storageProviderLabel } from '@/features/storage-connections/labels'
 import { storageQueryKeys } from '@/features/storage/hooks'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { useLargeScreen } from '@/hooks/use-large-screen'
@@ -26,10 +26,16 @@ export function ReplicaRepair({ artifact, replication }: { artifact: BackupArtif
   const [destination, setDestination] = useState<ReplicationDestination | null>(null)
   const [watchedId, setWatchedId] = useState<string | null>(null)
   const connections = useTenantConnections()
-  const names = new Map(connections.data?.items.map((connection) => [connection.id, connection.name] as const))
+  const names = new Map(connections.data?.items.map((connection) => [connection.id, connectionDisplayName(connection)] as const))
   const pressed = useRef<{ key: string; starts: boolean } | null>(null)
   const watched = repairs.data?.find((repair) => repair.id === watchedId)
-  const canRepair = enabled && large && artifact.replicas.some((replica) => replica.verificationState === 'Verified' && replica.status === 'Available')
+  const sources = enabled && large ? artifact.replicas.filter((replica) => replica.verificationState === 'Verified' && replica.status === 'Available') : []
+  const canRepair = sources.length > 0
+  const repairable = (target: ReplicationDestination) => !['DeletePending', 'Deleting', 'DeleteFailed'].includes(target.replicaStatus ?? '')
+    && sources.some((replica) => (target.storageConnectionId ? replica.storageConnectionId !== target.storageConnectionId : replica.storageProvider !== target.storageProvider)
+      && (target.storageProvider !== 'local' || ['sftp', 'google-drive', 's3', 'smb'].includes(replica.storageProvider)))
+  const nameOf = (target: ReplicationDestination) => (target.storageConnectionId ? names.get(target.storageConnectionId) : undefined) ?? storageProviderLabel(target.storageProvider)
+  const finishedShown = watched?.status === 'Succeeded' || watched?.status === 'Cancelled'
 
   const finished = repairs.data?.filter((repair) => !isRepairRunning(repair)).map((repair) => repair.id).join()
   const seenFinished = useRef(finished)
@@ -74,7 +80,7 @@ export function ReplicaRepair({ artifact, replication }: { artifact: BackupArtif
     {watched?.status === 'Succeeded' && <Notice tone="success">{tx('Replika başarıyla onarıldı ve doğrulandı.')}</Notice>}
     {watched?.status === 'Cancelled' && <Notice tone="success">{tx('Onarım işlemi iptal edildi.')}</Notice>}
     {repairs.error && <ErrorNotice error={repairs.error} onRetry={() => void repairs.refetch()} />}
-    {cancelRepair.error && <ErrorNotice {...describeError(cancelRepair.error, 'repair')} />}
+    {cancelRepair.error && !finishedShown && <ErrorNotice {...describeError(cancelRepair.error, 'repair')} />}
     <ReplicationSection replication={replication}
       repairs={repairs.data}
       onRepair={canRepair && repairs.data ? (target) => { startRepair.reset(); setDestination(target) } : undefined}
@@ -83,12 +89,13 @@ export function ReplicaRepair({ artifact, replication }: { artifact: BackupArtif
         setWatchedId(repairId)
         cancelRepair.mutate(repairId)
       } : undefined}
+      canRepairCopy={repairable}
       cancelling={cancelRepair.isPending}
       names={names} />
     <ConfirmDialog destructive={false} open={destination !== null && canRepair} onClose={() => setDestination(null)} finalFocus={() => !pressed.current} title={tx("Replika onarılsın mı?")}
       consequence={{
-        what: <>{tx("Sağlam bir kopyadan")}{' '}<strong>{destination ? storageProviderLabel(destination.storageProvider) : ''}</strong>{' '}{tx("hedefine yeni bir kopya aktarılır ve sağlama toplamı doğrulanır.")}</>,
-        who: tx("Depolama alanı ve aktarım kotası kullanılır. Kaynak kopya korunur."),
+        what: tx("Sağlam bir kopyadan {0} hedefine yeni bir kopya aktarılır ve sağlama toplamı doğrulanır.", { "0": destination ? nameOf(destination) : '' }),
+        who: tx("Depolama alanı kullanılır. Kaynak kopya korunur."),
         reversible: tx("Evet. Onarım sürerken iptal edebilirsiniz; kaynak kopyanız değişmez."),
       }}
       pending={startRepair.isPending} error={startRepair.error ? describeError(startRepair.error, 'repair') : null} confirmLabel={tx("Onarımı başlat")} onConfirm={start} />

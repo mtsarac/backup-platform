@@ -1,6 +1,7 @@
 using BackupPlatform.Domain.Storage;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using BackupPlatform.Application.Storage;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
@@ -21,7 +22,8 @@ public sealed partial class ReplicaRepairService(
     IBackupStorageResolver storageResolver,
     TimeProvider time,
     ILogger<ReplicaRepairService> logger,
-    IReplicaMissingReporter? missing = null)
+    IReplicaMissingReporter? missing = null,
+    IWorkspaceOperationGate? gate = null)
 {
     public static readonly TimeSpan DefaultLeaseDuration = TimeSpan.FromMinutes(10);
     private static readonly ConcurrentDictionary<Guid, CancellationTokenSource> _activeLocalCts = new();
@@ -131,6 +133,13 @@ public sealed partial class ReplicaRepairService(
         try
         {
             _activeLocalCts[operationId] = cts;
+            await using var workspaceOperation = gate is null ? null : await gate.TryEnterAsync(tenantId, cts.Token);
+            if (gate is not null && workspaceOperation is null)
+            {
+                await AuditRefusalAsync(ops, tenantId, artifactId, claimed.StorageConnectionId, operationId, WorkspaceFenceRefusal.StorageMoving, claimed.RequestedByUserId, CancellationToken.None);
+                await FailOrRetryAsync(ops, claimed, leaseToken, WorkspaceFenceRefusal.StorageMoving, WorkspaceFenceRefusal.StorageMovingMessage, CancellationToken.None);
+                return await ops.GetOperationAsync(tenantId, artifactId, operationId, CancellationToken.None);
+            }
             admission ??= await ops.AdmitRepairAsync(
                 tenantId,
                 artifactId,
@@ -160,7 +169,9 @@ public sealed partial class ReplicaRepairService(
             var destinationProvider = storageResolver.Resolve(tenantId, targetDestination.StorageProvider, destinationTarget);
             if (destinationProvider is null)
             {
-                await FailOrRetryAsync(ops, claimed, leaseToken, ReplicaRepairFailureCodes.DestinationNotConfigured,
+                // A move that fences the workspace after the lease was taken also hides its central storage.
+                await FailOrRetryAsync(ops, claimed, leaseToken,
+                    gate?.IsFenced(tenantId.Value) == true ? WorkspaceFenceRefusal.StorageMoving : ReplicaRepairFailureCodes.DestinationNotConfigured,
                     "Destination storage provider is not configured or resolved.", CancellationToken.None);
                 return await ops.GetOperationAsync(tenantId, artifactId, operationId, CancellationToken.None);
             }
@@ -355,9 +366,9 @@ public sealed partial class ReplicaRepairService(
                         BackupStorageExecutionLocation.Backend,
                         owningAgentId: null,
                         storageConnectionId: targetDestination.StorageConnectionId ?? Guid.Empty);
-                    await ops.CompleteOperationAsync(tenantId, operationId, leaseToken, newReplica, finishTime, CancellationToken.None);
-                    logger.LogInformation("Repair operation {OperationId} succeeded. Created replica {ReplicaId} on {Provider}:{Target}.",
-                        operationId, newReplica.Id, newReplica.StorageProvider, newReplica.StorageTarget);
+                    var recorded = await ops.CompleteOperationAsync(tenantId, operationId, leaseToken, newReplica, finishTime, CancellationToken.None);
+                    logger.LogInformation("Repair operation {OperationId} finished. Replica {ReplicaId} ({State}) on {Provider}:{Target}.",
+                        operationId, recorded.Id, recorded.VerificationState, recorded.StorageProvider, recorded.StorageTarget);
                     return await ops.GetOperationAsync(tenantId, artifactId, operationId, CancellationToken.None);
                 }
                 catch (OperationCanceledException)
@@ -423,7 +434,7 @@ public sealed partial class ReplicaRepairService(
                     }
                     var code = sex.Kind switch
                     {
-                        StorageFailureKind.InsufficientSpace => ReplicaRepairFailureCodes.QuotaExceeded,
+                        StorageFailureKind.InsufficientSpace => ReplicaRepairFailureCodes.StorageInsufficientSpace,
                         StorageFailureKind.HostKeyMismatch => ReplicaRepairFailureCodes.StorageHostKeyMismatch,
                         StorageFailureKind.Timeout => ReplicaRepairFailureCodes.OperationTimedOut,
                         StorageFailureKind.NotFound or StorageFailureKind.AccessDenied or StorageFailureKind.Io => ReplicaRepairFailureCodes.StorageWriteFailed,
@@ -507,9 +518,9 @@ public sealed partial class ReplicaRepairService(
 
     private Task AuditRefusalAsync(IReplicaRepairOperations ops, TenantId tenantId, Guid artifactId, Guid? storageConnectionId,
         Guid? operationId, string? code, Guid? requestedByUserId, CancellationToken cancellationToken) =>
-        BackupAdmissionDenialCodes.IsKnown(code)
-            ? ops.RecordRefusalAsync(tenantId, artifactId, storageConnectionId, operationId, code!, requestedByUserId, time.GetUtcNow(), cancellationToken)
-            : Task.CompletedTask;
+        code is null or "artifact_not_found"
+            ? Task.CompletedTask
+            : ops.RecordRefusalAsync(tenantId, artifactId, storageConnectionId, operationId, code, requestedByUserId, time.GetUtcNow(), cancellationToken);
 
     private async Task<bool> FailOrRetryAsync(
         IReplicaRepairOperations ops,
