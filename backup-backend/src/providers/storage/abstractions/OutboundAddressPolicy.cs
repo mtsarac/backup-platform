@@ -4,6 +4,8 @@ namespace BackupPlatform.StorageProviders.Abstractions;
 
 public static class OutboundAddressPolicy
 {
+    private static readonly IPAddress CloudMetadataIpv6 = IPAddress.Parse("fd00:ec2::254");
+    private static readonly IPAddress CloudMetadataIpv4 = IPAddress.Parse("169.254.169.254");
     private static readonly IPNetwork[] Restricted = new[]
     {
         "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24", "192.168.0.0/16",
@@ -15,6 +17,12 @@ public static class OutboundAddressPolicy
     {
         address = Normalize(address);
         return Restricted.Any(network => network.Contains(address));
+    }
+
+    public static bool IsCloudMetadata(IPAddress address)
+    {
+        address = Normalize(address);
+        return address.Equals(CloudMetadataIpv6) || address.Equals(CloudMetadataIpv4);
     }
 
     public static bool IsPermitted(IPAddress address, IReadOnlyCollection<IPNetwork> allowed)

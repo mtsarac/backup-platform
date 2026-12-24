@@ -101,7 +101,9 @@ public enum BackupFailureCause
 
     AgentNotConfigured,
 
-    WalSegmentRemoved
+    WalSegmentRemoved,
+
+    NetworkDenied
 }
 
 public sealed record BackupFailure

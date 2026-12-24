@@ -35,6 +35,7 @@ public static class RestoreAgentFailureCodes
     public const string ProtocolVersionUnsupported = "ProtocolVersionUnsupported";
     public const string UnsupportedLayout = "UnsupportedLayout";
     public const string ServerTlsUnavailable = "ServerTlsUnavailable";
+    public const string NetworkDenied = "NetworkDenied";
 
     public const string Cancelled = "Cancelled";
 
@@ -45,6 +46,6 @@ public static class RestoreAgentFailureCodes
         PreCheckFailed, TargetDatabaseExists, TargetDatabaseNotFound, TargetInUse, TargetProtected, InsufficientDiskSpace,
         SqlRestoreFailed, DatabaseUnavailable, OperationTimedOut, AuthenticationFailed, PermissionDenied,
         InvalidConfiguration, UnsupportedCapability, StagingInvalid, InternalError, VerificationFailed, ServerCertificateUntrusted, AgentNotConfigured,
-        ProtocolVersionUnsupported, UnsupportedLayout, ServerTlsUnavailable, ResultRefused, ResultNotAccepted
+        ProtocolVersionUnsupported, UnsupportedLayout, ServerTlsUnavailable, ResultRefused, ResultNotAccepted, NetworkDenied
     ];
 }

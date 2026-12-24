@@ -1,3 +1,4 @@
+using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.Agent.Core.Backup;
 using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Discovery;
@@ -108,13 +109,26 @@ public static class AgentTransportServiceCollectionExtensions
             })
             .ConfigurePrimaryHttpMessageHandler(AgentMtlsTransport.CreateHandler)
             .SetHandlerLifetime(TimeSpan.FromMinutes(2));
-        services.AddHttpClient<ITaskStorageProviderFactory, HttpTaskStorageProviderFactory>(client =>
+        services.AddHttpClient(nameof(HttpTaskStorageProviderFactory), client =>
             {
                 client.Timeout = Timeout.InfiniteTimeSpan;
                 client.MaxResponseContentBufferSize = 1024 * 1024;
             })
             .ConfigurePrimaryHttpMessageHandler(AgentMtlsTransport.CreateHandler)
             .SetHandlerLifetime(TimeSpan.FromMinutes(2));
+        services.AddKeyedSingleton<HttpClient>("presigned-storage", static (_, _) => new HttpClient(AgentOutboundGuard.CreateHandler()) { Timeout = Timeout.InfiniteTimeSpan });
+        services.AddTransient<ITaskStorageProviderFactory>(provider =>
+        {
+            var clients = provider.GetRequiredService<IHttpClientFactory>();
+            return new HttpTaskStorageProviderFactory(
+                clients.CreateClient(nameof(HttpTaskStorageProviderFactory)),
+                provider.GetRequiredService<AgentBackendEndpoint>(),
+                provider.GetRequiredService<IAgentCredentialStore>(),
+                windowsSession: provider.GetService<BackupPlatform.StorageProviders.Abstractions.IWindowsNetworkSession>(),
+                sftpNetwork: provider.GetService<BackupPlatform.StorageProviders.Sftp.SftpNetworkOptions>(),
+                time: provider.GetRequiredService<TimeProvider>(),
+                storageHttp: provider.GetRequiredKeyedService<HttpClient>("presigned-storage"));
+        });
         services.AddHttpClient<IRetainedUploadAborter, HttpRetainedUploadAborter>(client =>
             {
                 client.Timeout = Timeout.InfiniteTimeSpan;

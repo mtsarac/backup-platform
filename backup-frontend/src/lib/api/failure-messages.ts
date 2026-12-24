@@ -68,6 +68,7 @@ const messages: Record<string, string> = {
   get ScheduleGraceExpired() { return tx("Zamanlanan backup için tolerans süresi doldu.") },
   get storage_not_configured() { return tx("Storage yapılandırılmamış.") },
   get StorageUnavailable() { return tx("Storage geçici olarak kullanılamıyor.") },
+  get NetworkDenied() { return tx('Bu depolama hedefi ağ güvenlik politikası tarafından engellendi. Hedef adresi ve depolama ayarlarını kontrol edin.') },
   get StorageWriteFailed() { return tx("Backup storage alanına yazılamadı.") },
   get QuotaExceeded() { return tx("Gerçek backup boyutu kesin depolama kotasında kullanılabilir alanı aşıyor; hedefe yükleme reddedildi.") },
   get StorageInsufficientSpace() { return tx("Hedef depolamada bu yedek için yeterli boş alan yok; yükleme disk dolmadan önce reddedildi.") },

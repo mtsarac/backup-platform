@@ -39,6 +39,7 @@ public sealed class RestoreFailureMappingTests
     [InlineData(BackupFailureCause.StagingInvalid, "StagingInvalid")]
     [InlineData(BackupFailureCause.AgentNotConfigured, "AgentNotConfigured")]
     [InlineData(BackupFailureCause.StorageUnavailable, "StorageUnavailable")]
+    [InlineData(BackupFailureCause.NetworkDenied, "NetworkDenied")]
     [InlineData(BackupFailureCause.StorageHostKeyMismatch, "StorageHostKeyMismatch")]
     [InlineData(BackupFailureCause.ServerCertificateUntrusted, "ServerCertificateUntrusted")]
     [InlineData(BackupFailureCause.Unclassified, null)]
@@ -75,6 +76,7 @@ public sealed class RestoreFailureMappingTests
     [InlineData(StorageFailureKind.Io, "StorageUnavailable")]
     [InlineData(StorageFailureKind.AlreadyExists, "StorageUnavailable")]
     [InlineData(StorageFailureKind.Unexpected, "StorageUnavailable")]
+    [InlineData(StorageFailureKind.NetworkDenied, "NetworkDenied")]
     public void EveryStorageFailureKindHasAReportablePlatformCode(StorageFailureKind kind, string expected)
     {
         Assert.Equal(expected, RestoreFailureMapping.FromStorage(kind));

@@ -20,8 +20,9 @@ internal sealed class PresignedS3StorageProvider(
     string storageBasePath,
     Guid lease,
     Guid? destinationId,
-    bool ownsUploadCleanup) : IStorageProvider
+    bool ownsUploadCleanup, HttpClient? remoteHttp = null) : IStorageProvider
 {
+    private readonly HttpClient _remote = remoteHttp ?? http;
     private const int PartBatchSize = 10;
 
     private string? _uploadId;
@@ -351,7 +352,7 @@ internal sealed class PresignedS3StorageProvider(
     private async Task<HttpResponseMessage> SendRemoteAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         HttpResponseMessage response;
-        try { response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken); }
+        try { response = await _remote.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken); }
         catch (Exception exception) when (exception is HttpRequestException or IOException)
         { throw new StorageException(StorageFailureKind.NetworkUnavailable, "The storage target is unreachable.", exception); }
         if (response.IsSuccessStatusCode) return response;
