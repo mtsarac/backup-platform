@@ -103,7 +103,7 @@ test('real Fedora agent logs are displayed, filtered by level/text/date, live-ta
   await expect(logs.getByRole('cell', { name: 'Uyarı' }).first()).toBeVisible()
 
   // Filter by level
-  const levelFilter = logs.getByRole('button', { name: /^Seviye/ })
+  const levelFilter = logs.getByRole('button', { name: /^Seviye/ }).first()
   await levelFilter.click()
   await logs.getByRole('button', { name: 'Uyarı', exact: true }).click()
   await expect(logs.getByRole('cell', { name: 'Bilgi' })).toHaveCount(0)
