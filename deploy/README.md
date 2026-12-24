@@ -4,7 +4,7 @@ This is the single deployment and configuration guide. Run commands from the rep
 
 ## Target and limits
 
-* Scale target: 100 customers, about 1,000 computers and 50 TB. One API instance serves this release. This supersedes the replica part of decision S1; there is no second API instance, SignalR backplane or distributed lock.
+* Scale target: 100 customers, about 1,000 computers and 50 TB. One API instance serves this release; do not start a second one.
 * Self-hosted on premises or with another hosting provider. Central storage uses local disks and folders, never a cloud object store.
 * Upload and move reservations and the in-memory area catalog are per process and are lost on a restart. The area catalog rows, workspace bindings, move fences, move progress, alert conditions and delivery records are durable in PostgreSQL. A second replica would need shared reservations, shared catalog invalidation and shared fencing; none of those exist.
 * One API container and one PostgreSQL container. There is no Prometheus, Grafana or collector container.
@@ -26,11 +26,12 @@ install -d -m 0755 -o 70 -g 70 "$DATA_DIR"/postgres
 4. Prepare TLS certificates. For the Traefik compose, create the agent mTLS issuer and Data Protection PKCS#12 files under `DATA_DIR`:
 
 ```bash
-openssl req -x509 -newkey rsa:3072 -sha256 -days 3650 -nodes -keyout /tmp/issuer.key -out /tmp/issuer.crt -subj "/CN=backup-platform-agent-issuer" -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
-openssl pkcs12 -export -inkey /tmp/issuer.key -in /tmp/issuer.crt -out "$DATA_DIR"/issuer.pfx -passout "pass:$AGENT_MTLS_ISSUER_PASSWORD"
-openssl req -x509 -newkey rsa:3072 -sha256 -days 3650 -nodes -keyout /tmp/dp.key -out /tmp/dp.crt -subj "/CN=backup-platform-data-protection" -addext "basicConstraints=critical,CA:TRUE"
-openssl pkcs12 -export -inkey /tmp/dp.key -in /tmp/dp.crt -out "$DATA_DIR"/data-protection.pfx -passout "pass:$DATA_PROTECTION_CERT_PASSWORD"
-rm -f /tmp/issuer.key /tmp/issuer.crt /tmp/dp.key /tmp/dp.crt
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+openssl req -x509 -newkey rsa:3072 -sha256 -days 3650 -nodes -keyout "$tmp/issuer.key" -out "$tmp/issuer.crt" -subj "/CN=backup-platform-agent-issuer" -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
+openssl pkcs12 -export -inkey "$tmp/issuer.key" -in "$tmp/issuer.crt" -out "$DATA_DIR"/issuer.pfx -passout env:AGENT_MTLS_ISSUER_PASSWORD
+openssl req -x509 -newkey rsa:3072 -sha256 -days 3650 -nodes -keyout "$tmp/dp.key" -out "$tmp/dp.crt" -subj "/CN=backup-platform-data-protection" -addext "basicConstraints=critical,CA:TRUE"
+openssl pkcs12 -export -inkey "$tmp/dp.key" -in "$tmp/dp.crt" -out "$DATA_DIR"/data-protection.pfx -passout env:DATA_PROTECTION_CERT_PASSWORD
 chown 1654:1654 "$DATA_DIR"/issuer.pfx "$DATA_DIR"/data-protection.pfx
 chmod 0600 "$DATA_DIR"/issuer.pfx "$DATA_DIR"/data-protection.pfx
 ```
@@ -90,7 +91,7 @@ After the stack is up, `https://<PUBLIC_HOST>/health/ready` answers 200 with `no
 
 ## Register the storage area
 
-Host directories and mounts must already exist before this step. Sign in as PlatformAdmin and open Platform settings, Storage, Areas. Add an area with a display name, an absolute root directory exposed to the API container, an optional reserve (default 5 percent of the volume), an optional mount check (required plus expected mount source), and an enabled flag. The API rejects paths that do not exist, are not directories or writable by UID 1654, overlap another area, or fail the mount check. A fresh installation starts with zero areas; platform administration works with zero areas, while workspace creation refuses with `storage_area_unavailable` until one is healthy and enabled. Deleted areas do not reappear after a restart.
+Host directories and mounts must already exist before this step. Sign in as PlatformAdmin and open the Storage menu (Depolama), Areas tab (Alanlar). Add an area with a display name, an absolute root directory exposed to the API container, an optional reserve (default 5 percent of the volume), an optional mount check (required plus expected mount source), and an enabled flag. The API rejects paths that do not exist, are not directories or writable by UID 1654, overlap another area, or fail the mount check. A fresh installation starts with zero areas; platform administration works with zero areas, while workspace creation refuses with `storage_area_unavailable` until one is healthy and enabled. Deleted areas do not reappear after a restart.
 
 Areas live only in the database. A new workspace is placed on the healthy enabled area with the most allocatable bytes, then by name, then by identifier. Areas on the same physical volume share one allocatable budget. A tenant never sees or chooses an area. `Backups__Storage__Central__AllTenants=true` gives each tenant its own scope under its assigned area; `Backups__Storage__Central__TenantScopes__<tenant-id-without-hyphens>` pins a specific scope. The tenant ID in the environment variable omits hyphens.
 
@@ -98,7 +99,7 @@ Moving a workspace between areas requires an explicit maintenance confirmation f
 
 ## Mail
 
-Email stays off until three things are set: `Notifications__PublicBaseUrl` on the API, the platform email transport (SMTP host, port, security, sender and optional login) saved by a PlatformAdmin under Platform settings, Notification transports, and a verified recipient. Credentials require TLS. Without `Notifications__PublicBaseUrl`, channel tests answer `409 transport_not_configured` and deliveries fail with `public_url_not_configured`. Confirmation and unsubscribe links use `{PublicBaseUrl}/verify-email` and `{PublicBaseUrl}/reset-password`.
+Email stays off until three things are set: `Notifications__PublicBaseUrl` on the API, the platform email transport (SMTP host, port, security, sender and optional login) saved by a PlatformAdmin under Platform settings (Platform ayarları), Notifications (Bildirimler), and a verified recipient. Credentials require TLS. Without `Notifications__PublicBaseUrl`, channel tests answer `409 transport_not_configured` and deliveries fail with `public_url_not_configured`. Confirmation and unsubscribe links use `{PublicBaseUrl}/verify-email` and `{PublicBaseUrl}/reset-password`.
 
 Platform alerts use the same email transport for active PlatformAdmins and can also use a platform `webhook` transport configured in the same settings page. The webhook secret stays in the secret store; delivery records are redacted. Private notification destinations require `Notifications__AllowedPrivateNetworks` CIDR entries. Alert settings can be tuned from the platform alert settings API and, for reminders, the hourly cap and recovery notices, override the defaults below.
 
@@ -110,7 +111,7 @@ Platform alerts use the same email transport for active PlatformAdmins and can a
 
 ## Monitoring
 
-System status on the platform overview shows area fullness, silent agents, failed backups in 24 hours and nearest certificate expiry, each linking to its explaining page. The card and the background alert evaluator use the same conditions. A silent agent is an enabled, non-revoked, seen agent whose heartbeat is at least `Monitoring__SilentAgentAfterMinutes` (default 15) old. Failed backup runs are sent as a bounded digest (default interval 3600 seconds, at most 50 runs); per-run delivery is off by default. Conditions raise once, remind at most once every `Monitoring__ReminderHours` (default 24), send a recovery notice when cleared if enabled, and are capped per transport by `Monitoring__AlertHourlyCap` (default 20) with recorded overflow. Failed deliveries appear on the platform failed deliveries page and can be retried independently.
+System status on the Platform overview (Platform özeti) shows area fullness, silent agents, failed backups in 24 hours and nearest certificate expiry, each linking to its explaining page. The card and the background alert evaluator use the same conditions. A silent agent is an enabled, non-revoked, seen agent whose heartbeat is at least `Monitoring__SilentAgentAfterMinutes` (default 15) old. Failed backup runs are sent as a bounded digest (default interval 3600 seconds, at most 50 runs); per-run delivery is off by default. Conditions raise once, remind at most once every `Monitoring__ReminderHours` (default 24), send a recovery notice when cleared if enabled, and are capped per transport by `Monitoring__AlertHourlyCap` (default 20) with recorded overflow. Failed deliveries appear under Platform settings, Failed deliveries (Başarısız gönderimler), and can be retried independently.
 
 The API serves two anonymous probes:
 
@@ -133,7 +134,7 @@ Signed agent updates use ECDSA P-256 release keys. Put the trusted signing publi
 * Readiness fails: query `/health/ready` for the stable check code. `database` means PostgreSQL is unreachable, `migrations` means the entrypoint was skipped or failed, and `storage` means no enabled area is usable. An administrator sees the per-area reason in System status.
 * A storage area reports missing, not a mount, not writable or out of space: fix the host mount or permissions, then retry. A lost mount must never be replaced by an empty directory on the host disk. If the API container was created before the mount was remounted, recreate only the API container: `docker compose up -d --no-deps --force-recreate api`.
 * A move is refused: check `workspace_busy` (active streams did not drain within `Storage__Move:DrainTimeoutSeconds`), `mount_access_active` (disable direct mount access for that workspace), or `insufficient_space` (target volume plus reserve). A `cleanup_failed` move serves from the target and its cleanup can be retried in the UI.
-* Email or webhook alerts do not arrive: check `Notifications__PublicBaseUrl`, the platform transport settings, the per-hour cap overflow on the failed deliveries page, and the retry state there. Secrets are never shown in delivery records.
+* Email or webhook alerts do not arrive: check `Notifications__PublicBaseUrl`, the platform transport settings under Platform settings, Notifications, the per-hour cap overflow under Platform settings, Failed deliveries, and the retry state there. Secrets are never shown in delivery records.
 * Recovery kit: see [DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md).
 
 ## Configuration reference
@@ -142,34 +143,35 @@ Every key below is read from the API options class, appsettings or compose file 
 
 | Key | Default | Effect | Code |
 |---|---|---|---|
-| `Storage:Areas:CatalogRefreshSeconds` | 60 | Process-local area catalog reload interval; admin writes reload it immediately (1 to 3600). | `backup-backend/src/hosts/api/Storage/StorageAreaCatalog.cs:13` |
-| `Storage:Move:DrainTimeoutSeconds` | 60 | Bounded drain of active streams before a move fences a workspace (1 to 3600). | `backup-backend/src/hosts/api/Storage/WorkspaceOperationGate.cs:16` |
-| `Storage:Move:PollSeconds` | 5 | Move worker poll interval (1 to 3600). | `backup-backend/src/hosts/api/Storage/WorkspaceOperationGate.cs:18` |
-| `Storage:Move:WorkerEnabled` | true | Enables the in-process move worker. | `backup-backend/src/hosts/api/Storage/WorkspaceOperationGate.cs:20` |
-| `Storage:ConnectionTest:Interval` | 6 hours | Interval between successful connection tests for a storage connection. | `backup-backend/src/modules/storage/StorageConnectionTestSchedule.cs:7` |
-| `Storage:ConnectionTest:RetryDelay` | 5 minutes | Delay before testing a connection that failed. | `backup-backend/src/modules/storage/StorageConnectionTestSchedule.cs:8` |
-| `Storage:ConnectionTest:Timeout` | 1 minute | Timeout of one connection test. | `backup-backend/src/modules/storage/StorageConnectionTestSchedule.cs:9` |
-| `Backups:Storage:Central:AllTenants` | false | Gives each tenant its own folder scope under its assigned area. | `backup-backend/src/hosts/api/Backups/BackupStorageOptions.cs:58` |
-| `Backups:Storage:Local:RootDirectory` | unset | Absolute root for backend-executed local storage destinations; setting a root alone does not change where a destination executes. | `backup-backend/src/hosts/api/Backups/BackupStorageOptions.cs:67` |
-| `Monitoring:AlertsEnabled` | true | Enables alert evaluation and platform alert email. | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs:20` |
-| `Monitoring:SilentAgentAfterMinutes` | 15 | Heartbeat age at or beyond which an eligible agent counts as silent. | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs:22` |
-| `Monitoring:SweepIntervalSeconds` | 300 | Alert condition sweep interval (at least 5). | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs:24` |
-| `Monitoring:ReminderHours` | 24 | Reminder interval for an active condition (0 to 168). | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs:26` |
-| `Monitoring:AlertHourlyCap` | 20 | Per-transport alert deliveries per hour before overflow is recorded (1 to 200). | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs:28` |
-| `Monitoring:RecoveryNotificationsEnabled` | true | Sends a recovery notice when a delivered condition clears. | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs:30` |
-| `Monitoring:ConditionRetentionDays` | 30 | Prunes resolved conditions and their deliveries after this many days. | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs:32` |
-| `Monitoring:AgentCertificateWarningDays` | 7 | Agent mTLS certificate expiry warning window (0 to 3650). | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs:34` |
-| `Monitoring:IssuerCertificateWarningDays` | 30 | Issuer certificate expiry warning window (0 to 3650). | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs:36` |
-| `Monitoring:DeliveryMaxAttempts` | 6 | Maximum attempts per alert delivery row (1 to 20). | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs:38` |
-| `Monitoring:DeliveryRetryBaseSeconds` | 30 | First retry delay for a failed alert delivery. | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs:40` |
-| `Monitoring:DeliveryRetryMaxSeconds` | 3600 | Upper bound for alert delivery backoff. | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs:42` |
-| `Monitoring:FailedRunDigest:IntervalSeconds` | 3600 | Least interval between failed-run digests (60 to 604800). Exposed as `MONITORING_FAILED_RUN_DIGEST_INTERVAL_SECONDS` in compose. | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs:143` |
-| `Monitoring:FailedRunDigest:MaxRuns` | 50 | Most failed runs represented in one digest (1 to 1000). Exposed as `MONITORING_FAILED_RUN_DIGEST_MAX_RUNS` in compose. | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs:145` |
-| `Monitoring:PublicHttps:Endpoint` | unset | Absolute https URL of the operator's proxy for certificate observation. | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs:132` |
-| `Monitoring:PublicHttps:TimeoutSeconds` | 10 | Timeout of one public HTTPS certificate probe (1 to 300). | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs:134` |
-| `Monitoring:PublicHttps:WarningDays` | 14 | Public HTTPS certificate expiry warning window (0 to 3650). | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs:136` |
-| `Metrics:Enabled` | false | Enables `/metrics` on Prometheus format. | `backup-backend/src/hosts/api/Observability/MetricsOptions.cs:13` |
-| `Metrics:Token` | unset | Bearer token required when `Metrics:Enabled` is true and `Metrics:Listener` is unset. | `backup-backend/src/hosts/api/Observability/MetricsOptions.cs:15` |
-| `Metrics:Listener` | unset | Isolated loopback or private listener for `/metrics` without a token. Exposed as `METRICS_LISTENER` in compose. | `backup-backend/src/hosts/api/Observability/MetricsOptions.cs:17` |
-| `Notifications:PublicBaseUrl` | unset | Public URL for email confirmation, unsubscribe and recovery links. | `backup-backend/src/modules/notifications/NotificationOptions.cs:36` |
-| `Notifications:AllowedPrivateNetworks` | empty | CIDR allowlist for private notification destinations. | `backup-backend/src/modules/notifications/NotificationOptions.cs:32` |
+| `Storage:Areas:CatalogRefreshSeconds` | 60 | Process-local area catalog reload interval; admin writes reload it immediately (1 to 3600). | `backup-backend/src/hosts/api/Storage/StorageAreaCatalog.cs` |
+| `Storage:Move:DrainTimeoutSeconds` | 60 | Bounded drain of active streams before a move fences a workspace (1 to 3600). | `backup-backend/src/hosts/api/Storage/WorkspaceOperationGate.cs` |
+| `Storage:Move:PollSeconds` | 5 | Move worker poll interval (1 to 3600). | `backup-backend/src/hosts/api/Storage/WorkspaceOperationGate.cs` |
+| `Storage:Move:WorkerEnabled` | true | Enables the in-process move worker. | `backup-backend/src/hosts/api/Storage/WorkspaceOperationGate.cs` |
+| `Storage:ConnectionTest:Interval` | 6 hours | Interval between successful connection tests for a storage connection. | `backup-backend/src/modules/storage/StorageConnectionTestSchedule.cs` |
+| `Storage:ConnectionTest:RetryDelay` | 5 minutes | Delay before testing a connection that failed. | `backup-backend/src/modules/storage/StorageConnectionTestSchedule.cs` |
+| `Storage:ConnectionTest:Timeout` | 1 minute | Timeout of one connection test. | `backup-backend/src/modules/storage/StorageConnectionTestSchedule.cs` |
+| `Backups:Storage:Central:AllTenants` | false | Gives each tenant its own folder scope under its assigned area. | `backup-backend/src/hosts/api/Backups/BackupStorageOptions.cs` |
+| `Backups:Storage:Central:TenantScopes` | empty | Maps a tenant ID without hyphens to a fixed folder scope. | `backup-backend/src/hosts/api/Backups/BackupStorageOptions.cs` |
+| `Backups:Storage:Local:RootDirectory` | unset | Absolute root for backend-executed local storage destinations; setting a root alone does not change where a destination executes. | `backup-backend/src/hosts/api/Backups/BackupStorageOptions.cs` |
+| `Monitoring:AlertsEnabled` | true | Enables alert evaluation and platform alert email. | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs` |
+| `Monitoring:SilentAgentAfterMinutes` | 15 | Heartbeat age at or beyond which an eligible agent counts as silent. | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs` |
+| `Monitoring:SweepIntervalSeconds` | 300 | Alert condition sweep interval (at least 5). | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs` |
+| `Monitoring:ReminderHours` | 24 | Reminder interval for an active condition (0 to 168). | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs` |
+| `Monitoring:AlertHourlyCap` | 20 | Per-transport alert deliveries per hour before overflow is recorded (1 to 200). | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs` |
+| `Monitoring:RecoveryNotificationsEnabled` | true | Sends a recovery notice when a delivered condition clears. | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs` |
+| `Monitoring:ConditionRetentionDays` | 30 | Prunes resolved conditions and their deliveries after this many days. | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs` |
+| `Monitoring:AgentCertificateWarningDays` | 7 | Agent mTLS certificate expiry warning window (0 to 3650). | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs` |
+| `Monitoring:IssuerCertificateWarningDays` | 30 | Issuer certificate expiry warning window (0 to 3650). | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs` |
+| `Monitoring:DeliveryMaxAttempts` | 6 | Maximum attempts per alert delivery row (1 to 20). | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs` |
+| `Monitoring:DeliveryRetryBaseSeconds` | 30 | First retry delay for a failed alert delivery. | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs` |
+| `Monitoring:DeliveryRetryMaxSeconds` | 3600 | Upper bound for alert delivery backoff. | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs` |
+| `Monitoring:FailedRunDigest:IntervalSeconds` | 3600 | Least interval between failed-run digests (60 to 604800). Exposed as `MONITORING_FAILED_RUN_DIGEST_INTERVAL_SECONDS` in compose. | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs` |
+| `Monitoring:FailedRunDigest:MaxRuns` | 50 | Most failed runs represented in one digest (1 to 1000). Exposed as `MONITORING_FAILED_RUN_DIGEST_MAX_RUNS` in compose. | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs` |
+| `Monitoring:PublicHttps:Endpoint` | unset | Absolute https URL of the operator's proxy for certificate observation. | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs` |
+| `Monitoring:PublicHttps:TimeoutSeconds` | 10 | Timeout of one public HTTPS certificate probe (1 to 300). | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs` |
+| `Monitoring:PublicHttps:WarningDays` | 14 | Public HTTPS certificate expiry warning window (0 to 3650). | `backup-backend/src/hosts/api/Monitoring/MonitoringOptions.cs` |
+| `Metrics:Enabled` | false | Enables `/metrics` on Prometheus format. | `backup-backend/src/hosts/api/Observability/MetricsOptions.cs` |
+| `Metrics:Token` | unset | Bearer token required when `Metrics:Enabled` is true and `Metrics:Listener` is unset. | `backup-backend/src/hosts/api/Observability/MetricsOptions.cs` |
+| `Metrics:Listener` | unset | Isolated loopback or private listener for `/metrics` without a token. Exposed as `METRICS_LISTENER` in compose. | `backup-backend/src/hosts/api/Observability/MetricsOptions.cs` |
+| `Notifications:PublicBaseUrl` | unset | Public URL for email confirmation, unsubscribe and recovery links. | `backup-backend/src/modules/notifications/NotificationOptions.cs` |
+| `Notifications:AllowedPrivateNetworks` | empty | CIDR allowlist for private notification destinations. | `backup-backend/src/modules/notifications/NotificationOptions.cs` |
