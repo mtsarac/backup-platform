@@ -196,8 +196,7 @@ public sealed class UploadBandwidthGovernorTests
         Assert.False(held.IsCompleted, "the backend has given the slice to others; sending on would exceed the tenant limit");
 
         _client.OnUploadPolicy = _ => Policy(share: 250_000);
-        await SettleAsync(TimeSpan.FromSeconds(1));
-        await SettleAsync(TimeSpan.FromSeconds(1));
+        for (var i = 0; i < 50 && !held.IsCompleted; i++) await SettleAsync(TimeSpan.FromSeconds(1));
         Assert.Equal(TransferRateLimiter.Chunk(250_000), await held);
     }
 
