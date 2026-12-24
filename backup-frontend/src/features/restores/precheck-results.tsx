@@ -50,7 +50,7 @@ export function PrecheckResults({ data, failed, passed, onRecheck, recheckDisabl
   const destination = failure?.actionKind === 'checkComputer' ? `/tenants/${tenantId}/agents/${data.agentId}` : failure?.actionKind === 'manageStorage' ? `/tenants/${tenantId}/storage` : undefined
   const warnings = items.filter((item) => item.status === 'Warning')
   const source = data.result?.sourceBackup
-  const attention = items.filter((item) => item.status === 'Failed' || item.status === 'Warning')
+  const attention = ['Failed', 'Warning'].flatMap((status) => items.filter((item) => item.status === status))
   const settled = items.filter((item) => !attention.includes(item))
   const list = (rows: PrecheckItem[]) => <DataList rows={rows} columns={columns} keyExtractor={(item) => `${item.checkId}:${item.reasonCode}:${item.status}:${items.indexOf(item)}`} emptyMessage={tx("Henüz kontrol sonucu bildirilmedi.")} />
   return <div className="space-y-4">

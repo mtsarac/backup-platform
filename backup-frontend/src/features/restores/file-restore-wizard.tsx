@@ -139,7 +139,7 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
     {shownStep === 'where' && <FileRestoreTargetStep
       instancePrefix={id} originalAgent={originalAgent} original={original} overwrite={overwrite}
       precheckError={precheckError} precheckRetryable={isUncertainError(precheckError)} precheckStarting={startPrecheck.isPending} restoreStarting={startRestore.isPending}
-      canCheck={valid && !checking} checkPanel={checkPanel}
+      canCheck={valid && !checking} checkPanel={checkPanel} precheckBlocked={Boolean(checking && failed)}
       onLocationChange={(next) => {
         setLocation(next)
         if (next === 'original' && originalAgent) setAgentId(originalAgent.agentId)

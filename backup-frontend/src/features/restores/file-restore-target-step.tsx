@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { cn } from '@/lib/utils'
 import { CheckField } from '@/components/ui/check-field'
 import { tx, useLanguage } from '@/lib/i18n'
 import { RadioField } from '@/components/ui/radio-field'
@@ -19,16 +20,19 @@ interface FileRestoreTargetStepProps {
   restoreStarting: boolean
   canCheck: boolean
   checkPanel: ReactNode
+  precheckBlocked?: boolean
   onLocationChange: (location: 'original' | 'alternate') => void
   onOverwriteChange: (overwrite: boolean) => void
   onBack: () => void
   onContinue: () => void
 }
 
-export function FileRestoreTargetStep({ instancePrefix, originalAgent, original, overwrite, precheckError, precheckRetryable, precheckStarting, restoreStarting, canCheck, checkPanel, onLocationChange, onOverwriteChange, onBack, onContinue }: FileRestoreTargetStepProps) {
+export function FileRestoreTargetStep({ instancePrefix, originalAgent, original, overwrite, precheckError, precheckRetryable, precheckStarting, restoreStarting, canCheck, checkPanel, precheckBlocked, onLocationChange, onOverwriteChange, onBack, onContinue }: FileRestoreTargetStepProps) {
   useLanguage()
   return (
     <div className="space-y-4">
+      {precheckBlocked && checkPanel}
+
       <Section card title={tx("Dosyalar nereye geri konsun?")}>
         <div className="space-y-4">
           <fieldset className="space-y-3">
@@ -54,10 +58,10 @@ export function FileRestoreTargetStep({ instancePrefix, originalAgent, original,
         </div>
       </Section>
 
-      {checkPanel}
+      {!precheckBlocked && checkPanel}
       {precheckError != null && <ErrorNotice error={precheckError} scope="restore" onRetry={describeError(precheckError, 'restore').actionKind === 'retry' && canCheck && !precheckStarting && !restoreStarting ? onContinue : undefined} />}
 
-      <div className="flex flex-wrap justify-between gap-3">
+      <div className={cn('flex flex-wrap justify-between gap-3', precheckBlocked && 'sticky bottom-0 border-t border-border bg-background py-3')}>
         <Button variant="outline" onClick={() => onBack()}>{tx("← Geri")}</Button>
         <Button disabled={!canCheck || precheckStarting || restoreStarting} onClick={() => onContinue()}>
           {precheckStarting ? tx('Ön kontrol çalışıyor…') : precheckRetryable ? tx('Tekrar dene') : tx('Devam et →')}
