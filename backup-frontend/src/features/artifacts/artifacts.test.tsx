@@ -89,6 +89,13 @@ describe('Backup dosyaları', () => {
     expect(screen.getByText('Platform yöneticileri doğrudan indirme yapamaz. İndirmek için bu yedek dosyasına ait etkin bir paylaşım gerekir.')).toBeVisible()
     expect(getDownloadAvailability).not.toHaveBeenCalled()
   })
+  it('does not ask for restore tests without an artifact id', async () => {
+    request.mockImplementation(async (path) => answering(path, artifact()))
+    const view = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ArtifactDetail id="" /></QueryClientProvider>)
+    await act(async () => { await Promise.resolve() })
+    expect(request.mock.calls.some(call => String(call[0]).includes('/restores?'))).toBe(false)
+    expect((await axe.run(view.container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
+  })
   it('shows PostgreSQL archive facts without SQL Server physical backup metadata', async () => {
     request.mockImplementation(async (path) => answering(path, artifact({ backupMetadata: {
       engine: 'postgres', databaseName: 'sales', backupType: 'Full', backupStartedAt: null, backupFinishedAt: null,

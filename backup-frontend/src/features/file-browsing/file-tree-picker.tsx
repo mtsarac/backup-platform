@@ -41,12 +41,15 @@ export function FileTreePicker({ agentId, reference, onReferenceChange, selected
     </>}
     {selectedPaths.length > 0 && <div className="space-y-1">
       <p className="text-sm font-medium text-foreground">{tx('Seçilenler')}</p>
-      {selectedPaths.map(path => <div key={path} className="flex min-h-11 items-center gap-2 text-sm">
-        <span className="min-w-0 flex-1 break-words">{path}</span>
-        <Button type="button" variant="ghost" size="sm" aria-label={tx('Kaldır: {0}', { '0': path })} onClick={() => toggle(path)}>
-          <X aria-hidden="true" />{tx('Kaldır')}
-        </Button>
-      </div>)}
+      {selectedPaths.map(path => {
+        const label = path === '.' ? tx('Klasörün tamamı') : path
+        return <div key={path} className="flex min-h-11 items-center gap-2 text-sm">
+          <span className="min-w-0 flex-1 break-words">{label}</span>
+          <Button type="button" variant="ghost" size="sm" aria-label={tx('Kaldır: {0}', { '0': label })} onClick={() => toggle(path)}>
+            <X aria-hidden="true" />{tx('Kaldır')}
+          </Button>
+        </div>
+      })}
     </div>}
   </div>
 }

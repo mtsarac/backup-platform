@@ -83,7 +83,7 @@ export function validateStep(step: JobStep | EditSection, values: JobValues): St
     if (values.configuration.engine === 'file-system') {
       if (!/^[A-Za-z0-9_.-]{1,128}$/.test(database)) errors['configuration.database'] = tx('Geçerli bir dosya kaynağı referansı girin.')
       const files = values.configuration.files
-      if (!files || !validFilePaths(files.paths)) errors['configuration.files.paths'] = tx('1–256 geçerli göreli yol girin.')
+      if (!files || !validFilePaths(files.paths)) errors['configuration.files.paths'] = files && files.paths.length === 0 ? tx('Yedeklenecek en az bir klasör veya dosya seçin.') : tx('1–256 geçerli göreli yol girin.')
       if (files && !validFilePaths(files.includes, false, false)) errors['configuration.files.includes'] = tx('En fazla 256 geçerli göreli filtre girin.')
       if (files && !validFilePaths(files.excludes, false, false)) errors['configuration.files.excludes'] = tx('En fazla 256 geçerli göreli filtre girin.')
       return errors
