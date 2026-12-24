@@ -257,7 +257,6 @@ public static class RestorePointResolver
         if (paths.Count == 0) return new(RestorePointTargetOutcome.NoPath, target, null, null, [], null, null, NoPathReason);
         if (latest)
         {
-            // No STOPAT, so the platform clock does not decide: a source clock that runs ahead must not hide its newest backup.
             foreach (var path in paths.OrderByDescending(path => path.LatestAt))
             {
                 if (MembersFor(path, path.LatestAt) is { } members)

@@ -108,7 +108,6 @@ public sealed class RetentionCut(IReadOnlyList<RetentionBackup> backups, IReadOn
     private async Task<Witness?> AnchorAsync(Guid family, IEnumerable<RetentionBackup> newestFirst, DateTimeOffset cutoff)
     {
         var chain = members.Where(member => member.DatabaseFamilyId == family).ToArray();
-        // A copy that exists but cannot be read now may be read again, so its chain is promised too.
         var present = newestFirst.Where(StillExists).Select(backup => backup.ArtifactId).ToHashSet();
         var potential = chain.Select(member => !member.IsRestorable && present.Contains(member.ArtifactId) ? member with { IsRestorable = true } : member).ToArray();
         RestoreChainMember[][] chains = potential.SequenceEqual(chain) ? [chain] : [chain, potential];
