@@ -342,12 +342,12 @@ public sealed class NotificationApiIntegrationTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, insecure.StatusCode);
         var saved = await ReadAsync(await platform.SendAsync(HttpMethod.Put, root + "/email", new { enabled = false, host = "smtp.example.com", port = 587, security = "starttls", username = "bob", fromAddress = "alerts@example.com", fromName = "Alerts" }), HttpStatusCode.OK);
         Assert.Equal(("smtp.example.com", 587, "starttls", "bob"), (saved.GetProperty("host").GetString(), saved.GetProperty("port").GetInt32(), saved.GetProperty("security").GetString(), saved.GetProperty("username").GetString()));
-        using var enableWithoutPassword = await platform.SendAsync(HttpMethod.Put, root + "/email", new { enabled = true, host = "smtp.example.com", port = 587, security = "starttls", username = "bob", fromAddress = "alerts@example.com" });
+        using var enableWithoutPassword = await platform.SendAsync(HttpMethod.Put, root + "/email", new { enabled = true, host = "smtp.example.com", port = 587, security = "starttls", username = "bob", fromAddress = "alerts@example.com", version = saved.GetProperty("version").GetString() });
         Assert.Equal(HttpStatusCode.BadRequest, enableWithoutPassword.StatusCode);
 
         var withSecret = await ReadAsync(await platform.SendAsync(HttpMethod.Put, root + "/email/secret", new { value = "SMTP-PASSWORD-123" }), HttpStatusCode.OK);
         Assert.True(withSecret.GetProperty("hasSecret").GetBoolean());
-        var enabled = await ReadAsync(await platform.SendAsync(HttpMethod.Put, root + "/email", new { enabled = true, host = "smtp.example.com", port = 587, security = "starttls", username = "bob", fromAddress = "alerts@example.com" }), HttpStatusCode.OK);
+        var enabled = await ReadAsync(await platform.SendAsync(HttpMethod.Put, root + "/email", new { enabled = true, host = "smtp.example.com", port = 587, security = "starttls", username = "bob", fromAddress = "alerts@example.com", version = withSecret.GetProperty("version").GetString() }), HttpStatusCode.OK);
         Assert.True(enabled.GetProperty("enabled").GetBoolean());
         var policy = await ReadAsync(await setup.Admin.GetAsync(Notifications(setup) + "/policy"), HttpStatusCode.OK);
         Assert.True(policy.GetProperty("transports").GetProperty("email").GetProperty("available").GetBoolean());
@@ -379,12 +379,12 @@ public sealed class NotificationApiIntegrationTests : IAsyncLifetime
 
         var saved = await ReadAsync(await platform.SendAsync(HttpMethod.Put, root + "/webhook", new { enabled = false, endpoint = "https://hooks.example.com/hook", authentication = "hmac" }), HttpStatusCode.OK);
         Assert.Equal(("https://hooks.example.com/hook", "hmac"), (saved.GetProperty("endpoint").GetString(), saved.GetProperty("authentication").GetString()));
-        using var enableWithoutSecret = await platform.SendAsync(HttpMethod.Put, root + "/webhook", new { enabled = true, endpoint = "https://hooks.example.com/hook", authentication = "hmac" });
+        using var enableWithoutSecret = await platform.SendAsync(HttpMethod.Put, root + "/webhook", new { enabled = true, endpoint = "https://hooks.example.com/hook", authentication = "hmac", version = saved.GetProperty("version").GetString() });
         Assert.Equal(HttpStatusCode.BadRequest, enableWithoutSecret.StatusCode);
 
         var withSecret = await ReadAsync(await platform.SendAsync(HttpMethod.Put, root + "/webhook/secret", new { value = "WEBHOOK-SECRET-123" }), HttpStatusCode.OK);
         Assert.True(withSecret.GetProperty("hasSecret").GetBoolean());
-        var enabled = await ReadAsync(await platform.SendAsync(HttpMethod.Put, root + "/webhook", new { enabled = true, endpoint = "https://hooks.example.com/hook", authentication = "hmac" }), HttpStatusCode.OK);
+        var enabled = await ReadAsync(await platform.SendAsync(HttpMethod.Put, root + "/webhook", new { enabled = true, endpoint = "https://hooks.example.com/hook", authentication = "hmac", version = withSecret.GetProperty("version").GetString() }), HttpStatusCode.OK);
         Assert.True(enabled.GetProperty("enabled").GetBoolean());
         var list = await ReadAsync(await platform.GetAsync(root), HttpStatusCode.OK);
         Assert.True(list.GetProperty("webhook").GetProperty("configured").GetBoolean());

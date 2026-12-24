@@ -18,6 +18,7 @@ import { setViewport } from '@/test/viewport'
 import { getTenantStorageQuota } from '@/features/storage/api'
 import { makeTenantQuota } from '@/features/storage/test-data'
 
+import { ApiError } from '@/lib/api/client'
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
 vi.mock('@/features/backup-jobs/api')
 vi.mock('@/features/agents/api')
@@ -42,7 +43,7 @@ const withPlan = (patch: Partial<Schedule>): NonNullable<BackupJob['plan']> => (
 
 function mount(jobs: BackupJob[] = [job, other], entry = '/tenants/tenant-a/backup-jobs/job-a') {
   vi.mocked(getBackupJobs).mockResolvedValue(jobs)
-  vi.mocked(getBackupJob).mockResolvedValue(jobs[0]!)
+  vi.mocked(getBackupJob).mockResolvedValue({ ...jobs[0]!, version: '10' })
   const router = createMemoryRouter([{ path: '/tenants/:tenantId/backup-jobs/:id', element: <BackupJobDetailPage /> }, { path: '/tenants/:tenantId/backup-jobs', element: <p>jobs list</p> }], { initialEntries: [entry] })
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>)
   return router
@@ -132,6 +133,16 @@ describe('editing a section in place', () => {
     expect(screen.getByLabelText('Saat')).toHaveValue('08:00')
     expect(changeBackupPlan).not.toHaveBeenCalled()
   })
+  it('says so and keeps the input when the server rejects a stale version', async () => {
+    mount()
+    await change('Zamanlama')
+    fireEvent.change(screen.getByLabelText('Saat'), { target: { value: '08:00' } })
+    vi.mocked(changeBackupPlan).mockRejectedValueOnce(new ApiError(409, { error: 'setting_changed' }))
+    save()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bu ayar siz düzenlerken başkası tarafından değiştirildi.')
+    expect(screen.getByLabelText('Saat')).toHaveValue('08:00')
+    expect(changeBackupPlan).toHaveBeenCalledWith('tenant-a', 'job-a', expect.anything(), '10')
+  })
 
   it('names the bandwidth profile in the speed limit row and disables Kaydet when the window gets narrow', async () => {
     vi.mocked(getBandwidthProfiles).mockResolvedValue([{ id: 'p1', name: 'Gece' }] as never)
@@ -155,6 +166,18 @@ describe('editing a section in place', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Bu ayar siz düzenlerken başkası tarafından değiştirildi.')
     expect(screen.getByLabelText('Hız sınırı')).toHaveValue('50')
     expect(setUploadBandwidth).not.toHaveBeenCalled()
+  })
+  it('says so and keeps the speed limit when the server rejects a stale version', async () => {
+    mount()
+    await change('Yükleme hızı sınırı')
+    fireEvent.click(await screen.findByRole('button', { name: /^Düzenle/ }))
+    fireEvent.click(await screen.findByLabelText('Sınırsız (sınır yok)'))
+    fireEvent.change(screen.getByLabelText('Hız sınırı'), { target: { value: '50' } })
+    vi.mocked(setUploadBandwidth).mockRejectedValueOnce(new ApiError(409, { error: 'setting_changed' }))
+    save()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bu ayar siz düzenlerken başkası tarafından değiştirildi.')
+    expect(screen.getByLabelText('Hız sınırı')).toHaveValue('50')
+    expect(setUploadBandwidth).toHaveBeenCalledWith('tenant-a', { scope: 'job', id: 'job-a' }, 6_250_000, '10')
   })
 
   it('marks a switched-off job and drops edit= from the address after saving', async () => {

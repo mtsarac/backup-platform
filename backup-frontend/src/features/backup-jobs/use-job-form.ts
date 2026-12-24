@@ -130,7 +130,7 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
     const { name, agentId, enabled, plan, overlap, retry, retention } = values
     const input: BackupJobInput = { name, agentId, configuration, retryPolicy: retry, overlapPolicy: overlap, ...(!job ? { enabled } : {}), plan: { entries: plan.map(entry => ({ backupType: entry.backupType, schedule: entry.schedule })), ...(values.confirmAnchor ? { confirmNextFullIsAnchor: true } : {}) }, retention }
     if (multi) { void createMany(input); return }
-    save.mutate(section ? { section, base: saved, values } : input, {
+    save.mutate(section ? { section, base: saved, values } : job ? { input, base: saved, values } : input, {
       onSuccess: created => finish([{ id: created.id, name }]),
       onError: error => {
         if (error instanceof ApiError && ['storage_connection_disabled', 'storage_connection_unavailable'].includes(error.reason ?? error.code ?? '')) refreshConnections()

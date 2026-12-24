@@ -290,7 +290,8 @@ public sealed class BackupUiApiTests(PostgreSqlFixture fixture) : IClassFixture<
         try
         {
             Assert.All(responses, response => Assert.True((int)response.StatusCode < 500, $"Unexpected {(int)response.StatusCode}."));
-            Assert.Equal(16, responses.Take(16).Count(response => response.StatusCode == HttpStatusCode.OK));
+            Assert.Equal(1, responses.Take(16).Count(response => response.StatusCode == HttpStatusCode.OK));
+            Assert.Equal(15, responses.Take(16).Count(response => response.StatusCode == HttpStatusCode.Conflict));
             Assert.Equal(16, responses.Skip(16).Count(response => response.StatusCode == HttpStatusCode.OK));
             using var read = await scenario.Admin.GetAsync(scenario.Root + $"/backup-jobs/{job}");
             var json = AgentWorld.ReadJson(read);

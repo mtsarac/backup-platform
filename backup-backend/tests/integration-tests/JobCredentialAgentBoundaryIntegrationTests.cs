@@ -9,14 +9,15 @@ namespace BackupPlatform.IntegrationTests;
 
 public sealed class JobCredentialAgentBoundaryIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
-    private static object Body(Guid agentId) => new
+    private static object Body(Guid agentId, string version = "1") => new
     {
         name = "Boundary", agentId,
         configuration = new BackupExecutionConfiguration
         {
             Database = "master", Host = "sql-server", IntegratedSecurity = false, DatabaseLogin = new("sa", "Boundary-S3cret-pw"), Destinations = BackupTestDestinations.LocalBackend,
             EncryptionPolicy = "Off"
-        }
+        },
+        version
     };
 
     private async Task<int> SecretsAsync(Guid agentId)
