@@ -40,6 +40,8 @@ internal sealed partial class SqlServerRestoreVerifier(ILogger logger, TimeProvi
 
     private const int DatabaseDoesNotExist = 3701;
     private const int DatabaseInUse = 3702;
+    private const int DeadlockVictim = 1205;
+    private const int MaxDropAttempts = 3;
 
     public async Task<RestoreVerificationReport> VerifyAsync(
         DatabaseConnectionSettings connection,
@@ -135,10 +137,21 @@ internal sealed partial class SqlServerRestoreVerifier(ILogger logger, TimeProvi
                     await TryAsync(session, SqlServerRestoreCommandBuilder.BuildSetSingleUser(request.DatabaseName), Remaining(settings.AccessChangeTimeout), cancellationToken).ConfigureAwait(false);
                 }
 
-                await session.ExecuteAsync(
-                    $"DROP DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(request.DatabaseName)};",
-                    Remaining(request.Timeout), onInfoMessage: null, cancellationToken).ConfigureAwait(false);
-                return new DatabaseDropResult(DatabaseDropOutcome.Dropped);
+                for (var attempt = 1; ; attempt++)
+                {
+                    try
+                    {
+                        await session.ExecuteAsync(
+                            $"DROP DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(request.DatabaseName)};",
+                            Remaining(request.Timeout), onInfoMessage: null, cancellationToken).ConfigureAwait(false);
+                        return new DatabaseDropResult(DatabaseDropOutcome.Dropped);
+                    }
+                    catch (SqlException exception) when (exception.Number == DeadlockVictim && attempt < MaxDropAttempts && !cancellationToken.IsCancellationRequested)
+                    {
+                        LogDropFailed(logger, exception, exception.Number);
+                        await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), cancellationToken).ConfigureAwait(false);
+                    }
+                }
             }
             catch (DatabaseProviderException exception)
             {
