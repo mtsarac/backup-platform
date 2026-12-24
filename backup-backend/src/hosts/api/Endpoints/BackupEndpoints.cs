@@ -37,6 +37,7 @@ public static class BackupEndpoints
         tenant.MapPost("/backup-jobs/{jobId:guid}/restore-precheck", PrecheckRestorePlanAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<RestorePlanPrecheckView>();
         tenant.MapPut("/backup-jobs/{jobId:guid}/plan", ChangePlanAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status409Conflict);
         tenant.MapGet("/backup-jobs/{jobId:guid}/schedule/occurrences", ListOccurrencesAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupOccurrenceView[]>();
+        tenant.MapGet("/backup-jobs/{jobId:guid}/history", ListJobHistoryAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).WithListQuery().Produces<BackupJobHistoryPage>();
         tenant.MapPut("/backup-jobs/{jobId:guid}/retention", ChangeRetentionAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status409Conflict);
         tenant.MapPost("/backup-jobs/{jobId:guid}/enable", EnableAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
         tenant.MapPost("/backup-jobs/{jobId:guid}/disable", DisableAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
@@ -273,6 +274,16 @@ public static class BackupEndpoints
         return occurrences is null ? Results.NotFound() : Results.Ok(occurrences);
     }
 
+    private static async Task<IResult> ListJobHistoryAsync(Guid jobId, string? type, string? result, [AsParameters] ListParams list,
+        ITenantContext tenant, IBackupUiStore views, TimeProvider time, CancellationToken cancellationToken)
+    {
+        if (type is not null && !BackupTypes.IsKnown(type)) return Results.BadRequest(new { error = "invalid_request", field = "type", code = "invalid_value" });
+        if (result is not null && !BackupJobHistoryResults.Run.Contains(result) && !BackupJobHistoryResults.Occurrence.Contains(result))
+            return Results.BadRequest(new { error = "invalid_request", field = "result", code = "invalid_value" });
+        if (await views.GetJobAsync(tenant.TenantId!, jobId, time.GetUtcNow(), cancellationToken) is null) return Results.NotFound();
+        return Results.Ok(await views.ListJobHistoryAsync(tenant.TenantId!, jobId, new(list.ToQuery(), type, result), cancellationToken));
+    }
+
     private static async Task<IResult> StartRunAsync(Guid jobId, string? backupType, HttpContext context, ITenantContext tenant, BackupOrchestrator service,
         IAgentPushDispatcher push, ILogger<BackupOrchestrator> logger, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
@@ -300,7 +311,7 @@ public static class BackupEndpoints
     {
         var query = list.ToQuery();
         if (from > to) return Results.BadRequest(new { error = "invalid_request", field = "from", code = "invalid_date_range" });
-        if (status is not null && status != "CancellationRequested" && !Enum.GetNames<BackupStatus>().Contains(status, StringComparer.OrdinalIgnoreCase))
+        if (status is not null && !BackupJobHistoryResults.Run.Contains(status, StringComparer.OrdinalIgnoreCase))
             return Results.BadRequest(new { error = "invalid_request", field = "status", code = "invalid_value" });
         if (trigger is not null && trigger is not ("Manual" or "Scheduled" or "Retry"))
             return Results.BadRequest(new { error = "invalid_request", field = "trigger", code = "invalid_value" });

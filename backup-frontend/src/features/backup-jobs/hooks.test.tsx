@@ -58,6 +58,13 @@ describe('manuel çalıştırma', () => {
     await act(async () => { await expect(result.current.run('job-a')).resolves.toBeUndefined() })
     expect(startJobRun).not.toHaveBeenCalled()
   })
+  it('her yedek türü için türü sunucuya iletir', async () => {
+    vi.mocked(startJobRun).mockResolvedValue(makeRun({ id: 'run-a' }))
+    const { result } = renderHook(useRunBackupJob, { wrapper })
+    await act(async () => { await result.current.run('job-a', 'Differential') })
+    await act(async () => { await result.current.run('job-a', 'TransactionLog') })
+    expect(vi.mocked(startJobRun).mock.calls.map(call => call[3])).toEqual(['Differential', 'TransactionLog'])
+  })
 })
 describe('job oluşturma', () => {
   const input = { name: 'Gece' } as never

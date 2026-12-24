@@ -8,7 +8,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { LocationProbe } from '@/features/platform/location-probe'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { BackupJobDetailPage } from './backup-job-detail-page'
-import { archiveBackupJob, getBackupJob, getBackupJobHealth, getBackupJobs, getHealthTimeline, setJobEnabled, startJobRun } from '@/features/backup-jobs/api'
+import { archiveBackupJob, getBackupJob, getBackupJobHealth, getBackupJobs, getHealthTimeline, getRestorePoints, setJobEnabled, startJobRun } from '@/features/backup-jobs/api'
 import { healthyJobHealth, savedJob } from '@/features/backup-jobs/test-fixtures'
 import { getTenantConnections, getTenantProviders } from '@/features/storage-connections/api'
 import { catalog, makeConnection } from '@/features/storage-connections/test-fixtures'
@@ -74,6 +74,7 @@ beforeEach(() => {
   vi.mocked(startJobRun).mockResolvedValue(makeRun({ id: 'run-a' }))
   vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection()] })
   vi.mocked(getTenantProviders).mockResolvedValue({ items: catalog })
+  vi.mocked(getRestorePoints).mockResolvedValue({ paths: [], target: null, restoreOnlyByDownload: false })
 })
 
 it('shows the job on its own page, with the way back to the list in the breadcrumb', async () => {
@@ -162,7 +163,7 @@ it('starts a backup with "Şimdi yedekle" and links to the new attempt; a double
   expect(await screen.findByRole('link', { name: 'Denemeyi aç' })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-a')
   fireEvent.click(button, { detail: 2 })
   expect(startJobRun).toHaveBeenCalledTimes(1)
-  expect(startJobRun).toHaveBeenCalledWith('tenant-a', 'job-a', expect.any(String))
+  expect(startJobRun).toHaveBeenCalledWith('tenant-a', 'job-a', expect.any(String), 'Full')
 })
 
 it.each([
@@ -346,4 +347,41 @@ it('shows a failed quota request as an error, never as no plan', async () => {
   await waitFor(() => expect(screen.getByText('Plan bilgisi alınamadı')).toBeVisible())
   expect(screen.queryByText('Bu çalışma alanına plan atanmadı')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Şimdi yedekle' })).toBeDisabled()
+})
+
+it('starts a typed run on the chain tab and explains disabled types', async () => {
+  const differential = { backupType: 'Differential', schedule: { enabled: true, cronExpression: '0 */6 * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800, effectiveFrom: '2026-10-01T00:00:00Z', nextOccurrenceAt: '2026-12-25T12:00:00Z' } }
+  const withChain = { ...job, plan: { entries: [...job.plan!.entries, differential] }, chain: { id: 'chain-1', admissionState: 'Active', anchorArtifactId: 'a1', databaseName: 'ERP', databaseFamilyId: 'f1', createdAt: '2026-10-01T00:00:00Z', closedAt: null, lastMemberAt: '2026-10-01T03:00:00Z', brokenReason: null }, restorableWindow: { earliestAt: '2026-10-01T02:00:00Z', latestAt: '2026-10-01T03:00:00Z', latestIsConservative: false, pathCount: 1, brokenReason: null, exceedsKeepFor: false } }
+  vi.mocked(getBackupJobs).mockResolvedValue([withChain, other])
+  vi.mocked(getBackupJob).mockResolvedValue(withChain)
+  mount()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Zincir' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Yedekle - Fark yedeği' })).toBeEnabled())
+  expect(screen.getByRole('button', { name: 'Yedekle - İşlem günlüğü yedeği' })).toBeDisabled()
+  expect(screen.getByText(/^Sonraki: /)).toBeInTheDocument()
+  expect(screen.getByText(/Bu tür zamanlanmadı/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Yedekle - Fark yedeği' }), { detail: 1 })
+  await waitFor(() => expect(startJobRun).toHaveBeenCalledWith('tenant-a', 'job-a', expect.any(String), 'Differential'))
+})
+
+it('disables differential and log runs on a broken chain with the reason to take a full backup', async () => {
+  const differential = { backupType: 'Differential', schedule: { enabled: true, cronExpression: '0 */6 * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800, effectiveFrom: '2026-10-01T00:00:00Z', nextOccurrenceAt: null } }
+  const broken = { ...job, plan: { entries: [...job.plan!.entries, differential] }, chain: { id: 'chain-1', admissionState: 'Broken', anchorArtifactId: 'a1', databaseName: 'ERP', databaseFamilyId: 'f1', createdAt: '2026-10-01T00:00:00Z', closedAt: null, lastMemberAt: '2026-10-01T03:00:00Z', brokenReason: 'log-coverage' }, restorableWindow: { earliestAt: '2026-10-01T02:00:00Z', latestAt: '2026-10-01T03:00:00Z', latestIsConservative: false, pathCount: 1, brokenReason: 'log-coverage', exceedsKeepFor: false } }
+  vi.mocked(getBackupJobs).mockResolvedValue([broken, other])
+  mount()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Zincir' }))
+  expect(await screen.findByText(/Zinciri yeniden kurmak için yeni bir tam yedek alın/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Yedekle - Tam yedek' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Yedekle - Fark yedeği' })).toBeDisabled()
+  expect(screen.getByText('Zincir koptu; önce yeni bir tam yedek alın.')).toBeInTheDocument()
+})
+
+it('keeps the Full run manual when no schedule exists and prefixes planned times with "Sonraki:"', async () => {
+  const unscheduled = { ...job, plan: { entries: [] } } as BackupJob
+  vi.mocked(getBackupJobs).mockResolvedValue([unscheduled, other])
+  mount()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Zincir' }))
+  expect(await screen.findByText('Zamanlanmadı; elle başlatılabilir.')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Yedekle - Tam yedek' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Yedekle - Fark yedeği' })).toBeDisabled()
 })

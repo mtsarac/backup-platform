@@ -1,14 +1,15 @@
 import { useRef } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { initialValues, type JobValues } from './job-form-values'
 import { assertUntouched } from './save-section'
 import { ApiError } from '@/lib/api/client'
 import { isUncertainError, pendingKeys } from '@/lib/idempotency-key'
-import { getBackupJob, getBackupJobs, getOccurrences, saveBackupJob, setJobEnabled, startJobRun } from './api'
+import { getBackupJob, getBackupJobs, getJobHistory, getRestorePoints, saveBackupJob, setJobEnabled, startJobRun } from './api'
 import { usePlanAccess } from '@/features/subscription/plan-access'
 import { isActiveRun } from '@/features/backups/presentation'
 import type { BackupJob, BackupJobInput, Plan } from './types'
+import { useVisibleTab } from '@/hooks/use-visible-tab'
 import { saveJobSection, type SectionEdit } from './save-section'
 
 export const backupJobQueryKeys = {
@@ -20,9 +21,23 @@ export function useBackupJobs({ includeArchived = false }: { includeArchived?: b
   const whileRunning = (query: { state: { data?: BackupJob[] } }) => query.state.data?.some(job => job.lastRun && isActiveRun(job.lastRun.status)) ? 5000 : false
   return useQuery({ queryKey: includeArchived ? [...backupJobQueryKeys.all(tenantId), 'with-archived'] : backupJobQueryKeys.all(tenantId), queryFn: ({ signal }) => getBackupJobs(tenantId, signal, includeArchived), refetchInterval: whileRunning })
 }
-export function useJobOccurrences(id: string) {
+export function useRestorePoints(id: string, enabled = true) {
   const { tenantId } = useTenant()
-  return useQuery({ queryKey: [...backupJobQueryKeys.detail(tenantId, id), 'occurrences'], queryFn: ({ signal }) => getOccurrences(tenantId, id, signal), enabled: Boolean(id) })
+  return useQuery({ queryKey: [...backupJobQueryKeys.detail(tenantId, id), 'restore-points'], queryFn: ({ signal }) => getRestorePoints(tenantId, id, signal), enabled: enabled && Boolean(id) })
+}
+
+export function useJobHistory(id: string, query: object) {
+  const { tenantId } = useTenant()
+  const visible = useVisibleTab()
+  return useQuery({
+    queryKey: [...backupJobQueryKeys.detail(tenantId, id), 'history', query],
+    queryFn: ({ signal }) => getJobHistory(tenantId, id, query, signal),
+    enabled: Boolean(id),
+    placeholderData: keepPreviousData,
+    refetchInterval: (state) => visible && !state.state.error && state.state.data?.items.some(row => row.isRun && isActiveRun(row.result)) ? 5000 : false,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
+  })
 }
 function useInvalidateJobs() {
   const { tenantId } = useTenant()
@@ -84,17 +99,17 @@ export function useRunBackupJob() {
   const access = usePlanAccess()
   const blocked = access.status !== 'ready'
   const actions = useRef(new Map<string, { key: string; pending: boolean }>())
-  const mutation = useMutation({ mutationFn: ({ id, key }: { id: string; key: string }) => startJobRun(tenantId, id, key), retry: false, onSuccess: invalidate })
-  const run = async (id: string) => {
+  const mutation = useMutation({ mutationFn: ({ id, key, backupType }: { id: string; key: string; backupType?: string }) => startJobRun(tenantId, id, key, backupType), retry: false, onSuccess: invalidate })
+  const run = async (id: string, backupType?: string) => {
     if (blocked) return undefined
-    const actionId = `${tenantId}/${id}`
+    const actionId = `${tenantId}/${id}/${backupType ?? 'Full'}`
     const previous = actions.current.get(actionId)
     if (previous?.pending) return undefined
     const action = previous ?? { key: crypto.randomUUID(), pending: false }
     action.pending = true
     actions.current.set(actionId, action)
     try {
-      const result = await mutation.mutateAsync({ id, key: action.key })
+      const result = await mutation.mutateAsync({ id, key: action.key, backupType })
       actions.current.delete(actionId)
       return result
     } catch (error) {

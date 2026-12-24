@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Lists;
@@ -15,6 +16,72 @@ namespace BackupPlatform.Infrastructure.Backups;
 
 public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant) : IBackupUiStore
 {
+    private sealed class HistoryRow
+    {
+        public required Guid Id { get; init; }
+        public required bool IsRun { get; init; }
+        public required DateTimeOffset At { get; init; }
+        public required string BackupType { get; init; }
+        public required string Result { get; init; }
+        public string? ReasonCode { get; init; }
+        public long? SizeBytes { get; init; }
+        public Guid? RunId { get; init; }
+    }
+
+    private static readonly SortMap<HistoryRow> HistorySorts = SortMap<HistoryRow>.Create()
+        .Date("at", row => row.At)
+        .Text("backupType", row => row.BackupType)
+        .Text("result", row => row.Result);
+
+    public async Task<BackupJobHistoryPage> ListJobHistoryAsync(TenantId tenantId, Guid jobId, BackupJobHistoryQuery filter, CancellationToken cancellationToken)
+    {
+        await using var context = new PlatformDbContext(options, tenant);
+        var runs = context.BackupRuns.AsNoTracking().Where(run => run.TenantId == tenantId && run.JobId == jobId
+                && (filter.Type == null || run.BackupType == filter.Type))
+            .Select(RunHistoryProjection(context, tenantId));
+        var occurrences = context.BackupScheduleOccurrences.AsNoTracking().Where(occurrence => occurrence.TenantId == tenantId
+                && occurrence.JobId == jobId && occurrence.Outcome != BackupOccurrenceOutcome.RunCreated
+                && (filter.Type == null || occurrence.BackupType == filter.Type))
+            .Select(occurrence => new HistoryRow
+            {
+                Id = occurrence.Id,
+                IsRun = false,
+                At = occurrence.ScheduledAt,
+                BackupType = occurrence.BackupType,
+                Result = occurrence.Outcome == BackupOccurrenceOutcome.SkippedOverlap ? "SkippedOverlap" : occurrence.Outcome == BackupOccurrenceOutcome.MissedGraceExpired ? "MissedGraceExpired" : occurrence.Outcome == BackupOccurrenceOutcome.MissedSuperseded ? "MissedSuperseded" : occurrence.Outcome == BackupOccurrenceOutcome.JobDisabled ? "JobDisabled" : occurrence.Outcome == BackupOccurrenceOutcome.AdmissionDenied ? "AdmissionDenied" : "SkippedNoChain",
+                ReasonCode = occurrence.Reason,
+                SizeBytes = null,
+                RunId = occurrence.RunId
+            });
+        IQueryable<HistoryRow> rows = filter.Result is null ? runs.Concat(occurrences)
+            : BackupJobHistoryResults.Run.Contains(filter.Result) ? runs.Where(row => row.Result == filter.Result)
+            : occurrences.Where(row => row.Result == filter.Result);
+        var page = await rows.ApplySort(HistorySorts, filter.List, "at", row => row.Id).ToPagedResultAsync(filter.List, cancellationToken);
+        return new([.. page.Items.Select(row => new BackupJobHistoryItem(row.Id, row.IsRun, row.At, row.BackupType, row.Result, row.ReasonCode, row.SizeBytes, row.RunId))],
+            page.TotalCount, page.Page, page.PageSize);
+    }
+    private static Expression<Func<BackupRun, HistoryRow>> RunHistoryProjection(PlatformDbContext context, TenantId tenantId)
+    {
+        Expression<Func<BackupRun, HistoryRow>> template = run => new HistoryRow
+        {
+            Id = run.Id,
+            IsRun = true,
+            At = run.CreatedAt,
+            BackupType = run.BackupType,
+            Result = "Paused",
+            ReasonCode = run.TerminalReason,
+            SizeBytes = run.Status != BackupStatus.Succeeded ? null : context.BackupArtifacts.Where(artifact => artifact.TenantId == tenantId
+                && context.BackupRunAttempts.Any(attempt => attempt.Id == artifact.AttemptId && attempt.RunId == run.Id && attempt.Number == run.CurrentAttemptNumber)).Max(artifact => (long?)artifact.SizeBytes),
+            RunId = run.Id
+        };
+        var init = (MemberInitExpression)template.Body;
+        var result = init.Bindings.OfType<MemberAssignment>().Single(binding => binding.Member.Name == nameof(HistoryRow.Result));
+        var bindings = init.Bindings.Select(binding => binding == result
+            ? Expression.Bind(result.Member, Expression.Invoke(BackupRunQueries.RunResult, template.Parameters[0]))
+            : binding);
+        return Expression.Lambda<Func<BackupRun, HistoryRow>>(Expression.MemberInit(init.NewExpression, bindings), template.Parameters);
+    }
+
     public async Task<IReadOnlyList<BackupJobView>> ListJobsAsync(TenantId tenantId, DateTimeOffset now, bool includeArchived, CancellationToken cancellationToken, bool? enabled = null)
     {
         await using var context = new PlatformDbContext(options, tenant);
@@ -151,12 +218,11 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
         if (filter.Status is { } status)
         {
             if (status == "CancellationRequested")
-                query = query.Where(run => run.CancellationRequestedAt != null && (run.Status == BackupStatus.Leased || run.Status == BackupStatus.Running));
+                query = query.Where(BackupRunQueries.IsCancellationRequested);
             else
             {
                 var parsed = Enum.Parse<BackupStatus>(status, true);
-                query = query.Where(run => run.Status == parsed);
-                if (parsed is BackupStatus.Leased or BackupStatus.Running) query = query.Where(run => run.CancellationRequestedAt == null);
+                query = query.Where(run => run.Status == parsed).Where(BackupRunQueries.IsNotCancellationRequested);
             }
         }
         if (filter.From is { } from) query = query.Where(run => run.CreatedAt >= from);
