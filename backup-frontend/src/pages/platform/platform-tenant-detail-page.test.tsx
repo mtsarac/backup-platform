@@ -98,7 +98,7 @@ describe('platform tenant detail', () => {
     expect(rows).toHaveLength(2)
     for (const row of rows) {
       expect(row).toHaveClass('h-control')
-      for (const cell of within(row).getAllByRole('cell')) expect(cell).toHaveClass('h-control', 'py-0')
+      for (const cell of within(row).getAllByRole('cell')) expect(cell).toHaveClass('h-control', cell.classList.contains('sticky') ? 'py-0' : 'py-1.5')
       const trigger = within(row).getByRole('button', { name: /İşlemler/ })
       expect(trigger.className).toContain('min-h-control')
       expect(trigger.className).toContain('min-w-control')
