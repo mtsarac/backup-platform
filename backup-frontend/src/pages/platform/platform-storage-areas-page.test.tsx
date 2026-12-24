@@ -202,7 +202,7 @@ describe('platform storage areas list', () => {
     await user.type(within(dialog).getByRole('textbox', { name: /Ayrılan boş alan/ }), '2')
     await user.click(within(dialog).getByRole('button', { name: 'Değişiklikleri kaydet' }))
     expect(await screen.findByText('Yeni Kaynak')).toBeInTheDocument()
-    expect(storageApi.updateStorageArea).toHaveBeenCalledWith('area-1', expect.objectContaining({ name: 'Yeni Kaynak', reservedFreeBytes: 2_000_000_000, rootDirectory: '/srv/kaynak' }))
+    expect(storageApi.updateStorageArea).toHaveBeenCalledWith('area-1', { name: 'Yeni Kaynak', reservedFreeBytes: 2_000_000_000 })
 
     await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Yeni Kaynak') }))
     await user.click(await screen.findByRole('menuitem', { name: 'Düzenle' }))
@@ -214,9 +214,10 @@ describe('platform storage areas list', () => {
     expect(storageApi.updateStorageArea).toHaveBeenCalledTimes(1)
   })
 
-  it('disables, enables and deletes through their endpoints and shows plain API refusals', async () => {
+  it('disables, enables and deletes through their endpoints with honest consequence text', async () => {
     const user = userEvent.setup()
-    let current = [...areas]
+    const empty = area({ ...healthy, id: 'area-empty', name: 'Boş Alan', workspaceCount: 0 })
+    let current = [empty, ...areas]
     vi.mocked(storageApi.getStorageAreas).mockImplementation(async () => ({ items: current }))
     vi.mocked(storageApi.updateStorageArea).mockImplementation(async (areaId, input) => {
       const next = { ...current.find(item => item.id === areaId)!, enabled: input.enabled ?? true }
@@ -227,40 +228,47 @@ describe('platform storage areas list', () => {
       current = current.filter(item => item.id !== areaId)
     })
     mount()
-    await screen.findByText('Kaynak Alan')
+    await screen.findByText('Boş Alan')
 
-    await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Kaynak Alan') }))
+    await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Boş Alan') }))
     await user.click(await screen.findByRole('menuitem', { name: 'Devre dışı bırak' }))
-    await user.click(await screen.findByRole('button', { name: 'Devre dışı bırak' }))
-    expect(storageApi.updateStorageArea).toHaveBeenCalledWith('area-1', { enabled: false })
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Bu alana yeni çalışma alanı yerleştirilmez ve taşınmaz. Buradaki çalışma alanlarının yedeklemesi ve geri yüklemesi sürer.')
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Devre dışı bırak' }))
+    expect(storageApi.updateStorageArea).toHaveBeenCalledWith('area-empty', { enabled: false })
     expect(await within(screen.getByRole('table', { name: 'Depolama alanları' })).findByText('Devre dışı')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Kaynak Alan') }))
+    await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Boş Alan') }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
+    expect(screen.getByRole('dialog', { name: 'Teknik ayrıntılar' })).toHaveTextContent('Bu alana yeni çalışma alanı yerleştirilmez ve taşınmaz. Buradaki çalışma alanlarının yedeklemesi ve geri yüklemesi sürer.')
+    await user.keyboard('{Escape}')
+
+    await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Boş Alan') }))
     await user.click(await screen.findByRole('menuitem', { name: 'Etkinleştir' }))
-    await user.click(await screen.findByRole('button', { name: 'Etkinleştir' }))
-    expect(storageApi.updateStorageArea).toHaveBeenCalledWith('area-1', { enabled: true })
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Bu alana yeni çalışma alanı yerleştirilebilir ve taşınabilir. Buradaki çalışma alanlarının yedeklemesi ve geri yüklemesi sürer.')
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Etkinleştir' }))
+    expect(storageApi.updateStorageArea).toHaveBeenCalledWith('area-empty', { enabled: true })
 
-    vi.mocked(storageApi.deleteStorageArea).mockRejectedValueOnce(new ApiError(409, { error: 'area_has_workspaces' }))
-    await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Kaynak Alan') }))
+    vi.mocked(storageApi.deleteStorageArea).mockRejectedValueOnce(new ApiError(409, { error: 'area_has_pending_move' }))
+    await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Boş Alan') }))
     await user.click(await screen.findByRole('menuitem', { name: 'Alanı sil' }))
-    await user.click(await screen.findByRole('button', { name: 'Alanı sil' }))
-    expect((await screen.findAllByRole('alert')).map(item => item.textContent).join(' ')).toContain('çalışma alanı var')
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Alan listeden kalkar. Klasördeki dosyalar silinmez.')
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Alanı sil' }))
+    expect(screen.getAllByRole('alert').map(item => item.textContent).join(' ')).toContain('süren bir taşıma')
 
-    await user.click(await screen.findByRole('button', { name: 'Alanı sil' }))
-    expect(await storageApi.deleteStorageArea).toHaveBeenCalledWith('area-1')
-    expect(await screen.findByText('Asılı Alan')).toBeInTheDocument()
-    expect(screen.queryByText('Kaynak Alan')).not.toBeInTheDocument()
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Alanı sil' }))
+    expect(storageApi.deleteStorageArea).toHaveBeenCalledWith('area-empty')
+    expect(screen.queryByText('Boş Alan')).not.toBeInTheDocument()
   })
 
-  it('shows plain refusal text for pending moves and unused area delete', async () => {
+  it('disables delete for an area with workspaces and shows the reason in the menu', async () => {
     const user = userEvent.setup()
-    vi.mocked(storageApi.deleteStorageArea).mockRejectedValueOnce(new ApiError(409, { error: 'area_has_pending_move' }))
     mount()
     await screen.findByText('Kaynak Alan')
     await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Kaynak Alan') }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Alanı sil' }))
-    await user.click(await screen.findByRole('button', { name: 'Alanı sil' }))
-    expect(screen.getAllByRole('alert').map(item => item.textContent).join(' ')).toContain('süren bir taşıma')
+    const remove = await screen.findByRole('menuitem', { name: /Alanı sil/ })
+    expect(remove).toHaveAttribute('aria-disabled', 'true')
+    expect(remove).toHaveTextContent('çalışma alanı var')
+    expect(storageApi.deleteStorageArea).not.toHaveBeenCalled()
   })
 
   it('shows English lifecycle copy and keeps all links on real routes with no axe violations', async () => {
@@ -277,7 +285,7 @@ describe('platform storage areas list', () => {
       await userEvent.click(screen.getByRole('button', { name: actionName('Actions', 'Kaynak Alan') }))
       expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument()
       expect(screen.getByRole('menuitem', { name: 'Disable' })).toBeInTheDocument()
-      expect(screen.getByRole('menuitem', { name: 'Delete area' })).toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: /Delete area/ })).toBeInTheDocument()
       expect(await axeViolations(english.container)).toEqual([])
     } finally {
       localStorage.removeItem('bp_language')

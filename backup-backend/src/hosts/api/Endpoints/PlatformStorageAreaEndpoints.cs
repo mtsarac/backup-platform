@@ -16,6 +16,7 @@ public sealed class StorageAreaRequest
     public string? Name { get; init; }
     public string? RootDirectory { get; init; }
     public long? ReservedFreeBytes { get; init; }
+    public bool? ClearReservedFreeBytes { get; init; }
     public bool? Enabled { get; init; }
     public StorageAreaMountCheckRequest? MountCheck { get; init; }
 }
@@ -69,6 +70,7 @@ public static class PlatformStorageAreaEndpoints
         if (user.UserId is not { } actor) return Results.Unauthorized();
         var edit = new StorageAreaEdit(
             request?.Name, request?.RootDirectory, request?.ReservedFreeBytes, request?.Enabled,
+            request?.ClearReservedFreeBytes == true,
             request?.MountCheck is not null, request?.MountCheck?.Required, request?.MountCheck?.Source);
         var update = await service.UpdateAsync(areaId, edit, actor, cancellationToken);
         return update is { Outcome: StorageAreaOutcome.Updated, Area: { } area }

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as storageApi from './api'
 import { renderPlatform } from '@/features/platform/test-utils'
@@ -145,19 +145,35 @@ describe('storage area add dialog', () => {
     const root = screen.getByRole('textbox', { name: /Kök klasör/ })
     expect(root).toHaveValue('/srv/dolu')
     expect(screen.getByRole('textbox', { name: /Alan adı/ })).toHaveValue('Dolu Alan')
-    await user.clear(root)
-    await user.type(root, '/srv/yeni')
+    fireEvent.change(root, { target: { value: '/srv/yeni' } })
     await user.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }))
-    expect(alerts()).toContain('çalışma alanı var')
+    expect((await screen.findAllByRole('alert')).map(item => item.textContent).join(' ')).toContain('çalışma alanı var')
     expect(storageApi.updateStorageArea).not.toHaveBeenCalled()
     expect(await axeViolations(view.container)).toEqual([])
 
-    await user.clear(root)
-    await user.type(root, '/srv/dolu')
+    fireEvent.change(root, { target: { value: '/srv/dolu' } })
     await user.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }))
-    expect(await vi.waitFor(() => expect(storageApi.updateStorageArea).toHaveBeenCalledWith('area-2', expect.objectContaining({
-      name: 'Dolu Alan', rootDirectory: '/srv/dolu', reservedFreeBytes: 0,
-    })))).toBeDefined()
+    expect(await vi.waitFor(() => expect(storageApi.updateStorageArea).toHaveBeenCalledWith('area-2', {}))).toBeDefined()
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('sends only changed fields, keeps the reserve on rename, and clears it to automatic when emptied', async () => {
+    const user = userEvent.setup()
+    const current: storageApi.StorageArea = { ...existing, id: 'area-3', name: 'Eski Ad', rootDirectory: '/srv/eski', reservedFreeBytes: 1_234_567_890,
+      capacity: { ...existing.capacity, available: false, status: 'CapacityUnavailable', unavailableReason: 'unreadable' } }
+    renderPlatform(<StorageAreaDialog areas={[current]} area={current} onClose={vi.fn()} />)
+
+    const name = screen.getByRole('textbox', { name: /Alan adı/ })
+    expect(screen.getByRole('textbox', { name: /Ayrılan boş alan/ })).toHaveValue('1.23')
+    fireEvent.change(name, { target: { value: 'Yeni Ad' } })
+    await user.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }))
+    expect(await vi.waitFor(() => expect(storageApi.updateStorageArea).toHaveBeenCalledWith('area-3', { name: 'Yeni Ad' }))).toBeDefined()
+
+    fireEvent.change(name, { target: { value: 'Eski Ad' } })
+    vi.mocked(storageApi.updateStorageArea).mockClear()
+    const reserve = screen.getByRole('textbox', { name: /Ayrılan boş alan/ })
+    fireEvent.change(reserve, { target: { value: '' } })
+    await user.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }))
+    expect(await vi.waitFor(() => expect(storageApi.updateStorageArea).toHaveBeenCalledWith('area-3', { clearReservedFreeBytes: true }))).toBeDefined()
   })
 })

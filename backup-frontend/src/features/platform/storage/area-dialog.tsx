@@ -8,6 +8,7 @@ import { failureMessage } from '@/lib/api/failure-messages'
 import type { components } from '@/lib/api/generated'
 import type { StorageArea } from './api'
 import { useCreateStorageArea, useUpdateStorageArea } from './hooks'
+
 const MAX_NAME_LENGTH = 100
 const MAX_ROOT_LENGTH = 1024
 const MAX_MOUNT_SOURCE_LENGTH = 512
@@ -78,9 +79,10 @@ function validate(input: AreaInput, areas: readonly StorageArea[], current?: Sto
 
 export function StorageAreaDialog({ areas, area, onClose }: { areas: readonly StorageArea[]; area?: StorageArea; onClose: () => void }) {
   useLanguage()
+  const initialReservedGb = area?.reservedFreeBytes != null ? String(Math.round(area.reservedFreeBytes / 1_000_000_000 * 100) / 100) : ''
   const [name, setName] = useState(area?.name ?? '')
   const [rootDirectory, setRootDirectory] = useState(area?.rootDirectory ?? '')
-  const [reservedGb, setReservedGb] = useState(area?.reservedFreeBytes != null ? String(Math.round(area.reservedFreeBytes / 1_000_000_000 * 100) / 100) : '')
+  const [reservedGb, setReservedGb] = useState(initialReservedGb)
   const [mountCheckRequired, setMountCheckRequired] = useState(area?.mountCheckRequired ?? false)
   const [mountSource, setMountSource] = useState(area?.mountSource ?? '')
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof AreaInput, string>>>({})
@@ -92,7 +94,13 @@ export function StorageAreaDialog({ areas, area, onClose }: { areas: readonly St
     const errors = validate(input, areas, area)
     setFieldErrors(errors)
     if (Object.keys(errors).length > 0) return
-    const payload: components['schemas']['StorageAreaRequest'] = {
+    const payload: components['schemas']['StorageAreaRequest'] = area ? {
+      ...(name.trim() !== area.name ? { name: name.trim() } : {}),
+      ...(canonicalRoot(rootDirectory) !== canonicalRoot(area.rootDirectory) ? { rootDirectory: canonicalRoot(rootDirectory) } : {}),
+      ...(reservedGb !== initialReservedGb ? (reservedGb.trim() ? { reservedFreeBytes: parseGigabytes(reservedGb) } : { clearReservedFreeBytes: true }) : {}),
+      ...(mountCheckRequired !== area.mountCheckRequired || mountCheckRequired && mountSource.trim() !== (area.mountSource ?? '')
+        ? { mountCheck: { required: mountCheckRequired, source: mountCheckRequired ? mountSource.trim() : null } } : {}),
+    } : {
       name: name.trim(),
       rootDirectory: canonicalRoot(rootDirectory),
       reservedFreeBytes: reservedGb.trim() ? parseGigabytes(reservedGb) : null,
