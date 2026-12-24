@@ -128,7 +128,7 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
     if (saving.current || cannotSave) return
     saving.current = true
     const { name, agentId, enabled, plan, overlap, retry, retention } = values
-    const input: BackupJobInput = { name, agentId, configuration, retryPolicy: retry, overlapPolicy: overlap, ...(!job ? { enabled } : {}), plan: { entries: plan.map(entry => ({ backupType: entry.backupType, schedule: entry.schedule })) }, retention }
+    const input: BackupJobInput = { name, agentId, configuration, retryPolicy: retry, overlapPolicy: overlap, ...(!job ? { enabled } : {}), plan: { entries: plan.map(entry => ({ backupType: entry.backupType, schedule: entry.schedule })), ...(values.confirmAnchor ? { confirmNextFullIsAnchor: true } : {}) }, retention }
     if (multi) { void createMany(input); return }
     save.mutate(section ? { section, base: saved, values } : input, {
       onSuccess: created => finish([{ id: created.id, name }]),

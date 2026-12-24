@@ -1,22 +1,45 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Clock } from 'lucide-react'
 import { tx, useLanguage } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Field } from '@/components/ui/field'
+import { Notice } from '@/components/ui/notice'
+import { SettingRow, SettingRows } from '@/components/ui/section'
+import { Tabs } from '@/components/ui/tabs'
 import { Select, TextInput } from '@/components/ui/text-input'
 import { Switch } from '@/components/ui/switch'
 import { FormGrid, PresetChoice, Question } from '@/features/backup-jobs/job-form-fields'
-import { keepForLabel, retentionPresets } from '@/features/backup-jobs/job-wizard-model'
-import { defaultSchedule, entryOf, withEntry, type PlanEntryValues } from '@/features/backup-jobs/job-form-values'
+import { keepForLabel, retentionPresets, schedulePresetLabel } from '@/features/backup-jobs/job-wizard-model'
+import { defaultSchedule, entryOf, isChainPlan, withEntry, type PlanEntryValues } from '@/features/backup-jobs/job-form-values'
 import { hourlyIntervals, nextRun, readSchedule, weekDays, writeSchedule, type ScheduleModel } from '@/features/backup-jobs/schedule-model'
 import type { BackupType } from '@/features/backup-jobs/types'
 import type { JobFormState } from '@/features/backup-jobs/use-job-form'
+import { oneOf, useUrlParams } from '@/features/lists/url-params'
+import { useOpenRow } from '@/hooks/use-open-row'
 import { formatDateTimeInZone } from '@/lib/format'
 import { statusLabel } from '@/lib/status'
+import { ProtectionStep } from './protection-step'
 
 type Props = { form: JobFormState; headingLevel?: 2 | 3 }
+type TypedBackupType = 'Differential' | 'TransactionLog'
 
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/
+const zoneOptions = ['UTC', 'Europe/Istanbul', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'America/Los_Angeles', 'Asia/Tokyo'] as const
+const parts = ['types', 'schedules', 'protection'] as const
+const partLabels = { types: 'Yedek türleri', schedules: 'Zamanlamalar', protection: 'Saklama ve koruma' } as const
+
+const displayZone = (values: JobFormState['values']) => entryOf(values, 'Full')?.schedule.timeZone ?? 'UTC'
+const zoneList = (current: string) => [...new Set([current, ...zoneOptions, Intl.DateTimeFormat().resolvedOptions().timeZone])]
+
+function nextOf(entry: PlanEntryValues, saved: JobFormState['saved'], now: Date): Date | null {
+  const { schedule } = entry
+  const model = entry.draft ?? readSchedule(schedule.cronExpression)
+  if (!schedule.enabled || model.kind === 'days' && model.days.length === 0) return null
+  const savedEntry = entryOf(saved, entry.backupType)
+  const unchanged = savedEntry !== undefined && schedule.cronExpression === savedEntry.schedule.cronExpression && schedule.timeZone === savedEntry.schedule.timeZone
+  return unchanged && savedEntry?.schedule.nextOccurrenceAt ? new Date(savedEntry.schedule.nextOccurrenceAt) : nextRun(schedule.cronExpression, schedule.timeZone, now)
+}
 
 function TimeField({ label, value, onChange, disabled }: { label: string; value: string; onChange: (value: string) => void; disabled: boolean }) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -40,12 +63,11 @@ function Segments<T extends string | number>({ label, value, options, disabled, 
   </div>
 }
 
-function ScheduleEntryEditor({ form, backupType, headingLevel }: Props & { backupType: BackupType }) {
+function ScheduleEntryEditor({ form, backupType, headingLevel, fullZone, now }: Props & { backupType: BackupType; fullZone: string; now: Date }) {
   useLanguage()
   const { values, saved, set, errors } = form
   const titleId = useId()
   const switchId = useId()
-  const [now] = useState(() => new Date())
   const entry = entryOf(values, backupType)
   if (!entry) return null
   const { schedule } = entry
@@ -57,27 +79,24 @@ function ScheduleEntryEditor({ form, backupType, headingLevel }: Props & { backu
     set(current => ({ plan: withEntry(current, backupType, change(entryOf(current, backupType)!)).plan }))
   const update = (next: ScheduleModel) => {
     const cron = writeSchedule(next)
-    apply(now => ({ draft: next, ...(cron ? { schedule: { ...now.schedule, cronExpression: cron } } : {}) }))
+    apply(current => ({ draft: next, ...(cron ? { schedule: { ...current.schedule, cronExpression: cron } } : {}) }))
   }
-  const savedEntry = entryOf(saved, backupType)
-  const savedNext = savedEntry?.schedule.nextOccurrenceAt
-  const unchanged = savedEntry !== undefined && schedule.cronExpression === savedEntry.schedule.cronExpression && schedule.timeZone === savedEntry.schedule.timeZone
-  const valid = model.kind !== 'days' || model.days.length > 0
-  const next = !schedule.enabled || !valid ? null : unchanged && savedNext ? new Date(savedNext) : nextRun(schedule.cronExpression, schedule.timeZone, now)
+  const next = nextOf(entry, saved, now)
   const Heading = form.job ? 'p' : headingLevel === 2 ? 'h2' : 'h3'
   const daysError = errors[backupType === 'Full' ? 'scheduleDays' : `${backupType}.scheduleDays`]
+  const graceError = errors[backupType === 'Full' ? 'missedRunGraceSeconds' : `${backupType}.missedRunGraceSeconds`]
   const description = !schedule.enabled ? tx('Kapalıyken bu yedek türü çalışmaz; kaydedilmiş değerler korunur.')
     : model.kind === 'daily' ? tx('Her gün aynı saatte çalışır.')
     : model.kind === 'days' ? tx('Seçilen günlerde aynı saatte çalışır.')
     : model.kind === 'hourly' ? tx('Belirli aralıklarla gün boyunca çalışır.')
     : tx('Mevcut özel zamanlama olduğu gibi korunur.')
-  return <div className="space-y-4 border-t border-border pt-4 first:border-t-0 first:pt-0" aria-labelledby={titleId}>
+  return <div className="space-y-4" aria-labelledby={titleId}>
     <div className="flex items-start justify-between gap-4">
       <div className="min-w-0">
         <Heading id={titleId} className="flex items-center gap-2 text-base font-semibold text-foreground"><Clock aria-hidden className="size-4" />{statusLabel('backupType', backupType)}</Heading>
         <p className="mt-1 text-sm text-muted-foreground">{description}</p>
       </div>
-      <Switch id={switchId} aria-label={tx('{0} zamanlaması etkin', { '0': statusLabel('backupType', backupType) })} checked={schedule.enabled} onChange={event => apply(now => ({ schedule: { ...now.schedule, enabled: event.target.checked } }))} className="mt-1" />
+      <Switch id={switchId} aria-label={tx('{0} zamanlaması etkin', { '0': statusLabel('backupType', backupType) })} checked={schedule.enabled} onChange={event => apply(current => ({ schedule: { ...current.schedule, enabled: event.target.checked } }))} className="mt-1" />
     </div>
     <div>
       <Segments<ScheduleModel['kind']> label={tx('Zamanlama türü')} value={model.kind} disabled={!schedule.enabled} options={[['daily', tx('Her gün')], ['days', tx('Seçili günler')], ['hourly', tx('Saat aralığıyla')]]} onChange={kind => {
@@ -87,28 +106,38 @@ function ScheduleEntryEditor({ form, backupType, headingLevel }: Props & { backu
         else if (kind === 'hourly') update({ kind: 'hourly', time: at, intervalHours: model.kind === 'hourly' ? model.intervalHours : 2 })
       }} />
     </div>
-    <div className="space-y-5">
+    <div className="space-y-4">
       {model.kind === 'days' && <div className="space-y-2">
         <div role="group" aria-label={tx('Günler')} className="flex flex-wrap gap-2">
-          {weekDays.map((day, index) => <Button key={day} type="button" size="sm" className="rounded-full" variant={days.includes(day) ? 'default' : 'outline'} aria-pressed={days.includes(day)} disabled={!schedule.enabled} onClick={() => apply(now => {
-            const currentModel = now.draft ?? readSchedule(now.schedule.cronExpression)
+          {weekDays.map((day, index) => <Button key={day} type="button" size="sm" className="rounded-full" variant={days.includes(day) ? 'default' : 'outline'} aria-pressed={days.includes(day)} disabled={!schedule.enabled} onClick={() => apply(current => {
+            const currentModel = current.draft ?? readSchedule(current.schedule.cronExpression)
             const currentDays = currentModel.kind === 'days' ? currentModel.days : [...weekDays]
             const nextDays = currentDays.includes(day) ? currentDays.filter(item => item !== day) : [...currentDays, day].sort((a, b) => a - b)
             const next: ScheduleModel = { kind: 'days', days: nextDays, time: currentModel.kind === 'custom' ? '02:00' : currentModel.time }
             const cron = writeSchedule(next)
-            return { draft: next, ...(cron ? { schedule: { ...now.schedule, cronExpression: cron } } : {}) }
+            return { draft: next, ...(cron ? { schedule: { ...current.schedule, cronExpression: cron } } : {}) }
           })}>{dayLabels[index]}</Button>)}
         </div>
         {daysError && <p role="alert" className="text-sm text-destructive">{daysError}</p>}
       </div>}
-      <div className="space-y-4">
+      <FormGrid>
         <div className="max-w-xs"><TimeField label={model.kind === 'hourly' ? tx('Başlangıç saati') : tx('Saat')} value={time} disabled={!schedule.enabled || model.kind === 'custom'} onChange={value => { if (model.kind !== 'custom') update({ ...model, time: value }) }} /></div>
         {model.kind === 'hourly' && <div className="space-y-2">
           <p className="text-sm font-medium text-foreground">{tx('Aralık')}</p>
           <Segments<number> label={tx('Aralık')} value={model.intervalHours} disabled={!schedule.enabled} options={hourlyIntervals.map(hours => [hours, hours === 1 ? tx('Her saat') : tx('Her {0} saat', { '0': hours })] as const)} onChange={hours => update({ ...model, intervalHours: hours })} />
         </div>}
-      </div>
-      {schedule.enabled && next && <p className="text-sm text-muted-foreground">{tx('Sonraki çalışma: {0} ({1})', { '0': formatDateTimeInZone(next, schedule.timeZone), '1': schedule.timeZone })}</p>}
+        <Field label={tx('Saat dilimi')} hint={schedule.timeZone !== fullZone ? tx('Gösterilen saatler tam yedeğin saat dilimindedir.') : undefined}>
+          {control => <Select {...control} value={schedule.timeZone} disabled={!schedule.enabled} onChange={event => apply(current => ({ schedule: { ...current.schedule, timeZone: event.target.value } }))}>
+            {zoneList(schedule.timeZone).map(zone => <option key={zone} value={zone}>{zone}</option>)}
+          </Select>}
+        </Field>
+        <Field label={tx('Tolerans (dakika)')} hint={tx('Bu süre içinde başlatılamayan çalışma atlanır.')} error={graceError}>
+          {control => <TextInput {...control} type="number" inputMode="numeric" min={0} max={1440} step={1} disabled={!schedule.enabled}
+            value={Math.round(schedule.missedRunGraceSeconds / 60)}
+            onChange={event => apply(current => ({ schedule: { ...current.schedule, missedRunGraceSeconds: (Number(event.target.value) || 0) * 60 } }))} />}
+        </Field>
+      </FormGrid>
+      {schedule.enabled && next && <p className="text-sm text-muted-foreground">{tx('Sonraki çalışma: {0} ({1})', { '0': formatDateTimeInZone(next, fullZone), '1': fullZone })}</p>}
       {schedule.enabled && model.kind === 'custom' && !next && <p className="text-sm text-muted-foreground">{tx('Sonraki çalışma kaydedilmiş zamanlamadan okunur.')}</p>}
     </div>
   </div>
@@ -116,21 +145,85 @@ function ScheduleEntryEditor({ form, backupType, headingLevel }: Props & { backu
 
 export function ScheduleQuestion({ form, headingLevel }: Props) {
   useLanguage()
-  const { values, set } = form
-  const canType = values.configuration.engine === 'mssql'
-  const fullZone = entryOf(values, 'Full')?.schedule.timeZone ?? 'UTC'
-  const add = (backupType: BackupType) => set(current => ({ plan: [...current.plan, { backupType, schedule: defaultSchedule(backupType, fullZone), draft: null }] }))
+  const { values, saved } = form
+  const [now] = useState(() => new Date())
+  const row = useOpenRow<BackupType>('Full')
+  const fullZone = displayZone(values)
   const why = tx('Her yedek türünün kendi zamanlaması vardır. Tam yedek zorunludur; fark ve işlem günlüğü yedekleri isteğe bağlıdır.')
-  return <Question compact={Boolean(form.job)} headingLevel={headingLevel} why={why} title={<span className="flex items-center gap-2"><Clock aria-hidden className="size-4" />{tx('Yedek zamanlaması')}</span>}>
+  return <Question compact={Boolean(form.job)} headingLevel={headingLevel} title={<span className="flex items-center gap-2"><Clock aria-hidden className="size-4" />{tx('Yedek zamanlaması')}</span>} why={why}>
     {form.job && <p className="text-sm text-muted-foreground">{why}</p>}
-    <div className="space-y-6">
-      <ScheduleEntryEditor form={form} backupType="Full" headingLevel={headingLevel} />
-      {canType && (['Differential', 'TransactionLog'] as const).map(backupType => entryOf(values, backupType) && <ScheduleEntryEditor key={backupType} form={form} backupType={backupType} headingLevel={headingLevel} />)}
-      {canType && <div className="flex flex-wrap gap-2 empty:hidden">
-        {(['Differential', 'TransactionLog'] as const).map(backupType => !entryOf(values, backupType) && <Button key={backupType} type="button" variant="outline" onClick={() => add(backupType)}>{tx('{0} zamanlaması ekle', { '0': statusLabel('backupType', backupType) })}</Button>)}
-      </div>}
-    </div>
+    <SettingRows>
+      {values.plan.map(entry => {
+        const next = nextOf(entry, saved, now)
+        const summary = !entry.schedule.enabled ? tx('Kapalı')
+          : `${schedulePresetLabel(entry.schedule.cronExpression) ?? tx('Özel zamanlama')} · ${entry.schedule.timeZone} · ${tx('{0} dakika tolerans', { '0': Math.round(entry.schedule.missedRunGraceSeconds / 60) })}${next ? ` · ${tx('Sonraki: {0}', { '0': formatDateTimeInZone(next, fullZone) })}` : ''}`
+        const label = statusLabel('backupType', entry.backupType)
+        return <SettingRow key={entry.backupType} name={label} value={summary}
+          action={<Button ref={row.opener(entry.backupType)} type="button" variant="outline" size="sm"
+            aria-label={row.open === entry.backupType ? tx('Kapat: {0}', { '0': label }) : tx('Değiştir: {0}', { '0': label })}
+            onClick={() => row.open === entry.backupType ? row.close() : row.show(entry.backupType)}>
+            {row.open === entry.backupType ? tx('Kapat') : tx('Değiştir')}
+          </Button>} />
+      })}
+    </SettingRows>
+    {row.open && entryOf(values, row.open) && <div className="border-t border-border pt-4">
+      <ScheduleEntryEditor form={form} backupType={row.open} headingLevel={headingLevel} fullZone={fullZone} now={now} />
+    </div>}
   </Question>
+}
+
+export function BackupTypesQuestion({ form, headingLevel }: Props) {
+  useLanguage()
+  const { values, set, discovered } = form
+  const [pending, setPending] = useState<TypedBackupType | null>(null)
+  if (values.configuration.engine !== 'mssql') return null
+  const chain = isChainPlan(values.plan)
+  const logOn = entryOf(values, 'TransactionLog')?.schedule.enabled ?? false
+  const names = values.selected.length ? values.selected : [values.configuration.database]
+  const simple = discovered?.databases.some(database => names.some(name => name.toLowerCase() === database.name.toLowerCase()) && database.recoveryModel?.toLowerCase() === 'simple') ?? false
+  const toggle = (backupType: TypedBackupType) => {
+    const entry = entryOf(values, backupType)
+    if (entry) set(current => ({ plan: withEntry(current, backupType, { schedule: { ...entryOf(current, backupType)!.schedule, enabled: !entry.schedule.enabled } }).plan }))
+    else if (values.configuration.copyOnly) setPending(backupType)
+    else set(current => ({ plan: [...current.plan, { backupType, schedule: defaultSchedule(backupType, displayZone(current)), draft: null }] }))
+  }
+  const confirm = () => {
+    if (!pending) return
+    const backupType = pending
+    setPending(null)
+    set(current => ({ configuration: { ...current.configuration, copyOnly: false }, confirmAnchor: true, plan: [...current.plan, { backupType, schedule: defaultSchedule(backupType, displayZone(current)), draft: null }] }))
+  }
+  const types: readonly { backupType: TypedBackupType | 'Full'; sentence: string }[] = [
+    { backupType: 'Full', sentence: tx('Veritabanının tamamını alır; diğer yedeklerin temelidir.') },
+    { backupType: 'Differential', sentence: tx('Fark yedeği tam yedekten küçüktür ve daha hızlı alınır.') },
+    { backupType: 'TransactionLog', sentence: tx('İşlem günlüğü yedeği her dakikaya dönmenizi sağlar; varsayılan ayarda en fazla 15 dakika kayıp olur.') },
+  ]
+  return <>
+    <Question headingLevel={headingLevel} title={tx('Hangi yedekler alınsın?')} why={tx('Tam yedek zaten alınıyor. Arada kaybı azaltmak ister misiniz?')}>
+      <div role="group" aria-label={tx('Yedek türleri')} className="divide-y divide-border rounded-lg border border-border">
+        {types.map(({ backupType, sentence }) => {
+          const label = statusLabel('backupType', backupType)
+          const enabled = backupType === 'Full' || (entryOf(values, backupType)?.schedule.enabled ?? false)
+          return <div key={backupType} className="flex items-center justify-between gap-4 px-4 py-3">
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-sm font-medium text-foreground">{label}{backupType === 'Full' && <span className="text-muted-foreground"> · {tx('Zorunlu')}</span>}</p>
+              <p className="text-sm text-muted-foreground">{sentence}</p>
+            </div>
+            {backupType !== 'Full' && <Switch aria-label={label} checked={enabled} onChange={() => toggle(backupType)} className="shrink-0" />}
+          </div>
+        })}
+      </div>
+      <div className="space-y-3">
+        {logOn && <Notice tone="info" title={tx('Kurtarma modeli')}>{tx('İşlem günlüğü yedekleri veritabanının FULL veya BULK_LOGGED kurtarma modelinde olmasını ister. Platform bu ayarı sizin yerinize değiştirmez.')}</Notice>}
+        {logOn && simple && <Notice tone="warning" role="alert" title={tx('Veritabanı SIMPLE kurtarma modelinde')}>{tx('Bu veritabanı SIMPLE kurtarma modelinde. Kurtarma modelini FULL yapıp yeni bir tam yedek alana kadar işlem günlüğü yedekleri başarısız olur. Modeli platform değiştirmez; bunu veritabanı yöneticisi yapar.')}</Notice>}
+        {chain && <Notice tone="info">{tx('Copy-only kapalı. Bir sonraki tam yedek, fark ve işlem günlüğü yedeklerinin dayandığı yeni zinciri başlatır.')}</Notice>}
+      </div>
+    </Question>
+    <ConfirmDialog open={pending !== null} onClose={() => setPending(null)} pending={false} destructive={false}
+      title={tx('Copy-only kapatılsın mı?')}
+      consequence={{ what: tx('Copy-only kapanır ve bir sonraki tam yedek, yeni yedek zincirinin dayanağı olur.'), who: tx('Bu işin koruduğu veritabanının yedekleri ve geri yükleme noktaları etkilenir.'), reversible: tx('Copy-only yeniden açılabilir; ancak zincir başladıktan sonra fark ve günlük yedeklerini kapatmanız gerekir.') }}
+      confirmLabel={tx('Copy-only kapat ve devam et')} onConfirm={confirm} />
+  </>
 }
 
 export function RetentionQuestion({ form, headingLevel }: Props) {
@@ -160,5 +253,21 @@ export function RetentionQuestion({ form, headingLevel }: Props) {
 }
 
 export function ScheduleStep(props: Props) {
-  return <><ScheduleQuestion {...props} /><RetentionQuestion {...props} /></>
+  useLanguage()
+  const { get, update } = useUrlParams()
+  const canType = props.form.values.configuration.engine === 'mssql'
+  const allowed = canType ? parts : parts.slice(1)
+  const part = oneOf(get('part'), allowed) ?? allowed[0]!
+  const errors = props.form.clientErrors
+  useEffect(() => {
+    if (errors.copyOnly || errors.plan) update({ part: 'types' }, { replace: true })
+    else if (Object.keys(errors).some(key => key.startsWith('schedule') || key.includes('cronExpression') || key.includes('missedRunGraceSeconds'))) update({ part: 'schedules' }, { replace: true })
+  }, [errors, update])
+  return <div className="space-y-5">
+    <Tabs label={tx('Zamanlama ve koruma bölümleri')} idPrefix="wizard-schedule" value={part} items={allowed.map(value => ({ value, label: tx(partLabels[value]) }))}
+      onChange={value => update({ part: value === 'types' ? undefined : value })} />
+    {part === 'types' && <BackupTypesQuestion {...props} />}
+    {part === 'schedules' && <ScheduleQuestion {...props} />}
+    {part === 'protection' && <><RetentionQuestion {...props} /><ProtectionStep {...props} /></>}
+  </div>
 }

@@ -27,7 +27,7 @@ export async function saveJobSection(tenantId: string, id: string, edit: Section
   const current = initialValues(job)
   if (section === 'schedule') {
     assertUntouched(planOf, current, edit)
-    return changeBackupPlan(tenantId, id, { entries: planOf(values) })
+    return changeBackupPlan(tenantId, id, { entries: planOf(values), ...(values.confirmAnchor && job.configuration.copyOnly ? { confirmNextFullIsAnchor: true } : {}) })
   }
   if (section === 'source') {
     const read = (from: JobValues) => [from.name, pick(from.configuration, sourceKeys)]

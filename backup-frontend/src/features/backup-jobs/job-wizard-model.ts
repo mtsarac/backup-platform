@@ -2,7 +2,7 @@ import { tx } from '@/lib/i18n'
 import type { BackupConfiguration } from '@/features/backup-jobs/types'
 import { loginErrors } from '@/features/backup-jobs/database-login-validation'
 import { validFilePaths } from './file-path-validation'
-import type { JobValues } from './job-form-values'
+import { isChainPlan, type JobValues } from './job-form-values'
 import { formatSeconds } from '@/lib/format'
 import { readSchedule } from './schedule-model'
 
@@ -108,6 +108,8 @@ export function validateStep(step: JobStep | EditSection, values: JobValues): St
     }
   } else if (step === 'schedule') {
     const { plan, retry } = values
+    if (!plan.some(entry => entry.backupType === 'Full')) errors.plan = tx('Planda bir tam yedek olmalı.')
+    if (values.configuration.copyOnly && isChainPlan(plan)) errors.copyOnly = tx('Fark veya işlem günlüğü yedeği için copy-only kapatılmalı.')
     for (const entry of plan) {
       const prefix = entry.backupType === 'Full' ? '' : `${entry.backupType}.`
       const model = entry.draft ?? readSchedule(entry.schedule.cronExpression)
