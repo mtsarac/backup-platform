@@ -32,7 +32,7 @@ public sealed record StorageAreaCreation(StorageAreaOutcome Outcome, StorageArea
 
 public sealed record StorageAreaEdit(
     string? Name, string? RootDirectory, long? ReservedFreeBytes, bool? Enabled,
-    bool MountCheckSpecified, bool? MountCheckRequired, string? MountSource);
+    bool ClearReservedFreeBytes, bool MountCheckSpecified, bool? MountCheckRequired, string? MountSource);
 
 public sealed record StorageAreaWorkspaceView(Guid Id, string Name);
 
@@ -130,6 +130,8 @@ public sealed class StorageAreaAdministrationService(
     {
         if (edit.ReservedFreeBytes is < 0)
             return new(StorageAreaOutcome.InvalidRequest, Field: "reservedFreeBytes", Code: "invalid_value");
+        if (edit.ClearReservedFreeBytes && edit.ReservedFreeBytes is not null)
+            return new(StorageAreaOutcome.InvalidRequest, Field: "reservedFreeBytes", Code: "invalid_value");
         if (edit.MountCheckSpecified && edit.MountCheckRequired == true && string.IsNullOrWhiteSpace(edit.MountSource))
             return new(StorageAreaOutcome.InvalidRequest, Field: "mountSource", Code: "required");
         if (edit.MountCheckSpecified && edit.MountCheckRequired != true && !string.IsNullOrWhiteSpace(edit.MountSource))
@@ -198,7 +200,8 @@ public sealed class StorageAreaAdministrationService(
 
         var now = time.GetUtcNow();
         if (normalized is not null) area.Rename(display);
-        if (edit.ReservedFreeBytes is { } reserved) area.Reserve(reserved);
+        if (edit.ClearReservedFreeBytes) area.Reserve(null);
+        else if (edit.ReservedFreeBytes is { } reserved) area.Reserve(reserved);
         if (rootChanged) area.Retarget(root, PhysicalVolumeIdentity.For(root));
         if (edit.Enabled is { } enabled) area.SetEnabled(enabled);
         if (edit.MountCheckSpecified) area.SetMountCheck(required, source);

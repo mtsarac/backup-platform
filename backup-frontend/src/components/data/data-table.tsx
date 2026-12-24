@@ -146,7 +146,7 @@ function headClass<T>(column: Column<T>) {
 
 function cellClass<T>(column: Column<T>) {
   if (column.card === 'actions') return 'h-control px-3 py-0 align-middle sticky right-0 bg-card whitespace-nowrap text-right'
-  return cn('h-control overflow-hidden text-ellipsis px-3 py-0 align-middle [&_a]:-mx-1 [&_a]:px-1', column.numeric && 'text-right tabular-nums', column.wrap ? '[overflow-wrap:anywhere]' : 'whitespace-nowrap')
+  return cn('h-control overflow-hidden text-ellipsis px-3 py-1.5 align-middle [&_a]:relative [&_a]:-mx-1 [&_a]:px-1 [&_a]:min-h-0 [&_a]:after:absolute [&_a]:after:inset-x-0 [&_a]:after:-inset-y-2 [&_a]:after:content-[""]', column.numeric && 'text-right tabular-nums', column.wrap ? '[overflow-wrap:anywhere]' : 'whitespace-nowrap')
 }
 
 function Grid<T>({ rows, columns, keyExtractor, caption, sort, expansion }: Pick<DataTableProps<T>, 'rows' | 'columns' | 'keyExtractor' | 'caption' | 'sort'> & { expansion?: DataTableExpansion<T> }) {

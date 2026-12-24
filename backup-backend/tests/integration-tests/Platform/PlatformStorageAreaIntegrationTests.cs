@@ -473,6 +473,44 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
     }
 
     [Fact]
+    public async Task Clearing_the_reserve_sets_automatic_and_renaming_an_unreadable_area_succeeds()
+    {
+        var (world, admin, _) = await StartAsync(fixture);
+        await using var _ = world;
+        var root = NewDirectory("clear-reserve");
+        var id = await CreateAreaAsync(admin, UniqueName(), root);
+
+        var reserved = await EditAsync(admin, id, new { reservedFreeBytes = 4242L });
+        Assert.Equal(HttpStatusCode.OK, reserved.Status);
+        Assert.Equal(4242, reserved.Json.GetProperty("reservedFreeBytes").GetInt64());
+
+        var cleared = await EditAsync(admin, id, new { clearReservedFreeBytes = true });
+        Assert.Equal(HttpStatusCode.OK, cleared.Status);
+        var total = cleared.Json.GetProperty("capacity").GetProperty("totalBytes").GetInt64();
+        Assert.Equal(Math.Max(1, (long)Math.Ceiling(total * 0.05)), cleared.Json.GetProperty("reservedFreeBytes").GetInt64());
+        await using (var context = fixture.CreatePlatformContext())
+            Assert.Null((await context.StorageAreas.SingleAsync(item => item.Id == id)).ReservedFreeBytes);
+
+        var contradictory = await EditAsync(admin, id, new { clearReservedFreeBytes = true, reservedFreeBytes = 100L });
+        Assert.Equal(HttpStatusCode.BadRequest, contradictory.Status);
+        Assert.Equal("invalid_value", contradictory.Json.GetProperty("code").GetString());
+
+        SetMode(root, UnixFileMode.None);
+        try
+        {
+            var name = UniqueName("Unreadable");
+            var renamed = await EditAsync(admin, id, new { name });
+            Assert.Equal(HttpStatusCode.OK, renamed.Status);
+            Assert.Equal(name, renamed.Json.GetProperty("name").GetString());
+            Assert.Equal(Path.GetFullPath(root), renamed.Json.GetProperty("rootDirectory").GetString());
+        }
+        finally
+        {
+            SetMode(root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
     public async Task Disabling_keeps_a_bound_area_serving_and_enabling_restores_the_flag()
     {
         var (world, admin, account) = await StartAsync(fixture);
