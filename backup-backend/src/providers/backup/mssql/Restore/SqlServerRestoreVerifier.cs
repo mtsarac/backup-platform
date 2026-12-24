@@ -40,6 +40,8 @@ internal sealed partial class SqlServerRestoreVerifier(ILogger logger, TimeProvi
 
     private const int DatabaseDoesNotExist = 3701;
     private const int DatabaseInUse = 3702;
+    private const int DeadlockVictim = 1205;
+    private const int MaxDropAttempts = 3;
 
     public async Task<RestoreVerificationReport> VerifyAsync(
         DatabaseConnectionSettings connection,
@@ -135,10 +137,21 @@ internal sealed partial class SqlServerRestoreVerifier(ILogger logger, TimeProvi
                     await TryAsync(session, SqlServerRestoreCommandBuilder.BuildSetSingleUser(request.DatabaseName), Remaining(settings.AccessChangeTimeout), cancellationToken).ConfigureAwait(false);
                 }
 
-                await session.ExecuteAsync(
-                    $"DROP DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(request.DatabaseName)};",
-                    Remaining(request.Timeout), onInfoMessage: null, cancellationToken).ConfigureAwait(false);
-                return new DatabaseDropResult(DatabaseDropOutcome.Dropped);
+                for (var attempt = 1; ; attempt++)
+                {
+                    try
+                    {
+                        await session.ExecuteAsync(
+                            $"DROP DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(request.DatabaseName)};",
+                            Remaining(request.Timeout), onInfoMessage: null, cancellationToken).ConfigureAwait(false);
+                        return new DatabaseDropResult(DatabaseDropOutcome.Dropped);
+                    }
+                    catch (SqlException exception) when (exception.Number == DeadlockVictim && attempt < MaxDropAttempts && !cancellationToken.IsCancellationRequested)
+                    {
+                        LogDropFailed(logger, exception, exception.Number);
+                        await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), cancellationToken).ConfigureAwait(false);
+                    }
+                }
             }
             catch (DatabaseProviderException exception)
             {
@@ -198,8 +211,9 @@ internal sealed partial class SqlServerRestoreVerifier(ILogger logger, TimeProvi
         }
         catch (SqlException exception) when (!cancellationToken.IsCancellationRequested)
         {
-            LogCheckFailed(logger, RestoreVerificationCheck.Integrity, exception.Number, exception.Class, exception.State, exception.GetType().Name);
-            return IntegrityCheckFrom(exception.Number);
+            var numbers = exception.Errors.Cast<SqlError>().Select(static error => error.Number).ToArray();
+            LogCheckFailed(logger, RestoreVerificationCheck.Integrity, exception.Number, exception.Class, exception.State, exception.GetType().Name, string.Join(",", numbers.Distinct()));
+            return IntegrityCheckFrom(numbers);
         }
         catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
@@ -207,7 +221,28 @@ internal sealed partial class SqlServerRestoreVerifier(ILogger logger, TimeProvi
         }
     }
 
-    internal static RestoreVerificationCheck IntegrityCheckFrom(int number)
+    internal static RestoreVerificationCheck IntegrityCheckFrom(IReadOnlyList<int> numbers)
+    {
+        if (numbers.Any(IsConsistencyError))
+        {
+            return new RestoreVerificationCheck(RestoreVerificationCheck.Integrity, false, SqlServerVerificationReasons.IntegrityCheckFailed, "DBCC CHECKDB reported errors.");
+        }
+
+        foreach (var kind in new[] { DatabaseFailureKind.Timeout, DatabaseFailureKind.PermissionDenied, DatabaseFailureKind.AuthenticationFailed, DatabaseFailureKind.Unreachable })
+        {
+            foreach (var number in numbers)
+            {
+                if (SqlServerFailureClassifier.ClassifyNumber(number, SqlServerOperationPhase.Command).Kind == kind)
+                {
+                    return IntegrityCheckFromNumber(number);
+                }
+            }
+        }
+
+        return IntegrityCheckFromNumber(numbers[0]);
+    }
+
+    private static RestoreVerificationCheck IntegrityCheckFromNumber(int number)
     {
         var kind = SqlServerFailureClassifier.ClassifyNumber(number, SqlServerOperationPhase.Command).Kind;
         return kind switch
@@ -219,8 +254,12 @@ internal sealed partial class SqlServerRestoreVerifier(ILogger logger, TimeProvi
         };
     }
 
-    private static bool IsConsistencyError(int number) =>
-        number is >= 8900 and <= 8999 or 823 or 824 or 825 or 605 or 608 or >= 2511 and <= 2530;
+    private static bool IsConsistencyError(int number) => number switch
+    {
+        823 or 824 or 825 or 605 or 608 or 2511 or 2512 or 2515 or 2531 or 2575 or 7965 => true,
+        >= 8900 and <= 8999 and not (8902 or 8907 or 8908 or 8911 or 8912 or 8915 or 8916 or 8917 or 8918 or 8920 or 8921 or 8922 or 8923 or 8924 or 8949 or 8950 or 8953 or 8954 or 8955 or 8956 or 8957 or 8958 or 8966 or 8967 or 8975 or 8983 or 8986 or 8987 or 8988 or 8989 or 8990 or 8991 or 8992 or 8997 or 8999) => true,
+        _ => false
+    };
 
     private async Task<(RestoreVerificationCheck Check, int? Total, int? Read)> ReadTablesAsync(
         SqlServerSession session, string database, Func<TimeSpan> remaining, CancellationToken cancellationToken)
@@ -263,7 +302,7 @@ internal sealed partial class SqlServerRestoreVerifier(ILogger logger, TimeProvi
             }
             catch (SqlException exception) when (!cancellationToken.IsCancellationRequested)
             {
-                LogCheckFailed(logger, RestoreVerificationCheck.DataReadable, exception.Number, exception.Class, exception.State, exception.GetType().Name);
+                LogCheckFailed(logger, RestoreVerificationCheck.DataReadable, exception.Number, exception.Class, exception.State, exception.GetType().Name, exception.Number.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 var kind = SqlServerFailureClassifier.ClassifyNumber(exception.Number, SqlServerOperationPhase.Command).Kind;
                 var reason = kind is DatabaseFailureKind.Timeout or DatabaseFailureKind.PermissionDenied ? SqlServerVerificationReasons.ForKind(kind) : SqlServerVerificationReasons.TableUnreadable;
                 return (new RestoreVerificationCheck(RestoreVerificationCheck.DataReadable, false, reason, "A user table of the verification database could not be read."), total, read);
@@ -283,8 +322,8 @@ internal sealed partial class SqlServerRestoreVerifier(ILogger logger, TimeProvi
     private static RestoreVerificationReport Failed(string checkId, DatabaseFailureKind kind) => new([
         new RestoreVerificationCheck(checkId, false, SqlServerVerificationReasons.ForKind(kind), SqlServerFailureClassifier.MessageFor(kind))]);
 
-    [LoggerMessage(EventId = 45, Level = LogLevel.Warning, Message = "SQL Server verification check failed: Check={Check} SqlErrorNumber={SqlErrorNumber} SqlErrorClass={SqlErrorClass} SqlErrorState={SqlErrorState} ExceptionType={ExceptionType}")]
-    private static partial void LogCheckFailed(ILogger logger, string check, int sqlErrorNumber, int sqlErrorClass, int sqlErrorState, string exceptionType);
+    [LoggerMessage(EventId = 45, Level = LogLevel.Warning, Message = "SQL Server verification check failed: Check={Check} SqlErrorNumber={SqlErrorNumber} SqlErrorClass={SqlErrorClass} SqlErrorState={SqlErrorState} SqlErrorNumbers={SqlErrorNumbers} ExceptionType={ExceptionType}")]
+    private static partial void LogCheckFailed(ILogger logger, string check, int sqlErrorNumber, int sqlErrorClass, int sqlErrorState, string exceptionType, string sqlErrorNumbers);
 
     [LoggerMessage(EventId = 46, Level = LogLevel.Warning, Message = "SQL Server verification database drop step failed: SqlErrorNumber={SqlErrorNumber}")]
     private static partial void LogDropFailed(ILogger logger, Exception exception, int sqlErrorNumber);
