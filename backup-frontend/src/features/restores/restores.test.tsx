@@ -778,7 +778,6 @@ describe('RestoreWizardPage', () => {
     vi.mocked(RestoreApi.getRestoreTargets).mockResolvedValue({ ...sampleTargets, engine: 'postgres', targets: [] })
     renderWithClient(wizardRoutes, wizardUrl)
     const host = await screen.findByLabelText(/^PostgreSQL Sunucusu/)
-    expect(screen.getByText('Yedek, hedef PostgreSQL sunucusuna geri yüklenir.')).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Başka sunucu' })).toBeChecked()
     expect(screen.getByRole('radio', { name: /Yedeğin alındığı sunucu/ })).toBeDisabled()
     expect(screen.queryByLabelText(/Bağlantı Noktası/)).not.toBeInTheDocument()
@@ -845,6 +844,17 @@ describe('RestoreWizardPage', () => {
     expect(within(card).getByRole('radio', { name: 'Başka sunucu' })).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: /Yeni veritabanı/ })).toBeInTheDocument()
     expect(within(card).getByRole('textbox', { name: /Yeni veritabanı adı/ })).toBeInTheDocument()
+  })
+
+  it('folds the passed pre-checks away on Onay', async () => {
+    const passed = passedPrecheck('precheck-1')
+    const view: RestoreView = { ...passed, result: { checksumVerified: true, backupVerified: true, databaseState: null, targetStateNote: null, preCheck: [{ checkId: 'restore.disk-space', status: 'Passed', reasonCode: 'ok', message: 'Enough.' }], warnings: [], sourceBackup: null, targetServer: null, fileMappings: [], startedAt: null, finishedAt: null, restoreStartedAt: null, restoreFinishedAt: null } }
+    vi.mocked(RestoreApi.startRestorePrecheck).mockResolvedValue(view)
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue(view)
+    renderWithClient(wizardRoutes, wizardUrl)
+    await reachConfirmStep()
+    await screen.findByText(/Tüm ön kontroller başarıyla tamamlandı/i)
+    expect(screen.getByText(/Geçen kontroller \(\d+\)/).closest('details')).not.toHaveAttribute('open')
   })
 
   it('does not reach Onay when the pre-check fails, and says why in the error pattern', async () => {

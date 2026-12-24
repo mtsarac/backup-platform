@@ -122,7 +122,7 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
   }
 
 
-  return <div className="space-y-6">
+  return <div className="space-y-4">
     <Stepper steps={labels} current={currentStep} />
     <RestoreSourceSummary artifact={artifact} isPg={false} fileArchive />
 

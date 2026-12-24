@@ -47,7 +47,7 @@ export function RestoreModeStep({ instancePrefix, isPg, mode, targetDatabaseName
       <Section card title={tx("Nereye ve nasıl geri yüklensin?")}>
         <div className="grid items-start gap-6 lg:grid-cols-2">
           {target}
-          <div className="space-y-4">
+          <div className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
             <Button
               type="button"
@@ -95,7 +95,7 @@ export function RestoreModeStep({ instancePrefix, isPg, mode, targetDatabaseName
             <div className="space-y-4">
               <Notice tone="warning" title={tx("Veri kaybı riski")}>
                 <p>{tx("Açık bağlantılar kapatılacak ve mevcut veritabanının üzerine yazılacak.")}</p>
-                <p>{isPg ? tx('Seçtiğiniz veritabanı değiştirilecek. Eski veritabanı kenarda saklanır; kurtarma ve temizlik size aittir.') : tx('Seçtiğiniz veritabanının içeriği tamamen silinecek. İşlem geri alınamaz.')}</p>
+                <p>{isPg ? tx('Eski veritabanı kenarda saklanır; kurtarma ve temizlik size aittir.') : tx('İşlem geri alınamaz.')}</p>
               </Notice>
 
               <div className="space-y-2">
