@@ -33,6 +33,27 @@ export const certificateSourceLabels: Record<string, string> = {
   get agent_credential() { return tx('Bilgisayar kimlik bilgisi gizli anahtarı') },
 }
 
+export function certificatePhrase(certificate: SystemStatusCertificate) {
+  switch (certificate.state) {
+    case 'valid': return tx('geçerli')
+    case 'expiring': return certificate.daysRemaining !== null && certificate.daysRemaining >= 0
+      ? tx('{0} gün sonra doluyor', { '0': certificate.daysRemaining })
+      : tx('yakında doluyor')
+    case 'expired': return tx('süresi doldu')
+    case 'unreachable': return tx('ulaşılamadı')
+    case 'unusable': return tx('kullanılamıyor')
+    default: return tx('durumu bilinmiyor')
+  }
+}
+
+export function certificateDetail(certificate: SystemStatusCertificate) {
+  if (certificate.source === 'public_https' && certificate.subject && certificate.subject !== 'Public HTTPS') {
+    try { return new URL(certificate.subject).host } catch { return certificate.subject }
+  }
+  if (certificate.source === 'issuer' && certificate.subject && certificate.subject !== 'Agent mTLS issuer') return certificate.subject
+  return null
+}
+
 export function certificateExpiry(certificate: SystemStatusCertificate) {
   if (!certificate.expiresAt) return tx('Son kullanma: Bilinmiyor')
   const date = tx('Son kullanma: {0}', { '0': formatDateOnly(certificate.expiresAt, tx('Bilinmiyor')) })
@@ -50,10 +71,15 @@ export function summaryAttention(data: PlatformSummary): Attention[] {
   return items
 }
 
+export function highestLevel(items: readonly Attention[], fallback: StatusLevel = 'safe'): StatusLevel {
+  const rank: Record<StatusLevel, number> = { safe: 0, neutral: 1, info: 1, attention: 2, running: 2, pending: 1, urgent: 3 }
+  return items.reduce((worst, item) => rank[item.level] > rank[worst] ? item.level : worst, fallback)
+}
+
 export function snapshotAttention(status: SystemStatus): Attention[] {
   const items: Attention[] = []
   for (const area of status.areas) {
-    if (area.state === 'Available') continue
+    if (!area.enabled || area.state === 'Available') continue
     const used = area.capacity.usedBytes !== null ? formatBytes(area.capacity.usedBytes) : tx('Bilinmiyor')
     const total = area.capacity.totalBytes !== null ? formatBytes(area.capacity.totalBytes) : tx('Bilinmiyor')
     const text = area.capacity.available
@@ -68,7 +94,7 @@ export function snapshotAttention(status: SystemStatus): Attention[] {
   }
   if (status.agents.silent > 0) items.push({
     key: 'silent',
-    text: tx("{0} yedekleme bilgisayarı {1} dakikadır sessiz.", { '0': status.agents.silent, '1': status.agents.silentThresholdMinutes }),
+    text: tx("{0} yedekleme bilgisayarı {1} dakikadan uzun süredir sessiz.", { '0': status.agents.silent, '1': status.agents.silentThresholdMinutes }),
     to: `${platformPaths.agents()}?connectivity=offline`,
     level: 'attention',
   })
@@ -82,20 +108,31 @@ export function snapshotAttention(status: SystemStatus): Attention[] {
     if (!['expiring', 'expired', 'unreachable', 'unusable'].includes(entry.state)) continue
     items.push({
       key: `certificate:${entry.source}`,
-      text: tx('Sertifika ({0}): {1}', { '0': certificateLabel(entry.state), '1': entry.subject }),
+      text: tx('{0}: {1}', { '0': certificateSourceLabels[entry.source] ?? entry.subject, '1': certificatePhrase(entry) }),
       to: `${platformPaths.root}?tab=certificates`,
-      level: entry.state === 'expired' ? 'urgent' : entry.state === 'unknown' ? 'neutral' : 'attention',
+      level: entry.state === 'expired' || entry.state === 'unusable' ? 'urgent' : 'attention',
     })
   }
-  if (status.alerts.length > 0) items.push({
-    key: 'alerts',
-    text: tx("{0} etkin uyarı koşulu var.", { '0': status.alerts.length }),
-    to: platformPaths.notificationTransports,
-    level: 'attention',
-  })
+  const listed = new Set(items.map(item => item.key))
+  for (const alert of status.alerts) {
+    const [kind, subject = ''] = alert.key.split(':')
+    if (kind === 'area' || (kind === 'agents' && listed.has('silent')) || (kind === 'certificate' && listed.has(`certificate:${subject}`))) continue
+    const entry = kind === 'certificate' ? status.certificates.find(certificate => certificate.source === subject) : undefined
+    items.push({
+      key: `alert:${alert.key}`,
+      text: kind === 'certificate'
+        ? tx('{0}: {1}', { '0': certificateSourceLabels[subject] ?? alert.subject, '1': entry ? certificatePhrase(entry) : tx('durumu bilinmiyor') })
+        : tx('Etkin uyarı: {0}', { '0': alert.subject }),
+      to: kind === 'certificate' ? `${platformPaths.root}?tab=certificates` : platformPaths.audit(),
+      level: alert.severity === 'Critical' ? 'urgent' : 'attention',
+    })
+  }
   return items
 }
+
 export function attentionItems(data: PlatformSummary, status?: SystemStatus | null): Attention[] {
-  const fromSummary = status ? summaryAttention(data).filter(item => item.key !== 'runs' || status.failedRunsLast24Hours === 0) : summaryAttention(data)
+  const fromSummary = status
+    ? summaryAttention(data).filter(item => item.key !== 'offline' && (item.key !== 'runs' || status.failedRunsLast24Hours === 0))
+    : summaryAttention(data)
   return [...(status ? snapshotAttention(status) : []), ...fromSummary]
 }

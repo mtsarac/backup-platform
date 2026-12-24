@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { usePlatformEncryptionStatus, usePlatformSummary, useSystemStatus } from '@/features/platform/hooks'
 import { platformPaths } from '@/features/platform/paths'
-import { attentionItems } from '@/features/platform/status/attention'
+import { attentionItems, highestLevel } from '@/features/platform/status/attention'
 import { CertificatesSection } from '@/features/platform/status/certificates-section'
 import { DashboardQuotaAttention } from '@/features/platform/storage/dashboard-quota-attention'
 import { DashboardStorage } from '@/features/platform/storage/dashboard-storage'
@@ -62,7 +62,7 @@ function DashboardSummary() {
             {encryption.platformRecovery.keyId && <span>{tx("Platform kurtarma anahtarı kimliği")}: <code className="font-mono">{encryption.platformRecovery.keyId}</code></span>}
           </p>
         : <Notice tone="warning">{tx("Platform kurtarma anahtarı yapılandırılmamış: yeni şifreli yedekler yalnızca uygulamanın anahtarıyla açılabilir. Uygulamanın anahtarı kaybolursa bu dosyalar açılamayabilir.")}</Notice>)}
-      <DashboardAttention data={data} status={status.data} error={status.error} />
+      <DashboardAttention data={data} status={status.data} isPending={status.isPending} error={status.error} onRetry={() => void status.refetch()} />
       <Card padding="none" className="grid grid-cols-2 xl:grid-cols-4 xl:divide-x xl:divide-border">
         <KpiCard bare icon={Building2} to={platformPaths.tenants} label={tx("Çalışma alanları")} value={data.tenants} />
         <KpiCard bare icon={Users} to={platformPaths.users} label={tx("Kullanıcılar")} value={data.users} />
@@ -73,16 +73,20 @@ function DashboardSummary() {
   </QueryState>
 }
 
-function DashboardAttention({ data, status, error }: { data: PlatformSummary; status?: SystemStatus | null; error: unknown }) {
+function DashboardAttention({ data, status, isPending, error, onRetry }: { data: PlatformSummary; status?: SystemStatus | null; isPending: boolean; error: unknown; onRetry: () => void }) {
   useLanguage()
   const items = attentionItems(data, status)
+  const failed = Boolean(error)
+  const calm = Boolean(status) && !failed && items.length === 0
   return <section className="space-y-3">
-    <div role="status" className={statusLineClass}>
-      <StatusBadge level={items.length > 0 ? 'attention' : 'safe'} />
-      <h2>{items.length > 0 ? tx("{0} konu ilgi bekliyor", { "0": items.length }) : tx('Her şey yolunda')}</h2>
-      {items.length === 0 && status && <span className="text-sm font-normal text-muted-foreground">{tx('Kontrol saati: {0}', { '0': formatDateTime(status.generatedAt) })}</span>}
-    </div>
-    {Boolean(error) && <ErrorNotice error={error} />}
+    {isPending && !status && !failed
+      ? <div className="h-6 w-56 animate-pulse rounded bg-muted" aria-hidden="true" />
+      : <div role="status" className={statusLineClass}>
+        <StatusBadge level={highestLevel(items, failed ? 'attention' : 'safe')} />
+        <h2>{failed ? tx('Sistem durumu alınamadı') : items.length > 0 ? tx("{0} konu ilgi bekliyor", { "0": items.length }) : tx('Her şey yolunda')}</h2>
+        {calm && <span className="text-sm font-normal text-muted-foreground">{tx('Kontrol saati: {0}', { '0': formatDateTime(status!.generatedAt) })}</span>}
+      </div>}
+    {failed && <ErrorNotice error={error} onRetry={onRetry} />}
     {items.length > 0 && <Card as="ul" padding="none" aria-label={tx("Dikkat gerektirenler")} className="divide-y divide-border">
       {items.map((item) => <li key={item.key}>
         <Link className="flex min-h-control items-center justify-between gap-3 px-4 py-2.5 text-body text-primary hover:bg-muted" to={item.to}>

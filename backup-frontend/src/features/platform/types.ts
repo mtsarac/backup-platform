@@ -26,7 +26,6 @@ export type PlatformMembership = Schemas['PlatformMembershipResponse']
 export type AccountRole = Schemas['UserRole']
 export type PlatformUser = Schemas['PlatformUserResponse']
 
-
 export type SystemStatus = Schemas['SystemStatusResponse']
 export type SystemStatusCertificate = Schemas['SystemStatusCertificate']
 type UserBody = Complete<Schemas['PlatformUserRequest']>

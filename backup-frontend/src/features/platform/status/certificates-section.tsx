@@ -4,7 +4,7 @@ import { Section, SettingRow, SettingRows } from '@/components/ui/section'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { ErrorNotice } from '@/components/ui/notice'
 import { useSystemStatus } from '../hooks'
-import { certificateExpiry, certificateLabel, certificateSourceLabels, certificateVariant } from './attention'
+import { certificateDetail, certificateExpiry, certificateLabel, certificateSourceLabels, certificateVariant } from './attention'
 
 const sourceOrder = ['agent_mtls', 'issuer', 'public_https', 'agent_credential']
 
@@ -20,7 +20,7 @@ export function CertificatesSection() {
       : <SettingRows>
         {entries.map(entry => <SettingRow key={entry.source}
           name={certificateSourceLabels[entry.source] ?? entry.subject}
-          value={<span className="flex flex-wrap items-center gap-x-3 gap-y-1"><StatusBadge variant={certificateVariant(entry.state)}>{certificateLabel(entry.state)}</StatusBadge><span>{entry.subject}</span><span className="text-muted-foreground">{certificateExpiry(entry)}</span></span>} />)}
+          value={<span className="flex flex-wrap items-center gap-x-3 gap-y-1"><StatusBadge variant={certificateVariant(entry.state)}>{certificateLabel(entry.state)}</StatusBadge>{certificateDetail(entry) && <span>{certificateDetail(entry)}</span>}<span className="text-muted-foreground">{certificateExpiry(entry)}</span></span>} />)}
       </SettingRows>)}
   </Section>
 }
