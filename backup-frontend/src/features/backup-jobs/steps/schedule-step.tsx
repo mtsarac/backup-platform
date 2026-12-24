@@ -151,8 +151,8 @@ function ScheduleEntryEditor({ form, backupType, headingLevel, fullZone, now, on
           </Select>}
         </Field>
         <Field label={tx('Gecikme payı (dakika)')} hint={tx('Bilgisayar o saatte kapalıysa yedek bu süre içinde yine alınır.')} error={graceError}>
-          {control => <TextInput {...control} type="number" inputMode="numeric" min={0} max={1440} step={1} disabled={!schedule.enabled}
-            value={Math.round(schedule.missedRunGraceSeconds / 60)}
+          {control => <TextInput {...control} type="number" inputMode="numeric" min={1} max={10080} step={1} disabled={!schedule.enabled}
+            value={Math.round(schedule.missedRunGraceSeconds / 60) || ''}
             onChange={event => apply(current => ({ schedule: { ...current.schedule, missedRunGraceSeconds: (Number(event.target.value) || 0) * 60 } }))} />}
         </Field>
       </FormGrid>
@@ -208,9 +208,13 @@ export function BackupTypesQuestion({ form, headingLevel }: Props) {
   const logOn = logEntry?.schedule.enabled ?? false
   const logModel = logEntry ? readSchedule(logEntry.schedule.cronExpression) : null
   const logMinutes = logModel?.kind === 'minutes' ? logModel.intervalMinutes : logModel?.kind === 'hourly' ? logModel.intervalHours * 60 : 15
-  const logSentence = logMinutes === 15
-    ? tx('Seçtiğiniz ana geri dönebilirsiniz; varsayılan ayarda en fazla 15 dakikalık veri kaybolur.')
-    : tx('Seçtiğiniz ana geri dönebilirsiniz; en fazla {0} dakikalık veri kaybolur.', { '0': logMinutes })
+  const logSentence = logModel?.kind === 'daily'
+    ? tx('Seçtiğiniz ana geri dönebilirsiniz; her gün bir yedek alınırsa en fazla bir günlük veri kaybolur.')
+    : logModel && logModel.kind !== 'minutes' && logModel.kind !== 'hourly'
+      ? tx('Seçtiğiniz ana geri dönebilirsiniz; en fazla iki günlük yedeği arasındaki veri kaybolur.')
+      : logMinutes === 15
+        ? tx('Seçtiğiniz ana geri dönebilirsiniz; varsayılan ayarda en fazla 15 dakikalık veri kaybolur.')
+        : tx('Seçtiğiniz ana geri dönebilirsiniz; en fazla {0} dakikalık veri kaybolur.', { '0': logMinutes })
   const names = values.selected.length ? values.selected : [values.configuration.database]
   const simpleNames = discovered?.databases
     .filter(database => names.some(name => name.toLowerCase() === database.name.toLowerCase()) && database.recoveryModel?.toLowerCase() === 'simple')
@@ -224,7 +228,7 @@ export function BackupTypesQuestion({ form, headingLevel }: Props) {
   const simpleNotice = <Notice tone="warning" role="alert" title={tx('Veritabanı SIMPLE kurtarma modelinde')}>
     {simpleNames.length === 1 ? tx('Bu veritabanında günlük yedeği alınamaz: {0}.', { '0': simpleNames[0] })
       : tx('Bu veritabanlarında günlük yedeği alınamaz: {0}.', { '0': simpleNames.join(', ') })}
-    {' '}{tx('Veritabanı yöneticisi kurtarma modelini FULL yapıp yeni bir tam yedek almalıdır; platform bu ayarı değiştirmez.')}
+    {' '}{tx('Veritabanı yöneticisi kurtarma modelini FULL yapmalıdır; günlük yedekler sonraki tam yedekten sonra başlar. Platform bu ayarı değiştirmez.')}
   </Notice>
   return <>
     <Question headingLevel={headingLevel} title={tx('Hangi yedekler alınsın?')} why={tx('Tam yedek zaten alınıyor. Arada kaybı azaltmak ister misiniz?')}>

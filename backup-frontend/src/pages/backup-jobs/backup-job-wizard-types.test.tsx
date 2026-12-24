@@ -222,6 +222,34 @@ describe('wizard backup types and schedules', () => {
     expect(screen.getByText(/en fazla 30 dakikalık veri kaybolur/)).toBeInTheDocument()
   })
 
+  it('names a day or leaves out a number when log runs daily or on chosen days', async () => {
+    mount()
+    await scheduleStep()
+    fireEvent.click(screen.getByRole('switch', { name: 'İşlem günlüğü yedeklemesi' }))
+    await confirmCopyOnly()
+    next()
+    fireEvent.click(screen.getByRole('button', { name: 'Değiştir - İşlem günlüğü yedeklemesi' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Her gün' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tamam - İşlem günlüğü yedeklemesi' }))
+    back()
+    expect(screen.getByText(/en fazla bir günlük veri kaybolur/)).toBeInTheDocument()
+    next()
+    fireEvent.click(screen.getByRole('button', { name: 'Değiştir - İşlem günlüğü yedeklemesi' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Seçili günler' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tamam - İşlem günlüğü yedeklemesi' }))
+    back()
+    expect(screen.getByText(/en fazla iki günlük yedeği arasındaki veri kaybolur/)).toBeInTheDocument()
+  })
+
+  it('rejects a zero grace period in the form', async () => {
+    mount()
+    await scheduleStep()
+    next()
+    fireEvent.change(screen.getByLabelText('Gecikme payı (dakika)'), { target: { value: '0' } })
+    next(2)
+    expect(screen.getByRole('alert')).toHaveTextContent('Gecikme payı 1 dakika ile 7 gün arasında olmalı.')
+  })
+
   it('shows the recovery model warning naming the SIMPLE databases, without changing anything', async () => {
     const detail = makeDetail()
     vi.mocked(getDiscoveryInstance).mockResolvedValue({ ...detail, databases: detail.databases.map(database => database.name === 'ERP' || database.name === 'CRM' ? { ...database, recoveryModel: 'Simple' } : database) })
@@ -232,8 +260,9 @@ describe('wizard backup types and schedules', () => {
     await confirmCopyOnly()
     expect(screen.getByRole('alert')).toHaveTextContent('Bu veritabanlarında günlük yedeği alınamaz:')
     expect(screen.getByRole('alert')).toHaveTextContent('ERP, CRM')
-    expect(screen.getByRole('alert')).toHaveTextContent('Veritabanı yöneticisi kurtarma modelini FULL yapıp')
-    expect(screen.getByRole('alert')).toHaveTextContent('platform bu ayarı değiştirmez')
+    expect(screen.getByRole('alert')).toHaveTextContent('Veritabanı yöneticisi kurtarma modelini FULL yapmalıdır')
+    expect(screen.getByRole('alert')).toHaveTextContent('günlük yedekler sonraki tam yedekten sonra başlar')
+    expect(screen.getByRole('alert')).toHaveTextContent(/Platform bu ayarı değiştirmez/i)
     expect(screen.queryByText('Kurtarma modeli')).not.toBeInTheDocument()
   })
 

@@ -116,7 +116,7 @@ export function validateStep(step: JobStep | EditSection, values: JobValues): St
       const model = entry.draft ?? readSchedule(entry.schedule.cronExpression)
       if (entry.schedule.enabled && model.kind === 'days' && model.days.length === 0) errors[`${prefix}scheduleDays`] = tx('En az bir gün seçin.')
       if (entry.schedule.enabled && !entry.schedule.cronExpression.trim()) errors[`${prefix}cronExpression`] = tx('Cron ifadesini girin veya hazır bir zamanlama seçin.')
-      if (entry.schedule.enabled && (!Number.isFinite(entry.schedule.missedRunGraceSeconds) || entry.schedule.missedRunGraceSeconds < 0)) errors[`${prefix}missedRunGraceSeconds`] = tx('Tolerans sıfır veya daha büyük olmalı.')
+      if (entry.schedule.enabled && (!Number.isFinite(entry.schedule.missedRunGraceSeconds) || entry.schedule.missedRunGraceSeconds < 60 || entry.schedule.missedRunGraceSeconds > 604800)) errors[`${prefix}missedRunGraceSeconds`] = tx('Gecikme payı 1 dakika ile 7 gün arasında olmalı.')
     }
     if (!Number.isInteger(retry.maxAttempts) || retry.maxAttempts < 1) errors['retryPolicy.maxAttempts'] = tx('Toplam deneme sayısı en az 1 olan bir tam sayı olmalı.')
     if (!Number.isFinite(retry.initialDelaySeconds) || retry.initialDelaySeconds < 0) errors['retryPolicy.initialDelaySeconds'] = tx('Gecikme sıfır veya daha büyük olmalı.')
