@@ -176,8 +176,9 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
         {
             var members = await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId.Value, now, cancellationToken);
             var resolution = RestorePointResolver.Resolve(members, null, now);
-            window = RestorePointWindow.From(resolution.Paths, rows.FirstOrDefault()?.Job.RetentionPolicy is { } policy ? (policy.KeepFor, now) : null);
-            onlyByDownload = resolution.RestoreOnlyByDownload;
+            window = RestorePointWindow.From(resolution.Paths, rows.FirstOrDefault()?.Job.RetentionPolicy is { Enabled: true } policy ? (policy.KeepFor, now) : null);
+            onlyByDownload = members.Count > 0 ? resolution.RestoreOnlyByDownload
+                : await RestorePointMemberQuery.OnlyByDownloadWithoutChainAsync(context, tenantId, jobId.Value, now, cancellationToken);
         }
         return rows.Select(row =>
         {

@@ -116,7 +116,7 @@ function JobDetail({ job }: { job: BackupJob }) {
       </>} />
     <div role="tabpanel" id={`job-panel-${tab}`} aria-labelledby={`job-tab-${tab}`} className="space-y-5">
     <PlanAccessNotice access={access} />
-    {detail.data?.restoreOnlyByDownload && <Notice tone="warning">{tx('Bu işin yedekleri doğrudan geri yüklenemiyor. Yedek dosyalarını indirebilirsiniz.')}</Notice>}
+    {detail.data?.restoreOnlyByDownload && <Notice tone="warning">{tx('Bu yedeklerin türü veya saklandığı yer doğrudan geri yüklemeye izin vermiyor; yedek dosyalarını indirebilirsiniz.')}</Notice>}
     {(health.isError || timeline.isError || agents.isError || successes.isError) && <ErrorNotice title={tx('Sağlık bilgisi alınamadı.')} error={health.error ?? timeline.error ?? agents.error ?? successes.error} />}
     {actionError !== null && (overlap
       ? <Notice title={tx('Zaten sürüyor')} action={<Link className={linkClass} to={`${base}/backup-runs/${overlap}`}>{tx('Süren denemeyi aç')}</Link>}>{tx('Başka bir yedekleme denemesi sürdüğü için yenisi başlatılmadı.')}</Notice>

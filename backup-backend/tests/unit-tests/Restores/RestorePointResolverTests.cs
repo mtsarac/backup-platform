@@ -472,4 +472,38 @@ public sealed class RestorePointResolverTests
         Assert.Equal(RestorePointTargetOutcome.Covered, target.Outcome);
         Assert.Equal([full.ArtifactId, first.ArtifactId], target.Members.Select(member => member.ArtifactId));
     }
+
+    [Fact]
+    public void An_idle_log_with_a_last_valid_time_before_its_full_keeps_the_full_restorable()
+    {
+        var full = Full(T0);
+        var log = Log(T0.AddMinutes(10), 200m, 250m) with { LastValidRestoreTime = T0.AddMinutes(-50) };
+
+        var resolution = RestorePointResolver.Resolve([full, log], T0, Now);
+
+        var path = Assert.Single(resolution.Paths);
+        Assert.Equal((T0, T0), (path.EarliestAt, path.LatestAt));
+        Assert.Equal(RestorePointTargetOutcome.Covered, resolution.Target!.Outcome);
+    }
+
+    [Fact]
+    public void A_chain_with_restorable_logs_and_a_download_only_full_is_only_by_download()
+    {
+        var full = Full(T0) with { IsRestorable = false, IsDownloadable = true };
+
+        Assert.True(RestorePointResolver.Resolve([full, Log(T0.AddMinutes(10), 200m, 250m)], null, Now).RestoreOnlyByDownload);
+    }
+
+    [Fact]
+    public void An_older_fork_needs_older_backups_even_when_another_fork_covers_the_same_times()
+    {
+        var older = Full(T0);
+        var olderLog = Log(T0.AddDays(10), 200m, 250m);
+        var newer = Full(T0.AddDays(8)) with { RecoveryForkId = Guid.NewGuid() };
+        var newerLog = Log(T0.AddDays(11), 200m, 250m) with { RecoveryForkId = newer.RecoveryForkId };
+
+        var window = RestorePointWindow.From(RestorePointResolver.Paths([older, olderLog, newer, newerLog]), (TimeSpan.FromDays(4), T0.AddDays(11)));
+
+        Assert.True(window!.ExceedsKeepFor);
+    }
 }

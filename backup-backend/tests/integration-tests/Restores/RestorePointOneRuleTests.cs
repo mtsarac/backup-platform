@@ -142,6 +142,22 @@ public sealed class RestorePointOneRuleTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal(one, await CountAsync(world, T0.AddDays(4)));
     }
 
+    [Theory]
+    [InlineData(BackupStorageExecutionLocation.Backend, true)]
+    [InlineData(BackupStorageExecutionLocation.Agent, false)]
+    public async Task A_job_without_a_chain_says_when_its_backups_can_only_be_downloaded(BackupStorageExecutionLocation location, bool onlyByDownload)
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var agent = await harness.AddAgentAsync();
+        var job = await RetentionKit.AddJobAsync(harness, agent, executionLocation: location);
+        await RetentionKit.SeedAsync(harness, agent, job, T0);
+
+        var detail = await new PostgreSqlBackupUiStore(fixture.Options, new MutableTenantContext(agent.TenantId))
+            .GetJobAsync(agent.TenantId, job.Id, T0.AddHours(1), default);
+
+        Assert.Equal(onlyByDownload, detail!.RestoreOnlyByDownload);
+    }
+
     private async Task<int> CountAsync(World world, DateTimeOffset now)
     {
         var counter = new CommandCounter();

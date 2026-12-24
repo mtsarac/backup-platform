@@ -3249,7 +3249,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Seçilen süre izin verilen en uzun süreyi aşıyor.": {"tr":"Seçilen süre izin verilen en uzun süreyi aşıyor.","en":"The chosen duration is longer than the maximum allowed."},
   "Paylaşım süresi geçersiz.": {"tr":"Paylaşım süresi geçersiz.","en":"The share duration is invalid."},
   "Paylaşım için bir bitiş süresi seçin.": {"tr":"Paylaşım için bir bitiş süresi seçin.","en":"Choose an expiry for the share."},
-  "Bu işin yedekleri doğrudan geri yüklenemiyor. Yedek dosyalarını indirebilirsiniz.": {"tr":"Bu işin yedekleri doğrudan geri yüklenemiyor. Yedek dosyalarını indirebilirsiniz.","en":"The backups of this job cannot be restored directly. You can download the backup files."},
+  "Bu yedeklerin türü veya saklandığı yer doğrudan geri yüklemeye izin vermiyor; yedek dosyalarını indirebilirsiniz.": {"tr":"Bu yedeklerin türü veya saklandığı yer doğrudan geri yüklemeye izin vermiyor; yedek dosyalarını indirebilirsiniz.","en":"The type or storage place of these backups does not allow a direct restore; you can download the backup files."},
   "Bu yedek dosyasının indirilebilir bir kopyası yok.": {"tr":"Bu yedek dosyasının indirilebilir bir kopyası yok.","en":"This backup file has no downloadable copy."},
   "Yedek dosyası geçersiz.": {"tr":"Yedek dosyası geçersiz.","en":"The backup file is invalid."},
   "Liste sayfası geçersiz. Sayfayı yenileyin.": {"tr":"Liste sayfası geçersiz. Sayfayı yenileyin.","en":"The list page is invalid. Refresh the page."},

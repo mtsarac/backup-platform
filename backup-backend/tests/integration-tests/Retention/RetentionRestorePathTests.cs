@@ -69,13 +69,15 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
         Assert.Equal("restore_path", result.Reason);
     }
 
-    [Fact]
-    public async Task The_job_detail_flags_a_window_that_exceeds_keep_for()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_job_detail_flags_a_window_that_exceeds_keep_for_only_while_retention_is_on(bool enabled)
     {
         var harness = new BackupStoreHarness(fixture);
         var store = harness.Store();
         var agent = await harness.AddAgentAsync();
-        var job = await AddChainJobAsync(harness, agent, RetentionKit.Policy(keepFor: TimeSpan.FromHours(1)));
+        var job = await AddChainJobAsync(harness, agent, RetentionKit.Policy(enabled, TimeSpan.FromHours(1)));
         await CompleteFullAsync(harness, store, agent, job, "window-full", T0);
         await CompleteLogAsync(store, agent, job, "window-log", T0.AddHours(2),
             Chain(T0.AddHours(2).AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + 10, last: ExactLsn + 20));
@@ -84,7 +86,7 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
             .GetJobAsync(agent.TenantId, job.Id, T0.AddHours(3), default);
 
         Assert.NotNull(detail!.RestorableWindow);
-        Assert.True(detail.RestorableWindow!.ExceedsKeepFor);
+        Assert.Equal(enabled, detail.RestorableWindow!.ExceedsKeepFor);
     }
 
     [Fact]

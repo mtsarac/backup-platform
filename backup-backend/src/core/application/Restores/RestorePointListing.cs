@@ -39,7 +39,10 @@ public static class RestorePointWindow
             retention is { } kept && NeedsOlderBackups(paths, kept.Now - kept.KeepFor, kept.Now));
     }
 
-    private static bool NeedsOlderBackups(IReadOnlyList<RestorePointPath> paths, DateTimeOffset periodStart, DateTimeOffset now)
+    private static bool NeedsOlderBackups(IReadOnlyList<RestorePointPath> paths, DateTimeOffset periodStart, DateTimeOffset now) =>
+        paths.GroupBy(path => (path.DatabaseFamilyId, path.RecoveryForkId)).Any(stream => NeedsOlderBackups([.. stream], periodStart, now));
+
+    private static bool NeedsOlderBackups(RestorePointPath[] paths, DateTimeOffset periodStart, DateTimeOffset now)
     {
         var fromInside = paths.Where(path => path.EarliestAt >= periodStart).SelectMany(RestorePointResolver.Segments)
             .OrderBy(range => range.EarliestAt).ToArray();

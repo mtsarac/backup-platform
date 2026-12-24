@@ -13,19 +13,44 @@ namespace BackupPlatform.Infrastructure.Restores;
 
 internal static class RestorePointMemberQuery
 {
+    internal static async Task<bool> OnlyByDownloadWithoutChainAsync(PlatformDbContext context, TenantId tenantId, Guid jobId,
+        DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (await ReadJobAsync(context, tenantId, jobId, cancellationToken) is not { } job) return false;
+        var rows = from run in context.BackupRuns.AsNoTracking()
+                   join attempt in context.BackupRunAttempts.AsNoTracking() on run.Id equals attempt.RunId
+                   join artifact in context.BackupArtifacts.AsNoTracking() on attempt.Id equals artifact.AttemptId
+                   join replica in context.BackupReplicas.AsNoTracking() on artifact.Id equals replica.ArtifactId
+                   where run.TenantId == tenantId && run.JobId == jobId && attempt.TenantId == tenantId && artifact.TenantId == tenantId
+                       && artifact.ChainId == null && replica.TenantId == tenantId && replica.Status == BackupReplicaStatus.Available
+                   select new RestoreSource(artifact.BackupType, artifact.SourceMetadataJson, replica.Status, replica.DeleteAfter,
+                       replica.VerificationState, replica.VerifiedAt, replica.ChecksumAlgorithm, replica.Checksum.Length, replica.ExecutionLocation,
+                       replica.OwningAgentId, replica.StorageProvider, replica.StorageTarget, replica.StorageConnectionId);
+        var downloadable = false;
+        await foreach (var source in rows.AsAsyncEnumerable().WithCancellation(cancellationToken))
+        {
+            if (BackupRetrievability.CanBeRestored(source, job.AgentId, job.Revoked, job.Direct, now)) return false;
+            downloadable |= BackupRetrievability.CanBeDownloaded(source, job.AgentId, job.Revoked);
+        }
+        return downloadable;
+    }
+
+    private sealed record JobAccess(AgentId AgentId, bool Revoked, bool Direct);
+
+    private static Task<JobAccess?> ReadJobAsync(PlatformDbContext context, TenantId tenantId, Guid jobId, CancellationToken cancellationToken) =>
+        context.BackupJobs.AsNoTracking()
+            .Where(job => job.TenantId == tenantId && job.Id == jobId)
+            .Select(job => new JobAccess(job.AgentId,
+                context.Agents.Any(agent => agent.TenantId == tenantId && agent.Id == job.AgentId && agent.Status == AgentStatus.Revoked),
+                context.AgentCapabilities.Any(capability => capability.TenantId == tenantId && capability.AgentId == job.AgentId
+                    && capability.Identifier == TaskStorageProtocol.DirectCapability && capability.Support == CapabilitySupport.Supported)))
+            .SingleOrDefaultAsync(cancellationToken);
+
     internal static async Task<IReadOnlyList<RestoreChainMember>> LoadAsync(PlatformDbContext context, TenantId tenantId, Guid jobId,
         DateTimeOffset now, CancellationToken cancellationToken, DateTimeOffset? finishedThrough = null)
     {
         var through = finishedThrough ?? now;
-        var job = await context.BackupJobs.AsNoTracking()
-            .Where(job => job.TenantId == tenantId && job.Id == jobId)
-            .Select(job => new
-            {
-                job.AgentId,
-                Revoked = context.Agents.Any(agent => agent.TenantId == tenantId && agent.Id == job.AgentId && agent.Status == AgentStatus.Revoked),
-                Direct = context.AgentCapabilities.Any(capability => capability.TenantId == tenantId && capability.AgentId == job.AgentId
-                    && capability.Identifier == TaskStorageProtocol.DirectCapability && capability.Support == CapabilitySupport.Supported)
-            }).SingleOrDefaultAsync(cancellationToken);
+        var job = await ReadJobAsync(context, tenantId, jobId, cancellationToken);
         if (job is null) return [];
 
         var rows = await (from chain in context.BackupChains.AsNoTracking()

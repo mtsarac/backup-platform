@@ -91,7 +91,7 @@ it('shows the job on its own page, with the way back to the list in the breadcru
 it('says why nothing can be restored directly and that the backups can be downloaded', async () => {
   vi.mocked(getBackupJob).mockResolvedValue({ ...job, restoreOnlyByDownload: true })
   const { container } = mount()
-  expect(await screen.findByText('Bu işin yedekleri doğrudan geri yüklenemiyor. Yedek dosyalarını indirebilirsiniz.')).toBeInTheDocument()
+  expect(await screen.findByText('Bu yedeklerin türü veya saklandığı yer doğrudan geri yüklemeye izin vermiyor; yedek dosyalarını indirebilirsiniz.')).toBeInTheDocument()
   expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
 })
 
