@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as clientModule from '@/lib/api/client'
@@ -20,7 +20,7 @@ beforeEach(() => {
   items = [delivery]
   total = 1
   vi.mocked(apiRequest).mockReset().mockImplementation(async (path, options) => {
-    if (path.startsWith('platform/notifications/deliveries/failed')) return { items, totalCount: items.length ? total : 0, page: 1, pageSize: 3 } as never
+    if (path.startsWith('platform/notifications/deliveries/failed')) return { items, totalCount: items.length ? total : 0, page: 1, pageSize: 25 } as never
     if (path === 'platform/notifications/deliveries/delivery-1/retry') { items = []; return undefined as never }
     if (path === 'platform/notifications/history-retention') {
       const json = options?.json
@@ -75,6 +75,17 @@ describe('notification administration', () => {
     expect(screen.getByLabelText('Saklama süresi (gün)')).toHaveValue(120)
   })
 
+  it('shows the full event and address of a cut row in its details', async () => {
+    const user = userEvent.setup()
+    renderPlatform(<NotificationAdministration />)
+    await screen.findByText(/Sunucu A/)
+    await user.click(screen.getByRole('button', { name: /İşlemler/ }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
+    const panel = within(await screen.findByRole('dialog'))
+    expect(panel.getByText(/Yedekleme.*Sunucu A|Backup.*Sunucu A/)).toBeInTheDocument()
+    expect(panel.getByText(/E-posta · a\*\*\*@example\.com/)).toBeInTheDocument()
+  })
+
   it('preserves a failed delivery and reports a failed retry', async () => {
     const user = userEvent.setup()
     renderPlatform(<NotificationAdministration />)
@@ -91,14 +102,14 @@ describe('notification administration', () => {
     const user = userEvent.setup()
     renderPlatform(<NotificationAdministration />)
     await screen.findByText(/Sunucu A/)
-    expect(apiRequest).toHaveBeenCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=3', expect.anything())
+    expect(apiRequest).toHaveBeenCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=25', expect.anything())
     await user.type(screen.getByRole('searchbox', { name: 'Gönderim ara' }), 'smtp')
-    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=3&search=smtp', expect.anything()))
+    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=25&search=smtp', expect.anything()))
     await showColumn(user, 'Deneme')
     await user.click(screen.getByRole('button', { name: 'Deneme' }))
-    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=3&search=smtp&sort=attempts&dir=desc', expect.anything()))
+    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=25&search=smtp&sort=attempts&dir=desc', expect.anything()))
     await user.click(screen.getByRole('button', { name: 'Sonraki' }))
-    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=2&pageSize=3&search=smtp&sort=attempts&dir=desc', expect.anything()))
+    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=2&pageSize=25&search=smtp&sort=attempts&dir=desc', expect.anything()))
   })
 
   it('offers clearing the search when no failure matches', async () => {
@@ -107,7 +118,7 @@ describe('notification administration', () => {
     renderPlatform(<NotificationAdministration />, { path: '/platform/notifications?search=zzz' })
     await screen.findByText('Aramayla eşleşen kayıt yok.')
     await user.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
-    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=3', expect.anything()))
+    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=25', expect.anything()))
   })
 
   it('keeps the failed delivery page size in the URL from the shared footer', async () => {

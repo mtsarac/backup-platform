@@ -100,10 +100,9 @@ export function EmailTransportCard({ transport, onCancel, onDirtyChange }: { tra
     if (valid) save.mutate({ enabled, host: host.trim(), port: portNumber, security, username: blank(username), fromAddress: fromAddress.trim(), fromName: blank(fromName) })
   }
 
-  const status = transportVerdict(transport, tx('E-posta'))
-  return <Section card headingRef={focusOnMount} title={tx("E-posta (SMTP)")} description={tx("Tenant e-posta bildirimleri bu SMTP sunucusu üzerinden gönderilir.")} headerClassName="flex-nowrap" actions={<span className="flex items-center gap-2 whitespace-nowrap"><StatusBadge level={status.level}>{status.label}</StatusBadge><Button type="button" variant="outline" disabled={save.isPending} onClick={onCancel}>{tx('Vazgeç')}</Button><Button type="submit" form={formId} disabled={save.isPending || !valid}>{save.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button></span>}>
+  const status = transportVerdict(transport)
+  return <Section card headingRef={focusOnMount} title={tx("E-posta (SMTP)")} description={tx("Tenant e-posta bildirimleri bu SMTP sunucusu üzerinden gönderilir.")} headerClassName="flex-nowrap" actions={<StatusBadge level={status.level}>{status.label}</StatusBadge>}>
     <div className="space-y-6">
-    <p className="text-sm text-foreground">{status.sentence}</p>
     <form id={formId} onSubmit={submit} noValidate className="space-y-4">
       <CheckField label={tx("E-posta aktarımı etkin")} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
       <div className="grid gap-4 sm:grid-cols-2">
@@ -122,6 +121,10 @@ export function EmailTransportCard({ transport, onCancel, onDirtyChange }: { tra
       {!valid && <p className="text-sm text-muted-foreground">{tx("Kaydetmek için sunucu, geçerli bir bağlantı noktası ve gönderen adresi gerekir. Sunucu bilgileri “Teknik ayrıntılar” altındadır.")}</p>}
       {save.isError && <ErrorNotice error={save.error} />}
       {save.isSuccess && <Notice tone="success">{tx("E-posta aktarımı kaydedildi.")}</Notice>}
+      <div className="flex gap-2">
+        <Button type="submit" disabled={save.isPending || !valid}>{save.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button>
+        <Button type="button" variant="outline" disabled={save.isPending} onClick={onCancel}>{tx('Vazgeç')}</Button>
+      </div>
     </form>
     <SecretControl label={tx("SMTP parolası")} transport={transport} onSet={setSecret} onClear={clearSecret} onDraftChange={setSecretTyped} />
     </div>
@@ -155,10 +158,9 @@ export function SmsTransportCard({ transport, onCancel, onDirtyChange }: { trans
     })
   }
 
-  const status = transportVerdict(transport, tx('SMS'))
-  return <Section card headingRef={focusOnMount} title={tx("SMS ağ geçidi")} description={tx("Tenant SMS bildirimlerinin platform genelindeki gönderim ayarları.")} headerClassName="flex-nowrap" actions={<span className="flex items-center gap-2 whitespace-nowrap"><StatusBadge level={status.level}>{status.label}</StatusBadge><Button type="button" variant="outline" disabled={save.isPending} onClick={onCancel}>{tx('Vazgeç')}</Button><Button type="submit" form={formId} disabled={save.isPending || !endpoint.trim()}>{save.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button></span>}>
+  const status = transportVerdict(transport)
+  return <Section card headingRef={focusOnMount} title={tx("SMS ağ geçidi")} description={tx("Tenant SMS bildirimlerinin platform genelindeki gönderim ayarları.")} headerClassName="flex-nowrap" actions={<StatusBadge level={status.level}>{status.label}</StatusBadge>}>
     <div className="space-y-6">
-    <p className="text-sm text-foreground">{status.sentence}</p>
     <Notice tone="warning" title={tx("UYGULANDI - DOĞRULANMADI")}>{tx("Yalnızca genel bir HTTP JSON bağdaştırıcısı uygulandı; hiçbir gerçek SMS sağlayıcısına karşı doğrulanmadı. Canlıya almadan önce kendi sağlayıcınızla deneyin.")}</Notice>
     <form id={formId} onSubmit={submit} noValidate className="space-y-4">
       <CheckField label={tx("SMS aktarımı etkin")} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
@@ -175,6 +177,10 @@ export function SmsTransportCard({ transport, onCancel, onDirtyChange }: { trans
       {!endpoint.trim() && <p className="text-sm text-muted-foreground">{tx("Kaydetmek için uç nokta gerekir. Uç nokta “Teknik ayrıntılar” altındadır.")}</p>}
       {save.isError && <ErrorNotice error={save.error} />}
       {save.isSuccess && <Notice tone="success">{tx("SMS aktarımı kaydedildi.")}</Notice>}
+      <div className="flex gap-2">
+        <Button type="submit" disabled={save.isPending || !endpoint.trim()}>{save.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button>
+        <Button type="button" variant="outline" disabled={save.isPending} onClick={onCancel}>{tx('Vazgeç')}</Button>
+      </div>
     </form>
     {authentication !== 'none' && <SecretControl label={authentication === 'bearer' ? tx('Bearer token') : authentication === 'basic' ? tx('Parola') : tx('Header değeri')} transport={transport} onSet={setSecret} onClear={clearSecret} onDraftChange={setSecretTyped} />}
     </div>

@@ -339,7 +339,7 @@ test.describe('platform notification transports & retention settings', () => {
     // SMS card hidden when sms feature flag is off
     await expect(page.getByRole('heading', { name: 'SMS ağ geçidi' })).toHaveCount(0)
 
-    const open = page.getByRole('button', { name: 'Değiştir: E-posta (SMTP)' })
+    const open = page.getByRole('button', { name: /^(Değiştir|Kur) - E-posta \(SMTP\)$/ })
     await open.click()
     const save = page.getByRole('button', { name: 'Kaydet', exact: true })
     await page.getByRole('button', { name: 'Teknik ayrıntılar' }).first().click()
@@ -388,7 +388,7 @@ test.describe('platform notification transports & retention settings', () => {
 
     // 1. Notification history retention on /platform/notification-transports
     await page.goto('/platform/notification-transports')
-    const openHistory = page.getByRole('button', { name: 'Değiştir: Bildirim geçmişi saklama süresi' })
+    const openHistory = page.getByRole('button', { name: 'Değiştir - Bildirim geçmişi saklama süresi' })
     await openHistory.click()
     const histInput = page.getByLabel('Saklama süresi (gün)')
     const histSave = page.getByRole('button', { name: 'Saklama süresini kaydet' })

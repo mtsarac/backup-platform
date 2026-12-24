@@ -9,7 +9,7 @@ import { EmailTransportCard, SmsTransportCard } from '@/features/platform/notifi
 import { transportVerdict } from '@/features/platform/notifications/transport-verdict'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
-import { NotificationAdministration, RetentionForm } from '@/features/platform/notifications/administration'
+import { RetentionForm } from '@/features/platform/notifications/administration'
 import { DiscardDialog, UnsavedChangesGuard } from '@/features/backup-jobs/discard-changes-link'
 import { actionName } from '@/lib/accessible-name'
 
@@ -27,10 +27,10 @@ export function PlatformNotificationTransportsPage() {
   const failure = query.error ?? retention.error
   const email = query.data?.email
   const sms = isFeatureEnabled('sms') ? query.data?.sms : undefined
-  const change = (name: Open, title: string) => large && <Button ref={row.opener(name)} variant="outline" size="sm" aria-label={actionName(tx('Değiştir'), title)} onClick={() => row.show(name)}>{tx('Değiştir')}</Button>
+  const change = (name: Open, title: string, label = tx('Değiştir')) => large && <Button ref={row.opener(name)} variant="outline" size="sm" aria-label={actionName(label, title)} onClick={() => row.show(name)}>{label}</Button>
   const transport = (name: 'email' | 'sms', title: string, value: { configured: boolean; enabled: boolean }, sender: string | null, secretLabel: string, hasSecret: boolean) => {
-    const status = transportVerdict(value, name === 'email' ? tx('E-posta') : tx('SMS'))
-    return <SettingRow name={title} value={<span className="flex flex-wrap items-center gap-2"><StatusBadge level={status.level}>{status.label}</StatusBadge><span>{sender ?? status.sentence}</span>{!large && <span className="text-muted-foreground">{secretLabel}: {hasSecret ? tx('Kayıtlı') : tx('Ayarlanmadı')}</span>}</span>} action={change(name, title)} />
+    const status = transportVerdict(value)
+    return <SettingRow name={title} value={<span className="flex flex-wrap items-center gap-2"><StatusBadge level={status.level}>{status.label}</StatusBadge>{sender && <span>{sender}</span>}{!large && <span className="text-muted-foreground">{secretLabel}: {hasSecret ? tx('Kayıtlı') : tx('Ayarlanmadı')}</span>}</span>} action={change(name, title, status.level === 'neutral' ? tx('Kur') : tx('Değiştir'))} />
   }
 
   return <div className="space-y-6">
@@ -53,7 +53,6 @@ export function PlatformNotificationTransportsPage() {
         </Section>}
       </QueryState>
       {!large && <DesktopNotice />}
-      <NotificationAdministration />
     </>}
   </div>
 }

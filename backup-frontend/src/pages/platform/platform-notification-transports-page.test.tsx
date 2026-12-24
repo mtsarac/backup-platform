@@ -14,7 +14,6 @@ import { actionName } from '@/lib/accessible-name'
 const retention = vi.hoisted(() => vi.fn())
 vi.mock('@/features/platform/notifications/api')
 vi.mock('@/features/platform/notifications/administration', () => ({
-  NotificationAdministration: () => null,
   RetentionForm: () => null,
 }))
 vi.mock('@/features/platform/notifications/hooks', async (original) => ({ ...await original<object>(), useNotificationHistoryRetention: retention }))
@@ -28,7 +27,8 @@ const serve = (value: EmailTransport) => vi.mocked(api.getTransports).mockResolv
 
 beforeEach(() => { vi.resetAllMocks(); serve(email()); retention.mockReturnValue({ data: { retentionDays: 90 }, isPending: false, error: null }) })
 
-const open = async (title = 'E-posta (SMTP)') => userEvent.click(await screen.findByRole('button', { name: actionName('Değiştir', tx(title)) }))
+const opener = (title = 'E-posta (SMTP)') => new RegExp(`^(Değiştir|Kur) - ${title.replace(/[()]/g, '\\$&')}$`)
+const open = async (title?: string) => userEvent.click(await screen.findByRole('button', { name: opener(title) }))
 
 describe('platform notification transports page', () => {
   it('shows no SMS gateway while the SMS feature is off', async () => {
@@ -125,6 +125,15 @@ describe('platform notification transports page', () => {
     expect(screen.queryByRole('button', { name: 'Temizle' })).not.toBeInTheDocument()
   })
 
+  it.each([
+    ['never set up', {}, 'Kur'],
+    ['set up but incomplete', { enabled: true }, 'Değiştir'],
+  ])('names the button of a channel that is %s', async (_state, transport, label) => {
+    serve(email(transport))
+    renderPlatform(<PlatformNotificationTransportsPage />)
+    expect(await screen.findByRole('button', { name: actionName(label, 'E-posta (SMTP)') })).toBeVisible()
+  })
+
   it('asks before leaving a changed form and never sends another row', async () => {
     const user = userEvent.setup()
     renderPlatform(<PlatformNotificationTransportsPage />)
@@ -191,11 +200,11 @@ describe('platform notification transports page', () => {
     renderPlatform(<PlatformNotificationTransportsPage />)
     const notice = 'Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.'
     if (width >= 1024) {
-      expect(await screen.findByRole('button', { name: actionName('Değiştir', tx('E-posta (SMTP)')) })).toBeVisible()
+      expect(await screen.findByRole('button', { name: opener() })).toBeVisible()
       expect(screen.queryByText(notice)).not.toBeInTheDocument()
     } else {
       expect(await screen.findByText(notice)).toBeVisible()
-      expect(screen.queryByRole('button', { name: /Değiştir/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Değiştir|Kur/ })).not.toBeInTheDocument()
     }
     expect(api.updateEmailTransport).not.toHaveBeenCalled()
     expect(await axeViolations(document.body)).toEqual([])
