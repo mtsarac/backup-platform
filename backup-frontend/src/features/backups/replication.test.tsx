@@ -18,7 +18,7 @@ const state = vi.hoisted(() => ({
   page: undefined as BackupRunPage | undefined,
 }))
 vi.mock('@tanstack/react-query', async importOriginal => ({ ...await importOriginal<typeof import('@tanstack/react-query')>(), useQueryClient: () => ({ refetchQueries: vi.fn() }) }))
-vi.mock('@/lib/api/client', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/api/client')>(), apiRequest: vi.fn().mockResolvedValue([]) }))
+vi.mock('@/lib/api/client', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/api/client')>(), apiRequest: vi.fn(async (path: string) => path.endsWith('/storage-connections') ? { items: [] } : []) }))
 vi.mock('@/features/storage/api')
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
 vi.mock('@/features/backups/hooks', () => ({
@@ -63,14 +63,14 @@ describe('replication compliance rendering', () => {
   })
 
   it.each([
-    ['Healthy', 3, 'Çoğaltma sağlıklı'],
-    ['Degraded', 2, 'Kısmi çoğaltma · ilke karşılandı'],
-    ['InsufficientReplicas', 1, 'Doğrulanmış kopya sayısı yetersiz'],
-    ['Unavailable', 0, 'Doğrulanmış kopya yok'],
+    ['Healthy', 3, 'Kopyalar sağlam'],
+    ['Degraded', 2, '1 kopya eksik'],
+    ['InsufficientReplicas', 1, '2 kopya eksik'],
+    ['Unavailable', 0, 'Sağlam kopya yok'],
   ] as const)('shows the backend status %s and the verified/required counts', (status, verified, label) => {
     render(<ReplicationSummary replication={healthOf(status, verified)} />)
     expect(screen.getByText(label)).toBeInTheDocument()
-    expect(screen.getByText(`${verified} / 2 doğrulanmış kopya gerekli · 3 hedef`)).toBeInTheDocument()
+    expect(screen.getByText(`${verified} sağlam kopya var, 2 gerekli`)).toBeInTheDocument()
   })
 
   it('renders nothing for a legacy run or artifact without replication', () => {
@@ -80,8 +80,8 @@ describe('replication compliance rendering', () => {
 
   it('does not recompute the status from the counts', () => {
     render(<ReplicationBadge replication={{ ...healthOf('Degraded', 3), status: 'Degraded' }} />)
-    expect(screen.getByText("Kısmi çoğaltma · ilke karşılandı")).toBeInTheDocument()
-    expect(screen.queryByText("Çoğaltma sağlıklı")).not.toBeInTheDocument()
+    expect(screen.getByText("Kopya koruması eksik")).toBeInTheDocument()
+    expect(screen.queryByText("Kopyalar sağlam")).not.toBeInTheDocument()
   })
 
   it('lists each destination, naming the failed one with its reason next to the verified ones', () => {
@@ -92,9 +92,16 @@ describe('replication compliance rendering', () => {
     expect(table.getByText('Başarısız')).toBeInTheDocument()
     expect(table.getByText(failureMessage('StorageUnavailable'), { exact: false })).toBeInTheDocument()
     expect(table.queryByText(/Yedek depolamaya yazılamadı\./)).not.toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Yedek kullanılabilir ve ilke karşılanıyor')
+    expect(screen.getByRole('status')).toHaveTextContent('Yedek kullanılabilir; sağlam kopyalardan')
   })
 
+
+  it('calls a copy that is there but unusable damaged, not missing', () => {
+    const damaged = { ...destination('sftp', 'Deleted'), replicaStatus: 'Available' }
+    render(<ReplicationSection replication={healthOf('Degraded', 2, 2, [destination('central', 'Verified', null, true), damaged, destination('local', 'Verified')])} />)
+    expect(screen.getByText('1 kopya hasarlı')).toBeInTheDocument()
+    expect(within(screen.getByRole('table', { name: 'Hedef sonuçları' })).getByText('Hasarlı')).toBeInTheDocument()
+  })
 
   it('flags an object that may remain on a failed destination', () => {
     render(<ReplicationSection replication={healthOf('Degraded', 2, 2, [{ ...destination('sftp', 'Failed', 'StorageUnavailable'), objectMayRemain: true }, destination('central', 'Verified', null, true), destination('local', 'Verified')])} />)
@@ -112,25 +119,25 @@ describe('replication compliance rendering', () => {
     state.run = makeRun({ status: 'Succeeded', replication: healthOf('Degraded', 2) })
     renderDetail()
     expect(screen.getAllByText('Başarılı').length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Kısmi çoğaltma · ilke karşılandı").length).toBeGreaterThan(0)
-    fireEvent.click(screen.getByRole('tab', { name: "Çoğaltma" }))
-    expect(screen.getByRole('region', { name: "Çoğaltma" })).toBeInTheDocument()
-    const verdict = screen.getByText("Kısmi çoğaltma · ilke karşılandı")
-    expect(screen.getByRole('region', { name: "Çoğaltma" })).toContainElement(verdict)
+    expect(screen.getAllByText("1 kopya eksik").length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('tab', { name: "Kopyalar" }))
+    expect(screen.getByRole('region', { name: "Kopyalar" })).toBeInTheDocument()
+    const verdict = screen.getByText("1 kopya eksik")
+    expect(screen.getByRole('region', { name: "Kopyalar" })).toContainElement(verdict)
     fireEvent.click(screen.getByRole('tab', { name: 'Özet' }))
-    expect(screen.getByText("Kısmi çoğaltma · ilke karşılandı")).toBeVisible()
+    expect(screen.getByText("1 kopya eksik")).toBeVisible()
   })
 
   it('the run list leaves the replication verdict to the run page', () => {
     state.page = { items: [makeRun({ status: 'Succeeded', replication: healthOf('InsufficientReplicas', 1) })], totalCount: 1, page: 1, pageSize: 25 }
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><BackupsPage /></MemoryRouter></QueryClientProvider>)
     expect(screen.getAllByText('Başarılı').length).toBeGreaterThan(0)
-    expect(screen.queryByText("Doğrulanmış kopya sayısı yetersiz")).not.toBeInTheDocument()
+    expect(screen.queryByText("2 kopya eksik")).not.toBeInTheDocument()
   })
 
   it('a pre-existing run without the field renders exactly as before', () => {
     state.run = makeRun({ status: 'Succeeded' })
     renderDetail()
-    expect(screen.queryByRole('region', { name: "Çoğaltma" })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: "Kopyalar" })).not.toBeInTheDocument()
   })
 })

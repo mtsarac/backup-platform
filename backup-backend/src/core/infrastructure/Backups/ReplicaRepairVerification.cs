@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using BackupPlatform.Application.Backups;
+using BackupPlatform.Application.Storage;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Backups;
@@ -34,6 +35,11 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
         Guid? excludeOperationId = null) =>
         EvaluateRepairAsync(tenantId, artifactId, storageConnectionId, storageProvider, now, excludeOperationId, checkQuota: true, cancellationToken);
 
+    public Task<ReplicaRepairAdmissionResult> RecheckAsync(ReplicaRepairOperation operation, CancellationToken cancellationToken) =>
+        EvaluateRepairAsync(operation.TenantId, operation.ArtifactId,
+            operation.StorageConnectionId == Guid.Empty ? null : operation.StorageConnectionId, operation.StorageProvider,
+            operation.CreatedAt, excludeOperationId: null, checkQuota: false, cancellationToken);
+
     private async Task<ReplicaRepairAdmissionResult> EvaluateRepairAsync(
         TenantId tenantId,
         Guid artifactId,
@@ -55,6 +61,9 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
 
         if (artifact.State == BackupArtifactState.Deleted)
             return new(false, "artifact_deleted", "Artifact has already been deleted.");
+
+        if (await context.WorkspaceFences.AsNoTracking().AnyAsync(fence => fence.WorkspaceId == tenantId, cancellationToken))
+            return new(false, WorkspaceFenceRefusal.StorageMoving, WorkspaceFenceRefusal.StorageMovingMessage);
 
         var attempt = await context.BackupRunAttempts
             .AsNoTracking()
@@ -177,7 +186,7 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
                 context, tenantId, artifact, targetDestination.StorageProvider, effectiveConnectionId, connection, now, cancellationToken);
         }
         if (!quotaDecision.Allowed)
-            return ReplicaRepairPersistence.QuotaDenied(quotaDecision);
+            return ReplicaRepairPersistence.Denied(quotaDecision);
 
         return new(true, null, null, artifact, targetDestination, selectedSource, candidateSources);
     }

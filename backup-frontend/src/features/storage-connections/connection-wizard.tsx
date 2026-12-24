@@ -1,4 +1,5 @@
 import { tx, useLanguage } from '@/lib/i18n'
+import { connectionDisplayName, connectionProviderLabel } from './labels'
 import { TextInput } from '@/components/ui/text-input'
 import { RequiredText } from '@/components/ui/field'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
@@ -213,7 +214,7 @@ function ConnectionWizardForm() {
   const failure = Boolean(createError) && <ErrorNotice title={tx("Bağlantı oluşturulamadı")} {...describeError(createError, 'storageConnection')} {...(needsCredentials ? { action: tx('Güvenlik nedeniyle giriş bilgileri temizlendi; Bilgiler adımında yeniden girin.') } : {})} />
 
   return <>
-    <PageHeader title={tx("Bağlantı ekle")} description={created ? `${created.name} · ${tx(created.providerDisplayName)}` : undefined} crumbs={crumbs} />
+    <PageHeader title={tx("Bağlantı ekle")} description={created ? [connectionDisplayName(created), connectionProviderLabel(created)].filter(Boolean).join(' · ') : undefined} crumbs={crumbs} />
     <Stepper steps={stepLabels(Boolean(google))} current={stepIndex} />
     <form onSubmit={submit} noValidate>
       <Section card title={title}>

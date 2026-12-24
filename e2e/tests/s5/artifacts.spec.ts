@@ -34,9 +34,9 @@ test.describe('artifact detail (inside the run detail)', () => {
   test('replication tab lists the destination as verified', async ({ page }) => {
     await signIn(page, w.populated.account)
     await page.goto(runUrl(w.runs.view))
-    await page.getByRole('tab', { name: 'Replication' }).click()
+    await page.getByRole('tab', { name: 'Replicas' }).click()
     await expect(page.getByRole('tabpanel').getByText('Verified', { exact: true })).toBeVisible()
-    await expect(page.getByRole('tabpanel').getByText('Replication healthy')).toBeVisible()
+    await expect(page.getByRole('tabpanel').getByText('All copies sound')).toBeVisible()
   })
 
   test('UserAdmin sees Download, Share and Delete in the file operations', async ({ page }) => {

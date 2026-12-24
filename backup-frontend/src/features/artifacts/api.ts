@@ -37,10 +37,6 @@ export function startReplicaRepair(tenantId: string, id: string, request: StartR
   return apiRequest<ReplicaRepairOperation>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}/repairs`), { method: 'POST', json: request })
 }
 
-export function getReplicaRepair(tenantId: string, id: string, repairId: string, signal?: AbortSignal) {
-  return apiRequest<ReplicaRepairOperation>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}/repairs/${encodeURIComponent(repairId)}`), { signal })
-}
-
 export function cancelReplicaRepair(tenantId: string, id: string, repairId: string) {
   return apiRequest<ReplicaRepairOperation>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}/repairs/${encodeURIComponent(repairId)}/cancel`), { method: 'POST' })
 }

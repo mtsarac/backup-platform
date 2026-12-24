@@ -63,12 +63,14 @@ const dictionary = {
     Unknown: { level: 'attention', get label() { return tx("Bilinmiyor") } },
   },
   replication: {
-    Healthy: { level: 'safe', get label() { return tx("Replikasyon sağlıklı") } },
-    Degraded: { level: 'attention', get label() { return tx("Kısmi replikasyon · politika karşılandı") } },
-    InsufficientReplicas: { level: 'urgent', get label() { return tx("Yetersiz doğrulanmış replika") } },
-    Unavailable: { level: 'urgent', get label() { return tx("Doğrulanmış replika yok") } },
+    Healthy: { level: 'safe', get label() { return tx("Kopyalar sağlam") } },
+    Degraded: { level: 'attention', get label() { return tx("Kopya koruması eksik") } },
+    InsufficientReplicas: { level: 'urgent', get label() { return tx("Yeterli sağlam kopya yok") } },
+    Unavailable: { level: 'urgent', get label() { return tx("Sağlam kopya yok") } },
   },
   destination: {
+    Repairing: { level: 'info', get label() { return tx("Onarılıyor") } },
+    Damaged: { level: 'urgent', get label() { return tx("Hasarlı") } },
     Verified: { level: 'safe', get label() { return tx("Doğrulandı") } },
     Failed: { level: 'urgent', get label() { return tx("Başarısız") } },
     Cancelled: { level: 'neutral', get label() { return tx("İptal edildi") } },

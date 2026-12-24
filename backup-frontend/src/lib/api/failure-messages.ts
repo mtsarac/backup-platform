@@ -207,8 +207,15 @@ const messages: Record<string, string> = {
   get not_rsa() { return tx("Yalnızca RSA genel anahtarları desteklenir.") },
   get too_weak() { return tx("RSA anahtarı en az 4096 bit olmalıdır.") },
 }
-export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'storageArea'
+export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'storageArea'
 const scopedMessages: Record<ErrorScope, Record<string, string>> = {
+  repair: {
+    get quota_exceeded() { return tx("Bu kopya depolama kotasında kalan alana sığmıyor; onarım başlatılmadı. Mevcut kopyalar silinmedi.") },
+    get subscription_required() { return tx("Etkin bir abonelik bulunmadığı için onarım başlatılamadı.") },
+    get storage_connection_disabled() { return tx("Hedef depolama bağlantısı devre dışı; onarım başlatılamaz.") },
+    get QuotaExceeded() { return tx("Hedef depolamada bu kopya için yeterli boş alan yok; onarım tamamlanmadı.") },
+    get StorageInsufficientSpace() { return tx("Hedef depolamada bu kopya için yeterli boş alan yok; onarım tamamlanmadı.") },
+  },
   restore: {
   get ReplicaUnavailable() { return tx("Replica geri yükleme için kullanılamıyor.") }, get ArtifactTransferFailed() { return tx("Artifact aktarımı tamamlanamadı.") },
   get ArtifactKeyUnavailable() { return tx("Yedek şifreli ve şifreleme anahtarı kullanılamıyor (anahtar emekli edilmiş olabilir); yedek çözülemedi, geri yükleme başlatılmadı.") },

@@ -64,6 +64,11 @@ export function connectionDisplayName(connection: Pick<ConnectionView, 'name' | 
   return connection.name
 }
 
+export function connectionProviderLabel(connection: Pick<ConnectionView, 'name' | 'providerType' | 'isDefault' | 'providerDisplayName'>): string | null {
+  const provider = tx(connection.providerDisplayName)
+  return provider === connectionDisplayName(connection) ? null : provider
+}
+
 export const showsDefaultBadge = (connection: Pick<ConnectionView, 'providerType' | 'isDefault'>) => connection.isDefault && connection.providerType === 'local'
 
 export type Health = { key: 'disabled' | 'reauthorize' | 'failed' | 'untested' | 'agent-side' | 'healthy'; label: string; level: StatusLevel }

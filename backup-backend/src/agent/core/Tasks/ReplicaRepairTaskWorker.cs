@@ -243,7 +243,7 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
             }
             return Failed(task, exception.Kind switch
             {
-                StorageFailureKind.InsufficientSpace => RepairFailure.QuotaExceeded,
+                StorageFailureKind.InsufficientSpace => RepairFailure.StorageInsufficientSpace,
                 StorageFailureKind.HostKeyMismatch => RepairFailure.StorageHostKeyMismatch,
                 StorageFailureKind.Timeout => RepairFailure.OperationTimedOut,
                 StorageFailureKind.NotFound or StorageFailureKind.AccessDenied or StorageFailureKind.Io => RepairFailure.StorageWriteFailed,
@@ -352,7 +352,7 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
         public const string StorageWriteFailed = "StorageWriteFailed";
         public const string StorageUnavailable = "StorageUnavailable";
         public const string StorageHostKeyMismatch = "StorageHostKeyMismatch";
-        public const string QuotaExceeded = "QuotaExceeded";
+        public const string StorageInsufficientSpace = "StorageInsufficientSpace";
         public const string OperationTimedOut = "OperationTimedOut";
         public const string InternalError = "InternalError";
     }

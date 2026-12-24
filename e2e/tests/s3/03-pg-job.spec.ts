@@ -89,7 +89,7 @@ test('Run now backs up the database and the run succeeds', async ({ page }) => {
   await expect(page.getByText('Yedekleme denemesi başlatıldı')).toBeVisible()
   await page.getByRole('link', { name: 'Denemeyi aç' }).click()
   await expect(page).toHaveURL(/backup-runs\/[0-9a-f-]+$/)
-  await expect(page.getByText('Çoğaltma sağlıklı')).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByText('Kopyalar sağlam')).toBeVisible({ timeout: 90_000 })
   await page.goto(tenantPath(tenantId, 'backup-runs'))
   await expect(page.getByRole('row', { name: new RegExp(jobName) })).toContainText('Başarılı')
   w.expectClean()
