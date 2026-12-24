@@ -2,6 +2,7 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { useId, type ReactNode, type Ref } from 'react'
 import { cn } from '@/lib/utils'
 import { cardClass } from '@/components/ui/card'
+import { TooltipText } from './tooltip-text'
 
 export function Section({ title, description, actions, children, plain, flush, className, headerClassName, tone = 'default', headingLevel = 2, headingRef }: {
   title?: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode; plain?: boolean; flush?: boolean; className?: string; headerClassName?: string; tone?: 'default' | 'danger'; headingLevel?: 2 | 3; headingRef?: Ref<HTMLHeadingElement>
@@ -31,7 +32,7 @@ export function SettingRows({ children }: { children: ReactNode }) {
 export function SettingRow({ name, value, action, className }: { name: string; value: ReactNode; action?: ReactNode; className?: string }) {
   return <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0', className)}>
     <dt className="w-full text-sm text-muted-foreground lg:@lg:w-48">{name}</dt>
-    <dd className={cn('min-w-0 flex-1 break-words text-sm text-foreground', typeof value === 'string' && 'lg:truncate')} title={typeof value === 'string' ? value : undefined}>{value}</dd>
+    <dd tabIndex={typeof value === 'string' ? 0 : undefined} className={cn('min-w-0 flex-1 break-words text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring', typeof value === 'string' && 'lg:truncate')}>{typeof value === 'string' ? <TooltipText text={value}>{value}</TooltipText> : value}</dd>
     {action && <dd className="flex shrink-0 gap-2">{action}</dd>}
   </div>
 }

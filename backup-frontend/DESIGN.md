@@ -126,11 +126,11 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 ## Text and formatting
 
 - Every user-visible string MUST go through the i18n helper (`tx()`), in Turkish and English. (human review)
-- A shortened label MUST keep its full text available on hover, keyboard focus and touch, and showing it MUST NOT start the action behind it. (browser check; pending #1038)
-- A page description, hint or error MUST wrap and MUST NOT be cut. (browser check; pending #1038)
-- Switching Turkish and English MUST keep controls and table columns in place. (browser check; pending #1038)
+- A shortened label MUST keep its full text available on hover, keyboard focus and touch, and showing it MUST NOT start the action behind it. (browser check)
+- A page description, hint or error MUST wrap and MUST NOT be cut. (browser check)
+- Switching Turkish and English MUST keep controls and table columns in place. (browser check)
 - Sizes, dates, durations and percentages MUST use the shared formatters in `src/lib/format.ts`. A missing or unknown value MUST show as such, never as zero. (component test and lint)
-- At 200% text size, content and function MUST remain complete, with nothing lost. (browser check; pending #1038)
+- At 200% text size, content and function MUST remain complete, with nothing lost. (browser check)
 
 ## Outcomes
 

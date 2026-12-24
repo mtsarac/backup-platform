@@ -23,10 +23,10 @@ const bothLanguages = (assert: () => void) => {
 }
 
 describe('shared layout stays the same when the language changes', () => {
-  it('reserves a fixed height for the page header description and keeps its actions out of the title flow', () => {
+  it('wraps the page header description and keeps its actions out of the title flow', () => {
     render(<MemoryRouter><PageHeader title="Yedeklemeler" description="Yedekleme ve geri yükleme geçmişi." actions={<button type="button">Eylem</button>} /></MemoryRouter>)
     bothLanguages(() => {
-      expect(screen.getByText(/Yedekleme ve geri|Backup and restore/)).toHaveClass('line-clamp-2', 'min-h-10')
+      expect(screen.getByText(/Yedekleme ve geri|Backup and restore/)).toHaveClass('break-words')
       expect(screen.getByRole('button', { name: /Eylem|Action/ }).parentElement).toHaveClass('shrink-0')
     })
   })
