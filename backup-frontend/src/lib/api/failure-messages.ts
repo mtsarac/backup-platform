@@ -17,6 +17,7 @@ const messages: Record<string, string> = {
   get same_area() { return tx('Kaynak ve hedef depolama alanı aynı.') },
   get area_not_found() { return tx('Seçilen depolama alanı bulunamadı.') },
   get area_has_pending_move() { return tx('Bu depolama alanında süren bir taşıma var; silinemez veya yolu değiştirilemez.') },
+  get area_has_workspaces() { return tx('Bu depolama alanında çalışma alanı var; önce çalışma alanlarını başka bir alana taşıyın.') },
   get storage_moving() { return tx('Depolama taşıması sürüyor. Bitince yeniden deneyin.') },
   get move_not_found() { return tx('Taşıma kaydı bulunamadı.') },
   get move_not_retryable() { return tx('Bu taşımanın temizliği yeniden denenemez.') },

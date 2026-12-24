@@ -686,9 +686,12 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
             }
             if (operation.IsTerminal && SameJson(operation.ResultJson, completion.ResultJson)) completion = completion with { ResultJson = operation.ResultJson };
             operation.Complete(command.LeaseToken, command.Now, completion);
-        }, cancellationToken, (operation, context) => AddPartAudits(context, operation, before, command.Now));
-        if (outcome == BackupMutationResult.Accepted && completion.Status == RestoreStatus.Failed && missingReplicaId is { } missing)
-            await new PostgreSqlReplicaMissingReporter(options).ReportMissingAsync(command.TenantId, missing, CancellationToken.None);
+        }, cancellationToken, (operation, context) => AddPartAudits(context, operation, before, command.Now),
+            async (_, context, _) =>
+            {
+                if (completion.Status == RestoreStatus.Failed && missingReplicaId is { } missing)
+                    await PostgreSqlReplicaMissingReporter.MarkMissingAsync(context, command.TenantId, missing, cancellationToken);
+            });
         return outcome;
     }
 
@@ -829,16 +832,16 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
     }
 
     private Task<BackupMutationResult> MutateAttemptAsync(RestoreLeaseCommand command, Action<RestoreOperation> mutate, CancellationToken cancellationToken,
-        Action<RestoreOperation, PlatformDbContext>? after = null) =>
+        Action<RestoreOperation, PlatformDbContext>? after = null, Func<RestoreOperation, PlatformDbContext, CancellationToken, Task>? afterAsync = null) =>
         MutateAsync(command.TenantId, command.AgentId, operation => operation.Attempts.Any(attempt => attempt.Id == command.AttemptId && attempt.TenantId == command.TenantId && attempt.AgentId == command.AgentId),
             operation =>
             {
                 if (operation.CurrentAttempt.Id != command.AttemptId) throw new InvalidOperationException("The attempt is no longer current.");
                 mutate(operation);
-            }, cancellationToken, after);
+            }, cancellationToken, after, afterAsync);
 
     private async Task<BackupMutationResult> MutateAsync(TenantId tenantId, AgentId agentId, Expression<Func<RestoreOperation, bool>> selector, Action<RestoreOperation> mutate,
-        CancellationToken cancellationToken, Action<RestoreOperation, PlatformDbContext>? after = null)
+        CancellationToken cancellationToken, Action<RestoreOperation, PlatformDbContext>? after = null, Func<RestoreOperation, PlatformDbContext, CancellationToken, Task>? afterAsync = null)
     {
         await using var context = open(tenantId);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
@@ -849,6 +852,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         catch (InvalidOperationException) { return BackupMutationResult.Conflict; }
         catch (ArgumentException) { return BackupMutationResult.Conflict; }
         after?.Invoke(operation, context);
+        if (afterAsync is not null) await afterAsync(operation, context, cancellationToken);
         AddTerminalAudits(context);
         try { await context.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException) { return BackupMutationResult.Conflict; }

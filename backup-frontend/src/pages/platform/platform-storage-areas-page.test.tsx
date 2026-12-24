@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '@/lib/api/client'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as storageApi from '@/features/platform/storage/api'
@@ -178,6 +179,110 @@ describe('platform storage areas list', () => {
     expect(await screen.findByText('Kaynak Alan')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Alan ekle' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /İşlemler/ })).not.toBeInTheDocument()
+  })
+
+  it('edits name, reserve and root through PUT, refusing a populated area retarget with the API reason', async () => {
+    const user = userEvent.setup()
+    let current = [...areas]
+    vi.mocked(storageApi.getStorageAreas).mockImplementation(async () => ({ items: current }))
+    vi.mocked(storageApi.updateStorageArea).mockImplementation(async (areaId, input) => {
+      const updated = current.find(item => item.id === areaId)!
+      const next = { ...updated, name: input.name ?? updated.name, rootDirectory: input.rootDirectory ?? updated.rootDirectory }
+      current = current.map(item => item.id === areaId ? next : item)
+      return next
+    })
+    mount()
+    await screen.findByText('Kaynak Alan')
+    await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Kaynak Alan') }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Düzenle' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Depolama alanını düzenle' })
+    await user.clear(within(dialog).getByRole('textbox', { name: /Alan adı/ }))
+    await user.type(within(dialog).getByRole('textbox', { name: /Alan adı/ }), 'Yeni Kaynak')
+    await user.clear(within(dialog).getByRole('textbox', { name: /Ayrılan boş alan/ }))
+    await user.type(within(dialog).getByRole('textbox', { name: /Ayrılan boş alan/ }), '2')
+    await user.click(within(dialog).getByRole('button', { name: 'Değişiklikleri kaydet' }))
+    expect(await screen.findByText('Yeni Kaynak')).toBeInTheDocument()
+    expect(storageApi.updateStorageArea).toHaveBeenCalledWith('area-1', expect.objectContaining({ name: 'Yeni Kaynak', reservedFreeBytes: 2_000_000_000, rootDirectory: '/srv/kaynak' }))
+
+    await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Yeni Kaynak') }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Düzenle' }))
+    const edit = await screen.findByRole('dialog', { name: 'Depolama alanını düzenle' })
+    await user.clear(within(edit).getByRole('textbox', { name: /Kök klasör/ }))
+    await user.type(within(edit).getByRole('textbox', { name: /Kök klasör/ }), '/srv/baska')
+    await user.click(within(edit).getByRole('button', { name: 'Değişiklikleri kaydet' }))
+    expect(screen.getAllByRole('alert').map(item => item.textContent).join(' ')).toContain('çalışma alanı var')
+    expect(storageApi.updateStorageArea).toHaveBeenCalledTimes(1)
+  })
+
+  it('disables, enables and deletes through their endpoints and shows plain API refusals', async () => {
+    const user = userEvent.setup()
+    let current = [...areas]
+    vi.mocked(storageApi.getStorageAreas).mockImplementation(async () => ({ items: current }))
+    vi.mocked(storageApi.updateStorageArea).mockImplementation(async (areaId, input) => {
+      const next = { ...current.find(item => item.id === areaId)!, enabled: input.enabled ?? true }
+      current = current.map(item => item.id === areaId ? next : item)
+      return next
+    })
+    vi.mocked(storageApi.deleteStorageArea).mockImplementation(async (areaId) => {
+      current = current.filter(item => item.id !== areaId)
+    })
+    mount()
+    await screen.findByText('Kaynak Alan')
+
+    await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Kaynak Alan') }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Devre dışı bırak' }))
+    await user.click(await screen.findByRole('button', { name: 'Devre dışı bırak' }))
+    expect(storageApi.updateStorageArea).toHaveBeenCalledWith('area-1', { enabled: false })
+    expect(await within(screen.getByRole('table', { name: 'Depolama alanları' })).findByText('Devre dışı')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Kaynak Alan') }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Etkinleştir' }))
+    await user.click(await screen.findByRole('button', { name: 'Etkinleştir' }))
+    expect(storageApi.updateStorageArea).toHaveBeenCalledWith('area-1', { enabled: true })
+
+    vi.mocked(storageApi.deleteStorageArea).mockRejectedValueOnce(new ApiError(409, { error: 'area_has_workspaces' }))
+    await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Kaynak Alan') }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Alanı sil' }))
+    await user.click(await screen.findByRole('button', { name: 'Alanı sil' }))
+    expect((await screen.findAllByRole('alert')).map(item => item.textContent).join(' ')).toContain('çalışma alanı var')
+
+    await user.click(await screen.findByRole('button', { name: 'Alanı sil' }))
+    expect(await storageApi.deleteStorageArea).toHaveBeenCalledWith('area-1')
+    expect(await screen.findByText('Asılı Alan')).toBeInTheDocument()
+    expect(screen.queryByText('Kaynak Alan')).not.toBeInTheDocument()
+  })
+
+  it('shows plain refusal text for pending moves and unused area delete', async () => {
+    const user = userEvent.setup()
+    vi.mocked(storageApi.deleteStorageArea).mockRejectedValueOnce(new ApiError(409, { error: 'area_has_pending_move' }))
+    mount()
+    await screen.findByText('Kaynak Alan')
+    await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Kaynak Alan') }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Alanı sil' }))
+    await user.click(await screen.findByRole('button', { name: 'Alanı sil' }))
+    expect(screen.getAllByRole('alert').map(item => item.textContent).join(' ')).toContain('süren bir taşıma')
+  })
+
+  it('shows English lifecycle copy and keeps all links on real routes with no axe violations', async () => {
+    const { container } = mount()
+    await screen.findByText('Kaynak Alan')
+    expect(await axeViolations(container)).toEqual([])
+    for (const link of screen.getAllByRole('link')) expect(link.getAttribute('href')).toMatch(/^\/platform\/storage\/areas/)
+    container.remove()
+    localStorage.setItem('bp_language', 'en')
+    changeLanguage('en')
+    try {
+      const english = mount()
+      await screen.findByRole('button', { name: actionName('Actions', 'Kaynak Alan') })
+      await userEvent.click(screen.getByRole('button', { name: actionName('Actions', 'Kaynak Alan') }))
+      expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: 'Disable' })).toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: 'Delete area' })).toBeInTheDocument()
+      expect(await axeViolations(english.container)).toEqual([])
+    } finally {
+      localStorage.removeItem('bp_language')
+      changeLanguage('tr')
+    }
   })
 
   it('renders Turkish and English copy without raw codes', async () => {

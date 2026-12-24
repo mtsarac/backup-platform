@@ -59,7 +59,7 @@ public sealed class StorageReadinessProbe(
         StorageReadinessResult result;
         try
         {
-            await catalog.EnsureLoadedAsync(cancellationToken).WaitAsync(AreaProbeWait, cancellationToken);
+            await catalog.EnsureLoadedAsync(cancellationToken).WaitAsync(AreaProbeWait, time, cancellationToken);
             var areas = catalog.Areas;
             if (areas.Count == 0)
             {
@@ -123,7 +123,7 @@ public sealed class StorageReadinessProbe(
         }
         try
         {
-            var capacity = await running.WaitAsync(AreaProbeWait, cancellationToken);
+            var capacity = await running.WaitAsync(AreaProbeWait, time, cancellationToken);
             lock (_gate)
             {
                 var state = _areas[root.Id];
