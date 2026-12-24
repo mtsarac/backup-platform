@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using BackupPlatform.Agents.Connectivity;
 using BackupPlatform.Api.Databases;
 using BackupPlatform.Api.Security;
@@ -210,6 +211,7 @@ public static class BackupEndpoints
             return Results.Ok(updated.Job);
         }
         catch (JobVersionConflictException) { return VersionConflict(); }
+        catch (DbUpdateConcurrencyException) { return VersionConflict(); }
         catch (InvalidBackupScheduleException exception) { return InvalidSchedule(exception); }
         catch (InvalidBackupJobException exception) { return InvalidJob(exception); }
         catch (ArgumentException) { return Invalid("Invalid backup job configuration."); }
@@ -234,6 +236,7 @@ public static class BackupEndpoints
             return job is null ? Results.NotFound() : Results.Ok(job);
         }
         catch (JobVersionConflictException) { return VersionConflict(); }
+        catch (DbUpdateConcurrencyException) { return VersionConflict(); }
         catch (InvalidBackupScheduleException exception) { return InvalidSchedule(exception); }
         catch (ArgumentException) { return Invalid("Invalid plan."); }
     }
@@ -253,6 +256,7 @@ public static class BackupEndpoints
             return job is null ? Results.NotFound() : Results.Ok(job);
         }
         catch (JobVersionConflictException) { return VersionConflict(); }
+        catch (DbUpdateConcurrencyException) { return VersionConflict(); }
         catch (ArgumentException) { return Results.BadRequest(new { error = "invalid_request", field = "retention", code = "invalid_value", message = "Invalid retention policy." }); }
     }
 

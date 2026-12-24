@@ -1,6 +1,8 @@
 import { useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTenant } from '@/features/tenancy/use-tenant'
+import { initialValues, type JobValues } from './job-form-values'
+import { assertUntouched } from './save-section'
 import { ApiError } from '@/lib/api/client'
 import { isUncertainError, pendingKeys } from '@/lib/idempotency-key'
 import { getBackupJob, getBackupJobs, getOccurrences, saveBackupJob, setJobEnabled, startJobRun } from './api'
@@ -27,12 +29,19 @@ function useInvalidateJobs() {
   const client = useQueryClient()
   return () => Promise.all(['backup-jobs', 'backup-runs', 'dashboard'].map(resource => client.invalidateQueries({ queryKey: ['tenant', tenantId, resource] })))
 }
+export type FullJobEdit = { input: BackupJobInput; base: JobValues; values: JobValues }
 export function useSaveBackupJob(id?: string) {
   const { tenantId } = useTenant()
   const invalidate = useInvalidateJobs()
   const actions = useRef(new Map<string, { key: string; pending: number; settled: boolean }>())
-  return useMutation({ mutationFn: async (input: BackupJobInput | SectionEdit) => {
+  return useMutation({ mutationFn: async (input: BackupJobInput | SectionEdit | FullJobEdit) => {
     if ('section' in input) return saveJobSection(tenantId, id!, input)
+    if ('input' in input) {
+      const current = await getBackupJob(tenantId, id!)
+      const read = (values: JobValues) => [values.name, values.agentId, values.enabled, values.configuration, values.plan, values.overlap, values.retry, values.retention]
+      assertUntouched(read, initialValues(current), { section: 'source', base: input.base, values: input.values })
+      return saveBackupJob(tenantId, input.input, id, undefined, current.version)
+    }
     if (id) return saveBackupJob(tenantId, input, id, undefined, (await getBackupJob(tenantId, id)).version)
     const body = JSON.stringify([tenantId, input])
     const action = actions.current.get(body) ?? { key: pendingKeys.take(body), pending: 0, settled: false }

@@ -13,6 +13,7 @@ public sealed class JobVersionOpenApiContractTests
         { "/api/tenants/{tenantId}/upload-bandwidth/jobs/{jobId}/profile", "put" },
         { "/api/platform/notification-transports/email", "put" },
         { "/api/platform/notification-transports/sms", "put" },
+        { "/api/platform/notification-transports/webhook", "put" },
     };
 
     [Theory]
@@ -28,6 +29,7 @@ public sealed class JobVersionOpenApiContractTests
     [InlineData("BackupJobView")]
     [InlineData("EmailTransportResponse")]
     [InlineData("SmsTransportResponse")]
+    [InlineData("WebhookTransportResponse")]
     public void Version_answers_declare_version(string schema)
     {
         using var document = JsonDocument.Parse(File.ReadAllText(OpenApiPath()));
@@ -42,6 +44,7 @@ public sealed class JobVersionOpenApiContractTests
         var p when p.EndsWith("/retention", StringComparison.Ordinal) => "BackupRetentionPolicyRequest",
         var p when p.EndsWith("/profile", StringComparison.Ordinal) => "BandwidthProfileAssignmentRequest",
         var p when p.EndsWith("/jobs/{jobId}", StringComparison.Ordinal) => "UploadBandwidthLimitRequest",
+        var p when p.EndsWith("/webhook", StringComparison.Ordinal) => "WebhookTransportRequest",
         var p when p.EndsWith("/email", StringComparison.Ordinal) => "EmailTransportRequest",
         _ => "SmsTransportRequest"
     };

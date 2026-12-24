@@ -219,6 +219,7 @@ export function WebhookTransportCard({ transport, onCancel, onDirtyChange }: { t
   const clearSecret = useClearWebhookSecret()
   const test = useTestWebhookTransport()
   const [enabled, setEnabled] = useState(transport.enabled)
+  const [version, setVersion] = useState(transport.version)
   const [endpoint, setEndpoint] = useState(transport.endpoint ?? '')
   const [authentication, setAuthentication] = useState<WebhookAuthentication>(transport.authentication)
   const [secretTyped, setSecretTyped] = useState(false)
@@ -235,7 +236,7 @@ export function WebhookTransportCard({ transport, onCancel, onDirtyChange }: { t
   function submit(event: FormEvent) {
     event.preventDefault()
     if (endpointError) return
-    save.mutate({ enabled, endpoint: trimmed, authentication }, { onSuccess: (saved) => setEndpoint(saved.endpoint ?? '') })
+    save.mutate({ enabled, endpoint: trimmed, authentication, version }, { onSuccess: (saved) => { setEndpoint(saved.endpoint ?? ''); setVersion(saved.version) } })
   }
 
   function sendTest() {

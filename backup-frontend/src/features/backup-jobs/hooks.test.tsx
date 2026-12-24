@@ -7,6 +7,8 @@ import { getBackupJob, saveBackupJob, startJobRun } from './api'
 import { pendingKeys } from '@/lib/idempotency-key'
 import type { BackupRun } from '@/features/backups/types'
 import { makeRun } from '@/features/backups/test-data'
+import { initialValues } from './job-form-values'
+import { savedJob } from './test-fixtures'
 import { getTenantStorageQuota } from '@/features/storage/api'
 import { makeTenantQuota, noPlanQuota } from '@/features/storage/test-data'
 
@@ -161,5 +163,12 @@ describe('job oluşturma', () => {
     await act(async () => { await result.current.mutateAsync(input) })
     expect(vi.mocked(saveBackupJob).mock.calls[0]![3]!).toBeUndefined()
     expect(vi.mocked(saveBackupJob).mock.calls[0]![4]!).toBe('42')
+  })
+  it('refuses a full-form edit when the job changed since the form opened', async () => {
+    vi.mocked(getBackupJob).mockResolvedValue({ ...savedJob, name: 'Changed by someone else', version: '42' } as never)
+    const { result } = renderHook(() => useSaveBackupJob('job-a'), { wrapper })
+    const original = initialValues(savedJob)
+    await act(async () => { await expect(result.current.mutateAsync({ input, base: original, values: original })).rejects.toMatchObject({ status: 409, code: 'setting_changed' }) })
+    expect(saveBackupJob).not.toHaveBeenCalled()
   })
 })

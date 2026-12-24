@@ -122,7 +122,7 @@ public interface INotificationStore
     Task<int> GetHistoryRetentionDaysAsync(CancellationToken cancellationToken);
     Task SetHistoryRetentionDaysAsync(int days, NotificationActor actor, CancellationToken cancellationToken);
     Task<NotificationTransportSettings?> GetTransportAsync(string key, CancellationToken cancellationToken);
-    Task<TransportMutationResult> MutateTransportAsync(string key, NotificationActor actor, Func<NotificationTransportSettings, TransportChange?> mutate, CancellationToken cancellationToken, uint? expectedVersion = null);
+    Task<TransportMutationResult> MutateTransportAsync(string key, NotificationActor actor, Func<NotificationTransportSettings, TransportChange?> mutate, CancellationToken cancellationToken, string? expectedVersion = null, bool enforceVersion = false);
 
     Task<IReadOnlyList<NotificationPolicy>> ListEnabledPoliciesAsync(CancellationToken cancellationToken);
     Task<bool> InTenantSessionAsync(TenantId tenantId, Func<INotificationSession, Task> work, CancellationToken cancellationToken);
@@ -172,4 +172,4 @@ public sealed record CreateChannelCommand(string? Kind, string? Name, string? Ta
 
 public sealed record UpdateChannelCommand(string? Name, string? Target, string? Authentication);
 
-public sealed record TransportCommand(bool Enabled, IReadOnlyDictionary<string, string?> Values, uint? ExpectedVersion = null);
+public sealed record TransportCommand(bool Enabled, IReadOnlyDictionary<string, string?> Values, string? Version = null);

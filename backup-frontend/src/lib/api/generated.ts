@@ -7439,6 +7439,20 @@ export interface paths {
                         "application/json": components["schemas"]["WebhookTransportResponse"];
                     };
                 };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         post?: never;
@@ -17230,6 +17244,7 @@ export interface components {
             enabled?: null | boolean;
             endpoint?: null | string;
             authentication?: null | string;
+            version?: null | string;
         };
         WebhookTransportResponse: {
             enabled: boolean;
@@ -17241,6 +17256,7 @@ export interface components {
             secretUpdatedAt: null | string;
             /** Format: date-time */
             updatedAt: null | string;
+            version?: null | string;
         };
         WorkspaceMoveRequest: {
             /** Format: uuid */

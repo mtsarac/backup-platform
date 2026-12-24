@@ -149,31 +149,32 @@ public sealed class BackupJobVersionIntegrationTests(PostgreSqlFixture database)
     }
 
     [Fact]
-    public async Task TransportForms_RequireVersionAndRejectStale()
+    public async Task TransportFirstSetupWithoutVersionSucceedsAndConcurrentFirstSetupConflicts()
     {
         await using var scenario = await BackupApiScenario.CreateAsync(database);
         var platform = await scenario.World.SignInAsync(await scenario.World.SeedUserAsync(platformAdmin: true));
-        const string path = "/api/platform/notification-transports/email";
         var body = new { enabled = true, host = "127.0.0.1", port = 2525, security = "none", fromAddress = "alerts@example.com", fromName = "Alerts" };
+        foreach (var key in new[] { "email", "webhook" })
+        {
+            var path = $"/api/platform/notification-transports/{key}";
+            var webhook = new { enabled = true, endpoint = "https://hooks.example.test/alerts", authentication = "none" };
+            object firstBody = key == "email" ? body : webhook;
+            using var first = await platform.SendAsync(HttpMethod.Put, path, firstBody, includeVersion: false);
+            Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+            var version = AgentWorld.ReadJson(first).GetProperty("version").GetString();
+            Assert.False(string.IsNullOrWhiteSpace(version));
 
-        using var missing = await platform.SendAsync(HttpMethod.Put, path, body, includeVersion: false);
-        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
-        Assert.Equal("version_required", AgentWorld.ReadJson(missing).GetProperty("code").GetString());
+            using var concurrent = await platform.SendAsync(HttpMethod.Put, path, firstBody, includeVersion: false);
+            Assert.Equal(HttpStatusCode.Conflict, concurrent.StatusCode);
+            Assert.Equal("setting_changed", AgentWorld.ReadJson(concurrent).GetProperty("error").GetString());
 
-        using var first = await platform.SendAsync(HttpMethod.Put, path, body);
-        var stale = AgentWorld.ReadJson(first).GetProperty("version").GetString();
-        Assert.False(string.IsNullOrWhiteSpace(stale));
+            using var stale = await platform.SendAsync(HttpMethod.Put, path, new { Enabled = false, version = "0" }, includeVersion: false);
+            Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
 
-        using var updated = await platform.SendAsync(HttpMethod.Put, path,
-            new { enabled = true, host = "127.0.0.1", port = 2526, security = "none", fromAddress = "alerts@example.com", fromName = "Alerts" });
-        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
-
-        using var conflict = await platform.SendAsync(HttpMethod.Put, path,
-            new { enabled = false, host = "127.0.0.1", port = 2525, security = "none", fromAddress = "alerts@example.com", fromName = "Alerts", version = stale }, includeVersion: false);
-        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
-        Assert.Equal("setting_changed", AgentWorld.ReadJson(conflict).GetProperty("error").GetString());
-        using var get = await platform.GetAsync("/api/platform/notification-transports");
-        Assert.True(AgentWorld.ReadJson(get).GetProperty("email").GetProperty("enabled").GetBoolean());
+            using var current = await platform.SendAsync(HttpMethod.Put, path,
+                key == "email" ? new { enabled = true, host = "127.0.0.1", port = 2526, security = "none", fromAddress = "alerts@example.com", fromName = "Alerts", version } : new { enabled = true, endpoint = "https://hooks.example.test/alerts", authentication = "none", version }, includeVersion: false);
+            Assert.Equal(HttpStatusCode.OK, current.StatusCode);
+        }
     }
     [Theory]
     [InlineData("job")]
@@ -214,5 +215,18 @@ public sealed class BackupJobVersionIntegrationTests(PostgreSqlFixture database)
             Assert.True(response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound,
                 $"Foreign workspace got {response.StatusCode}, expected 403 or 404, never 409.");
         }
+    }
+    [Fact]
+    public async Task ConcurrentSpeedLimitSavesWithOneVersion_OnlyOneSucceeds()
+    {
+        await using var scenario = await BackupApiScenario.CreateAsync(database);
+        var job = await scenario.CreateJobAsync();
+        var version = await VersionAsync(scenario.Admin, $"{scenario.Root}/backup-jobs/{job}");
+        var path = $"{scenario.Root}/upload-bandwidth/jobs/{job}";
+        var responses = await Task.WhenAll(Enumerable.Range(1, 6).Select(index =>
+            scenario.Admin.SendAsync(HttpMethod.Put, path, new { bytesPerSecond = (long?)index * 1048576, version }, includeVersion: false)));
+        Assert.Equal(1, responses.Count(response => response.StatusCode == HttpStatusCode.OK));
+        Assert.Equal(5, responses.Count(response => response.StatusCode == HttpStatusCode.Conflict));
+        foreach (var response in responses) response.Dispose();
     }
 }

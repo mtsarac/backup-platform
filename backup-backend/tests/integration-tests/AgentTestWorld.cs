@@ -68,17 +68,14 @@ internal sealed class BrowserSession(HttpClient client, PostgreSqlFixture? datab
     private async Task<string?> LookupVersionAsync(string path, CancellationToken cancellationToken)
     {
         var job = System.Text.RegularExpressions.Regex.Match(path, @"/(?:backup-jobs|upload-bandwidth/jobs)/([0-9a-fA-F-]{36})(?:/(?:plan|retention|profile))?$");
-        var transport = job.Success ? null : System.Text.RegularExpressions.Regex.Match(path, @"/notification-transports/(email|sms)$");
-        if (!job.Success && transport is not { Success: true }) return null;
+        if (!job.Success) return null;
         await using var connection = new NpgsqlConnection(database!.OwnerConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var settings = new NpgsqlCommand("SELECT set_config('app.platform_operation', 'on', false)", connection);
         await settings.ExecuteScalarAsync(cancellationToken);
-        await using var command = job.Success
-            ? new NpgsqlCommand("SELECT xmin::text FROM backup_jobs WHERE \"Id\" = @id", connection)
-            : new NpgsqlCommand("SELECT xmin::text FROM notification_transport_settings WHERE \"Key\" = @key", connection);
-        command.Parameters.AddWithValue(job.Success ? "id" : "key", job.Success ? Guid.Parse(job.Groups[1].Value) : transport!.Groups[1].Value.ToLowerInvariant());
-        return await command.ExecuteScalarAsync(cancellationToken) as string ?? (transport is not null ? "0" : null);
+        await using var command = new NpgsqlCommand("SELECT xmin::text FROM backup_jobs WHERE \"Id\" = @id", connection);
+        command.Parameters.AddWithValue("id", Guid.Parse(job.Groups[1].Value));
+        return await command.ExecuteScalarAsync(cancellationToken) as string;
     }
 
     public Task<HttpResponseMessage> GetAsync(string path) => SendAsync(HttpMethod.Get, path);

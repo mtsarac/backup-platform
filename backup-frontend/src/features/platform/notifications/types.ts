@@ -20,9 +20,9 @@ export type SmsTransport = Omit<Schemas['SmsTransportResponse'], 'provider' | 'a
 export type NotificationTransports = Omit<Schemas['NotificationTransportsResponse'], 'email' | 'sms' | 'webhook'> & { email: EmailTransport; sms?: SmsTransport | null; webhook?: WebhookTransport | null }
 
 type WebhookBody = Schemas['WebhookTransportRequest']
-export type WebhookTransportInput = Omit<Complete<WebhookBody>, 'authentication'> & { authentication: WebhookAuthentication }
+export type WebhookTransportInput = Omit<Complete<WebhookBody>, 'authentication' | 'version'> & { authentication: WebhookAuthentication; version?: string | null }
 
-export type WebhookTransport = Omit<Schemas['WebhookTransportResponse'], 'authentication'> & { authentication: WebhookAuthentication }
+export type WebhookTransport = Omit<Schemas['WebhookTransportResponse'], 'authentication' | 'version'> & { authentication: WebhookAuthentication; version?: string | null }
 
 export type NotificationTestResult = Schemas['NotificationTestResponse']
 

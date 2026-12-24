@@ -1,3 +1,4 @@
+using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Lists;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Contracts.Flags;
@@ -274,15 +275,18 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
     }
 
     public async Task<TransportMutationResult> MutateTransportAsync(
-        string key, NotificationActor actor, Func<NotificationTransportSettings, TransportChange?> mutate, CancellationToken cancellationToken, uint? expectedVersion = null)
+        string key, NotificationActor actor, Func<NotificationTransportSettings, TransportChange?> mutate, CancellationToken cancellationToken, string? expectedVersion = null, bool enforceVersion = false)
     {
         await using var context = Open();
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await LockAsync(context, "notifications:transport:" + key, cancellationToken);
         var existing = await context.NotificationTransports.SingleOrDefaultAsync(settings => settings.Key == key, cancellationToken);
-        if (expectedVersion is { } version && existing is not null)
+        if (enforceVersion)
         {
-            if (context.Entry(existing).Property<uint>("xmin").CurrentValue != version) return new(NotificationOutcome.VersionConflict);
+            var parsed = BackupVersion.Parse(expectedVersion);
+            var current = existing is null ? (uint?)null : context.Entry(existing).Property<uint>("xmin").CurrentValue;
+            if (existing is null ? expectedVersion is not null : parsed is null || parsed != current)
+                return new(NotificationOutcome.VersionConflict);
         }
         var settings = existing ?? new NotificationTransportSettings(key, time.GetUtcNow());
         settings.SetVersion((existing is null ? (uint?)null : context.Entry(existing).Property<uint>("xmin").CurrentValue)?.ToString());

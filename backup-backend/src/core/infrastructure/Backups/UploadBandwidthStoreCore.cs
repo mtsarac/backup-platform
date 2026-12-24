@@ -277,9 +277,9 @@ internal sealed class UploadBandwidthStoreCore(Func<TenantId?, PlatformDbContext
     private static async Task EnsureVersionAsync(PlatformDbContext context, TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, uint? expectedVersion, CancellationToken cancellationToken)
     {
         if (scope != UploadBandwidthScope.Job || expectedVersion is not { } version) return;
-        var current = await context.BackupJobs.AsNoTracking().Where(job => job.TenantId == tenantId && job.Id == scopeId).Select(job => EF.Property<uint>(job, "xmin")).SingleAsync(cancellationToken);
-        BackupVersion.EnsureMatches(version, current);
-        await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE backup_jobs SET \"Name\" = \"Name\" WHERE \"Id\" = {scopeId} AND \"TenantId\" = {tenantId.Value}", cancellationToken);
+        var updated = await context.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE backup_jobs SET \"Name\" = \"Name\" WHERE \"Id\" = {scopeId} AND \"TenantId\" = {tenantId.Value} AND xmin::text = {version.ToString()}", cancellationToken);
+        if (updated == 0) throw new JobVersionConflictException();
     }
 
     private static BandwidthProfileView ToView(BandwidthProfile profile) =>

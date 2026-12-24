@@ -1,4 +1,3 @@
-using BackupPlatform.Application.Backups;
 using System.Text.Json.Serialization;
 using BackupPlatform.Api.Monitoring;
 using BackupPlatform.Application.Monitoring;
@@ -85,6 +84,7 @@ public sealed class WebhookTransportRequest
     public bool? Enabled { get; init; }
     public string? Endpoint { get; init; }
     public string? Authentication { get; init; }
+    public string? Version { get; init; }
 }
 
 public sealed record NotificationChannelListResponse(IReadOnlyList<NotificationChannelView> Items);
@@ -109,7 +109,7 @@ public sealed record SmsTransportResponse(
     bool HasSecret, DateTimeOffset? SecretUpdatedAt, DateTimeOffset? UpdatedAt, string? Version = null);
 
 public sealed record WebhookTransportResponse(
-    bool Enabled, bool Configured, string? Endpoint, string Authentication, bool HasSecret, DateTimeOffset? SecretUpdatedAt, DateTimeOffset? UpdatedAt);
+    bool Enabled, bool Configured, string? Endpoint, string Authentication, bool HasSecret, DateTimeOffset? SecretUpdatedAt, DateTimeOffset? UpdatedAt, string? Version = null);
 
 public sealed record NotificationTransportsResponse(
     EmailTransportResponse Email,
@@ -160,7 +160,7 @@ public static class NotificationEndpoints
         platform.MapPut("/email/secret", (NotificationSecretRequest r, FeatureFlags f, ICurrentUser u, NotificationTransportService s, CancellationToken c) => SetTransportSecretAsync(NotificationTransports.Email, r, f, u, s, c)).Produces<EmailTransportResponse>();
         platform.MapDelete("/email/secret", (FeatureFlags f, ICurrentUser u, NotificationTransportService s, CancellationToken c) => ClearTransportSecretAsync(NotificationTransports.Email, f, u, s, c)).Produces<EmailTransportResponse>();
         platform.MapPut("/sms/secret", (NotificationSecretRequest r, FeatureFlags f, ICurrentUser u, NotificationTransportService s, CancellationToken c) => SetTransportSecretAsync(NotificationTransports.Sms, r, f, u, s, c)).Produces<SmsTransportResponse>();
-        platform.MapPut("/webhook", PutWebhookTransportAsync).Produces<WebhookTransportResponse>();
+        platform.MapPut("/webhook", PutWebhookTransportAsync).Produces<WebhookTransportResponse>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status409Conflict);
         platform.MapPost("/webhook/test", TestWebhookTransportAsync).Produces<NotificationTestResponse>(StatusCodes.Status202Accepted);
         platform.MapDelete("/sms/secret", (FeatureFlags f, ICurrentUser u, NotificationTransportService s, CancellationToken c) => ClearTransportSecretAsync(NotificationTransports.Sms, f, u, s, c)).Produces<SmsTransportResponse>();
         platform.MapPut("/webhook/secret", (NotificationSecretRequest r, FeatureFlags f, ICurrentUser u, NotificationTransportService s, CancellationToken c) => SetTransportSecretAsync(NotificationTransports.Webhook, r, f, u, s, c)).Produces<WebhookTransportResponse>();
@@ -199,7 +199,6 @@ public static class NotificationEndpoints
     private static bool SmsOff(FeatureFlags flags, string? name) => string.Equals(name, NotificationTransports.Sms, StringComparison.OrdinalIgnoreCase) && !flags.IsEnabled(Features.Sms);
 
     private static IResult FeatureDisabled => Results.NotFound(new { error = "feature_disabled" });
-    private static IResult VersionRequired() => Results.BadRequest(new { error = "invalid_request", field = "version", code = "version_required", message = "Send the current version from the transport answer." });
 
     private static IResult Failure(NotificationOutcome outcome) => outcome switch
     {
@@ -346,13 +345,12 @@ public static class NotificationEndpoints
     private static Task<IResult> PutEmailTransportAsync(EmailTransportRequest request, ICurrentUser user, NotificationTransportService service, CancellationToken cancellationToken) =>
         GuardAsync(async () =>
         {
-            if (BackupVersion.Parse(request.Version) is not { } version) return VersionRequired();
             var values = new Dictionary<string, string?>
             {
                 ["host"] = request.Host, ["port"] = request.Port?.ToString(), ["security"] = request.Security, ["username"] = request.Username,
                 ["fromAddress"] = request.FromAddress, ["fromName"] = request.FromName
             };
-            var result = await service.UpdateAsync(NotificationTransports.Email, new TransportCommand(request.Enabled ?? throw new InvalidNotificationException("enabled", "required"), values, version), PlatformActor(user), cancellationToken);
+            var result = await service.UpdateAsync(NotificationTransports.Email, new TransportCommand(request.Enabled ?? throw new InvalidNotificationException("enabled", "required"), values, request.Version), PlatformActor(user), cancellationToken);
             return result.Succeeded ? Results.Ok(ToEmailResponse(result.Value!)) : Failure(result.Outcome);
         });
 
@@ -364,8 +362,7 @@ public static class NotificationEndpoints
                 ["provider"] = request.Provider, ["endpoint"] = request.Endpoint, ["authentication"] = request.Authentication, ["username"] = request.Username,
                 ["headerName"] = request.HeaderName, ["sender"] = request.Sender
             };
-            if (BackupVersion.Parse(request.Version) is not { } version) return VersionRequired();
-            var result = await service.UpdateAsync(NotificationTransports.Sms, new TransportCommand(request.Enabled ?? throw new InvalidNotificationException("enabled", "required"), values, version), PlatformActor(user), cancellationToken);
+            var result = await service.UpdateAsync(NotificationTransports.Sms, new TransportCommand(request.Enabled ?? throw new InvalidNotificationException("enabled", "required"), values, request.Version), PlatformActor(user), cancellationToken);
             return result.Succeeded ? Results.Ok(ToSmsResponse(result.Value!)) : Failure(result.Outcome);
         });
 
@@ -373,7 +370,7 @@ public static class NotificationEndpoints
         GuardAsync(async () =>
         {
             var values = new Dictionary<string, string?> { ["endpoint"] = request.Endpoint, ["authentication"] = request.Authentication };
-            var result = await service.UpdateAsync(NotificationTransports.Webhook, new TransportCommand(request.Enabled ?? throw new InvalidNotificationException("enabled", "required"), values), PlatformActor(user), cancellationToken);
+            var result = await service.UpdateAsync(NotificationTransports.Webhook, new TransportCommand(request.Enabled ?? throw new InvalidNotificationException("enabled", "required"), values, request.Version), PlatformActor(user), cancellationToken);
             return result.Succeeded ? Results.Ok(ToWebhookResponse(result.Value!)) : Failure(result.Outcome);
         });
 
@@ -432,6 +429,6 @@ public static class NotificationEndpoints
     {
         string? Value(string key) => view.Configuration.TryGetValue(key, out var value) ? value : null;
         return new WebhookTransportResponse(
-            view.Enabled, view.Configured, Value("endpoint"), Value("authentication") ?? "none", view.HasSecret, view.SecretUpdatedAt, view.UpdatedAt);
+            view.Enabled, view.Configured, Value("endpoint"), Value("authentication") ?? "none", view.HasSecret, view.SecretUpdatedAt, view.UpdatedAt, view.Version);
     }
 }
