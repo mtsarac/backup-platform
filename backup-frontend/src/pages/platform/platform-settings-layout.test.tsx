@@ -24,6 +24,7 @@ describe('Platform settings layout', () => {
     expect(within(nav).getByText('Ayarlar')).toBeInTheDocument()
     expect(within(nav).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
       ['Bildirimler', '/platform/notification-transports'],
+      ['Başarısız gönderimler', '/platform/failed-deliveries'],
       ['Bilgisayar ayarları', '/platform/agent-settings'],
     ])
   })

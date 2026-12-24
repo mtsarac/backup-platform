@@ -1,5 +1,5 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { Bell, MonitorCog } from 'lucide-react'
+import { Bell, MailWarning, MonitorCog } from 'lucide-react'
 import { platformPaths } from '@/features/platform/paths'
 import { SettingsLayoutShell } from '@/pages/settings/settings-layout'
 
@@ -13,6 +13,7 @@ export function PlatformSettingsLayout() {
       label: tx('Ayarlar'),
       items: [
         { to: platformPaths.notificationTransports, label: tx('Bildirimler'), icon: Bell },
+        { to: platformPaths.failedDeliveries, label: tx('Başarısız gönderimler'), icon: MailWarning },
         { to: platformPaths.agentSettings, label: tx('Bilgisayar ayarları'), icon: MonitorCog },
       ],
     }]}

@@ -94,7 +94,7 @@ public sealed class MsSqlRestoreVerificationIntegrationTests(MsSqlFixture fixtur
         var plan = (await _harness.BuildRequestAsync(source, name, DatabaseRestoreMode.IsolatedVerification)).Plan;
         var statement = SqlServerRestoreCommandBuilder.BuildRestoreDatabase(name, source.ServerPath, plan.Mappings, replace: false, withChecksum: true, stats: false)
             .Replace(", RECOVERY", ", NORECOVERY", StringComparison.Ordinal);
-        await fixture.ExecuteAsync(statement);
+        await fixture.ExecuteCreatingAsync(name, statement);
         Assert.Equal("RESTORING", (await _harness.StateAsync(name))!.Value.State);
 
         var report = await VerifyAsync(name);
@@ -165,7 +165,7 @@ public sealed class MsSqlRestoreVerificationIntegrationTests(MsSqlFixture fixtur
     {
         var name = _harness.NewVerificationName();
         var request = await _harness.BuildRequestAsync(await _harness.FullBackupAsync(), name, DatabaseRestoreMode.IsolatedVerification);
-        await fixture.ExecuteAsync($"CREATE DATABASE {MsSqlRestoreHarness.Quote(name)}");
+        await fixture.ExecuteCreatingAsync(name, $"CREATE DATABASE {MsSqlRestoreHarness.Quote(name)}");
         await _harness.ExecuteInAsync(name, "CREATE TABLE dbo.Marker (Id int)");
 
         var result = await _harness.ExecuteAsync(request);

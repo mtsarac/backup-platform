@@ -414,6 +414,7 @@ internal sealed class BackupFactConfiguration : IEntityTypeConfiguration<BackupL
         builder.HasOne<BackupRunAttempt>().WithMany().HasForeignKey(fact => new { fact.AttemptId, fact.TenantId })
             .HasPrincipalKey(attempt => new { attempt.Id, attempt.TenantId }).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(fact => new { fact.TenantId, fact.RunId, fact.At });
+        builder.HasIndex(fact => fact.At).HasDatabaseName("ix_backup_lifecycle_facts_failed_at").HasFilter("\"Kind\" = 'BackupRunFailed'");
     }
 }
 

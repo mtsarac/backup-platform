@@ -1,3 +1,4 @@
+using BackupPlatform.StorageProviders.Abstractions;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Backups;
@@ -161,7 +162,7 @@ public sealed class CentralUploadSessionStore(DbContextOptions<PlatformDbContext
         }
         if (offsetBytes > 0) return new(CentralUploadOpen.OffsetMismatch);
         var sessionId = Guid.NewGuid();
-        var temporaryKey = finalKey[..^final.FileName.Length] + "." + final.FileName + "." + Guid.NewGuid().ToString("N") + ".partial";
+        var temporaryKey = finalKey[..^final.FileName.Length] + TemporaryObjectName.Unique(final.FileName);
         try
         {
             await context.Database.ExecuteSqlInterpolatedAsync($"""
@@ -184,7 +185,7 @@ public sealed class CentralUploadSessionStore(DbContextOptions<PlatformDbContext
         if (sessionId == Guid.Empty || sizeBytes <= 0 || leaseDuration <= TimeSpan.Zero
             || !ManagedBackupLayout.TryParseStorageKey(finalKey, out var final) || final is null || final.IsPartial
             || !ManagedBackupLayout.TryParseStorageKey(temporaryKey, out var temporary) || temporary is null || !temporary.IsPartial
-            || !ManagedBackupLayout.IsPartialSibling(finalKey, temporaryKey)) return refused;
+            || !TemporaryObjectName.IsSibling(finalKey, temporaryKey)) return refused;
         await using var context = PlatformOperationsDbContext.CreateScoped(options, command.TenantId);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (!await BackupRunQueries.LockAgentAsync(context, command.TenantId, command.AgentId, cancellationToken)) return refused;

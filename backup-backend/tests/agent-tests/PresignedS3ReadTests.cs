@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Time.Testing;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -51,6 +52,64 @@ public sealed class PresignedS3ReadTests
 
     private static HttpTaskStorageProviderFactory Factory(HttpClient http) =>
         new(http, new AgentBackendEndpoint(new Uri("https://backup.example.test/")), new FakeCredentialStore(TestIdentity.Create()));
+
+    [Fact]
+    public async Task A_later_part_gets_a_new_grant_when_the_one_from_preparing_has_expired()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero));
+        using var handler = new FakeHttpHandler
+        {
+            Respond = (request, _) =>
+            {
+                var uri = request.RequestUri!;
+                if (uri.Host == "backup.example.test")
+                {
+                    var until = clock.GetUtcNow().AddMinutes(2);
+                    var signed = $"https://s3.example.test/bucket/object?until={until.UtcTicks}";
+                    return Task.FromResult(FakeHttpHandler.Json(HttpStatusCode.OK, JsonSerializer.Serialize(new TaskStorageAccessResponse
+                    {
+                        ProviderType = "s3", ExpiresAt = until, GetUrl = signed, HeadUrl = signed
+                    }, JsonSerializerOptions.Web)));
+                }
+                var valid = clock.GetUtcNow().UtcTicks < long.Parse(uri.Query.Split('=')[1], System.Globalization.CultureInfo.InvariantCulture);
+                return Task.FromResult(valid
+                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Payload) }
+                    : new HttpResponseMessage(HttpStatusCode.Forbidden));
+            }
+        };
+        using var http = new HttpClient(handler);
+        var factory = new HttpTaskStorageProviderFactory(http, new AgentBackendEndpoint(new Uri("https://backup.example.test/")),
+            new FakeCredentialStore(TestIdentity.Create()), time: clock);
+        var parts = Enumerable.Range(1, 2).Select(ordinal => new RestoreTaskPart
+        {
+            Ordinal = ordinal, ArtifactId = Guid.NewGuid(), ReplicaId = Guid.NewGuid(),
+            Source = new RestoreTaskSource
+            {
+                Access = "AgentDirect", StorageProvider = "s3", StorageTarget = Guid.NewGuid().ToString("D"),
+                StorageKey = $"backups/part-{ordinal}.bak", SizeBytes = Payload.Length, Checksum = new string('a', 64)
+            }
+        }).ToArray();
+        var task = new RestoreTaskSnapshot
+        {
+            OperationId = Guid.NewGuid(), AttemptId = Guid.NewGuid(), TenantId = Guid.NewGuid(), LeaseToken = Guid.NewGuid(),
+            Parts = parts, Target = new RestoreTaskTarget { Host = "database.test" }
+        };
+        var providers = parts.Select(part => factory.CreateRestore(task, part)).ToArray();
+        for (var index = 0; index < parts.Length; index++)
+            Assert.NotNull(await providers[index].GetMetadataAsync(new StorageObjectKey(parts[index].Source.StorageKey), default));
+
+        clock.Advance(TimeSpan.FromMinutes(3));
+        await using (var stream = await providers[1].OpenReadAsync(new StorageObjectKey(parts[1].Source.StorageKey), default))
+        using (var copy = new MemoryStream())
+        {
+            await stream.CopyToAsync(copy);
+            Assert.Equal(Payload, copy.ToArray());
+        }
+
+        var grants = handler.Requests.Where(request => request.Method == HttpMethod.Post).ToArray();
+        Assert.Equal(new[] { parts[0].ArtifactId, parts[1].ArtifactId, parts[1].ArtifactId }.Select(id => id.ToString("D")),
+            grants.Select(request => request.Headers[TaskStorageProtocol.ArtifactHeader]));
+    }
 
     [Theory]
     [InlineData("downloads", "/storage/access")]
@@ -110,6 +169,7 @@ public sealed class PresignedS3ReadTests
         Assert.Equal(new[] { HttpMethod.Post, HttpMethod.Get }, handler.Requests.Select(request => request.Method));
         Assert.Equal("/api/agent/restore-tasks/" + task.AttemptId.ToString("D") + "/storage/access", handler.Requests[0].Uri.AbsolutePath);
         Assert.Equal(task.OperationId.ToString("D"), handler.Requests[0].Headers[TaskStorageProtocol.RestoreHeader]);
+        Assert.Equal(task.Parts[0].ArtifactId.ToString("D"), handler.Requests[0].Headers[TaskStorageProtocol.ArtifactHeader]);
         Assert.Equal(GetUrl, handler.Requests[1].Uri);
     }
 }

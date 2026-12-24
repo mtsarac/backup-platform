@@ -1,3 +1,4 @@
+using BackupPlatform.StorageProviders.Abstractions;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Contracts.Backups;
@@ -357,7 +358,7 @@ public sealed class AgentReplicaRepairUnitTests
     {
         var h = new Harness();
         var slash = h.Operation.TargetKey!.LastIndexOf('/');
-        var partial = $"{h.Operation.TargetKey[..slash]}/.{h.Operation.TargetKey[(slash + 1)..]}.{Guid.NewGuid():N}.partial";
+        var partial = $"{h.Operation.TargetKey[..slash]}/{TemporaryObjectName.Unique(h.Operation.TargetKey[(slash + 1)..])}";
 
         await h.CompleteAsync(new() { Outcome = ReplicaRepairOutcomes.Failed, FailureCode = ReplicaRepairFailureCodes.StorageWriteFailed, OrphanKey = partial });
 

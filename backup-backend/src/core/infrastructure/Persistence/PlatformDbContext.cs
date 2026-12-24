@@ -155,6 +155,8 @@ public class PlatformDbContext : DbContext
     public DbSet<PlatformAlertCondition> PlatformAlertConditions => Set<PlatformAlertCondition>();
     public DbSet<PlatformAlertDelivery> PlatformAlertDeliveries => Set<PlatformAlertDelivery>();
     public DbSet<PlatformAlertSettings> PlatformAlertSettings => Set<PlatformAlertSettings>();
+    public DbSet<PlatformFailedRunDigestState> PlatformFailedRunDigestState => Set<PlatformFailedRunDigestState>();
+    public DbSet<PlatformFailedRunDigestEntry> PlatformFailedRunDigestEntries => Set<PlatformFailedRunDigestEntry>();
     public DbSet<DiscoveryAgentState> DiscoveryAgentStates => Set<DiscoveryAgentState>();
     public DbSet<DiscoveredInstance> DiscoveredInstances => Set<DiscoveredInstance>();
     public DbSet<DiscoveredDatabase> DiscoveredDatabases => Set<DiscoveredDatabase>();
@@ -218,6 +220,7 @@ public class PlatformDbContext : DbContext
         modelBuilder.Entity<NotificationEvent>().HasQueryFilter(notification =>
             IsPlatformOperations || (CurrentTenantId != null && notification.TenantId == CurrentTenantId));
         modelBuilder.Entity<UserNotification>().HasQueryFilter(_ => IsPlatformOperations);
+        modelBuilder.Entity<PlatformFailedRunDigestEntry>().HasQueryFilter(_ => IsPlatformOperations);
         modelBuilder.Entity<BackupDeletionRecord>().HasQueryFilter(record =>
             IsPlatformOperations || (CurrentTenantId != null && record.TenantId == CurrentTenantGuid));
         modelBuilder.Entity<BackupCapacityCounter>().HasQueryFilter(counter =>

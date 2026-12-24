@@ -116,6 +116,7 @@ public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : ICla
         request.Headers.Add("X-Backup-Agent-Protocol", "1.0");
         request.Headers.Add(TaskStorageProtocol.LeaseHeader, Guid.NewGuid().ToString("D"));
         request.Headers.Add(TaskStorageProtocol.RestoreHeader, Guid.NewGuid().ToString("D"));
+        request.Headers.Add(TaskStorageProtocol.ArtifactHeader, Guid.NewGuid().ToString("D"));
 
         using var response = await scenario.World.Anonymous.SendAsync(request);
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);

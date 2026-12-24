@@ -7,7 +7,7 @@ import type { ReactNode } from 'react'
 import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setFeatureFlags } from '@/features/feature-flags/feature-flags'
-import { ApiError } from '@/lib/api/client'
+import { ApiError, apiRequest } from '@/lib/api/client'
 import { errorMessage } from '@/lib/api/failure-messages'
 import { makeRun } from '@/features/backups/test-data'
 import { runStatuses } from '@/features/backups/presentation'
@@ -109,6 +109,23 @@ describe('run detail controls and attention', () => {
     expect(screen.queryByRole('link', { name: 'Geri yükle' })).not.toBeInTheDocument()
     if (status === 'Failed') expect(screen.getAllByRole('button', { name: 'Yeniden dene' }).length).toBeGreaterThan(0)
     else expect(screen.getByRole('button', { name: 'Duraklat' })).toBeInTheDocument()
+  })
+  it('does not ask for restore tests before the run has an artifact', async () => {
+    renderDetail()
+    await waitFor(() => expect(screen.getByText('Yedekleme denemesi özeti')).toBeInTheDocument())
+    await act(async () => { await Promise.resolve() })
+    const urls = vi.mocked(apiRequest).mock.calls.map(call => String(call[0]))
+    expect(urls.some(url => url.includes('/restores'))).toBe(false)
+    expect(urls.some(url => url.includes('artifactId=missing'))).toBe(false)
+    expect(screen.getByText('Geri yükleme testi', { selector: 'dt' }).closest('div')).toHaveTextContent('Bilinmiyor')
+  })
+
+  it('asks for restore tests with the artifact id once the run has an artifact', async () => {
+    const run = makeRun({ status: 'Succeeded' })
+    run.attempts[0]!.artifacts = [{ id: 'artifact-a', sizeBytes: 4096, replicas: [] } as unknown as BackupArtifact]
+    state.query.data = run
+    renderDetail()
+    await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(call => String(call[0]).includes('artifactId=artifact-a'))).toBe(true))
   })
   it('links a missing run back to the run list', () => {
     state.query.data = undefined

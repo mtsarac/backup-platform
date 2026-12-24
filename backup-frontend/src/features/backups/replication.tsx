@@ -11,7 +11,7 @@ import { useClientTable } from '@/features/lists/use-client-table'
 import type { ReplicaRepairOperation, ReplicationDestination, ReplicationHealth } from '@/features/artifacts/types'
 import { failureMessage } from '@/lib/api/failure-messages'
 import { isRepairRunning } from '@/features/artifacts/hooks'
-import { formatDateTime } from '@/lib/format'
+import { formatBytes, formatDateTime } from '@/lib/format'
 import { storageProviderLabel } from '@/features/storage-connections/labels'
 import { actionName } from '@/lib/accessible-name'
 
@@ -128,7 +128,7 @@ function RunningRepair({ repair }: { repair: ReplicaRepairOperation }) {
   const progress = repair.cancellationRequestedAt ? tx('Onarımın iptali istendi.')
     : repair.status === 'InProgress' ? tx('Sağlam kopyadan aktarılıyor ve doğrulanıyor')
       : repair.attemptCount > 0 ? null : tx('Onarım sırada bekliyor')
-  if (progress) return <p className="font-medium text-foreground">{progress}{repair.status === 'InProgress' && repair.transferredBytes > 0 && tx(" · {0} MB aktarıldı", { "0": Math.round(repair.transferredBytes / (1024 * 1024)) })}</p>
+  if (progress) return <p className="font-medium text-foreground">{progress}{repair.status === 'InProgress' && repair.transferredBytes > 0 && tx(" · {0} aktarıldı", { "0": formatBytes(repair.transferredBytes) })}</p>
   return <p className="font-medium text-warning">{tx("Otomatik yeniden deneme bekleniyor (Deneme")}{' '}{repair.attemptCount} / {repair.maxAttempts}){repair.nextRetryAt && tx(" · Sonraki: {0}", { "0": formatDateTime(repair.nextRetryAt) })}{repair.lastFailureCode && tx(" · Son hata: {0}", { "0": failureMessage(repair.lastFailureCode, 'repair') })}</p>
 }
 

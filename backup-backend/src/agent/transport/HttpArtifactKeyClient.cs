@@ -14,11 +14,11 @@ public sealed class HttpArtifactKeyClient(HttpClient http, AgentBackendEndpoint 
 {
     private const int DekLength = 32;
 
-    public async Task<byte[]> UnwrapAsync(Guid attemptId, Guid leaseToken, Guid restoreOperationId, CancellationToken cancellationToken)
+    public async Task<byte[]> UnwrapAsync(Guid attemptId, Guid leaseToken, Guid restoreOperationId, Guid artifactId, CancellationToken cancellationToken)
     {
-        if (attemptId == Guid.Empty || leaseToken == Guid.Empty || restoreOperationId == Guid.Empty)
+        if (attemptId == Guid.Empty || leaseToken == Guid.Empty || restoreOperationId == Guid.Empty || artifactId == Guid.Empty)
         {
-            throw new ArgumentException("An attempt, lease and restore operation are required.");
+            throw new ArgumentException("An attempt, lease, restore operation and artifact are required.");
         }
 
         var identity = await identities.LoadAsync(cancellationToken).ConfigureAwait(false)
@@ -28,6 +28,7 @@ public sealed class HttpArtifactKeyClient(HttpClient http, AgentBackendEndpoint 
         request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.ToString());
         request.Headers.TryAddWithoutValidation(TaskStorageProtocol.LeaseHeader, leaseToken.ToString("D"));
         request.Headers.TryAddWithoutValidation(TaskStorageProtocol.RestoreHeader, restoreOperationId.ToString("D"));
+        request.Headers.TryAddWithoutValidation(TaskStorageProtocol.ArtifactHeader, artifactId.ToString("D"));
         try
         {
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);

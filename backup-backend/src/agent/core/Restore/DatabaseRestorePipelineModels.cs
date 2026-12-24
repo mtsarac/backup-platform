@@ -127,7 +127,7 @@ public sealed record DatabaseRestorePipelineRequest
 
 public sealed record RestoreStageRecord(RestoreExecutionStage Stage, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt);
 
-public sealed record RestorePipelineFailure(string Code, RestoreExecutionStage Stage, string ReasonCode, string Message);
+public sealed record RestorePipelineFailure(string Code, RestoreExecutionStage Stage, string ReasonCode, string Message, int? Part = null);
 
 public sealed record DatabaseRestorePipelineResult
 {

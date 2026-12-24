@@ -12,7 +12,7 @@ const work = mkdtempSync(path.join(tmpdir(), 'design-language-'))
 writeFileSync(path.join(work, '.oxlintrc.json'), JSON.stringify({
   plugins: ['react'],
   jsPlugins: [plugin],
-  rules: { 'design-language/no-raw-table': 'warn', 'design-language/no-base-control': 'warn', 'design-language/no-em-dash': 'warn', 'design-language/no-comments': 'warn', 'design-language/no-literal-colors': 'warn', 'design-language/no-palette-classes': 'warn', 'design-language/no-decorative-effects': 'warn' },
+  rules: { 'design-language/no-raw-table': 'warn', 'design-language/no-base-control': 'warn', 'design-language/no-em-dash': 'warn', 'design-language/no-comments': 'warn', 'design-language/no-literal-colors': 'warn', 'design-language/no-palette-classes': 'warn', 'design-language/no-decorative-effects': 'warn', 'design-language/no-hand-format': 'warn' },
 }))
 
 afterAll(() => rmSync(work, { recursive: true, force: true }))
@@ -151,5 +151,30 @@ describe('no-decorative-effects', () => {
 
   it('accepts flat surfaces and state transitions', () => {
     expect(codes('effect-ok.tsx', `export const A = () => <div className="bg-muted border-border shadow-none transition-colors" />`)).toEqual([])
+  })
+})
+
+describe('no-hand-format', () => {
+  it.each([
+    ['locale string', `export const A = (n: number) => n.toLocaleString('tr-TR')\n`],
+    ['locale date', `export const A = (d: Date) => d.toLocaleDateString('tr-TR')\n`],
+    ['fixed digits', `export const A = (n: number) => n.toFixed(1)\n`],
+    ['number format', `export const A = (n: number) => new Intl.NumberFormat('tr-TR').format(n)\n`],
+    ['relative time', `export const A = (d: Date) => new Intl.RelativeTimeFormat('tr-TR').format(1, 'day')\n`],
+    ['date style', `export const A = (d: Date) => new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium' }).format(d)\n`],
+    ['call date style', `export const A = (d: Date) => Intl.DateTimeFormat('tr-TR', { timeStyle: 'short' }).format(d)\n`],
+  ])('warns on %s', (name, source) => {
+    expect(codes(`hand-${name.replaceAll(' ', '-')}.ts`, source)).toEqual([expect.stringContaining('no-hand-format')])
+  })
+
+  it('accepts the shared formatters and non-display Intl uses', () => {
+    const shared = `import { formatBytes, formatDateTime } from '@/lib/format'\nexport const A = (n: number, d: Date) => [formatBytes(n), formatDateTime(d)]\n`
+    const calendar = `export const A = (locale: string) => new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(new Date())\n`
+    const parts = `export const A = (d: Date, zone: string) => new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric' }).formatToParts(d)\n`
+    const zone = `export const A = () => Intl.DateTimeFormat().resolvedOptions().timeZone\n`
+    expect(codes('hand-shared.ts', shared)).toEqual([])
+    expect(codes('hand-calendar.ts', calendar)).toEqual([])
+    expect(codes('hand-parts.ts', parts)).toEqual([])
+    expect(codes('hand-zone.ts', zone)).toEqual([])
   })
 })

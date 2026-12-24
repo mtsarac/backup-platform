@@ -35,7 +35,7 @@ export function ReplicaRepair({ artifact, replication }: { artifact: BackupArtif
     && sources.some((replica) => (target.storageConnectionId ? replica.storageConnectionId !== target.storageConnectionId : replica.storageProvider !== target.storageProvider)
       && (target.storageProvider !== 'local' || ['sftp', 'google-drive', 's3', 'smb'].includes(replica.storageProvider)))
   const nameOf = (target: ReplicationDestination) => (target.storageConnectionId ? names.get(target.storageConnectionId) : undefined) ?? storageProviderLabel(target.storageProvider)
-  const finishedShown = watched?.status === 'Succeeded' || watched?.status === 'Cancelled'
+  const finishedShown = watched?.status === 'Succeeded' || watched?.status === 'Cancelled' || watched?.status === 'Failed'
 
   const finished = repairs.data?.filter((repair) => !isRepairRunning(repair)).map((repair) => repair.id).join()
   const seenFinished = useRef(finished)

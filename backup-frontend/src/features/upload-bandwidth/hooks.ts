@@ -3,6 +3,8 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 import { assignBandwidthProfile, deleteBandwidthProfile, getBandwidthProfiles, getUploadBandwidth, saveBandwidthProfile, setUploadBandwidth } from './api'
 import type { BandwidthTarget, TransferScheduleWindowDto } from './types'
 import { ApiError } from '@/lib/api/client'
+import { formatExactRate } from './units'
+import { tx } from '@/lib/i18n'
 
 export const uploadBandwidthQueryKeys = {
   all: (tenantId: string) => ['tenant', tenantId, 'upload-bandwidth'] as const,
@@ -12,6 +14,12 @@ export function useUploadBandwidth() {
   const { tenantId } = useTenant()
   return useQuery({ queryKey: uploadBandwidthQueryKeys.all(tenantId), queryFn: ({ signal }) => getUploadBandwidth(tenantId, signal) })
 }
+export function useBandwidthTechnicalItems(target: BandwidthTarget) {
+  const data = useUploadBandwidth().data
+  const entry = target.scope === 'tenant' ? data?.tenant : target.scope === 'agent' ? data?.agents?.find(item => item.agentId === target.id) : data?.jobs?.find(item => item.jobId === target.id)
+  return entry?.bytesPerSecond != null ? [{ label: tx('Yükleme hızı sınırı'), value: formatExactRate(entry.bytesPerSecond) }] : []
+}
+
 async function assertUnchanged(tenantId: string, target: BandwidthTarget, key: 'bytesPerSecond' | 'profileId', was: number | string | null, next: number | string | null) {
   const data = await getUploadBandwidth(tenantId)
   const entry = target.scope === 'tenant' ? data.tenant : target.scope === 'agent' ? data.agents?.find(item => item.agentId === target.id) : data.jobs?.find(item => item.jobId === target.id)

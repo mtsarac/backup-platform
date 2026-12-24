@@ -1,3 +1,4 @@
+using BackupPlatform.Agent.Core.Tasks;
 using System.Text.Json;
 using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Restore;
@@ -336,6 +337,22 @@ public sealed class RestoreTaskWorkerTests
         Assert.Equal(2, harness.Pipeline.Calls.Count);
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public async Task A_task_of_another_protocol_version_is_answered_with_a_refusal(int offset)
+    {
+        await using var harness = new RestoreTaskHarness();
+        var envelope = harness.Envelope();
+        harness.Start();
+
+        Assert.True(harness.Worker.TryPublish(envelope with { Restore = envelope.Restore! with { Version = RestoreTaskProtocol.CurrentVersion + offset } }));
+        await Wait.UntilAsync(() => harness.Client.Completions.Count == 1, "refusal");
+
+        Assert.Equal(RestoreAgentFailureCodes.ProtocolVersionUnsupported, Assert.Single(harness.Client.Completions).FailureCode);
+        Assert.Empty(harness.Pipeline.Calls);
+    }
+
     [Fact]
     public async Task Unsupported_type_protocol_identity_and_expired_claims_are_not_executed()
     {
@@ -347,7 +364,6 @@ public sealed class RestoreTaskWorkerTests
         Assert.False(harness.Worker.TryPublish(envelope with { Restore = null }));
         Assert.False(harness.Worker.TryPublish(envelope with { Id = Guid.NewGuid().ToString() }));
         Assert.False(harness.Worker.TryPublish(envelope with { Id = "not-a-guid" }));
-        Assert.False(harness.Worker.TryPublish(envelope with { Restore = restore with { Version = RestoreTaskProtocol.CurrentVersion + 1 } }));
         Assert.False(harness.Worker.TryPublish(envelope with { Restore = restore with { LeaseExpiresAt = harness.Time.GetUtcNow() } }));
         Assert.False(harness.Worker.TryPublish(envelope with { Restore = restore with { LeaseToken = Guid.Empty } }));
         Assert.False(harness.Worker.TryPublish(envelope with { Restore = restore with { OperationId = Guid.Empty } }));
@@ -560,8 +576,10 @@ public sealed class RestoreTaskWorkerTests
         Assert.Equal("Unknown", completion.TargetState);
     }
 
-    [Fact]
-    public async Task A_result_with_a_very_large_report_is_bounded_and_keeps_what_failed()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(512)]
+    public async Task A_result_with_a_very_large_report_is_bounded_and_keeps_what_failed(int partCount)
     {
         await using var harness = new RestoreTaskHarness();
         harness.Pipeline.Execute = (request, _, _) =>
@@ -582,13 +600,17 @@ public sealed class RestoreTaskWorkerTests
             });
         };
         harness.Start();
-        Assert.True(harness.Worker.TryPublish(harness.Envelope()));
+        var envelope = harness.Envelope();
+        var part = envelope.Restore!.Parts[0];
+        var parts = Enumerable.Range(1, partCount).Select(ordinal => part with { Ordinal = ordinal, ArtifactId = Guid.NewGuid() }).ToArray();
+        Assert.True(harness.Worker.TryPublish(envelope with { Restore = envelope.Restore with { Parts = parts } }));
         await Wait.UntilAsync(() => harness.Client.Completions.Count == 1, "large result");
 
         var completion = Assert.Single(harness.Client.Completions);
         Assert.Equal("Succeeded", completion.Status);
         var json = JsonSerializer.Serialize(completion.Result, JsonSerializerOptions.Web);
-        Assert.True(json.Length < 64 * 1024, $"serialized result is {json.Length} characters");
+        Assert.True(json.Length <= RestoreTaskResultMapper.MaxResultJsonLength, $"serialized result is {json.Length} characters");
+        Assert.Equal(partCount, completion.Result!.Parts!.Count);
         Assert.Contains(completion.Result!.PreCheck, item => item.CheckId == "target.important" && item.Status == "Warning");
         Assert.Contains(completion.Result.Warnings, warning => warning.Code == "result-truncated");
         Assert.All(completion.Result.PreCheck, item => Assert.True(item.Message.Length <= 300));

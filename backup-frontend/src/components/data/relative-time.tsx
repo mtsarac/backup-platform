@@ -3,6 +3,8 @@ import { formatDateTime, formatRelativeTime } from '@/lib/format'
 
 export function RelativeTime({ value }: { value: string | null | undefined }) {
   useLanguage()
-  if (!value || Number.isNaN(Date.parse(value))) return <span>-</span>
-  return <time dateTime={value} title={formatDateTime(value)}>{formatRelativeTime(value)}</time>
+  if (!value) return <span>-</span>
+  const text = formatRelativeTime(value)
+  if (text === '-') return <span>-</span>
+  return <time dateTime={value} title={formatDateTime(value)}>{text}</time>
 }

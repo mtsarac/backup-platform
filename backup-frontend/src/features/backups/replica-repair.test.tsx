@@ -116,7 +116,7 @@ describe('repair of a copy on the backup page', () => {
     repairs = [repair({ transferredBytes: 2 * 1024 * 1024 })]
     serve(artifact())
     const user = await openCopies()
-    expect(await screen.findByText(/Sağlam kopyadan aktarılıyor ve doğrulanıyor/)).toHaveTextContent('2 MB aktarıldı')
+    expect(await screen.findByText(/Sağlam kopyadan aktarılıyor ve doğrulanıyor/)).toHaveTextContent('2,1 MB aktarıldı')
     expect(repairButton()).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /^Onarımı iptal et - / }))

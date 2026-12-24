@@ -404,7 +404,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         Assert.Equal(BackupStatus.AgentLost, (await ReloadAsync(multi, started.Id)).Attempts.Single(attempt => attempt.Id == claim.Attempt.Id).Status);
         var finalKey = Key("sftp", claim);
         var slash = finalKey.LastIndexOf('/');
-        var partialKey = finalKey[..(slash + 1)] + "." + finalKey[(slash + 1)..] + ".partial";
+        var partialKey = finalKey[..(slash + 1)] + BackupPlatform.StorageProviders.Abstractions.TemporaryObjectName.Fixed(finalKey[(slash + 1)..]);
         var lockId = BackupPlatform.Infrastructure.Backups.BackupTransferLock.Id(multi.Sftp.Id, partialKey);
         await using (var writer = fixture.CreatePlatformContext())
             await writer.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO backup_transfer_leases (\"LockId\",\"OwnerId\",\"ExpiresAt\") VALUES ({lockId}, {Guid.NewGuid()}, clock_timestamp() + interval '5 minutes')");

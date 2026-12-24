@@ -1,7 +1,13 @@
 import { apiRequest, tenantPath } from '@/lib/api/client'
 import type { BandwidthProfile, BandwidthTarget, SaveBandwidthProfileInput, UploadBandwidth, UploadBandwidthAssignment, UploadBandwidthLimit } from './types'
 
-export const getUploadBandwidth = (tenantId: string, signal?: AbortSignal) => apiRequest<UploadBandwidth>(tenantPath(tenantId, 'upload-bandwidth'), { signal })
+const NO_PROFILE = '00000000-0000-0000-0000-000000000000'
+const withoutEmptyProfile = <T extends { profileId?: string | null }>(entry: T): T => entry.profileId === NO_PROFILE ? { ...entry, profileId: null } : entry
+
+export async function getUploadBandwidth(tenantId: string, signal?: AbortSignal) {
+  const data = await apiRequest<UploadBandwidth>(tenantPath(tenantId, 'upload-bandwidth'), { signal })
+  return { ...data, tenant: data.tenant && withoutEmptyProfile(data.tenant), agents: data.agents?.map(withoutEmptyProfile), jobs: data.jobs?.map(withoutEmptyProfile) }
+}
 
 function targetPath(tenantId: string, target: BandwidthTarget) {
   if (target.scope === 'tenant') return tenantPath(tenantId, 'upload-bandwidth/tenant')

@@ -36,7 +36,7 @@ internal sealed class OrchestrationSqlSource : IAsyncDisposable
 
     public async Task InitializeAsync()
     {
-        await ExecuteAsync($"CREATE DATABASE [{DatabaseName}]");
+        await ExecuteAsync($"CREATE DATABASE [{DatabaseName}]", () => ExecuteAsync($"IF DB_ID(N'{DatabaseName}') IS NOT NULL DROP DATABASE [{DatabaseName}]"));
         _created = true;
         await ExecuteAsync($"""
             ALTER DATABASE [{DatabaseName}] SET RECOVERY SIMPLE;
@@ -64,7 +64,7 @@ internal sealed class OrchestrationSqlSource : IAsyncDisposable
         return Convert.ToInt32(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    private Task ExecuteAsync(string sql) => SqlServerDeadlockRetry.RunAsync(async () =>
+    private Task ExecuteAsync(string sql, Func<Task>? beforeRetry = null) => SqlServerDeadlockRetry.RunAsync(async () =>
     {
         await using var connection = new SqlConnection(_connectionString);
         await connection.OpenAsync();
@@ -72,7 +72,7 @@ internal sealed class OrchestrationSqlSource : IAsyncDisposable
         command.CommandText = sql;
         command.CommandTimeout = 180;
         await command.ExecuteNonQueryAsync();
-    });
+    }, beforeRetry);
 
     public async ValueTask DisposeAsync()
     {

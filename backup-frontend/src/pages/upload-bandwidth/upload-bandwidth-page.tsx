@@ -18,6 +18,7 @@ import { useBandwidthProfiles, useDeleteBandwidthProfile, useUploadBandwidth } f
 import type { BandwidthProfile } from '@/features/upload-bandwidth/types'
 import { DAYS, describeSchedule } from '@/features/upload-bandwidth/schedule'
 import { formatExactRate } from '@/features/upload-bandwidth/units'
+import { formatTimeOnly } from '@/lib/format'
 import { actionName } from '@/lib/accessible-name'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { useClientTable } from '@/features/lists/use-client-table'
@@ -76,7 +77,7 @@ export function UploadBandwidthPage() {
             { label: tx("{0} · Kimlik", { "0": p.name }), value: p.id },
             { label: tx("{0} · Zaman dilimi", { "0": p.name }), value: p.timeZoneId },
             ...p.windows.map(w => ({
-              label: tx("{0} · {1} {2}–{3}", { "0": p.name, "1": DAYS.find(d => d.value === w.dayOfWeek)?.label() ?? w.dayOfWeek, "2": w.startTime.slice(0, 5), "3": w.endTime.slice(0, 5) }),
+              label: tx("{0} · {1} {2}–{3}", { "0": p.name, "1": DAYS.find(d => d.value === w.dayOfWeek)?.label() ?? w.dayOfWeek, "2": formatTimeOnly(w.startTime), "3": formatTimeOnly(w.endTime) }),
               value: formatExactRate(w.bytesPerSecond),
             })),
           ])} />

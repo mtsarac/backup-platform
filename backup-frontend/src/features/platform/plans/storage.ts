@@ -1,4 +1,5 @@
 import { currentLocale, tx } from '@/lib/i18n'
+import { formatNumber } from '@/lib/format'
 export const BYTES_PER_GB = 1_000_000_000
 export const MAX_STORAGE_BYTES = 1_000_000_000_000_000
 const BYTES_PER_MILLI_GB = 1_000_000
@@ -17,11 +18,11 @@ function wholeGb(bytes: number) {
 export function formatGb(bytes: number | null): string {
   if (bytes === null) return tx('Limitsiz')
   const digits = fraction(bytes)
-  return `${wholeGb(bytes).toLocaleString(currentLocale())}${digits ? `${currentLocale() === 'tr-TR' ? ',' : '.'}${digits}` : ''} GB`
+  return `${formatNumber(wholeGb(bytes))}${digits ? `${currentLocale() === 'tr-TR' ? ',' : '.'}${digits}` : ''} GB`
 }
 
 export function formatExactBytes(bytes: number): string {
-  return tx("{0} bayt", { "0": bytes.toLocaleString(currentLocale()) })
+  return tx("{0} bayt", { "0": formatNumber(bytes) })
 }
 
 export function toGbInput(bytes: number): string {

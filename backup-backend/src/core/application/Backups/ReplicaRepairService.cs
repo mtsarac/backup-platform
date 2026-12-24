@@ -169,9 +169,10 @@ public sealed partial class ReplicaRepairService(
             var destinationProvider = storageResolver.Resolve(tenantId, targetDestination.StorageProvider, destinationTarget);
             if (destinationProvider is null)
             {
+                var fenced = gate?.IsFenced(tenantId.Value) == true;
                 await FailOrRetryAsync(ops, claimed, leaseToken,
-                    gate?.IsFenced(tenantId.Value) == true ? WorkspaceFenceRefusal.StorageMoving : ReplicaRepairFailureCodes.DestinationNotConfigured,
-                    "Destination storage provider is not configured or resolved.", CancellationToken.None);
+                    fenced ? WorkspaceFenceRefusal.StorageMoving : ReplicaRepairFailureCodes.DestinationNotConfigured,
+                    fenced ? WorkspaceFenceRefusal.StorageMovingMessage : "Destination storage provider is not configured or resolved.", CancellationToken.None);
                 return await ops.GetOperationAsync(tenantId, artifactId, operationId, CancellationToken.None);
             }
 
