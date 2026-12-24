@@ -29,7 +29,8 @@ const eventText = (item: FailedDelivery) => [item.subjectName, eventTypeLabels[i
 const channelText = (item: FailedDelivery) => `${kindLabels[item.channelKind] ?? item.channelName} · ${item.targetDisplay}`
 const storedChannelText = (item: FailedDelivery) => `${item.channelName} · ${item.targetDisplay}`
 const suppressed = (item: FailedDelivery) => item.errorCode === 'hourly_cap' || item.errorCode === 'burst_limited'
-const hasTenant = (item: FailedDelivery) => Boolean(item.tenantId) && item.tenantId !== '00000000-0000-0000-0000-000000000000'
+const emptyTenantId = '00000000-0000-0000-0000-000000000000'
+const hasTenant = (item: FailedDelivery) => Boolean(item.tenantId) && item.tenantId !== emptyTenantId
 
 function deliveryTarget(item: FailedDelivery): { href: string; label: string } | null {
   const tenant = encodeURIComponent(item.tenantId)
