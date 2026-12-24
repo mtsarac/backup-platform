@@ -105,9 +105,9 @@ public sealed class StoppedDeletionAlertIntegrationTests
             Assert.Equal(1, await service.SweepAsync(default));
             Assert.Equal(1, await world.Processor().ProcessAsync("owner-1", default));
             Assert.Single(smtp.Messages);
-            Assert.Contains("deletions", SubjectOf(smtp.Messages[0]), StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("1 copies", BodyOf(smtp.Messages[0]));
-            Assert.Contains("1 workspaces", BodyOf(smtp.Messages[0]));
+            Assert.Contains("silme", SubjectOf(smtp.Messages[0]), StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("1 yedek kopyasının", BodyOf(smtp.Messages[0]));
+            Assert.Contains("1 çalışma alanında", BodyOf(smtp.Messages[0]));
             Assert.Contains("Acme (1)", BodyOf(smtp.Messages[0]));
             var condition = Assert.Single(await world.ConditionsAsync());
             Assert.Equal("deletions:stopped", condition.Key);
@@ -146,8 +146,8 @@ public sealed class StoppedDeletionAlertIntegrationTests
             Assert.Equal(1, await world.Service(await SourceAsync(store, world.Clock.GetUtcNow())).SweepAsync(default));
             Assert.Equal(1, await world.Processor().ProcessAsync("owner-2", default));
             Assert.Equal(2, smtp.Messages.Count);
-            Assert.Contains("2 copies", BodyOf(smtp.Messages[1]));
-            Assert.Contains("2 workspaces", BodyOf(smtp.Messages[1]));
+            Assert.Contains("2 yedek kopyasının", BodyOf(smtp.Messages[1]));
+            Assert.Contains("2 çalışma alanında", BodyOf(smtp.Messages[1]));
             Assert.Contains("Acme (1), Contoso (1)", BodyOf(smtp.Messages[1]));
 
             await SeedStoppedReplicaAsync(world.Database, secondTenant, world.Clock.GetUtcNow());
@@ -177,7 +177,7 @@ public sealed class StoppedDeletionAlertIntegrationTests
             Assert.Equal(1, await world.Service(source).SweepAsync(default));
             Assert.Equal(1, await world.Processor().ProcessAsync("owner-2", default));
             Assert.Equal(2, smtp.Messages.Count);
-            Assert.Contains("recovered", SubjectOf(smtp.Messages[1]), StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("yeniden çalışıyor", SubjectOf(smtp.Messages[1]), StringComparison.OrdinalIgnoreCase);
             Assert.Equal(PlatformAlertState.Resolved, Assert.Single(await world.ConditionsAsync()).State);
 
             Assert.Equal(0, await world.Service(source).SweepAsync(default));
@@ -237,8 +237,8 @@ public sealed class StoppedDeletionAlertIntegrationTests
             var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot() with { StoppedDeletions = counts } };
             Assert.Equal(1, await world.Service(source).SweepAsync(default));
             Assert.Equal(1, await world.Processor().ProcessAsync("owner-1", default));
-            Assert.Contains("10000 copies", BodyOf(smtp.Messages[0]));
-            Assert.Contains("2 workspaces", BodyOf(smtp.Messages[0]));
+            Assert.Contains("10000 yedek kopyasının", BodyOf(smtp.Messages[0]));
+            Assert.Contains("2 çalışma alanında", BodyOf(smtp.Messages[0]));
             Assert.Contains("Acme (5000), Contoso (5000)", BodyOf(smtp.Messages[0]));
         });
     }
@@ -288,7 +288,7 @@ public sealed class StoppedDeletionAlertIntegrationTests
             var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot() with { StoppedDeletions = counts } };
             Assert.Equal(1, await world.Service(source).SweepAsync(default));
             Assert.Equal(1, await world.Processor().ProcessAsync("owner-1", default));
-            Assert.Contains("7 copies in 4 workspaces have stopped deleting: Globex (3), Contoso (2), Acme (1) and 1 more.", BodyOf(smtp.Messages[0]));
+            Assert.Contains("4 çalışma alanında 7 yedek kopyasının silinmesi durdu: Globex (3), Contoso (2), Acme (1) ve 1 çalışma alanı daha.", BodyOf(smtp.Messages[0]));
         });
     }
 

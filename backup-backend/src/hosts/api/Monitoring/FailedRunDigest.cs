@@ -1,5 +1,4 @@
 using System.Text;
-using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Monitoring;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Monitoring;
@@ -14,32 +13,40 @@ public static class FailedRunDigest
     public const string ConditionKey = "runs:digest";
     public const string AuditPath = "/platform/audit";
 
-    public static FailedRunDigestContent? Build(IReadOnlyList<FailedRunDigestRow> rows, int maxRuns, string? publicBaseUrl)
+    public static FailedRunDigestContent? Build(
+        IReadOnlyList<FailedRunDigestRow> rows, int maxRuns, string? publicBaseUrl, NotificationLanguage language = NotificationLanguages.Default)
     {
         if (rows.Count == 0) return null;
+        var tr = language == NotificationLanguage.Turkish;
         var workspaces = Workspaces(rows);
         var runs = workspaces.Sum(workspace => workspace.Count);
-        var baseUrl = publicBaseUrl?.TrimEnd('/') ?? string.Empty;
-        var body = new StringBuilder(
-            $"{runs} backup {(runs == 1 ? "run" : "runs")} failed in {workspaces.Count} {(workspaces.Count == 1 ? "workspace" : "workspaces")}.");
+        var baseUrl = publicBaseUrl?.TrimEnd('/');
+        var happened = tr
+            ? $"{workspaces.Count} çalışma alanında {runs} yedekleme başarısız oldu."
+            : $"{runs} {(runs == 1 ? "backup run" : "backup runs")} failed in {workspaces.Count} {(workspaces.Count == 1 ? "workspace" : "workspaces")}.";
+        var todo = tr
+            ? " Belirtilen nedenleri giderin ve yedeklemelerin yeniden çalıştığını kontrol edin. Tüm kayıtlar web konsolunda Denetim kaydı sayfasındadır."
+            : " Fix the causes listed and check that backups run again. All records are in the web console under Audit log.";
+        var body = new StringBuilder(happened).Append(todo);
         var listed = 0;
         foreach (var workspace in workspaces)
         {
             if (listed >= maxRuns) break;
             var covered = Math.Min(workspace.Count, maxRuns - listed);
-            var summary = $"{Head(workspace)} workspace {baseUrl}/platform/tenants/{workspace.TenantId:D}";
-            var segment = covered == workspace.Count ? $"{summary} {DetailLinks(workspace, baseUrl)}" : summary;
-            var reserve = runs > listed + covered ? OverflowLine(runs - listed - covered, baseUrl).Length + 1 : 0;
+            var head = Head(workspace, language);
+            var summary = baseUrl is null ? head : $"{head} {(tr ? "Çalışma alanı" : "Workspace")}: {baseUrl}/platform/tenants/{workspace.TenantId:D}";
+            var segment = baseUrl is not null && covered == workspace.Count ? $"{summary} {DetailLinks(workspace, baseUrl, tr)}" : summary;
+            var reserve = runs > listed + covered ? OverflowLine(runs - listed - covered, baseUrl, tr).Length + 1 : 0;
             var available = PlatformAlertDelivery.MaximumBodyLength - body.Length - reserve - 1;
             if (segment.Length > available) segment = summary;
-            if (segment.Length > available) segment = Head(workspace);
+            if (segment.Length > available) segment = head;
             if (segment.Length > available) break;
             body.Append(' ').Append(segment);
             listed += covered;
         }
-        if (runs > listed) body.Append(' ').Append(OverflowLine(runs - listed, baseUrl));
+        if (runs > listed) body.Append(' ').Append(OverflowLine(runs - listed, baseUrl, tr));
         return new FailedRunDigestContent(
-            $"Backup failures: {runs} {(runs == 1 ? "run" : "runs")}",
+            tr ? $"Başarısız yedeklemeler: {runs}" : $"Failed backups: {runs}",
             body.ToString(),
             workspaces.Count, runs, listed);
     }
@@ -58,41 +65,80 @@ public static class FailedRunDigest
             .ThenBy(workspace => workspace.Name, StringComparer.Ordinal)
             .ToList();
 
-    private static string DetailLinks(Workspace workspace, string baseUrl) =>
-        $"job {baseUrl}/tenants/{workspace.TenantId:D}/backup-jobs/{workspace.JobId:D} " +
-        $"run {baseUrl}/tenants/{workspace.TenantId:D}/backup-runs/{workspace.RunId:D}";
+    private static string DetailLinks(Workspace workspace, string baseUrl, bool tr) =>
+        $"{(tr ? "İş" : "Job")}: {baseUrl}/tenants/{workspace.TenantId:D}/backup-jobs/{workspace.JobId:D} " +
+        $"{(tr ? "Son başarısız yedekleme" : "Latest failed run")}: {baseUrl}/tenants/{workspace.TenantId:D}/backup-runs/{workspace.RunId:D}";
 
-    private static string Head(Workspace workspace) =>
-        $"{Shorten(workspace.Name)}: {workspace.Count} failed{(Summary(workspace.Causes) is { } causes ? $" ({causes})" : string.Empty)}";
-
-    private static string? Summary(IReadOnlyList<(string? TerminalReason, int Count)> causes)
+    private static string Head(Workspace workspace, NotificationLanguage language)
     {
+        var name = NotificationMessageFormatter.Flatten(workspace.Name);
+        var causes = Summary(workspace.Causes, language == NotificationLanguage.Turkish);
+        return language == NotificationLanguage.Turkish
+            ? $"{name} çalışma alanında {workspace.Count} yedekleme başarısız oldu: {causes}."
+            : $"{name}: {workspace.Count} failed: {causes}.";
+    }
+
+    private static string Summary(IReadOnlyList<(string? TerminalReason, int Count)> causes, bool tr)
+    {
+        var other = tr ? "diğer nedenler" : "other reasons";
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (reason, count) in causes)
         {
-            var text = CauseText(reason);
+            var text = CauseText(reason, tr) ?? other;
             counts[text] = counts.GetValueOrDefault(text) + count;
         }
-        var named = counts.Where(pair => pair.Key != "other")
+        var named = counts.Where(pair => pair.Key != other)
             .OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key, StringComparer.Ordinal).Take(2).ToList();
-        var other = counts.Values.Sum() - named.Sum(pair => pair.Value);
-        if (other > 0) named.Add(new("other", other));
-        return string.Join(", ", named.Select(pair => $"{pair.Key} {pair.Value}"));
+        var rest = counts.Values.Sum() - named.Sum(pair => pair.Value);
+        if (rest > 0) named.Add(new(other, rest));
+        return string.Join(", ", named.Select(pair => $"{pair.Key} ({pair.Value})"));
     }
 
-    private static string CauseText(string? code)
+    private static string? CauseText(string? code, bool tr) => code switch
     {
-        if (code is null || !BackupFailureCodes.IsKnown(code)) return "other";
-        var text = BackupOrchestrator.Reason(code);
-        if (text is null) return "other";
-        var trimmed = text.Trim().TrimEnd('.');
-        if (trimmed.StartsWith("The ", StringComparison.Ordinal)) trimmed = trimmed[4..];
-        return trimmed.Length == 0 ? "other" : char.ToLowerInvariant(trimmed[0]) + trimmed[1..];
+        BackupFailureCodes.PreCheckFailed => tr ? "yedekleme öncesi denetim başarısız oldu" : "the check before the backup failed",
+        BackupFailureCodes.SqlBackupFailed => tr ? "yedekleme tamamlanamadı" : "the backup could not be completed",
+        BackupFailureCodes.VerificationFailed => tr ? "yedek doğrulamadan geçemedi" : "the backup did not pass verification",
+        BackupFailureCodes.HashFailed => tr ? "yedeğin sağlama toplamı hesaplanamadı" : "the backup checksum could not be computed",
+        BackupFailureCodes.StorageWriteFailed => tr ? "yedek depolamaya yazılamadı" : "the backup could not be written to storage",
+        BackupFailureCodes.ReplicaVerificationFailed => tr ? "saklanan kopya doğrulamadan geçemedi" : "the stored copy did not pass verification",
+        BackupFailureCodes.InternalError => tr ? "beklenmeyen bir hata oluştu" : "an unexpected error occurred",
+        BackupFailureCodes.DatabaseUnavailable => tr ? "veritabanı sunucusuna ulaşılamadı" : "the database server could not be reached",
+        BackupFailureCodes.OperationTimedOut => tr ? "işlem zaman aşımına uğradı" : "the operation timed out",
+        BackupFailureCodes.StorageUnavailable => tr ? "depolama geçici olarak kullanılamadı" : "the backup storage was temporarily unavailable",
+        BackupFailureCodes.DatabaseNotFound => tr ? "veritabanı sunucuda bulunamadı" : "the database does not exist on the server",
+        BackupFailureCodes.InvalidConfiguration => tr ? "yedekleme ayarları geçersiz" : "the backup settings are invalid",
+        BackupFailureCodes.UnsupportedCapability => tr ? "veritabanı istenen yedekleme özelliğini desteklemiyor" : "the database does not support the requested backup feature",
+        BackupFailureCodes.AuthenticationFailed => tr ? "veritabanı kimlik bilgileri reddedildi" : "the database credentials were rejected",
+        BackupFailureCodes.PermissionDenied => tr ? "gerekli bir yetki eksik" : "a required permission is missing",
+        BackupFailureCodes.QuotaExceeded => tr ? "depolama kotası aşıldı" : "the storage quota was exceeded",
+        BackupFailureCodes.StorageInsufficientSpace => tr ? "depolamada yeterli boş alan yok" : "the backup storage has too little free space",
+        BackupFailureCodes.StorageAuthenticationFailed => tr ? "depolama kayıtlı kimlik bilgilerini reddetti" : "the backup storage rejected the stored credentials",
+        BackupFailureCodes.StorageHostKeyMismatch => tr ? "depolama sunucusunun kimliği kayıtlı olanla eşleşmiyor" : "the storage server identity does not match the saved one",
+        BackupFailureCodes.EncryptionRequired => tr ? "iş şifreleme istiyor ama yedek şifrelenmedi" : "the job requires encryption but the backup was not encrypted",
+        BackupFailureCodes.ServerCertificateUntrusted => tr ? "veritabanı sunucusunun sertifikası doğrulanamadı" : "the database server certificate could not be verified",
+        BackupFailureCodes.ServerTlsUnavailable => tr ? "veritabanı sunucusu şifreli bağlantı sunmuyor" : "the database server does not offer an encrypted connection",
+        BackupFailureCodes.NetworkDenied => tr ? "depolama hedefi ağ güvenlik kurallarınca engellendi" : "the storage destination is blocked by the network security rules",
+        BackupFailureCodes.AgentNotConfigured => tr ? "yedekleme bilgisayarındaki kurulum eksik" : "the backup computer is not set up completely",
+        BackupFailureCodes.WalSegmentRemoved => tr ? "PostgreSQL sunucusu yedek için gereken günlük dosyalarını sildi" : "PostgreSQL removed log files the backup still needed",
+        BackupFailureCodes.StagingInvalid => tr ? "geçici çalışma klasörü kullanılamıyor" : "the temporary working folder cannot be used",
+        BackupFailureCodes.SnapshotFailed => tr ? "kaynağın anlık görüntüsü alınamadı" : "the snapshot of the source could not be created",
+        BackupFailureCodes.ResultRefused => tr ? "sunucu sonucu kabul etmedi, yedekleme programı güncellenmeli" : "the server refused the result, update the backup program",
+        BackupFailureCodes.ResultNotAccepted => tr ? "sunucu yedekleme sonucunu kabul etmedi" : "the server did not accept the backup result",
+        BackupFailureCodes.ServerOutdated => tr ? "sunucu sürümü eski, sunucu güncellenmeli" : "the server is out of date, update the server",
+        BackupFailureCodes.Cancelled => tr ? "yedekleme iptal edildi" : "the backup was cancelled",
+        BackupFailureCodes.AgentLost => tr ? "yedekleme bilgisayarıyla bağlantı kesildi" : "the backup computer lost contact",
+        BackupFailureCodes.ScheduleGraceExpired => tr ? "zamanlanan yedekleme süresi içinde başlayamadı" : "the scheduled backup could not start in time",
+        BackupFailureCodes.ChainAnchorMissing => tr ? "temel alınan tam yedek artık yok, yeni bir tam yedek alınmalı" : "the full backup it builds on is gone, take a new full backup",
+        BackupFailureCodes.ChainBroken => tr ? "yedek zinciri bozuldu, yeni bir tam yedek alınmalı" : "the backup chain is broken, take a new full backup",
+        _ => null
+    };
+
+    private static string OverflowLine(int remaining, string? baseUrl, bool tr)
+    {
+        var text = tr ? $"Listede olmayan {remaining} başarısız yedekleme daha var." : $"There are {remaining} more failed runs not listed here.";
+        return baseUrl is null ? text : $"{text} {(tr ? "Denetim kaydı" : "Audit log")}: {baseUrl}{AuditPath}";
     }
-
-    private static string OverflowLine(int remaining, string baseUrl) => $"and {remaining} more: {baseUrl}{AuditPath}";
-
-    private static string Shorten(string value) => NotificationMessageFormatter.Flatten(value);
 
     private sealed record Workspace(
         Guid TenantId, string Name, int Count, Guid JobId, Guid RunId, IReadOnlyList<(string? TerminalReason, int Count)> Causes);
