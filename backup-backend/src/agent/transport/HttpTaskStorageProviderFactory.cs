@@ -22,7 +22,8 @@ public sealed class HttpTaskStorageProviderFactory(
     HttpClient http,
     AgentBackendEndpoint endpoint,
     IAgentCredentialStore identities,
-    string? stagingDirectory = null, IWindowsNetworkSession? windowsSession = null, SftpNetworkOptions? sftpNetwork = null) : ITaskStorageProviderFactory
+    string? stagingDirectory = null, IWindowsNetworkSession? windowsSession = null, SftpNetworkOptions? sftpNetwork = null,
+    TimeProvider? time = null) : ITaskStorageProviderFactory
 {
     private readonly string? _stagingDirectory = stagingDirectory ?? Path.Combine(Path.GetTempPath(), "backup-platform-staging");
     private static readonly HttpClient DirectHttp = new(new SocketsHttpHandler { AllowAutoRedirect = false,
@@ -33,7 +34,7 @@ public sealed class HttpTaskStorageProviderFactory(
         if (destination.Direct && AgentStorageProviders.External(destination.StorageProvider) && destination.StorageConnectionId is { } connectionId)
         {
             return new DirectTaskStorageProvider(http, endpoint, identities, task.AttemptId, task.LeaseToken,
-                connectionId, task.TenantId, destination.StorageProvider, _stagingDirectory, null, windowsSession, sftpNetwork: sftpNetwork);
+                connectionId, task.TenantId, destination.StorageProvider, _stagingDirectory, null, windowsSession, sftpNetwork: sftpNetwork, time: time);
         }
         if (destination.StorageProvider == AgentStorageProviders.Central)
             return new CentralUploadProvider(http, endpoint, identities, task.AttemptId, task.LeaseToken, task.ResumeTransfer);
@@ -48,7 +49,7 @@ public sealed class HttpTaskStorageProviderFactory(
         if (part.Source.Access == "AgentDirect" && AgentStorageProviders.External(part.Source.StorageProvider) && Guid.TryParse(part.Source.StorageTarget, out var connectionId))
         {
             return new DirectTaskStorageProvider(http, endpoint, identities, task.AttemptId, task.LeaseToken,
-                connectionId, task.TenantId, part.Source.StorageProvider, _stagingDirectory, new(task.OperationId, part.ArtifactId), windowsSession, sftpNetwork: sftpNetwork);
+                connectionId, task.TenantId, part.Source.StorageProvider, _stagingDirectory, new(task.OperationId, part.ArtifactId), windowsSession, sftpNetwork: sftpNetwork, time: time);
         }
         return new Provider(http, endpoint, identities,
             $"api/agent/restore-tasks/{task.AttemptId:D}/storage", task.LeaseToken, task.OperationId, part.Source.StorageProvider, null);
@@ -56,7 +57,7 @@ public sealed class HttpTaskStorageProviderFactory(
 
     public IStorageProvider CreateScoped(DirectStorageScope scope) =>
         new DirectTaskStorageProvider(http, endpoint, identities, Guid.Empty, scope.LeaseToken, scope.ConnectionId, scope.TenantId,
-            scope.ProviderType, _stagingDirectory, null, windowsSession, scope.AccessPath, sftpNetwork);
+            scope.ProviderType, _stagingDirectory, null, windowsSession, scope.AccessPath, sftpNetwork, time);
 
     private sealed record RestoreRead(Guid OperationId, Guid ArtifactId)
     {
@@ -416,7 +417,7 @@ public sealed class HttpTaskStorageProviderFactory(
     private sealed class DirectTaskStorageProvider(
         HttpClient http, AgentBackendEndpoint endpoint, IAgentCredentialStore identities,
         Guid attemptId, Guid lease, Guid connectionId, Guid tenantId, string providerType,
-        string? stagingDirectory, RestoreRead? restoreRead, IWindowsNetworkSession? windowsSession, string? scopedAccessPath = null, SftpNetworkOptions? sftpNetwork = null) : IStorageProvider, IScopedDriveRecordSource
+        string? stagingDirectory, RestoreRead? restoreRead, IWindowsNetworkSession? windowsSession, string? scopedAccessPath = null, SftpNetworkOptions? sftpNetwork = null, TimeProvider? time = null) : IStorageProvider, IScopedDriveRecordSource
     {
         private readonly SemaphoreSlim _initLock = new(1, 1);
         private IStorageProvider? _targetProvider;
@@ -500,10 +501,10 @@ public sealed class HttpTaskStorageProviderFactory(
             {
                 if (_targetProvider is not null) return _targetProvider;
                 var access = await FetchAccessAsync(cancellationToken).ConfigureAwait(false);
-                if (access.GetUrl is { Length: > 0 } getUrl && access.HeadUrl is { Length: > 0 } headUrl
-                    && Uri.TryCreate(getUrl, UriKind.Absolute, out var getUri) && Uri.TryCreate(headUrl, UriKind.Absolute, out var headUri))
+                if (Uri.TryCreate(access.GetUrl, UriKind.Absolute, out _) && Uri.TryCreate(access.HeadUrl, UriKind.Absolute, out _))
                 {
-                    _targetProvider = new PresignedS3ReadProvider(http, getUri, headUri);
+                    var grant = new ExpiringAccessCredential(FetchAccessAsync, time ?? TimeProvider.System, access);
+                    _targetProvider = new PresignedS3ReadProvider(http, grant);
                     return _targetProvider;
                 }
                 if (access.GetUrl is not null || access.HeadUrl is not null)
@@ -531,7 +532,7 @@ public sealed class HttpTaskStorageProviderFactory(
                 {
                     var config = access.Configuration ?? throw new StorageException(StorageFailureKind.InvalidConfiguration, "Missing network storage configuration.");
                     var scope = RunScope(access.Path, tenantId, connectionId);
-                    var credential = new ExpiringAccessCredential(FetchAccessAsync, TimeProvider.System, access);
+                    var credential = new ExpiringAccessCredential(FetchAccessAsync, time ?? TimeProvider.System, access);
                     _targetProvider = new SmbStorageProvider(new(config["host"], config["share"], tenantId, connectionId, scope),
                         async token =>
                         {
@@ -672,7 +673,7 @@ public sealed class HttpTaskStorageProviderFactory(
         }
     }
 
-    private sealed class PresignedS3ReadProvider(HttpClient http, Uri getUrl, Uri headUrl) : IStorageProvider
+    private sealed class PresignedS3ReadProvider(HttpClient http, ExpiringAccessCredential grant) : IStorageProvider
     {
         public StorageProviderId Id { get; } = new(AgentStorageProviders.S3);
         public StorageTopology Topology => StorageTopology.AgentDirect;
@@ -712,7 +713,8 @@ public sealed class HttpTaskStorageProviderFactory(
 
         public async Task<Stream> OpenReadAsync(StorageObjectKey key, CancellationToken cancellationToken)
         {
-            var response = await SendAsync(new HttpRequestMessage(HttpMethod.Get, getUrl), cancellationToken).ConfigureAwait(false);
+            var access = await grant.GetAsync(cancellationToken).ConfigureAwait(false);
+            var response = await SendAsync(new HttpRequestMessage(HttpMethod.Get, Signed(access.GetUrl)), cancellationToken).ConfigureAwait(false);
             try
             {
                 var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
@@ -733,7 +735,8 @@ public sealed class HttpTaskStorageProviderFactory(
         {
             try
             {
-                using var response = await SendAsync(new HttpRequestMessage(HttpMethod.Head, headUrl), cancellationToken).ConfigureAwait(false);
+                var access = await grant.GetAsync(cancellationToken).ConfigureAwait(false);
+                using var response = await SendAsync(new HttpRequestMessage(HttpMethod.Head, Signed(access.HeadUrl)), cancellationToken).ConfigureAwait(false);
                 return (true, response.Content.Headers.ContentLength ?? 0, response.Headers.ETag?.ToString(),
                     response.Content.Headers.LastModified ?? DateTimeOffset.MinValue);
             }
@@ -742,6 +745,10 @@ public sealed class HttpTaskStorageProviderFactory(
                 return (false, 0, null, default);
             }
         }
+
+        private static Uri Signed(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var signed)
+            ? signed
+            : throw new StorageException(StorageFailureKind.InvalidConfiguration, "The storage read grant is invalid.");
 
         private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {

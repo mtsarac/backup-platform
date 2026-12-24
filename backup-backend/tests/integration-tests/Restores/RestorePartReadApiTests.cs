@@ -51,7 +51,7 @@ public sealed class RestorePartReadApiTests(PostgreSqlFixture fixture) : IClassF
         }
     }
 
-    private async Task<Chain> ArrangeAsync(Func<Guid, Task>? beforeClaim = null)
+    private async Task<Chain> ArrangeAsync(Func<Guid, Task>? beforeClaim = null, int moreLogParts = 0)
     {
         var root = Path.Combine(Path.GetTempPath(), "restore-part-read-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -88,6 +88,11 @@ public sealed class RestorePartReadApiTests(PostgreSqlFixture fixture) : IClassF
             var now = scenario.Clock.GetUtcNow();
             db.Add(operation.QueuePart(Guid.NewGuid(), BackupTypes.TransactionLog, now, artifactId: log.Backup.ArtifactId, replicaId: log.ReplicaId));
             db.Add(operation.PinReplica(log.ReplicaId, now));
+            for (var index = 0; index < moreLogParts; index++)
+            {
+                db.Add(operation.QueuePart(Guid.NewGuid(), BackupTypes.TransactionLog, now, artifactId: log.Backup.ArtifactId, replicaId: log.ReplicaId));
+                db.Add(operation.PinReplica(log.ReplicaId, now));
+            }
             await db.SaveChangesAsync();
         }
         if (beforeClaim is not null)
@@ -208,16 +213,83 @@ public sealed class RestorePartReadApiTests(PostgreSqlFixture fixture) : IClassF
         Assert.Equal("lease_conflict", Error(foreignTenant));
     }
 
-    [Fact]
-    public async Task ARefusedForeignPartIsAudited()
+    [Theory]
+    [InlineData(Central)]
+    [InlineData(Metadata)]
+    [InlineData(Key)]
+    [InlineData(Access)]
+    [InlineData("storage/catalog")]
+    public async Task ARefusedForeignPartIsAudited(string route)
     {
         await using var chain = await ArrangeAsync();
 
-        using var response = await CallAsync(chain, Access, chain.Outside.Backup.ArtifactId);
+        using var response = await CallAsync(chain, route, chain.Outside.Backup.ArtifactId, catalogKey: route == "storage/catalog" ? chain.Outside.Backup.Key : null);
 
+        Assert.Equal("not_part_of_restore", Error(response));
         await using var db = fixture.CreatePlatformContext();
         var tenant = new TenantId(chain.Scenario.TenantId);
         Assert.Single(await db.AuditEvents.AsNoTracking().Where(entry => entry.TenantId == tenant && entry.Action == AuditActions.AgentAccessGrantRefused).ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(StorageProviderTypes.Central, "DeletePending", true)]
+    [InlineData(StorageProviderTypes.Central, "Failed", false)]
+    [InlineData(StorageProviderTypes.S3, "DeletePending", true)]
+    [InlineData(StorageProviderTypes.S3, "Failed", false)]
+    public async Task OnlyAReadableCopyIsGivenOut(string provider, string state, bool readable)
+    {
+        await using var chain = await ArrangeAsync();
+        var route = Central;
+        if (provider == StorageProviderTypes.S3)
+        {
+            var connection = await ConnectAsync(chain, provider,
+                new() { ["endpoint"] = "https://s3.example.test/", ["bucket"] = "backups", ["region"] = "us-east-1" },
+                new() { ["accessKey"] = "test-access", ["secretKey"] = "test-secret" });
+            await MoveLogCopyAsync(chain, provider, connection, ManagedKey(chain));
+            route = Access;
+        }
+        await chain.Scenario.ExecuteAsync(state == "Failed"
+            ? """UPDATE backup_replicas SET "VerificationState" = 'Failed', "VerifiedAt" = NULL WHERE "Id" = @r"""
+            : """UPDATE backup_replicas SET "Status" = 'DeletePending', "DeleteAfter" = now() + interval '1 day', "DeleteRequestedAt" = now(), "DeleteReason" = 'Manual' WHERE "Id" = @r""",
+            ("r", chain.Log.ReplicaId));
+
+        using var response = await CallAsync(chain, route, chain.Log.Backup.ArtifactId);
+
+        Assert.Equal(readable ? HttpStatusCode.OK : HttpStatusCode.Conflict, response.StatusCode);
+        if (!readable) Assert.Equal("source_inaccessible", Error(response));
+    }
+
+    [Theory]
+    [InlineData("Succeeded")]
+    [InlineData("Failed")]
+    public async Task TheResultOfTheLongestChainIsAccepted(string status)
+    {
+        await using var chain = await ArrangeAsync(moreLogParts: 510);
+        var succeeded = status == "Succeeded";
+        var parts = chain.Task.Snapshot.GetProperty("parts").EnumerateArray().Select(part => new
+        {
+            ordinal = part.GetProperty("ordinal").GetInt32(),
+            artifactId = part.GetProperty("artifactId").GetGuid(),
+            replicaId = part.GetProperty("replicaId").GetGuid(),
+            backupType = part.GetProperty("backupType").GetString(),
+            outcome = succeeded ? "Applied" : "NotApplied",
+            failureCode = succeeded ? null : new string('x', 64)
+        }).ToArray();
+        Assert.Equal(512, parts.Length);
+        var result = new
+        {
+            preCheck = Enumerable.Range(0, 32).Select(index => new { checkId = "check." + index, status = "Warning", reasonCode = "reason", message = new string('m', 300) }),
+            fileMappings = Enumerable.Range(0, 64).Select(index => new { logicalName = "file" + index, fileType = "D", targetPhysicalName = new string('p', 1024), sizeBytes = 1024 }),
+            parts
+        };
+
+        using var completed = await chain.Scenario.CompleteRawAsync(chain.Task,
+            Completion(chain.Task, status, succeeded ? "Online" : "NotModified", succeeded ? null : "ReplicaUnavailable", result));
+
+        Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
+        var view = await chain.Scenario.RestoreAsync(chain.Task.OperationId);
+        Assert.Equal(status, StatusOf(view));
+        Assert.Equal(512, view.GetProperty("result").GetProperty("parts").GetArrayLength());
     }
 
     [Fact]

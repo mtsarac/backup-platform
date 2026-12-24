@@ -26,6 +26,7 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 import { formatDateTime, formatDuration } from '@/lib/format'
 import { actionLabel, describeFailure } from '@/lib/api/failure-messages'
 import { useLargeScreen } from '@/hooks/use-large-screen'
+import { statusLabel } from '@/lib/status'
 
 function RestoreProgress({ stage, percent: rawPercent, at, label, status }: { stage: string | null; percent: number | null; at: string | null; label: string; status: RestoreStatus }) {
   useLanguage()
@@ -39,6 +40,23 @@ function RestoreProgress({ stage, percent: rawPercent, at, label, status }: { st
 }
 
 const yesNo = (value?: boolean) => value ? tx('Evet') : tx('Hayır')
+
+const partReasons: Record<string, () => string> = {
+  'replica-missing': () => tx('Yedek kopyası depolamada bulunamadı.'),
+  'replica-size-mismatch': () => tx('Kopyanın boyutu yedekle eşleşmiyor.'),
+  'replica-checksum-mismatch': () => tx('Kopyanın içeriği yedekle eşleşmiyor.'),
+  'replica-read-failed': () => tx('Yedek kopyası okunamadı.'),
+  'artifact-key-unavailable': () => tx('Yedeğin şifre çözme anahtarı alınamadı.'),
+  'artifact-authentication-failed': () => tx('Şifreli yedeğin bütünlüğü doğrulanamadı.'),
+  'source-checksum-mismatch': () => tx('Çözülen yedek özgün dosyayla eşleşmiyor.'),
+}
+
+function failedPart(restore: RestoreView | undefined, fallback: string) {
+  const parts = restore?.result?.parts ?? []
+  const part = parts.length > 1 ? parts.find((item) => item.outcome === 'Failed') : undefined
+  if (!part) return undefined
+  return tx('{0}. parça ({1}): {2}', { '0': part.ordinal, '1': statusLabel('backupType', part.backupType), '2': partReasons[part.failureCode ?? '']?.() ?? fallback })
+}
 
 function technicalItems(restore: RestoreView): TechnicalItem[] {
   const target = `${restore.target.host}${restore.target.port ? `:${restore.target.port}` : ''}`
@@ -86,6 +104,7 @@ function RestoreDetail({ id }: { id: string }) {
   const sourceName = restore && sourceBackupLabel(databaseOfBackup, backupCreatedAt)
   const title = restore ? restoreTitle(restore, databaseOfBackup) : ''
   const failure = describeFailure(restore?.failureCode, 'restore')
+  const partFailure = failedPart(restore, failure.what)
   function failureControl(code: string | null | undefined, cancelled = false) {
     if (!large || !restore || (!code && !cancelled)) return undefined
     const kind = cancelled ? 'retry' : describeFailure(code, 'restore').actionKind
@@ -123,6 +142,7 @@ function RestoreDetail({ id }: { id: string }) {
         {['Failed', 'Cancelled', 'AgentLost'].includes(restore.status) && restore.purpose !== 'Verification' && <section aria-label={tx("Geri yükleme sonucu uyarısı")}><ErrorNotice
           title={fileRestore ? tx('Hedef dosyaları kontrol edin') : tx("Hedef veritabanını kontrol edin")}
           {...failure}
+          {...(partFailure && restore.status === 'Failed' ? { what: partFailure } : {})}
           {...(restore.status === 'Failed' && restore.failureCode ? {} : { what: restore.status === 'AgentLost' ? tx('Yedekleme bilgisayarıyla bağlantı koptu.') : tx('Geri yükleme iptal edildi.') })}
           dataImpact={fileRestore ? tx('Başarısız veya iptal edilmiş işlemden sonra hedef dosyaları ve varsa korunan geri dönüş verilerini kontrol edin; elle müdahale gerekebilir.') : tx("Bu durum veritabanının sağlıklı olduğunu göstermez. Hedef veritabanının durumunu kontrol edin; elle müdahale gerekebilir.")}
           control={restore.status === 'Failed' ? failureControl(restore.failureCode) : restore.status === 'Cancelled' ? failureControl(null, true) : undefined} /></section>}

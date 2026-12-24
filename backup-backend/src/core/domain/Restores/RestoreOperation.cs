@@ -6,7 +6,7 @@ namespace BackupPlatform.Domain.Restores;
 
 public sealed class RestoreOperation : ITenantOwned
 {
-    public const int MaxResultJsonLength = 65536;
+    public const int MaxResultJsonLength = 256 * 1024;
     private static readonly HashSet<string> SystemDatabases = new(StringComparer.OrdinalIgnoreCase) { "master", "model", "msdb", "tempdb", "mssqlsystemresource" };
 
     private readonly List<RestoreReplicaPin> _pins = [];

@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Security.Cryptography;
 using BackupPlatform.Api.Security;
+using BackupPlatform.Api.Storage;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Downloads;
@@ -32,13 +33,13 @@ public static class CentralDownloadEndpoints
 
     private static async Task<(IResult? Refusal, BackupReplica? Replica, IStorageProvider? Storage, IWorkspaceOperationLease? Operation)> FenceAsync(
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IRestorePlatformStore restores, IDownloadPlatformStore downloads,
-        IBackupStorageResolver storages, IWorkspaceOperationGate gate, CancellationToken cancellationToken)
+        IBackupStorageResolver storages, IWorkspaceOperationGate gate, IAccessGrantAuditor auditor, CancellationToken cancellationToken)
     {
-        var read = await RestoreReadFence.OpenAsync(attemptId, request, agent, restores, downloads, cancellationToken);
+        var read = await RestoreReadFence.OpenAsync(attemptId, request, agent, restores, downloads, auditor, cancellationToken);
         if (read.Refusal is not null) return (read.Refusal, null, null, null);
         var replica = read.Replica!;
-        if (replica is not { StorageProvider: "central", VerificationState: "Verified", Status: BackupReplicaStatus.Available })
-            return (read.Refuse("source_inaccessible", "The replica is not an available verified central copy."), null, null, null);
+        if (replica.StorageProvider != "central")
+            return (read.Refuse("source_inaccessible", "The replica is not a central copy."), null, null, null);
         var tenant = agent.Identity!.TenantId;
         var workspaceOperation = await gate.TryEnterAsync(tenant, cancellationToken);
         if (workspaceOperation is null)
@@ -53,9 +54,9 @@ public static class CentralDownloadEndpoints
     }
 
     private static async Task<IResult> MetadataAsync(Guid attemptId, HttpRequest request, ICurrentAgent agent, IRestorePlatformStore restores,
-        IDownloadPlatformStore downloads, IBackupStorageResolver storages, IWorkspaceOperationGate gate, CancellationToken cancellationToken)
+        IDownloadPlatformStore downloads, IBackupStorageResolver storages, IWorkspaceOperationGate gate, IAccessGrantAuditor auditor, CancellationToken cancellationToken)
     {
-        var (refusal, replica, storage, operation) = await FenceAsync(attemptId, request, agent, restores, downloads, storages, gate, cancellationToken);
+        var (refusal, replica, storage, operation) = await FenceAsync(attemptId, request, agent, restores, downloads, storages, gate, auditor, cancellationToken);
         await using var workspaceOperation = operation;
         if (refusal is not null) return refusal;
         var stored = await storage!.GetMetadataAsync(new StorageObjectKey(replica!.Key), cancellationToken);
@@ -66,9 +67,9 @@ public static class CentralDownloadEndpoints
     }
 
     private static async Task<IResult> ContentAsync(Guid attemptId, HttpRequest request, HttpResponse response, ICurrentAgent agent, IRestorePlatformStore restores,
-        IDownloadPlatformStore downloads, IBackupStorageResolver storages, IWorkspaceOperationGate gate, CancellationToken cancellationToken)
+        IDownloadPlatformStore downloads, IBackupStorageResolver storages, IWorkspaceOperationGate gate, IAccessGrantAuditor auditor, CancellationToken cancellationToken)
     {
-        var (refusal, replica, storage, operation) = await FenceAsync(attemptId, request, agent, restores, downloads, storages, gate, cancellationToken);
+        var (refusal, replica, storage, operation) = await FenceAsync(attemptId, request, agent, restores, downloads, storages, gate, auditor, cancellationToken);
         await using var workspaceOperation = operation;
         if (refusal is not null) return refusal;
         var key = new StorageObjectKey(replica!.Key);

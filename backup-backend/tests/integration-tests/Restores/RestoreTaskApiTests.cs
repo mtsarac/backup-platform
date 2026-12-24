@@ -1,3 +1,4 @@
+using BackupPlatform.Domain.Restores;
 using System.Net;
 using System.Text.Json;
 using System.Net.Http.Json;
@@ -228,8 +229,8 @@ public sealed class RestoreTaskApiTests(PostgreSqlFixture fixture) : IClassFixtu
     {
         var (scenario, restoreId, task) = await ClaimedAsync(fixture, started: true);
         await using var _ = scenario;
-        var huge = new { warnings = Enumerable.Range(0, 64).Select(index => new { code = $"w{index}", message = new string('m', 512) }).ToArray(), preCheck = Enumerable.Range(0, 64)
-            .Select(index => new { checkId = $"c{index}", status = "Passed", reasonCode = "ok", message = new string('m', 512) }).ToArray(), padding = new string('p', 8 * 1024) };
+        var huge = new { warnings = Enumerable.Range(0, 64).Select(index => new { code = $"w{index}", message = new string('é', 512) }).ToArray(), preCheck = Enumerable.Range(0, 64)
+            .Select(index => new { checkId = $"c{index}", status = "Passed", reasonCode = "ok", message = new string('é', 512) }).ToArray() };
 
         using var response = await scenario.CompleteRawAsync(task, Completion(task, result: huge));
 

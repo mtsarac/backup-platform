@@ -61,9 +61,9 @@ public static class AgentStorageTransferEndpoints
     }
 
     private static async Task<IResult> UnwrapArtifactKeyAsync(Guid attemptId, HttpRequest request, ICurrentAgent agent, IRestorePlatformStore restoreStore,
-        IDownloadPlatformStore downloadStore, ITenantWrapKeyPlatformStore keys, CancellationToken cancellationToken)
+        IDownloadPlatformStore downloadStore, ITenantWrapKeyPlatformStore keys, IAccessGrantAuditor auditor, CancellationToken cancellationToken)
     {
-        var read = await RestoreReadFence.OpenAsync(attemptId, request, agent, restoreStore, downloadStore, cancellationToken);
+        var read = await RestoreReadFence.OpenAsync(attemptId, request, agent, restoreStore, downloadStore, auditor, cancellationToken);
         if (read.Refusal is not null) return read.Refusal;
         if (read.Artifact is not { Format: BackupArtifact.BpeFormat, EncryptionKeyId: { } keyId, EncryptionWrappedDekBase64: { } wrapped })
             return read.Refuse("artifact_not_encrypted", "The artifact has no encryption key.");
@@ -191,9 +191,9 @@ public static class AgentStorageTransferEndpoints
 
     private static async Task<DirectAccessFence> FenceDirectRestoreAccessAsync(
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IRestorePlatformStore store,
-        IDownloadPlatformStore downloadStore, IStorageConnectionPlatformStore connections, string? requiredProvider, CancellationToken cancellationToken)
+        IDownloadPlatformStore downloadStore, IStorageConnectionPlatformStore connections, IAccessGrantAuditor auditor, string? requiredProvider, CancellationToken cancellationToken)
     {
-        var read = await RestoreReadFence.OpenAsync(attemptId, request, agent, store, downloadStore, cancellationToken);
+        var read = await RestoreReadFence.OpenAsync(attemptId, request, agent, store, downloadStore, auditor, cancellationToken);
         var operationId = read.OperationId;
         var lease = read.Lease;
         var expiresAt = read.Operation?.CurrentAttempt.LeaseExpiresAt;
@@ -311,7 +311,7 @@ public static class AgentStorageTransferEndpoints
         IDownloadPlatformStore downloadStore, IStorageConnectionPlatformStore connections, ISecretProvider secrets,
         IAccessGrantAuditor auditor, GoogleDriveConnectionProviderFactory driveFactory, CancellationToken cancellationToken)
     {
-        var fence = await FenceDirectRestoreAccessAsync(attemptId, request, agent, store, downloadStore, connections, null, cancellationToken);
+        var fence = await FenceDirectRestoreAccessAsync(attemptId, request, agent, store, downloadStore, connections, auditor, null, cancellationToken);
         if (fence.Result is not null) return await RefuseAsync(auditor, fence.Refusal, fence.Result, cancellationToken);
         return await ResolveAccessResponseAsync(request, GrantFor(AccessGrantOperation.Restore, agent.Identity!, fence, DateTimeOffset.UtcNow),
             secrets, driveFactory, auditor, cancellationToken);
@@ -369,9 +369,9 @@ public static class AgentStorageTransferEndpoints
 
     private static async Task<IResult> GetRestoreStorageCatalogAsync(
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IRestorePlatformStore store,
-        IDownloadPlatformStore downloadStore, IStorageConnectionPlatformStore connections, IGoogleDriveFileCatalog catalog, CancellationToken cancellationToken)
+        IDownloadPlatformStore downloadStore, IStorageConnectionPlatformStore connections, IGoogleDriveFileCatalog catalog, IAccessGrantAuditor auditor, CancellationToken cancellationToken)
     {
-        var fence = await FenceDirectRestoreAccessAsync(attemptId, request, agent, store, downloadStore, connections, "google-drive", cancellationToken);
+        var fence = await FenceDirectRestoreAccessAsync(attemptId, request, agent, store, downloadStore, connections, auditor, "google-drive", cancellationToken);
         if (fence.Result is not null) return fence.Result;
         var key = request.Query["key"].ToString();
         if (string.IsNullOrWhiteSpace(key) || key != fence.ObjectKey)

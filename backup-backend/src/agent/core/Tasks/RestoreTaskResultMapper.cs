@@ -7,7 +7,7 @@ namespace BackupPlatform.Agent.Core.Tasks;
 
 internal static class RestoreTaskResultMapper
 {
-    internal const int MaxResultJsonLength = 48 * 1024;
+    internal const int MaxResultJsonLength = 192 * 1024;
 
     private const int MaxId = 64;
     private const int MaxMessage = 300;
@@ -46,14 +46,14 @@ internal static class RestoreTaskResultMapper
             Status = result.Status.ToString(),
             FailureCode = FailureCodeOf(result),
             TargetState = targetState.ToString(),
-            Result = WithPartOutcomes(Fit(result, targetState), task, result)
+            Result = Fit(task, result, targetState)
         };
     }
 
-    private static RestoreTaskResult WithPartOutcomes(RestoreTaskResult fitted, RestoreTaskSnapshot task, DatabaseRestorePipelineResult result)
+    private static IReadOnlyList<RestoreTaskPartOutcome> PartOutcomes(RestoreTaskSnapshot task, DatabaseRestorePipelineResult result)
     {
         var steps = result.StepOutcomes;
-        var parts = task.Parts.OrderBy(part => part.Ordinal).Select(part =>
+        return task.Parts.OrderBy(part => part.Ordinal).Select(part =>
         {
             var step = steps.FirstOrDefault(candidate => candidate.Ordinal == part.Ordinal);
             if (step is null && result.Failure is { } failure && failure.Part == part.Ordinal)
@@ -61,7 +61,6 @@ internal static class RestoreTaskResultMapper
             var outcome = step?.Outcome ?? (result.Status == DatabaseRestoreStatus.Succeeded ? RestoreTaskPartOutcomes.Applied : RestoreTaskPartOutcomes.NotApplied);
             return new RestoreTaskPartOutcome(part.Ordinal, part.ArtifactId, part.ReplicaId, part.BackupType, outcome, step?.FailureCode);
         }).ToArray();
-        return fitted with { Parts = parts };
     }
 
     public static RestoreTaskCompletionRequest Failure(Guid leaseToken, string failureCode, DatabaseRestoreTargetState targetState, bool nothingCreated = false) => new()
@@ -88,11 +87,12 @@ internal static class RestoreTaskResultMapper
             : RestoreAgentFailureCodes.InternalError
     };
 
-    private static RestoreTaskResult Fit(DatabaseRestorePipelineResult result, DatabaseRestoreTargetState targetState)
+    private static RestoreTaskResult Fit(RestoreTaskSnapshot task, DatabaseRestorePipelineResult result, DatabaseRestoreTargetState targetState)
     {
+        var parts = PartOutcomes(task, result);
         foreach (var budget in Budgets[..^1])
         {
-            var mapped = Build(result, targetState, budget.PreCheck, budget.Warnings, budget.FileMappings, budget.Databases);
+            var mapped = Build(result, targetState, budget.PreCheck, budget.Warnings, budget.FileMappings, budget.Databases) with { Parts = parts };
             if (JsonSerializer.SerializeToUtf8Bytes(mapped, JsonSerializerOptions.Web).Length <= MaxResultJsonLength)
             {
                 return mapped;
@@ -100,7 +100,7 @@ internal static class RestoreTaskResultMapper
         }
 
         var last = Budgets[^1];
-        return Build(result, targetState, last.PreCheck, last.Warnings, last.FileMappings, last.Databases);
+        return Build(result, targetState, last.PreCheck, last.Warnings, last.FileMappings, last.Databases) with { Parts = parts };
     }
 
     private static RestoreTaskResult Build(DatabaseRestorePipelineResult result, DatabaseRestoreTargetState targetState,

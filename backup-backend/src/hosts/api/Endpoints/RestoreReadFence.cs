@@ -29,7 +29,7 @@ internal static class RestoreReadFence
         Results.Json(new AgentApiError { Error = error, Message = message }, statusCode: StatusCodes.Status409Conflict);
 
     public static async Task<RestoreRead> OpenAsync(Guid attemptId, HttpRequest request, ICurrentAgent agent, IRestorePlatformStore restores,
-        IDownloadPlatformStore downloads, CancellationToken cancellationToken)
+        IDownloadPlatformStore downloads, IAccessGrantAuditor auditor, CancellationToken cancellationToken)
     {
         if (agent.Identity is null) return new(Results.Unauthorized());
         if (!Guid.TryParse(request.Headers[TaskStorageProtocol.LeaseHeader], out var lease) || lease == Guid.Empty
@@ -47,13 +47,17 @@ internal static class RestoreReadFence
                     : AccessGrantRefusalReason.LeaseConflict,
                 operation, operationId, lease);
         if (operation.ReadSource(artifactId) is not { } source)
-            return new(Conflict("not_part_of_restore", "The artifact is not a part of this restore."), AccessGrantRefusalReason.DestinationMismatch,
-                operation, operationId, lease);
+        {
+            await auditor.RefusedAsync(new AccessGrantRefusal(AccessGrantRefusalReason.DestinationMismatch, AccessGrantOperation.Restore,
+                tenant, agent.Identity.AgentId, null, null, operationId), cancellationToken);
+            return new(Conflict("not_part_of_restore", "The artifact is not a part of this restore."), null, operation, operationId, lease);
+        }
         var read = new RestoreRead(null, Operation: operation, OperationId: operationId, Lease: lease, Part: source.Ordinal);
         var artifact = await downloads.GetArtifactAsync(tenant, source.ArtifactId, cancellationToken);
         var replica = artifact?.Replicas.SingleOrDefault(candidate => candidate.Id == source.ReplicaId);
-        return replica is null
-            ? read with { Refusal = read.Refuse("source_inaccessible", "The copy of this part no longer exists."), Reason = AccessGrantRefusalReason.DestinationMismatch }
+        return replica is null || replica.VerificationState != "Verified" || !(replica.Status == BackupReplicaStatus.Available
+                || replica.Status == BackupReplicaStatus.DeletePending && operation.Pins.Any(pin => pin.IsActive && pin.ReplicaId == replica.Id))
+            ? read with { Refusal = read.Refuse("source_inaccessible", "The copy of this part is not a readable verified copy."), Reason = AccessGrantRefusalReason.DestinationMismatch }
             : read with { Artifact = artifact, Replica = replica };
     }
 }

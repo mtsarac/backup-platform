@@ -200,6 +200,19 @@ public sealed class ArtifactEncryptionTests
         }
     }
 
+    [Fact]
+    public async Task EachEncryptedPartAsksForTheKeyOfItsOwnArtifact()
+    {
+        var keys = new RecordingKeys();
+        var task = RestoreTask(ArtifactFormats.Bpe2, new string('c', 64));
+        task = task with { Parts = [task.Parts[0], task.Parts[0] with { Ordinal = 2, ArtifactId = Guid.NewGuid(), BackupType = "TransactionLog" }] };
+        var request = await new RestoreTaskRequestFactory(new TaskCredentials(), [Staging], artifactKeys: keys).CreateAsync(task, default);
+
+        await request.Parts[1].Decryption!.UnwrapDek(default);
+
+        Assert.Equal(task.Parts[1].ArtifactId, keys.Call!.Value.Artifact);
+    }
+
     private static Contracts.Restores.RestoreTaskSnapshot RestoreTask(string format, string sourceChecksum) => new()
     {
         OperationId = Guid.NewGuid(), AttemptId = Guid.NewGuid(), AttemptNumber = 1, TenantId = Guid.NewGuid(), LeaseToken = Guid.NewGuid(),
