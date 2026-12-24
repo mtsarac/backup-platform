@@ -1174,6 +1174,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Kaldırma dikkat gerektiriyor": {"tr":"Kaldırma dikkat gerektiriyor","en":"Removal requires attention"},
   "Kaldırma bekliyor, otomatik yeniden denenecek (deneme {0})": {"tr":"Kaldırma bekliyor, otomatik yeniden denenecek (deneme {0})","en":"Removal pending, will retry automatically (attempt {0})"},
   "Restore testi sonucu": {"tr":"Geri yükleme testi sonucu","en":"Restore test result"},
+  "Önceki bir kontrol başarısız olduğu için değerlendirilmedi.": {"tr":"Önceki bir kontrol başarısız olduğu için değerlendirilmedi.","en":"Not evaluated because an earlier check failed."},
   "Geri yükleme şekli": {"tr":"Geri yükleme şekli","en":"How to restore"},
   "Veritabanı listesi alınamadı. Yedekleme bilgisayarı çevrimdışı olabilir; veritabanının adını yazın.": {"tr":"Veritabanı listesi alınamadı. Yedekleme bilgisayarı çevrimdışı olabilir; veritabanının adını yazın.","en":"The database list could not be loaded. The backup computer may be offline; type the database name."},
   "{0} okunabilir / {1} kullanıcı tablosu": {"tr":"{0} okunabilir / {1} kullanıcı tablosu","en":"{0} readable / {1} user {1?table|tables}"},

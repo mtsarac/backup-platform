@@ -61,7 +61,7 @@ export function FileRestoreTargetStep({ instancePrefix, originalAgent, original,
       {!precheckBlocked && checkPanel}
       {precheckError != null && <ErrorNotice error={precheckError} scope="restore" onRetry={describeError(precheckError, 'restore').actionKind === 'retry' && canCheck && !precheckStarting && !restoreStarting ? onContinue : undefined} />}
 
-      <div className={cn('flex flex-wrap justify-between gap-3', precheckBlocked && 'sticky bottom-0 border-t border-border bg-background py-3')}>
+      <div data-sticky-actions={precheckBlocked || undefined} className={cn('flex flex-wrap justify-between gap-3', precheckBlocked && 'sticky bottom-0 border-t border-border bg-background py-3')}>
         <Button variant="outline" onClick={() => onBack()}>{tx("← Geri")}</Button>
         <Button disabled={!canCheck || precheckStarting || restoreStarting} onClick={() => onContinue()}>
           {precheckStarting ? tx('Ön kontrol çalışıyor…') : precheckRetryable ? tx('Tekrar dene') : tx('Devam et →')}

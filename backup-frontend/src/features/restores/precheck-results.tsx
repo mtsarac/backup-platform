@@ -30,7 +30,7 @@ const columns: Column<PrecheckItem>[] = [
     const { label, icon: Icon, className } = checkStatus[item.status]!
     return <span className={`inline-flex items-center gap-1.5 font-medium ${className}`}><Icon aria-hidden="true" className="size-4" />{tx(label)}</span>
   } },
-  { key: 'message', get header() { return tx("Açıklama") }, wrap: true, render: (item) => <span className="text-muted-foreground">{item.status === 'Failed' ? failureMessage(item.reasonCode, 'restore') : item.status === 'Warning' ? precheckWarningText(item) : ''}</span> },
+  { key: 'message', get header() { return tx("Açıklama") }, wrap: true, render: (item) => <span className="text-muted-foreground">{item.status === 'Failed' ? failureMessage(item.reasonCode, 'restore') : item.status === 'Warning' ? precheckWarningText(item) : item.status === 'Skipped' ? tx('Önceki bir kontrol başarısız olduğu için değerlendirilmedi.') : ''}</span> },
 ]
 
 function failureCodeOf(data: RestoreView, items: PrecheckItem[]): string | null {
@@ -50,7 +50,7 @@ export function PrecheckResults({ data, failed, passed, onRecheck, recheckDisabl
   const destination = failure?.actionKind === 'checkComputer' ? `/tenants/${tenantId}/agents/${data.agentId}` : failure?.actionKind === 'manageStorage' ? `/tenants/${tenantId}/storage` : undefined
   const warnings = items.filter((item) => item.status === 'Warning')
   const source = data.result?.sourceBackup
-  const attention = ['Failed', 'Warning'].flatMap((status) => items.filter((item) => item.status === status))
+  const attention = ['Failed', 'Warning', 'Skipped'].flatMap((status) => items.filter((item) => item.status === status))
   const settled = items.filter((item) => !attention.includes(item))
   const list = (rows: PrecheckItem[]) => <DataList rows={rows} columns={columns} keyExtractor={(item) => `${item.checkId}:${item.reasonCode}:${item.status}:${items.indexOf(item)}`} emptyMessage={tx("Henüz kontrol sonucu bildirilmedi.")} />
   return <div className="space-y-4">

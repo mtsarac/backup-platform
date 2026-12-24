@@ -873,6 +873,41 @@ describe('RestoreWizardPage', () => {
     expect(screen.queryByText(/aşağıdaki kodu/)).not.toBeInTheDocument()
   })
 
+  it('does not count a skipped pre-check as passed and says why it was skipped', async () => {
+    const check = (checkId: string, status: 'Passed' | 'Failed' | 'Skipped') => ({ checkId, status, reasonCode: 'x', message: 'm' })
+    const failed: RestoreView = { ...sampleRestore, id: 'failed-precheck', purpose: 'Precheck', status: 'Failed', failureCode: 'StorageUnavailable', result: { checksumVerified: false, backupVerified: false, databaseState: null, targetStateNote: null, preCheck: [check('server.reachable', 'Passed'), check('restore.database-name', 'Failed'), check('restore.disk-space', 'Skipped')], warnings: [], sourceBackup: null, targetServer: null, fileMappings: [], startedAt: null, finishedAt: null, restoreStartedAt: null, restoreFinishedAt: null } }
+    vi.mocked(RestoreApi.startRestorePrecheck).mockResolvedValue(failed)
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue(failed)
+    renderWithClient(wizardRoutes, wizardUrl)
+    fireEvent.click(await next())
+    const skipped = await screen.findByText('Disk alanı')
+    expect(skipped.closest('details')).toBeNull()
+    expect(screen.getByText('Önceki bir kontrol başarısız olduğu için değerlendirilmedi.')).toBeInTheDocument()
+    expect(screen.getByText('Geçen kontroller (1)')).toBeInTheDocument()
+  })
+
+  it('does not carry a typed name over when switching between new and replace', async () => {
+    renderWithClient(wizardRoutes, wizardUrl)
+    await next()
+    const name = () => screen.getByRole<HTMLInputElement>('textbox', { name: /veritabanı/i })
+    fireEvent.change(name(), { target: { value: 'typed_new' } })
+    fireEvent.click(screen.getByRole('button', { name: /Yerine geç/ }))
+    await waitFor(() => expect(name().value).toBe('SalesDB'))
+    fireEvent.change(name(), { target: { value: 'typed_replace' } })
+    fireEvent.click(screen.getByRole('button', { name: /Yeni veritabanı Mevcut/ }))
+    await waitFor(() => expect(name().value).toBe('SalesDB_restored'))
+  })
+
+  it('runs the pre-check again for a change made after it passed', async () => {
+    renderWithClient(wizardRoutes, wizardUrl)
+    await reachConfirmStep()
+    fireEvent.click(screen.getByRole('button', { name: '← Geri' }))
+    fireEvent.change(screen.getByRole('textbox', { name: /Yeni veritabanı adı/ }), { target: { value: 'other_name' } })
+    fireEvent.click(await next())
+    await waitFor(() => expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(RestoreApi.startRestorePrecheck).mock.calls[1]![2]!.databaseName).toBe('other_name')
+  })
+
   it('puts a failed pre-check above the form with the failed checks first', async () => {
     const check = (checkId: string, status: 'Warning' | 'Failed') => ({ checkId, status, reasonCode: 'x', message: 'm' })
     const failed: RestoreView = { ...sampleRestore, id: 'failed-precheck', purpose: 'Precheck', status: 'Failed', failureCode: 'StorageUnavailable', result: { checksumVerified: false, backupVerified: false, databaseState: null, targetStateNote: null, preCheck: [check('restore.target-sessions', 'Warning'), check('restore.disk-space', 'Failed')], warnings: [], sourceBackup: null, targetServer: null, fileMappings: [], startedAt: null, finishedAt: null, restoreStartedAt: null, restoreFinishedAt: null } }
@@ -884,6 +919,7 @@ describe('RestoreWizardPage', () => {
     const follows = (first: Node, second: Node) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
     expect(follows(disk, screen.getByText('Hedefteki açık bağlantılar'))).toBe(true)
     expect(follows(disk, screen.getByRole('region', { name: 'Nereye ve nasıl geri yüklensin?' }))).toBe(true)
+    expect(document.querySelector('[data-sticky-actions]')).toContainElement(screen.getByRole('button', { name: /Devam et/ }))
   })
 
   it('does not reach Onay when the pre-check fails, and says why in the error pattern', async () => {
