@@ -133,6 +133,35 @@ describe('DataTable', () => {
     expect(onClearFilters).toHaveBeenCalled()
   })
 
+  it('keeps its rows and shows the last data time when the backend marks the data stale', () => {
+    render(<DataTable {...base} staleData={{ lastDataAt: '2026-12-20T10:30:00Z' }} />)
+    expect(screen.getByText('Eski veri. Son veri: 20 Ara 2026 10:30')).toBeInTheDocument()
+    expect(screen.getByRole('table')).toHaveTextContent('Ofis-PC')
+  })
+
+  it('says the last data time is unknown when stale data has no source time', () => {
+    render(<DataTable {...base} staleData={{ lastDataAt: null }} />)
+    expect(screen.getByText('Eski veri. Son veri zamanı bilinmiyor.')).toBeInTheDocument()
+    expect(screen.getByRole('table')).toHaveTextContent('Ofis-PC')
+  })
+
+  it('does not treat a refetch as stale', () => {
+    render(<DataTable {...base} isFetching />)
+    expect(screen.queryByText(/Eski veri/)).toBeNull()
+    expect(screen.getByRole('table')).toHaveTextContent('Ofis-PC')
+  })
+
+  it('keeps stale distinct from loading, empty and no results', () => {
+    const { rerender } = render(<DataTable {...base} isPending />)
+    expect(screen.queryByText(/Eski veri/)).toBeNull()
+    rerender(<DataTable {...base} rows={[]} />)
+    expect(screen.getByText('Bilgisayar yok.')).toBeInTheDocument()
+    expect(screen.queryByText(/Eski veri/)).toBeNull()
+    rerender(<DataTable {...base} rows={[]} filtering />)
+    expect(screen.getByText('Filtrelere uygun kayıt bulunamadı.')).toBeInTheDocument()
+    expect(screen.queryByText(/Eski veri/)).toBeNull()
+  })
+
   it('pages through the pagination props', async () => {
     const onPageChange = vi.fn()
     render(<DataTable {...base} pagination={{ page: 1, pageSize: 2, totalCount: 5, onPageChange }} />)

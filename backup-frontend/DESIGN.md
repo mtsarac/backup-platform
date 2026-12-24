@@ -83,7 +83,7 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 - File trees and activity feeds MAY use their own presentation. `src/features/file-browsing/file-tree-picker.tsx` is the tree example; a flat activity log may stay in `DataTable`. (human review)
 - Every table MUST have search, at least one filter, sorting and paging. Once every table has them, the `DataTable` interface MUST require them so a missing one fails the type check. One exception: a table whose rows all belong to one job and have nothing to search has no search field. (component test; pending #1036, #1037)
 - Loading, empty, no results, error, stale and unknown MUST be distinct states with distinct text. (component test)
-- Stale data MUST keep its rows and show the last data time, or say the time is unknown. The backend decides what is stale; a refetch or a client fetch time does not. (component test; pending #1035)
+- Stale data MUST keep its rows and show the last data time, or say the time is unknown. The backend decides what is stale; a refetch or a client fetch time does not. (component test)
 - Row actions MUST live in a trailing menu inside the row. An action repeated per row MUST NOT be a primary button. (human review)
 - Numeric, size, percentage and duration cells MUST be right-aligned with tabular numerals. (human review)
 - A table MUST be its own frame, never a table inside a card inside a table. (human review)
@@ -154,7 +154,7 @@ Each row is a MUST. A component test checks it where one exists; otherwise human
 | No results | Say the filters matched nothing; offer to clear them |
 | Error | A persistent inline message with a retry or a next step |
 | No access | Say access is missing, never an empty list or a system error |
-| Stale | Show the last data time; never present old data as current (pending #1035) |
+| Stale | Show the last data time; never present old data as current |
 | Unknown | Never show as zero, success or healthy |
 
 - The last successful backup and the last data update MUST stay separate facts. (component test)

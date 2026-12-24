@@ -9,7 +9,7 @@ import { Notice } from '@/components/ui/notice'
 import { AccessPill } from '@/features/discovery/access-pill'
 import { getDiscoveryInstance } from '@/features/discovery/api'
 import { discoveryKeys, useDiscoveryInstances } from '@/features/discovery/hooks'
-import { databaseAvailability, engineLabels, isStaleList, staleListNote, staleListTitle } from '@/features/discovery/status'
+import { databaseAvailability, engineLabels, isStaleList } from '@/features/discovery/status'
 import type { DiscoveryInstanceDetail, DiscoveryInstanceSummary } from '@/features/discovery/types'
 import { compareNumber, compareText } from '@/features/lists/compare'
 import { useClientList } from '@/features/lists/use-client-list'
@@ -90,13 +90,15 @@ export function AgentDatabases({ agentId, supported }: { agentId: string; suppor
       ...(['available', 'covered', 'unavailable', 'stale', 'locked'] as const).map(kind => ({ value: kind, label: kindLabel(kind), count: rows.filter(row => row.kind === kind).length })),
     ] },
   ]
-  const stale = details.some(result => result.data && isStaleList(result.data))
+  const staleDetails = details.map(result => result.data).filter((detail): detail is DiscoveryInstanceDetail => Boolean(detail && isStaleList(detail)))
+  const lastDataAt = staleDetails.reduce<string | null>((latest, detail) =>
+    detail.databasesCheckedAt && (!latest || Date.parse(detail.databasesCheckedAt) > Date.parse(latest)) ? detail.databasesCheckedAt : latest, null)
   return <Section card title={tx('Bu bilgisayarda bulunan veritabanları')} flush>
     {!supported
       ? <Notice tone="info">{tx('Bu bilgisayar veritabanı keşfini desteklemiyor.')}</Notice>
       : <QueryState isPending={instances.isPending} error={instances.error}>
-        {stale && <Notice tone="warning" title={staleListTitle()}>{staleListNote()}</Notice>}
         <DataTable rows={list.rows} columns={columns} keyExtractor={row => row.key} caption={tx('Bulunan veritabanları')}
+          staleData={staleDetails.length > 0 ? { lastDataAt } : undefined}
           sort={sortProps(state)} filtering={state.filtering}
           emptyMessage={tx('Bu bilgisayarda henüz veritabanı bulunamadı.')} noResultsMessage={tx('Aramanızla eşleşen veritabanı yok.')}
           onClearFilters={state.filtering ? state.clear : undefined}

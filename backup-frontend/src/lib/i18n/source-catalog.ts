@@ -4014,4 +4014,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Deneme sıraya alındı": { tr: "Deneme sıraya alındı", en: "Test queued" },
   "Hedef: {0} · Saat: {1}. Ulaşmazsa": { tr: "Hedef: {0} · Saat: {1}. Ulaşmazsa", en: "Destination: {0} · Time: {1}. If it does not arrive, see" },
   "sayfasında görünür.": { tr: "sayfasında görünür.", en: "page." },
+  "Eski veri. Son veri: {0}": { tr: "Eski veri. Son veri: {0}", en: "Stale data. Last data: {0}" },
+  "Eski veri. Son veri zamanı bilinmiyor.": { tr: "Eski veri. Son veri zamanı bilinmiyor.", en: "Stale data. Last data time unknown." },
 }
