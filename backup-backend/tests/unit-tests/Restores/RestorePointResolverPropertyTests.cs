@@ -5,7 +5,7 @@ namespace BackupPlatform.UnitTests.Restores;
 
 public sealed class RestorePointResolverPropertyTests
 {
-    private const int Histories = 1500;
+    private static readonly int Histories = int.TryParse(Environment.GetEnvironmentVariable("RESTORE_HISTORIES"), out var count) ? count : 1500;
     private static readonly DateTimeOffset T0 = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
     private static readonly Guid Family = Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e");
     private static readonly Guid Fork = Guid.Parse("7c9e6679-7425-40de-944b-e07fc1f90ae7");
@@ -67,6 +67,7 @@ public sealed class RestorePointResolverPropertyTests
         var members = scenario.Members;
         var paths = RestorePointResolver.Paths(members);
         var segments = paths.SelectMany(RestorePointResolver.Segments).ToArray();
+        var reference = Reference(members);
 
         var times = members.SelectMany(member => new[] { member.BackupFinishedAt, member.ProvenThrough }).Distinct().OrderBy(at => at).ToArray();
         var targets = times.SelectMany(at => new[] { at.AddSeconds(-1), at, at.AddSeconds(1) })
@@ -76,6 +77,8 @@ public sealed class RestorePointResolverPropertyTests
             var resolution = RestorePointResolver.Resolve(members, at, scenario.Now);
             var listed = segments.Any(range => at >= range.EarliestAt && at <= range.LatestAt);
             Assert.True(listed == resolution.Target!.IsCovered, $"seed {scenario.Seed} at {at:O}: listed {listed}, resolved {!listed}");
+            var expected = at <= scenario.Now && reference.Any(range => at >= range.EarliestAt && at <= range.LatestAt);
+            Assert.True(expected == listed, $"seed {scenario.Seed} at {at:O}: reference {expected}, resolver {listed}");
             if (listed) Assert.True(RestorePlanValidator.Check(resolution, members).IsValid, $"seed {scenario.Seed} at {at:O}: invalid plan");
         }
 
@@ -92,14 +95,45 @@ public sealed class RestorePointResolverPropertyTests
                 copy => Task.FromResult(!scenario.LostReplicas.Contains(copy.ReplicaId))).ExpiredAsync(due);
             var gone = scenario.Backups.Where(backup => backup.Copies.Any() && backup.Copies.All(copy => expired.Contains(copy.ReplicaId)))
                 .Select(backup => backup.ArtifactId).ToHashSet();
-            var after = RestorePointResolver.Paths([.. members.Where(member => !gone.Contains(member.ArtifactId))])
-                .SelectMany(RestorePointResolver.Segments).ToArray();
-            foreach (var range in segments.Where(range => range.LatestAt >= due))
+            var after = Reference(members.Where(member => !gone.Contains(member.ArtifactId)));
+            foreach (var range in reference.Where(range => range.LatestAt >= due))
             {
                 var from = range.EarliestAt > due ? range.EarliestAt : due;
                 Assert.True(Covers(after, from, range.LatestAt), $"seed {scenario.Seed} due {due:O}: retention lost {from:O} to {range.LatestAt:O}");
             }
         }
+    }
+
+    private static List<RestorePointRange> Reference(IEnumerable<RestoreChainMember> members)
+    {
+        var ranges = new List<RestorePointRange>();
+        foreach (var family in members.Where(member => member.IsRestorable).GroupBy(member => member.DatabaseFamilyId))
+        {
+            var ordered = family.OrderBy(member => member.BackupFinishedAt).ThenBy(member => member.LastLsn)
+                .ThenBy(member => member.FirstLsn).ThenBy(member => member.ArtifactId).ToList();
+            foreach (var full in ordered.Where(member => member.BackupType == BackupTypes.Full && !member.IsCopyOnly))
+            {
+                var later = ordered.Where(member => member.BackupFinishedAt >= full.BackupFinishedAt).ToList();
+                var differentials = later.Where(member => member.BackupType == BackupTypes.Differential && member.DifferentialBaseLsn == full.FirstLsn);
+                foreach (var differential in differentials.Prepend(null))
+                {
+                    var lsn = Math.Max(full.LastLsn, differential?.LastLsn ?? 0);
+                    var fork = differential?.RecoveryForkId ?? full.RecoveryForkId;
+                    var reached = full.BackupFinishedAt;
+                    if (differential?.ProvenThrough > reached) reached = differential.ProvenThrough;
+                    ranges.Add(new(reached, reached));
+                    foreach (var log in later.Where(member => member.BackupType == BackupTypes.TransactionLog))
+                    {
+                        if (log.RecoveryForkId != fork || log.FirstLsn > lsn || log.LastLsn <= lsn) continue;
+                        lsn = log.LastLsn;
+                        if (log.ProvenThrough < reached) continue;
+                        ranges.Add(new(log.HasBulkLoggedData ? log.ProvenThrough : reached, log.ProvenThrough));
+                        reached = log.ProvenThrough;
+                    }
+                }
+            }
+        }
+        return ranges;
     }
 
     private static bool Covers(IEnumerable<RestorePointRange> ranges, DateTimeOffset from, DateTimeOffset to)
@@ -212,7 +246,7 @@ public sealed class RestorePointResolverPropertyTests
                 var proven = RestoreChainMember.ProvenEnd(finishedAt, lvrt);
                 lastProvenSec = (int)(proven - T0).TotalSeconds;
 
-                var isCopyOnly = type == BackupTypes.Full && rng.Next(20) == 0;
+                var isCopyOnly = type != BackupTypes.Differential && rng.Next(20) == 0;
                 var bulkLogged = type == BackupTypes.TransactionLog && rng.Next(10) == 0;
 
                 var replicaId = Guid.NewGuid();
@@ -258,7 +292,7 @@ public sealed class RestorePointResolverPropertyTests
                 });
 
                 backups.Add(new RetentionBackup(
-                    artifactId, dbName, isCopyOnly ? null : familyId, type, finishedAt, proven,
+                    artifactId, dbName, isCopyOnly && type == BackupTypes.Full ? null : familyId, type, finishedAt, proven,
                     Successful: rng.Next(25) != 0,
                     Copies: copies,
                     ForkId: fork,
