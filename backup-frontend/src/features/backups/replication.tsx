@@ -26,10 +26,10 @@ const selfResolvingRefusals: Record<string, true> = { quota_exceeded: true, subs
 
 const refusalText = (destination: ReplicationDestination) => {
   const reason = failureMessage(destination.refusalCode)
-  if (!destination.refusalAt) return tx("Otomatik onarım başlatılamadı: {0}.", { "0": reason })
+  if (!destination.refusalAt) return tx("Otomatik onarım başlatılamadı: {0}", { "0": reason })
   return selfResolvingRefusals[destination.refusalCode ?? '']
-    ? tx("Otomatik onarım başlatılamadı: {0}. En geç bir saat içinde yeniden denenir. Son deneme: {1}.", { "0": reason, "1": formatDateTime(destination.refusalAt) })
-    : tx("Otomatik onarım başlatılamadı: {0}. Son deneme: {1}.", { "0": reason, "1": formatDateTime(destination.refusalAt) })
+    ? tx("Otomatik onarım başlatılamadı: {0} En geç bir saat içinde yeniden denenir. Son deneme: {1}.", { "0": reason, "1": formatDateTime(destination.refusalAt) })
+    : tx("Otomatik onarım başlatılamadı: {0} Son deneme: {1}.", { "0": reason, "1": formatDateTime(destination.refusalAt) })
 }
 
 export function ReplicationBadge({ replication }: { replication?: ReplicationHealth | null }) {
