@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   addMembership, assignTemporaryPassword, completeTenantDeletion, createTenant, createUser, disableUser, forceFinishTenantDeletion, retryTenantDeletionReplica, retryStoppedTenantDeletion, getTenantDeletionReplicas, getAudit, getMemberships, getPlatformAgent, getPlatformEncryptionStatus,
-  getPlatformAgents, getSummary, getTenant, getTenantDeletion, getTenantMemberCandidates, getTenantMembers, getTenants, getUsers, removeMembership, removeTenantMember, renameTenant, requestTenantDeletion, setTenantEnrollment, updateUser, addTenantMember,
+  getPlatformAgents, getSummary, getSystemStatus, getTenant, getTenantDeletion, getTenantMemberCandidates, getTenantMembers, getTenants, getUsers, removeMembership, removeTenantMember, renameTenant, requestTenantDeletion, setTenantEnrollment, updateUser, addTenantMember,
 } from './api'
 import type { PlanFilters } from './plans/types'
 import type { StorageUsageFilters } from '@/features/storage/types'
@@ -11,6 +11,7 @@ export const platformKeys = {
   all: ['platform'] as const,
   summary: ['platform', 'summary'] as const,
   encryptionStatus: ['platform', 'encryption-status'] as const,
+  systemStatus: ['platform', 'system-status'] as const,
   tenants: ['platform', 'tenants'] as const,
   tenantList: (params: SearchParams) => ['platform', 'tenants', 'list', params] as const,
   tenant: (tenantId: string) => ['platform', 'tenants', 'detail', tenantId] as const,
@@ -46,6 +47,10 @@ export function usePlatformSummary() {
 
 export function usePlatformEncryptionStatus() {
   return useQuery({ queryKey: platformKeys.encryptionStatus, queryFn: ({ signal }) => getPlatformEncryptionStatus(signal) })
+}
+
+export function useSystemStatus() {
+  return useQuery({ queryKey: platformKeys.systemStatus, queryFn: ({ signal }) => getSystemStatus(signal) })
 }
 
 export function usePlatformTenants(params: SearchParams) {
