@@ -41,6 +41,23 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
     private static IQueryable<BackupRun> FailedRunsSince(PlatformDbContext context, DateTimeOffset since) =>
         context.BackupRuns.Where(run => run.CompletedAt >= since && (run.Status == BackupStatus.Failed || run.Status == BackupStatus.AgentLost));
 
+    public async Task<StoppedDeletionCounts> CountStoppedDeletionsAsync(CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        var row = await context.Database.SqlQuery<StoppedRow>($"""
+            SELECT COUNT(*)::int AS "Copies", COUNT(DISTINCT "TenantId")::int AS "Tenants"
+            FROM backup_replicas
+            WHERE "Status" = 'DeleteFailed' AND "DeleteNextAttemptAt" IS NULL AND "DeleteAbandonedAt" IS NULL
+            """).SingleAsync(cancellationToken);
+        return new StoppedDeletionCounts(row.Copies, row.Tenants);
+    }
+
+    private sealed class StoppedRow
+    {
+        public int Copies { get; set; }
+        public int Tenants { get; set; }
+    }
+
     private sealed class TenantRow
     {
         public required TenantId Id { get; init; }

@@ -93,6 +93,7 @@ public sealed class PlatformAlertWebhookSender(
         conditionKey.StartsWith("area:", StringComparison.Ordinal) ? "storage_area_capacity"
         : conditionKey.StartsWith("agents:", StringComparison.Ordinal) ? "silent_agents"
         : conditionKey.StartsWith("certificate:", StringComparison.Ordinal) ? "certificate_expiry"
+        : conditionKey.StartsWith("deletions:", StringComparison.Ordinal) ? "deletions_stopped"
         : conditionKey.StartsWith("transport:", StringComparison.Ordinal) ? "test"
         : conditionKey.StartsWith("runs:", StringComparison.Ordinal) ? "failed_run_digest"
         : "platform_alert";

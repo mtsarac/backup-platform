@@ -23287,6 +23287,19 @@
           }
         }
       },
+      "StoppedDeletionCounts": {
+        "type": "object",
+        "properties": {
+          "copies": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tenants": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "StorageAreaAssignmentResponse": {
         "required": [
           "assignedWorkspaces"
@@ -24638,7 +24651,8 @@
           "agents",
           "certificates",
           "failedRunsLast24Hours",
-          "alerts"
+          "alerts",
+          "stoppedDeletions"
         ],
         "type": "object",
         "properties": {
@@ -24670,6 +24684,9 @@
             "items": {
               "$ref": "#/components/schemas/SystemStatusAlert"
             }
+          },
+          "stoppedDeletions": {
+            "$ref": "#/components/schemas/StoppedDeletionCounts"
           }
         }
       },

@@ -33,6 +33,7 @@ public sealed record PlatformAuditItem(
     TenantId? TenantId, string? TenantName, string TargetType, string TargetId, string DetailsJson);
 
 public sealed record PlatformCounts(long Tenants, long Users, long EnabledBackupJobs, long FailedRunsLast24Hours);
+public readonly record struct StoppedDeletionCounts(int Copies, int Tenants);
 
 public enum PlatformChangeOutcome
 {
@@ -61,6 +62,7 @@ public interface IPlatformAdministrationStore
 {
     Task<PlatformCounts> GetCountsAsync(DateTimeOffset now, CancellationToken cancellationToken);
     Task<long> CountFailedRunsAsync(DateTimeOffset now, CancellationToken cancellationToken);
+    Task<StoppedDeletionCounts> CountStoppedDeletionsAsync(CancellationToken cancellationToken);
 
     Task<PagedResult<PlatformTenantItem>> ListTenantsAsync(ListQuery query, PlatformTenantFilter filter, CancellationToken cancellationToken);
     Task<PlatformTenantDetail?> GetTenantAsync(TenantId tenantId, CancellationToken cancellationToken);

@@ -1,3 +1,4 @@
+using BackupPlatform.Application.Platform;
 using BackupPlatform.Domain.Monitoring;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Domain.Storage;
@@ -11,9 +12,9 @@ public static class PlatformAlertEvaluator
     public const string CertificateSubjectKind = "certificate";
 
     public static IReadOnlyList<PlatformAlertObservation> Evaluate(
-        IReadOnlyList<SystemStatusArea> areas, int silentAgents, IReadOnlyList<SystemStatusCertificate> certificates)
+        IReadOnlyList<SystemStatusArea> areas, int silentAgents, IReadOnlyList<SystemStatusCertificate> certificates, StoppedDeletionCounts stoppedDeletions)
     {
-        var observations = new List<PlatformAlertObservation>(areas.Count + certificates.Count + 1);
+        var observations = new List<PlatformAlertObservation>(areas.Count + certificates.Count + 2);
         foreach (var area in areas)
         {
             var severity = area.State switch
@@ -43,6 +44,14 @@ public static class PlatformAlertEvaluator
             silentAgents > 0 ? "Agents have gone silent" : "Agents are reporting again",
             silentAgents > 0 ? $"{silentAgents} agents have not sent a heartbeat within the configured threshold." : "Every agent has sent a heartbeat within the configured threshold.",
             silentAgents));
+        observations.Add(new PlatformAlertObservation(
+            "deletions:stopped", PlatformAlertKind.DeletionStopped, "deletions", null, "Stopped deletions",
+            NotificationSeverity.Critical, stoppedDeletions.Copies > 0,
+            stoppedDeletions.Copies > 0 ? "Copy deletions have stopped" : "Copy deletions are running again",
+            stoppedDeletions.Copies > 0
+                ? $"{stoppedDeletions.Copies} copies in {stoppedDeletions.Tenants} workspaces have stopped deleting and need an administrator."
+                : "No copy deletion is stopped.",
+            stoppedDeletions.Copies));
         foreach (var certificate in certificates)
         {
             var severity = CertificateSeverity(certificate);

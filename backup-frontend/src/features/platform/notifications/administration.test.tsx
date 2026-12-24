@@ -180,6 +180,16 @@ describe('notification administration', () => {
     expect(panel.queryByText('Neden')).toBeNull()
   })
 
+  it('labels stopped deletions and links them to the workspace list', async () => {
+    items = [{ ...delivery, tenantId: '', eventType: 'deletions_stopped', subjectName: 'Duran silmeler', channelKind: 'webhook', channelName: 'Web kancası', errorCode: 'http_503' }]
+    total = 1
+    const user = userEvent.setup()
+    renderPlatform(<NotificationAdministration />)
+    expect(await screen.findByText('Duran silmeler · Duran kopya silmeleri')).toBeInTheDocument()
+    await user.click(screen.getAllByRole('button', { name: /İşlemler/ })[0]!)
+    expect(await screen.findByRole('menuitem', { name: 'Çalışma alanlarına git' })).toHaveAttribute('href', '/platform/tenants')
+  })
+
   it('hides the retry control on a small screen', async () => {
     setViewport(false)
     renderPlatform(<NotificationAdministration />)

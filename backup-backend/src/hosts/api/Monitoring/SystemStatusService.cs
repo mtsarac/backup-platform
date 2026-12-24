@@ -14,7 +14,8 @@ public sealed record SystemStatusResponse(
     SystemStatusAgentSection Agents,
     IReadOnlyList<SystemStatusCertificate> Certificates,
     long FailedRunsLast24Hours,
-    IReadOnlyList<SystemStatusAlert> Alerts);
+    IReadOnlyList<SystemStatusAlert> Alerts,
+    StoppedDeletionCounts StoppedDeletions);
 
 public sealed record SystemStatusCertificate(
     string Source,
@@ -111,6 +112,7 @@ public sealed class SystemStatusService(
         var health = await agents.ReadHealthAsync(monitoring.SilentAgentAfter, monitoring.AgentCertificateWarning, cancellationToken);
         var silentAgents = health.Silent;
         var failedRuns = await platform.CountFailedRunsAsync(now, cancellationToken);
+        var stoppedDeletions = await platform.CountStoppedDeletionsAsync(cancellationToken);
         var certificateSummary = health.Certificates;
         var certificates = new List<SystemStatusCertificate>
         {
@@ -123,7 +125,7 @@ public sealed class SystemStatusService(
             certificates.Add(await publicHttps.ObserveAsync(cancellationToken));
         }
         return new SystemStatusResponse(
-            now, areaEntries, new SystemStatusAgentSection(silentAgents, monitoring.SilentAgentAfterMinutes), certificates, failedRuns, []);
+            now, areaEntries, new SystemStatusAgentSection(silentAgents, monitoring.SilentAgentAfterMinutes), certificates, failedRuns, [], stoppedDeletions);
     }
 
     private static SystemStatusCertificate AgentMtlsCertificate(AgentCertificateSummary summary, MonitoringOptions monitoring, DateTimeOffset now)

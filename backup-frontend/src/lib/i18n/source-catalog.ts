@@ -4141,6 +4141,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Sessiz bilgisayarlar": { tr: "Sessiz bilgisayarlar", en: "Silent computers" },
   "Depolama alanı kapasitesi": { tr: "Depolama alanı kapasitesi", en: "Storage area capacity" },
   "Sertifika süresi": { tr: "Sertifika süresi", en: "Certificate expiry" },
+  "Duran kopya silmeleri": { tr: "Duran kopya silmeleri", en: "Stopped copy deletions" },
+  "Çalışma alanlarına git": { tr: "Çalışma alanlarına git", en: "Go to workspaces" },
   "Bildirim sunucusunun adresi çözümlenemedi. Hedef adresi kontrol edin.": { tr: "Bildirim sunucusunun adresi çözümlenemedi. Hedef adresi kontrol edin.", en: "The notification server address could not be resolved. Check the destination address." },
   "Bildirim sunucusuna bağlanılamadı. Adresi ve ağı kontrol edin.": { tr: "Bildirim sunucusuna bağlanılamadı. Adresi ve ağı kontrol edin.", en: "Could not connect to the notification server. Check the address and the network." },
   "Bu bildirim kanalı yapılandırılmamış. Bildirim ayarlarını kontrol edin.": { tr: "Bu bildirim kanalı yapılandırılmamış. Bildirim ayarlarını kontrol edin.", en: "This notification channel is not configured. Check the notification settings." },
