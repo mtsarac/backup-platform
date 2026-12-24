@@ -121,6 +121,24 @@ describe('platform storage areas list', () => {
     expect(details.getByText('Klasör mount noktası değil.')).toBeInTheDocument()
   })
 
+  it('shows "-" as the reason for an available area and "Bilinmiyor" only when unavailable without a known reason', async () => {
+    const user = userEvent.setup()
+    vi.mocked(storageApi.getStorageAreas).mockResolvedValue({ items: [
+      healthy,
+      area({ ...unreachable, capacity: { ...unreachable.capacity, unavailableReason: null } }),
+    ] })
+    mount()
+    await screen.findByText('Kaynak Alan')
+    const dialog = async (name: string) => {
+      await user.click(screen.getByRole('button', { name: actionName('İşlemler', name) }))
+      await user.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
+      return within(await screen.findByRole('dialog', { name: 'Teknik ayrıntılar' }))
+    }
+    expect((await dialog('Kaynak Alan')).getByText('-')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect((await dialog('Asılı Alan')).getByText('Bilinmiyor')).toBeInTheDocument()
+  })
+
   it('creates an area from the dialog and shows it in the list', async () => {
     const user = userEvent.setup()
     let current = [...areas]

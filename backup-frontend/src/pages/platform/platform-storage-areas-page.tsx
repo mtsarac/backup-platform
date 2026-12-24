@@ -55,6 +55,7 @@ function stateLabel(area: StorageArea): string {
 }
 
 function reasonText(area: StorageArea): string {
+  if (areaState(area) !== 'unreachable') return '-'
   switch (area.capacity.unavailableReason) {
     case 'probe_timeout': return tx('Kontrol zaman aşımına uğradı.')
     case 'root_missing': return failureMessage('invalid_path', 'storageArea')
@@ -100,12 +101,12 @@ function AreaWorkspaces({ areas }: { areas: readonly StorageArea[] }) {
   const selected = areas.find(area => area.id === selectedId)
   const workspaces = useAreaWorkspaces(selected?.id ?? '')
   const [moving, setMoving] = useState<{ workspace: StorageAreaWorkspace; source: StorageArea } | null>(null)
-  const state = useListState<Record<never, string>, 'name' | 'areaName'>({
+  const state = useListState<Record<never, string>, 'name'>({
     search: true,
-    sort: { first: { name: 'asc', areaName: 'asc' }, default: { key: 'name', dir: 'asc' } },
+    sort: { first: { name: 'asc' }, default: { key: 'name', dir: 'asc' } },
     paramPrefix: 'ws-',
   })
-  const rows: (StorageAreaWorkspace & { areaName: string })[] = (workspaces.data?.items ?? []).map(item => ({ ...item, areaName: selected?.name ?? '' }))
+  const rows = workspaces.data?.items ?? []
   const listed = listRows(rows, {
     search: state.search,
     searchText: (row) => row.name,
@@ -116,7 +117,6 @@ function AreaWorkspaces({ areas }: { areas: readonly StorageArea[] }) {
   })
   const columns: Column<(typeof rows)[number]>[] = [
     { key: 'name', header: tx('Çalışma alanı'), sortable: true, wrap: true, render: (row) => <span className="font-medium">{row.name}</span> },
-    { key: 'areaName', header: tx('Depolama alanı'), sortable: true, wrap: true, render: (row) => row.areaName },
   ]
   if (!selected) return <p role="status" className="text-sm text-muted-foreground">{tx('Yükleniyor…')}</p>
   return <div className="space-y-6">
@@ -134,7 +134,7 @@ function AreaWorkspaces({ areas }: { areas: readonly StorageArea[] }) {
       filtering={state.filtering}
       onClearFilters={state.clear}
       toolbar={{
-        search: { value: state.search, onChange: state.setSearch, label: tx('Çalışma alanı ara'), placeholder: tx('Ad veya depolama alanı') },
+        search: { value: state.search, onChange: state.setSearch, label: tx('Çalışma alanı ara'), placeholder: tx('Çalışma alanı adı') },
       }}
       emptyMessage={tx('Depolama alanında çalışma alanı yok.')}
       noResultsMessage={tx('Aramaya uygun çalışma alanı bulunamadı.')}
