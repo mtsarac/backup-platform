@@ -14266,6 +14266,8 @@ export interface components {
             backupType: string;
             /** Format: date-time */
             createdAt: string;
+            /** Format: int64 */
+            sizeBytes: number;
             /** Format: double */
             firstLsn?: null | number;
             /** Format: double */

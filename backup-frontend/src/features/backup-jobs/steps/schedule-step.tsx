@@ -65,7 +65,7 @@ function CopyOnlyConfirm({ open, onClose, onConfirm }: { open: boolean; onClose:
   useLanguage()
   return <ConfirmDialog open={open} onClose={onClose} pending={false} destructive={false}
     title={tx('Bağımsız kopya (copy-only) kapatılsın mı?')}
-    consequence={{ what: tx('Sıradaki tam yedek, sonraki fark ve günlük yedeklerin temeli olur.'), who: tx('Bu işin koruduğu veritabanının yedekleri ve geri yükleme noktaları etkilenir.'), reversible: tx('Copy-only yeniden açılabilir; ancak zincir başladıktan sonra fark ve günlük yedeklerini kapatmanız gerekir.') }}
+    consequence={{ what: tx('Sıradaki tam yedek, sonraki fark ve işlem günlüğü yedeklerin temeli olur.'), who: tx('Bu işin koruduğu veritabanının yedekleri ve geri yükleme noktaları etkilenir.'), reversible: tx('Copy-only yeniden açılabilir; ancak zincir başladıktan sonra fark ve işlem günlüğü yedeklerini kapatmanız gerekir.') }}
     confirmLabel={tx('Bağımsız kopyayı kapat ve devam et')} onConfirm={onConfirm} />
 }
 
@@ -211,7 +211,7 @@ export function BackupTypesQuestion({ form, headingLevel }: Props) {
   const logSentence = logModel?.kind === 'daily'
     ? tx('Seçtiğiniz ana geri dönebilirsiniz; her gün bir yedek alınırsa en fazla bir günlük veri kaybolur.')
     : logModel && logModel.kind !== 'minutes' && logModel.kind !== 'hourly'
-      ? tx('Seçtiğiniz ana geri dönebilirsiniz; en fazla iki günlük yedeği arasındaki veri kaybolur.')
+      ? tx('Seçtiğiniz ana geri dönebilirsiniz; en fazla iki işlem günlüğü yedeği arasındaki veri kaybolur.')
       : logMinutes === 15
         ? tx('Seçtiğiniz ana geri dönebilirsiniz; varsayılan ayarda en fazla 15 dakikalık veri kaybolur.')
         : tx('Seçtiğiniz ana geri dönebilirsiniz; en fazla {0} dakikalık veri kaybolur.', { '0': logMinutes })
@@ -226,9 +226,9 @@ export function BackupTypesQuestion({ form, headingLevel }: Props) {
   ]
   const neutralNotice = <Notice tone="info" title={tx('Kurtarma modeli')}>{tx('İşlem günlüğü yedekleri FULL veya BULK_LOGGED kurtarma modelini ister. Platform bu ayarı değiştirmez.')}</Notice>
   const simpleNotice = <Notice tone="warning" role="alert" title={tx('Veritabanı SIMPLE kurtarma modelinde')}>
-    {simpleNames.length === 1 ? tx('Bu veritabanında günlük yedeği alınamaz: {0}.', { '0': simpleNames[0] })
-      : tx('Bu veritabanlarında günlük yedeği alınamaz: {0}.', { '0': simpleNames.join(', ') })}
-    {' '}{tx('Veritabanı yöneticisi kurtarma modelini FULL yapmalıdır; günlük yedekler sonraki tam yedekten sonra başlar. Platform bu ayarı değiştirmez.')}
+    {simpleNames.length === 1 ? tx('Bu veritabanında işlem günlüğü yedeği alınamaz: {0}.', { '0': simpleNames[0] })
+      : tx('Bu veritabanlarında işlem günlüğü yedeği alınamaz: {0}.', { '0': simpleNames.join(', ') })}
+    {' '}{tx('Veritabanı yöneticisi kurtarma modelini FULL yapmalıdır; işlem günlüğü yedekler sonraki tam yedekten sonra başlar. Platform bu ayarı değiştirmez.')}
   </Notice>
   return <>
     <Question headingLevel={headingLevel} title={tx('Hangi yedekler alınsın?')} why={tx('Tam yedek zaten alınıyor. Arada kaybı azaltmak ister misiniz?')}>
@@ -247,7 +247,7 @@ export function BackupTypesQuestion({ form, headingLevel }: Props) {
       </div>
       <div className="mt-5 space-y-3">
         {logOn && (simpleNames.length ? simpleNotice : neutralNotice)}
-        {values.confirmAnchor && <Notice tone="info">{tx('Bağımsız kopya kapalı. Sıradaki tam yedek, sonraki fark ve günlük yedeklerin temeli olur.')}</Notice>}
+        {values.confirmAnchor && <Notice tone="info">{tx('Bağımsız kopya kapalı. Sıradaki tam yedek, sonraki fark ve işlem günlüğü yedeklerin temeli olur.')}</Notice>}
       </div>
     </Question>
     <CopyOnlyConfirm open={pending !== null} onClose={close} onConfirm={confirm} />

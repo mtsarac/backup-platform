@@ -5,6 +5,9 @@ import { oneOf, useUrlParams } from '@/features/lists/url-params'
 import { QueryState } from '@/components/data/query-state'
 import { ProgressBar } from '@/components/data/progress-bar'
 import { RelativeTime } from '@/components/data/relative-time'
+import { DataTable, type DataTableFacet } from '@/components/data/data-table'
+import type { Column } from '@/components/data/data-list'
+import { useClientTable } from '@/features/lists/use-client-table'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -52,6 +55,46 @@ function failedPart(restore: RestoreView | undefined, fallback: string) {
   if (!part) return undefined
   const reason = part.failureCode ? describeFailure(part.failureCode, 'restore').what : fallback
   return tx('{0}. parça ({1}): {2}', { '0': part.ordinal, '1': statusLabel('backupType', part.backupType), '2': reason || fallback })
+}
+
+type RestorePartRow = { ordinal: number; backupType: string; outcome: string; failureCode?: string | null }
+type RestorePartSortKey = 'ordinal' | 'backupType' | 'outcome'
+
+function RestorePartsTable({ parts, backupDate }: { parts: readonly RestorePartRow[]; backupDate: string | null | undefined }) {
+  useLanguage()
+  const [outcome, setOutcome] = useState('')
+  const outcomes = [...new Set(parts.map(part => part.outcome))]
+  const table = useClientTable<RestorePartRow, RestorePartSortKey>({
+    rows: parts,
+    searchText: part => [tx('{0}. parça', { '0': part.ordinal }), statusLabel('backupType', part.backupType), statusLabel('restorePartOutcome', part.outcome)].join(' '),
+    sortValue: (part, key) => key === 'ordinal' ? part.ordinal : key === 'backupType' ? statusLabel('backupType', part.backupType) : statusLabel('restorePartOutcome', part.outcome),
+    first: { ordinal: 'asc', backupType: 'asc', outcome: 'asc' },
+    defaultSort: { key: 'ordinal', dir: 'asc' },
+    filter: outcome ? part => part.outcome === outcome : undefined,
+    pageSize: 5,
+  })
+  const clear = () => {
+    table.setSearch('')
+    setOutcome('')
+  }
+  const columns: Column<RestorePartRow>[] = [
+    { key: 'ordinal', header: tx('Parça'), sortable: true, numeric: true, render: part => tx('{0}. parça', { '0': part.ordinal }) },
+    { key: 'backupType', header: tx('Yedek türü'), sortable: true, render: part => statusLabel('backupType', part.backupType) },
+    { key: 'outcome', header: tx('Sonuç'), sortable: true, render: part => <StatusBadge domain="restorePartOutcome" status={part.outcome} /> },
+    { key: 'reason', header: tx('Neden'), wrap: true, render: part => part.outcome === 'Failed' ? (part.failureCode ? describeFailure(part.failureCode, 'restore').what : tx('Bu parça uygulanamadı.')) : '-' },
+  ]
+  const outcomeFacet: DataTableFacet = { key: 'outcome', label: tx('Sonuç'), value: outcome, onChange: setOutcome, options: [{ value: '', label: tx('Tüm sonuçlar') }, ...outcomes.map(value => ({ value, label: statusLabel('restorePartOutcome', value) }))] }
+  return <DataTable
+    rows={table.items}
+    columns={columns}
+    keyExtractor={part => String(part.ordinal)}
+    caption={tx('Uygulanan parçalar')}
+    sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as RestorePartSortKey, dir) }}
+    toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('Ara'), placeholder: tx('Parça, tür veya sonuç') }, facets: [outcomeFacet], extra: backupDate ? <p className="text-sm text-muted-foreground">{tx('Yedek tarihi: {0}', { '0': formatDateTime(backupDate) })}</p> : undefined, active: table.filtering, onClear: clear }}
+    emptyMessage={tx('Bu filtrelerle parça bulunamadı.')}
+    onClearFilters={table.filtering ? clear : undefined}
+    pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize, label: tx('Parça sayfaları') }}
+  />
 }
 
 function technicalItems(restore: RestoreView): TechnicalItem[] {
@@ -206,20 +249,7 @@ function RestoreDetail({ id }: { id: string }) {
               {attempt.failureCode && <ErrorNotice failureCode={attempt.failureCode} scope="restore" control={restore.purpose === 'Execution' ? failureControl(attempt.failureCode) : undefined} />}
             </article></li>)}</ol>}
           </Section>}
-          {tab === 'parts' && <Section card title={tx("Uygulanan parçalar")}>
-            {partRows.length === 0 ? <EmptyState message={tx("Bu geri yüklemede parça bilgisi henüz yok; yedekleme bilgisayarı sonucu bildirdiğinde parçalar burada görünür.")} action={<Button onClick={() => void query.refetch()}>{tx("Yenile")}</Button>} /> : <ol className="divide-y divide-border text-sm">
-              {partRows.map((part, index) => {
-                const reason = part.outcome === 'Failed' ? (part.failureCode ? describeFailure(part.failureCode, 'restore').what : tx('Bu parça uygulanamadı.')) : undefined
-                return <li key={`${part.ordinal}:${index}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
-                  <span className="font-medium">{tx('{0}. parça ({1})', { '0': part.ordinal, '1': statusLabel('backupType', part.backupType) })}</span>
-                  <span className="flex flex-wrap items-center gap-x-3">
-                    {reason && <span className="text-muted-foreground">{reason}</span>}
-                    <StatusBadge domain="restorePartOutcome" status={part.outcome} />
-                  </span>
-                </li>
-              })}
-            </ol>}
-          </Section>}
+          {tab === 'parts' && <RestorePartsTable parts={partRows} backupDate={restore.result?.sourceBackup?.backupFinishedAt} />}
           {tab === 'checks' && <Section card title={tx("Doğrulama sonucu")}>
             {restore.result ? <div className="space-y-4">
               <Facts><Fact label={tx("Dosya bütünlüğü doğrulandı")}>{yesNo(restore.result.checksumVerified)}</Fact><Fact label={tx("Yedek doğrulandı")}>{yesNo(restore.result.backupVerified)}</Fact></Facts>

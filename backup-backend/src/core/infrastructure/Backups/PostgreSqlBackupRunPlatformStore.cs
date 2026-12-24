@@ -169,17 +169,21 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             return MutateAsync(command, run => run.Pause(command.LeaseToken, command.Now, reason), cancellationToken);
         }
         CentralUploadEvidence? centralEvidence = null;
-        var chainAnchorMissing = false;
+        string? chainFailureCode = null;
         var connections = new Dictionary<string, Guid>(StringComparer.Ordinal);
         IReadOnlyList<BackupArtifactResult> retained = [];
-        return MutateAsync(command, run => run.Complete(command.LeaseToken, command.Now, MapCompletion(command, ApplyCentralEvidence(chainAnchorMissing ? ChainFailed(completion) : completion, centralEvidence), run, connections, retained), Jitter()), cancellationToken,
+        return MutateAsync(command, run => run.Complete(command.LeaseToken, command.Now, MapCompletion(command, ApplyCentralEvidence(chainFailureCode is { } failedCode ? ChainFailed(completion, failedCode) : completion, centralEvidence), run, connections, retained), Jitter()), cancellationToken,
             async (context, run) =>
             {
                 if (completion.Outcome == "Succeeded" && completion.Artifact?.ChainMetadata is { } chain && chain.BackupType != BackupTypes.Full && !chain.IsCopyOnly)
                 {
                     var active = await ActiveChainAsync(context, run, chain.DatabaseName, cancellationToken);
-                    chainAnchorMissing = active is null
-                        || chain.BackupType == BackupTypes.Differential && !await DifferentialAnchorMatchesAsync(context, active, chain, cancellationToken);
+                    chainFailureCode = active is null
+                        ? await context.BackupChains.AsNoTracking().AnyAsync(item => item.TenantId == run.TenantId && item.JobId == run.JobId
+                            && item.DatabaseName.ToLower() == chain.DatabaseName.ToLower() && item.AdmissionState == BackupChainAdmissionState.Broken, cancellationToken)
+                            ? BackupFailureCodes.ChainBroken : BackupFailureCodes.ChainAnchorMissing
+                        : chain.BackupType == BackupTypes.Differential && !await DifferentialAnchorMatchesAsync(context, active, chain, cancellationToken)
+                            ? BackupFailureCodes.ChainAnchorMissing : null;
                 }
                 var centralProtocol = await context.AgentCapabilities.AsNoTracking().AnyAsync(capability =>
                     capability.TenantId == command.TenantId && capability.AgentId == command.AgentId
@@ -391,8 +395,8 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             logger.LogError(exception, "Size anomaly evaluation failed for backup run {RunId}; the run completes without an anomaly verdict.", run.Id);
         }
     }
-    private static ApplicationCompletion ChainFailed(ApplicationCompletion completion) =>
-        completion with { Outcome = "Failed", ReasonCode = BackupFailureCodes.ChainAnchorMissing, Artifact = null, Destinations = null };
+    private static ApplicationCompletion ChainFailed(ApplicationCompletion completion, string code) =>
+        completion with { Outcome = "Failed", ReasonCode = code, Artifact = null, Destinations = null };
 
     private static async Task PublishChainAsync(PlatformDbContext context, BackupRun run, bool wasTerminal, DateTimeOffset now, CancellationToken cancellationToken)
     {

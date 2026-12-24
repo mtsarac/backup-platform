@@ -8,6 +8,7 @@ import { ProgressBar } from '@/components/data/progress-bar'
 import { DataTable, type DataTableFacet } from '@/components/data/data-table'
 import type { Column } from '@/components/data/data-list'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Card } from '@/components/ui/card'
@@ -30,7 +31,7 @@ import type { BackupAttempt, BackupRun } from '@/features/backups/types'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { describeFailure } from '@/lib/api/failure-messages'
-import { formatBytes, formatClockTime, formatDateTime, formatDuration, formatNumber, formatPercent, formatSeconds } from '@/lib/format'
+import { formatBytes, formatDateTime, formatDuration, formatNumber, formatPercent, formatSeconds } from '@/lib/format'
 import { ArtifactActions } from '@/features/artifacts/artifact-actions'
 import { ArtifactRetention, ArtifactSummary } from '@/features/artifacts/artifact-details'
 import { ArtifactTechnical } from '@/features/artifacts/artifact-technical'
@@ -49,7 +50,7 @@ function StagingSpaceFailure({ attempt }: { attempt: BackupAttempt | undefined }
   })}</Notice>
 }
 
-type Tab = 'summary' | 'attempts' | 'replication' | 'files' | 'restoreTest' | 'technical'
+type Tab = 'summary' | 'attempts' | 'chain' | 'replication' | 'files' | 'restoreTest' | 'technical'
 
 function runTechnicalItems(run: BackupRun): TechnicalItem[] {
   const { retry, retention } = run
@@ -146,6 +147,49 @@ function AttemptsTable({ attempts, onSummary }: { attempts: readonly BackupAttem
   />
 }
 
+type ChainMember = NonNullable<BackupRun['chain']>['members'][number]
+type ChainMemberSortKey = 'backupType' | 'createdAt' | 'sizeBytes'
+
+function ChainMembersTable({ members, currentRunId, tenantId }: { members: readonly ChainMember[]; currentRunId: string; tenantId: string }) {
+  useLanguage()
+  const [backupType, setBackupType] = useState('')
+  const types = [...new Set(members.map(member => member.backupType))]
+  const table = useClientTable<ChainMember, ChainMemberSortKey>({
+    rows: members,
+    searchText: member => [statusLabel('backupType', member.backupType), formatDateTime(member.createdAt), formatBytes(member.sizeBytes)].join(' '),
+    sortValue: (member, key) => key === 'backupType' ? statusLabel('backupType', member.backupType) : key === 'sizeBytes' ? member.sizeBytes : member.createdAt,
+    first: { createdAt: 'desc', backupType: 'asc', sizeBytes: 'desc' },
+    defaultSort: { key: 'createdAt', dir: 'desc' },
+    filter: backupType ? member => member.backupType === backupType : undefined,
+    pageSize: 3,
+  })
+  const clear = () => {
+    table.setSearch('')
+    setBackupType('')
+  }
+  const columns: Column<ChainMember>[] = [
+    { key: 'backupType', header: tx('Yedek türü'), sortable: true, render: member => <span className="flex flex-wrap items-center gap-2">{statusLabel('backupType', member.backupType)}{member.runId === currentRunId && <Badge>{tx('Bu yedek')}</Badge>}</span> },
+    { key: 'createdAt', header: tx('Zaman'), sortable: true, wrap: true, render: member => formatDateTime(member.createdAt) },
+    { key: 'sizeBytes', header: tx('Boyut'), sortable: true, numeric: true, render: member => formatBytes(member.sizeBytes) },
+    { key: 'open', header: tx('Yedekleme denemesi'), render: member => {
+      const label = `${tx('Yedeği aç')} · ${statusLabel('backupType', member.backupType)} · ${formatDateTime(member.createdAt)}`
+      return <Link className={linkClass} to={`/tenants/${tenantId}/backup-runs/${member.runId}`} title={label}>{tx('Yedeği aç')}</Link>
+    } },
+  ]
+  const typeFacet: DataTableFacet = { key: 'backupType', label: tx('Yedek türü'), value: backupType, onChange: setBackupType, options: [{ value: '', label: tx('Tüm türler') }, ...types.map(value => ({ value, label: statusLabel('backupType', value) }))] }
+  return <DataTable
+    rows={table.items}
+    columns={columns}
+    keyExtractor={member => member.artifactId}
+    caption={tx('Zincirdeki yedekler')}
+    sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as ChainMemberSortKey, dir) }}
+    toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('Ara'), placeholder: tx('Yedek türü veya tarih') }, facets: [typeFacet], active: table.filtering, onClear: clear }}
+    emptyMessage={tx('Bu filtrelerle yedek bulunamadı.')}
+    onClearFilters={table.filtering ? clear : undefined}
+    pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize, label: tx('Zincir sayfaları') }}
+  />
+}
+
 function FactCard({ label, children, text }: { label: string; children: ReactNode; text?: string | null }) {
   return <div className="min-w-0 space-y-1">
     <dt className="whitespace-nowrap text-sm text-muted-foreground">{label}</dt>
@@ -197,6 +241,7 @@ function BackupDetail({ id }: { id: string }) {
   const tabs: { value: Tab; label: string }[] = [
     { value: 'summary', label: tx('Özet') },
     { value: 'attempts', label: run ? tx('Denemeler ({0})', { '0': run.attempts.length }) : tx('Denemeler') },
+    ...(run?.chain ? [{ value: 'chain' as const, label: tx('Zincir') }] : []),
     { value: 'replication', label: tx('Kopyalar') },
     { value: 'files', label: tx('Dosya işlemleri') },
     { value: 'restoreTest', label: tx('Geri yükleme testi') },
@@ -261,9 +306,11 @@ function BackupDetail({ id }: { id: string }) {
               {isFeatureEnabled('sizeAnomaly') && run.sizeAnomalyStatus === 'SizeAnomalyWarning' && <Notice tone="warning">{tx("Yedek başarıyla tamamlandı. Boyut uyarısı yedeği geçersiz kılmaz; beklenmeyen veri değişikliklerini inceleyin.")}</Notice>}
               {isFeatureEnabled('sizeAnomaly') && run.sizeAnomalyStatus === 'BaselinePending' && <p className="text-sm text-muted-foreground">{tx("Karşılaştırma için en az 3 önceki başarılı yedek gerekir.")}</p>}
               <SizeAnomalyComparison run={run} />
-              {(run.status === 'Failed' || run.status === 'AgentLost') && run.chain?.admissionState !== 'Broken' && (failure.certificateUntrusted && large
-                ? <TrustJobCertificate jobId={run.jobId}>{trust => <ErrorNotice {...failureNotice(run)} trust={trust} />}</TrustJobCertificate>
-                : <ErrorNotice {...failureNotice(run)} />)}
+              {(run.status === 'Failed' || run.status === 'AgentLost') && (run.chain?.admissionState === 'Broken'
+                ? <Notice tone="warning" role="alert">{[failure.what, failure.action].filter(Boolean).join(' ')}</Notice>
+                : failure.certificateUntrusted && large
+                  ? <TrustJobCertificate jobId={run.jobId}>{trust => <ErrorNotice {...failureNotice(run)} trust={trust} />}</TrustJobCertificate>
+                  : <ErrorNotice {...failureNotice(run)} />)}
               <StagingSpaceFailure attempt={latest} />
               {run.status === 'RetryPending' && <Notice tone="warning">{tx("Otomatik yeniden deneme bekleniyor. Sonraki deneme:")}{' '}{formatDateTime(run.retry.nextAttemptAt)}. {describeFailure(run.retry.lastFailureCode).what}</Notice>}
               {run.status === 'CancellationRequested' && <Notice tone="warning">{tx("İptal istendi; yedekleme denemesi henüz iptal edilmiş değildir. Yedekleme bilgisayarı sonucu bildirdiğinde durum güncellenir.")}</Notice>}
@@ -278,26 +325,17 @@ function BackupDetail({ id }: { id: string }) {
                   <Fact label={tx("Süre")}>{formatDuration(run.startedAt, run.completedAt)}</Fact>
                   <Fact label={tx("Boyut")}>{artifact ? formatBytes(artifact.sizeBytes) : '-'}</Fact>
                   <Fact label={tx("Yedek türü")}>{statusLabel('backupType', run.backupType)}</Fact>
-                  <Fact label={tx("Zincir")}>{run.chain ? <StatusBadge status={run.chain.admissionState} domain="chainState" /> : tx("Zincire ait değil")}</Fact>
+                  <Fact label={tx("Zincir")}>{run.chain ? <span className="flex flex-wrap items-center gap-2"><StatusBadge status={run.chain.admissionState} domain="chainState" /><Button variant="ghost" size="sm" onClick={() => setTab('chain')}>{tx("Zinciri göster")}</Button></span> : tx("Zincire ait değil")}</Fact>
                   <Fact label={tx("Saklama")}>{artifact?.retentionExpiresAt ? formatDateTime(artifact.retentionExpiresAt) : run.retention?.enabled ? formatSeconds(run.retention.keepForSeconds) : tx('Otomatik silme kapalı')}</Fact>
                 </Facts>
-                {run.chain && <div className="mt-2 space-y-1">
-                  {broken ? <Notice tone="warning" role="alert">{[broken.what, broken.action].filter(Boolean).join(' ')}</Notice>
-                    : <p className="text-sm text-muted-foreground">{tx("Zincir, birlikte geri yüklenen tam, fark ve günlük yedekleridir. Her satır aynı zincirin bir yedeğine gider.")}</p>}
-                  <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                    {run.chain.members.map((member) => <li key={member.artifactId}>
-                      <Link className={linkClass} to={`/tenants/${tenantId}/backup-runs/${member.runId}`}
-                        title={`${statusLabel('backupType', member.backupType)} · ${formatDateTime(member.createdAt)}`}
-                        aria-label={`${statusLabel('backupType', member.backupType)} · ${formatDateTime(member.createdAt)}`}>
-                        {statusLabel('backupType', member.backupType)} · {formatClockTime(member.createdAt)}
-                      </Link>
-                      {member.runId === run.id && <span className="ml-1 text-xs text-muted-foreground">({tx("Bu yedek")})</span>}
-                    </li>)}
-                  </ul>
-                </div>}
               </Section>
             </>}
             {tab === 'attempts' && <AttemptsTable attempts={run.attempts} onSummary={() => setTab('summary')} />}
+            {tab === 'chain' && run.chain && <>
+              <p className="text-sm text-muted-foreground">{tx("Zincir, tam, fark ve işlem günlüğü yedeklerinin birlikte geri yüklendiği dizidir.")}{run.chain.admissionState === 'Closed' && <> {tx("Yeni bir tam yedek sonraki zinciri başlattı; bu zincir kapandı.")}</>}</p>
+              {broken && <Notice tone="warning" role="alert">{[broken.what, broken.action].filter(Boolean).join(' ')}</Notice>}
+              <ChainMembersTable members={run.chain.members} currentRunId={run.id} tenantId={tenantId} />
+            </>}
             {tab === 'replication' && <>
               {replication && <ReplicaRepair artifact={artifact} replication={replication} />}
               {!replication && <Card padding="none"><EmptyState message={tx("Kopya bilgisi yok.")} /></Card>}

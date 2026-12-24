@@ -160,11 +160,11 @@ const dictionary = {
   backupType: {
     Full: { level: 'neutral', get label() { return tx("Tam yedek") } },
     Differential: { level: 'neutral', get label() { return tx("Fark yedeği") } },
-    TransactionLog: { level: 'neutral', get label() { return tx("Günlük yedeği") } },
+    TransactionLog: { level: 'neutral', get label() { return tx("İşlem günlüğü yedeği") } },
   },
   chainState: {
-    Active: { level: 'safe', get label() { return tx("Etkin") } },
-    Closed: { level: 'neutral', get label() { return tx("Kapatıldı") } },
+    Active: { level: 'safe', get label() { return tx("Kesintisiz") } },
+    Closed: { level: 'neutral', get label() { return tx("Kapandı") } },
     Broken: { level: 'urgent', get label() { return tx("Koptu") } },
   },
   restorePartOutcome: {

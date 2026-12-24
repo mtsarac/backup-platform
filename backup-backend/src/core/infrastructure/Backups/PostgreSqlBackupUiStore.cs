@@ -83,20 +83,17 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
 
     private static async Task<BackupRunChainView?> RunChainAsync(PlatformDbContext context, TenantId tenantId, BackupRun run, CancellationToken cancellationToken)
     {
-        var artifactChainId = run.Attempts.SelectMany(attempt => attempt.Artifacts)
+        var chainId = run.Attempts.SelectMany(attempt => attempt.Artifacts)
             .Select(artifact => artifact.ChainId).FirstOrDefault(id => id is not null);
-        var chain = artifactChainId is { } id
-            ? await context.BackupChains.AsNoTracking().SingleOrDefaultAsync(item => item.TenantId == tenantId && item.Id == id, cancellationToken)
-            : await context.BackupChains.AsNoTracking()
-                .Where(item => item.TenantId == tenantId && item.JobId == run.JobId && item.CreatedAt <= run.CreatedAt)
-                .OrderByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id)
-                .FirstOrDefaultAsync(cancellationToken);
+        if (chainId is not { } id) return null;
+        var chain = await context.BackupChains.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.TenantId == tenantId && item.Id == id, cancellationToken);
         if (chain is null) return null;
         var members = await (from artifact in context.BackupArtifacts.AsNoTracking()
                              where artifact.TenantId == tenantId && artifact.ChainId == chain.Id
                              join attempt in context.BackupRunAttempts.AsNoTracking() on artifact.AttemptId equals attempt.Id
                              orderby artifact.CreatedAt, artifact.Id
-                             select new BackupRunChainMemberView(attempt.RunId, artifact.Id, artifact.BackupType, artifact.CreatedAt, artifact.FirstLsn, artifact.LastLsn))
+                             select new BackupRunChainMemberView(attempt.RunId, artifact.Id, artifact.BackupType, artifact.CreatedAt, artifact.SizeBytes, artifact.FirstLsn, artifact.LastLsn))
             .ToListAsync(cancellationToken);
         return new BackupRunChainView(chain.Id, chain.AdmissionState.ToString(), chain.BrokenReason, members);
     }

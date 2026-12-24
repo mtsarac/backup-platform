@@ -573,7 +573,7 @@ public sealed class BackupChainPersistenceTests(PostgreSqlFixture fixture) : ICl
     }
 
     [Fact]
-    public async Task A_broken_chain_run_view_keeps_the_break_reason_and_the_earlier_members()
+    public async Task The_anchor_run_view_shows_the_broken_chain_reason_and_the_earlier_members()
     {
         var harness = new BackupStoreHarness(fixture);
         var store = harness.Store();
@@ -588,12 +588,112 @@ public sealed class BackupChainPersistenceTests(PostgreSqlFixture fixture) : ICl
         var runs = await context.BackupRuns.Where(item => item.TenantId == agent.TenantId)
             .ToDictionaryAsync(item => item.IdempotencyKey, item => item.Id);
         var ui = new PostgreSqlBackupUiStore(fixture.Options, new MutableTenantContext(agent.TenantId));
-        var view = await ui.GetRunAsync(agent.TenantId, runs["broken-log"], default);
-        Assert.NotNull(view);
-        Assert.NotNull(view.Chain);
-        Assert.Equal("Broken", view.Chain.AdmissionState);
-        Assert.Equal("log-coverage", view.Chain.BrokenReason);
-        Assert.Equal([runs["broken-anchor"]], view.Chain.Members.Select(member => member.RunId));
+        Assert.Null((await ui.GetRunAsync(agent.TenantId, runs["broken-log"], default))!.Chain);
+        var anchor = (await ui.GetRunAsync(agent.TenantId, runs["broken-anchor"], default))!;
+        Assert.NotNull(anchor.Chain);
+        Assert.Equal("Broken", anchor.Chain.AdmissionState);
+        Assert.Equal("log-coverage", anchor.Chain.BrokenReason);
+        Assert.Equal([runs["broken-anchor"]], anchor.Chain.Members.Select(member => member.RunId));
+    }
+
+    [Fact]
+    public async Task An_independent_copy_and_a_failed_run_show_no_chain_after_a_chain_exists()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        await CompleteFullAsync(harness, store, agent, job, "separate-anchor", T0);
+        var copyAt = T0.AddHours(1);
+        await CompleteFullAsync(harness, store, agent, job, "separate-copy", copyAt,
+            Chain(copyAt.AddMinutes(1), copyOnly: true));
+        var failedRun = await store.StartRunAsync(job.TenantId, job.Id, "separate-failed", copyAt.AddHours(1), default, null, BackupTypes.TransactionLog);
+        var failedClaim = (await BackupStoreHarness.ClaimAsync(store, agent, copyAt.AddHours(1)))!;
+        await BackupStoreHarness.StartAttemptAsync(store, failedClaim, copyAt.AddHours(1));
+        await BackupStoreHarness.CompleteAsync(store, failedClaim, new Completion("Failed", "SqlBackupFailed", null), copyAt.AddHours(1).AddMinutes(1));
+
+        await using var context = fixture.CreatePlatformContext();
+        var runs = await context.BackupRuns.Where(item => item.TenantId == agent.TenantId)
+            .ToDictionaryAsync(item => item.IdempotencyKey, item => item.Id);
+        var ui = new PostgreSqlBackupUiStore(fixture.Options, new MutableTenantContext(agent.TenantId));
+        Assert.Null((await ui.GetRunAsync(agent.TenantId, runs["separate-copy"], default))!.Chain);
+        Assert.Null((await ui.GetRunAsync(agent.TenantId, runs["separate-failed"], default))!.Chain);
+        Assert.NotNull((await ui.GetRunAsync(agent.TenantId, runs["separate-anchor"], default))!.Chain);
+    }
+
+    [Fact]
+    public async Task A_log_run_fails_with_the_chain_broken_reason_when_the_chain_breaks_during_the_run()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        await CompleteFullAsync(harness, store, agent, job, "reason-anchor", T0);
+        var at = T0.AddHours(1);
+        var started = await store.StartRunAsync(job.TenantId, job.Id, "reason-log", at, default, null, BackupTypes.TransactionLog);
+        Assert.Equal(BackupStartOutcome.Started, started.Outcome);
+        var claim = (await BackupStoreHarness.ClaimAsync(store, agent, at))!;
+        await BackupStoreHarness.StartAttemptAsync(store, claim, at);
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            var chain = await context.BackupChains.SingleAsync(item => item.TenantId == agent.TenantId);
+            chain.Break(BackupChainBreakReason.LogCoverage, at.AddMinutes(1));
+            await context.SaveChangesAsync(default);
+        }
+        await BackupStoreHarness.CompleteAsync(store, claim,
+            Success(at.AddMinutes(1), Chain(at.AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + 30, last: ExactLsn + 40)), at.AddMinutes(1));
+
+        var run = (await store.GetRunAsync(job.TenantId, started.Run!.Id, default))!;
+        Assert.Equal(BackupStatus.Failed, run.Status);
+        Assert.Equal(BackupFailureCodes.ChainBroken, run.TerminalReason);
+    }
+
+    [Fact]
+    public async Task A_run_view_with_seven_hundred_chain_members_loads_all_members()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        await CompleteFullAsync(harness, store, agent, job, "many-anchor", T0);
+
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            var chain = await context.BackupChains.SingleAsync(item => item.TenantId == agent.TenantId);
+            var anchorRun = await context.BackupRuns.SingleAsync(item => item.TenantId == agent.TenantId);
+            var agentId = anchorRun.AgentId;
+            for (var index = 0; index < 700; index++)
+            {
+                var at = T0.AddMinutes(index + 2);
+                var bulkJob = new BackupJob(Guid.NewGuid(), agent.TenantId, $"bulk-{index}", anchorRun.AgentId, anchorRun.Configuration, at);
+                var run = new BackupRun(Guid.NewGuid(), agent.TenantId, bulkJob.Id, anchorRun.AgentId, anchorRun.Configuration,
+                    $"many-{index}", at, anchorRun.RetryPolicy, anchorRun.OverlapPolicy, backupType: BackupTypes.TransactionLog);
+                var attempt = run.QueueFirstAttempt(Guid.NewGuid(), at);
+                var artifact = new BackupArtifact(Guid.NewGuid(), agent.TenantId, attempt.Id, 100,
+                    BackupStoreHarness.SourceHash, BackupStoreHarness.ArtifactHash, "sha256",
+                    at, "{\"Engine\":\"mssql\",\"DatabaseName\":\"Database\"}", "{\"CopyOnly\":false}",
+                    backupType: BackupTypes.TransactionLog);
+                artifact.AttachToChain(chain.Id);
+                context.BackupJobs.Add(bulkJob);
+                context.BackupRuns.Add(run);
+                context.BackupArtifacts.Add(artifact);
+            }
+            await context.SaveChangesAsync(default);
+        }
+
+        await using var uiContext = fixture.CreatePlatformContext();
+        var runId = await uiContext.BackupRuns.Where(item => item.TenantId == agent.TenantId && item.IdempotencyKey == "many-anchor")
+            .Select(item => item.Id).SingleAsync();
+        var ui = new PostgreSqlBackupUiStore(fixture.Options, new MutableTenantContext(agent.TenantId));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var view = await ui.GetRunAsync(agent.TenantId, runId, default);
+        clock.Stop();
+        Console.WriteLine($"Measured GetRunAsync with 701 chain members: {clock.ElapsedMilliseconds} ms");
+        var warmClock = System.Diagnostics.Stopwatch.StartNew();
+        await ui.GetRunAsync(agent.TenantId, runId, default);
+        warmClock.Stop();
+        Console.WriteLine($"Measured warm GetRunAsync with 701 chain members: {warmClock.ElapsedMilliseconds} ms");
+        Assert.Equal(701, view!.Chain!.Members.Count);
     }
 
     [Fact]

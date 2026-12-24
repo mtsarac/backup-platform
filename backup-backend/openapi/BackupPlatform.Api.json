@@ -15025,7 +15025,8 @@
           "runId",
           "artifactId",
           "backupType",
-          "createdAt"
+          "createdAt",
+          "sizeBytes"
         ],
         "type": "object",
         "properties": {
@@ -15043,6 +15044,10 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
           },
           "firstLsn": {
             "type": [
