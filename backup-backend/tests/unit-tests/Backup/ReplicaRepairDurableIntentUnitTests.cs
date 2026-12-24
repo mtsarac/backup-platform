@@ -412,6 +412,7 @@ public sealed class ReplicaRepairDurableIntentUnitTests
         }
 
         public Task<ReplicaRepairLeaseRenewal> RenewLeaseAsync(TenantId tenantId, Guid operationId, Guid leaseToken, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken) => Task.FromResult<ReplicaRepairLeaseRenewal>(true);
+        public Task RecordRefusalAsync(TenantId tenantId, Guid artifactId, Guid? storageConnectionId, Guid? operationId, string code, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<bool> CancelOperationAsync(TenantId tenantId, Guid operationId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken) => Task.FromResult(true);
         public Task<bool> FailOperationAsync(TenantId tenantId, Guid operationId, Guid leaseToken, string failureCode, string? reason, DateTimeOffset now, CancellationToken cancellationToken)
         {

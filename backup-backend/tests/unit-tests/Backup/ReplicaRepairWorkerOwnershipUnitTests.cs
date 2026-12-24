@@ -468,6 +468,7 @@ public sealed class ReplicaRepairWorkerOwnershipUnitTests
             return Task.FromResult(true);
         }
 
+        public Task RecordRefusalAsync(TenantId tenantId, Guid artifactId, Guid? storageConnectionId, Guid? operationId, string code, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<bool> CancelOperationAsync(TenantId tenantId, Guid operationId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken)
         {
             CancelOperationCallCount++;

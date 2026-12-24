@@ -23,14 +23,15 @@ import { useBackup, useBackupActions } from '@/features/backups/hooks'
 import { AgentLogs } from '@/features/agent-logs/agent-logs'
 import { TrustJobCertificate } from '@/features/backups/trust-job-certificate'
 import { canCancelRun, canRetryRun, isActiveRun, progressStageLabel, retryStateLabels, triggerLabel } from '@/features/backups/presentation'
-import { ReplicationBadge, ReplicationSection } from '@/features/backups/replication'
+import { ReplicationBadge } from '@/features/backups/replication'
+import { ReplicaRepair } from '@/features/backups/replica-repair'
 import { SizeAnomalyComparison } from '@/features/backups/size-anomaly'
 import type { BackupAttempt, BackupRun } from '@/features/backups/types'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { describeFailure } from '@/lib/api/failure-messages'
 import { formatBytes, formatDateTime, formatDuration, formatSeconds } from '@/lib/format'
-import { ArtifactDetail } from '@/pages/artifacts/artifact-detail-page'
+import { ArtifactActions } from '@/features/artifacts/artifact-actions'
 import { ArtifactRetention, ArtifactSummary } from '@/features/artifacts/artifact-details'
 import { ArtifactTechnical } from '@/features/artifacts/artifact-technical'
 import { ArtifactVerificationSection } from '@/features/restores/verification'
@@ -190,7 +191,7 @@ function BackupDetail({ id }: { id: string }) {
   const tabs: { value: Tab; label: string }[] = [
     { value: 'summary', label: tx('Özet') },
     { value: 'attempts', label: run ? tx('Denemeler ({0})', { '0': run.attempts.length }) : tx('Denemeler') },
-    { value: 'replication', label: tx('Çoğaltma') },
+    { value: 'replication', label: tx('Kopyalar') },
     { value: 'files', label: tx('Dosya işlemleri') },
     { value: 'restoreTest', label: tx('Geri yükleme testi') },
     { value: 'technical', label: tx('Teknik ayrıntılar') },
@@ -229,12 +230,12 @@ function BackupDetail({ id }: { id: string }) {
       </div>
       <QueryState isPending={query.isPending} error={query.error} empty={!query.isPending && !run} emptyState={<EmptyState icon={History} message={tx("Bu yedekleme denemesi bulunamadı. Yedekleme denemeleri listesinden yeniden seçin.")} action={<Link className={buttonVariants()} to={`/tenants/${tenantId}/backup-runs`}>{tx("Yedekleme denemeleri")}</Link>} />}>
         {run && <>
-          <Card as="dl" padding="lg" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {tab !== 'replication' && <Card as="dl" padding="lg" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <FactCard label={tx('Yedek sonucu')}><StatusBadge status={run.status} className="whitespace-nowrap" /></FactCard>
             <FactCard label={tx('Bütünlük')}>{facts ? <StatusBadge level={facts.integrity.level} className="whitespace-nowrap">{facts.integrity.label}</StatusBadge> : <span className="whitespace-nowrap">{tx('Ölçülmedi')}</span>}{facts?.integrity.text && <p className="break-words text-muted-foreground">{facts.integrity.text}</p>}</FactCard>
             <FactCard label={tx('Doğrulanmış kopyalar')}>{facts ? <StatusBadge level={facts.verifiedCopies.level} className="whitespace-nowrap">{facts.verifiedCopies.label}</StatusBadge> : <span className="whitespace-nowrap">{tx('Bilinmiyor')}</span>}{facts?.verifiedCopies.text && <p className="break-words text-muted-foreground">{facts.verifiedCopies.text}</p>}</FactCard>
             <FactCard label={tx('Geri yükleme testi')}>{facts ? <StatusBadge level={facts.restoreTest.level} className="whitespace-nowrap">{facts.restoreTest.label}</StatusBadge> : <span className="whitespace-nowrap">{tx('Bilinmiyor')}</span>}{facts?.restoreTest.text && <p className="break-words text-muted-foreground">{facts.restoreTest.text}</p>}</FactCard>
-          </Card>
+          </Card>}
           <ConfirmDialog destructive open={confirmCancel && canCancelRun(run.status)} onClose={() => setConfirmCancel(false)} title={tx("Bu yedekleme denemesi iptal edilsin mi?")} confirmLabel={tx("İptali onayla")}
             consequence={{
               what: tx("Yedekleme bilgisayarına iptal isteği iletilir. İşlem durana kadar deneme iptal edilmiş sayılmaz; yarım kalan yedek kullanılamaz."),
@@ -276,13 +277,13 @@ function BackupDetail({ id }: { id: string }) {
             </>}
             {tab === 'attempts' && <AttemptsTable attempts={run.attempts} onSummary={() => setTab('summary')} />}
             {tab === 'replication' && <>
-              {replication && <ReplicationSection replication={replication} />}
-              {!replication && <Card padding="none"><EmptyState message={tx("Çoğaltma bilgisi yok.")} /></Card>}
+              {replication && <ReplicaRepair artifact={artifact} replication={replication} />}
+              {!replication && <Card padding="none"><EmptyState message={tx("Kopya bilgisi yok.")} /></Card>}
             </>}
             {tab === 'files' && (artifact ? <div className="space-y-6">
               <ArtifactSummary artifact={artifact} />
               <ArtifactRetention artifact={artifact} />
-              <ArtifactDetail id={artifact.id} answers={false} verification={false} technical={false} />
+              <ArtifactActions id={artifact.id} />
             </div> : <Card padding="none"><EmptyState icon={History} message={tx("Bu denemede kayıtlı yedek dosyası yok.")} /></Card>)}
             {tab === 'restoreTest' && (artifact
               ? <ArtifactVerificationSection tenantId={tenantId} artifact={artifact} />

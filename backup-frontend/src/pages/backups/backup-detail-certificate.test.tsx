@@ -17,7 +17,7 @@ vi.mock('@/features/backups/hooks', () => {
   return { useBackup: () => ({ data: state.run, isPending: false, error: null }), useBackupActions: () => ({ retry: action, cancel: action, pause: action, resume: action }) }
 })
 vi.mock('@/features/backup-jobs/api')
-vi.mock('@/pages/artifacts/artifact-detail-page', () => ({ ArtifactDetail: () => null }))
+vi.mock('@/features/artifacts/artifact-actions', () => ({ ArtifactActions: () => null }))
 
 const trustTitle = 'Bu sunucunun sertifikasına yine de güven'
 

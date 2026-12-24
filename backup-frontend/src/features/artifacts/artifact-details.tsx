@@ -29,7 +29,7 @@ export function ArtifactSummary({ artifact }: { artifact: ArtifactPresentation }
   return <Section card title={tx("Backup bilgileri")} description={tx("Bu dosyanın kaynağı, boyutu ve durumu.")}>
     <Facts columns={3}>
       <Fact label={tx("Durum")}><StatusBadge status={artifactState(artifact)} /></Fact>
-      {artifact.replication && <Fact label={tx("Replikasyon")}><ReplicationSummary replication={artifact.replication} /></Fact>}
+      {artifact.replication && <Fact label={tx("Kopyalar")}><ReplicationSummary replication={artifact.replication} /></Fact>}
       <Fact label={tx("Backup tipi")}>{artifact.backupType ? statusLabel('backupType', artifact.backupType) : '-'}</Fact>
       <Fact label={tx("Database")}>{artifact.databaseName || '-'}</Fact>
       <Fact label={tx("Backup Job")}>{artifact.jobName || '-'}</Fact>

@@ -484,8 +484,8 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
             setup.Agent.TenantId, setup.Artifact.Id, setup.Sftp.Id, null, BackupStoreHarness.T0, default);
 
         Assert.Equal(allowed, admission.Allowed);
-        Assert.Equal(allowed ? null : ReplicaRepairFailureCodes.QuotaExceeded, admission.DenialCode);
-        Assert.Equal(allowed ? null : "Storage quota limit exceeded: quota_exceeded.", admission.DenialReason);
+        Assert.Equal(allowed ? null : BackupAdmissionDenialCodes.QuotaExceeded, admission.DenialCode);
+        Assert.Equal(allowed ? null : "Replica repair was not admitted: quota_exceeded.", admission.DenialReason);
         var usageAfter = await World.StoredUsageAsync(setup.Agent.TenantId);
         Assert.NotNull(usageBefore);
         Assert.NotNull(usageAfter);
@@ -516,7 +516,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
 
         var second = await setup.RepairService.StartRepairAsync(tenantId, setup.Artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Drive.Id), null, default);
         Assert.False(second.Success);
-        Assert.Equal(ReplicaRepairFailureCodes.QuotaExceeded, second.Code);
+        Assert.Equal(BackupAdmissionDenialCodes.QuotaExceeded, second.Code);
         Assert.DoesNotContain(await setup.RepairStore.ListOperationsAsync(tenantId, setup.Artifact.Id, default), op => op.StorageConnectionId == setup.Drive.Id);
 
         Assert.True(await setup.RepairService.CancelRepairAsync(tenantId, setup.Artifact.Id, first.Operation!.Id, default));
@@ -542,7 +542,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
             setup.RepairService.StartRepairAsync(tenantId, setup.Artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Drive.Id), null, default));
 
         Assert.Single(results, result => result.Success);
-        Assert.Single(results, result => result is { Success: false, Code: ReplicaRepairFailureCodes.QuotaExceeded });
+        Assert.Single(results, result => result is { Success: false, Code: BackupAdmissionDenialCodes.QuotaExceeded });
         var usage = await World.StoredUsageAsync(tenantId);
         Assert.Equal((Content.Length, Content.Length), (usage!.UsedBytes, usage.ReservedBytes));
     }

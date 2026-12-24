@@ -1,3 +1,4 @@
+using BackupPlatform.Application.Storage;
 using BackupPlatform.Api.Flags;
 using BackupPlatform.Contracts.Flags;
 using BackupPlatform.Domain.Backups;
@@ -137,11 +138,12 @@ public static class BackupArtifactEndpoints
             {
                 "artifact_not_found" or "storage_connection_not_found" =>
                     Results.NotFound(new { error = result.Code, message = result.Message }),
-                ReplicaRepairFailureCodes.AlreadyVerified or "repair_already_in_progress" or ReplicaRepairFailureCodes.ArtifactExpired or "artifact_deleted" =>
+                ReplicaRepairFailureCodes.AlreadyVerified or "repair_already_in_progress" or ReplicaRepairFailureCodes.ArtifactExpired or "artifact_deleted" or WorkspaceFenceRefusal.StorageMoving =>
                     Results.Conflict(new { error = result.Code, message = result.Message }),
                 "unauthorized_destination" or "storage_connection_disabled" =>
                     Results.BadRequest(new { error = result.Code, message = result.Message }),
-                ReplicaRepairFailureCodes.NoVerifiedSourceAvailable or ReplicaRepairFailureCodes.QuotaExceeded =>
+                ReplicaRepairFailureCodes.NoVerifiedSourceAvailable or BackupAdmissionDenialCodes.QuotaExceeded
+                    or BackupAdmissionDenialCodes.SubscriptionRequired =>
                     Results.UnprocessableEntity(new { error = result.Code, message = result.Message }),
                 _ => Results.BadRequest(new { error = result.Code ?? "repair_failed", message = result.Message ?? "Failed to start replica repair." })
             };
@@ -169,11 +171,11 @@ public static class BackupArtifactEndpoints
         CancellationToken cancellationToken)
     {
         var success = await service.CancelRepairAsync(tenant.TenantId!, artifactId, repairId, cancellationToken);
-        if (!success)
-            return Results.NotFound(new { error = "repair_not_found", message = "Repair operation not found or cannot be cancelled." });
-
         var operation = await service.GetRepairAsync(tenant.TenantId!, artifactId, repairId, cancellationToken);
-        return Results.Ok(operation);
+        if (success) return Results.Ok(operation);
+        return operation is null
+            ? Results.NotFound(new { error = "repair_not_found", message = "Repair operation not found." })
+            : Results.Conflict(new { error = "repair_already_finished", message = "The repair has already finished." });
     }
 
     private static async Task<IResult> ListRepairsAsync(
