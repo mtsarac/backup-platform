@@ -135,6 +135,13 @@ describe('error description', () => {
     expect([login, hostKey]).not.toContain(failureMessage('AuthenticationFailed'))
   })
 
+  it('explains area lifecycle refusals in plain language', () => {
+    expect(failureMessage('area_has_workspaces')).toBe('Bu depolama alanında çalışma alanı var; önce çalışma alanlarını başka bir alana taşıyın.')
+    expect(failureMessage('area_has_pending_move')).toContain('süren bir taşıma')
+    expect(failureMessage('area_disabled')).toContain('devre dışı')
+    expect(failureMessage('area_not_found')).toContain('bulunamadı')
+  })
+
   it('names an untrusted server certificate instead of showing the raw code, for backups and restores alike', () => {
     for (const scope of [undefined, 'restore' as const]) {
       const message = failureMessage('ServerCertificateUntrusted', scope)

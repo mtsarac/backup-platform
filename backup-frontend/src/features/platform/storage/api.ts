@@ -54,6 +54,14 @@ export function createStorageArea(input: components['schemas']['StorageAreaReque
   return apiRequest<components['schemas']['StorageAreaView']>('platform/storage/areas', { method: 'POST', json: input })
 }
 
+export function updateStorageArea(areaId: string, input: components['schemas']['StorageAreaRequest']) {
+  return apiRequest<components['schemas']['StorageAreaView']>(`platform/storage/areas/${encodeURIComponent(areaId)}`, { method: 'PUT', json: input })
+}
+
+export function deleteStorageArea(areaId: string) {
+  return apiRequest<void>(`platform/storage/areas/${encodeURIComponent(areaId)}`, { method: 'DELETE' })
+}
+
 export function getAreaWorkspaces(areaId: string, signal?: AbortSignal) {
   return apiRequest<components['schemas']['StorageAreaWorkspaceListResponse']>(`platform/storage/areas/${encodeURIComponent(areaId)}/workspaces`, { signal })
 }

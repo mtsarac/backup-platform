@@ -4,8 +4,8 @@ import type { CreateQuotaPolicyInput, QuotaPolicyInput, StorageUsageFilters } fr
 import { useVisibleTab } from '@/hooks/use-visible-tab'
 import { platformKeys } from '../hooks'
 import {
-  createQuotaPolicy, createStorageArea, getAreaWorkspaces, getPlatformTenantQuota, getQuotaPolicies, getStorageAreas, getStorageUsage, getWorkspaceMove,
-  rebuildUsage, reconcileUsage, requestWorkspaceMove, retryWorkspaceMoveCleanup, updateQuotaPolicy,
+  createQuotaPolicy, createStorageArea, deleteStorageArea, getAreaWorkspaces, getPlatformTenantQuota, getQuotaPolicies, getStorageAreas, getStorageUsage, getWorkspaceMove,
+  rebuildUsage, reconcileUsage, requestWorkspaceMove, retryWorkspaceMoveCleanup, updateQuotaPolicy, updateStorageArea,
 } from './api'
 import type { components } from '@/lib/api/generated'
 
@@ -103,14 +103,34 @@ export function useAreaWorkspaces(areaId: string) {
   })
 }
 
+function refreshAreas(client: Client) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: platformKeys.storageAreas }),
+    client.invalidateQueries({ queryKey: platformKeys.audit }),
+  ])
+}
+
 export function useCreateStorageArea() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (input: components['schemas']['StorageAreaRequest']) => createStorageArea(input),
-    onSettled: () => Promise.all([
-      client.invalidateQueries({ queryKey: platformKeys.storageAreas }),
-      client.invalidateQueries({ queryKey: platformKeys.audit }),
-    ]),
+    onSettled: () => refreshAreas(client),
+  })
+}
+
+export function useUpdateStorageArea(areaId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: components['schemas']['StorageAreaRequest']) => updateStorageArea(areaId, input),
+    onSettled: () => refreshAreas(client),
+  })
+}
+
+export function useDeleteStorageArea(areaId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => deleteStorageArea(areaId),
+    onSettled: () => refreshAreas(client),
   })
 }
 

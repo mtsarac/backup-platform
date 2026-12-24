@@ -7,8 +7,7 @@ import { TextInput } from '@/components/ui/text-input'
 import { failureMessage } from '@/lib/api/failure-messages'
 import type { components } from '@/lib/api/generated'
 import type { StorageArea } from './api'
-import { useCreateStorageArea } from './hooks'
-
+import { useCreateStorageArea, useUpdateStorageArea } from './hooks'
 const MAX_NAME_LENGTH = 100
 const MAX_ROOT_LENGTH = 1024
 const MAX_MOUNT_SOURCE_LENGTH = 512
@@ -41,20 +40,25 @@ function parseGigabytes(value: string): number | null {
   return Number.isSafeInteger(bytes) ? bytes : null
 }
 
-function validate(input: AreaInput, areas: readonly StorageArea[]) {
+function validate(input: AreaInput, areas: readonly StorageArea[], current?: StorageArea) {
   const errors: Partial<Record<keyof AreaInput, string>> = {}
   const name = input.name.trim()
+  const root = canonicalRoot(input.rootDirectory)
+  const others = areas.filter(area => area.id !== current?.id)
   if (!name) errors.name = tx('Bir ad girin.')
   else if (name.length > MAX_NAME_LENGTH || [...name].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) errors.name = failureMessage('invalid_value', 'storageArea')
-  else if (areas.some(area => nameKey(area.name) === nameKey(name))) errors.name = failureMessage('name_taken', 'storageArea')
+  else if (others.some(area => nameKey(area.name) === nameKey(name))) errors.name = failureMessage('name_taken', 'storageArea')
 
-  const root = canonicalRoot(input.rootDirectory)
   const absolute = root.startsWith('/') || /^[A-Za-z]:\//.test(root)
   if (!root || !absolute || root.length > MAX_ROOT_LENGTH || input.rootDirectory.includes('\0')) {
     errors.rootDirectory = failureMessage('invalid_path', 'storageArea')
-  } else if (areas.some(area => canonicalRoot(area.rootDirectory) === root)) {
+  } else if (current && root !== canonicalRoot(current.rootDirectory)) {
+    if (current.workspaceCount > 0) errors.rootDirectory = failureMessage('area_has_workspaces')
+    else if (others.some(area => canonicalRoot(area.rootDirectory) === root)) errors.rootDirectory = failureMessage('root_taken', 'storageArea')
+    else if (others.some(area => isUnder(root, canonicalRoot(area.rootDirectory)) || isUnder(canonicalRoot(area.rootDirectory), root))) errors.rootDirectory = failureMessage('path_overlaps', 'storageArea')
+  } else if (!current && others.some(area => canonicalRoot(area.rootDirectory) === root)) {
     errors.rootDirectory = failureMessage('root_taken', 'storageArea')
-  } else if (areas.some(area => isUnder(root, canonicalRoot(area.rootDirectory)) || isUnder(canonicalRoot(area.rootDirectory), root))) {
+  } else if (!current && others.some(area => isUnder(root, canonicalRoot(area.rootDirectory)) || isUnder(canonicalRoot(area.rootDirectory), root))) {
     errors.rootDirectory = failureMessage('path_overlaps', 'storageArea')
   }
 
@@ -72,19 +76,20 @@ function validate(input: AreaInput, areas: readonly StorageArea[]) {
   return errors
 }
 
-export function StorageAreaDialog({ areas, onClose }: { areas: readonly StorageArea[]; onClose: () => void }) {
+export function StorageAreaDialog({ areas, area, onClose }: { areas: readonly StorageArea[]; area?: StorageArea; onClose: () => void }) {
   useLanguage()
-  const [name, setName] = useState('')
-  const [rootDirectory, setRootDirectory] = useState('')
-  const [reservedGb, setReservedGb] = useState('')
-  const [mountCheckRequired, setMountCheckRequired] = useState(false)
-  const [mountSource, setMountSource] = useState('')
+  const [name, setName] = useState(area?.name ?? '')
+  const [rootDirectory, setRootDirectory] = useState(area?.rootDirectory ?? '')
+  const [reservedGb, setReservedGb] = useState(area?.reservedFreeBytes != null ? String(Math.round(area.reservedFreeBytes / 1_000_000_000 * 100) / 100) : '')
+  const [mountCheckRequired, setMountCheckRequired] = useState(area?.mountCheckRequired ?? false)
+  const [mountSource, setMountSource] = useState(area?.mountSource ?? '')
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof AreaInput, string>>>({})
   const create = useCreateStorageArea()
+  const update = useUpdateStorageArea(area?.id ?? '')
 
   function submit() {
     const input: AreaInput = { name, rootDirectory, reservedGb, mountCheckRequired, mountSource }
-    const errors = validate(input, areas)
+    const errors = validate(input, areas, area)
     setFieldErrors(errors)
     if (Object.keys(errors).length > 0) return
     const payload: components['schemas']['StorageAreaRequest'] = {
@@ -93,13 +98,14 @@ export function StorageAreaDialog({ areas, onClose }: { areas: readonly StorageA
       reservedFreeBytes: reservedGb.trim() ? parseGigabytes(reservedGb) : null,
       mountCheck: { required: mountCheckRequired, source: mountCheckRequired ? mountSource.trim() : null },
     }
-    create.mutate(payload, { onSuccess: onClose })
+    const mutation = area ? update : create
+    mutation.mutate(payload, { onSuccess: onClose })
   }
 
-  return <FormDialog title={tx('Depolama alanı ekle')}
-    description={tx('API konteynerinde zaten bulunan bir klasörü depolama alanı olarak kaydedin.')}
-    submitLabel={tx('Alanı ekle')} pendingLabel={tx('Ekleniyor…')} pending={create.isPending}
-    error={create.error} errorScope="storageArea" onSubmit={submit} onClose={onClose}>
+  return <FormDialog title={area ? tx('Depolama alanını düzenle') : tx('Depolama alanı ekle')}
+    description={area ? tx('Alanın adını, ayrılan boş alanını ve kök klasörünü güncelleyin.') : tx('API konteynerinde zaten bulunan bir klasörü depolama alanı olarak kaydedin.')}
+    submitLabel={area ? tx('Değişiklikleri kaydet') : tx('Alanı ekle')} pendingLabel={tx('Kaydediliyor…')} pending={create.isPending || update.isPending}
+    error={area ? update.error : create.error} errorScope="storageArea" onSubmit={submit} onClose={onClose}>
     <Field label={tx('Alan adı')} required hint={tx('Yöneticilerin göreceği benzersiz ad.')} error={fieldErrors.name}>
       {(control) => <TextInput {...control} value={name} onChange={(event) => setName(event.target.value)} />}
     </Field>
