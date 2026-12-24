@@ -6,18 +6,13 @@ import { Section, SettingRow } from '@/components/ui/section'
 import { TechnicalDetails } from '@/components/ui/technical-details'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { tx, useLanguage } from '@/lib/i18n'
-import { actionName } from '@/lib/accessible-name'
 import { AssignProfileDialog } from './assign-profile-dialog'
 import { LimitDialog } from './limit-dialog'
 import { useBandwidthProfiles, useUploadBandwidth } from './hooks'
 import type { BandwidthTarget } from './types'
 import { formatBandwidth, formatExactRate } from './units'
 
-export function useBandwidthTechnicalItems(target: BandwidthTarget) {
-  return useBandwidthLimit(target, '').technical
-}
-
-function useBandwidthLimit(target: BandwidthTarget, name: string) {
+function useBandwidthLimit(target: BandwidthTarget, name: string, subject = name) {
   const large = useLargeScreen()
   const limits = useUploadBandwidth()
   const profiles = useBandwidthProfiles()
@@ -27,7 +22,7 @@ function useBandwidthLimit(target: BandwidthTarget, name: string) {
   const entry = target.scope === 'tenant' ? data?.tenant : target.scope === 'agent' ? data?.agents?.find(item => item.agentId === target.id) : data?.jobs?.find(item => item.jobId === target.id)
   const profileName = entry?.profileId ? profiles.data?.find(profile => profile.id === entry.profileId)?.name ?? tx('Profil') : null
   const actions = large && data ? <>
-    <Button variant="outline" size="sm" aria-label={actionName(tx('Düzenle'), name)} onClick={() => setEditing(true)}>{tx('Düzenle')}</Button>
+    <Button variant="outline" size="sm" aria-label={tx('Düzenle: {0}', { '0': subject })} onClick={() => setEditing(true)}>{tx('Düzenle')}</Button>
     <Button variant="outline" size="sm" onClick={() => setAssigning(true)}>{tx("Profil ata")}</Button>
   </> : undefined
   const dialogs = <>
@@ -61,7 +56,7 @@ export function BandwidthLimitSection({ target, name, headingRef }: { target: Ba
 
 export function BandwidthLimitRow({ target, name }: { target: BandwidthTarget; name: string }) {
   useLanguage()
-  const { limits, actions, dialogs, limit, profile } = useBandwidthLimit(target, name)
+  const { limits, actions, dialogs, limit, profile } = useBandwidthLimit(target, name, tx('Yükleme hızı sınırı'))
   return <SettingRow name={tx('Yükleme hızı sınırı')} action={actions} value={<>
     {limits.error ? <ErrorNotice error={limits.error} /> : !limits.data ? tx('Yükleniyor') : profile ? `${limit} · ${profile}` : limit}
     {dialogs}

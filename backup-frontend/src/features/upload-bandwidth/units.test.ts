@@ -5,6 +5,11 @@ const MIN = 16_000
 const MAX = 100_000_000_000
 
 describe('upload bandwidth units (Mbit/s only)', () => {
+  it('rounds to three decimals below 10 Mbit/s and one from there on', () => {
+    expect(formatBandwidth(16_000)).toBe('0,128 Mbit/sn')
+    expect(formatBandwidth(10_485_760)).toBe('83,9 Mbit/sn')
+  })
+
   it.each([
     ['10', 1_250_000], ['0,128', 16_000], ['1.5', 187_500], [' 8 ', 1_000_000], ['0,128008', 16_001],
   ] as const)('parses %j Mbit/s to %d B/s exactly', (text, bytes) => {

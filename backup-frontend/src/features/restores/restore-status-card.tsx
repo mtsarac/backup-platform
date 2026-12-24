@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Section, SettingRow, SettingRows } from '@/components/ui/section'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { useRemoveRollbackCopy, useRetryRestoreCleanup, useStartRestoreVerification } from './hooks'
 import { isActiveRestore, verificationCheckLabel, verificationCleanupText } from './presentation'
@@ -29,7 +30,7 @@ export function RestoreStatusCard({ restore, progress, targetState, children }: 
         {(settled || checks.length > 0) && <SettingRow name={tx("Sonuç")} value={<div className="space-y-1">
           <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
             {restore.verificationOutcome && <StatusBadge domain="verification" status={restore.verificationOutcome} />}
-            {verification && <span>{verification.readableTableCount ?? '-'}{' '}{tx("okunabilir /")}{' '}{verification.userTableCount ?? '-'}{' '}{tx("kullanıcı tablosu")}</span>}
+            {verification && <span>{tx("{0} okunabilir / {1} kullanıcı tablosu", { '0': verification.readableTableCount ?? '-', '1': verification.userTableCount ?? '-' })}</span>}
           </span>
           {checks.length > 0 && <ul aria-label={tx("Doğrulama kontrolleri")} className="flex flex-wrap gap-x-6 gap-y-1">{checks.map((check) => <li key={check.checkId} className="flex gap-2">
             <span className="min-w-0 break-words">{verificationCheckLabel(check.checkId)}</span><span className="font-medium">{check.status === 'Passed' ? tx('Geçti') : tx('Başarısız')}</span></li>)}</ul>}
@@ -46,6 +47,7 @@ export function RestoreStatusCard({ restore, progress, targetState, children }: 
 
 function TemporaryDatabaseRow({ restore }: { restore: RestoreView }) {
   useLanguage()
+  const large = useLargeScreen()
   const retry = useRetryRestoreCleanup(restore.id)
   const cleanup = restore.cleanup
   if (!cleanup) return null
@@ -56,11 +58,12 @@ function TemporaryDatabaseRow({ restore }: { restore: RestoreView }) {
       {cleanup.needsAttention && <Notice tone="warning">{tx("Otomatik denemeler tükendi. Geçici Database'in elle kaldırılması gerekebilir.")}</Notice>}
       {retry.error && <ErrorNotice error={retry.error} scope="restore" />}
     </div>}
-    action={cleanup.state === 'Pending' && cleanup.canRequest && <Button variant="outline" size="sm" disabled={retry.isPending} onClick={() => retry.mutate('')}>{retry.isPending ? tx('İşleniyor…') : tx('Temizliği yeniden dene')}</Button>} />
+    action={large && cleanup.state === 'Pending' && cleanup.canRequest && <Button variant="outline" size="sm" disabled={retry.isPending} onClick={() => retry.mutate('')}>{retry.isPending ? tx('İşleniyor…') : tx('Temizliği yeniden dene')}</Button>} />
 }
 
 function VerificationFailure({ restore }: { restore: RestoreView }) {
   useLanguage()
+  const large = useLargeScreen()
   const { tenantId } = useTenant()
   const navigate = useNavigate()
   const start = useStartRestoreVerification()
@@ -78,13 +81,14 @@ function VerificationFailure({ restore }: { restore: RestoreView }) {
     }
   }
   return <div className="space-y-3">
-    <ErrorNotice {...failure} technical={technical} trust={{ note: tx("Bu güven yalnızca bu geri yükleme testi için geçerlidir; sertifika kaydedilmez."), pending: start.isPending, onConfirm: () => void retryTrusting() }} />
+    <ErrorNotice {...failure} technical={technical} trust={large ? { note: tx("Bu güven yalnızca bu geri yükleme testi için geçerlidir; sertifika kaydedilmez."), pending: start.isPending, onConfirm: () => void retryTrusting() } : undefined} />
     {start.error && <ErrorNotice error={start.error} scope="restore" />}
   </div>
 }
 
 function RollbackCopyRow({ restore }: { restore: RestoreView }) {
   useLanguage()
+  const large = useLargeScreen()
   const remove = useRemoveRollbackCopy(restore.id)
   const [open, setOpen] = useState(false)
   const cleanup = restore.cleanup
@@ -98,7 +102,7 @@ function RollbackCopyRow({ restore }: { restore: RestoreView }) {
     value={<>
       <p>{tx("Rollback kopyası saklanıyor:")}{' '}<code className="break-all font-mono">{name}</code>{tx(". Otomatik olarak asla kaldırılmaz.")}</p>
       {cleanup.retainedUntil && <p className="mt-1 text-muted-foreground">{tx("Koruma süresi sonu:")}{' '}{formatDateTime(cleanup.retainedUntil)}</p>}
-      <ConfirmDialog destructive open={open} onClose={() => setOpen(false)} title={tx("Rollback kopyası kaldırılsın mı?")} confirmLabel={tx("Kalıcı olarak kaldır")} name={name}
+      <ConfirmDialog destructive open={open && large} onClose={() => setOpen(false)} title={tx("Rollback kopyası kaldırılsın mı?")} confirmLabel={tx("Kalıcı olarak kaldır")} name={name}
         pending={remove.isPending} error={remove.error} errorScope="restore" onConfirm={() => void confirm()}
         consequence={{
           what: tx("Önceki veritabanı kalıcı olarak silinir."),
@@ -106,5 +110,5 @@ function RollbackCopyRow({ restore }: { restore: RestoreView }) {
           reversible: tx("Hayır. Silinen veritabanı geri getirilemez."),
         }} />
     </>}
-    action={cleanup.canRequest && <Button variant="destructive" size="sm" onClick={() => { remove.reset(); setOpen(true) }}>{tx("Rollback kopyasını kaldır")}</Button>} />
+    action={large && cleanup.canRequest && <Button variant="destructive" size="sm" onClick={() => { remove.reset(); setOpen(true) }}>{tx("Rollback kopyasını kaldır")}</Button>} />
 }

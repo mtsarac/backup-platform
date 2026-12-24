@@ -80,7 +80,7 @@ function technicalItems(restore: RestoreView): TechnicalItem[] {
     ...(restore.cancellationRequestedAt ? [{ label: tx('İptal isteği'), value: formatDateTime(restore.cancellationRequestedAt) }] : []),
     { label: tx('Deneme sayısı'), value: String(restore.attempts.length) },
     ...(restore.purpose === 'Verification' ? (restore.result?.verification?.checks ?? []).filter(check => check.message).map(check => ({ label: verificationCheckLabel(check.checkId), value: check.message })) : []),
-    ...(restore.cleanup?.reason && restore.cleanup.state !== 'Completed' ? [{ label: tx('Geçici Database sunucu mesajı'), value: restore.cleanup.reason }] : []),
+    ...(restore.cleanup?.reason && restore.cleanup.state !== 'Completed' ? [{ label: restore.cleanup.kind === 'RollbackCopy' ? tx('Rollback kopyası sunucu mesajı') : tx('Geçici Database sunucu mesajı'), value: restore.cleanup.reason }] : []),
     ...(restore.result ? technicalChecks(dedupeChecks(restore.result.preCheck ?? [])) : []),
     ...(restore.result?.warnings?.map((warning, index) => ({ label: index === 0 ? warning.code : `${warning.code} (${index + 1})`, value: warning.message || safeRestoreCode(warning.code) })) ?? []),
   ]

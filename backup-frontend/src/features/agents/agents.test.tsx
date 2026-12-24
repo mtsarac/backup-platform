@@ -207,7 +207,7 @@ describe('Backup computer page', () => {
     vi.mocked(uploadApi.getUploadBandwidth).mockResolvedValue({ minimumBytesPerSecond: 100000, maximumBytesPerSecond: 1_250_000_000, tenant: { bytesPerSecond: null, profileId: null }, agents: [{ agentId: 'agent-a', bytesPerSecond: 500_000_000, profileId: null }], jobs: [] })
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
     expect(await screen.findByText(/Mbit\/sn/)).toBeVisible()
-    await userEvent.click(screen.getByRole('button', { name: 'Düzenle - SQL-01' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Düzenle: Yükleme hızı sınırı' }))
     expect(await screen.findByRole('dialog')).toHaveAccessibleName(/SQL-01/)
   })
 
@@ -356,13 +356,13 @@ describe('Backup computer page', () => {
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
     const card = await screen.findByRole('region', { name: 'Bilgisayar bilgileri' })
     expect(within(card).getByText('Yükleme hızı sınırı')).toBeInTheDocument()
-    expect(await within(card).findByRole('button', { name: /Düzenle.*SQL-01/ })).toBeInTheDocument()
+    expect(await within(card).findByRole('button', { name: 'Düzenle: Yükleme hızı sınırı' })).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: 'Profil ata' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Bilgisayar kaydı' })).not.toBeInTheDocument()
   })
 
   it('shows a rounded limit without a profile, one technical details block and no repeated last seen', async () => {
-    vi.mocked(uploadApi.getUploadBandwidth).mockResolvedValue({ minimumBytesPerSecond: 1000, maximumBytesPerSecond: 1_000_000_000, tenant: { bytesPerSecond: null, profileId: null }, agents: [{ agentId: 'agent-a', bytesPerSecond: 10_485_760, profileId: '00000000-0000-0000-0000-000000000000' }], jobs: [] })
+    vi.mocked(uploadApi.getUploadBandwidth).mockResolvedValue({ minimumBytesPerSecond: 1000, maximumBytesPerSecond: 1_000_000_000, tenant: { bytesPerSecond: null, profileId: null }, agents: [{ agentId: 'agent-a', bytesPerSecond: 10_485_760, profileId: null }], jobs: [] })
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
     const card = await screen.findByRole('region', { name: 'Bilgisayar bilgileri' })
     expect(await within(card).findByText('83,9 Mbit/sn')).toBeInTheDocument()
@@ -370,6 +370,13 @@ describe('Backup computer page', () => {
     expect(within(card).queryByText('Son görülme')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
     expect(screen.getByRole('region', { name: 'Teknik ayrıntılar' })).toHaveTextContent('10.485.760 B/sn')
+  })
+
+  it('offers no revoke for a computer that is already revoked', async () => {
+    vi.mocked(api.getAgent).mockResolvedValue({ ...agent, status: 'Revoked', operationalStatus: 'Revoked' })
+    mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+    await screen.findByRole('heading', { level: 1, name: 'SQL-01' })
+    expect(screen.queryByRole('button', { name: 'Diğer' })).not.toBeInTheDocument()
   })
 
   it('hides revoking a computer on a phone', async () => {

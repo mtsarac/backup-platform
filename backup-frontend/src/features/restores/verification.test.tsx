@@ -173,6 +173,34 @@ describe('restore verification detail', () => {
     expect(screen.queryByText(/Veritabanı durumu:/)).not.toBeInTheDocument()
   })
 
+  it.each([
+    ['the cleanup retry', 'Temizliği yeniden dene', { verificationOutcome: 'Failed' as const, cleanup: cleanupOf({ state: 'Pending', canRequest: true }) }],
+    ['the certificate trust', 'Güven ve yeniden dene', { status: 'Failed' as const, verificationOutcome: 'Failed' as const, failureCode: 'ServerCertificateUntrusted', cleanup: cleanupOf({}) }],
+    ['the rollback copy removal', 'Rollback kopyasını kaldır', { purpose: 'Execution' as const, cleanup: cleanupOf({ kind: 'RollbackCopy', state: 'Retained', canRequest: true, databaseName: 'bp_old_SalesDB_1' }) }],
+  ])('hides %s on a phone', async (_, button, patch) => {
+    setViewport(false)
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({ ...base, ...patch })
+    renderDetail()
+    await screen.findByRole('progressbar')
+    expect(screen.queryByRole('button', { name: new RegExp(button.replace('Rollback kopyasını', '(Rollback|Geri alma) kopyasını')) })).not.toBeInTheDocument()
+    setViewport(true)
+  })
+
+  it('labels the server message of a rollback copy as such', async () => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({ ...base, purpose: 'Execution', cleanup: cleanupOf({ kind: 'RollbackCopy', state: 'Retained', reason: 'locked' }) })
+    renderDetail()
+    fireEvent.click(await screen.findByRole('button', { name: 'Teknik ayrıntılar' }))
+    const panel = screen.getByRole('region', { name: 'Teknik ayrıntılar' })
+    expect(panel).toHaveTextContent(/(Rollback|Geri alma) kopyası sunucu mesajı: locked/)
+    expect(panel).not.toHaveTextContent('Geçici veritabanı sunucu mesajı')
+  })
+
+  it('names a differing database status beside the target state', async () => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({ ...base, purpose: 'Execution', targetState: 'PartiallyRestored', result: { ...withResult(base).result!, databaseState: 'RESTORING' } })
+    renderDetail()
+    expect(await screen.findByText(/Veritabanı durumu:/)).toBeInTheDocument()
+  })
+
   it('opens the section named in the address', async () => {
     vi.mocked(RestoreApi.getRestore).mockResolvedValue(withResult({ ...base }))
     renderDetail('?tab=attempts')
