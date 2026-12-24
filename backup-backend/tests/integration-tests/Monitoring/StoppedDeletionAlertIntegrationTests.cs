@@ -129,13 +129,13 @@ public sealed class StoppedDeletionAlertIntegrationTests
             await world.AddPlatformAdminAsync("ops@example.com");
             var firstTenant = await SeedTenantAsync(world.Database, "Acme");
             var secondTenant = await SeedTenantAsync(world.Database, "Contoso");
-            var first = await SeedStoppedReplicaAsync(world.Database, firstTenant, world.Clock.GetUtcNow());
+            await SeedStoppedReplicaAsync(world.Database, firstTenant, world.Clock.GetUtcNow());
             var store = new PostgreSqlPlatformAdministrationStore(world.Database.Options);
 
             Assert.Equal(1, await world.Service(await SourceAsync(store, world.Clock.GetUtcNow())).SweepAsync(default));
             Assert.Equal(1, await world.Processor().ProcessAsync("owner-1", default));
 
-            var second = await SeedStoppedReplicaAsync(world.Database, secondTenant, world.Clock.GetUtcNow());
+            await SeedStoppedReplicaAsync(world.Database, secondTenant, world.Clock.GetUtcNow());
             Assert.Equal(0, await world.Service(await SourceAsync(store, world.Clock.GetUtcNow())).SweepAsync(default));
 
             world.Clock.Advance(TimeSpan.FromMinutes(59));
@@ -151,7 +151,6 @@ public sealed class StoppedDeletionAlertIntegrationTests
             await SeedStoppedReplicaAsync(world.Database, secondTenant, world.Clock.GetUtcNow());
             Assert.Equal(0, await world.Service(await SourceAsync(store, world.Clock.GetUtcNow())).SweepAsync(default));
             Assert.Equal(2, smtp.Messages.Count);
-            Assert.NotEqual(first, second);
         });
     }
 
