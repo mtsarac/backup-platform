@@ -22,14 +22,17 @@ export const copyKey = (destination: ReplicationDestination) => destination.stor
 export const repairOf = (destination: ReplicationDestination, repairs: readonly ReplicaRepairOperation[] | undefined) =>
   repairs?.find((repair) => destination.storageConnectionId ? repair.storageConnectionId === destination.storageConnectionId : repair.storageProvider === destination.storageProvider)
 
-const selfResolvingRefusals: Record<string, true> = { quota_exceeded: true, subscription_required: true, storage_moving: true }
+const selfResolvingRefusals: Record<string, true> = { quota_exceeded: true, subscription_required: true, subscription_not_active: true, subscription_expired: true, storage_moving: true }
 
 const refusalText = (destination: ReplicationDestination) => {
-  const reason = failureMessage(destination.refusalCode)
-  if (!destination.refusalAt) return tx("Otomatik onarım başlatılamadı: {0}", { "0": reason })
-  return selfResolvingRefusals[destination.refusalCode ?? '']
-    ? tx("Otomatik onarım başlatılamadı: {0} En geç bir saat içinde yeniden denenir. Son deneme: {1}.", { "0": reason, "1": formatDateTime(destination.refusalAt) })
-    : tx("Otomatik onarım başlatılamadı: {0} Son deneme: {1}.", { "0": reason, "1": formatDateTime(destination.refusalAt) })
+  const reason = failureMessage(destination.refusalCode, 'repairRefusal')
+  const retriesItself = Boolean(selfResolvingRefusals[destination.refusalCode ?? ''])
+  if (!destination.refusalAt) return retriesItself
+    ? tx("Otomatik onarım başlatılamadı: {0}. Platform kendiliğinden yeniden dener.", { "0": reason })
+    : tx("Otomatik onarım başlatılamadı: {0}.", { "0": reason })
+  return retriesItself
+    ? tx("Otomatik onarım başlatılamadı: {0}. Platform kendiliğinden yeniden dener. Son deneme: {1}.", { "0": reason, "1": formatDateTime(destination.refusalAt) })
+    : tx("Otomatik onarım başlatılamadı: {0}. Son deneme: {1}.", { "0": reason, "1": formatDateTime(destination.refusalAt) })
 }
 
 export function ReplicationBadge({ replication }: { replication?: ReplicationHealth | null }) {

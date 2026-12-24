@@ -208,7 +208,7 @@ const messages: Record<string, string> = {
   get not_rsa() { return tx("Yalnızca RSA genel anahtarları desteklenir.") },
   get too_weak() { return tx("RSA anahtarı en az 4096 bit olmalıdır.") },
 }
-export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'storageArea' | 'delivery'
+export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'repairRefusal' | 'storageArea' | 'delivery'
 const scopedMessages: Record<ErrorScope, Record<string, string>> = {
   delivery: {
     get timeout() { return tx('Bildirim gönderimi zaman aşımına uğradı. Biraz sonra yeniden deneyin.') },
@@ -225,6 +225,25 @@ const scopedMessages: Record<ErrorScope, Record<string, string>> = {
     get storage_connection_disabled() { return tx("Hedef depolama bağlantısı devre dışı; onarım başlatılamaz.") },
     get QuotaExceeded() { return tx("Hedef depolamada bu kopya için yeterli boş alan yok; onarım tamamlanmadı.") },
     get StorageInsufficientSpace() { return tx("Hedef depolamada bu kopya için yeterli boş alan yok; onarım tamamlanmadı.") },
+  },
+  repairRefusal: {
+    get quota_exceeded() { return tx("depolama kotasında yer yok") },
+    get subscription_required() { return tx("etkin abonelik yok") },
+    get subscription_not_active() { return tx("abonelik etkin değil") },
+    get subscription_expired() { return tx("abonelik süresi dolmuş") },
+    get storage_moving() { return tx("depolama taşınıyor") },
+    get storage_connection_disabled() { return tx("hedef depolama bağlantısı kapalı") },
+    get storage_connection_not_found() { return tx("hedef depolama bağlantısı bulunamadı") },
+    get storage_connection_unavailable() { return tx("hedef depolama bağlantısına ulaşılamıyor") },
+    get quota_size_unknown() { return tx("kopya boyutu bilinmiyor") },
+    get quota_bounded_upload_unsupported() { return tx("hedef kotayı uygulayamıyor") },
+    get unauthorized_destination() { return tx("hedef, yedeğin yapılandırmasında yok") },
+    get ArtifactExpired() { return tx("yedeğin saklama süresi doldu") },
+    get artifact_deleted() { return tx("yedek silindi") },
+    get NoVerifiedSourceAvailable() { return tx("doğrulanmış sağlam kopya yok") },
+    get attempt_not_found() { return tx("yedeği üreten deneme bulunamadı") },
+    get run_not_found() { return tx("yedeği üreten çalışma bulunamadı") },
+    get artifact_not_found() { return tx("yedek bulunamadı") },
   },
   restore: {
   get ReplicaUnavailable() { return tx("Replica geri yükleme için kullanılamıyor.") }, get ArtifactTransferFailed() { return tx("Artifact aktarımı tamamlanamadı.") },
