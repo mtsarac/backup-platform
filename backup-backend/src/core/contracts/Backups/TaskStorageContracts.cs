@@ -40,6 +40,7 @@ public static class CentralUploadErrors
     public const string Unavailable = "storage_unavailable";
     public const string Incomplete = "upload_incomplete";
     public const string OffsetMismatch = "offset_mismatch";
+    public const string UnusableName = "unusable_storage_name";
 }
 
 public sealed record TaskStorageAccessResponse

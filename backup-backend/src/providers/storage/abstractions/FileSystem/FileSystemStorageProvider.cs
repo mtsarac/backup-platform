@@ -135,7 +135,7 @@ public abstract class FileSystemStorageProvider : IStorageProvider
             else
                 confined.EnsureKeyIsFree(finalName, options.Overwrite is StorageOverwritePolicy.Replace);
 
-            temporaryName = options.Checkpoint?.ProviderState ?? TemporaryName(key.FileName);
+            temporaryName = options.Checkpoint?.ProviderState ?? TemporaryObjectName.Unique(key.FileName);
             if (!IsRetainedUploadName(key, temporaryName))
                 throw new StorageException(StorageFailureKind.InvalidConfiguration, "Invalid retained upload identity.");
             if (confined is null)
@@ -473,14 +473,11 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         }
     }
 
-    private static string TemporaryName(string finalName) => $".{finalName}.{Guid.NewGuid():N}{TemporarySuffix}";
-
     public static bool IsRetainedUploadName(StorageObjectKey key, string name)
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(name);
-        return name.Length == key.FileName.Length + 2 + TemporaryTokenLength + TemporarySuffix.Length
-            && name.StartsWith("." + key.FileName + ".", StringComparison.Ordinal) && IsTemporaryName(name);
+        return TemporaryObjectName.IsUniqueFor(name, key.FileName);
     }
 
     private static bool IsTemporaryName(string name)

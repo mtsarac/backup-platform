@@ -174,7 +174,7 @@ public sealed class S3AbortCleanupIntegrationTests(PostgreSqlFixture fixture) : 
         await ReleaseLeaseAsync(claim);
         var scope = ManagedBackupLayout.AttemptScope(tenant.Value, jobId, claim.RunId, claim.AttemptId);
         var fileName = ManagedBackupLayout.StagedFileName("abandoned", DateTimeOffset.UtcNow, Guid.NewGuid());
-        var partial = new StorageObjectKey($"{scope}/.{fileName}.partial");
+        var partial = new StorageObjectKey($"{scope}/{TemporaryObjectName.Fixed(fileName)}");
         var storage = new SftpStorageProvider(new SftpStorageOptions(sftp.Host, sftp.Port, sftp.User, "password", sftp.BaseDirectory, sftp.Fingerprint, tenant.Value, connectionId),
             _ => ValueTask.FromResult(new SftpCredential(sftp.Password, null, null)), new SftpNetworkOptions(allowedPrivateNetworks: ["127.0.0.0/8", "::1/128"]));
         await storage.PutAsync(partial, new MemoryStream("half written"u8.ToArray()), new(StorageOverwritePolicy.Fail), null, default);

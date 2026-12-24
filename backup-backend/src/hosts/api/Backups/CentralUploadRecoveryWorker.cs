@@ -77,7 +77,7 @@ public sealed class CentralUploadRecoveryWorker(
             session = rows[0];
             var storage = storages.Resolve(new TenantId(session.TenantId), "central", "central")
                 ?? throw new InvalidOperationException("Central storage is unavailable for recovery.");
-            var temporary = new StorageObjectKey(session.TemporaryKey);
+            StorageObjectKey.TryCreate(session.TemporaryKey, out var temporary);
             var final = new StorageObjectKey(session.FinalKey);
             string state;
             string? checksum = null;
@@ -99,9 +99,12 @@ public sealed class CentralUploadRecoveryWorker(
                 }
             }
             else state = "Expired";
-            await storage.DeleteAsync(temporary, cancellationToken);
-            if (await storage.ExistsAsync(temporary, cancellationToken))
-                throw new InvalidOperationException("Temporary central upload remains after deletion.");
+            if (temporary is not null)
+            {
+                await storage.DeleteAsync(temporary, cancellationToken);
+                if (await storage.ExistsAsync(temporary, cancellationToken))
+                    throw new InvalidOperationException("Temporary central upload remains after deletion.");
+            }
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE central_upload_sessions SET "State" = {state}, "Checksum" = {checksum}, "SizeBytes" = {size}, "UpdatedAt" = {now}
                 WHERE "Id" = {id}

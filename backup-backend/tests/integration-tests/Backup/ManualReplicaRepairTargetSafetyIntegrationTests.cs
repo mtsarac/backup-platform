@@ -352,7 +352,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         destination.BeforePut = key =>
         {
             var slash = key.Value.LastIndexOf('/');
-            partialKey = $"{key.Value[..(slash + 1)]}.{key.Value[(slash + 1)..]}.partial";
+            partialKey = key.Value[..(slash + 1)] + BackupPlatform.StorageProviders.Abstractions.TemporaryObjectName.Fixed(key.Value[(slash + 1)..]);
             destination.Storage[partialKey] = Content;
             throw new BackupPlatform.StorageProviders.Abstractions.StorageException(
                 BackupPlatform.StorageProviders.Abstractions.StorageFailureKind.Io, "Unpublished upload could not be removed.",
