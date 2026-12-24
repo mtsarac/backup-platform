@@ -117,7 +117,7 @@ function ScheduleEntryEditor({ form, backupType, headingLevel, fullZone, now, on
     ['daily', tx('Her gün')], ['days', tx('Seçili günler')], ['hourly', tx('Saat aralığıyla')],
     ...(backupType === 'TransactionLog' ? [['minutes', tx('Dakika aralığıyla')] as const] : []),
   ]
-  return <div className="space-y-3" aria-labelledby={titleId}>
+  return <div className="space-y-2" aria-labelledby={titleId}>
     <div className="flex items-center justify-between gap-4">
       <Heading id={titleId} className="flex items-center gap-2 text-base font-semibold text-foreground"><Clock aria-hidden className="size-4" />{statusLabel('backupType', backupType)}</Heading>
       <Switch id={switchId} aria-label={tx('{0} zamanlaması etkin', { '0': statusLabel('backupType', backupType) })} checked={schedule.enabled} onChange={event => onToggle(event.target.checked)} />
@@ -129,7 +129,7 @@ function ScheduleEntryEditor({ form, backupType, headingLevel, fullZone, now, on
       else if (kind === 'hourly') update({ kind: 'hourly', time: at, intervalHours: model.kind === 'hourly' ? model.intervalHours : 2 })
       else if (kind === 'minutes') update({ kind: 'minutes', intervalMinutes: 15 })
     }} />
-    <div className="space-y-2">
+    <div className="space-y-1">
       {model.kind === 'days' && <div className="space-y-2">
         <div role="group" aria-label={tx('Günler')} className="flex flex-wrap gap-2">
           {weekDays.map((day, index) => <Button key={day} type="button" size="sm" className="rounded-full" variant={days.includes(day) ? 'default' : 'outline'} aria-pressed={days.includes(day)} disabled={!schedule.enabled} onClick={() => apply(current => {
@@ -183,7 +183,7 @@ export function ScheduleQuestion({ form, headingLevel }: Props) {
             <span className="block">{entry.schedule.enabled ? schedulePresetLabel(entry.schedule.cronExpression) ?? tx('Özel zamanlama') : tx('Kapalı')}</span>
             {entry.schedule.enabled && next && <span className="block text-xs text-muted-foreground">{tx('Sonraki: {0}', { '0': formatDateTimeInZone(next, fullZone) })}</span>}
           </span>
-          return <SettingRow key={entry.backupType} name={label} value={summary} className="py-2"
+          return <SettingRow key={entry.backupType} name={label} value={summary} className="py-0.5"
             action={<Button ref={row.opener(entry.backupType)} type="button" variant="outline" size="sm"
               aria-label={actionName(tx(row.open === entry.backupType ? 'Tamam' : 'Değiştir'), label)}
               onClick={() => row.open === entry.backupType ? row.close() : row.show(entry.backupType)}>
@@ -191,7 +191,7 @@ export function ScheduleQuestion({ form, headingLevel }: Props) {
             </Button>} />
         })}
       </SettingRows>
-      {row.open && entryOf(values, row.open) && <div className="border-t border-border pt-3">
+      {row.open && entryOf(values, row.open) && <div className="border-t border-border pt-2">
         <ScheduleEntryEditor form={form} backupType={row.open} headingLevel={headingLevel} fullZone={fullZone} now={now} onToggle={enabled => toggle(row.open!, enabled)} />
       </div>}
     </Question>
@@ -279,7 +279,7 @@ export function RetentionQuestion({ form, headingLevel }: Props) {
 export function ScheduleStep({ form, headingLevel, part, onPartChange }: Props & { part: SchedulePart; onPartChange: (value: SchedulePart | undefined) => void }) {
   useLanguage()
   const allowed = form.values.configuration.engine === 'mssql' ? (['types', 'schedules', 'protection'] as const) : (['schedules', 'protection'] as const)
-  return <div className="space-y-5">
+  return <div className="space-y-2">
     <Tabs label={tx('Zamanlama ve koruma bölümleri')} idPrefix="wizard-schedule" value={part} items={allowed.map(value => ({ value, label: tx(partLabels[value]) }))}
       onChange={value => onPartChange(value === 'types' ? undefined : value)} />
     <div role="tabpanel" id={`wizard-schedule-panel-${part}`} aria-labelledby={`wizard-schedule-tab-${part}`}>
