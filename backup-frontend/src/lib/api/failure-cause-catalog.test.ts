@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { changeLanguage } from '@/lib/i18n/runtime'
 import { failureMessage } from './failure-messages'
 
-const declared = (file: string, className: string, scope?: 'restore') => {
+const declared = (file: string, className: string, scope?: Parameters<typeof failureMessage>[1]) => {
   const source = readFileSync(resolve(import.meta.dirname, '../../../../backup-backend/src/core', file), 'utf8')
   const body = source.split(`static class ${className}`)[1]!.split('\n}')[0]!
   const codes = [...body.matchAll(/const string \w+ = "([^"]+)"/g)].map(match => match[1]!)
@@ -19,14 +19,14 @@ const causes = [
   ...declared('domain/Backups/BackupScheduleOccurrence.cs', 'BackupAdmissionDenialCodes'),
   ...declared('domain/Restores/RestoreFailureCodes.cs', 'RestoreFailureCodes', 'restore'),
   ...declared('contracts/Restores/RestoreAgentFailureCodes.cs', 'RestoreAgentFailureCodes', 'restore'),
-  ...declared('domain/Notifications/NotificationEnums.cs', 'NotificationDeliveryCodes'),
+  ...declared('domain/Notifications/NotificationEnums.cs', 'NotificationDeliveryCodes', 'delivery'),
   ...[
     'transport_unavailable', 'secret_unavailable', 'feature_disabled', 'transport_disabled', 'hourly_cap',
     'no_sender', 'insecure_endpoint', 'redirect_not_followed', 'smtp_auth_failed', 'smtp_rejected',
     'smtp_temporary', 'smtp_tls_failed', 'smtp_tls_unavailable', 'smtp_unavailable', 'secret_missing',
     'invalid_endpoint', 'network_denied', 'dns_failed', 'connect_failed', 'timeout', 'send_failed', 'unreachable',
     'http_400', 'http_401', 'http_403', 'http_404', 'http_429', 'http_500', 'http_503',
-  ].map(code => ['DeliverySenders', code, undefined] as const),
+  ].map(code => ['DeliverySenders', code, 'delivery'] as const),
 ]
 
 describe('failure cause catalog', () => {

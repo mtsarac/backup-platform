@@ -208,8 +208,17 @@ const messages: Record<string, string> = {
   get not_rsa() { return tx("Yalnızca RSA genel anahtarları desteklenir.") },
   get too_weak() { return tx("RSA anahtarı en az 4096 bit olmalıdır.") },
 }
-export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'storageArea'
+export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'storageArea' | 'delivery'
 const scopedMessages: Record<ErrorScope, Record<string, string>> = {
+  delivery: {
+    get timeout() { return tx('Bildirim gönderimi zaman aşımına uğradı. Biraz sonra yeniden deneyin.') },
+    get network_denied() { return tx('Sunucuya erişim ağ güvenlik politikası tarafından engellendi. Platform yöneticisine başvurun.') },
+    get unreachable() { return tx('Bildirim sunucusuna ulaşılamadı. Adresi ve ağı kontrol edin.') },
+    get feature_disabled() { return tx('Bu özellik şu anda kapalı. Özelliği etkinleştirin.') },
+    get secret_unavailable() { return tx('Bildirim kimlik bilgisi kullanılamıyor. Kimlik bilgisini yeniden ayarlayın.') },
+    get invalid_endpoint() { return tx('Bildirim adresi geçersiz. Hedef adresi düzeltin.') },
+    get insecure_endpoint() { return tx('Bildirim adresi güvenli değil. HTTPS adresi kullanın.') },
+  },
   repair: {
     get quota_exceeded() { return tx("Bu kopya depolama kotasında kalan alana sığmıyor; onarım başlatılmadı. Mevcut kopyalar silinmedi.") },
     get subscription_required() { return tx("Etkin bir abonelik bulunmadığı için onarım başlatılamadı.") },

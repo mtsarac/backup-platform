@@ -50,23 +50,18 @@ export function NotificationAdministration() {
   const retry = useMutation({ mutationFn: (id: string) => apiRequest<void>(`platform/notifications/deliveries/${encodeURIComponent(id)}/retry`, { method: 'POST' }), onSuccess: () => client.invalidateQueries({ queryKey: failedDeliveryKeys.all }) })
 
   const columns: Column<FailedDelivery>[] = [
-    { key: 'eventType', card: 'title', header: tx('Olay'), sortable: true, wrap: true, render: item => <div className="min-w-0 space-y-0.5"><span className="font-medium break-words">{eventText(item)}</span><span className="block text-xs text-muted-foreground break-words">{channelText(item)}</span></div> },
-    { key: 'reason', header: tx('Neden'), wrap: true, render: item => failureMessage(item.errorCode) },
-    { key: 'createdAt', header: tx('Zaman'), sortable: true, wrap: true, render: item => formatDateTime(item.createdAt) },
+    { key: 'eventType', card: 'title', header: tx('Olay'), sortable: true, width: 'w-[34%]', wrap: true, render: item => <div className="min-w-0 space-y-0.5"><span className="font-medium break-words">{eventText(item)}</span><span className="block text-xs text-muted-foreground break-words">{channelText(item)}</span></div> },
+    { key: 'reason', header: tx('Neden'), width: 'w-[36%]', wrap: true, render: item => failureMessage(item.errorCode, 'delivery') },
+    { key: 'createdAt', header: tx('Zaman'), sortable: true, width: 'w-[30%]', render: item => formatDateTime(item.createdAt) },
   ]
-  const details = (item: FailedDelivery) => {
-    const target = deliveryTarget(item)
-    return [
-      { label: tx('Olay'), value: eventText(item) },
-      { label: tx('Kanal'), value: storedChannelText(item) },
-      { label: tx('Neden'), value: failureMessage(item.errorCode) },
-      ...(item.errorCode ? [{ label: tx('Hata kodu'), value: item.errorCode }] : []),
-      { label: tx('Çalışma alanı'), value: item.tenantId },
-      { label: tx('Deneme'), value: String(item.attempts) },
-      { label: tx('Sonraki deneme'), value: item.nextAttemptAt ? formatDateTime(item.nextAttemptAt) : tx('Yok') },
-      ...(target ? [{ label: tx('Bağlantı'), value: target.href }] : []),
-    ]
-  }
+  const details = (item: FailedDelivery) => [
+    { label: tx('Olay'), value: eventText(item) },
+    { label: tx('Kanal'), value: storedChannelText(item) },
+    ...(item.errorCode ? [{ label: tx('Hata kodu'), value: item.errorCode }] : []),
+    { label: tx('Çalışma alanı'), value: item.tenantId },
+    { label: tx('Deneme'), value: String(item.attempts) },
+    ...(item.nextAttemptAt ? [{ label: tx('Sonraki deneme'), value: formatDateTime(item.nextAttemptAt) }] : []),
+  ]
   const toolbar = {
     search: { value: state.search, onChange: state.setSearch, label: tx('Gönderim ara'), placeholder: tx('Kanal, hedef veya olay') },
     facets: [

@@ -243,6 +243,7 @@ public sealed class NotificationDeliveryListIntegrationTests(PostgreSqlFixture f
         var suppressed = await GetAsync(s.Platform, FailedPath, $"search={s.Tag}&status=suppressed");
         Assert.Equal([s.Ids["d6"]], Ids(suppressed));
         Assert.Equal("hourly_cap", suppressed.GetProperty("items")[0].GetProperty("errorCode").GetString());
+        Assert.Equal(JsonValueKind.Null, suppressed.GetProperty("items")[0].GetProperty("nextAttemptAt").ValueKind);
         var all = await GetAsync(s.Platform, FailedPath, $"search={s.Tag}&status=all&channelKind=email&sort=createdAt&dir=asc");
         Assert.Equal([s.Ids["d1"], s.Ids["d6"]], Ids(all));
         var row = all.GetProperty("items")[0];

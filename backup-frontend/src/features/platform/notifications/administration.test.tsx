@@ -145,7 +145,7 @@ describe('notification administration', () => {
     const user = userEvent.setup()
     items = [{ ...delivery, id: 'delivery-2', eventType: 'failed_run_digest', subjectName: '', errorCode: 'hourly_cap', attempts: 0 }]
     renderPlatform(<NotificationAdministration />)
-    expect(await screen.findByText('Saatlik bildirim sınırı aşıldı. Biraz sonra yeniden deneyin.')).toBeInTheDocument()
+    expect(await screen.findByText('Saatlik bildirim sınırı aşıldığı için bu bildirim gönderilmedi.')).toBeInTheDocument()
     expect(screen.queryByText('hourly_cap')).toBeNull()
     expect(screen.getByText('Başarısız yedek özeti')).toBeInTheDocument()
     expect(screen.queryByRole('link')).toBeNull()
@@ -154,10 +154,10 @@ describe('notification administration', () => {
     expect(screen.queryByRole('menuitem', { name: 'Denetim kaydına git' })).toBeNull()
   })
 
-  it('puts real-route links in the row menu and attempts and next attempt in the details', async () => {
+  it('puts real-route links in the row menu and attempts in the details', async () => {
     items = [
       { ...delivery, id: 'delivery-3', tenantId: '', eventType: 'storage_area_capacity', subjectName: 'Alan %90', channelKind: 'webhook', channelName: 'Web kancası', errorCode: 'http_503' },
-      { ...delivery, id: 'delivery-4', tenantId: '', eventType: 'certificate_expiry', subjectName: 'Sertifika', channelKind: 'webhook', channelName: 'Web kancası', errorCode: 'http_401', nextAttemptAt: '2026-01-01T13:00:00Z' },
+      { ...delivery, id: 'delivery-4', tenantId: '', eventType: 'certificate_expiry', subjectName: 'Sertifika', channelKind: 'webhook', channelName: 'Web kancası', errorCode: 'http_401' },
     ]
     total = 2
     const user = userEvent.setup()
@@ -175,7 +175,9 @@ describe('notification administration', () => {
     const panel = within(await screen.findByRole('dialog'))
     expect(panel.getByText('http_401')).toBeInTheDocument()
     expect(panel.getByText('5')).toBeInTheDocument()
-    expect(panel.getByText(/13:00/)).toBeInTheDocument()
+    expect(panel.queryByText('Sonraki deneme')).toBeNull()
+    expect(panel.queryByText('Bağlantı')).toBeNull()
+    expect(panel.queryByText('Neden')).toBeNull()
   })
 
   it('hides the retry control on a small screen', async () => {
