@@ -4018,8 +4018,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Liste güncel değil. Son güncelleme zamanı bilinmiyor.": { tr: "Liste güncel değil. Son güncelleme zamanı bilinmiyor.", en: "Out of date. Last update time unknown." },
   "Bazı sunucuların listesi güncel değil. En eski güncelleme: {0}": { tr: "Bazı sunucuların listesi güncel değil. En eski güncelleme: {0}", en: "Some server lists are out of date. Oldest update: {0}" },
   "Bazı sunucuların listesi güncel değil. Son güncelleme zamanı bilinmiyor.": { tr: "Bazı sunucuların listesi güncel değil. Son güncelleme zamanı bilinmiyor.", en: "Some server lists are out of date. Last update time unknown." },
-  "Denemede ara": { tr: "Denemede ara", en: "Search attempts" },
-  "Durum veya aşama": { tr: "Durum veya aşama", en: "Status or stage" },
   "Oturum": { tr: "Oturum", en: "Session" },
   "Diğer oturumlar": { tr: "Diğer oturumlar", en: "Other sessions" },
 }
