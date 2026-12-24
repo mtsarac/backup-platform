@@ -24,7 +24,7 @@ export function RestoreSourceStep({ instancePrefix, engineName, targets, activeA
   useLanguage()
   return (
     <div className="space-y-5">
-      <Section card title={tx("Hangi yedekleme bilgisayarı geri yüklesin?")} description={<Why>{tx("Yedek dosyasını alıp {0} sunucusuna aktaracak yedekleme bilgisayarını seçmeniz gerekir.", { "0": engineName })}</Why>}>
+      <Section title={tx("Hangi yedekleme bilgisayarı geri yüklesin?")} description={<Why>{tx("Yedek dosyasını alıp {0} sunucusuna aktaracak yedekleme bilgisayarını seçmeniz gerekir.", { "0": engineName })}</Why>}>
         <div className="space-y-3">
           <label htmlFor={`${instancePrefix}-agent`} className="block text-sm font-medium">{tx("Yedekleme bilgisayarı")}</label>
           <Select

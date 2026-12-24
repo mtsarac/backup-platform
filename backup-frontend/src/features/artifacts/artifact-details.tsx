@@ -25,7 +25,7 @@ export function ArtifactDeletedNotice({ artifact }: { artifact: ArtifactPresenta
 
 export function ArtifactSummary({ artifact }: { artifact: ArtifactPresentation }) {
   useLanguage()
-  return <Section card title={tx("Backup bilgileri")}>
+  return <Section title={tx("Backup bilgileri")}>
     <SettingRows>
       <SettingRow name={tx("Durum")} value={<StatusBadge status={artifactState(artifact)} />} />
       <SettingRow name={tx("Boyut")} value={formatBytes(artifact.sizeBytes)} />
@@ -36,7 +36,7 @@ export function ArtifactSummary({ artifact }: { artifact: ArtifactPresentation }
 
 export function ArtifactRetention({ artifact }: { artifact: ArtifactPresentation }) {
   useLanguage()
-  return <Section card title={tx("Saklama ve silme")}>
+  return <Section title={tx("Saklama ve silme")}>
     <SettingRows>
       <SettingRow name={tx("Saklama süresi sonu")} value={artifact.retentionExpiresAt ? formatDateTime(artifact.retentionExpiresAt) : tx('Süre sınırı yok')} />
       <SettingRow name={tx("Otomatik silme koruması")} value={artifact.retentionPinnedAt ? tx("Etkin · {0}", { "0": formatDateTime(artifact.retentionPinnedAt) }) : tx('Yok')} />
@@ -51,7 +51,7 @@ export function ArtifactMetadata({ artifact }: { artifact: ArtifactPresentation 
   const meta = artifact.backupMetadata
   const isPg = meta?.engine === 'postgres'
   const isFiles = meta?.engine === 'file-system'
-  return <Section card title={isFiles ? tx('Dosya arşivi bilgileri') : isPg ? tx('PostgreSQL backup metadata') : tx('Database backup metadata')} description={isFiles ? tx('Dosya içeriği, izinler ve zaman damgaları SHA-256 manifestiyle korunur.') : isPg ? tx('pg_dump custom-format mantıksal Full Backup bilgileri.') : tx('Database motorunun bu backup için bildirdiği teknik bilgiler.')}>
+  return <Section title={isFiles ? tx('Dosya arşivi bilgileri') : isPg ? tx('PostgreSQL backup metadata') : tx('Database backup metadata')} description={isFiles ? tx('Dosya içeriği, izinler ve zaman damgaları SHA-256 manifestiyle korunur.') : isPg ? tx('pg_dump custom-format mantıksal Full Backup bilgileri.') : tx('Database motorunun bu backup için bildirdiği teknik bilgiler.')}>
     {meta ? <Facts columns={3}>
       <Fact label={tx("Engine")}>{meta.engine ? statusLabel('engine', meta.engine) : '-'}</Fact>
       <Fact label={tx("Backup başladı")}>{formatDateTime(meta.backupStartedAt)}</Fact>
@@ -129,7 +129,7 @@ export function ArtifactReplicas({ artifact }: { artifact: ArtifactPresentation 
     { key: 'verifiedAt', header: tx("Doğrulama zamanı"), sortable: true, render: replica => formatDateTime(replica.verifiedAt) },
     { key: 'details', header: tx("Checksum ve silme ayrıntıları"), wrap: true, render: replica => <ReplicaDetails replica={replica} /> },
   ]
-  return <Section card flush title={<>{tx("Replikalar")}{' '}<span className="font-normal text-muted-foreground">({artifact.replicas.length})</span></>}>
+  return <Section flush title={<>{tx("Replikalar")}{' '}<span className="font-normal text-muted-foreground">({artifact.replicas.length})</span></>}>
     <DataTable rows={table.items} columns={columns} keyExtractor={replica => replica.id} caption={tx("Replikalar")} emptyMessage={tx("Replika kaydı bulunamadı.")}
       sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'replica' | 'status' | 'created' | 'size' | 'usable' | 'verification' | 'method' | 'verifiedAt' | 'details', dir) }}
       toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('Replika ara'), placeholder: tx('Sağlayıcı, hedef veya durum') }, facets: [{ key: 'status', label: tx('Durum'), value: statusFilter, options: [{ value: '', label: tx('Tümü') }, ...[...new Set(artifact.replicas.map(replica => replica.status))].map(value => ({ value, label: value }))], onChange: value => { setStatusFilter(value); table.setPage(1) } }], onClear: () => { table.setSearch(''); setStatusFilter('') } }}

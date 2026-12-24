@@ -107,7 +107,7 @@ function AgentOverview({ agent }: { agent: Agent }) {
   const rateDetails = useBandwidthTechnicalItems({ scope: 'agent', id: agent.agentId })
   return <>
     {agent.status === 'Active' && agent.connectivity === 'offline' && <Notice tone="warning">{tx('Bu bilgisayar çevrimdışı; yedeklemeler bilgisayar yeniden bağlanana kadar çalışmaz. Bilgisayarın açık olduğunu ve yedekleme programının çalıştığını kontrol edin.')}</Notice>}
-    <Section card title={tx('Bilgisayar bilgileri')}>
+    <Section title={tx('Bilgisayar bilgileri')}>
       <SettingRows>
         <SettingRow name={tx('Platform')} value={agent.platform ?? '-'} />
         <SettingRow name={tx('Yedekleme programı sürümü')} value={agent.agentVersion ?? '-'} />

@@ -54,7 +54,7 @@ export function TenantStorageSection({ tenantId, tenantName, editable: allowed =
   }
 
   return (
-    <Section card title={<span className="inline-flex flex-wrap items-center gap-2">{tx("Depolama ve Kota")}{' '}{quota && <StandingBadge quota={quota} />}</span>} actions={<>
+    <Section title={<span className="inline-flex flex-wrap items-center gap-2">{tx("Depolama ve Kota")}{' '}{quota && <StandingBadge quota={quota} />}</span>} actions={<>
           <Button
             variant="outline"
             size="sm"

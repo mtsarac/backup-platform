@@ -32,15 +32,12 @@ export function RetentionSection() {
       },
     })
   }
-  return <Section
-      card
-      title={tx('Denetim ve paylaşım geçmişi saklama süresi')}
-      description={tx('Paylaşım geçmişi ve denetim kayıtlarının sistem genelinde saklanma süresi (varsayılan 365 gün).')}
-      actions={large ? <>
-        <Button type="submit" form="audit-retention-form" disabled={updateRetention.isPending}>{updateRetention.isPending ? tx('Kaydediliyor…') : tx('Saklama süresini kaydet')}</Button>
-        <Button type="button" variant="ghost" disabled={updateRetention.isPending} onClick={() => { setRetentionOverride(null); setRetentionError(null) }}>{tx('Vazgeç')}</Button>
-      </> : undefined}
-    >
+  return <Section title={tx('Denetim ve paylaşım geçmişi saklama süresi')}
+  description={tx('Paylaşım geçmişi ve denetim kayıtlarının sistem genelinde saklanma süresi (varsayılan 365 gün).')}
+  actions={large ? <>
+    <Button type="submit" form="audit-retention-form" disabled={updateRetention.isPending}>{updateRetention.isPending ? tx('Kaydediliyor…') : tx('Saklama süresini kaydet')}</Button>
+    <Button type="button" variant="ghost" disabled={updateRetention.isPending} onClick={() => { setRetentionOverride(null); setRetentionError(null) }}>{tx('Vazgeç')}</Button>
+  </> : undefined}>
       {large ? <form id="audit-retention-form" onSubmit={handleRetentionSubmit} noValidate className="space-y-4">
         <Field label={tx('Saklama süresi (gün)')} error={retentionError ?? undefined}>
           {(control) => (

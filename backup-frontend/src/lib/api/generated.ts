@@ -7581,6 +7581,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    channelKind?: string;
+                    status?: string;
                     Page?: string;
                     PageSize?: number;
                     Search?: string;
@@ -15027,6 +15029,8 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             completedAt: null | string;
+            /** Format: date-time */
+            nextAttemptAt: null | string;
         };
         FileBrowseCompletion: {
             succeeded?: boolean;

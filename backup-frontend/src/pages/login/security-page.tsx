@@ -185,7 +185,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
         {open === 'password' ? <ChangePasswordCard onDirtyChange={setDirty} /> : <PasskeysPage embedded onDirtyChange={setDirty} />}
         <DiscardDialog open={discarding} title={tx('Değişiklikler kaydedilmedi')} onClose={() => setDiscarding(false)} onDiscard={close} />
       </div> : <QueryState isPending={security.isPending} error={security.error} onRetry={() => { void security.refetch() }}>
-        <Section card title={tx('Giriş ve kurtarma')}>
+        <Section title={tx('Giriş ve kurtarma')}>
           <div className="space-y-4">
             {status?.hasEmail === false && <Notice tone="warning">{tx('E-posta adresiniz yok. E-posta ile parola sıfırlama kullanılamaz; parolanızı yöneticiniz sıfırlayabilir.')}</Notice>}
             <SettingRows>
@@ -365,7 +365,7 @@ function ChangePasswordCard({ onDirtyChange }: { onDirtyChange: (dirty: boolean)
       setPending(false)
     }
   }
-  return <Section card headingRef={focusOnMount} title={tx('Şifre değiştir')} description={tx('Mevcut şifrenizi doğrulayıp yeni bir şifre belirleyin.')}><form className="space-y-4" onSubmit={submit}>
+  return <Section headingRef={focusOnMount} title={tx('Şifre değiştir')} description={tx('Mevcut şifrenizi doğrulayıp yeni bir şifre belirleyin.')}><form className="space-y-4" onSubmit={submit}>
     {changed && <Notice tone="info">{tx('Şifreniz değiştirildi.')}</Notice>}
     {error ? <ErrorNotice error={error} /> : null}
     <Field label={tx('Mevcut şifre')} required>

@@ -52,7 +52,7 @@ export function DeliveriesSection() {
     { name: 'eventType', label: tx('Olay türü'), names: { '': all, ...Object.fromEntries([...visibleEventTypes(), 'test' as const].map(item => [item, eventTypeLabels[item]])) } },
   ]
 
-  return <Section card flush title={tx("Gönderim geçmişi")} description={tx("En yeni bildirim gönderimleri; silinen kanalların kayıtları korunur.")}>
+  return <Section flush title={tx("Gönderim geçmişi")} description={tx("En yeni bildirim gönderimleri; silinen kanalların kayıtları korunur.")}>
     <div className="space-y-4">
       <DataTable
         toolbar={{

@@ -14,7 +14,7 @@ export function PlatformAgentSettingsPage() {
   const { large, available } = useDesktopPage()
   return <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>
       {!large && <div className="space-y-3">
-        {query.data && <Section card title={tx('Kurulum ayarları')}><Facts columns={1}>
+        {query.data && <Section title={tx('Kurulum ayarları')}><Facts columns={1}>
           <Fact label={tx('Sunucu HTTPS adresi')}>{query.data.serverUrl ?? '-'}</Fact>
           <Fact label={tx('Kayıt anahtarının geçerlilik süresi (dakika)')}>{String(query.data.enrollmentTokenLifetimeMinutes)}</Fact>
           <Fact label={tx('Son güncelleme')}>{formatDateTime(query.data.updatedAt, tx('Henüz bildirilmedi'))}</Fact>

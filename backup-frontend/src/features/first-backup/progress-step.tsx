@@ -31,7 +31,7 @@ export function ProgressStep({ items, runIds, base }: { items: readonly { key: s
   useLanguage()
   const [finished, setFinished] = useState<ReadonlySet<string>>(new Set())
   const allDone = items.every(item => finished.has(item.key))
-  return <Section card title={tx('İlk yedek')}><div className="space-y-4">
+  return <Section title={tx('İlk yedek')}><div className="space-y-4">
     <ul className="divide-y divide-border">{items.map(item => <li key={item.key} className="py-4 first:pt-0 last:pb-0">
       <ItemProgress runId={runIds[item.key]!} name={item.name} onFinished={() => setFinished(previous => new Set(previous).add(item.key))} />
     </li>)}</ul>

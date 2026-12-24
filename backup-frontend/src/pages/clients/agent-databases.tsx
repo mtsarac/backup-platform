@@ -96,7 +96,7 @@ export function AgentDatabases({ agentId, supported }: { agentId: string; suppor
   const knownTimes = staleDetails.map(detail => detail.databasesCheckedAt).filter((at): at is string => Boolean(at))
   const lastDataAt = hasUnknownTime ? null : knownTimes.reduce<string>((oldest, at) => Date.parse(at) < Date.parse(oldest) ? at : oldest, knownTimes[0] ?? '')
   const partial = staleDetails.length > 0 && loaded.length > staleDetails.length
-  return <Section card title={tx('Bu bilgisayarda bulunan veritabanları')} flush>
+  return <Section title={tx('Bu bilgisayarda bulunan veritabanları')} flush>
     {!supported
       ? <Notice tone="info">{tx('Bu bilgisayar veritabanı keşfini desteklemiyor.')}</Notice>
       : <QueryState isPending={instances.isPending} error={instances.error}>

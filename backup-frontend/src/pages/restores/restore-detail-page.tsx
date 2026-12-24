@@ -227,7 +227,7 @@ function RestoreDetail({ id }: { id: string }) {
               </span>} />
             </RestoreStatusCard>
           </>}
-          {tab === 'details' && <Section card title={tx("Seçenekler")}><Facts>
+          {tab === 'details' && <Section title={tx("Seçenekler")}><Facts>
             <Fact label={tx("Dosya bütünlüğü kontrolü istendi")}>{yesNo(restore.options.verifyChecksum)}</Fact>
             <Fact label={tx("Yedek doğrulaması istendi")}>{yesNo(restore.options.verifyBackup)}</Fact>
             {fileRestore ? <>
@@ -235,7 +235,7 @@ function RestoreDetail({ id }: { id: string }) {
               <Fact label={tx('Geri yükleme kapsamı')}>{fileRestore.paths?.join(', ') ?? tx('Tüm dosya ve klasörler')}</Fact>
             </> : <Fact label={tx("Aktif bağlantıları sonlandır")}>{yesNo(restore.options.terminateActiveConnections)}</Fact>}
           </Facts></Section>}
-          {tab === 'attempts' && <Section card title={tx("Denemeler")}>
+          {tab === 'attempts' && <Section title={tx("Denemeler")}>
             {restore.attempts.length === 0 ? <EmptyState message={tx("Henüz deneme yok; yedekleme bilgisayarı görevi alınca deneme bilgileri burada görünür.")} action={<Button onClick={() => void query.refetch()}>{tx("Yenile")}</Button>} /> : <ol className="divide-y divide-border">{restore.attempts.map((attempt) => <li key={attempt.id} className="py-5 first:pt-0 last:pb-0"><article aria-label={tx("{0}. deneme", { "0": attempt.number })} className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-medium">{tx("{0}. deneme", { "0": attempt.number })}</h3><StatusBadge status={attempt.status} /></div>
               <Facts columns={3}>
@@ -250,7 +250,7 @@ function RestoreDetail({ id }: { id: string }) {
             </article></li>)}</ol>}
           </Section>}
           {tab === 'parts' && <RestorePartsTable parts={partRows} backupDate={restore.result?.sourceBackup?.backupFinishedAt} />}
-          {tab === 'checks' && <Section card title={tx("Doğrulama sonucu")}>
+          {tab === 'checks' && <Section title={tx("Doğrulama sonucu")}>
             {restore.result ? <div className="space-y-4">
               <Facts><Fact label={tx("Dosya bütünlüğü doğrulandı")}>{yesNo(restore.result.checksumVerified)}</Fact><Fact label={tx("Yedek doğrulandı")}>{yesNo(restore.result.backupVerified)}</Fact></Facts>
               <ul className="divide-y divide-border text-sm">{dedupeChecks(restore.result.preCheck ?? []).map((check, index) => <li key={`${check.checkId}:${index}`} className="flex flex-wrap justify-between gap-2 py-3"><span className="min-w-0 break-words">{precheckLabel(check.checkId)}</span><span className="font-medium">{checkResultLabel(check.status)}</span></li>)}</ul>

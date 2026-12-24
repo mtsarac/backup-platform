@@ -66,7 +66,7 @@ export function UploadBandwidthPage() {
     <p className="text-body text-muted-foreground">{tx("{0} · Yedeklerin ne kadar hızlı yükleneceğini sınırlayın. Bilgisayar ve iş sınırları ilgili sayfalarındadır.", { "0": tenant.name })}</p>
     <BandwidthLimitSection target={{ scope: 'tenant' }} name={tenant.name} />
     <QueryState isPending={profiles.isPending} error={profiles.error} onRetry={() => { void profiles.refetch() }}>
-      <Section card flush title={tx("Bant genişliği profilleri")} actions={profileList.length > 0 ? newProfile : undefined}>
+      <Section flush title={tx("Bant genişliği profilleri")} actions={profileList.length > 0 ? newProfile : undefined}>
         <div className="space-y-4">
           <DataTable exception="few-rows-one-field" rows={table.items} columns={profileColumns} keyExtractor={p => p.id} caption={tx('Bant genişliği profilleri')}
             sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'name' | 'schedule', dir) }}
