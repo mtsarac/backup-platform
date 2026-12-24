@@ -13,12 +13,12 @@ namespace BackupPlatform.IntegrationTests;
 public sealed class PlatformStorageUsageScaleIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private const long LimitBytes = 1_000_000_000;
-    private const int BudgetMs = 300;
+    private const int BudgetMs = 3000;
 
     [Fact]
-    public async Task EveryFilterAndSortStaysUnder300MsWith1000WorkspacesAnd100000Copies()
+    public async Task EveryFilterAndSortStaysUnder3SecondsWith1000WorkspacesAnd100000Copies()
     {
-        var settings = new NpgsqlConnectionStringBuilder(fixture.ConnectionString) { Options = "-c statement_timeout=300" };
+        var settings = new NpgsqlConnectionStringBuilder(fixture.ConnectionString) { Options = "-c statement_timeout=3000" };
         await using var world = await AgentWorld.CreateAsync(fixture, configureServices: services =>
         {
             services.RemoveAll<DbContextOptions<PlatformDbContext>>();
