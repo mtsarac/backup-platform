@@ -13890,6 +13890,8 @@ export interface components {
             backupFinishedAt?: string;
             /** Format: date-time */
             lastValidRestoreTime?: null | string;
+            /** Format: int32 */
+            sourceUtcOffsetMinutes?: null | number;
             recoveryModel?: string;
             hasBulkLoggedData?: boolean;
             isCopyOnly?: boolean;

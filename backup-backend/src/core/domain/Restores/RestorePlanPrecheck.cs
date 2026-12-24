@@ -13,6 +13,9 @@ public static class RestorePlanReasons
     public const string MemberUnverified = "member-unverified";
     public const string NewerLog = "newer-log";
     public const string PathRemoved = "path-removed";
+    public const string SourceTimeZoneUnknown = "source-time-zone-unknown";
+    public const string SourceTimeZoneUnknownMessage =
+        "A restore to a point in time is not possible because the time zone of the source server is not known for this backup. Restore the latest point or take a new full backup.";
 }
 
 public sealed record RestorePlanPart(int Ordinal, Guid ArtifactId, string BackupType, decimal FirstLsn, decimal LastLsn, DateTimeOffset At)
@@ -23,6 +26,11 @@ public sealed record RestorePlanPart(int Ordinal, Guid ArtifactId, string Backup
 public sealed record RestorePlan(Guid ChainId, Guid AnchorArtifactId, string DatabaseName, Guid DatabaseFamilyId,
     DateTimeOffset? RequestedAt, DateTimeOffset EffectiveAt, IReadOnlyList<RestorePlanPart> Parts, IReadOnlyList<Guid> PathArtifactIds)
 {
+    public IReadOnlyList<Guid> PartsNeedingSourceOffset() =>
+        RequestedAt is { } requested && Parts[^1] is { IsLog: true } last && requested < last.At
+            ? [.. Parts.TakeLast(2).Select(part => part.ArtifactId)]
+            : [];
+
     public string Identity => string.Join(':', "restore-plan-v1", ChainId.ToString("D"), AnchorArtifactId.ToString("D"),
         RequestedAt?.ToUniversalTime().ToString("O") ?? "latest", EffectiveAt.ToUniversalTime().ToString("O"),
         string.Join(',', PathArtifactIds.Select(artifactId => artifactId.ToString("D"))));

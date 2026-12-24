@@ -482,13 +482,13 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             && artifact.RecoveryModel is { } recovery && artifact.SourceDatabaseName is { } databaseName
             ? new BackupPlatform.Domain.Backups.BackupChainMetadata(artifact.BackupType, first, last, artifact.AnchorBaseLsn,
                 artifact.DifferentialBaseLsn, family, fork, artifact.ForkPointLsn, finished, artifact.LastValidRestoreTime, recovery,
-                artifact.HasBulkLoggedData ?? false, artifact.IsCopyOnly ?? false, databaseName)
+                artifact.HasBulkLoggedData ?? false, artifact.IsCopyOnly ?? false, databaseName, artifact.SourceUtcOffsetMinutes)
             : null;
 
     private static BackupPlatform.Domain.Backups.BackupChainMetadata? ToDomainChain(BackupPlatform.Contracts.Backups.BackupChainMetadata? chain) =>
         chain is null ? null : new BackupPlatform.Domain.Backups.BackupChainMetadata(chain.BackupType, chain.FirstLsn, chain.LastLsn, chain.AnchorBaseLsn, chain.DifferentialBaseLsn,
             chain.DatabaseFamilyId, chain.RecoveryForkId, chain.ForkPointLsn, chain.BackupFinishedAt, chain.LastValidRestoreTime, chain.RecoveryModel,
-            chain.HasBulkLoggedData, chain.IsCopyOnly, chain.DatabaseName);
+            chain.HasBulkLoggedData, chain.IsCopyOnly, chain.DatabaseName, chain.SourceUtcOffsetMinutes);
 
     private static BackupPlatform.Contracts.Backups.BackupChainMetadata? ToContractChain(BackupPlatform.Domain.Backups.BackupChainMetadata? chain) =>
         chain is null ? null : new BackupPlatform.Contracts.Backups.BackupChainMetadata
@@ -506,7 +506,8 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             RecoveryModel = chain.RecoveryModel,
             HasBulkLoggedData = chain.HasBulkLoggedData,
             IsCopyOnly = chain.IsCopyOnly,
-            DatabaseName = chain.DatabaseName
+            DatabaseName = chain.DatabaseName,
+            SourceUtcOffsetMinutes = chain.SourceUtcOffsetMinutes
         };
     private sealed class CentralUploadEvidence
     {

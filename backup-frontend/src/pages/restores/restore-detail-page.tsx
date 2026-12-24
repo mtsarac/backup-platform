@@ -21,7 +21,7 @@ import { useArtifact } from '@/features/artifacts/hooks'
 import { restoreTitle, sourceBackupLabel, useSourceDatabaseName } from '@/features/restores/source-backup'
 import { useCancelRestore, useRestore } from '@/features/restores/hooks'
 import { RestoreStatusCard } from '@/features/restores/restore-status-card'
-import { canCancelRestore, databaseStateLabel, isActiveRestore, precheckLabel, verificationCheckLabel, restoreModeLabel, restoreProgressPercent, restoreStageLabel, safeRestoreCode, targetStateDescription, targetStateLabel, technicalChecks, dedupeChecks, checkResultLabel } from '@/features/restores/presentation'
+import { canCancelRestore, databaseStateLabel, isActiveRestore, precheckLabel, verificationCheckLabel, restoreModeLabel, restoreProgressPercent, restoreStageLabel, safeRestoreCode, targetStateDescription, targetStateLabel, technicalChecks, dedupeChecks, checkResultLabel, restoreWarningText } from '@/features/restores/presentation'
 import type { RestorePrefill, RestoreStatus, RestoreView } from '@/features/restores/types'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { formatDateTime, formatDuration, formatPercent } from '@/lib/format'
@@ -82,7 +82,7 @@ function technicalItems(restore: RestoreView): TechnicalItem[] {
     ...(restore.purpose === 'Verification' ? (restore.result?.verification?.checks ?? []).filter(check => check.message).map(check => ({ label: verificationCheckLabel(check.checkId), value: check.message })) : []),
     ...(restore.cleanup?.reason && restore.cleanup.state !== 'Completed' ? [{ label: restore.cleanup.kind === 'RollbackCopy' ? tx('Rollback kopyası sunucu mesajı') : tx('Geçici Database sunucu mesajı'), value: restore.cleanup.reason }] : []),
     ...(restore.result ? technicalChecks(dedupeChecks(restore.result.preCheck ?? [])) : []),
-    ...(restore.result?.warnings?.map((warning, index) => ({ label: index === 0 ? warning.code : `${warning.code} (${index + 1})`, value: warning.message || safeRestoreCode(warning.code) })) ?? []),
+    ...(restore.result?.warnings?.map((warning, index) => ({ label: index === 0 ? warning.code : `${warning.code} (${index + 1})`, value: restoreWarningText(warning) ?? (warning.message || safeRestoreCode(warning.code)) })) ?? []),
   ]
 }
 
@@ -208,7 +208,8 @@ function RestoreDetail({ id }: { id: string }) {
             {restore.result ? <div className="space-y-4">
               <Facts><Fact label={tx("Dosya bütünlüğü doğrulandı")}>{yesNo(restore.result.checksumVerified)}</Fact><Fact label={tx("Yedek doğrulandı")}>{yesNo(restore.result.backupVerified)}</Fact></Facts>
               <ul className="divide-y divide-border text-sm">{dedupeChecks(restore.result.preCheck ?? []).map((check, index) => <li key={`${check.checkId}:${index}`} className="flex flex-wrap justify-between gap-2 py-3"><span className="min-w-0 break-words">{precheckLabel(check.checkId)}</span><span className="font-medium">{checkResultLabel(check.status)}</span></li>)}</ul>
-              {(restore.result.warnings?.length ?? 0) > 0 && <Notice tone="warning">{tx("Geri yükleme sırasında uyarılar bildirildi; ayrıntıları aşağıdaki teknik ayrıntılarda bulabilirsiniz.")}</Notice>}
+              {restore.result.warnings?.map((warning) => { const text = restoreWarningText(warning); return text && <Notice key={warning.code} tone="warning">{text}</Notice> })}
+              {restore.result.warnings?.some((warning) => !restoreWarningText(warning)) && <Notice tone="warning">{tx("Geri yükleme sırasında uyarılar bildirildi; ayrıntıları aşağıdaki teknik ayrıntılarda bulabilirsiniz.")}</Notice>}
             </div> : <EmptyState message={tx("Doğrulama sonucu henüz bildirilmedi; yedekleme bilgisayarı sonucu gönderince kontrol ayrıntıları burada görünür.")} action={<Button onClick={() => void query.refetch()}>{tx("Yenile")}</Button>} />}
           </Section>}
         </div>

@@ -167,6 +167,7 @@ internal static class BackupTaskResultMapper
                 ForkPointLsn = chain.ForkPointLsn,
                 BackupFinishedAt = chain.BackupFinishedAt,
                 LastValidRestoreTime = chain.LastValidRestoreTime,
+                SourceUtcOffsetMinutes = chain.SourceUtcOffsetMinutes,
                 RecoveryModel = chain.RecoveryModel,
                 HasBulkLoggedData = chain.HasBulkLoggedData,
                 IsCopyOnly = chain.IsCopyOnly,

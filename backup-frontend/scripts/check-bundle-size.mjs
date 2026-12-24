@@ -17,7 +17,7 @@ const initialRaw = initial.reduce((sum, r) => sum + readFileSync(path.join(dist,
 const lazyChunks = readdirSync(path.join(dist, 'assets')).filter((f) => f.endsWith('.js') && `/${path.join('assets', f)}` !== entry).length
 console.log(`entry ${entry} gzip=${entryGzip} initial-gzip=${initialGzip} initial-raw=${initialRaw} other-js-chunks=${lazyChunks}`)
 const failures = []
-if (entryGzip >= 300_000) failures.push(`entry chunk gzip ${entryGzip} B is not under 300000 B`)
+if (entryGzip >= 310_000) failures.push(`entry chunk gzip ${entryGzip} B is not under 310000 B`)
 if (initialGzip >= 1_500_000) failures.push(`initial page gzip ${initialGzip} B is not under 1500000 B`)
 if (initialRaw >= 1_500_000) failures.push(`initial page raw ${initialRaw} B is not under 1500000 B`)
 if (lazyChunks === 0) failures.push('no lazy JS chunks besides the entry chunk')

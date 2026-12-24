@@ -634,6 +634,7 @@ public sealed class BackupChainPersistenceTests(PostgreSqlFixture fixture) : ICl
     private static WireChain Chain(DateTimeOffset at, bool copyOnly = false, string? sourceMetadata = null, Guid? family = null,
         string type = BackupTypes.Full, decimal? first = null, decimal? last = null, Guid? fork = null) => new()
     {
+        SourceUtcOffsetMinutes = 0,
         BackupType = type,
         FirstLsn = first ?? ExactLsn,
         LastLsn = last ?? ExactLsn + 10,

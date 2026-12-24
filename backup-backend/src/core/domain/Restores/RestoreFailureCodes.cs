@@ -17,5 +17,6 @@ public enum RestoreSourceRejection
     ChecksumUnavailable,
     BackupTypeUnsupported,
     AgentTransferRequired,
-    NoAccessibleReplica
+    NoAccessibleReplica,
+    SourceTimeZoneUnknown
 }

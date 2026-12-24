@@ -115,6 +115,10 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
             if (!decision.Eligible) return new RestoreChainCreateResult(RestoreChainCreateOutcome.SourceRejected, Rejection: decision.Rejection!.Value);
             parts.Add((planPart, locked, decision.Access!.Value, artifact.Format, artifact.SourceChecksum));
         }
+        var needingOffset = plan.PartsNeedingSourceOffset();
+        if (needingOffset.Count > 0 && await context.BackupArtifacts.AnyAsync(artifact => artifact.TenantId == tenantId &&
+                needingOffset.Contains(artifact.Id) && artifact.SourceUtcOffsetMinutes == null, cancellationToken))
+            return new RestoreChainCreateResult(RestoreChainCreateOutcome.SourceRejected, Rejection: RestoreSourceRejection.SourceTimeZoneUnknown);
         var first = parts[0];
         var operation = new RestoreOperation(Guid.NewGuid(), tenantId, first.Plan.ArtifactId, first.Replica.Id, first.Access, agentId, command.Target,
             command.DatabaseName, command.Mode, command.OverwriteConfirmed, command.Options, command.IdempotencyKey, command.RequestFingerprint,
@@ -958,7 +962,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
             DateTimeOffset? logEndsAt = artifact.BackupType == BackupTypes.TransactionLog && artifact.BackupFinishedAt is { } finished
                 ? RestoreChainMember.ProvenEnd(finished, artifact.LastValidRestoreTime)
                 : null;
-            resolved.Add(new RestorePartReplica(part.Ordinal, replica, decision.Access!.Value, artifact.Format, artifact.SourceChecksum, logEndsAt));
+            resolved.Add(new RestorePartReplica(part.Ordinal, replica, decision.Access!.Value, artifact.Format, artifact.SourceChecksum, logEndsAt, artifact.SourceUtcOffsetMinutes));
         }
         return (resolved, null);
     }

@@ -115,7 +115,7 @@ public static class BackupInputValidation
         if (request.Status is not ("Succeeded" or "Failed" or "Cancelled") || request.Artifact is not { } a) return false;
         if (request.Status == "Succeeded" && request.FailureCode is not null) return false;
         if (a.SizeBytes <= 0 || a.CreatedAt == default || a.ChecksumAlgorithm != "sha256" || !Checksum(a.SourceChecksum) || !Checksum(a.ArtifactChecksum) ||
-            !ValidEncryption(a) || a.Replicas is null || a.Replicas.Count > snapshot.Count || !Metadata(a, configuration, backupType)) return false;
+            !ValidEncryption(a) || a.Chain is { SourceUtcOffsetMinutes: null or < -840 or > 840 } || a.Replicas is null || a.Replicas.Count > snapshot.Count || !Metadata(a, configuration, backupType)) return false;
         var policyFailureWithCopies = configuration.EnforceThreeTwoOne && request.Status == "Failed" && request.FailureCode == BackupFailureCodes.StorageUnavailable
             && a.Replicas.Count > 0 && (!BackupReplicationEvaluator.MeetsThreeTwoOne(
                 snapshot.Where(destination => a.Replicas.Any(replica => replica.StorageProvider == destination.StorageProvider

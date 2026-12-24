@@ -292,6 +292,27 @@ public sealed class ReplicationComplianceUnitTests
     };
 
     [Theory]
+    [InlineData(null, false)]
+    [InlineData(-841, false)]
+    [InlineData(841, false)]
+    [InlineData(-840, true)]
+    [InlineData(840, true)]
+    [InlineData(330, true)]
+    public void A_chain_part_is_accepted_only_with_the_offset_of_its_source(int? offsetMinutes, bool accepted)
+    {
+        var request = Completion([ReplicaOf("central", Central), ReplicaOf("sftp", Sftp)], [Verified("central", Central), Verified("sftp", Sftp), Failed("google-drive", Drive)]);
+        request = request with
+        {
+            Artifact = request.Artifact! with
+            {
+                Chain = new BackupPlatform.Contracts.Backups.BackupChainMetadata { BackupType = BackupTypes.Full, SourceUtcOffsetMinutes = offsetMinutes }
+            }
+        };
+
+        Assert.Equal(accepted, BackupInputValidation.IsValidCompletion(request, Snapshot(2), BackupTypes.Full));
+    }
+
+    [Theory]
     [InlineData(1024, true)]
     [InlineData(1025, false)]
     public void CompletionAcceptsLeaseSizedKeysWithoutRemovingTheKeyLengthCap(int length, bool accepted)
@@ -322,7 +343,7 @@ public sealed class ReplicationComplianceUnitTests
     public void A_completion_whose_chain_type_differs_from_the_run_type_is_refused(string chainType, bool accepted)
     {
         var request = Completion([ReplicaOf("central", Central), ReplicaOf("sftp", Sftp)], [Verified("central", Central), Verified("sftp", Sftp), Failed("google-drive", Drive)]);
-        request = request with { Artifact = request.Artifact! with { Chain = new BackupPlatform.Contracts.Backups.BackupChainMetadata { BackupType = chainType } } };
+        request = request with { Artifact = request.Artifact! with { Chain = new BackupPlatform.Contracts.Backups.BackupChainMetadata { BackupType = chainType, SourceUtcOffsetMinutes = 0 } } };
 
         Assert.Equal(accepted, BackupInputValidation.IsValidCompletion(request, Snapshot(2), BackupTypes.Full));
     }
