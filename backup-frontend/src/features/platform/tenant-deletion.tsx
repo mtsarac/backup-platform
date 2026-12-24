@@ -36,7 +36,7 @@ export function TenantDeletionRequest({ tenantId, tenantName }: { tenantId: stri
   const [open, setOpen] = useState(false)
   const request = useRequestTenantDeletion(tenantId)
   return <>
-    <Section plain tone="danger" title={tx("Çalışma alanını sil")} description={tx("Kalıcıdır: yedekler, kişiler, bilgisayarlar ve saklanan parolalar silinir.")}
+    <Section tone="danger" title={tx("Çalışma alanını sil")} description={tx("Kalıcıdır: yedekler, kişiler, bilgisayarlar ve saklanan parolalar silinir.")}
       actions={<Button variant="destructive" onClick={() => { request.reset(); setOpen(true) }}>{tx("Çalışma alanını sil")}</Button>} />
     <ConfirmDialog open={open} onClose={() => setOpen(false)} title={tx("Çalışma alanı silinsin mi?")} name={tenantName} destructive
       consequence={{
@@ -105,7 +105,7 @@ export function TenantDeletionPanel({ tenantId, tenantName, status, editable }: 
   const emptyMessage = data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx("Aramaya uygun kopya yok.") : tx("Bekleyen silme yok.")
 
   return <div className="space-y-4">
-    <Section plain className="py-4" title={counts.join(' · ')}
+    <Section className="py-4" title={counts.join(' · ')}
       description={left === 0
         ? tx("Başlangıç: {0}. Silmeyi tamamlayabilirsiniz.", { "0": formatDateTime(status.requestedAt) })
         : tx("Başlangıç: {0}. Kopya kaldığı için silme henüz tamamlanamaz.", { "0": formatDateTime(status.requestedAt) })}

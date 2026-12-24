@@ -55,3 +55,17 @@ describe('Section', () => {
     expect(tone('Profil')).toBeNull()
   })
 })
+
+describe('Section plain usage', () => {
+  it('allows plain only on public pages and inside another card or dialog', () => {
+    const sources = import.meta.glob<string>(['/src/**/*.tsx', '!/src/**/*.test.tsx', '!/src/components/ui/section.tsx'], { query: '?raw', import: 'default', eager: true })
+    const allowed = [
+      '/src/pages/product/product-page.tsx',
+      '/src/pages/privacy/privacy-page.tsx',
+      '/src/features/artifact-encryption/tenant-recovery-key-section.tsx',
+    ]
+    const used = Object.entries(sources).filter(([, code]) => /<Section\s[^>]*\bplain\b/.test(code)).map(([file]) => file)
+    expect(used.filter(file => !allowed.includes(file))).toEqual([])
+    expect(used.sort()).toEqual(allowed.sort())
+  })
+})
