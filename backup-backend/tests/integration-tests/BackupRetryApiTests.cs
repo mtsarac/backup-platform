@@ -278,11 +278,7 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
     public async Task AgentCompletionAcceptsTheWholeFailureVocabularyAndRejectsAnythingElse()
     {
         await using var scenario = await CreateAsync(fixture);
-        var job = await scenario.CreateJobAsync();
-        var run = await scenario.StartRunAsync(job);
-        var claim = await scenario.ClaimAsync();
-        await scenario.StartAttemptAsync(claim);
-
+        var refusedJob = await scenario.CreateJobAsync(new { maxAttempts = 3 });
         var rejected = new (string Status, string? Code)[]
         {
             ("Failed", "Bogus"), ("Failed", ""), ("Failed", null), ("Failed", "Password=raw-diagnostic"),
@@ -292,13 +288,18 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         };
         foreach (var (status, code) in rejected)
         {
+            var refusedRun = await scenario.StartRunAsync(refusedJob);
+            var claim = await scenario.ClaimAsync();
+            await scenario.StartAttemptAsync(claim);
             using var response = await scenario.CompleteRawAsync(claim, new BackupTaskCompletionRequest { LeaseToken = claim.LeaseToken, Status = status, FailureCode = code });
             Assert.True(response.StatusCode == HttpStatusCode.BadRequest, $"{status}/{code} was answered {response.StatusCode}");
+            var view = await scenario.RunAsync(refusedRun);
+            Assert.Equal(("Failed", "ResultRefused", 1), (StatusOf(view), view.GetProperty("reasonCode").GetString(), AttemptsOf(view).Count));
         }
-        Assert.Equal(("Running", 1), (StatusOf(await scenario.RunAsync(run)), AttemptsOf(await scenario.RunAsync(run)).Count));
 
-        using var accepted = await scenario.FailRawAsync(claim, "DatabaseUnavailable");
-        Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
+        var job = await scenario.CreateJobAsync();
+        var run = await scenario.StartRunAsync(job);
+        await scenario.FailNextAsync("DatabaseUnavailable");
         Assert.Equal("RetryPending", StatusOf(await scenario.RunAsync(run)));
 
         var retryable = new HashSet<string> { "DatabaseUnavailable", "OperationTimedOut", "StorageUnavailable", "ReplicaVerificationFailed" };

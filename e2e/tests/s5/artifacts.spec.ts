@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { state } from '../../state'
-import { english, signIn, tenantUrl, watch, world, type World } from './support'
+import { english, openFileOperations, signIn, tenantUrl, watch, world, type World } from './support'
 
 let w: World
 test.beforeAll(async () => { w = await world() })
@@ -8,9 +8,8 @@ test.beforeEach(async ({ context }) => { await english(context) })
 
 const runUrl = (id: string) => tenantUrl(w.populated, `/backup-runs/${id}`)
 
-/** The dialog blocks until the artifact name is typed; the name is read from the label the user sees. */
 async function confirmDelete(page: Page) {
-  const dialog = page.getByRole('dialog')
+  const dialog = page.getByRole('alertdialog')
   const label = await dialog.locator('label').innerText()
   await dialog.getByRole('textbox').fill(label.replace(/^Type the name to confirm:\s*/, '').trim())
   await dialog.getByRole('button', { name: 'Start grace period' }).click()
@@ -22,11 +21,13 @@ test.describe('artifact detail (inside the run detail)', () => {
     await signIn(page, w.populated.account)
     await page.goto(runUrl(w.runs.view))
     const main = page.getByRole('main')
-    await expect(main.getByText('Integrity')).toBeVisible()
-    await expect(main.getByText('Intact')).toBeVisible()
-    await expect(main.getByText('Ready to restore')).toBeVisible()
-    await expect(main.getByText('Being kept')).toBeVisible()
-    await expect(main.getByText(/undefined|NaN|\[object/)).toHaveCount(0)
+    await expect(main.getByText('Integrity', { exact: true })).toBeVisible()
+    await expect(main.getByText('Intact', { exact: true })).toBeVisible()
+    await expect(main.getByRole('link', { name: 'Restore', exact: true })).toHaveAttribute('href', `${runUrl(w.runs.view)}/restore`)
+    await openFileOperations(page)
+    const retention = page.getByRole('region', { name: 'Retention and deletion' })
+    await expect(retention.getByText('Retention expiry')).toBeVisible()
+    await expect(page.getByText(/undefined|NaN|\[object/)).toHaveCount(0)
     health.expectClean()
   })
 
@@ -38,29 +39,32 @@ test.describe('artifact detail (inside the run detail)', () => {
     await expect(page.getByRole('tabpanel').getByText('All copies sound')).toBeVisible()
   })
 
-  test('UserAdmin sees Download, Share and Delete', async ({ page }) => {
+  test('UserAdmin sees Download, Share and Delete in the file operations', async ({ page }) => {
     await signIn(page, w.populated.account)
     await page.goto(runUrl(w.runs.view))
-    for (const name of ['Download', 'Share', 'Delete']) await expect(page.getByRole('tabpanel', { name: 'Summary' }).getByRole('button', { name, exact: true })).toBeVisible()
+    await openFileOperations(page)
+    for (const name of ['Download', 'Share', 'Delete']) await expect(page.getByRole('tabpanel', { name: 'File operations' }).getByRole('button', { name, exact: true })).toBeVisible()
   })
 
   test('PlatformAdmin cannot download directly and is told why', async ({ page }) => {
     await signIn(page, state().accounts.platformAdmin)
     await page.goto(runUrl(w.runs.view))
+    await openFileOperations(page)
     await expect(page.getByText('Platform administrators cannot download directly', { exact: false })).toBeVisible()
-    await expect(page.getByRole('tabpanel', { name: 'Summary' }).getByRole('button', { name: 'Download', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Download', exact: true })).toHaveCount(0)
   })
 
   test('delete: dialog explains consequences, Escape leaves the artifact untouched', async ({ page }) => {
     await signIn(page, w.populated.account)
     await page.goto(runUrl(w.runs.view))
+    await openFileOperations(page)
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
-    const dialog = page.getByRole('dialog')
-    await expect(dialog).toBeVisible()
+    const dialog = page.getByRole('alertdialog')
+    await expect(dialog.getByRole('alert')).toContainText('The other backups cannot be confirmed right now')
+    await expect(dialog.getByText('Can it be undone?', { exact: true })).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'Start grace period' })).toBeDisabled()
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
-    await expect(page.getByText('Being kept')).toBeVisible()
     const a = await w.populated.tenant.call('GET', `/api/tenants/${w.populated.tenantId}/backup-artifacts/${w.artifacts.view}`)
     expect(a.deleteAfter ?? null).toBeNull()
   })
@@ -69,11 +73,13 @@ test.describe('artifact detail (inside the run detail)', () => {
     const health = watch(page)
     await signIn(page, w.populated.account)
     await page.goto(runUrl(w.runs.remove))
+    await openFileOperations(page)
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await confirmDelete(page)
     await expect(page.getByText('Deletion request received', { exact: false })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Cancel deletion' })).toBeVisible()
     await page.reload()
+    await openFileOperations(page)
     await expect(page.getByRole('button', { name: 'Cancel deletion' })).toBeVisible()
     await page.getByRole('button', { name: 'Cancel deletion' }).click()
     await expect(page.getByText('Deletion canceled', { exact: false })).toBeVisible()
@@ -86,12 +92,13 @@ test.describe('artifact detail (inside the run detail)', () => {
   test('delete request failing on the server shows the error inside the dialog', async ({ page }) => {
     await signIn(page, w.populated.account)
     await page.goto(runUrl(w.runs.share))
+    await openFileOperations(page)
     await page.route('**/backup-artifacts/*', (route) => route.request().method() === 'DELETE'
       ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }) : route.continue())
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await confirmDelete(page)
-    await expect(page.getByRole('dialog').getByRole('alert').filter({ hasNotText: /last restorable backup|cannot be confirmed/ })).toBeVisible()
-    await expect(page.getByRole('dialog')).toBeVisible()
+    await expect(page.getByRole('alertdialog').getByRole('alert').filter({ hasNotText: /last restorable backup|cannot be confirmed/ })).toBeVisible()
+    await expect(page.getByRole('alertdialog')).toBeVisible()
   })
 
   test('unknown run id shows a not-found state, not a blank page', async ({ page }) => {
@@ -104,7 +111,7 @@ test.describe('artifact detail (inside the run detail)', () => {
     await page.setViewportSize({ width: 375, height: 740 })
     await signIn(page, w.populated.account)
     await page.goto(runUrl(w.runs.view))
-    await expect(page.getByText('Integrity')).toBeVisible()
+    await expect(page.getByText('Integrity', { exact: true })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   })
 })

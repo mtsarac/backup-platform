@@ -29,9 +29,11 @@ public sealed partial class BackupTaskWorker : IAgentTaskSink
     private Guid? _activeLease;
     private int _started;
     private readonly AgentUpdateGate? _updates;
+    private readonly IDeleteReplicaProviderResolver? _localCopies;
 
     public BackupTaskWorker(IBackupTaskClient client, IAgentCredentialStore identities, IDatabaseBackupPipeline pipeline,
-        BackupTaskRequestFactory requests, AgentSoftwareInfo software, TimeProvider timeProvider, ILogger<BackupTaskWorker> logger, AgentUpdateGate? updates = null)
+        BackupTaskRequestFactory requests, AgentSoftwareInfo software, TimeProvider timeProvider, ILogger<BackupTaskWorker> logger, AgentUpdateGate? updates = null,
+        IDeleteReplicaProviderResolver? localCopies = null)
     {
         _client = client;
         _identities = identities;
@@ -41,6 +43,7 @@ public sealed partial class BackupTaskWorker : IAgentTaskSink
         _time = timeProvider;
         _logger = logger;
         _updates = updates;
+        _localCopies = localCopies;
     }
 
     public bool TryPublish(AgentTaskEnvelope task)
@@ -176,7 +179,7 @@ public sealed partial class BackupTaskWorker : IAgentTaskSink
             await reporting.ConfigureAwait(false);
             if (!lifetime.IsCancellationRequested)
             {
-                await CompleteAsync(task.AttemptId, completion, lifetime.Token).ConfigureAwait(false);
+                await CompleteAsync(task, completion, lifetime.Token).ConfigureAwait(false);
             }
         }
         finally

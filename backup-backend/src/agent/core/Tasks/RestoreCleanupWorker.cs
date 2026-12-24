@@ -10,8 +10,6 @@ namespace BackupPlatform.Agent.Core.Tasks;
 
 public sealed class RestoreCleanupWorker : IAgentTaskSink
 {
-    private static readonly TimeSpan CompletionRetry = TimeSpan.FromSeconds(2);
-
     private readonly Channel<RestoreCleanupSnapshot> _queue = Channel.CreateBounded<RestoreCleanupSnapshot>(new BoundedChannelOptions(1)
     {
         FullMode = BoundedChannelFullMode.Wait,
@@ -179,35 +177,15 @@ public sealed class RestoreCleanupWorker : IAgentTaskSink
 
     private static string Safe(string? code) => code is { Length: > 0 and <= 64 } && code.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.') ? code : "cleanup-failed";
 
-    private async Task CompleteAsync(Guid operationId, RestoreCleanupCompletionRequest completion, CancellationToken cancellationToken)
-    {
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            AgentBackendResult<bool> response;
-            try
+    private Task CompleteAsync(Guid operationId, RestoreCleanupCompletionRequest completion, CancellationToken cancellationToken) =>
+        ResultDelivery.SendAsync(
+            report => BackupTaskLease.CallAsync(_identities, null, identity => _client.CompleteCleanupAsync(identity, operationId, report, cancellationToken), cancellationToken),
+            delay => _time.ObserveAsync("restore cleanup", Task.Delay(delay, _time, cancellationToken)),
+            _logger, cancellationToken,
+            completion,
+            blamesAgent => [new RestoreCleanupCompletionRequest
             {
-                var identity = await _identities.LoadAsync(cancellationToken).ConfigureAwait(false);
-                if (identity is null)
-                {
-                    return;
-                }
-                response = await _client.CompleteCleanupAsync(identity, operationId, completion, cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception)
-            {
-                response = AgentBackendResult<bool>.Fail(new AgentBackendFailure(AgentBackendFailureKind.Transient, "The task backend could not be reached."));
-            }
-            if (response.IsSuccess || response.Failure.Kind is not (AgentBackendFailureKind.Transient or AgentBackendFailureKind.RateLimited))
-            {
-                return;
-            }
-            var delay = response.Failure.RetryAfter is { } requested && requested > CompletionRetry ? requested : CompletionRetry;
-            await _time.ObserveAsync("restore cleanup", Task.Delay(delay, _time, cancellationToken)).ConfigureAwait(false);
-        }
-    }
+                LeaseToken = completion.LeaseToken, Outcome = "Failed",
+                FailureCode = blamesAgent ? RestoreAgentFailureCodes.ResultRefused : RestoreAgentFailureCodes.ResultNotAccepted
+            }]);
 }

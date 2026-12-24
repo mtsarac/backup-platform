@@ -13,7 +13,7 @@ public sealed class RestoreCompletionTests
         "PreCheckFailed", "TargetDatabaseExists", "TargetDatabaseNotFound", "TargetInUse", "TargetProtected", "InsufficientDiskSpace",
         "SqlRestoreFailed", "DatabaseUnavailable", "OperationTimedOut", "AuthenticationFailed", "PermissionDenied",
         "InvalidConfiguration", "UnsupportedCapability", "StagingInvalid", "InternalError", "VerificationFailed", "ServerCertificateUntrusted", "AgentNotConfigured",
-        "ProtocolVersionUnsupported", "UnsupportedLayout", "ServerTlsUnavailable"
+        "ProtocolVersionUnsupported", "UnsupportedLayout", "ServerTlsUnavailable", "ResultRefused", "ResultNotAccepted"
     ];
 
     public static TheoryData<string> AgentReportableCodes
