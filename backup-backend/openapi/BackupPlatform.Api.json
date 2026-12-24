@@ -12285,6 +12285,12 @@
               "null",
               "string"
             ]
+          },
+          "recoveryModel": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -14282,6 +14288,10 @@
                 "$ref": "#/components/schemas/RestorePointWindowView"
               }
             ]
+          },
+          "restoreOnlyByDownload": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -16709,6 +16719,7 @@
           "state",
           "fullBackup",
           "fullBackupReasonCode",
+          "recoveryModel",
           "presence",
           "lastSeenAt",
           "jobs"
@@ -16728,6 +16739,12 @@
             "type": "string"
           },
           "fullBackupReasonCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recoveryModel": {
             "type": [
               "null",
               "string"
@@ -21688,6 +21705,10 @@
                 "$ref": "#/components/schemas/RestorePointTargetResolution"
               }
             ]
+          },
+          "restoreOnlyByDownload": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

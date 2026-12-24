@@ -277,8 +277,8 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
 
         var databases = new List<AgentDiscoveredDatabase>
         {
-            new() { Name = "master", IsSystem = true, State = DiscoveryDatabaseStates.Online, FullBackup = DiscoverySupportNames.Unsupported },
-            new() { Name = "Sales", State = DiscoveryDatabaseStates.Online, FullBackup = DiscoverySupportNames.Supported }
+            new() { Name = "master", IsSystem = true, State = DiscoveryDatabaseStates.Online, FullBackup = DiscoverySupportNames.Unsupported, RecoveryModel = DiscoveryRecoveryModels.Simple },
+            new() { Name = "Sales", State = DiscoveryDatabaseStates.Online, FullBackup = DiscoverySupportNames.Supported, RecoveryModel = DiscoveryRecoveryModels.Full }
         };
         (await ReportAsync(world, agent, manual.GetProperty("scanId").GetGuid(), SqlServerReport(DiscoveryAccess.Authenticated, databases))).Dispose();
 
@@ -287,6 +287,10 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
         Assert.Equal(2, json.GetProperty("databases").GetArrayLength());
         Assert.Equal(1, json.GetProperty("databaseCounts").GetProperty("backupEligible").GetInt32());
         Assert.Equal("Authenticated", json.GetProperty("access").GetString());
+
+        var reported = json.GetProperty("databases").EnumerateArray().ToDictionary(row => row.GetProperty("name").GetString()!);
+        Assert.Equal("Simple", reported["master"]!.GetProperty("recoveryModel").GetString());
+        Assert.Equal("Full", reported["Sales"]!.GetProperty("recoveryModel").GetString());
     }
 
     [Fact]

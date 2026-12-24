@@ -64,7 +64,7 @@ public sealed class RetentionCut(IReadOnlyList<RetentionBackup> backups, IReadOn
     {
         if (_newestFirst.FirstOrDefault(backup => backup.ArtifactId == artifactId) is not { FamilyId: { } family } target) return false;
         var fork = _newestFirst.Where(backup => backup.FamilyId == family && backup.ForkId == target.ForkId && backup.ArtifactId != artifactId).ToArray();
-        if (target.BackupType == BackupTypes.Full && fork.Any(backup => backup.BackupType == BackupTypes.Differential
+        if (target.BackupType == BackupTypes.Full && _newestFirst.Any(backup => backup.FamilyId == family && backup.BackupType == BackupTypes.Differential
                 && backup.DifferentialBaseLsn == target.FirstLsn && StillExists(backup))) return true;
         foreach (var later in fork.Where(backup => backup.FinishedAt > target.FinishedAt || backup.FinishedAt == target.FinishedAt && backup.LastLsn > target.LastLsn)
                      .OrderBy(backup => backup.FinishedAt).ThenBy(backup => backup.LastLsn))
@@ -108,7 +108,10 @@ public sealed class RetentionCut(IReadOnlyList<RetentionBackup> backups, IReadOn
     private async Task<Witness?> AnchorAsync(Guid family, IEnumerable<RetentionBackup> newestFirst, DateTimeOffset cutoff)
     {
         var chain = members.Where(member => member.DatabaseFamilyId == family).ToArray();
-        RestoreChainMember[][] views = [chain, .. chain.GroupBy(member => member.RecoveryForkId).Select(fork => fork.ToArray())];
+        var present = newestFirst.Where(StillExists).Select(backup => backup.ArtifactId).ToHashSet();
+        var potential = chain.Select(member => !member.IsRestorable && present.Contains(member.ArtifactId) ? member with { IsRestorable = true } : member).ToArray();
+        RestoreChainMember[][] chains = potential.SequenceEqual(chain) ? [chain] : [chain, potential];
+        RestoreChainMember[][] views = [.. chains.SelectMany(all => all.GroupBy(member => member.RecoveryForkId).Select(fork => fork.ToArray()).Prepend(all))];
         var promised = views.Select(view => Ranges(view, cutoff)).ToArray();
         foreach (var full in newestFirst.Where(backup => backup.BackupType == BackupTypes.Full && backup.FinishedAt <= cutoff))
         {
@@ -125,11 +128,11 @@ public sealed class RetentionCut(IReadOnlyList<RetentionBackup> backups, IReadOn
 
     private static bool NeedsOlderBase(RetentionBackup anchor, IEnumerable<RetentionBackup> stream)
     {
-        var fulls = stream.Where(backup => backup.BackupType == BackupTypes.Full).ToLookup(backup => backup.FinishedAt >= anchor.FinishedAt, backup => (backup.ForkId, backup.FirstLsn));
+        var fulls = stream.Where(backup => backup.BackupType == BackupTypes.Full).ToLookup(backup => backup.FinishedAt >= anchor.FinishedAt, backup => backup.FirstLsn);
         var kept = fulls[true].ToHashSet();
         var older = fulls[false].ToHashSet();
         return stream.Any(backup => backup.BackupType == BackupTypes.Differential && backup.FinishedAt >= anchor.FinishedAt && StillExists(backup)
-            && backup.DifferentialBaseLsn is { } baseLsn && older.Contains((backup.ForkId, baseLsn)) && !kept.Contains((backup.ForkId, baseLsn)));
+            && backup.DifferentialBaseLsn is { } baseLsn && older.Contains(baseLsn) && !kept.Contains(baseLsn));
     }
 
     private static List<RestorePointRange> Ranges(IReadOnlyList<RestoreChainMember> view, DateTimeOffset cutoff) =>

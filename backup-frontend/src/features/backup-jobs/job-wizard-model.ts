@@ -2,7 +2,7 @@ import { tx } from '@/lib/i18n'
 import type { BackupConfiguration } from '@/features/backup-jobs/types'
 import { loginErrors } from '@/features/backup-jobs/database-login-validation'
 import { validFilePaths } from './file-path-validation'
-import type { JobValues } from './job-form-values'
+import { isChainPlan, type JobValues } from './job-form-values'
 import { formatSeconds } from '@/lib/format'
 import { readSchedule } from './schedule-model'
 
@@ -34,6 +34,7 @@ export function schedulePresetLabel(cronExpression: string) {
   if (model.kind === 'daily') return `${tx('Her gün')} ${model.time}`
   if (model.kind === 'days') return `${tx('Seçili günler')} ${model.time}`
   if (model.kind === 'hourly') return model.intervalHours === 1 ? tx('Her saat') : tx('Her {0} saat', { '0': model.intervalHours })
+  if (model.kind === 'minutes') return tx('Her {0} dakika', { '0': model.intervalMinutes })
   return undefined
 }
 
@@ -108,12 +109,14 @@ export function validateStep(step: JobStep | EditSection, values: JobValues): St
     }
   } else if (step === 'schedule') {
     const { plan, retry } = values
+    if (!plan.some(entry => entry.backupType === 'Full')) errors.plan = tx('Planda bir tam yedek olmalı.')
+    if (values.configuration.copyOnly && isChainPlan(plan)) errors.copyOnly = tx('Fark veya işlem günlüğü yedeği için copy-only kapatılmalı.')
     for (const entry of plan) {
       const prefix = entry.backupType === 'Full' ? '' : `${entry.backupType}.`
       const model = entry.draft ?? readSchedule(entry.schedule.cronExpression)
       if (entry.schedule.enabled && model.kind === 'days' && model.days.length === 0) errors[`${prefix}scheduleDays`] = tx('En az bir gün seçin.')
       if (entry.schedule.enabled && !entry.schedule.cronExpression.trim()) errors[`${prefix}cronExpression`] = tx('Cron ifadesini girin veya hazır bir zamanlama seçin.')
-      if (entry.schedule.enabled && (!Number.isFinite(entry.schedule.missedRunGraceSeconds) || entry.schedule.missedRunGraceSeconds < 0)) errors[`${prefix}missedRunGraceSeconds`] = tx('Tolerans sıfır veya daha büyük olmalı.')
+      if (entry.schedule.enabled && (!Number.isFinite(entry.schedule.missedRunGraceSeconds) || entry.schedule.missedRunGraceSeconds < 60 || entry.schedule.missedRunGraceSeconds > 604800)) errors[`${prefix}missedRunGraceSeconds`] = tx('Gecikme payı 1 dakika ile 7 gün arasında olmalı.')
     }
     if (!Number.isInteger(retry.maxAttempts) || retry.maxAttempts < 1) errors['retryPolicy.maxAttempts'] = tx('Toplam deneme sayısı en az 1 olan bir tam sayı olmalı.')
     if (!Number.isFinite(retry.initialDelaySeconds) || retry.initialDelaySeconds < 0) errors['retryPolicy.initialDelaySeconds'] = tx('Gecikme sıfır veya daha büyük olmalı.')

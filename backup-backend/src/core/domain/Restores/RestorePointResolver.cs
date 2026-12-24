@@ -22,6 +22,7 @@ public sealed record RestoreChainMember
     public bool HasBulkLoggedData { get; init; }
     public bool IsCopyOnly { get; init; }
     public bool IsRestorable { get; init; } = true;
+    public bool IsDownloadable { get; init; }
     public BackupChainAdmissionState AdmissionState { get; init; } = BackupChainAdmissionState.Active;
     public string? RecoveryModel { get; init; }
     public string? BrokenReason { get; init; }
@@ -54,9 +55,21 @@ public sealed record RestorePointExclusion(DateTimeOffset FromAt, DateTimeOffset
 public sealed record RestorePointPath(Guid ChainId, Guid AnchorArtifactId, string DatabaseName, Guid DatabaseFamilyId,
     [property: JsonConverter(typeof(JsonStringEnumConverter<RestorePointPathKind>))] RestorePointPathKind Kind,
     DateTimeOffset EarliestAt, DateTimeOffset LatestAt, bool LatestIsConservative, int MemberCount, string? BrokenReason,
-    IReadOnlyList<RestorePointMember> Members, IReadOnlyList<RestorePoint> Points, IReadOnlyList<RestorePointExclusion> ExcludedRanges);
+    IReadOnlyList<RestorePointMember> Members, IReadOnlyList<RestorePoint> Points, IReadOnlyList<RestorePointExclusion> ExcludedRanges)
+{
+    [JsonIgnore]
+    public Guid RecoveryForkId { get; init; }
+
+    [JsonIgnore]
+    internal IReadOnlyList<RestorePointLeg> Legs { get; init; } = [];
+
+    [JsonIgnore]
+    public IReadOnlyList<RestorePointRange> Ranges { get; init; } = [];
+}
 
 public sealed record RestorePointRange(DateTimeOffset EarliestAt, DateTimeOffset LatestAt);
+
+internal sealed record RestorePointLeg(IReadOnlyList<RestorePointMember> Way, int Head);
 
 public enum RestorePointTargetOutcome
 {
@@ -72,7 +85,7 @@ public sealed record RestorePointTargetResolution([property: JsonConverter(typeo
     public bool IsCovered => Outcome == RestorePointTargetOutcome.Covered;
 }
 
-public sealed record RestorePointResolution(IReadOnlyList<RestorePointPath> Paths, RestorePointTargetResolution? Target);
+public sealed record RestorePointResolution(IReadOnlyList<RestorePointPath> Paths, RestorePointTargetResolution? Target, bool RestoreOnlyByDownload = false);
 
 public static class RestorePointResolver
 {
@@ -86,71 +99,157 @@ public static class RestorePointResolver
     {
         ArgumentNullException.ThrowIfNull(members);
         var paths = BuildPaths(members);
-        return new(paths, (latest || target is not null) ? ResolveTarget(paths, target, now, latest) : null);
+        return new(paths, (latest || target is not null) ? ResolveTarget(paths, target, now, latest) : null,
+            paths.Count == 0 && members.Any(member => member.IsDownloadable));
     }
 
     public static IReadOnlyList<RestorePointPath> Paths(IReadOnlyList<RestoreChainMember> members) => BuildPaths(members);
 
+    private sealed record FullLeg(DateTimeOffset AnchorFinishedAt, IReadOnlySet<int> ReachedAt, IReadOnlyList<RestorePointRange> Ranges,
+        IReadOnlyList<RestorePointExclusion> Gaps, bool LatestIsConservative);
+
+    private sealed record Built(RestorePointLeg Leg, IReadOnlyList<int> Indexes, List<RestorePointRange> Ranges, List<RestorePointExclusion> Gaps,
+        HashSet<int> ReachedAt, FullLeg? Tail);
+
+    private sealed class Family(RestoreChainMember[] ordered)
+    {
+        private readonly RestorePointMember?[] _points = new RestorePointMember?[ordered.Length];
+        private readonly ILookup<decimal, int> _differentials = Enumerable.Range(0, ordered.Length)
+            .Where(index => ordered[index] is { BackupType: BackupTypes.Differential, IsRestorable: true, DifferentialBaseLsn: not null })
+            .ToLookup(index => ordered[index].DifferentialBaseLsn!.Value);
+        private readonly Dictionary<Guid, FullLeg> _newer = [];
+
+        public RestorePointPath Path(int anchorIndex, string? broken)
+        {
+            var anchor = ordered[anchorIndex];
+            var start = anchorIndex;
+            while (start > 0 && ordered[start - 1].BackupFinishedAt == anchor.BackupFinishedAt) start--;
+
+            var differentials = _differentials[anchor.FirstLsn].Where(index => index >= start).Reverse().ToArray();
+            var legs = differentials.Select(index => Leg(anchorIndex, index, start)).ToList();
+            var full = Leg(anchorIndex, null, start);
+            legs.Add(full);
+
+            var indexes = new SortedSet<int>(legs.SelectMany(leg => leg.Indexes));
+            indexes.Remove(anchorIndex);
+            var members = indexes.Prepend(anchorIndex).Select((index, position) => Point(index, anchorIndex) with { Ordinal = position + 1 }).ToArray();
+            var ranges = Merged(legs.SelectMany(leg => leg.Ranges));
+            var latest = ranges[^1].LatestAt;
+            var conservative = members.LastOrDefault(member => member.At == latest) is { } last
+                ? last is { IsLog: true, LastValidRestoreTime: null }
+                : legs.Any(leg => leg.Tail is { LatestIsConservative: true });
+            var points = differentials.Reverse().Prepend(anchorIndex)
+                .Select(index => new RestorePoint(ordered[index].ArtifactId, ordered[index].BackupType, ordered[index].BackupFinishedAt))
+                .Where(point => point.At <= latest).ToArray();
+
+            _newer[anchor.RecoveryForkId] = new(anchor.BackupFinishedAt, full.ReachedAt, Merged(full.Ranges), full.Gaps, conservative);
+            return new RestorePointPath(anchor.ChainId, anchor.ArtifactId, anchor.DatabaseName, anchor.DatabaseFamilyId,
+                members[^1].IsLog ? RestorePointPathKind.LogBacked : RestorePointPathKind.DataOnly,
+                anchor.BackupFinishedAt, latest, conservative, members.Length, broken, members, points,
+                Outside(legs.SelectMany(leg => leg.Gaps).Distinct(), ranges))
+            { Ranges = ranges, RecoveryForkId = anchor.RecoveryForkId, Legs = [.. legs.Select(leg => leg.Leg)] };
+        }
+
+        private Built Leg(int anchorIndex, int? differential, int start)
+        {
+            var anchor = ordered[anchorIndex];
+            var way = new List<RestorePointMember> { Point(anchorIndex, anchorIndex) };
+            var indexes = new List<int> { anchorIndex };
+            var gaps = new List<RestorePointExclusion>();
+            var reachedAt = new HashSet<int>();
+            var covered = anchor.LastLsn;
+            var reached = anchor.BackupFinishedAt;
+            var fork = anchor.RecoveryForkId;
+            if (differential is { } chosen)
+            {
+                var member = ordered[chosen];
+                way.Add(Point(chosen, anchorIndex));
+                indexes.Add(chosen);
+                fork = member.RecoveryForkId;
+                if (member.LastLsn > covered) covered = member.LastLsn;
+                if (member.ProvenThrough > reached) reached = member.ProvenThrough;
+            }
+            var head = way.Count;
+            var newer = _newer.GetValueOrDefault(fork) is { } candidate && candidate.AnchorFinishedAt > anchor.BackupFinishedAt ? candidate : null;
+            FullLeg? tail = null;
+            for (var index = start; index < ordered.Length; index++)
+            {
+                var log = ordered[index];
+                if (log.BackupType != BackupTypes.TransactionLog || !log.IsRestorable || log.RecoveryForkId != fork
+                    || log.FirstLsn > covered || log.LastLsn <= covered) continue;
+                way.Add(Point(index, anchorIndex));
+                indexes.Add(index);
+                covered = log.LastLsn;
+                if (log.ProvenThrough < reached) continue;
+                if (log.HasBulkLoggedData && log.ProvenThrough > reached) gaps.Add(new(reached, log.ProvenThrough, BulkLoggedReason));
+                reached = log.ProvenThrough;
+                reachedAt.Add(index);
+                if (newer is null || !newer.ReachedAt.Contains(index)) continue;
+                tail = newer;
+                break;
+            }
+
+            var leg = new RestorePointLeg(way, head);
+            var ranges = Steps(leg).Select(step => new RestorePointRange(step.From, step.To)).ToList();
+            if (tail is not null)
+            {
+                ranges.AddRange(tail.Ranges.Where(range => range.LatestAt >= reached)
+                    .Select(range => range.EarliestAt < reached ? range with { EarliestAt = reached } : range));
+                gaps.AddRange(tail.Gaps.Where(gap => gap.FromAt >= reached));
+            }
+            return new(leg, indexes, ranges, gaps, reachedAt, tail);
+        }
+
+        private RestorePointMember Point(int index, int anchorIndex)
+        {
+            var member = ordered[index];
+            var point = _points[index] ??= new RestorePointMember(member.ArtifactId, member.BackupType, 0, member.ProvenThrough,
+                member.FirstLsn, member.LastLsn, member.LastValidRestoreTime, member.HasBulkLoggedData, member.RecoveryModel)
+            {
+                BulkLoggedBackupAt = member.BackupType == BackupTypes.TransactionLog && member.HasBulkLoggedData ? member.BackupFinishedAt : null
+            };
+            return index == anchorIndex ? point with { At = member.BackupFinishedAt } : point;
+        }
+    }
+
     private static IReadOnlyList<RestorePointPath> BuildPaths(IReadOnlyList<RestoreChainMember> members)
     {
         var paths = new List<RestorePointPath>();
-        foreach (var family in members.Where(member => member.DatabaseFamilyId != Guid.Empty).GroupBy(member => member.DatabaseFamilyId))
+        foreach (var group in members.Where(member => member.DatabaseFamilyId != Guid.Empty).GroupBy(member => member.DatabaseFamilyId))
         {
-            var ordered = family.OrderBy(member => member.BackupFinishedAt).ThenBy(member => member.ArtifactId).ToArray();
-            foreach (var anchor in ordered.Where(member => member.BackupType == BackupTypes.Full && !member.IsCopyOnly && member.IsRestorable))
+            var ordered = group.OrderBy(member => member.BackupFinishedAt).ThenBy(member => member.LastLsn).ThenBy(member => member.FirstLsn).ThenBy(member => member.ArtifactId).ToArray();
+            var broken = new Dictionary<Guid, string>();
+            foreach (var member in ordered)
+                if (member.AdmissionState == BackupChainAdmissionState.Broken && member.BrokenReason is { } reason) broken.TryAdd(member.ChainId, reason);
+
+            var family = new Family(ordered);
+            var first = paths.Count;
+            for (var index = ordered.Length - 1; index >= 0; index--)
             {
-                if (BuildPath(anchor, ordered) is { } path) paths.Add(path);
+                var anchor = ordered[index];
+                if (anchor.BackupType != BackupTypes.Full || anchor.IsCopyOnly || !anchor.IsRestorable) continue;
+                paths.Add(family.Path(index, broken.GetValueOrDefault(anchor.ChainId)));
             }
+            paths.Reverse(first, paths.Count - first);
         }
         return [.. paths.OrderByDescending(path => path.EarliestAt).ThenByDescending(path => path.LatestAt)];
     }
 
-    private static RestorePointPath? BuildPath(RestoreChainMember anchor, IReadOnlyList<RestoreChainMember> ordered)
+    private static RestorePointExclusion[] Outside(IEnumerable<RestorePointExclusion> gaps, IReadOnlyList<RestorePointRange> ranges)
     {
-        var joined = new List<RestoreChainMember> { anchor };
-        var points = new List<RestorePoint> { new(anchor.ArtifactId, anchor.BackupType, anchor.BackupFinishedAt) };
-        var exclusions = new List<RestorePointExclusion>();
-        var coveredThroughLsn = anchor.LastLsn;
-        var logChainEnded = false;
-        foreach (var member in ordered.Where(member => member.BackupFinishedAt >= anchor.BackupFinishedAt && member.ArtifactId != anchor.ArtifactId))
+        var excluded = new List<RestorePointExclusion>();
+        foreach (var gap in gaps)
         {
-            if (member.DatabaseFamilyId != anchor.DatabaseFamilyId) continue;
-            if (member.BackupType == BackupTypes.Full) continue;
-            if (member.BackupType == BackupTypes.Differential)
+            var from = gap.FromAt;
+            foreach (var range in ranges)
             {
-                if (!member.IsRestorable || member.DifferentialBaseLsn is null || member.DifferentialBaseLsn != anchor.FirstLsn) continue;
-                points.Add(new(member.ArtifactId, member.BackupType, member.BackupFinishedAt));
-                joined.Add(member);
-                if (member.LastLsn > coveredThroughLsn) coveredThroughLsn = member.LastLsn;
-                logChainEnded = false;
-                continue;
+                if (range.LatestAt <= from || range.EarliestAt >= gap.ToAt) continue;
+                if (range.EarliestAt > from) excluded.Add(gap with { FromAt = from, ToAt = range.EarliestAt });
+                from = range.LatestAt;
             }
-            if (member.BackupType != BackupTypes.TransactionLog || logChainEnded || !member.IsRestorable) continue;
-            if (member.RecoveryForkId != anchor.RecoveryForkId || member.FirstLsn > coveredThroughLsn)
-            {
-                logChainEnded = true;
-                continue;
-            }
-            if (member.LastLsn <= coveredThroughLsn) continue;
-            var previous = joined[^1];
-            if (member.HasBulkLoggedData && member.ProvenThrough > previous.ProvenThrough)
-                exclusions.Add(new(previous.ProvenThrough, member.ProvenThrough, BulkLoggedReason));
-            joined.Add(member);
-            coveredThroughLsn = member.LastLsn;
+            if (from < gap.ToAt) excluded.Add(gap with { FromAt = from });
         }
-        var members = joined.Select((member, index) => new RestorePointMember(member.ArtifactId, member.BackupType, index + 1,
-            member.ProvenThrough, member.FirstLsn, member.LastLsn, member.LastValidRestoreTime, member.HasBulkLoggedData, member.RecoveryModel)
-        {
-            BulkLoggedBackupAt = member.BackupType == BackupTypes.TransactionLog && member.HasBulkLoggedData ? member.BackupFinishedAt : null
-        }).ToArray();
-        var last = members[^1];
-        var latest = last.At;
-        var visiblePoints = points.Where(point => point.At <= latest).ToArray();
-        var broken = ordered.Where(member => member.ChainId == anchor.ChainId)
-            .FirstOrDefault(member => member.AdmissionState == BackupChainAdmissionState.Broken && member.BrokenReason is not null)?.BrokenReason;
-        return new(anchor.ChainId, anchor.ArtifactId, anchor.DatabaseName, anchor.DatabaseFamilyId,
-            last.IsLog ? RestorePointPathKind.LogBacked : RestorePointPathKind.DataOnly,
-            anchor.BackupFinishedAt, latest, last.IsLog && last.LastValidRestoreTime is null, members.Length, broken, members, visiblePoints, exclusions);
+        return [.. excluded.Distinct()];
     }
 
     private static RestorePointTargetResolution ResolveTarget(IReadOnlyList<RestorePointPath> paths, DateTimeOffset? target, DateTimeOffset now, bool latest)
@@ -158,11 +257,12 @@ public static class RestorePointResolver
         if (paths.Count == 0) return new(RestorePointTargetOutcome.NoPath, target, null, null, [], null, null, NoPathReason);
         if (latest)
         {
-            var newest = paths.Where(path => path.LatestAt <= now).MaxBy(path => path.LatestAt);
-            var members = newest is null ? null : MembersFor(newest, newest.LatestAt);
-            return newest is null || members is null
-                ? new(RestorePointTargetOutcome.Uncovered, null, null, null, [], null, null, FutureReason)
-                : new(RestorePointTargetOutcome.Covered, null, newest.LatestAt, newest.ChainId, members, null, null, null);
+            foreach (var path in paths.OrderByDescending(path => path.LatestAt))
+            {
+                if (MembersFor(path, path.LatestAt) is { } members)
+                    return new(RestorePointTargetOutcome.Covered, null, path.LatestAt, path.ChainId, members, null, null, null);
+            }
+            return new(RestorePointTargetOutcome.Uncovered, null, null, null, [], null, null, NoPathReason);
         }
 
         var requested = target!.Value;
@@ -183,39 +283,21 @@ public static class RestorePointResolver
         return new(RestorePointTargetOutcome.Uncovered, requested, null, null, [], before, after, reason);
     }
 
-    public static IEnumerable<RestorePointRange> Segments(RestorePointPath path)
+    public static IEnumerable<RestorePointRange> Segments(RestorePointPath path) => path.Ranges;
+
+    private static List<RestorePointRange> Merged(IEnumerable<RestorePointRange> ranges)
     {
-        var ranges = new List<RestorePointRange>();
-        var start = path.Members[0].At;
-        var end = start;
-        foreach (var member in path.Members.Skip(1))
+        var merged = new List<RestorePointRange>();
+        foreach (var range in ranges.Where(range => range.EarliestAt <= range.LatestAt).OrderBy(range => range.EarliestAt).ThenBy(range => range.LatestAt))
         {
-            if (member.IsLog)
+            if (merged.Count > 0 && range.EarliestAt <= merged[^1].LatestAt)
             {
-                end = member.At;
+                if (range.LatestAt > merged[^1].LatestAt) merged[^1] = merged[^1] with { LatestAt = range.LatestAt };
                 continue;
             }
-            ranges.Add(new(start, end));
-            start = member.At;
-            end = member.At;
+            merged.Add(range);
         }
-        ranges.Add(new(start, end));
-        foreach (var exclusion in path.ExcludedRanges)
-        {
-            var next = new List<RestorePointRange>();
-            foreach (var range in ranges)
-            {
-                if (exclusion.ToAt <= range.EarliestAt || exclusion.FromAt >= range.LatestAt)
-                {
-                    next.Add(range);
-                    continue;
-                }
-                next.Add(new(range.EarliestAt, exclusion.FromAt));
-                next.Add(new(exclusion.ToAt, range.LatestAt));
-            }
-            ranges = next;
-        }
-        return ranges.Where(range => range.EarliestAt <= range.LatestAt).Distinct();
+        return merged;
     }
 
     private static bool IsExcluded(RestorePointPath path, DateTimeOffset at) =>
@@ -223,21 +305,43 @@ public static class RestorePointResolver
 
     private static IReadOnlyList<RestorePointMember>? MembersFor(RestorePointPath path, DateTimeOffset target)
     {
-        if (IsExcluded(path, target)) return null;
-        var ordered = path.Members;
-        var anchor = ordered.LastOrDefault(member => !member.IsLog && member.At <= target);
-        if (anchor is null) return null;
-        var result = new List<RestorePointMember> { ordered[0] };
-        if (anchor.Ordinal > 1) result.Add(anchor);
-        var nextPoint = ordered.FirstOrDefault(member => !member.IsLog && member.Ordinal > anchor.Ordinal)?.Ordinal ?? int.MaxValue;
-        var proven = anchor.At;
-        foreach (var log in ordered.Where(member => member.IsLog && member.Ordinal > anchor.Ordinal && member.Ordinal < nextPoint))
+        foreach (var leg in path.Legs)
         {
-            if (proven >= target && log.At > target) break;
-            if (result[^1].BulkLoggedBackupAt > target) return result;
-            result.Add(log);
-            proven = log.At;
+            foreach (var step in Steps(leg))
+            {
+                if (target < step.From || target > step.To) continue;
+                var way = leg.Way;
+                var count = step.Count;
+                while (count < way.Count && way[count].At == target && !(way[count - 1].BulkLoggedBackupAt > target)) count++;
+                return [.. way.Take(count).Select((member, index) => member with { Ordinal = index + 1 })];
+            }
         }
-        return proven >= target ? result : null;
+        return null;
+    }
+
+    private readonly record struct Step(DateTimeOffset From, DateTimeOffset To, int Count);
+
+    private static IEnumerable<Step> Steps(RestorePointLeg leg)
+    {
+        var (way, head) = leg;
+        var reached = way[0].At;
+        for (var index = 1; index < head; index++)
+            if (way[index].At > reached) reached = way[index].At;
+        yield return new(reached, reached, head);
+        for (var index = head; index < way.Count; index++)
+        {
+            var log = way[index];
+            if (log.At <= reached) continue;
+            if (log.HasBulkLoggedData)
+                yield return new(log.At, log.At, index);
+            else if (way[index - 1].BulkLoggedBackupAt is { } finished && finished > reached)
+            {
+                if (finished < log.At) yield return new(finished, log.At, index + 1);
+                yield return new(reached, finished < log.At ? finished : log.At, index);
+            }
+            else
+                yield return new(reached, log.At, index + 1);
+            reached = log.At;
+        }
     }
 }

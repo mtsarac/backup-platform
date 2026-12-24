@@ -23,6 +23,7 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
         await sql.CreateScratchDatabaseAsync(source);
         await sql.ExecuteAsync($"ALTER DATABASE [{source}] SET RECOVERY FULL");
         await sql.ExecuteAsync($"CREATE TABLE [{source}].dbo.Rows (Value int NOT NULL)");
+        world.Resolver.Add(BackupPlatform.StorageProviders.Abstractions.StorageProviderId.Central, "local", null, world.Storage);
         var harness = world.Harness;
         var store = harness.Store();
         var agent = await harness.AddAgentAsync();
@@ -68,7 +69,7 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
             world.Place(keys[name], content: content);
             var at = taken.Chain.BackupFinishedAt;
             await RetentionRestorePathTests.CompleteLogAsync(store, agent, job, name, at, taken.Chain,
-                [new BackupReplicaResult("local", "local", keys[name], content.Length, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)]);
+                [new BackupReplicaResult("central", "local", keys[name], content.Length, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)]);
         }
 
         await Insert();
@@ -111,9 +112,9 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
         Assert.Equal([keys["full-a"], keys["log-0"]], claims.Select(claim => claim.Key).Order());
 
         var members = await new PostgreSqlRestorePointStore(world.DbOptions(), new MutableTenantContext(agent.TenantId))
-            .ListMembersAsync(agent.TenantId, job.Id, DateTimeOffset.MinValue, now, now, default);
+            .ListMembersAsync(agent.TenantId, job.Id, now, default);
 
-        async Task<int[]> Restore(DateTimeOffset at, string suffix)
+        async Task<int[]> Restore(DateTimeOffset at, string suffix, bool wholeLogs = false)
         {
             var target = RestorePointResolver.Resolve(members, at, now).Target!;
             Assert.True(target.IsCovered, target.Reason);
@@ -132,7 +133,7 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
                 var path = SqlServerBackupCommandBuilder.QuoteStringLiteral(sql.Staging.ServerDirectory.Value + "/" + staged);
                 var stopAt = at.ToString("yyyy-MM-ddTHH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture);
                 var statement = member.IsLog
-                    ? $"RESTORE LOG [{database}] FROM DISK = {path} WITH NORECOVERY, STOPAT = N'{stopAt}'"
+                    ? $"RESTORE LOG [{database}] FROM DISK = {path} WITH NORECOVERY{(wholeLogs ? "" : $", STOPAT = N'{stopAt}'")}"
                     : $"RESTORE DATABASE [{database}] FROM DISK = {path} WITH NORECOVERY, {moves}";
                 if (member == target.Members[0]) await sql.ExecuteCreatingAsync(database, statement);
                 else await sql.ExecuteOnceAsync(statement);
@@ -149,10 +150,113 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
         }
 
         await using var context = harness.Database.CreatePlatformContext();
-        var keyByArtifact = context.BackupReplicas.ToDictionary(replica => replica.ArtifactId, replica => replica.Key);
+        Dictionary<Guid, string> keyByArtifact = [];
+        void ReadKeys() => keyByArtifact = context.BackupReplicas.ToDictionary(replica => replica.ArtifactId, replica => replica.Key);
+        ReadKeys();
         string KeyOf(Guid artifactId) => keyByArtifact[artifactId];
 
         Assert.Equal(Enumerable.Range(1, rowsAtCutoff), await Restore(cutoff, "cutoff"));
         Assert.Equal(Enumerable.Range(1, rowsBeforeDiff), await Restore(beforeDiff, "between"));
+
+        DateTimeOffset shared = default;
+        string[] sameSecond = [];
+        for (var attempt = 0; attempt < 30 && sameSecond.Length == 0; attempt++)
+        {
+            await sql.ExecuteAsync("WHILE DATEPART(millisecond, SYSDATETIME()) > 100 WAITFOR DELAY '00:00:00.010'");
+            await sql.ExecuteAsync($"INSERT [{source}].dbo.Rows VALUES ({++row})");
+            var first = await Take($"same-a{attempt}", BackupTypes.TransactionLog);
+            await sql.ExecuteAsync($"INSERT [{source}].dbo.Rows VALUES ({++row})");
+            var second = await Take($"same-b{attempt}", BackupTypes.TransactionLog);
+            await Publish($"same-a{attempt}", first);
+            await Publish($"same-b{attempt}", second);
+            if (first.Chain.BackupFinishedAt != second.Chain.BackupFinishedAt) continue;
+            shared = second.Chain.BackupFinishedAt;
+            sameSecond = [keys[$"same-a{attempt}"], keys[$"same-b{attempt}"]];
+        }
+        Assert.NotEmpty(sameSecond);
+        members = await new PostgreSqlRestorePointStore(world.DbOptions(), new MutableTenantContext(agent.TenantId))
+            .ListMembersAsync(agent.TenantId, job.Id, now, default);
+        ReadKeys();
+
+        Assert.Equal(sameSecond, RestorePointResolver.Resolve(members, shared, now).Target!.Members.TakeLast(2).Select(member => KeyOf(member.ArtifactId)));
+        Assert.Equal(Enumerable.Range(1, row), await Restore(shared, "same", wholeLogs: true));
     });
+
+    [Fact]
+    public async Task Sql_server_restores_a_full_with_the_differential_and_log_of_a_new_recovery_fork()
+    {
+        var source = $"bp_it_fork_{sql.Suffix}";
+        await sql.CreateScratchDatabaseAsync(source);
+        await sql.ExecuteAsync($"ALTER DATABASE [{source}] SET RECOVERY FULL");
+        await sql.ExecuteAsync($"CREATE TABLE [{source}].dbo.Rows (Value int NOT NULL)");
+        var files = new Dictionary<Guid, string>();
+        var members = new List<RestoreChainMember>();
+
+        async Task Insert(int value)
+        {
+            await sql.ExecuteAsync($"INSERT [{source}].dbo.Rows VALUES ({value})");
+            await Task.Delay(SecondBoundary);
+        }
+
+        async Task Take(string type)
+        {
+            var path = SqlServerBackupCommandBuilder.QuoteStringLiteral(
+                sql.Staging.ServerDirectory.Value + "/" + sql.StagedFileName($"fork-{members.Count}"));
+            await sql.ExecuteAsync(type == BackupTypes.TransactionLog
+                ? $"BACKUP LOG [{source}] TO DISK = {path} WITH CHECKSUM"
+                : $"BACKUP DATABASE [{source}] TO DISK = {path} WITH CHECKSUM" + (type == BackupTypes.Differential ? ", DIFFERENTIAL" : ""));
+            var set = (await sql.QueryAsync($"""
+                SELECT TOP (1) s.first_lsn, s.last_lsn, s.differential_base_lsn, s.family_guid, s.last_recovery_fork_guid,
+                    TODATETIMEOFFSET(s.backup_finish_date, DATEPART(TZOFFSET, SYSDATETIMEOFFSET()))
+                FROM msdb.dbo.backupset AS s WHERE s.database_name = N'{source}' ORDER BY s.backup_set_id DESC
+                """))[0];
+            var id = Guid.NewGuid();
+            files[id] = path;
+            members.Add(new RestoreChainMember
+            {
+                ArtifactId = id, ChainId = id, AnchorArtifactId = id, DatabaseName = source, BackupType = type,
+                FirstLsn = (decimal)set[0]!, LastLsn = (decimal)set[1]!, DifferentialBaseLsn = (decimal?)set[2],
+                DatabaseFamilyId = (Guid)set[3]!, RecoveryForkId = (Guid)set[4]!, BackupFinishedAt = (DateTimeOffset)set[5]!
+            });
+        }
+
+        async Task<string> ServerNow() => (string)(await sql.QueryAsync("SELECT CONVERT(varchar(23), SYSDATETIME(), 126)"))[0][0]!;
+
+        await Insert(1);
+        await Take(BackupTypes.Full);
+        await Insert(2);
+        var rewindTo = await ServerNow();
+        await Task.Delay(SecondBoundary);
+        await Insert(3);
+        await Take(BackupTypes.TransactionLog);
+        await sql.ExecuteAsync($"ALTER DATABASE [{source}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
+        await sql.ExecuteOnceAsync($"RESTORE DATABASE [{source}] FROM DISK = {files[members[0].ArtifactId]} WITH REPLACE, NORECOVERY");
+        await sql.ExecuteOnceAsync($"RESTORE LOG [{source}] FROM DISK = {files[members[1].ArtifactId]} WITH NORECOVERY, STOPAT = N'{rewindTo}'");
+        await sql.ExecuteOnceAsync($"RESTORE DATABASE [{source}] WITH RECOVERY");
+        await sql.ExecuteAsync($"ALTER DATABASE [{source}] SET MULTI_USER");
+        await Insert(10);
+        await Take(BackupTypes.Differential);
+        await Insert(11);
+        await Take(BackupTypes.TransactionLog);
+        Assert.NotEqual(members[0].RecoveryForkId, members[2].RecoveryForkId);
+
+        var at = members[3].BackupFinishedAt;
+        var target = RestorePointResolver.Resolve(members, at, at.AddMinutes(1)).Target!;
+        Assert.Equal([members[0].ArtifactId, members[2].ArtifactId, members[3].ArtifactId], target.Members.Select(member => member.ArtifactId));
+
+        var database = $"{source}_restored";
+        var moves = string.Join(", ", (await sql.QueryAsync($"SELECT name, type_desc FROM [{source}].sys.database_files")).Select(file =>
+            $"MOVE N'{file[0]}' TO N'/var/opt/mssql/data/{database}_{file[0]}{((string)file[1]! == "LOG" ? ".ldf" : ".mdf")}'"));
+        await sql.ExecuteCreatingAsync(database, $"RESTORE DATABASE [{database}] FROM DISK = {files[target.Members[0].ArtifactId]} WITH NORECOVERY, {moves}");
+        await sql.ExecuteOnceAsync($"RESTORE DATABASE [{database}] FROM DISK = {files[target.Members[1].ArtifactId]} WITH NORECOVERY");
+        await sql.ExecuteOnceAsync($"RESTORE LOG [{database}] FROM DISK = {files[target.Members[2].ArtifactId]} WITH RECOVERY");
+        try
+        {
+            Assert.Equal([1, 2, 10, 11], (await sql.QueryAsync($"SELECT Value FROM [{database}].dbo.Rows ORDER BY Value")).Select(value => (int)value[0]!));
+        }
+        finally
+        {
+            await sql.ExecuteAsync($"DROP DATABASE [{database}]");
+        }
+    }
 }

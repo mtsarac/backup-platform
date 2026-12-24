@@ -34,9 +34,11 @@ async function pickServer(match: RegExp) {
   fireEvent.click(await screen.findByRole('combobox', { name: 'Veritabanı sunucusu' }))
   fireEvent.click(await screen.findByRole('option', { name: match }))
 }
+const finishParts = () => { for (let i = 0; i < 4 && !screen.queryByRole('button', { name: 'Kaydet' }) && !screen.queryByRole('button', { name: 'Başarısızları yeniden dene' }); i++) next() }
 async function toSummary() {
   fireEvent.change(await screen.findByLabelText('İş adı'), { target: { value: 'ERP' } })
-  next(3)
+  next(2)
+  finishParts()
 }
 beforeEach(() => {
   vi.clearAllMocks()
@@ -102,9 +104,10 @@ describe('wizard with discovered databases', () => {
     await toSummary()
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     expect(await screen.findByText(/Oluşturulamadı/)).toBeInTheDocument()
-    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole('button', { name: 'Geri' }))
+    for (let i = 0; i < 5; i++) fireEvent.click(screen.getByRole('button', { name: 'Geri' }))
     fireEvent.change(await screen.findByLabelText('İş adı'), { target: { value: 'Yeni ad' } })
-    next(3)
+    next(2)
+    finishParts()
     fireEvent.click(screen.getByRole('button', { name: 'Başarısızları yeniden dene' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(3))
     const calls = vi.mocked(saveBackupJob).mock.calls
@@ -152,7 +155,8 @@ describe('discovery-first source step', () => {
     fireEvent.click(await screen.findByLabelText('CRM seç'))
     fireEvent.click(screen.getByRole('button', { name: 'Seçimi uygula (1)' }))
     await screen.findByRole('heading', { name: 'Seçilen kaynak' })
-    next(3)
+    next(2)
+    finishParts()
     fireEvent.click(await screen.findByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
     expect(vi.mocked(saveBackupJob).mock.calls[0]![1]).toMatchObject({ agentId: 'agent-a', configuration: { engine: 'mssql', host: 'localhost', port: 1433, database: 'CRM', databaseCredentialReference: 'sql-main' } })
@@ -204,7 +208,8 @@ describe('discovery-first source step', () => {
     const summary = (await screen.findByRole('heading', { name: 'Seçilen kaynak' })).closest('div')!.parentElement!
     expect(summary).toHaveTextContent('localhost\\MSSQLSERVER25')
     expect(summary).not.toHaveTextContent('null')
-    next(3)
+    next(2)
+    finishParts()
     fireEvent.click(await screen.findByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
     expect(vi.mocked(saveBackupJob).mock.calls[0]![1]).toMatchObject({ configuration: { engine: 'mssql', host: 'localhost\\MSSQLSERVER25', port: null, database: 'ERP', databaseCredentialReference: 'sql-main' } })

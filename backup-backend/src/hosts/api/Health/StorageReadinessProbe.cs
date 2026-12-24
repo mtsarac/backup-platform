@@ -59,7 +59,7 @@ public sealed class StorageReadinessProbe(
         StorageReadinessResult result;
         try
         {
-            await catalog.EnsureLoadedAsync(cancellationToken).WaitAsync(AreaProbeWait, cancellationToken);
+            await catalog.EnsureLoadedAsync(cancellationToken).WaitAsync(AreaProbeWait, time, cancellationToken);
             var areas = catalog.Areas;
             if (areas.Count == 0)
             {
@@ -106,24 +106,16 @@ public sealed class StorageReadinessProbe(
             if (!_areas.TryGetValue(root.Id, out var state))
                 _areas[root.Id] = state = new AreaProbeState();
             var existing = state.Running;
-            if (existing is null)
+            if (existing is null || existing.IsCompleted)
             {
                 existing = Task.Run(() => ProbeRoot(root), CancellationToken.None);
                 state.Running = existing;
-                var started = existing;
-                _ = started.ContinueWith(_ =>
-                {
-                    lock (_gate)
-                    {
-                        if (ReferenceEquals(state.Running, started)) state.Running = null;
-                    }
-                }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
             }
             running = existing;
         }
         try
         {
-            var capacity = await running.WaitAsync(AreaProbeWait, cancellationToken);
+            var capacity = await running.WaitAsync(AreaProbeWait, time, cancellationToken);
             lock (_gate)
             {
                 var state = _areas[root.Id];

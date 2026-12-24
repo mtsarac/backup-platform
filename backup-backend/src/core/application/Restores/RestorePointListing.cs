@@ -30,21 +30,46 @@ public sealed record RestorePointWindowView(DateTimeOffset EarliestAt, DateTimeO
 
 public static class RestorePointWindow
 {
-    public static RestorePointWindowView? From(IReadOnlyList<RestorePointPath> paths, TimeSpan? keepFor = null)
+    public static RestorePointWindowView? From(IReadOnlyList<RestorePointPath> paths, (TimeSpan KeepFor, DateTimeOffset Now)? retention = null)
     {
         if (paths.Count == 0) return null;
         var latest = paths.MaxBy(path => path.LatestAt)!;
         var earliest = paths.Min(path => path.EarliestAt);
         return new(earliest, latest.LatestAt, latest.LatestIsConservative, paths.Count, latest.BrokenReason,
-            keepFor is { } keep && latest.LatestAt - earliest > keep);
+            retention is { } kept && NeedsOlderBackups(paths, kept.Now - kept.KeepFor, kept.Now));
+    }
+
+    private static bool NeedsOlderBackups(IReadOnlyList<RestorePointPath> paths, DateTimeOffset periodStart, DateTimeOffset now) =>
+        paths.GroupBy(path => (path.DatabaseFamilyId, path.RecoveryForkId)).Any(stream => NeedsOlderBackups([.. stream], periodStart, now));
+
+    private static bool NeedsOlderBackups(RestorePointPath[] paths, DateTimeOffset periodStart, DateTimeOffset now)
+    {
+        var fromInside = paths.Where(path => path.EarliestAt >= periodStart).SelectMany(RestorePointResolver.Segments)
+            .OrderBy(range => range.EarliestAt).ToArray();
+        return paths.Where(path => path.EarliestAt < periodStart).SelectMany(RestorePointResolver.Segments)
+            .Any(range => range.LatestAt >= periodStart && range.EarliestAt <= now
+                && !Covers(fromInside, range.EarliestAt > periodStart ? range.EarliestAt : periodStart, range.LatestAt < now ? range.LatestAt : now));
+    }
+
+    private static bool Covers(IReadOnlyList<RestorePointRange> ordered, DateTimeOffset from, DateTimeOffset to)
+    {
+        var reach = from;
+        var found = false;
+        foreach (var range in ordered)
+        {
+            if (range.EarliestAt > reach) break;
+            if (range.LatestAt < reach) continue;
+            reach = range.LatestAt;
+            found = true;
+        }
+        return found && reach >= to;
     }
 }
 
 public interface IRestorePointStore
 {
     Task<bool> ExistsAsync(TenantId tenantId, Guid jobId, CancellationToken cancellationToken);
-    Task<IReadOnlyList<RestoreChainMember>> ListMembersAsync(TenantId tenantId, Guid jobId, DateTimeOffset from, DateTimeOffset to, DateTimeOffset now,
-        CancellationToken cancellationToken);
+    Task<IReadOnlyList<RestoreChainMember>> ListMembersAsync(TenantId tenantId, Guid jobId, DateTimeOffset now, CancellationToken cancellationToken);
 }
 
 public sealed class RestorePointService(IRestorePointStore store, TimeProvider time)
@@ -55,8 +80,9 @@ public sealed class RestorePointService(IRestorePointStore store, TimeProvider t
         query.Validate();
         if (!await store.ExistsAsync(tenantId, query.JobId, cancellationToken)) throw new JobNotFoundException();
         var now = time.GetUtcNow();
-        var members = await store.ListMembersAsync(tenantId, query.JobId, query.From, query.To, now, cancellationToken);
-        return RestorePointResolver.Resolve(members, query.At, now, query.Latest);
+        var members = await store.ListMembersAsync(tenantId, query.JobId, now, cancellationToken);
+        var resolution = RestorePointResolver.Resolve(members, query.At, now, query.Latest);
+        return resolution with { Paths = [.. resolution.Paths.Where(path => path.LatestAt >= query.From && path.EarliestAt <= query.To)] };
     }
 }
 

@@ -50,6 +50,14 @@ public sealed class RetentionCutTests
             return backup;
         }
 
+        public void Unreadable(RetentionBackup backup)
+        {
+            var index = Backups.IndexOf(backup);
+            Backups[index] = backup with { Copies = [.. backup.Copies.Select(copy => copy with { Evidence = false })] };
+            var member = Members.FindIndex(item => item.ArtifactId == backup.ArtifactId);
+            Members[member] = Members[member] with { IsRestorable = false };
+        }
+
         public RetentionCut Cut() => new(Backups, Members, Database,
             copy => Task.FromResult(!Lost.Contains(Backups.Single(backup => backup.Copies.Any(item => item.ReplicaId == copy.ReplicaId)).ArtifactId)));
 
@@ -58,6 +66,21 @@ public sealed class RetentionCutTests
             var expired = await Cut().ExpiredAsync(T0.AddDays(dueDay));
             return [.. Backups.Where(backup => backup.Copies.Any(copy => expired.Contains(copy.ReplicaId)))];
         }
+    }
+
+    [Fact]
+    public async Task A_chain_with_an_unreadable_copy_is_kept_until_the_keep_period_has_passed_its_end()
+    {
+        var history = new History();
+        var oldest = history.Full(0, 100m, 120m);
+        history.Full(10, 110m, 115m, OtherFork);
+        history.Unreadable(history.Log(20, 120m, 130m));
+        history.Log(30, 130m, 140m);
+
+        Assert.DoesNotContain(oldest, await history.ExpiredAsync(15));
+
+        history.Full(40, 140m, 150m);
+        Assert.Contains(oldest, await history.ExpiredAsync(35));
     }
 
     [Fact]
@@ -303,5 +326,48 @@ public sealed class RetentionCutTests
         history.Log(4, 210, 300);
 
         Assert.True(await history.Cut().IsNeededByLaterBackupAsync(log.ArtifactId));
+    }
+
+    [Fact]
+    public async Task A_log_and_a_differential_of_the_same_second_as_the_anchor_are_kept()
+    {
+        var history = new History();
+        var older = history.Full(1, 100, 110);
+        var anchor = history.Full(3, 200, 210);
+        history.Log(3, 110, 220);
+        history.Differential(3, anchor, 230);
+
+        Assert.Equal([older], await history.ExpiredAsync(10));
+    }
+
+    [Fact]
+    public async Task The_older_chain_stays_whole_as_soon_as_the_next_full_can_no_longer_be_restored()
+    {
+        var history = new History();
+        var older = history.Full(1, 100, 110);
+        var log = history.Log(2, 110, 200);
+        var newer = history.Full(3, 200, 210);
+        history.Log(4, 210, 300);
+
+        Assert.Equal([older, log], await history.ExpiredAsync(10));
+
+        var index = history.Members.FindIndex(member => member.ArtifactId == newer.ArtifactId);
+        history.Members[index] = history.Members[index] with { IsRestorable = false };
+        history.Lost.Add(newer.ArtifactId);
+
+        Assert.Empty(await history.ExpiredAsync(10));
+    }
+
+    [Fact]
+    public async Task The_way_to_a_time_before_a_differential_is_kept()
+    {
+        var history = new History();
+        var older = history.Full(1, 100, 110);
+        var full = history.Full(2, 200, 210);
+        history.Log(3, 210, 250);
+        history.Differential(6, full, 300);
+        history.Log(8, 250, 400);
+
+        Assert.Equal([older], await history.ExpiredAsync(5));
     }
 }

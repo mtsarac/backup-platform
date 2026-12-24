@@ -25,8 +25,7 @@ public sealed record AnchorPrecheckVersions(string? SourceVersion, string? Targe
 public interface IRestorePlanPrecheckStore
 {
     Task<bool> ExistsAsync(TenantId tenantId, Guid jobId, CancellationToken cancellationToken);
-    Task<IReadOnlyList<RestoreChainMember>> ListMembersAsync(TenantId tenantId, Guid jobId, DateTimeOffset from, DateTimeOffset to, DateTimeOffset now,
-        CancellationToken cancellationToken);
+    Task<IReadOnlyList<RestoreChainMember>> ListMembersAsync(TenantId tenantId, Guid jobId, DateTimeOffset now, CancellationToken cancellationToken);
     Task<RestorePlanPrecheck?> GetAsync(TenantId tenantId, Guid precheckId, CancellationToken cancellationToken);
     Task SaveAsync(RestorePlanPrecheck precheck, CancellationToken cancellationToken);
     Task SupersedeAsync(TenantId tenantId, Guid precheckId, Guid supersededByPrecheckId, CancellationToken cancellationToken);
@@ -43,8 +42,7 @@ public sealed class RestorePlanPrecheckService(IRestorePlanPrecheckStore store, 
         request.Validate();
         if (!await store.ExistsAsync(tenantId, jobId, cancellationToken)) throw new JobNotFoundException();
         var now = time.GetUtcNow();
-        var from = (request.At ?? now).AddDays(-RestorePointQuery.MaximumDays);
-        var members = await store.ListMembersAsync(tenantId, jobId, from, now, now, cancellationToken);
+        var members = await store.ListMembersAsync(tenantId, jobId, now, cancellationToken);
         var resolution = RestorePointResolver.Resolve(members, request.At, now, request.Latest);
         var (sourceVersion, targetVersion) = await VersionsAsync(tenantId, request, resolution, cancellationToken);
         if (request.PrecheckId is { } precheckId)

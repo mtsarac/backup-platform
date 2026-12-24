@@ -13,7 +13,7 @@ export const getBackupJobHealth = (tenantId: string, id: string, signal?: AbortS
 export const getOccurrences = (tenantId: string, id: string, signal?: AbortSignal) => apiRequest<Occurrence[]>(`${jobPath(tenantId, id)}/schedule/occurrences?limit=10`, { signal })
 export function saveBackupJob(tenantId: string, input: BackupJobInput, id?: string, idempotencyKey?: string) {
   const { plan, ...rest } = input
-  const wirePlan = plan ? { entries: plan.entries.map(entry => ({ backupType: entry.backupType, schedule: { enabled: entry.schedule.enabled, cronExpression: entry.schedule.cronExpression, timeZone: entry.schedule.timeZone, missedRunGraceSeconds: entry.schedule.missedRunGraceSeconds } })) } : undefined
+  const wirePlan = plan ? { entries: plan.entries.map(entry => ({ backupType: entry.backupType, schedule: { enabled: entry.schedule.enabled, cronExpression: entry.schedule.cronExpression, timeZone: entry.schedule.timeZone, missedRunGraceSeconds: entry.schedule.missedRunGraceSeconds } })), ...(plan.confirmNextFullIsAnchor ? { confirmNextFullIsAnchor: true } : {}) } : undefined
   if (!id) return apiRequest<BackupJob>(jobPath(tenantId), { method: 'POST', json: { ...rest, ...(wirePlan ? { plan: wirePlan } : {}) }, ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}) })
   return apiRequest<BackupJob>(jobPath(tenantId, id), { method: 'PUT', json: { ...rest, ...(wirePlan ? { plan: wirePlan } : {}) } })
 }

@@ -8,7 +8,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { LocationProbe } from '@/features/platform/location-probe'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { BackupJobDetailPage } from './backup-job-detail-page'
-import { archiveBackupJob, getBackupJobHealth, getBackupJobs, getHealthTimeline, setJobEnabled, startJobRun } from '@/features/backup-jobs/api'
+import { archiveBackupJob, getBackupJob, getBackupJobHealth, getBackupJobs, getHealthTimeline, setJobEnabled, startJobRun } from '@/features/backup-jobs/api'
 import { healthyJobHealth, savedJob } from '@/features/backup-jobs/test-fixtures'
 import { getTenantConnections, getTenantProviders } from '@/features/storage-connections/api'
 import { catalog, makeConnection } from '@/features/storage-connections/test-fixtures'
@@ -66,6 +66,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
   vi.mocked(getBackupJobs).mockResolvedValue([job, other])
+  vi.mocked(getBackupJob).mockResolvedValue(job)
   vi.mocked(getBackupJobHealth).mockResolvedValue(healthyJobHealth)
   vi.mocked(getHealthTimeline).mockResolvedValue({ timeZone: 'UTC', jobs: [] })
   vi.mocked(getAgents).mockResolvedValue(agent('online'))
@@ -85,6 +86,13 @@ it('shows the job on its own page, with the way back to the list in the breadcru
   expect(crumb).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs?sort=name&page=2')
   fireEvent.click(crumb)
   expect(await screen.findByText('jobs list')).toBeInTheDocument()
+})
+
+it('says why nothing can be restored directly and that the backups can be downloaded', async () => {
+  vi.mocked(getBackupJob).mockResolvedValue({ ...job, restoreOnlyByDownload: true })
+  const { container } = mount()
+  expect(await screen.findByText('Bu yedeklerin türü veya saklandığı yer doğrudan geri yüklemeye izin vermiyor; yedek dosyalarını indirebilirsiniz.')).toBeInTheDocument()
+  expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
 })
 
 it('job detail headings do not skip a level', async () => {

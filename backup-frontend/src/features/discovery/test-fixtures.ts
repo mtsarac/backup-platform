@@ -9,7 +9,7 @@ export const makeInstance = (patch: Partial<DiscoveryInstanceSummary> = {}): Dis
   databaseCounts: { total: 3, user: 2, backupEligible: 2 }, ...patch,
 })
 export const makeDatabase = (patch: Partial<DiscoveryDatabase> = {}): DiscoveryDatabase => ({
-  name: 'ERP', isSystem: false, state: 'Online', fullBackup: 'Supported', fullBackupReasonCode: null, presence: 'Present', lastSeenAt: '2026-10-02T08:00:00Z', jobs: [], ...patch,
+  name: 'ERP', isSystem: false, state: 'Online', fullBackup: 'Supported', fullBackupReasonCode: null, recoveryModel: null, presence: 'Present', lastSeenAt: '2026-10-02T08:00:00Z', jobs: [], ...patch,
 })
 export const makeDetail = (patch: Partial<DiscoveryInstanceDetail> = {}): DiscoveryInstanceDetail => ({
   ...makeInstance(), databases: [makeDatabase({ name: 'ERP' }), makeDatabase({ name: 'CRM' }), makeDatabase({ name: 'master', isSystem: true }), makeDatabase({ name: 'Covered', jobs: [{ id: 'job-9', name: 'Covered job', enabled: true }] })], ...patch,

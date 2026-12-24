@@ -4,7 +4,7 @@ using BackupPlatform.Domain.Identity;
 
 namespace BackupPlatform.Domain.Discovery;
 
-public sealed record DatabaseObservation(string Name, bool IsSystem, string State, string FullBackup, string? FullBackupReasonCode);
+public sealed record DatabaseObservation(string Name, bool IsSystem, string State, string FullBackup, string? FullBackupReasonCode, string? RecoveryModel = null);
 
 public sealed class DiscoveredDatabase : ITenantOwned
 {
@@ -35,6 +35,7 @@ public sealed class DiscoveredDatabase : ITenantOwned
     public string State { get; private set; }
     public string FullBackup { get; private set; }
     public string? FullBackupReasonCode { get; private set; }
+    public string? RecoveryModel { get; private set; }
     public DiscoveryPresence Presence { get; private set; }
     public DateTimeOffset FirstSeenAt { get; private set; }
     public DateTimeOffset LastSeenAt { get; private set; }
@@ -50,6 +51,7 @@ public sealed class DiscoveredDatabase : ITenantOwned
         State = observation.State;
         FullBackup = observation.FullBackup;
         FullBackupReasonCode = observation.FullBackupReasonCode;
+        RecoveryModel = observation.RecoveryModel;
         Presence = DiscoveryPresence.Present;
         LastSeenAt = now;
     }

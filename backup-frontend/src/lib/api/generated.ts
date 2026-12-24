@@ -13544,6 +13544,7 @@ export interface components {
             state?: string;
             fullBackup?: string;
             fullBackupReasonCode?: null | string;
+            recoveryModel?: null | string;
         };
         AgentDiscoveredInstance: {
             instanceKey?: string;
@@ -14058,6 +14059,8 @@ export interface components {
             agentRevoked: boolean;
             chain?: null | components["schemas"]["BackupChainView"];
             restorableWindow?: null | components["schemas"]["RestorePointWindowView"];
+            /** @default false */
+            restoreOnlyByDownload: boolean;
         };
         BackupLastRunView: {
             /** Format: uuid */
@@ -14727,6 +14730,7 @@ export interface components {
             state: string;
             fullBackup: string;
             fullBackupReasonCode: null | string;
+            recoveryModel: null | string;
             presence: string;
             /** Format: date-time */
             lastSeenAt: string;
@@ -16061,6 +16065,8 @@ export interface components {
         RestorePointResolution: {
             paths: components["schemas"]["RestorePointPath"][];
             target: null | components["schemas"]["RestorePointTargetResolution"];
+            /** @default false */
+            restoreOnlyByDownload: boolean;
         };
         /** @enum {unknown} */
         RestorePointTargetOutcome: "Covered" | "Uncovered" | "NoPath";
