@@ -179,6 +179,14 @@ const dictionary = {
     ServerSideChecksum: { level: 'neutral', get label() { return tx("Sunucu tarafı sağlama toplamı") } },
     ObjectMissing: { level: 'neutral', get label() { return tx("Nesne bulunamadı") } },
   },
+  occurrenceOutcome: {
+    SkippedOverlap: { level: 'pending', get label() { return tx('Çakışma nedeniyle atlandı') } },
+    MissedGraceExpired: { level: 'urgent', get label() { return tx('Zamanında başlayamadı') } },
+    MissedSuperseded: { level: 'neutral', get label() { return tx('Sonraki zamanlama yerine geçti') } },
+    JobDisabled: { level: 'neutral', get label() { return tx('İş devre dışı') } },
+    AdmissionDenied: { level: 'urgent', get label() { return tx('Reddedildi') } },
+    SkippedNoChain: { level: 'urgent', get label() { return tx('Zincir yok') } },
+  },
   engine: {
     mssql: { level: 'neutral', label: 'SQL Server' },
     postgres: { level: 'neutral', label: 'PostgreSQL' },

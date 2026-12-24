@@ -14,11 +14,13 @@ import { PageHeader } from '@/components/ui/page-header'
 import { useAgents } from '@/features/agents/hooks'
 import { AgentLogs } from '@/features/agent-logs/agent-logs'
 import { archiveBackupJob, getBackupJob, getBackupJobHealth, getHealthTimeline } from '@/features/backup-jobs/api'
-import { useBackupJobs, useRunBackupJob, useToggleBackupJob } from '@/features/backup-jobs/hooks'
+import { useBackupJobs, useRestorePoints, useRunBackupJob, useToggleBackupJob } from '@/features/backup-jobs/hooks'
+import { ChainCard } from '@/features/backup-jobs/chain-card'
+import { JobHistory } from '@/features/backup-jobs/job-history'
 import { jobStatus, jobStatusLabel, jobStatusLevel } from '@/features/backup-jobs/job-status'
 import { JobSections } from '@/features/backup-jobs/job-sections'
 import { editSections, type EditSection } from '@/features/backup-jobs/job-wizard-model'
-import { planEntry, type BackupJob } from '@/features/backup-jobs/types'
+import { backupTypeOrder, planEntry, type BackupJob } from '@/features/backup-jobs/types'
 import { useBackup, useBackups } from '@/features/backups/hooks'
 import { usePlanAccess } from '@/features/subscription/plan-access'
 import { PlanAccessNotice } from '@/features/subscription/plan-access-notice'
@@ -28,12 +30,16 @@ import { ApiError } from '@/lib/api/client'
 import { tx, useLanguage } from '@/lib/i18n'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { Tabs } from '@/components/ui/tabs'
-import { JobRuns } from '@/features/backups/job-runs'
+import { Card } from '@/components/ui/card'
+import { SettingRow, SettingRows } from '@/components/ui/section'
+import { statusLabel } from '@/lib/status'
 import { oneOf, useUrlParams } from '@/features/lists/url-params'
 import { formatDateTime } from '@/lib/format'
+import { actionName } from '@/lib/accessible-name'
 
 const tabs = [
   { value: 'overview', get label() { return tx('Özet') } },
+  { value: 'chain', get label() { return tx('Zincir') } },
   { value: 'history', get label() { return tx('Geçmiş') } },
   { value: 'logs', get label() { return tx('Günlükler') } },
 ] as const
@@ -59,6 +65,7 @@ function JobDetail({ job }: { job: BackupJob }) {
   const health = useQuery({ queryKey: ['tenant', tenantId, 'backup-jobs', job.id, 'health'], queryFn: ({ signal }) => getBackupJobHealth(tenantId, job.id, signal) })
   const timeline = useQuery({ queryKey: ['tenant', tenantId, 'backup-jobs', 'health-timeline'], queryFn: ({ signal }) => getHealthTimeline(tenantId, signal) })
   const detail = useQuery({ queryKey: ['tenant', tenantId, 'backup-jobs', job.id, 'detail'], queryFn: ({ signal }) => getBackupJob(tenantId, job.id, signal) })
+  const restorePoints = useRestorePoints(job.id, tab === 'chain')
   const agents = useAgents(tenantId)
   const successes = useBackups({ status: 'Succeeded', jobId: job.id, page: 1, pageSize: 1 })
   const active = Boolean(job.lastRun && isActiveRun(job.lastRun.status))
@@ -103,18 +110,18 @@ function JobDetail({ job }: { job: BackupJob }) {
   </>
   const subject = `${job.agentName ?? tx('Adsız bilgisayar')} · ${job.configuration.database}`
   const overlap = actionError instanceof ApiError && actionError.status === 409 && actionError.activeRunId
-  return <div className="min-w-0 space-y-5">
+  return <div className="min-w-0 space-y-4">
     <PageHeader crumbs={[{ label: tx('Yedekleme işleri'), to: `${base}/backup-jobs${listSearch}` }, { label: job.name }]} title={job.name} description={editing && badges ? <>{subject} {badges}</> : subject}
       tabs={<Tabs label={tx('Yedekleme işi bölümleri')} idPrefix="job" value={tab} items={tabs} onChange={value => update({ tab: value === 'overview' ? undefined : value, edit: undefined, page: undefined, q: undefined, status: undefined }, { state: location.state })} />}
       meta={!editing && badges}
       actions={large && <>
         {!editing && <>
-          <Button disabled={run.isPending || run.blocked || !job.enabled || job.agentRevoked} onClick={event => { if (event.detail > 1) return; setActionError(null); setStartedRun(undefined); void run.run(job.id).then(result => { if (result) setStartedRun(result.id) }).catch(setActionError) }}>{tx('Şimdi yedekle')}</Button>
+          <Button disabled={run.isPending || run.blocked || !job.enabled || job.agentRevoked} onClick={event => { if (event.detail > 1) return; setActionError(null); setStartedRun(undefined); void run.run(job.id, 'Full').then(result => { if (result) setStartedRun(result.id) }).catch(setActionError) }}>{tx('Şimdi yedekle')}</Button>
           {planEntry(job, 'Full')?.schedule.enabled && <Button variant="outline" disabled={toggle.isPending || job.agentRevoked} onClick={() => { setActionError(null); toggle.mutate({ id: job.id, enabled: !job.enabled }, { onError: setActionError }) }}>{job.enabled ? tx('Zamanlamayı durdur') : tx('Zamanlamayı sürdür')}</Button>}
         </>}
         <DropdownMenu><DropdownMenuTrigger className={buttonVariants({ variant: 'outline' })}>{tx('Diğer')}</DropdownMenuTrigger><DropdownMenuContent><DropdownMenuItem onClick={() => setConfirm(true)}>{tx('Korunan veriyi kaldır…')}</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
       </>} />
-    <div role="tabpanel" id={`job-panel-${tab}`} aria-labelledby={`job-tab-${tab}`} className="space-y-5">
+    <div role="tabpanel" id={`job-panel-${tab}`} aria-labelledby={`job-tab-${tab}`} className="space-y-4">
     <PlanAccessNotice access={access} />
     {detail.data?.restoreOnlyByDownload && <Notice tone="warning">{tx('Bu yedeklerin türü veya saklandığı yer doğrudan geri yüklemeye izin vermiyor; yedek dosyalarını indirebilirsiniz.')}</Notice>}
     {(health.isError || timeline.isError || agents.isError || successes.isError) && <ErrorNotice title={tx('Sağlık bilgisi alınamadı.')} error={health.error ?? timeline.error ?? agents.error ?? successes.error} />}
@@ -134,7 +141,37 @@ function JobDetail({ job }: { job: BackupJob }) {
         {lastSuccess && <span>{tx('Son başarılı yedek')}: <Link className={linkClass} to={`${base}/backup-runs/${lastSuccess.id}`}>{formatDateTime(lastSuccess.completedAt ?? lastSuccess.createdAt)}</Link></span>}
       </p>}
     </JobSections>}
-    {tab === 'history' && <JobRuns jobId={job.id} />}
+    {tab === 'chain' && <div className="space-y-2">
+      <QueryState isPending={restorePoints.isPending} error={restorePoints.error} onRetry={() => void restorePoints.refetch()}>
+        <ChainCard job={job} resolution={restorePoints.data} />
+      </QueryState>
+      <Card padding="none" className="px-6 py-3">
+        <p className="mb-1 text-sm font-semibold text-foreground">{tx('Yedeklemeyi başlat')}</p>
+        <SettingRows>
+          {backupTypeOrder.map(type => {
+            const enabled = Boolean(planEntry(job, type)?.schedule.enabled)
+            const state = job.chain?.admissionState
+            const chainReason = type !== 'Full' && state !== 'Active'
+              ? state === 'Broken' ? tx('Zincir koptu; önce yeni bir tam yedek alın.')
+                : state === 'Closed' ? tx('Zincir kapandı; önce yeni bir tam yedek alın.')
+                : tx('Önce tam yedek alın.')
+              : null
+            const jobBlocked = !job.enabled || job.agentRevoked || run.blocked || run.isPending
+            const canRun = type === 'Full' ? !jobBlocked : !jobBlocked && enabled && !chainReason
+            const nextAt = planEntry(job, type)?.schedule.nextOccurrenceAt
+            const explanation = !job.enabled ? tx('İş devre dışı; önce zamanlamayı sürdürün.')
+              : !enabled ? type === 'Full' ? tx('Zamanlanmadı; elle başlatılabilir.') : tx('Bu tür zamanlanmadı; başlatmak için Zamanlama bölümünde etkinleştirin.')
+              : chainReason ?? (nextAt ? tx('Sonraki: {0}', { '0': formatDateTime(nextAt) }) : '')
+            return <SettingRow className="py-1.5" key={type} name={statusLabel('backupType', type)} value={explanation}
+              action={<Button size="sm" variant="outline" disabled={!canRun} aria-label={actionName(tx('Yedekle'), statusLabel('backupType', type))}
+                onClick={event => { if (event.detail > 1) return; setActionError(null); setStartedRun(undefined); void run.run(job.id, type).then(result => { if (result) setStartedRun(result.id) }).catch(setActionError) }}>
+                {tx('Yedekle')}
+              </Button>} />
+          })}
+        </SettingRows>
+      </Card>
+    </div>}
+    {tab === 'history' && <JobHistory jobId={job.id} />}
     {tab === 'logs' && <AgentLogs tenantId={tenantId} jobId={job.id} />}
     </div>
     <ConfirmDialog destructive open={confirm} onClose={() => setConfirm(false)} title={tx('Korunan veriyi kaldır…')} name={job.name} pending={archive.isPending} error={archive.error} confirmLabel={tx('Korunan veriyi kaldır')} onConfirm={() => archive.mutate()} consequence={{ what: tx('Yedekleriniz silinmez; bu iş artık çalışmaz ve listede görünmez.'), who: job.name, reversible: tx('Bu işlem geri alınamaz.') }} />

@@ -248,7 +248,7 @@ describe('attention band', () => {
     healths = [health('job-a', 'backup_stale')]
     mount()
     await userEvent.click(await screen.findByRole('button', { name: 'Şimdi yedekle' }))
-    await waitFor(() => expect(startJobRun).toHaveBeenCalledWith('tenant-a', 'job-a', expect.any(String)))
+    await waitFor(() => expect(startJobRun).toHaveBeenCalledWith('tenant-a', 'job-a', expect.any(String), undefined))
     expect(await screen.findByRole('link', { name: 'Denemeyi aç' })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-new')
   })
 

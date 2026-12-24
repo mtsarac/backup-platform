@@ -8340,6 +8340,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tenants/{tenantId}/backup-jobs/{jobId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    type?: string;
+                    result?: string;
+                    Page?: string;
+                    PageSize?: number;
+                    Search?: string;
+                    Sort?: string;
+                    Dir?: string;
+                };
+                header?: never;
+                path: {
+                    jobId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BackupJobHistoryPage"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenants/{tenantId}/backup-jobs/{jobId}/retention": {
         parameters: {
             query?: never;
@@ -14145,6 +14190,29 @@ export interface components {
             /** Format: date-time */
             evaluatedAt: string;
             factors: components["schemas"]["BackupHealthFactors"];
+        };
+        BackupJobHistoryItem: {
+            /** Format: uuid */
+            id: string;
+            isRun: boolean;
+            /** Format: date-time */
+            at: string;
+            backupType: string;
+            result: string;
+            reasonCode: null | string;
+            /** Format: int64 */
+            sizeBytes: null | number;
+            /** Format: uuid */
+            runId: null | string;
+        };
+        BackupJobHistoryPage: {
+            items: components["schemas"]["BackupJobHistoryItem"][];
+            /** Format: int64 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
         };
         BackupJobView: {
             /** Format: uuid */

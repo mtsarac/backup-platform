@@ -136,6 +136,21 @@ public sealed class BackupChainAdmissionTests(PostgreSqlFixture fixture) : IClas
     }
 
     [Fact]
+    public async Task A_manual_differential_run_on_a_broken_chain_is_refused_with_chain_required()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddJobAsync(harness, agent, chain: true, copyOnly: false);
+        await CompleteFullAsync(harness, store, agent, job, "anchor", T0);
+        await fixture.ExecuteAsync($"UPDATE backup_chains SET \"AdmissionState\" = 'Broken', \"BrokenReason\" = 'log-coverage', \"ClosedAt\" = '2026-10-05T02:00:00Z' WHERE \"TenantId\" = '{agent.TenantId.Value}' AND \"JobId\" = '{job.Id}'");
+
+        var result = await store.StartRunAsync(job.TenantId, job.Id, "broken-chain-diff", T0.AddHours(1), default, null, BackupTypes.Differential);
+
+        Assert.Equal((BackupStartOutcome.AdmissionDenied, BackupAdmissionDenialCodes.ChainRequired), (result.Outcome, result.DenialCode));
+    }
+
+    [Fact]
     public async Task An_admitted_differential_run_that_lost_its_anchor_fails_with_a_chain_reason()
     {
         var harness = new BackupStoreHarness(fixture);
