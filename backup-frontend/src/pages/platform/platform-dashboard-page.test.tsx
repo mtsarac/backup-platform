@@ -255,7 +255,7 @@ describe('system status snapshot', () => {
     vi.mocked(api.getSystemStatus).mockRejectedValue(new Error('network down'))
     vi.mocked(api.getSummary).mockResolvedValue({ ...healthy, failedRunsLast24Hours: 1 })
     renderPlatform(<PlatformDashboardPage />)
-    expect(await screen.findByText('Alınamadı')).toBeVisible()
+    expect(await screen.findByText('Sistem durumu alınamadı')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Yeniden dene' })).toBeVisible()
     expect(screen.getByRole('list', { name: 'Dikkat gerektirenler' })).toHaveTextContent('Son 24 saatte 1')
     expect(screen.queryByText('Her şey yolunda')).not.toBeInTheDocument()

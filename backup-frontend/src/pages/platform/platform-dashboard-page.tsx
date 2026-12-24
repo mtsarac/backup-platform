@@ -83,7 +83,7 @@ function DashboardAttention({ data, status, isPending, error, onRetry }: { data:
       ? <div className="h-6 w-56 animate-pulse rounded bg-muted" aria-hidden="true" />
       : <div role="status" className={statusLineClass}>
         <StatusBadge level={highestLevel(items, failed ? 'attention' : 'safe')} />
-        <h2>{failed ? tx('Alınamadı') : items.length > 0 ? tx("{0} konu ilgi bekliyor", { "0": items.length }) : tx('Her şey yolunda')}</h2>
+        <h2>{failed ? tx('Sistem durumu alınamadı') : items.length > 0 ? tx("{0} konu ilgi bekliyor", { "0": items.length }) : tx('Her şey yolunda')}</h2>
         {calm && <span className="text-sm font-normal text-muted-foreground">{tx('Kontrol')}: {formatDateTime(status!.generatedAt)}</span>}
       </div>}
     {failed && <ErrorNotice error={error} onRetry={onRetry} />}

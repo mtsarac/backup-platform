@@ -1,3 +1,4 @@
+import './catalog'
 import { currentLocale, tx } from '@/lib/i18n'
 import { formatBytes, formatDateOnly } from '@/lib/format'
 import type { StatusLevel } from '@/lib/status'
@@ -29,7 +30,7 @@ export function certificateVariant(state: string): 'success' | 'warning' | 'erro
 export const certificateSourceLabels: Record<string, string> = {
   get agent_mtls() { return tx('Bilgisayar sertifikaları (mTLS)') },
   get issuer() { return tx('Veren sertifika') },
-  get public_https() { return `${tx('Genel')} HTTPS` },
+  get public_https() { return tx('Genel HTTPS sertifikası') },
   get agent_credential() { return `${tx('Kimlik bilgisi')} ${tx('Gizli anahtar').toLocaleLowerCase(currentLocale())}` },
 }
 export function certificatePhrase(certificate: SystemStatusCertificate) {
