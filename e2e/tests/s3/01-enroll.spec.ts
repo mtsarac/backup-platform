@@ -98,7 +98,7 @@ echo "EXIT:$rc"`)
     await expect(cancelKey.first()).toBeVisible()
     for (let left = await cancelKey.count(); left > 0; left--) {
       await cancelKey.first().click()
-      await page.getByRole('dialog').getByRole('button', { name: 'İptali onayla' }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'İptali onayla' }).click()
       await expect(cancelKey).toHaveCount(left - 1)
     }
     await expect(page.getByText('Bekleyen kayıt anahtarı yok.')).toBeVisible()

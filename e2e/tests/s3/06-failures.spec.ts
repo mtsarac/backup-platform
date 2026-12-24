@@ -38,7 +38,7 @@ function pgJobPayload(name: string, agentId: string, password: string, maxAttemp
       encrypt: false, trustServerCertificate: true, stagingReference: 'default', storagePrefix: '',
       copyOnly: true, checksumPolicy: 'Required', compressionPolicy: 'Preferred',
       requiredVerifiedReplicaCount: 1, encryptionPolicy: 'Off',
-      destinations: [{ storageProvider: 'local', storageConnectionId: null, storageExecutionLocation: 'Agent', isPrimary: true }],
+      destinations: [{ storageProvider: 'central', storageConnectionId: null, storageExecutionLocation: 'Backend', isPrimary: true }],
     },
   }
 }
@@ -66,7 +66,7 @@ test.beforeAll(async () => {
       storagePrefix: '', copyOnly: true, checksumPolicy: 'Required', compressionPolicy: 'Preferred',
       requiredVerifiedReplicaCount: 1, encryptionPolicy: 'Off',
       files: { paths: ['docs'], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' },
-      destinations: [{ storageProvider: 'local', storageConnectionId: null, storageExecutionLocation: 'Agent', isPrimary: true }],
+      destinations: [{ storageProvider: 'central', storageConnectionId: null, storageExecutionLocation: 'Backend', isPrimary: true }],
     },
   })
   offlineJobId = await seedJob(tenant, tenantId, {
@@ -77,7 +77,7 @@ test.beforeAll(async () => {
       storagePrefix: '', copyOnly: true, checksumPolicy: 'Required', compressionPolicy: 'Preferred',
       requiredVerifiedReplicaCount: 1, encryptionPolicy: 'Off',
       files: { paths: ['docs'], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' },
-      destinations: [{ storageProvider: 'local', storageConnectionId: null, storageExecutionLocation: 'Agent', isPrimary: true }],
+      destinations: [{ storageProvider: 'central', storageConnectionId: null, storageExecutionLocation: 'Backend', isPrimary: true }],
     },
   })
   jobIds.push(stoppedDbJobId, exhaustedJobId, badCredJobId, cancelJobId, revokeJobId, offlineJobId)
@@ -161,7 +161,7 @@ test('stopping backup-agent lets UserAdmin cancel a queued run in UI, and restar
     await page.getByRole('button', { name: 'Şimdi yedekle' }).click()
     await page.getByRole('link', { name: 'Denemeyi aç' }).click()
     await page.getByRole('button', { name: 'İptal et' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'İptali onayla' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'İptali onayla' }).click()
     await expect(page.getByText('Yedekleme denemesi iptal edildi.')).toBeVisible({ timeout: 30_000 })
   } finally {
     vm('sudo -n systemctl start backup-platform-agent.service')
@@ -176,7 +176,7 @@ test('revoking an agent via UI disables its jobs, explains why on job detail, an
   await page.goto(tenantPath(tenantId, `agents/${revokeAgent.agentId}`))
   await page.getByRole('button', { name: 'Diğer' }).click()
   await page.getByRole('menuitem', { name: 'Bilgisayar kaydını iptal et…' }).click()
-  const dialog = page.getByRole('dialog')
+  const dialog = page.getByRole('alertdialog')
   await expect(dialog).toContainText('Bu yedekleme bilgisayarı artık bu çalışma alanına bağlanamaz.')
   await dialog.getByRole('button', { name: 'İptali onayla' }).click()
   await expect(page.getByText('İptal edildi').first()).toBeVisible()
@@ -184,8 +184,8 @@ test('revoking an agent via UI disables its jobs, explains why on job detail, an
   await page.goto(tenantPath(tenantId, 'agents'))
   await expect(page.getByRole('link', { name: AGENT_NAME, exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: revokeAgentName })).toHaveCount(0)
-  await page.getByLabel('İptal edilenleri göster').click()
-  await expect(page.getByLabel('İptal edilenleri göster')).toBeChecked()
+  await page.getByRole('button', { name: /İptal edilenler/ }).click()
+  await page.getByRole('button', { name: 'Göster', exact: true }).click()
   await expect(page.getByRole('row', { name: new RegExp(revokeAgentName) })).toContainText('İptal edildi')
 
   await page.goto(tenantPath(tenantId, `backup-jobs/${revokeJobId}`))

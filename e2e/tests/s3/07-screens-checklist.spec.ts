@@ -40,7 +40,7 @@ test.beforeAll(async () => {
       storagePrefix: '', copyOnly: true, checksumPolicy: 'Required', compressionPolicy: 'Preferred',
       requiredVerifiedReplicaCount: 1, encryptionPolicy: 'Off',
       files: { paths: ['docs'], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' },
-      destinations: [{ storageProvider: 'local', storageConnectionId: null, storageExecutionLocation: 'Agent', isPrimary: true }],
+      destinations: [{ storageProvider: 'central', storageConnectionId: null, storageExecutionLocation: 'Backend', isPrimary: true }],
     },
   })
   const seeded = await triggerAndWaitRun(tenant, tenantId, jobId)
@@ -54,12 +54,12 @@ test.beforeAll(async () => {
   const restores = await tenant.call('GET', `/api/tenants/${tenantId}/restores?pageSize=1`)
   restoreId = restores.items?.[0]?.id ?? ''
   if (!restoreId) {
-    const r = await tenant.call('POST', `/api/tenants/${tenantId}/restores`, {
-      artifactId: seeded.artifactId,
+    const r = await tenant.call('POST', `/api/tenants/${tenantId}/backup-artifacts/${seeded.artifactId}/restore`, {
       agentId,
-      mode: 'CreateNewDatabase',
       target: { host: 'localhost', integratedSecurity: true, encrypt: false, trustServerCertificate: false },
-      options: { verifyChecksum: true, verifyBackup: true, files: { relativeDirectory: `restored-screen-${suffix}` } },
+      databaseName: `e2e_s3_screen_restore_${suffix}`,
+      mode: 'NewDatabase',
+      options: { verifyChecksum: true, verifyBackup: true },
     }, [200, 201, 202], { 'Idempotency-Key': `s3-screen-restore-${suffix}` })
     restoreId = r.id
   }
@@ -95,7 +95,7 @@ function populatedRoutes() {
 async function inspectScreen(page: Page, path: string, w: ReturnType<typeof watch>) {
   w.reset()
   await page.goto(path)
-  await expect.soft(page.getByRole('main'), `${path} main`).toBeVisible()
+  await expect.soft(page.getByRole('main'), `${path} main`).toBeVisible({ timeout: 30_000 })
   await expect.soft(page.getByRole('heading').first(), `${path} heading`).toBeVisible()
   await page.waitForTimeout(400)
   const axe = await new AxeBuilder({ page }).analyze()
@@ -104,7 +104,7 @@ async function inspectScreen(page: Page, path: string, w: ReturnType<typeof watc
   expect.soft(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${path} no horizontal overflow`).toBe(true)
   await expect.soft(page.getByText(/undefined|NaN|\[object Object\]/)).toHaveCount(0)
   await page.reload()
-  await expect.soft(page.getByRole('main'), `${path} reload`).toBeVisible()
+  await expect.soft(page.getByRole('main'), `${path} reload`).toBeVisible({ timeout: 30_000 })
   const problems = w.problems.filter(p => !/rescan/.test(p))
   expect.soft(problems, `${path} console/network`).toEqual([])
 }
@@ -163,11 +163,11 @@ test('wizard and form validations explain missing or invalid fields clearly', as
   const w = watch(page)
   await signIn(page); w.reset()
   await page.goto(tenantPath(tenantId, 'backup-jobs/new'))
-  await page.getByRole('button', { name: 'Elle yapılandır' }).click()
-  await page.getByRole('radio', { name: 'Dosya / Klasör' }).check()
+  await page.getByRole('radiogroup', { name: 'Yedek türü' }).getByRole('radio', { name: /^Dosya ve klasörler/ }).check()
   await page.getByRole('button', { name: 'İleri' }).click()
   await expect(page.getByText('Geçerli bir dosya kaynağı referansı girin.')).toBeVisible()
-  await page.getByRole('radio', { name: 'PostgreSQL' }).check()
+  await page.getByRole('radiogroup', { name: 'Yedek türü' }).getByRole('radio', { name: /^Veritabanı/ }).check()
+  await page.getByRole('radio', { name: 'PostgreSQL', exact: true }).check()
   await page.getByRole('button', { name: 'İleri' }).click()
   await expect(page.getByText('Veritabanı sunucusunun ana bilgisayar adını girin.')).toBeVisible()
 

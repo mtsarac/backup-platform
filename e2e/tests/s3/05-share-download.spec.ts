@@ -34,7 +34,7 @@ test.beforeAll(async () => {
       storagePrefix: '', copyOnly: true, checksumPolicy: 'Required', compressionPolicy: 'Preferred',
       requiredVerifiedReplicaCount: 1, encryptionPolicy: 'Off',
       files: { paths: ['docs'], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' },
-      destinations: [{ storageProvider: 'local', storageConnectionId: null, storageExecutionLocation: 'Agent', isPrimary: true }],
+      destinations: [{ storageProvider: 'central', storageConnectionId: null, storageExecutionLocation: 'Backend', isPrimary: true }],
     },
   })
   ;({ runId } = await triggerAndWaitRun(tenant, tenantId, jobId))

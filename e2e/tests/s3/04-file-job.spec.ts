@@ -88,7 +88,7 @@ test('job detail renames a job, fires a scheduled occurrence on time, and pauses
       storagePrefix: '', copyOnly: true, checksumPolicy: 'Required', compressionPolicy: 'Preferred',
       requiredVerifiedReplicaCount: 1, encryptionPolicy: 'Off',
       files: { paths: ['docs'], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' },
-      destinations: [{ storageProvider: 'local', storageConnectionId: null, storageExecutionLocation: 'Agent', isPrimary: true }],
+      destinations: [{ storageProvider: 'central', storageConnectionId: null, storageExecutionLocation: 'Backend', isPrimary: true }],
     },
   })
   const w = watch(page)
@@ -125,7 +125,7 @@ test('job detail configures multi-destination replication and retention, verifie
       storagePrefix: '', copyOnly: true, checksumPolicy: 'Required', compressionPolicy: 'Preferred',
       requiredVerifiedReplicaCount: 1, encryptionPolicy: 'Off',
       files: { paths: ['docs'], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' },
-      destinations: [{ storageProvider: 'local', storageConnectionId: null, storageExecutionLocation: 'Agent', isPrimary: true }],
+      destinations: [{ storageProvider: 'central', storageConnectionId: null, storageExecutionLocation: 'Backend', isPrimary: true }],
     },
   })
 
