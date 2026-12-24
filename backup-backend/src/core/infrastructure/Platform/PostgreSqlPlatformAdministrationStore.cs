@@ -47,7 +47,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         var rows = await context.Database.SqlQuery<StoppedRow>($"""
             WITH stopped AS (
                 SELECT r."TenantId", t."Name", COUNT(*)::int AS "Copies",
-                       SUM(CASE WHEN r."ExecutionLocation" = 'Backend' AND r."StorageProvider" NOT IN ('sftp','google-drive')
+                       SUM(CASE WHEN r."ExecutionLocation" = 'Backend' AND r."StorageProvider" NOT IN ({StorageProviderTypes.Sftp}, {StorageProviderTypes.GoogleDrive})
                            AND r."DeleteOperationId" IS NULL THEN 1 ELSE 0 END)::int AS "Retryable"
                 FROM backup_replicas r
                 JOIN tenants t ON t."Id" = r."TenantId"

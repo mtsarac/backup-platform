@@ -12,9 +12,9 @@ import type { TenantDeletionReplica, TenantDeletionStatus } from './types'
 vi.mock('./api')
 
 const stopped: TenantDeletionReplica = { replicaId: 'r1', fileName: 'a1.bak', provider: 'sftp', storageName: 'Ofis NAS', state: 'stopped', canRetry: true, failureCode: 'access_denied' }
-const status: TenantDeletionStatus = { requestedAt: '2026-12-01T09:00:00Z', deleted: 4, waiting: 2, stopped: 1, retryable: 1, unverified: 0 }
-const done: TenantDeletionStatus = { ...status, waiting: 0, stopped: 0, retryable: 0 }
-const mount = (value: TenantDeletionStatus = status, editable = true) => {
+const status: TenantDeletionStatus & { requestedAt: string } = { requestedAt: '2026-12-01T09:00:00Z', deleted: 4, waiting: 2, stopped: 1, retryable: 1, unverified: 0 }
+const done: TenantDeletionStatus & { requestedAt: string } = { ...status, waiting: 0, stopped: 0, retryable: 0 }
+const mount = (value: TenantDeletionStatus & { requestedAt: string } = status, editable = true) => {
   const ui = <TenantDeletionPanel tenantId="tenant-a" tenantName="Acme A.Ş." status={value} editable={editable} />
   return renderPlatform(ui, {
     path: '/platform/tenants/tenant-a',

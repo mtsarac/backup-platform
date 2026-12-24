@@ -78,7 +78,7 @@ function reason(replica: TenantDeletionReplica) {
   return describeFailure(replica.failureCode, 'delete').what
 }
 
-export function TenantDeletionPanel({ tenantId, tenantName, status, editable }: { tenantId: string; tenantName: string; status: TenantDeletionStatus; editable: boolean }) {
+export function TenantDeletionPanel({ tenantId, tenantName, status, editable }: { tenantId: string; tenantName: string; status: TenantDeletionStatus & { requestedAt: string }; editable: boolean }) {
   useLanguage()
   const navigate = useNavigate()
   const [dialog, setDialog] = useState<'complete' | 'force' | null>(null)
@@ -102,7 +102,7 @@ export function TenantDeletionPanel({ tenantId, tenantName, status, editable }: 
       {editable && replica.canRetry && <Button variant="outline" size="sm" className="shrink-0" aria-label={tx("Yeniden dene: {0}", { "0": replica.fileName })} disabled={retry.isPending || retryAll.isPending} onClick={() => retry.mutate(replica.replicaId)}>{tx("Yeniden dene")}</Button>}
     </div> },
   ]
-  const started = status.requestedAt ? formatDateTime(status.requestedAt) : tx('Bilinmiyor')
+  const started = formatDateTime(status.requestedAt)
   const emptyMessage = data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx("Aramaya uygun kopya yok.") : tx("Bekleyen silme yok.")
 
   return <div className="space-y-4">
