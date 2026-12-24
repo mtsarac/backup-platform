@@ -37,7 +37,8 @@ export function FileRestoreConfirmStep({ agent, agentId, original, name, scope, 
   const failure = describeStartFailure(executionError)
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
       <Section card title={tx("Onay")} description={tx("Bilgileri kontrol edin. Onayınızdan sonra seçtiğiniz yedekleme bilgisayarı geri yüklemeyi başlatır.")}>
         <div className="space-y-4">
           <Facts>
@@ -57,9 +58,10 @@ export function FileRestoreConfirmStep({ agent, agentId, original, name, scope, 
           ]} />
         </div>
       </Section>
-      {precheckData && <Section card flush title={tx("Ön kontrol")}>
+      {precheckData && <Section card title={tx("Ön kontrol")}>
         <PrecheckResults data={precheckData} failed={false} passed={precheckPassed} fileArchive onRecheck={onRecheck} recheckDisabled={precheckStarting || restoreStarting} />
       </Section>}
+      </div>
       {failure && !confirmOpen && (failure instanceof ApiError ? <ErrorNotice error={failure} scope="restore" /> : <ErrorNotice {...failure} />)}
 
       <div className="flex flex-wrap justify-between gap-3">
