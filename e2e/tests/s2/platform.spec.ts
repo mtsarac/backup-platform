@@ -111,7 +111,13 @@ test.describe('platform-managed storage connection CRUD (/platform/storage/conne
       await expect(page.getByRole('dialog')).toBeHidden()
       await search(page, name)
 
-      await expect(rowFor(page, name)).toContainText(lockTenant.tenantName)
+      await page.getByRole('button', { name: 'Sütunlar' }).click()
+      await page.getByRole('checkbox', { name: 'Sahiplik' }).check()
+      await expect(rowFor(page, name)).toContainText('Platform')
+      await rowFor(page, name).getByRole('button', { name: /^İşlemler - / }).click()
+      await page.getByRole('menuitem', { name: 'Teknik ayrıntılar' }).click()
+      await expect(page.getByRole('dialog', { name: 'Teknik ayrıntılar' })).toContainText('Platform yönetimli')
+      await page.getByRole('dialog', { name: 'Teknik ayrıntılar' }).getByRole('button', { name: 'Kapat' }).last().click()
 
       // A second central connection for the same tenant is refused cleanly
       const again = await openAddDialog(page)
@@ -145,6 +151,7 @@ test.describe('platform-managed storage connection CRUD (/platform/storage/conne
       await signInAs(page, lockTenant.account)
       await page.goto(`/tenants/${lockTenant.tenantId}/storage`)
       await page.getByRole('searchbox', { name: 'Bağlantı ara' }).fill(renamed)
+      await expect(page.getByRole('row').filter({ hasText: renamed })).toContainText('Platform yöneticisi')
 
       await signInPlatform(page)
       await page.goto(listUrl)
@@ -156,10 +163,21 @@ test.describe('platform-managed storage connection CRUD (/platform/storage/conne
       await expect(page.getByRole('menuitem', { name: 'Platform kilidi koy' })).toBeVisible()
       await page.keyboard.press('Escape')
 
-      // Ownership filter switches between TenantManaged (edit quotaScope on default Local) and PlatformManaged
+      const tenantS3 = uniq('tenant-s3')
+      await lockTenant.api.call('POST', `/api/tenants/${lockTenant.tenantId}/storage-connections`, { providerType: 's3', name: tenantS3, configuration: { endpoint: 'https://minio:9000', bucket: 's2bucket', region: 'us-east-1' }, secret: { accessKey: 's2minio', secretKey: 'S2-minio-pass-1' } }, [200, 201])
       await page.getByRole('button', { name: /^Sahiplik/ }).first().click()
       await page.getByRole('button', { name: 'Çalışma alanı yönetimli', exact: true }).click()
       await expect(rowFor(page, renamed)).toHaveCount(0)
+      await page.getByRole('searchbox', { name: /Depolama hedefi ara|Ara/i }).fill(lockTenant.tenantName)
+      const tenantManagedRow = rowFor(page, tenantS3).first()
+      await expect(tenantManagedRow).toBeVisible()
+      await tenantManagedRow.getByRole('button', { name: /^İşlemler - / }).click()
+      await page.getByRole('menuitem', { name: 'Düzenle' }).click()
+      const tEdit = page.getByRole('dialog')
+      await expect(tEdit.getByLabel('Ad', { exact: true })).toBeDisabled()
+      await tEdit.getByLabel('Kota kapsamı').fill('tenant-s2')
+      await tEdit.getByRole('button', { name: 'Kaydet' }).click()
+      await expect(tEdit).toBeHidden()
       await page.getByRole('button', { name: /^Sahiplik/ }).first().click()
       await page.getByRole('button', { name: 'Platform yönetimli', exact: true }).click()
       await search(page, renamed)
