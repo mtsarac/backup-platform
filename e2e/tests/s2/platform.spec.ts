@@ -393,8 +393,6 @@ test.describe('platform notification transports & retention settings', () => {
     await page.getByRole('button', { name: /^(?:Kur|Değiştir) - Bildirim geçmişi saklama süresi$/ }).click()
     await expect(page.getByLabel('Saklama süresi (gün)')).toHaveValue('120')
 
-    // 2. Audit & share history retention on tenant settings
-
     await page.goto(`/tenants/${s.tenantId}/settings/retention`)
 
     const auditInput = page.getByLabel('Saklama süresi (gün)')
