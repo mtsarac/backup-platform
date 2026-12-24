@@ -25,6 +25,13 @@
         "design-language/no-em-dash": "error",
         "design-language/no-comments": "error"
       }
+    },
+    {
+      "files": ["src/**/*.ts", "src/**/*.tsx"],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "src/lib/format.ts", "src/pages/backups/backup-detail-page.tsx", "src/features/storage-connections/labels.ts", "src/features/storage-connections/connection-detail.tsx"],
+      "rules": {
+        "design-language/no-hand-format": "error"
+      }
     }
   ]
 }

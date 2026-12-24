@@ -104,7 +104,7 @@ describe('Platform Storage Usage Page states and operations', () => {
     const details = within(await screen.findByRole('dialog', { name: 'Teknik ayrıntılar' }))
     expect(details.getByText('policy-1')).toBeInTheDocument()
     expect(details.getByRole('button', { name: 'Politika kimliği kopyala' })).toBeInTheDocument()
-    expect(details.getByText('5000000000')).toBeInTheDocument()
+    expect(details.getByText('5.000.000.000')).toBeInTheDocument()
     expect(details.getByText('LogicalArtifactBytes')).toBeInTheDocument()
   })
 

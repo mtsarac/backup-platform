@@ -129,7 +129,7 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 - A shortened label MUST keep its full text available on hover, keyboard focus and touch, and showing it MUST NOT start the action behind it. (browser check; pending #1038)
 - A page description, hint or error MUST wrap and MUST NOT be cut. (browser check; pending #1038)
 - Switching Turkish and English MUST keep controls and table columns in place. (browser check; pending #1038)
-- Sizes, dates, durations and percentages MUST use the shared formatters in `src/lib/format.ts`. A missing or unknown value MUST show as such, never as zero. (component test; pending #1039 for remaining manual formatting)
+- Sizes, dates, durations and percentages MUST use the shared formatters in `src/lib/format.ts`. A missing or unknown value MUST show as such, never as zero. (component test and lint)
 - At 200% text size, content and function MUST remain complete, with nothing lost. (browser check; pending #1038)
 
 ## Outcomes
@@ -177,7 +177,8 @@ Lint is not the whole document. These are exactly the rules it checks today.
 - `no-decorative-effects`: `bg-gradient-*`, an arbitrary linear, radial or conic gradient, `from-`, `via-` or `to-*`, `backdrop-blur*`, `blur*`, `drop-shadow*` or `shadow*` (except `shadow-none`) in a JSX class string.
 - `no-em-dash`: an em dash in a string literal, template text, JSX text or identifier.
 - `no-comments`: any comment except a tooling directive (`@ts-`, oxlint or eslint, `@vitest`, biome, istanbul or c8, `#__PURE__`, `// <`).
-- Production scope: the visual rules are errors on `src/features/**/*.tsx`, `src/pages/**/*.tsx`, `src/components/data/**/*.tsx` and `src/components/layout/**/*.tsx`, excluding tests. Em dash and comments are errors on all `src/**/*.ts` and `src/**/*.tsx`. `src/lib/api/generated.ts` is ignored.
+- `no-hand-format`: `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString` or `toFixed`, an `Intl.NumberFormat` or `Intl.RelativeTimeFormat`, or an `Intl.DateTimeFormat` with `dateStyle` or `timeStyle`, outside `src/lib/format.ts`. Calendar weekday and month labels and `formatToParts` parsing are not display formatting and stay allowed.
+- Production scope: the visual rules are errors on `src/features/**/*.tsx`, `src/pages/**/*.tsx`, `src/components/data/**/*.tsx` and `src/components/layout/**/*.tsx`, excluding tests. Em dash, comments and hand formatting are errors on all `src/**/*.ts` and `src/**/*.tsx`, excluding tests and `src/lib/format.ts` for hand formatting. `src/lib/api/generated.ts` is ignored. Hand formatting is exempt in `src/pages/backups/backup-detail-page.tsx`, `src/features/storage-connections/labels.ts` and `src/features/storage-connections/connection-detail.tsx` until PR #1145 lands and the exemption is removed on rebase.
 - Pending #1040: lint does not yet report Tailwind 4 `bg-linear-*`, `bg-radial*` or `bg-conic*`, does not check emoji or animation, and has no test of the production configuration.
 
 ## Changing this document

@@ -13,6 +13,7 @@ import { QuotaConnectionPicker } from '@/features/storage-connections/quota-conn
 import type { AccountingMode, EnforcementMode, QuotaPolicy, QuotaPolicyInput, ScopeKind, ScopeSelector } from '@/features/storage/types'
 import { useCreateQuotaPolicy, useUpdateQuotaPolicy } from './hooks'
 import { Select } from '@/components/ui/text-input'
+import { formatPercent } from '@/lib/format'
 
 interface Props {
   policy?: QuotaPolicy
@@ -113,7 +114,7 @@ export function QuotaPolicyDialog({ policy, onClose }: Props) {
   if (confirmation && policy) return <ConfirmDialog destructive={false} open title={tx("Kota politikası değiştirilsin mi?")}
     consequence={{
       what: <div className="space-y-2">
-        <p>{tx("“{0}” için uyarı eşiği %{1} → %{2}, kritik eşik %{3} → %{4} olur.", { "0": policy.name, "1": policy.warningThresholdPercent, "2": confirmation.warningThresholdPercent, "3": policy.criticalThresholdPercent, "4": confirmation.criticalThresholdPercent })}</p>
+        <p>{tx("“{0}” için uyarı eşiği {1} → {2}, kritik eşik {3} → {4} olur.", { "0": policy.name, "1": formatPercent(policy.warningThresholdPercent, { maximumFractionDigits: 0 }), "2": formatPercent(confirmation.warningThresholdPercent, { maximumFractionDigits: 0 }), "3": formatPercent(policy.criticalThresholdPercent, { maximumFractionDigits: 0 }), "4": formatPercent(confirmation.criticalThresholdPercent, { maximumFractionDigits: 0 }) })}</p>
         <p>{tx("Hesaplama: {0}. Sınırda yapılacak işlem: {1}. Kapsam: {2}.", { "0": accountingModeLabels[confirmation.accountingMode], "1": enforcementModeLabels[confirmation.enforcementMode], "2": scopeLabels(confirmation.includedStorageScopes).join('; ') })}</p>
         {!confirmation.enabled && <p>{tx("Politika devre dışı kalır; bu politikaya bağlı çalışma alanları varsayılan politikaya geçer.")}</p>}
       </div>,

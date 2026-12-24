@@ -154,7 +154,35 @@ const noLiteralColors = {
   },
 }
 
+const HAND_FORMAT_METHODS = new Set(['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString', 'toFixed'])
+
+const noHandFormat = {
+  meta: { type: 'problem', docs: { description: 'Sizes, dates, durations and percentages must use the shared formatters in src/lib/format.ts' } },
+  create(context) {
+    const check = (node) => {
+      const callee = node.callee
+      if (!callee || callee.type !== 'MemberExpression' || callee.computed) return
+      const method = callee.property.name ?? callee.property.value
+      if (HAND_FORMAT_METHODS.has(method)) {
+        context.report({ node, message: 'Hand-made formatting is not allowed. Use the shared formatters in src/lib/format.ts.' })
+        return
+      }
+      if (callee.object.type !== 'Identifier' || callee.object.name !== 'Intl') return
+      if (method === 'NumberFormat' || method === 'RelativeTimeFormat') {
+        context.report({ node, message: 'Hand-made formatting is not allowed. Use the shared formatters in src/lib/format.ts.' })
+        return
+      }
+      if (method !== 'DateTimeFormat') return
+      const options = node.arguments[1]
+      if (options?.type !== 'ObjectExpression') return
+      const displays = options.properties.some((property) => property.type === 'Property' && ['dateStyle', 'timeStyle'].includes(property.key.name ?? property.key.value))
+      if (displays) context.report({ node, message: 'Hand-made date formatting is not allowed. Use the shared formatters in src/lib/format.ts.' })
+    }
+    return { CallExpression: check, NewExpression: check }
+  },
+}
+
 export default {
   meta: { name: 'design-language' },
-  rules: { 'no-raw-table': rawTag, 'no-base-control': baseControl, 'no-em-dash': noEmDash, 'no-comments': noComments, 'no-literal-colors': noLiteralColors, 'no-palette-classes': noPaletteClasses, 'no-decorative-effects': noDecorativeEffects },
+  rules: { 'no-raw-table': rawTag, 'no-base-control': baseControl, 'no-em-dash': noEmDash, 'no-comments': noComments, 'no-literal-colors': noLiteralColors, 'no-palette-classes': noPaletteClasses, 'no-decorative-effects': noDecorativeEffects, 'no-hand-format': noHandFormat },
 }

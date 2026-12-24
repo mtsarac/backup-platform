@@ -7,6 +7,7 @@ import { useSaveBandwidthProfile } from './hooks'
 import type { BandwidthProfile, TransferScheduleWindowDto } from './types'
 import { DAYS } from './schedule'
 import { formatBandwidth, parseBandwidth } from './units'
+import { formatTimeOnly } from '@/lib/format'
 import { Select } from '@/components/ui/text-input'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -108,7 +109,7 @@ export function ProfileDialog({ profile, minimum, maximum, onClose }: {
               {windows.map((w, idx) => (
                 <div key={idx} className="flex items-center justify-between rounded-sm border border-border px-3 py-1.5 text-xs">
                   <span>
-                    <strong>{DAYS.find(d => d.value === w.dayOfWeek)?.label()}</strong>: {w.startTime.slice(0, 5)} - {w.endTime.slice(0, 5)} &rarr; {w.bytesPerSecond === 0 ? tx("Aktarımı duraklat") : formatBandwidth(w.bytesPerSecond)}
+                    <strong>{DAYS.find(d => d.value === w.dayOfWeek)?.label()}</strong>: {formatTimeOnly(w.startTime)} - {formatTimeOnly(w.endTime)} &rarr; {w.bytesPerSecond === 0 ? tx("Aktarımı duraklat") : formatBandwidth(w.bytesPerSecond)}
                   </span>
                   <Button variant="destructive" size="sm" onClick={() => removeWindow(idx)}>{tx("Kaldır")}</Button>
                 </div>
