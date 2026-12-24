@@ -160,7 +160,7 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
 
         DateTimeOffset shared = default;
         string[] sameSecond = [];
-        for (var attempt = 0; attempt < 5 && sameSecond.Length == 0; attempt++)
+        for (var attempt = 0; attempt < 30 && sameSecond.Length == 0; attempt++)
         {
             await sql.ExecuteAsync("WHILE DATEPART(millisecond, SYSDATETIME()) > 100 WAITFOR DELAY '00:00:00.010'");
             await sql.ExecuteAsync($"INSERT [{source}].dbo.Rows VALUES ({++row})");

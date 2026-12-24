@@ -562,4 +562,19 @@ public sealed class RestorePointResolverTests
         Assert.True(RestorePlanValidator.Check(resolution, members).IsValid);
         Assert.False(RestorePointResolver.Resolve(members, log.BackupFinishedAt, Now).Target!.IsCovered);
     }
+
+    [Fact]
+    public void An_idle_log_over_the_spring_clock_change_keeps_the_restore_points()
+    {
+        var full = Full(T0);
+        var idle = Log(T0.AddMinutes(15), 200m, 250m, lastValid: T0.AddMinutes(-50));
+
+        var alone = SinglePath(RestorePointResolver.Resolve([full, idle], null, Now));
+        Assert.Equal((T0, T0), (alone.EarliestAt, alone.LatestAt));
+
+        var next = Log(T0.AddMinutes(30), 250m, 300m);
+        var resolution = RestorePointResolver.Resolve([full, idle, next], T0.AddMinutes(20), Now);
+        Assert.Equal((T0, T0.AddMinutes(30)), (SinglePath(resolution).EarliestAt, SinglePath(resolution).LatestAt));
+        Assert.Equal([full.ArtifactId, idle.ArtifactId, next.ArtifactId], resolution.Target!.Members.Select(member => member.ArtifactId));
+    }
 }
