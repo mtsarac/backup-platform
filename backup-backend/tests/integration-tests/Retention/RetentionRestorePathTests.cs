@@ -822,6 +822,48 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
         Assert.Equal(ReplicaRepairFailureCodes.ArtifactExpired, expired.DenialCode);
         Assert.Contains(discovered, operation => operation.ArtifactId == neededId);
         Assert.DoesNotContain(discovered, operation => operation.ArtifactId == retiredId);
+        await using var context = fixture.CreatePlatformContext();
+        Assert.False(await context.ReplicaRepairRefusals.AnyAsync(refusal => refusal.ArtifactId == retiredId));
+        Assert.False(await context.AuditEvents.AnyAsync(audit => audit.TenantId == agent.TenantId && audit.TargetId == retiredId.ToString("D")
+            && audit.Action.Contains("repair")));
+    }
+
+    private sealed class DecisionCounter : DbCommandInterceptor
+    {
+        public int Count;
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("FROM backup_jobs", StringComparison.Ordinal) && command.CommandText.Contains("FOR SHARE", StringComparison.Ordinal))
+                Interlocked.Increment(ref Count);
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    public async Task Repair_discovery_decides_once_per_job_however_many_backups_have_expired(int expired)
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await new Quota.QuotaWorld(fixture).AgentAsync();
+        var job = await AddChainJobAsync(harness, agent, Keep(10), missingProvider: "sftp");
+        await CompleteFullAsync(harness, store, agent, job, "decided-full", T0, Chain(T0.AddMinutes(1), first: ExactLsn, last: ExactLsn + 10));
+        for (var index = 1; index <= expired; index++)
+        {
+            var at = index < expired ? T0.AddMinutes(index * 5) : T0.AddDays(20);
+            await CompleteLogAsync(store, agent, job, $"decided-log-{index}", at,
+                Chain(at.AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + index * 10, last: ExactLsn + index * 10 + 10));
+        }
+        var counter = new DecisionCounter();
+        var repair = new ReplicaRepairStoreFacade(new DbContextOptionsBuilder<PlatformDbContext>(fixture.Options).AddInterceptors(counter).Options);
+
+        var discovered = await repair.DiscoverEligibleRepairsAsync(T0.AddDays(25), 50, default, agent.TenantId);
+
+        Assert.Equal(expired + 1, discovered.Count);
+        Assert.Equal(1, counter.Count);
     }
 
     private sealed record KeptLog(StoreAgent Agent, BackupJob Job, Guid Full, Guid EarlyLog, Guid Kept, Guid LaterLog, Guid NewFull);
