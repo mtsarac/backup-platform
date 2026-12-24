@@ -88,6 +88,8 @@ public sealed class ShareAndDownloadHistoryIntegrationTests(PostgreSqlFixture fi
 
         var byShare = await AttemptsAsync(platform, $"/api/platform/download-attempts?shareId={shareId}");
         Assert.Equal(new[] { completedId, failedId }.Order(), byShare.Select(item => item.GetProperty("id").GetGuid()).Order());
+        var bySearch = await AttemptsAsync(platform, $"/api/platform/download-attempts?search=%23{shareId.ToString()[..8]}");
+        Assert.Equal(new[] { completedId, failedId }.Order(), bySearch.Select(item => item.GetProperty("id").GetGuid()).Order());
 
         var completed = Assert.Single(await AttemptsAsync(platform, $"/api/platform/download-attempts?shareId={shareId}&result=Completed"));
         Assert.Equal(completedId, completed.GetProperty("id").GetGuid());
@@ -239,6 +241,17 @@ public sealed class ShareAndDownloadHistoryIntegrationTests(PostgreSqlFixture fi
         Assert.Empty(await AttemptsAsync(own.Admin, $"{history}?shareId={Guid.NewGuid()}"));
         Assert.Empty(await AttemptsAsync(own.Admin, $"{history}?artifactId={other.Accepted.ArtifactId}"));
         Assert.Empty(await AttemptsAsync(own.Admin, $"{history}?artifactId={Guid.NewGuid()}"));
+
+        using (await ownPlatform.SendAsync(HttpMethod.Post, $"{own.ArtifactPath}/downloads", new { shareId = otherShare })) { }
+        Assert.Contains(await AttemptsAsync(ownPlatform, $"/api/platform/download-attempts?tenantId={ownTenant}&search={otherShare}"), item => item.GetProperty("shareId").GetGuid() == otherShare);
+        Assert.Empty(await AttemptsAsync(own.Admin, $"{history}?search={otherShare}"));
+        Assert.Empty(await AttemptsAsync(own.Admin, $"{history}?search={otherShare.ToString()[..8]}"));
+        Assert.NotEmpty(await AttemptsAsync(own.Admin, $"{history}?search={ownShare}"));
+        Assert.NotEmpty(await AttemptsAsync(own.Admin, $"{history}?search=%23{ownShare.ToString()[..8]}"));
+        Assert.NotEmpty(await AttemptsAsync(own.Admin, $"{history}?search={own.Accepted.ArtifactId}"));
+        Assert.NotEmpty(await AttemptsAsync(own.Admin, $"{history}?search={own.Accepted.ArtifactId.ToString()[..13]}"));
+        var userId = mine.First().GetProperty("initiatingUserId").GetGuid();
+        Assert.NotEmpty(await AttemptsAsync(own.Admin, $"{history}?search={userId}"));
 
         using var foreignRoot = await own.Admin.GetAsync($"{other.Root}/backup-shares/download-attempts");
         Assert.NotEqual(HttpStatusCode.OK, foreignRoot.StatusCode);

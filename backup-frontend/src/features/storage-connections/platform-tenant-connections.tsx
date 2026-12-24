@@ -19,7 +19,7 @@ export function PlatformTenantConnections({ tenantId, tenantName, editable: allo
   const providers = usePlatformProviders()
   const ops = usePlatformConnectionOps()
   const [adding, setAdding] = useState(false)
-  return <Section title={tx("Depolama bağlantıları")} description={tx("Tenant'ın backup hedefleri. Devre dışı bırakmak yalnızca yeni backup'ları engeller; mevcut Replica'lar silinmez.")}
+  return <Section card flush title={tx("Depolama bağlantıları")} description={tx("Tenant'ın backup hedefleri. Devre dışı bırakmak yalnızca yeni backup'ları engeller; mevcut Replica'lar silinmez.")}
     actions={editable && <Button variant="outline" size="sm" onClick={() => setAdding(true)}><Plus className="size-3.5" aria-hidden="true" />{tx("Managed target ekle")}</Button>}>
     {isForbidden(connections.error)
       ? <AccessDenied what={platformOnlyMessage()} />
