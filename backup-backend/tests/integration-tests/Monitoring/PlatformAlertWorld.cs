@@ -1,5 +1,7 @@
 using BackupPlatform.Api.Monitoring;
 using BackupPlatform.Application.Monitoring;
+using BackupPlatform.Domain.Agents;
+using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Monitoring;
@@ -47,7 +49,7 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
     public PostgreSqlPlatformAlertStore Store() => new(Database.Options, Clock);
 
     public PlatformAlertService Service(IPlatformStatusSnapshotSource source) =>
-        new(Store(), source, Monitoring, Clock, NullLogger<PlatformAlertService>.Instance);
+        new(Store(), source, Monitoring, Notifications, Clock, NullLogger<PlatformAlertService>.Instance);
 
     public PlatformAlertMailer Mailer() => new(
         new PostgreSqlNotificationStore(Database.Options, Clock), Secrets, new NotificationNetworkGuard(Notifications),
@@ -201,5 +203,104 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
     {
         await using var context = Database.CreatePlatformContext();
         return await context.AuditEvents.AsNoTracking().Where(audit => audit.Action.StartsWith("platform_alert_settings")).OrderBy(audit => audit.At).ToListAsync();
+    }
+
+    public async Task<(Guid TenantId, string TenantName, Guid JobId, Guid RunId)> SeedFailedRunAsync(
+        DateTimeOffset completedAt, string tenantName = "Acme", string? reason = BackupFailureCodes.InternalError,
+        BackupStatus status = BackupStatus.Failed, Guid? tenantId = null)
+    {
+        await using var context = Database.CreatePlatformContext();
+        var tenant = tenantId is { } existing
+            ? await context.Tenants.SingleAsync(row => row.Id == new TenantId(existing))
+            : new Tenant(TenantId.New(), tenantName);
+        if (tenantId is null) context.Tenants.Add(tenant);
+        var agent = new Agent(AgentId.New(), tenant.Id, new AgentSoftware(AgentPlatform.Linux, new Version(1, 0), new AgentProtocolVersion(1, 0)));
+        var job = new BackupJob(Guid.NewGuid(), tenant.Id, "Database", agent.Id, BackupStoreHarness.Configuration(), completedAt.AddMinutes(-10));
+        var token = Guid.NewGuid();
+        var run = new BackupRun(Guid.NewGuid(), tenant.Id, job.Id, agent.Id, job.Configuration, Guid.NewGuid().ToString("N"), completedAt.AddMinutes(-5));
+        run.QueueFirstAttempt(Guid.NewGuid(), completedAt.AddMinutes(-5));
+        run.Claim(token, completedAt.AddMinutes(-4), TimeSpan.FromMinutes(10));
+        run.Start(token, completedAt.AddMinutes(-3), "1.0", "1.0", "linux");
+        run.Complete(token, completedAt, new BackupCompletion(status, reason, null, []));
+        context.Agents.Add(agent);
+        context.BackupJobs.Add(job);
+        context.BackupRuns.Add(run);
+        await context.SaveChangesAsync();
+        return (tenant.Id.Value, tenant.Name, job.Id, run.Id);
+    }
+
+    public async Task FailAgainAsync(Guid runId, DateTimeOffset completedAt, bool automatic = false)
+    {
+        await using var context = Database.CreatePlatformContext();
+        var run = await context.BackupRuns.Include(candidate => candidate.Attempts).Include(candidate => candidate.Facts)
+            .AsSplitQuery().SingleAsync(candidate => candidate.Id == runId);
+        var startedAt = completedAt.AddMinutes(-2);
+        if (automatic)
+            Assert.True(run.StartScheduledRetry(Guid.NewGuid(), startedAt));
+        else
+            Assert.Equal(BackupManualRetryResult.Started, run.RequestManualRetry(Guid.NewGuid(), startedAt));
+        await context.SaveChangesAsync();
+
+        var token = Guid.NewGuid();
+        run.Claim(token, startedAt, TimeSpan.FromMinutes(10));
+        run.Start(token, completedAt.AddMinutes(-1), "1.0", "1.0", "linux");
+        run.Complete(token, completedAt, new BackupCompletion(BackupStatus.Failed, BackupFailureCodes.AuthenticationFailed, null, []));
+        await context.SaveChangesAsync();
+    }
+
+    public async Task SucceedAfterManualRetryAsync(Guid runId, DateTimeOffset completedAt)
+    {
+        await using var context = Database.CreatePlatformContext();
+        var run = await context.BackupRuns.Include(candidate => candidate.Attempts).Include(candidate => candidate.Facts)
+            .AsSplitQuery().SingleAsync(candidate => candidate.Id == runId);
+        var startedAt = completedAt.AddMinutes(-2);
+        Assert.Equal(BackupManualRetryResult.Started, run.RequestManualRetry(Guid.NewGuid(), startedAt));
+        await context.SaveChangesAsync();
+
+        var token = Guid.NewGuid();
+        run.Claim(token, startedAt, TimeSpan.FromMinutes(10));
+        run.Start(token, completedAt.AddMinutes(-1), "1.0", "1.0", "linux");
+        var checksum = new string('b', 64);
+        var artifact = new BackupArtifact(Guid.NewGuid(), run.TenantId, run.CurrentAttempt.Id, 1024,
+            checksum, checksum, "sha256", completedAt, "{}", "{}");
+        var connectionId = Guid.NewGuid();
+        context.StorageConnections.Add(new StorageConnection(connectionId, run.TenantId, $"Central {Guid.NewGuid():N}"[..20], "central",
+            StorageOwnership.PlatformManaged, StorageQuotaScopes.Managed, new Dictionary<string, string>(), false, completedAt));
+        artifact.AddReplica(new BackupReplica(Guid.NewGuid(), run.TenantId, artifact.Id, "central", "default",
+            "backup.bak", 1024, checksum, "sha256", "Verified", "ReadBack", completedAt, completedAt,
+            BackupStorageExecutionLocation.Backend, storageConnectionId: connectionId));
+        run.Complete(token, completedAt, new BackupCompletion(BackupStatus.Succeeded, null, artifact, []));
+        await context.SaveChangesAsync();
+    }
+
+    public async Task DuplicateFailureFactAsync(Guid runId)
+    {
+        await using var context = Database.CreatePlatformContext();
+        var failed = await context.BackupLifecycleFacts.SingleAsync(fact => fact.RunId == runId && fact.Kind == "BackupRunFailed");
+        context.BackupLifecycleFacts.Add(new BackupLifecycleFact(Guid.NewGuid(), failed.TenantId, failed.RunId,
+            failed.AttemptId, failed.Kind, failed.At));
+        await context.SaveChangesAsync();
+    }
+
+    public async Task<DateTimeOffset?> DigestWatermarkAsync()
+    {
+        await using var context = Database.CreatePlatformContext();
+        return await context.PlatformFailedRunDigestState.AsNoTracking()
+            .Where(row => row.Id == PlatformFailedRunDigestState.SingletonId)
+            .Select(row => (DateTimeOffset?)row.WatermarkAt).SingleOrDefaultAsync();
+    }
+
+    public async Task AgeLastDigestAsync(TimeSpan age)
+    {
+        await using var context = Database.CreatePlatformContext();
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE platform_failed_run_digest_state SET "LastDigestAt" = "LastDigestAt" - {age} WHERE "Id" = {PlatformFailedRunDigestState.SingletonId}
+            """);
+    }
+
+    public async Task<int> DigestEntryCountAsync()
+    {
+        await using var context = Database.CreatePlatformContext();
+        return await context.PlatformFailedRunDigestEntries.CountAsync();
     }
 }

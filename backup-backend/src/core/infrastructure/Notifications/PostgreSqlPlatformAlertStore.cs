@@ -1,5 +1,6 @@
 using BackupPlatform.Application.Monitoring;
 using BackupPlatform.Domain.Audit;
+using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Monitoring;
 using BackupPlatform.Domain.Notifications;
@@ -154,6 +155,7 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
                       where delivery.Id == deliveryId
                          && !delivery.EventKey.EndsWith(".recovered")
                          && !delivery.ConditionKey.StartsWith("transport:")
+                         && !delivery.ConditionKey.StartsWith("runs:")
                          && !context.PlatformAlertConditions.Any(condition => condition.Key == delivery.ConditionKey && condition.State == PlatformAlertState.Active)
                       select delivery.Id).AnyAsync(cancellationToken))
         {
@@ -189,8 +191,14 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
         var conditions = await context.PlatformAlertConditions
             .Where(condition => condition.State == PlatformAlertState.Resolved && condition.ResolvedAt < conditionCutoff)
             .ExecuteDeleteAsync(cancellationToken);
+        var watermark = await context.PlatformFailedRunDigestState.AsNoTracking()
+            .Where(row => row.Id == PlatformFailedRunDigestState.SingletonId)
+            .Select(row => (DateTimeOffset?)row.WatermarkAt).SingleOrDefaultAsync(cancellationToken);
+        var entries = watermark is { } at
+            ? await context.PlatformFailedRunDigestEntries.Where(entry => entry.CompletedAt < at).ExecuteDeleteAsync(cancellationToken)
+            : 0;
         await transaction.CommitAsync(cancellationToken);
-        return deliveries + conditions;
+        return deliveries + conditions + entries;
     }
 
     private sealed class Session(PlatformOperationsDbContext context) : IPlatformAlertSession
@@ -210,7 +218,8 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
         public Task<int> CountDeliveriesSinceAsync(string transport, DateTimeOffset since) =>
             context.PlatformAlertDeliveries.CountAsync(delivery => delivery.Transport == transport
                 && delivery.CreatedAt >= since && delivery.Status != NotificationDeliveryStatus.Suppressed
-                && !delivery.ConditionKey.StartsWith("transport:"));
+                && !delivery.ConditionKey.StartsWith("transport:")
+                && !delivery.ConditionKey.StartsWith("runs:"));
 
         public Task<int> CountTestDeliveriesSinceAsync(DateTimeOffset since) =>
             context.PlatformAlertDeliveries.CountAsync(delivery => delivery.ConditionKey.StartsWith("transport:") && delivery.CreatedAt >= since);
@@ -261,7 +270,50 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
                    where user.Role == UserRole.PlatformAdmin && !user.IsManuallyDisabled
                        && !user.IsNoMembershipDisabled && user.DeletionRequestedAt == null && credential.Email != null
                    select credential.Email!).Distinct().OrderBy(email => email).ToListAsync();
+        public Task<PlatformFailedRunDigestState?> GetFailedRunDigestStateAsync() =>
+            context.PlatformFailedRunDigestState.SingleOrDefaultAsync(row => row.Id == PlatformFailedRunDigestState.SingletonId);
 
+        public void AddFailedRunDigestState(PlatformFailedRunDigestState state) => context.PlatformFailedRunDigestState.Add(state);
+
+        public async Task<IReadOnlyList<FailedRunDigestRow>> RecordFailedRunsDigestedAsync(DateTimeOffset since) =>
+            await context.Database.SqlQuery<FailedRunDigestRow>($"""
+                WITH facts AS MATERIALIZED (
+                    SELECT f."RunId", f."At", f."TenantId", a."Status" AS "TerminalStatus",
+                           a."Number" AS "AttemptNumber",
+                           COALESCE(a."TerminalReason", CASE a."Status" WHEN {(int)BackupStatus.AgentLost} THEN 'AgentLost' END) AS "TerminalReason"
+                    FROM backup_lifecycle_facts f
+                    JOIN backup_run_attempts a ON a."Id" = f."AttemptId" AND a."TenantId" = f."TenantId"
+                    WHERE f."At" >= {since} AND f."Kind" = 'BackupRunFailed'
+                      AND NOT EXISTS (
+                          SELECT 1 FROM platform_failed_run_digest_entries e
+                          WHERE e."RunId" = f."RunId" AND e."TerminalStatus" = a."Status" AND e."AttemptNumber" = a."Number"
+                      )
+                    ORDER BY f."At"
+                    LIMIT {FailedRunDigestPolicy.PassLimit}
+                ), inserted AS (
+                    INSERT INTO platform_failed_run_digest_entries
+                        ("RunId", "TerminalStatus", "AttemptNumber", "CompletedAt", "TenantId", "TerminalReason")
+                    SELECT "RunId", "TerminalStatus", "AttemptNumber", "At", "TenantId", "TerminalReason" FROM facts
+                    ON CONFLICT ("RunId", "TerminalStatus", "AttemptNumber") DO NOTHING
+                    RETURNING "RunId", "TenantId", "TerminalReason", "CompletedAt", "AttemptNumber"
+                ), grouped AS (
+                    SELECT d."TenantId", d."TerminalReason", count(*)::int AS "Count", max(d."CompletedAt") AS "LatestCompletedAt",
+                           (array_agg(d."RunId" ORDER BY d."CompletedAt" DESC, d."RunId" DESC))[1] AS "RepresentativeRunId"
+                    FROM inserted d
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM backup_run_attempts newer
+                        WHERE newer."RunId" = d."RunId" AND newer."TenantId" = d."TenantId"
+                          AND newer."Number" > d."AttemptNumber" AND newer."Status" = {(int)BackupStatus.Succeeded}
+                    )
+                    GROUP BY d."TenantId", d."TerminalReason"
+                )
+                SELECT g."TenantId" AS "TenantId", t."Name" AS "TenantName", g."TerminalReason" AS "TerminalReason",
+                       g."Count" AS "Count", r."JobId" AS "RepresentativeJobId", g."RepresentativeRunId" AS "RepresentativeRunId",
+                       g."LatestCompletedAt" AS "LatestCompletedAt"
+                FROM grouped g
+                JOIN tenants t ON t."Id" = g."TenantId"
+                JOIN backup_runs r ON r."Id" = g."RepresentativeRunId" AND r."TenantId" = g."TenantId"
+                """).ToListAsync();
         public void AddDelivery(PlatformAlertDelivery delivery) => context.PlatformAlertDeliveries.Add(delivery);
     }
 }

@@ -42,6 +42,7 @@ public static class MappedTableInventory
         "login_throttle_entries", "notification_history_settings", "notification_transport_settings",
         "passkey_challenges", "passkey_credentials", "password_credentials", "plans", "platform_agent_settings",
         "platform_alert_conditions", "platform_alert_deliveries", "platform_alert_settings",
+        "platform_failed_run_digest_state",
         "platform_audit_retention_settings", "platform_secrets", "quota_policies", "recovery_codes",
         "storage_areas", "totp_credentials", "transfer_schedule_windows", "user_sessions", "users"
     ];
@@ -69,6 +70,8 @@ public static class MappedTableInventory
         new("notification_events", MappedTableAccess.TenantSensitiveSpecialCase,
             "read: TenantId equals the session tenant, the event of a notification of the signed-in user, or a platform operation; write: TenantId equals the session tenant, or a platform operation",
             "a notification event belongs to one tenant; platform-wide events carry no tenant; a user reads only the events of their own notifications"),
+        new("platform_failed_run_digest_entries", MappedTableAccess.TenantSensitiveSpecialCase,
+            PlatformOnlyText, PlatformOnlyBasis),
         new("tenant_memberships", MappedTableAccess.TenantSensitiveSpecialCase,
             "read: TenantId equals the session tenant, UserId is the signed-in user, or a platform operation; write: TenantId equals the session tenant, or a platform operation",
             "the bootstrap membership lookup runs with the signed-in user before a tenant identity exists; a tenant sees only its own memberships and only the user sees their own rows"),

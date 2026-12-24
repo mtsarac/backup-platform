@@ -61,6 +61,8 @@ services:
       # Signed agent updates: published releases live on a volume (they were lost on every recreate) and the manifest signing public key (PEM, "\n" escaped in .env) is trusted under the key id "release"; unset means no update can be published.
       AgentUpdates__PackagesDirectory: /app/agent-updates
       AgentUpdates__TrustedKeys__release: ${AGENT_UPDATE_PUBLIC_KEY:-}
+      Monitoring__FailedRunDigest__IntervalSeconds: ${MONITORING_FAILED_RUN_DIGEST_INTERVAL_SECONDS:-3600}
+      Monitoring__FailedRunDigest__MaxRuns: ${MONITORING_FAILED_RUN_DIGEST_MAX_RUNS:-50}
     depends_on:
       postgres:
         condition: service_healthy

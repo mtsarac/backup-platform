@@ -14,6 +14,8 @@ public sealed class MonitoringOptions
     public const int DefaultDeliveryMaxAttempts = 6;
     public const int DefaultDeliveryRetryBaseSeconds = 30;
     public const int DefaultDeliveryRetryMaxSeconds = 3600;
+    public const int DefaultFailedRunDigestIntervalSeconds = 3600;
+    public const int DefaultFailedRunDigestMaxRuns = 50;
 
     public bool AlertsEnabled { get; set; } = true;
 
@@ -39,6 +41,7 @@ public sealed class MonitoringOptions
 
     public int DeliveryRetryMaxSeconds { get; set; } = DefaultDeliveryRetryMaxSeconds;
 
+    public FailedRunDigestMonitoringOptions FailedRunDigest { get; set; } = new();
     public PublicHttpsMonitoringOptions PublicHttps { get; set; } = new();
 
     public TimeSpan SilentAgentAfter => TimeSpan.FromMinutes(SilentAgentAfterMinutes);
@@ -50,6 +53,7 @@ public sealed class MonitoringOptions
     public TimeSpan DeliveryRetryBase => TimeSpan.FromSeconds(DeliveryRetryBaseSeconds);
 
     public TimeSpan DeliveryRetryMax => TimeSpan.FromSeconds(DeliveryRetryMaxSeconds);
+    public TimeSpan FailedRunDigestInterval => FailedRunDigest.Interval;
 
     public TimeSpan PublicHttpsTimeout => TimeSpan.FromSeconds(PublicHttps.TimeoutSeconds);
 
@@ -89,6 +93,14 @@ public sealed class MonitoringOptions
         {
             throw new InvalidOperationException("Monitoring:DeliveryRetryBaseSeconds must be at least 1 and not exceed Monitoring:DeliveryRetryMaxSeconds.");
         }
+        if (FailedRunDigest.IntervalSeconds is < 60 or > 604800)
+        {
+            throw new InvalidOperationException($"Monitoring:FailedRunDigest:IntervalSeconds must be between 60 and 604800 (was {FailedRunDigest.IntervalSeconds}).");
+        }
+        if (FailedRunDigest.MaxRuns is < 1 or > 1000)
+        {
+            throw new InvalidOperationException($"Monitoring:FailedRunDigest:MaxRuns must be between 1 and 1000 (was {FailedRunDigest.MaxRuns}).");
+        }
         if (!string.IsNullOrWhiteSpace(PublicHttps.Endpoint))
         {
             if (!Uri.TryCreate(PublicHttps.Endpoint, UriKind.Absolute, out var endpoint) || endpoint.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(endpoint.Host) || endpoint.Port is < 1 or > 65535)
@@ -124,4 +136,13 @@ public sealed class PublicHttpsMonitoringOptions
     public int WarningDays { get; set; } = MonitoringOptions.DefaultPublicHttpsWarningDays;
 
     public Uri? EndpointUri => string.IsNullOrWhiteSpace(Endpoint) ? null : new Uri(Endpoint, UriKind.Absolute);
+}
+
+public sealed class FailedRunDigestMonitoringOptions
+{
+    public int IntervalSeconds { get; set; } = MonitoringOptions.DefaultFailedRunDigestIntervalSeconds;
+
+    public int MaxRuns { get; set; } = MonitoringOptions.DefaultFailedRunDigestMaxRuns;
+
+    public TimeSpan Interval => TimeSpan.FromSeconds(IntervalSeconds);
 }
