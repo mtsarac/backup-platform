@@ -13,6 +13,7 @@ import { getRestore, getRestores, getRestoreTargets, startRestoreVerification } 
 import { getDiscoveryAgents, getDiscoveryInstance, getDiscoveryInstances, rescanDiscoveryAgent } from '@/features/discovery/api'
 import { makeDatabase, makeDetail, makeInstance, makeStatus, supportedAgent } from '@/features/discovery/test-fixtures'
 import { getTenantConnections, getTenantProviders } from '@/features/storage-connections/api'
+import { setViewportWidth } from '@/test/viewport'
 import { catalog, makeConnection } from '@/features/storage-connections/test-fixtures'
 import { getTenantStorageQuota } from '@/features/storage/api'
 import { makeTenantQuota, noPlanQuota } from '@/features/storage/test-data'
@@ -71,6 +72,7 @@ const succeeded = (id: string) => makeRun({ id, status: 'Succeeded', completedAt
 
 describe('first backup flow', () => {
   const next = () => fireEvent.click(screen.getByRole('button', { name: 'İleri' }))
+  const finishParts = () => { for (let i = 0; i < 5 && !screen.queryByRole('button', { name: 'Yedeklemeyi oluştur ve ilk yedeği başlat' }); i++) next() }
 
   async function pickServer() {
     fireEvent.click(await screen.findByRole('combobox', { name: 'Veritabanı sunucusu' }))
@@ -160,7 +162,7 @@ describe('first backup flow', () => {
     mount()
     await pickDatabases(user, [/Muhasebe/, /CRM/])
     fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'İlk yedek' } })
-    next(); next(); next()
+    next(); next(); finishParts()
     await user.click(await screen.findByRole('button', { name: 'Yedeklemeyi oluştur ve ilk yedeği başlat' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(2))
     expect(vi.mocked(saveBackupJob).mock.calls.map(call => call[1]!.name)).toEqual(['İlk yedek – Muhasebe', 'İlk yedek – CRM'])
@@ -181,7 +183,7 @@ describe('first backup flow', () => {
     mount()
     await pickDatabases(user)
     fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'İlk yedek' } })
-    next(); next(); next()
+    next(); next(); finishParts()
     await user.click(await screen.findByRole('button', { name: 'Yedeklemeyi oluştur ve ilk yedeği başlat' }))
     expect(await screen.findByText('İlk yedeğiniz alındı ve doğrulandı')).toBeVisible()
     expect(screen.getByText('2 MB')).toBeVisible()
@@ -197,7 +199,7 @@ describe('first backup flow', () => {
     mount()
     await pickDatabases(user)
     fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'İlk yedek' } })
-    next(); next(); next()
+    next(); next(); finishParts()
     await user.click(await screen.findByRole('button', { name: 'Yedeklemeyi oluştur ve ilk yedeği başlat' }))
     await user.click(await screen.findByRole('button', { name: 'Atla' }))
     expect(screen.getByText('Atlandı.')).toBeVisible()
@@ -354,5 +356,17 @@ describe('plan access', () => {
     vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
     await act(async () => { await client.invalidateQueries({ queryKey: ['tenant', 'tenant-a', 'storage-quota'] }) })
     expect(await screen.findByRole('radio', { name: /^Veritabanı/ })).toBeInTheDocument()
+  })
+  it.each([1023, 1024])('blocks the first backup flow below 1024 px (%i)', async (width) => {
+    setViewportWidth(width)
+    mount()
+    if (width >= 1024) {
+      expect(await screen.findByRole('radio', { name: /^Veritabanı/ })).toBeInTheDocument()
+    } else {
+      expect(await screen.findByText('Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.')).toBeVisible()
+      expect(screen.queryByRole('radio', { name: /^Veritabanı/ })).not.toBeInTheDocument()
+      expect(saveBackupJob).not.toHaveBeenCalled()
+    }
+    setViewportWidth(1440)
   })
 })

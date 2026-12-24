@@ -1,12 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
-import { ErrorNotice } from '@/components/ui/notice'
+import { DesktopNotice, ErrorNotice } from '@/components/ui/notice'
 import { getDownloadStatus, prepareDownload } from '@/features/artifacts/api'
 import { DownloadFlowStatus } from '@/features/artifacts/download-flow-status'
 import { useDownloadFlow } from '@/features/artifacts/use-download-flow'
 import { tx, useLanguage } from '@/lib/i18n'
 import { downloadAttemptsKey } from './hooks'
 import type { BackupShareView } from './types'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 
 function refusal(err: unknown): string {
   const e = (err && typeof err === 'object' ? err : {}) as { code?: string; reason?: string; error?: string; status?: number; message?: string }
@@ -19,6 +20,7 @@ function refusal(err: unknown): string {
 
 export function ShareDownload({ share }: { share: BackupShareView }) {
   useLanguage()
+  const large = useLargeScreen()
   const queryClient = useQueryClient()
   const flow = useDownloadFlow({
     prepare: async () => {
@@ -29,9 +31,9 @@ export function ShareDownload({ share }: { share: BackupShareView }) {
     statusKey: sessionId => ['shares', share.id, 'download-status', sessionId],
   })
   return <div className="flex flex-col items-end gap-2">
-    <Button size="sm" variant="outline" disabled={flow.busy} onClick={() => void flow.start()}>
+    {large ? <Button size="sm" variant="outline" disabled={flow.busy} onClick={() => void flow.start()}>
       {flow.pending || flow.state === 'Preparing' ? tx('İndirme hazırlanıyor…') : tx('İndir')}
-    </Button>
+    </Button> : <DesktopNotice />}
     {flow.error ? <ErrorNotice what={refusal(flow.error)} /> : null}
     <DownloadFlowStatus flow={flow} hideError />
   </div>

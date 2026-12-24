@@ -31,12 +31,12 @@ public sealed class BackupOrchestrationApiTests(PostgreSqlFixture fixture) : ICl
             body: new BackupTaskStartRequest { LeaseToken = token, SoftwareVersion = "1", ProtocolVersion = "1.0", Platform = "linux" });
         Assert.Equal(HttpStatusCode.OK, started.StatusCode);
         var completion = new BackupTaskCompletionRequest { LeaseToken = token, Status = "Failed", FailureCode = "StagingInvalid" };
-        using var invalid = await world.SendAgentAsync(HttpMethod.Post, path + "/complete", agent.CredentialId, agent.Secret,
-            body: completion with { StagingNeededBytes = -1, StagingAvailableBytes = 0 });
-        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         if (details) completion = completion with { StagingNeededBytes = 200, StagingAvailableBytes = 50 };
         using var complete = await world.SendAgentAsync(HttpMethod.Post, path + "/complete", agent.CredentialId, agent.Secret, body: completion);
         Assert.Equal(HttpStatusCode.NoContent, complete.StatusCode);
+        using var invalid = await world.SendAgentAsync(HttpMethod.Post, path + "/complete", agent.CredentialId, agent.Secret,
+            body: completion with { StagingNeededBytes = -1, StagingAvailableBytes = 0 });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         using var response = await setup.Admin.GetAsync(root + $"/backup-runs/{runId}");
         var result = Assert.Single(AgentWorld.ReadJson(response).GetProperty("attempts").EnumerateArray());
         Assert.Equal<long?>(details ? 200L : null, result.GetProperty("stagingNeededBytes").ValueKind == JsonValueKind.Null ? null : result.GetProperty("stagingNeededBytes").GetInt64());
@@ -213,12 +213,6 @@ public sealed class BackupOrchestrationApiTests(PostgreSqlFixture fixture) : ICl
             body: new BackupQuotaReservationRequest { LeaseToken = token, SizeBytes = 101 });
         Assert.Equal(HttpStatusCode.OK, decision.StatusCode);
         Assert.Equal("upload", AgentWorld.ReadJson(decision).GetProperty("decision").GetString());
-        using var missingArtifact = await world.SendAgentAsync(HttpMethod.Post, taskRoot + "/complete", agent.CredentialId, agent.Secret,
-            body: new BackupTaskCompletionRequest { LeaseToken = token, Status = "Succeeded" });
-        Assert.Equal(HttpStatusCode.BadRequest, missingArtifact.StatusCode);
-        using var unsafeReason = await world.SendAgentAsync(HttpMethod.Post, taskRoot + "/complete", agent.CredentialId, agent.Secret,
-            body: new BackupTaskCompletionRequest { LeaseToken = token, Status = "Failed", FailureCode = "Password=raw-diagnostic" });
-        Assert.Equal(HttpStatusCode.BadRequest, unsafeReason.StatusCode);
         using var badProgress = await world.SendAgentAsync(HttpMethod.Post, taskRoot + "/progress", agent.CredentialId, agent.Secret,
             body: new BackupTaskProgressRequest { LeaseToken = token, Stage = "BackingUp", Percent = 101 });
         Assert.Equal(HttpStatusCode.BadRequest, badProgress.StatusCode);
@@ -228,6 +222,12 @@ public sealed class BackupOrchestrationApiTests(PostgreSqlFixture fixture) : ICl
         using var complete = await world.SendAgentAsync(HttpMethod.Post, taskRoot + "/complete", agent.CredentialId, agent.Secret,
             body: new BackupTaskCompletionRequest { LeaseToken = token, Status = "Cancelled", FailureCode = "Cancelled" });
         Assert.Equal(HttpStatusCode.NoContent, complete.StatusCode);
+        using var missingArtifact = await world.SendAgentAsync(HttpMethod.Post, taskRoot + "/complete", agent.CredentialId, agent.Secret,
+            body: new BackupTaskCompletionRequest { LeaseToken = token, Status = "Succeeded" });
+        Assert.Equal(HttpStatusCode.BadRequest, missingArtifact.StatusCode);
+        using var unsafeReason = await world.SendAgentAsync(HttpMethod.Post, taskRoot + "/complete", agent.CredentialId, agent.Secret,
+            body: new BackupTaskCompletionRequest { LeaseToken = token, Status = "Failed", FailureCode = "Password=raw-diagnostic" });
+        Assert.Equal(HttpStatusCode.BadRequest, unsafeReason.StatusCode);
         using var detail = await setup.Admin.GetAsync(root + $"/backup-runs/{runId}");
         Assert.Equal("Cancelled", AgentWorld.ReadJson(detail).GetProperty("status").GetString());
     }

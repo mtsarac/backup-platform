@@ -23,7 +23,7 @@ export function ConnectionState({ connection }: { connection: Pick<ConnectionVie
   useLanguage()
   return <div className="space-y-1">
     <StatusBadge status={connection.effectiveEnabled ? 'Active' : 'Disabled'} />
-    <span className="block text-xs text-muted-foreground">{tx("Sahip tercihi:")}{' '}{connection.enabled ? tx('Etkin') : tx('Devre dışı')}</span>
+    {connection.enabled !== connection.effectiveEnabled && <span className="block text-xs text-muted-foreground">{tx("Sahip tercihi:")}{' '}{connection.enabled ? tx('Etkin') : tx('Devre dışı')}</span>}
     {connection.administrativelyDisabled && <>
       <StatusBadge variant="warning">{tx("Platform kilidi")}</StatusBadge>
       <span className="block text-xs text-muted-foreground">{tx(platformLockState)}</span>

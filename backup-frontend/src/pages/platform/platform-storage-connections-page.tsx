@@ -9,10 +9,8 @@ import { Button } from '@/components/ui/button'
 import { AccessDenied } from '@/components/auth/access-denied'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { isForbidden } from '@/lib/api/client'
-import { Notice } from '@/components/ui/notice'
 import { CreateManagedTargetDialog } from '@/features/storage-connections/create-dialogs'
 import { usePlatformConnectionOps, usePlatformConnections, usePlatformProviders } from '@/features/storage-connections/hooks'
-import { platformLockMeaning } from '@/features/storage-connections/labels'
 import { PlatformConnectionTable } from '@/features/storage-connections/platform-connection-table'
 import { connectionOwnerships, type ConnectionOwnership, type PlatformConnectionFilters } from '@/features/storage-connections/types'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
@@ -62,8 +60,6 @@ export function PlatformStorageConnectionsPage() {
       <Button variant="outline" onClick={() => void query.refetch()} disabled={query.isFetching}><RefreshCw className={`size-4 ${query.isFetching ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />{tx("Yenile")}</Button>
       {large && <Button onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden="true" />{tx("Yönetilen hedef ekle")}</Button>}
     </div>
-    <Notice tone="info">{tx(platformLockMeaning)}</Notice>
-
     {isForbidden(query.error) ? <AccessDenied what={platformOnlyMessage()} />
       : <PlatformConnectionTable rows={data?.items ?? []} providers={providers.data?.items ?? []} ops={ops} showTenant sort={sortProps(state)} toolbar={toolbar} isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
         emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : tx("Kriterlere uygun depolama hedefi bulunamadı.")}

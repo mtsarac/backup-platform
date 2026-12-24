@@ -202,7 +202,7 @@ public sealed class RestoreVerificationServiceTests
         var token = Begin(operation);
         operation.Complete(token, Now.AddMinutes(1), status == RestoreStatus.Succeeded
             ? new RestoreCompletion(RestoreStatus.Succeeded, null, RestoreTargetState.NotModified, "{}", removed)
-            : new RestoreCompletion(RestoreStatus.Failed, RestoreFailureCodes.VerificationFailed, RestoreTargetState.NotModified, "{}", removed));
+            : new RestoreCompletion(RestoreStatus.Failed, RestoreAgentFailureCodes.VerificationFailed, RestoreTargetState.NotModified, "{}", removed));
         return operation;
     }
 

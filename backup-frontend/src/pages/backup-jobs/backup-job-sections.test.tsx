@@ -5,21 +5,27 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BackupJobDetailPage } from './backup-job-detail-page'
-import { getBackupJobHealth, getBackupJobs, getHealthTimeline, saveBackupJob } from '@/features/backup-jobs/api'
+import { changeBackupPlan, changeBackupRetention, getBackupJob, getBackupJobHealth, getBackupJobs, getHealthTimeline, saveBackupJob } from '@/features/backup-jobs/api'
 import { healthyJobHealth, savedJob } from '@/features/backup-jobs/test-fixtures'
 import { getAgents } from '@/features/agents/api'
+import { getBandwidthProfiles, getUploadBandwidth, setUploadBandwidth } from '@/features/upload-bandwidth/api'
 import { getBackups } from '@/features/backups/api'
 import { getTenantConnections, getTenantProviders } from '@/features/storage-connections/api'
 import { catalog, makeConnection } from '@/features/storage-connections/test-fixtures'
 import { engineLabels } from '@/features/discovery/status'
 import type { BackupJob, Schedule } from '@/features/backup-jobs/types'
 import { setViewport } from '@/test/viewport'
+import { getTenantStorageQuota } from '@/features/storage/api'
+import { makeTenantQuota } from '@/features/storage/test-data'
 
+import { ApiError } from '@/lib/api/client'
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
 vi.mock('@/features/backup-jobs/api')
 vi.mock('@/features/agents/api')
+vi.mock('@/features/upload-bandwidth/api')
 vi.mock('@/features/backups/api')
 vi.mock('@/features/storage-connections/api')
+vi.mock('@/features/storage/api')
 vi.mock('@/features/file-browsing/file-tree-picker', () => ({
   FileTreePicker: ({ reference, onReferenceChange, selectedPaths, onSelectedChange, error }: { reference: string; onReferenceChange: (value: string) => void; selectedPaths: readonly string[]; onSelectedChange: (paths: string[]) => void; error?: string }) =>
     <div>
@@ -37,15 +43,19 @@ const withPlan = (patch: Partial<Schedule>): NonNullable<BackupJob['plan']> => (
 
 function mount(jobs: BackupJob[] = [job, other], entry = '/tenants/tenant-a/backup-jobs/job-a') {
   vi.mocked(getBackupJobs).mockResolvedValue(jobs)
+  vi.mocked(getBackupJob).mockResolvedValue({ ...jobs[0]!, version: '10' })
   const router = createMemoryRouter([{ path: '/tenants/:tenantId/backup-jobs/:id', element: <BackupJobDetailPage /> }, { path: '/tenants/:tenantId/backup-jobs', element: <p>jobs list</p> }], { initialEntries: [entry] })
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>)
   return router
 }
 const change = async (section: string) => fireEvent.click(await screen.findByRole('button', { name: `Değiştir: ${section}` }))
 const sentBody = () => vi.mocked(saveBackupJob).mock.calls.at(-1)![1]
+const sentPlan = () => vi.mocked(changeBackupPlan).mock.calls.at(-1)![2]
+const save = () => fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
   vi.mocked(getBackupJobHealth).mockResolvedValue(healthyJobHealth)
   vi.mocked(getHealthTimeline).mockResolvedValue({ timeZone: 'UTC', jobs: [] })
   vi.mocked(getAgents).mockResolvedValue([{ agentId: 'agent-a', hostName: 'Ofis', connectivity: 'online', platform: 'Linux', capabilities: [{ identifier: 'file-system.browse', support: 'Supported' }] }] as never)
@@ -53,9 +63,20 @@ beforeEach(() => {
   vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection()] })
   vi.mocked(getTenantProviders).mockResolvedValue({ items: catalog })
   vi.mocked(saveBackupJob).mockResolvedValue(job)
+  vi.mocked(changeBackupPlan).mockResolvedValue(job)
+  vi.mocked(changeBackupRetention).mockResolvedValue(job)
+  vi.mocked(getBandwidthProfiles).mockResolvedValue([])
+  vi.mocked(getUploadBandwidth).mockResolvedValue({ tenant: null, agents: [], jobs: [], minimumBytesPerSecond: 1, maximumBytesPerSecond: 1e9 } as never)
 })
 
 describe('editing a section in place', () => {
+  it('names the destination in the settings row', async () => {
+    mount()
+    await screen.findByRole('heading', { name: 'İş ayarları' })
+    expect((await screen.findAllByRole('listitem')).length).toBeGreaterThan(0)
+    expect(document.body).not.toHaveTextContent('[object Object]')
+  })
+
   it('turns only that section into a form; Vazgeç drops the change', async () => {
     mount()
     await change('Zamanlama')
@@ -63,16 +84,109 @@ describe('editing a section in place', () => {
     expect(screen.getByRole('form', { name: 'Zamanlama' })).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Saat'), { target: { value: '08:00' } })
     fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
-    expect(screen.queryByRole('form')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Saat')).toHaveValue('08:00')
+    fireEvent.click(await screen.findByRole('button', { name: 'Değişiklikleri at' }))
+    await waitFor(() => expect(screen.queryByRole('form')).not.toBeInTheDocument())
     expect(screen.getByText(/Her gün 02:00/)).toBeInTheDocument()
-    expect(saveBackupJob).not.toHaveBeenCalled()
+    expect(changeBackupPlan).not.toHaveBeenCalled()
   })
 
   it('keeps heading levels in order while editing', async () => {
     mount()
     await change('Zamanlama')
     expect(screen.getByRole('heading', { level: 2, name: 'Zamanlama' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 3, name: 'Yedek zamanlaması' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Şimdi yedekle' })).not.toBeInTheDocument()
+    expect(await screen.findByText('Güncel')).toBeInTheDocument()
+  })
+
+  it('keeps what somebody else saved in another setting', async () => {
+    mount()
+    await change('Zamanlama')
+    fireEvent.change(screen.getByLabelText('Saat'), { target: { value: '08:00' } })
+    vi.mocked(getBackupJob).mockResolvedValue(withConfiguration({ host: 'sql09' }, { retention: { ...job.retention!, keepForSeconds: 86400 } }))
+    save()
+    await waitFor(() => expect(changeBackupPlan).toHaveBeenCalledTimes(1))
+    expect(saveBackupJob).not.toHaveBeenCalled()
+    expect(changeBackupRetention).not.toHaveBeenCalled()
+  })
+
+  it('puts only its own fields on the job as the server has it now', async () => {
+    mount()
+    await change('Kaynak')
+    fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'Yeni ad' } })
+    vi.mocked(getBackupJob).mockResolvedValue(withConfiguration({ encryptionPolicy: 'Off' }))
+    save()
+    await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
+    expect(sentBody().configuration.encryptionPolicy).toBe('Off')
+    expect(sentBody().plan).toBeNull()
+    expect(sentBody().retention).toBeUndefined()
+  })
+
+  it('says so and keeps the input when somebody else changed the same setting', async () => {
+    mount()
+    await change('Zamanlama')
+    fireEvent.change(screen.getByLabelText('Saat'), { target: { value: '08:00' } })
+    vi.mocked(getBackupJob).mockResolvedValue(withConfiguration({}, { plan: withPlan({ cronExpression: '0 5 * * *' }) }))
+    save()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bu ayar siz düzenlerken başkası tarafından değiştirildi.')
+    expect(screen.getByLabelText('Saat')).toHaveValue('08:00')
+    expect(changeBackupPlan).not.toHaveBeenCalled()
+  })
+  it('says so and keeps the input when the server rejects a stale version', async () => {
+    mount()
+    await change('Zamanlama')
+    fireEvent.change(screen.getByLabelText('Saat'), { target: { value: '08:00' } })
+    vi.mocked(changeBackupPlan).mockRejectedValueOnce(new ApiError(409, { error: 'setting_changed' }))
+    save()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bu ayar siz düzenlerken başkası tarafından değiştirildi.')
+    expect(screen.getByLabelText('Saat')).toHaveValue('08:00')
+    expect(changeBackupPlan).toHaveBeenCalledWith('tenant-a', 'job-a', expect.anything(), '10')
+  })
+
+  it('names the bandwidth profile in the speed limit row and disables Kaydet when the window gets narrow', async () => {
+    vi.mocked(getBandwidthProfiles).mockResolvedValue([{ id: 'p1', name: 'Gece' }] as never)
+    vi.mocked(getUploadBandwidth).mockResolvedValue({ jobs: [{ jobId: 'job-a', bytesPerSecond: null, profileId: 'p1' }] } as never)
+    mount()
+    expect(await screen.findByText(/Atanan profil: Gece/)).toBeInTheDocument()
+    await change('Zamanlama')
+    setViewport(false)
+    fireEvent.change(screen.getByLabelText('Saat'), { target: { value: '08:00' } })
+    expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled()
+  })
+
+  it('does not overwrite a speed limit that somebody else changed while the dialog was open', async () => {
+    mount()
+    await change('Yükleme hızı sınırı')
+    fireEvent.click(await screen.findByRole('button', { name: /^Düzenle/ }))
+    fireEvent.click(await screen.findByLabelText('Sınırsız (sınır yok)'))
+    fireEvent.change(screen.getByLabelText('Hız sınırı'), { target: { value: '50' } })
+    vi.mocked(getUploadBandwidth).mockResolvedValue({ jobs: [{ jobId: 'job-a', bytesPerSecond: 999 }], minimumBytesPerSecond: 1, maximumBytesPerSecond: 1e9 } as never)
+    save()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bu ayar siz düzenlerken başkası tarafından değiştirildi.')
+    expect(screen.getByLabelText('Hız sınırı')).toHaveValue('50')
+    expect(setUploadBandwidth).not.toHaveBeenCalled()
+  })
+  it('says so and keeps the speed limit when the server rejects a stale version', async () => {
+    mount()
+    await change('Yükleme hızı sınırı')
+    fireEvent.click(await screen.findByRole('button', { name: /^Düzenle/ }))
+    fireEvent.click(await screen.findByLabelText('Sınırsız (sınır yok)'))
+    fireEvent.change(screen.getByLabelText('Hız sınırı'), { target: { value: '50' } })
+    vi.mocked(setUploadBandwidth).mockRejectedValueOnce(new ApiError(409, { error: 'setting_changed' }))
+    save()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bu ayar siz düzenlerken başkası tarafından değiştirildi.')
+    expect(screen.getByLabelText('Hız sınırı')).toHaveValue('50')
+    expect(setUploadBandwidth).toHaveBeenCalledWith('tenant-a', { scope: 'job', id: 'job-a' }, 6_250_000, '10')
+  })
+
+  it('marks a switched-off job and drops edit= from the address after saving', async () => {
+    const router = mount([withConfiguration({}, { enabled: false, agentRevoked: true })], '/tenants/tenant-a/backup-jobs/job-a?edit=source')
+    await screen.findByLabelText('İş adı')
+    expect(await screen.findByText('Devre dışı')).toBeInTheDocument()
+    fireEvent.change(await screen.findByLabelText('İş adı'), { target: { value: 'Yeni ad' } })
+    save()
+    await waitFor(() => expect(router.state.location.search).toBe(''))
   })
 
   it('saves with one PUT and returns to reading', async () => {
@@ -80,9 +194,9 @@ describe('editing a section in place', () => {
     await change('Zamanlama')
     fireEvent.change(screen.getByLabelText('Saat'), { target: { value: '08:00' } })
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
-    await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(saveBackupJob).mock.calls[0]![0]!).toBe('tenant-a')
-    expect(vi.mocked(saveBackupJob).mock.calls[0]![2]!).toBe('job-a')
+    await waitFor(() => expect(changeBackupPlan).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(changeBackupPlan).mock.calls[0]!.slice(0, 2)).toEqual(['tenant-a', 'job-a'])
+    expect(saveBackupJob).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByRole('form')).not.toBeInTheDocument())
   })
 
@@ -91,8 +205,8 @@ describe('editing a section in place', () => {
     await change('Zamanlama')
     fireEvent.change(screen.getByLabelText('Saat'), { target: { value: '08:00' } })
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
-    await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
-    expect(sentBody().plan?.entries[0]?.schedule).toMatchObject({ cronExpression: '0 8 * * *', timeZone: 'Europe/Berlin' })
+    await waitFor(() => expect(changeBackupPlan).toHaveBeenCalled())
+    expect(sentPlan().entries[0]?.schedule).toMatchObject({ cronExpression: '0 8 * * *', timeZone: 'Europe/Berlin' })
   })
 
   it('shows the next saved run in the schedule\'s own zone', async () => {
@@ -105,8 +219,8 @@ describe('editing a section in place', () => {
     mount([withConfiguration({}, { plan: withPlan({ cronExpression: '0 8,20 * * *' }) })])
     await change('Zamanlama')
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
-    await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
-    expect(sentBody().plan?.entries[0]?.schedule).toMatchObject({ cronExpression: '0 8,20 * * *', timeZone: 'Europe/Berlin' })
+    await waitFor(() => expect(changeBackupPlan).toHaveBeenCalled())
+    expect(sentPlan().entries[0]?.schedule).toMatchObject({ cronExpression: '0 8,20 * * *', timeZone: 'Europe/Berlin' })
   })
 
   it('saves an hourly interval, then disables the schedule with the switch', async () => {
@@ -115,13 +229,13 @@ describe('editing a section in place', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Saat aralığıyla' }))
     fireEvent.click(screen.getByRole('button', { name: 'Her 6 saat' }))
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
-    await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
-    expect(sentBody().plan?.entries[0]?.schedule).toMatchObject({ cronExpression: '0 2,8,14,20 * * *', timeZone: 'Europe/Berlin' })
+    await waitFor(() => expect(changeBackupPlan).toHaveBeenCalledTimes(1))
+    expect(sentPlan().entries[0]?.schedule).toMatchObject({ cronExpression: '0 2,8,14,20 * * *', timeZone: 'Europe/Berlin' })
     await change('Zamanlama')
     fireEvent.click(screen.getByRole('switch', { name: 'Tam yedek zamanlaması etkin' }))
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
-    await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(2))
-    expect(sentBody().plan?.entries[0]?.schedule.enabled).toBe(false)
+    await waitFor(() => expect(changeBackupPlan).toHaveBeenCalledTimes(2))
+    expect(sentPlan().entries[0]?.schedule.enabled).toBe(false)
   })
 
   it('shows the inline error and blocks the save when selected days has no day', async () => {
@@ -138,7 +252,6 @@ describe('editing a section in place', () => {
   it.each([
     ['retryPolicy', (body: BackupJob) => body.retryPolicy, job.retryPolicy],
     ['overlapPolicy', (body: BackupJob) => body.overlapPolicy, job.overlapPolicy],
-    ['missed-run tolerance', (body: BackupJob) => body.plan?.entries[0]?.schedule.missedRunGraceSeconds, full().schedule.missedRunGraceSeconds],
     ['storage prefix', (body: BackupJob) => body.configuration.storagePrefix, 'acme/erp'],
     ['staging reference', (body: BackupJob) => body.configuration.stagingReference, 'stage'],
     ['source site', (body: BackupJob) => body.configuration.sourceSite, 'ist'],
@@ -146,7 +259,6 @@ describe('editing a section in place', () => {
     ['checksum policy', (body: BackupJob) => body.configuration.checksumPolicy, 'Preferred'],
     ['compression policy', (body: BackupJob) => body.configuration.compressionPolicy, 'Disabled'],
     ['host, port and login reference', (body: BackupJob) => [body.configuration.host, body.configuration.port, body.configuration.databaseCredentialReference, body.configuration.trustServerCertificate], ['sql01', 1433, 'cred-1', true]],
-    ['retention grace period', (body: BackupJob) => body.retention?.deleteGracePeriodSeconds, 600],
   ])('keeps the hidden %s as saved', async (_name, pick, expected) => {
     mount()
     await change('Kaynak')
@@ -203,7 +315,7 @@ describe('editing a section in place', () => {
     setViewport(false)
     try {
       mount([job], '/tenants/tenant-a/backup-jobs/job-a?edit=source')
-      await screen.findByRole('heading', { name: 'Kaynak' })
+      await screen.findByRole('heading', { name: 'İş ayarları' })
       expect(screen.queryByRole('form', { name: 'Kaynak' })).not.toBeInTheDocument()
     } finally { setViewport(true) }
   })
@@ -214,7 +326,7 @@ describe('editing a section in place', () => {
     const paths = screen.getByLabelText('Seçilen dosya ve klasörler')
     fireEvent.change(paths, { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
-    expect(await screen.findByText('1–256 geçerli göreli yol girin.')).toBeInTheDocument()
+    expect(await screen.findByText('Yedeklenecek en az bir klasör veya dosya seçin.')).toBeInTheDocument()
     expect(saveBackupJob).not.toHaveBeenCalled()
     fireEvent.change(paths, { target: { value: 'b\nc' } })
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
@@ -246,27 +358,28 @@ describe('retention and encryption', () => {
     fireEvent.change(screen.getByLabelText('Saklama süresi'), { target: { value: String(90 * 86400) } })
     expect(screen.getByText(note)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
-    await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
-    expect(sentBody().retention).toMatchObject({ keepForSeconds: 90 * 86400, deleteGracePeriodSeconds: 600 })
+    await waitFor(() => expect(changeBackupRetention).toHaveBeenCalled())
+    expect(saveBackupJob).not.toHaveBeenCalled()
+    expect(vi.mocked(changeBackupRetention).mock.calls[0]![2]).toMatchObject({ keepForSeconds: 90 * 86400, deleteGracePeriodSeconds: 600 })
   })
 
   it('shows a stored "Optional" as Açık and keeps Optional on the wire until the switch is flipped', async () => {
     mount()
-    expect(await screen.findByText('Şifreleme')).toBeInTheDocument()
+    expect(await screen.findByText(/Şifreleme: Açık/)).toBeInTheDocument()
     expect(screen.queryByText('İsteğe bağlı')).not.toBeInTheDocument()
     await change('Saklama ve şifreleme')
     expect(screen.getByRole('switch', { name: 'Şifreleme: Açık' })).toBeChecked()
     fireEvent.change(screen.getByLabelText('Saklama süresi'), { target: { value: String(90 * 86400) } })
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
-    await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
-    expect(sentBody().configuration.encryptionPolicy).toBe('Optional')
+    await waitFor(() => expect(changeBackupRetention).toHaveBeenCalledTimes(1))
+    expect(saveBackupJob).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByRole('form')).not.toBeInTheDocument())
     await change('Saklama ve şifreleme')
     const toggle = screen.getByRole('switch', { name: 'Şifreleme: Açık' })
     fireEvent.click(toggle)
     fireEvent.click(screen.getByRole('switch', { name: 'Şifreleme: Kapalı' }))
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
-    await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
     expect(sentBody().configuration.encryptionPolicy).toBe('Required')
   })
 
@@ -291,6 +404,7 @@ describe('values outside the presets', () => {
     fireEvent.click(types.getByRole('button', { name: 'Her gün' }))
     expect(types.getByRole('button', { name: 'Her gün' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Değişiklikleri at' }))
     await change('Saklama ve şifreleme')
     const retention = screen.getByLabelText('Saklama süresi')
     expect(within(retention).getByRole('option', { name: '45 gün (mevcut)' })).toBeInTheDocument()
@@ -321,27 +435,24 @@ describe('values outside the presets', () => {
 })
 
 describe('leaving with unsaved changes', () => {
-  it('asks before another section opens, and keeps editing when told to stay', async () => {
+  it('shows only the setting being edited and returns to the list with focus on its opener', async () => {
+    mount()
+    await change('Zamanlama')
+    expect(screen.queryByRole('button', { name: 'Değiştir: Hedef' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Zamanlama' })).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Değiştir: Zamanlama' })).toHaveFocus())
+    expect(screen.getByRole('button', { name: 'Değiştir: Hedef' })).toBeInTheDocument()
+  })
+
+  it('asks before another tab opens, and keeps editing when told to stay', async () => {
     mount()
     await change('Zamanlama')
     fireEvent.change(screen.getByLabelText('Saat'), { target: { value: '08:00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Değiştir: Hedef' }))
-    const dialog = within(await screen.findByRole('alertdialog', { name: 'Değişiklikler kaydedilmedi' }))
-    fireEvent.click(dialog.getByRole('button', { name: 'Vazgeç' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Günlükler' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Değişiklikler kaydedilmedi' })).getByRole('button', { name: 'Vazgeç' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     expect(screen.getByRole('form', { name: 'Zamanlama' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Değiştir: Hedef' }))
-    fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Değişiklikler kaydedilmedi' })).getByRole('button', { name: 'Değişiklikleri at' }))
-    expect(await screen.findByRole('form', { name: 'Hedef' })).toBeInTheDocument()
-    expect(screen.queryByRole('form', { name: 'Zamanlama' })).not.toBeInTheDocument()
-  })
-
-  it('opens another section at once when nothing changed', async () => {
-    mount()
-    await change('Zamanlama')
-    fireEvent.click(screen.getByRole('button', { name: 'Değiştir: Hedef' }))
-    expect(await screen.findByRole('form', { name: 'Hedef' })).toBeInTheDocument()
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 
   it('asks before the page is left for the list', async () => {

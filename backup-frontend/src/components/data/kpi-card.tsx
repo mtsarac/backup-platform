@@ -11,10 +11,11 @@ interface KpiCardProps {
   hint?: ReactNode
   icon?: LucideIcon
   to?: string
+  bare?: boolean
   className?: string
 }
 
-export function KpiCard({ label, value, hint, icon: Icon, to, className }: KpiCardProps) {
+export function KpiCard({ label, value, hint, icon: Icon, to, bare, className }: KpiCardProps) {
   useLanguage()
   const body = <>
     <div className="flex items-center justify-between gap-3">
@@ -24,6 +25,8 @@ export function KpiCard({ label, value, hint, icon: Icon, to, className }: KpiCa
     <div className="mt-2 text-3xl font-semibold tabular-nums text-foreground">{value}</div>
     {hint && <p className="mt-1 text-sm text-muted-foreground">{hint}</p>}
   </>
+  if (bare && to) return <Link to={to} className={cn('block cursor-pointer p-6 hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring', className)}>{body}</Link>
+  if (bare) return <div className={cn('p-6', className)}>{body}</div>
   if (to) return <Card as={Link} to={to} padding="lg" className={cn('block cursor-pointer hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring', className)}>{body}</Card>
   return <Card padding="lg" className={className}>{body}</Card>
 }

@@ -19,6 +19,7 @@ public static class ReplicaRepairRetryPolicy
         ReplicaRepairFailureCodes.SourceInaccessible => true,
         ReplicaRepairFailureCodes.LeaseLost => true,
         "lease_expired" => true,
+        "storage_moving" => true,
         ReplicaRepairFailureCodes.InternalError => true,
         _ => false
     };

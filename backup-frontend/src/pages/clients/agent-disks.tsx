@@ -37,7 +37,7 @@ export function AgentDisks({ agentId, isWindows }: { agentId: string; isWindows:
   const table = useClientTable<LocalDisk, 'name' | 'path' | 'free' | 'total' | 'capacity'>({
     rows: filteredDisks,
     searchText: disk => `${disk.name} ${disk.path}`,
-    sortValue: (disk, key) => key === 'name' ? disk.name : key === 'path' ? disk.path : key === 'free' ? disk.freeBytes : key === 'total' ? disk.totalBytes : disk.capacityStatus ?? '',
+    sortValue: (disk, key) => key === 'name' ? disk.name : key === 'path' ? disk.path : key === 'free' ? disk.freeBytes : key === 'total' ? disk.totalBytes : disk.capacityStatus,
     first: { name: 'asc', path: 'asc', free: 'desc', total: 'desc', capacity: 'asc' },
     defaultSort: { key: 'name', dir: 'asc' },
   })

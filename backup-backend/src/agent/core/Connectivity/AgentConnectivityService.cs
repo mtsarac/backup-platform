@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Connectivity;
 
-public sealed partial class AgentConnectivityService : IAgentConnectivityStatus
+public sealed partial class AgentConnectivityService
 {
     internal static readonly TimeSpan ShutdownGracePeriod = TimeSpan.FromSeconds(5);
 

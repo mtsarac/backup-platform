@@ -61,3 +61,36 @@ public sealed class BackupPlanTests
         Assert.Equal("full_entry_required", rejected.Code);
     }
 }
+
+public sealed class BackupPlanCopyOnlyTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 10, 5, 8, 0, 0, TimeSpan.Zero);
+
+    private static BackupPlanEntry Entry(string type, bool enabled = true) =>
+        BackupPlanEntry.Create(type, BackupSchedule.Create(enabled, "0 3 * * *", "UTC", null, Now));
+
+    [Fact]
+    public void AChainPlanCannotBeCopyOnly()
+    {
+        var rejected = Assert.Throws<InvalidBackupScheduleException>(() =>
+            BackupPlan.EnsureCopyOnlyCompatible([Entry(BackupTypes.Full), Entry(BackupTypes.Differential)], copyOnly: true));
+        Assert.Equal(("copyOnly", "chain_copy_only"), (rejected.Field, rejected.Code));
+
+        BackupPlan.EnsureCopyOnlyCompatible([Entry(BackupTypes.Full), Entry(BackupTypes.Differential, enabled: false)], copyOnly: true);
+        BackupPlan.EnsureCopyOnlyCompatible([Entry(BackupTypes.Full)], copyOnly: true);
+        BackupPlan.EnsureCopyOnlyCompatible([Entry(BackupTypes.Full), Entry(BackupTypes.TransactionLog)], copyOnly: false);
+    }
+
+    [Fact]
+    public void AJobRejectsCopyOnlyWhenItsPlanEnablesAChain()
+    {
+        var plan = new[] { Entry(BackupTypes.Full), Entry(BackupTypes.TransactionLog) };
+        Assert.Throws<InvalidBackupScheduleException>(() =>
+            new BackupJob(Guid.NewGuid(), TenantId.New(), "chain", AgentId.New(), Configuration(), Now, plan: plan));
+
+        var job = new BackupJob(Guid.NewGuid(), TenantId.New(), "full", AgentId.New(), Configuration(), Now);
+        Assert.False(job.IsChainEnabled);
+        Assert.Throws<InvalidBackupScheduleException>(() => job.ChangePlan(plan));
+        Assert.Equal(BackupTypes.Full, Assert.Single(job.Plan).BackupType);
+    }
+}

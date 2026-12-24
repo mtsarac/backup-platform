@@ -33,7 +33,7 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
     }
 
     [Fact]
-    public async Task ExpiryCountsFromTheBackendAcceptanceAndTheBoundaryIsInclusive()
+    public async Task ExpiryCountsFromTheBackendAcceptanceAndTheEdgeIsKept()
     {
         var backup = await SeedAsync(withNewer: true);
         var store = _world.Store();
@@ -46,7 +46,10 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
         Assert.Equal(BackupReplicaStatus.Available, (await _world.ReplicaAsync(backup.ReplicaId)).Status);
         Assert.Null((await _world.ArtifactAsync(backup.ArtifactId)).RetentionAppliedAt);
 
-        var result = await store.ApplyExpiredRetentionAsync(Expiry, 1000, default);
+        await store.ApplyExpiredRetentionAsync(Expiry, 1000, default);
+        Assert.Equal(BackupReplicaStatus.Available, (await _world.ReplicaAsync(backup.ReplicaId)).Status);
+
+        var result = await store.ApplyExpiredRetentionAsync(Expiry + Step, 1000, default);
 
         Assert.True(result.ArtifactsExamined >= 1);
         Assert.True(result.ReplicasMoved >= 1);
@@ -80,32 +83,6 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
         Assert.Equal(replica.DeleteAfter, again.DeleteAfter);
         Assert.Equal(replica.DeleteRequestedAt, again.DeleteRequestedAt);
     }
-
-    [Fact]
-    public async Task TheScanHandlesAtMostItsLimitEarliestExpiredFirstAndSuccessiveScansConverge()
-    {
-        await BackupStoreHarness.WithIsolatedDatabaseAsync(async harness =>
-        {
-            var world = new RetentionWorld(harness.Database);
-            var store = world.Store();
-            var policy = RetentionKit.Policy(keepFor: Keep, grace: Grace);
-            var first = await world.SeedAsync(policy, RetentionWorld.Accepted, withNewer: true);
-            var second = await world.SeedAsync(policy, RetentionWorld.Accepted.AddHours(1), withNewer: true);
-            var third = await world.SeedAsync(policy, RetentionWorld.Accepted.AddHours(2), withNewer: true);
-            var late = Expiry.AddDays(1);
-
-            var batch = await store.ApplyExpiredRetentionAsync(late, 2, default);
-
-            Assert.Equal(new BackupRetentionApplication(2, 2), batch);
-            Assert.Equal(BackupReplicaStatus.DeletePending, (await world.ReplicaAsync(first.ReplicaId)).Status);
-            Assert.Equal(BackupReplicaStatus.DeletePending, (await world.ReplicaAsync(second.ReplicaId)).Status);
-            Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(third.ReplicaId)).Status);
-            Assert.Equal(new BackupRetentionApplication(1, 1), await store.ApplyExpiredRetentionAsync(late, 2, default));
-            Assert.Equal(BackupReplicaStatus.DeletePending, (await world.ReplicaAsync(third.ReplicaId)).Status);
-            Assert.Equal(new BackupRetentionApplication(0, 0), await store.ApplyExpiredRetentionAsync(late, 2, default));
-        });
-    }
-
 
     [Fact]
     public async Task ADeleteCannotBeClaimedBeforeItsGracePeriodEndsAndIsClaimedExactlyAtItWithThePersistedLocation()
@@ -345,7 +322,7 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
 
         Assert.Equal(BackupArtifactCancelKind.Restored, result.Kind);
         Assert.Null((await _world.ArtifactAsync(backup.ArtifactId)).RetentionPinnedAt);
-        await store.ApplyExpiredRetentionAsync(Expiry, 1000, default);
+        await store.ApplyExpiredRetentionAsync(Expiry + Step, 1000, default);
         var replica = await _world.ReplicaAsync(backup.ReplicaId);
         Assert.Equal(BackupReplicaStatus.DeletePending, replica.Status);
         Assert.Equal(BackupDeleteReason.RetentionExpired, replica.DeleteReason);

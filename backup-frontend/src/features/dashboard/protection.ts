@@ -1,4 +1,5 @@
-import { currentLocale, tx } from '@/lib/i18n'
+import { tx } from '@/lib/i18n'
+import { formatDateOnly, formatPercent } from '@/lib/format'
 import type { BackupJob } from '@/features/backup-jobs/types'
 import type { BackupJobHealth } from '@/features/backup-jobs/health'
 import { jobStatus, type JobStatus } from '@/features/backup-jobs/job-status'
@@ -117,17 +118,14 @@ export function pickBand(rows: readonly ProtectionRow[]): Band | null {
   const running = rows.filter(row => row.status === 'running')
   const [one] = running
   if (!one) return null
-  const text = one.percent == null ? tx('{0}: yedekleme çalışıyor', { '0': one.job.name }) : tx('{0}: yedekleme çalışıyor %{1}', { '0': one.job.name, '1': Math.round(one.percent) })
+  const text = one.percent == null ? tx('{0}: yedekleme çalışıyor', { '0': one.job.name }) : tx('{0}: yedekleme çalışıyor {1}', { '0': one.job.name, '1': formatPercent(one.percent, { maximumFractionDigits: 0 }) })
   return { kind: 'running', row: one, text: withMore(text, running.length - 1), more: running.length - 1 }
-}
-
-export function lastSucceededDay(days: readonly StripDay[]): string | null {
-  return days.filter(day => day.status === 'Succeeded').map(day => day.date).sort().at(-1) ?? null
 }
 
 export function formatDay(date: string): string {
   const [year, month, day] = date.split('-').map(Number)
-  return new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium' }).format(new Date(year!, month! - 1, day!))
+  if (!year || !month || !day) return '-'
+  return formatDateOnly(new Date(year, month - 1, day))
 }
 
 export function dayWord(status: string): string {

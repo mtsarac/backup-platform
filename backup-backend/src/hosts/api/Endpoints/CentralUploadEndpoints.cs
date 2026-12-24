@@ -4,6 +4,7 @@ using BackupPlatform.Api.Backups;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Backups;
+using BackupPlatform.Application.Storage;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Infrastructure.ManagedService;
@@ -42,7 +43,8 @@ public static class CentralUploadEndpoints
     }
 
     private static async Task<IResult> GetStatusAsync(Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore runs,
-        IBackupStorageResolver storages, CentralUploadSessionStore sessions, BackupRetentionOptions retention, PlatformMetrics metrics, CancellationToken cancellationToken)
+        IBackupStorageResolver storages, CentralUploadSessionStore sessions, BackupRetentionOptions retention, PlatformMetrics metrics,
+        IWorkspaceOperationGate gate, CancellationToken cancellationToken)
     {
         if (agent.Identity is null) return Results.Unauthorized();
         if (!Guid.TryParse(request.Headers[TaskStorageProtocol.LeaseHeader], out var lease) || lease == Guid.Empty
@@ -53,6 +55,8 @@ public static class CentralUploadEndpoints
         var claim = await runs.GetAttemptAsync(tenant, agent.Identity.AgentId, attemptId, cancellationToken);
         if (claim is null || claim.Run.CurrentAttempt.Id != attemptId || !claim.Attempt.HasLease(lease, now))
             return Refuse(metrics, "lease_conflict", "The attempt lease is invalid.");
+        await using var operation = await gate.TryEnterAsync(tenant, cancellationToken);
+        if (operation is null) return Refuse(metrics, WorkspaceFenceRefusal.StorageMoving, WorkspaceFenceRefusal.StorageMovingMessage);
         var storage = storages.Resolve(tenant, "central", "central");
         if (storage is null) return Refuse(metrics, CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
         var command = new BackupLeaseCommand(tenant, agent.Identity.AgentId, attemptId, lease, now);
@@ -66,8 +70,9 @@ public static class CentralUploadEndpoints
             CentralUploadOpen.AlreadyPublished => Results.Ok(new CentralUploadStatusResponse(
                 status.Published!.Key, status.Published.SizeBytes, true, status.Published.SizeBytes, status.Published.Checksum)),
             CentralUploadOpen.Busy => Refuse(metrics, CentralUploadErrors.UploadInProgress, "An upload is already open for this backup run."),
-            CentralUploadOpen.Opened when status.TemporaryKey is { } temporary => Results.Ok(new CentralUploadStatusResponse(
-                key.Value, (await storage.GetMetadataAsync(new StorageObjectKey(temporary), cancellationToken))?.SizeBytes ?? 0)),
+            CentralUploadOpen.Opened when status.TemporaryKey is { } temporary => StorageObjectKey.TryCreate(temporary, out var retained)
+                ? Results.Ok(new CentralUploadStatusResponse(key.Value, (await storage.GetMetadataAsync(retained!, cancellationToken))?.SizeBytes ?? 0))
+                : RefuseUnusableName(metrics),
             CentralUploadOpen.Opened => Results.Ok(new CentralUploadStatusResponse(key.Value, 0)),
             _ => Refuse(metrics, "central_upload_refused", "The central upload is not permitted for this attempt.")
         };
@@ -75,7 +80,7 @@ public static class CentralUploadEndpoints
 
     private static async Task<IResult> UploadAsync(Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore runs,
         IBackupStorageResolver storages, CentralStorageCapacityClient capacity, CentralUploadSessionStore sessions, CentralUploadFaults faults, BackupRetentionOptions retention,
-        PlatformMetrics metrics, CancellationToken cancellationToken)
+        PlatformMetrics metrics, IWorkspaceOperationGate gate, CancellationToken cancellationToken)
     {
         if (agent.Identity is null) return Results.Unauthorized();
         if (!Guid.TryParse(request.Headers[TaskStorageProtocol.LeaseHeader], out var lease) || lease == Guid.Empty
@@ -106,6 +111,8 @@ public static class CentralUploadEndpoints
         var claim = await runs.GetAttemptAsync(tenant, agent.Identity.AgentId, attemptId, cancellationToken);
         if (claim is null || claim.Run.CurrentAttempt.Id != attemptId || !claim.Attempt.HasLease(lease, now))
             return Refuse(metrics, "lease_conflict", "The attempt lease is invalid.");
+        await using var operation = await gate.TryEnterAsync(tenant, cancellationToken);
+        if (operation is null) return Refuse(metrics, WorkspaceFenceRefusal.StorageMoving, WorkspaceFenceRefusal.StorageMovingMessage);
         var storage = storages.Resolve(tenant, "central", "central");
         if (storage is null) return Refuse(metrics, CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
 
@@ -135,7 +142,12 @@ public static class CentralUploadEndpoints
             };
 
         var sessionId = ticket.SessionId;
-        var temporaryKey = new StorageObjectKey(ticket.TemporaryKey!);
+        if (!StorageObjectKey.TryCreate(ticket.TemporaryKey, out var sessionKey))
+        {
+            await sessions.AbortAsync(tenant.Value, sessionId, DateTimeOffset.UtcNow, CancellationToken.None);
+            return RefuseUnusableName(metrics);
+        }
+        var temporaryKey = sessionKey!;
         var existingPartial = await storage.GetMetadataAsync(temporaryKey, cancellationToken);
         var diskBytes = existingPartial?.SizeBytes ?? 0;
         if (offsetBytes > diskBytes)
@@ -191,6 +203,9 @@ public static class CentralUploadEndpoints
             return Refuse(metrics, "upload_state_conflict", "The upload session changed while publishing.");
         return Results.Ok(new CentralUploadResponse(key.Value, stored.SizeBytes, checksum));
     }
+
+    private static IResult RefuseUnusableName(PlatformMetrics metrics) =>
+        Refuse(metrics, CentralUploadErrors.UnusableName, "Central storage cannot use the name of this backup.", StatusCodes.Status422UnprocessableEntity);
 
     private sealed class QuotaStopException : Exception;
 

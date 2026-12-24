@@ -7,6 +7,7 @@ import { FormDialog } from '@/components/ui/form-dialog'
 import { TextInput } from '@/components/ui/text-input'
 import { ApiError } from '@/lib/api/client'
 import { useCreateChannel, useSetChannelSecret, useUpdateChannel } from './hooks'
+import { runDesktopAction } from '@/lib/desktop-only'
 import { kindLabels } from './labels'
 import { visibleChannelKinds } from './types'
 import type { ChannelKind, NotificationChannel } from './types'
@@ -75,12 +76,18 @@ export function EditChannelDialog({ channel, onClose }: { channel: NotificationC
   const webhook = channel.kind === 'webhook'
   const hint = targetHints[channel.kind]!
 
-  function submit() {
-    const value = secret.take()
-    update.mutate({ id: channel.id, input: {
-      ...(name.trim() !== channel.name ? { name: name.trim() } : {}), ...(target.trim() ? { target: target.trim() } : {}),
-      ...(webhook && value && channel.authentication === 'none' ? { authentication: 'hmac' as const } : {}),
-    } }, { onSuccess: () => value ? setSecret.mutate({ id: channel.id, value }, { onSuccess: onClose }) : onClose() })
+  async function submit() {
+    try {
+      await runDesktopAction(async () => {
+        const value = secret.take()
+        await update.mutateAsync({ id: channel.id, input: {
+          ...(name.trim() !== channel.name ? { name: name.trim() } : {}), ...(target.trim() ? { target: target.trim() } : {}),
+          ...(webhook && value && channel.authentication === 'none' ? { authentication: 'hmac' as const } : {}),
+        } })
+        if (value) await setSecret.mutateAsync({ id: channel.id, value })
+      })
+      onClose()
+    } catch {}
   }
 
   return <FormDialog title={tx("Kanalı düzenle: {0}", { "0": channel.name })} submitLabel={tx("Kaydet")} pendingLabel={tx("Kaydediliyor…")} pending={update.isPending || setSecret.isPending} disabled={!name.trim()}

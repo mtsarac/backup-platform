@@ -292,6 +292,27 @@ public sealed class ReplicationComplianceUnitTests
     };
 
     [Theory]
+    [InlineData(null, false)]
+    [InlineData(-841, false)]
+    [InlineData(841, false)]
+    [InlineData(-840, true)]
+    [InlineData(840, true)]
+    [InlineData(330, true)]
+    public void A_chain_part_is_accepted_only_with_the_offset_of_its_source(int? offsetMinutes, bool accepted)
+    {
+        var request = Completion([ReplicaOf("central", Central), ReplicaOf("sftp", Sftp)], [Verified("central", Central), Verified("sftp", Sftp), Failed("google-drive", Drive)]);
+        request = request with
+        {
+            Artifact = request.Artifact! with
+            {
+                Chain = new BackupPlatform.Contracts.Backups.BackupChainMetadata { BackupType = BackupTypes.Full, SourceUtcOffsetMinutes = offsetMinutes }
+            }
+        };
+
+        Assert.Equal(accepted, BackupInputValidation.IsValidCompletion(request, Snapshot(2), BackupTypes.Full));
+    }
+
+    [Theory]
     [InlineData(1024, true)]
     [InlineData(1025, false)]
     public void CompletionAcceptsLeaseSizedKeysWithoutRemovingTheKeyLengthCap(int length, bool accepted)
@@ -301,7 +322,30 @@ public sealed class ReplicationComplianceUnitTests
             [ReplicaOf("central", Central) with { Key = key }, ReplicaOf("sftp", Sftp)],
             [Verified("central", Central) with { Key = key }, Verified("sftp", Sftp), Failed("google-drive", Drive)]);
 
-        Assert.Equal(accepted, BackupInputValidation.IsValidCompletion(request, Snapshot(2)));
+        Assert.Equal(accepted, BackupInputValidation.IsValidCompletion(request, Snapshot(2), BackupTypes.Full));
+    }
+
+    [Theory]
+    [InlineData("Differential")]
+    [InlineData("TransactionLog")]
+    public void A_completion_of_a_differential_or_log_run_is_accepted(string backupType)
+    {
+        var request = Completion([ReplicaOf("central", Central), ReplicaOf("sftp", Sftp)], [Verified("central", Central), Verified("sftp", Sftp), Failed("google-drive", Drive)]);
+        request = request with { Artifact = request.Artifact! with { SourceMetadataJson = request.Artifact.SourceMetadataJson.Replace("\"Full\"", $"\"{backupType}\"", StringComparison.Ordinal) } };
+
+        Assert.True(BackupInputValidation.IsValidCompletion(request, Snapshot(2), backupType));
+        Assert.False(BackupInputValidation.IsValidCompletion(request, Snapshot(2), BackupTypes.Full));
+    }
+
+    [Theory]
+    [InlineData("Full", true)]
+    [InlineData("TransactionLog", false)]
+    public void A_completion_whose_chain_type_differs_from_the_run_type_is_refused(string chainType, bool accepted)
+    {
+        var request = Completion([ReplicaOf("central", Central), ReplicaOf("sftp", Sftp)], [Verified("central", Central), Verified("sftp", Sftp), Failed("google-drive", Drive)]);
+        request = request with { Artifact = request.Artifact! with { Chain = new BackupPlatform.Contracts.Backups.BackupChainMetadata { BackupType = chainType, SourceUtcOffsetMinutes = 0 } } };
+
+        Assert.Equal(accepted, BackupInputValidation.IsValidCompletion(request, Snapshot(2), BackupTypes.Full));
     }
 
     [Fact]
@@ -309,7 +353,7 @@ public sealed class ReplicationComplianceUnitTests
     {
         var request = Completion([ReplicaOf("central", Central), ReplicaOf("sftp", Sftp)], [Verified("central", Central), Verified("sftp", Sftp), Failed("google-drive", Drive)]);
 
-        Assert.True(BackupInputValidation.IsValidCompletion(request, Snapshot(2)));
+        Assert.True(BackupInputValidation.IsValidCompletion(request, Snapshot(2), BackupTypes.Full));
     }
 
     public static TheoryData<string, BackupTaskCompletionRequest, int> RejectedCompletions => new()
@@ -326,7 +370,7 @@ public sealed class ReplicationComplianceUnitTests
     [MemberData(nameof(RejectedCompletions))]
     public void A_completion_that_misreports_the_snapshot_destinations_is_rejected(string reason, BackupTaskCompletionRequest request, int required)
     {
-        Assert.False(BackupInputValidation.IsValidCompletion(request, Snapshot(required)), reason);
+        Assert.False(BackupInputValidation.IsValidCompletion(request, Snapshot(required), BackupTypes.Full), reason);
     }
 
     [Fact]
@@ -335,10 +379,10 @@ public sealed class ReplicationComplianceUnitTests
         BackupTaskCompletionRequest Failure(params BackupTaskDestinationResult[] destinations) =>
             new() { LeaseToken = Guid.NewGuid(), Status = "Failed", FailureCode = "StorageWriteFailed", Destinations = destinations };
 
-        Assert.True(BackupInputValidation.IsValidCompletion(Failure(), Snapshot(1)));
-        Assert.True(BackupInputValidation.IsValidCompletion(Failure(Failed("central", Central), Failed("sftp", Sftp), Failed("google-drive", Drive)), Snapshot(1)));
-        Assert.False(BackupInputValidation.IsValidCompletion(Failure(Failed("central", Central), Verified("sftp", Sftp), Failed("google-drive", Drive)), Snapshot(1)));
-        Assert.False(BackupInputValidation.IsValidCompletion(Failure(Failed("central", Central)), Snapshot(1)));
+        Assert.True(BackupInputValidation.IsValidCompletion(Failure(), Snapshot(1), BackupTypes.Full));
+        Assert.True(BackupInputValidation.IsValidCompletion(Failure(Failed("central", Central), Failed("sftp", Sftp), Failed("google-drive", Drive)), Snapshot(1), BackupTypes.Full));
+        Assert.False(BackupInputValidation.IsValidCompletion(Failure(Failed("central", Central), Verified("sftp", Sftp), Failed("google-drive", Drive)), Snapshot(1), BackupTypes.Full));
+        Assert.False(BackupInputValidation.IsValidCompletion(Failure(Failed("central", Central)), Snapshot(1), BackupTypes.Full));
     }
 
     [Theory]
@@ -348,11 +392,11 @@ public sealed class ReplicationComplianceUnitTests
     {
         var orphan = Failed("sftp", Sftp) with { Upload = "Succeeded", Verification = "Failed", Key = Key, ObjectMayRemain = true };
         var request = Completion([], [Failed("central", Central), orphan, Failed("google-drive", Drive)]) with { Status = status, FailureCode = failure };
-        Assert.True(BackupInputValidation.IsValidCompletion(request, Snapshot(2)));
-        Assert.False(BackupInputValidation.IsValidCompletion(request with { Artifact = null }, Snapshot(2)));
-        Assert.False(BackupInputValidation.IsValidCompletion(request with { Artifact = request.Artifact! with { SizeBytes = 0 } }, Snapshot(2)));
-        Assert.False(BackupInputValidation.IsValidCompletion(request with { Artifact = request.Artifact! with { Replicas = [ReplicaOf("sftp", Sftp)] } }, Snapshot(2)));
-        Assert.False(BackupInputValidation.IsValidCompletion(request with { Destinations = [Failed("central", Central), Failed("sftp", Sftp), Failed("google-drive", Drive)] }, Snapshot(2)));
+        Assert.True(BackupInputValidation.IsValidCompletion(request, Snapshot(2), BackupTypes.Full));
+        Assert.False(BackupInputValidation.IsValidCompletion(request with { Artifact = null }, Snapshot(2), BackupTypes.Full));
+        Assert.False(BackupInputValidation.IsValidCompletion(request with { Artifact = request.Artifact! with { SizeBytes = 0 } }, Snapshot(2), BackupTypes.Full));
+        Assert.False(BackupInputValidation.IsValidCompletion(request with { Artifact = request.Artifact! with { Replicas = [ReplicaOf("sftp", Sftp)] } }, Snapshot(2), BackupTypes.Full));
+        Assert.False(BackupInputValidation.IsValidCompletion(request with { Destinations = [Failed("central", Central), Failed("sftp", Sftp), Failed("google-drive", Drive)] }, Snapshot(2), BackupTypes.Full));
     }
 
     [Theory]
@@ -376,8 +420,8 @@ public sealed class ReplicationComplianceUnitTests
         var single = Snapshot(1) with { Destinations = [new BackupDestination("central", Central, true)] };
         var reported = Completion([ReplicaOf("central", Central)], [Verified("central", Central)]);
 
-        Assert.True(BackupInputValidation.IsValidCompletion(reported, single));
-        Assert.False(BackupInputValidation.IsValidCompletion(reported with { Destinations = [] }, single));
+        Assert.True(BackupInputValidation.IsValidCompletion(reported, single, BackupTypes.Full));
+        Assert.False(BackupInputValidation.IsValidCompletion(reported with { Destinations = [] }, single, BackupTypes.Full));
     }
 
     [Fact]

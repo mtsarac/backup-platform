@@ -14,13 +14,14 @@ public sealed record BackupChainMetadata
 {
     public BackupChainMetadata(string backupType, decimal firstLsn, decimal lastLsn, decimal? anchorBaseLsn, decimal? differentialBaseLsn,
         Guid? databaseFamilyId, Guid? recoveryForkId, decimal? forkPointLsn, DateTimeOffset backupFinishedAt, DateTimeOffset? lastValidRestoreTime,
-        string recoveryModel, bool hasBulkLoggedData, bool isCopyOnly, string databaseName)
+        string recoveryModel, bool hasBulkLoggedData, bool isCopyOnly, string databaseName, int? sourceUtcOffsetMinutes = null)
     {
         if (!BackupTypes.IsKnown(backupType)) throw new ArgumentException("Unknown backup type.", nameof(backupType));
         if (firstLsn < 0 || lastLsn < firstLsn) throw new ArgumentException("A backup's LSN range is invalid.", nameof(firstLsn));
         if (anchorBaseLsn < 0 || differentialBaseLsn < 0 || forkPointLsn < 0) throw new ArgumentException("An LSN cannot be negative.", nameof(anchorBaseLsn));
         if (databaseFamilyId == Guid.Empty) throw new ArgumentException("A database family identifier cannot be empty.", nameof(databaseFamilyId));
         if (recoveryForkId == Guid.Empty) throw new ArgumentException("A recovery fork identifier cannot be empty.", nameof(recoveryForkId));
+        if (sourceUtcOffsetMinutes is < -840 or > 840) throw new ArgumentException("A UTC offset lies within fourteen hours.", nameof(sourceUtcOffsetMinutes));
         BackupGuard.Text(recoveryModel, 16);
         BackupGuard.Text(databaseName, 128);
         BackupType = backupType;
@@ -37,6 +38,7 @@ public sealed record BackupChainMetadata
         HasBulkLoggedData = hasBulkLoggedData;
         IsCopyOnly = isCopyOnly;
         DatabaseName = databaseName;
+        SourceUtcOffsetMinutes = sourceUtcOffsetMinutes;
     }
 
     public string BackupType { get; }
@@ -53,6 +55,7 @@ public sealed record BackupChainMetadata
     public bool HasBulkLoggedData { get; }
     public bool IsCopyOnly { get; }
     public string DatabaseName { get; }
+    public int? SourceUtcOffsetMinutes { get; }
 }
 
 public sealed class BackupChain : ITenantOwned
@@ -135,9 +138,9 @@ public sealed class BackupChain : ITenantOwned
     {
         ArgumentNullException.ThrowIfNull(differential);
         if (AdmissionState != BackupChainAdmissionState.Active) return BackupChainAdmissionResult.Skipped();
-        if (anchor is null || differential.DatabaseFamilyId != DatabaseFamilyId || anchor.DatabaseFamilyId != DatabaseFamilyId
-            || differential.DifferentialBaseLsn is null || anchor.AnchorBaseLsn is null
-            || differential.DifferentialBaseLsn != anchor.AnchorBaseLsn)
+        if (anchor is null || anchor.IsCopyOnly || differential.DatabaseFamilyId != DatabaseFamilyId || anchor.DatabaseFamilyId != DatabaseFamilyId
+            || differential.DifferentialBaseLsn is null
+            || differential.DifferentialBaseLsn != anchor.FirstLsn)
             return BreakFor(BackupChainBreakReason.DifferentialBase, differential.BackupFinishedAt);
         return Admit(differential);
     }

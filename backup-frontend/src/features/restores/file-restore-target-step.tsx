@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Why } from '@/features/backup-jobs/job-form-fields'
+import { cn } from '@/lib/utils'
 import { CheckField } from '@/components/ui/check-field'
 import { tx, useLanguage } from '@/lib/i18n'
 import { RadioField } from '@/components/ui/radio-field'
@@ -20,17 +20,20 @@ interface FileRestoreTargetStepProps {
   restoreStarting: boolean
   canCheck: boolean
   checkPanel: ReactNode
+  precheckBlocked?: boolean
   onLocationChange: (location: 'original' | 'alternate') => void
   onOverwriteChange: (overwrite: boolean) => void
   onBack: () => void
   onContinue: () => void
 }
 
-export function FileRestoreTargetStep({ instancePrefix, originalAgent, original, overwrite, precheckError, precheckRetryable, precheckStarting, restoreStarting, canCheck, checkPanel, onLocationChange, onOverwriteChange, onBack, onContinue }: FileRestoreTargetStepProps) {
+export function FileRestoreTargetStep({ instancePrefix, originalAgent, original, overwrite, precheckError, precheckRetryable, precheckStarting, restoreStarting, canCheck, checkPanel, precheckBlocked, onLocationChange, onOverwriteChange, onBack, onContinue }: FileRestoreTargetStepProps) {
   useLanguage()
   return (
-    <div className="space-y-5">
-      <Section title={tx("Dosyalar nereye geri konsun?")} description={<Why>{tx("Dosyalar ya yedeklendikleri yere geri döner ya da ayrı bir klasöre konur; ikincisinde mevcut dosyalara dokunulmaz.")}</Why>}>
+    <div className="space-y-4">
+      {precheckBlocked && checkPanel}
+
+      <Section title={tx("Dosyalar nereye geri konsun?")}>
         <div className="space-y-4">
           <fieldset className="space-y-3">
             <legend className="sr-only">{tx("Geri yükleme konumu")}</legend>
@@ -44,24 +47,21 @@ export function FileRestoreTargetStep({ instancePrefix, originalAgent, original,
             </div>
           </fieldset>
           {!originalAgent && <p className="text-sm text-muted-foreground">{tx("Özgün konum için kaynak işin Agent eşlemesi ve uygun bir Agent gerekir. Alternatif konum kullanabilirsiniz.")}</p>}
+          <div className="space-y-3">
+            <CheckField label={tx("Mevcut dosyaların üzerine yazmaya izin ver")} aria-describedby={`${instancePrefix}-overwrite-hint`} checked={overwrite} onChange={(event) => onOverwriteChange(event.target.checked)} />
+            <p id={`${instancePrefix}-overwrite-hint`} className="ml-6 text-sm text-muted-foreground">{tx("İşaretlemezseniz hedefteki mevcut dosyaların üzerine yazılmaz. Dosya izinleri, zaman damgaları ve bütünlük korunur.")}</p>
+            {overwrite && <Notice tone="warning" title={tx("Veri kaybı riski")}>
+              <p>{tx("Hedefteki çakışan dosyalar değiştirilecektir. Başlatmadan önce konumu ve kapsamı kontrol edin.")}</p>
+              <p className="mt-1">{tx("Başlatmadan önce adı yazarak onaylamanız istenecek.")}</p>
+            </Notice>}
+          </div>
         </div>
       </Section>
 
-      <Section title={tx("Aynı adlı dosyalar ne olsun?")} description={<Why>{tx("Hedefte aynı adlı bir dosya varsa onun korunup korunmayacağını sizin belirlemeniz gerekir.")}</Why>}>
-        <div className="space-y-3">
-          <CheckField label={tx("Mevcut dosyaların üzerine yazmaya izin ver")} aria-describedby={`${instancePrefix}-overwrite-hint`} checked={overwrite} onChange={(event) => onOverwriteChange(event.target.checked)} />
-          <p id={`${instancePrefix}-overwrite-hint`} className="ml-6 text-sm text-muted-foreground">{tx("İşaretlemezseniz hedefteki mevcut dosyaların üzerine yazılmaz. Dosya izinleri, zaman damgaları ve bütünlük korunur.")}</p>
-          {overwrite && <Notice tone="warning" title={tx("Veri kaybı riski")}>
-            <p>{tx("Hedefteki çakışan dosyalar değiştirilecektir. Başlatmadan önce konumu ve kapsamı kontrol edin.")}</p>
-            <p className="mt-1">{tx("Başlatmadan önce adı yazarak onaylamanız istenecek.")}</p>
-          </Notice>}
-        </div>
-      </Section>
-
-      {checkPanel}
+      {!precheckBlocked && checkPanel}
       {precheckError != null && <ErrorNotice error={precheckError} scope="restore" onRetry={describeError(precheckError, 'restore').actionKind === 'retry' && canCheck && !precheckStarting && !restoreStarting ? onContinue : undefined} />}
 
-      <div className="flex flex-wrap justify-between gap-3">
+      <div data-sticky-actions={precheckBlocked || undefined} className={cn('flex flex-wrap justify-between gap-3', precheckBlocked && 'sticky bottom-0 border-t border-border bg-background py-3')}>
         <Button variant="outline" onClick={() => onBack()}>{tx("← Geri")}</Button>
         <Button disabled={!canCheck || precheckStarting || restoreStarting} onClick={() => onContinue()}>
           {precheckStarting ? tx('Ön kontrol çalışıyor…') : precheckRetryable ? tx('Tekrar dene') : tx('Devam et →')}

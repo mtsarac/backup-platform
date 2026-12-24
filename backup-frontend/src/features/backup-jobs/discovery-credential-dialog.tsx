@@ -7,6 +7,7 @@ import type { DiscoveryInstanceDetail } from '@/features/discovery/types'
 import { DatabaseLoginFields } from './database-login-fields'
 import { loginErrors } from './database-login-validation'
 import type { DatabaseLogin } from './types'
+import { runDesktopAction } from '@/lib/desktop-only'
 
 export function DiscoveryCredentialDialog({ instance, onClose }: { instance: DiscoveryInstanceDetail; onClose: () => void }) {
   useLanguage()
@@ -21,16 +22,22 @@ export function DiscoveryCredentialDialog({ instance, onClose }: { instance: Dis
   const usesPassword = !(isMssql && integrated)
   const errors = usesPassword && submitted ? loginErrors(login, hasStored) : undefined
   const pending = save.isPending || verify.isPending
-  function submit() {
+  async function submit() {
     setSubmitted(true)
     if (usesPassword && loginErrors(login, hasStored)) return
-    save.mutate({
-      credentialReference: usesPassword ? instance.credential.credentialReference : null,
-      databaseLogin: usesPassword ? login : null,
-      integratedSecurity: isMssql && integrated,
-      encrypt,
-      trustServerCertificate: instance.credential.trustServerCertificate,
-    }, { onSuccess: () => verify.mutate(instance.id, { onSuccess: onClose }) })
+    try {
+      await runDesktopAction(async () => {
+        await save.mutateAsync({
+          credentialReference: usesPassword ? instance.credential.credentialReference : null,
+          databaseLogin: usesPassword ? login : null,
+          integratedSecurity: isMssql && integrated,
+          encrypt,
+          trustServerCertificate: instance.credential.trustServerCertificate,
+        })
+        await verify.mutateAsync(instance.id)
+      })
+      onClose()
+    } catch {}
   }
   return <FormDialog
     title={tx("Veritabanı sunucusuna giriş")}

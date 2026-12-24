@@ -18,17 +18,20 @@ export type PlatformSummary = Schemas['PlatformSummaryResponse']
 export type PlatformTenant = Schemas['PlatformTenantResponse']
 export type TenantDeletionReplica = Schemas['TenantDeletionReplica']
 export type TenantDeletionStatus = Schemas['TenantDeletionStatus']
+export type TenantDeletionRetry = Schemas['TenantDeletionRetry']
+export type TenantDeletionReplicaQuery = ListQueryParams & { state?: string }
 export type PlatformTenantDetail = Schemas['PlatformTenantDetailResponse']
 export type TenantEnrollmentResult = Schemas['EnrollmentPolicyChangeResponse']
 export type PlatformMembership = Schemas['PlatformMembershipResponse']
 export type AccountRole = Schemas['UserRole']
 export type PlatformUser = Schemas['PlatformUserResponse']
 
+export type SystemStatus = Schemas['SystemStatusResponse']
+export type SystemStatusCertificate = Schemas['SystemStatusCertificate']
 type UserBody = Complete<Schemas['PlatformUserRequest']>
 export type UpdateUserInput = Pick<UserBody, 'displayName' | 'username' | 'email'> & { role: AccountRole }
 export type CreateUserInput = UpdateUserInput & Pick<UserBody, 'password' | 'tenantIds'>
 
-export type AgentConnectivity = Schemas['AgentConnectivityState']
 export type PlatformAgent = Schemas['PlatformAgentResponse']
 export type PlatformAgentDetail = Schemas['PlatformAgentDetailResponse']
 

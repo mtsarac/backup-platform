@@ -44,6 +44,8 @@ services:
       GoogleDrive__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
       GoogleDrive__RedirectUri: ${GOOGLE_REDIRECT_URI:-}
       GoogleDrive__FrontendOrigin: ${GOOGLE_FRONTEND_ORIGIN:-}
+      Monitoring__FailedRunDigest__IntervalSeconds: ${MONITORING_FAILED_RUN_DIGEST_INTERVAL_SECONDS:-3600}
+      Monitoring__FailedRunDigest__MaxRuns: ${MONITORING_FAILED_RUN_DIGEST_MAX_RUNS:-50}
       GoogleDrive__StagingDirectory: /app/gdrive-staging
     depends_on:
       postgres:

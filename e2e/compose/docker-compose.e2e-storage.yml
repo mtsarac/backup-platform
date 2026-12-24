@@ -1,0 +1,7 @@
+services:
+  api:
+    volumes:
+      - e2e_storage:/app/e2e-storage
+
+volumes:
+  e2e_storage:

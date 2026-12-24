@@ -4,7 +4,6 @@ public static class DownloadTaskTypes
 {
     public const string BackupDownload = "backup-download";
     public const string Capability = "storage.download.direct-v1";
-    public const string LeaseHeader = "X-Backup-Download-Lease";
 }
 
 public sealed record DownloadTaskSnapshot
@@ -40,6 +39,8 @@ public static class DownloadAgentFailureCodes
 {
     public const string InvalidConfiguration = "download_invalid_configuration";
     public const string SourceMissing = "download_source_missing";
+    public const string ResultRefused = "download_result_refused";
+    public const string ResultNotAccepted = "download_result_not_accepted";
     public const string SourceInaccessible = "download_source_inaccessible";
     public const string IntegrityMismatch = "download_integrity_mismatch";
     public const string AgentUnavailable = "download_agent_unavailable";

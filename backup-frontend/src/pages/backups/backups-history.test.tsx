@@ -34,7 +34,7 @@ vi.mock('@/features/backup-jobs/hooks', () => ({ useBackupJobs: () => ({ data: [
 vi.mock('@/features/agents/hooks', () => ({ useAgents: () => ({ data: [{ agentId: 'agent-id', hostName: 'SQL ajanı' }], isPending: false, error: null }) }))
 vi.mock('@/features/storage/api')
 vi.mock('./backup-detail-page', () => ({ BackupDetailPage: () => <p>detail page</p> }))
-vi.mock('@/pages/artifacts/artifact-detail-page', () => ({ ArtifactDetail: ({ id }: { id: string }) => <p>artifact block {id} destinations verification download share</p> }))
+vi.mock('@/features/artifacts/artifact-actions', () => ({ ArtifactActions: ({ id }: { id: string }) => <p>artifact block {id} destinations verification download share</p> }))
 vi.mock('@/features/restores/source-backup', () => ({
   useSourceDatabaseName: () => ({ name: 'KaynakDB', createdAt: '2026-10-05T09:00:00Z' }),
   sourceBackupLabel: () => 'KaynakDB · 5 Ekim 2026',

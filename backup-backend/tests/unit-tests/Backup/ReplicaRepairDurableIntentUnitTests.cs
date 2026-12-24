@@ -357,6 +357,7 @@ public sealed class ReplicaRepairDurableIntentUnitTests
                 new ContentChecksum(ChecksumAlgorithm.Sha256, checksum)));
         }
 
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
         {
             if (DeleteThrows is not null)
@@ -411,6 +412,7 @@ public sealed class ReplicaRepairDurableIntentUnitTests
         }
 
         public Task<ReplicaRepairLeaseRenewal> RenewLeaseAsync(TenantId tenantId, Guid operationId, Guid leaseToken, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken) => Task.FromResult<ReplicaRepairLeaseRenewal>(true);
+        public Task RecordRefusalAsync(TenantId tenantId, Guid artifactId, Guid? storageConnectionId, Guid? operationId, string code, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<bool> CancelOperationAsync(TenantId tenantId, Guid operationId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken) => Task.FromResult(true);
         public Task<bool> FailOperationAsync(TenantId tenantId, Guid operationId, Guid leaseToken, string failureCode, string? reason, DateTimeOffset now, CancellationToken cancellationToken)
         {
@@ -439,6 +441,8 @@ public sealed class ReplicaRepairDurableIntentUnitTests
         public Task<BackupDestination?> FindRunDestinationAsync(TenantId tenantId, Guid artifactId, Guid storageConnectionId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int> RecoverStaleRepairsAsync(DateTimeOffset now, TimeSpan initialRetryDelay, CancellationToken cancellationToken) => Task.FromResult(0);
         public Task<IReadOnlyList<ReplicaRepairOperation>> DiscoverEligibleRepairsAsync(DateTimeOffset now, int maxBatch, CancellationToken cancellationToken, TenantId? tenantId = null) => Task.FromResult<IReadOnlyList<ReplicaRepairOperation>>([]);
+        public Task RecordAutomaticRefusalAsync(TenantId tenantId, Guid artifactId, Guid storageConnectionId, string storageProvider, string code, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ReplicaRepairRefusalView>> ListRefusalsAsync(TenantId tenantId, IReadOnlyList<Guid> artifactIds, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<ReplicaRepairOperationView?> GetOperationAsync(TenantId tenantId, Guid artifactId, Guid operationId, CancellationToken cancellationToken)
         {

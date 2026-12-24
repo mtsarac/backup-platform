@@ -30,6 +30,7 @@ public static class RestoreEndpoints
         tenant.MapPost("/restores/{restoreId:guid}/cancel", CancelAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<RestoreView>();
         tenant.MapPost("/restores/{restoreId:guid}/cleanup/retry", RetryCleanupAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<RestoreView>(StatusCodes.Status202Accepted);
         tenant.MapPost("/restores/{restoreId:guid}/rollback-removal", RemoveRollbackAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<RestoreView>(StatusCodes.Status202Accepted);
+        tenant.MapPost("/backup-jobs/{jobId:guid}/restores", StartChainAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<RestoreView>(StatusCodes.Status202Accepted).Produces<RestoreView>();
         tenant.AddEndpointFilter(async (invocationContext, next) =>
         {
             var request = invocationContext.HttpContext.Request;
@@ -59,6 +60,23 @@ public static class RestoreEndpoints
             return Results.BadRequest(new { error = "invalid_request", field = "Idempotency-Key", code = "invalid_value", message = "A valid Idempotency-Key is required (1-128 printable ASCII characters)." });
         RestoreStartResult result;
         try { result = await service.StartAsync(tenant.TenantId!, artifactId, keys[0]!, user.UserId?.Value, request, cancellationToken); }
+        catch (InvalidRestoreRequestException exception)
+        {
+            return Results.BadRequest(new { error = "invalid_request", field = exception.Field, code = exception.Code, message = "Invalid restore request field." });
+        }
+        return await MapStartResultAsync(result, tenant, context, push, logger);
+    }
+
+    private static async Task<IResult> StartChainAsync(Guid jobId, StartChainRestoreRequest request, HttpContext context, ITenantContext tenant, ICurrentUser user,
+        RestoreService service, DatabaseCredentialVault vault, IAgentPushDispatcher push, ILogger<RestoreService> logger, CancellationToken cancellationToken)
+    {
+        if (!vault.AcceptsTarget(request.AgentId, request.Target))
+            return Results.BadRequest(new { error = "invalid_request", field = "target.databaseCredentialReference", code = "invalid_value", message = "Invalid restore request field." });
+        var keys = context.Request.Headers["Idempotency-Key"];
+        if (keys.Count != 1 || !BackupInputValidation.IsValidKey(keys[0]))
+            return Results.BadRequest(new { error = "invalid_request", field = "Idempotency-Key", code = "invalid_value", message = "A valid Idempotency-Key is required (1-128 printable ASCII characters)." });
+        RestoreStartResult result;
+        try { result = await service.StartChainAsync(tenant.TenantId!, jobId, keys[0]!, user.UserId?.Value, request, cancellationToken); }
         catch (InvalidRestoreRequestException exception)
         {
             return Results.BadRequest(new { error = "invalid_request", field = exception.Field, code = exception.Code, message = "Invalid restore request field." });
@@ -156,10 +174,16 @@ public static class RestoreEndpoints
                 return Results.Ok(result.Restore);
             case RestoreStartOutcome.ArtifactNotFound:
                 return Results.NotFound(new { error = "artifact_not_found", message = "The backup does not exist." });
+            case RestoreStartOutcome.JobNotFound:
+                return Results.NotFound(new { error = "job_not_found", message = "The backup job does not exist." });
             case RestoreStartOutcome.AgentNotFound:
                 return Results.NotFound(new { error = "agent_not_found", message = "The agent does not exist." });
-            case RestoreStartOutcome.IdempotencyConflict or RestoreStartOutcome.PrecheckRejected:
+            case RestoreStartOutcome.IdempotencyConflict:
                 return Results.Conflict(new { error = result.Code, message = result.Message });
+            case RestoreStartOutcome.PrecheckRejected:
+                return result.Precheck is null
+                    ? Results.Conflict(new { error = result.Code, message = result.Message })
+                    : Results.Conflict(new { error = result.Code, message = result.Message, precheck = result.Precheck });
             case RestoreStartOutcome.AgentNotActive or RestoreStartOutcome.AgentCannotRestore:
                 return Results.Json(new { error = result.Code, reason = result.Detail, message = result.Message }, statusCode: StatusCodes.Status422UnprocessableEntity);
             default:

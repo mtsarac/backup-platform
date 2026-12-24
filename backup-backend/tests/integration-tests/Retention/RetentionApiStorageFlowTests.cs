@@ -20,7 +20,7 @@ public sealed class RetentionApiStorageFlowTests(PostgreSqlFixture fixture) : IC
     {
         var path = Path.Combine(_root, key.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, "backup bytes");
+        File.WriteAllText(path, new string('b', 1024));
         return path;
     }
 
@@ -41,7 +41,7 @@ public sealed class RetentionApiStorageFlowTests(PostgreSqlFixture fixture) : IC
     [Fact]
     public async Task AnExpiredBackupIsSoftDeletedFirstAndTheFileIsRemovedOnlyAfterTheGracePeriodWhileHistoryStays()
     {
-        var (scenario, backup, path) = await ScenarioWithStagedBackupAsync(Policy(true, 2, 2), withNewer: true);
+        var (scenario, backup, path) = await ScenarioWithStagedBackupAsync(Policy(true, 1.5, 2), withNewer: true);
         await using var _ = scenario;
         var accepted = backup.AcceptedAt;
 
@@ -99,7 +99,7 @@ public sealed class RetentionApiStorageFlowTests(PostgreSqlFixture fixture) : IC
     [Fact]
     public async Task CancellingDuringTheGracePeriodKeepsTheFileAndPinsTheExpiredBackupSoItIsNotDeletedAgain()
     {
-        var (scenario, backup, path) = await ScenarioWithStagedBackupAsync(Policy(true, 2, 2), withNewer: true);
+        var (scenario, backup, path) = await ScenarioWithStagedBackupAsync(Policy(true, 1.5, 2), withNewer: true);
         await using var _ = scenario;
         scenario.Clock.Advance(One);
         await RunRetentionAsync(scenario);
@@ -148,7 +148,7 @@ public sealed class RetentionApiStorageFlowTests(PostgreSqlFixture fixture) : IC
     [Fact]
     public async Task AFileThatIsAlreadyGoneCountsAsDeleted()
     {
-        var (scenario, backup, path) = await ScenarioWithStagedBackupAsync(Policy(true, 2, 2), withNewer: true);
+        var (scenario, backup, path) = await ScenarioWithStagedBackupAsync(Policy(true, 1.5, 2), withNewer: true);
         await using var _ = scenario;
         scenario.Clock.Advance(One);
         await RunRetentionAsync(scenario);
@@ -164,10 +164,10 @@ public sealed class RetentionApiStorageFlowTests(PostgreSqlFixture fixture) : IC
     [Fact]
     public async Task AReplicaOnAStorageTheBackendCannotReachFailsWithAStableCodeAndRetriesWithBackoffInsteadOfSpinning()
     {
-        var (scenario, backup, path) = await ScenarioWithStagedBackupAsync(Policy(true, 2, 2), storageConfigured: false, withNewer: true);
+        var (scenario, backup, path) = await ScenarioWithStagedBackupAsync(Policy(true, 1.5, 2), storageConfigured: false, withNewer: true);
         await using var _ = scenario;
-        scenario.Clock.Advance(One);
-        await RunRetentionAsync(scenario);
+        using var requested = await DeleteArtifactAsync(scenario, backup.ArtifactId);
+        Assert.True(requested.IsSuccessStatusCode);
         scenario.Clock.Advance(2 * One);
 
         await RunRetentionAsync(scenario);

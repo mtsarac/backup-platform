@@ -54,20 +54,12 @@ public sealed partial class DeleteReplicaTaskWorker
             LeaseToken = task.LeaseToken
         }, cancellationToken), cancellationToken);
 
-    private async Task CompleteAsync(DeleteReplicaTaskSnapshot task, DeleteReplicaCompletionRequest completion, CancellationToken cancellationToken)
-    {
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var response = await BackupTaskLease.CallAsync(_identities, task.AgentId, identity => _client.CompleteAsync(identity, task.ReplicaId, completion, cancellationToken), cancellationToken).ConfigureAwait(false);
-            if (response.IsSuccess || !BackupTaskLease.IsRetryable(response.Failure))
-            {
-                return;
-            }
-            await DelayRetryAsync(response.Failure, cancellationToken).ConfigureAwait(false);
-        }
-    }
-
+    private Task CompleteAsync(DeleteReplicaTaskSnapshot task, DeleteReplicaCompletionRequest completion, CancellationToken cancellationToken) =>
+        ResultDelivery.SendAsync(
+            report => BackupTaskLease.CallAsync(_identities, task.AgentId, identity => _client.CompleteAsync(identity, task.ReplicaId, report, cancellationToken), cancellationToken),
+            delay => Task.Delay(delay, _time, cancellationToken),
+            _logger, cancellationToken, completion,
+            blamesAgent => [Completion(task, blamesAgent ? DeleteReplicaFailureCodes.ResultRefused : DeleteReplicaFailureCodes.ResultNotAccepted)]);
 
     private Task DelayRetryAsync(AgentBackendFailure failure, CancellationToken cancellationToken) =>
         Task.Delay(failure.RetryAfter is { } delay && delay > TransportRetry ? delay : TransportRetry, _time, cancellationToken);

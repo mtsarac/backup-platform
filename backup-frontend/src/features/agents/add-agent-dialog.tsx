@@ -21,6 +21,7 @@ import type { AgentPlatform } from './enrollment-commands'
 import type { AgentDistribution } from './types'
 import { useEnrollmentMonitor } from './use-enrollment-monitor'
 import { formatDateTime } from '@/lib/format'
+import { DesktopRequiredError, isLargeScreen } from '@/lib/desktop-only'
 
 export function AddAgentDialog({ tenantId, onClose, onCreated }: { tenantId: string; onClose: () => void; onCreated?: () => void }) {
   const { language } = useLanguage()
@@ -55,6 +56,7 @@ export function AddAgentDialog({ tenantId, onClose, onCreated }: { tenantId: str
   function close() { request.current?.abort(); setSecret(''); setTicket(null); onClose() }
   async function create() {
     if (pending || !server || !name.trim() || !distribution?.packages[platform === 'Windows' ? 'win-x64' : 'linux-x64']) return
+    if (!isLargeScreen()) { setError(describeError(new DesktopRequiredError())); return }
     const controller = new AbortController()
     request.current = controller
     setPending(true); setError(null); setSecret('')

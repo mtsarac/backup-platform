@@ -1,5 +1,6 @@
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Restores;
+using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Restores;
@@ -21,6 +22,9 @@ internal sealed class FakeRestoreStore : IRestoreStore, IRestorePlatformStore
 
     public Func<RestoreCommand, RestoreCreateResult> OnCreate { get; set; } = _ => new RestoreCreateResult(RestoreCreateOutcome.ArtifactNotFound);
     public List<RestoreCommand> Created { get; } = [];
+
+    public Func<RestoreChainCommand, RestoreChainCreateResult> OnCreateChain { get; set; } = _ => new RestoreChainCreateResult(RestoreChainCreateOutcome.JobNotFound);
+    public List<RestoreChainCommand> CreatedChains { get; } = [];
 
     public Func<TenantId, Guid, RestoreOperation?> OnGet { get; set; } = (_, _) => null;
     public List<(TenantId Tenant, Guid RestoreId)> Gets { get; } = [];
@@ -57,6 +61,13 @@ internal sealed class FakeRestoreStore : IRestoreStore, IRestorePlatformStore
         Calls.Add(nameof(CreateAsync));
         Created.Add(command);
         return Task.FromResult(OnCreate(command));
+    }
+
+    public Task<RestoreChainCreateResult> CreateChainAsync(RestoreChainCommand command, CancellationToken cancellationToken)
+    {
+        Calls.Add(nameof(CreateChainAsync));
+        CreatedChains.Add(command);
+        return Task.FromResult(OnCreateChain(command));
     }
 
     public Task<RestoreOperation?> GetAsync(TenantId tenantId, Guid restoreId, CancellationToken cancellationToken)
@@ -206,7 +217,7 @@ internal static class RestoreFixtures
 
     public static RestoreCompletion Success(string? resultJson = null) => new(RestoreStatus.Succeeded, null, RestoreTargetState.Online, resultJson);
 
-    public static RestoreCompletion Failure(string code = RestoreFailureCodes.SqlRestoreFailed, RestoreTargetState state = RestoreTargetState.PartiallyRestored) =>
+    public static RestoreCompletion Failure(string code = RestoreAgentFailureCodes.SqlRestoreFailed, RestoreTargetState state = RestoreTargetState.PartiallyRestored) =>
         new(RestoreStatus.Failed, code, state, null);
 
     public static BackupArtifact Artifact(TenantId? tenant = null, string backupType = BackupTypes.Full) =>

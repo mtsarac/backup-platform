@@ -6,12 +6,44 @@ function localeNumber(value: number) {
   return value.toLocaleString(currentLocale(), { maximumFractionDigits: 2 })
 }
 
-export function formatBytes(bytes: number): string {
+export function formatBytes(bytes: number | null | undefined): string {
+  if (bytes == null || !Number.isFinite(bytes)) return MISSING
   const value = Math.max(0, bytes)
+  if (value >= 1_000_000_000_000_000) return `${localeNumber(Math.round(value / 10_000_000_000_000) / 100)} PB`
+  if (value >= 1_000_000_000_000) return `${localeNumber(Math.round(value / 10_000_000_000) / 100)} TB`
   if (value >= 1_000_000_000) return `${localeNumber(Math.round(value / 10_000_000) / 100)} GB`
   const roundedMb = Math.round(value / 10_000) / 100
   if (value > 0 && roundedMb === 0) return value < 1000 ? `${value} B` : `${localeNumber(Math.round(value / 10) / 100)} KB`
   return roundedMb >= 1000 ? `${localeNumber(1)} GB` : `${localeNumber(roundedMb)} MB`
+}
+
+export function formatNumber(value: number | null | undefined, maximumFractionDigits = 0): string {
+  if (value == null || !Number.isFinite(value)) return MISSING
+  return value.toLocaleString(currentLocale(), { maximumFractionDigits })
+}
+
+export function formatPercent(value: number | null | undefined, options?: { maximumFractionDigits?: number; signed?: boolean }): string {
+  if (value == null || !Number.isFinite(value)) return MISSING
+  return new Intl.NumberFormat(currentLocale(), { style: 'percent', maximumFractionDigits: options?.maximumFractionDigits ?? 1, signDisplay: options?.signed ? 'always' : 'auto' }).format(value / 100)
+}
+
+export function formatSpeed(bytesPerSecond: number | null | undefined): string {
+  if (bytesPerSecond == null || !Number.isFinite(bytesPerSecond)) return MISSING
+  const mbit = Math.max(0, bytesPerSecond) / 125_000
+  return `${mbit.toLocaleString(currentLocale(), { maximumFractionDigits: mbit < 10 ? 3 : 1 })} ${tx('Mbit/sn')}`
+}
+
+export function formatTimeOnly(value: string | null | undefined): string {
+  return value != null && /^\d{2}:\d{2}(:\d{2})?$/.test(value) ? value.slice(0, 5) : MISSING
+}
+
+export function formatClockTime(value: string | number | Date | null | undefined): string {
+  const date = toDate(value)
+  return date ? new Intl.DateTimeFormat(currentLocale(), { hour: '2-digit', minute: '2-digit' }).format(date) : MISSING
+}
+export function formatGigabytes(bytes: number | null | undefined, fallback = MISSING): string {
+  if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) return fallback
+  return `${(Math.max(0, bytes) / 1_000_000_000).toLocaleString(currentLocale(), { maximumFractionDigits: 3 })} GB`
 }
 
 function toDate(value: string | number | Date | null | undefined): Date | null {
@@ -53,8 +85,9 @@ export function formatRelativeTime(value: string | number | Date | null | undefi
   return new Intl.RelativeTimeFormat(currentLocale(), { numeric: 'always' }).format(Math.trunc(seconds / size), unit)
 }
 
-export function formatSeconds(seconds: number): string {
-  const total = Math.round(seconds)
+export function formatSeconds(seconds: number | null | undefined): string {
+  if (seconds == null || !Number.isFinite(seconds)) return MISSING
+  const total = Math.max(0, Math.round(seconds))
   const hours = Math.floor(total / 3600)
   const minutes = Math.floor((total % 3600) / 60)
   return tx("{0}{1} dk {2} sn", { "0": hours ? tx("{0} sa ", { "0": hours }) : '', "1": minutes, "2": total % 60 })

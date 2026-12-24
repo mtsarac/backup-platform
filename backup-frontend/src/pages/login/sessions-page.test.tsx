@@ -11,6 +11,7 @@ import { AuthContext } from '@/features/auth/auth-context'
 import { SessionsPage } from './sessions-page'
 import { LoginPage } from './login-page'
 
+import { setViewportWidth } from '@/test/viewport'
 const api = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/api/client', async importOriginal => ({ ...await importOriginal<typeof client>(), apiRequest: api }))
 const clearAuth = vi.fn(async () => {})
@@ -41,6 +42,19 @@ describe('session management', () => {
     await screen.findByText(/Firefox · Linux/)
     expect(await axeViolations(container)).toEqual([])
   })
+
+  it('filters sessions between the current session and other sessions', async () => {
+    mount(<SessionsPage />)
+    await screen.findByText(/Firefox · Linux/)
+    await userEvent.click(screen.getAllByRole('button', { name: /^Oturum/ })[0]!)
+    await userEvent.click(await screen.findByRole('button', { name: 'Bu oturum' }))
+    expect(screen.getByText(/Firefox · Linux/)).toBeInTheDocument()
+    expect(screen.queryByText('Chrome · Windows')).toBeNull()
+    await userEvent.click(screen.getAllByRole('button', { name: /^Oturum/ })[0]!)
+    await userEvent.click(await screen.findByRole('button', { name: 'Diğer oturumlar' }))
+    expect(screen.getByText('Chrome · Windows')).toBeInTheDocument()
+    expect(screen.queryByText(/Firefox · Linux/)).toBeNull()
+  })
   it('shows a friendly device name and keeps the raw user agent in collapsed technical details', async () => {
     api.mockResolvedValue([...records, { id: 'ios', device: IOS, ipAddress: null, lastActivityAt: '2026-01-03T12:00:00Z', isCurrent: false }, { id: 'none', device: null, ipAddress: null, lastActivityAt: '2026-01-04T12:00:00Z', isCurrent: false }])
     mount(<SessionsPage />)
@@ -53,19 +67,24 @@ describe('session management', () => {
     expect(within(panel).getByText(CH, { exact: false })).toBeInTheDocument()
   })
 
-  it('keeps the all-session action inside the settings danger zone', async () => {
+  it('puts ending all sessions beside the settings table heading, with no danger card', async () => {
     const { container } = mount(<SessionsPage embedded />)
     await screen.findByText(/Firefox · Linux/)
-    const danger = screen.getByRole('region', { name: 'Tehlikeli bölge' })
-    expect(within(danger).getByRole('button', { name: 'Tüm oturumları sonlandır' })).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Tüm oturumları sonlandır' })).toHaveLength(1)
+    const section = screen.getByRole('region', { name: 'Oturumlarım' })
+    expect(screen.queryByRole('region', { name: 'Tehlikeli bölge' })).not.toBeInTheDocument()
     expect(await axeViolations(container)).toEqual([])
+    await userEvent.click(within(section).getByRole('button', { name: 'Tüm oturumları sonlandır' }))
+    const dialog = screen.getByRole('alertdialog')
+    expect(within(dialog).getByText('Bu cihaz dahil tüm cihazlarda çıkış yapılır.')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Tüm oturumları sonlandır' }))
+    await waitFor(() => expect(api).toHaveBeenCalledWith('auth/sessions', { method: 'DELETE' }))
+    await waitFor(() => expect(clearAuth).toHaveBeenCalledOnce())
   })
   it('lists devices and revokes another session without clearing authentication', async () => {
     mount(<SessionsPage />)
     expect(await screen.findByText(/Firefox · Linux/)).toBeInTheDocument()
     expect(screen.getByText('127.0.0.1', { exact: false })).toBeInTheDocument()
-    expect(screen.getByText(/Bu oturum/)).toBeInTheDocument()
+    expect(screen.getByText('Bu oturum')).toBeInTheDocument()
     await rowAction('Chrome · Windows', 'Oturumu sonlandır')
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Oturumu sonlandır' }))
     await waitFor(() => expect(api).toHaveBeenCalledWith('auth/sessions/other', { method: 'DELETE' }))
@@ -97,5 +116,20 @@ describe('session management', () => {
     await userEvent.click(screen.getByLabelText('Beni hatırla'))
     await userEvent.click(screen.getByRole('button', { name: 'Giriş yap' }))
     await waitFor(() => expect(login).toHaveBeenCalledWith('owner', 'password', true))
+  })
+  it.each([1023, 1024])('can end one session at %i px', async (width) => {
+    setViewportWidth(width)
+    mount(<SessionsPage />)
+    expect(await screen.findByRole('button', { name: 'Tüm oturumları sonlandır' })).toBeInTheDocument()
+    const device = await screen.findByText(/Firefox · Linux/)
+    const row = device.closest('li, tr') as HTMLElement
+    if (width < 1024) {
+      await userEvent.click(within(row).getByRole('button', { name: 'Oturumu sonlandır' }))
+    } else {
+      await userEvent.click(within(row).getByRole('button', { name: /İşlemler/ }))
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Oturumu sonlandır' }))
+    }
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Oturumu sonlandır' }))
+    await waitFor(() => expect(api).toHaveBeenCalledWith('auth/sessions/current', { method: 'DELETE' }))
   })
 })

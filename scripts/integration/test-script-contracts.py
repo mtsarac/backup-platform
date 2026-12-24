@@ -411,6 +411,21 @@ class MetricsContract(unittest.TestCase):
                 block.append(line)
             self.assertFalse(any(line.strip().startswith('ports:') for line in block), f'{relative} publishes an api port')
 
+    def test_image_healthcheck_uses_liveness_and_does_not_expose_metrics_port(self):
+        text = (REPO / 'backup-backend/Dockerfile').read_text(encoding='utf-8')
+        healthcheck = text[text.index('HEALTHCHECK'):]
+        self.assertIn('/health/live', healthcheck)
+        self.assertNotIn('/health/ready', healthcheck)
+        self.assertNotIn('/api/readiness', healthcheck)
+        self.assertNotIn('EXPOSE 9464', text)
+
+    def test_proxies_never_route_metrics_publicly(self):
+        for relative in ('backup-frontend/nginx.conf', 'backup-frontend/nginx.traefik.conf',
+                         'deploy/docker-compose.prod.yml', 'deploy/docker-compose.traefik.yml', 'docker-compose.yml'):
+            text = (REPO / relative).read_text(encoding='utf-8')
+            self.assertNotIn('/metrics', text, relative)
+            self.assertNotIn('9464', text, relative)
+
 class ScriptsReadme(unittest.TestCase):
     def test_every_entry_script_has_a_readme_command(self):
         readme = (REPO / 'scripts/README.md').read_text(encoding='utf-8')
@@ -431,6 +446,25 @@ class ScriptsReadme(unittest.TestCase):
         self.assertEqual(missing, [], 'entry scripts without a scripts/README.md command')
 
 
+class ProxyRoutingContract(unittest.TestCase):
+    def test_readiness_reaches_the_api_through_both_proxies(self):
+        compose = (REPO / 'deploy/docker-compose.traefik.yml').read_text(encoding='utf-8')
+        api = next(line for line in compose.splitlines() if 'traefik.http.routers.backup-api.rule=' in line)
+        ui = next(line for line in compose.splitlines() if 'traefik.http.routers.backup-ui.rule=' in line)
+        self.assertIn('Path(`/health/ready`)', api)
+        self.assertIn('!Path(`/health/ready`)', ui)
+        self.assertNotIn('PathPrefix(`/health/ready`)', api)
+        self.assertNotIn('PathPrefix(`/health/ready`)', ui)
+        for relative in ('backup-frontend/nginx.conf',):
+            text = (REPO / relative).read_text(encoding='utf-8')
+            self.assertIn('location = /health/ready', text, relative)
+            block = text[text.index('location = /health/ready'):]
+            block = block[:block.index('}')]
+            self.assertIn('proxy_pass http://api:5000', block, relative)
+        traefik_nginx = (REPO / 'backup-frontend/nginx.traefik.conf').read_text(encoding='utf-8')
+        self.assertNotIn('/health/ready', traefik_nginx)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--windows', action='store_true', help='Also exercise the configured real Windows SSH VM (no installation).')
@@ -443,6 +477,7 @@ if __name__ == '__main__':
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(BootstrapContract))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(MetricsContract))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(ScriptsReadme))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(ProxyRoutingContract))
     if options.windows:
         suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(WindowsTransport))
     result = unittest.TextTestRunner(verbosity=2).run(suite)

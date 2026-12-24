@@ -1,5 +1,5 @@
 import { currentLocale, tx, useLanguage } from '@/lib/i18n'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -9,7 +9,7 @@ import { EditConnectionDialog, SecretDialog } from './connection-dialogs'
 import { useGoogleDriveDisconnect, type ConnectionOps } from './hooks'
 import { GoogleOAuthNotice } from './google-oauth-flow'
 import { useGoogleOAuth } from './use-google-oauth'
-import { connectionDisplayName, disableEffects, enableEffect } from './labels'
+import { connectionDisplayName, disableEffects, enableEffect, platformLockMeaning } from './labels'
 import type { ConnectionView, ProviderDescriptor, SecretField } from './types'
 import { errorMessage } from '@/lib/api/failure-messages'
 import { actionName } from '@/lib/accessible-name'
@@ -22,7 +22,7 @@ function secretFieldsOf(connection: ConnectionView, descriptor?: ProviderDescrip
   return descriptor?.secretFields ?? connection.secretFieldNames.map((name) => ({ name, label: name, required: false }))
 }
 
-export function ConnectionActions({ connection, descriptor, ops, show = ['edit', 'test', 'credentials', 'toggle', 'delete'], menu = false }: { connection: ConnectionView; descriptor?: ProviderDescriptor; ops: ConnectionOps; show?: readonly ActionGroup[]; menu?: boolean }) {
+export function ConnectionActions({ connection, descriptor, ops, show = ['edit', 'test', 'credentials', 'toggle', 'delete'], menu = false, extraItems }: { connection: ConnectionView; descriptor?: ProviderDescriptor; ops: ConnectionOps; show?: readonly ActionGroup[]; menu?: boolean; extraItems?: ReactNode }) {
   useLanguage()
   const large = useLargeScreen()
   const [dialog, setDialog] = useState<Dialog | null>(null)
@@ -67,6 +67,7 @@ export function ConnectionActions({ connection, descriptor, ops, show = ['edit',
         </DropdownMenuTrigger>
         <DropdownMenuContent>
           {items.map((item) => <DropdownMenuItem key={item.key} variant={item.destructive ? 'destructive' : undefined} disabled={item.disabled} title={item.title} onClick={item.run}>{item.text}</DropdownMenuItem>)}
+          {extraItems}
         </DropdownMenuContent>
       </DropdownMenu>
       : <div className="flex flex-wrap gap-2">
@@ -78,7 +79,7 @@ export function ConnectionActions({ connection, descriptor, ops, show = ['edit',
 
     {dialog === 'edit' && <EditConnectionDialog connection={connection} configFields={descriptor?.configFields ?? []} ops={ops} onClose={close} />}
     {dialog === 'secret' && <SecretDialog connection={connection} fields={secretFields} ops={ops} onClose={close} />}
-    <ConfirmDialog open={dialog === 'clearSecret'} onClose={close} title={tx("“{0}” kimlik bilgisi temizlensin mi?", { "0": connectionDisplayName(connection) })} confirmLabel={tx("Kimlik bilgisini temizle")}
+    <ConfirmDialog destructive open={dialog === 'clearSecret'} onClose={close} title={tx("“{0}” kimlik bilgisi temizlensin mi?", { "0": connectionDisplayName(connection) })} confirmLabel={tx("Kimlik bilgisini temizle")}
       consequence={{
         what: tx("Kayıtlı kimlik bilgisi silinir. Yeniden ayarlanana kadar bu depolamaya erişim gerektiren işlemler başarısız olabilir."),
         who: tx("Bu depolamayı kullanan yedekleme işleri ve geri yüklemeler etkilenir."),
@@ -86,11 +87,11 @@ export function ConnectionActions({ connection, descriptor, ops, show = ['edit',
       }}
       pending={ops.clearSecret.isPending} error={ops.clearSecret.error} errorScope="storageConnection"
       onConfirm={() => ops.clearSecret.mutate(connection, { onSuccess: close })} />
-    <ConfirmDialog open={dialog === 'toggle'} onClose={close} title={ops.scope === 'platform' ? `“${connectionDisplayName(connection)}”: ${toggleLabel.toLocaleLowerCase(currentLocale())}?` : connection.enabled ? tx("“{0}” devre dışı bırakılsın mı?", { "0": connectionDisplayName(connection) }) : tx("“{0}” etkinleştirilsin mi?", { "0": connectionDisplayName(connection) })}
+    <ConfirmDialog destructive={false} open={dialog === 'toggle'} onClose={close} title={ops.scope === 'platform' ? `“${connectionDisplayName(connection)}”: ${toggleLabel.toLocaleLowerCase(currentLocale())}?` : connection.enabled ? tx("“{0}” devre dışı bırakılsın mı?", { "0": connectionDisplayName(connection) }) : tx("“{0}” etkinleştirilsin mi?", { "0": connectionDisplayName(connection) })}
       confirmLabel={toggleLabel}
       consequence={{
         what: <>
-          {ops.scope === 'platform' && <span className="block">{tx("Yalnızca platform kilidi değişir; sahibin etkin / devre dışı tercihi korunur.")}</span>}
+          {ops.scope === 'platform' && <span className="block">{tx(platformLockMeaning)}</span>}
           {toggledOn
             ? disableEffects.map((effect) => <span key={effect} className="mt-1 block">• {tx(effect)}</span>)
             : <span className="block">{ops.scope === 'platform' && !connection.enabled ? tx('Kilit kalksa da sahip tercihi devre dışı olduğu için yeni backup başlatılamaz.') : tx(enableEffect)}</span>}
@@ -108,7 +109,7 @@ export function ConnectionActions({ connection, descriptor, ops, show = ['edit',
       }}
       pending={ops.remove.isPending} error={ops.remove.error} errorScope="storageConnection"
       onConfirm={() => ops.remove.mutate(connection, { onSuccess: close })} />
-    <ConfirmDialog open={dialog === 'disconnectGoogle'} onClose={close} title={tx("“{0}” Google bağlantısı kesilsin mi?", { "0": connectionDisplayName(connection) })} confirmLabel={tx("Bağlantıyı kes")}
+    <ConfirmDialog destructive={false} open={dialog === 'disconnectGoogle'} onClose={close} title={tx("“{0}” Google bağlantısı kesilsin mi?", { "0": connectionDisplayName(connection) })} confirmLabel={tx("Bağlantıyı kes")}
       consequence={{
         what: tx("Kayıtlı Google erişim izni iptal edilir. Yeniden yetkilendirilene kadar bu depolamaya erişim gerektiren işlemler başarısız olabilir."),
         who: tx("Aynı Google hesabını ve uygulamayı kullanan diğer bağlantıların da erişimi iptal olabilir; bunların yeniden yetkilendirilmesi gerekir."),

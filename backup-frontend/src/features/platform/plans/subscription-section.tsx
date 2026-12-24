@@ -88,7 +88,7 @@ export function SubscriptionSection({ tenantId, tenantName, editable: allowed = 
     {dialog === 'assign' && <AssignPlanDialog tenantId={tenantId} replacing={null} onClose={close} />}
     {dialog === 'change' && subscription && <AssignPlanDialog tenantId={tenantId} replacing={subscription} onClose={close} />}
     {dialog === 'override' && subscription && <OverrideDialog tenantId={tenantId} tenantName={tenantName} subscription={subscription} onClose={close} />}
-    <ConfirmDialog open={dialog === 'suspend'} onClose={close} title={tx("Abonelik askıya alınsın mı?")} confirmLabel={tx("Askıya al")}
+    <ConfirmDialog destructive={false} open={dialog === 'suspend'} onClose={close} title={tx("Abonelik askıya alınsın mı?")} confirmLabel={tx("Askıya al")}
       consequence={{
         what: tx("“{0}” çalışma alanının aboneliği askıya alınır ve depolama limiti hemen değişir.", { "0": tenantName }),
         who: tx("Bu çalışma alanının tüm kullanıcıları ve yedekleme işleri etkilenir."),
@@ -96,7 +96,7 @@ export function SubscriptionSection({ tenantId, tenantName, editable: allowed = 
       }}
       pending={suspend.isPending} error={suspend.error}
       onConfirm={() => suspend.mutate(undefined, { onSuccess: close })} />
-    <ConfirmDialog open={dialog === 'resume'} onClose={close} title={tx("Abonelik yeniden etkinleştirilsin mi?")} confirmLabel={tx("Yeniden etkinleştir")}
+    <ConfirmDialog destructive={false} open={dialog === 'resume'} onClose={close} title={tx("Abonelik yeniden etkinleştirilsin mi?")} confirmLabel={tx("Yeniden etkinleştir")}
       consequence={{
         what: tx("“{0}” çalışma alanının askıdaki aboneliği yeniden etkin olur ve depolama limiti hemen geri gelir.", { "0": tenantName }),
         who: tx("Bu çalışma alanının tüm kullanıcıları ve yedekleme işleri etkilenir."),
@@ -104,7 +104,7 @@ export function SubscriptionSection({ tenantId, tenantName, editable: allowed = 
       }}
       pending={resume.isPending} error={resume.error}
       onConfirm={() => resume.mutate(undefined, { onSuccess: close })} />
-    <ConfirmDialog open={dialog === 'remove'} onClose={close} title={tx("Plan kaldırılsın mı?")} confirmLabel={tx("Planı kaldır")}
+    <ConfirmDialog destructive open={dialog === 'remove'} onClose={close} title={tx("Plan kaldırılsın mı?")} confirmLabel={tx("Planı kaldır")}
       consequence={{
         what: tx("“{0}” çalışma alanının planı kaldırılır, yeni yedekler hemen durur ve yedek silme geri sayımı başlar.", { "0": tenantName }),
         who: tx("Bu çalışma alanının tüm kullanıcıları ve yedekleme işleri etkilenir."),

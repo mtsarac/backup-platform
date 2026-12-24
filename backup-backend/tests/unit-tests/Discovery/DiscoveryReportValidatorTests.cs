@@ -65,6 +65,24 @@ public sealed class DiscoveryReportValidatorTests
         Assert.Equal("Instances[0].Databases[1].Name", duplicateDatabase);
     }
 
+    [Theory]
+    [InlineData(DiscoveryRecoveryModels.Simple, true)]
+    [InlineData(DiscoveryRecoveryModels.Full, true)]
+    [InlineData(DiscoveryRecoveryModels.BulkLogged, true)]
+    [InlineData(DiscoveryRecoveryModels.Unknown, true)]
+    [InlineData(null, true)]
+    [InlineData("SIMPLE", false)]
+    [InlineData("lost\nlog", false)]
+    public void Recovery_model_is_an_optional_known_value(string? recoveryModel, bool valid)
+    {
+        var database = new AgentDiscoveredDatabase
+        {
+            Name = "Sales", State = DiscoveryDatabaseStates.Online, FullBackup = DiscoverySupportNames.Supported, RecoveryModel = recoveryModel
+        };
+        Assert.Equal(valid, DiscoveryReportValidator.TryValidate(Report(Instance() with { Databases = [database] }), out var field));
+        Assert.Equal(valid ? null : "Instances[0].Databases[0].RecoveryModel", field);
+    }
+
     [Fact]
     public void Cardinality_limits_are_enforced()
     {

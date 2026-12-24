@@ -31,6 +31,7 @@ public sealed class CentralStorageCapacityClient(
     private readonly Func<string, MountIdentity?> _mount = mountIdentity ?? (root => PhysicalVolumeIdentity.FindMountAt(root));
     private readonly Lock _gate = new();
     private readonly Dictionary<string, long> _reservedByArea = [];
+    private readonly Dictionary<Guid, MoveReservation> _moveReservations = [];
 
     private sealed record AreaProbe(
         CentralAreaRoot Area,
@@ -178,6 +179,144 @@ public sealed class CentralStorageCapacityClient(
         }
     }
 
+    private sealed record MoveReservation(string AreaId, long Remaining);
+
+    public bool TryReserveMove(Guid moveId, Guid areaId, long length)
+    {
+        if (length < 0 || _moveReservations.ContainsKey(moveId)) return false;
+        var area = Areas().FirstOrDefault(candidate => candidate.Id == areaId.ToString("D"));
+        if (area is null) return false;
+        lock (_gate)
+        {
+            if (length == 0)
+            {
+                _moveReservations[moveId] = new MoveReservation(area.Id, 0);
+                return true;
+            }
+            try
+            {
+                area.MountGuard?.EnsureMounted();
+                var (total, _, free) = _query(area.RootDirectory);
+                if (total <= 0) return false;
+                var members = AreasOnVolume(_volume(area.RootDirectory), area);
+                var reserved = members.Sum(member => member.ReservedFreeBytes ?? CentralStorageAreas.DefaultReservedFreeBytes(total));
+                var inFlight = members.Sum(member => _reservedByArea.GetValueOrDefault(member.Id));
+                if (free - inFlight < reserved || length > free - inFlight - reserved) return false;
+                _moveReservations[moveId] = new MoveReservation(area.Id, length);
+                if (length > 0) _reservedByArea[area.Id] = _reservedByArea.GetValueOrDefault(area.Id) + length;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning("Central move space check failed ({ExceptionType}).", ex.GetType().Name);
+                return false;
+            }
+        }
+    }
+
+    public void RestoreMoveReservation(Guid moveId, Guid areaId, long remainingBytes)
+    {
+        if (remainingBytes <= 0) return;
+        lock (_gate)
+        {
+            if (_moveReservations.ContainsKey(moveId)) return;
+            var id = areaId.ToString("D");
+            _moveReservations[moveId] = new MoveReservation(id, remainingBytes);
+            _reservedByArea[id] = _reservedByArea.GetValueOrDefault(id) + remainingBytes;
+        }
+    }
+
+    public bool ReduceMoveReservation(Guid moveId, long bytesCopied)
+    {
+        lock (_gate)
+        {
+            if (!_moveReservations.TryGetValue(moveId, out var reservation) || bytesCopied <= 0) return true;
+            var delta = Math.Min(bytesCopied, reservation.Remaining);
+            if (delta <= 0) return true;
+            Consume(reservation.AreaId, delta);
+            _moveReservations[moveId] = reservation with { Remaining = reservation.Remaining - delta };
+            var area = Areas().FirstOrDefault(candidate => candidate.Id == reservation.AreaId);
+            if (area is null) return true;
+            try
+            {
+                area.MountGuard?.EnsureMounted();
+                var (total, _, free) = _query(area.RootDirectory);
+                if (total <= 0) return false;
+                var members = AreasOnVolume(_volume(area.RootDirectory), area);
+                var reserved = members.Sum(member => member.ReservedFreeBytes ?? CentralStorageAreas.DefaultReservedFreeBytes(total));
+                var inFlight = members.Sum(member => _reservedByArea.GetValueOrDefault(member.Id));
+                return free - inFlight >= reserved;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+    }
+
+    public void ReleaseMoveReservation(Guid moveId)
+    {
+        lock (_gate)
+        {
+            if (!_moveReservations.Remove(moveId, out var reservation)) return;
+            Consume(reservation.AreaId, reservation.Remaining);
+        }
+    }
+
+    public bool TryReserveMoveExtra(Guid moveId, long extraBytes)
+    {
+        if (extraBytes <= 0) return true;
+        lock (_gate)
+        {
+            if (!_moveReservations.TryGetValue(moveId, out var reservation)) return false;
+            var area = Areas().FirstOrDefault(candidate => candidate.Id == reservation.AreaId);
+            if (area is null) return false;
+            try
+            {
+                var (total, _, free) = _query(area.RootDirectory);
+                if (total <= 0) return false;
+                var members = AreasOnVolume(_volume(area.RootDirectory), area);
+                var reserved = members.Sum(member => member.ReservedFreeBytes ?? CentralStorageAreas.DefaultReservedFreeBytes(total));
+                var inFlight = members.Sum(member => _reservedByArea.GetValueOrDefault(member.Id));
+                if (free - inFlight < reserved || extraBytes > free - inFlight - reserved) return false;
+                _reservedByArea[area.Id] = _reservedByArea.GetValueOrDefault(area.Id) + extraBytes;
+                _moveReservations[moveId] = reservation with { Remaining = reservation.Remaining + extraBytes };
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+    }
+
+    public void ReleaseMoveReservationBytes(Guid moveId, long bytes)
+    {
+        if (bytes <= 0) return;
+        lock (_gate)
+        {
+            if (!_moveReservations.TryGetValue(moveId, out var reservation)) return;
+            var delta = Math.Min(bytes, reservation.Remaining);
+            if (delta <= 0) return;
+            Consume(reservation.AreaId, delta);
+            _moveReservations[moveId] = reservation with { Remaining = reservation.Remaining - delta };
+        }
+    }
+
+    public void SetMoveReservation(Guid moveId, long remainingBytes)
+    {
+        lock (_gate)
+        {
+            if (!_moveReservations.TryGetValue(moveId, out var reservation)) return;
+            var remaining = Math.Max(0, remainingBytes);
+            var delta = reservation.Remaining - remaining;
+            if (delta > 0) Consume(reservation.AreaId, delta);
+            else if (delta < 0)
+                _reservedByArea[reservation.AreaId] = _reservedByArea.GetValueOrDefault(reservation.AreaId) - delta;
+            _moveReservations[moveId] = reservation with { Remaining = remaining };
+        }
+    }
+
     private IReadOnlyList<CentralAreaRoot> Areas() => areas?.Invoke() ?? [];
 
     private CentralAreaRoot? AreaFor(IStorageProvider storage)
@@ -249,4 +388,5 @@ public sealed class CentralStorageCapacityClient(
         public void Dispose() =>
             owner.Release(area, declared, ref _written);
     }
+
 }

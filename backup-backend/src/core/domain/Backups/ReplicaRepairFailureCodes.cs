@@ -3,6 +3,8 @@ namespace BackupPlatform.Domain.Backups;
 public static class ReplicaRepairFailureCodes
 {
     public const string SourceInaccessible = "SourceInaccessible";
+    public const string ResultRefused = "ResultRefused";
+    public const string ResultNotAccepted = "ResultNotAccepted";
     public const string SourceChecksumMismatch = "SourceChecksumMismatch";
     public const string DestinationReadbackFailed = "DestinationReadbackFailed";
     public const string StorageWriteFailed = "StorageWriteFailed";
@@ -11,6 +13,7 @@ public static class ReplicaRepairFailureCodes
     public const string NoVerifiedSourceAvailable = "NoVerifiedSourceAvailable";
     public const string UnsupportedSource = "UnsupportedSource";
     public const string QuotaExceeded = "QuotaExceeded";
+    public const string StorageInsufficientSpace = "StorageInsufficientSpace";
     public const string Cancelled = "Cancelled";
     public const string OperationTimedOut = "OperationTimedOut";
     public const string LeaseLost = "LeaseLost";

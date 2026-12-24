@@ -9,12 +9,16 @@ namespace BackupPlatform.Application.Restores;
 
 public sealed record ValidatedRestoreRequest(RestoreTarget Target, string DatabaseName, RestoreMode Mode, bool OverwriteConfirmed, RestoreOptions Options, string Fingerprint);
 
+public sealed record ValidatedChainRestoreRequest(Guid JobId, Guid PrecheckId, Guid AgentId, RestoreTarget Target, string DatabaseName, RestoreMode Mode,
+    bool OverwriteConfirmed, RestoreOptions Options, string Fingerprint);
+
 public static class RestoreInputValidation
 {
     public const int MaxPreCheckItems = 64;
     public const int MaxWarnings = 64;
     public const int MaxFileMappings = 256;
     public const int MaxVerificationChecks = 16;
+    public const int MaxRestoreParts = 512;
     private static readonly string[] PreCheckStatuses = ["Passed", "Warning", "Failed", "Skipped"];
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -25,7 +29,39 @@ public static class RestoreInputValidation
         Check(request.ReplicaId != Guid.Empty, "replicaId");
         Check(request.PrecheckId != Guid.Empty, "precheckId");
         Check(purpose == RestorePurpose.Execution || request.PrecheckId is null, "precheckId");
-        var target = request.Target;
+        var target = ParseTarget(request.Target);
+        if (purpose is RestorePurpose.Discovery or RestorePurpose.Verification) Check(request.DatabaseName == string.Empty, "databaseName");
+        else ValidateDatabaseNameSyntax(request.DatabaseName);
+        var mode = ParseModeAndConfirmation(request.Mode, request.DatabaseName, request.ConfirmOverwrite, purpose);
+        var verification = purpose == RestorePurpose.Verification;
+        var options = ParseOptions(request.Options, verification);
+        var confirmed = purpose == RestorePurpose.Execution && mode == RestoreMode.ReplaceExistingDatabase;
+        var fingerprint = Fingerprint(artifactId, request.AgentId, request.ReplicaId, target, request.DatabaseName, mode, options);
+        if (request.PrecheckId is { } precheckId)
+            fingerprint = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(fingerprint + ":" + precheckId.ToString("D"))));
+        return new ValidatedRestoreRequest(target, request.DatabaseName, mode, confirmed, options, fingerprint);
+    }
+
+    public static ValidatedChainRestoreRequest ValidateChain(Guid jobId, StartChainRestoreRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        Check(jobId != Guid.Empty, "jobId");
+        Check(request.PrecheckId != Guid.Empty, "precheckId");
+        Check(request.AgentId != Guid.Empty, "agentId");
+        var target = ParseTarget(request.Target);
+        ValidateDatabaseNameSyntax(request.DatabaseName);
+        var mode = ParseModeAndConfirmation(request.Mode, request.DatabaseName, request.ConfirmOverwrite, RestorePurpose.Execution);
+        var options = ParseOptions(request.Options, verification: false);
+        var canonical = JsonSerializer.Serialize(new CanonicalChainRequest(jobId, request.PrecheckId, request.AgentId, target.Host, target.Port, target.IntegratedSecurity,
+            target.DatabaseCredentialReference, target.Encrypt, target.TrustServerCertificate, request.DatabaseName, mode.ToString(), options.TerminateActiveConnections,
+            options.VerifyChecksum, options.VerifyBackup, options.Files));
+        var fingerprint = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("restore-chain-request-v1:" + canonical)));
+        return new ValidatedChainRestoreRequest(jobId, request.PrecheckId, request.AgentId, target, request.DatabaseName, mode,
+            mode == RestoreMode.ReplaceExistingDatabase, options, fingerprint);
+    }
+
+    private static RestoreTarget ParseTarget(RestoreTargetRequest? target)
+    {
         Check(target is not null, "target");
         Check(Text(target!.Host, 253) && target.Host.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-' or '_' or '\\' or ':'), "target.host");
         Check(target.Port is null or >= 1 and <= 65535, "target.port");
@@ -33,38 +69,40 @@ public static class RestoreInputValidation
             ? target.DatabaseCredentialReference is null
             : Text(target.DatabaseCredentialReference, 64) && target.DatabaseCredentialReference!.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_'),
             "target.databaseCredentialReference");
-        if (purpose is RestorePurpose.Discovery or RestorePurpose.Verification) Check(request.DatabaseName == string.Empty, "databaseName");
-        else
-        {
-            try { RestoreOperation.ValidateDatabaseNameSyntax(request.DatabaseName); }
-            catch (ArgumentException) { throw new InvalidRestoreRequestException("databaseName"); }
-        }
-        var mode = ParseMode(request.Mode);
-        Check(purpose != RestorePurpose.Verification || mode == RestoreMode.NewDatabase, "mode");
-        if (purpose == RestorePurpose.Execution && mode == RestoreMode.ReplaceExistingDatabase)
-        {
-            if (request.ConfirmOverwrite is null) throw new InvalidRestoreRequestException("confirmOverwrite", "confirmation_required");
-            if (!string.Equals(request.ConfirmOverwrite, request.DatabaseName, StringComparison.Ordinal)) throw new InvalidRestoreRequestException("confirmOverwrite", "confirmation_mismatch");
-        }
-        else if (request.ConfirmOverwrite is not null)
-        {
-            throw new InvalidRestoreRequestException("confirmOverwrite", "not_applicable");
-        }
         var domainTarget = new RestoreTarget(target.Host, target.Port, target.IntegratedSecurity, target.DatabaseCredentialReference, target.Encrypt, target.TrustServerCertificate);
         try { domainTarget.Validate(); }
         catch (ArgumentException) { throw new InvalidRestoreRequestException("target"); }
-        var verification = purpose == RestorePurpose.Verification;
-        var options = new RestoreOptions(!verification && (request.Options?.TerminateActiveConnections ?? false), request.Options?.VerifyChecksum ?? true, request.Options?.VerifyBackup ?? true)
+        return domainTarget;
+    }
+
+    private static void ValidateDatabaseNameSyntax(string databaseName)
+    {
+        try { RestoreOperation.ValidateDatabaseNameSyntax(databaseName); }
+        catch (ArgumentException) { throw new InvalidRestoreRequestException("databaseName"); }
+    }
+
+    private static RestoreMode ParseModeAndConfirmation(string? modeValue, string databaseName, string? confirmOverwrite, RestorePurpose purpose)
+    {
+        var mode = ParseMode(modeValue);
+        Check(purpose != RestorePurpose.Verification || mode == RestoreMode.NewDatabase, "mode");
+        if (purpose == RestorePurpose.Execution && mode == RestoreMode.ReplaceExistingDatabase)
         {
-            Files = request.Options?.Files is { } files ? new FileRestorePolicy { Paths = files.Paths, RelativeDirectory = files.RelativeDirectory } : null
+            if (confirmOverwrite is null) throw new InvalidRestoreRequestException("confirmOverwrite", "confirmation_required");
+            if (!string.Equals(confirmOverwrite, databaseName, StringComparison.Ordinal)) throw new InvalidRestoreRequestException("confirmOverwrite", "confirmation_mismatch");
+        }
+        else if (confirmOverwrite is not null) throw new InvalidRestoreRequestException("confirmOverwrite", "not_applicable");
+        return mode;
+    }
+
+    private static RestoreOptions ParseOptions(RestoreOptionsRequest? request, bool verification)
+    {
+        var options = new RestoreOptions(!verification && (request?.TerminateActiveConnections ?? false), request?.VerifyChecksum ?? true, request?.VerifyBackup ?? true)
+        {
+            Files = request?.Files is { } files ? new FileRestorePolicy { Paths = files.Paths, RelativeDirectory = files.RelativeDirectory } : null
         };
         try { options.Files?.Validate(); }
         catch (ArgumentException) { throw new InvalidRestoreRequestException("options.files"); }
-        var confirmed = purpose == RestorePurpose.Execution && mode == RestoreMode.ReplaceExistingDatabase;
-        var fingerprint = Fingerprint(artifactId, request.AgentId, request.ReplicaId, domainTarget, request.DatabaseName, mode, options);
-        if (request.PrecheckId is { } precheckId)
-            fingerprint = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(fingerprint + ":" + precheckId.ToString("D"))));
-        return new ValidatedRestoreRequest(domainTarget, request.DatabaseName, mode, confirmed, options, fingerprint);
+        return options;
     }
 
     private static string Fingerprint(Guid artifactId, Guid agentId, Guid? replicaId, RestoreTarget target, string databaseName, RestoreMode mode, RestoreOptions options)
@@ -75,6 +113,10 @@ public static class RestoreInputValidation
     }
 
     private sealed record CanonicalRequest(Guid ArtifactId, Guid AgentId, Guid? ReplicaId, string Host, int? Port, bool IntegratedSecurity, string? CredentialReference,
+        bool Encrypt, bool TrustServerCertificate, string DatabaseName, string Mode, bool TerminateActiveConnections, bool VerifyChecksum, bool VerifyBackup,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] FileRestorePolicy? Files);
+
+    private sealed record CanonicalChainRequest(Guid JobId, Guid PrecheckId, Guid AgentId, string Host, int? Port, bool IntegratedSecurity, string? CredentialReference,
         bool Encrypt, bool TrustServerCertificate, string DatabaseName, string Mode, bool TerminateActiveConnections, bool VerifyChecksum, bool VerifyBackup,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] FileRestorePolicy? Files);
 
@@ -118,7 +160,7 @@ public static class RestoreInputValidation
                     throw new ArgumentException("Success requires an online target and no failure code.");
                 break;
             case RestoreStatus.Failed:
-                if (!RestoreFailureCodes.IsAgentReportable(failureCode)) throw new ArgumentException("Invalid failure category.");
+                if (failureCode is null || !RestoreAgentFailureCodes.Reportable.Contains(failureCode)) throw new ArgumentException("Invalid failure category.");
                 if (targetState == RestoreTargetState.Online) throw new ArgumentException("A failed restore cannot leave an online restored database.");
                 break;
             default:
@@ -127,6 +169,12 @@ public static class RestoreInputValidation
                 failureCode = RestoreFailureCodes.Cancelled;
                 break;
         }
+        var reports = request.Result?.Parts is { Count: > 0 } reported
+            ? reported.Select(part => new RestorePartReport(part.Ordinal, ParsePartOutcome(part.Outcome))).ToArray()
+            : [];
+        if (reports.Select(report => report.Ordinal).Distinct().Count() != reports.Length) throw new ArgumentException("A restore result repeats a part.");
+        if (status == RestoreStatus.Succeeded && reports.Any(report => report.Outcome != RestorePartOutcome.Applied))
+            throw new ArgumentException("A successful restore cannot report an unapplied part.");
         string? resultJson = null;
         if (request.Result is { } result)
         {
@@ -135,8 +183,17 @@ public static class RestoreInputValidation
             if (resultJson.Length > RestoreOperation.MaxResultJsonLength) throw new ArgumentException("The restore result is too large.");
         }
         return new RestoreCompletion(status, failureCode, targetState, resultJson,
-            RestoreVerificationCleanupOutcomes.IsRemoved(request.Result?.Verification?.Cleanup), status == RestoreStatus.Succeeded ? request.Result?.RetainedDatabaseName : null);
+            RestoreVerificationCleanupOutcomes.IsRemoved(request.Result?.Verification?.Cleanup), status == RestoreStatus.Succeeded ? request.Result?.RetainedDatabaseName : null)
+        { PartReports = reports };
     }
+
+    private static RestorePartOutcome ParsePartOutcome(string? value) => value switch
+    {
+        RestoreTaskPartOutcomes.Applied => RestorePartOutcome.Applied,
+        RestoreTaskPartOutcomes.Failed => RestorePartOutcome.Failed,
+        RestoreTaskPartOutcomes.Cancelled or RestoreTaskPartOutcomes.NotApplied => RestorePartOutcome.Cancelled,
+        _ => throw new ArgumentException("Invalid restore part outcome.")
+    };
 
     public static RestoreTaskResult? ReadResult(string? json)
     {
@@ -197,6 +254,12 @@ public static class RestoreInputValidation
                     check.ReasonCode.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.') && Safe(check.Message, 512));
         }
         Require(Safe(result.DatabaseState, 64) && Safe(result.TargetStateNote, 512));
+        if (result.Parts is { Count: > 0 } parts)
+        {
+            Require(parts.Count <= MaxRestoreParts);
+            foreach (var part in parts)
+                Require(part is not null && part.Ordinal >= 1 && Safe(part.BackupType, 32, required: true) && Safe(part.Outcome, 16, required: true) && Safe(part.FailureCode, 64));
+        }
     }
 
     private static void Require(bool valid)

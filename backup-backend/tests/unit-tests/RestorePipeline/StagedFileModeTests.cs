@@ -72,21 +72,42 @@ public sealed class StagedFileModeTests : IDisposable
         }
     }
 
-    [LinuxFact]
+    [SecondGroupFact]
     public async Task TheStagedCopyBelongsToTheGroupOfTheStagingDirectoryNotToTheGroupOfTheAgentProcess()
     {
-        var own = GetEffectiveGroup();
-        var groups = new uint[GetGroups(0, [])];
-        GetGroups(groups.Length, groups);
-        var other = groups.Cast<uint?>().FirstOrDefault(group => group != own);
-        if (other is not { } directoryGroup || Chown(_h.StagingDirectory, uint.MaxValue, directoryGroup) != 0)
-        {
-            return;
-        }
+        var directoryGroup = SecondGroup()!.Value;
+        Assert.Equal(0, Chown(_h.StagingDirectory, uint.MaxValue, directoryGroup));
 
         var result = await _h.RunAsync();
 
         Assert.Equal(DatabaseRestoreStatus.Succeeded, result.Status);
         Assert.Equal(directoryGroup.ToString(), _h.Provider.StagedGroupsAtInspect.Single());
+    }
+
+    internal static uint? SecondGroup()
+    {
+        var own = GetEffectiveGroup();
+        var groups = new uint[GetGroups(0, [])];
+        GetGroups(groups.Length, groups);
+        var other = groups.Cast<uint?>().FirstOrDefault(group => group != own);
+        if (other is null) return null;
+        var probe = Directory.CreateTempSubdirectory("second-group-");
+        try
+        {
+            return Chown(probe.FullName, uint.MaxValue, other.Value) == 0 ? other : null;
+        }
+        finally
+        {
+            probe.Delete();
+        }
+    }
+}
+
+public sealed class SecondGroupFactAttribute : FactAttribute
+{
+    public SecondGroupFactAttribute()
+    {
+        if (!OperatingSystem.IsLinux()) { Skip = "Requires Linux."; return; }
+        if (StagedFileModeTests.SecondGroup() is null) Skip = "SKIPPED, NOT PASSED: this process has no second group it can give a directory, so the staging directory group cannot differ from the process group.";
     }
 }

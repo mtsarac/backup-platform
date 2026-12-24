@@ -29,6 +29,8 @@ internal sealed class TestHubState
     public ConcurrentQueue<ReceivedConnection> Received { get; } = new();
 
     public ConcurrentDictionary<string, HubCallerContext> Connections { get; } = new();
+
+    public bool SendHello { get; set; } = true;
 }
 
 internal sealed class TestAgentHub(TestHubState state) : Hub
@@ -36,6 +38,7 @@ internal sealed class TestAgentHub(TestHubState state) : Hub
     public override async Task OnConnectedAsync()
     {
         state.Connections[Context.ConnectionId] = Context;
+        if (!state.SendHello) return;
         await Clients.Caller.SendAsync(AgentPushChannelContract.ServerHelloMethod, new AgentServerHello
         {
             AgentId = state.HelloAgentId,

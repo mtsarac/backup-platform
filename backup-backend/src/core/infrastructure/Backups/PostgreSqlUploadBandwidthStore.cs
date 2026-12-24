@@ -13,10 +13,10 @@ public sealed class PostgreSqlUploadBandwidthStore(DbContextOptions<PlatformDbCo
     private readonly UploadBandwidthStoreCore core = new(tenantId => PlatformDbContext.ForTenant(options, tenant, tenantId));
 
     public Task<UploadBandwidthSettings> GetAsync(TenantId tenantId, CancellationToken cancellationToken) => core.GetAsync(tenantId, cancellationToken);
-    public Task<bool> SetAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, long? bytesPerSecond, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => core.SetAsync(tenantId, scope, scopeId, bytesPerSecond, actor, now, cancellationToken);
+    public Task<bool> SetAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, long? bytesPerSecond, UserId actor, DateTimeOffset now, CancellationToken cancellationToken, uint? expectedVersion = null) => core.SetAsync(tenantId, scope, scopeId, bytesPerSecond, actor, now, cancellationToken, expectedVersion);
     public Task<IReadOnlyList<BandwidthProfileView>> ListProfilesAsync(TenantId tenantId, CancellationToken cancellationToken) => core.ListProfilesAsync(tenantId, cancellationToken);
     public Task<BandwidthProfileView?> GetProfileAsync(TenantId tenantId, Guid profileId, CancellationToken cancellationToken) => core.GetProfileAsync(tenantId, profileId, cancellationToken);
     public Task<BandwidthProfileView> SaveProfileAsync(TenantId tenantId, Guid? profileId, string name, string timeZoneId, IEnumerable<TransferScheduleWindowDto> windows, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => core.SaveProfileAsync(tenantId, profileId, name, timeZoneId, windows, actor, now, cancellationToken);
     public Task<bool> DeleteProfileAsync(TenantId tenantId, Guid profileId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => core.DeleteProfileAsync(tenantId, profileId, actor, now, cancellationToken);
-    public Task<bool> AssignProfileAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, Guid? profileId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => core.AssignProfileAsync(tenantId, scope, scopeId, profileId, actor, now, cancellationToken);
+    public Task<bool> AssignProfileAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, Guid? profileId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken, uint? expectedVersion = null) => core.AssignProfileAsync(tenantId, scope, scopeId, profileId, actor, now, cancellationToken, expectedVersion);
 }

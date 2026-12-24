@@ -57,6 +57,7 @@ public sealed class MultiDestinationTaskTests
         public Task<StorageObjectMetadata?> GetMetadataAsync(StorageObjectKey key, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<StorageVerificationResult> VerifyAsync(StorageObjectKey key, StorageVerificationExpectation expected, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Stream> OpenReadAsync(StorageObjectKey key, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken) => throw new NotSupportedException();
         public IAsyncEnumerable<StorageEntry> EnumerateAsync(StorageObjectKey? prefix, DateTimeOffset modifiedBefore, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
@@ -406,10 +407,15 @@ public sealed class MultiDestinationTaskTests
         };
         var provider = factory.CreateBackup(Snapshot([directDestination]), directDestination);
 
+        var before = fetchCount;
         await provider.ExistsAsync(new StorageObjectKey("a/b"), default);
+        var afterFirst = fetchCount;
+        Assert.True(afterFirst > before, "the expired token was not fetched at all");
         await provider.ExistsAsync(new StorageObjectKey("a/b"), default);
-
-        Assert.True(fetchCount >= 2, $"Expected at least 2 fetches due to expiry, but got {fetchCount}");
+        Assert.Equal(1, fetchCount - afterFirst);
+        var afterSecond = fetchCount;
+        await provider.ExistsAsync(new StorageObjectKey("a/b"), default);
+        Assert.Equal(1, fetchCount - afterSecond);
     }
 
     [Fact]

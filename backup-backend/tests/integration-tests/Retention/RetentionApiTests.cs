@@ -98,7 +98,7 @@ public sealed class RetentionApiTests(PostgreSqlFixture fixture) : IClassFixture
         Assert.Equal(HttpStatusCode.BadRequest, tooShortGrace.StatusCode);
         Assert.Equal((true, 10800d, 7200d), Read(await JobAsync(scenario, jobId)));
 
-        using var unknown = await PutRetentionAsync(scenario, Guid.NewGuid(), Policy(enabled: true));
+        using var unknown = await PutRetentionAsync(scenario, Guid.NewGuid(), new { enabled = true, version = "1" });
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
     }
 

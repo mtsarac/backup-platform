@@ -66,3 +66,8 @@ public sealed class RestorePart : ITenantOwned
         CompletedAt = BackupGuard.Timestamp(now);
     }
 }
+
+public sealed record RestorePartReport(int Ordinal, RestorePartOutcome Outcome)
+{
+    public bool IsTerminal => Outcome != RestorePartOutcome.Pending;
+}

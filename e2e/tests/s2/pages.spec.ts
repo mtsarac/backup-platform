@@ -112,46 +112,37 @@ test.describe('guards, navigation, keyboard, error recovery and TR/EN consistenc
     }
   })
 
-  test('legacy /platform/storage-connections redirects to /platform/storage/connections with query preserved', async ({ page }) => {
-    await signInPlatform(page)
-    await page.goto('/platform/storage-connections?ownership=all')
-    await expect(page).toHaveURL(/\/platform\/storage\/connections\?ownership=all$/)
-    await expect(page.getByRole('heading', { name: 'Depolama' })).toBeVisible()
-  })
-
   test('browser back and forward preserve route tabs and query tabs cleanly', async ({ page }) => {
     await signInTenant(page)
     const problems = watch(page)
-    await page.goto(`/tenants/${s.tenantId}/settings`)
+    await page.goto(`/tenants/${s.tenantId}/settings/notifications`)
     await expect(page.getByRole('heading', { name: 'Bildirim politikası' })).toBeVisible()
 
-    await page.getByRole('tab', { name: 'Kanallar' }).click()
-    await expect(page).toHaveURL(/tab=channels/)
     await page.getByRole('link', { name: 'Kurtarma anahtarı' }).click()
     await expect(page).toHaveURL(/\/settings\/recovery-key$/)
-    await page.getByRole('link', { name: 'Yükleme bant genişliği' }).click()
+    await page.getByRole('link', { name: 'Yükleme hızı sınırı' }).click()
     await expect(page).toHaveURL(/\/settings\/bandwidth$/)
 
     await page.goBack()
     await expect(page).toHaveURL(/\/settings\/recovery-key$/)
     await page.goBack()
-    await expect(page).toHaveURL(/\/settings\?tab=channels$/)
-    await expect(page.getByRole('heading', { name: 'Kanallar' })).toBeVisible()
+    await expect(page).toHaveURL(/\/settings\/notifications$/)
+    await expect(page.getByRole('heading', { name: 'Bildirim politikası' })).toBeVisible()
     await page.goForward()
     await expect(page).toHaveURL(/\/settings\/recovery-key$/)
     expect(problems).toEqual([])
   })
 
-  test('keyboard navigation: tablist arrow keys and Escape dismissal on dialogs', async ({ page }) => {
+  test('keyboard navigation: settings links and Escape dismissal on dialogs', async ({ page }) => {
     await signInTenant(page)
     const problems = watch(page)
-    await page.goto(`/tenants/${s.tenantId}/settings`)
-    const policyTab = page.getByRole('tab', { name: 'Politika' })
-    await policyTab.focus()
-    await page.keyboard.press('ArrowRight')
-    await expect(page.getByRole('tab', { name: 'Kanallar' })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('heading', { name: 'Kanallar' })).toBeVisible()
+    await page.goto(`/tenants/${s.tenantId}/settings/notifications`)
+    const deliveries = page.getByRole('link', { name: 'Gönderim geçmişi' })
+    await deliveries.focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/settings\/deliveries$/)
 
+    await page.goto(`/tenants/${s.tenantId}/settings/notifications`)
     await page.getByRole('button', { name: 'Kanal ekle' }).first().click()
     await expect(page.getByRole('dialog')).toBeVisible()
     expect(await axeViolations(page)).toEqual([])
@@ -167,7 +158,7 @@ test.describe('guards, navigation, keyboard, error recovery and TR/EN consistenc
     await page.goto(`/tenants/${s.tenantId}/storage`)
     await page.getByRole('button', { name: 'Menüyü aç' }).click()
     await page.getByRole('link', { name: 'Ayarlar', exact: true }).click()
-    await expect(page).toHaveURL(new RegExp(`/tenants/${s.tenantId}/settings$`))
+    await expect(page).toHaveURL(new RegExp(`/tenants/${s.tenantId}/settings/profile$`))
     await expect(page.getByRole('heading', { name: 'Ayarlar' })).toBeVisible()
     await noHorizontalOverflow(page)
     expect(problems).toEqual([])
@@ -184,10 +175,10 @@ test.describe('guards, navigation, keyboard, error recovery and TR/EN consistenc
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Storage', exact: true })).toBeVisible()
 
-    await page.goto(`/tenants/${s.tenantId}/settings`)
+    await page.goto(`/tenants/${s.tenantId}/settings/notifications`)
     await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
-    await expect(page.getByRole('tab', { name: 'Channels' })).toBeVisible()
-    await expect(page.getByRole('tab', { name: 'Delivery history' }).or(page.getByRole('tab', { name: /Deliver/i }))).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Channels' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Delivery history' })).toBeVisible()
 
     await page.getByRole('button', { name: /Change language|Dili değiştir/i }).click()
     await expect(page.getByRole('heading', { name: 'Ayarlar', exact: true })).toBeVisible()
@@ -195,11 +186,11 @@ test.describe('guards, navigation, keyboard, error recovery and TR/EN consistenc
 
     await signInPlatform(page)
     await page.goto('/platform/notification-transports')
-    await expect(page.getByRole('heading', { name: 'Bildirim altyapısı' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Bildirim gönderimi' })).toBeVisible()
     await page.getByRole('button', { name: /Dili değiştir/ }).click()
-    await expect(page.getByRole('heading', { name: 'Notification infrastructure' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Notification delivery' })).toBeVisible()
     await page.getByRole('button', { name: /Change language|Dili değiştir/i }).click()
-    await expect(page.getByRole('heading', { name: 'Bildirim altyapısı' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Bildirim gönderimi' })).toBeVisible()
   })
 
   test('session expiry mid-session redirects to login cleanly', async ({ page }) => {

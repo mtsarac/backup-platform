@@ -95,7 +95,7 @@ def cleanup():
     for jid in MINE:
         try:
             for a in T.call("GET", f"/backup-artifacts?jobId={jid}&pageSize=100")["items"]:
-                if a.get("state") == "Available": T.raw("DELETE", f"/backup-artifacts/{a['id']}"); out["artifacts"] += 1
+                if a.get("state") == "Available": T.raw("DELETE", f"/backup-artifacts/{a['id']}?seenWarning=last_backup"); out["artifacts"] += 1
         except Exception as e: print("cleanup artifacts", jid, e)
     for tw in CONTAINERS:
         try: tw.down()

@@ -15,7 +15,7 @@ public static class RestoreTaskTypes
 
 public static class RestoreTaskProtocol
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     public static bool IsSupported(int version) => version == CurrentVersion;
 }
@@ -33,6 +33,8 @@ public sealed record RestoreTaskSnapshot
     public DateTimeOffset LeaseExpiresAt { get; init; }
     public IReadOnlyList<RestoreTaskPart> Parts { get; init; } = [];
     public DateTimeOffset? StopAt { get; init; }
+    public DateTimeOffset? EndOfLogAfterClockChange { get; init; }
+    public int? ClockChangeMinutes { get; init; }
     public required RestoreTaskTarget Target { get; init; }
     public string DatabaseName { get; init; } = string.Empty;
     public string Mode { get; init; } = "NewDatabase";

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { useLargeScreen } from '@/hooks/use-large-screen'
+import { runDesktopAction } from '@/lib/desktop-only'
 import { PageHeader } from '@/components/ui/page-header'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
@@ -71,9 +72,11 @@ export function PlatformPlansPage() {
   const confirmBulk = () => {
     if (bulk === null) return
     const targets = selectedPlans.filter(plan => !plan.isSystem && plan.enabled !== bulk)
-    Promise.all(targets.map(plan => setEnabled.mutateAsync({ planId: plan.planId, enabled: bulk })))
-      .then(() => { setSelected([]); setBulk(null) })
-      .catch(() => undefined)
+    void runDesktopAction(async () => {
+      await Promise.all(targets.map(plan => setEnabled.mutateAsync({ planId: plan.planId, enabled: bulk })))
+      setSelected([])
+      setBulk(null)
+    }).catch(() => undefined)
   }
   return <div className="space-y-6">
     <PageHeader title={tx("Plans")} description={tx("Depolama planlarını yönetin. 1 GB = 1.000.000.000 bayt (ondalık).")} actions={large && !empty && <Button onClick={() => setCreating(true)}>{tx("Yeni plan")}</Button>} />
@@ -115,7 +118,7 @@ export function PlatformPlansPage() {
     {creating && <CreatePlanDialog onClose={() => setCreating(false)} />}
     {editing && <EditPlanDialog plan={editing} onClose={() => setEditing(null)} />}
     {workspacesPlan && <PlanWorkspacesDialog plan={workspacesPlan} onClose={() => setWorkspacesPlan(null)} />}
-    <ConfirmDialog open={Boolean(toggling)} onClose={() => setToggling(null)} pending={setEnabled.isPending}
+    <ConfirmDialog destructive={false} open={Boolean(toggling)} onClose={() => setToggling(null)} pending={setEnabled.isPending}
       title={toggling?.enabled ? tx('Plan devre dışı bırakılsın mı?') : tx('Plan etkinleştirilsin mi?')}
       consequence={{
         what: toggling && (toggling.enabled ? tx("“{0}” yeni atamalarda seçilemez.", { "0": toggling.name }) : tx("“{0}” yeni atamalarda yeniden seçilebilir olur.", { "0": toggling.name })),
@@ -124,7 +127,7 @@ export function PlatformPlansPage() {
       }}
       confirmLabel={toggling?.enabled ? tx('Devre dışı bırak') : tx('Etkinleştir')} error={setEnabled.error}
       onConfirm={() => { if (toggling) setEnabled.mutate({ planId: toggling.planId, enabled: !toggling.enabled }, { onSuccess: () => setToggling(null) }) }} />
-    <ConfirmDialog open={bulk !== null} onClose={() => setBulk(null)} pending={setEnabled.isPending}
+    <ConfirmDialog destructive={false} open={bulk !== null} onClose={() => setBulk(null)} pending={setEnabled.isPending}
       title={bulk ? tx('Seçilen planlar etkinleştirilsin mi?') : tx('Seçilen planlar devre dışı bırakılsın mı?')}
       consequence={{
         what: tx('{0} plan seçildi.', { '0': selectedPlans.filter(plan => !plan.isSystem && plan.enabled !== bulk).length }),

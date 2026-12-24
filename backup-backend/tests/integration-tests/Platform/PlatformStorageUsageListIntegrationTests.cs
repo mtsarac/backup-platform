@@ -80,6 +80,22 @@ public sealed class PlatformStorageUsageListIntegrationTests(PostgreSqlFixture f
 
     private static readonly string[] States = ["OverQuota", "Critical", "Normal", "Unlimited", "Warning"];
 
+    private static readonly Dictionary<string, (long? Used, long? Limit, string? State)> SortKeys = new()
+    {
+        ["aa"] = (1 * Gb, 10 * Gb, "Normal"),
+        ["bb"] = (5 * Gb, 5 * Gb, "OverQuota"),
+        ["cc"] = (2 * Gb, null, "Unlimited"),
+        ["dd"] = (null, null, null),
+        ["ee"] = (8_500_000_000, 10 * Gb, "Warning"),
+        ["ff"] = (9_500_000_000, 10 * Gb, "Critical"),
+        ["gg"] = (1 * Gb, 0, "OverQuota"),
+        ["hh"] = (1 * Gb, 10 * Gb, "Normal"),
+        ["ii"] = (3 * Gb, 10 * Gb, "Normal"),
+        ["jj"] = (1_500_000_000, 2 * Gb, "Normal"),
+        ["kk"] = (4_900_000_000, 5 * Gb, "Critical"),
+        ["ll"] = (0, 5 * Gb, "Normal"),
+    };
+
     [Fact]
     public async Task TheDerivedStandingIsTheOneTheResolverReports()
     {
@@ -113,28 +129,27 @@ public sealed class PlatformStorageUsageListIntegrationTests(PostgreSqlFixture f
     [MemberData(nameof(SortFields))]
     public async Task Sort_OrdersByTheDerivedValuesWithMissingOnesLastAndTiesByTenantId(string field, string dir)
     {
-        var (world, admin, tag, _) = await SeedAsync();
+        var (world, admin, tag, ids) = await SeedAsync();
         await using var _ = world;
 
         var page = await GetAsync(admin, tag, $"pageSize=100&sort={field}&dir={dir}");
 
         var items = page.GetProperty("items").EnumerateArray().ToList();
         Assert.Equal(12, items.Count);
-        long? Number(JsonElement element, string name) => element.GetProperty(name).ValueKind == JsonValueKind.Null ? null : element.GetProperty(name).GetInt64();
-        object? Key(JsonElement item) => field switch
+        object? Key(string label) => field switch
         {
-            "tenant" => item.GetProperty("tenantName").GetString()!.ToLowerInvariant(),
-            "used" => Number(item, "usedBytes") is { } used ? used + Number(item, "reservedBytes") : null,
-            "quota" => Number(item, "limitBytes"),
-            _ => item.GetProperty("state").GetString() is { } state ? Array.IndexOf(States, state) : (int?)null
+            "tenant" => label,
+            "used" => SortKeys[label].Used,
+            "quota" => SortKeys[label].Limit,
+            _ => SortKeys[label].State is { } state ? Array.IndexOf(States, state) : (int?)null
         };
         var descending = dir == "desc";
-        var expected = items
-            .OrderBy(item => Key(item) is null)
-            .ThenBy(item => descending ? null : Key(item), Comparer<object?>.Create(Compare))
-            .ThenByDescending(item => descending ? Key(item) : null, Comparer<object?>.Create(Compare))
-            .ThenBy(item => item.GetProperty("tenantId").GetGuid().ToString("D"), StringComparer.Ordinal)
-            .Select(item => item.GetProperty("tenantId").GetGuid());
+        var expected = ids.Keys
+            .OrderBy(label => Key(label) is null)
+            .ThenBy(label => descending ? null : Key(label), Comparer<object?>.Create(Compare))
+            .ThenByDescending(label => descending ? Key(label) : null, Comparer<object?>.Create(Compare))
+            .ThenBy(label => ids[label].ToString("D"), StringComparer.Ordinal)
+            .Select(label => ids[label]);
         Assert.Equal(expected, items.Select(item => item.GetProperty("tenantId").GetGuid()));
     }
 

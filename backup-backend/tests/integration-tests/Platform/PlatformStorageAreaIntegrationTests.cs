@@ -1,10 +1,15 @@
 using System.Net;
 using System.Text.Json;
+using BackupPlatform.Api.Backups;
+using BackupPlatform.Api.Health;
 using BackupPlatform.Api.Storage;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Storage;
 using BackupPlatform.IntegrationTests.ManagedService;
+using BackupPlatform.StorageProviders.Central;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using static BackupPlatform.IntegrationTests.ManagedService.ManagedServiceTestSupport;
 
 namespace BackupPlatform.IntegrationTests;
@@ -107,9 +112,11 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
         Assert.Equal(Math.Max(1, (long)Math.Ceiling(total * 0.05)), reserved);
         Assert.InRange(capacity.GetProperty("allocatableBytes").GetInt64(), 0, free - reserved);
 
+        Assert.True(area.GetProperty("lastCheckedAt").GetDateTimeOffset() > DateTimeOffset.UtcNow.AddMinutes(-2));
         var listed = Single(await ListAsync(admin), area.GetProperty("id").GetGuid());
         Assert.Equal(name, listed.GetProperty("name").GetString());
         Assert.Equal(root, listed.GetProperty("rootDirectory").GetString());
+        Assert.True(listed.GetProperty("lastCheckedAt").GetDateTimeOffset() >= area.GetProperty("lastCheckedAt").GetDateTimeOffset());
     }
 
     [Fact]
@@ -272,9 +279,11 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
         Assert.True(IsAvailable(CapacityOf(await ListAsync(admin), id)));
 
         Directory.Delete(root, recursive: true);
-        var missing = CapacityOf(await ListAsync(admin), id);
+        var missingList = Single(await ListAsync(admin), id);
+        var missing = missingList.GetProperty("capacity");
         Assert.False(IsAvailable(missing));
         Assert.Equal("root_missing", missing.GetProperty("unavailableReason").GetString());
+        Assert.True(missingList.GetProperty("lastCheckedAt").GetDateTimeOffset() > DateTimeOffset.UtcNow.AddMinutes(-2));
     }
 
     [Fact]
@@ -461,6 +470,44 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
         Assert.True(reply.Json.GetProperty("updatedAt").GetDateTimeOffset() >= reply.Json.GetProperty("createdAt").GetDateTimeOffset());
         Assert.Equal("payload", await File.ReadAllTextAsync(file));
         Assert.Equal(name, Single(await ListAsync(admin), id).GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task Clearing_the_reserve_sets_automatic_and_renaming_an_unreadable_area_succeeds()
+    {
+        var (world, admin, _) = await StartAsync(fixture);
+        await using var _ = world;
+        var root = NewDirectory("clear-reserve");
+        var id = await CreateAreaAsync(admin, UniqueName(), root);
+
+        var reserved = await EditAsync(admin, id, new { reservedFreeBytes = 4242L });
+        Assert.Equal(HttpStatusCode.OK, reserved.Status);
+        Assert.Equal(4242, reserved.Json.GetProperty("reservedFreeBytes").GetInt64());
+
+        var cleared = await EditAsync(admin, id, new { clearReservedFreeBytes = true });
+        Assert.Equal(HttpStatusCode.OK, cleared.Status);
+        var total = cleared.Json.GetProperty("capacity").GetProperty("totalBytes").GetInt64();
+        Assert.Equal(Math.Max(1, (long)Math.Ceiling(total * 0.05)), cleared.Json.GetProperty("reservedFreeBytes").GetInt64());
+        await using (var context = fixture.CreatePlatformContext())
+            Assert.Null((await context.StorageAreas.SingleAsync(item => item.Id == id)).ReservedFreeBytes);
+
+        var contradictory = await EditAsync(admin, id, new { clearReservedFreeBytes = true, reservedFreeBytes = 100L });
+        Assert.Equal(HttpStatusCode.BadRequest, contradictory.Status);
+        Assert.Equal("invalid_value", contradictory.Json.GetProperty("code").GetString());
+
+        SetMode(root, UnixFileMode.None);
+        try
+        {
+            var name = UniqueName("Unreadable");
+            var renamed = await EditAsync(admin, id, new { name });
+            Assert.Equal(HttpStatusCode.OK, renamed.Status);
+            Assert.Equal(name, renamed.Json.GetProperty("name").GetString());
+            Assert.Equal(Path.GetFullPath(root), renamed.Json.GetProperty("rootDirectory").GetString());
+        }
+        finally
+        {
+            SetMode(root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
     }
 
     [Fact]
@@ -666,5 +713,61 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
         Assert.Equal(tenant.Tenant.Id.Value, item.GetProperty("id").GetGuid());
         Assert.Equal(tenant.Tenant.Name, item.GetProperty("name").GetString());
         Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(admin, HttpMethod.Get, $"{AreasPath}/{Guid.NewGuid()}/workspaces")).Status);
+    }
+
+    private async Task<StorageAreaAdministrationService> AdministerAsync(StorageArea area, CentralStorageCapacityClient capacity)
+    {
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            context.StorageAreas.Add(area);
+            await context.SaveChangesAsync();
+        }
+        var catalog = new StorageAreaCatalog(fixture.Options, new StorageAreaCatalogOptions());
+        var readiness = new StorageReadinessProbe(catalog, capacity.ProbeVolumes, TimeProvider.System,
+            NullLogger<StorageReadinessProbe>.Instance);
+        return new StorageAreaAdministrationService(fixture.Options, catalog, readiness, TimeProvider.System,
+            NullLogger<StorageAreaAdministrationService>.Instance);
+    }
+
+    [Fact]
+    public async Task The_area_list_subtracts_upload_space_in_flight()
+    {
+        var root = NewDirectory("in-flight");
+        var area = new StorageArea(Guid.NewGuid(), UniqueName(), root, "volume-" + Guid.NewGuid().ToString("N"), null, true, false, null, DateTimeOffset.UtcNow);
+        var capacity = new CentralStorageCapacityClient(new BackupStorageOptions(),
+            queryCapacity: _ => (1_000_000, 400_000, 600_000),
+            areas: () => [CentralStorageAreas.CapacityRoot(area.ToEntry())],
+            volumeIdentity: path => path);
+        var administration = await AdministerAsync(area, capacity);
+
+        Assert.Equal(550_000, (await administration.ListAsync(default)).Single(view => view.Id == area.Id).Capacity.AllocatableBytes);
+        Assert.Equal(CentralSpaceDecision.Accepted,
+            capacity.TryReserveUpload(new CentralStorageProvider(new CentralStorageOptions(root, "scope")), 250_000, out var lease));
+        try
+        {
+            Assert.Equal(300_000, (await administration.ListAsync(default)).Single(view => view.Id == area.Id).Capacity.AllocatableBytes);
+        }
+        finally
+        {
+            lease!.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task An_area_with_a_missing_mount_shows_no_space()
+    {
+        var root = NewDirectory("not-a-mount");
+        var area = new StorageArea(Guid.NewGuid(), UniqueName(), root, "volume-" + Guid.NewGuid().ToString("N"), null, true, true,
+            "/dev/does-not-exist", DateTimeOffset.UtcNow);
+        var capacity = new CentralStorageCapacityClient(new BackupStorageOptions(),
+            queryCapacity: _ => (1_000_000, 400_000, 600_000), volumeIdentity: path => path);
+        var administration = await AdministerAsync(area, capacity);
+
+        var view = (await administration.ListAsync(default)).Single(item => item.Id == area.Id);
+
+        Assert.False(view.Capacity.Available);
+        Assert.Null(view.Capacity.FreeBytes);
+        Assert.Equal(0, view.Capacity.AllocatableBytes);
+        Assert.NotNull(view.Capacity.UnavailableReason);
     }
 }

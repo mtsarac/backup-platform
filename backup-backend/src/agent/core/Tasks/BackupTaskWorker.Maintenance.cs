@@ -2,13 +2,14 @@ using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.Contracts.Backups;
+using BackupPlatform.StorageProviders.Abstractions;
+using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Tasks;
 
 public sealed partial class BackupTaskWorker
 {
     private static readonly TimeSpan ProgressInterval = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan CompletionRetry = TimeSpan.FromSeconds(2);
 
     private async Task RenewLoopAsync(BackupTaskSnapshot task, BackupTaskLease lease, CancellationTokenSource requestedCancel, CancellationTokenSource requestedPause, CancellationTokenSource timeRulePause, CancellationToken cancellationToken)
     {
@@ -80,18 +81,38 @@ public sealed partial class BackupTaskWorker
         }
     }
 
-    private async Task CompleteAsync(Guid attemptId, BackupTaskCompletionRequest completion, CancellationToken cancellationToken)
+    private async Task CompleteAsync(BackupTaskSnapshot task, BackupTaskCompletionRequest completion, CancellationToken cancellationToken)
     {
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var response = await BackupTaskLease.CallAsync(_identities, null, identity => _client.CompleteAsync(identity, attemptId, completion, cancellationToken), cancellationToken).ConfigureAwait(false);
-            if (response.IsSuccess || !BackupTaskLease.IsRetryable(response.Failure))
+        var accepted = await ResultDelivery.SendAsync(
+            report => BackupTaskLease.CallAsync(_identities, null, identity => _client.CompleteAsync(identity, task.AttemptId, report, cancellationToken), cancellationToken),
+            delay => _time.ObserveAsync("backup worker", Task.Delay(delay, _time, cancellationToken)),
+            _logger, cancellationToken,
+            completion,
+            blamesAgent => [new BackupTaskCompletionRequest
             {
-                return;
+                LeaseToken = completion.LeaseToken, Status = "Failed",
+                FailureCode = blamesAgent ? nameof(BackupTaskFailureCode.ResultRefused) : nameof(BackupTaskFailureCode.ResultNotAccepted)
+            }]).ConfigureAwait(false);
+        if (accepted > 0) await RemoveLocalCopiesAsync(task, completion, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task RemoveLocalCopiesAsync(BackupTaskSnapshot task, BackupTaskCompletionRequest completion, CancellationToken cancellationToken)
+    {
+        foreach (var written in completion.Destinations.Where(destination => destination.Upload == "Succeeded"))
+        {
+            if (_localCopies is null || written.Key is null
+                || !ManagedBackupLayout.TryParseStorageKey(written.Key, out var layout) || layout?.AttemptId != task.AttemptId) continue;
+            var configured = task.Configuration.Destinations.FirstOrDefault(destination =>
+                destination.StorageProvider == written.StorageProvider && destination.StorageConnectionId == written.StorageConnectionId);
+            if (configured is null || _localCopies.Resolve(configured.StorageProvider, configured.StorageTarget ?? configured.StorageProvider).Provider is not { } storage) continue;
+            try
+            {
+                await storage.DeleteAsync(new StorageObjectKey(written.Key), cancellationToken).ConfigureAwait(false);
             }
-            var delay = response.Failure.RetryAfter is { } requested && requested > CompletionRetry ? requested : CompletionRetry;
-            await _time.ObserveAsync("backup worker", Task.Delay(delay, _time, cancellationToken)).ConfigureAwait(false);
+            catch (StorageException exception)
+            {
+                _logger.LogWarning("A copy of a refused backup could not be removed ({Kind}).", exception.Kind);
+            }
         }
     }
 

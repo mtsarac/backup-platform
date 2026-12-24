@@ -6,12 +6,24 @@ using BackupPlatform.BackupProviders.MSSQL.Restore;
 
 namespace BackupPlatform.BackupProviders.MSSQL.Backup;
 
+internal sealed record SqlServerClock(int OffsetMinutes, DateTime Utc);
+
 internal static class SqlServerChainMetadataReader
 {
+    public static async Task<SqlServerClock> ReadClockAsync(SqlServerSession session, CancellationToken cancellationToken) =>
+        (await session.QueryAsync(
+            "backup-server-clock",
+            "SELECT DATEPART(TZOFFSET, SYSDATETIMEOFFSET()), SYSUTCDATETIME();",
+            bind: null,
+            reader => new SqlServerClock(Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture), reader.GetDateTime(1)),
+            cancellationToken).ConfigureAwait(false))[0];
+
     public static async Task<DatabaseBackupChainMetadata> ReadAsync(
         SqlServerSession session,
         DatabaseServerPath serverFile,
         SqlServerDatabaseInfo database,
+        SqlServerClock beforeBackup,
+        SqlServerClock afterBackup,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -28,10 +40,11 @@ internal static class SqlServerChainMetadataReader
                 "The backup file does not contain exactly one backup set, so its chain metadata cannot be read.");
         }
 
-        return Map(rows[0], database);
+        return Map(rows[0], database, beforeBackup, afterBackup);
     }
 
-    internal static DatabaseBackupChainMetadata Map(IReadOnlyDictionary<string, object?> row, SqlServerDatabaseInfo database)
+    internal static DatabaseBackupChainMetadata Map(IReadOnlyDictionary<string, object?> row, SqlServerDatabaseInfo database,
+        SqlServerClock beforeBackup, SqlServerClock afterBackup)
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(database);
@@ -51,6 +64,10 @@ internal static class SqlServerChainMetadataReader
             throw new DatabaseProviderException(DatabaseFailureKind.Unexpected, "The backup header has an unknown backup type.");
         }
 
+        var finishedLocal = LocalMoment(row, "BackupFinishDate") ?? throw Missing("BackupFinishDate");
+        var offsetMinutes = OffsetAt(finishedLocal, beforeBackup, afterBackup);
+        DateTimeOffset Utc(DateTime local) => new(DateTime.SpecifyKind(local.AddMinutes(-offsetMinutes), DateTimeKind.Utc));
+
         return new DatabaseBackupChainMetadata(
             backupType,
             firstLsn,
@@ -60,12 +77,19 @@ internal static class SqlServerChainMetadataReader
             GuidValue(row, "FamilyGUID"),
             GuidValue(row, "RecoveryForkID"),
             Lsn(row, "ForkPointLSN"),
-            Moment(row, "BackupFinishDate") ?? throw Missing("BackupFinishDate"),
-            Moment(row, "LastValidRestoreTime"),
+            Utc(finishedLocal),
+            LocalMoment(row, "LastValidRestoreTime") is { } lastValid ? Utc(lastValid) : null,
             RecoveryModel(database.RecoveryModel),
             Flag(row, "HasBulkLoggedData"),
             Flag(row, "IsCopyOnly"),
-            databaseName);
+            databaseName,
+            offsetMinutes);
+    }
+
+    private static int OffsetAt(DateTime finishedLocal, SqlServerClock beforeBackup, SqlServerClock afterBackup)
+    {
+        TimeSpan Distance(int offsetMinutes) => (afterBackup.Utc - finishedLocal.AddMinutes(-offsetMinutes)).Duration();
+        return Distance(beforeBackup.OffsetMinutes) < Distance(afterBackup.OffsetMinutes) ? beforeBackup.OffsetMinutes : afterBackup.OffsetMinutes;
     }
 
     private static DatabaseProviderException Missing(string column) =>
@@ -124,8 +148,6 @@ internal static class SqlServerChainMetadataReader
     private static Guid? GuidValue(IReadOnlyDictionary<string, object?> row, string column) =>
         row.TryGetValue(column, out var value) && value is Guid guid && guid != Guid.Empty ? guid : null;
 
-    private static DateTimeOffset? Moment(IReadOnlyDictionary<string, object?> row, string column) =>
-        row.TryGetValue(column, out var value) && value is DateTime moment
-            ? new DateTimeOffset(DateTime.SpecifyKind(moment, DateTimeKind.Utc))
-            : null;
+    private static DateTime? LocalMoment(IReadOnlyDictionary<string, object?> row, string column) =>
+        row.TryGetValue(column, out var value) && value is DateTime moment ? moment : null;
 }

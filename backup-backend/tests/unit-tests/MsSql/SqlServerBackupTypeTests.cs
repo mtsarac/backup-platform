@@ -24,12 +24,12 @@ public sealed class SqlServerBackupTypeTests
             [], unsupportedRequired ?? [], compressionSupported);
 
     [Fact]
-    public void FullIsTheOnlyRegisteredExecutionPath()
+    public void FullAndDifferentialAreTheRegisteredExecutionPaths()
     {
-        var registered = Assert.Single(SqlServerBackupTypes.RegisteredTypes);
-
-        Assert.Equal(DatabaseBackupType.Full, registered.Type);
-        Assert.Same(registered, SqlServerBackupTypes.For(DatabaseBackupType.Full));
+        Assert.Equal([DatabaseBackupType.Full, DatabaseBackupType.Differential, DatabaseBackupType.TransactionLog], SqlServerBackupTypes.RegisteredTypes.Select(type => type.Type).Order());
+        Assert.Same(SqlServerBackupTypes.For(DatabaseBackupType.Full), SqlServerBackupTypes.For(DatabaseBackupType.Full));
+        Assert.Same(SqlServerBackupTypes.For(DatabaseBackupType.Differential), SqlServerBackupTypes.For(DatabaseBackupType.Differential));
+        Assert.Same(SqlServerBackupTypes.For(DatabaseBackupType.TransactionLog), SqlServerBackupTypes.For(DatabaseBackupType.TransactionLog));
     }
 
     [Fact]
@@ -41,6 +41,13 @@ public sealed class SqlServerBackupTypeTests
         Assert.Equal(
             "BACKUP DATABASE [Sales] TO DISK = N'/var/opt/mssql/bp-staging/a.bak' WITH INIT, NAME = N'BackupPlatform full backup', COPY_ONLY, CHECKSUM, NO_COMPRESSION, STATS = 1;",
             new SqlServerFullBackupType().BuildCommand(
+                Context(options: Resolution(new AppliedFullBackupOptions(true, true, false), compressionSupported: true))));
+
+    [Fact]
+    public void TheDifferentialCommandSeamBuildsTheDifferentialDatabaseBackupWithoutCopyOnly() =>
+        Assert.Equal(
+            "BACKUP DATABASE [Sales] TO DISK = N'/var/opt/mssql/bp-staging/a.bak' WITH INIT, NAME = N'BackupPlatform differential backup', DIFFERENTIAL, CHECKSUM, NO_COMPRESSION, STATS = 1;",
+            new SqlServerDifferentialBackupType().BuildCommand(
                 Context(options: Resolution(new AppliedFullBackupOptions(true, true, false), compressionSupported: true))));
 
     [Fact]
@@ -94,6 +101,63 @@ public sealed class SqlServerBackupTypeTests
     }
 
     [Fact]
-    public void TheFullPreCheckPassesAHealthyOnlineDatabase() =>
-        Assert.Null(new SqlServerFullBackupType().PreCheck(Context()));
+    public void TheDifferentialPreCheckRefusesWhenTheServerCannotTakeDifferentialBackups()
+    {
+        var capabilities = new DatabaseCapabilitySet(
+        [
+            new DatabaseCapability(SqlServerCapabilityIds.DifferentialBackup, DatabaseCapabilitySupport.Unsupported, "unsupported", "This server cannot take differential backups.")
+        ]);
+
+        var failure = new SqlServerDifferentialBackupType().PreCheck(Context(capabilities: capabilities));
+
+        Assert.Equal(SqlServerBackupReasons.BackupNotSupported, failure!.ReasonCode);
+        Assert.Null(new SqlServerDifferentialBackupType().PreCheck(Context()));
+    }
+
+    [Fact]
+    public void TheLogCommandSeamBuildsTheTransactionLogBackupWithoutCopyOnlyOrDifferential()
+    {
+        var command = new SqlServerLogBackupType().BuildCommand(
+            Context(options: Resolution(new AppliedFullBackupOptions(true, true, false), compressionSupported: true)));
+
+        Assert.Equal(
+            "BACKUP LOG [Sales] TO DISK = N'/var/opt/mssql/bp-staging/a.bak' WITH INIT, NAME = N'BackupPlatform transaction log backup', CHECKSUM, NO_COMPRESSION, STATS = 1;",
+            command);
+        Assert.DoesNotContain("ALTER DATABASE", command, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("COPY_ONLY", command, StringComparison.Ordinal);
+        Assert.DoesNotContain("DIFFERENTIAL", command, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheLogPreCheckRefusesSimpleRecoveryWithAPlainExplanation()
+    {
+        var failure = new SqlServerLogBackupType().PreCheck(
+            Context(database: MsSqlTestData.Database(recoveryModel: SqlServerRecoveryModel.Simple)));
+
+        Assert.Equal(SqlServerBackupReasons.RecoveryModelSimple, failure!.ReasonCode);
+        Assert.Contains("FULL or BULK_LOGGED", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheLogPreCheckRefusesAnUnknownRecoveryModelConservatively()
+    {
+        var failure = new SqlServerLogBackupType().PreCheck(
+            Context(database: MsSqlTestData.Database(recoveryModel: SqlServerRecoveryModel.Unknown)));
+
+        Assert.Equal(SqlServerBackupReasons.RecoveryModelUnknown, failure!.ReasonCode);
+    }
+
+    [Theory]
+    [InlineData(SqlServerRecoveryModel.Full)]
+    [InlineData(SqlServerRecoveryModel.BulkLogged)]
+    public void TheLogPreCheckAcceptsFullAndBulkLoggedRecovery(SqlServerRecoveryModel recoveryModel)
+    {
+        var capabilities = new DatabaseCapabilitySet(
+        [
+            new DatabaseCapability(SqlServerCapabilityIds.LogBackup, DatabaseCapabilitySupport.Supported, "feature-available", "Log backups are supported.")
+        ]);
+
+        Assert.Null(new SqlServerLogBackupType().PreCheck(
+            Context(database: MsSqlTestData.Database(recoveryModel: recoveryModel), capabilities: capabilities)));
+    }
 }

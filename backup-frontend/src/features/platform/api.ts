@@ -3,7 +3,7 @@ import type { components } from '@/lib/api/generated'
 import type {
   AuditFilters, CreateUserInput, ListQueryParams, PageParams, PagedResult, PlatformAgent, PlatformAgentDetail,
   PlatformAgentFilters, PlatformAuditEntry, PlatformMembership, PlatformSummary, PlatformTenant, PlatformTenantDetail,
-  PlatformUser, SearchParams, TenantDeletionStatus, TenantEnrollmentResult, UpdateUserInput,
+  PlatformUser, SearchParams, SystemStatus, TenantDeletionReplica, TenantDeletionReplicaQuery, TenantDeletionRetry, TenantDeletionStatus, TenantEnrollmentResult, UpdateUserInput,
 } from './types'
 import type {
   AssignSubscriptionInput, AssignSubscriptionResult, CreatePlanInput, Plan, PlanFilters, PlanInput, StorageLimitOverride,
@@ -31,6 +31,10 @@ export function getPlatformEncryptionStatus(signal?: AbortSignal) {
   return apiRequest<PlatformEncryptionStatus>('platform/encryption/status', { signal })
 }
 
+export function getSystemStatus(signal?: AbortSignal) {
+  return apiRequest<SystemStatus>('platform/system-status', { signal })
+}
+
 export function getTenants(params: SearchParams, signal?: AbortSignal) {
   return apiRequest<PagedResult<PlatformTenant>>(`platform/tenants${query(params)}`, { signal })
 }
@@ -48,7 +52,7 @@ export function renameTenant(tenantId: string, name: string) {
 }
 
 export function getTenantDeletion(tenantId: string, signal?: AbortSignal) {
-  return apiRequest<TenantDeletionStatus | null>(`${tenantUrl(tenantId)}/deletion`, { signal })
+  return apiRequest<TenantDeletionStatus | undefined>(`${tenantUrl(tenantId)}/deletion`, { signal }).then(status => status ?? null)
 }
 
 export function requestTenantDeletion(tenantId: string, confirmation: string) {
@@ -57,6 +61,18 @@ export function requestTenantDeletion(tenantId: string, confirmation: string) {
 
 export function completeTenantDeletion(tenantId: string, confirmation: string) {
   return apiRequest<unknown>(`${tenantUrl(tenantId)}/deletion/complete`, { method: 'POST', json: { confirmation } })
+}
+
+export function getTenantDeletionReplicas(tenantId: string, params: TenantDeletionReplicaQuery, signal?: AbortSignal) {
+  return apiRequest<PagedResult<TenantDeletionReplica>>(`${tenantUrl(tenantId)}/deletion/replicas${query(params)}`, { signal })
+}
+
+export function retryStoppedTenantDeletion(tenantId: string) {
+  return apiRequest<TenantDeletionRetry>(`${tenantUrl(tenantId)}/deletion/retry-stopped`, { method: 'POST' })
+}
+
+export function retryTenantDeletionReplica(tenantId: string, replicaId: string) {
+  return apiRequest<unknown>(`${tenantUrl(tenantId)}/deletion/replicas/${encodeURIComponent(replicaId)}/retry-delete`, { method: 'POST' })
 }
 
 export function forceFinishTenantDeletion(tenantId: string, confirmation: string) {

@@ -111,7 +111,7 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
   const shownStep = confirming && passed ? 'confirm' : step
   const checking = confirming && !passed && precheckError == null
   const checkPanel = checking && (failed && result
-    ? <Section title={tx("Ön kontrol")}><PrecheckResults data={result} failed passed={false} fileArchive onRecheck={() => void check(true)} recheckDisabled={startPrecheck.isPending || startRestore.isPending} /></Section>
+    ? <Section flush title={tx("Ön kontrol")}><PrecheckResults data={result} failed passed={false} fileArchive onRecheck={() => void check(true)} recheckDisabled={startPrecheck.isPending || startRestore.isPending} /></Section>
     : <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 aria-hidden="true" className="size-4 animate-spin" />{tx("Ön kontrol çalışıyor…")}</p>)
   const labels = skipSource ? [tx('Ne'), tx('Nereye'), tx('Onay')] : [tx('Kaynak'), tx('Ne'), tx('Nereye'), tx('Onay')]
   const currentStep = (shownStep === 'source' ? 0 : shownStep === 'what' ? 1 : shownStep === 'where' ? 2 : 3) - (skipSource ? 1 : 0)
@@ -122,7 +122,7 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
   }
 
 
-  return <div className="space-y-6">
+  return <div className="space-y-4">
     <Stepper steps={labels} current={currentStep} />
     <RestoreSourceSummary artifact={artifact} isPg={false} fileArchive />
 
@@ -139,7 +139,7 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
     {shownStep === 'where' && <FileRestoreTargetStep
       instancePrefix={id} originalAgent={originalAgent} original={original} overwrite={overwrite}
       precheckError={precheckError} precheckRetryable={isUncertainError(precheckError)} precheckStarting={startPrecheck.isPending} restoreStarting={startRestore.isPending}
-      canCheck={valid && !checking} checkPanel={checkPanel}
+      canCheck={valid && !checking} checkPanel={checkPanel} precheckBlocked={Boolean(checking && failed)}
       onLocationChange={(next) => {
         setLocation(next)
         if (next === 'original' && originalAgent) setAgentId(originalAgent.agentId)

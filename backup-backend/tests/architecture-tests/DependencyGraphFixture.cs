@@ -83,21 +83,25 @@ public sealed class DependencyGraphFixture : IAsyncLifetime
         startInfo.ArgumentList.Add("-getItem:ProjectReference,PackageReference,FrameworkReference");
         startInfo.ArgumentList.Add("-getProperty:ProjectAssetsFile,TargetPath");
         startInfo.ArgumentList.Add($"-p:Configuration={configuration}");
+        startInfo.ArgumentList.Add("-nodeReuse:false");
+        startInfo.ArgumentList.Add("-p:UseSharedCompilation=false");
+        startInfo.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start dotnet msbuild.");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var outputTask = process.StandardOutput.ReadToEndAsync(timeout.Token);
         var errorTask = process.StandardError.ReadToEndAsync(timeout.Token);
+        string output, error;
         try
         {
             await process.WaitForExitAsync(timeout.Token);
+            output = await outputTask.WaitAsync(timeout.Token);
+            error = await errorTask.WaitAsync(timeout.Token);
         }
         catch (OperationCanceledException)
         {
             process.Kill(entireProcessTree: true);
             throw new TimeoutException($"MSBuild evaluation timed out for {project}.");
         }
-        var output = await outputTask;
-        var error = await errorTask;
         Assert.True(process.ExitCode == 0, $"MSBuild evaluation failed for {project}: {output}{error}");
         using var document = JsonDocument.Parse(output);
         var references = document.RootElement.GetProperty("Items").GetProperty("ProjectReference")

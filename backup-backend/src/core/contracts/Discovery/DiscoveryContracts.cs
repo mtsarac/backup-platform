@@ -140,4 +140,13 @@ public sealed record AgentDiscoveredDatabase
     public string State { get; init; } = DiscoveryDatabaseStates.Unknown;
     public string FullBackup { get; init; } = DiscoverySupportNames.Unknown;
     public string? FullBackupReasonCode { get; init; }
+    public string? RecoveryModel { get; init; }
+}
+
+public static class DiscoveryRecoveryModels
+{
+    public const string Simple = "Simple";
+    public const string Full = "Full";
+    public const string BulkLogged = "BulkLogged";
+    public const string Unknown = "Unknown";
 }

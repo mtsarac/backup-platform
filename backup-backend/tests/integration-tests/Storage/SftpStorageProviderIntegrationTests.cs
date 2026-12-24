@@ -176,14 +176,14 @@ public sealed class SftpStorageProviderIntegrationTests
                 Assert.Equal(StorageFailureKind.Io, retained.Kind);
             }
             Assert.True(retained.ObjectMayRemain);
-            Assert.Equal(new StorageObjectKey($"{tenantId:N}/cleanup/.object.bak.partial"), retained.RemainingObjectKey);
+            Assert.Equal(new StorageObjectKey($"{tenantId:N}/cleanup/{TemporaryObjectName.Fixed("object.bak")}"), retained.RemainingObjectKey);
             Assert.True(await provider.ExistsAsync(retained.RemainingObjectKey!, CancellationToken.None));
             Assert.False(await provider.ExistsAsync(key, CancellationToken.None));
         }
         finally
         {
             client.ChangePermissions(parent, 700);
-            await provider.DeleteAsync(new StorageObjectKey($"{tenantId:N}/cleanup/.object.bak.partial"), CancellationToken.None);
+            await provider.DeleteAsync(new StorageObjectKey($"{tenantId:N}/cleanup/{TemporaryObjectName.Fixed("object.bak")}"), CancellationToken.None);
         }
     }
 
@@ -196,7 +196,7 @@ public sealed class SftpStorageProviderIntegrationTests
         var credentials = new Func<CancellationToken, ValueTask<SftpCredential>>(_ => ValueTask.FromResult(new SftpCredential(Password, null, null)));
         var provider = new SftpStorageProvider(options, credentials, network);
         var key = new StorageObjectKey($"{tenantId:N}/restart/object.bak");
-        var partial = new StorageObjectKey($"{tenantId:N}/restart/.object.bak.partial");
+        var partial = new StorageObjectKey($"{tenantId:N}/restart/{TemporaryObjectName.Fixed("object.bak")}");
         using var seed = new MemoryStream([1, 2, 3]);
         await provider.PutAsync(partial, seed, new StoragePutOptions(StorageOverwritePolicy.Fail), null, CancellationToken.None);
         Assert.False(await provider.ExistsAsync(key, CancellationToken.None));

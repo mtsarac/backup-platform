@@ -239,6 +239,8 @@ public sealed class GoogleDriveStorageProvider : IStorageProvider
         return await OpenFileAsync(fileId, cancellationToken).ConfigureAwait(false);
     }
 
+    public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => Task.CompletedTask;
+
     public async Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(key);

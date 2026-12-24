@@ -44,6 +44,7 @@ export function RestoreConfirmStep({ isPg, mode, targetDatabaseName, activeAgent
 
   return (
     <div className="space-y-5">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
       <Section title={tx("Onay")} description={tx("Bilgileri kontrol edin. Onayınızdan sonra seçtiğiniz yedekleme bilgisayarı geri yüklemeyi başlatır.")}>
         <div className="space-y-4">
           <Facts>
@@ -65,6 +66,7 @@ export function RestoreConfirmStep({ isPg, mode, targetDatabaseName, activeAgent
       {precheckData && <Section title={tx("Ön kontrol")}>
         <PrecheckResults data={precheckData} failed={false} passed={precheckPassed} onRecheck={onRecheck} recheckDisabled={precheckStarting || restoreStarting} />
       </Section>}
+      </div>
       {failure && !confirmOpen && (failure instanceof ApiError ? <ErrorNotice error={failure} scope="restore" /> : <ErrorNotice {...failure} />)}
 
       <div className="flex flex-wrap justify-between gap-3">

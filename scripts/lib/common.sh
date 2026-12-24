@@ -10,6 +10,7 @@ export BP_CREDENTIAL_FILE
 umask 077
 BP_CLEANUP_DIRS=()
 BP_CLEANUP_CONTAINERS=()
+export MSBUILDDISABLENODEREUSE=1
 
 fail() { printf 'Error: %s\n' "$1" >&2; exit "${2:-1}"; }
 require_command() { command -v "$1" >/dev/null 2>&1 || fail "Required command missing: $1" 127; }

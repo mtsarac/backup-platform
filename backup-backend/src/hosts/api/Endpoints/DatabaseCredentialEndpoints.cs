@@ -28,7 +28,7 @@ public static class DatabaseCredentialEndpoints
     {
         if (await agents.GetAsync(tenant.TenantId!, new AgentId(agentId), cancellationToken) is null) return Results.NotFound();
         if (login is null) return Results.BadRequest(new { error = "invalid_request", field = "databaseLogin", code = "invalid_value" });
-        try { return Results.Ok(new DatabaseLoginReferenceResponse(await vault.StoreAsync(agentId, login, cancellationToken, Guid.NewGuid().ToString("N")))); }
+        try { return Results.Ok(new DatabaseLoginReferenceResponse(await vault.StoreAsync(agentId, login, cancellationToken))); }
         catch (DatabaseLoginRejectedException) { return Results.BadRequest(new { error = "invalid_request", field = "databaseLogin", code = "invalid_value" }); }
     }
 

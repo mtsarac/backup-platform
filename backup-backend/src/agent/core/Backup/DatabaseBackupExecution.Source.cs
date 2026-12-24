@@ -14,7 +14,7 @@ internal sealed partial class DatabaseBackupExecution
             _preCheck = await provider.PreCheckFullBackupAsync(
                 _request.Connection,
                 _request.Credential,
-                new FullBackupPreCheckRequest(_request.DatabaseName, staging: _request.Staging) { Files = _request.Options.Files },
+                new FullBackupPreCheckRequest(_request.DatabaseName, staging: _request.Staging) { Files = _request.Options.Files, BackupType = _request.BackupType },
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException and not StageFailedException)
@@ -52,7 +52,8 @@ internal sealed partial class DatabaseBackupExecution
                 _request.Options,
                 _request.BackupTimeout,
                 _request.VerifyTimeout,
-                _request.StagingOnFailure);
+                _request.StagingOnFailure,
+                _request.BackupType) { Clock = _time };
             result = await provider.ExecuteFullBackupAsync(
                 _request.Connection,
                 _request.Credential,
@@ -100,7 +101,7 @@ internal sealed partial class DatabaseBackupExecution
         try
         {
             _prepared = await _preparer.PrepareAsync(
-                new ArtifactPreparationInput(_staging, _sourceFile!.FileName, DatabaseBackupType.Full, _providerResult!.Options!.Applied, _request.Encryption),
+                new ArtifactPreparationInput(_staging, _sourceFile!.FileName, _request.BackupType, _providerResult!.Options!.Applied, _request.Encryption),
                 cancellationToken).ConfigureAwait(false);
             Hold(_prepared.FileName);
             if (!_staging.FileExists(_prepared.FileName))

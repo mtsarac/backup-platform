@@ -265,4 +265,57 @@ public sealed class BackupScheduleEvaluatorTests
         var plan = Plan(schedule, new DateTimeOffset(2026, 3, 8, 7, 5, 0, TimeSpan.Zero), last: new DateTimeOffset(2026, 3, 7, 7, 30, 0, TimeSpan.Zero));
         Assert.Equal(new DateTimeOffset(2026, 3, 8, 7, 0, 0, TimeSpan.Zero), plan.CreateRunFor);
     }
+
+    private static BackupScheduleSet SetPlan(params BackupScheduleEntryFacts[] entries) =>
+        BackupScheduleEvaluator.PlanSet(new BackupScheduleSetFacts(entries, true, BackupOverlapPolicy.Skip, true, null, At(10)));
+
+    [Fact]
+    public void CoincidingDueOccurrencesAcrossTypesAreOrderedFullThenDifferentialThenLog()
+    {
+        var set = SetPlan(
+            new BackupScheduleEntryFacts(BackupTypes.TransactionLog, Hourly(TimeSpan.FromMinutes(30)), At(9)),
+            new BackupScheduleEntryFacts(BackupTypes.Differential, Hourly(TimeSpan.FromMinutes(30)), At(9)),
+            new BackupScheduleEntryFacts(BackupTypes.Full, Hourly(TimeSpan.FromMinutes(30)), At(9)));
+
+        Assert.Equal([BackupTypes.Full, BackupTypes.Differential, BackupTypes.TransactionLog], set.Candidates.Select(candidate => candidate.BackupType));
+        Assert.All(set.Candidates, candidate => Assert.Equal(At(10), candidate.ScheduledAt));
+    }
+
+    [Fact]
+    public void EachEntryUsesItsOwnCronAndGrace()
+    {
+        var set = SetPlan(
+            new BackupScheduleEntryFacts(BackupTypes.Full, Hourly(TimeSpan.FromMinutes(30)), At(9)),
+            new BackupScheduleEntryFacts(BackupTypes.Differential, Hourly(TimeSpan.FromHours(5), cron: "0 */6 * * *"), new DateTimeOffset(2026, 10, 5, 0, 0, 0, TimeSpan.Zero)),
+            new BackupScheduleEntryFacts(BackupTypes.TransactionLog, Hourly(TimeSpan.FromMinutes(1), cron: "*/15 * * * *"), At(9, 45)));
+
+        Assert.Equal((At(10), BackupTypes.Full), (set.Candidates[0].ScheduledAt, set.Candidates[0].BackupType));
+        Assert.Equal((new DateTimeOffset(2026, 10, 5, 6, 0, 0, TimeSpan.Zero), BackupTypes.Differential), (set.Candidates[1].ScheduledAt, set.Candidates[1].BackupType));
+        Assert.Equal((At(10), BackupTypes.TransactionLog), (set.Candidates[2].ScheduledAt, set.Candidates[2].BackupType));
+
+        var expired = SetPlan(new BackupScheduleEntryFacts(BackupTypes.Differential, Hourly(TimeSpan.FromMinutes(5), cron: "0 */6 * * *"), new DateTimeOffset(2026, 10, 5, 0, 0, 0, TimeSpan.Zero)));
+        Assert.Empty(expired.Candidates);
+        Assert.Equal(BackupOccurrenceOutcome.MissedGraceExpired, Assert.Single(expired.Resolutions).Outcome);
+    }
+
+    [Fact]
+    public void ADisabledEntryDecidesNothingFiresWhileAnEnabledEntryStillFires()
+    {
+        var disabled = BackupSchedule.Create(false, "0 * * * *", "UTC", TimeSpan.FromMinutes(30), new DateTimeOffset(2026, 10, 1, 0, 0, 0, TimeSpan.Zero));
+        var set = SetPlan(
+            new BackupScheduleEntryFacts(BackupTypes.Full, Hourly(TimeSpan.FromMinutes(30)), At(9)),
+            new BackupScheduleEntryFacts(BackupTypes.Differential, disabled, At(9)));
+
+        Assert.Equal(BackupTypes.Full, Assert.Single(set.Candidates).BackupType);
+        var disabledDecision = Assert.Single(set.Resolutions, resolution => resolution.BackupType == BackupTypes.Differential);
+        Assert.Equal((BackupOccurrenceOutcome.JobDisabled, BackupOccurrenceReasons.ScheduleDisabled), (disabledDecision.Outcome, disabledDecision.Reason));
+    }
+
+    [Fact]
+    public void AnEntryEffectiveFromAfterTheOccurrenceGatesItsFiring()
+    {
+        var set = SetPlan(new BackupScheduleEntryFacts(BackupTypes.Differential, Hourly(TimeSpan.FromMinutes(30), from: At(10, 30)), At(9)));
+        Assert.Empty(set.Candidates);
+        Assert.Empty(set.Resolutions);
+    }
 }

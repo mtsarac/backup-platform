@@ -37,8 +37,8 @@ public static class MetricsApplicationExtensions
         builder.WebHost.UseUrls(options.Listener!);
         builder.Services.AddOpenTelemetry().WithMetrics(metrics =>
         {
+            MetricsServiceCollectionExtensions.ConfigurePlatformMetrics(metrics);
             metrics.AddPrometheusExporter();
-            foreach (var meter in MetricsServiceCollectionExtensions.ExportedMeters) metrics.AddMeter(meter);
         });
         var metrics = builder.Build();
         metrics.UseOpenTelemetryPrometheusScrapingEndpoint();

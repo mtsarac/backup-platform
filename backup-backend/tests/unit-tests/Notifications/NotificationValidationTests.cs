@@ -1,3 +1,4 @@
+using BackupPlatform.StorageProviders.Abstractions;
 using System.Net;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Notifications;
@@ -132,7 +133,7 @@ public sealed class NotificationNetworkGuardTests
     [InlineData("64:ff9b::a00:1")]
     [InlineData("2002:c0a8:0101::1")]
     public void Private_loopback_link_local_and_disguised_addresses_are_restricted(string address) =>
-        Assert.True(NotificationNetworkGuard.IsRestricted(IPAddress.Parse(address)));
+        Assert.True(OutboundAddressPolicy.IsRestricted(IPAddress.Parse(address)));
 
     [Theory]
     [InlineData("8.8.8.8")]
@@ -140,7 +141,7 @@ public sealed class NotificationNetworkGuardTests
     [InlineData("2606:4700:4700::1111")]
     [InlineData("::ffff:8.8.8.8")]
     public void Public_addresses_are_not_restricted(string address) =>
-        Assert.False(NotificationNetworkGuard.IsRestricted(IPAddress.Parse(address)));
+        Assert.False(OutboundAddressPolicy.IsRestricted(IPAddress.Parse(address)));
 
     [Theory]
     [InlineData("127.0.0.1")]
@@ -161,5 +162,31 @@ public sealed class NotificationNetworkGuardTests
 
         Assert.Equal([IPAddress.Loopback], await guard.ResolveAsync("127.0.0.1", CancellationToken.None));
         await Assert.ThrowsAsync<NotificationNetworkException>(() => guard.ResolveAsync("10.1.2.3", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_name_is_checked_again_on_every_resolution()
+    {
+        var answers = new Queue<IPAddress[]>([[IPAddress.Parse("93.184.216.34")], [IPAddress.Loopback]]);
+        var guard = new NotificationNetworkGuard(new NotificationOptions { AllowedPrivateNetworks = [] }, (_, _) => Task.FromResult(answers.Dequeue()));
+
+        Assert.Equal([IPAddress.Parse("93.184.216.34")], await guard.ResolveAsync("rebind.example", CancellationToken.None));
+        var failure = await Assert.ThrowsAsync<NotificationNetworkException>(() => guard.ResolveAsync("rebind.example", CancellationToken.None));
+
+        Assert.Equal(NotificationNetworkException.Denied, failure.Code);
+    }
+}
+
+public sealed class NotificationTargetDisplayTests
+{
+    [Fact]
+    public void A_long_webhook_authority_is_shortened_for_display()
+    {
+        var url = "https://" + new string('a', 250) + ".example/hook";
+
+        var display = NotificationTargets.Display(NotificationChannelKind.Webhook, url);
+
+        Assert.True(display.Length <= NotificationTargets.MaximumDisplayLength);
+        Assert.EndsWith("…", display);
     }
 }

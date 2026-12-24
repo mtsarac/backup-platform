@@ -19,7 +19,7 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
     private static readonly TimeSpan Lease = TimeSpan.FromMinutes(2);
     private static readonly string SourceHash = new('a', 64);
     private static readonly string ArtifactHash = new('b', 64);
-    private RunStoreFacade Store(PostgreSqlFixture? database = null) => new(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql((database ?? fixture).ConnectionString).Options, AdmitAllBackupAdmission.Instance);
+    private RunStoreFacade Store(PostgreSqlFixture? database = null) => new(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql((database ?? fixture).ConnectionString).Options, AdmitAllBackupAdmission.Instance, new BackupPlatform.ManagedService.Quota.QuotaOptions().ReservationTimeToLive);
 
     [Fact]
     public async Task ConcurrentManualRequestsAndPollsCreateOneRunAndOneExclusiveClaim()
@@ -356,12 +356,9 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
             _ => throw new ArgumentOutOfRangeException(nameof(relationship))
         };
         await using var context = fixture.CreatePlatformContext();
-        var connection = (NpgsqlConnection)context.Database.GetDbConnection();
-        await connection.OpenAsync();
-        await using var command = new NpgsqlCommand($"UPDATE {table} SET \"{column}\" = $1 WHERE \"Id\" = $2", connection);
-        command.Parameters.Add(new NpgsqlParameter { Value = foreignId });
-        command.Parameters.Add(new NpgsqlParameter { Value = id });
-        var error = await Assert.ThrowsAsync<PostgresException>(async () => await command.ExecuteNonQueryAsync());
+        var sql = $"UPDATE {table} SET \"{column}\" = @foreign WHERE \"Id\" = @id";
+        var error = await Assert.ThrowsAsync<PostgresException>(() =>
+            context.Database.ExecuteSqlRawAsync(sql, new NpgsqlParameter("foreign", foreignId), new NpgsqlParameter("id", id)));
         Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, error.SqlState);
     }
     [Fact]
@@ -563,7 +560,7 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
         Assert.NotNull((await Store().StartRunAsync(seed.TenantId, seed.JobId, "count", Now, default)).Run);
         var counter = new CountingInterceptor();
         var options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(fixture.ConnectionString).AddInterceptors(counter).Options;
-        var store = new RunStoreFacade(options, AdmitAllBackupAdmission.Instance);
+        var store = new RunStoreFacade(options, AdmitAllBackupAdmission.Instance, new BackupPlatform.ManagedService.Quota.QuotaOptions().ReservationTimeToLive);
 
         Assert.NotNull(await store.ClaimNextAsync(seed.TenantId, seed.AgentId, Now, Lease, default));
 

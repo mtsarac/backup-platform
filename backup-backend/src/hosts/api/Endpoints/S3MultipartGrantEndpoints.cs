@@ -46,7 +46,7 @@ public static class S3MultipartGrantEndpoints
         public DateTimeOffset ExpiresAt => ScopedAccessGrant.EffectiveExpiry(Now, LeaseExpiresAt);
 
         public ScopedAccessGrant Grant => new(Identity.TenantId, Identity.AgentId, Operation, ObjectKey, Connection,
-            RunId, OperationId, LeaseToken, ExpiresAt, ScopedAccessGrant.MethodsFor(Operation));
+            RunId, OperationId, LeaseToken, ExpiresAt);
     }
 
     internal static S3GrantContext BackupContext(AgentStorageTransferEndpoints.DirectAccessFence fence, AgentIdentity identity, Guid attemptId,

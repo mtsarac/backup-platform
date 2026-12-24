@@ -1,14 +1,17 @@
+using Microsoft.EntityFrameworkCore;
 using BackupPlatform.Agents.Connectivity;
 using BackupPlatform.Api.Databases;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Contracts.Backups;
+using BackupPlatform.Application.Restores;
 using BackupPlatform.Application.Identity;
 using BackupPlatform.Application.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Tenancy;
+using BackupPlatform.Domain.Restores;
 
 namespace BackupPlatform.Api.Endpoints;
 
@@ -26,13 +29,15 @@ public static class BackupEndpoints
         tenant.MapPost("/backup-jobs", CreateJobAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupJobView>(StatusCodes.Status201Created);
         tenant.MapGet("/backup-jobs", ListJobsAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupJobView[]>();
         tenant.MapGet("/backup-jobs/health-timeline", GetHealthTimelineAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupHealthTimelineView>();
-        tenant.MapPut("/backup-jobs/{jobId:guid}", UpdateJobAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
+        tenant.MapPut("/backup-jobs/{jobId:guid}", UpdateJobAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status409Conflict);
         tenant.MapDelete("/backup-jobs/{jobId:guid}", ArchiveJobAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync);
         tenant.MapGet("/dashboard", GetDashboardAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<DashboardResponse>();
         tenant.MapGet("/backup-jobs/{jobId:guid}", GetJobAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupJobView>();
-        tenant.MapPut("/backup-jobs/{jobId:guid}/plan", ChangePlanAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
+        tenant.MapGet("/backup-jobs/{jobId:guid}/restore-points", ListRestorePointsAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<RestorePointResolution>();
+        tenant.MapPost("/backup-jobs/{jobId:guid}/restore-precheck", PrecheckRestorePlanAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<RestorePlanPrecheckView>();
+        tenant.MapPut("/backup-jobs/{jobId:guid}/plan", ChangePlanAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status409Conflict);
         tenant.MapGet("/backup-jobs/{jobId:guid}/schedule/occurrences", ListOccurrencesAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupOccurrenceView[]>();
-        tenant.MapPut("/backup-jobs/{jobId:guid}/retention", ChangeRetentionAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
+        tenant.MapPut("/backup-jobs/{jobId:guid}/retention", ChangeRetentionAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status409Conflict);
         tenant.MapPost("/backup-jobs/{jobId:guid}/enable", EnableAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
         tenant.MapPost("/backup-jobs/{jobId:guid}/disable", DisableAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
         tenant.MapPost("/backup-jobs/{jobId:guid}/runs", StartRunAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupRunView>();
@@ -118,6 +123,46 @@ public static class BackupEndpoints
         return job is null ? Results.NotFound() : Results.Ok(job);
     }
 
+    private static async Task<IResult> ListRestorePointsAsync(Guid jobId, DateTimeOffset? from, DateTimeOffset? to, DateTimeOffset? at, bool? latest, ITenantContext tenant,
+        RestorePointService service, TimeProvider time, CancellationToken cancellationToken)
+    {
+        var end = to ?? time.GetUtcNow();
+        var start = from ?? end.AddDays(-30);
+        try
+        {
+            return Results.Ok(await service.ListAsync(tenant.TenantId!, new RestorePointQuery(jobId, start, end, at, latest ?? false), cancellationToken));
+        }
+        catch (JobNotFoundException)
+        {
+            return Results.NotFound();
+        }
+        catch (ArgumentException exception)
+        {
+            return Results.BadRequest(new { error = "invalid_request", field = exception.ParamName ?? "range", code = "invalid_value", message = exception.Message });
+        }
+    }
+
+    private static async Task<IResult> PrecheckRestorePlanAsync(Guid jobId, RestorePlanPrecheckRequest request, ITenantContext tenant,
+        RestorePlanPrecheckService service, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Results.Ok(await service.PrecheckAsync(tenant.TenantId!, jobId, request, cancellationToken));
+        }
+        catch (JobNotFoundException)
+        {
+            return Results.NotFound();
+        }
+        catch (InvalidRestoreRequestException exception)
+        {
+            return Results.BadRequest(new { error = "invalid_request", field = exception.Field, code = exception.Code, message = "Invalid restore precheck request field." });
+        }
+        catch (ArgumentException exception)
+        {
+            return Results.BadRequest(new { error = "invalid_request", field = exception.ParamName ?? "request", code = "invalid_value", message = exception.Message });
+        }
+    }
+
     private static async Task<IResult> ListJobsAsync(bool? includeArchived, bool? enabled, ITenantContext tenant, IBackupUiStore store, TimeProvider time, CancellationToken cancellationToken) =>
         Results.Ok(await store.ListJobsAsync(tenant.TenantId!, time.GetUtcNow(), includeArchived ?? false, cancellationToken, enabled));
 
@@ -150,6 +195,7 @@ public static class BackupEndpoints
     private static async Task<IResult> UpdateJobAsync(Guid jobId, UpdateBackupJobRequest request, HttpContext context, ITenantContext tenant,
         BackupOrchestrator service, BackupScheduleService schedules, DatabaseCredentialVault vault, AgentConnectivityQueryService agents, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
+        if (BackupVersion.Parse(request.Version) is null) return VersionRequired();
         string? minted = null;
         try
         {
@@ -160,10 +206,12 @@ public static class BackupEndpoints
             var updated = await service.UpdateJobAsync(tenant.TenantId!, jobId, request, cancellationToken, currentUser.UserId!);
             if (updated is null) return Results.NotFound();
             minted = null;
-            if (updated.ReplacedCredentialReference is { } replaced) await vault.DeleteReplacedAsync(replaced, CancellationToken.None);
+            if (updated.ReplacedCredentialReference is { } replaced) await vault.RetireAsync(replaced, CancellationToken.None);
             await schedules.TrySynchronizeAsync(tenant.TenantId!, jobId, cancellationToken);
             return Results.Ok(updated.Job);
         }
+        catch (JobVersionConflictException) { return VersionConflict(); }
+        catch (DbUpdateConcurrencyException) { return VersionConflict(); }
         catch (InvalidBackupScheduleException exception) { return InvalidSchedule(exception); }
         catch (InvalidBackupJobException exception) { return InvalidJob(exception); }
         catch (ArgumentException) { return Invalid("Invalid backup job configuration."); }
@@ -181,11 +229,14 @@ public static class BackupEndpoints
 
     private static async Task<IResult> ChangePlanAsync(Guid jobId, BackupPlanRequest request, ITenantContext tenant, BackupScheduleService schedules, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
+        if (BackupVersion.Parse(request.Version) is null) return VersionRequired();
         try
         {
             var job = await schedules.ChangePlanAsync(tenant.TenantId!, jobId, request, cancellationToken, currentUser.UserId!);
             return job is null ? Results.NotFound() : Results.Ok(job);
         }
+        catch (JobVersionConflictException) { return VersionConflict(); }
+        catch (DbUpdateConcurrencyException) { return VersionConflict(); }
         catch (InvalidBackupScheduleException exception) { return InvalidSchedule(exception); }
         catch (ArgumentException) { return Invalid("Invalid plan."); }
     }
@@ -198,11 +249,14 @@ public static class BackupEndpoints
 
     private static async Task<IResult> ChangeRetentionAsync(Guid jobId, BackupRetentionPolicyRequest request, ITenantContext tenant, BackupArtifactService service, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
+        if (BackupVersion.Parse(request.Version) is null) return VersionRequired();
         try
         {
             var job = await service.ChangeJobRetentionAsync(tenant.TenantId!, jobId, request, cancellationToken, currentUser.UserId!);
             return job is null ? Results.NotFound() : Results.Ok(job);
         }
+        catch (JobVersionConflictException) { return VersionConflict(); }
+        catch (DbUpdateConcurrencyException) { return VersionConflict(); }
         catch (ArgumentException) { return Results.BadRequest(new { error = "invalid_request", field = "retention", code = "invalid_value", message = "Invalid retention policy." }); }
     }
 
@@ -219,12 +273,13 @@ public static class BackupEndpoints
         return occurrences is null ? Results.NotFound() : Results.Ok(occurrences);
     }
 
-    private static async Task<IResult> StartRunAsync(Guid jobId, HttpContext context, ITenantContext tenant, BackupOrchestrator service,
+    private static async Task<IResult> StartRunAsync(Guid jobId, string? backupType, HttpContext context, ITenantContext tenant, BackupOrchestrator service,
         IAgentPushDispatcher push, ILogger<BackupOrchestrator> logger, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
         var keys = context.Request.Headers["Idempotency-Key"];
         if (keys.Count != 1 || !BackupInputValidation.IsValidKey(keys[0])) return Invalid("A valid Idempotency-Key is required (1-128 printable ASCII characters).");
-        var result = await service.StartRunAsync(tenant.TenantId!, jobId, keys[0]!, cancellationToken, currentUser.UserId!);
+        if (backupType is not null && !BackupTypes.IsKnown(backupType)) return Invalid("Unknown backup type.");
+        var result = await service.StartRunAsync(tenant.TenantId!, jobId, keys[0]!, cancellationToken, currentUser.UserId!, backupType ?? BackupTypes.Full);
         switch (result.Outcome)
         {
             case BackupStartOutcome.NotFound:
@@ -232,28 +287,12 @@ public static class BackupEndpoints
             case BackupStartOutcome.SkippedOverlap:
                 return Results.Conflict(new { error = "overlap_skipped", message = "The job's overlap policy is Skip and another run of this job is active; no run was started.", activeRunId = result.ActiveRunId });
             case BackupStartOutcome.AdmissionDenied:
-                return Results.Conflict(new { error = "admission_denied", code = result.DenialCode, message = AdmissionMessage(result.DenialCode) });
+                return Results.Conflict(new { error = "admission_denied", code = result.DenialCode, message = BackupOrchestrator.AdmissionMessage(result.DenialCode) });
             default:
                 await HintAsync(push, result.Run!.AgentId, "WorkAvailable", logger);
                 return Results.Ok(BackupOrchestrator.ToView(result.Run));
         }
     }
-
-    private static string AdmissionMessage(string? code) => code switch
-    {
-        BackupAdmissionDenialCodes.SubscriptionRequired => "The tenant has no active subscription; no run was started.",
-        BackupAdmissionDenialCodes.QuotaSizeUnknown => "The backup size is not yet known, so space cannot be reserved safely under the hard storage quota; no run was started. Ask an administrator to establish a size estimate.",
-        BackupAdmissionDenialCodes.QuotaBoundedUploadUnsupported => "The agent does not enforce the hard storage quota before uploading; update the agent. No run was started.",
-        BackupAdmissionDenialCodes.StorageConnectionDisabled => "The job's storage connection is disabled; no run was started. Existing backups on it stay available.",
-        BackupAdmissionDenialCodes.StorageConnectionUnavailable => "The job's storage connection does not exist for this tenant and provider; no run was started.",
-        BackupAdmissionDenialCodes.MultiDestinationExecutionNotSupported => "This occurrence was recorded while multi-destination backup execution was not available; no run was started.",
-        BackupAdmissionDenialCodes.AgentMultiDestinationUnsupported => "The job's agent has not reported support for multi-destination backups: it is outdated, or it has not finished connecting yet (a new agent reports within seconds of its first heartbeat). Retry shortly or update the agent. No run was started.",
-        BackupAdmissionDenialCodes.AgentCentralUploadUnsupported => "The job's agent has not reported support for uploading to central storage over HTTPS; update the agent and enable central upload in its configuration. No run was started.",
-        BackupAdmissionDenialCodes.AgentEngineUnsupported => "The job's agent has not reported support for the selected backup engine; no run was started.",
-        BackupAdmissionDenialCodes.DestinationCombinationUnsupported => "The job's storage destinations cannot run together as configured: the same connection is used more than once, or the job's agent does not support one of the destination types or the 3-2-1 check; no run was started.",
-        BackupAdmissionDenialCodes.ThreeTwoOneUnsatisfied => "The job enforces 3-2-1, but its destinations do not span at least two media classes with one off-site copy; set the media class and site of the storage connections and the job's source site, then retry. No run was started.",
-        _ => "The backup does not fit in the remaining storage quota; no run was started."
-    };
 
     private static async Task<IResult> ListRunsAsync(Guid? jobId, Guid? agentId, string? status, string? trigger,
         DateTimeOffset? from, DateTimeOffset? to, [AsParameters] ListParams list,
@@ -275,10 +314,14 @@ public static class BackupEndpoints
             ? Results.NotFound()
             : await ListRunsAsync(jobId, agentId, status, trigger, from, to, list, tenant, views, cancellationToken);
 
-    private static async Task<IResult> GetRunAsync(Guid runId, ITenantContext tenant, IBackupUiStore store, CancellationToken cancellationToken)
+    private static async Task<IResult> GetRunAsync(Guid runId, ITenantContext tenant, IBackupUiStore store, IReplicaRepairPlatformStore repairs, CancellationToken cancellationToken)
     {
         var run = await store.GetRunAsync(tenant.TenantId!, runId, cancellationToken);
-        return run is null ? Results.NotFound() : Results.Ok(run);
+        if (run is null) return Results.NotFound();
+        var artifactIds = run.Attempts.SelectMany(attempt => attempt.Artifacts).Select(artifact => artifact.Id).Distinct().ToArray();
+        var refusals = ReplicationRefusalMerge.ByDestination(
+            await repairs.ListRefusalsAsync(tenant.TenantId!, artifactIds, cancellationToken));
+        return Results.Ok(ReplicationRefusalMerge.WithRefusals(run, refusals));
     }
 
     private static Task<IResult> PauseAsync(Guid runId, ITenantContext tenant, IBackupRunStore store, TimeProvider time, ICurrentUser user, CancellationToken cancellationToken) =>
@@ -364,4 +407,6 @@ public static class BackupEndpoints
         Results.BadRequest(new { error = "invalid_request", field = exception.Field, code = exception.Code, message = "Invalid backup job field." });
 
     private static IResult Invalid(string message) => Results.BadRequest(new { error = "invalid_request", message });
+    private static IResult VersionRequired() => Results.BadRequest(new { error = "invalid_request", field = "version", code = "version_required", message = "Send the current version from the job answer." });
+    private static IResult VersionConflict() => Results.Conflict(new { error = "setting_changed" });
 }

@@ -153,20 +153,19 @@ public sealed class PlatformUserListIntegrationTests(PostgreSqlFixture fixture) 
     }
 
     [Theory]
-    [InlineData("ŞİFRELİ", "sifreli", "SIFRELI", "Şifreli")]
-    [InlineData("İNDİGO", "indigo", "INDIGO", "ındıgo")]
-    public async Task Search_FoldsCaseAndTurkishLettersOnNameAndLogin(params string[] terms)
+    [InlineData("Şifreli Kişi", false, "ŞİFRELİ", "sifreli", "SIFRELI", "Şifreli")]
+    [InlineData("İndigo", true, "İNDİGO", "indigo", "INDIGO", "ındıgo")]
+    public async Task Search_FoldsCaseAndTurkishLettersOnNameAndLogin(string expected, bool searchesLoginToo, params string[] terms)
     {
         var (world, admin) = await StartAsync();
         await using var _ = world;
         var tag = NewTag();
         await SeedAsync([new($"{tag} Şifreli Kişi", $"{tag}-user", $"i@{tag}.test"), new($"{tag} İndigo", $"{tag}-indigo"), new($"{tag} other")]);
-        var expected = terms[0] == "ŞİFRELİ" ? "Şifreli Kişi" : "İndigo";
 
         foreach (var term in terms)
         {
             Assert.Equal([expected], Names(await GetAsync(admin, $"search={Uri.EscapeDataString(tag + " " + term)}"), tag));
-            if (terms[0] == "İNDİGO") Assert.Equal([expected], Names(await GetAsync(admin, $"search={Uri.EscapeDataString(tag + "-" + term)}"), tag));
+            if (searchesLoginToo) Assert.Equal([expected], Names(await GetAsync(admin, $"search={Uri.EscapeDataString(tag + "-" + term)}"), tag));
         }
     }
 

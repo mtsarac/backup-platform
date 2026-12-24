@@ -443,7 +443,7 @@ public sealed class RestoreInputValidationTests
         get
         {
             var data = new TheoryData<string>();
-            foreach (var code in RestoreFailureCodes.AgentReportable) data.Add(code);
+            foreach (var code in RestoreAgentFailureCodes.Reportable) data.Add(code);
             return data;
         }
     }
@@ -464,7 +464,7 @@ public sealed class RestoreInputValidationTests
 
     [Fact]
     public void ASuccessWithAFailureCodeIsRejected() =>
-        Assert.Throws<ArgumentException>(() => RestoreInputValidation.ToCompletion(Completion("Succeeded", RestoreFailureCodes.InternalError, "Online")));
+        Assert.Throws<ArgumentException>(() => RestoreInputValidation.ToCompletion(Completion("Succeeded", RestoreAgentFailureCodes.InternalError, "Online")));
 
     [Theory]
     [MemberData(nameof(ReportableCodes))]
@@ -514,7 +514,7 @@ public sealed class RestoreInputValidationTests
         Assert.Throws<ArgumentException>(() => RestoreInputValidation.ToCompletion(Completion("Cancelled", null, "Online")));
 
     [Theory]
-    [InlineData(RestoreFailureCodes.SqlRestoreFailed)]
+    [InlineData(RestoreAgentFailureCodes.SqlRestoreFailed)]
     [InlineData(RestoreFailureCodes.AgentLost)]
     [InlineData(RestoreFailureCodes.NotClaimed)]
     [InlineData("")]
@@ -549,7 +549,7 @@ public sealed class RestoreInputValidationTests
     public void TheTargetStateMustBeOneOfTheFourNames(string? state)
     {
         Assert.Throws<ArgumentException>(() => RestoreInputValidation.ToCompletion(Completion("Succeeded", null, state!)));
-        Assert.Throws<ArgumentException>(() => RestoreInputValidation.ToCompletion(Completion("Failed", RestoreFailureCodes.InternalError, state!)));
+        Assert.Throws<ArgumentException>(() => RestoreInputValidation.ToCompletion(Completion("Failed", RestoreAgentFailureCodes.InternalError, state!)));
         Assert.Throws<ArgumentException>(() => RestoreInputValidation.ToCompletion(Completion("Cancelled", null, state!)));
     }
 
@@ -690,7 +690,7 @@ public sealed class RestoreInputValidationTests
     [Fact]
     public void AFailedRestoreMayCarryAResultToo()
     {
-        var completion = RestoreInputValidation.ToCompletion(Completion("Failed", RestoreFailureCodes.PreCheckFailed, "NotModified", ValidResult()));
+        var completion = RestoreInputValidation.ToCompletion(Completion("Failed", RestoreAgentFailureCodes.PreCheckFailed, "NotModified", ValidResult()));
         Assert.NotNull(RestoreInputValidation.ReadResult(completion.ResultJson));
     }
 
@@ -884,7 +884,7 @@ public sealed class RestoreInputValidationTests
 
     [Fact]
     public void AnInvalidResultIsRejectedBeforeAnythingIsStored() =>
-        Assert.Throws<ArgumentException>(() => RestoreInputValidation.ToCompletion(Completion("Failed", RestoreFailureCodes.InternalError, "Unknown", new RestoreTaskResult { DatabaseState = "bad\0state" })));
+        Assert.Throws<ArgumentException>(() => RestoreInputValidation.ToCompletion(Completion("Failed", RestoreAgentFailureCodes.InternalError, "Unknown", new RestoreTaskResult { DatabaseState = "bad\0state" })));
 
 
     [Theory]

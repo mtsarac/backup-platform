@@ -62,8 +62,20 @@ public sealed class SftpStorageProviderConfigurationTests
     public void NetworkValidator_Rejects_PrivateAndRestrictedIps_DirectAndMapped_WhenNotAllowed(string ipString)
     {
         var ip = IPAddress.Parse(ipString);
-        Assert.True(SftpNetworkValidator.IsPrivateOrRestricted(ip));
         var ex = Assert.Throws<StorageException>(() => SftpNetworkValidator.AssertIpPermitted(ip, []));
+        Assert.Equal(StorageFailureKind.NetworkDenied, ex.Kind);
+    }
+
+    [Theory]
+    [InlineData("::")]
+    [InlineData("64:ff9b::7f00:1")]
+    [InlineData("2002:7f00:1::")]
+    [InlineData("2001:db8::1")]
+    [InlineData("192.0.2.1")]
+    [InlineData("203.0.113.9")]
+    public void NetworkValidator_Rejects_EmbeddedUnspecifiedAndDocumentationAddresses(string ipString)
+    {
+        var ex = Assert.Throws<StorageException>(() => SftpNetworkValidator.AssertIpPermitted(IPAddress.Parse(ipString), []));
         Assert.Equal(StorageFailureKind.NetworkDenied, ex.Kind);
     }
 
@@ -74,7 +86,6 @@ public sealed class SftpStorageProviderConfigurationTests
     public void NetworkValidator_Allows_PublicIps_DirectAndMapped(string ipString)
     {
         var ip = IPAddress.Parse(ipString);
-        Assert.False(SftpNetworkValidator.IsPrivateOrRestricted(ip));
         SftpNetworkValidator.AssertIpPermitted(ip, []);
     }
 

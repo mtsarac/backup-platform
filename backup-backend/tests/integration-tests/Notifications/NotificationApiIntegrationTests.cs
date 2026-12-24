@@ -1,8 +1,11 @@
 using System.Net;
 using System.Text.Json;
+using BackupPlatform.Contracts.Flags;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Domain.Tenancy;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace BackupPlatform.IntegrationTests.Notifications;
 
@@ -224,8 +227,50 @@ public sealed class NotificationApiIntegrationTests : IAsyncLifetime
             var error = await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, bad), HttpStatusCode.BadRequest);
             Assert.Equal(field, error.GetProperty("field").GetString());
         }
-        var missing = await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, new { enabled = true }), HttpStatusCode.BadRequest);
-        Assert.Equal("required", missing.GetProperty("code").GetString());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_policy_save_changes_only_what_it_sends_and_keeps_what_the_screen_cannot_show(bool featuresOnAtSave)
+    {
+        var enabled = true;
+        var world = await AgentWorld.CreateAsync(fixture, configureServices: services =>
+        {
+            services.RemoveAll<FeatureFlags>();
+            services.AddSingleton(new FeatureFlags(key => key is "sms" or "sizeAnomaly" ? enabled : true));
+        });
+        await using var _ = world;
+        var setup = await world.CreateTenantAsync();
+        var path = Notifications(setup) + "/policy";
+        await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, new { eventTypes = new[] { "backup_failed", "backup_size_anomaly" }, minimumSeverity = "critical", channelKinds = new[] { "email", "sms" }, staleAfterHours = 12, agentOfflineAfterMinutes = 30, reminderIntervalHours = 0, maxNotificationsPerHour = 5 }), HttpStatusCode.OK);
+
+        enabled = featuresOnAtSave;
+        await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, new { recoveryNotifications = false }), HttpStatusCode.OK);
+        await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, new { eventTypes = new[] { "backup_failed" }, channelKinds = new[] { "email" } }), HttpStatusCode.OK);
+        enabled = true;
+        var stored = await ReadAsync(await setup.Admin.GetAsync(path), HttpStatusCode.OK);
+
+        string[] List(string name) => stored.GetProperty(name).EnumerateArray().Select(item => item.GetString()!).ToArray();
+        Assert.Equal(featuresOnAtSave ? ["backup_failed"] : ["backup_failed", "backup_size_anomaly"], List("eventTypes"));
+        Assert.Equal(featuresOnAtSave ? ["email"] : ["email", "sms"], List("channelKinds"));
+        Assert.False(stored.GetProperty("recoveryNotifications").GetBoolean());
+        Assert.Equal("critical", stored.GetProperty("minimumSeverity").GetString());
+        Assert.Equal((12, 30, 0, 5), (stored.GetProperty("staleAfterHours").GetInt32(), stored.GetProperty("agentOfflineAfterMinutes").GetInt32(),
+            stored.GetProperty("reminderIntervalHours").GetInt32(), stored.GetProperty("maxNotificationsPerHour").GetInt32()));
+    }
+
+    [Fact]
+    public async Task The_first_save_stores_the_shown_defaults_even_when_nothing_was_changed()
+    {
+        var (world, setup) = await CreateAsync();
+        await using var _ = world;
+        var path = Notifications(setup) + "/policy";
+
+        await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, new { }), HttpStatusCode.OK);
+        var stored = await ReadAsync(await setup.Admin.GetAsync(path), HttpStatusCode.OK);
+
+        Assert.Equal(JsonValueKind.String, stored.GetProperty("updatedAt").ValueKind);
     }
 
     [Fact]
@@ -297,12 +342,12 @@ public sealed class NotificationApiIntegrationTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, insecure.StatusCode);
         var saved = await ReadAsync(await platform.SendAsync(HttpMethod.Put, root + "/email", new { enabled = false, host = "smtp.example.com", port = 587, security = "starttls", username = "bob", fromAddress = "alerts@example.com", fromName = "Alerts" }), HttpStatusCode.OK);
         Assert.Equal(("smtp.example.com", 587, "starttls", "bob"), (saved.GetProperty("host").GetString(), saved.GetProperty("port").GetInt32(), saved.GetProperty("security").GetString(), saved.GetProperty("username").GetString()));
-        using var enableWithoutPassword = await platform.SendAsync(HttpMethod.Put, root + "/email", new { enabled = true, host = "smtp.example.com", port = 587, security = "starttls", username = "bob", fromAddress = "alerts@example.com" });
+        using var enableWithoutPassword = await platform.SendAsync(HttpMethod.Put, root + "/email", new { enabled = true, host = "smtp.example.com", port = 587, security = "starttls", username = "bob", fromAddress = "alerts@example.com", version = saved.GetProperty("version").GetString() });
         Assert.Equal(HttpStatusCode.BadRequest, enableWithoutPassword.StatusCode);
 
         var withSecret = await ReadAsync(await platform.SendAsync(HttpMethod.Put, root + "/email/secret", new { value = "SMTP-PASSWORD-123" }), HttpStatusCode.OK);
         Assert.True(withSecret.GetProperty("hasSecret").GetBoolean());
-        var enabled = await ReadAsync(await platform.SendAsync(HttpMethod.Put, root + "/email", new { enabled = true, host = "smtp.example.com", port = 587, security = "starttls", username = "bob", fromAddress = "alerts@example.com" }), HttpStatusCode.OK);
+        var enabled = await ReadAsync(await platform.SendAsync(HttpMethod.Put, root + "/email", new { enabled = true, host = "smtp.example.com", port = 587, security = "starttls", username = "bob", fromAddress = "alerts@example.com", version = withSecret.GetProperty("version").GetString() }), HttpStatusCode.OK);
         Assert.True(enabled.GetProperty("enabled").GetBoolean());
         var policy = await ReadAsync(await setup.Admin.GetAsync(Notifications(setup) + "/policy"), HttpStatusCode.OK);
         Assert.True(policy.GetProperty("transports").GetProperty("email").GetProperty("available").GetBoolean());
@@ -316,5 +361,43 @@ public sealed class NotificationApiIntegrationTests : IAsyncLifetime
 
         using var unknown = await platform.SendAsync(HttpMethod.Put, root + "/pager/secret", new { value = "x" });
         Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+    }
+
+
+    [Fact]
+    public async Task The_operator_configures_the_webhook_transport_and_its_secret_never_returns()
+    {
+        var (world, setup) = await CreateAsync();
+        await using var _ = world;
+        var platform = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
+        const string root = "/api/platform/notification-transports";
+
+        using var insecure = await platform.SendAsync(HttpMethod.Put, root + "/webhook", new { enabled = true, endpoint = "http://hooks.example.com/hook", authentication = "none" });
+        Assert.Equal(HttpStatusCode.BadRequest, insecure.StatusCode);
+        using var port = await platform.SendAsync(HttpMethod.Put, root + "/webhook", new { enabled = true, endpoint = "https://hooks.example.com:8443/hook", authentication = "none" });
+        Assert.Equal(HttpStatusCode.BadRequest, port.StatusCode);
+
+        var saved = await ReadAsync(await platform.SendAsync(HttpMethod.Put, root + "/webhook", new { enabled = false, endpoint = "https://hooks.example.com/hook", authentication = "hmac" }), HttpStatusCode.OK);
+        Assert.Equal(("https://hooks.example.com/hook", "hmac"), (saved.GetProperty("endpoint").GetString(), saved.GetProperty("authentication").GetString()));
+        using var enableWithoutSecret = await platform.SendAsync(HttpMethod.Put, root + "/webhook", new { enabled = true, endpoint = "https://hooks.example.com/hook", authentication = "hmac", version = saved.GetProperty("version").GetString() });
+        Assert.Equal(HttpStatusCode.BadRequest, enableWithoutSecret.StatusCode);
+
+        var withSecret = await ReadAsync(await platform.SendAsync(HttpMethod.Put, root + "/webhook/secret", new { value = "WEBHOOK-SECRET-123" }), HttpStatusCode.OK);
+        Assert.True(withSecret.GetProperty("hasSecret").GetBoolean());
+        var enabled = await ReadAsync(await platform.SendAsync(HttpMethod.Put, root + "/webhook", new { enabled = true, endpoint = "https://hooks.example.com/hook", authentication = "hmac", version = withSecret.GetProperty("version").GetString() }), HttpStatusCode.OK);
+        Assert.True(enabled.GetProperty("enabled").GetBoolean());
+        var list = await ReadAsync(await platform.GetAsync(root), HttpStatusCode.OK);
+        Assert.True(list.GetProperty("webhook").GetProperty("configured").GetBoolean());
+
+        var test = await ReadAsync(await platform.SendAsync(HttpMethod.Post, root + "/webhook/test"), HttpStatusCode.Accepted);
+        var deliveryId = test.GetProperty("deliveryId").GetGuid();
+        for (var i = 0; i < 4; i++) await ReadAsync(await platform.SendAsync(HttpMethod.Post, root + "/webhook/test"), HttpStatusCode.Accepted);
+        using var limited = await platform.SendAsync(HttpMethod.Post, root + "/webhook/test");
+        Assert.Equal(HttpStatusCode.Conflict, limited.StatusCode);
+        await using var context = fixture.CreatePlatformContext();
+        var delivery = await context.PlatformAlertDeliveries.AsNoTracking().SingleAsync(row => row.Id == deliveryId);
+        Assert.Equal(("webhook", NotificationDeliveryStatus.Pending), (delivery.Transport, delivery.Status));
+        Assert.DoesNotContain("WEBHOOK-SECRET-123", list.GetRawText() + withSecret.GetRawText() + saved.GetRawText());
+        Assert.DoesNotContain("WEBHOOK-SECRET-123", string.Join("\n", await context.AuditEvents.AsNoTracking().Select(row => row.DetailsJson).ToListAsync()));
     }
 }

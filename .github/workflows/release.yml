@@ -238,8 +238,12 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          previous=$(git describe --tags --abbrev=0 "$TAG^")
-          python3 .github/scripts/generate-changelog.py --from "$previous" --to "$TAG" --version "$VERSION" > release-notes.md
+          if python3 .github/scripts/generate-changelog.py --extract "$VERSION" --file CHANGELOG.md > release-notes.md; then
+            echo "Using the reviewed CHANGELOG section for $VERSION."
+          else
+            previous=$(git describe --tags --abbrev=0 "$TAG^")
+            python3 .github/scripts/generate-changelog.py --from "$previous" --to "$TAG" --version "$VERSION" > release-notes.md
+          fi
 
       - name: Create release (draft, upload, publish)
         env:

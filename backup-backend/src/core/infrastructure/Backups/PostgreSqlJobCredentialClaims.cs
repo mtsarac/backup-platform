@@ -1,4 +1,5 @@
 using BackupPlatform.Application.Backups;
+using BackupPlatform.Domain.Backups;
 using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
@@ -21,17 +22,10 @@ public sealed class PostgreSqlJobCredentialClaims(DbContextOptions<Persistence.P
             """, cancellationToken);
     }
 
-    public async Task<bool> IsReferencedAsync(string reference, CancellationToken cancellationToken)
-    {
-        await using var context = Persistence.PlatformOperationsDbContext.Create(options);
-        return await IsReferencedAsync(context, reference, cancellationToken);
-    }
-
-    private static Task<bool> IsReferencedAsync(Persistence.PlatformDbContext context, string reference, CancellationToken cancellationToken) =>
+    private static Task<bool> IsUsedByOpenRunAsync(Persistence.PlatformDbContext context, string reference, CancellationToken cancellationToken) =>
         context.Database.SqlQuery<bool>($"""
-            SELECT (EXISTS (SELECT 1 FROM backup_jobs WHERE "Configuration"->>'DatabaseCredentialReference' = {reference})
-                 OR EXISTS (SELECT 1 FROM restore_operations WHERE "TargetCredentialReference" = {reference})
-                 OR EXISTS (SELECT 1 FROM discovery_instances WHERE "CredentialReference" = {reference})) AS "Value"
+            SELECT EXISTS (SELECT 1 FROM backup_runs WHERE "Configuration"->>'DatabaseCredentialReference' = {reference}
+                AND "Status" NOT IN ({(int)BackupStatus.Succeeded}, {(int)BackupStatus.Failed}, {(int)BackupStatus.Cancelled}, {(int)BackupStatus.AgentLost})) AS "Value"
             """).SingleAsync(cancellationToken);
 
     public async Task ReleaseAsync(string reference, CancellationToken cancellationToken)
@@ -51,8 +45,13 @@ public sealed class PostgreSqlJobCredentialClaims(DbContextOptions<Persistence.P
         var removed = 0;
         foreach (var reference in stale)
         {
-            if (!await IsReferencedAsync(context, reference, cancellationToken))
+            if (!await StoredLogins.IsReferencedAsync(context, reference, cancellationToken))
             {
+                if (await IsUsedByOpenRunAsync(context, reference, cancellationToken))
+                {
+                    await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE job_credential_claims SET \"ClaimedAt\" = {cutoff} WHERE \"Reference\" = {reference}", cancellationToken);
+                    continue;
+                }
                 await deleteCredential(reference, cancellationToken);
                 removed++;
             }

@@ -6,6 +6,8 @@ namespace BackupPlatform.Notifications;
 
 public static partial class NotificationTargets
 {
+    public const int MaximumDisplayLength = 254;
+
     [GeneratedRegex(@"^\+[1-9][0-9]{6,14}$")]
     private static partial Regex E164();
 
@@ -22,12 +24,16 @@ public static partial class NotificationTargets
         };
     }
 
-    public static string Display(NotificationChannelKind kind, string target) => kind switch
+    public static string Display(NotificationChannelKind kind, string target)
     {
-        NotificationChannelKind.Email => target,
-        NotificationChannelKind.Sms => target.Length <= 5 ? "+••" : string.Concat(target.AsSpan(0, 3), new string('•', target.Length - 5), target.AsSpan(target.Length - 2)),
-        _ => Uri.TryCreate(target, UriKind.Absolute, out var uri) ? uri.GetLeftPart(UriPartial.Authority) + (uri.AbsolutePath.Length > 1 ? "/…" : string.Empty) : "https://…"
-    };
+        var value = kind switch
+        {
+            NotificationChannelKind.Email => target,
+            NotificationChannelKind.Sms => target.Length <= 5 ? "+••" : string.Concat(target.AsSpan(0, 3), new string('•', target.Length - 5), target.AsSpan(target.Length - 2)),
+            _ => Uri.TryCreate(target, UriKind.Absolute, out var uri) ? uri.GetLeftPart(UriPartial.Authority) + (uri.AbsolutePath.Length > 1 ? "/…" : string.Empty) : "https://…"
+        };
+        return value.Length <= MaximumDisplayLength ? value : value[..(MaximumDisplayLength - 1)] + "…";
+    }
 
     private static string? NormalizeEmail(string value)
     {

@@ -44,7 +44,7 @@ internal sealed partial class SqlServerRestoreInspector(ILogger logger, TimeProv
                 if (headerRows.Count > 1)
                 {
                     return Failure(RestoreFailureKind.BackupInvalid, RestoreReasonCodes.BackupTypeUnsupported,
-                        "The file contains more than one backup set; only a file with a single full database backup can be restored.", BackupFailureCause.Unsupported);
+                        "The file contains more than one backup set; only a file with a single backup set can be restored.", BackupFailureCause.Unsupported);
                 }
 
                 var header = SqlServerBackupMetadataMapper.MapHeader(headerRows[0]);
@@ -54,7 +54,7 @@ internal sealed partial class SqlServerRestoreInspector(ILogger logger, TimeProv
                         "The backup header is incomplete; the file is not a valid SQL Server backup.", BackupFailureCause.Unclassified);
                 }
 
-                var typeCheck = SqlServerRestoreCompatibility.CheckBackupType(header);
+                var typeCheck = SqlServerRestoreCompatibility.CheckPartType(header);
                 if (typeCheck.Status == BackupPreCheckStatus.Failed)
                 {
                     return Failure(RestoreFailureKind.BackupInvalid, typeCheck.ReasonCode, typeCheck.Message, typeCheck.Cause);

@@ -2,6 +2,11 @@
 
 Judgement-call rules for review. Mechanical rules live in lint and tests.
 
+## All code
+
+- No code comments except tooling directives (oxlint, TypeScript, Vitest, biome, istanbul or c8, `#__PURE__`, `// <`). Make the code say it.
+- No em dash in a string, template text, JSX text or identifier. Use a hyphen, a comma or a new sentence.
+
 ## Frontend
 
 - Follow `backup-frontend/DESIGN.md`. Build pages from the shared patterns; do not hand-roll a second version of a pattern.

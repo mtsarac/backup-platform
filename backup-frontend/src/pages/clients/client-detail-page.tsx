@@ -6,11 +6,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { QueryState } from '@/components/data/query-state'
 import { RelativeTime } from '@/components/data/relative-time'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { Button } from '@/components/ui/button'
 import { Notice } from '@/components/ui/notice'
 import type { Agent } from '@/features/agents/types'
 import { PageHeader } from '@/components/ui/page-header'
-import { Fact, Facts, Section } from '@/components/ui/section'
+import { Section, SettingRow, SettingRows } from '@/components/ui/section'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { buttonVariants } from '@/components/ui/button-variants'
 import { Tabs } from '@/components/ui/tabs'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { useAgent, agentQueryKeys } from '@/features/agents/hooks'
@@ -23,7 +24,8 @@ import { formatDateTime } from '@/lib/format'
 import { supportsDiscovery } from '@/features/discovery/status'
 import { useUrlParams, oneOf } from '@/features/lists/url-params'
 import { AgentDatabases } from './agent-databases'
-import { BandwidthLimitSection } from '@/features/upload-bandwidth/bandwidth-limit-section'
+import { BandwidthLimitRow } from '@/features/upload-bandwidth/bandwidth-limit-section'
+import { useBandwidthTechnicalItems } from '@/features/upload-bandwidth/hooks'
 import { AgentDisks } from './agent-disks'
 import { AgentJobs } from './agent-jobs'
 import { AgentSources } from './agent-sources'
@@ -53,6 +55,18 @@ function AgentDetailContent({ tenantId, id }: { tenantId: string; id: string }) 
   const { get, update } = useUrlParams()
   const tab: TabValue = oneOf(get('tab'), tabValues) ?? 'overview'
   const crumbs = [{ label: tx('Yedekleme bilgisayarları'), to: `/tenants/${tenantId}/agents` }, { label: agent?.hostName ?? tx('Adsız bilgisayar') }]
+  const large = useLargeScreen()
+  const client = useQueryClient()
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const revoke = useMutation({ mutationFn: () => revokeAgent(tenantId, id), onSuccess: async () => {
+    setConfirmOpen(false)
+    await Promise.all([
+      client.invalidateQueries({ queryKey: agentQueryKeys.all(tenantId) }),
+      client.invalidateQueries({ queryKey: backupJobQueryKeys.all(tenantId) }),
+      client.invalidateQueries({ queryKey: ['tenant', tenantId, 'dashboard'] }),
+    ])
+  } })
+  const revocable = large && agent && agent.status !== 'Revoked'
   if (!id) return <>
     <PageHeader title={tx('Yedekleme bilgisayarı bulunamadı')} crumbs={crumbs} />
     <Notice tone="warning" title={tx('Kayıt bulunamadı')}>{tx('Bu kayıt silinmiş olabilir ya da adres yanlış.')}</Notice>
@@ -61,13 +75,14 @@ function AgentDetailContent({ tenantId, id }: { tenantId: string; id: string }) 
     ? <PageHeader crumbs={crumbs} title={agent.hostName ?? tx('Adsız bilgisayar')}
         description={<>{tx('Son görülme')}: {agent.lastSeenAt ? agent.status === 'Revoked' ? formatDateTime(agent.lastSeenAt) : <RelativeTime value={agent.lastSeenAt} /> : tx('Henüz bağlanmadı')}</>}
         meta={agent.status === 'Revoked' ? <StatusBadge domain="agent" status="Revoked" /> : <><StatusBadge domain="agent" status={agent.connectivity} />{agent.status !== 'Active' && <StatusBadge domain="agent" status={agent.status} />}</>}
+        actions={revocable && <DropdownMenu><DropdownMenuTrigger className={buttonVariants({ variant: 'outline' })}>{tx('Diğer')}</DropdownMenuTrigger><DropdownMenuContent><DropdownMenuItem variant="destructive" onClick={() => { revoke.reset(); setConfirmOpen(true) }}>{tx('Bilgisayar kaydını iptal et…')}</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}
         tabs={<Tabs label={tx('Bilgisayar bölümleri')} idPrefix="agent" value={tab} items={tabs} onChange={value => update({ tab: value })} />} />
     : <PageHeader crumbs={crumbs.slice(0, 1)} title={tx('Yedekleme bilgisayarı')} />
   return <div className="space-y-6">
     {header}
     <QueryState isPending={query.isPending} error={query.error} notFound={{ backTo: `/tenants/${tenantId}/agents`, backLabel: tx('Yedekleme bilgisayarları') }}>
       {agent && <div role="tabpanel" id={`agent-panel-${tab}`} aria-labelledby={`agent-tab-${tab}`} className="space-y-6">
-        {tab === 'overview' && <AgentOverview agent={agent} tenantId={tenantId} />}
+        {tab === 'overview' && <AgentOverview agent={agent} />}
         {tab === 'databases' && (agent.status === 'Revoked'
           ? <Notice tone="info">{tx('Bilgisayar iptal edildiği için veritabanı listesi gösterilmiyor.')}</Notice>
           : <AgentDatabases agentId={id} supported={supportsDiscovery(agent.capabilities)} />)}
@@ -77,45 +92,30 @@ function AgentDetailContent({ tenantId, id }: { tenantId: string; id: string }) 
         {tab === 'activity' && <AgentLogs tenantId={tenantId} agentId={id} />}
       </div>}
     </QueryState>
+    <ConfirmDialog open={confirmOpen} onClose={() => setConfirmOpen(false)} title={tx('Bilgisayar kaydı iptal edilsin mi?')}
+      consequence={{
+        what: tx('Bu yedekleme bilgisayarı artık bu çalışma alanına bağlanamaz.'),
+        who: tx('Bu bilgisayarda çalışan yedekleme işleri durur.'),
+        reversible: tx('Hayır. Yeniden kayıt için yeni bir kimlik gerekir.'),
+      }}
+      confirmLabel={tx('İptali onayla')} destructive pending={revoke.isPending} error={revoke.error} onConfirm={() => { revoke.mutate() }} />
   </div>
 }
 
-function AgentOverview({ agent, tenantId }: { agent: Agent; tenantId: string }) {
+function AgentOverview({ agent }: { agent: Agent }) {
   useLanguage()
-  const large = useLargeScreen()
-  const client = useQueryClient()
-  const [confirmOpen, setConfirmOpen] = useState(false)
-  const revoke = useMutation({ mutationFn: () => revokeAgent(tenantId, agent.agentId), onSuccess: async () => {
-    setConfirmOpen(false)
-    await Promise.all([
-      client.invalidateQueries({ queryKey: agentQueryKeys.all(tenantId) }),
-      client.invalidateQueries({ queryKey: backupJobQueryKeys.all(tenantId) }),
-      client.invalidateQueries({ queryKey: ['tenant', tenantId, 'dashboard'] }),
-    ])
-  } })
+  const rateDetails = useBandwidthTechnicalItems({ scope: 'agent', id: agent.agentId })
   return <>
     {agent.status === 'Active' && agent.connectivity === 'offline' && <Notice tone="warning">{tx('Bu bilgisayar çevrimdışı; yedeklemeler bilgisayar yeniden bağlanana kadar çalışmaz. Bilgisayarın açık olduğunu ve yedekleme programının çalıştığını kontrol edin.')}</Notice>}
-    <Section title={tx('Bilgisayar bilgileri')} className="rounded-lg border border-border p-4">
-      <Facts columns={3}>
-        <Fact label={tx('Platform')}>{agent.platform ?? '-'}</Fact>
-        <Fact label={tx('Yedekleme programı sürümü')}>{agent.agentVersion ?? '-'}</Fact>
-        <Fact label={tx('İşletim sistemi')}>{agent.osDescription ?? '-'}</Fact>
-        <Fact label={tx('Son görülme')}>{agent.lastSeenAt ? <RelativeTime value={agent.lastSeenAt} /> : tx('Henüz bağlanmadı')}</Fact>
-        <Fact label={tx('Eklenme')}>{agent.enrolledAt ? <RelativeTime value={agent.enrolledAt} /> : '-'}</Fact>
-      </Facts>
+    <Section title={tx('Bilgisayar bilgileri')}>
+      <SettingRows>
+        <SettingRow name={tx('Platform')} value={agent.platform ?? '-'} />
+        <SettingRow name={tx('Yedekleme programı sürümü')} value={agent.agentVersion ?? '-'} />
+        <SettingRow name={tx('İşletim sistemi')} value={agent.osDescription ?? '-'} />
+        <SettingRow name={tx('Eklenme')} value={agent.enrolledAt ? <RelativeTime value={agent.enrolledAt} /> : '-'} />
+        <BandwidthLimitRow target={{ scope: 'agent', id: agent.agentId }} name={agent.hostName ?? tx('Adsız bilgisayar')} />
+      </SettingRows>
     </Section>
-    <BandwidthLimitSection target={{ scope: 'agent', id: agent.agentId }} name={agent.hostName ?? tx('Adsız bilgisayar')} />
-    {large && agent.status !== 'Revoked' && <Section title={tx('Bilgisayar kaydı')} tone="danger"
-      description={tx('Bu bilgisayar artık bu çalışma alanına bağlanamaz ve üzerindeki yedekleme işleri durur.')}
-      actions={<Button variant="destructive" onClick={() => { revoke.reset(); setConfirmOpen(true) }}>{tx('Bilgisayar kaydını iptal et')}</Button>}>
-      <ConfirmDialog open={confirmOpen} onClose={() => setConfirmOpen(false)} title={tx('Bilgisayar kaydı iptal edilsin mi?')}
-        consequence={{
-          what: tx('Bu yedekleme bilgisayarı artık bu çalışma alanına bağlanamaz.'),
-          who: tx('Bu bilgisayarda çalışan yedekleme işleri durur.'),
-          reversible: tx('Hayır. Yeniden kayıt için yeni bir kimlik gerekir.'),
-        }}
-        confirmLabel={tx('İptali onayla')} destructive pending={revoke.isPending} error={revoke.error} onConfirm={() => { revoke.mutate() }} />
-    </Section>}
-    <AgentTechnicalDetails agent={agent} />
+    <AgentTechnicalDetails agent={agent} extra={rateDetails} />
   </>
 }

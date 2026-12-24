@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import type { SortDirection } from '@/components/data/data-list'
+import { compareNumber, compareText } from './compare'
+import { listRows } from './use-client-list'
 
 const PAGE_SIZES = [10, 25, 50] as const
 
@@ -24,25 +26,26 @@ export function useClientTable<T, K extends string>({
   const [sort, setSortState] = useState(defaultSort)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSizeValue] = useState(initialPageSize)
-  const sorted = useMemo(() => {
-    const needle = search.trim().toLocaleLowerCase()
-    const filtered = rows.filter((row) => (!needle || searchText(row).toLocaleLowerCase().includes(needle)) && (filter?.(row) ?? true))
-    return [...filtered].sort((left, right) => {
+  const listed = listRows(rows, {
+    search,
+    searchText,
+    matches: filter,
+    compare: (left, right) => {
       const a = sortValue(left, sort.key)
       const b = sortValue(right, sort.key)
-      const order = a == null ? 1 : b == null ? -1 : typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b))
-      return sort.dir === 'asc' ? order : -order
-    })
-  }, [rows, search, sort, filter, searchText, sortValue])
-  const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize))
-  const currentPage = Math.min(page, pageCount)
+      return typeof a === 'number' || typeof b === 'number' ? compareNumber(a as number | null, b as number | null) : compareText(a, b)
+    },
+    dir: sort.dir,
+    page,
+    pageSize,
+  })
   const setSort = (key: K, dir: SortDirection) => {
     setSortState({ key, dir })
     setPage(1)
   }
   return {
-    items: sorted.slice((currentPage - 1) * pageSize, currentPage * pageSize),
-    total: sorted.length,
+    items: listed.rows,
+    total: listed.total,
     search,
     setSearch: (value: string) => {
       setSearchValue(value)
@@ -52,9 +55,9 @@ export function useClientTable<T, K extends string>({
     first,
     setSort,
     toggleSort: (key: K) => setSort(key, sort.key === key ? (sort.dir === 'asc' ? 'desc' : 'asc') : first[key]),
-    page: currentPage,
+    page: listed.page,
     pageSize,
-    pageSizes: PAGE_SIZES,
+    pageSizes: [initialPageSize, ...PAGE_SIZES.filter(size => size !== initialPageSize)],
     setPage,
     setPageSize: (value: number) => {
       setPageSizeValue(value)

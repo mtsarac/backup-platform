@@ -82,8 +82,8 @@ public sealed class PostgreSqlBackupProvider : IDatabaseBackupProvider
     public Task<FullBackupResult> ExecuteFullBackupAsync(DatabaseConnectionSettings connection, DatabaseCredential credential,
         FullBackupRequest request, IProgress<BackupProgress>? progress, CancellationToken cancellationToken) =>
         _mode == PostgreSqlBackupMode.Logical
-            ? new PostgreSqlFullBackupExecutor(this, _tools, _logger, _time).ExecuteAsync(connection, credential, request, progress, cancellationToken)
-            : new PostgreSqlPhysicalBackupExecutor(this, _tools, _logger, _time, _mode).ExecuteAsync(connection, credential, request, progress, cancellationToken);
+            ? new PostgreSqlFullBackupExecutor(this, _tools, _logger, request.Clock ?? _time).ExecuteAsync(connection, credential, request, progress, cancellationToken)
+            : new PostgreSqlPhysicalBackupExecutor(this, _tools, _logger, request.Clock ?? _time, _mode).ExecuteAsync(connection, credential, request, progress, cancellationToken);
 
     internal static DatabaseInstanceInfo Instance(DatabaseConnectionSettings connection, PostgreSqlServerInfo server) =>
         new(DatabaseEngineId.PostgreSql, connection.Endpoint.Host, null, server.Version, "PostgreSQL", server.HostPlatform);

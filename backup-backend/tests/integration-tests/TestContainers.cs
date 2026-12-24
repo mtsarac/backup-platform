@@ -22,10 +22,14 @@ internal static class TestContainers
 
     private static readonly DotNet.Testcontainers.Networks.INetwork Network = new NetworkBuilder().WithName($"bp-integration-{Guid.NewGuid():N}").Build();
 
+    public static readonly DotNet.Testcontainers.Networks.INetwork ZonedNetwork = new NetworkBuilder().WithName($"bp-zoned-{Guid.NewGuid():N}").Build();
+
     private static readonly Lazy<PostgreSqlContainer> Postgres = new(StartPostgres);
     private static readonly Lazy<MsSqlServer> MsSql = new(() => StartMsSql(CreateMsSqlStagingDirectory()));
     private static readonly Lazy<MsSqlServer> MsSqlSecond = new(() => StartMsSql(MsSql.Value.StagingAgentDirectory));
     private static readonly Lazy<MsSqlServer> AgentHostSql = new(CreateAgentHostStaging);
+    private static readonly Lazy<string> ZonedStagingDirectory = new(CreateMsSqlStagingDirectory);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<MsSqlServer>> ZonedSql = new(StringComparer.Ordinal);
     private static readonly Lazy<SftpServer> Sftp = new(StartSftp);
     private static readonly Lazy<S3TargetServer> S3 = new(StartS3);
 
@@ -38,6 +42,9 @@ internal static class TestContainers
 
     public static MsSqlServer AgentHostMsSqlServer => AgentHostSql.Value;
 
+    public static MsSqlServer AgentHostMsSqlServerInZone(string zone) =>
+        ZonedSql.GetOrAdd(zone, key => new Lazy<MsSqlServer>(() => InAgentHostDirectory(StartMsSql(ZonedStagingDirectory.Value, key, ZonedNetwork)))).Value;
+
     public static SftpServer SftpServer => Sftp.Value;
     public static S3TargetServer S3TargetServer => S3.Value;
 
@@ -48,14 +55,14 @@ internal static class TestContainers
         .WithResourceMapping(System.Text.Encoding.UTF8.GetBytes(
             "#!/bin/sh\n" +
             "printf '\\nhost replication all samenet scram-sha-256\\n' >> \"$PGDATA/pg_hba.conf\"\n" +
-            "printf '\\nmax_connections = 500\\nfsync = off\\nsynchronous_commit = off\\nfull_page_writes = off\\n' >> \"$PGDATA/postgresql.conf\"\n"),
+            "printf '\\nmax_connections = 500\\nfsync = off\\nsynchronous_commit = off\\nfull_page_writes = off\\nwal_keep_size = 2GB\\n' >> \"$PGDATA/postgresql.conf\"\n"),
             DotNet.Testcontainers.Builders.FilePath.Of("/docker-entrypoint-initdb.d/init-config.sh"))
         .Build());
 
     [System.Runtime.InteropServices.DllImport("libc")]
     private static extern uint getgid();
 
-    private static string CreateMsSqlStagingDirectory()
+    internal static string CreateMsSqlStagingDirectory()
     {
         var staging = Directory.CreateTempSubdirectory("bp_it_mssql_staging_");
         MakeStagingDirectoryShared(staging.FullName);
@@ -70,25 +77,35 @@ internal static class TestContainers
         }
     }
 
-    private static MsSqlServer CreateAgentHostStaging()
+    private static MsSqlServer CreateAgentHostStaging() => InAgentHostDirectory(MsSql.Value);
+
+    private static MsSqlServer InAgentHostDirectory(MsSqlServer server)
     {
-        var server = MsSql.Value;
         var agentDirectory = Directory.CreateDirectory(Path.Combine(server.StagingAgentDirectory, "agent-host")).FullName;
         MakeStagingDirectoryShared(agentDirectory);
         return server with { StagingServerDirectory = server.StagingServerDirectory + "/agent-host", StagingAgentDirectory = agentDirectory };
     }
 
-    private static MsSqlServer StartMsSql(string stagingDirectory)
+    private static MsSqlServer StartMsSql(string stagingDirectory) => StartMsSql(stagingDirectory, "UTC", Network);
+
+    private static MsSqlServer StartMsSql(string stagingDirectory, string zone, DotNet.Testcontainers.Networks.INetwork network)
     {
         const string serverStaging = "/var/opt/mssql/staging";
-        var builder = new MsSqlBuilder(MsSqlImage).WithNetwork(Network).WithBindMount(stagingDirectory, serverStaging);
-        if (OperatingSystem.IsLinux())
-        {
-            builder = builder.WithCreateParameterModifier(parameters => (parameters.HostConfig ??= new()).GroupAdd = [getgid().ToString(System.Globalization.CultureInfo.InvariantCulture)]);
-        }
+        var builder = MsSqlWithStaging(stagingDirectory, serverStaging, network).WithEnvironment("TZ", zone);
 
         var container = Start(builder.Build);
         return new MsSqlServer(container.Hostname, container.GetMappedPublicPort(1433), MsSqlBuilder.DefaultUsername, MsSqlBuilder.DefaultPassword, serverStaging, stagingDirectory);
+    }
+
+    internal static MsSqlBuilder MsSqlWithStaging(string stagingDirectory, string serverStaging, DotNet.Testcontainers.Networks.INetwork network, string? user = null)
+    {
+        var builder = new MsSqlBuilder(MsSqlImage).WithNetwork(network).WithBindMount(stagingDirectory, serverStaging);
+        if (!OperatingSystem.IsLinux()) return builder;
+        return builder.WithCreateParameterModifier(parameters =>
+        {
+            if (user is not null) parameters.User = user;
+            (parameters.HostConfig ??= new()).GroupAdd = [getgid().ToString(System.Globalization.CultureInfo.InvariantCulture)];
+        });
     }
 
     private static SftpServer StartSftp()
@@ -125,7 +142,7 @@ internal static class TestContainers
             .WithNetwork(Network)
             .WithPortBinding(8333, assignRandomHostPort: true)
             .WithResourceMapping(System.Text.Encoding.UTF8.GetBytes(config), FilePath.Of("/etc/seaweedfs/s3.json"))
-            .WithCommand("server", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-dir=/data")
+            .WithCommand("server", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-dir=/data", "-volume.max=1000")
             .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Start Seaweed S3 API Server"))
             .Build());
         return new S3TargetServer(container.Hostname, container.GetMappedPublicPort(8333), S3AccessKey, S3SecretKey);

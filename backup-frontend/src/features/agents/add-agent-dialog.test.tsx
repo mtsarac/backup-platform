@@ -10,6 +10,7 @@ import { enrollmentCommands, httpsServerOrigin } from './enrollment-commands'
 import type { AgentDetail, CreatedEnrollmentToken, EnrollmentTokenStatus } from './types'
 import { ApiError } from '@/lib/api/client'
 import * as api from './api'
+import { setViewportWidth } from '@/test/viewport'
 
 const tenancy = vi.hoisted(() => ({ tenantId: 'tenant-a' }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => tenancy }))
@@ -300,5 +301,18 @@ describe('Adding a backup computer', () => {
     tenancy.tenantId = 'tenant-b'
     view.rerender(<QueryClientProvider client={client}><MemoryRouter><ClientsPage /></MemoryRouter></QueryClientProvider>)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+  it('refuses a new key after the window shrinks below 1024 px and keeps the dialog open', async () => {
+    setViewportWidth(1024)
+    mount()
+    await act(async () => {})
+    fireEvent.change(screen.getByRole('textbox', { name: 'Bilgisayarın adı' }), { target: { value: 'Office' } })
+    fireEvent.click(screen.getByRole('button', { name: 'İleri' }))
+    setViewportWidth(1023)
+    fireEvent.click(screen.getByRole('button', { name: 'Kayıt anahtarı oluştur' }))
+    expect(api.createEnrollmentToken).not.toHaveBeenCalled()
+    expect(screen.getByText('Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    setViewportWidth(1440)
   })
 })

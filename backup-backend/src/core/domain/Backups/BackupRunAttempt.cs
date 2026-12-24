@@ -155,7 +155,8 @@ public sealed class BackupRunAttempt : ITenantOwned
         RequireLease(token, now);
         if (completion.Status is not (BackupStatus.Succeeded or BackupStatus.Failed or BackupStatus.Cancelled))
             throw new ArgumentException("Invalid terminal outcome.");
-        if (completion.Status == BackupStatus.Failed && !BackupFailureCodes.IsAgentReportable(completion.FailureCode))
+        if (completion.Status == BackupStatus.Failed && !BackupFailureCodes.IsAgentReportable(completion.FailureCode)
+            && !BackupFailureCodes.IsPlatformGenerated(completion.FailureCode))
             throw new ArgumentException("Invalid failure category.");
         if (completion.Status == BackupStatus.Cancelled && completion.FailureCode is not (null or "Cancelled"))
             throw new ArgumentException("Invalid cancellation category.");

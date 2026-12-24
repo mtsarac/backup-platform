@@ -43,41 +43,68 @@ public sealed class PostgreSqlBackupSchedulePlatformStore(DbContextOptions<Platf
         if (await context.Tenants.AnyAsync(tenant => tenant.Id == tenantId && tenant.DeletionRequestedAt != null, cancellationToken))
             return new BackupScheduleEvaluation([], null, null, false);
 
-        var last = await context.BackupScheduleOccurrences.Where(occurrence => occurrence.TenantId == tenantId && occurrence.JobId == jobId)
-            .MaxAsync(occurrence => (DateTimeOffset?)occurrence.ScheduledAt, cancellationToken);
+        var lasts = await context.BackupScheduleOccurrences.Where(occurrence => occurrence.TenantId == tenantId && occurrence.JobId == jobId)
+            .GroupBy(occurrence => occurrence.BackupType)
+            .Select(group => new { BackupType = group.Key, Last = group.Max(occurrence => (DateTimeOffset?)occurrence.ScheduledAt) })
+            .ToDictionaryAsync(item => item.BackupType, item => item.Last, cancellationToken);
         var active = job.OverlapPolicy == BackupOverlapPolicy.Skip ? await BackupRunQueries.ActiveRunIdAsync(context, tenantId, jobId, null, cancellationToken) : null;
-        var plan = BackupScheduleEvaluator.Plan(new BackupScheduleFacts(job.FullEntry.Schedule, job.Enabled, job.OverlapPolicy, last,
-            await AgentAvailableAsync(context, tenantId, owner, now, cancellationToken), active, now));
-        if (plan.Resolutions.Count == 0 && plan.CreateRunFor is null) return new BackupScheduleEvaluation([], null, null, plan.Deferred is not null);
+        var agentAvailable = await AgentAvailableAsync(context, tenantId, owner, now, cancellationToken);
+        var set = BackupScheduleEvaluator.PlanSet(new BackupScheduleSetFacts(
+            job.Plan.Select(entry => new BackupScheduleEntryFacts(entry.BackupType, entry.Schedule, lasts.GetValueOrDefault(entry.BackupType))).ToArray(),
+            job.Enabled, job.OverlapPolicy, agentAvailable, active, now));
+        if (set.Resolutions.Count == 0 && set.Candidates.Count == 0) return new BackupScheduleEvaluation([], null, null, false);
 
         var recorded = new List<BackupScheduleOccurrence>();
-        foreach (var resolution in plan.Resolutions)
+        foreach (var resolution in set.Resolutions)
         {
-            recorded.Add(new BackupScheduleOccurrence(Guid.NewGuid(), tenantId, jobId, resolution.ScheduledAt, resolution.Outcome, resolution.Reason, resolution.RunId, now));
+            recorded.Add(new BackupScheduleOccurrence(Guid.NewGuid(), tenantId, jobId, resolution.BackupType, resolution.ScheduledAt,
+                resolution.Outcome, resolution.Reason, resolution.RunId, now));
         }
         BackupRun? run = null;
-        if (plan.CreateRunFor is { } instant)
+        foreach (var candidate in set.Candidates)
         {
+            if (run is not null)
+            {
+                if (job.OverlapPolicy == BackupOverlapPolicy.Skip)
+                    recorded.Add(new BackupScheduleOccurrence(Guid.NewGuid(), tenantId, jobId, candidate.BackupType, candidate.ScheduledAt,
+                        BackupOccurrenceOutcome.SkippedOverlap, BackupOccurrenceReasons.ActiveRun, run.Id, now));
+                continue;
+            }
+            if (!agentAvailable) break;
+            var entry = job.Entry(candidate.BackupType)!;
+            var eligibility = await BackupRunEligibility.DecideForScheduledOccurrenceAsync(context, job, candidate.BackupType, cancellationToken);
+            if (eligibility.Outcome == BackupRunAdmissionOutcome.NoChainSkipped)
+            {
+                recorded.Add(new BackupScheduleOccurrence(Guid.NewGuid(), tenantId, jobId, candidate.BackupType, candidate.ScheduledAt,
+                    BackupOccurrenceOutcome.SkippedNoChain, eligibility.Code!, null, now));
+                continue;
+            }
+            if (!eligibility.IsAdmitted)
+            {
+                recorded.Add(new BackupScheduleOccurrence(Guid.NewGuid(), tenantId, jobId, candidate.BackupType, candidate.ScheduledAt,
+                    BackupOccurrenceOutcome.AdmissionDenied, eligibility.Code!, null, now));
+                continue;
+            }
             var runId = Guid.NewGuid();
             var target = await StorageTargetGate.ForNewRunAsync(context, tenantId, owner, job.Configuration, now, cancellationToken, flags);
             var decision = target.Allowed
                 ? await BackupAdmissionGate.AdmitAsync(admission, context, new BackupAdmissionRequest(tenantId, jobId, runId, BackupTriggerTypes.Scheduled, now) { Configuration = target.Configuration }, cancellationToken)
                 : BackupAdmissionDecision.Denied(target.DenialCode!);
-            if (decision.Allowed)
+            if (!decision.Allowed)
             {
-                run = BackupRun.ForScheduledOccurrence(runId, job, instant, now, target.Configuration);
-                run.QueueFirstAttempt(Guid.NewGuid(), now);
-                context.BackupRuns.Add(run);
-                context.RecordAudit(AuditEvent.Record(
-                    now, UserId.System, AuditActorKind.System, AuditActions.BackupRunTriggered, tenantId,
-                    "backup_run", run.Id.ToString("D"),
-                    new Dictionary<string, object?> { ["jobId"] = jobId.ToString("D"), ["runId"] = run.Id.ToString("D"), ["trigger"] = "Scheduled", ["result"] = "started", ["scheduledFor"] = instant, ["attemptId"] = run.CurrentAttempt.Id.ToString("D") }));
-                recorded.Add(new BackupScheduleOccurrence(Guid.NewGuid(), tenantId, jobId, instant, BackupOccurrenceOutcome.RunCreated, BackupOccurrenceReasons.RunCreated, run.Id, now));
+                recorded.Add(new BackupScheduleOccurrence(Guid.NewGuid(), tenantId, jobId, candidate.BackupType, candidate.ScheduledAt,
+                    BackupOccurrenceOutcome.AdmissionDenied, decision.DenialCode!, null, now));
+                continue;
             }
-            else
-            {
-                recorded.Add(new BackupScheduleOccurrence(Guid.NewGuid(), tenantId, jobId, instant, BackupOccurrenceOutcome.AdmissionDenied, decision.DenialCode!, null, now));
-            }
+            run = BackupRun.ForScheduledOccurrence(runId, job, entry, candidate.ScheduledAt, now, target.Configuration);
+            run.QueueFirstAttempt(Guid.NewGuid(), now);
+            context.BackupRuns.Add(run);
+            context.RecordAudit(AuditEvent.Record(
+                now, UserId.System, AuditActorKind.System, AuditActions.BackupRunTriggered, tenantId,
+                "backup_run", run.Id.ToString("D"),
+                new Dictionary<string, object?> { ["jobId"] = jobId.ToString("D"), ["runId"] = run.Id.ToString("D"), ["trigger"] = "Scheduled", ["backupType"] = candidate.BackupType, ["result"] = "started", ["scheduledFor"] = candidate.ScheduledAt, ["attemptId"] = run.CurrentAttempt.Id.ToString("D") }));
+            recorded.Add(new BackupScheduleOccurrence(Guid.NewGuid(), tenantId, jobId, candidate.BackupType, candidate.ScheduledAt,
+                BackupOccurrenceOutcome.RunCreated, BackupOccurrenceReasons.RunCreated, run.Id, now));
         }
         context.BackupScheduleOccurrences.AddRange(recorded);
         foreach (var occurrence in recorded)
@@ -86,7 +113,7 @@ public sealed class PostgreSqlBackupSchedulePlatformStore(DbContextOptions<Platf
                 "backup_schedule_occurrence", occurrence.Id.ToString("D"),
                 new Dictionary<string, object?>
                 {
-                    ["jobId"] = jobId.ToString("D"), ["runId"] = occurrence.RunId?.ToString("D"),
+                    ["jobId"] = jobId.ToString("D"), ["backupType"] = occurrence.BackupType, ["runId"] = occurrence.RunId?.ToString("D"),
                     ["scheduledFor"] = occurrence.ScheduledAt, ["result"] = occurrence.Outcome.ToString(),
                     ["reason"] = occurrence.Outcome == BackupOccurrenceOutcome.AdmissionDenied
                         ? BackupAdmissionDenialCodes.IsKnown(occurrence.Reason) ? occurrence.Reason : "unknown_denial"
@@ -102,24 +129,23 @@ public sealed class PostgreSqlBackupSchedulePlatformStore(DbContextOptions<Platf
             if (run is not null) await BackupAdmissionGate.ReleaseAfterFailureAsync(admission, tenantId, run.Id);
             throw;
         }
-        return new BackupScheduleEvaluation(recorded, run?.Id, run?.AgentId, plan.Deferred is not null);
+        return new BackupScheduleEvaluation(recorded, run?.Id, run?.AgentId, !agentAvailable && set.Candidates.Count > 0);
     }
 
     public async Task<IReadOnlyList<ScheduledJobReference>> FindDueJobsAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        var candidates = await context.BackupJobs.AsNoTracking().Where(job => job.Enabled && job.Plan.Any(entry => entry.BackupType == BackupTypes.Full && entry.Schedule.Enabled)
+        var candidates = await context.BackupJobs.AsNoTracking().Where(job => job.Enabled && job.Plan.Any(entry => entry.Schedule.Enabled)
                 && !context.Tenants.Any(tenant => tenant.Id == job.TenantId && tenant.DeletionRequestedAt != null))
-            .Select(job => new
-            {
-                job.TenantId,
-                job.AgentId,
-                job.Id,
-                Plan = job.Plan,
-                Last = context.BackupScheduleOccurrences.Where(occurrence => occurrence.TenantId == job.TenantId && occurrence.JobId == job.Id)
-                    .Max(occurrence => (DateTimeOffset?)occurrence.ScheduledAt)
-            }).ToListAsync(cancellationToken);
-        var due = candidates.Where(candidate => BackupScheduleEvaluator.HasDueOccurrence(candidate.Plan.Single(entry => entry.BackupType == BackupTypes.Full).Schedule, candidate.Last, now)).ToArray();
+            .Select(job => new { job.TenantId, job.AgentId, job.Id, Plan = job.Plan }).ToListAsync(cancellationToken);
+        var jobIds = candidates.Select(candidate => candidate.Id).ToArray();
+        var lasts = await context.BackupScheduleOccurrences.AsNoTracking().Where(occurrence => jobIds.Contains(occurrence.JobId))
+            .GroupBy(occurrence => new { occurrence.JobId, occurrence.BackupType })
+            .Select(group => new { group.Key.JobId, group.Key.BackupType, Last = group.Max(occurrence => (DateTimeOffset?)occurrence.ScheduledAt) })
+            .ToListAsync(cancellationToken);
+        var lastLookup = lasts.ToDictionary(item => (item.JobId, item.BackupType), item => item.Last);
+        var due = candidates.Where(candidate => candidate.Plan.Any(entry => entry.Schedule.Enabled
+            && BackupScheduleEvaluator.HasDueOccurrence(entry.Schedule, lastLookup.GetValueOrDefault((candidate.Id, entry.BackupType)), now))).ToArray();
         var startable = new HashSet<Guid>();
         foreach (var candidate in due)
             if (await AgentAvailableAsync(context, candidate.TenantId, candidate.AgentId, now, cancellationToken)) startable.Add(candidate.Id);
@@ -130,7 +156,7 @@ public sealed class PostgreSqlBackupSchedulePlatformStore(DbContextOptions<Platf
     public async Task<IReadOnlyList<BackupJob>> ListScheduledJobsAsync(CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        return await context.BackupJobs.AsNoTracking().Where(job => job.Enabled && job.Plan.Any(entry => entry.BackupType == BackupTypes.Full && entry.Schedule.Enabled)
+        return await context.BackupJobs.AsNoTracking().Where(job => job.Enabled && job.Plan.Any(entry => entry.Schedule.Enabled)
             && !context.Tenants.Any(tenant => tenant.Id == job.TenantId && tenant.DeletionRequestedAt != null)).ToListAsync(cancellationToken);
     }
 

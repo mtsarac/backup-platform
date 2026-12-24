@@ -187,8 +187,8 @@ public sealed class ScheduledBackupHostTests(PostgreSqlFixture database, ITestOu
     private static async Task<IReadOnlyList<BackupPlatform.Domain.Backups.BackupRun>> RunsAsync(BackupApiScenario scenario, Guid jobId)
     {
         await using var scope = scenario.World.Factory.Services.CreateAsyncScope();
-        var store = new PostgreSqlBackupRunStore(scope.ServiceProvider.GetRequiredService<DbContextOptions<PlatformDbContext>>(),
-            new MutableTenantContext(scenario.Setup.Tenant.Id), AdmitAllBackupAdmission.Instance);
+        var store = new RunStoreFacade(scope.ServiceProvider.GetRequiredService<DbContextOptions<PlatformDbContext>>(),
+            AdmitAllBackupAdmission.Instance, new BackupPlatform.ManagedService.Quota.QuotaOptions().ReservationTimeToLive);
         return await store.ListRunsAsync(scenario.Setup.Tenant.Id, jobId, 100, default);
     }
 

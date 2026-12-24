@@ -22,6 +22,9 @@ public sealed class BackupPlanPersistenceTests(PostgreSqlFixture fixture) : ICla
         Assert.Equal(("0 */6 * * *", "Europe/Istanbul", TimeSpan.FromMinutes(15), false),
             (saved.Schedule.CronExpression, saved.Schedule.TimeZoneId, saved.Schedule.MissedRunGracePeriod, saved.Schedule.Enabled));
 
+        await Assert.ThrowsAsync<InvalidBackupScheduleException>(() => _kit.Store().ModifyJobAsync(job.TenantId, job.Id, target =>
+            target.ChangeEntry(BackupTypes.Differential, target.Entry(BackupTypes.Differential)!.Schedule.Change(true, "0 */6 * * *", "Europe/Istanbul", TimeSpan.FromMinutes(15), ScheduleKit.H(2))), default));
+        await _kit.Store().ModifyJobAsync(job.TenantId, job.Id, target => target.Reconfigure(target.Configuration with { CopyOnly = false }), default);
         await _kit.Store().ModifyJobAsync(job.TenantId, job.Id, target =>
             target.ChangeEntry(BackupTypes.Differential, target.Entry(BackupTypes.Differential)!.Schedule.Change(true, "0 */6 * * *", "Europe/Istanbul", TimeSpan.FromMinutes(15), ScheduleKit.H(2))), default);
 

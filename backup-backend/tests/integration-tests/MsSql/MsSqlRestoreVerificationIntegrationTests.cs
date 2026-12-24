@@ -1,13 +1,24 @@
 using BackupPlatform.BackupProviders.Abstractions.Database;
+using BackupPlatform.BackupProviders.MSSQL;
 using BackupPlatform.BackupProviders.MSSQL.PreChecks;
 using BackupPlatform.BackupProviders.MSSQL.Restore;
+using Microsoft.Extensions.Logging;
+using Xunit.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.MsSql;
 
 [Collection(MsSqlCollection.Name)]
-public sealed class MsSqlRestoreVerificationIntegrationTests(MsSqlFixture fixture) : IAsyncLifetime
+public sealed class MsSqlRestoreVerificationIntegrationTests(MsSqlFixture fixture, ITestOutputHelper output) : IAsyncLifetime
 {
-    private readonly MsSqlRestoreHarness _harness = new(fixture);
+    private readonly MsSqlRestoreHarness _harness = new(fixture, new OutputLogger(output));
+
+    private sealed class OutputLogger(ITestOutputHelper output) : ILogger<SqlServerRestoreProvider>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            output.WriteLine($"{logLevel} {eventId.Id}: {formatter(state, exception)}");
+    }
 
     public Task InitializeAsync() => Task.CompletedTask;
     public async Task DisposeAsync() => await _harness.DisposeAsync();
@@ -43,7 +54,7 @@ public sealed class MsSqlRestoreVerificationIntegrationTests(MsSqlFixture fixtur
 
         var report = await VerifyAsync(name);
 
-        Assert.True(report.Passed, string.Join("; ", report.Checks.Select(check => $"{check.CheckId}={check.ReasonCode}")));
+        Assert.True(report.Passed, string.Join("; ", report.Checks.Select(check => $"{check.CheckId}={check.ReasonCode} ({check.Message})")));
         Assert.Equal([RestoreVerificationCheck.DatabaseOnline, RestoreVerificationCheck.Integrity, RestoreVerificationCheck.DataReadable], report.Checks.Select(check => check.CheckId));
         Assert.True(report.UserTableCount >= 1);
         Assert.Equal(report.UserTableCount, report.ReadableTableCount);
@@ -57,6 +68,25 @@ public sealed class MsSqlRestoreVerificationIntegrationTests(MsSqlFixture fixtur
     }
 
     [Fact]
+    public async Task ADatabaseInUseIsNotReportedAsACorruptBackup()
+    {
+        var name = await RestoredVerificationDatabaseAsync();
+        await fixture.ExecuteAsync($"ALTER DATABASE {MsSqlRestoreHarness.Quote(name)} SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
+        RestoreVerificationReport report;
+        await using (var held = await _harness.HoldSessionAsync(name))
+        {
+            report = await VerifyAsync(name);
+        }
+
+        Assert.False(report.Passed);
+        Assert.Equal([RestoreVerificationCheck.DatabaseOnline, RestoreVerificationCheck.Integrity], report.Checks.Select(check => check.CheckId));
+        Assert.True(report.Checks[0].Passed);
+        Assert.NotEqual(SqlServerVerificationReasons.IntegrityCheckFailed, report.Checks[1].ReasonCode);
+        var drop = await DropAsync(name);
+        Assert.True(drop.Outcome == DatabaseDropOutcome.Dropped, $"drop={drop.Outcome} reason={drop.ReasonCode}");
+    }
+
+    [Fact]
     public async Task ADatabaseLeftInRestoringStateIsStillDropped()
     {
         var source = await _harness.FullBackupAsync();
@@ -64,7 +94,7 @@ public sealed class MsSqlRestoreVerificationIntegrationTests(MsSqlFixture fixtur
         var plan = (await _harness.BuildRequestAsync(source, name, DatabaseRestoreMode.IsolatedVerification)).Plan;
         var statement = SqlServerRestoreCommandBuilder.BuildRestoreDatabase(name, source.ServerPath, plan.Mappings, replace: false, withChecksum: true, stats: false)
             .Replace(", RECOVERY", ", NORECOVERY", StringComparison.Ordinal);
-        await fixture.ExecuteAsync(statement);
+        await fixture.ExecuteCreatingAsync(name, statement);
         Assert.Equal("RESTORING", (await _harness.StateAsync(name))!.Value.State);
 
         var report = await VerifyAsync(name);
@@ -76,13 +106,24 @@ public sealed class MsSqlRestoreVerificationIntegrationTests(MsSqlFixture fixtur
     }
 
     [Fact]
-    public async Task APageDamagedAfterTheRestoreFailsTheIntegrityCheckAndStopsTheDependentCheck()
+    public Task APageDamagedAfterTheRestoreFailsTheIntegrityCheckAndStopsTheDependentCheck() =>
+        DamagedPageFailsTheIntegrityCheckAsync("DATA_PAGE");
+
+    [Fact]
+    public Task AnAllocationPageDamagedAfterTheRestoreFailsTheIntegrityCheckAndStopsTheDependentCheck() =>
+        DamagedPageFailsTheIntegrityCheckAsync("IAM_PAGE");
+
+    [Fact]
+    public Task AnIndexPageDamagedAfterTheRestoreFailsTheIntegrityCheckAndStopsTheDependentCheck() =>
+        DamagedPageFailsTheIntegrityCheckAsync("INDEX_PAGE");
+
+    private async Task DamagedPageFailsTheIntegrityCheckAsync(string pageType)
     {
         var name = await RestoredVerificationDatabaseAsync();
         var quoted = MsSqlRestoreHarness.Quote(name);
         var page = (await fixture.QueryAsync(
             $"SELECT TOP (1) allocated_page_file_id, allocated_page_page_id FROM sys.dm_db_database_page_allocations(DB_ID({MsSqlRestoreHarness.Literal(name)}), OBJECT_ID({MsSqlRestoreHarness.Literal($"{quoted}.dbo.Notes")}), NULL, NULL, 'DETAILED') "
-            + "WHERE page_type_desc = N'DATA_PAGE' ORDER BY allocated_page_page_id"))[0];
+            + $"WHERE page_type_desc = N'{pageType}' ORDER BY allocated_page_page_id"))[0];
         await fixture.ExecuteAsync($"ALTER DATABASE {quoted} SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
         await fixture.ExecuteAsync($"DBCC WRITEPAGE({MsSqlRestoreHarness.Literal(name)}, {page[0]}, {page[1]}, 200, 4, 0xDEADBEEF, 1)");
         await fixture.ExecuteAsync($"ALTER DATABASE {quoted} SET OFFLINE WITH ROLLBACK IMMEDIATE");
@@ -135,7 +176,7 @@ public sealed class MsSqlRestoreVerificationIntegrationTests(MsSqlFixture fixtur
     {
         var name = _harness.NewVerificationName();
         var request = await _harness.BuildRequestAsync(await _harness.FullBackupAsync(), name, DatabaseRestoreMode.IsolatedVerification);
-        await fixture.ExecuteAsync($"CREATE DATABASE {MsSqlRestoreHarness.Quote(name)}");
+        await fixture.ExecuteCreatingAsync(name, $"CREATE DATABASE {MsSqlRestoreHarness.Quote(name)}");
         await _harness.ExecuteInAsync(name, "CREATE TABLE dbo.Marker (Id int)");
 
         var result = await _harness.ExecuteAsync(request);

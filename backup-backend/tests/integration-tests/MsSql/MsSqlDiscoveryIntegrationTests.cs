@@ -118,6 +118,26 @@ public sealed class MsSqlDiscoveryIntegrationTests(MsSqlFixture fixture)
         }
     }
 
+    [Theory]
+    [InlineData("OnlineFull", "Full")]
+    [InlineData("OnlineSimple", "Simple")]
+    [InlineData("OnlineBulkLogged", "BulkLogged")]
+    public async Task NeutralDiscoveryReportsTheRecoveryModelOfEachArrangedDatabase(string which, string expected)
+    {
+        var name = which switch
+        {
+            "OnlineFull" => fixture.OnlineFull,
+            "OnlineSimple" => fixture.OnlineSimple,
+            _ => fixture.OnlineBulkLogged
+        };
+        IDatabaseBackupProvider provider = _provider;
+
+        var discovery = await provider.DiscoverAsync(fixture.Settings, fixture.Admin, CancellationToken.None);
+
+        var database = Assert.Single(discovery.Databases, candidate => candidate.Name == name);
+        Assert.Equal(expected, database.RecoveryModel);
+    }
+
     [Fact]
     public async Task NeutralDiscoveryCarriesInstanceDatabasesAndEvaluatedCapabilities()
     {

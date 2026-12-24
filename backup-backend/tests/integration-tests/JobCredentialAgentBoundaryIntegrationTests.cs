@@ -1,4 +1,5 @@
 using System.Net;
+using BackupPlatform.Api.Databases;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.SecretProviders.Abstractions;
 using Microsoft.EntityFrameworkCore;
@@ -8,14 +9,15 @@ namespace BackupPlatform.IntegrationTests;
 
 public sealed class JobCredentialAgentBoundaryIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
-    private static object Body(Guid agentId) => new
+    private static object Body(Guid agentId, string version = "1") => new
     {
         name = "Boundary", agentId,
         configuration = new BackupExecutionConfiguration
         {
             Database = "master", Host = "sql-server", IntegratedSecurity = false, DatabaseLogin = new("sa", "Boundary-S3cret-pw"), Destinations = BackupTestDestinations.LocalBackend,
             EncryptionPolicy = "Off"
-        }
+        },
+        version
     };
 
     private async Task<int> SecretsAsync(Guid agentId)
@@ -76,7 +78,7 @@ public sealed class JobCredentialAgentBoundaryIntegrationTests(PostgreSqlFixture
         AgentWorld.ReadJson(response).GetProperty("configuration").GetProperty("databaseCredentialReference").GetString()!;
 
     [Fact]
-    public async Task Replacing_a_jobs_login_deletes_the_replaced_login_after_the_update_commits()
+    public async Task Replacing_a_jobs_login_leaves_the_replaced_login_to_the_sweep_after_the_grace_period()
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);
         var agent = scenario.Agent.AgentId;
@@ -90,6 +92,9 @@ public sealed class JobCredentialAgentBoundaryIntegrationTests(PostgreSqlFixture
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
         var second = await ReferenceOfAsync(scenario, updated);
         Assert.NotEqual(first, second);
+        Assert.Equal(2, await SecretsAsync(agent));
+        scenario.Clock.Advance(JobCredentialSweepWorker.Grace + TimeSpan.FromMinutes(1));
+        await scenario.World.Factory.Services.GetRequiredService<JobCredentialSweepWorker>().SweepAsync(default);
         Assert.Equal(1, await SecretsAsync(agent));
         var secrets = scenario.World.Factory.Services.GetRequiredService<ISecretStore>();
         Assert.False(await secrets.ExistsAsync(new SecretReference(first), default));

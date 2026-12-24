@@ -12,15 +12,13 @@ export const webhookAuthentications = ['none', 'bearer', 'hmac'] as const
 export const deliveryStatuses = ['pending', 'in_progress', 'sent', 'failed', 'suppressed', 'cancelled'] as const
 
 export const visibleEventTypes = () => eventTypes.filter((type) => type !== 'backup_size_anomaly' || isFeatureEnabled('sizeAnomaly'))
-export type EventType = (typeof eventTypes)[number]
+type EventType = (typeof eventTypes)[number]
 export type Severity = (typeof severities)[number]
 export type ChannelKind = (typeof channelKinds)[number]
-export type WebhookAuthentication = (typeof webhookAuthentications)[number]
-export type DeliveryStatus = (typeof deliveryStatuses)[number]
+type DeliveryStatus = (typeof deliveryStatuses)[number]
 
 export type PolicyInput = Schemas['NotificationPolicyRequest']
 export type NotificationPolicy = Schemas['NotificationPolicyResponse']
-export type ChannelLastDelivery = Schemas['LastDeliveryView']
 export type NotificationChannel = Schemas['NotificationChannelView']
 export type ChannelList = Schemas['NotificationChannelListResponse']
 export type CreateChannelInput = Schemas['CreateNotificationChannelRequest']

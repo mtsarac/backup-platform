@@ -27,10 +27,3 @@ public sealed record AgentConnectivitySnapshot
 
     public TimeSpan EffectiveHeartbeatInterval { get; init; }
 }
-
-public interface IAgentConnectivityStatus
-{
-    AgentConnectivitySnapshot Current { get; }
-
-    event Action<AgentConnectivitySnapshot>? Changed;
-}

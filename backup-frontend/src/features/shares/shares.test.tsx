@@ -1,15 +1,16 @@
+import { actionName } from '@/lib/accessible-name'
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { chooseOption } from '@/test/select'
 import axe from 'axe-core'
 import userEvent from '@testing-library/user-event'
 import { render } from '@/test/render'
-import { setViewport } from '@/test/viewport'
+import { setViewport, setViewportWidth } from '@/test/viewport'
 import { axeViolations } from '@/test/axe'
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ArtifactDetail } from '@/pages/artifacts/artifact-detail-page'
+import { ArtifactActions } from '@/features/artifacts/artifact-actions'
 import { SharesPage } from '@/pages/shares/shares-page'
 import { PlatformSharesPage } from '@/pages/platform/platform-shares-page'
 import { ApiError, apiRequest } from '@/lib/api/client'
@@ -212,7 +213,7 @@ async function renderDetailPage() {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/tenants/tenant-a/artifacts/artifact-1']}>
         <Routes>
-          <Route path="/tenants/:tenantId/artifacts/:id" element={<ArtifactDetail id="artifact-1" />} />
+          <Route path="/tenants/:tenantId/artifacts/:id" element={<ArtifactActions id="artifact-1" />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>
@@ -853,8 +854,9 @@ describe('BackupShare frontend', () => {
       return []
     })
     renderPlatformSharesPage()
-    await screen.findByText('Henüz indirme girişimi kaydı yok.')
     fireEvent.click(await screen.findByRole('button', { name: 'İndir' }))
+    await waitFor(() => expect(attempted).toBe(true))
+    fireEvent.click(screen.getByRole('tab', { name: 'İndirme girişimleri' }))
     expect(await screen.findByText('Reddedildi')).toBeInTheDocument()
   })
 
@@ -889,11 +891,13 @@ describe('BackupShare frontend', () => {
       expect(screen.queryByRole('heading', { name: 'Denetim ve paylaşım geçmişi saklama süresi' })).not.toBeInTheDocument()
     })
     expect(screen.queryByText('share_revoked')).not.toBeInTheDocument()
-    const refusal = screen.getByText('Paylaşım iptal edilmiş.').closest<HTMLElement>('[role="alert"]')!
-    fireEvent.click(within(refusal).getByRole('button', { name: 'Teknik ayrıntılar' }))
-    const details = within(within(refusal).getByRole('region', { name: 'Teknik ayrıntılar' }))
+    const refusal = screen.getByText('Paylaşım iptal edilmiş.').closest<HTMLElement>('tr')!
+    await userEvent.click(within(refusal).getByRole('button', { name: /İşlemler/ }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
+    const details = within(await screen.findByRole('dialog', { name: 'Teknik ayrıntılar' }))
     expect(details.getByText('share_revoked')).toBeVisible()
-    expect(details.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(attemptCalls()[0]!).toBe('tenants/tenant-a/backup-shares/download-attempts?page=1&pageSize=25')
 
     expect(screen.queryByText(/Dosya sağlama toplamı doğrulaması başarısız/)).not.toBeInTheDocument()
@@ -964,6 +968,43 @@ describe('BackupShare frontend', () => {
     expect(await screen.findByText(/Dosya sağlama toplamı doğrulaması başarısız/)).toBeVisible()
   })
 
+  it('keeps a share filter from a link without its own field and clears it in one action', async () => {
+    permissions.role = 'PlatformAdmin'
+    request.mockImplementation(async (path: string) => path.includes('platform/download-attempts') ? attemptPage([failedAttempt]) : [])
+    renderPlatformSharesPage('/platform/shares?shareId=share-platform-1')
+    expect(await screen.findByText('Bağlantıdan gelen paylaşım, dosya veya kullanıcı filtresi uygulanıyor.')).toBeInTheDocument()
+    expect(request.mock.calls.some(([path]) => String(path).includes('download-attempts') && String(path).includes('shareId=share-platform-1'))).toBe(true)
+    expect(screen.queryByRole('textbox', { name: 'Paylaşım ID' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Bitiş' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
+    await waitFor(() => expect(screen.queryByText('Bağlantıdan gelen paylaşım, dosya veya kullanıcı filtresi uygulanıyor.')).not.toBeInTheDocument())
+  })
+
+  it('counts the workspace picker as a filter on both tabs and clears it with the rest', async () => {
+    permissions.role = 'PlatformAdmin'
+    request.mockImplementation(async (path: string) => {
+      if (path.includes('platform/download-attempts')) return attemptPage([])
+      if (path.startsWith('platform/tenants/')) return { tenantId: 'tenant-b', name: 'Beta' }
+      if (path.startsWith('platform/tenants')) return { items: [], totalCount: 0, page: 1, pageSize: 100 }
+      return []
+    })
+    renderPlatformSharesPage('/platform/shares?tenantId=tenant-b')
+    expect(await screen.findByText('Seçilen filtrelere uygun paylaşım bulunamadı.')).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Filtreleri temizle' })[0]!)
+    expect(await screen.findByText('Henüz paylaşım yapılmamış.')).toBeInTheDocument()
+    cleanup()
+    renderPlatformSharesPage('/platform/shares?tab=attempts&tenantId=tenant-b')
+    expect(await screen.findByText('Aramanızla eşleşen indirme girişimi yok.')).toBeInTheDocument()
+  })
+
+  it('says what to do about a refused download and names the row menu after the file', async () => {
+    permissions.role = 'PlatformAdmin'
+    request.mockImplementation(async (path: string) => path.includes('platform/download-attempts') ? attemptPage([failedAttempt]) : [])
+    renderPlatformSharesPage('/platform/shares?tab=attempts')
+    expect(await screen.findByText('Yeni bir indirme başlatın.')).toBeVisible()
+    expect(screen.getByRole('button', { name: actionName('İşlemler', 'AnalyticsDb') })).toBeInTheDocument()
+  })
+
   it('opens the platform download history when its search is in the URL', async () => {
     permissions.role = 'PlatformAdmin'
     request.mockImplementation(async (path: string) => {
@@ -1005,7 +1046,7 @@ describe('BackupShare frontend', () => {
       return path.includes('download-attempts') ? { items: [], totalCount: 0, page: 1, pageSize: 25 } : []
     })
 
-    renderPlatformSharesPage()
+    renderPlatformSharesPage('/platform/shares?tab=attempts')
 
     await waitFor(() => {
       expect(screen.getByText('Paylaşım iptal edilmiş.')).toBeInTheDocument()
@@ -1043,8 +1084,9 @@ describe('Platform shares page on a phone and accessibility', () => {
     serve()
     renderPlatformSharesPage()
     expect(await screen.findByText('Platform incident investigation')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'İndirme girişimleri' })).toBeInTheDocument()
     for (const name of ['Paylaşım oluştur', 'Saklama süresini kaydet', 'Süreyi uzat', 'İptal et', /^İşlemler/]) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'İndirme girişimleri' }))
+    expect(await screen.findByRole('tabpanel', { name: 'İndirme girişimleri' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Saklama süresi (gün)')).not.toBeInTheDocument()
   })
 
@@ -1052,6 +1094,8 @@ describe('Platform shares page on a phone and accessibility', () => {
     serve()
     renderPlatformSharesPage()
     await screen.findByText('Platform incident investigation')
+    expect(await axeViolations(document.body)).toEqual([])
+    fireEvent.click(screen.getByRole('tab', { name: 'İndirme girişimleri' }))
     await screen.findByRole('table', { name: 'İndirme girişimleri' })
     expect(await axeViolations(document.body)).toEqual([])
   })
@@ -1080,7 +1124,7 @@ describe('Backup file shares on a phone', () => {
     })
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={['/tenants/tenant-a/artifacts/artifact-1']}><Routes>
-      <Route path="/tenants/:tenantId/artifacts/:id" element={<ArtifactDetail id="artifact-1" />} />
+      <Route path="/tenants/:tenantId/artifacts/:id" element={<ArtifactActions id="artifact-1" />} />
     </Routes></MemoryRouter></QueryClientProvider>)
     expect(await screen.findByText('Audit inspection')).toBeInTheDocument()
     expect(screen.getByText('Admin Alice')).toBeInTheDocument()
@@ -1173,5 +1217,15 @@ describe('Tenant shares page design language', () => {
     await screen.findByText('Audit inspection')
     const phone = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
     expect(phone.violations).toEqual([])
+  })
+  it('offers no share download below 1024 px', async () => {
+    permissions.role = 'PlatformAdmin'
+    serve([platformAdminShare])
+    setViewportWidth(1023)
+    renderSharesPage()
+    await screen.findByText('Audit inspection')
+    expect(screen.queryByRole('button', { name: 'İndir' })).not.toBeInTheDocument()
+    expect(request.mock.calls.some(([path]) => String(path).includes('downloads'))).toBe(false)
+    setViewportWidth(1440)
   })
 })

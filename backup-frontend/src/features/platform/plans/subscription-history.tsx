@@ -36,9 +36,8 @@ export function SubscriptionHistory({ tenantId }: { tenantId: string }) {
     { key: 'startsAt', sortable: true, header: tx('Başlangıç'), render: (row) => formatDateTime(row.startsAt, unknown) },
     { key: 'endsAt', header: tx('Bitiş'), render: (row) => row.endsAt ? formatDateTime(row.endsAt, unknown) : tx('Süresiz') },
   ]
-  return <Section title={tx("Abonelik geçmişi")} description={tx("Değiştirilen ve süresi dolan abonelikler korunur.")}>
-    <div className="space-y-3">
-      {isForbidden(query.error)
+  return <Section flush title={tx("Abonelik geçmişi")} description={tx("Değiştirilen ve süresi dolan abonelikler korunur.")}>
+    {isForbidden(query.error)
         ? <AccessDenied what={platformOnlyMessage()} />
         : <DataTable
             toolbar={{ search: { value: state.search, onChange: state.setSearch, label: tx("Plan ara"), placeholder: tx("Plan adı") }, facets: [{ key: 'status', label: tx('Durum'), value: state.filters.status, options: [{ value: '', label: tx('Tüm durumlar') }, { value: 'Active', label: tx('Etkin') }, { value: 'Suspended', label: tx('Askıda') }, { value: 'Expired', label: tx('Süresi doldu') }, { value: 'Superseded', label: tx('Değiştirildi') }], onChange: (value: string) => state.setFilter('status', value) }], onClear: state.clear }}
@@ -65,6 +64,5 @@ export function SubscriptionHistory({ tenantId }: { tenantId: string }) {
             onClearFilters={state.filtering ? state.clear : undefined}
             pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, disabled: query.isFetching, label: tx("Abonelik geçmişi sayfaları") }}
           />}
-    </div>
   </Section>
 }

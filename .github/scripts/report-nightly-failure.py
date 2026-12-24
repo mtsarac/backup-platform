@@ -22,8 +22,12 @@ def main():
     parser.add_argument("--repo", required=True)
     parser.add_argument("--run-url", required=True)
     parser.add_argument("--sha", required=True)
-    parser.add_argument("--failed-job", dest="failed_jobs", action="append", required=True)
+    parser.add_argument("--job-result", dest="job_results", action="append", required=True, metavar="NAME=RESULT")
     args = parser.parse_args()
+    results = [value.rsplit("=", 1) for value in args.job_results]
+    failed_jobs = [name if result == "failure" else f"{name} ({result})" for name, result in results if result != "success"]
+    if not failed_jobs:
+        return
 
     raw = run_gh([
         "issue", "list",
@@ -35,7 +39,7 @@ def main():
     ])
     issues = json.loads(raw or "[]")
     existing = next((item for item in issues if item.get("title") == ISSUE_TITLE), None)
-    failed_display = ", ".join(args.failed_jobs)
+    failed_display = ", ".join(failed_jobs)
     body = (
         f"Nightly full CI failed on `main`.\n\n"
         f"- **Run:** {args.run_url}\n"

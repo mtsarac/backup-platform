@@ -13,6 +13,9 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     internal const string RuntimeRole = "backup_platform_runtime";
     internal const string OwnerPassword = "backup_platform_owner_password";
     internal const string RuntimePassword = "backup_platform_runtime_password";
+    internal const int MaxPoolSize = 50;
+    internal const int PoolIdleLifetimeSeconds = 30;
+    internal const int PoolPruningIntervalSeconds = 5;
 
     private static readonly Lazy<PostgreSqlTemplateDatabase> Template = new(() => new(GetAdministrativeConnectionString()));
     private readonly PostgreSqlTemplateDatabase? _template;
@@ -64,8 +67,8 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
                 await grant.ExecuteNonQueryAsync();
             }
             _databaseCreated = true;
-            _ownerConnectionString = new NpgsqlConnectionStringBuilder(builder.ConnectionString) { Username = OwnerRole, Password = OwnerPassword }.ConnectionString;
-            _connectionString = new NpgsqlConnectionStringBuilder(builder.ConnectionString) { Username = RuntimeRole, Password = RuntimePassword }.ConnectionString;
+            _ownerConnectionString = PooledConnectionString(builder.ConnectionString, OwnerRole, OwnerPassword);
+            _connectionString = PooledConnectionString(builder.ConnectionString, RuntimeRole, RuntimePassword);
             _options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(ConnectionString).Options;
             _ownerOptions = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(_ownerConnectionString).Options;
         }
@@ -82,15 +85,16 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
 
     public PlatformDbContext CreatePlatformContext() => PlatformOperationsDbContext.Create(Options);
 
-    public PlatformDbContext CreateMigrationContext() => CreateOwnerContext();
+    public PlatformDbContext CreateMigrationContext() => new(OwnerOptions, new MutableTenantContext(null));
 
-    public PlatformDbContext CreateOwnerContext() => new(OwnerOptions, new MutableTenantContext(null));
+    public PlatformDbContext CreateOwnerContext() => PlatformOperationsDbContext.Create(OwnerOptions);
 
     public async Task ExecuteAsync(string sql)
     {
-        await using var connection = new NpgsqlConnection(_ownerConnectionString);
+        var connectionString = new NpgsqlConnectionStringBuilder(_ownerConnectionString) { Pooling = false }.ConnectionString;
+        await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync();
-        await using var command = new NpgsqlCommand(sql, connection);
+        await using var command = new NpgsqlCommand($"SELECT set_config('app.platform_operation', 'on', false);\n{sql}", connection);
         await command.ExecuteNonQueryAsync();
     }
 
@@ -100,12 +104,38 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         {
             return;
         }
+        ClearPools();
         await using var connection = new NpgsqlConnection(_administrativeConnectionString);
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand($"DROP DATABASE \"{_databaseName}\" WITH (FORCE)", connection) { CommandTimeout = DatabaseDdlTimeoutSeconds };
         await command.ExecuteNonQueryAsync();
         _databaseCreated = false;
     }
+
+    private void ClearPools()
+    {
+        if (_connectionString is not null)
+        {
+            using var runtime = new NpgsqlConnection(_connectionString);
+            NpgsqlConnection.ClearPool(runtime);
+        }
+        if (_ownerConnectionString is not null)
+        {
+            using var owner = new NpgsqlConnection(_ownerConnectionString);
+            NpgsqlConnection.ClearPool(owner);
+        }
+    }
+
+    private static string PooledConnectionString(string connectionString, string role, string password) =>
+        new NpgsqlConnectionStringBuilder(connectionString)
+        {
+            Username = role,
+            Password = password,
+            Pooling = true,
+            MaxPoolSize = MaxPoolSize,
+            ConnectionIdleLifetime = PoolIdleLifetimeSeconds,
+            ConnectionPruningInterval = PoolPruningIntervalSeconds
+        }.ConnectionString;
 
     public DbContextOptions<PlatformDbContext> Options => _options
         ?? throw new InvalidOperationException("The PostgreSQL fixture has not been initialized.");

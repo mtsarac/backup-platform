@@ -24,7 +24,7 @@ public sealed class SftpResumeIntegrationTests
     public SftpResumeIntegrationTests()
     {
         _key = new($"{_tenantId:N}/job/run/attempt/backup.bak");
-        _partial = new($"{_tenantId:N}/job/run/attempt/.backup.bak.partial");
+        _partial = new($"{_tenantId:N}/job/run/attempt/{TemporaryObjectName.Fixed("backup.bak")}");
         var options = new SftpStorageOptions(Host, Port, Username, KeyFile is null ? "password" : "private-key", BaseDir, Fingerprint, _tenantId, Guid.NewGuid());
         var credential = KeyFile is null ? new SftpCredential(Password, null, null) : new SftpCredential(null, File.ReadAllText(KeyFile), null);
         _provider = new(options, _ => ValueTask.FromResult(credential), new SftpNetworkOptions(allowedPrivateNetworks: AllowedNetworks));
@@ -112,6 +112,60 @@ public sealed class SftpResumeIntegrationTests
     }
 
     [Fact]
+    public async Task Abort_OfAnUploadThatFailedBeforeTheFirstIntervalRemovesItsPartial()
+    {
+        var content = RandomNumberGenerator.GetBytes(300_000);
+        string? state = null;
+
+        await Assert.ThrowsAsync<StorageException>(() => _provider.PutAsync(_key, new BreakingStream(content[..100_000]),
+            new(StorageOverwritePolicy.Fail, ContentChecksum.Sha256(SHA256.HashData(content)), content.Length)
+            { RecordCheckpointAsync = (checkpoint, _) => { state = checkpoint.ProviderState; return Task.CompletedTask; } },
+            null, CancellationToken.None));
+        Assert.True(await _provider.ExistsAsync(_partial, CancellationToken.None));
+        Assert.NotNull(state);
+
+        await _provider.AbortTransferAsync(_key, state, CancellationToken.None);
+
+        Assert.False(await _provider.ExistsAsync(_partial, CancellationToken.None));
+        await _provider.AbortTransferAsync(_key, state, CancellationToken.None);
+    }
+
+    [Theory]
+    [InlineData(48, false)]
+    [InlineData(48, true)]
+    [InlineData(128, false)]
+    [InlineData(128, true)]
+    public async Task Abort_RemovesThePartialOfALongDatabaseName(int length, bool encrypted)
+    {
+        var database = string.Concat(Enumerable.Repeat("şğü_数据", length))[..length];
+        var name = BackupPlatform.Contracts.Backups.ManagedBackupLayout.StagedFileName(database, DateTimeOffset.UtcNow, Guid.NewGuid())
+            + (encrypted ? ".bpe" : "");
+        var key = new StorageObjectKey($"{_tenantId:N}/job/run/attempt/{name}");
+        var partial = new StorageObjectKey($"{_tenantId:N}/job/run/attempt/{TemporaryObjectName.Fixed(name)}");
+        var content = RandomNumberGenerator.GetBytes(300_000);
+        string? state = null;
+
+        await Assert.ThrowsAsync<StorageException>(() => _provider.PutAsync(key, new BreakingStream(content[..100_000]),
+            new(StorageOverwritePolicy.Fail, ContentChecksum.Sha256(SHA256.HashData(content)), content.Length)
+            { RecordCheckpointAsync = (checkpoint, _) => { state = checkpoint.ProviderState; return Task.CompletedTask; } },
+            null, CancellationToken.None));
+        Assert.True(await _provider.ExistsAsync(partial, CancellationToken.None));
+
+        await _provider.AbortTransferAsync(key, state!, CancellationToken.None);
+
+        Assert.False(await _provider.ExistsAsync(partial, CancellationToken.None));
+    }
+
+    private sealed class BreakingStream(byte[] content) : MemoryStream(content)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var read = await base.ReadAsync(buffer, cancellationToken);
+            return read > 0 ? read : throw new IOException("The source broke.");
+        }
+    }
+
+    [Fact]
     public async Task Put_CheckpointsPerInterval_NotPerBuffer()
     {
         var content = RandomNumberGenerator.GetBytes(20 * 1024 * 1024);
@@ -122,7 +176,7 @@ public sealed class SftpResumeIntegrationTests
             { RecordCheckpointAsync = (checkpoint, _) => { checkpoints.Add(checkpoint.VerifiedByteOffset); return Task.CompletedTask; } },
             null, CancellationToken.None);
 
-        Assert.Equal([8L * 1024 * 1024, 16L * 1024 * 1024], checkpoints);
+        Assert.Equal([0L, 8L * 1024 * 1024, 16L * 1024 * 1024], checkpoints);
         await _provider.DeleteAsync(_key, CancellationToken.None);
     }
 }
