@@ -250,6 +250,9 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
         var conflicting = await CallAsync(admin, HttpMethod.Get, $"/api/platform/tenants?planId={five.Id}&unassigned=true");
         Assert.Equal(HttpStatusCode.BadRequest, conflicting.Status);
         Assert.Equal("planId", conflicting.Json.GetProperty("field").GetString());
+        var invalidTenants = await CallAsync(admin, HttpMethod.Get, "/api/platform/tenants?tenantIds=not-a-guid");
+        Assert.Equal(HttpStatusCode.BadRequest, invalidTenants.Status);
+        Assert.Equal("tenantIds", invalidTenants.Json.GetProperty("field").GetString());
 
         world.Clock.Advance(TimeSpan.FromSeconds(5));
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, $"/api/platform/tenants/{withPlan.Id.Value}/subscription", new { planId = ten.Id })).Status);
