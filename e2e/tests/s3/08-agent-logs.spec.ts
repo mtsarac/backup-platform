@@ -68,7 +68,7 @@ sudo -n systemd-run --unit='${unitName}' --uid=backup-agent --gid=backup-agent -
       storagePrefix: '', copyOnly: true, checksumPolicy: 'Required', compressionPolicy: 'Preferred',
       requiredVerifiedReplicaCount: 1, encryptionPolicy: 'Off',
       files: { paths: ['docs'], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' },
-      destinations: [{ storageProvider: 'local', storageConnectionId: null, storageExecutionLocation: 'Agent', isPrimary: true }],
+      destinations: [{ storageProvider: 'central', storageConnectionId: null, storageExecutionLocation: 'Backend', isPrimary: true }],
     },
   })
   const started = await tenant.call('POST', `/api/tenants/${tenantId}/backup-jobs/${logJobId}/runs`, {}, [200, 201, 202], { 'Idempotency-Key': randomUUID() })
@@ -97,26 +97,37 @@ test('real Fedora agent logs are displayed, filtered by level/text/date, live-ta
   const w = watch(page)
   await signIn(page); w.reset()
   await page.goto(tenantPath(tenantId, `agents/${logAgentId}`))
-
+  await page.getByRole('tab', { name: 'Etkinlik' }).click()
   const logs = page.getByRole('region', { name: 'Bilgisayar günlükleri' })
   await expect(logs.getByRole('cell', { name: 'Bilgi' }).first()).toBeVisible({ timeout: 30_000 })
   await expect(logs.getByRole('cell', { name: 'Uyarı' }).first()).toBeVisible()
 
   // Filter by level
-  await logs.getByLabel('Seviye').selectOption('Warning')
+  const levelFilter = logs.getByRole('button', { name: /^Seviye/ })
+  await levelFilter.click()
+  await logs.getByRole('button', { name: 'Uyarı', exact: true }).click()
   await expect(logs.getByRole('cell', { name: 'Bilgi' })).toHaveCount(0)
   await expect(logs.getByRole('cell', { name: 'Uyarı' }).first()).toBeVisible()
 
   // Filter by text (empty state + match)
-  await logs.getByLabel('Metin').fill('kesinlikle-eslesmeyen-metin-xyz')
+  const search = logs.getByRole('searchbox', { name: 'Günlükte ara' })
+  await search.fill('kesinlikle-eslesmeyen-metin-xyz')
   await expect(logs.getByText('Bu filtrelerle günlük kaydı bulunamadı.')).toBeVisible()
-  await logs.getByLabel('Metin').fill('')
-  await logs.getByLabel('Seviye').selectOption('')
+  await search.fill('')
+  await levelFilter.click()
+  await logs.getByRole('button', { name: 'Tümü', exact: true }).click()
 
   // Filter by future start date -> empty -> clear
-  await logs.getByLabel('Başlangıç').fill('2099-01-01T00:00')
+  const future = new Date(Date.now() + 3 * 86_400_000)
+  const monthFormat = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric' })
+  await logs.getByRole('button', { name: 'Tarih aralığı' }).click()
+  const fromCalendar = page.getByRole('region', { name: 'Başlangıç' })
+  if (monthFormat.format(future) !== monthFormat.format(new Date())) {
+    await fromCalendar.getByRole('button', { name: 'Başlangıç Sonraki ay' }).click()
+  }
+  await fromCalendar.getByRole('button', { name: new Intl.DateTimeFormat('tr-TR', { dateStyle: 'full' }).format(future) }).click()
   await expect(logs.getByText('Bu filtrelerle günlük kaydı bulunamadı.')).toBeVisible()
-  await logs.getByLabel('Başlangıç').fill('')
+  await logs.getByRole('button', { name: 'Tarihi temizle' }).click()
   await expect(logs.getByRole('cell', { name: 'Bilgi' }).first()).toBeVisible()
 
   // Live tail receives a new real startup log entry when the Fedora unit restarts
