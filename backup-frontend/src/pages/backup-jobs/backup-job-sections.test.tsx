@@ -15,6 +15,8 @@ import { catalog, makeConnection } from '@/features/storage-connections/test-fix
 import { engineLabels } from '@/features/discovery/status'
 import type { BackupJob, Schedule } from '@/features/backup-jobs/types'
 import { setViewport } from '@/test/viewport'
+import { getTenantStorageQuota } from '@/features/storage/api'
+import { makeTenantQuota } from '@/features/storage/test-data'
 
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
 vi.mock('@/features/backup-jobs/api')
@@ -22,6 +24,7 @@ vi.mock('@/features/agents/api')
 vi.mock('@/features/upload-bandwidth/api')
 vi.mock('@/features/backups/api')
 vi.mock('@/features/storage-connections/api')
+vi.mock('@/features/storage/api')
 vi.mock('@/features/file-browsing/file-tree-picker', () => ({
   FileTreePicker: ({ reference, onReferenceChange, selectedPaths, onSelectedChange, error }: { reference: string; onReferenceChange: (value: string) => void; selectedPaths: readonly string[]; onSelectedChange: (paths: string[]) => void; error?: string }) =>
     <div>
@@ -51,6 +54,7 @@ const save = () => fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
   vi.mocked(getBackupJobHealth).mockResolvedValue(healthyJobHealth)
   vi.mocked(getHealthTimeline).mockResolvedValue({ timeZone: 'UTC', jobs: [] })
   vi.mocked(getAgents).mockResolvedValue([{ agentId: 'agent-a', hostName: 'Ofis', connectivity: 'online', platform: 'Linux', capabilities: [{ identifier: 'file-system.browse', support: 'Supported' }] }] as never)

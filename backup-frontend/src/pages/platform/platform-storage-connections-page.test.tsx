@@ -209,7 +209,7 @@ describe('platform storage targets list', () => {
     vi.mocked(api.setPlatformConnectionEnabled).mockResolvedValue(makeConnection({ enabled: false, administrativelyDisabled: false }))
     mount('/platform/storage-connections?ownership=all')
     await screen.findByText('Yerel disk')
-    expect(rowOf('Yerel disk').getByText('Sahip tercihi: Devre dışı')).toBeInTheDocument()
+    expect(rowOf('Yerel disk').queryByText(/Sahip tercihi/)).not.toBeInTheDocument()
     expect(rowOf('Yerel disk').getByText('Platform kilidi')).toBeInTheDocument()
     expect(rowOf('Yerel disk').getByText(/kilit kalkana kadar yeni yedeklemeler için kullanılamaz/)).toBeInTheDocument()
     await pick(user, 'Yerel disk', 'Platform kilidini kaldır')

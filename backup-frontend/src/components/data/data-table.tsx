@@ -119,7 +119,7 @@ function ariaSort<T>(column: Column<T>, sort?: SortState) {
 }
 
 function headClass<T>(column: Column<T>) {
-  return cn('h-control', column.width, column.card === 'actions' && 'w-20 sticky right-0 bg-card text-right', column.key === '__select' && 'w-[calc(var(--control-target)+1.5rem)]', column.numeric && 'text-right')
+  return cn('h-control', column.card === 'actions' && 'w-20 sticky right-0 bg-card text-right', column.width, column.key === '__select' && 'w-[calc(var(--control-target)+1.5rem)]', column.numeric && 'text-right')
 }
 
 function cellClass<T>(column: Column<T>) {
@@ -241,7 +241,7 @@ export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPen
   const clampTo = pagination && pastEnd > 0 && pagination.page > pastEnd ? pastEnd : null
   const onPageChange = pagination?.onPageChange
   useEffect(() => { if (clampTo !== null) onPageChange?.(clampTo, { replace: true }) }, [clampTo, onPageChange])
-  const effectiveHidden = Object.fromEntries(columns.map(column => [column.key, hidden[column.key] ?? (columnVisibility && large && !wide && column.hideBelowWide === true)]))
+  const effectiveHidden = Object.fromEntries(columns.map(column => [column.key, hidden[column.key] ?? (columnVisibility && large && (column.hiddenByDefault === true || !wide && column.hideBelowWide === true))]))
   const toggleColumn = (key: string) => setHidden(current => ({ ...current, [key]: !effectiveHidden[key] }))
   const visible = columns.filter(column => !effectiveHidden[column.key])
   const selected = selection?.selected ?? []

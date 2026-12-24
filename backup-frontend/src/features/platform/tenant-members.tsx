@@ -39,9 +39,9 @@ function AddMemberForm({ tenantId, formRef, scope }: { tenantId: string; formRef
     const chosen = users.data?.items.find((user) => user.userId === userId)
     add.mutate(userId, { onSuccess: () => { setUserId(''); setAdded(chosen?.displayName ?? '') } })
   }
-  return <Section card={scope === 'tenant'} title={tx("Üye ekle")} description={tx("Var olan bir kullanıcıyı bu çalışma alanına ekleyin. Kullanıcı hesabı burada oluşturulmaz.")}>
-    <div ref={formRef} className="space-y-4">
-      <div className="flex max-w-xl"><SearchForm label={tx("Kullanıcı ara")} value={userSearch} onSearch={(value) => { setUserSearch(value); setUserId('') }} placeholder={tx("Ad veya kullanıcı adı")} /></div>
+  return <Section card title={tx("Üye ekle")} description={tx("Var olan bir kullanıcıyı bu çalışma alanına ekleyin. Kullanıcı hesabı burada oluşturulmaz.")}>
+    <div ref={formRef} className="grid items-end gap-4 lg:grid-cols-2">
+      <div className="flex"><SearchForm label={tx("Kullanıcı ara")} value={userSearch} onSearch={(value) => { setUserSearch(value); setUserId('') }} placeholder={tx("Ad veya kullanıcı adı")} /></div>
       <form onSubmit={submit} className="grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
         <Field label={tx("Kullanıcı")}>{(control) => <Select value={userId || null} onValueChange={(value) => setUserId(value ?? '')} disabled={users.isPending || users.isPlaceholderData}>
           <SelectTrigger {...control}><SelectValue placeholder={users.isPending ? tx('Kullanıcılar yükleniyor…') : users.error ? tx('Kullanıcılar alınamadı') : tx('Kullanıcı seçin')}>{(value: string | null) => candidates.find((user) => user.userId === value)?.displayName}</SelectValue></SelectTrigger>
@@ -49,9 +49,9 @@ function AddMemberForm({ tenantId, formRef, scope }: { tenantId: string; formRef
         </Select>}</Field>
         <Button type="submit" disabled={!userId || add.isPending}>{add.isPending ? tx('Ekleniyor…') : tx('Üye ekle')}</Button>
       </form>
-      {users.error && <p role="alert" className="text-sm text-error">{errorMessage(users.error)}</p>}
-      {users.data && users.data.totalCount > users.data.items.length && <p className="text-sm text-muted-foreground">{tx("İlk")}{' '}{users.data.items.length}{' '}{tx("kullanıcı gösteriliyor; listeyi daraltmak için arayın.")}</p>}
-      {add.error && <p role="alert" className="text-sm text-error">{errorMessage(add.error)}</p>}
+      {users.error && <p role="alert" className="text-sm text-error lg:col-span-2">{errorMessage(users.error)}</p>}
+      {users.data && users.data.totalCount > users.data.items.length && <p className="text-sm text-muted-foreground lg:col-span-2">{tx("İlk")}{' '}{users.data.items.length}{' '}{tx("kullanıcı gösteriliyor; listeyi daraltmak için arayın.")}</p>}
+      {add.error && <p role="alert" className="text-sm text-error lg:col-span-2">{errorMessage(add.error)}</p>}
       {added && <Notice tone="success">“{added}{tx("” tenant'a eklendi.")}</Notice>}
     </div>
   </Section>
@@ -83,7 +83,7 @@ export function MembershipsSection({ tenantId, tenantName, scope = 'platform' }:
   ]
   return <div className="space-y-6">
     {large && <AddMemberForm tenantId={tenantId} formRef={formRef} scope={scope} />}
-    <Section card={scope === 'tenant'} flush={scope === 'tenant'} title={tx("Üyelikler")} description={tx("Üyeliği kaldırmak kullanıcı hesabını silmez.")}>
+    <Section card flush title={tx("Üyelikler")} description={tx("Üyeliği kaldırmak kullanıcı hesabını silmez.")}>
       {isForbidden(query.error)
         ? <AccessDenied what={scope === 'platform' ? platformOnlyMessage() : tx('Bu çalışma alanının üyelerini görüntüleme yetkiniz yok.')} />
         : <DataTable caption={tx('Üyelikler')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(member) => member.userId}

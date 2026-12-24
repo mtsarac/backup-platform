@@ -141,15 +141,15 @@ describe('stat cards', () => {
 describe('unassigned workspaces', () => {
   it('lists workspaces without a plan through the shared paged table', async () => {
     vi.mocked(api.getTenants).mockResolvedValue(paged([unassigned], { totalCount: 60 }))
-    renderPlatform(<PlatformDashboardPage />)
-    const section = await screen.findByRole('region', { name: 'Plan atanmamış çalışma alanları' })
+    renderPlatform(<PlatformDashboardPage />, { path: '/platform?tab=unassigned', route: '/platform' })
+    const section = await screen.findByRole('tabpanel')
     expect(await within(section).findByRole('link', { name: 'Acme A.Ş.' })).toHaveAttribute('href', '/platform/tenants/tenant-a')
     expect(api.getTenants).toHaveBeenCalledWith({ unassigned: true, page: 1, pageSize: 25 }, expect.any(AbortSignal))
     expect(within(section).getByText('1-25 / 60 kayıt')).toBeInTheDocument()
   })
 
   it('shows an empty state when every workspace has a plan', async () => {
-    renderPlatform(<PlatformDashboardPage />)
+    renderPlatform(<PlatformDashboardPage />, { path: '/platform?tab=unassigned', route: '/platform' })
     expect(await screen.findByText('Plan atanmamış çalışma alanı yok.')).toBeInTheDocument()
   })
   it('assigns a plan from the row and drops it from the list', async () => {
@@ -158,8 +158,8 @@ describe('unassigned workspaces', () => {
     vi.mocked(api.assignSubscriptionPlan).mockResolvedValue({
       outcome: 'assigned', subscription: makeSubscription({ tenantId: 'tenant-a', planId: 'plan-ten', planName: 'Kurumsal 10' }), previousSubscriptionId: null,
     })
-    renderPlatform(<PlatformDashboardPage />)
-    const section = await screen.findByRole('region', { name: 'Plan atanmamış çalışma alanları' })
+    renderPlatform(<PlatformDashboardPage />, { path: '/platform?tab=unassigned', route: '/platform' })
+    const section = await screen.findByRole('tabpanel')
     await within(section).findByRole('link', { name: 'Acme A.Ş.' })
     await userEvent.click(within(section).getByRole('button', { name: actionName('İşlemler', 'Acme A.Ş.') }))
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Plan ata' }))
@@ -173,6 +173,19 @@ describe('unassigned workspaces', () => {
 })
 
 
+describe('overview tabs', () => {
+  it('shows one topic at a time and keeps it in the URL', async () => {
+    renderPlatform(<PlatformDashboardPage />)
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Özet', 'Kapasite', 'Plansız çalışma alanları'])
+    expect(await screen.findByRole('link', { name: /Kullanıcılar/ })).toBeInTheDocument()
+    expect(storageApi.getStorageUsage).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('tab', { name: 'Kapasite' }))
+    expect(await screen.findByRole('region', { name: 'Depolama kullanımı' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Kullanıcılar/ })).not.toBeInTheDocument()
+    expect(await axeViolations(document.body)).toEqual([])
+  })
+})
+
 describe('storage usage', () => {
   const usageRow: StorageUsageRow = {
     tenantId: 'tenant-a', tenantName: 'Acme A.Ş.', plan: null, subscriptionStatus: 'Active', limitBytes: 10_000_000_000,
@@ -183,21 +196,21 @@ describe('storage usage', () => {
   }
   it('uses the shared table with search, quota filter, sort and paging', async () => {
     vi.mocked(storageApi.getStorageUsage).mockImplementation(async filters => filters.quotaState === 'Warning'
-      ? usagePage([usageRow], { totalCount: 60, pageSize: 5 })
-      : usagePage([{ ...usageRow, state: 'Normal' }], { totalCount: 60, pageSize: 5 }))
-    renderPlatform(<PlatformDashboardPage />)
+      ? usagePage([usageRow], { totalCount: 60, pageSize: 3 })
+      : usagePage([{ ...usageRow, state: 'Normal' }], { totalCount: 60, pageSize: 3 }))
+    renderPlatform(<PlatformDashboardPage />, { path: '/platform?tab=capacity', route: '/platform' })
     const section = await screen.findByRole('region', { name: 'Depolama kullanımı' })
     expect(await within(section).findByRole('link', { name: 'Acme A.Ş.' })).toBeInTheDocument()
-    expect(storageApi.getStorageUsage).toHaveBeenCalledWith({ page: 1, pageSize: 5 }, expect.any(AbortSignal))
-    expect(within(section).getByText('1-5 / 60 kayıt')).toBeInTheDocument()
+    expect(storageApi.getStorageUsage).toHaveBeenCalledWith({ page: 1, pageSize: 3 }, expect.any(AbortSignal))
+    expect(within(section).getByText('1-3 / 60 kayıt')).toBeInTheDocument()
     await userEvent.click(within(section).getByRole('button', { name: /Kullanılan/ }))
-    await waitFor(() => expect(storageApi.getStorageUsage).toHaveBeenCalledWith({ page: 1, pageSize: 5, sort: 'used', dir: 'desc' }, expect.any(AbortSignal)))
+    await waitFor(() => expect(storageApi.getStorageUsage).toHaveBeenCalledWith({ page: 1, pageSize: 3, sort: 'used', dir: 'desc' }, expect.any(AbortSignal)))
     await userEvent.click(within(section).getByRole('button', { name: /^Kota durumu: Tümü/ }))
     await userEvent.click(await screen.findByRole('button', { name: 'Alan azalıyor' }))
-    await waitFor(() => expect(storageApi.getStorageUsage).toHaveBeenCalledWith({ page: 1, pageSize: 5, sort: 'used', dir: 'desc', quotaState: 'Warning' }, expect.any(AbortSignal)))
+    await waitFor(() => expect(storageApi.getStorageUsage).toHaveBeenCalledWith({ page: 1, pageSize: 3, sort: 'used', dir: 'desc', quotaState: 'Warning' }, expect.any(AbortSignal)))
     await userEvent.type(within(section).getByRole('searchbox', { name: 'Çalışma alanı ara' }), 'acme')
-    await waitFor(() => expect(storageApi.getStorageUsage).toHaveBeenCalledWith(expect.objectContaining({ search: 'acme', page: 1, pageSize: 5 }), expect.any(AbortSignal)))
+    await waitFor(() => expect(storageApi.getStorageUsage).toHaveBeenCalledWith(expect.objectContaining({ search: 'acme', page: 1, pageSize: 3 }), expect.any(AbortSignal)))
     await userEvent.click(within(section).getByRole('button', { name: 'Sonraki' }))
-    await waitFor(() => expect(storageApi.getStorageUsage).toHaveBeenCalledWith(expect.objectContaining({ search: 'acme', page: 2, pageSize: 5 }), expect.any(AbortSignal)))
+    await waitFor(() => expect(storageApi.getStorageUsage).toHaveBeenCalledWith(expect.objectContaining({ search: 'acme', page: 2, pageSize: 3 }), expect.any(AbortSignal)))
   })
 })

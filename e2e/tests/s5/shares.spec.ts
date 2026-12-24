@@ -172,7 +172,7 @@ test.describe('expired share', () => {
     await admin.dispose()
 
     await page.reload()
-    await expect(page.getByRole('region', { name: 'Download attempts' })).toBeVisible()
+    await page.getByRole('tab', { name: 'Download attempts' }).click()
     const attempt = page.getByRole('table', { name: 'Download attempts' }).getByRole('row').filter({ hasText: w.populated.tenantName }).filter({ hasText: 'Refused' })
     await expect(attempt.first()).toBeVisible()
     await expect(attempt.first()).toContainText(/expired/i)
