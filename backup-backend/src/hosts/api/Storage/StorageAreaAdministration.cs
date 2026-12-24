@@ -1,4 +1,5 @@
 using BackupPlatform.Api.Backups;
+using BackupPlatform.Api.Health;
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Storage;
@@ -42,12 +43,12 @@ public sealed record StorageAreaCapacityView(
 public sealed record StorageAreaView(
     Guid Id, string Name, string RootDirectory, string VolumeIdentity, long? ReservedFreeBytes, bool Enabled,
     bool MountCheckRequired, string? MountSource, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
-    int WorkspaceCount, bool Serving, StorageAreaCapacityView Capacity);
+    int WorkspaceCount, bool Serving, StorageAreaCapacityView Capacity, DateTimeOffset? LastCheckedAt);
 
 public sealed class StorageAreaAdministrationService(
     DbContextOptions<PlatformDbContext> options,
     StorageAreaCatalog catalog,
-    CentralStorageCapacityClient capacity,
+    StorageReadinessProbe readiness,
     TimeProvider time,
     ILogger<StorageAreaAdministrationService> logger)
 {
@@ -284,15 +285,16 @@ public sealed class StorageAreaAdministrationService(
         await catalog.EnsureLoadedAsync(cancellationToken);
         var areas = catalog.Areas;
         if (areas.Count == 0) return [];
-        var capacities = CapacityByArea(areas);
-        return areas.Select(area => ToView(area, capacities, catalog.WorkspaceCount(area.Id))).ToList();
+        var measurements = await MeasureAsync(areas, cancellationToken);
+        return areas.Select(area => ToView(area, measurements[CentralStorageAreas.CapacityKey(area)], catalog.WorkspaceCount(area.Id))).ToList();
     }
 
     public async Task<StorageAreaView> ViewAsync(StorageAreaEntry area, CancellationToken cancellationToken)
     {
         await catalog.EnsureLoadedAsync(cancellationToken);
         var areas = catalog.Areas.Any(item => item.Id == area.Id) ? catalog.Areas : [.. catalog.Areas, area];
-        return ToView(area, CapacityByArea(areas), catalog.WorkspaceCount(area.Id));
+        var measurements = await MeasureAsync(areas, cancellationToken);
+        return ToView(area, measurements[CentralStorageAreas.CapacityKey(area)], catalog.WorkspaceCount(area.Id));
     }
 
     private static StorageAreaCreation UniqueFailure(PostgresException exception)
@@ -325,22 +327,25 @@ public sealed class StorageAreaAdministrationService(
         }
     }
 
-    private Dictionary<string, CentralAreaCapacity> CapacityByArea(IReadOnlyList<StorageAreaEntry> areas) =>
-        capacity.ProbeVolumes(areas.Select(CentralStorageAreas.CapacityRoot).ToList())
-            .SelectMany(volume => volume.Areas)
-            .GroupBy(area => area.AreaId, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-
-    private static StorageAreaView ToView(StorageAreaEntry area, IReadOnlyDictionary<string, CentralAreaCapacity> capacities, int workspaceCount)
+    private async Task<Dictionary<string, StorageReadinessProbe.AreaMeasurement>> MeasureAsync(IReadOnlyList<StorageAreaEntry> areas, CancellationToken cancellationToken)
     {
-        var measured = capacities.GetValueOrDefault(CentralStorageAreas.CapacityKey(area));
-        var view = measured is null
-            ? new StorageAreaCapacityView(null, null, null, 0, StorageCapacityStatus.CapacityUnavailable, false, StorageAreaUnavailableReason.Unreadable)
-            : new StorageAreaCapacityView(measured.TotalBytes, measured.UsedBytes, measured.FreeBytes, measured.AllocatableBytes, measured.Status, measured.Available,
-                measured.UnavailableReason, measured.Diagnostic);
+        var measurements = await Task.WhenAll(areas.Select(area => readiness.MeasureAsync(CentralStorageAreas.CapacityRoot(area), cancellationToken)));
+        return areas.Select((area, index) => (Key: CentralStorageAreas.CapacityKey(area), Measurement: measurements[index]))
+            .ToDictionary(item => item.Key, item => item.Measurement, StringComparer.Ordinal);
+    }
+
+    private static StorageAreaView ToView(StorageAreaEntry area, StorageReadinessProbe.AreaMeasurement measurement, int workspaceCount)
+    {
+        var measured = measurement.Capacity;
+        var view = measurement.TimedOut
+            ? new StorageAreaCapacityView(null, null, null, 0, StorageCapacityStatus.CapacityUnavailable, false, StorageAreaUnavailableReason.ProbeTimeout)
+            : measured is null
+                ? new StorageAreaCapacityView(null, null, null, 0, StorageCapacityStatus.CapacityUnavailable, false, StorageAreaUnavailableReason.Unreadable)
+                : new StorageAreaCapacityView(measured.TotalBytes, measured.UsedBytes, measured.FreeBytes, measured.AllocatableBytes, measured.Status, measured.Available,
+                    measured.UnavailableReason, measured.Diagnostic);
         return new StorageAreaView(area.Id, area.Name, area.RootDirectory, area.VolumeIdentity, measured?.ReservedFreeBytes ?? area.ReservedFreeBytes,
             area.Enabled, area.MountCheckRequired, area.MountSource, area.CreatedAt, area.UpdatedAt,
-            workspaceCount, workspaceCount > 0, view);
+            workspaceCount, workspaceCount > 0, view, measurement.LastAnsweredAt);
     }
 }
 

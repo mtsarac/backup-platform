@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using BackupPlatform.Api.Backups;
+using BackupPlatform.Api.Health;
 using BackupPlatform.Api.Storage;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Storage;
@@ -111,9 +112,11 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
         Assert.Equal(Math.Max(1, (long)Math.Ceiling(total * 0.05)), reserved);
         Assert.InRange(capacity.GetProperty("allocatableBytes").GetInt64(), 0, free - reserved);
 
+        Assert.True(area.GetProperty("lastCheckedAt").GetDateTimeOffset() > DateTimeOffset.UtcNow.AddMinutes(-2));
         var listed = Single(await ListAsync(admin), area.GetProperty("id").GetGuid());
         Assert.Equal(name, listed.GetProperty("name").GetString());
         Assert.Equal(root, listed.GetProperty("rootDirectory").GetString());
+        Assert.True(listed.GetProperty("lastCheckedAt").GetDateTimeOffset() >= area.GetProperty("lastCheckedAt").GetDateTimeOffset());
     }
 
     [Fact]
@@ -276,9 +279,11 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
         Assert.True(IsAvailable(CapacityOf(await ListAsync(admin), id)));
 
         Directory.Delete(root, recursive: true);
-        var missing = CapacityOf(await ListAsync(admin), id);
+        var missingList = Single(await ListAsync(admin), id);
+        var missing = missingList.GetProperty("capacity");
         Assert.False(IsAvailable(missing));
         Assert.Equal("root_missing", missing.GetProperty("unavailableReason").GetString());
+        Assert.True(missingList.GetProperty("lastCheckedAt").GetDateTimeOffset() > DateTimeOffset.UtcNow.AddMinutes(-2));
     }
 
     [Fact]
@@ -679,8 +684,10 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
             context.StorageAreas.Add(area);
             await context.SaveChangesAsync();
         }
-        return new StorageAreaAdministrationService(fixture.Options,
-            new StorageAreaCatalog(fixture.Options, new StorageAreaCatalogOptions()), capacity, TimeProvider.System,
+        var catalog = new StorageAreaCatalog(fixture.Options, new StorageAreaCatalogOptions());
+        var readiness = new StorageReadinessProbe(catalog, capacity.ProbeVolumes, TimeProvider.System,
+            NullLogger<StorageReadinessProbe>.Instance);
+        return new StorageAreaAdministrationService(fixture.Options, catalog, readiness, TimeProvider.System,
             NullLogger<StorageAreaAdministrationService>.Instance);
     }
 

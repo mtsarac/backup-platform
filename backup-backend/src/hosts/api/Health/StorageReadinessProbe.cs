@@ -44,6 +44,8 @@ public sealed class StorageReadinessProbe(
     private sealed class AreaProbeState
     {
         public Task<CentralAreaCapacity?>? Running { get; set; }
+        public CentralAreaCapacity? LastCapacity { get; set; }
+        public DateTimeOffset? LastAnsweredAt { get; set; }
     }
 
     public async Task<StorageReadinessResult> EvaluateAsync(CancellationToken cancellationToken)
@@ -94,9 +96,9 @@ public sealed class StorageReadinessProbe(
         return result;
     }
 
-    private sealed record AreaProbeOutcome(CentralAreaCapacity? Capacity, bool TimedOut);
+    public sealed record AreaMeasurement(CentralAreaCapacity? Capacity, DateTimeOffset? LastAnsweredAt, bool TimedOut);
 
-    private async Task<AreaProbeOutcome> ProbeAsync(CentralAreaRoot root, CancellationToken cancellationToken)
+    public async Task<AreaMeasurement> MeasureAsync(CentralAreaRoot root, CancellationToken cancellationToken)
     {
         Task<CentralAreaCapacity?> running;
         lock (_gate)
@@ -121,12 +123,34 @@ public sealed class StorageReadinessProbe(
         }
         try
         {
-            return new(await running.WaitAsync(AreaProbeWait, cancellationToken), TimedOut: false);
+            var capacity = await running.WaitAsync(AreaProbeWait, cancellationToken);
+            lock (_gate)
+            {
+                var state = _areas[root.Id];
+                if (capacity is not null)
+                {
+                    state.LastCapacity = capacity;
+                    state.LastAnsweredAt = time.GetUtcNow();
+                }
+                return new AreaMeasurement(capacity, state.LastAnsweredAt, TimedOut: false);
+            }
         }
         catch (TimeoutException)
         {
-            return new(null, TimedOut: true);
+            lock (_gate)
+            {
+                var state = _areas[root.Id];
+                return new AreaMeasurement(state.LastCapacity, state.LastAnsweredAt, TimedOut: true);
+            }
         }
+    }
+
+    private sealed record AreaProbeOutcome(CentralAreaCapacity? Capacity, bool TimedOut);
+
+    private async Task<AreaProbeOutcome> ProbeAsync(CentralAreaRoot root, CancellationToken cancellationToken)
+    {
+        var measurement = await MeasureAsync(root, cancellationToken);
+        return new(measurement.TimedOut ? null : measurement.Capacity, measurement.TimedOut);
     }
 
     private CentralAreaCapacity? ProbeRoot(CentralAreaRoot root)
