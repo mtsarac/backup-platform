@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/features/platform/notifications/api'
-import type { EmailTransport, NotificationTransports, SmsTransport } from '@/features/platform/notifications/types'
+import type { EmailTransport, NotificationTransports, SmsTransport, WebhookTransport } from '@/features/platform/notifications/types'
 import { renderPlatform } from '@/features/platform/test-utils'
 import { PlatformNotificationTransportsPage } from './platform-notification-transports-page'
 import { setFeatureFlags } from '@/features/feature-flags/feature-flags'
@@ -23,7 +23,10 @@ const email = (overrides: Partial<EmailTransport> = {}): EmailTransport => ({
   enabled: false, configured: false, host: null, port: null, security: 'starttls', username: null, fromAddress: null, fromName: null, hasSecret: false, secretUpdatedAt: null, updatedAt: null, ...overrides,
 })
 const sms: SmsTransport = { enabled: false, configured: false, provider: 'generic-http', endpoint: null, authentication: 'none', username: null, headerName: null, sender: null, hasSecret: false, secretUpdatedAt: null, updatedAt: null }
-const serve = (value: EmailTransport) => vi.mocked(api.getTransports).mockResolvedValue({ email: value, sms } satisfies NotificationTransports)
+const webhook = (overrides: Partial<WebhookTransport> = {}): WebhookTransport => ({
+  enabled: false, configured: false, endpoint: null, authentication: 'none', hasSecret: false, secretUpdatedAt: null, updatedAt: null, ...overrides,
+})
+const serve = (value: EmailTransport, hook?: WebhookTransport) => vi.mocked(api.getTransports).mockResolvedValue({ email: value, sms, webhook: hook } satisfies NotificationTransports)
 
 beforeEach(() => { vi.resetAllMocks(); serve(email()); retention.mockReturnValue({ data: { retentionDays: 90 }, isPending: false, error: null }) })
 
@@ -231,6 +234,88 @@ describe('platform notification transports page', () => {
       expect(screen.queryByRole('button', { name: /Değiştir|Kur/ })).not.toBeInTheDocument()
     }
     expect(api.updateEmailTransport).not.toHaveBeenCalled()
+    expect(await axeViolations(document.body)).toEqual([])
+    setViewportWidth(1440)
+  })
+
+  it('configures the webhook destination, authentication and enabled state', async () => {
+    vi.mocked(api.updateWebhookTransport).mockResolvedValue(webhook())
+    serve(email(), webhook())
+    const user = userEvent.setup()
+    renderPlatform(<PlatformNotificationTransportsPage />)
+    await open(tx('Webhook'))
+    const card = within(await screen.findByRole('region', { name: tx('Webhook') }))
+    await user.click(card.getByRole('checkbox', { name: tx('Webhook aktarımı etkin') }))
+    await user.type(card.getByLabelText(tx('Uç nokta (https://…)')), 'https://hooks.example.com/alerts')
+    await user.selectOptions(card.getByLabelText(tx('Kimlik doğrulama')), 'bearer')
+    await user.click(card.getByRole('button', { name: tx('Kaydet') }))
+    await waitFor(() => expect(api.updateWebhookTransport).toHaveBeenCalledWith({ enabled: true, endpoint: 'https://hooks.example.com/alerts', authentication: 'bearer' }))
+    expect(await axeViolations(document.body)).toEqual([])
+  })
+
+  it('attaches and detaches the webhook secret without ever showing it', async () => {
+    vi.mocked(api.setWebhookSecret).mockResolvedValue(webhook({ hasSecret: true }))
+    vi.mocked(api.clearWebhookSecret).mockResolvedValue(webhook({ hasSecret: false }))
+    const user = userEvent.setup()
+    serve(email(), webhook({ configured: true, enabled: true, endpoint: 'https://hooks.example.com/alerts', authentication: 'hmac', hasSecret: true }))
+    renderPlatform(<PlatformNotificationTransportsPage />)
+    await open(tx('Webhook'))
+    const card = within(await screen.findByRole('region', { name: tx('Webhook') }))
+    expect(card.getByText(/Webhook gizli değeri: kayıtlı/)).toBeVisible()
+    expect(card.getByLabelText(tx('Yeni Webhook gizli değeri'))).toHaveValue('')
+    await user.type(card.getByLabelText(tx('Yeni Webhook gizli değeri')), 'whsec-super-secret-123')
+    expect(document.body.textContent).not.toContain('whsec-super-secret-123')
+    await user.click(card.getByRole('button', { name: tx('Ayarla') }))
+    await waitFor(() => expect(api.setWebhookSecret).toHaveBeenCalledWith('whsec-super-secret-123'))
+    expect(card.getByLabelText(tx('Yeni Webhook gizli değeri'))).toHaveValue('')
+    await user.click(card.getByRole('button', { name: tx('Temizle') }))
+    await user.click(await screen.findByRole('button', { name: tx('Gizli değeri temizle') }))
+    await waitFor(() => expect(api.clearWebhookSecret).toHaveBeenCalledOnce())
+    expect(document.body.textContent).not.toContain('whsec-super-secret-123')
+    expect(await axeViolations(document.body)).toEqual([])
+  })
+
+  it('shows the queued test notice with the saved redacted destination and time', async () => {
+    vi.mocked(api.testWebhookTransport).mockResolvedValue({ deliveryId: 'delivery-1' })
+    const user = userEvent.setup()
+    serve(email(), webhook({ configured: true, enabled: true, endpoint: 'https://hooks.example.com/alerts/secret-path', authentication: 'hmac', hasSecret: true }))
+    renderPlatform(<PlatformNotificationTransportsPage />)
+    await open(tx('Webhook'))
+    const card = within(await screen.findByRole('region', { name: tx('Webhook') }))
+    await user.click(card.getByRole('button', { name: tx('Deneme gönder') }))
+    expect(await screen.findByText(tx('Deneme sıraya alındı'))).toBeVisible()
+    expect(card.getByText(/https:\/\/hooks\.example\.com\/…/)).toBeVisible()
+    expect(card.queryByText(/secret-path/)).not.toBeInTheDocument()
+    expect(api.testWebhookTransport).toHaveBeenCalledOnce()
+    expect(await axeViolations(document.body)).toEqual([])
+  })
+
+  it('disables the test button while the form has unsaved changes', async () => {
+    vi.mocked(api.testWebhookTransport).mockResolvedValue({ deliveryId: 'delivery-1' })
+    const user = userEvent.setup()
+    serve(email(), webhook({ configured: true, enabled: true, endpoint: 'https://hooks.example.com/alerts', authentication: 'bearer', hasSecret: true }))
+    renderPlatform(<PlatformNotificationTransportsPage />)
+    await open(tx('Webhook'))
+    const card = within(await screen.findByRole('region', { name: tx('Webhook') }))
+    await user.type(card.getByLabelText(tx('Uç nokta (https://…)')), '/draft')
+    expect(card.getByRole('button', { name: tx('Deneme gönder') })).toBeDisabled()
+    await user.click(card.getByRole('button', { name: tx('Vazgeç') }))
+    await user.click(await screen.findByRole('button', { name: tx('Değişiklikleri at') }))
+    expect(await screen.findByRole('button', { name: /^(Değiştir|Kur) - Webhook$/ })).toBeVisible()
+    await open(tx('Webhook'))
+    const reopened = within(await screen.findByRole('region', { name: tx('Webhook') }))
+    await user.click(reopened.getByRole('button', { name: tx('Deneme gönder') }))
+    expect(await screen.findByText(tx('Deneme sıraya alındı'))).toBeVisible()
+    expect(reopened.getByText(/https:\/\/hooks\.example\.com\/…/)).toBeVisible()
+    expect(api.testWebhookTransport).toHaveBeenCalledOnce()
+  })
+
+  it('shows no webhook mutating control below 1024 px', async () => {
+    setViewportWidth(1023)
+    serve(email(), webhook({ configured: true, enabled: true, endpoint: 'https://hooks.example.com/alerts', authentication: 'bearer', hasSecret: true }))
+    renderPlatform(<PlatformNotificationTransportsPage />)
+    await screen.findByText(tx('Webhook'))
+    expect(screen.queryByRole('button', { name: /Değiştir|Kur|Deneme gönder/ })).not.toBeInTheDocument()
     expect(await axeViolations(document.body)).toEqual([])
     setViewportWidth(1440)
   })
