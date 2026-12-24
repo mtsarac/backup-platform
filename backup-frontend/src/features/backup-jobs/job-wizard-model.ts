@@ -34,6 +34,7 @@ export function schedulePresetLabel(cronExpression: string) {
   if (model.kind === 'daily') return `${tx('Her gün')} ${model.time}`
   if (model.kind === 'days') return `${tx('Seçili günler')} ${model.time}`
   if (model.kind === 'hourly') return model.intervalHours === 1 ? tx('Her saat') : tx('Her {0} saat', { '0': model.intervalHours })
+  if (model.kind === 'minutes') return tx('Her {0} dakika', { '0': model.intervalMinutes })
   return undefined
 }
 

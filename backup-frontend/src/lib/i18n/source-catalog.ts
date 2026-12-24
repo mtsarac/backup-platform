@@ -4084,4 +4084,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Copy-only yeniden açılabilir; ancak zincir başladıktan sonra fark ve günlük yedeklerini kapatmanız gerekir.": { tr: "Copy-only yeniden açılabilir; ancak zincir başladıktan sonra fark ve günlük yedeklerini kapatmanız gerekir.", en: "You can turn copy-only back on, but you must then switch off differential and log backups once the chain has started." },
   "Copy-only kapat ve devam et": { tr: "Copy-only kapat ve devam et", en: "Turn off copy-only and continue" },
   "Zamanlama ve koruma bölümleri": { tr: "Zamanlama ve koruma bölümleri", en: "Schedule and protection sections" },
+  "Dakika aralığıyla": { tr: "Dakika aralığıyla", en: "Every few minutes" },
+  "Her {0} dakika": { tr: "Her {0} dakika", en: "Every {0} minutes" },
 }

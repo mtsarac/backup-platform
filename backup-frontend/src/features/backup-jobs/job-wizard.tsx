@@ -11,7 +11,6 @@ import { jobSteps, stepLabel, validateJob, validateStep, wizardStepOf, type JobS
 import { SourceStep } from '@/features/backup-jobs/steps/source-step'
 import { StorageStep } from '@/features/backup-jobs/steps/storage-step'
 import { ScheduleStep } from '@/features/backup-jobs/steps/schedule-step'
-import { ProtectionStep } from '@/features/backup-jobs/steps/protection-step'
 import { ReviewStep } from '@/features/backup-jobs/steps/summary-step'
 import { LiveSummary } from '@/features/backup-jobs/live-summary'
 import { useJobForm, type CreatedJob } from '@/features/backup-jobs/use-job-form'
@@ -70,10 +69,7 @@ export function JobWizard({ prefill, draft, storageConnectionId, firstBackup = f
       <div className="min-w-0 space-y-5">
         {step === 'source' && <SourceStep form={form} />}
         {step === 'storage' && <StorageStep form={form} />}
-        {step === 'schedule-protection' && <>
-          <div className="space-y-5"><ScheduleStep form={form} headingLevel={3} /></div>
-          <div className="space-y-5 border-t border-border pt-5"><ProtectionStep form={form} headingLevel={3} /></div>
-        </>}
+        {step === 'schedule-protection' && <ScheduleStep form={form} headingLevel={3} />}
         {last && <ReviewStep form={form} onGo={section => go(wizardStepOf(section))} onAddStorage={() => setAddingStorage('')} />}
         {saveError && <ErrorNotice title={tx("İş kaydedilemedi")} error={saveError}
           control={errorSteps.length > 0 ? <div className="flex flex-wrap gap-2">{[...new Set(errorSteps.map(wizardStepOf))].map(item => <Button key={item} type="button" variant="outline" size="sm" aria-label={actionName(tx("Adıma git"), stepLabel(item))} onClick={() => go(item)}>{tx("Adıma git")}</Button>)}</div> : undefined} />}

@@ -2,9 +2,11 @@ export type ScheduleModel =
   | { kind: 'daily'; time: string }
   | { kind: 'days'; days: number[]; time: string }
   | { kind: 'hourly'; intervalHours: number; time: string }
+  | { kind: 'minutes'; intervalMinutes: number }
   | { kind: 'custom' }
 
 export const hourlyIntervals = [1, 2, 3, 4, 6, 8] as const
+export const minuteIntervals = [5, 10, 15, 20, 30] as const
 export const weekDays = [1, 2, 3, 4, 5, 6, 7] as const
 
 const pad = (value: number) => String(value).padStart(2, '0')
@@ -35,6 +37,19 @@ function readHourly(hourField: string, minute: number): ScheduleModel | null {
 export function readSchedule(cron: string): ScheduleModel {
   const fields = cron.trim().split(/\s+/)
   if (fields.length !== 5) return { kind: 'custom' }
+  const canonical = cron.trim().replace(/\s+/g, ' ')
+  const minuteStep = /^\*\/(\d{1,2}) \* \* \* \*$/.exec(canonical)
+  if (minuteStep) {
+    const interval = Number(minuteStep[1])
+    return minuteIntervals.includes(interval as (typeof minuteIntervals)[number]) ? { kind: 'minutes', intervalMinutes: interval } : { kind: 'custom' }
+  }
+  const hourStep = /^(\d{1,2}) \*\/(\d{1,2}) \* \* \*$/.exec(canonical)
+  if (hourStep) {
+    const minute = Number(hourStep[1])
+    const interval = Number(hourStep[2])
+    return minute <= 59 && hourlyIntervals.includes(interval as (typeof hourlyIntervals)[number])
+      ? { kind: 'hourly', intervalHours: interval, time: timeOf(0, minute) } : { kind: 'custom' }
+  }
   const [minuteField, hourField, dayOfMonth, month, dayOfWeek] = fields as [string, string, string, string, string]
   if (dayOfMonth !== '*' || month !== '*') return { kind: 'custom' }
   if (!/^\d{1,2}$/.test(minuteField)) return { kind: 'custom' }
@@ -64,6 +79,7 @@ export function readSchedule(cron: string): ScheduleModel {
 }
 
 export function writeSchedule(model: ScheduleModel): string | null {
+  if (model.kind === 'minutes') return minuteIntervals.includes(model.intervalMinutes as (typeof minuteIntervals)[number]) ? `*/${model.intervalMinutes} * * * *` : null
   if (model.kind === 'custom') return null
   const time = parseTime(model.time)
   if (!time) return null
@@ -112,6 +128,11 @@ function civilDay(year: number, month: number, day: number, offset: number) {
 export function nextRun(cron: string, timeZone: string, now: Date): Date | null {
   const model = readSchedule(cron)
   if (model.kind === 'custom') return null
+  if (model.kind === 'minutes') {
+    try { zoneParts(now, timeZone) } catch { return null }
+    const step = model.intervalMinutes * 60_000
+    return new Date(Math.floor(now.getTime() / step) * step + step)
+  }
   const time = parseTime(model.time)
   if (!time) return null
   let today: ZoneParts

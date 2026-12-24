@@ -25,6 +25,8 @@ vi.mock('@/features/discovery/api')
 vi.mock('@/features/backup-jobs/api', () => ({ saveBackupJob: vi.fn(), getBackupJob: vi.fn(), getBackupJobHealth: vi.fn(), getBackupJobs: vi.fn(), getOccurrences: vi.fn(), startJobRun: vi.fn(), setJobEnabled: vi.fn() }))
 
 const beforeFixture = {
+  name: 'ERP',
+  agentId: 'agent-a',
   enabled: true,
   overlapPolicy: 'Skip',
   plan: { entries: [{ backupType: 'Full', schedule: { enabled: true, cronExpression: '0 2 * * *', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, missedRunGraceSeconds: 1800 } }] },
@@ -47,8 +49,10 @@ function mount(route = '/tenants/tenant-a/backup-jobs/new?discoveryInstance=inst
 }
 const next = (times = 1) => { for (let i = 0; i < times; i++) fireEvent.click(screen.getByRole('button', { name: 'İleri' })) }
 async function scheduleStep() {
-  await screen.findByRole('button', { name: 'İleri' })
-  next(3)
+  await screen.findByLabelText('İş adı')
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Yedekleme bilgisayarı' })).toHaveValue('SQL Agent'))
+  fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'ERP' } })
+  next(2)
   await screen.findByRole('group', { name: 'Yedek türleri' })
 }
 const tab = (name: string) => screen.getByRole('tab', { name })
@@ -74,6 +78,7 @@ describe('wizard backup types and schedules', () => {
   it('sends exactly today\'s request body when the customer changes nothing', async () => {
     mount()
     await scheduleStep()
+    next()
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
     expect(vi.mocked(saveBackupJob).mock.calls[0]![1]).toEqual(beforeFixture)
@@ -86,6 +91,7 @@ describe('wizard backup types and schedules', () => {
     fireEvent.click(tab('Zamanlamalar'))
     expect(await axeViolations(document.body)).toEqual([])
     fireEvent.click(tab('Saklama ve koruma'))
+    console.log('SECTIONS', [...document.querySelectorAll('section')].map(s => [s.getAttribute('aria-labelledby'), document.getElementById(s.getAttribute('aria-labelledby') || '')?.textContent]))
     expect(await axeViolations(document.body)).toEqual([])
   })
 
@@ -113,6 +119,7 @@ describe('wizard backup types and schedules', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Copy-only kapat ve devam et' }))
     expect(screen.getByRole('switch', { name: 'Fark yedeklemesi' })).toBeChecked()
     expect(screen.getByText(/Copy-only kapalı/)).toBeInTheDocument()
+    next()
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
     expect(vi.mocked(saveBackupJob).mock.calls[0]![1]).toMatchObject({
@@ -134,7 +141,7 @@ describe('wizard backup types and schedules', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Copy-only kapat ve devam et' }))
     fireEvent.click(screen.getByRole('switch', { name: 'İşlem günlüğü yedeklemesi' }))
     fireEvent.click(tab('Zamanlamalar'))
-    const differential = screen.getByRole('button', { name: 'Değiştir: Fark yedeklemesi' })
+    const differential = screen.getByRole('button', { name: 'Değiştir - Fark yedeklemesi' })
     fireEvent.click(differential)
     expect(screen.getByLabelText('Saat dilimi')).toHaveValue(Intl.DateTimeFormat().resolvedOptions().timeZone)
     expect(screen.getByLabelText('Tolerans (dakika)')).toHaveValue(30)
@@ -142,11 +149,13 @@ describe('wizard backup types and schedules', () => {
     expect(screen.getAllByRole('button', { name: 'Her 6 saat' }).length).toBeGreaterThan(0)
     fireEvent.change(screen.getByLabelText('Tolerans (dakika)'), { target: { value: '12' } })
     fireEvent.change(screen.getByLabelText('Saat dilimi'), { target: { value: 'Europe/Istanbul' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Kapat: Fark yedeklemesi' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Değiştir: İşlem günlüğü yedeklemesi' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Kapat - Fark yedeklemesi' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Değiştir - İşlem günlüğü yedeklemesi' }))
     expect(screen.getByLabelText('Saat dilimi')).toHaveValue(Intl.DateTimeFormat().resolvedOptions().timeZone)
     expect(screen.getByLabelText('Tolerans (dakika)')).toHaveValue(15)
-    fireEvent.click(screen.getByRole('button', { name: 'Kapat: İşlem günlüğü yedeklemesi' }))
+    expect(screen.getByText(/Sonraki çalışma: .* \(.+\)/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Kapat - İşlem günlüğü yedeklemesi' }))
+    next()
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
     const entries = vi.mocked(saveBackupJob).mock.calls[0]![1]!.plan!.entries
@@ -168,26 +177,15 @@ describe('wizard backup types and schedules', () => {
     expect(screen.queryByText(/Modeli FULL yap/)).not.toBeInTheDocument()
   })
 
-  it('shows only the neutral notice when discovery has no answer or says Unknown', async () => {
-    for (const recoveryModel of [null, 'Unknown']) {
-      vi.clearAllMocks()
-      const detail = makeDetail()
-      vi.mocked(getAgents).mockResolvedValue([{ agentId: 'agent-a', hostName: 'SQL Agent', operationalStatus: 'Online', connectivity: 'online', capabilities: [{ identifier: 'discovery.database-inventory', support: 'Supported' }] }] as never)
-      vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
-      vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection(), makeManaged()] })
-      vi.mocked(getTenantProviders).mockResolvedValue({ items: catalog })
-      vi.mocked(getDiscoveryAgents).mockResolvedValue({ items: [makeStatus()] })
-      vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [makeInstance()] })
-      vi.mocked(getDiscoveryInstance).mockResolvedValue({ ...detail, databases: detail.databases.map(database => database.name === 'ERP' ? { ...database, recoveryModel } : database) })
-      vi.mocked(rescanDiscoveryAgent).mockResolvedValue(makeStatus())
-      vi.mocked(saveBackupJob).mockResolvedValue({} as never)
-      mount()
-      await scheduleStep()
-      fireEvent.click(screen.getByRole('switch', { name: 'İşlem günlüğü yedeklemesi' }))
-      fireEvent.click(await screen.findByRole('button', { name: 'Copy-only kapat ve devam et' }))
-      expect(screen.getByText('Kurtarma modeli')).toBeInTheDocument()
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    }
+  it.each([null, 'Unknown'])('shows only the neutral notice when discovery reports %s', async recoveryModel => {
+    const detail = makeDetail()
+    vi.mocked(getDiscoveryInstance).mockResolvedValue({ ...detail, databases: detail.databases.map(database => database.name === 'ERP' ? { ...database, recoveryModel } : database) })
+    mount()
+    await scheduleStep()
+    fireEvent.click(screen.getByRole('switch', { name: 'İşlem günlüğü yedeklemesi' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy-only kapat ve devam et' }))
+    expect(screen.getByText('Kurtarma modeli')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('shows nothing of the backup types question for PostgreSQL or file sources', async () => {
@@ -196,11 +194,12 @@ describe('wizard backup types and schedules', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
     fireEvent.click(screen.getByRole('radio', { name: 'PostgreSQL' }))
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Yedekleme bilgisayarı' })).toHaveValue('SQL Agent'))
+    fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'PG' } })
     fireEvent.change(screen.getByLabelText('PostgreSQL ana bilgisayarı'), { target: { value: 'pg' } })
     fireEvent.change(screen.getByLabelText('Veritabanı'), { target: { value: 'crm' } })
     fireEvent.change(screen.getByLabelText('Veritabanı kullanıcı adı'), { target: { value: 'u' } })
     fireEvent.change(screen.getByLabelText('Veritabanı parolası'), { target: { value: 'p' } })
-    next(3)
+    next(2)
     expect(await screen.findByRole('group', { name: 'Zamanlama türü' })).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Yedek türleri' })).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Yedek türleri' })).not.toBeInTheDocument()
