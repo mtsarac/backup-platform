@@ -61,15 +61,6 @@ internal sealed class ReplicaRepairLookup(Func<TenantId?, PlatformDbContext> ope
         return run?.Configuration.Destinations.FirstOrDefault(d => d.StorageConnectionId == storageConnectionId);
     }
 
-    internal static async Task<bool> IsNewestSuccessfulAsync(PlatformDbContext context, TenantId tenantId, Guid jobId, Guid artifactId, CancellationToken cancellationToken) =>
-        artifactId == await (from candidate in context.BackupArtifacts.AsNoTracking()
-                             join attempt in context.BackupRunAttempts.AsNoTracking() on new { candidate.AttemptId, candidate.TenantId } equals new { AttemptId = attempt.Id, attempt.TenantId }
-                             join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
-                             where run.TenantId == tenantId && run.JobId == jobId && attempt.Status == BackupStatus.Succeeded
-                                && candidate.Replicas.Any(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified")
-                             orderby (candidate.AcceptedAt ?? candidate.CreatedAt) descending, candidate.Id descending
-                             select candidate.Id).FirstOrDefaultAsync(cancellationToken);
-
     public async Task<ReplicaRepairOperationView?> GetOperationAsync(
         TenantId tenantId,
         Guid artifactId,

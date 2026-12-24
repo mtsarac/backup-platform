@@ -16,32 +16,42 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
 
     private sealed record Taken(string Staged, WireChain Chain);
 
-    [Fact]
-    public Task After_retention_deleted_the_old_end_sql_server_restores_the_exact_cutoff() => RetentionServiceWorld.RunAsync(async world =>
+    private sealed class History(MsSqlFixture sql, string source, RetentionServiceWorld world, BackupStoreHarness harness, StoreAgent agent, BackupJob job)
     {
-        var source = $"bp_it_ret_{sql.Suffix}";
-        await sql.CreateScratchDatabaseAsync(source);
-        await sql.ExecuteAsync($"ALTER DATABASE [{source}] SET RECOVERY FULL");
-        await sql.ExecuteAsync($"CREATE TABLE [{source}].dbo.Rows (Value int NOT NULL)");
-        world.Resolver.Add(BackupPlatform.StorageProviders.Abstractions.StorageProviderId.Central, "local", null, world.Storage);
-        var harness = world.Harness;
-        var store = harness.Store();
-        var agent = await harness.AddAgentAsync();
-        var job = await RetentionRestorePathTests.AddChainJobAsync(harness, agent,
-            RetentionKit.Policy(keepFor: TimeSpan.FromDays(10), grace: TimeSpan.FromHours(1)), differentials: true);
-        var keys = new Dictionary<string, string>();
-        var row = 0;
+        private readonly RunStoreFacade _store = harness.Store();
 
-        async Task Insert()
+        public Dictionary<string, string> Keys { get; } = new();
+
+        public int Rows { get; private set; }
+
+        public async Task<IReadOnlyList<RestoreChainMember>> Members(DateTimeOffset now) =>
+            await new PostgreSqlRestorePointStore(world.DbOptions(), new MutableTenantContext(agent.TenantId))
+                .ListMembersAsync(agent.TenantId, job.Id, now, default);
+
+        public string KeyOf(Guid artifactId)
         {
-            await sql.ExecuteAsync($"INSERT [{source}].dbo.Rows VALUES ({++row})");
+            using var context = harness.Database.CreatePlatformContext();
+            return context.BackupReplicas.Single(replica => replica.ArtifactId == artifactId).Key;
+        }
+
+        public Guid ArtifactOf(string name)
+        {
+            using var context = harness.Database.CreatePlatformContext();
+            return context.BackupReplicas.Single(replica => replica.Key == Keys[name]).ArtifactId;
+        }
+
+        public Task InsertWithoutWaiting() => sql.ExecuteAsync($"INSERT [{source}].dbo.Rows VALUES ({++Rows})");
+
+        public async Task Insert()
+        {
+            await InsertWithoutWaiting();
             await Task.Delay(SecondBoundary);
         }
 
-        async Task<DateTimeOffset> ServerNow() =>
+        public async Task<DateTimeOffset> ServerNow() =>
             (DateTimeOffset)(await sql.QueryAsync("SELECT SYSDATETIMEOFFSET()"))[0][0]!;
 
-        async Task<Taken> Take(string name, string backupType)
+        public async Task<Taken> Take(string name, string backupType)
         {
             var staged = sql.StagedFileName(name);
             var path = SqlServerBackupCommandBuilder.QuoteStringLiteral(sql.Staging.ServerDirectory.Value + "/" + staged);
@@ -62,59 +72,18 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
             });
         }
 
-        async Task Publish(string name, Taken taken)
+        public async Task Publish(string name, Taken taken)
         {
-            keys[name] = $"{job.Id:N}/{name}.bak";
+            Keys[name] = $"{job.Id:N}/{name}.bak";
             var content = await File.ReadAllBytesAsync(Path.Combine(sql.Staging.AgentDirectory.Value, taken.Staged));
-            world.Place(keys[name], content: content);
+            world.Place(Keys[name], content: content);
             var at = taken.Chain.BackupFinishedAt;
-            await RetentionRestorePathTests.CompleteLogAsync(store, agent, job, name, at, taken.Chain,
-                [new BackupReplicaResult("central", "local", keys[name], content.Length, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)]);
+            await RetentionRestorePathTests.CompleteLogAsync(_store, agent, job, name, at, taken.Chain,
+                [new BackupReplicaResult("central", "local", Keys[name], content.Length, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)]);
         }
 
-        await Insert();
-        await Publish("full-a", await Take("full-a", BackupTypes.Full));
-        await Insert();
-        await Publish("log-0", await Take("log-0", BackupTypes.TransactionLog));
-        await Insert();
-        var fullB = await Take("full-b", BackupTypes.Full);
-        await Insert();
-        await Publish("full-b", fullB);
-        await Publish("log-1", await Take("log-1", BackupTypes.TransactionLog));
-        await Insert();
-        var beforeDiff = await ServerNow();
-        var rowsBeforeDiff = row;
-        await Task.Delay(SecondBoundary);
-        await Insert();
-        var lastLog = await Take("log-2", BackupTypes.TransactionLog);
-        await Publish("log-2", lastLog);
-        while (await ServerNow() < lastLog.Chain.BackupFinishedAt + SecondBoundary) await Task.Delay(TimeSpan.FromMilliseconds(100));
-        await Publish("diff", await Take("diff", BackupTypes.Differential));
-        await Insert();
-        var cutoff = await ServerNow();
-        var rowsAtCutoff = row;
-        await Task.Delay(SecondBoundary);
-        await Insert();
-        await Publish("log-3", await Take("log-3", BackupTypes.TransactionLog));
-
-        var now = cutoff + TimeSpan.FromDays(10);
-        var clock = new MutableClock(now);
-        var retention = new RetentionStoreFacade(world.DbOptions(), null, new StorageObjectProbe(world.Resolver, NullLogger<StorageObjectProbe>.Instance));
-        var service = world.Service("node-a", clock, retention);
-        await service.RunCycleAsync(default);
-        var claims = await retention.ClaimDueDeletionsAsync("node-a", now.AddHours(2), TimeSpan.FromMinutes(5), 100, default);
-        foreach (var claim in claims)
-        {
-            Assert.True(await world.Storage.DeleteAsync(new BackupPlatform.StorageProviders.Abstractions.StorageObjectKey(claim.Key), default));
-            Assert.True(await retention.CompleteDeletionAsync(claim.ReplicaId, claim.LeaseToken, now.AddHours(2), default));
-        }
-
-        Assert.Equal([keys["full-a"], keys["log-0"]], claims.Select(claim => claim.Key).Order());
-
-        var members = await new PostgreSqlRestorePointStore(world.DbOptions(), new MutableTenantContext(agent.TenantId))
-            .ListMembersAsync(agent.TenantId, job.Id, now, default);
-
-        async Task<int[]> Restore(DateTimeOffset at, string suffix, bool wholeLogs = false)
+        public async Task<int[]> Restore(IReadOnlyList<RestoreChainMember> members, DateTimeOffset at, DateTimeOffset now, string suffix,
+            bool wholeLogs = false)
         {
             var target = RestorePointResolver.Resolve(members, at, now).Target!;
             Assert.True(target.IsCovered, target.Reason);
@@ -124,10 +93,10 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
                 $"MOVE N'{file[0]}' TO N'/var/opt/mssql/data/{database}_{file[0]}{((string)file[1]! == "LOG" ? ".ldf" : ".mdf")}'"));
             foreach (var member in target.Members)
             {
-                var name = keys.Single(pair => pair.Value == KeyOf(member.ArtifactId)).Key;
+                var name = Keys.Single(pair => pair.Value == KeyOf(member.ArtifactId)).Key;
                 var staged = sql.StagedFileName(name + suffix);
                 var copy = Path.Combine(sql.Staging.AgentDirectory.Value, staged);
-                File.Copy(world.PathOf(keys[name]), copy);
+                File.Copy(world.PathOf(Keys[name]), copy);
                 if (!OperatingSystem.IsWindows())
                     File.SetUnixFileMode(copy, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
                 var path = SqlServerBackupCommandBuilder.QuoteStringLiteral(sql.Staging.ServerDirectory.Value + "/" + staged);
@@ -148,38 +117,135 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
                 await sql.ExecuteAsync($"DROP DATABASE [{database}]");
             }
         }
+    }
 
-        await using var context = harness.Database.CreatePlatformContext();
-        Dictionary<Guid, string> keyByArtifact = [];
-        void ReadKeys() => keyByArtifact = context.BackupReplicas.ToDictionary(replica => replica.ArtifactId, replica => replica.Key);
-        ReadKeys();
-        string KeyOf(Guid artifactId) => keyByArtifact[artifactId];
+    [Fact]
+    public Task After_retention_deleted_the_old_end_sql_server_restores_the_exact_cutoff() => RetentionServiceWorld.RunAsync(async world =>
+    {
+        var source = $"bp_it_ret_{sql.Suffix}";
+        await sql.CreateScratchDatabaseAsync(source);
+        await sql.ExecuteAsync($"ALTER DATABASE [{source}] SET RECOVERY FULL");
+        await sql.ExecuteAsync($"CREATE TABLE [{source}].dbo.Rows (Value int NOT NULL)");
+        world.Resolver.Add(BackupPlatform.StorageProviders.Abstractions.StorageProviderId.Central, "local", null, world.Storage);
+        var harness = world.Harness;
+        var agent = await harness.AddAgentAsync();
+        var job = await RetentionRestorePathTests.AddChainJobAsync(harness, agent,
+            RetentionKit.Policy(keepFor: TimeSpan.FromDays(10), grace: TimeSpan.FromHours(1)), differentials: true);
+        var history = new History(sql, source, world, harness, agent, job);
 
-        Assert.Equal(Enumerable.Range(1, rowsAtCutoff), await Restore(cutoff, "cutoff"));
-        Assert.Equal(Enumerable.Range(1, rowsBeforeDiff), await Restore(beforeDiff, "between"));
+        await history.Insert();
+        await history.Publish("full-a", await history.Take("full-a", BackupTypes.Full));
+        await history.Insert();
+        await history.Publish("log-0", await history.Take("log-0", BackupTypes.TransactionLog));
+        await history.Insert();
+        var fullB = await history.Take("full-b", BackupTypes.Full);
+        await history.Insert();
+        await history.Publish("full-b", fullB);
+        await history.Publish("log-1", await history.Take("log-1", BackupTypes.TransactionLog));
+        await history.Insert();
+        var beforeDiff = await history.ServerNow();
+        var rowsBeforeDiff = history.Rows;
+        await Task.Delay(SecondBoundary);
+        await history.Insert();
+        var lastLog = await history.Take("log-2", BackupTypes.TransactionLog);
+        await history.Publish("log-2", lastLog);
+        while (await history.ServerNow() < lastLog.Chain.BackupFinishedAt + SecondBoundary) await Task.Delay(TimeSpan.FromMilliseconds(100));
+        await history.Publish("diff", await history.Take("diff", BackupTypes.Differential));
+        await history.Insert();
+        var cutoff = await history.ServerNow();
+        var rowsAtCutoff = history.Rows;
+        await Task.Delay(SecondBoundary);
+        await history.Insert();
+        await history.Publish("log-3", await history.Take("log-3", BackupTypes.TransactionLog));
+
+        var now = cutoff + TimeSpan.FromDays(10);
+        var clock = new MutableClock(now);
+        var retention = new RetentionStoreFacade(world.DbOptions(), null, new StorageObjectProbe(world.Resolver, NullLogger<StorageObjectProbe>.Instance));
+        var service = world.Service("node-a", clock, retention);
+        await service.RunCycleAsync(default);
+        var claims = await retention.ClaimDueDeletionsAsync("node-a", now.AddHours(2), TimeSpan.FromMinutes(5), 100, default);
+        foreach (var claim in claims)
+        {
+            Assert.True(await world.Storage.DeleteAsync(new BackupPlatform.StorageProviders.Abstractions.StorageObjectKey(claim.Key), default));
+            Assert.True(await retention.CompleteDeletionAsync(claim.ReplicaId, claim.LeaseToken, now.AddHours(2), default));
+        }
+
+        Assert.Equal([history.Keys["full-a"], history.Keys["log-0"]], claims.Select(claim => claim.Key).Order());
+
+        var members = await history.Members(now);
+
+        Assert.Equal(Enumerable.Range(1, rowsAtCutoff), await history.Restore(members, cutoff, now, "cutoff"));
+        Assert.Equal(Enumerable.Range(1, rowsBeforeDiff), await history.Restore(members, beforeDiff, now, "between"));
 
         DateTimeOffset shared = default;
         string[] sameSecond = [];
         for (var attempt = 0; attempt < 30 && sameSecond.Length == 0; attempt++)
         {
             await sql.ExecuteAsync("WHILE DATEPART(millisecond, SYSDATETIME()) > 100 WAITFOR DELAY '00:00:00.010'");
-            await sql.ExecuteAsync($"INSERT [{source}].dbo.Rows VALUES ({++row})");
-            var first = await Take($"same-a{attempt}", BackupTypes.TransactionLog);
-            await sql.ExecuteAsync($"INSERT [{source}].dbo.Rows VALUES ({++row})");
-            var second = await Take($"same-b{attempt}", BackupTypes.TransactionLog);
-            await Publish($"same-a{attempt}", first);
-            await Publish($"same-b{attempt}", second);
+            await history.InsertWithoutWaiting();
+            var first = await history.Take($"same-a{attempt}", BackupTypes.TransactionLog);
+            await history.InsertWithoutWaiting();
+            var second = await history.Take($"same-b{attempt}", BackupTypes.TransactionLog);
+            await history.Publish($"same-a{attempt}", first);
+            await history.Publish($"same-b{attempt}", second);
             if (first.Chain.BackupFinishedAt != second.Chain.BackupFinishedAt) continue;
             shared = second.Chain.BackupFinishedAt;
-            sameSecond = [keys[$"same-a{attempt}"], keys[$"same-b{attempt}"]];
+            sameSecond = [history.Keys[$"same-a{attempt}"], history.Keys[$"same-b{attempt}"]];
         }
         Assert.NotEmpty(sameSecond);
-        members = await new PostgreSqlRestorePointStore(world.DbOptions(), new MutableTenantContext(agent.TenantId))
-            .ListMembersAsync(agent.TenantId, job.Id, now, default);
-        ReadKeys();
+        members = await history.Members(now);
 
-        Assert.Equal(sameSecond, RestorePointResolver.Resolve(members, shared, now).Target!.Members.TakeLast(2).Select(member => KeyOf(member.ArtifactId)));
-        Assert.Equal(Enumerable.Range(1, row), await Restore(shared, "same", wholeLogs: true));
+        Assert.Equal(sameSecond, RestorePointResolver.Resolve(members, shared, now).Target!.Members.TakeLast(2).Select(member => history.KeyOf(member.ArtifactId)));
+        Assert.Equal(Enumerable.Range(1, history.Rows), await history.Restore(members, shared, now, "same", wholeLogs: true));
+    });
+
+    [Fact]
+    public Task A_log_kept_after_the_marking_is_restored_by_sql_server_after_the_deletions() => RetentionServiceWorld.RunAsync(async world =>
+    {
+        var source = $"bp_it_kept_{sql.Suffix}";
+        await sql.CreateScratchDatabaseAsync(source);
+        await sql.ExecuteAsync($"ALTER DATABASE [{source}] SET RECOVERY FULL");
+        await sql.ExecuteAsync($"CREATE TABLE [{source}].dbo.Rows (Value int NOT NULL)");
+        world.Resolver.Add(BackupPlatform.StorageProviders.Abstractions.StorageProviderId.Central, "local", null, world.Storage);
+        var harness = world.Harness;
+        var agent = await harness.AddAgentAsync();
+        var job = await RetentionRestorePathTests.AddChainJobAsync(harness, agent,
+            RetentionKit.Policy(keepFor: TimeSpan.FromDays(1), grace: TimeSpan.FromHours(1)), differentials: true);
+        var history = new History(sql, source, world, harness, agent, job);
+
+        async Task TakeAndPublish(string name, string backupType)
+        {
+            await history.Insert();
+            await history.Publish(name, await history.Take(name, backupType));
+        }
+
+        await TakeAndPublish("old-full", BackupTypes.Full);
+        await TakeAndPublish("full", BackupTypes.Full);
+        await TakeAndPublish("early-log", BackupTypes.TransactionLog);
+        await TakeAndPublish("diff", BackupTypes.Differential);
+        await TakeAndPublish("log", BackupTypes.TransactionLog);
+        await TakeAndPublish("kept-log", BackupTypes.TransactionLog);
+        var rowsAtKept = history.Rows;
+        await TakeAndPublish("later-log", BackupTypes.TransactionLog);
+        await TakeAndPublish("next-full", BackupTypes.Full);
+
+        var now = await history.ServerNow() + TimeSpan.FromDays(10);
+        var due = now.AddHours(2);
+        var retention = new RetentionStoreFacade(world.DbOptions(), null, new StorageObjectProbe(world.Resolver, NullLogger<StorageObjectProbe>.Instance));
+        await retention.ApplyExpiredRetentionAsync(now, 1000, default);
+        var cancelled = await retention.CancelDeleteAsync(agent.TenantId, history.ArtifactOf("kept-log"), now, default, Guid.NewGuid());
+        Assert.Equal(BackupArtifactCancelKind.Restored, cancelled.Kind);
+        var claims = await retention.ClaimDueDeletionsAsync("node-a", due, TimeSpan.FromMinutes(5), 100, default);
+        foreach (var claim in claims)
+        {
+            Assert.True(await world.Storage.DeleteAsync(new BackupPlatform.StorageProviders.Abstractions.StorageObjectKey(claim.Key), default));
+            Assert.True(await retention.CompleteDeletionAsync(claim.ReplicaId, claim.LeaseToken, due, default));
+        }
+
+        Assert.Equal(new[] { "early-log", "later-log", "old-full" }.Select(name => history.Keys[name]).Order(), claims.Select(claim => claim.Key).Order());
+        var members = await history.Members(due);
+        var at = members.Single(member => member.ArtifactId == history.ArtifactOf("kept-log")).BackupFinishedAt;
+        Assert.Equal(Enumerable.Range(1, rowsAtKept), await history.Restore(members, at, due, "kept", wholeLogs: true));
     });
 
     [Fact]

@@ -6,7 +6,7 @@ public sealed record RetentionCopy(Guid ReplicaId, bool Evidence, bool Going, st
 
 public sealed record RetentionBackup(Guid ArtifactId, string Database, Guid? FamilyId, string BackupType, DateTimeOffset FinishedAt,
     DateTimeOffset ProvenThrough, bool Successful, IReadOnlyList<RetentionCopy> Copies, Guid ForkId = default, decimal FirstLsn = 0, decimal LastLsn = 0,
-    decimal? DifferentialBaseLsn = null);
+    decimal? DifferentialBaseLsn = null, bool KeptByCustomer = false);
 
 public sealed class RetentionCut(IReadOnlyList<RetentionBackup> backups, IReadOnlyList<RestoreChainMember> members, string currentDatabase,
     Func<RetentionCopy, Task<bool>> isConfirmed)
@@ -22,6 +22,7 @@ public sealed class RetentionCut(IReadOnlyList<RetentionBackup> backups, IReadOn
         if (await NewestConfirmedAsync(_newestFirst) is not { } newest) return expired;
         var current = _newestFirst.Where(IsCurrent).ToArray();
         var newestCurrent = await NewestConfirmedAsync(current);
+        var neededByKept = RestorePathsOfKept();
         var cutoff = newest.Backup.ProvenThrough < dueBefore ? newest.Backup.ProvenThrough : dueBefore;
         Guid?[] kept = [newest.Backup.ArtifactId, newestCurrent?.Backup.ArtifactId];
 
@@ -49,7 +50,7 @@ public sealed class RetentionCut(IReadOnlyList<RetentionBackup> backups, IReadOn
             else older = stream.Where(backup => backup.FinishedAt < cutoff);
 
             if (witness is null) continue;
-            expired.UnionWith(older.Where(backup => !kept.Contains(backup.ArtifactId))
+            expired.UnionWith(older.Where(backup => !kept.Contains(backup.ArtifactId) && !neededByKept.Contains(backup.ArtifactId))
                 .SelectMany(backup => backup.Copies)
                 .Where(copy => copy.AgentDestination is { } destination
                     ? witness.AgentDestinations.Contains(destination) || witness.Backend && copy.CurrentDestination
@@ -107,11 +108,7 @@ public sealed class RetentionCut(IReadOnlyList<RetentionBackup> backups, IReadOn
 
     private async Task<Witness?> AnchorAsync(Guid family, IEnumerable<RetentionBackup> newestFirst, DateTimeOffset cutoff)
     {
-        var chain = members.Where(member => member.DatabaseFamilyId == family).ToArray();
-        var present = newestFirst.Where(StillExists).Select(backup => backup.ArtifactId).ToHashSet();
-        var potential = chain.Select(member => !member.IsRestorable && present.Contains(member.ArtifactId) ? member with { IsRestorable = true } : member).ToArray();
-        RestoreChainMember[][] chains = potential.SequenceEqual(chain) ? [chain] : [chain, potential];
-        RestoreChainMember[][] views = [.. chains.SelectMany(all => all.GroupBy(member => member.RecoveryForkId).Select(fork => fork.ToArray()).Prepend(all))];
+        RestoreChainMember[][] views = [.. Chains(family, newestFirst).SelectMany(all => all.GroupBy(member => member.RecoveryForkId).Select(fork => fork.ToArray()).Prepend(all))];
         var promised = views.Select(view => Ranges(view, cutoff)).ToArray();
         foreach (var full in newestFirst.Where(backup => backup.BackupType == BackupTypes.Full && backup.FinishedAt <= cutoff))
         {
@@ -120,6 +117,30 @@ public sealed class RetentionCut(IReadOnlyList<RetentionBackup> backups, IReadOn
                 return witness;
         }
         return null;
+    }
+
+    private RestoreChainMember[][] Chains(Guid family, IEnumerable<RetentionBackup> stream)
+    {
+        var chain = members.Where(member => member.DatabaseFamilyId == family).ToArray();
+        var present = stream.Where(StillExists).Select(backup => backup.ArtifactId).ToHashSet();
+        var potential = chain.Select(member => !member.IsRestorable && present.Contains(member.ArtifactId) ? member with { IsRestorable = true } : member).ToArray();
+        return potential.SequenceEqual(chain) ? [chain] : [chain, potential];
+    }
+
+    private HashSet<Guid> RestorePathsOfKept()
+    {
+        var needed = new HashSet<Guid>();
+        foreach (var stream in _newestFirst.Where(backup => backup.FamilyId is not null).GroupBy(backup => backup.FamilyId!.Value))
+        {
+            var keptIds = stream.Where(backup => backup.KeptByCustomer && StillExists(backup)).Select(backup => backup.ArtifactId).ToArray();
+            if (keptIds.Length == 0) continue;
+            foreach (var chain in Chains(stream.Key, stream))
+            {
+                var paths = RestorePointResolver.Paths(chain);
+                foreach (var keptId in keptIds) needed.UnionWith(RestorePointResolver.WayTo(paths, keptId));
+            }
+        }
+        return needed;
     }
 
     private static bool HasCrossingLog(RetentionBackup full, IEnumerable<RetentionBackup> stream) =>
