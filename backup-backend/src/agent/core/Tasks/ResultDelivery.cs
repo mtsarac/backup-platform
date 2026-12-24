@@ -5,7 +5,7 @@ namespace BackupPlatform.Agent.Core.Tasks;
 
 internal static class ResultDelivery
 {
-    private static readonly TimeSpan Retry = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan MinimumDelay = TimeSpan.FromSeconds(2);
 
     public static async Task<int?> SendAsync<T>(Func<T, Task<AgentBackendResult<bool>>> send, Func<TimeSpan, Task> wait,
         ILogger logger, CancellationToken cancellationToken, params T[] reports)
@@ -17,11 +17,12 @@ internal static class ResultDelivery
             if (response.IsSuccess) return index;
             if (BackupTaskLease.IsRetryable(response.Failure))
             {
-                await wait(response.Failure.RetryAfter is { } requested && requested > Retry ? requested : Retry).ConfigureAwait(false);
+                await wait(response.Failure.RetryAfter is { } requested && requested > MinimumDelay ? requested : MinimumDelay).ConfigureAwait(false);
                 continue;
             }
+            logger.LogWarning("The platform refused the {Report} report {Attempt} of {Attempts} for good (HTTP {StatusCode}).",
+                typeof(T).Name, index + 1, reports.Length, response.Failure.StatusCode);
             if (response.Failure.Kind == AgentBackendFailureKind.Unauthorized) return null;
-            logger.LogWarning("The platform refused a task result for good (HTTP {StatusCode}).", response.Failure.StatusCode);
             index++;
         }
         return null;

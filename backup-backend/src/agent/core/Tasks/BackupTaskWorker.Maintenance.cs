@@ -92,9 +92,9 @@ public sealed partial class BackupTaskWorker
         if (accepted > 0) await RemoveLocalCopiesAsync(task, completion, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task RemoveLocalCopiesAsync(BackupTaskSnapshot task, BackupTaskCompletionRequest refused, CancellationToken cancellationToken)
+    private async Task RemoveLocalCopiesAsync(BackupTaskSnapshot task, BackupTaskCompletionRequest completion, CancellationToken cancellationToken)
     {
-        foreach (var written in refused.Destinations.Where(destination => destination.Upload == "Succeeded"))
+        foreach (var written in completion.Destinations.Where(destination => destination.Upload == "Succeeded"))
         {
             if (_localCopies is null || written.Key is null
                 || !ManagedBackupLayout.TryParseStorageKey(written.Key, out var layout) || layout?.AttemptId != task.AttemptId) continue;
