@@ -116,9 +116,7 @@ public static class AgentTransportServiceCollectionExtensions
             })
             .ConfigurePrimaryHttpMessageHandler(AgentMtlsTransport.CreateHandler)
             .SetHandlerLifetime(TimeSpan.FromMinutes(2));
-        services.AddHttpClient("presigned-storage", client => client.Timeout = Timeout.InfiniteTimeSpan)
-            .ConfigurePrimaryHttpMessageHandler(static _ => AgentOutboundGuard.CreateHandler())
-            .SetHandlerLifetime(TimeSpan.FromMinutes(2));
+        services.AddKeyedSingleton<HttpClient>("presigned-storage", static (_, _) => new HttpClient(AgentOutboundGuard.CreateHandler()) { Timeout = Timeout.InfiniteTimeSpan });
         services.AddTransient<ITaskStorageProviderFactory>(provider =>
         {
             var clients = provider.GetRequiredService<IHttpClientFactory>();
@@ -126,7 +124,10 @@ public static class AgentTransportServiceCollectionExtensions
                 clients.CreateClient(nameof(HttpTaskStorageProviderFactory)),
                 provider.GetRequiredService<AgentBackendEndpoint>(),
                 provider.GetRequiredService<IAgentCredentialStore>(),
-                storageHttp: clients.CreateClient("presigned-storage"));
+                windowsSession: provider.GetService<BackupPlatform.StorageProviders.Abstractions.IWindowsNetworkSession>(),
+                sftpNetwork: provider.GetService<BackupPlatform.StorageProviders.Sftp.SftpNetworkOptions>(),
+                time: provider.GetRequiredService<TimeProvider>(),
+                storageHttp: provider.GetRequiredKeyedService<HttpClient>("presigned-storage"));
         });
         services.AddHttpClient<IRetainedUploadAborter, HttpRetainedUploadAborter>(client =>
             {
