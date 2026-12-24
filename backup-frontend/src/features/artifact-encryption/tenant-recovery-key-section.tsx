@@ -30,7 +30,7 @@ export function TenantKeysSection({ tenantId, tenantName, encryption }: { tenant
   useLanguage()
   const { tenantRecovery, wrapKey } = encryption
   return <>
-    <Section card title={tx("Yedeklerinizin şifreleme koruması")} description={tx("Bu durum şifreli yedeklerin anahtar korumasını gösterir; tüm yedeklerin şifreli olduğu anlamına gelmez.")}>
+    <Section title={tx("Yedeklerinizin şifreleme koruması")} description={tx("Bu durum şifreli yedeklerin anahtar korumasını gösterir; tüm yedeklerin şifreli olduğu anlamına gelmez.")}>
       <div className="space-y-4">
         <p className="max-w-3xl text-sm text-foreground">{tx("Kurtarma anahtarı, şifreli yedeklerinizi platformun anahtarı olmadan açabilmeniz için oluşturduğunuz anahtar çiftidir. Özel anahtar yalnızca sizde kalır; sunucu yalnızca genel anahtarı saklar. Özel anahtarı kaybederseniz, bu anahtarla korunan yedeklerinizi platform dahil kimse geri getiremez.")}</p>
         {tenantRecovery
@@ -123,7 +123,7 @@ export function RecoveryKeyManager({ tenantId, tenantName, encryption, platformV
         : ''
 
   return <>
-    {(large || platformView) && <Section card headingRef={platformView ? focusOnMount : undefined} title={platformView ? tx("Çalışma alanı kurtarma anahtarı") : tx("Kendi kurtarma anahtarınız")}
+    {(large || platformView) && <Section headingRef={platformView ? focusOnMount : undefined} title={platformView ? tx("Çalışma alanı kurtarma anahtarı") : tx("Kendi kurtarma anahtarınız")}
       description={platformView ? tx("Genel anahtar yalnızca bundan sonra oluşturulan şifreli yedeklere eklenir; eski dosyalar değişmez.") : tx("Genel anahtarınız yalnızca bundan sonra oluşturulan şifreli yedeklere eklenir; eski dosyalar değişmez.")}
       actions={tenantRecovery && <Button variant="outline" onClick={() => { remove.reset(); setRemoving(true) }}>{tx("Anahtarı kaldır")}</Button>}>
       <div className="space-y-4">
@@ -171,7 +171,7 @@ export function RecoveryKeyManager({ tenantId, tenantName, encryption, platformV
       </div>
     </Section>}
 
-    {(large || platformView) && <Section>
+    {(large || platformView) && <Section plain>
       <details open={advancedOpen} className="group text-sm">
         <summary onClick={event => { event.preventDefault(); setAdvancedOpen(open => !open) }} className={cn(disclosureTriggerClass, 'list-none group-open:text-foreground [&::-webkit-details-marker]:hidden')}><DisclosureChevron className="group-open:rotate-90" />{tx('Gelişmiş')}</summary>
         <p className="pt-2 text-sm text-muted-foreground">{tx("Anahtar çiftini başka bir araçla oluşturduysanız genel anahtarı buradan yükleyebilirsiniz. Özel anahtarınızı asla yüklemeyin.")}</p>

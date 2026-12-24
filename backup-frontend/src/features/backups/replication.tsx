@@ -136,7 +136,7 @@ export function ReplicationSection({ replication, ...controls }: RepairControls 
   useLanguage()
   if (!replication) return null
   return (
-    <Section card flush={replication.destinations.length > 0} title={tx("Kopyalar")} description={replicationCounts(replication)} actions={<ReplicationBadge replication={replication} />}>
+    <Section flush={replication.destinations.length > 0} title={tx("Kopyalar")} description={replicationCounts(replication)} actions={<ReplicationBadge replication={replication} />}>
       <div className="space-y-3">
         {replication.status === 'Degraded' && <Notice tone="warning">{tx("Yedek kullanılabilir; sağlam kopyalardan indirme ve geri yükleme yapılabilir.")}</Notice>}
         {replication.status === 'InsufficientReplicas' && <Notice tone="warning">{tx("Gereken sayıda sağlam kopya yok; yine de sağlam kopyalardan indirme ve geri yükleme yapılabilir.")}</Notice>}

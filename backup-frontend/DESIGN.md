@@ -63,8 +63,7 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 ## Shared patterns
 
 - `PageHeader` MUST be used once per page and once per layout, above the tab content, holding the only `h1`, optional breadcrumbs, an optional meta row, the description and the right-side actions. Tabs MUST sit below it. (human review)
-- `Section` MUST be a bordered card from the shared component, never a border drawn by a page. It has a title, an optional description, an optional action on the same header row and the content. (component test; pending #1034)
-- The shared card MUST be introduced with the old default, pages MUST move over in groups, and the card MUST become the default only after that. A step MUST NOT leave a nested card. (component test; pending #1034)
+- `Section` MUST be a bordered card from the shared component, never a border drawn by a page. It has a title, an optional description, an optional action on the same header row and the content. (component test)
 - A `Section` MUST NOT nest in another `Section` or in a card. A table MUST stand in its own frame instead of inside a section card. (human review)
 - Filter and search controls MUST sit in one toolbar row above the list, wrapping only when space runs out. Active filters MUST be visible and cleared in one action. (component test)
 - Form fields MUST come from `Field` plus `components/ui` controls, with label, hint and error bound for accessibility. A dialog form MUST use the shared dialog pattern. A validation message MUST say what is wrong and how to fix it. (component test)

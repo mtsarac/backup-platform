@@ -106,7 +106,7 @@ export function JobSections({ job, initialEdit, onOpenChange, children }: { job:
   if (editing) {
     const title = sectionTitle(editing)
     return <>
-      <Section card title={title} headingRef={heading}>
+      <Section title={title} headingRef={heading}>
         <form noValidate aria-label={title} className="space-y-4" onSubmit={submit}>
           {editing === 'source' && <SourceFields form={form} />}
           {editing === 'storage' && <StorageStep form={form} />}
@@ -126,7 +126,7 @@ export function JobSections({ job, initialEdit, onOpenChange, children }: { job:
       <DiscardDialog open={discarding} title={tx('Değişiklikler kaydedilmedi')} onClose={() => setDiscarding(false)} onDiscard={stop} />
     </>
   }
-  return <>{children}<Section card title={tx('İş ayarları')}>
+  return <>{children}<Section title={tx('İş ayarları')}>
     <SettingRows>
       {editSections.map(section => <SettingRow key={section} name={sectionTitle(section)} value={value(section)} action={change(section, sectionTitle(section))} />)}
       <SettingRow name={tx('Yükleme hızı sınırı')} value={profile ? `${limitText} · ${profile}` : limitText} action={change('bandwidth', tx('Yükleme hızı sınırı'))} />

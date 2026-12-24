@@ -38,7 +38,7 @@ function DownloadController({ tenantId, artifactId, eligible, hidden }: { tenant
     try { await navigator.clipboard.writeText(availability.data!.checksum); setCopyNotice(tx('Checksum kopyalandı.')) }
     catch { setCopyNotice(tx('Checksum kopyalanamadı. Değeri seçerek kopyalayabilirsiniz.')) }
   }
-  return <Section card title={tx("Download Backup")} description={tx("Harici depolama indirmeleri yetkili Agent üzerinden doğrudan diske aktarılır; platform depolaması tarayıcının indirme yöneticisini kullanır.")} className="max-w-3xl">
+  return <Section title={tx("Download Backup")} description={tx("Harici depolama indirmeleri yetkili Agent üzerinden doğrudan diske aktarılır; platform depolaması tarayıcının indirme yöneticisini kullanır.")} className="max-w-3xl">
     <div className="space-y-4">
       {availability.isPending && <p role="status" className="text-sm text-muted-foreground">{tx("İndirme kullanılabilirliği kontrol ediliyor…")}</p>}
       {availability.error ? <ErrorNotice error={availability.error} onRetry={() => void availability.refetch()} /> : null}

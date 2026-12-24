@@ -47,7 +47,7 @@ export function PlatformNotificationTransportsPage() {
     {(!row.open || !large) && <>
       <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending || retention.isPending} error={null}>
         {failure && <QueryState forbiddenMessage={platformOnlyMessage} isPending={false} error={failure} />}
-        {(email || retention.data) && <Section card title={tx('Bildirim gönderimi')}>
+        {(email || retention.data) && <Section title={tx('Bildirim gönderimi')}>
           <SettingRows>
             {email && transport('email', tx('E-posta (SMTP)'), email, email.fromAddress, tx('SMTP parolası'), email.hasSecret)}
             {sms && transport('sms', tx('SMS ağ geçidi'), sms, sms.sender, tx('SMS kimlik bilgisi'), sms.hasSecret)}

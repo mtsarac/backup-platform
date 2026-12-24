@@ -22,7 +22,7 @@ export function RestoreStatusCard({ restore, progress, targetState, children }: 
   const verification = test ? restore.result?.verification : undefined
   const checks = verification?.checks ?? []
   const settled = test && Boolean(restore.verificationOutcome || verification)
-  return <Section card title={test ? tx("Restore testi sonucu") : tx("Geri yükleme özeti")} description={test && restore.verificationOutcome !== 'Failed' ? tx("Test geçici bir Database'e geri yükler; kullanıcının Database'i değiştirilmez.") : undefined}>
+  return <Section title={test ? tx("Restore testi sonucu") : tx("Geri yükleme özeti")} description={test && restore.verificationOutcome !== 'Failed' ? tx("Test geçici bir Database'e geri yükler; kullanıcının Database'i değiştirilmez.") : undefined}>
     <div className="space-y-3">
       {test && !settled && <p className="text-sm text-muted-foreground">{tx("Test henüz sonuçlanmadı.")}</p>}
       {test && restore.verificationOutcome === 'Failed' && (restore.reason || restore.failureCode) && <VerificationFailure restore={restore} />}

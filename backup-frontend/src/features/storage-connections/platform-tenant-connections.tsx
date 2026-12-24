@@ -48,7 +48,7 @@ export function PlatformTenantConnections({ tenantId, tenantName, editable: allo
     { value: '', label: tx('Tümü'), count: all.length },
     ...providersPresent.map(([value, label]) => ({ value, label: tx(label), count: all.filter(item => item.providerType === value).length })),
   ], onChange: value => state.setFilter('provider', value) }]
-  return <Section card flush title={tx("Depolama bağlantıları")} description={tx("Tenant'ın backup hedefleri. Devre dışı bırakmak yalnızca yeni backup'ları engeller; mevcut Replica'lar silinmez.")}
+  return <Section flush title={tx("Depolama bağlantıları")} description={tx("Tenant'ın backup hedefleri. Devre dışı bırakmak yalnızca yeni backup'ları engeller; mevcut Replica'lar silinmez.")}
     actions={editable && <Button variant="outline" size="sm" onClick={() => setAdding(true)}><Plus className="size-3.5" aria-hidden="true" />{tx("Managed target ekle")}</Button>}>
     {isForbidden(connections.error)
       ? <AccessDenied what={platformOnlyMessage()} />

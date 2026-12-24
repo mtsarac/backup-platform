@@ -21,11 +21,11 @@ describe('Section', () => {
     expect(within(region).getByText('içerik')).toBeInTheDocument()
   })
 
-  it('draws a card only when asked, and never around a table section', () => {
+  it('draws a card by default, and leaves plain sections and flush table sections unframed', () => {
     render(<>
-      <Section title="Plain">a</Section>
-      <Section title="Boxed" card>b</Section>
-      <Section title="Listed" card flush>c</Section>
+      <Section plain title="Plain">a</Section>
+      <Section title="Boxed">b</Section>
+      <Section flush title="Listed">c</Section>
     </>)
     const card = (name: string) => screen.getByRole('region', { name }).getAttribute('data-slot')
     expect(card('Plain')).toBeNull()
@@ -33,10 +33,10 @@ describe('Section', () => {
     expect(card('Listed')).toBeNull()
   })
 
-  it('frames the table of a page that has not moved to cards, and leaves a moved table section to the table', () => {
+  it('frames the table of a plain section, and leaves a flush table section to the table', () => {
     render(<>
-      <Section title="Old" flush>a</Section>
-      <Section title="New" card flush>b</Section>
+      <Section plain flush title="Old">a</Section>
+      <Section flush title="New">b</Section>
     </>)
     const framed = (name: string) => screen.getByRole('region', { name }).querySelector('[data-slot=table-frame]') !== null
     expect(framed('Old')).toBe(true)
@@ -45,9 +45,9 @@ describe('Section', () => {
 
   it('marks a danger zone with and without the card', () => {
     render(<>
-      <Section title="Sil" tone="danger">x</Section>
-      <Section title="Hesabı sil" card tone="danger">y</Section>
-      <Section title="Profil" card>z</Section>
+      <Section plain title="Sil" tone="danger">x</Section>
+      <Section title="Hesabı sil" tone="danger">y</Section>
+      <Section title="Profil">z</Section>
     </>)
     const tone = (name: string) => screen.getByRole('region', { name }).getAttribute('data-tone')
     expect(tone('Sil')).toBe('danger')
