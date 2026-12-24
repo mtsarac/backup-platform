@@ -7,6 +7,7 @@ public static class NotificationTransports
 {
     public const string Email = "email";
     public const string Sms = "sms";
+    public const string Webhook = "webhook";
 
     public static string? KeyOf(NotificationChannelKind kind) => kind switch
     {
@@ -15,7 +16,7 @@ public static class NotificationTransports
         _ => null
     };
 
-    public static bool IsValid(string? key) => key is Email or Sms;
+    public static bool IsValid(string? key) => key is Email or Sms or Webhook;
 }
 
 public sealed class NotificationTransportSettings
@@ -45,7 +46,9 @@ public sealed class NotificationTransportSettings
     public string? SecretReference { get; private set; }
     public DateTimeOffset? SecretUpdatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
+    public string? Version { get; private set; }
 
+    public void SetVersion(string? version) => Version = version;
     public bool HasSecret => SecretReference is not null;
 
     public bool Apply(bool enabled, IReadOnlyDictionary<string, string> configuration, DateTimeOffset now)

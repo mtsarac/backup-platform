@@ -4,13 +4,14 @@ using BackupPlatform.BackupProviders.MSSQL;
 using BackupPlatform.BackupProviders.MSSQL.Backup;
 using BackupPlatform.BackupProviders.MSSQL.Connectivity;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.MsSql;
 
 public sealed record StagedRestoreSource(string Database, string FileName, DatabaseServerPath ServerPath, string AgentPath, long SizeBytes);
 
-public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
+public sealed class MsSqlRestoreHarness(MsSqlFixture fixture, ILogger<SqlServerRestoreProvider>? logger = null) : IAsyncDisposable
 {
     private static readonly ConditionalWeakTable<MsSqlFixture, BackupCache> Caches = new();
 
@@ -20,7 +21,7 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
 
     public MsSqlFixture Fixture => fixture;
 
-    public SqlServerRestoreProvider Provider { get; } = new(NullLogger<SqlServerRestoreProvider>.Instance);
+    public SqlServerRestoreProvider Provider { get; } = new(logger ?? NullLogger<SqlServerRestoreProvider>.Instance);
 
     public const int SourceRows = 3000;
 
@@ -125,7 +126,7 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
     public async Task<string> CreateTargetAsync(string tag, int rows = 1)
     {
         var name = NewName(tag);
-        await fixture.ExecuteAsync($"CREATE DATABASE {Quote(name)}");
+        await fixture.ExecuteCreatingAsync(name, $"CREATE DATABASE {Quote(name)}");
         await ExecuteInAsync(name, "CREATE TABLE dbo.Notes (Id int IDENTITY PRIMARY KEY, Body nvarchar(400) NOT NULL); CREATE TABLE dbo.OnlyInTarget (Id int)");
         await ExecuteInAsync(name, $"INSERT dbo.Notes (Body) SELECT TOP ({rows}) N'target marker' FROM sys.all_columns");
         return name;

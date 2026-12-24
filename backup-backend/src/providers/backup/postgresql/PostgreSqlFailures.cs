@@ -6,7 +6,7 @@ namespace BackupPlatform.BackupProviders.PostgreSql;
 
 internal static class PostgreSqlFailures
 {
-    public static PostgreSqlToolFailure FromConnection(DatabaseProviderException error)
+    public static PostgreSqlToolFailure FromConnection(DatabaseProviderException error, string unmappedReason = PostgreSqlReasons.MetadataUnavailable)
     {
         if (PostgreSqlSession.IsDatabaseMissing(error))
             return new(PostgreSqlReasons.DatabaseNotFound, "The database does not exist on this server.", BackupFailureCause.DatabaseNotFound);
@@ -19,7 +19,7 @@ internal static class PostgreSqlFailures
             DatabaseFailureKind.ServerCertificateUntrusted => new(PostgreSqlReasons.ServerCertificateUntrusted, error.Message, BackupFailureCause.ServerCertificateUntrusted),
             DatabaseFailureKind.ServerTlsUnavailable => new(PostgreSqlReasons.ServerTlsUnavailable, error.Message, BackupFailureCause.ServerTlsUnavailable),
             DatabaseFailureKind.Unreachable => new(PostgreSqlReasons.ServerUnreachable, error.Message, BackupFailureCause.DatabaseUnavailable),
-            _ => new(PostgreSqlReasons.MetadataUnavailable, error.Message, BackupFailureCause.Unclassified)
+            _ => new(unmappedReason, error.Message, BackupFailureCause.Unclassified)
         };
     }
 

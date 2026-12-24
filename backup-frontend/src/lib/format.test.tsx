@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { RelativeTime } from '@/components/data/relative-time'
 import { changeLanguage } from '@/lib/i18n/runtime'
-import { formatBytes, formatDateTime, formatDuration, formatRelativeTime, formatSeconds } from './format'
+import { formatBytes, formatDateTime, formatDuration, formatNumber, formatPercent, formatRelativeTime, formatSeconds, formatSpeed, formatTimeOnly } from './format'
 
 const now = new Date('2026-10-06T12:00:00Z')
 
@@ -72,5 +72,89 @@ describe('RelativeTime', () => {
   it('renders a dash when there is no time', () => {
     render(<RelativeTime value={null} />)
     expect(screen.getByText('-')).toBeInTheDocument()
+  })
+})
+
+describe('missing, zero and very large values', () => {
+  it('shows a dash for missing or unusable sizes, never zero or NaN', () => {
+    expect(formatBytes(null)).toBe('-')
+    expect(formatBytes(undefined)).toBe('-')
+    expect(formatBytes(Number.NaN)).toBe('-')
+    expect(formatSeconds(Number.NaN)).toBe('-')
+    expect(formatDuration('not a date', '2026-10-06T11:00:00Z')).toBe('-')
+    expect(formatDuration('2026-10-06T10:00:00Z', 'not a date')).toBe('-')
+    expect(formatDateTime('not a date')).toBe('-')
+  })
+
+  it('keeps a measured zero as zero', () => {
+    expect(formatBytes(0)).toBe('0 MB')
+    expect(formatNumber(0)).toBe('0')
+    expect(formatPercent(0)).toBe('%0')
+    expect(formatSpeed(0)).toBe('0 Mbit/sn')
+    expect(formatSeconds(0)).toBe('0 dk 0 sn')
+  })
+
+  it('reads very large sizes in TB and PB', () => {
+    expect(formatBytes(1_000_000_000_000)).toBe('1 TB')
+    expect(formatBytes(5_500_000_000_000)).toBe('5,5 TB')
+    expect(formatBytes(2_500_000_000_000_000)).toBe('2,5 PB')
+  })
+})
+
+describe('formatNumber', () => {
+  it('groups exact numbers in the interface language', () => {
+    expect(formatNumber(1_000_000)).toBe('1.000.000')
+    expect(formatNumber(null)).toBe('-')
+    expect(formatNumber(Number.NaN)).toBe('-')
+  })
+
+  it('groups with English separators', () => {
+    changeLanguage('en')
+    expect(formatNumber(1_000_000)).toBe('1,000,000')
+  })
+})
+
+describe('formatPercent', () => {
+  it('places the percent sign for Turkish and rounds as asked', () => {
+    expect(formatPercent(42.5)).toBe('%42,5')
+    expect(formatPercent(35, { maximumFractionDigits: 0 })).toBe('%35')
+    expect(formatPercent(123456.7)).toBe('%123.456,7')
+    expect(formatPercent(null)).toBe('-')
+  })
+
+  it('can always show the sign for a deviation', () => {
+    expect(formatPercent(12.34, { signed: true })).toBe('+%12,3')
+    expect(formatPercent(-12.34, { signed: true })).toBe('-%12,3')
+  })
+
+  it('places the percent sign for English', () => {
+    changeLanguage('en')
+    expect(formatPercent(42.5)).toBe('42.5%')
+    expect(formatPercent(12.34, { signed: true })).toBe('+12.3%')
+  })
+})
+
+describe('formatSpeed', () => {
+  it('reads Mbit per second in everyday precision', () => {
+    expect(formatSpeed(16_000)).toBe('0,128 Mbit/sn')
+    expect(formatSpeed(1_250_000)).toBe('10 Mbit/sn')
+    expect(formatSpeed(100_000_000_000)).toBe('800.000 Mbit/sn')
+    expect(formatSpeed(null)).toBe('-')
+    expect(formatSpeed(Number.NaN)).toBe('-')
+  })
+
+  it('reads Mbit/s in English', () => {
+    changeLanguage('en')
+    expect(formatSpeed(125_000)).toBe('1 Mbit/s')
+  })
+})
+
+describe('formatTimeOnly', () => {
+  it('keeps the hour and minute of a stored wall-clock time', () => {
+    expect(formatTimeOnly('09:30:00')).toBe('09:30')
+    expect(formatTimeOnly('09:30')).toBe('09:30')
+    expect(formatTimeOnly(null)).toBe('-')
+    expect(formatTimeOnly('')).toBe('-')
+    expect(formatTimeOnly('9:30')).toBe('-')
   })
 })

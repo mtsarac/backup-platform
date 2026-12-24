@@ -56,7 +56,7 @@ Legend: **UI** = doable fully in UI; **API** = needs API/CLI for part; **VM** = 
 |---|---|---|---|
 | Password login | `/login` → login + password | land on `/` (tenant select) or `/tenants/:id` | UI |
 | Wrong password | bad password | stays on login, error alert | UI |
-| Forced password change | first login of new/temp-password user | change form, ≥12 chars, then in | UI |
+| Forced password change | first login of new/temp-password user | change form, ≥8 chars, then in | UI |
 | Remember me / logout / session expiry | checkbox, logout, expiry banner | session ends | UI |
 | Forgot / reset password, email verification | `/forgot-password`, `/reset-password`, `/verify-email` | needs mail (no SMTP in stack: mailpit/greenmail from lab or notification transport) | UI + mail sink |
 | TOTP second factor | `/account/security` enroll, recovery codes regenerate, remove; login with code / recovery code | | UI (code computed in test) |
@@ -73,7 +73,7 @@ Legend: **UI** = doable fully in UI; **API** = needs API/CLI for part; **VM** = 
 | Users | `/platform/users` create (PlatformAdmin/UserAdmin + tenant ids), edit, disable/enable, temporary password | UI; last PlatformAdmin cannot be disabled |
 | Plans & subscriptions | `/platform/plans` create/enable/disable; tenant plan assign; storage-limit override | UI |
 | Quota policies | `/platform/quota-policies` | UI |
-| Platform storage | `/platform/storage`, `/platform/storage/connections` (platform-managed connections, Central root) | UI; Central needs mounted root |
+| Platform storage | `/platform/storage`, `/platform/storage/connections`, `/platform/storage/areas` (registered storage areas and platform-managed connections) | UI; area root provisioned on host first |
 | Agents | `/platform/agents`, `/platform/tenants/:t/agents/:a`, revoke | needs agent for non-empty |
 | Agent settings | `/platform/agent-settings` (release publish, update policy) | UI; large upload |
 | Notification transports | `/platform/notification-transports` (SMTP/SMS) | UI + mail sink |
@@ -85,7 +85,7 @@ Legend: **UI** = doable fully in UI; **API** = needs API/CLI for part; **VM** = 
 | Flow | Steps | Expected |
 |---|---|---|
 | Add computer - Linux | `/tenants/:t/enrollment` → token + one-line `install-agent.sh` command → run on Fedora over SSH | agent appears Online in `/agents`; token cleared/consumed; same AgentId after restart |
-| Add computer — Windows | same with `install.ps1` (elevated PowerShell) / setup wizard `.exe` (not built on Linux) | Online; service `BackupAgent` Running |
+| Add computer - Windows | same with `install.ps1` (elevated PowerShell) / setup wizard `.exe` (not built on Linux) | Online; service `BackupAgent` Running |
 | Token errors | reused/expired token, enrollment disabled | clear error |
 | Agent detail | `/agents/:id` profile rename, settings, rescan, revoke, connectivity | UI |
 | Database discovery | `/agents/databases`, `/discovery/instances/:id` store credential, verify | UI; PostgreSQL on both VMs, MSSQL on Windows |

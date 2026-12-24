@@ -105,7 +105,7 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
 
         await using (var context = fixture.CreatePlatformContext())
         {
-            context.BackupScheduleOccurrences.Add(new BackupScheduleOccurrence(Guid.NewGuid(), job.TenantId, job.Id, H(1), BackupOccurrenceOutcome.MissedGraceExpired,
+            context.BackupScheduleOccurrences.Add(new BackupScheduleOccurrence(Guid.NewGuid(), job.TenantId, job.Id, BackupTypes.Full, H(1), BackupOccurrenceOutcome.MissedGraceExpired,
                 BackupOccurrenceReasons.GraceElapsed, null, H(5)));
             var duplicate = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
             Assert.Equal(PostgresErrorCodes.UniqueViolation, ((PostgresException)duplicate.InnerException!).SqlState);

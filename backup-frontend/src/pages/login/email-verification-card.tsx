@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Notice } from '@/components/ui/notice'
+import { SettingRow } from '@/components/ui/section'
 import type { EmailRecovery } from '@/features/auth/types'
 import { apiRequest } from '@/lib/api/client'
 import { tx, useLanguage } from '@/lib/i18n'
 
-export function EmailVerificationCard({ emailVerified }: { emailVerified: boolean }) {
+export function EmailVerificationRow({ emailVerified }: { emailVerified: boolean }) {
   useLanguage()
   const cache = useQueryClient()
   const availability = useQuery({
@@ -32,24 +32,16 @@ export function EmailVerificationCard({ emailVerified }: { emailVerified: boolea
     }
   }
 
-  return (
-    <Card padding="lg" className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">{tx('E-posta doğrulama')}</h2>
-          <p className="text-sm text-muted-foreground">
-            {emailVerified
-              ? tx('E-posta adresiniz doğrulandı; şifre sıfırlama bağlantıları bu adrese gönderilebilir.')
-              : tx('Doğrulama isteğe bağlıdır. Şifre sıfırlama bağlantısı yalnızca doğrulanmış adreslere gönderilir.')}
-          </p>
-        </div>
-        {!emailVerified && availability.data?.available && (
-          <Button variant="outline" size="sm" disabled={pending} onClick={() => { void send() }}>{tx('Doğrulama e-postası gönder')}</Button>
-        )}
-      </div>
-      {!emailVerified && availability.data && !availability.data.available && <Notice tone="warning">{tx('E-posta ile kurtarma bu platformda kullanılamıyor.')}</Notice>}
+  return <SettingRow name={tx('E-posta doğrulama')}
+    value={<div className="space-y-1">
+      <p>{emailVerified ? tx('Doğrulandı') : availability.data && !availability.data.available ? tx('Bu platformda kullanılamıyor') : tx('Doğrulanmadı')}</p>
+      <p className="text-muted-foreground">{emailVerified
+        ? tx('E-posta adresiniz doğrulandı; şifre sıfırlama bağlantıları bu adrese gönderilebilir.')
+        : tx('Doğrulama isteğe bağlıdır. Şifre sıfırlama bağlantısı yalnızca doğrulanmış adreslere gönderilir.')}</p>
       {sent && <Notice tone="success">{tx('Doğrulama e-postası gönderildi. Bağlantı 24 saat geçerlidir.')}</Notice>}
       {failed && <Notice tone="warning">{tx('İşlem başarısız oldu.')}</Notice>}
-    </Card>
-  )
+    </div>}
+    action={!emailVerified && availability.data?.available
+      ? <Button variant="outline" size="sm" disabled={pending} onClick={() => { void send() }}>{tx('Doğrulama e-postası gönder')}</Button>
+      : undefined} />
 }

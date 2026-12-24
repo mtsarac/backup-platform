@@ -126,6 +126,24 @@ public sealed class NotificationStoreIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_tenant_delivery_list_reads_in_the_tenant_scope()
+    {
+        var tenant = await TenantAsync();
+        var channel = await _world.AddEmailAsync(tenant);
+        await _world.ConfigureSmtpAsync(1);
+        Assert.Equal(NotificationOutcome.Changed, (await _world.Admin().RequestTestAsync(tenant, channel.Id, _world.Actor, default)).Outcome);
+        await fixture.ExecuteAsync("""
+            CREATE POLICY test_refuses_platform_scope ON public."notification_deliveries" AS RESTRICTIVE FOR SELECT TO backup_platform_runtime
+                USING (COALESCE(current_setting('app.platform_operation', true), '') <> 'on');
+            """);
+
+        var own = await _world.Admin().ListDeliveriesAsync(tenant, null, null, null, new ListQuery(), default);
+
+        Assert.Equal(1, own.TotalCount);
+        Assert.Empty(await _world.DeliveriesAsync(tenant));
+    }
+
+    [Fact]
     public async Task Names_and_targets_are_unique_within_a_tenant_only_and_the_number_of_channels_is_bounded()
     {
         var a = await TenantAsync();
@@ -375,11 +393,11 @@ public sealed class NotificationStoreIntegrationTests : IAsyncLifetime
         var first = Assert.Single(await store.ClaimDueAsync("old-worker", now, 10, TimeSpan.FromMinutes(1), 4, default));
         Assert.False(await store.RetryFailedDeliveryAsync(first.DeliveryId, _world.PlatformActor, default));
         Assert.True(await store.CompleteAsync(first.DeliveryId, "old-worker", first.Attempt, new DeliveryResult(NotificationDeliveryStatus.Failed, "http_400"), now, default));
-        Assert.Single((await store.ListFailedDeliveriesAsync(new ListQuery(), default)).Items);
+        Assert.Single((await store.ListFailedDeliveriesAsync(new ListQuery(), new DeliveryFilter(NotificationDeliveryStatus.Failed, null, null), default)).Items);
 
         var retries = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => _world.Store().RetryFailedDeliveryAsync(first.DeliveryId, _world.PlatformActor, default)));
         Assert.Single(retries, changed => changed);
-        Assert.Empty((await store.ListFailedDeliveriesAsync(new ListQuery(), default)).Items);
+        Assert.Empty((await store.ListFailedDeliveriesAsync(new ListQuery(), new DeliveryFilter(NotificationDeliveryStatus.Failed, null, null), default)).Items);
         var retry = Assert.Single(await store.ClaimDueAsync("new-worker", now, 10, TimeSpan.FromMinutes(1), 4, default));
         Assert.Equal(1, retry.Attempt);
         Assert.False(await store.CompleteAsync(first.DeliveryId, "old-worker", first.Attempt, new DeliveryResult(NotificationDeliveryStatus.Sent), now, default));

@@ -137,6 +137,7 @@ public sealed class ScopedDirectStorageTests
                 || request.Uri.AbsolutePath.EndsWith("/storage/catalog", StringComparison.Ordinal));
             Assert.Equal(task.LeaseToken.ToString("D"), request.Headers[TaskStorageProtocol.LeaseHeader]);
             Assert.Equal(task.OperationId.ToString("D"), request.Headers[TaskStorageProtocol.RestoreHeader]);
+            Assert.Equal(task.Parts[0].ArtifactId.ToString("D"), request.Headers[TaskStorageProtocol.ArtifactHeader]);
         });
         var media = Assert.Single(fixture.RemoteRequests, request => request.Uri.Query == "?alt=media");
         Assert.Equal("Bearer drive-access-token", media.Headers["Authorization"]);

@@ -149,7 +149,14 @@ public static class SecurityServiceCollectionExtensions
             return options;
         });
         services.AddScoped<IBackupRunStore, PostgreSqlBackupRunStore>();
-        services.AddScoped<IBackupRunPlatformStore, PostgreSqlBackupRunPlatformStore>();
+        services.AddScoped<IBackupRunPlatformStore>(provider => new PostgreSqlBackupRunPlatformStore(
+            provider.GetRequiredService<DbContextOptions<PlatformDbContext>>(),
+            provider.GetRequiredService<QuotaOptions>().ReservationTimeToLive,
+            provider.GetService<BackupExecutionOptions>(),
+            notifications: provider.GetService<NotificationOptions>(),
+            log: provider.GetService<ILogger<PostgreSqlBackupRunPlatformStore>>(),
+            flags: provider.GetService<BackupPlatform.Contracts.Flags.FeatureFlags>(),
+            metrics: provider.GetService<BackupPlatform.Application.Observability.PlatformMetrics>()));
         services.AddScoped<CentralUploadSessionStore>();
         services.AddSingleton<BackupPlatform.Api.Endpoints.CentralUploadFaults>();
         services.AddScoped<IBackupUiStore, PostgreSqlBackupUiStore>();
@@ -328,6 +335,48 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<BackupPlatform.Api.Storage.StorageAreaAssignmentService>();
         services.TryAddScoped<BackupPlatform.Application.Platform.IWorkspacePlacement, BackupPlatform.Api.Storage.WorkspacePlacementService>();
         services.AddHostedService<BackupPlatform.Api.Storage.StorageAreaCatalogRefreshService>();
+        services.TryAddSingleton(provider =>
+        {
+            var configuration = provider.GetRequiredService<IConfiguration>().GetSection("Monitoring");
+            var options = configuration.Get<BackupPlatform.Api.Monitoring.MonitoringOptions>() ?? new BackupPlatform.Api.Monitoring.MonitoringOptions();
+            options.ThrowIfInvalid();
+            return options;
+        });
+        services.AddScoped<BackupPlatform.Api.Monitoring.SystemStatusService>();
+        services.TryAddSingleton<BackupPlatform.Api.Monitoring.IPublicHttpsCertificateObserver, BackupPlatform.Api.Monitoring.PublicHttpsCertificateObserver>();
+        services.AddScoped<BackupPlatform.Api.Monitoring.IPlatformStatusSnapshotSource>(provider => provider.GetRequiredService<BackupPlatform.Api.Monitoring.SystemStatusService>());
+        services.AddScoped<BackupPlatform.Application.Monitoring.IPlatformAlertStore, BackupPlatform.Infrastructure.Notifications.PostgreSqlPlatformAlertStore>();
+        services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertService>();
+        services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertSettingsService>();
+        services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertMailer>();
+        services.AddScoped<BackupPlatform.Api.Monitoring.IPlatformAlertSender, BackupPlatform.Api.Monitoring.PlatformAlertEmailSender>();
+        services.AddScoped<BackupPlatform.Api.Monitoring.IPlatformAlertSender, BackupPlatform.Api.Monitoring.PlatformAlertWebhookSender>();
+        services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertDeliveryProcessor>();
+        services.AddSingleton<BackupPlatform.Api.Monitoring.PlatformAlertSweepWorker>();
+        services.AddHostedService(provider => provider.GetRequiredService<BackupPlatform.Api.Monitoring.PlatformAlertSweepWorker>());
+        services.AddHostedService(provider => new BackupPlatform.Api.Monitoring.PlatformAlertDeliveryWorker(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            provider.GetRequiredService<BackupPlatform.Api.Monitoring.MonitoringOptions>(),
+            BackupPlatform.Domain.Monitoring.PlatformAlertDelivery.EmailTransport,
+            provider.GetRequiredService<ILogger<BackupPlatform.Api.Monitoring.PlatformAlertDeliveryWorker>>()));
+        services.AddHostedService(provider => new BackupPlatform.Api.Monitoring.PlatformAlertDeliveryWorker(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            provider.GetRequiredService<BackupPlatform.Api.Monitoring.MonitoringOptions>(),
+            BackupPlatform.Domain.Monitoring.PlatformAlertDelivery.WebhookTransport,
+            provider.GetRequiredService<ILogger<BackupPlatform.Api.Monitoring.PlatformAlertDeliveryWorker>>()));
+        services.TryAddSingleton(provider =>
+        {
+            var configuration = provider.GetRequiredService<IConfiguration>().GetSection("Storage:Move");
+            var options = configuration.Get<BackupPlatform.Api.Storage.WorkspaceMoveOptions>() ?? new BackupPlatform.Api.Storage.WorkspaceMoveOptions();
+            options.ThrowIfInvalid();
+            return options;
+        });
+        services.TryAddSingleton<BackupPlatform.Api.Storage.WorkspaceOperationGate>();
+        services.TryAddSingleton<BackupPlatform.Application.Storage.IWorkspaceOperationGate>(provider =>
+            provider.GetRequiredService<BackupPlatform.Api.Storage.WorkspaceOperationGate>());
+        services.AddHostedService(provider => provider.GetRequiredService<BackupPlatform.Api.Storage.WorkspaceOperationGate>());
+        services.AddScoped<BackupPlatform.Api.Storage.WorkspaceMoveEngine>();
+        services.AddHostedService<BackupPlatform.Api.Storage.WorkspaceMoveWorker>();
         services.AddScoped<BackupPlatform.Api.Storage.StorageAreaAdministrationService>();
         services.TryAddSingleton(provider =>
         {
@@ -408,6 +457,9 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<IBackupRetentionPlatformStore, PostgreSqlBackupRetentionPlatformStore>();
         services.AddScoped<IAgentReplicaDeletionStore, PostgreSqlAgentReplicaDeletionStore>();
         services.AddScoped<AgentReplicaDeletionService>();
+        services.AddSingleton<RetentionScanState>();
+        services.AddScoped<IStoredObjectProbe, StorageObjectProbe>();
+        services.AddScoped<IRetentionClock, DatabaseRetentionClock>();
         services.AddScoped<BackupRetentionService>();
         services.AddScoped<BackupStorageSweeper>();
         services.AddScoped<BackupArtifactService>();
@@ -417,7 +469,6 @@ public static class SecurityServiceCollectionExtensions
         services.AddSingleton<AuditAndShareHistoryPruningWorker>();
         services.AddHostedService(provider => provider.GetRequiredService<AuditAndShareHistoryPruningWorker>());
         services.AddScoped<IReplicaRepairStore, PostgreSqlReplicaRepairStore>();
-        services.AddScoped<IReplicaRepairPlatformStore, PostgreSqlReplicaRepairPlatformStore>();
         services.AddScoped<IReplicaRepairPlatformStore, PostgreSqlReplicaRepairPlatformStore>();
         services.AddScoped<IReplicaMissingReporter, PostgreSqlReplicaMissingReporter>();
         services.AddScoped<ReplicaRepairService>();
@@ -436,6 +487,10 @@ public static class SecurityServiceCollectionExtensions
             return options;
         });
         services.AddScoped<IRestoreStore, PostgreSqlRestoreStore>();
+        services.AddScoped<IRestorePointStore, PostgreSqlRestorePointStore>();
+        services.AddScoped<RestorePointService>();
+        services.AddScoped<IRestorePlanPrecheckStore, PostgreSqlRestorePlanPrecheckStore>();
+        services.AddScoped<RestorePlanPrecheckService>();
         services.AddScoped<IRestorePlatformStore, PostgreSqlRestorePlatformStore>();
         services.AddScoped<RestoreService>();
         services.AddScoped<RestoreTargetsReader>();

@@ -2,8 +2,10 @@ using BackupPlatform.Api.Backups;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Backups;
+using BackupPlatform.Application.Storage;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
+using BackupPlatform.Domain.Backups;
 using BackupPlatform.SecretProviders.Abstractions;
 using BackupPlatform.Storage;
 using BackupPlatform.Api.Storage;
@@ -23,7 +25,7 @@ public static class BackupTaskEndpoints
         tasks.MapPost("/quota-reservation", AdjustQuotaReservationAsync);
         tasks.MapPost("/quota-decision", DecideMeasuredSizeAsync);
         tasks.MapPost("/progress", ProgressAsync).WithMetadata(new RequestSizeLimitAttribute(8 * 1024 * 1024));
-        tasks.MapPost("/complete", CompleteAsync);
+        tasks.MapPost("/complete", CompleteAsync).WithMetadata(new CompletesBackupAttempt());
         tasks.MapGet("/retained-transfer-release", CanReleaseRetainedTransferAsync);
         var deletions = endpoints.MapGroup("/api/agent/replica-deletions/{replicaId:guid}")
             .WithMetadata(new AgentApiEndpoint(), new AllowTenantCleanup(), new RequiresAgentProtocol(), new RequestSizeLimitAttribute(4 * 1024))
@@ -42,8 +44,10 @@ public static class BackupTaskEndpoints
     }
 
     private static async Task<IResult> StartAsync(Guid attemptId, BackupTaskStartRequest request, ICurrentAgent agent,
-        BackupOrchestrator service, IBackupRunPlatformStore store, UploadBandwidthService bandwidth, CancellationToken cancellationToken)
+        BackupOrchestrator service, IBackupRunPlatformStore store, UploadBandwidthService bandwidth, IWorkspaceOperationGate gate, CancellationToken cancellationToken)
     {
+        await using var workspaceOperation = await gate.TryEnterAsync(agent.Identity!.TenantId, cancellationToken);
+        if (workspaceOperation is null) return StorageMoving();
         if (request.LeaseToken == Guid.Empty || !Bounded(request.SoftwareVersion) || !Bounded(request.ProtocolVersion) || !Bounded(request.Platform)) return Invalid();
         var command = service.Command(agent.Identity!, attemptId, request.LeaseToken) with
         {
@@ -51,19 +55,22 @@ public static class BackupTaskEndpoints
         };
         var result = await store.StartAttemptAsync(command, cancellationToken);
         if (result != BackupMutationResult.Accepted) return Mutation(result);
-        var lease = await store.RenewLeaseAsync(command, BackupOrchestrator.LeaseDuration, cancellationToken);
-        return lease is null ? Mutation(BackupMutationResult.Conflict) : Results.Ok(new BackupTaskLeaseResponse
-        {
-            LeaseExpiresAt = lease.LeaseExpiresAt, CancellationRequested = lease.CancellationRequested, PauseRequested = lease.PauseRequested,
-            TimeRulePauseRequested = (await bandwidth.PolicyAsync(command, UploadSliceAction.Observe, cancellationToken))?.PauseRequested == true
-        });
+        return await RenewedLeaseAsync(command, store, bandwidth, cancellationToken);
     }
 
     private static async Task<IResult> RenewAsync(Guid attemptId, BackupTaskLeaseRequest request, ICurrentAgent agent,
-        BackupOrchestrator service, IBackupRunPlatformStore store, UploadBandwidthService bandwidth, CancellationToken cancellationToken)
+        BackupOrchestrator service, IBackupRunPlatformStore store, UploadBandwidthService bandwidth, IWorkspaceOperationGate gate, CancellationToken cancellationToken)
     {
+        await using var workspaceOperation = await gate.TryEnterAsync(agent.Identity!.TenantId, cancellationToken);
+        if (workspaceOperation is null) return StorageMoving();
         if (request.LeaseToken == Guid.Empty) return Invalid();
         var command = service.Command(agent.Identity!, attemptId, request.LeaseToken);
+        return await RenewedLeaseAsync(command, store, bandwidth, cancellationToken);
+    }
+
+    private static async Task<IResult> RenewedLeaseAsync(BackupLeaseCommand command, IBackupRunPlatformStore store,
+        UploadBandwidthService bandwidth, CancellationToken cancellationToken)
+    {
         var lease = await store.RenewLeaseAsync(command, BackupOrchestrator.LeaseDuration, cancellationToken);
         return lease is null ? Mutation(BackupMutationResult.Conflict) : Results.Ok(new BackupTaskLeaseResponse
         {
@@ -103,7 +110,11 @@ public static class BackupTaskEndpoints
         BackupOrchestrator service, CancellationToken cancellationToken)
     {
         try { return Mutation(await service.CompleteAsync(agent.Identity!, attemptId, request, cancellationToken)); }
-        catch (ArgumentException) { return Invalid(); }
+        catch (ArgumentException)
+        {
+            await service.EndRefusedAsync(agent.Identity!, attemptId, request.LeaseToken, BackupFailureCodes.ResultRefused, cancellationToken);
+            return Invalid();
+        }
     }
     private static async Task<IResult> RenewDeletionAsync(Guid replicaId, DeleteReplicaLeaseRequest request, ICurrentAgent agent,
         AgentReplicaDeletionService service, CancellationToken cancellationToken)
@@ -145,6 +156,8 @@ public static class BackupTaskEndpoints
 
     private static bool Bounded(string? value) => value is { Length: > 0 and <= 64 } && !value.Any(char.IsControl);
     internal static IResult Invalid() => Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "Invalid task request." });
+    internal static IResult StorageMoving() =>
+        Results.Conflict(new AgentApiError { Error = WorkspaceFenceRefusal.StorageMoving, Message = WorkspaceFenceRefusal.StorageMovingMessage });
     internal static IResult Mutation(BackupMutationResult result) => result switch
     {
         BackupMutationResult.Accepted => Results.NoContent(),

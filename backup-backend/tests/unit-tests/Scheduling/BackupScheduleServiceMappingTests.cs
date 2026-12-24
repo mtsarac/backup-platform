@@ -24,6 +24,19 @@ public sealed class BackupScheduleServiceMappingTests
         Assert.Equal(Clock, schedule.EffectiveFrom);
     }
 
+    [Fact]
+    public void OmittedTypedScheduleMembersTakeTheTypeDefaults()
+    {
+        var plan = BackupScheduleService.ToPlanDomain(new BackupPlanRequest([
+            new BackupPlanEntryRequest(BackupTypes.Full),
+            new BackupPlanEntryRequest(BackupTypes.Differential, new BackupScheduleRequest(true)),
+            new BackupPlanEntryRequest(BackupTypes.TransactionLog, new BackupScheduleRequest(true))]), null, Clock, Options);
+
+        Assert.Equal(BackupPlan.DefaultCron, plan.Single(entry => entry.BackupType == BackupTypes.Full).Schedule.CronExpression);
+        Assert.Equal(BackupPlan.DefaultDifferentialCron, plan.Single(entry => entry.BackupType == BackupTypes.Differential).Schedule.CronExpression);
+        Assert.Equal(BackupPlan.DefaultTransactionLogCron, plan.Single(entry => entry.BackupType == BackupTypes.TransactionLog).Schedule.CronExpression);
+    }
+
     [Theory]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
@@ -69,7 +82,7 @@ public sealed class BackupScheduleServiceMappingTests
         var scheduled = Job(schedule);
         var target = BackupScheduleService.TargetFor(scheduled, Clock);
         Assert.NotNull(target);
-        Assert.Equal((scheduled.Id, scheduled.TenantId, new DateTimeOffset(2026, 10, 5, 9, 0, 0, TimeSpan.Zero), schedule.Fingerprint), (target.JobId, target.TenantId, target.FireAt, target.Fingerprint));
+        Assert.Equal((scheduled.Id, scheduled.TenantId, new DateTimeOffset(2026, 10, 5, 9, 0, 0, TimeSpan.Zero), "Full:" + schedule.Fingerprint), (target.JobId, target.TenantId, target.FireAt, target.Fingerprint));
 
         Assert.Null(BackupScheduleService.TargetFor(Job(null), Clock));
         var disabled = Job(schedule);

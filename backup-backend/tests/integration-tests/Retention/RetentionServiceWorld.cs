@@ -2,6 +2,7 @@ using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Domain.Backups;
+using BackupPlatform.Application.Storage;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Infrastructure.Backups;
 using BackupPlatform.Infrastructure.Persistence;
@@ -50,7 +51,7 @@ internal sealed class RetentionServiceWorld : IDisposable
     public RetentionStoreFacade Store(BackupRetentionOptions? options = null) => new(DbOptions(), options);
 
     public BackupRetentionService Service(string node, TimeProvider clock, IBackupRetentionPlatformStore? store = null, BackupRetentionOptions? options = null) =>
-        new(store ?? Store(options), Resolver, options ?? new BackupRetentionOptions(), new BackupNodeIdentity(node), clock, NullLogger<BackupRetentionService>.Instance);
+        new(store ?? Store(options), Resolver, options ?? new BackupRetentionOptions(), new BackupNodeIdentity(node), clock, new OpenWorkspaceGate(), NullLogger<BackupRetentionService>.Instance);
 
     public BackupStorageSweeper Sweeper(TimeProvider clock, BackupRetentionOptions? options = null) =>
         new(Store(), Resolver, options ?? new BackupRetentionOptions(), clock, NullLogger<BackupStorageSweeper>.Instance);
@@ -211,9 +212,12 @@ internal sealed class CountingStorage(IStorageProvider inner) : IStorageProvider
 
     public Task<StorageObjectMetadata?> GetMetadataAsync(StorageObjectKey key, CancellationToken cancellationToken) => inner.GetMetadataAsync(key, cancellationToken);
 
+    public Task<Stream> OpenReadAsync(StorageObjectKey key, CancellationToken cancellationToken) => inner.OpenReadAsync(key, cancellationToken);
+
     public Task<StorageVerificationResult> VerifyAsync(StorageObjectKey key, StorageVerificationExpectation expected, CancellationToken cancellationToken) =>
         inner.VerifyAsync(key, expected, cancellationToken);
 
+    public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => inner.AbortTransferAsync(key, providerState, cancellationToken);
     public async Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
     {
         Exception? fault = null;
@@ -246,12 +250,14 @@ internal sealed class FlakyRetentionStore(IBackupRetentionPlatformStore inner) :
 
     public void FailNextCompletions(int count) => _completeFailures = count;
 
-    public Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken) =>
-        inner.ApplyExpiredRetentionAsync(now, limit, cancellationToken);
+    public Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken, Guid? afterJobId = null) =>
+        inner.ApplyExpiredRetentionAsync(now, limit, cancellationToken, afterJobId);
 
-    public Task<IReadOnlyList<ClaimedReplicaDeletion>> ClaimDueDeletionsAsync(string owner, DateTimeOffset now, TimeSpan lease, int limit, CancellationToken cancellationToken,
-        bool dispatchExternalToAgents = false) =>
-        inner.ClaimDueDeletionsAsync(owner, now, lease, limit, cancellationToken, dispatchExternalToAgents);
+    public Task<IReadOnlyList<ClaimedReplicaDeletion>> ClaimDueDeletionsAsync(string owner, DateTimeOffset now, TimeSpan lease, int limit, CancellationToken cancellationToken) =>
+        inner.ClaimDueDeletionsAsync(owner, now, lease, limit, cancellationToken);
+
+    public Task<TimeSpan?> RemainingDeletionLeaseAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken) =>
+        inner.RemainingDeletionLeaseAsync(replicaId, leaseToken, now, cancellationToken);
 
     public Task<bool> CompleteDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -290,4 +296,29 @@ internal sealed class FlakyRetentionStore(IBackupRetentionPlatformStore inner) :
         inner.CompleteSweptDeletionAsync(cleanupId, leaseToken, now, cancellationToken);
     public Task<int> PruneScheduleOccurrencesAsync(DateTimeOffset decidedBefore, int limit, CancellationToken cancellationToken) =>
         inner.PruneScheduleOccurrencesAsync(decidedBefore, limit, cancellationToken);
+}
+
+internal sealed class OpenWorkspaceGate : IWorkspaceOperationGate
+{
+    public bool IsFenced(Guid workspaceId) => false;
+
+    public Task<IWorkspaceOperationLease?> TryEnterAsync(TenantId workspaceId, CancellationToken cancellationToken) =>
+        Task.FromResult<IWorkspaceOperationLease?>(new Lease());
+
+    public Task<WorkspaceFenceOutcome> AcquireAsync(TenantId workspaceId, CancellationToken cancellationToken) =>
+        Task.FromResult(WorkspaceFenceOutcome.Acquired);
+
+    public Task ReleaseAsync(TenantId workspaceId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task EnableMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task DisableMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task<IWorkspaceMountAccessLease?> TryEnterMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken) =>
+        Task.FromResult<IWorkspaceMountAccessLease?>(null);
+
+    private sealed class Lease : IWorkspaceOperationLease
+    {
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
 }

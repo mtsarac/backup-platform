@@ -192,7 +192,7 @@ internal sealed class NotificationTransportSettingsConfiguration : IEntityTypeCo
     {
         builder.ToTable("notification_transport_settings", table =>
         {
-            table.HasCheckConstraint("ck_notification_transport_settings_key", "\"Key\" IN ('email','sms')");
+            table.HasCheckConstraint("ck_notification_transport_settings_key", "\"Key\" IN ('email','sms','webhook')");
             table.HasCheckConstraint("ck_notification_transport_settings_secret", "(\"SecretReference\" IS NULL) = (\"SecretUpdatedAt\" IS NULL)");
         });
         builder.HasKey(settings => settings.Key);
@@ -204,6 +204,7 @@ internal sealed class NotificationTransportSettingsConfiguration : IEntityTypeCo
         builder.Property(settings => settings.UpdatedAt).HasColumnType("timestamp with time zone").IsRequired();
         builder.Property<uint>("xmin").IsRowVersion();
         builder.Ignore(settings => settings.HasSecret);
+        builder.Ignore(settings => settings.Version);
     }
 }
 

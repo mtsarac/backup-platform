@@ -5,6 +5,8 @@ namespace BackupPlatform.Agents.Enrollment;
 
 public sealed class TenantAgentEnrollmentPolicy : ITenantOwned
 {
+    public const bool EnabledByDefault = true;
+
     private TenantAgentEnrollmentPolicy()
     {
         TenantId = null!;

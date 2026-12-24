@@ -1,4 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { Section, SettingRow, SettingRows } from '@/components/ui/section'
+import { buttonVariants } from '@/components/ui/button-variants'
+import { PasskeysPage } from '@/pages/login/passkeys-page'
+import { actionName } from '@/lib/accessible-name'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { QueryState } from '@/components/data/query-state'
 import { Button } from '@/components/ui/button'
@@ -6,21 +11,35 @@ import { Card } from '@/components/ui/card'
 import { FormDialog } from '@/components/ui/form-dialog'
 import { Field } from '@/components/ui/field'
 import { PasswordInput } from '@/components/ui/password-input'
-import { ErrorNotice, Notice } from '@/components/ui/notice'
+import { DesktopNotice, ErrorNotice, Notice } from '@/components/ui/notice'
 import { PasswordField } from '@/components/ui/password-field'
 import { TextInput } from '@/components/ui/text-input'
 import { PageHeader } from '@/components/ui/page-header'
 import { AccountTabs } from '@/pages/account/account-layout'
-import { EmailVerificationCard } from './email-verification-card'
+import { EmailVerificationRow } from './email-verification-card'
 import { RecoveryCodesDialog } from '@/features/auth/recovery-codes-dialog'
 import { usePageTitle } from '@/hooks/use-page-title'
+import { focusOnMount } from '@/lib/focus-on-mount'
+import { DiscardDialog, UnsavedChangesGuard } from '@/features/backup-jobs/discard-changes-link'
 import type { RecoveryCodes, SecurityStatus, TotpSetup } from '@/features/auth/types'
 import { apiRequest } from '@/lib/api/client'
 import { tx, useLanguage } from '@/lib/i18n'
+import { useLargeScreen } from '@/hooks/use-large-screen'
+
+type Open = 'password' | 'passkeys'
 
 export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
   useLanguage()
   usePageTitle(tx('Güvenlik ayarları'))
+  const large = useLargeScreen()
+  const [open, setOpen] = useState<Open | null>(null)
+  const [dirty, setDirty] = useState(false)
+  const [discarding, setDiscarding] = useState(false)
+  const close = () => {
+    setDiscarding(false)
+    setDirty(false)
+    setOpen(null)
+  }
   const cache = useQueryClient()
   const security = useQuery({
     queryKey: ['auth', 'security'],
@@ -50,6 +69,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
   const [regenError, setRegenError] = useState<unknown>(null)
 
   async function startSetup() {
+    if (!large) return
     setSetupError(null)
     setSetupPassword('')
     setSetupCode('')
@@ -66,6 +86,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
   }
 
   async function submitEnroll() {
+    if (!large) return
     if (!setupData) return
     setSetupPending(true)
     setSetupError(null)
@@ -93,6 +114,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
   }
 
   async function submitRemove() {
+    if (!large) return
     setRemovePending(true)
     setRemoveError(null)
     try {
@@ -115,6 +137,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
   }
 
   async function submitRegenerate() {
+    if (!large) return
     setRegenPending(true)
     setRegenError(null)
     try {
@@ -139,6 +162,16 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
   }
 
 
+  const openers = useRef(new Map<Open, HTMLButtonElement | null>())
+  const last = useRef<Open | null>(null)
+  useEffect(() => {
+    if (!open && last.current) openers.current.get(last.current)?.focus()
+    last.current = open
+  }, [open])
+  const opener = (name: Open, label: string, title: string) => <Button ref={node => { openers.current.set(name, node) }} variant="outline" size="sm" aria-label={label === tx('Değiştir') ? tx('Değiştir: {0}', { '0': title }) : actionName(label, title)} onClick={() => setOpen(name)}>{label}</Button>
+  const status = security.data
+  const recovery = Boolean(status?.hasTotp || status?.hasPasskeys)
+
   return (
     <div className="space-y-6">
       {!embedded && <PageHeader
@@ -147,57 +180,32 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
         tabs={<AccountTabs />}
       />}
 
-      <QueryState isPending={security.isPending} error={security.error} onRetry={() => { void security.refetch() }}>
-        <div className="space-y-6">
-          {security.data?.hasEmail && <EmailVerificationCard emailVerified={security.data.emailVerified} />}
-          {security.data?.hasEmail === false && <Notice tone="warning">{tx('E-posta adresiniz yok. E-posta ile parola sıfırlama kullanılamaz; parolanızı yöneticiniz sıfırlayabilir.')}</Notice>}
-          <Card padding="lg" className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h2 className="text-lg font-semibold text-foreground">{tx('İki faktörlü doğrulama (TOTP)')}</h2>
-                <p className="text-sm text-muted-foreground">
-                  {security.data?.hasTotp
-                    ? tx('Hesabınız bir kimlik doğrulama uygulamasıyla korunuyor.')
-                    : tx('Hesabınızı bir kimlik doğrulama uygulaması (Google Authenticator vb.) ile koruyun.')}
-                </p>
-              </div>
-              <div>
-                {security.data?.hasTotp ? (
-                  <Button variant="destructive" size="sm" onClick={() => { setRemoveError(null); setRemoveOpen(true) }}>
-                    {tx('TOTP’yi kaldır')}
-                  </Button>
-                ) : (
-                  <Button size="sm" disabled={setupPending} onClick={() => { void startSetup() }}>
-                    {tx('TOTP etkinleştir')}
-                  </Button>
-                )}
-              </div>
-            </div>
-          </Card>
+      {open ? <div className="space-y-4">
+        <Button type="button" variant="ghost" onClick={() => dirty ? setDiscarding(true) : close()}>{tx('Giriş ve kurtarmaya dön')}</Button>
+        {open === 'password' ? <ChangePasswordCard onDirtyChange={setDirty} /> : <PasskeysPage embedded onDirtyChange={setDirty} />}
+        <DiscardDialog open={discarding} title={tx('Değişiklikler kaydedilmedi')} onClose={() => setDiscarding(false)} onDiscard={close} />
+      </div> : <QueryState isPending={security.isPending} error={security.error} onRetry={() => { void security.refetch() }}>
+        <Section title={tx('Giriş ve kurtarma')}>
+          <div className="space-y-4">
+            {status?.hasEmail === false && <Notice tone="warning">{tx('E-posta adresiniz yok. E-posta ile parola sıfırlama kullanılamaz; parolanızı yöneticiniz sıfırlayabilir.')}</Notice>}
+            <SettingRows>
+              <SettingRow name={tx('Şifre')} value={tx('Hesap şifreniz')} action={opener('password', tx('Değiştir'), tx('Şifre'))} />
+              <SettingRow name={tx('İki faktörlü doğrulama (TOTP)')} value={<span>{status?.hasTotp ? tx('Hesabınız bir kimlik doğrulama uygulamasıyla korunuyor.') : tx('Hesabınızı bir kimlik doğrulama uygulaması (Google Authenticator vb.) ile koruyun.')}</span>} action={large && (status?.hasTotp
+                ? <Button variant="destructive" size="sm" onClick={() => { setRemoveError(null); setRemoveOpen(true) }}>{tx('TOTP’yi kaldır')}</Button>
+                : <Button variant="outline" size="sm" disabled={setupPending} onClick={() => { void startSetup() }}>{tx('TOTP etkinleştir')}</Button>)} />
+              {recovery && <SettingRow name={tx('Kurtarma kodları')} value={tx('Kalan kullanılabilir kurtarma kodu: {0}', { '0': status!.remainingRecoveryCodes })}
+                action={large && <Button variant="outline" size="sm" onClick={() => { setRegenError(null); setRegenOpen(true) }}>{tx('Kurtarma kodlarını yeniden oluştur')}</Button>} />}
+              {status?.hasEmail && <EmailVerificationRow emailVerified={Boolean(status.emailVerified)} />}
+              <SettingRow name={tx('Geçiş anahtarları')} value={status?.hasPasskeys ? tx('Kayıtlı') : tx('Yok')} action={embedded
+                ? opener('passkeys', tx('Yönet'), tx('Geçiş anahtarları'))
+                : <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} aria-label={actionName(tx('Yönet'), tx('Geçiş anahtarları'))} to="/account/passkeys">{tx('Yönet')}</Link>} />
+            </SettingRows>
+            {!large && <DesktopNotice />}
+          </div>
+        </Section>
+      </QueryState>}
 
-          {(security.data?.hasTotp || security.data?.hasPasskeys) && (
-            <Card padding="lg" className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-lg font-semibold text-foreground">{tx('Kurtarma kodları')}</h2>
-                  <p className="text-sm text-muted-foreground">
-                    {tx('Kalan kullanılabilir kurtarma kodu: {0}', { '0': security.data.remainingRecoveryCodes })}
-                  </p>
-                </div>
-                <div>
-                  <Button variant="outline" size="sm" onClick={() => { setRegenError(null); setRegenOpen(true) }}>
-                    {tx('Kurtarma kodlarını yeniden oluştur')}
-                  </Button>
-                </div>
-              </div>
-            </Card>
-          )}
-        </div>
-      </QueryState>
-
-      <ChangePasswordCard />
-
-      {setupOpen && setupData && (
+      {large && setupOpen && setupData && (
         <FormDialog
           title={tx('İki faktörlü doğrulama kurulumu')}
           submitLabel={tx('Doğrula ve etkinleştir')}
@@ -252,7 +260,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
 
       {codesModalOpen && <RecoveryCodesDialog codes={issuedCodes} onClose={() => setCodesModalOpen(false)} />}
 
-      {removeOpen && (
+      {large && removeOpen && (
         <FormDialog
           destructive
           title={tx('İki faktörlü doğrulamayı kaldır')}
@@ -289,7 +297,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
         </FormDialog>
       )}
 
-      {regenOpen && (
+      {large && regenOpen && (
         <FormDialog
           title={tx('Kurtarma kodlarını yeniden oluştur')}
           description={tx('Yeni kodlar oluşturulduğunda eski tüm kurtarma kodları geçersiz hale gelir. Güvenlik doğrulaması için şifrenizi veya TOTP kodunuzu girin.')}
@@ -328,7 +336,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
   )
 }
 
-function ChangePasswordCard() {
+function ChangePasswordCard({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
   useLanguage()
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -337,6 +345,8 @@ function ChangePasswordCard() {
   const [error, setError] = useState<unknown>(null)
   const [changed, setChanged] = useState(false)
   const mismatch = confirmation.length > 0 && newPassword !== confirmation
+  const dirty = Boolean(currentPassword || newPassword || confirmation)
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (pending || mismatch) return
@@ -355,11 +365,7 @@ function ChangePasswordCard() {
       setPending(false)
     }
   }
-  return <Card as="form" padding="lg" className="space-y-4" onSubmit={submit}>
-    <div>
-      <h2 className="text-lg font-semibold text-foreground">{tx('Şifre değiştir')}</h2>
-      <p className="text-sm text-muted-foreground">{tx('Mevcut şifrenizi doğrulayıp yeni bir şifre belirleyin.')}</p>
-    </div>
+  return <Section headingRef={focusOnMount} title={tx('Şifre değiştir')} description={tx('Mevcut şifrenizi doğrulayıp yeni bir şifre belirleyin.')}><form className="space-y-4" onSubmit={submit}>
     {changed && <Notice tone="info">{tx('Şifreniz değiştirildi.')}</Notice>}
     {error ? <ErrorNotice error={error} /> : null}
     <Field label={tx('Mevcut şifre')} required>
@@ -370,5 +376,6 @@ function ChangePasswordCard() {
       {control => <PasswordInput {...control} autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} required />}
     </Field>
     <Button type="submit" disabled={pending || mismatch}>{pending ? tx('Değiştiriliyor…') : tx('Şifreyi değiştir')}</Button>
-  </Card>
+    {dirty && <UnsavedChangesGuard dirty />}
+  </form></Section>
 }

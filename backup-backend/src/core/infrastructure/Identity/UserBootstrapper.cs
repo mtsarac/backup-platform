@@ -9,6 +9,8 @@ namespace BackupPlatform.Infrastructure.Identity;
 
 public static class UserBootstrapper
 {
+    private const int MinimumPasswordLength = 12;
+
     public static async Task<UserId> CreateInitialUserAsync(
         DbContextOptions<PlatformDbContext> options, string loginIdentifier, string displayName,
         string email, string password, CancellationToken cancellationToken)
@@ -16,10 +18,11 @@ public static class UserBootstrapper
         ArgumentException.ThrowIfNullOrWhiteSpace(displayName);
         ArgumentException.ThrowIfNullOrWhiteSpace(email);
         ArgumentException.ThrowIfNullOrWhiteSpace(password);
-        if (password.Length is < 12 or > 1024)
+        if (password.Length < MinimumPasswordLength)
         {
-            throw new ArgumentException("The bootstrap password must contain 12 to 1024 characters.", nameof(password));
+            throw new ArgumentException($"The bootstrap password must contain at least {MinimumPasswordLength} characters.", nameof(password));
         }
+        PasswordPolicy.ThrowIfInvalid(password);
         var userId = UserId.New();
         var user = new User(userId, displayName, UserRole.PlatformAdmin);
         var hasher = new PasswordHashService();

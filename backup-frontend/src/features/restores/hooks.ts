@@ -11,12 +11,13 @@ export const restoreQueryKeys = {
   detail: (tenantId: string, id: string) => ['tenant', tenantId, 'restores', 'detail', id] as const,
   targets: (tenantId: string, artifactId: string) => ['tenant', tenantId, 'backup-artifacts', artifactId, 'restore-targets'] as const,
 }
-export function useRestores(filters: RestoreFilters = {}) {
+export function useRestores(filters: RestoreFilters = {}, enabled = true) {
   const { tenantId } = useTenant()
   const visible = useVisibleTab()
   return useQuery({
     queryKey: restoreQueryKeys.list(tenantId, filters),
     queryFn: ({ signal }) => getRestores(tenantId, filters, signal),
+    enabled,
     placeholderData: keepPreviousData,
     refetchInterval: (query) => visible && !query.state.error && query.state.data?.items.some((restore) => isActiveRestore(restore.status)) ? 5000 : false,
     refetchIntervalInBackground: false,

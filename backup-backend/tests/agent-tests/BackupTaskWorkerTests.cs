@@ -369,6 +369,42 @@ public sealed class BackupTaskWorkerTests
     }
 
     [Fact]
+    public async Task A_differential_snapshot_is_executed_with_its_type()
+    {
+        await using var harness = new BackupTaskHarness();
+        var original = harness.Envelope();
+        var envelope = original with { Backup = original.Backup! with { BackupType = "Differential" } };
+        DatabaseBackupPipelineRequest? seen = null;
+        harness.Pipeline.Execute = (request, _, _) =>
+        {
+            seen = request;
+            return Task.FromResult(harness.Success(request));
+        };
+        harness.Start();
+        Assert.True(harness.Worker.TryPublish(envelope));
+        await Wait.UntilAsync(() => harness.Client.Completions.Count == 1, "differential completion");
+        Assert.Equal(DatabaseBackupType.Differential, seen!.BackupType);
+    }
+
+    [Fact]
+    public async Task A_transaction_log_snapshot_is_executed_with_its_type()
+    {
+        await using var harness = new BackupTaskHarness();
+        var original = harness.Envelope();
+        var envelope = original with { Backup = original.Backup! with { BackupType = "TransactionLog" } };
+        DatabaseBackupPipelineRequest? seen = null;
+        harness.Pipeline.Execute = (request, _, _) =>
+        {
+            seen = request;
+            return Task.FromResult(harness.Success(request));
+        };
+        harness.Start();
+        Assert.True(harness.Worker.TryPublish(envelope));
+        await Wait.UntilAsync(() => harness.Client.Completions.Count == 1, "log completion");
+        Assert.Equal(DatabaseBackupType.TransactionLog, seen!.BackupType);
+    }
+
+    [Fact]
     public async Task Queue_capacity_is_bounded_and_a_second_attempt_waits_for_the_active_provider()
     {
         await using var harness = new BackupTaskHarness();
@@ -451,6 +487,7 @@ public sealed class BackupTaskWorkerTests
     [InlineData(BackupFailureKind.StorageWriteFailed, BackupFailureCause.StorageAuthenticationFailed, "StorageAuthenticationFailed")]
     [InlineData(BackupFailureKind.StorageWriteFailed, BackupFailureCause.StorageHostKeyMismatch, "StorageHostKeyMismatch")]
     [InlineData(BackupFailureKind.StorageWriteFailed, BackupFailureCause.StorageUnavailable, "StorageUnavailable")]
+    [InlineData(BackupFailureKind.SqlBackupFailed, BackupFailureCause.WalSegmentRemoved, "WalSegmentRemoved")]
     [InlineData(BackupFailureKind.PreCheckFailed, BackupFailureCause.Unclassified, "PreCheckFailed")]
     [InlineData(BackupFailureKind.StorageWriteFailed, BackupFailureCause.Unclassified, "StorageWriteFailed")]
     public async Task Failure_cause_decides_the_wire_code_before_the_kind_and_no_diagnostics_are_forwarded(

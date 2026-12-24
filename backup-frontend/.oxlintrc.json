@@ -16,7 +16,9 @@
         "design-language/no-base-control": "error",
         "design-language/no-literal-colors": "error",
         "design-language/no-palette-classes": "error",
-        "design-language/no-decorative-effects": "error"
+        "design-language/no-decorative-effects": "error",
+        "design-language/no-decorative-animation": "error",
+        "design-language/no-emoji": "error"
       }
     },
     {
@@ -24,6 +26,13 @@
       "rules": {
         "design-language/no-em-dash": "error",
         "design-language/no-comments": "error"
+      }
+    },
+    {
+      "files": ["src/**/*.ts", "src/**/*.tsx"],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "src/lib/format.ts"],
+      "rules": {
+        "design-language/no-hand-format": "error"
       }
     }
   ]

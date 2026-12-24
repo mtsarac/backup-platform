@@ -25,10 +25,20 @@ internal static class SqlServerRestoreCompatibility
                 $"The backup is {kind}; only a full database backup can be restored.");
         }
 
-        return header.IsEncrypted
-            ? SqlServerRestoreChecks.Failed(id, SqlServerRestoreReasons.BackupEncryptedUnsupported,
-                "The backup is encrypted with BACKUP ... WITH ENCRYPTION; restoring encrypted backups is not supported.")
-            : SqlServerRestoreChecks.Passed(id, SqlServerRestoreReasons.BackupTypeSupported, "The backup is a full database backup.");
+        return CheckEncryption(header, "a full database backup");
+    }
+
+    private static BackupPreCheckItem CheckEncryption(RestoreBackupHeader header, string kind) => header.IsEncrypted
+        ? SqlServerRestoreChecks.Failed(SqlServerRestoreCheckIds.BackupType, SqlServerRestoreReasons.BackupEncryptedUnsupported,
+            "The backup is encrypted with BACKUP ... WITH ENCRYPTION; restoring encrypted backups is not supported.")
+        : SqlServerRestoreChecks.Passed(SqlServerRestoreCheckIds.BackupType, SqlServerRestoreReasons.BackupTypeSupported, $"The backup is {kind}.");
+
+    public static BackupPreCheckItem CheckPartType(RestoreBackupHeader header)
+    {
+        ArgumentNullException.ThrowIfNull(header);
+        return header.Kind is RestoreBackupKind.Differential or RestoreBackupKind.TransactionLog
+            ? CheckEncryption(header, header.Kind == RestoreBackupKind.Differential ? "a differential backup" : "a transaction log backup")
+            : CheckBackupType(header);
     }
 
     public static BackupPreCheckItem CheckVersion(Version? source, SqlServerVersion? target)

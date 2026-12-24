@@ -115,7 +115,7 @@ def main():
     if options.command == 'snap':
         show(api, tenant)
     elif options.command == 'wait':
-        wait_scan(api, tenant, None if False else '1970-01-01T00:00:00Z'); show(api, tenant)
+        wait_scan(api, tenant, '1970-01-01T00:00:00Z'); show(api, tenant)
     elif options.command == 'rescan':
         previous = last_scan(api, tenant)
         status, body = api.call('POST', f'/api/tenants/{tenant}/discovery/agents/{agent_id(api, tenant)}/rescan', expect=(202, 409, 429))

@@ -6,6 +6,8 @@ public static class SqlServerBackupReasons
     public const string DatabaseNotOnline = "database-not-online";
     public const string BackupNotSupported = "backup-not-supported";
     public const string RequiredOptionUnsupported = "required-option-unsupported";
+    public const string RecoveryModelSimple = "recovery-model-simple";
+    public const string RecoveryModelUnknown = "recovery-model-unknown";
     public const string ServerUnavailable = "server-unavailable";
     public const string ServerCertificateUntrusted = "server-certificate-untrusted";
     public const string AuthenticationFailed = "authentication-failed";

@@ -264,7 +264,7 @@ def rst12():
         _, started = start_restore(t, art["id"], {"agentId": c.ha["agentId"], "target": tw.target(c)}, "restore-verifications")
         rid = started["id"]
         assert started["replicaPinned"], started
-        deletion = t.call("DELETE", f"/backup-artifacts/{art['id']}")
+        deletion = t.call("DELETE", f"/backup-artifacts/{art['id']}?seenWarning=last_backup")
         during = t.call("GET", f"/restores/{rid}")
         assert during["replicaPinned"] and os.path.isfile(path), (during["status"], deletion["state"])
         assert deletion["state"] == "DeletePending", deletion["state"]
@@ -315,7 +315,7 @@ def rst07():
                 return {"artifactId": art["id"], "runId": rid, "wrongKeyExit": bad.returncode, "correctKeyExit": good.returncode, "plaintextSha256": art["sourceChecksum"], "digest": got}
         finally:
             t.raw("DELETE", "/encryption/recovery-key")
-            if art: t.raw("DELETE", f"/backup-artifacts/{art['id']}")
+            if art: t.raw("DELETE", f"/backup-artifacts/{art['id']}?seenWarning=last_backup")
             if job: t.raw("POST", f"/backup-jobs/{job['id']}/disable", {})
 
 
@@ -355,7 +355,7 @@ def main(only=None):
     finally:
         if "created" in CTX:
             for job_id, artifact_id in CTX["created"]:
-                CTX["c"].t.raw("DELETE", f"/backup-artifacts/{artifact_id}")
+                CTX["c"].t.raw("DELETE", f"/backup-artifacts/{artifact_id}?seenWarning=last_backup")
                 CTX["c"].t.raw("POST", f"/backup-jobs/{job_id}/disable", {})
         if "rt" in CTX and os.environ.get("KEEP") != "1": CTX["rt"].down()
 

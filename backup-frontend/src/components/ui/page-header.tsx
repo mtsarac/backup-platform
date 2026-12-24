@@ -35,7 +35,7 @@ export function PageHeader({ title, description, crumbs, actions, meta, tabs }: 
     {crumbs && crumbs.length > 0 && <Breadcrumbs crumbs={crumbs} />}
     <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
       <div className="min-w-0 max-w-3xl space-y-1">
-        <h1 ref={heading} tabIndex={-1} className="break-words text-2xl font-semibold text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{title}</h1>
+        <h1 ref={heading} tabIndex={-1} className="break-words text-2xl font-semibold text-foreground">{title}</h1>
         {description && <p className="line-clamp-2 min-h-10 text-sm text-muted-foreground" title={typeof description === 'string' ? description : undefined}>{description}</p>}
         {meta && <div data-slot="page-meta" className="flex flex-wrap items-center gap-2 pt-1">{meta}</div>}
       </div>

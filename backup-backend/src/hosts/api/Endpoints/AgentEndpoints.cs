@@ -8,6 +8,7 @@ using BackupPlatform.Api.Downloads;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Restores;
+using BackupPlatform.Application.Storage;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Contracts.Downloads;
@@ -68,9 +69,8 @@ public static class AgentEndpoints
         {
             if (request.SigningRequestPem is null) return Error(StatusCodes.Status400BadRequest, "invalid_signing_request", null);
             var pem = authority.Issue(request.SigningRequestPem, agent.Identity!);
-            await registry.BindCertificateAsync(agent.Identity!.TenantId, agent.Identity.AgentId, cancellationToken);
             using (var issued = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(pem))
-                await registry.RecordCertificateIssuedAsync(agent.Identity.TenantId, agent.Identity.AgentId, issued.SerialNumber, context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow(), cancellationToken);
+                await registry.RecordCertificateIssuedAsync(agent.Identity!.TenantId, agent.Identity.AgentId, agent.Identity.CredentialId, issued.SerialNumber, issued.NotAfter.ToUniversalTime(), context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow(), cancellationToken);
             return Results.Ok(new { certificatePem = pem });
         }
         catch (Exception exception) when (exception is ArgumentException or System.Security.Cryptography.CryptographicException)
@@ -171,8 +171,11 @@ public static class AgentEndpoints
         string? cursor, ICurrentAgent currentAgent, AgentConnectivityService service, BackupOrchestrator backups,
         AgentReplicaDeletionService deletions, ReplicaRepairService repairs, RestoreService restores, AgentDownloadSource downloads, ILogger<AgentDownloadSource> logger,
         BackupPlatform.Api.Backups.AgentCapacityProbeService capacity, BackupPlatform.Api.Backups.FileBrowseStore browses, HttpContext httpContext,
-        CancellationToken cancellationToken)
+        IWorkspaceOperationGate gate, CancellationToken cancellationToken)
     {
+        await using var workspaceOperation = await gate.TryEnterAsync(currentAgent.Identity!.TenantId, cancellationToken);
+        if (workspaceOperation is null)
+            return Error(StatusCodes.Status409Conflict, WorkspaceFenceRefusal.StorageMoving, WorkspaceFenceRefusal.StorageMovingMessage);
         var poll = await service.PollAsync(currentAgent.Identity!, cursor, cancellationToken);
         if (poll is null)
         {

@@ -2,6 +2,7 @@ using BackupPlatform.Agent.Core.Backup;
 using BackupPlatform.Agent.Core.Restore;
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.Contracts.Backups;
+using BackupPlatform.Contracts.Restores;
 using BackupPlatform.StorageProviders.Abstractions;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -551,14 +552,10 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
         Assert.Equal(DatabaseRestoreTargetState.NotModified, result.TargetState);
     }
 
-    [Fact]
+    [UnwritableDirectoryFact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public async Task AStagingDirectoryTheAgentCannotWriteIsStagingInvalid()
     {
-        if (OperatingSystem.IsWindows() || Environment.UserName == "root")
-        {
-            return;
-        }
-
         File.SetUnixFileMode(_h.StagingDirectory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
         try
         {

@@ -50,6 +50,11 @@ builder.Services.AddSingleton(serviceProvider =>
         PlatformConnectionString.ResolveMigration(configuration));
 });
 builder.Services.AddScoped<ReadinessProbe>();
+builder.Services.AddSingleton(serviceProvider => new StorageReadinessProbe(
+    serviceProvider.GetRequiredService<BackupPlatform.Api.Storage.IStorageAreaCatalog>(),
+    serviceProvider.GetRequiredService<BackupPlatform.Api.Backups.CentralStorageCapacityClient>().ProbeVolumes,
+    serviceProvider.GetRequiredService<TimeProvider>(),
+    serviceProvider.GetRequiredService<ILogger<StorageReadinessProbe>>()));
 builder.Services.AddAgentCertificates(builder.Configuration);
 if (builder.Configuration.GetValue<bool>("AgentSecurity:Mtls:Enabled"))
 {
@@ -67,6 +72,7 @@ if (!isBootstrap && !isDocumentGeneration)
     await DatabaseRuntimeRolePosture.ValidateAsync(PlatformConnectionString.ResolveRuntime(app.Configuration));
 _ = app.Services.GetRequiredService<BackupPlatform.Notifications.NotificationOptions>();
 _ = app.Services.GetRequiredService<BackupPlatform.Agents.Connectivity.AgentConnectivityOptions>();
+_ = app.Services.GetRequiredService<BackupPlatform.Api.Monitoring.MonitoringOptions>();
 _ = app.Services.GetRequiredService<BackupPlatform.Application.Backups.BackupExecutionOptions>();
 _ = app.Services.GetRequiredService<BackupPlatform.Application.Backups.BackupSchedulingOptions>();
 _ = app.Services.GetRequiredService<BackupPlatform.Application.Restores.RestoreExecutionOptions>();
@@ -100,6 +106,9 @@ app.MapDemoRequestEndpoints();
 app.MapManagedServicePlatformEndpoints();
 app.MapQuotaEndpoints();
 app.MapPlatformStorageAreaEndpoints();
+app.MapPlatformStorageMoveEndpoints();
+app.MapPlatformSystemStatusEndpoints();
+app.MapPlatformAlertSettingsEndpoints();
 app.MapStorageConnectionEndpoints();
 app.MapLocalDiskEndpoints();
 app.MapNotificationEndpoints();

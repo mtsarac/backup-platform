@@ -4,14 +4,16 @@ import { useState } from 'react'
 import { RefreshCw, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
-import { Section } from '@/components/ui/section'
+import { Section, SettingRow, SettingRows } from '@/components/ui/section'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { accountingModeLabels, enforcementModeLabels, scopeLabels } from '@/features/storage/labels'
-import { QuotaSummary, StandingBadge } from '@/features/storage/quota-summary'
+import { StandingBadge } from '@/features/storage/quota-summary'
+import { QuotaMeter } from '@/features/storage/quota-meter'
+import { formatBytes, formatDateTime } from '@/lib/format'
 import { usePlatformTenantQuota, useRebuildUsage, useReconcileUsage } from './hooks'
-import { TechnicalDetails } from '@/components/ui/technical-details'
 import { QueryState } from '@/components/data/query-state'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
+import { WorkspaceStorageFacts } from './workspace-storage-section'
 
 export function TenantStorageSection({ tenantId, tenantName, editable: allowed = true }: { tenantId: string; tenantName: string; editable?: boolean }) {
   useLanguage()
@@ -52,7 +54,7 @@ export function TenantStorageSection({ tenantId, tenantName, editable: allowed =
   }
 
   return (
-    <Section title={<span className="inline-flex flex-wrap items-center gap-2">{tx("Depolama ve Kota")}{' '}{quota && <StandingBadge quota={quota} />}</span>} description={tx("Kullanılan ve rezerve alan; geçerli politika ve Backup başlatma durumu.")} actions={<>
+    <Section title={<span className="inline-flex flex-wrap items-center gap-2">{tx("Depolama ve Kota")}{' '}{quota && <StandingBadge quota={quota} />}</span>} actions={<>
           <Button
             variant="outline"
             size="sm"
@@ -61,23 +63,8 @@ export function TenantStorageSection({ tenantId, tenantName, editable: allowed =
             title={tx("Kullanım verisini yenile")}
           >
             <RefreshCw className={`size-3.5 ${query.isFetching ? 'animate-spin' : ''}`} />{tx("Yenile")}</Button>
-          {editable && <><Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              reconcile.reset()
-              setConfirmOp('reconcile')
-            }}
-          >{tx("Kullanımı doğrula")}</Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              rebuild.reset()
-              setConfirmOp('rebuild')
-            }}
-          >
-            <RotateCcw className="size-3.5" />{tx("Baştan hesapla")}</Button></>}
+          {editable && <><Button variant="outline" size="sm" onClick={() => { reconcile.reset(); setConfirmOp('reconcile') }}>{tx("Kullanımı doğrula")}</Button>
+          <Button variant="outline" size="sm" onClick={() => { rebuild.reset(); setConfirmOp('rebuild') }}><RotateCcw className="size-3.5" />{tx("Baştan hesapla")}</Button></>}
       </>}>
       <div className="space-y-4">
       {lastResult && <Notice tone="success">{lastResult}</Notice>}
@@ -85,17 +72,17 @@ export function TenantStorageSection({ tenantId, tenantName, editable: allowed =
       <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>
         {quota && (
           <div className="space-y-4">
-            <QuotaSummary quota={quota} />
+            <SettingRows>
+              <SettingRow name={tx("Kullanım")} value={<div className="space-y-1">
+                <p><span className="font-semibold">{formatBytes(quota.usedBytes + quota.reservedBytes)}</span>{' '}{tx("(kullanılan {0}, ayrılmış {1})", { "0": formatBytes(quota.usedBytes), "1": formatBytes(quota.reservedBytes) })}</p>
+                {quota.limitBytes !== null && <QuotaMeter usedBytes={quota.usedBytes} reservedBytes={quota.reservedBytes} limitBytes={quota.limitBytes} state={quota.state} />}
+              </div>} />
+              <SettingRow name={tx("Etkin limit")} value={quota.limitBytes === null
+                ? (quota.subscriptionStatus === 'NoSubscription' ? tx('Tanımlı değil (abonelik yok)') : tx('Limitsiz'))
+                : formatBytes(quota.limitBytes)} />
+              {quota.remainingBytes !== null && <SettingRow name={tx("Kalan")} value={formatBytes(quota.remainingBytes)} />}
+            </SettingRows>
 
-            <TechnicalDetails items={[
-              { label: tx("Çalışma alanı kimliği"), value: tenantId },
-              { label: tx("Politika kimliği"), value: quota.policy.policyId },
-              { label: tx("Politika anahtarı"), value: quota.policy.key },
-              { label: tx("Politika sürümü"), value: String(quota.policy.version) },
-              { label: tx("Hesaplama modu"), value: accountingModeLabels[quota.accountingMode] },
-              { label: tx("Uygulama modu"), value: enforcementModeLabels[quota.enforcementMode] },
-              { label: tx("Kapsam"), value: scopeLabels(quota.includedStorageScopes).join('; ') },
-            ]} />
 
             {!quota.newBackupsAllowed && <ErrorNotice what={tx("Yeni yedekleme başlatma engellendi.")} action={tx("Kota ve abonelik durumunu gözden geçirin.")} technical={[{ label: tx("Red kodu"), value: quota.denialCode ?? tx("bilinmiyor") }]} />}
 
@@ -103,7 +90,20 @@ export function TenantStorageSection({ tenantId, tenantName, editable: allowed =
         )}
       </QueryState>
 
-      <ConfirmDialog
+      <WorkspaceStorageFacts tenantId={tenantId} tenantName={tenantName} editable={editable} technical={[
+        { label: tx("Çalışma alanı kimliği"), value: tenantId },
+        ...(quota ? [
+          { label: tx("Son hesaplama"), value: formatDateTime(quota.calculatedAt, tx('Henüz bildirilmedi')) },
+          { label: tx("Politika kimliği"), value: quota.policy.policyId },
+          { label: tx("Politika anahtarı"), value: quota.policy.key },
+          { label: tx("Politika sürümü"), value: String(quota.policy.version) },
+          { label: tx("Hesaplama modu"), value: accountingModeLabels[quota.accountingMode] },
+          { label: tx("Uygulama modu"), value: enforcementModeLabels[quota.enforcementMode] },
+          { label: tx("Kapsam"), value: scopeLabels(quota.includedStorageScopes).join('; ') },
+        ] : []),
+      ]} />
+
+      <ConfirmDialog destructive={false}
         open={confirmOp === 'reconcile'}
         onClose={() => setConfirmOp(null)}
         title={tx("Depolama kullanımı doğrulansın mı (Reconcile)?")}
@@ -118,7 +118,7 @@ export function TenantStorageSection({ tenantId, tenantName, editable: allowed =
         onConfirm={runReconcile}
       />
 
-      <ConfirmDialog
+      <ConfirmDialog destructive={false}
         open={confirmOp === 'rebuild'}
         name={tenantName}
         onClose={() => setConfirmOp(null)}

@@ -23,6 +23,7 @@ import { ProviderIcon } from './provider-icon'
 import { connectionPath } from '@/lib/routes'
 import type { ConnectionView } from './types'
 import { formatBytes } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { actionName } from '@/lib/accessible-name'
 
 function CapacityCell({ connection }: { connection: ConnectionView }) {
@@ -57,21 +58,22 @@ export function ConnectionList() {
   const table = useClientTable<ConnectionView, 'name' | 'health' | 'lastTest' | 'provider'>({
     rows: filtered,
     searchText: connection => `${connectionDisplayName(connection)} ${connection.providerDisplayName} ${connection.ownership}`,
-    sortValue: (connection, key) => key === 'name' ? connectionDisplayName(connection) : key === 'health' ? connectionHealth(connection).key : key === 'lastTest' ? connection.lastTest?.testedAt ?? '' : connection.providerDisplayName,
+    sortValue: (connection, key) => key === 'name' ? connectionDisplayName(connection) : key === 'health' ? connectionHealth(connection).key : key === 'lastTest' ? connection.lastTest?.testedAt ?? null : connection.providerDisplayName,
     first: { name: 'asc', health: 'asc', lastTest: 'desc', provider: 'asc' },
     defaultSort: { key: 'name', dir: 'asc' },
   })
   const columns: Column<ConnectionView>[] = [
-    { key: 'name', header: tx('Ad'), card: 'title', sortable: true, render: connection => <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+    { key: 'name', header: tx('Ad'), card: 'title', width: 'w-[17%]', sortable: true, render: connection => <span className={cn('flex flex-wrap items-center gap-x-2 gap-y-1', large && !connection.administrativelyDisabled && 'flex-nowrap')}>
       <ProviderIcon providerType={connection.providerType} />
-      <Link to={connectionPath(tenantId, connection.id)} title={connectionDisplayName(connection)} className={`${linkClass} ${rowLinkClass} min-w-0 truncate`}>{connectionDisplayName(connection)}</Link>
+      <Link to={connectionPath(tenantId, connection.id)} title={connectionDisplayName(connection)} className={`${linkClass} ${rowLinkClass} min-w-control`}><span className="truncate">{connectionDisplayName(connection)}</span></Link>
       {showsDefaultBadge(connection) && <Badge tone="accent">{tx("Varsayılan")}</Badge>}
       {connection.administrativelyDisabled && <span className="basis-full text-sm text-muted-foreground">{tx(platformLockState)}</span>}
     </span> },
-    { key: 'health', header: tx('Durum'), card: 'status', wrap: true, sortable: true, render: connection => <HealthBadge connection={connection} /> },
+    { key: 'health', header: tx('Durum'), card: 'status', width: 'w-[14%]', wrap: true, sortable: true, render: connection => <HealthBadge connection={connection} /> },
     { key: 'capacity', hideBelowWide: true, header: tx('Boş alan'), wrap: true, render: connection => <CapacityCell connection={connection} /> },
     { key: 'lastTest', hideBelowWide: true, header: tx('Son test'), sortable: true, render: connection => <LastTestCell connection={connection} /> },
-    { key: 'provider', header: tx('Sağlayıcı'), sortable: true, render: connection => <span className="flex items-center gap-x-2 whitespace-nowrap">{tx(connection.providerDisplayName)}<StatusBadge domain="ownership" status={connection.ownership} /></span> },
+    { key: 'provider', header: tx('Sağlayıcı'), width: 'w-[23%]', sortable: true, render: connection => <span title={tx(connection.providerDisplayName)} className={large ? 'block truncate' : undefined}>{tx(connection.providerDisplayName)}</span> },
+    { key: 'ownership', header: tx('Yönetim'), width: 'w-[14%]', render: connection => <StatusBadge domain="ownership" status={connection.ownership}>{large ? connection.ownership === 'PlatformManaged' ? tx('Platform') : tx('Çalışma alanı') : undefined}</StatusBadge> },
     ...(large ? [{ key: 'actions', header: tx('İşlemler'), card: 'actions' as const, render: (connection: ConnectionView) => <DropdownMenu>
       <DropdownMenuTrigger render={<Button size="icon" variant="ghost" aria-label={actionName(tx('İşlemler'), connectionDisplayName(connection))} />}>
         <MoreHorizontal aria-hidden="true" className="size-4" />
@@ -83,7 +85,7 @@ export function ConnectionList() {
     </DropdownMenu> }] : []),
   ]
 
-  return <Section title={tx("Depolama bağlantıları")} description={tx("Yedeklerinizin yazıldığı yerler.")}>
+  return <Section flush title={tx("Depolama bağlantıları")} description={tx("Yedeklerinizin yazıldığı yerler.")}>
     <div className="space-y-4">
       {testing && <Notice>{tx("“{0}” test ediliyor…", { '0': connectionDisplayName(testing) })}</Notice>}
       {ops.test.isError && ops.test.variables && <ErrorNotice title={tx("“{0}” test edilemedi", { '0': connectionDisplayName(ops.test.variables) })} error={ops.test.error} scope="storageConnection" />}

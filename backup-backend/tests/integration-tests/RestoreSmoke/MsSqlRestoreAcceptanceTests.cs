@@ -9,6 +9,7 @@ using Xunit.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.RestoreSmoke;
 
+[Collection(MsSqlRestoreAcceptanceCollection.Name)]
 public sealed class MsSqlRestoreAcceptanceTests(PostgreSqlFixture database, ITestOutputHelper output) : IClassFixture<PostgreSqlFixture>
 {
     [Theory]
@@ -34,7 +35,7 @@ public sealed class MsSqlRestoreAcceptanceTests(PostgreSqlFixture database, ITes
         await using var target = new RestoreSmokeSql(targetServer);
         try
         {
-            await source.ExecuteAsync($"CREATE DATABASE {Identifier(sourceName)};");
+            await source.CreateDatabaseAsync(sourceName);
             await source.ExecuteAsync($"""
                 ALTER DATABASE {Identifier(sourceName)} SET RECOVERY SIMPLE;
                 USE {Identifier(sourceName)};
@@ -216,12 +217,22 @@ internal sealed class RestoreSmokeSql : IAsyncDisposable
         await using var command = await CommandAsync(text);
         await command.ExecuteNonQueryAsync();
     });
+    public Task CreateDatabaseAsync(string name) => SqlServerDeadlockRetry.RunAsync(async () =>
+    {
+        await using var command = await CommandAsync($"CREATE DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(name)};");
+        await command.ExecuteNonQueryAsync();
+    }, () => DropAsync(name));
     public Task DropAsync(string name) => SqlServerDeadlockRetry.RunAsync(async () =>
     {
-        await using var command = await CommandAsync($"IF DB_ID(@name) IS NOT NULL BEGIN ALTER DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(name)} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(name)}; END;");
+        await using var command = await CommandAsync($"IF DB_ID(@name) IS NOT NULL BEGIN IF DATABASEPROPERTYEX(@name, 'Status') = 'ONLINE' ALTER DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(name)} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(name)}; END;");
         command.Parameters.AddWithValue("@name", name);
         await command.ExecuteNonQueryAsync();
     });
+    public async Task<object?> ScalarAsync(string text)
+    {
+        await using var command = await CommandAsync(text);
+        return await command.ExecuteScalarAsync();
+    }
     public async Task<int> DatabaseCountAsync(string name)
     {
         await using var command = await CommandAsync("SELECT COUNT(*) FROM sys.databases WHERE name=@name");
@@ -247,4 +258,10 @@ internal sealed class RestoreSmokeSql : IAsyncDisposable
         Assert.False(await reader.ReadAsync());
     }
     public ValueTask DisposeAsync() => _connection.DisposeAsync();
+}
+
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class MsSqlRestoreAcceptanceCollection
+{
+    public const string Name = "mssql restore acceptance";
 }

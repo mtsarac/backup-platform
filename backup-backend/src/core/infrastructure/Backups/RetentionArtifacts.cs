@@ -20,6 +20,10 @@ internal static class RetentionArtifacts
     internal static async Task LockRetentionAsync(PlatformDbContext context, TenantId tenantId, CancellationToken cancellationToken) =>
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({tenantId.Value.ToString()}, 4778394325016135426))", cancellationToken);
 
+    internal static async Task<HashSet<Guid>> LockFreeArtifactsAsync(PlatformDbContext context, TenantId tenantId, Guid[] artifactIds, CancellationToken cancellationToken) =>
+        [.. await context.Database.SqlQuery<Guid>(
+            $"SELECT \"Id\" AS \"Value\" FROM backup_artifacts WHERE \"Id\" = ANY({artifactIds}) AND \"TenantId\" = {tenantId.Value} FOR UPDATE SKIP LOCKED").ToListAsync(cancellationToken)];
+
     internal static async Task<bool> LockArtifactAsync(PlatformDbContext context, TenantId tenantId, Guid artifactId, bool skipLocked, CancellationToken cancellationToken)
     {
         List<Guid> locked;

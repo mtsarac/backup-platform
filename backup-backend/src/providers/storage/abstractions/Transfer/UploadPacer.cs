@@ -24,10 +24,11 @@ public sealed class UploadPacer : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _renewal;
     private UploadPacingPolicy _policy;
-    private DateTimeOffset _validUntil;
+    private long _grantedAt;
+    private TimeSpan _validFor;
     private bool _sliceTaken;
 
-    private UploadPacer(IUploadPolicySource source, TimeProvider time, UploadPacingPolicy policy, DateTimeOffset asked)
+    private UploadPacer(IUploadPolicySource source, TimeProvider time, UploadPacingPolicy policy, long asked)
     {
         _source = source;
         _time = time;
@@ -51,7 +52,7 @@ public sealed class UploadPacer : IAsyncDisposable
                 TimeSpan delay;
                 try
                 {
-                    var asked = time.GetUtcNow();
+                    var asked = time.GetTimestamp();
                     var policy = await source.FetchAsync(release: false, cancellationToken).ConfigureAwait(false);
                     registered |= policy.HoldsSlice;
                     if (policy.BytesPerSecond != 0) return new UploadPacer(source, time, policy, asked);
@@ -73,38 +74,50 @@ public sealed class UploadPacer : IAsyncDisposable
 
     public Stream Wrap(Stream source) => new ThrottledStream(source, _limiter);
 
-    private void Apply(UploadPacingPolicy policy, DateTimeOffset asked)
+    private void Apply(UploadPacingPolicy policy, long asked)
     {
         Volatile.Write(ref _policy, policy);
         _sliceTaken |= policy.HoldsSlice;
-        _validUntil = asked + policy.ValidFor;
-        _limiter.SetRate(policy.BytesPerSecond);
+        _grantedAt = asked;
+        _validFor = policy.ValidFor;
+        _limiter.SetRate(Expired ? 0 : policy.BytesPerSecond);
     }
 
-    private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
+    private TimeSpan Remaining => _validFor - _time.GetElapsedTime(_grantedAt);
+
+    private bool Expired => _policy.HoldsSlice && Remaining <= TimeSpan.Zero;
+
+    private TimeSpan NotPastTheGrant(TimeSpan delay) => _policy.HoldsSlice && Remaining is var left && left > TimeSpan.Zero && left < delay ? left : delay;
+
+    private void CloseIfExpired()
+    {
+        if (Expired) _limiter.SetRate(0);
+    }
 
     private async Task RenewAsync(CancellationToken cancellationToken)
     {
         try
         {
-            var delay = _policy.RefreshAfter;
+            var delay = NotPastTheGrant(_policy.RefreshAfter);
             while (true)
             {
                 await Task.Delay(delay, _time, cancellationToken).ConfigureAwait(false);
-                var asked = _time.GetUtcNow();
+                CloseIfExpired();
+                var asked = _time.GetTimestamp();
                 using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 try
                 {
                     var fetch = _source.FetchAsync(release: false, attempt.Token);
-                    var policy = _policy.HoldsSlice ? await fetch.WaitAsync(Max(_validUntil - asked, TimeSpan.Zero), _time, cancellationToken).ConfigureAwait(false) : await fetch.ConfigureAwait(false);
+                    var patience = Remaining is var left && left > TimeSpan.Zero ? left : _validFor;
+                    var policy = _policy.HoldsSlice ? await fetch.WaitAsync(patience, _time, cancellationToken).ConfigureAwait(false) : await fetch.ConfigureAwait(false);
                     Apply(policy, asked);
-                    delay = _policy.RefreshAfter;
+                    delay = Expired ? RetryDelay : NotPastTheGrant(_policy.RefreshAfter);
                 }
                 catch (Exception exception) when (exception is TimeoutException || exception is UploadPolicyException { Transient: true })
                 {
                     await attempt.CancelAsync().ConfigureAwait(false);
-                    delay = RetryDelay;
-                    if (_policy.HoldsSlice && _time.GetUtcNow() >= _validUntil) _limiter.SetRate(0);
+                    CloseIfExpired();
+                    delay = NotPastTheGrant(RetryDelay);
                 }
             }
         }

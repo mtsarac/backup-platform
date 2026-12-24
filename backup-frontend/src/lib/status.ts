@@ -63,12 +63,14 @@ const dictionary = {
     Unknown: { level: 'attention', get label() { return tx("Bilinmiyor") } },
   },
   replication: {
-    Healthy: { level: 'safe', get label() { return tx("Replikasyon sağlıklı") } },
-    Degraded: { level: 'attention', get label() { return tx("Kısmi replikasyon · politika karşılandı") } },
-    InsufficientReplicas: { level: 'urgent', get label() { return tx("Yetersiz doğrulanmış replika") } },
-    Unavailable: { level: 'urgent', get label() { return tx("Doğrulanmış replika yok") } },
+    Healthy: { level: 'safe', get label() { return tx("Kopyalar sağlam") } },
+    Degraded: { level: 'attention', get label() { return tx("Kopya koruması eksik") } },
+    InsufficientReplicas: { level: 'urgent', get label() { return tx("Yeterli sağlam kopya yok") } },
+    Unavailable: { level: 'urgent', get label() { return tx("Sağlam kopya yok") } },
   },
   destination: {
+    Repairing: { level: 'info', get label() { return tx("Onarılıyor") } },
+    Damaged: { level: 'urgent', get label() { return tx("Hasarlı") } },
     Verified: { level: 'safe', get label() { return tx("Doğrulandı") } },
     Failed: { level: 'urgent', get label() { return tx("Başarısız") } },
     Cancelled: { level: 'neutral', get label() { return tx("İptal edildi") } },
@@ -156,9 +158,21 @@ const dictionary = {
     NotRun: { level: 'neutral', get label() { return tx("Çalışmadı · NotRun") } },
   },
   backupType: {
-    Full: { level: 'neutral', get label() { return tx("Tam yedekleme") } },
-    Differential: { level: 'neutral', get label() { return tx("Fark yedeklemesi") } },
-    TransactionLog: { level: 'neutral', get label() { return tx("İşlem günlüğü yedeklemesi") } },
+    Full: { level: 'neutral', get label() { return tx("Tam yedek") } },
+    Differential: { level: 'neutral', get label() { return tx("Fark yedeği") } },
+    TransactionLog: { level: 'neutral', get label() { return tx("İşlem günlüğü yedeği") } },
+  },
+  chainState: {
+    Active: { level: 'safe', get label() { return tx("Kesintisiz") } },
+    Closed: { level: 'neutral', get label() { return tx("Kapandı") } },
+    Broken: { level: 'urgent', get label() { return tx("Koptu") } },
+  },
+  restorePartOutcome: {
+    Applied: { level: 'safe', get label() { return tx("Uygulandı") } },
+    Failed: { level: 'urgent', get label() { return tx("Başarısız") } },
+    Cancelled: { level: 'neutral', get label() { return tx("İptal edildi") } },
+    Pending: { level: 'pending', get label() { return tx("Bekliyor") } },
+    NotApplied: { level: 'neutral', get label() { return tx("Uygulanmadı") } },
   },
   verificationMethod: {
     ReadBack: { level: 'neutral', get label() { return tx("Geri okuma") } },
@@ -203,6 +217,7 @@ const dictionary = {
     MissedSuperseded: { level: 'neutral', get label() { return tx("Kaçırıldı: daha yeni zamanlama geçerli") } },
     JobDisabled: { level: 'neutral', get label() { return tx("Atlandı: iş kapalı") } },
     AdmissionDenied: { level: 'urgent', get label() { return tx("Başlatma reddedildi") } },
+    SkippedNoChain: { level: 'attention', get label() { return tx("Atlandı: etkin yedek zinciri yok") } },
   },
   occurrenceReason: {
     run_created: { level: 'neutral', get label() { return tx("Zamanlanan yedekleme denemesi oluşturuldu.") } },
@@ -212,6 +227,7 @@ const dictionary = {
     superseded_by_later_occurrence: { level: 'neutral', get label() { return tx("Daha yeni bir zamanlama onun yerini aldı.") } },
     job_disabled: { level: 'neutral', get label() { return tx("İş kapalıydı.") } },
     schedule_disabled: { level: 'neutral', get label() { return tx("Zamanlama kapalıydı.") } },
+    no_active_chain: { level: 'attention', get label() { return tx("Etkin bir yedek zinciri yok; yeni bir tam yedek gerekir.") } },
   },
   share: {
     Active: { level: 'safe', get label() { return tx("Aktif") } },
@@ -226,6 +242,22 @@ const dictionary = {
     Streaming: { level: 'running', get label() { return tx("İndiriliyor") } },
     Ready: { level: 'pending', get label() { return tx("Hazır") } },
     Preparing: { level: 'pending', get label() { return tx("Hazırlanıyor") } },
+  },
+  storageMove: {
+    pending: { level: 'pending', get label() { return tx("Sırada bekliyor") } },
+    copying: { level: 'running', get label() { return tx("Kopyalanıyor") } },
+    verifying: { level: 'running', get label() { return tx("Doğrulanıyor") } },
+    committing: { level: 'running', get label() { return tx("Bağlama geçiriliyor") } },
+    cleaning: { level: 'running', get label() { return tx("Kaynak temizleniyor") } },
+    completed: { level: 'safe', get label() { return tx("Tamamlandı") } },
+    failed: { level: 'urgent', get label() { return tx("Başarısız") } },
+  },
+  storageMoveCleanup: {
+    none: { level: 'neutral', get label() { return tx("Henüz başlamadı") } },
+    pending: { level: 'pending', get label() { return tx("Bekliyor") } },
+    deleting: { level: 'running', get label() { return tx("Siliniyor") } },
+    failed: { level: 'urgent', get label() { return tx("Başarısız") } },
+    done: { level: 'safe', get label() { return tx("Tamamlandı") } },
   },
 } as const satisfies Record<string, Record<string, StatusMeta>>
 

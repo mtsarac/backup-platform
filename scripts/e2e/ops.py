@@ -99,7 +99,7 @@ def retention(t, fa):
 def delete_cancel(t, fa):
     job = small_file_job(t, fa, "del")
     art = artifacts_of(lc(t, start(t, job), 200))[0]
-    t.call("DELETE", f"/backup-artifacts/{art['id']}")
+    t.call("DELETE", f"/backup-artifacts/{art['id']}?seenWarning=last_backup")
     a = t.call("GET", f"/backup-artifacts/{art['id']}")
     t.call("POST", f"/backup-artifacts/{art['id']}/cancel-delete", {}, expect=(200, 202, 204, 409))
     a2 = t.call("GET", f"/backup-artifacts/{art['id']}")

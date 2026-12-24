@@ -1,0 +1,87 @@
+name: Finish release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Merged release commit (default the main HEAD)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  resume:
+    name: Resume a merged release
+    if: ${{ github.event_name != 'workflow_dispatch' || (github.ref == 'refs/heads/main' && github.actor == github.repository_owner) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      resumed: ${{ steps.resume.outputs.resumed }}
+      version: ${{ steps.resume.outputs.version }}
+      sha: ${{ steps.resume.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resume the merged release pull request
+        id: resume
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha || github.sha }}
+        run: python3 .github/scripts/cut-release.py resume --sha "$SHA"
+
+  nightly:
+    name: Nightly on merged commit
+    needs: resume
+    if: needs.resume.outputs.resumed == 'true'
+    concurrency:
+      group: finish-release-nightly
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 115
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resume.outputs.sha }}
+      - name: Run Nightly on the merged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGED_SHA: ${{ needs.resume.outputs.sha }}
+          VERSION: ${{ needs.resume.outputs.version }}
+        run: python3 .github/scripts/cut-release.py nightly --sha "$MERGED_SHA" --version "$VERSION" --timeout-minutes 100
+
+  publish:
+    name: Tag and publish
+    needs: [resume, nightly]
+    if: needs.resume.outputs.resumed == 'true'
+    concurrency:
+      group: finish-release-publish
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resume.outputs.sha }}
+          fetch-depth: 0
+      - name: Tag, dispatch Release and verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGED_SHA: ${{ needs.resume.outputs.sha }}
+          VERSION: ${{ needs.resume.outputs.version }}
+        run: python3 .github/scripts/cut-release.py publish --sha "$MERGED_SHA" --version "$VERSION" --timeout-minutes 90

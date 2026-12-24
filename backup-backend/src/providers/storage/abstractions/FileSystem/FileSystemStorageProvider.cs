@@ -135,8 +135,8 @@ public abstract class FileSystemStorageProvider : IStorageProvider
             else
                 confined.EnsureKeyIsFree(finalName, options.Overwrite is StorageOverwritePolicy.Replace);
 
-            temporaryName = options.Checkpoint?.ProviderState ?? TemporaryName(key.FileName);
-            if (!IsTemporaryName(temporaryName) || !temporaryName.StartsWith("." + key.FileName + ".", StringComparison.Ordinal))
+            temporaryName = options.Checkpoint?.ProviderState ?? TemporaryObjectName.Unique(key.FileName);
+            if (!IsRetainedUploadName(key, temporaryName))
                 throw new StorageException(StorageFailureKind.InvalidConfiguration, "Invalid retained upload identity.");
             if (confined is null)
             {
@@ -343,7 +343,7 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         ArgumentNullException.ThrowIfNull(key);
         return Execute(cancellationToken, () =>
         {
-            if (!IsTemporaryName(providerState) || !providerState.StartsWith("." + key.FileName + ".", StringComparison.Ordinal))
+            if (!IsRetainedUploadName(key, providerState))
                 throw new StorageException(StorageFailureKind.InvalidConfiguration, "Invalid retained upload identity.");
             var temporaryPath = Path.Combine(Path.GetDirectoryName(ResolveCheckedPath(key))!, providerState);
             if (!TryGetAttributes(temporaryPath, out var attributes)) return true;
@@ -473,7 +473,12 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         }
     }
 
-    private static string TemporaryName(string finalName) => $".{finalName}.{Guid.NewGuid():N}{TemporarySuffix}";
+    public static bool IsRetainedUploadName(StorageObjectKey key, string name)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(name);
+        return TemporaryObjectName.IsUniqueFor(name, key.FileName);
+    }
 
     private static bool IsTemporaryName(string name)
     {

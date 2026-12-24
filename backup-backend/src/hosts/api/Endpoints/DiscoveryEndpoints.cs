@@ -107,10 +107,13 @@ public static class DiscoveryEndpoints
             return Invalid("databaseLogin", "invalid_value", "A user name and password, or a login already stored for this agent, is required.");
         }
         var outcome = await service.BindCredentialAsync(tenant.TenantId!, instanceId, request, user.UserId!, cancellationToken);
+        if (outcome.ReplacedCredentialReference is { } replaced && DatabaseCredentialVault.BelongsTo(replaced, detail.Instance.AgentId))
+            await vault.RetireAsync(replaced, CancellationToken.None);
         return outcome.Status switch
         {
             BindStatus.Bound => Results.Ok(outcome.Instance),
             BindStatus.NotFound => Results.NotFound(),
+            BindStatus.LoginGone => Invalid("databaseLogin", "login_expired", "The stored database login is no longer available. Enter the login again."),
             _ => Invalid("credentialReference", "invalid_value", "The credential reference or authentication mode is invalid for this instance.")
         };
     }

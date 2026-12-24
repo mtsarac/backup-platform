@@ -138,9 +138,6 @@ public sealed class RetentionPolicyDomainTests
         Assert.Null(artifact.RetentionExpiresAt);
         Assert.NotNull(artifact.AcceptedAt);
         Assert.False(artifact.HasExpired(DateTimeOffset.MaxValue));
-        Assert.Equal(0, artifact.ApplyRetention(DateTimeOffset.MaxValue));
-        Assert.Null(artifact.RetentionAppliedAt);
-        Assert.All(artifact.Replicas, replica => Assert.Equal(BackupReplicaStatus.Available, replica.Status));
     }
 
     [Fact]

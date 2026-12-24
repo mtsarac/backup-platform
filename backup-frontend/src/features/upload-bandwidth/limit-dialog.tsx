@@ -22,13 +22,14 @@ export function LimitDialog({ target, name, current, minimum, maximum, onClose }
   const initial = current === null ? '' : toInput(current)
   const [unlimited, setUnlimited] = useState(current === null)
   const [text, setText] = useState(initial)
+  const [opened] = useState(current)
   const save = useSetUploadBandwidth()
   const parsed = unlimited ? null : parseBandwidth(text, minimum, maximum)
   const invalid = parsed !== null && 'error' in parsed
   const showInvalid = invalid && text.trim() !== ''
   function submit() {
     if (invalid) return
-    save.mutate({ target, bytesPerSecond: parsed?.bytesPerSecond ?? null }, { onSuccess: onClose })
+    save.mutate({ target, bytesPerSecond: parsed?.bytesPerSecond ?? null, was: opened }, { onSuccess: onClose })
   }
   return <FormDialog title={tx("Yükleme hız sınırı: {0}", { "0": name })} description={scopeHelp[target.scope]} submitLabel={tx("Kaydet")} pendingLabel={tx("Kaydediliyor…")} pending={save.isPending} disabled={invalid}
     error={save.error} onSubmit={submit} onClose={onClose}>

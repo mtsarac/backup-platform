@@ -35,6 +35,11 @@ async function registerViaUi(page: Page, u: { login: string; password: string },
   return acknowledgeRecoveryCodes(page)
 }
 
+async function removePasskey(page: Page, name: string) {
+  await page.getByRole('button', { name: `İşlemler - ${name}` }).click()
+  await page.getByRole('menuitem', { name: 'Kaldır' }).click()
+}
+
 test('empty state, validation, first passkey issues recovery codes, and key is listed with accessible remove button', async ({ page, context }) => {
   test.skip(!configured, SKIP)
   const w = watch(page)
@@ -46,7 +51,7 @@ test('empty state, validation, first passkey issues recovery codes, and key is l
   expect(await axeViolations(page)).toEqual([])
 
   await page.getByRole('button', { name: 'Geçiş anahtarı ekle' }).click()
-  const form = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Geçiş anahtarı ekle' }) })
+  const form = page.getByRole('region', { name: 'Geçiş anahtarı ekle' })
   await expect(form.getByRole('button', { name: 'Kaydet' })).toBeDisabled()
   expect(await axeViolations(page)).toEqual([])
   await form.getByLabel('Geçiş anahtarı adı').fill(NAME)
@@ -55,7 +60,7 @@ test('empty state, validation, first passkey issues recovery codes, and key is l
   expect((await acknowledgeRecoveryCodes(page)).length).toBeGreaterThanOrEqual(8)
   await expect(page.getByText(NAME)).toBeVisible()
   await expect(page.getByText(/Kayıt tarihi/)).toBeVisible()
-  await expect(page.getByRole('button', { name: `Kaldır - ${NAME}` })).toBeVisible()
+  await expect(page.getByRole('button', { name: `İşlemler - ${NAME}` })).toBeVisible()
   await page.reload()
   await expect(page.getByText(NAME)).toBeVisible()
   expect(w.unexpected()).toEqual([])
@@ -101,7 +106,7 @@ test('wrong password while adding or removing a passkey keeps the session and sh
 
   // First try adding with a wrong password before any credential exists on this authenticator
   await page.getByRole('button', { name: 'Geçiş anahtarı ekle' }).click()
-  const addForm = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Geçiş anahtarı ekle' }) })
+  const addForm = page.getByRole('region', { name: 'Geçiş anahtarı ekle' })
   await addForm.getByLabel('Geçiş anahtarı adı').fill('E2E protected key')
   await addForm.getByLabel('Mevcut şifreniz').fill('wrong-password-value')
   await addForm.getByRole('button', { name: 'Kaydet' }).click()
@@ -114,13 +119,13 @@ test('wrong password while adding or removing a passkey keeps the session and sh
   await acknowledgeRecoveryCodes(page)
   await expect(page.getByText('E2E protected key')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Kaldır - E2E protected key' }).click()
-  const delForm = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Geçiş anahtarı kaldır' }) })
+  await removePasskey(page, 'E2E protected key')
+  const delForm = page.getByRole('region', { name: 'Geçiş anahtarı kaldır' })
   await delForm.getByLabel('Mevcut şifreniz').fill('wrong-password-value')
   await delForm.getByRole('button', { name: 'Kaldır' }).click()
   await expect(delForm.getByRole('alert')).toContainText('Parola geçersiz')
   await expect(page).toHaveURL(/\/account\/passkeys/)
-  await expect(page.getByRole('button', { name: 'Kaldır - E2E protected key' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'İşlemler - E2E protected key' })).toBeVisible()
 })
 
 test('re-registering the same authenticator is refused clearly; existing passkey can verify removal without typing the password', async ({ page, context }) => {
@@ -131,15 +136,16 @@ test('re-registering the same authenticator is refused clearly; existing passkey
   await registerViaUi(page, fresh, 'E2E primary key')
 
   await page.getByRole('button', { name: 'Geçiş anahtarı ekle' }).click()
-  const addForm = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Geçiş anahtarı ekle' }) })
+  const addForm = page.getByRole('region', { name: 'Geçiş anahtarı ekle' })
   await addForm.getByLabel('Geçiş anahtarı adı').fill('E2E duplicate device key')
   await addForm.getByLabel('Mevcut şifreniz').fill(fresh.password)
   await addForm.getByRole('button', { name: 'Kaydet' }).click()
   await expect(addForm.getByRole('alert')).toContainText('zaten kayıtlı')
   await addForm.getByRole('button', { name: 'Vazgeç' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Değişiklikleri at' }).click()
 
-  await page.getByRole('button', { name: 'Kaldır - E2E primary key' }).click()
-  const delForm = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Geçiş anahtarı kaldır' }) })
+  await removePasskey(page, 'E2E primary key')
+  const delForm = page.getByRole('region', { name: 'Geçiş anahtarı kaldır' })
   await delForm.getByRole('button', { name: 'Geçiş anahtarıyla doğrula' }).click()
   await expect(delForm.getByLabel('Mevcut şifreniz')).toHaveCount(0)
   await delForm.getByRole('button', { name: 'Kaldır' }).click()
@@ -232,12 +238,12 @@ test('removing a passkey needs the password; Cancel keeps it, the right password
   await virtualAuthenticator(context, page)
   const fresh = await platformApi().then(async (p) => { const n = await newUser(p); await p.dispose(); return n })
   await registerViaUi(page, fresh, 'E2E removable key')
-  await page.getByRole('button', { name: 'Kaldır - E2E removable key' }).click()
-  const form = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Geçiş anahtarı kaldır' }) })
+  await removePasskey(page, 'E2E removable key')
+  const form = page.getByRole('region', { name: 'Geçiş anahtarı kaldır' })
   await expect(form.getByRole('button', { name: 'Kaldır' })).toBeDisabled()
   await form.getByRole('button', { name: 'Vazgeç' }).click()
   await expect(form).toHaveCount(0)
-  await page.getByRole('button', { name: 'Kaldır - E2E removable key' }).click()
+  await removePasskey(page, 'E2E removable key')
   await form.getByLabel('Mevcut şifreniz').fill(fresh.password)
   await form.getByRole('button', { name: 'Kaldır' }).click()
   await expect(page.getByText('Henüz geçiş anahtarı eklenmedi.')).toBeVisible()
@@ -259,12 +265,12 @@ test('without server configuration the UI says passkeys are not configured, for 
   await expect(page.getByRole('alert')).toContainText('henüz yapılandırılmamış')
 })
 
-test('mobile: passkeys page has no horizontal scroll with the add form open', async ({ page }) => {
+test('mobile: passkeys page has no horizontal scroll', async ({ page }) => {
   await page.setViewportSize(MOBILE)
   const fresh = await platformApi().then(async (p) => { const n = await newUser(p); await p.dispose(); return n })
   await signIn(page, fresh.login, fresh.password)
   await page.waitForURL(/\/tenants\//)
   await page.goto('/account/passkeys')
-  await page.getByRole('button', { name: 'Geçiş anahtarı ekle' }).click()
+  await expect(page.getByText('Bu işlem için daha geniş bir ekran gerekir.')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 })

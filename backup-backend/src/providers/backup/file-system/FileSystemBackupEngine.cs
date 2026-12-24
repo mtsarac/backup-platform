@@ -56,7 +56,8 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
     public async Task<FullBackupResult> ExecuteFullBackupAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, FullBackupRequest request,
         IProgress<BackupProgress>? progress, CancellationToken cancellationToken)
     {
-        var started = time.GetUtcNow();
+        var clock = request.Clock ?? time;
+        var started = clock.GetUtcNow();
         string? archivePath = null;
         try
         {
@@ -69,16 +70,16 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(request.BackupTimeout);
             var (manifest, temporary) = await archives.CreateBackupAsync(source, request.Staging.AgentDirectory.Value,
-                new InlineProgress<long>(bytes => progress?.Report(new(BackupExecutionStage.BackingUp, null, bytes, null, time.GetUtcNow()))), deadline.Token).ConfigureAwait(false);
+                new InlineProgress<long>(bytes => progress?.Report(new(BackupExecutionStage.BackingUp, null, bytes, null, clock.GetUtcNow()))), deadline.Token).ConfigureAwait(false);
             archivePath = temporary;
             var finalPath = Path.Combine(request.Staging.AgentDirectory.Value, request.StagedFileName);
             File.Move(archivePath, finalPath);
             archivePath = finalPath;
-            var backedUp = time.GetUtcNow();
+            var backedUp = clock.GetUtcNow();
             progress?.Report(new(BackupExecutionStage.Verifying, null, null, null, backedUp));
             deadline.CancelAfter(request.VerifyTimeout);
             await archives.InspectAsync(archivePath, deadline.Token).ConfigureAwait(false);
-            var finished = time.GetUtcNow();
+            var finished = clock.GetUtcNow();
             var staged = new StagedBackupFile(request.Staging.ServerDirectory.Combine(request.StagedFileName), new(archivePath), request.StagedFileName, new FileInfo(archivePath).Length);
             return new(FullBackupStatus.Succeeded, null, new(Instance, request.DatabaseName, new Dictionary<string, string>
             {
@@ -95,7 +96,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             var (reason, cause) = FailureOf(error);
             var failure = new BackupFailure(cancelled ? BackupFailureKind.Cancelled : BackupFailureKind.VerificationFailed,
                 BackupExecutionStage.BackingUp, cancelled ? "cancelled" : reason, "The file backup did not complete; original source files were not changed.", cause);
-            return new(cancelled ? FullBackupStatus.Cancelled : FullBackupStatus.Failed, failure, null, null, started, time.GetUtcNow(), started, null, null, BackupVerification.NotRun, [], cleanup);
+            return new(cancelled ? FullBackupStatus.Cancelled : FullBackupStatus.Failed, failure, null, null, started, clock.GetUtcNow(), started, null, null, BackupVerification.NotRun, [], cleanup);
         }
     }
 
@@ -108,7 +109,8 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
 
     public async Task<RestoreInspectionResult> InspectBackupAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, RestoreInspectionRequest request, CancellationToken cancellationToken)
     {
-        var started = time.GetUtcNow();
+        var clock = request.Clock ?? time;
+        var started = clock.GetUtcNow();
         try
         {
             RequireLocal(connection, credential);
@@ -118,7 +120,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             var manifest = await archives.InspectAsync(path, deadline.Token, request.RunVerifyOnly).ConfigureAwait(false);
             var header = new RestoreBackupHeader(manifest.SourceReference, RestoreBackupKind.Database, null, null, null, null, manifest.CreatedAt.UtcDateTime,
                 manifest.CreatedAt.UtcDateTime, 1, manifest.Files.Sum(entry => entry.SizeBytes), true, true, true, false, null);
-            return new(new(header, [], request.RunVerifyOnly, request.RunVerifyOnly ? started : null, request.RunVerifyOnly ? time.GetUtcNow() : null,
+            return new(new(header, [], request.RunVerifyOnly, request.RunVerifyOnly ? started : null, request.RunVerifyOnly ? clock.GetUtcNow() : null,
                 new Dictionary<string, string> { ["archive-format"] = "file-manifest-zip-v1", ["file-count"] = manifest.Files.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) }), null);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
@@ -138,7 +140,8 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
     public async Task<DatabaseRestoreResult> ExecuteRestoreAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, DatabaseRestoreRequest request,
         IProgress<RestoreProgress>? progress, CancellationToken cancellationToken)
     {
-        var started = time.GetUtcNow();
+        var clock = request.Clock ?? time;
+        var started = clock.GetUtcNow();
         try
         {
             RequireLocal(connection, credential);
@@ -147,9 +150,9 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(request.RestoreTimeout);
             await archives.RestoreAsync(path, root.RootDirectory, request.Mode == DatabaseRestoreMode.ReplaceExistingDatabase, request.Files?.Paths,
-                new InlineProgress<long>(bytes => progress?.Report(new(RestoreExecutionStage.Restoring, null, bytes, null, time.GetUtcNow()))), deadline.Token,
+                new InlineProgress<long>(bytes => progress?.Report(new(RestoreExecutionStage.Restoring, null, bytes, null, clock.GetUtcNow()))), deadline.Token,
                 request.Files?.RelativeDirectory ?? "").ConfigureAwait(false);
-            return new(DatabaseRestoreStatus.Succeeded, null, DatabaseRestoreTargetState.Online, "Restored", started, time.GetUtcNow(), started, time.GetUtcNow(), [], []);
+            return new(DatabaseRestoreStatus.Succeeded, null, DatabaseRestoreTargetState.Online, "Restored", started, clock.GetUtcNow(), started, clock.GetUtcNow(), [], []);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or OperationCanceledException or AggregateException or System.Text.Json.JsonException)
         {
@@ -157,7 +160,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             return new(cancelled ? DatabaseRestoreStatus.Cancelled : DatabaseRestoreStatus.Failed,
                 new(cancelled ? RestoreFailureKind.Cancelled : RestoreFailureKind.SqlRestoreFailed, RestoreExecutionStage.Restoring,
                     cancelled ? "cancelled" : "file-restore-failed", "File restore did not complete; inspect retained rollback data if rollback was incomplete."),
-                error is AggregateException ? DatabaseRestoreTargetState.Unknown : DatabaseRestoreTargetState.NotModified, null, started, time.GetUtcNow(), started, null, [], []);
+                error is AggregateException ? DatabaseRestoreTargetState.Unknown : DatabaseRestoreTargetState.NotModified, null, started, clock.GetUtcNow(), started, null, [], []);
         }
     }
 

@@ -56,6 +56,55 @@ public sealed class SqlServerDeadlockRetryTests
         Assert.Equal(33, Convert.ToInt32(await verify.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));
     }
 
+    private static async Task LoseADeadlockAsync(SqlConnection victim)
+    {
+        var suffix = Guid.NewGuid().ToString("N");
+        var first = $"##bp_deadlock_a_{suffix}";
+        var second = $"##bp_deadlock_b_{suffix}";
+        await using var other = new SqlConnection(ConnectionString());
+        await other.OpenAsync();
+        await NonQueryAsync(other, $"CREATE TABLE {first} (id int); INSERT {first} VALUES (1); CREATE TABLE {second} (id int); INSERT {second} VALUES (1);");
+
+        await NonQueryAsync(victim, $"SET DEADLOCK_PRIORITY LOW; BEGIN TRAN; UPDATE {first} SET id = id + 1;");
+        await NonQueryAsync(other, $"SET DEADLOCK_PRIORITY HIGH; BEGIN TRAN; UPDATE {second} SET id = id + 1;");
+        var survivor = NonQueryAsync(other, $"UPDATE {first} SET id = id + 1; COMMIT;");
+        try
+        {
+            await NonQueryAsync(victim, $"UPDATE {second} SET id = id + 1; COMMIT;");
+        }
+        finally
+        {
+            await survivor;
+        }
+    }
+
+    [Fact]
+    public async Task AVictimThatHadAlreadyCreatedItsDatabaseDropsItBeforeTheNextTry()
+    {
+        var database = $"bp_it_retry_{Guid.NewGuid():N}";
+        var attempts = 0;
+        await using var admin = new SqlConnection(ConnectionString());
+        await admin.OpenAsync();
+        var drop = $"IF DB_ID(N'{database}') IS NOT NULL DROP DATABASE [{database}];";
+        try
+        {
+            await SqlServerDeadlockRetry.RunAsync(async () =>
+            {
+                attempts++;
+                await using var connection = new SqlConnection(ConnectionString());
+                await connection.OpenAsync();
+                await NonQueryAsync(connection, $"IF DB_ID(N'{database}') IS NOT NULL THROW 50001, N'target-database-exists', 1; CREATE DATABASE [{database}];");
+                if (attempts == 1) await LoseADeadlockAsync(connection);
+            }, () => NonQueryAsync(admin, drop));
+
+            Assert.Equal(2, attempts);
+        }
+        finally
+        {
+            await NonQueryAsync(admin, drop);
+        }
+    }
+
     [Fact]
     public async Task OtherSqlErrorsAreNotRetried()
     {

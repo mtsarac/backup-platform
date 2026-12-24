@@ -25,7 +25,7 @@ internal sealed class AgentHostSmokeProcess : IAsyncDisposable
 
     public string StorageDirectory => _storage;
 
-    public static async Task<AgentHostSmokeProcess> StartAsync(AgentWorld world, EnrolledAgent agent, Action<string>? diagnostic = null, string? localStorageRoot = null)
+    public static async Task<AgentHostSmokeProcess> StartAsync(AgentWorld world, EnrolledAgent agent, Action<string>? diagnostic = null, string? localStorageRoot = null, MsSqlServer? stagingServer = null)
     {
         var executable = Executable.Value;
         var scratch = Path.Combine(Path.GetTempPath(), "bp_agent_orchestration_" + Guid.NewGuid().ToString("N"));
@@ -60,7 +60,7 @@ internal sealed class AgentHostSmokeProcess : IAsyncDisposable
         start.Environment["Agent__Connectivity__PollInterval"] = "00:00:05";
         start.Environment["Agent__Connectivity__PushFallbackDelay"] = "00:00:00";
         start.Environment["Agent__Connectivity__MinimumPollSpacing"] = "00:00:01";
-        var sql = MsSqlServer.ForAgentHost;
+        var sql = stagingServer ?? MsSqlServer.ForAgentHost;
         var serverStaging = sql.StagingServerDirectory;
         var agentStaging = sql.StagingAgentDirectory;
         start.Environment["Agent__Backup__Staging__Mapping"] = serverStaging == agentStaging ? "SameHost" : "Mapped";
@@ -122,14 +122,15 @@ internal sealed class AgentHostSmokeProcess : IAsyncDisposable
         {
             try { Directory.Delete(output, recursive: true); } catch (IOException) { }
         };
-        var publish = new ProcessStartInfo("dotnet", ["publish", project, "-c", "Release", "-o", output, "-p:SkipDirectDownloadBuild=true", "--nologo", "-v", "q"])
+        var publish = new ProcessStartInfo("dotnet", ["publish", project, "-c", "Release", "-o", output, "-p:SkipDirectDownloadBuild=true", "-p:UseSharedCompilation=false", "-nodeReuse:false", "--nologo", "-v", "q"])
         {
             UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true
         };
+        publish.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         using var process = Process.Start(publish) ?? throw new InvalidOperationException("dotnet publish could not start.");
         var log = Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
         process.WaitForExit();
-        var text = string.Concat(log.GetAwaiter().GetResult());
+        var text = log.Wait(TimeSpan.FromSeconds(10)) ? string.Concat(log.Result) : "(dotnet publish output did not close after the process exited)";
         if (process.ExitCode != 0) throw new InvalidOperationException($"dotnet publish of {project} failed ({process.ExitCode}):\n{text}");
         return Path.Combine(output, OperatingSystem.IsWindows() ? "BackupPlatform.Agent.Host.exe" : "BackupPlatform.Agent.Host");
     }

@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace BackupPlatform.ArchitectureTests;
 
 public sealed class PlatformOperationsContextTests
@@ -15,15 +17,18 @@ public sealed class PlatformOperationsContextTests
         "core/infrastructure/Backups/PostgreSqlAgentReplicaDeletionStore.cs",
         "core/infrastructure/Backups/PostgreSqlBackupHealthPlatformStore.cs",
         "core/infrastructure/Backups/PostgreSqlBackupRetentionPlatformStore.cs",
+        "core/infrastructure/Backups/DatabaseRetentionClock.cs",
         "core/infrastructure/Backups/PostgreSqlBackupRunPlatformStore.cs",
         "core/infrastructure/Backups/PostgreSqlBackupSchedulePlatformStore.cs",
         "core/infrastructure/Backups/PostgreSqlBackupSharePlatformStore.cs",
         "core/infrastructure/Backups/PostgreSqlJobCredentialClaims.cs",
         "core/infrastructure/Backups/PostgreSqlReplicaMissingReporter.cs",
         "core/infrastructure/Backups/PostgreSqlReplicaRepairPlatformStore.cs",
+        "core/infrastructure/Backups/PostgreSqlReplicaRepairStore.cs",
         "core/infrastructure/Backups/PostgreSqlTenantRecoveryKeyPlatformStore.cs",
         "core/infrastructure/Backups/PostgreSqlTenantWrapKeyPlatformStore.cs",
         "core/infrastructure/Backups/PostgreSqlUploadBandwidthPlatformStore.cs",
+        "core/infrastructure/Backups/StoredLogins.cs",
         "core/infrastructure/Discovery/PostgreSqlDiscoveryPlatformStore.cs",
         "core/infrastructure/Downloads/PostgreSqlDownloadPlatformStore.cs",
         "core/infrastructure/Identity/PostgreSqlIdentityStore.cs",
@@ -37,6 +42,7 @@ public sealed class PlatformOperationsContextTests
         "core/infrastructure/ManagedService/PostgreSqlStorageUsageService.cs",
         "core/infrastructure/ManagedService/PostgreSqlTenantEntitlementReader.cs",
         "core/infrastructure/Notifications/PostgreSqlNotificationObservationSource.cs",
+        "core/infrastructure/Notifications/PostgreSqlPlatformAlertStore.cs",
         "core/infrastructure/Notifications/PostgreSqlNotificationStore.cs",
         "core/infrastructure/Persistence/PlatformDbContext.cs",
         "core/infrastructure/Persistence/PlatformOperationsDbContext.cs",
@@ -58,7 +64,6 @@ public sealed class PlatformOperationsContextTests
         "hosts/api/Backups/StorageSecretReauthorizationMarker.cs",
         "hosts/api/Databases/IdempotencyFingerprintKey.cs",
         "hosts/api/Downloads/ShareRevocationCancellationWorker.cs",
-        "hosts/api/Endpoints/AgentLogIngestEndpoint.cs",
         "hosts/api/Endpoints/AgentLogRetentionWorker.cs",
         "hosts/api/Endpoints/AuditIntegrityEndpoint.cs",
         "hosts/api/Endpoints/UserNotificationEndpoints.cs",
@@ -73,13 +78,15 @@ public sealed class PlatformOperationsContextTests
         "hosts/api/Storage/StorageAreaCatalog.cs",
         "hosts/api/Storage/StorageCapacityPeriodicProbeWorker.cs",
         "hosts/api/Storage/StorageConnectionTestWorker.cs",
+        "hosts/api/Storage/WorkspaceOperationGate.cs",
+        "hosts/api/Storage/WorkspaceMoveEngine.cs",
+        "hosts/api/Storage/WorkspaceMoveWorker.cs",
     ];
 
     private static readonly string[] CompanionAllowed =
     [
         "core/infrastructure/Backups/BackupShareQueries.cs",
         "core/infrastructure/Backups/PostgreSqlBackupShareStore.cs",
-        "core/infrastructure/Backups/ReplicaRepairStoreCore.cs",
         "core/infrastructure/Discovery/DiscoveryStoreCore.cs",
         "core/infrastructure/Persistence/PlatformDbContext.cs",
         "core/infrastructure/Storage/StorageConnectionStoreCore.cs",
@@ -128,4 +135,56 @@ public sealed class PlatformOperationsContextTests
         Assert.Empty(users.Except(Allowed));
         Assert.Empty(Allowed.Except(users));
     }
+
+    private const string SettingsFile = "core/infrastructure/Persistence/DatabaseSessionSettings.cs";
+
+    private static bool TouchesSessionSettings(string source) =>
+        source.Contains("set_config", StringComparison.OrdinalIgnoreCase) && source.Contains("app.", StringComparison.Ordinal)
+        || source.Contains("app.tenant_id", StringComparison.OrdinalIgnoreCase)
+        || source.Contains("app.platform_operation", StringComparison.OrdinalIgnoreCase)
+        || Regex.IsMatch(source, @"DatabaseSessionSettings\.(TenantId|PlatformOperation)\b");
+
+    private static bool DeclaresAContext(string source) =>
+        Regex.IsMatch(source, @"\bclass\s+\w+[^{;]*:\s*PlatformDbContext\b");
+
+    [Fact]
+    public void OnlyThePlatformOperationsContextDerivesFromTheTenantContext()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src"));
+        Assert.True(Directory.Exists(root), $"Source directory not found: {root}");
+        var derived = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                && DeclaresAContext(File.ReadAllText(file)))
+            .Select(file => Path.GetRelativePath(root, file).Replace('\\', '/'))
+            .ToArray();
+
+        Assert.Equal(["core/infrastructure/Persistence/PlatformOperationsDbContext.cs"], derived);
+    }
+
+    [Theory]
+    [InlineData("internal sealed class Shortcut : PlatformDbContext { }")]
+    [InlineData("internal sealed class Shortcut(DbContextOptions<PlatformDbContext> options) : PlatformDbContext(options);")]
+    public void ANewBypassingContextIsDetected(string source) => Assert.True(DeclaresAContext(source));
+
+    [Fact]
+    public void OnlyTheSessionSettingsFileSetsTheTenantIdentityOrThePlatformBypass()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src"));
+        Assert.True(Directory.Exists(root), $"Source directory not found: {root}");
+        var users = Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories)
+            .Where(file => (file.EndsWith(".cs", StringComparison.Ordinal) || file.EndsWith(".sql", StringComparison.Ordinal))
+                && !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                && TouchesSessionSettings(File.ReadAllText(file)))
+            .Select(file => Path.GetRelativePath(root, file).Replace('\\', '/'))
+            .ToArray();
+
+        Assert.Equal([SettingsFile], users);
+    }
+
+    [Theory]
+    [InlineData("SELECT set_config('app.platform_operation', 'on', true)")]
+    [InlineData("SET LOCAL app.platform_operation = 'on'")]
+    [InlineData("SET app.tenant_id = '00000000-0000-0000-0000-000000000000'")]
+    [InlineData("$\"SELECT set_config('{DatabaseSessionSettings.PlatformOperation}', 'on', true)\"")]
+    public void ANewSetterIsDetected(string source) => Assert.True(TouchesSessionSettings(source));
 }

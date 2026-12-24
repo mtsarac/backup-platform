@@ -21,6 +21,7 @@ public sealed class TransferRateLimiter
     {
         _time = time ?? TimeProvider.System;
         _stamp = _time.GetTimestamp();
+        _rate = Unlimited;
         Apply(bytesPerSecond);
     }
 
@@ -115,8 +116,9 @@ public sealed class TransferRateLimiter
     private void Apply(long? bytesPerSecond)
     {
         var rate = bytesPerSecond ?? Unlimited;
+        var startsLimiting = _rate == Unlimited;
         Volatile.Write(ref _rate, rate);
-        _tokens = rate > 0 ? Capacity(rate) : 0;
+        _tokens = rate <= 0 ? 0 : startsLimiting ? Capacity(rate) : Math.Min(_tokens, Capacity(rate));
     }
 
     private void Refill()

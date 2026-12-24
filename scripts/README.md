@@ -24,6 +24,7 @@ scripts/dev/stop.sh
 # Integration tests (affected slices by changed paths; --full for everything)
 scripts/integration/run-integration.sh
 scripts/integration/run-integration.sh --full
+# A full run uses four consecutive test processes and reports the peak memory of each; --part N/4 runs one of them, which Nightly uses to run the four on separate runners
 
 # Upgrade a disposable database from the pinned previous release
 scripts/integration/run-upgrade-from-release.sh
@@ -98,6 +99,13 @@ The release changelog is generated from conventional commit subjects:
 ```bash
 python3 .github/scripts/generate-changelog.py --from "$(git describe --tags --abbrev=0)" --to main --write CHANGELOG.md
 ```
+
+## Cutting a release
+
+1. Run `Cut release` on `main` (Actions, Run workflow). It pushes `release/vX.Y.Z` and prints the pull request link in the run summary.
+2. Open the link and create the pull request; the title and body are filled in.
+3. Merge it when all checks are green.
+4. Watch `Finish release` on the merged commit: it runs Nightly, tags the merged commit, publishes the Release and verifies its assets.
 
 ## Credentials
 

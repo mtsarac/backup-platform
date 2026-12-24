@@ -50,7 +50,11 @@ public enum RestoreCreateOutcome
 
 public sealed record RestoreCreateResult(RestoreCreateOutcome Outcome, RestoreOperation? Operation = null, RestoreSourceRejection? Rejection = null);
 
-public sealed record RestoreClaim(RestoreOperation Operation, RestoreAttempt Attempt, BackupReplica Replica, string Engine = DatabaseEngines.MsSql, string ArtifactFormat = BackupArtifact.PlainFormat, string SourceChecksum = "");
+public sealed record RestorePartReplica(int Ordinal, BackupReplica Replica, RestoreSourceAccess Access, string Format, string SourceChecksum,
+    DateTimeOffset? LogEndsAt = null, int? SourceUtcOffsetMinutes = null);
+
+public sealed record RestoreClaim(RestoreOperation Operation, RestoreAttempt Attempt, BackupReplica Replica, string Engine = DatabaseEngines.MsSql, string ArtifactFormat = BackupArtifact.PlainFormat, string SourceChecksum = "",
+    IReadOnlyList<RestorePartReplica>? PartReplicas = null);
 
 public sealed record RestoreLeaseCommand(TenantId TenantId, AgentId AgentId, Guid AttemptId, Guid LeaseToken, DateTimeOffset Now)
 {
@@ -80,9 +84,30 @@ public sealed record RestoreCleanupRequestResult(RestoreCleanupRequestOutcome Ou
 
 public sealed record RestorePage(IReadOnlyList<RestoreOperation> Items, long TotalCount, int Page, int PageSize);
 
+public sealed record RestoreChainCommand(TenantId TenantId, Guid JobId, Guid PrecheckId, AgentId AgentId, RestoreTarget Target, string DatabaseName,
+    RestoreMode Mode, bool OverwriteConfirmed, RestoreOptions Options, string IdempotencyKey, string RequestFingerprint, Guid? RequestedByUserId, DateTimeOffset Now);
+
+public enum RestoreChainCreateOutcome
+{
+    Created,
+    Replayed,
+    JobNotFound,
+    PrecheckRejected,
+    PlanChanged,
+    AgentNotFound,
+    AgentNotActive,
+    AgentCannotRestore,
+    SourceRejected,
+    IdempotencyConflict,
+}
+
+public sealed record RestoreChainCreateResult(RestoreChainCreateOutcome Outcome, RestoreOperation? Operation = null, RestoreSourceRejection? Rejection = null,
+    RestorePlanPrecheckView? FreshPrecheck = null);
+
 public interface IRestoreStore
 {
     Task<RestoreCreateResult> CreateAsync(RestoreCommand command, CancellationToken cancellationToken);
+    Task<RestoreChainCreateResult> CreateChainAsync(RestoreChainCommand command, CancellationToken cancellationToken);
     Task<RestoreOperation?> GetAsync(TenantId tenantId, Guid restoreId, CancellationToken cancellationToken);
     Task<RestorePage> ListAsync(TenantId tenantId, RestoreQuery query, CancellationToken cancellationToken);
     Task<RestoreOperation?> RequestCancellationAsync(TenantId tenantId, Guid restoreId, DateTimeOffset now, CancellationToken cancellationToken, Guid? requestedByUserId = null);

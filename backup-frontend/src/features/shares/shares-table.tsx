@@ -25,7 +25,7 @@ import { ArtifactRunLink } from '@/features/artifacts/artifact-run-link'
 
 const listConfig = {
   search: true,
-  filters: { status: ['Active', 'Expired', 'Revoked'] },
+  filters: { status: ['Active', 'Expired', 'Revoked'], tenantId: 'text' },
   sort: { first: { tenant: 'asc', artifact: 'asc', creator: 'asc', createdAt: 'desc', expiresAt: 'desc', status: 'asc', reason: 'asc' }, default: { key: 'createdAt', dir: 'desc' } },
 } as const
 
@@ -105,6 +105,7 @@ export function SharesTable({
       key: 'creator',
       header: tx('Oluşturan'),
       sortable: true,
+      wrap: true,
       render: (share: BackupShareView) => (
         <>
           {share.createdByDisplayName || share.createdByUserId}
@@ -139,19 +140,20 @@ export function SharesTable({
       wrap: true,
       render: (share: BackupShareView) => share.reason || '-',
     },
-    ...(large || user?.role === 'PlatformAdmin' ? [{
+    ...(large ? [{
       key: 'actions',
       card: 'actions' as const,
       header: tx('İşlemler'),
+      width: 'w-40',
       render: (share: BackupShareView) => {
-        const canManage = large && canManageShare(share, user?.role)
+        const canManage = canManageShare(share, user?.role)
         const canExtend = canExtendShare(share, user?.role)
         const canDownload = user?.role === 'PlatformAdmin' && share.status === 'Active'
         if (!canManage && !canDownload) {
           return '-'
         }
         return (
-          <div className="flex flex-col items-stretch gap-2 max-lg:flex-row max-lg:flex-wrap">
+          <div className="flex items-start gap-2 max-lg:flex-wrap">
             {canDownload && (
               <ShareDownload share={share} />
             )}
@@ -186,7 +188,7 @@ export function SharesTable({
         rows={list.rows}
         columns={columns}
         keyExtractor={(share) => share.id}
-        toolbar={showToolbar ? { search: { value: state.search, onChange: state.setSearch, label: tx('Paylaşım ara'), placeholder: tx('Yedek dosyası, oluşturan veya gerekçe') }, facets: [statusFacet], extra: tenantFilter, onClear: state.clear } : undefined}
+        toolbar={showToolbar ? { search: { value: state.search, onChange: state.setSearch, label: tx('Paylaşım ara'), placeholder: tx('Yedek dosyası, oluşturan veya gerekçe') }, facets: [statusFacet], extra: tenantFilter, active: state.filtering, onClear: state.clear } : undefined}
         caption={caption || tx('Paylaşımlar')}
         sort={sortProps(state)}
         isPending={isPending}

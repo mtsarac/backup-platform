@@ -185,7 +185,7 @@ public sealed class CentralUploadSessionTests(PostgreSqlFixture fixture) : IClas
         var final = ManagedBackupLayout.AttemptScope(scenario.Setup.Tenant.Id.Value, job, run, attempt.AttemptId)
             + "/" + ManagedBackupLayout.StagedFileName("master", now, Guid.NewGuid());
         var slash = final.LastIndexOf('/');
-        var temporary = final[..(slash + 1)] + "." + final[(slash + 1)..] + "." + Guid.NewGuid().ToString("N") + ".partial";
+        var temporary = final[..(slash + 1)] + TemporaryObjectName.Unique(final[(slash + 1)..]);
         var command = new BackupLeaseCommand(scenario.Setup.Tenant.Id, new AgentId(scenario.Agent.AgentId), attempt.AttemptId, attempt.LeaseToken, now);
         var sessions = new CentralUploadSessionStore(fixture.Options);
         Assert.Equal(CentralUploadOpen.QuotaExceeded, await sessions.TryOpenAsync(command, Guid.NewGuid(), temporary, final, 101, TimeSpan.FromMinutes(5), CancellationToken.None));
@@ -227,7 +227,7 @@ public sealed class CentralUploadSessionTests(PostgreSqlFixture fixture) : IClas
         var key = ManagedBackupLayout.AttemptScope(scenario.Setup.Tenant.Id.Value, job, run, attempt.AttemptId)
             + "/" + ManagedBackupLayout.StagedFileName("master", now, Guid.NewGuid());
         var slash = key.LastIndexOf('/');
-        var temporary = key[..(slash + 1)] + "." + key[(slash + 1)..] + "." + Guid.NewGuid().ToString("N") + ".partial";
+        var temporary = key[..(slash + 1)] + TemporaryObjectName.Unique(key[(slash + 1)..]);
         var command = new BackupLeaseCommand(scenario.Setup.Tenant.Id, new AgentId(scenario.Agent.AgentId), attempt.AttemptId, attempt.LeaseToken, now);
         var sessions = new CentralUploadSessionStore(fixture.Options);
         Assert.Equal(CentralUploadOpen.Refused, await sessions.TryOpenAsync(command with { TenantId = TenantId.New() }, Guid.NewGuid(), temporary, key, 1024, TimeSpan.FromMinutes(5), CancellationToken.None));

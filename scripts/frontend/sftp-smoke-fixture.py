@@ -113,7 +113,7 @@ def delete(options):
     state, owner, _ = shared.clients(options)
     artifact = state['artifacts']['sftp']
     base = f'/api/tenants/{state["tenantId"]}'
-    owner.call('DELETE', base + '/backup-artifacts/' + artifact['id'], expect=(202,))
+    owner.call('DELETE', base + '/backup-artifacts/' + artifact['id'] + '?seenWarning=last_backup', expect=(202,))
     deadline = time.monotonic() + options.timeout
     while time.monotonic() < deadline:
         _, detail = owner.call('GET', base + '/backup-artifacts/' + artifact['id'])

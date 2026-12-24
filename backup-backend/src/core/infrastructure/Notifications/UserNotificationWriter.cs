@@ -21,6 +21,7 @@ public static class UserNotificationWriter
         var existing = context.ChangeTracker.Entries<NotificationEvent>().Select(entry => entry.Entity)
             .FirstOrDefault(item => item.TenantId == notificationEvent.TenantId && item.DedupKey == notificationEvent.DedupKey)
             ?? await context.NotificationEvents.SingleOrDefaultAsync(item => item.TenantId == notificationEvent.TenantId && item.DedupKey == notificationEvent.DedupKey, cancellationToken);
+        var persisted = existing is not null && context.Entry(existing).State == EntityState.Unchanged;
         if (existing is null)
         {
             existing = notificationEvent;
@@ -32,11 +33,24 @@ public static class UserNotificationWriter
         if (tenantAdmins)
             recipients.UnionWith(await context.TenantAdminIds(notificationEvent.TenantId).ToListAsync(cancellationToken));
         if (except is not null) recipients.Remove(except);
-        var present = await context.UserNotifications.Where(item => item.EventId == existing.Id).Select(item => item.UserId).ToListAsync(cancellationToken);
-        recipients.ExceptWith(present);
-        recipients.ExceptWith(context.ChangeTracker.Entries<UserNotification>().Where(entry => entry.Entity.EventId == existing.Id).Select(entry => entry.Entity.UserId));
-        foreach (var recipient in recipients) context.UserNotifications.Add(new UserNotification(Guid.NewGuid(), existing.Id, recipient));
-        if (recipients.Count > 0)
+        if (!persisted)
+        {
+            recipients.ExceptWith(context.ChangeTracker.Entries<UserNotification>().Where(entry => entry.Entity.EventId == existing.Id).Select(entry => entry.Entity.UserId));
+            foreach (var recipient in recipients) context.UserNotifications.Add(new UserNotification(Guid.NewGuid(), existing.Id, recipient, existing.TenantId));
+            if (recipients.Count > 0) await context.Database.ExecuteSqlRawAsync("SELECT pg_notify('user_notifications', '')", cancellationToken);
+            return existing.Id;
+        }
+        Guid? tenant = existing.TenantId?.Value;
+        var inserted = 0;
+        foreach (var recipient in recipients)
+        {
+            inserted += await context.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO public."user_notifications" ("Id", "EventId", "UserId", "TenantId")
+                VALUES ({Guid.NewGuid()}, {existing.Id}, {recipient.Value}, {tenant})
+                ON CONFLICT DO NOTHING
+                """, cancellationToken);
+        }
+        if (inserted > 0)
             await context.Database.ExecuteSqlRawAsync("SELECT pg_notify('user_notifications', '')", cancellationToken);
         return existing.Id;
     }

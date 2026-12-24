@@ -88,7 +88,7 @@ public sealed class CapacityProbeTaskWorker(ICapacityProbeTaskClient client, IAg
                 response = AgentBackendResult<bool>.Fail(new AgentBackendFailure(AgentBackendFailureKind.Transient, "The capacity backend could not be reached."));
             }
             if (response.IsSuccess) return true;
-            if (response.Failure.Kind is not (AgentBackendFailureKind.Transient or AgentBackendFailureKind.RateLimited)) return false;
+            if (!BackupTaskLease.IsRetryable(response.Failure)) return false;
             var delay = response.Failure.RetryAfter is { } retry && retry > TimeSpan.FromSeconds(2) ? retry : TimeSpan.FromSeconds(2);
             await Task.Delay(delay, time, cancellationToken).ConfigureAwait(false);
         }

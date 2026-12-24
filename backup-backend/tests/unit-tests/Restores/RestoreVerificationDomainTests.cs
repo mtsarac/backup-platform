@@ -1,3 +1,4 @@
+using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Restores;
 using static BackupPlatform.UnitTests.RestoreFixtures;
@@ -65,7 +66,7 @@ public sealed class RestoreVerificationDomainTests
         var operation = Verification();
         var token = Begin(operation);
         Assert.Throws<InvalidOperationException>(() => operation.Complete(token, Now.AddMinutes(1), new RestoreCompletion(RestoreStatus.Succeeded, null, RestoreTargetState.Online, "{}", true)));
-        Assert.Throws<InvalidOperationException>(() => operation.Complete(token, Now.AddMinutes(1), new RestoreCompletion(RestoreStatus.Failed, RestoreFailureCodes.VerificationFailed, RestoreTargetState.PartiallyRestored, null, true)));
+        Assert.Throws<InvalidOperationException>(() => operation.Complete(token, Now.AddMinutes(1), new RestoreCompletion(RestoreStatus.Failed, RestoreAgentFailureCodes.VerificationFailed, RestoreTargetState.PartiallyRestored, null, true)));
     }
 
     [Fact]

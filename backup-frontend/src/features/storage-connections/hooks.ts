@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type UseMutationResult } from '@tanstack/react-query'
 import { platformKeys } from '@/features/platform/hooks'
 import { storageQueryKeys } from '@/features/storage/hooks'
@@ -58,11 +59,18 @@ export function useTenantConnections() {
 
 export function useTenantConnectionCapacity(connectionId: string, enabled = true) {
   const { tenantId } = useTenant()
+  const retainedSince = useRef<number | null>(null)
   return useQuery({
     queryKey: storageConnectionKeys.tenantCapacity(tenantId, connectionId),
     queryFn: ({ signal }) => getTenantConnectionCapacity(tenantId, connectionId, signal),
     enabled: enabled && Boolean(tenantId && connectionId),
-    refetchInterval: (query) => query.state.data?.status === 'Pending' ? 2_000 : false,
+    refetchInterval: (query) => {
+      const data = query.state.data
+      const retained = data?.status === 'Pending' || (data?.status === 'CapacityUnavailable' && Boolean(data.taskId))
+      if (!retained) { retainedSince.current = null; return false }
+      retainedSince.current ??= Date.now()
+      return Date.now() - retainedSince.current < 10 * 60_000 ? 2_000 : false
+    },
   })
 }
 

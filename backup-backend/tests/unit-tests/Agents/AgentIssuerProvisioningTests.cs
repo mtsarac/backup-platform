@@ -9,6 +9,10 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace BackupPlatform.UnitTests.Agents;
 
+[CollectionDefinition("Agent mTLS issuer password", DisableParallelization = true)]
+public sealed class AgentIssuerPasswordCollection;
+
+[Collection("Agent mTLS issuer password")]
 public sealed class AgentIssuerProvisioningTests : IDisposable
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("bp-agent-ca-").FullName;

@@ -12,6 +12,7 @@ using BackupPlatform.Domain.Discovery;
 using BackupPlatform.Domain.Downloads;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Restores;
+using BackupPlatform.Domain.Monitoring;
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Domain.Tenancy;
@@ -40,12 +41,14 @@ public class PlatformDbContext : DbContext
         ArgumentNullException.ThrowIfNull(tenantContext);
         _options = options;
         _tenantId = tenantContext.TenantId;
+        Database.AutoTransactionBehavior = AutoTransactionBehavior.Always;
     }
 
     private protected PlatformDbContext(DbContextOptions<PlatformDbContext> options) : base(options)
     {
         _options = options;
         _platformOperations = true;
+        Database.AutoTransactionBehavior = AutoTransactionBehavior.Always;
     }
 
     public static PlatformDbContext ForTenant(DbContextOptions<PlatformDbContext> options, ITenantContext tenant, TenantId? expected = null)
@@ -64,6 +67,15 @@ public class PlatformDbContext : DbContext
     internal TenantId? CurrentTenantId => _tenantId;
     private Guid CurrentTenantGuid => _tenantId?.Value ?? Guid.Empty;
     internal bool IsPlatformOperations => _platformOperations;
+    private protected TenantId? SharedTenantId { get; init; }
+    private protected UserId? SharedUserId { get; init; }
+    internal (TenantId? Tenant, bool PlatformOperation, UserId? User) SessionScope =>
+        SharedUserId is { } user ? (null, false, user)
+        : SharedTenantId is { } shared ? (shared, false, null)
+        : (_tenantId, _platformOperations, null);
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
+        optionsBuilder.AddInterceptors(DatabaseSessionSettings.Interceptors);
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<User> Users => Set<User>();
@@ -95,6 +107,7 @@ public class PlatformDbContext : DbContext
     public DbSet<BackupReplica> BackupReplicas => Set<BackupReplica>();
     public DbSet<BackupDestinationOutcome> BackupDestinationOutcomes => Set<BackupDestinationOutcome>();
     public DbSet<ReplicaRepairOperation> ReplicaRepairOperations => Set<ReplicaRepairOperation>();
+    public DbSet<ReplicaRepairRefusal> ReplicaRepairRefusals => Set<ReplicaRepairRefusal>();
     public DbSet<TenantWrapKey> TenantWrapKeys => Set<TenantWrapKey>();
     public DbSet<TenantRecoveryKey> TenantRecoveryKeys => Set<TenantRecoveryKey>();
     public DbSet<BackupLifecycleFact> BackupLifecycleFacts => Set<BackupLifecycleFact>();
@@ -103,6 +116,7 @@ public class PlatformDbContext : DbContext
     public DbSet<RestoreAttempt> RestoreAttempts => Set<RestoreAttempt>();
     public DbSet<RestoreReplicaPin> RestoreReplicaPins => Set<RestoreReplicaPin>();
     public DbSet<RestorePart> RestoreParts => Set<RestorePart>();
+    public DbSet<RestorePlanPrecheck> RestorePlanPrechecks => Set<RestorePlanPrecheck>();
     public DbSet<DownloadSession> DownloadSessions => Set<DownloadSession>();
     public DbSet<BackupShare> BackupShares => Set<BackupShare>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
@@ -115,6 +129,9 @@ public class PlatformDbContext : DbContext
     public DbSet<StorageConnection> StorageConnections => Set<StorageConnection>();
     public DbSet<StorageArea> StorageAreas => Set<StorageArea>();
     public DbSet<WorkspaceStorageBinding> WorkspaceStorageBindings => Set<WorkspaceStorageBinding>();
+    public DbSet<WorkspaceFence> WorkspaceFences => Set<WorkspaceFence>();
+    public DbSet<WorkspaceMountAccess> WorkspaceMountAccesses => Set<WorkspaceMountAccess>();
+    public DbSet<WorkspaceMove> WorkspaceMoves => Set<WorkspaceMove>();
     public DbSet<StorageCapacitySnapshot> StorageCapacitySnapshots => Set<StorageCapacitySnapshot>();
     public DbSet<StorageCapacityTask> StorageCapacityTasks => Set<StorageCapacityTask>();
     public DbSet<GoogleDriveOAuthState> GoogleDriveOAuthStates => Set<GoogleDriveOAuthState>();
@@ -136,6 +153,11 @@ public class PlatformDbContext : DbContext
     public DbSet<DemoRequest> DemoRequests => Set<DemoRequest>();
     public DbSet<DemoRequestEmailOptIn> DemoRequestEmailOptIns => Set<DemoRequestEmailOptIn>();
     public DbSet<NotificationTransportSettings> NotificationTransports => Set<NotificationTransportSettings>();
+    public DbSet<PlatformAlertCondition> PlatformAlertConditions => Set<PlatformAlertCondition>();
+    public DbSet<PlatformAlertDelivery> PlatformAlertDeliveries => Set<PlatformAlertDelivery>();
+    public DbSet<PlatformAlertSettings> PlatformAlertSettings => Set<PlatformAlertSettings>();
+    public DbSet<PlatformFailedRunDigestState> PlatformFailedRunDigestState => Set<PlatformFailedRunDigestState>();
+    public DbSet<PlatformFailedRunDigestEntry> PlatformFailedRunDigestEntries => Set<PlatformFailedRunDigestEntry>();
     public DbSet<DiscoveryAgentState> DiscoveryAgentStates => Set<DiscoveryAgentState>();
     public DbSet<DiscoveredInstance> DiscoveredInstances => Set<DiscoveredInstance>();
     public DbSet<DiscoveredDatabase> DiscoveredDatabases => Set<DiscoveredDatabase>();
@@ -150,11 +172,13 @@ public class PlatformDbContext : DbContext
             ?? throw new InvalidOperationException("The platform-operations companion joins the business transaction, which must be open.");
         if (_companion is null)
         {
-            _companion = PlatformOperationsDbContext.CreateSharing(_options, Database.GetDbConnection());
+            _companion = PlatformOperationsDbContext.CreateSharing(_options, Database.GetDbConnection(), CurrentTenantId);
             _companion.Database.UseTransaction(transaction.GetDbTransaction());
         }
         return _companion;
     }
+
+    internal DbContextOptions<PlatformDbContext> Options => _options;
 
     internal PlatformDbContext PlatformSide() => _platformOperations ? this : PlatformCompanion();
 
@@ -197,6 +221,7 @@ public class PlatformDbContext : DbContext
         modelBuilder.Entity<NotificationEvent>().HasQueryFilter(notification =>
             IsPlatformOperations || (CurrentTenantId != null && notification.TenantId == CurrentTenantId));
         modelBuilder.Entity<UserNotification>().HasQueryFilter(_ => IsPlatformOperations);
+        modelBuilder.Entity<PlatformFailedRunDigestEntry>().HasQueryFilter(_ => IsPlatformOperations);
         modelBuilder.Entity<BackupDeletionRecord>().HasQueryFilter(record =>
             IsPlatformOperations || (CurrentTenantId != null && record.TenantId == CurrentTenantGuid));
         modelBuilder.Entity<BackupCapacityCounter>().HasQueryFilter(counter =>
@@ -208,6 +233,19 @@ public class PlatformDbContext : DbContext
             {
                 configureFilter.MakeGenericMethod(entityType.ClrType).Invoke(this, [modelBuilder]);
             }
+        }
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            if (entityType.FindPrimaryKey() is null || entityType.GetTableName() is not { } table) continue;
+            var entry = MappedTableInventory.For(table);
+            if (entry.Access == MappedTableAccess.SharedPlatform)
+            {
+                if (typeof(ITenantOwned).IsAssignableFrom(entityType.ClrType))
+                    throw new InvalidOperationException($"Tenant-owned table \"{table}\" is classified as shared platform-only.");
+                continue;
+            }
+            if (entry.Access == MappedTableAccess.TenantPolicy && entityType.FindProperty("TenantId") is null)
+                throw new InvalidOperationException($"Tenant-policy table \"{table}\" has no tenant identifier.");
         }
     }
 

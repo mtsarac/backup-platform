@@ -154,6 +154,7 @@ internal sealed class RecordingDeletionProvider(IStorageProvider inner) : IStora
     public StorageTopology Topology => inner.Topology;
     public StorageCapabilities Capabilities => inner.Capabilities;
 
+    public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => inner.AbortTransferAsync(key, providerState, cancellationToken);
     public async Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
     {
         Calls.Enqueue("delete");

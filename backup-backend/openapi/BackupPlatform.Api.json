@@ -2558,6 +2558,144 @@
                 }
               }
             }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/platform/tenants/{tenantId}/deletion/replicas": {
+      "get": {
+        "tags": [
+          "PlatformEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Page",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Dir",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfTenantDeletionReplica"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/tenants/{tenantId}/deletion/retry-stopped": {
+      "post": {
+        "tags": [
+          "PlatformEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantDeletionRetry"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/tenants/{tenantId}/deletion/replicas/{replicaId}/retry-delete": {
+      "post": {
+        "tags": [
+          "PlatformEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "replicaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -4538,6 +4676,172 @@
         }
       }
     },
+    "/api/platform/storage/moves": {
+      "post": {
+        "tags": [
+          "PlatformStorageMoveEndpoints"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/WorkspaceMoveRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceMoveRequestResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/storage/moves/{moveId}": {
+      "get": {
+        "tags": [
+          "PlatformStorageMoveEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "moveId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceMoveView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/storage/moves/{moveId}/retry-cleanup": {
+      "post": {
+        "tags": [
+          "PlatformStorageMoveEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "moveId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceMoveRetryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/system-status": {
+      "get": {
+        "tags": [
+          "PlatformSystemStatusEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/alert-settings": {
+      "get": {
+        "tags": [
+          "PlatformAlertSettingsEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAlertSettingsView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "PlatformAlertSettingsEndpoints"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PlatformAlertSettingsCommand"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAlertSettingsView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tenants/{tenantId}/storage-providers": {
       "get": {
         "tags": [
@@ -6137,6 +6441,12 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }
@@ -6166,6 +6476,12 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }
@@ -6262,6 +6578,106 @@
         }
       }
     },
+    "/api/platform/notification-transports/webhook": {
+      "put": {
+        "tags": [
+          "NotificationEndpoints"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookTransportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookTransportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/api/platform/notification-transports/webhook/test": {
+      "post": {
+        "tags": [
+          "NotificationEndpoints"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationTestResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/notification-transports/webhook/secret": {
+      "put": {
+        "tags": [
+          "BackupPlatform.Api"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSecretRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookTransportResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "BackupPlatform.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookTransportResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/platform/notification-transports/{key}/secret": {
       "put": {
         "tags": [
@@ -6320,6 +6736,20 @@
           "NotificationEndpoints"
         ],
         "parameters": [
+          {
+            "name": "channelKind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "Page",
             "in": "query",
@@ -6691,6 +7121,12 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       },
@@ -6763,6 +7199,107 @@
         }
       }
     },
+    "/api/tenants/{tenantId}/backup-jobs/{jobId}/restore-points": {
+      "get": {
+        "tags": [
+          "BackupEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "latest",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestorePointResolution"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tenants/{tenantId}/backup-jobs/{jobId}/restore-precheck": {
+      "post": {
+        "tags": [
+          "BackupEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestorePlanPrecheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestorePlanPrecheckView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tenants/{tenantId}/backup-jobs/{jobId}/plan": {
       "put": {
         "tags": [
@@ -6799,6 +7336,12 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }
@@ -6880,6 +7423,12 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }
@@ -6957,6 +7506,13 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "backupType",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -7502,6 +8058,13 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "seenWarning",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -7511,6 +8074,36 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BackupArtifactView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tenants/{tenantId}/backup-artifacts/{artifactId}/delete-check": {
+      "get": {
+        "tags": [
+          "BackupArtifactEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "artifactId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupDeletionCheckView"
                 }
               }
             }
@@ -9257,6 +9850,12 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }
@@ -9366,6 +9965,12 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }
@@ -9977,6 +10582,56 @@
         "responses": {
           "202": {
             "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tenants/{tenantId}/backup-jobs/{jobId}/restores": {
+      "post": {
+        "tags": [
+          "RestoreEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartChainRestoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreView"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
@@ -11692,6 +12347,12 @@
               "null",
               "string"
             ]
+          },
+          "recoveryModel": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -12763,6 +13424,19 @@
             "items": {
               "type": "string"
             }
+          },
+          "lastValidRestoreTime": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "hasBulkLoggedData": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -13002,6 +13676,13 @@
             ],
             "format": "date-time"
           },
+          "sourceUtcOffsetMinutes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
           "recoveryModel": {
             "type": "string"
           },
@@ -13064,6 +13745,27 @@
             "format": "date-time"
           },
           "brokenReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "BackupDeletionCheckView": {
+        "required": [
+          "warning",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "warning": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
             "type": [
               "null",
               "string"
@@ -13187,6 +13889,19 @@
               "null",
               "string"
             ]
+          },
+          "refusalCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "refusalAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -13638,6 +14353,26 @@
                 "$ref": "#/components/schemas/BackupChainView"
               }
             ]
+          },
+          "restorableWindow": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RestorePointWindowView"
+              }
+            ]
+          },
+          "restoreOnlyByDownload": {
+            "type": "boolean",
+            "default": false
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -13787,6 +14522,7 @@
         "required": [
           "id",
           "scheduledAt",
+          "backupType",
           "outcome",
           "reason",
           "runId",
@@ -13802,6 +14538,9 @@
           "scheduledAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "backupType": {
+            "type": "string"
           },
           "outcome": {
             "type": "string"
@@ -13887,6 +14626,16 @@
             "items": {
               "$ref": "#/components/schemas/BackupPlanEntryRequest"
             }
+          },
+          "confirmNextFullIsAnchor": {
+            "type": "boolean",
+            "default": false
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -14206,6 +14955,12 @@
               "number"
             ],
             "format": "double"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -14355,6 +15110,81 @@
           },
           "policy": {
             "$ref": "#/components/schemas/BackupRetryPolicyView"
+          }
+        }
+      },
+      "BackupRunChainMemberView": {
+        "required": [
+          "runId",
+          "artifactId",
+          "backupType",
+          "createdAt",
+          "sizeBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "artifactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "backupType": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "firstLsn": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "lastLsn": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "BackupRunChainView": {
+        "required": [
+          "id",
+          "admissionState",
+          "brokenReason",
+          "members"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "admissionState": {
+            "type": "string"
+          },
+          "brokenReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupRunChainMemberView"
+            }
           }
         }
       },
@@ -14558,6 +15388,16 @@
               "integer"
             ],
             "format": "int64"
+          },
+          "chain": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BackupRunChainView"
+              }
+            ]
           },
           "isSizeAnomaly": {
             "type": "boolean"
@@ -15139,6 +15979,12 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -16057,6 +16903,7 @@
           "state",
           "fullBackup",
           "fullBackupReasonCode",
+          "recoveryModel",
           "presence",
           "lastSeenAt",
           "jobs"
@@ -16076,6 +16923,12 @@
             "type": "string"
           },
           "fullBackupReasonCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recoveryModel": {
             "type": [
               "null",
               "string"
@@ -16807,6 +17660,12 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -16882,6 +17741,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -17085,7 +17950,8 @@
           "attempts",
           "errorCode",
           "createdAt",
-          "completedAt"
+          "completedAt",
+          "nextAttemptAt"
         ],
         "type": "object",
         "properties": {
@@ -17146,6 +18012,13 @@
             "format": "date-time"
           },
           "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "nextAttemptAt": {
             "type": [
               "null",
               "string"
@@ -17962,6 +18835,16 @@
                 "$ref": "#/components/schemas/SmsTransportResponse"
               }
             ]
+          },
+          "webhook": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WebhookTransportResponse"
+              }
+            ]
           }
         }
       },
@@ -18297,6 +19180,35 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SubscriptionResponse"
+            }
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedResultOfTenantDeletionReplica": {
+        "required": [
+          "items",
+          "totalCount",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TenantDeletionReplica"
             }
           },
           "totalCount": {
@@ -18762,6 +19674,62 @@
           }
         }
       },
+      "PlatformAlertSettingsCommand": {
+        "required": [
+          "reminderHours",
+          "hourlyCap",
+          "recoveryNotificationsEnabled"
+        ],
+        "type": "object",
+        "properties": {
+          "reminderHours": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "hourlyCap": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "recoveryNotificationsEnabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "PlatformAlertSettingsView": {
+        "required": [
+          "reminderHours",
+          "hourlyCap",
+          "recoveryNotificationsEnabled",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "reminderHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hourlyCap": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "recoveryNotificationsEnabled": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PlatformAuditEntryResponse": {
         "required": [
           "id",
@@ -19214,7 +20182,6 @@
           "membershipCount",
           "isDisabled",
           "isManuallyDisabled",
-          "isSecurityDisabled",
           "isNoMembershipDisabled",
           "manualDisableReason",
           "deletionRequestedAt"
@@ -19251,9 +20218,6 @@
             "type": "boolean"
           },
           "isManuallyDisabled": {
-            "type": "boolean"
-          },
-          "isSecurityDisabled": {
             "type": "boolean"
           },
           "isNoMembershipDisabled": {
@@ -20481,6 +21445,595 @@
           }
         }
       },
+      "RestorePartOutcome": {
+        "enum": [
+          "Pending",
+          "Applied",
+          "Failed",
+          "Cancelled"
+        ]
+      },
+      "RestorePartView": {
+        "required": [
+          "id",
+          "ordinal",
+          "artifactId",
+          "replicaId",
+          "backupType",
+          "firstLsn",
+          "lastLsn",
+          "outcome",
+          "createdAt",
+          "completedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ordinal": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "artifactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "replicaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "backupType": {
+            "type": "string"
+          },
+          "firstLsn": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "lastLsn": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/RestorePartOutcome"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "RestorePlanCheckOutcome": {
+        "enum": [
+          "Valid",
+          "Invalid",
+          "Changed"
+        ]
+      },
+      "RestorePlanPartView": {
+        "required": [
+          "ordinal",
+          "artifactId",
+          "backupType",
+          "firstLsn",
+          "lastLsn",
+          "at"
+        ],
+        "type": "object",
+        "properties": {
+          "ordinal": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "artifactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "backupType": {
+            "type": "string"
+          },
+          "firstLsn": {
+            "type": "number",
+            "format": "double"
+          },
+          "lastLsn": {
+            "type": "number",
+            "format": "double"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RestorePlanPrecheckRequest": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "latest": {
+            "type": "boolean",
+            "default": false
+          },
+          "precheckId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "anchorPrecheckId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "RestorePlanPrecheckView": {
+        "required": [
+          "precheckId",
+          "outcome",
+          "reason",
+          "chainId",
+          "anchorArtifactId",
+          "databaseName",
+          "requestedAt",
+          "effectiveAt",
+          "parts",
+          "nearestBefore",
+          "nearestAfter",
+          "requiresConfirmation"
+        ],
+        "type": "object",
+        "properties": {
+          "precheckId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/RestorePlanCheckOutcome"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "chainId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "anchorArtifactId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "databaseName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requestedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "effectiveAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestorePlanPartView"
+            }
+          },
+          "nearestBefore": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RestorePointRange"
+              }
+            ]
+          },
+          "nearestAfter": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RestorePointRange"
+              }
+            ]
+          },
+          "requiresConfirmation": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RestorePoint": {
+        "required": [
+          "artifactId",
+          "backupType",
+          "at"
+        ],
+        "type": "object",
+        "properties": {
+          "artifactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "backupType": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RestorePointExclusion": {
+        "required": [
+          "fromAt",
+          "toAt",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "fromAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "toAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "RestorePointMember": {
+        "required": [
+          "artifactId",
+          "backupType",
+          "ordinal",
+          "at",
+          "firstLsn",
+          "lastLsn",
+          "lastValidRestoreTime",
+          "hasBulkLoggedData"
+        ],
+        "type": "object",
+        "properties": {
+          "artifactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "backupType": {
+            "type": "string"
+          },
+          "ordinal": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "firstLsn": {
+            "type": "number",
+            "format": "double"
+          },
+          "lastLsn": {
+            "type": "number",
+            "format": "double"
+          },
+          "lastValidRestoreTime": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "hasBulkLoggedData": {
+            "type": "boolean"
+          },
+          "recoveryModel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isLog": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RestorePointPath": {
+        "required": [
+          "chainId",
+          "anchorArtifactId",
+          "databaseName",
+          "databaseFamilyId",
+          "kind",
+          "earliestAt",
+          "latestAt",
+          "latestIsConservative",
+          "memberCount",
+          "brokenReason",
+          "members",
+          "points",
+          "excludedRanges"
+        ],
+        "type": "object",
+        "properties": {
+          "chainId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "anchorArtifactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "databaseName": {
+            "type": "string"
+          },
+          "databaseFamilyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RestorePointPathKind"
+          },
+          "earliestAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "latestAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "latestIsConservative": {
+            "type": "boolean"
+          },
+          "memberCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "brokenReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestorePointMember"
+            }
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestorePoint"
+            }
+          },
+          "excludedRanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestorePointExclusion"
+            }
+          }
+        }
+      },
+      "RestorePointPathKind": {
+        "enum": [
+          "LogBacked",
+          "DataOnly"
+        ]
+      },
+      "RestorePointRange": {
+        "required": [
+          "earliestAt",
+          "latestAt"
+        ],
+        "type": "object",
+        "properties": {
+          "earliestAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "latestAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RestorePointResolution": {
+        "required": [
+          "paths",
+          "target"
+        ],
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestorePointPath"
+            }
+          },
+          "target": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RestorePointTargetResolution"
+              }
+            ]
+          },
+          "restoreOnlyByDownload": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "RestorePointTargetOutcome": {
+        "enum": [
+          "Covered",
+          "Uncovered",
+          "NoPath"
+        ]
+      },
+      "RestorePointTargetResolution": {
+        "required": [
+          "outcome",
+          "requestedAt",
+          "effectiveAt",
+          "chainId",
+          "members",
+          "nearestBefore",
+          "nearestAfter",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/RestorePointTargetOutcome"
+          },
+          "requestedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "effectiveAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "chainId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestorePointMember"
+            }
+          },
+          "nearestBefore": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RestorePointRange"
+              }
+            ]
+          },
+          "nearestAfter": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RestorePointRange"
+              }
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isCovered": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RestorePointWindowView": {
+        "required": [
+          "earliestAt",
+          "latestAt",
+          "latestIsConservative",
+          "pathCount",
+          "brokenReason"
+        ],
+        "type": "object",
+        "properties": {
+          "earliestAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "latestAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "latestIsConservative": {
+            "type": "boolean"
+          },
+          "pathCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "brokenReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "exceedsKeepFor": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
       "RestorePreCheckItemResult": {
         "required": [
           "checkId",
@@ -21274,6 +22827,36 @@
               "null",
               "string"
             ]
+          },
+          "requestedTargetTime": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "effectiveTargetTime": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "chainId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "parts": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RestorePartView"
+            }
           }
         }
       },
@@ -21479,6 +23062,12 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -21550,6 +23139,62 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "StartChainRestoreRequest": {
+        "required": [
+          "precheckId",
+          "agentId",
+          "target",
+          "databaseName"
+        ],
+        "type": "object",
+        "properties": {
+          "precheckId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target": {
+            "$ref": "#/components/schemas/RestoreTargetRequest"
+          },
+          "databaseName": {
+            "type": "string"
+          },
+          "mode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "confirmOverwrite": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "options": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RestoreOptionsRequest"
+              }
+            ]
+          },
+          "shareId": {
+            "$ref": "#/components/schemas/JsonElement"
           }
         }
       },
@@ -21859,6 +23504,12 @@
             ],
             "format": "int64"
           },
+          "clearReservedFreeBytes": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
           "enabled": {
             "type": [
               "null",
@@ -21891,7 +23542,8 @@
           "updatedAt",
           "workspaceCount",
           "serving",
-          "capacity"
+          "capacity",
+          "lastCheckedAt"
         ],
         "type": "object",
         "properties": {
@@ -21944,6 +23596,13 @@
           },
           "capacity": {
             "$ref": "#/components/schemas/StorageAreaCapacityView"
+          },
+          "lastCheckedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -22867,6 +24526,249 @@
           "Superseded"
         ]
       },
+      "SystemStatusAgentSection": {
+        "required": [
+          "silent",
+          "silentThresholdMinutes"
+        ],
+        "type": "object",
+        "properties": {
+          "silent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "silentThresholdMinutes": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SystemStatusAlert": {
+        "required": [
+          "key",
+          "kind",
+          "subject",
+          "severity",
+          "state",
+          "firstSeenAt",
+          "lastNotifiedAt",
+          "suppressedCount"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "firstSeenAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastNotifiedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "suppressedCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SystemStatusArea": {
+        "required": [
+          "id",
+          "name",
+          "enabled",
+          "sharedVolume",
+          "state",
+          "capacity"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "sharedVolume": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          },
+          "capacity": {
+            "$ref": "#/components/schemas/SystemStatusAreaCapacity"
+          }
+        }
+      },
+      "SystemStatusAreaCapacity": {
+        "required": [
+          "totalBytes",
+          "usedBytes",
+          "freeBytes",
+          "allocatableBytes",
+          "reservedFreeBytes",
+          "available",
+          "unavailableReason"
+        ],
+        "type": "object",
+        "properties": {
+          "totalBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "usedBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "freeBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "allocatableBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reservedFreeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "unavailableReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SystemStatusCertificate": {
+        "required": [
+          "source",
+          "state",
+          "subject",
+          "expiresAt",
+          "daysRemaining",
+          "warningDays",
+          "detail"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "daysRemaining": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "warningDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          }
+        }
+      },
+      "SystemStatusResponse": {
+        "required": [
+          "generatedAt",
+          "areas",
+          "agents",
+          "certificates",
+          "failedRunsLast24Hours",
+          "alerts"
+        ],
+        "type": "object",
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemStatusArea"
+            }
+          },
+          "agents": {
+            "$ref": "#/components/schemas/SystemStatusAgentSection"
+          },
+          "certificates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemStatusCertificate"
+            }
+          },
+          "failedRunsLast24Hours": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "alerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemStatusAlert"
+            }
+          }
+        }
+      },
       "TaskStorageCatalogRecord": {
         "required": [
           "fileId",
@@ -23048,14 +24950,12 @@
       "TenantDeletionReplica": {
         "required": [
           "replicaId",
-          "artifactId",
+          "fileName",
           "provider",
-          "target",
-          "key",
-          "status",
-          "agentId",
-          "deleteAfter",
-          "abandonedAt"
+          "storageName",
+          "state",
+          "canRetry",
+          "failureCode"
         ],
         "type": "object",
         "properties": {
@@ -23063,42 +24963,29 @@
             "type": "string",
             "format": "uuid"
           },
-          "artifactId": {
-            "type": "string",
-            "format": "uuid"
+          "fileName": {
+            "type": "string"
           },
           "provider": {
             "type": "string"
           },
-          "target": {
-            "type": "string"
-          },
-          "key": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "agentId": {
+          "storageName": {
             "type": [
               "null",
               "string"
-            ],
-            "format": "uuid"
+            ]
           },
-          "deleteAfter": {
+          "state": {
+            "type": "string"
+          },
+          "canRetry": {
+            "type": "boolean"
+          },
+          "failureCode": {
             "type": [
               "null",
               "string"
-            ],
-            "format": "date-time"
-          },
-          "abandonedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
+            ]
           }
         }
       },
@@ -23124,10 +25011,26 @@
           }
         }
       },
+      "TenantDeletionRetry": {
+        "required": [
+          "retried"
+        ],
+        "type": "object",
+        "properties": {
+          "retried": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "TenantDeletionStatus": {
         "required": [
           "requestedAt",
-          "pendingReplicas"
+          "deleted",
+          "waiting",
+          "stopped",
+          "retryable",
+          "unverified"
         ],
         "type": "object",
         "properties": {
@@ -23135,11 +25038,25 @@
             "type": "string",
             "format": "date-time"
           },
-          "pendingReplicas": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TenantDeletionReplica"
-            }
+          "deleted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stopped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "retryable": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unverified": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -23554,6 +25471,12 @@
               "null",
               "boolean"
             ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -23713,6 +25636,12 @@
               "integer"
             ],
             "format": "int64"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -23912,6 +25841,235 @@
           "UserAdmin"
         ]
       },
+      "WebhookTransportRequest": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "endpoint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authentication": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "WebhookTransportResponse": {
+        "required": [
+          "enabled",
+          "configured",
+          "endpoint",
+          "authentication",
+          "hasSecret",
+          "secretUpdatedAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "endpoint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authentication": {
+            "type": "string"
+          },
+          "hasSecret": {
+            "type": "boolean"
+          },
+          "secretUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "WorkspaceMoveRequest": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetAreaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "maintenanceConfirmed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkspaceMoveRequestResponse": {
+        "required": [
+          "moveId",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "moveId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "WorkspaceMoveRetryResponse": {
+        "required": [
+          "outcome"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string"
+          }
+        }
+      },
+      "WorkspaceMoveView": {
+        "required": [
+          "id",
+          "workspaceId",
+          "sourceAreaId",
+          "targetAreaId",
+          "state",
+          "phase",
+          "cleanupState",
+          "totalBytes",
+          "copiedBytes",
+          "verifiedBytes",
+          "reservedBytes",
+          "attemptCount",
+          "lastError",
+          "createdAt",
+          "updatedAt",
+          "publishedAt",
+          "committedAt",
+          "completedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceAreaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetAreaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "cleanupState": {
+            "type": "string"
+          },
+          "totalBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "copiedBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "verifiedBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reservedBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "attemptCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "committedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "WrapKeyListResponse": {
         "required": [
           "items"
@@ -24027,6 +26185,15 @@
     },
     {
       "name": "PlatformStorageAreaEndpoints"
+    },
+    {
+      "name": "PlatformStorageMoveEndpoints"
+    },
+    {
+      "name": "PlatformSystemStatusEndpoints"
+    },
+    {
+      "name": "PlatformAlertSettingsEndpoints"
     },
     {
       "name": "LocalDiskEndpoints"

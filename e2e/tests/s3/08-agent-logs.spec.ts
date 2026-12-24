@@ -137,7 +137,7 @@ test('real Fedora agent logs are displayed, filtered by level/text/date, live-ta
   expect(exported.every((e: any) => e.agentId === logAgentId)).toBe(true)
 
   // Scoped log panels on job detail and run detail show the warning log from the failed run
-  for (const sub of [`backup-jobs/${logJobId}`, `backup-runs/${logRunId}`]) {
+  for (const sub of [`backup-jobs/${logJobId}?tab=logs`, `backup-runs/${logRunId}`]) {
     await page.goto(tenantPath(tenantId, sub))
     const scopedLogs = page.getByRole('region', { name: 'Bilgisayar günlükleri' })
     await expect(scopedLogs.getByRole('cell', { name: 'Uyarı' }).first(), sub).toBeVisible()

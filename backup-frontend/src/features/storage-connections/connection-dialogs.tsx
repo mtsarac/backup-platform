@@ -22,7 +22,7 @@ export function EditConnectionDialog({ connection, configFields, ops, onClose }:
   useLanguage()
   const { canEdit, canSetQuotaScope } = connection.permissions
   const editableFields = editableConfigFields(connection.providerType, configFields)
-  const [name, setName] = useState(connection.name)
+  const [name, setName] = useState(canEdit ? connection.name : connectionDisplayName(connection))
   const [quotaScope, setQuotaScope] = useState(connection.quotaScope)
   const [values, setValues] = useState<FieldValues>(() => initialFieldValues(editableFields, connection.configuration, connection.providerType))
   const initialValues = initialFieldValues(editableFields, connection.configuration, connection.providerType)

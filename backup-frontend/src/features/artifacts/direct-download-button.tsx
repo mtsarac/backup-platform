@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { ErrorNotice, Notice } from '@/components/ui/notice'
+import { DesktopNotice, ErrorNotice, Notice } from '@/components/ui/notice'
 import { tx, useLanguage } from '@/lib/i18n'
 import type { DownloadSession } from './use-download-flow'
 import { chooseDownloadFile, receiveDirectDownload } from './direct-download'
 import { type ErrorDescription } from '@/lib/api/failure-messages'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 
 export function DirectDownloadButton({ session, onFinished }: { session: DownloadSession; onFinished?: () => void }) {
   useLanguage()
+  const large = useLargeScreen()
   const lifetime = useRef<AbortController | null>(null)
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
   const [error, setError] = useState<ErrorDescription | null>(null)
   useEffect(() => () => lifetime.current?.abort(), [])
   return <div className="space-y-2">
     <Notice>{tx('Dosya yetkili Agent ile tarayıcı arasında şifreli doğrudan kanaldan diske yazılır. Backend dosya baytı taşımaz; doğrudan bağlantı kurulamazsa indirme durur.')}</Notice>
-    <Button disabled={state !== 'idle'} onClick={async () => {
+    {!large && state === 'idle' && <DesktopNotice />}
+    {(large || state !== 'idle') && <Button disabled={state !== 'idle'} onClick={async () => {
       if (lifetime.current) return
       const controller = new AbortController()
       lifetime.current = controller
@@ -32,7 +35,7 @@ export function DirectDownloadButton({ session, onFinished }: { session: Downloa
         setState('failed')
         onFinished?.()
       }
-    }}>{state === 'saving' ? tx('Doğrudan aktarım sürüyor…') : state === 'saved' ? tx('Doğrulandı ve diske kaydedildi.') : tx('Dosyayı kaydet')}</Button>
+    }}>{state === 'saving' ? tx('Doğrudan aktarım sürüyor…') : state === 'saved' ? tx('Doğrulandı ve diske kaydedildi.') : tx('Dosyayı kaydet')}</Button>}
     {error && <ErrorNotice {...error} />}
   </div>
 }

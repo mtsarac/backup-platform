@@ -38,7 +38,7 @@ public static class TenantMemberEndpoints
         var items = result.Items
             .Select(user => new PlatformUserResponse(
                 user.UserId.Value, user.DisplayName, user.Username, user.Email, user.Role, user.MembershipCount, user.IsDisabled, user.IsManuallyDisabled,
-                user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason, user.DeletionRequestedAt))
+                user.IsNoMembershipDisabled, user.ManualDisableReason, user.DeletionRequestedAt))
             .ToList();
         return Results.Ok(new PagedResult<PlatformUserResponse>(items, result.TotalCount, result.Page, result.PageSize));
     }

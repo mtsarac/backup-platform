@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Navigate } from 'react-router-dom'
+import { Route } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ThemeProvider } from '@/components/theme-provider'
 import { AccountShell } from '@/components/layout/account-shell'
@@ -8,6 +8,7 @@ import { renderPlatform, tenantOwner } from '@/features/platform/test-utils'
 import { axeViolations } from '@/test/axe'
 import { AccountLayout, AccountTabs } from './account-layout'
 import { AccountPage } from './account-page'
+import { setViewportWidth } from '@/test/viewport'
 
 const tree = <>
   <Route path="/account" element={<ThemeProvider><AccountShell /></ThemeProvider>}>
@@ -16,7 +17,6 @@ const tree = <>
       {['sessions', 'security', 'passkeys'].map((page) => <Route key={page} path={page} element={<><AccountTabs /><p>{page} page</p></>} />)}
     </Route>
   </Route>
-  {['sessions', 'security', 'passkeys'].map((page) => <Route key={page} path={`/${page}`} element={<Navigate to={`/account/${page}`} replace />} />)}
 </>
 
 let deletionRequested = false
@@ -84,11 +84,6 @@ describe('Account settings', () => {
     expect(within(screen.getAllByRole('navigation', { name: 'Ana gezinme' })[0]!.closest('aside')!).getByRole('link', { current: 'page' })).toHaveTextContent('Ayarlar')
   })
 
-  it.each(['sessions', 'security', 'passkeys'])('redirects the legacy /%s URL to its /account page', async (page) => {
-    renderPlatform(null, { path: `/${page}`, routes: tree })
-    expect(await screen.findByText(`${page} page`)).toBeInTheDocument()
-  })
-
   it('requests account deletion after confirmation and clears the session', async () => {
     const { auth } = renderPlatform(null, { path: '/account', routes: tree })
     await userEvent.click(await screen.findByRole('button', { name: 'Hesabımı sil' }))
@@ -102,5 +97,17 @@ describe('Account settings', () => {
     renderPlatform(null, { path: '/account', routes: tree })
     await userEvent.click(await screen.findByRole('button', { name: 'Silme talebini iptal et' }))
     expect(await screen.findByRole('button', { name: 'Hesabımı sil' })).toBeInTheDocument()
+  })
+  it.each([1023, 1024])('offers account deletion only from 1024 px (%i)', async (width) => {
+    setViewportWidth(width)
+    renderPlatform(null, { path: '/account', routes: tree })
+    await screen.findByRole('heading', { name: 'Hesap', level: 1 })
+    if (width >= 1024) {
+      expect(screen.getByRole('button', { name: 'Hesabımı sil' })).toBeInTheDocument()
+    } else {
+      expect(screen.queryByRole('button', { name: 'Hesabımı sil' })).not.toBeInTheDocument()
+      expect(screen.getByText('Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.')).toBeInTheDocument()
+      expect(vi.mocked(fetch).mock.calls.filter(([input, init]) => String(input).includes('/api/me/deletion') && (init?.method === 'POST' || init?.method === 'DELETE'))).toHaveLength(0)
+    }
   })
 })

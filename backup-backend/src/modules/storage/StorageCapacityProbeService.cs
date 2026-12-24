@@ -38,9 +38,7 @@ public sealed class StorageCapacityProbeService(
         var pending = await taskQueue.GetPendingAsync(tenantId, connectionId, _time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
         var snapshots = await snapshotStore.GetHistoryAsync(tenantId, connectionId, StorageCapacityResponse.MaximumHistory, cancellationToken).ConfigureAwait(false);
         var response = pending ?? (snapshots.Count == 0 ? null : StorageCapacityResponse.From(snapshots[0]));
-        if (connection is not null && pending is null && snapshots.Count > 0
-            && snapshots[0].Status != StorageCapacityStatus.CapacityUnavailable
-            && !await taskQueue.CanUseSnapshotAsync(tenantId, connectionId, _time.GetUtcNow(), cancellationToken).ConfigureAwait(false))
+        if (connection is not null && pending is null && !await taskQueue.CanUseSnapshotAsync(tenantId, connectionId, _time.GetUtcNow(), cancellationToken).ConfigureAwait(false))
             response = new StorageCapacityResponse
             {
                 ConnectionId = connectionId, Status = StorageCapacityStatus.CapacityUnavailable,

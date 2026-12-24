@@ -268,7 +268,7 @@ describe('MultiDestinationPicker', () => {
     expect(screen.getByText("Birincil")).toBeInTheDocument()
     expect(screen.getByText(/Toplam 1 hedef/)).toBeInTheDocument()
 
-    const select = screen.getByLabelText("Yeni çoğaltma hedefi ekle")
+    const select = screen.getByLabelText("Yeni kopya hedefi ekle")
     fireEvent.change(select, { target: { value: 'conn-sftp-1' } })
 
     expect(onChange).toHaveBeenCalled()
@@ -457,7 +457,7 @@ describe('MultiDestinationPicker', () => {
     render(<MultiDestinationPicker configuration={config} connections={[dummyConnections[0]!, central]} providers={dummyProviders} pending={false} error={null} existingTarget={false} compact onChange={() => {}} onRefresh={() => {}} />)
     const names = (select: HTMLElement) => within(select).getAllByRole('option').map(option => option.textContent)
     expect(names(screen.getByLabelText('Depolama hedefi')).filter(text => text?.includes('Merkezi depolama'))).toEqual(['Merkezi depolama · Platform yönetimli · Kullanılabilir'])
-    expect(names(screen.getByLabelText('Yeni çoğaltma hedefi ekle')).filter(text => text?.includes('Merkezi depolama')).map(text => text?.trim())).toEqual(['Merkezi depolama'])
+    expect(names(screen.getByLabelText('Yeni kopya hedefi ekle')).filter(text => text?.includes('Merkezi depolama')).map(text => text?.trim())).toEqual(['Merkezi depolama'])
   })
 
   it('lists the central default once in the wizard connection select', () => {
@@ -469,7 +469,7 @@ describe('MultiDestinationPicker', () => {
     render(<MultiDestinationPicker configuration={config} connections={[dummyConnections[0]!, central]} providers={dummyProviders} pending={false} error={null} existingTarget={false} onChange={() => {}} onRefresh={() => {}} />)
     expect(within(screen.getByLabelText('Depolama bağlantısı')).getAllByRole('option').map(option => option.textContent)).toEqual(['Merkezi depolama · Platform yönetimli · Kullanılabilir'])
   })
-  it('shows only the connection name in the searchable field and keeps provider and status in the options', () => {
+  it('shows only the connection name in the searchable field and keeps provider and status in the options', async () => {
     const config = {
       destinations: [{ storageProvider: 'sftp', storageConnectionId: 'conn-sftp-1', storageExecutionLocation: 'Backend', isPrimary: true }],
       requiredVerifiedReplicaCount: 1,
@@ -478,7 +478,7 @@ describe('MultiDestinationPicker', () => {
     const field = screen.getByLabelText('Depolama bağlantısı')
     expect(field).toHaveValue('Secondary SFTP')
     fireEvent.click(field)
-    const option = within(document.getElementById(`${field.id}-list`)!).getByRole('option', { name: /Secondary SFTP/ })
+    const option = await within(document.getElementById(`${field.id}-list`)!).findByRole('option', { name: /Secondary SFTP/ })
     expect(option).toHaveTextContent('SFTP')
     expect(option).toHaveTextContent('Kullanılabilir')
   })

@@ -4,7 +4,8 @@ using BackupPlatform.Domain.Backups;
 
 namespace BackupPlatform.Application.Backups;
 
-public sealed record ArtifactDeleteResponse(BackupArtifactDeleteKind Kind, BackupArtifactView? Artifact);
+public sealed record ArtifactDeleteResponse(BackupArtifactDeleteKind Kind, BackupArtifactView? Artifact, string? Reason = null, BackupDeletionCheck? Check = null);
+public sealed record BackupDeletionCheckView(string? Warning, string? Reason);
 public sealed record ArtifactCancelDeleteResponse(BackupArtifactCancelKind Kind, BackupArtifactView? Artifact);
 public sealed record ArtifactAbandonDeleteResponse(BackupReplicaAbandonKind Kind, BackupArtifactView? Artifact);
 public sealed record ArtifactRetryDeleteResponse(BackupReplicaRetryKind Kind, BackupArtifactView? Artifact);
@@ -28,11 +29,15 @@ public sealed class BackupArtifactService(IBackupRetentionStore store, IBackupSc
         return new([.. result.Items.Select(Map)], result.TotalCount, result.Page, result.PageSize);
     }
 
-    public async Task<ArtifactDeleteResponse> RequestDeleteAsync(TenantId tenantId, Guid artifactId, Guid? requestedByUserId, CancellationToken cancellationToken)
+    public async Task<ArtifactDeleteResponse> RequestDeleteAsync(TenantId tenantId, Guid artifactId, Guid? requestedByUserId, CancellationToken cancellationToken,
+        BackupDeleteWarning seenWarning = BackupDeleteWarning.None)
     {
-        var result = await store.RequestDeleteAsync(tenantId, artifactId, requestedByUserId, time.GetUtcNow(), cancellationToken);
-        return new ArtifactDeleteResponse(result.Kind, ToView(result.Artifact));
+        var result = await store.RequestDeleteAsync(tenantId, artifactId, requestedByUserId, time.GetUtcNow(), cancellationToken, seenWarning);
+        return new ArtifactDeleteResponse(result.Kind, ToView(result.Artifact), result.Reason, result.Check);
     }
+
+    public Task<BackupDeletionCheck?> CheckDeleteAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken) =>
+        store.CheckDeleteAsync(tenantId, artifactId, time.GetUtcNow(), cancellationToken);
 
     public async Task<ArtifactCancelDeleteResponse> CancelDeleteAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken, Guid? requestedByUserId = null)
     {
@@ -56,7 +61,7 @@ public sealed class BackupArtifactService(IBackupRetentionStore store, IBackupSc
     {
         ArgumentNullException.ThrowIfNull(request);
         var now = time.GetUtcNow();
-        var job = await jobs.ModifyJobAsync(tenantId, jobId, target => target.ChangeRetention(BackupOrchestrator.ToDomain(request, options, target.RetentionPolicy)), cancellationToken, actor, now);
+        var job = await jobs.ModifyJobAsync(tenantId, jobId, target => target.ChangeRetention(BackupOrchestrator.ToDomain(request, options, target.RetentionPolicy)), cancellationToken, actor, now, BackupVersion.Parse(request.Version));
         return job is null ? null : BackupOrchestrator.ToView(job, now);
     }
 

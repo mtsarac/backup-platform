@@ -7,7 +7,7 @@ import { linkClass } from '@/components/ui/form-styles'
 import { QueryState } from '@/components/data/query-state'
 import { Button } from '@/components/ui/button'
 import { Disclosure } from '@/components/ui/disclosure'
-import { ErrorNotice, Notice } from '@/components/ui/notice'
+import { DesktopNotice, ErrorNotice, Notice } from '@/components/ui/notice'
 import { PageHeader } from '@/components/ui/page-header'
 import { Section } from '@/components/ui/section'
 import { TechnicalDetails, type TechnicalItem } from '@/components/ui/technical-details'
@@ -16,6 +16,8 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { AccessPill } from '@/features/discovery/access-pill'
 import { DatabaseTable } from '@/features/discovery/database-table'
 import { useDiscoveryAgents, useDiscoveryInstance, useSaveCredential, useVerifyInstance } from '@/features/discovery/hooks'
+import { useLargeScreen } from '@/hooks/use-large-screen'
+import { runDesktopAction } from '@/lib/desktop-only'
 import { canCreateJob, databaseSelectable, engineLabels, isRescanThrottled, isStaleList, plainReasonText, reasonText, sourceLabels, staleListNote, staleListTitle, TLS_UNAVAILABLE } from '@/features/discovery/status'
 import type { DiscoveryInstanceDetail } from '@/features/discovery/types'
 import { DatabaseLoginFields } from '@/features/backup-jobs/database-login-fields'
@@ -31,6 +33,7 @@ type CredentialActions = { save: ReturnType<typeof useSaveCredential>; verify: R
 
 function CredentialSection({ instance, save, verify, needsLogin }: { instance: DiscoveryInstanceDetail; needsLogin: boolean } & CredentialActions) {
   useLanguage()
+  const large = useLargeScreen()
   const isMssql = instance.engine === 'mssql'
   const [login, setLogin] = useState<DatabaseLogin | null>(null)
   const [submitted, setSubmitted] = useState(false)
@@ -42,16 +45,20 @@ function CredentialSection({ instance, save, verify, needsLogin }: { instance: D
   const description = tx("Veritabanlarını listelemek için bu sunucuda kullanılacak kullanıcı. Parola şifrelenerek saklanır ve bir daha gösterilmez.")
   const form = <form className="space-y-3" noValidate onSubmit={event => {
     event.preventDefault()
+    if (!large) return
     setSubmitted(true)
     if (usesPassword && loginErrors(login, hasStored)) return
-    save.mutate({ credentialReference: usesPassword ? instance.credential.credentialReference : null, databaseLogin: usesPassword ? login : null, integratedSecurity: isMssql && integrated, encrypt, trustServerCertificate: instance.credential.trustServerCertificate },
-      { onSuccess: () => verify.mutate(instance.id) })
+    void runDesktopAction(async () => {
+      await save.mutateAsync({ credentialReference: usesPassword ? instance.credential.credentialReference : null, databaseLogin: usesPassword ? login : null, integratedSecurity: isMssql && integrated, encrypt, trustServerCertificate: instance.credential.trustServerCertificate })
+      await verify.mutateAsync(instance.id)
+    }).catch(() => undefined)
   }}>
     {usesPassword && <DatabaseLoginFields idPrefix="credential" login={login} hasStored={hasStored} errors={loginProblem} onChange={setLogin} />}
     {isMssql && <CheckField label={tx("Windows hesabıyla giriş yap")} checked={integrated} onChange={event => setIntegrated(event.target.checked)} />}
     <CheckField label={tx("Bağlantıyı şifrele")} checked={encrypt} onChange={event => setEncrypt(event.target.checked)} />
+    {!large && <DesktopNotice />}
     <div className="flex flex-wrap gap-2">
-      <Button type="submit" disabled={save.isPending || verify.isPending}>{(save.isPending || verify.isPending) && <Loader2 aria-hidden="true" className="animate-spin" />}{save.isPending ? tx('Kaydediliyor…') : tx('Kaydet ve doğrula')}</Button>
+      <Button type="submit" disabled={!large || save.isPending || verify.isPending}>{(save.isPending || verify.isPending) && <Loader2 aria-hidden="true" className="animate-spin" />}{save.isPending ? tx('Kaydediliyor…') : tx('Kaydet ve doğrula')}</Button>
     </div>
   </form>
   return needsLogin
@@ -61,12 +68,16 @@ function CredentialSection({ instance, save, verify, needsLogin }: { instance: D
 
 function CertificateNotice({ instance, save, verify }: { instance: DiscoveryInstanceDetail } & CredentialActions) {
   useLanguage()
+  const large = useLargeScreen()
   const { credentialReference, integratedSecurity, encrypt } = instance.credential
   const failure = describeFailure(instance.accessReasonCode)
-  const trust = { note: tx("Bu sunucunun sertifikası kalıcı olarak güvenilir sayılacak."), pending: save.isPending || verify.isPending, onConfirm: () => save.mutate(
-    { credentialReference, databaseLogin: null, integratedSecurity, encrypt, trustServerCertificate: true }, { onSuccess: () => verify.mutate(instance.id) }) }
+  const trust = large ? { note: tx("Bu sunucunun sertifikası kalıcı olarak güvenilir sayılacak."), pending: save.isPending || verify.isPending, onConfirm: () => { void runDesktopAction(async () => {
+    await save.mutateAsync({ credentialReference, databaseLogin: null, integratedSecurity, encrypt, trustServerCertificate: true })
+    await verify.mutateAsync(instance.id)
+  }).catch(() => undefined) } } : undefined
   return <div className="space-y-3">
     <ErrorNotice {...failure} trust={trust} />
+    {!large && <DesktopNotice />}
   </div>
 }
 
@@ -95,6 +106,7 @@ function Verifying() {
 
 function Databases({ instance }: { instance: DiscoveryInstanceDetail }) {
   useLanguage()
+  const large = useLargeScreen()
   const { tenantId } = useTenant()
   const navigate = useNavigate()
   const [selected, setSelected] = useState<string[]>([])
@@ -103,7 +115,7 @@ function Databases({ instance }: { instance: DiscoveryInstanceDetail }) {
   const picks = selected.filter(name => instance.databases.some(db => db.name === name && databaseSelectable(db, instance)))
   const stale = isStaleList(instance)
   return <Section title={stale ? staleListTitle() : tx("Veritabanları")} description={stale ? staleListNote() : tx("Yedeklenebilir olanları seçip yedekleme işi oluşturabilirsiniz. Sistem veritabanları ve zaten yedeklenenler seçilemez.")} flush
-    actions={creatable ? <Button disabled={picks.length === 0} onClick={() => navigate(`/tenants/${tenantId}/backup-jobs/new?${new URLSearchParams([['discoveryInstance', instance.id], ...picks.map(name => ['database', name])])}`)}>{tx("Yedekleme işi oluştur")}{picks.length > 0 ? ` (${picks.length})` : ''}</Button> : undefined}>
+    actions={creatable && large ? <Button disabled={picks.length === 0} onClick={() => navigate(`/tenants/${tenantId}/backup-jobs/new?${new URLSearchParams([['discoveryInstance', instance.id], ...picks.map(name => ['database', name])])}`)}>{tx("Yedekleme işi oluştur")}{picks.length > 0 ? ` (${picks.length})` : ''}</Button> : undefined}>
     <DatabaseTable instance={instance} selected={picks} onChange={creatable ? setSelected : undefined} />
   </Section>
 }
@@ -157,13 +169,12 @@ export function InstanceDetailPage() {
       </>} />
     <QueryState isPending={query.isPending} error={query.error} notFound={{ backTo: discoveredDatabasesPath(tenantId), backLabel: tx('Bulunan veritabanları') }}>
       {instance && <>
-        {warned && <section aria-labelledby="instance-warnings" className="space-y-3">
-          <h2 id="instance-warnings" className="text-base font-semibold text-foreground">{tx("Uyarılar")}</h2>
+        {warned && <Section title={tx("Uyarılar")}><div className="space-y-3">
           {instance.presence === 'Missing' && <Notice tone="warning" title={tx("Sunucu bulunamadı")}>{tx("Son aramalarda bu veritabanı sunucusu bulunamadı; kaydı silinmedi.")}</Notice>}
           {accessWarning && <AccessNotice instance={instance} save={save} verify={verify} />}
           {noAddress && <Notice tone="warning">{tx("Bu sunucunun adresi bilinmediği için yedekleme işi oluşturulamıyor.")}</Notice>}
           {failure && <CredentialFeedback error={failure} />}
-        </section>}
+        </div></Section>}
         {alreadyRequested && <Notice>{tx("Doğrulama zaten isteniyor…")}</Notice>}
         {verifying && <Verifying />}
         <CredentialSection key={instance.id} instance={instance} save={save} verify={verify} needsLogin={needsLogin} />

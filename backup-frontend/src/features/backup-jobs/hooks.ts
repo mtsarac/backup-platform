@@ -1,12 +1,15 @@
 import { useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTenant } from '@/features/tenancy/use-tenant'
+import { initialValues, type JobValues } from './job-form-values'
+import { assertUntouched } from './save-section'
 import { ApiError } from '@/lib/api/client'
 import { isUncertainError, pendingKeys } from '@/lib/idempotency-key'
 import { getBackupJob, getBackupJobs, getOccurrences, saveBackupJob, setJobEnabled, startJobRun } from './api'
 import { usePlanAccess } from '@/features/subscription/plan-access'
 import { isActiveRun } from '@/features/backups/presentation'
 import type { BackupJob, BackupJobInput, Plan } from './types'
+import { saveJobSection, type SectionEdit } from './save-section'
 
 export const backupJobQueryKeys = {
   all: (tenantId: string) => ['tenant', tenantId, 'backup-jobs'] as const,
@@ -17,10 +20,6 @@ export function useBackupJobs({ includeArchived = false }: { includeArchived?: b
   const whileRunning = (query: { state: { data?: BackupJob[] } }) => query.state.data?.some(job => job.lastRun && isActiveRun(job.lastRun.status)) ? 5000 : false
   return useQuery({ queryKey: includeArchived ? [...backupJobQueryKeys.all(tenantId), 'with-archived'] : backupJobQueryKeys.all(tenantId), queryFn: ({ signal }) => getBackupJobs(tenantId, signal, includeArchived), refetchInterval: whileRunning })
 }
-export function useBackupJob(id: string) {
-  const { tenantId } = useTenant()
-  return useQuery({ queryKey: backupJobQueryKeys.detail(tenantId, id), queryFn: ({ signal }) => getBackupJob(tenantId, id, signal), enabled: Boolean(id) })
-}
 export function useJobOccurrences(id: string) {
   const { tenantId } = useTenant()
   return useQuery({ queryKey: [...backupJobQueryKeys.detail(tenantId, id), 'occurrences'], queryFn: ({ signal }) => getOccurrences(tenantId, id, signal), enabled: Boolean(id) })
@@ -30,12 +29,20 @@ function useInvalidateJobs() {
   const client = useQueryClient()
   return () => Promise.all(['backup-jobs', 'backup-runs', 'dashboard'].map(resource => client.invalidateQueries({ queryKey: ['tenant', tenantId, resource] })))
 }
+export type FullJobEdit = { input: BackupJobInput; base: JobValues; values: JobValues }
 export function useSaveBackupJob(id?: string) {
   const { tenantId } = useTenant()
   const invalidate = useInvalidateJobs()
   const actions = useRef(new Map<string, { key: string; pending: number; settled: boolean }>())
-  return useMutation({ mutationFn: async (input: BackupJobInput) => {
-    if (id) return saveBackupJob(tenantId, input, id)
+  return useMutation({ mutationFn: async (input: BackupJobInput | SectionEdit | FullJobEdit) => {
+    if ('section' in input) return saveJobSection(tenantId, id!, input)
+    if ('input' in input) {
+      const current = await getBackupJob(tenantId, id!)
+      const read = (values: JobValues) => [values.name, values.agentId, values.enabled, values.configuration, values.plan, values.overlap, values.retry, values.retention]
+      assertUntouched(read, initialValues(current), { section: 'source', base: input.base, values: input.values })
+      return saveBackupJob(tenantId, input.input, id, undefined, current.version)
+    }
+    if (id) return saveBackupJob(tenantId, input, id, undefined, (await getBackupJob(tenantId, id)).version)
     const body = JSON.stringify([tenantId, input])
     const action = actions.current.get(body) ?? { key: pendingKeys.take(body), pending: 0, settled: false }
     actions.current.set(body, action)
@@ -59,8 +66,8 @@ export function useTrustJobCertificate() {
   const { tenantId } = useTenant()
   const invalidate = useInvalidateJobs()
   return useMutation({ mutationFn: async (id: string) => {
-    const { name, agentId, configuration, retryPolicy, overlapPolicy, plan, retention } = await getBackupJob(tenantId, id)
-    await saveBackupJob(tenantId, { name, agentId, configuration: { ...configuration, trustServerCertificate: true }, retryPolicy, overlapPolicy, plan: (plan as Plan | null) ?? null, retention }, id)
+    const { name, agentId, configuration, retryPolicy, overlapPolicy, plan, retention, version } = await getBackupJob(tenantId, id)
+    await saveBackupJob(tenantId, { name, agentId, configuration: { ...configuration, trustServerCertificate: true }, retryPolicy, overlapPolicy, plan: (plan as Plan | null) ?? null, retention }, id, undefined, version)
     return startJobRun(tenantId, id, crypto.randomUUID())
   }, retry: false, onSettled: invalidate })
 }

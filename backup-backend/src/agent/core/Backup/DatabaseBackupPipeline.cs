@@ -1,3 +1,4 @@
+using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.StorageProviders.Abstractions;
 using Microsoft.Extensions.Logging;
@@ -40,9 +41,10 @@ public sealed partial class DatabaseBackupPipeline : IDatabaseBackupPipeline
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var tracker = new BackupStageTracker(progress, _time);
+        var time = new OperationTimeProvider(_time);
+        var tracker = new BackupStageTracker(progress, time);
         _providers.TryGetValue(request.Engine, out var provider);
-        return new DatabaseBackupExecution(request, provider, _storages, _preparer, tracker, _logger, _time, _staging).RunAsync(cancellationToken);
+        return new DatabaseBackupExecution(request, provider, _storages, _preparer, tracker, _logger, time, _staging).RunAsync(cancellationToken);
     }
 
     [LoggerMessage(EventId = 100, Level = LogLevel.Warning,

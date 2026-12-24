@@ -20,6 +20,13 @@ public sealed record StartRestoreRequest(Guid AgentId, RestoreTargetRequest Targ
     public System.Text.Json.JsonElement ShareId { get; init; }
 }
 
+public sealed record StartChainRestoreRequest(Guid PrecheckId, Guid AgentId, RestoreTargetRequest Target, string DatabaseName, string? Mode = null,
+    string? ConfirmOverwrite = null, RestoreOptionsRequest? Options = null) : IRestoreRequestPayload
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public System.Text.Json.JsonElement ShareId { get; init; }
+}
+
 public sealed record StartRestorePrecheckRequest(Guid AgentId, RestoreTargetRequest Target, string DatabaseName, Guid? ReplicaId = null, string? Mode = null,
     RestoreOptionsRequest? Options = null) : IRestoreRequestPayload
 {

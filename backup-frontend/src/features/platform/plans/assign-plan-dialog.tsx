@@ -3,8 +3,8 @@ import { useState } from 'react'
 import { Field } from '@/components/ui/field'
 import { CheckField } from '@/components/ui/check-field'
 import { DatePicker } from '@/components/ui/date-picker'
-import { parseDay } from '@/components/ui/calendar-day'
 import { FormDialog } from '@/components/ui/form-dialog'
+import { dayEndInstant } from '@/features/lists/day-range'
 import { ErrorNotice } from '@/components/ui/notice'
 import { SearchablePicker } from '@/components/ui/searchable-picker'
 import { useAssignSubscriptionPlan, usePlans } from './hooks'
@@ -31,10 +31,7 @@ export function AssignPlanDialog({ tenantId, replacing, onClose }: { tenantId: s
     if ('error' in resolved) { setOverrideError(resolved.error); return }
     setOverrideError('')
     if (resolved.value.kind !== 'none') input.storageLimitOverride = resolved.value
-    if (endsAt) {
-      const day = parseDay(endsAt)
-      if (day) input.endsAt = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 23, 59, 59).toISOString()
-    }
+    if (endsAt) input.endsAt = dayEndInstant(endsAt)
     assign.mutate(input, { onSuccess: onClose })
   }
   return <FormDialog title={replacing ? tx('Planı değiştir') : tx('Plan ata')} submitLabel={replacing ? tx('Planı değiştir') : tx('Plan ata')} pendingLabel={tx("Kaydediliyor…")}

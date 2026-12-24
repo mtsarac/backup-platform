@@ -20,7 +20,7 @@ public sealed class DatabaseCredentialVault(ISecretStore secrets, BackupPlatform
             || string.IsNullOrEmpty(login.Password) || login.Password.Length > MaxPassword)
             throw new DatabaseLoginRejectedException();
         var reference = referenceSeed is null ? NewReference(agentId) : SeededReference(agentId, referenceSeed);
-        if (referenceSeed is not null) await claims.ClaimAsync(reference, time.GetUtcNow(), cancellationToken);
+        await claims.ClaimAsync(reference, time.GetUtcNow(), cancellationToken);
         var payload = JsonSerializer.Serialize(new DatabaseCredentialResponse { UserName = login.UserName.Trim(), Password = login.Password });
         await secrets.SetAsync(new SecretReference(reference), new SecretValue(payload), cancellationToken);
         return reference;
@@ -60,13 +60,7 @@ public sealed class DatabaseCredentialVault(ISecretStore secrets, BackupPlatform
         return existed;
     }
 
-    public async Task DeleteReplacedAsync(string reference, CancellationToken cancellationToken)
-    {
-        if (await claims.IsReferencedAsync(reference, cancellationToken)) return;
-        await claims.ClaimAsync(reference, time.GetUtcNow(), cancellationToken);
-        try { await DeleteAsync(reference, cancellationToken); }
-        catch (SecretUnavailableException) { }
-    }
+    public Task RetireAsync(string reference, CancellationToken cancellationToken) => claims.ClaimAsync(reference, time.GetUtcNow(), cancellationToken);
 
     public Task DeleteStoredAsync(string reference, CancellationToken cancellationToken) => secrets.DeleteAsync(new SecretReference(reference), cancellationToken);
 

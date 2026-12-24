@@ -85,7 +85,8 @@ public sealed class BackupExecutionOptionsTests
         var key = tenant.Value.ToString(format);
         if (upper) key = key.ToUpperInvariant();
         var options = new BackupExecutionOptions { TenantMaxConcurrentBackups = 5, TenantOverrides = { [key] = 2 } };
-        if (options.Validate().Count == 0) Assert.Equal(2, options.TenantLimit(tenant));
+        Assert.Empty(options.Validate());
+        Assert.Equal(2, options.TenantLimit(tenant));
     }
 
     private static BackupExecutionOptions With(string member, int value) => member switch

@@ -46,6 +46,7 @@ public static class StorageAreaUnavailableReason
     public const string Unreadable = "unreadable";
     public const string MountSourceUnknown = "mount_source_unknown";
     public const string MountMismatch = "mount_mismatch";
+    public const string ProbeTimeout = "probe_timeout";
 }
 
 public static class StorageAreaDiagnostic
@@ -170,8 +171,10 @@ public static class CentralStorageAreas
     public static long DefaultReservedFreeBytes(long totalBytes) =>
         totalBytes <= 0 ? 0 : Math.Max(1L, (long)Math.Ceiling(totalBytes * DefaultReservedFreeRatio));
 
+    public static string CapacityKey(StorageAreaEntry area) => area.Id.ToString("D");
+
     public static CentralAreaRoot CapacityRoot(StorageAreaEntry area) =>
-        new(area.Id.ToString("D"), area.RootDirectory, area.ReservedFreeBytes,
+        new(CapacityKey(area), area.RootDirectory, area.ReservedFreeBytes,
             area.MountCheckRequired ? new CentralMountGuard(area.RootDirectory, expectedSource: area.MountSource) : null,
             area.MountCheckRequired, area.MountSource);
 }

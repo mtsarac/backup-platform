@@ -68,6 +68,24 @@ public sealed class PlatformListsIntegrationTests(PostgreSqlFixture fixture) : I
     }
 
 
+    [Fact]
+    public async Task A_tenant_without_an_enrollment_policy_reads_as_enabled_everywhere()
+    {
+        var (world, admin) = await StartAsync();
+        await using var _ = world;
+        await world.SeedStorageAreaAsync();
+        var tag = NewTag();
+
+        using var response = await admin.SendAsync(HttpMethod.Post, "/api/platform/tenants", new { name = tag });
+        var created = AgentWorld.ReadJson(response);
+        var detail = await GetAsync(admin, $"/api/platform/tenants/{created.GetProperty("tenantId").GetGuid()}", "");
+        var listed = await GetAsync(admin, "/api/platform/tenants", $"search={tag}&enrollmentEnabled=true");
+
+        Assert.True(created.GetProperty("enrollmentEnabled").GetBoolean());
+        Assert.True(detail.GetProperty("enrollment").GetProperty("enabled").GetBoolean());
+        Assert.Equal([tag], Strings(listed, "name", tag));
+    }
+
     private async Task<Tenant> SeedTenantAsync(AgentWorld world, string name, int members, int agents, bool enrollment)
     {
         var tenant = new Tenant(TenantId.New(), name);

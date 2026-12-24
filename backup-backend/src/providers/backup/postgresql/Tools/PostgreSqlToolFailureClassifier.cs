@@ -8,7 +8,8 @@ internal enum PostgreSqlToolKind
 {
     Dump,
     Restore,
-    Verify
+    Verify,
+    BaseBackup
 }
 
 internal static class PostgreSqlToolFailureClassifier
@@ -17,6 +18,12 @@ internal static class PostgreSqlToolFailureClassifier
     {
         var text = string.Join('\n', errorLines);
         bool Has(string fragment) => text.Contains(fragment, StringComparison.OrdinalIgnoreCase);
+
+        if (kind == PostgreSqlToolKind.BaseBackup
+            && (Has("requested WAL segment") && Has("has already been removed") || Has("could not find WAL file") || Has("could not find any WAL files")))
+        {
+            return new(PostgreSqlReasons.WalSegmentRemoved, "The PostgreSQL server removed WAL files that the physical backup still needed. Use the Streaming backup mode or raise wal_keep_size on the server. No artifact was published.", BackupFailureCause.WalSegmentRemoved);
+        }
 
         if (Has("password authentication failed") || Has("no pg_hba.conf entry") || Has("authentication failed") || Has("SCRAM authentication")
             || (Has("role \"") && Has("does not exist") && Has("FATAL")) || Has("no password supplied") || Has("fe_sendauth"))
@@ -87,6 +94,7 @@ internal static class PostgreSqlToolFailureClassifier
         {
             PostgreSqlToolKind.Dump => new(PostgreSqlReasons.DumpFailed, "pg_dump could not complete the backup. Details are in the agent log.", BackupFailureCause.Unclassified),
             PostgreSqlToolKind.Verify => new(PostgreSqlReasons.VerifyFailed, "pg_restore could not read the whole archive. Details are in the agent log.", BackupFailureCause.Unclassified),
+            PostgreSqlToolKind.BaseBackup => new(PostgreSqlReasons.UnexpectedError, "pg_basebackup could not complete the physical backup. Details are in the agent log.", BackupFailureCause.Unclassified),
             _ => new(PostgreSqlReasons.RestoreFailed, "pg_restore could not complete the restore. Details are in the agent log.", BackupFailureCause.Unclassified)
         };
     }

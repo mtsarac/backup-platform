@@ -22,11 +22,23 @@ describe('touch target token', () => {
     expect(css).not.toContain('--spacing-control: 2rem')
   })
 
-  it('raises the control target on coarse pointers and phone widths, and keeps dense tables compact', () => {
+  it('raises the control target on coarse pointers and phone widths, and keeps dense tables compact only with a fine pointer', () => {
     expect(css).toMatch(/:root \{\s*--control-target: 2\.25rem/)
     expect(css).toMatch(/@media \(pointer: coarse\), \(max-width: 40rem\) \{\s*:root \{\s*--control-target: 2\.75rem/)
     expect(css).toMatch(/table, \[data-dense\] \{\s*--control-target: 2rem/)
+    expect(css).toMatch(/@media \(pointer: coarse\), \(max-width: 40rem\) \{\s*table, \[data-dense\] \{\s*--control-target: 2\.75rem/)
     expect(css).toContain('min-width: var(--control-target)')
+  })
+
+  it('declares the coarse table target after the compact one so it wins', () => {
+    const compact = css.search(/table, \[data-dense\] \{\s*--control-target: 2rem/)
+    const coarse = css.search(/@media \(pointer: coarse\), \(max-width: 40rem\) \{\s*table, \[data-dense\]/)
+    expect(compact).toBeGreaterThan(-1)
+    expect(coarse).toBeGreaterThan(compact)
+  })
+
+  it('draws one inset focus mark for controls in tables without the ring shadow', () => {
+    expect(css).toMatch(/table :is\(a\[href\], button, summary, \[role="checkbox"\]\):focus-visible \{\s*outline: 3px solid var\(--ring\);\s*outline-offset: -3px;\s*box-shadow: none;\s*\}/)
   })
 
   it('gives every button size the control target height, and icon buttons its width too', () => {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetAntiforgery } from '@/lib/api/client'
-import { addMembership, addTenantMember, createUser, getAudit, getPlatformAgent, getPlatformAgents, getTenantMemberCandidates, getTenantMembers, getTenants, removeTenantMember, setTenantEnrollment, updateUser } from './api'
+import { addMembership, addTenantMember, createUser, getAudit, getPlatformAgent, getPlatformAgents, getTenantMemberCandidates, getTenantDeletion, getTenantMembers, getTenants, removeTenantMember, setTenantEnrollment, updateUser } from './api'
 
 let requests: Request[] = []
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -20,6 +20,10 @@ afterEach(() => vi.unstubAllGlobals())
 const last = () => requests.at(-1)!
 
 describe('platform API paths', () => {
+  it('reads an empty answer of the deletion status as no deletion', async () => {
+    await expect(getTenantDeletion('tenant-a')).resolves.toBeNull()
+  })
+
   it('sends only non-empty list parameters under /api/platform', async () => {
     await getTenants({ search: 'acme corp', page: 2, pageSize: 25 })
     expect(last().url).toMatch(/\/api\/platform\/tenants\?search=acme\+corp&page=2&pageSize=25$/)

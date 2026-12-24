@@ -2,9 +2,11 @@ using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Contracts.Agents;
+using BackupPlatform.Infrastructure.Lists;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.AspNetCore.RateLimiting;
 using Npgsql;
 using NpgsqlTypes;
@@ -24,16 +26,16 @@ public static class AgentLogEndpoints
         string? level, DateTimeOffset? from, DateTimeOffset? to, string? text, CancellationToken cancellationToken)
     {
         if (text?.Length > 200 || (level is not null && level is not ("Information" or "Warning")) || (from > to)) return Results.BadRequest();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var connection = (NpgsqlConnection)db.Database.GetDbConnection();
-        await connection.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand("""
             SELECT "Id", "AgentId", "Timestamp", "Code", "Message", "Level", "JobId", "RunId" FROM agent_logs
             WHERE "TenantId" = @tenant AND (@agent IS NULL OR "AgentId" = @agent)
               AND (@job IS NULL OR "JobId" = @job) AND (@run IS NULL OR "RunId" = @run)
               AND (@level IS NULL OR "Level" = @level) AND (@from IS NULL OR "Timestamp" >= @from)
-              AND (@to IS NULL OR "Timestamp" <= @to) AND (@text IS NULL OR position(lower(@text) in lower("Message")) > 0)
+              AND (@to IS NULL OR "Timestamp" <= @to) AND (@text IS NULL OR position(@text in lower(translate("Message", @foldFrom, @foldTo))) > 0)
             ORDER BY "Timestamp" DESC, "Id" DESC LIMIT 1000
-            """, connection);
+            """, connection, (NpgsqlTransaction)transaction.GetDbTransaction());
         command.Parameters.AddWithValue("tenant", tenant.TenantId!.Value);
         command.Parameters.Add(new NpgsqlParameter("agent", NpgsqlDbType.Uuid) { Value = (object?)agentId ?? DBNull.Value });
         command.Parameters.Add(new NpgsqlParameter("job", NpgsqlDbType.Uuid) { Value = (object?)jobId ?? DBNull.Value });
@@ -41,7 +43,9 @@ public static class AgentLogEndpoints
         command.Parameters.Add(new NpgsqlParameter("level", NpgsqlDbType.Text) { Value = (object?)level ?? DBNull.Value });
         command.Parameters.Add(new NpgsqlParameter("from", NpgsqlDbType.TimestampTz) { Value = (object?)from?.ToUniversalTime() ?? DBNull.Value });
         command.Parameters.Add(new NpgsqlParameter("to", NpgsqlDbType.TimestampTz) { Value = (object?)to?.ToUniversalTime() ?? DBNull.Value });
-        command.Parameters.Add(new NpgsqlParameter("text", NpgsqlDbType.Text) { Value = (object?)text ?? DBNull.Value });
+        command.Parameters.Add(new NpgsqlParameter("text", NpgsqlDbType.Text) { Value = string.IsNullOrWhiteSpace(text) ? DBNull.Value : TextFold.Fold(text.Trim()) });
+        command.Parameters.AddWithValue("foldFrom", TextFold.From);
+        command.Parameters.AddWithValue("foldTo", TextFold.To);
         var result = new List<object>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))

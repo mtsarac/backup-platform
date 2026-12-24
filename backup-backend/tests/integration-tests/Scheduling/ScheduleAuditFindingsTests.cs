@@ -11,8 +11,7 @@ public sealed class ScheduleAuditFindingsTests(PostgreSqlFixture fixture) : ICla
 
     private async Task RequestDeletionAsync(StoreAgent agent)
     {
-        await using var connection = new NpgsqlConnection(fixture.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(fixture.ConnectionString);
         await using var command = new NpgsqlCommand("UPDATE tenants SET \"DeletionRequestedAt\" = @at WHERE \"Id\" = @tenant", connection);
         command.Parameters.AddWithValue("at", H(1, 10));
         command.Parameters.AddWithValue("tenant", agent.TenantId.Value);

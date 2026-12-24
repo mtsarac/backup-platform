@@ -106,6 +106,23 @@ public sealed class PostgreSqlProviderIntegrationTests(PostgreSqlProviderFixture
         Assert.Contains(restored.Warnings, warning => warning.Code == PostgreSqlWarningCodes.ConnectionsTerminated);
     }
 
+    [Theory]
+    [InlineData("autovacuum worker", false)]
+    [InlineData("client backend", true)]
+    [InlineData("walsender", true)]
+    [InlineData("parallel worker", true)]
+    [InlineData("logical replication worker", true)]
+    public async Task OnlyTheAutovacuumWorkerDoesNotCountAsTheTargetBeingInUse(string backendType, bool countsAsInUse)
+    {
+        await using var connection = await fixture.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "SELECT EXISTS (SELECT 1 FROM (SELECT @t AS backend_type) AS v WHERE v.backend_type IS DISTINCT FROM @excluded)",
+            connection);
+        command.Parameters.AddWithValue("t", backendType);
+        command.Parameters.AddWithValue("excluded", PostgreSqlRestoreProvider.AutovacuumWorkerBackendType);
+        Assert.Equal(countsAsInUse, await command.ExecuteScalarAsync());
+    }
+
     [Fact]
     public async Task FullVerificationRejectsTruncatedDataEvenWhenArchiveTocRemainsReadable()
     {

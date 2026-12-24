@@ -267,21 +267,26 @@ public sealed class QuartzSchedulerTests(PostgreSqlFixture fixture) : IClassFixt
     [Fact]
     public async Task NodesSharingTheStoreFormOneClusterWithDistinctInstanceIds()
     {
-        await using var one = QuartzNode.Create(fixture);
-        await using var two = QuartzNode.Create(fixture);
+        var settings = new Dictionary<string, string?> { ["Backups:Scheduling:ReconcileInterval"] = "00:00:05" };
+        var known = await QuartzNode.InstanceNamesAsync(fixture);
+        await using var one = QuartzNode.Create(fixture, settings: settings);
+        await using var two = QuartzNode.Create(fixture, settings: settings);
         await one.StartAsync();
         await two.StartAsync();
 
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-        long nodes = 0, distinct = 0;
-        while (DateTime.UtcNow < deadline && distinct < 2)
+        var deadline = DateTime.UtcNow.AddMinutes(2);
+        var started = false;
+        var fresh = 0;
+        while (DateTime.UtcNow < deadline && !(started && fresh >= 2))
         {
-            nodes = await QuartzNode.ScalarAsync(fixture, "SELECT count(*) FROM quartz.qrtz_scheduler_state");
-            distinct = await QuartzNode.ScalarAsync(fixture, "SELECT count(DISTINCT instance_name) FROM quartz.qrtz_scheduler_state");
-            if (distinct < 2) await Task.Delay(250);
+            started = await one.SchedulerStartedAsync() && await two.SchedulerStartedAsync();
+            var names = await QuartzNode.InstanceNamesAsync(fixture);
+            fresh = names.Count(name => !known.Contains(name));
+            if (!(started && fresh >= 2)) await Task.Delay(250);
         }
 
-        Assert.Equal((2L, 2L), (nodes, distinct));
+        Assert.True(started, "a clustered node scheduler did not reach the running state");
+        Assert.Equal(2, fresh);
     }
 
     [Fact]

@@ -50,6 +50,18 @@ beforeEach(() => {
 })
 
 describe('Storage connections list and detail', () => {
+  it('keeps an untested destination last when sorting by last test either way', async () => {
+    setViewport(true)
+    serve([makeManaged({ id: 'c-none', name: 'Aaa', lastTest: null }), makeManaged({ id: 'c-ok', name: 'Bbb', lastTest: { status: 'Succeeded', code: 'ok', message: '', testedAt: '2026-10-14T10:00:00Z' } })])
+    mount()
+    await waitForRow('Aaa')
+    const header = () => screen.getByRole('button', { name: 'Son test' })
+    for (let click = 0; click < 2; click++) {
+      await userEvent.click(header())
+      expect(header().closest('table')!.querySelectorAll('tbody tr')[1]).toHaveTextContent('Aaa')
+    }
+  })
+
   it('lists each destination as a table row with name, health, last test and provider', async () => {
     serve([
       makeConnection({ lastTest: { status: 'Succeeded', code: 'ok', message: '', testedAt: new Date(Date.now() - 3 * 3_600_000).toISOString() }, permissions: { ...tenantAdminPermissions } }),
@@ -64,8 +76,8 @@ describe('Storage connections list and detail', () => {
     expect(screen.getAllByText('Varsayılan')).toHaveLength(1)
     expect(local.getByText('Sağlıklı')).toBeInTheDocument()
     expect(local.getByText('3 saat önce')).toBeInTheDocument()
-    expect(local.getByText("Çalışma alanı yönetimli")).toBeInTheDocument()
-    expect(row('Merkezi depolama').getByText('Platform yönetimli')).toBeInTheDocument()
+    expect(local.getByText("Çalışma alanı")).toBeInTheDocument()
+    expect(row('Merkezi depolama').getByText("Platform")).toBeInTheDocument()
     expect(row('Merkezi depolama').getByText('Test edilmedi')).toBeInTheDocument()
     expect(row('Merkezi depolama').queryByText('Test platform tarafından yapılır')).not.toBeInTheDocument()
     expect(row('Merkezi depolama').queryByText('Henüz test edilmedi')).not.toBeInTheDocument()
@@ -234,6 +246,31 @@ describe('Storage connections list and detail', () => {
     expect(screen.queryByText('Kapasite bilgisi alınamadı')).not.toBeInTheDocument()
     expect(screen.queryByText('Doluluk oranı')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Kapasiteyi sorgula' })).toBeDisabled()
+  })
+
+  it('keeps the capacity probe button usable when the target is unreachable', async () => {
+    vi.mocked(api.getTenantConnectionCapacity).mockResolvedValue({
+      connectionId: 'conn-local', totalBytes: null, usedBytes: null, freeBytes: null,
+      status: 'CapacityUnavailable', reportedAt: '2026-10-21T10:00:00Z',
+    })
+    mount(detail('conn-local'))
+    expect(await screen.findByText('Kapasite bilgisi alınamadı')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Kapasiteyi sorgula' })).toBeEnabled()
+  })
+
+  it('keeps polling an unreachable target while a capacity task is retained and shows the result', async () => {
+    vi.mocked(api.getTenantConnectionCapacity)
+      .mockResolvedValueOnce({
+        connectionId: 'conn-local', totalBytes: null, usedBytes: null, freeBytes: null, taskId: 'task-1',
+        status: 'CapacityUnavailable', reportedAt: '2026-10-21T10:00:00Z',
+      })
+      .mockResolvedValue({
+        connectionId: 'conn-local', totalBytes: 100_000, usedBytes: 20_000, freeBytes: 80_000,
+        status: 'Available', reportedAt: '2026-10-21T10:05:00Z',
+      })
+    mount(detail('conn-local'))
+    expect(await screen.findByText('Kapasite bilgisi alınamadı')).toBeInTheDocument()
+    expect(await screen.findByText('Yeterli boş alan var.', {}, { timeout: 6_000 })).toBeInTheDocument()
   })
 
   it.each([
@@ -409,7 +446,7 @@ describe('Connection list states', () => {
   it('shows a view-only notice instead of the wizard on small screens', async () => {
     setViewport(false)
     mount(`${base}/connections/new`)
-    expect(await screen.findByText('Bağlantı eklemek için masaüstü ekranı gerekir')).toBeInTheDocument()
+    expect(await screen.findByText('Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'İleri' })).not.toBeInTheDocument()
   })
 })

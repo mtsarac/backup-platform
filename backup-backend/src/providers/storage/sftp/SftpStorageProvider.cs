@@ -23,6 +23,7 @@ public sealed class SftpStorageProvider : IStorageProvider
 
     private const int StreamBufferSize = 64 * 1024;
     private const int CheckpointIntervalBytes = 8 * 1024 * 1024;
+    private const string CheckpointState = "sftp-v1";
 
     private readonly SftpStorageOptions _options;
     private readonly SftpNetworkOptions _network;
@@ -152,8 +153,9 @@ public sealed class SftpStorageProvider : IStorageProvider
                     }
                 }
                 finally { ArrayPool<byte>.Shared.Return(local); ArrayPool<byte>.Shared.Return(remote); }
-                await options.RecordCheckpointAsync(new(totalWritten, "sftp-v1"), cancellationToken).ConfigureAwait(false);
             }
+            if (options.RecordCheckpointAsync is { } started)
+                await started(new(totalWritten, CheckpointState), cancellationToken).ConfigureAwait(false);
 
             using (var transferCts = new CancellationTokenSource(_network.TransferTimeout + options.TransferAllowance))
             using (var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, transferCts.Token))
@@ -176,7 +178,7 @@ public sealed class SftpStorageProvider : IStorageProvider
                             if (options.RecordCheckpointAsync is { } checkpoint && totalWritten - lastCheckpoint >= CheckpointIntervalBytes)
                             {
                                 await remoteStream.FlushAsync(linkedCts.Token).ConfigureAwait(false);
-                                await checkpoint(new(totalWritten, "sftp-v1"), linkedCts.Token).ConfigureAwait(false);
+                                await checkpoint(new(totalWritten, CheckpointState), linkedCts.Token).ConfigureAwait(false);
                                 lastCheckpoint = totalWritten;
                             }
                             progress?.Report(totalWritten);
@@ -430,6 +432,35 @@ public sealed class SftpStorageProvider : IStorageProvider
         if (await TryGetItemAsync(client, remotePath, token).ConfigureAwait(false) is not null)
             throw new StorageException(StorageFailureKind.Io, "File still exists after deletion.");
         return true;
+    }
+
+    public async Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        if (providerState != CheckpointState)
+            throw new StorageException(StorageFailureKind.InvalidConfiguration, "Invalid retained upload identity.");
+
+        var finalRemotePath = _pathResolver.ResolveCheckedRemotePath(key);
+        var keyLock = _keyedLocks.GetOrAdd(finalRemotePath, _ => new SemaphoreSlim(1, 1));
+        await keyLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            using var client = await _sessionManager.CreateConnectedClientAsync(cancellationToken).ConfigureAwait(false);
+            await DeleteFileIfPresentAsync(client, SftpPathResolver.DeterministicTempPath(finalRemotePath), cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw SftpExceptionMapper.Map(ex, "Failed to remove the unfinished SFTP upload.");
+        }
+        finally
+        {
+            keyLock.Release();
+        }
     }
 
     public IAsyncEnumerable<StorageEntry> EnumerateAsync(

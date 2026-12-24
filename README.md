@@ -13,6 +13,18 @@ Browser -> nginx or Traefik -> frontend / API and scheduler -> PostgreSQL
 
 The API coordinates jobs, identities, storage connections and audit records. Agents connect outward to the API and report their capabilities. Storage execution differs by provider: not every payload bypasses the API. nginx or Traefik can terminate TLS; the API must trust only the configured proxy and validate forwarded client certificates.
 
+## Screenshots
+
+The web console, running with sample data:
+
+| Backup jobs | Backup history |
+|---|---|
+| ![Backup jobs](docs/images/backup-jobs.png) | ![Backup history](docs/images/backup-runs.png) |
+
+| Restore | Storage targets |
+|---|---|
+| ![Restore](docs/images/restore.png) | ![Storage targets](docs/images/storage-targets.png) |
+
 ## Capabilities
 
 Backup Platform backs up files, PostgreSQL and Microsoft SQL Server databases from Windows and Linux computers, keeps the copies encrypted in the destinations a tenant chooses, and restores them on demand. A central API schedules and tracks the work, and an agent on each computer runs it.
@@ -45,6 +57,8 @@ S3 capacity is reported as not measurable. Configure private S3 access with `Bac
 
 ## Install and deploy
 
+`deploy/README.md` is the single deployment and configuration guide. It covers host preparation, start, storage area registration, mail, certificates, monitoring, updates and problems.
+
 ### Quick Start
 
 `docker-compose.yml` is for development only: it exposes PostgreSQL, uses a self-signed certificate and exposes plaintext HTTP on port 5174. Do not expose it publicly.
@@ -53,21 +67,11 @@ S3 capacity is reported as not measurable. Configure private S3 access with `Bac
 cp .env.example .env
 # Set POSTGRES_PASSWORD, BOOTSTRAP_ADMIN_PASSWORD and PUBLIC_HOST in .env.
 docker compose run --build --rm bootstrap
-docker compose up --build
+docker compose up --build -d
+docker compose ps
 ```
 
-The bootstrap account is created once. The example passwords are public and must not be reused. The HTTPS UI defaults to `https://localhost:5173`; trust a self-signed certificate only after verifying it.
-
-The bootstrap step also creates the platform recovery key and writes its offline kit to the `recovery_kit` volume. Once the stack is up, copy the shares out and delete them from the server; the API reads `recovery-public.pem` from the same volume:
-
-```bash
-docker compose cp api:/app/recovery-kit ./recovery-kit
-docker compose exec api rm -f /app/recovery-kit/recovery-share-*.bpshare
-```
-
-Hand each share to a different custodian. See [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md#install-and-the-recovery-kit).
-
-The bootstrap step also creates the agent mTLS issuer CA in the `agent_ca` volume, and the API loads it automatically, so agent enrollment needs no PKI setup: back the volume up with the server data, because losing it means every enrolled agent must re-enroll against a new issuer.
+The bootstrap account is created once. The example passwords are public and must not be reused. The HTTPS UI defaults to `https://localhost:5173`; trust a self-signed certificate only after verifying it. The bootstrap step also creates the agent mTLS issuer CA in `agent_ca` and the platform recovery key in `recovery_kit`. Back up `agent_ca` with the server data, copy the recovery shares out and delete them from the server as shown in [deploy/README.md](deploy/README.md#start), leaving only `recovery-public.pem`. See [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md#install-and-the-recovery-kit).
 
 ### Production
 
@@ -92,19 +96,13 @@ If enrollment fails after a key is sent, create a new key. Installers are design
 
 With the development quick start the server certificate is self-signed, so the agent machine must trust it once before the installer can download over HTTPS. The certificate is published over HTTP for exactly this: verify it out of band if you can, then on Linux run `curl -fsSL http://PUBLIC_HOST:5174/cert.crt -o /usr/local/share/ca-certificates/backup-platform.crt && update-ca-certificates` (Fedora: save it to `/etc/pki/ca-trust/source/anchors/backup-platform.crt` and run `update-ca-trust`), and on Windows run `Invoke-WebRequest http://PUBLIC_HOST:5174/cert.crt -OutFile "$env:TEMP\backup-platform.crt"; Import-Certificate -FilePath "$env:TEMP\backup-platform.crt" -CertStoreLocation Cert:\LocalMachine\Root`. Replace `PUBLIC_HOST` and the HTTP port with the stack's values. Skip this step when the server uses a publicly trusted certificate.
 
-Signed agent updates use trusted ECDSA P-256 release keys. Traefik compose stores packages in `DATA_DIR/agent-updates` and accepts `AGENT_UPDATE_PUBLIC_KEY` under key ID `release`; without a trusted key, updates cannot be published. Publish and retire packages with `scripts/agent-update.py` or the platform update routes. Packages for Linux x64, Linux arm64 and Windows x64 can be built using [release packaging](e2e/README.md#linux-agent-packages-and-platform-providers); the Linux arm64 update was not exercised. See [update and rollback behavior](backup-backend/README.md#agent-auto-update-and-deployment).
-
-Platform administrators can retire a specific update with `PUT /api/platform/agent-updates/{platform}/{version}/retirement` and restore its availability with `DELETE` on the same path. Retirement hides the release from new manifest and package requests without deleting its files; another non-retired version may be offered instead. Requests already in flight and packages already downloaded or staged are not revoked. Retirement changes are audited, but the filesystem change and audit write are not atomic. After an API failure, verify the release state before retrying and investigate any missing audit record.
+Signed agent updates use ECDSA P-256 release keys. Publishing, retirement and deployment are documented in [deploy/README.md](deploy/README.md#update) and [agent update and rollback behavior](backup-backend/README.md#agent-auto-update-and-deployment).
 
 ## Operations
 
 The API entrypoint applies migrations before starting. Back up agent update packages and any configured storage separately; a database dump does not contain those files.
 
-Central storage (Managed Storage) lives on the API host. Agents upload each central backup to the API over HTTPS; the API stores it under the tenant's own scope, computes its size and SHA-256 and enforces the tenant's package while writing, so customers mount nothing. Register central storage areas from the platform storage page on the API, so every tenant, including a new one, is bound to a disk without editing compose or restarting; `Backups__Storage__Central__AllTenants=true` gives each tenant its own scope, and `Backups__Storage__Central__TenantScopes__<tenant-id-without-hyphens>` still pins a named scope for a tenant. The environment-variable tenant ID omits hyphens because container entrypoint shells can discard names containing them. Agents upload by default (`Agent__Backup__CentralUpload` defaults to `true`).
-
-The API tests each central storage connection on setup and then every six hours; a failed test retries after five minutes. Tune it with `Storage__ConnectionTest__Interval`, `Storage__ConnectionTest__RetryDelay` and `Storage__ConnectionTest__Timeout`.
-
-Sharing the central filesystem with agents through a mount is an option only for a trusted internal network the platform operator runs itself (`Features__mountedCentral=true` on the API, `Agent__Backup__CentralUpload=false` and `Agent__Backup__CentralStorage__*` on those agents). Its limits and the mount guard are described in [CENTRAL-STORAGE-MOUNT.md](backup-backend/CENTRAL-STORAGE-MOUNT.md).
+Central storage (Managed Storage) lives on the API host. Agents upload each central backup to the API over HTTPS; the API stores it under the tenant's own scope, computes its size and SHA-256 and enforces the tenant's package while writing, so customers mount nothing. Host preparation, runtime area registration, workspace moves, storage connection test intervals and the optional mounted-central mode are documented in [deploy/README.md](deploy/README.md#register-the-storage-area) and [CENTRAL-STORAGE-MOUNT.md](backup-backend/CENTRAL-STORAGE-MOUNT.md).
 
 ## Roles, tenancy and security
 

@@ -59,6 +59,16 @@ code=$(curl -ks -o "$tmp/body" -w '%{http_code}' "https://127.0.0.1:$port/assets
 api=$(curl -ksi -H 'X-Forwarded-For: 6.6.6.6' "https://127.0.0.1:$port/api/features")
 seen=$(grep -i '^x-seen-xff:' <<<"$api" | tr -d '\r' | sed 's/^[^:]*: *//')
 if [ -z "$seen" ] || grep -q 6.6.6.6 <<<"$seen" || [[ "$seen" == *,* ]]; then echo "FAIL: forwarded-for reached API as '$seen'"; fail=1; fi
+ready=$(curl -ks "https://127.0.0.1:$port/health/ready")
+[ "$ready" = "api /health/ready" ] || { echo "FAIL: /health/ready answered '$ready' instead of the API"; fail=1; }
+for base in "https://127.0.0.1:$port" "http://127.0.0.1:$traefik_port"; do
+  for path in /health/live /health/ready/extra /metrics; do
+    code=$(curl -ks -o "$tmp/body" -w '%{http_code}' "$base$path")
+    [ "$code" = "404" ] || { echo "FAIL: $base$path returned $code, expected 404"; fail=1; }
+    ! grep -q '^api ' "$tmp/body" || { echo "FAIL: $base$path reached the API"; fail=1; }
+  done
+done
+
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$tmp/c.key" -out "$tmp/c.pem" -days 1 -subj /CN=agent 2>/dev/null
 seen_cert() { { grep -i '^x-seen-cert:' <<<"$1" || true; } | tr -d '\r' | sed 's/^[^:]*: *//'; }
 for path in /api/agent/me /hubs/agent /api/agent/tasks/11111111-1111-1111-1111-111111111111/central-upload; do

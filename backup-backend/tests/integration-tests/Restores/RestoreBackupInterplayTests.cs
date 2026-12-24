@@ -1,4 +1,5 @@
 using BackupPlatform.Application.Backups;
+using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Domain.Restores;
 using static BackupPlatform.IntegrationTests.RestoreWorld;
 
@@ -62,7 +63,7 @@ public sealed class RestoreBackupInterplayTests(PostgreSqlFixture fixture) : ICl
         Assert.Null(await BackupStoreHarness.ClaimAsync(backups, seed.Agent, At(11)));
         Assert.Null(await BackupStoreHarness.ClaimAsync(_world.BackupStore(), seed.Agent, At(10) + Lease - TimeSpan.FromSeconds(1)));
 
-        Assert.Equal(BackupMutationResult.Accepted, await CompleteAsync(restores, restore, At(20), Failed(RestoreFailureCodes.ChecksumMismatch)));
+        Assert.Equal(BackupMutationResult.Accepted, await CompleteAsync(restores, restore, At(20), Failed(RestoreAgentFailureCodes.ChecksumMismatch)));
         Assert.NotNull(await BackupStoreHarness.ClaimAsync(backups, seed.Agent, At(21)));
     }
 

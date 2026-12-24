@@ -13,7 +13,7 @@ import { EncryptionPage } from './encryption-page'
 vi.mock('@/features/artifact-encryption/api')
 function mount() {
   const tenantId = 'tenant-a'
-  return renderPlatform(<TenantContext.Provider value={{ tenantId, tenant: { tenantId, name: 'Acme' }, switchTenant: vi.fn() }}><EncryptionPage /></TenantContext.Provider>, { path: '/tenants/tenant-a/encryption' })
+  return renderPlatform(<TenantContext.Provider value={{ tenantId, tenant: { tenantId, name: 'Acme' } }}><EncryptionPage /></TenantContext.Provider>, { path: '/tenants/tenant-a/encryption' })
 }
 beforeEach(() => {
   vi.resetAllMocks()

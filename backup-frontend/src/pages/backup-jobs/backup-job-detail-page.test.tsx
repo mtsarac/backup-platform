@@ -8,7 +8,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { LocationProbe } from '@/features/platform/location-probe'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { BackupJobDetailPage } from './backup-job-detail-page'
-import { archiveBackupJob, getBackupJobHealth, getBackupJobs, getHealthTimeline, setJobEnabled, startJobRun } from '@/features/backup-jobs/api'
+import { archiveBackupJob, getBackupJob, getBackupJobHealth, getBackupJobs, getHealthTimeline, setJobEnabled, startJobRun } from '@/features/backup-jobs/api'
 import { healthyJobHealth, savedJob } from '@/features/backup-jobs/test-fixtures'
 import { getTenantConnections, getTenantProviders } from '@/features/storage-connections/api'
 import { catalog, makeConnection } from '@/features/storage-connections/test-fixtures'
@@ -66,6 +66,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
   vi.mocked(getBackupJobs).mockResolvedValue([job, other])
+  vi.mocked(getBackupJob).mockResolvedValue(job)
   vi.mocked(getBackupJobHealth).mockResolvedValue(healthyJobHealth)
   vi.mocked(getHealthTimeline).mockResolvedValue({ timeZone: 'UTC', jobs: [] })
   vi.mocked(getAgents).mockResolvedValue(agent('online'))
@@ -79,12 +80,19 @@ it('shows the job on its own page, with the way back to the list in the breadcru
   mount({ pathname: '/tenants/tenant-a/backup-jobs/job-a', state: { listSearch: '?sort=name&page=2' } })
   expect(await screen.findByRole('heading', { level: 1, name: 'Muhasebe' })).toBeInTheDocument()
   expect(screen.getByText('Ofis · ERP')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Tüm denemeler' })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs?jobId=job-a')
+  expect(screen.getByRole('tab', { name: 'Geçmiş' })).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: /Satış/ })).not.toBeInTheDocument()
   const crumb = within(screen.getByRole('navigation', { name: 'Sayfa yolu' })).getByRole('link', { name: 'Yedekleme işleri' })
   expect(crumb).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs?sort=name&page=2')
   fireEvent.click(crumb)
   expect(await screen.findByText('jobs list')).toBeInTheDocument()
+})
+
+it('says why nothing can be restored directly and that the backups can be downloaded', async () => {
+  vi.mocked(getBackupJob).mockResolvedValue({ ...job, restoreOnlyByDownload: true })
+  const { container } = mount()
+  expect(await screen.findByText('Bu yedeklerin türü veya saklandığı yer doğrudan geri yüklemeye izin vermiyor; yedek dosyalarını indirebilirsiniz.')).toBeInTheDocument()
+  expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
 })
 
 it('job detail headings do not skip a level', async () => {
@@ -130,7 +138,7 @@ it.each([
 it('gives the reason and the matching action when the computer is offline', async () => {
   vi.mocked(getAgents).mockResolvedValue(agent('offline'))
   mount()
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Yedekleme bilgisayarı çevrimdışı.'))
+  expect(await screen.findByText(/Yedekleme bilgisayarı çevrimdışı\./)).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Bilgisayarı kontrol et' })).toHaveAttribute('href', '/tenants/tenant-a/agents/agent-a')
 })
 

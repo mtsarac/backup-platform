@@ -10,8 +10,10 @@ SCRIPT = REPO / 'scripts/integration/run-upgrade-from-release.sh'
 
 
 class Detect(unittest.TestCase):
-    def detect(self, paths=None, **environment):
+    def detect(self, paths=None, force=False, **environment):
         arguments = [str(SCRIPT), '--detect']
+        if force:
+            arguments.append('--force')
         path = None
         if paths is not None:
             with tempfile.NamedTemporaryFile('w', prefix='bp-upgrade-paths-', delete=False) as handle:
@@ -27,8 +29,8 @@ class Detect(unittest.TestCase):
             if path:
                 os.unlink(path)
 
-    def assert_run(self, expected, paths, **environment):
-        result = self.detect(paths, **environment)
+    def assert_run(self, expected, paths, force=False, **environment):
+        result = self.detect(paths, force=force, **environment)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), f'run={str(expected).lower()}', result.stderr)
 
@@ -65,6 +67,10 @@ class Detect(unittest.TestCase):
     def test_push_and_unknown_events_skip(self):
         self.assert_run(False, None, EVENT_NAME='push')
         self.assert_run(False, None, EVENT_NAME='workflow_call')
+
+    def test_forced_run_ignores_the_ref(self):
+        self.assert_run(True, None, force=True, EVENT_NAME='workflow_dispatch', REF='refs/heads/release-nightly/v0.5.0')
+        self.assert_run(True, None, force=True, EVENT_NAME='push')
 
     def test_pull_request_without_base_fails(self):
         result = self.detect(None, EVENT_NAME='pull_request')

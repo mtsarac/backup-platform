@@ -170,7 +170,7 @@ def windows_vss_flag(t):
     assert "Features:windowsVss" in out and "service restored: Running" in out, f"the windows agent did not refuse a Vss file source while windowsVss is off (or was not restored): {out[-600:]}"
     return {"offStatus": "refused at startup"}
 
-SCENARIOS = [sms_flag, support_flag, smb_flag, size_anomaly_flag, repair_flag, external_secrets_flag, linux_snapshots_flag, windows_vss_flag]
+SCENARIOS = [sms_flag, smb_flag, size_anomaly_flag, repair_flag, external_secrets_flag, linux_snapshots_flag, windows_vss_flag]
 
 if __name__ == "__main__":
     t = lib.Tenant("a")

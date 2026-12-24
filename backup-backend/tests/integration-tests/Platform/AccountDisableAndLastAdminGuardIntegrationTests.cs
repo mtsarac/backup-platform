@@ -171,7 +171,7 @@ public sealed class AccountDisableAndLastAdminGuardIntegrationTests(PostgreSqlFi
 
         await using var verifyContext = fixture.CreatePlatformContext();
         var activeAdmins = await verifyContext.Users.CountAsync(
-            u => u.Role == UserRole.PlatformAdmin && !u.IsManuallyDisabled && !u.IsSecurityDisabled && !u.IsNoMembershipDisabled);
+            u => u.Role == UserRole.PlatformAdmin && !u.IsManuallyDisabled && !u.IsNoMembershipDisabled);
         Assert.Equal(1, activeAdmins);
     }
 }

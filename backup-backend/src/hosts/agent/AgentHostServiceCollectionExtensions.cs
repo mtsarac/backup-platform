@@ -100,7 +100,6 @@ public static class AgentHostServiceCollectionExtensions
         services.AddHostedService<AgentDownloadTaskHostedService>();
         services.AddAgentDiscovery();
         services.AddSingleton<AgentConnectivityService>();
-        services.AddSingleton<IAgentConnectivityStatus>(static provider => provider.GetRequiredService<AgentConnectivityService>());
         services.AddHostedService<AgentConnectivityWorker>();
         services.AddHttpClient<AgentCertificateRenewalService>(static client => client.Timeout = TimeSpan.FromSeconds(30))
             .ConfigurePrimaryHttpMessageHandler(AgentMtlsTransport.CreateHandler)

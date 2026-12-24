@@ -53,16 +53,19 @@ public sealed class BackupRun : ITenantOwned
         Fact("BackupRunCreated", null, createdAt);
     }
 
-    public static BackupRun ForScheduledOccurrence(Guid id, BackupJob job, DateTimeOffset occurrence, DateTimeOffset createdAt, BackupConfiguration? configuration = null)
+    public static BackupRun ForScheduledOccurrence(Guid id, BackupJob job, DateTimeOffset occurrence, DateTimeOffset createdAt, BackupConfiguration? configuration = null) =>
+        ForScheduledOccurrence(id, job, job.FullEntry, occurrence, createdAt, configuration);
+
+    public static BackupRun ForScheduledOccurrence(Guid id, BackupJob job, BackupPlanEntry entry, DateTimeOffset occurrence, DateTimeOffset createdAt, BackupConfiguration? configuration = null)
     {
         ArgumentNullException.ThrowIfNull(job);
-        var entry = job.FullEntry;
-        if (!entry.Schedule.Enabled) throw new InvalidOperationException("The full entry is not scheduled.");
-        return new BackupRun(id, job.TenantId, job.Id, job.AgentId, configuration ?? job.Configuration, ScheduledKey(occurrence), createdAt, job.RetryPolicy, job.OverlapPolicy,
+        ArgumentNullException.ThrowIfNull(entry);
+        if (!entry.Schedule.Enabled) throw new InvalidOperationException("The plan entry is not scheduled.");
+        return new BackupRun(id, job.TenantId, job.Id, job.AgentId, configuration ?? job.Configuration, ScheduledKey(entry.BackupType, occurrence), createdAt, job.RetryPolicy, job.OverlapPolicy,
             BackupTriggerTypes.Scheduled, occurrence, occurrence + entry.Schedule.MissedRunGracePeriod, job.RetentionPolicy, entry.BackupType);
     }
 
-    public static string ScheduledKey(DateTimeOffset occurrence) => "scheduled-" + occurrence.UtcDateTime.ToString("yyyyMMddTHHmmssfffZ", System.Globalization.CultureInfo.InvariantCulture);
+    public static string ScheduledKey(string backupType, DateTimeOffset occurrence) => "scheduled-" + backupType + "-" + occurrence.UtcDateTime.ToString("yyyyMMddTHHmmssfffZ", System.Globalization.CultureInfo.InvariantCulture);
     public Guid Id { get; private set; }
     public TenantId TenantId { get; private set; }
     public Guid JobId { get; private set; }

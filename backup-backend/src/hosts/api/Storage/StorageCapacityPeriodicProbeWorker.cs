@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using BackupPlatform.Application.Storage;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Storage;
 using BackupPlatform.Infrastructure.Persistence;
 using BackupPlatform.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -123,14 +124,15 @@ public sealed class StorageCapacityPeriodicProbeWorker(
             try
             {
                 if (await tasks.RefreshPendingAsync(conn.TenantId, conn.Id, now, cancellationToken) is not null) continue;
-                var latestSnapshotTime = await db.StorageCapacitySnapshots.AsNoTracking()
+                if (!await tasks.CanUseSnapshotAsync(conn.TenantId, conn.Id, now, cancellationToken)) continue;
+                var latest = await db.StorageCapacitySnapshots.AsNoTracking()
                     .Where(s => s.TenantId == conn.TenantId && s.ConnectionId == conn.Id)
                     .OrderByDescending(s => s.ReportedAt)
                     .ThenByDescending(s => s.Id)
-                    .Select(s => (DateTimeOffset?)s.ReportedAt)
+                    .Select(s => new { s.ReportedAt, s.Status })
                     .FirstOrDefaultAsync(cancellationToken);
 
-                if (latestSnapshotTime == null || latestSnapshotTime.Value < cutoff)
+                if (latest is null || latest.Status == StorageCapacityStatus.CapacityUnavailable || latest.ReportedAt < cutoff)
                 {
                     await probeService.ProbeAsync(conn.TenantId, conn.Id, cancellationToken);
                     probedCount++;

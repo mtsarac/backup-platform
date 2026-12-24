@@ -303,6 +303,29 @@ public sealed class SqlServerPreCheckTests
     }
 
     [Theory]
+    [InlineData(SqlServerRecoveryModel.Simple)]
+    [InlineData(SqlServerRecoveryModel.Unknown)]
+    public void ALogBackupTypeRefusesSimpleAndUnknownRecoveryBeforeTheBackup(SqlServerRecoveryModel recoveryModel)
+    {
+        var report = Run(Healthy(MsSqlTestData.Database(recoveryModel: recoveryModel)), new FullBackupPreCheckRequest("Sales") { BackupType = DatabaseBackupType.TransactionLog });
+
+        var recovery = report.Items.Single(i => i.CheckId == SqlServerFullBackupPreCheck.RecoveryModelCheckId);
+        Assert.Equal(BackupPreCheckStatus.Failed, recovery.Status);
+        Assert.False(report.CanProceed);
+    }
+
+    [Theory]
+    [InlineData(SqlServerRecoveryModel.Full)]
+    [InlineData(SqlServerRecoveryModel.BulkLogged)]
+    public void ALogBackupTypePassesWhenTheRecoveryModelAllowsLogs(SqlServerRecoveryModel recoveryModel)
+    {
+        var report = Run(Healthy(MsSqlTestData.Database(recoveryModel: recoveryModel)), new FullBackupPreCheckRequest("Sales") { BackupType = DatabaseBackupType.TransactionLog });
+
+        Assert.Equal(BackupPreCheckStatus.Passed, report.Items.Single(i => i.CheckId == SqlServerFullBackupPreCheck.RecoveryModelCheckId).Status);
+        Assert.Equal(BackupPreCheckStatus.Passed, report.Items.Single(i => i.CheckId == BackupPreCheckIds.BackupCapability).Status);
+    }
+
+    [Theory]
     [InlineData(SqlServerHostPlatform.Windows, @"D:\Backups\Staging", BackupPreCheckStatus.Passed)]
     [InlineData(SqlServerHostPlatform.Windows, @"\\fileserver\backups", BackupPreCheckStatus.Passed)]
     [InlineData(SqlServerHostPlatform.Windows, "E:/backups", BackupPreCheckStatus.Passed)]

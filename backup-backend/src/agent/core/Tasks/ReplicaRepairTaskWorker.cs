@@ -134,7 +134,7 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
         {
             if (await RepairAsync(run, lifetime.Token).ConfigureAwait(false) is { } completion)
             {
-                await CompleteAsync(task, completion, lifetime.Token).ConfigureAwait(false);
+                await CompleteAsync(task, completion, run.WrittenKey, lifetime.Token).ConfigureAwait(false);
             }
         }
         finally
@@ -201,6 +201,7 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
                 return Failed(task, RepairFailure.InternalError, "The Google Drive object record is unavailable.",
                     await CleanupAsync(run, target, targetKey, lifetime).ConfigureAwait(false));
             }
+            run.WrittenKey = targetKey;
             return new ReplicaRepairCompletionRequest
             {
                 LeaseToken = task.LeaseToken,
@@ -242,7 +243,7 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
             }
             return Failed(task, exception.Kind switch
             {
-                StorageFailureKind.InsufficientSpace => RepairFailure.QuotaExceeded,
+                StorageFailureKind.InsufficientSpace => RepairFailure.StorageInsufficientSpace,
                 StorageFailureKind.HostKeyMismatch => RepairFailure.StorageHostKeyMismatch,
                 StorageFailureKind.Timeout => RepairFailure.OperationTimedOut,
                 StorageFailureKind.NotFound or StorageFailureKind.AccessDenied or StorageFailureKind.Io => RepairFailure.StorageWriteFailed,
@@ -343,13 +344,15 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
     private static class RepairFailure
     {
         public const string SourceInaccessible = "SourceInaccessible";
+        public const string ResultRefused = "ResultRefused";
+        public const string ResultNotAccepted = "ResultNotAccepted";
         public const string SourceChecksumMismatch = "SourceChecksumMismatch";
         public const string DestinationReadbackFailed = "DestinationReadbackFailed";
         public const string DestinationNotConfigured = "DestinationNotConfigured";
         public const string StorageWriteFailed = "StorageWriteFailed";
         public const string StorageUnavailable = "StorageUnavailable";
         public const string StorageHostKeyMismatch = "StorageHostKeyMismatch";
-        public const string QuotaExceeded = "QuotaExceeded";
+        public const string StorageInsufficientSpace = "StorageInsufficientSpace";
         public const string OperationTimedOut = "OperationTimedOut";
         public const string InternalError = "InternalError";
     }
@@ -360,6 +363,7 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
 
         public ReplicaRepairTaskSnapshot Snapshot => snapshot;
         public BackupTaskLease Lease => lease;
+        public string? WrittenKey { get; set; }
         public CancellationTokenSource Transfer => transfer;
         public bool CancelRequested => Volatile.Read(ref _cancelRequested) != 0;
 

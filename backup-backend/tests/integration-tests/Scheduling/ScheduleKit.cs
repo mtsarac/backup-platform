@@ -40,10 +40,21 @@ internal sealed class ScheduleKit(PostgreSqlFixture database)
         return (await Runs.Store().CreateJobAsync(job, default))!;
     }
 
+    public async Task<BackupJob> AddPlanJobAsync(StoreAgent agent, IReadOnlyList<BackupPlanEntry> plan,
+        BackupOverlapPolicy overlap = BackupOverlapPolicy.Skip, BackupRetryPolicy? retry = null)
+    {
+        var connection = await BackupStoreHarness.EnsureConnectionAsync(Database, agent.TenantId, "local");
+        var configuration = BackupStoreHarness.Configuration("local", BackupStorageExecutionLocation.Backend, connection.Id) with { CopyOnly = false };
+        var job = new BackupJob(Guid.NewGuid(), agent.TenantId, "Scheduled", agent.AgentId, configuration, BackupStoreHarness.T0, retry, overlap, plan);
+        return (await Runs.Store().CreateJobAsync(job, default))!;
+    }
+
+    public static BackupSchedule Entry(bool enabled, string cron = "0 * * * *", string zone = "UTC", TimeSpan? grace = null, DateTimeOffset? from = null) =>
+        BackupSchedule.Create(enabled, cron, zone, grace ?? TimeSpan.FromMinutes(30), from ?? BackupStoreHarness.T0);
+
     public async Task SeenAsync(StoreAgent agent, DateTimeOffset at)
     {
-        await using var connection = new NpgsqlConnection(Database.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(Database.ConnectionString);
         await using var command = new NpgsqlCommand("""
             INSERT INTO agent_connectivity ("AgentId", "TenantId", "LastSeenAt") VALUES (@agent, @tenant, @at)
             ON CONFLICT ("AgentId") DO UPDATE SET "LastSeenAt" = EXCLUDED."LastSeenAt"

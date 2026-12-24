@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { english, realWorld, signIn, tenantUrl, watch, type RealWorld } from './support'
+import { english, openFileOperations, realWorld, signIn, tenantUrl, watch, type RealWorld } from './support'
 import { getObject, objectKey, putObject, removeObject, repairWithRealBytes, sha256 } from '../../s3-artifact'
 
 test.skip(process.env.E2E_STATE_FILE !== '.state-s5.json', 'Requires the isolated S5 stack; run e2e/s5-stack.sh and use its documented environment.')
@@ -13,7 +13,8 @@ test.beforeEach(async ({ context }) => { await english(context) })
 const runUrl = (id: string) => tenantUrl(w.t, `/backup-runs/${id}`)
 async function openDownload(page: Page, runId: string) {
   await page.goto(runUrl(runId))
-  await page.getByRole('tabpanel', { name: 'Summary' }).getByRole('button', { name: 'Download', exact: true }).click()
+  await openFileOperations(page)
+  await page.getByRole('tabpanel', { name: 'File operations' }).getByRole('button', { name: 'Download', exact: true }).click()
 }
 
 test.describe('download with SHA-256 check', () => {
@@ -45,7 +46,7 @@ test.describe('download integrity', () => {
     const download = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Download Backup' }).first().click()
     expect(await (await download).failure()).not.toBeNull()
-    await expect(page.getByRole('main').getByRole('alert')).toContainText('File checksum verification failed')
+    await expect(page.getByRole('dialog').getByRole('alert')).toContainText('File checksum verification failed')
   })
 
   test('with one replica missing the other still serves a bit-identical download', async ({ page }) => {
@@ -100,7 +101,7 @@ test.describe('replica repair', () => {
     if (await alreadyInProgress.isVisible().catch(() => false)) {
       await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
       await page.reload()
-      await expect(page.getByText('Replication healthy').first()).toBeVisible({ timeout: 60_000 })
+      await expect(page.getByText('All copies sound').first()).toBeVisible({ timeout: 60_000 })
     } else {
       await expect(page.getByText('The replica was successfully repaired and verified.')).toBeVisible({ timeout: 60_000 })
     }
@@ -116,7 +117,7 @@ test.describe('replica repair', () => {
     expect(sha256(getObject(repaired.targetDest.bucket, objectKey(w.t, repaired.targetDest, repaired.targetKey)))).toBe(a.checksum)
     await signIn(page, w.t.account)
     await page.goto(runUrl(a.runId))
-    await expect(page.getByText('Replication healthy').first()).toBeVisible()
+    await expect(page.getByText('All copies sound').first()).toBeVisible()
     await page.getByRole('tab', { name: 'Replication' }).click()
     await expect(page.getByRole('tabpanel').getByText('Verified', { exact: true })).toHaveCount(2)
   })

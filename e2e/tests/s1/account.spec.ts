@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { Api } from '../../api'
 import { axeViolations, DESKTOP, expectNoHorizontalScroll, MOBILE, newUser, platformApi, signIn, watch } from './helpers'
 
@@ -16,7 +16,7 @@ const PAGES = [
   ['/account/passkeys', 'Geçiş anahtarları'],
 ] as const
 
-const END_SESSION = /^Oturumu sonlandır - /
+const END_SESSION = 'Oturumu sonlandır'
 
 test.describe('/account', () => {
   test('every account page: heading, tab navigation, axe, no overflow at 1440 and 390, clean console', async ({ page }) => {
@@ -58,15 +58,6 @@ test.describe('/account', () => {
     await expect(page.getByRole('heading', { name: 'Oturumlarım', exact: true }).first()).toBeVisible()
   })
 
-  test('legacy short routes /sessions /security /passkeys redirect into /account', async ({ page }) => {
-    await signIn(page, user.login, user.password)
-    await page.waitForURL(/\/tenants\//)
-    for (const p of ['sessions', 'security', 'passkeys']) {
-      await page.goto(`/${p}`)
-      await expect(page).toHaveURL(new RegExp(`/account/${p}$`))
-    }
-  })
-
   test('account pages require sign-in', async ({ page }) => {
     for (const [path] of PAGES) {
       await page.goto(path)
@@ -79,24 +70,28 @@ test.describe('/account', () => {
     await page.waitForURL(/\/tenants\//)
     const other = await Api.signIn(user) // a second live session
     await page.goto('/account/sessions')
-    const items = page.locator('li').filter({ has: page.getByRole('button', { name: END_SESSION }) })
+    const items = page.getByRole('row').filter({ has: page.getByRole('button', { name: /^İşlemler - / }) })
     await expect(items.first()).toBeVisible()
     const before = await items.count()
     expect(before).toBeGreaterThanOrEqual(2)
     await expect(page.getByText('Bu oturum')).toHaveCount(1)
+    const revoke = async (target: Locator) => {
+      await target.getByRole('button', { name: /^İşlemler - / }).click()
+      await page.getByRole('menuitem', { name: END_SESSION }).click()
+    }
     // end a non-current session: confirm dialog names the consequence, Cancel keeps it
     const others = items.filter({ hasNotText: 'Bu oturum' })
-    await others.first().getByRole('button', { name: END_SESSION }).click()
-    await expect(page.getByRole('dialog')).toBeVisible()
-    await page.getByRole('dialog').getByRole('button', { name: /İptal|Vazgeç/ }).click()
+    await revoke(others.first())
+    await expect(page.getByRole('alertdialog')).toBeVisible()
+    await page.getByRole('alertdialog').getByRole('button', { name: /İptal|Vazgeç/ }).click()
     await expect(items).toHaveCount(before)
-    await others.first().getByRole('button', { name: END_SESSION }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Oturumu sonlandır' }).click()
+    await revoke(others.first())
+    await page.getByRole('alertdialog').getByRole('button', { name: END_SESSION }).click()
     await expect(items).toHaveCount(before - 1)
     await other.dispose()
     // end the current one
-    await items.filter({ hasText: 'Bu oturum' }).getByRole('button', { name: END_SESSION }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Oturumu sonlandır' }).click()
+    await revoke(items.filter({ hasText: 'Bu oturum' }))
+    await page.getByRole('alertdialog').getByRole('button', { name: END_SESSION }).click()
     await expect(page).toHaveURL(/\/login/)
   })
 
@@ -111,8 +106,8 @@ test.describe('/account', () => {
     await pb.waitForURL(/\/tenants\//)
     await pa.goto('/account/sessions')
     await pa.getByRole('button', { name: 'Tüm oturumları sonlandır' }).click()
-    await expect(pa.getByRole('dialog')).toContainText('Bu cihaz dahil')
-    await pa.getByRole('dialog').getByRole('button', { name: 'Tüm oturumları sonlandır' }).click()
+    await expect(pa.getByRole('alertdialog')).toContainText('Bu cihaz dahil')
+    await pa.getByRole('alertdialog').getByRole('button', { name: 'Tüm oturumları sonlandır' }).click()
     await expect(pa).toHaveURL(/\/login/)
     await pb.goto('/account')
     await expect(pb).toHaveURL(/\/login/)

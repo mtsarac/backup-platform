@@ -80,6 +80,7 @@ public sealed class RestoreTaskRequestFactoryTests
         public Task<StorageVerificationResult> VerifyAsync(StorageObjectKey key, StorageVerificationExpectation expected, CancellationToken cancellationToken) =>
             Task.FromResult(new StorageVerificationResult(new StorageLocation(Id, key), StorageVerificationStatus.Verified, StorageVerificationMethod.ReadBack, expected.SizeBytes, expected.Checksum));
         public Task<Stream> OpenReadAsync(StorageObjectKey key, CancellationToken cancellationToken) => Task.FromResult<Stream>(new MemoryStream());
+        public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken) => Task.FromResult(true);
         public IAsyncEnumerable<StorageEntry> EnumerateAsync(StorageObjectKey? prefix, DateTimeOffset modifiedBefore, CancellationToken cancellationToken) =>
             AsyncEnumerable.Empty<StorageEntry>();

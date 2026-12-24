@@ -17,9 +17,3 @@ export function supportRequestSummary(targetId: string, details: Record<string, 
   const path = targetId.split('/').filter((part) => part && part !== 'api' && part !== 'tenants' && !part.startsWith('{')).join('/')
   return [method, path].filter(Boolean).join(' ')
 }
-
-export function auditResultLabel(result: string | null | undefined): string {
-  if (result === 'Success') return tx('Tamamlandı')
-  if (result === 'Failed' || result === 'Failure') return tx('Başarısız')
-  return tx('Sonuç teknik ayrıntılarda')
-}

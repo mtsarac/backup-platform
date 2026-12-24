@@ -1,4 +1,4 @@
-import { currentLocale, tx, useLanguage } from '@/lib/i18n'
+import { tx, useLanguage } from '@/lib/i18n'
 import { statusLabel } from '@/lib/status'
 import { useState, type ReactNode } from 'react'
 import { ArrowLeft, History } from 'lucide-react'
@@ -8,6 +8,7 @@ import { ProgressBar } from '@/components/data/progress-bar'
 import { DataTable, type DataTableFacet } from '@/components/data/data-table'
 import type { Column } from '@/components/data/data-list'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Card } from '@/components/ui/card'
@@ -23,32 +24,33 @@ import { useBackup, useBackupActions } from '@/features/backups/hooks'
 import { AgentLogs } from '@/features/agent-logs/agent-logs'
 import { TrustJobCertificate } from '@/features/backups/trust-job-certificate'
 import { canCancelRun, canRetryRun, isActiveRun, progressStageLabel, retryStateLabels, triggerLabel } from '@/features/backups/presentation'
-import { ReplicationBadge, ReplicationSection } from '@/features/backups/replication'
+import { ReplicationBadge } from '@/features/backups/replication'
+import { ReplicaRepair } from '@/features/backups/replica-repair'
 import { SizeAnomalyComparison } from '@/features/backups/size-anomaly'
 import type { BackupAttempt, BackupRun } from '@/features/backups/types'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { describeFailure } from '@/lib/api/failure-messages'
-import { formatBytes, formatDateTime, formatDuration, formatSeconds } from '@/lib/format'
-import { ArtifactDetail } from '@/pages/artifacts/artifact-detail-page'
-import { ArtifactIntegrity, ArtifactRetention, ArtifactSummary } from '@/features/artifacts/artifact-details'
+import { formatBytes, formatDateTime, formatDuration, formatNumber, formatPercent, formatSeconds } from '@/lib/format'
+import { ArtifactActions } from '@/features/artifacts/artifact-actions'
+import { ArtifactRetention, ArtifactSummary } from '@/features/artifacts/artifact-details'
 import { ArtifactTechnical } from '@/features/artifacts/artifact-technical'
 import { ArtifactVerificationSection } from '@/features/restores/verification'
 import { useRestores } from '@/features/restores/hooks'
 import { backupFacts } from '@/features/artifacts/backup-facts'
 import { restoreIneligibility } from '@/features/artifacts/restore-eligibility'
-import { artifactState } from '@/features/artifacts/format'
+import { artifactState, deletionInProgress } from '@/features/artifacts/format'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { Breadcrumbs } from '@/components/ui/page-header'
 
 function StagingSpaceFailure({ attempt }: { attempt: BackupAttempt | undefined }) {
   if (attempt?.stagingNeededBytes == null || attempt.stagingAvailableBytes == null) return null
   return <Notice tone="warning">{tx("Hazırlama alanında {1} bayt boş; en az {0} bayt gerekiyor. Yedekleme başlatılmadı.", {
-    '0': attempt.stagingNeededBytes.toLocaleString(currentLocale()), '1': attempt.stagingAvailableBytes.toLocaleString(currentLocale()),
+    '0': formatNumber(attempt.stagingNeededBytes), '1': formatNumber(attempt.stagingAvailableBytes),
   })}</Notice>
 }
 
-type Tab = 'summary' | 'attempts' | 'replication' | 'files' | 'restoreTest' | 'technical'
+type Tab = 'summary' | 'attempts' | 'chain' | 'replication' | 'files' | 'restoreTest' | 'technical'
 
 function runTechnicalItems(run: BackupRun): TechnicalItem[] {
   const { retry, retention } = run
@@ -65,6 +67,12 @@ function runTechnicalItems(run: BackupRun): TechnicalItem[] {
     { label: tx("İptal isteği"), value: formatDateTime(run.cancellationRequestedAt) },
     { label: tx("Bitiş"), value: formatDateTime(run.completedAt) },
     { label: tx("Yeniden deneme durumu"), value: retryStateLabels[retry.state] ?? retry.state },
+    ...(run.chain ? [
+      { label: tx("Zincir kimliği"), value: run.chain.id },
+      ...run.chain.members.filter(member => member.runId === run.id && member.firstLsn != null && member.lastLsn != null)
+        .map(member => ({ label: tx("{0} LSN aralığı", { '0': statusLabel('backupType', member.backupType) }), value: `${member.firstLsn} - ${member.lastLsn}` })),
+      ...(run.chain.brokenReason ? [{ label: tx('Zincir kopma nedeni kodu'), value: run.chain.brokenReason }] : []),
+    ] : []),
     ...(run.status !== 'RetryPending' && retry.nextAttemptAt ? [{ label: tx("Sonraki deneme"), value: formatDateTime(retry.nextAttemptAt) }] : []),
     { label: tx("Çakışma politikası"), value: retry.overlapPolicy === 'Skip' ? tx('Aktif iş varsa atla') : tx('Sıraya al') },
     { label: tx("Yeniden deneme ilk gecikmesi"), value: formatSeconds(retry.policy.initialDelaySeconds) },
@@ -90,7 +98,7 @@ function AttemptProgress({ attempt }: { attempt: BackupAttempt }) {
   useLanguage()
   const percent = attempt.progressPercent == null ? undefined : Math.min(100, Math.max(0, attempt.progressPercent))
   return <div className="space-y-2">
-    <p className="text-sm text-muted-foreground">{tx("İlerleme:")}{' '}{percent == null ? tx('Yüzde bildirilmedi') : tx('%{0}', { '0': percent.toLocaleString(currentLocale(), { maximumFractionDigits: 1 }) })}</p>
+    <p className="text-sm text-muted-foreground">{tx("İlerleme:")}{' '}{percent == null ? tx('Yüzde bildirilmedi') : formatPercent(percent)}</p>
     <ProgressBar label={tx("{0}. deneme ilerlemesi", { "0": attempt.number })} value={percent} />
   </div>
 }
@@ -121,7 +129,7 @@ function AttemptsTable({ attempts, onSummary }: { attempts: readonly BackupAttem
     { key: 'status', header: tx('Durum'), sortable: true, render: (attempt) => <div className="space-y-1"><div className="flex flex-wrap items-center gap-1"><StatusBadge status={attempt.status} className="whitespace-nowrap" /><ReplicationBadge replication={attempt.replication} /></div>{attempt.reasonCode ? <ErrorNotice failureCode={attempt.reasonCode} /> : <StagingSpaceFailure attempt={attempt} />}</div> },
     { key: 'startedAt', header: tx('Başlangıç'), sortable: true, wrap: true, render: (attempt) => formatDateTime(attempt.startedAt) },
     { key: 'duration', header: tx('Süre'), sortable: true, render: (attempt) => formatDuration(attempt.startedAt, attempt.completedAt) },
-    { key: 'progress', header: tx('İlerleme'), sortable: true, numeric: true, render: (attempt) => attempt.progressPercent == null ? tx('Yüzde bildirilmedi') : tx('%{0}', { '0': attempt.progressPercent.toLocaleString(currentLocale(), { maximumFractionDigits: 1 }) }) },
+    { key: 'progress', header: tx('İlerleme'), sortable: true, numeric: true, render: (attempt) => attempt.progressPercent == null ? tx('Yüzde bildirilmedi') : formatPercent(attempt.progressPercent) },
     { key: 'artifacts', header: tx('Yedek dosyaları'), render: (attempt) => attempt.artifacts.length === 0 ? tx('Bu denemede kayıtlı yedek dosyası yok.') : attempt.artifacts.map((item) => formatBytes(item.sizeBytes)).join(', ') },
   ]
   const statusFacet: DataTableFacet = { key: 'status', label: tx('Durum'), value: status, onChange: setStatus, options: [{ value: '', label: tx('Tüm durumlar') }, ...statuses.map((value) => ({ value, label: statusLabel('general', value) }))] }
@@ -139,11 +147,53 @@ function AttemptsTable({ attempts, onSummary }: { attempts: readonly BackupAttem
   />
 }
 
+type ChainMember = NonNullable<BackupRun['chain']>['members'][number]
+type ChainMemberSortKey = 'backupType' | 'createdAt' | 'sizeBytes'
+
+function ChainMembersTable({ members, currentRunId, tenantId }: { members: readonly ChainMember[]; currentRunId: string; tenantId: string }) {
+  useLanguage()
+  const [backupType, setBackupType] = useState('')
+  const types = [...new Set(members.map(member => member.backupType))]
+  const table = useClientTable<ChainMember, ChainMemberSortKey>({
+    rows: members,
+    searchText: member => [statusLabel('backupType', member.backupType), formatDateTime(member.createdAt), formatBytes(member.sizeBytes)].join(' '),
+    sortValue: (member, key) => key === 'backupType' ? statusLabel('backupType', member.backupType) : key === 'sizeBytes' ? member.sizeBytes : member.createdAt,
+    first: { createdAt: 'desc', backupType: 'asc', sizeBytes: 'desc' },
+    defaultSort: { key: 'createdAt', dir: 'desc' },
+    filter: backupType ? member => member.backupType === backupType : undefined,
+  })
+  const clear = () => {
+    table.setSearch('')
+    setBackupType('')
+  }
+  const columns: Column<ChainMember>[] = [
+    { key: 'backupType', header: tx('Yedek türü'), sortable: true, render: member => <span className="flex flex-wrap items-center gap-2">{statusLabel('backupType', member.backupType)}{member.runId === currentRunId && <Badge>{tx('Bu yedek')}</Badge>}</span> },
+    { key: 'createdAt', header: tx('Zaman'), sortable: true, wrap: true, render: member => formatDateTime(member.createdAt) },
+    { key: 'sizeBytes', header: tx('Boyut'), sortable: true, numeric: true, render: member => formatBytes(member.sizeBytes) },
+    { key: 'open', header: tx('Yedekleme denemesi'), render: member => {
+      const label = `${tx('Yedeği aç')} · ${statusLabel('backupType', member.backupType)} · ${formatDateTime(member.createdAt)}`
+      return <Link className={linkClass} to={`/tenants/${tenantId}/backup-runs/${member.runId}`} title={label}>{tx('Yedeği aç')}</Link>
+    } },
+  ]
+  const typeFacet: DataTableFacet = { key: 'backupType', label: tx('Yedek türü'), value: backupType, onChange: setBackupType, options: [{ value: '', label: tx('Tüm türler') }, ...types.map(value => ({ value, label: statusLabel('backupType', value) }))] }
+  return <DataTable
+    rows={table.items}
+    columns={columns}
+    keyExtractor={member => member.artifactId}
+    caption={tx('Zincirdeki yedekler')}
+    sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as ChainMemberSortKey, dir) }}
+    toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('Ara'), placeholder: tx('Yedek türü veya tarih') }, facets: [typeFacet], active: table.filtering, onClear: clear }}
+    emptyMessage={tx('Bu filtrelerle yedek bulunamadı.')}
+    onClearFilters={table.filtering ? clear : undefined}
+    pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize, label: tx('Zincir sayfaları') }}
+  />
+}
+
 function FactCard({ label, children, text }: { label: string; children: ReactNode; text?: string | null }) {
-  return <Card className="min-w-0 space-y-1">
+  return <div className="min-w-0 space-y-1">
     <dt className="whitespace-nowrap text-sm text-muted-foreground">{label}</dt>
     <dd className="space-y-1 text-sm text-foreground">{children}{text && <p className="break-words text-muted-foreground">{text}</p>}</dd>
-  </Card>
+  </div>
 }
 
 export function BackupDetailPage() {
@@ -167,7 +217,7 @@ function BackupDetail({ id }: { id: string }) {
   const run = query.data
   const artifact = run?.attempts.flatMap(attempt => attempt.artifacts).at(-1)
   const replication = run?.replication ?? artifact?.replication
-  const restoreTests = useRestores({ purpose: 'Verification', artifactId: artifact?.id ?? 'missing', pageSize: 10 })
+  const restoreTests = useRestores({ purpose: 'Verification', artifactId: artifact?.id, pageSize: 10 }, Boolean(artifact?.id))
   const latestRestoreTest = restoreTests.data?.items?.[0]
   const restoreTestOutcome = restoreTests.isPending || restoreTests.error ? undefined : latestRestoreTest ? latestRestoreTest.verificationOutcome ?? latestRestoreTest.status : null
   const facts = artifact ? backupFacts(artifact, restoreTestOutcome) : undefined
@@ -190,7 +240,8 @@ function BackupDetail({ id }: { id: string }) {
   const tabs: { value: Tab; label: string }[] = [
     { value: 'summary', label: tx('Özet') },
     { value: 'attempts', label: run ? tx('Denemeler ({0})', { '0': run.attempts.length }) : tx('Denemeler') },
-    { value: 'replication', label: tx('Çoğaltma') },
+    ...(run?.chain ? [{ value: 'chain' as const, label: tx('Zincir') }] : []),
+    { value: 'replication', label: tx('Kopyalar') },
     { value: 'files', label: tx('Dosya işlemleri') },
     { value: 'restoreTest', label: tx('Geri yükleme testi') },
     { value: 'technical', label: tx('Teknik ayrıntılar') },
@@ -198,7 +249,9 @@ function BackupDetail({ id }: { id: string }) {
   const latest = run?.attempts.at(-1)
   const failureCode = run && (run.reasonCode ?? run.retry.lastFailureCode ?? (run.status === 'AgentLost' ? 'AgentLost' : null))
   const failure = describeFailure(failureCode)
-  const retryable = (run: BackupRun) => canRetryRun(run.status) && run.currentAttemptNumber < run.retry.maxAttempts
+  const chainBroken = failureCode === 'ChainBroken'
+  const broken = run?.chain?.admissionState === 'Broken' ? describeFailure(run.chain.brokenReason) : undefined
+  const retryable = (run: BackupRun) => !chainBroken && canRetryRun(run.status) && run.currentAttemptNumber < run.retry.maxAttempts
   const failureNotice = (run: BackupRun) => ({
     title: tx("Yedekleme denemesi başarısız oldu"), ...failure,
     onAction: failure.actionKind && failure.actionKind !== 'retry' && (failure.actionKind !== 'backupNow' || (large && retryable(run))) ? () => {
@@ -229,12 +282,12 @@ function BackupDetail({ id }: { id: string }) {
       </div>
       <QueryState isPending={query.isPending} error={query.error} empty={!query.isPending && !run} emptyState={<EmptyState icon={History} message={tx("Bu yedekleme denemesi bulunamadı. Yedekleme denemeleri listesinden yeniden seçin.")} action={<Link className={buttonVariants()} to={`/tenants/${tenantId}/backup-runs`}>{tx("Yedekleme denemeleri")}</Link>} />}>
         {run && <>
-          <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {tab === 'summary' && <Card as="dl" padding="lg" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <FactCard label={tx('Yedek sonucu')}><StatusBadge status={run.status} className="whitespace-nowrap" /></FactCard>
             <FactCard label={tx('Bütünlük')}>{facts ? <StatusBadge level={facts.integrity.level} className="whitespace-nowrap">{facts.integrity.label}</StatusBadge> : <span className="whitespace-nowrap">{tx('Ölçülmedi')}</span>}{facts?.integrity.text && <p className="break-words text-muted-foreground">{facts.integrity.text}</p>}</FactCard>
             <FactCard label={tx('Doğrulanmış kopyalar')}>{facts ? <StatusBadge level={facts.verifiedCopies.level} className="whitespace-nowrap">{facts.verifiedCopies.label}</StatusBadge> : <span className="whitespace-nowrap">{tx('Bilinmiyor')}</span>}{facts?.verifiedCopies.text && <p className="break-words text-muted-foreground">{facts.verifiedCopies.text}</p>}</FactCard>
             <FactCard label={tx('Geri yükleme testi')}>{facts ? <StatusBadge level={facts.restoreTest.level} className="whitespace-nowrap">{facts.restoreTest.label}</StatusBadge> : <span className="whitespace-nowrap">{tx('Bilinmiyor')}</span>}{facts?.restoreTest.text && <p className="break-words text-muted-foreground">{facts.restoreTest.text}</p>}</FactCard>
-          </dl>
+          </Card>}
           <ConfirmDialog destructive open={confirmCancel && canCancelRun(run.status)} onClose={() => setConfirmCancel(false)} title={tx("Bu yedekleme denemesi iptal edilsin mi?")} confirmLabel={tx("İptali onayla")}
             consequence={{
               what: tx("Yedekleme bilgisayarına iptal isteği iletilir. İşlem durana kadar deneme iptal edilmiş sayılmaz; yarım kalan yedek kullanılamaz."),
@@ -270,20 +323,25 @@ function BackupDetail({ id }: { id: string }) {
                   <Fact label={tx("Süre")}>{formatDuration(run.startedAt, run.completedAt)}</Fact>
                   <Fact label={tx("Boyut")}>{artifact ? formatBytes(artifact.sizeBytes) : '-'}</Fact>
                   <Fact label={tx("Yedek türü")}>{statusLabel('backupType', run.backupType)}</Fact>
+                  <Fact label={tx("Zincir")}>{run.chain ? <span className="flex flex-wrap items-center gap-2"><StatusBadge status={run.chain.admissionState} domain="chainState" /><Button variant="ghost" size="sm" onClick={() => setTab('chain')}>{tx("Zinciri göster")}</Button></span> : tx("Zincire ait değil")}</Fact>
                   <Fact label={tx("Saklama")}>{artifact?.retentionExpiresAt ? formatDateTime(artifact.retentionExpiresAt) : run.retention?.enabled ? formatSeconds(run.retention.keepForSeconds) : tx('Otomatik silme kapalı')}</Fact>
                 </Facts>
               </Section>
             </>}
             {tab === 'attempts' && <AttemptsTable attempts={run.attempts} onSummary={() => setTab('summary')} />}
-            {tab === 'replication' && <>
-              {replication && <ReplicationSection replication={replication} />}
-              {!replication && <Card padding="none"><EmptyState message={tx("Çoğaltma bilgisi yok.")} /></Card>}
+            {tab === 'chain' && run.chain && <>
+              <p className="text-sm text-muted-foreground">{tx("Zincir, tam, fark ve işlem günlüğü yedeklerinin birlikte geri yüklendiği dizidir.")}{run.chain.admissionState === 'Closed' && <> {tx("Yeni bir tam yedek sonraki zinciri başlattı; bu zincir kapandı.")}</>}</p>
+              {broken && <Notice tone="warning" role="alert">{[broken.what, broken.action].filter(Boolean).join(' ')}</Notice>}
+              <ChainMembersTable members={run.chain.members} currentRunId={run.id} tenantId={tenantId} />
             </>}
-            {tab === 'files' && (artifact ? <div className="space-y-6">
+            {tab === 'replication' && <>
+              {replication && <ReplicaRepair artifact={artifact} replication={replication} />}
+              {!replication && <Card padding="none"><EmptyState message={tx("Kopya bilgisi yok.")} /></Card>}
+            </>}
+            {tab === 'files' && (artifact ? <div className="grid items-start gap-6 lg:grid-cols-2">
               <ArtifactSummary artifact={artifact} />
-              <ArtifactIntegrity artifact={artifact} />
-              <ArtifactRetention artifact={artifact} />
-              <ArtifactDetail id={artifact.id} answers={false} verification={false} technical={false} />
+              {!deletionInProgress(artifact) && <ArtifactRetention artifact={artifact} />}
+              <div className={deletionInProgress(artifact) ? 'min-w-0' : 'min-w-0 lg:col-span-2'}><ArtifactActions id={artifact.id} /></div>
             </div> : <Card padding="none"><EmptyState icon={History} message={tx("Bu denemede kayıtlı yedek dosyası yok.")} /></Card>)}
             {tab === 'restoreTest' && (artifact
               ? <ArtifactVerificationSection tenantId={tenantId} artifact={artifact} />

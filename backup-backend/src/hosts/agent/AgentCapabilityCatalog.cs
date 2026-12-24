@@ -57,7 +57,6 @@ public sealed class AgentCapabilityCatalog
         Unsupported(PostgreSqlCapabilityIds.IncrementalBackup.Value),
         Unsupported(PostgreSqlCapabilityIds.WalArchiving.Value),
         Supported(DownloadTaskTypes.Capability),
-        Supported(TaskStorageProtocol.Capability),
         Supported(TaskStorageProtocol.DirectCapability),
         Supported(ReplicaLifecycleProtocol.Capability),
         Supported("storage.s3"),
@@ -71,8 +70,8 @@ public sealed class AgentCapabilityCatalog
         Supported(DiscoveryProtocol.Capability),
         Supported(BackupPlatform.Contracts.Storage.CapacityProbeProtocol.Capability),
         Supported(BackupPlatform.Contracts.Files.FileBrowseProtocol.Capability),
-        Unsupported(SqlServerCapabilityIds.DifferentialBackup.Value),
-        Unsupported(SqlServerCapabilityIds.LogBackup.Value)
+        sql(SqlServerCapabilityIds.DifferentialBackup.Value),
+        sql(SqlServerCapabilityIds.LogBackup.Value)
     ]);
     }
 

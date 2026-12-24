@@ -18,6 +18,7 @@ import { ShareDurationSelect } from '@/features/shares/share-duration-select'
 import { ShareActionDialogs } from '@/features/shares/share-dialogs'
 import { useClientTable } from '@/features/lists/use-client-table'
 import { ShareDownload } from '@/features/shares/share-download'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import type { BackupArtifact } from './types'
 
 export function ArtifactSharesSection({
@@ -43,10 +44,11 @@ export function ArtifactSharesSection({
 
   const [statusFilter, setStatusFilter] = useState('')
   const filteredShares = statusFilter ? shares.filter(share => share.status === statusFilter) : shares
+  const large = useLargeScreen()
   const table = useClientTable<BackupShareView, 'creator' | 'expiresAt' | 'status' | 'reason'>({
     rows: filteredShares,
     searchText: share => `${share.createdByDisplayName ?? ''} ${share.createdByUserId} ${share.reason ?? ''} ${share.status}`,
-    sortValue: (share, key) => key === 'creator' ? share.createdByDisplayName || share.createdByUserId : key === 'expiresAt' ? share.expiresAtUtc : key === 'status' ? share.status : share.reason ?? '',
+    sortValue: (share, key) => key === 'creator' ? share.createdByDisplayName || share.createdByUserId : key === 'expiresAt' ? share.expiresAtUtc : key === 'status' ? share.status : share.reason,
     first: { creator: 'asc', expiresAt: 'desc', status: 'asc', reason: 'asc' },
     defaultSort: { key: 'expiresAt', dir: 'desc' },
   })
@@ -60,9 +62,9 @@ export function ArtifactSharesSection({
       const download = canManageShare(share, user?.role) && user?.role === 'PlatformAdmin' && share.status === 'Active'
       if (!manage && !download) return '-'
       return <div className="flex flex-col items-stretch gap-2 max-lg:flex-row max-lg:flex-wrap max-lg:justify-end">
-        {download && <ShareDownload share={share} />}
-        {manage && canExtendShare(share, user?.role) && <Button size="sm" variant="outline" onClick={() => setExtendTarget(share)}>{tx('Süreyi uzat')}</Button>}
-        {manage && <Button size="sm" variant="outline" onClick={() => setRevokeTarget(share)}>{tx('İptal et')}</Button>}
+        {large && download && <ShareDownload share={share} />}
+        {large && manage && canExtendShare(share, user?.role) && <Button size="sm" variant="outline" onClick={() => setExtendTarget(share)}>{tx('Süreyi uzat')}</Button>}
+        {large && manage && <Button size="sm" variant="outline" onClick={() => setRevokeTarget(share)}>{tx('İptal et')}</Button>}
       </div>
     } },
   ]
@@ -90,21 +92,20 @@ export function ArtifactSharesSection({
   }
   return (
     <div ref={sectionRef} tabIndex={-1} className="outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-    <Section
-      title={tx('Paylaşımlar')}
-      actions={readOnly ? undefined :
-        <Button
-          size="sm"
-          disabled={!canCreate}
-          onClick={() => {
-            createMutation.reset()
-            setDialogOpen(true)
-          }}
-        >
-          {tx('Paylaşım oluştur')}
-        </Button>
-      }
-    >
+    <Section flush
+    title={tx('Paylaşımlar')}
+    actions={readOnly || !large ? undefined :
+      <Button
+        size="sm"
+        disabled={!canCreate}
+        onClick={() => {
+          createMutation.reset()
+          setDialogOpen(true)
+        }}
+      >
+        {tx('Paylaşım oluştur')}
+      </Button>
+    }>
       <div className="space-y-4">
         {notice && <Notice tone="success">{notice}</Notice>}
         {!readOnly && !hasDownloadableReplica && (

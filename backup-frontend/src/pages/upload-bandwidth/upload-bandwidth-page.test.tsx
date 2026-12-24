@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { deleteBandwidthProfile, getBandwidthProfiles, getUploadBandwidth, setUploadBandwidth } from '@/features/upload-bandwidth/api'
+import { deleteBandwidthProfile, getBandwidthProfiles, getUploadBandwidth, saveBandwidthProfile, setUploadBandwidth } from '@/features/upload-bandwidth/api'
 import { ApiError } from '@/lib/api/client'
 import { SettingsLayout } from '@/pages/settings/settings-layout'
 import { UploadBandwidthPage } from './upload-bandwidth-page'
@@ -57,7 +57,7 @@ describe('upload bandwidth page', () => {
     await screen.findByRole('dialog')
     fireEvent.change(screen.getByLabelText('Hız sınırı'), { target: { value: '20' } })
     await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
-    await waitFor(() => expect(setUploadBandwidth).toHaveBeenCalledWith('tenant-a', { scope: 'tenant' }, 2_500_000))
+    await waitFor(() => expect(setUploadBandwidth).toHaveBeenCalledWith('tenant-a', { scope: 'tenant' }, 2_500_000, undefined))
   })
 
   it('guides to creating a profile when none exists', async () => {
@@ -76,6 +76,32 @@ describe('upload bandwidth page', () => {
     expect(deleteBandwidthProfile).not.toHaveBeenCalled()
     await userEvent.click(await screen.findByRole('button', { name: 'Profili sil' }))
     await waitFor(() => expect(deleteBandwidthProfile).toHaveBeenCalledWith('tenant-a', 'p1'))
+  })
+
+  it('keeps the time zone of a profile edited from another time zone', async () => {
+    setViewport(true)
+    const timeZoneId = 'Pacific/Chatham'
+    vi.mocked(getBandwidthProfiles).mockResolvedValue([{ id: 'p1', name: 'Gece', timeZoneId, windows: [] }])
+    mount()
+    await userEvent.click(await screen.findByRole('button', { name: /^İşlemler/ }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Düzenle' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Kaydet' }))
+    await waitFor(() => expect(saveBandwidthProfile).toHaveBeenCalledWith('tenant-a', expect.objectContaining({ id: 'p1', timeZoneId })))
+  })
+
+  it('keeps a profile with no time window last when sorting by window either way', async () => {
+    setViewport(true)
+    vi.mocked(getBandwidthProfiles).mockResolvedValue([
+      { id: 'p1', name: 'Aaa', timeZoneId: 'Europe/Istanbul', windows: [] },
+      { id: 'p2', name: 'Bbb', timeZoneId: 'Europe/Istanbul', windows: [{ dayOfWeek: 1, startTime: '01:00:00', endTime: '02:00:00', bytesPerSecond: 16_000 }] },
+    ])
+    mount()
+    await screen.findByRole('row', { name: /Aaa/ })
+    const header = () => screen.getByRole('button', { name: 'Zaman penceresi' })
+    for (let click = 0; click < 2; click++) {
+      await userEvent.click(header())
+      expect(header().closest('table')!.querySelectorAll('tbody tr')[1]).toHaveTextContent('Aaa')
+    }
   })
 
   it('shows an error with a retry when profiles cannot be loaded', async () => {

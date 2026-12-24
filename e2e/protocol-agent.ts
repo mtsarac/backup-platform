@@ -6,6 +6,7 @@ import { Api, apiUrl, createEnrollmentToken, enableAgentEnrollment, ensureTenant
 import type { Account } from './state'
 
 const CAPS = ['backup.file-system', 'backup.multi-destination', 'backup.quota-bounded-upload', 'mssql.backup.full', 'replica.agent-lifecycle', 'storage.agent-direct', 'storage.s3'].sort()
+const LOCAL_VOLUME = '/tmp/e2e-local-disk'
 
 export type ProtocolAgent = { agentId: string; hostName: string; ctx: APIRequestContext; headers: Record<string, string> }
 export type S5Tenant = { tenantId: string; tenantName: string; account: Account; tenant: Api; platform: Api }
@@ -41,9 +42,12 @@ export async function enrollAgent(t: S5Tenant, hostName: string): Promise<Protoc
 }
 
 export async function createJob(t: S5Tenant, agent: ProtocolAgent, name: string): Promise<string> {
+  const { id: storageConnectionId } = await t.tenant.call('POST', `/api/tenants/${t.tenantId}/storage-connections`, {
+    providerType: 'local', name, ownership: 'TenantManaged', configuration: { volume: LOCAL_VOLUME, agentId: agent.agentId },
+  })
   const job = await t.tenant.call('POST', `/api/tenants/${t.tenantId}/backup-jobs`, {
     name, agentId: agent.agentId, overlapPolicy: 'Queue',
-    configuration: { engine: 'mssql', database: 'master', host: 'sql-server', integratedSecurity: true, requiredVerifiedReplicaCount: 1, encryptionPolicy: 'Off', destinations: [{ storageProvider: 'local', storageConnectionId: null, storageExecutionLocation: 'Backend', isPrimary: true }] },
+    configuration: { engine: 'mssql', database: 'master', host: 'sql-server', integratedSecurity: true, requiredVerifiedReplicaCount: 1, encryptionPolicy: 'Off', destinations: [{ storageProvider: 'local', storageConnectionId, storageExecutionLocation: 'Backend', isPrimary: true }] },
   }, [200, 201], { 'Idempotency-Key': randomUUID() })
   return job.id
 }
@@ -63,18 +67,19 @@ export async function runOnce(t: S5Tenant, agent: ProtocolAgent, jobId: string, 
   }
   await post('start', { leaseToken, softwareVersion: '1.2.3', protocolVersion: '1.0', platform: 'linux' })
   if (opts.failureCode) { await post('complete', { leaseToken, status: 'Failed', failureCode: opts.failureCode }); return backup.runId }
+  const [{ storageConnectionId, storageTarget }] = backup.configuration.destinations
   const bytes = opts.bytes ?? 1_048_576
   const created = iso()
   const checksum = 'b'.repeat(64)
   const key = `${attemptId.replaceAll('-', '')}/backup.bak`
   await post('complete', {
     leaseToken, status: 'Succeeded',
-    destinations: [{ storageProvider: 'local', storageConnectionId: null, state: 'Verified', upload: 'Succeeded', verification: 'Verified', failureCode: null, key, objectMayRemain: false, startedAt: iso(-4_000), completedAt: iso(-1_000) }],
+    destinations: [{ storageProvider: 'local', storageConnectionId, state: 'Verified', upload: 'Succeeded', verification: 'Verified', failureCode: null, key, objectMayRemain: false, startedAt: iso(-4_000), completedAt: iso(-1_000) }],
     artifact: {
       sizeBytes: bytes, sourceChecksum: 'a'.repeat(64), artifactChecksum: checksum, checksumAlgorithm: 'sha256', createdAt: created,
       sourceMetadataJson: JSON.stringify({ engine: 'mssql', databaseName: 'master', backupType: 'Full', backupStartedAt: iso(-10_000), backupFinishedAt: iso(-5_000), backupVerification: { state: 'Passed', method: 'VerifyOnly' } }),
       appliedOptionsJson: JSON.stringify({ copyOnly: true, checksum: true, compression: true }),
-      replicas: [{ storageProvider: 'local', storageTarget: 'default', key, sizeBytes: bytes, checksum, checksumAlgorithm: 'sha256', verificationState: 'Verified', verificationMethod: 'ReadBack', createdAt: created, verifiedAt: created }],
+      replicas: [{ storageProvider: 'local', storageConnectionId, storageTarget, key, sizeBytes: bytes, checksum, checksumAlgorithm: 'sha256', verificationState: 'Verified', verificationMethod: 'ReadBack', createdAt: created, verifiedAt: created }],
     },
   })
   return backup.runId

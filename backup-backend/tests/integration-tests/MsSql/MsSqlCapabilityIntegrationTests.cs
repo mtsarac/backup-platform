@@ -100,10 +100,7 @@ public sealed class MsSqlCapabilityIntegrationTests(MsSqlFixture fixture)
     private async Task AssertClaimAsync(DatabaseCapabilitySet capabilities, DatabaseCapabilityId id, string statement, int acceptedError)
     {
         var support = capabilities.SupportOf(id);
-        if (support == DatabaseCapabilitySupport.Unknown)
-        {
-            return;
-        }
+        Assert.NotEqual(DatabaseCapabilitySupport.Unknown, support);
 
         var failure = await Assert.ThrowsAsync<SqlException>(() => fixture.ExecuteAsync(statement));
         var numbers = failure.Errors.Cast<SqlError>().Select(error => error.Number).ToArray();
