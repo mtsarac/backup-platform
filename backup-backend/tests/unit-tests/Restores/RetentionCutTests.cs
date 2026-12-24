@@ -58,6 +58,17 @@ public sealed class RetentionCutTests
             Members[member] = Members[member] with { IsRestorable = false };
         }
 
+        public void Keep(RetentionBackup backup) => Change(backup, item => item with { KeptByCustomer = true });
+
+        public void DeleteByHand(RetentionBackup backup) =>
+            Change(backup, item => item with { Copies = [.. item.Copies.Select(copy => copy with { Evidence = false, Going = true })] });
+
+        private void Change(RetentionBackup backup, Func<RetentionBackup, RetentionBackup> change)
+        {
+            var index = Backups.FindIndex(item => item.ArtifactId == backup.ArtifactId);
+            Backups[index] = change(Backups[index]);
+        }
+
         public RetentionCut Cut() => new(Backups, Members, Database,
             copy => Task.FromResult(!Lost.Contains(Backups.Single(backup => backup.Copies.Any(item => item.ReplicaId == copy.ReplicaId)).ArtifactId)));
 
@@ -66,6 +77,78 @@ public sealed class RetentionCutTests
             var expired = await Cut().ExpiredAsync(T0.AddDays(dueDay));
             return [.. Backups.Where(backup => backup.Copies.Any(copy => expired.Contains(copy.ReplicaId)))];
         }
+    }
+
+    private sealed record KeptHistory(History History, RetentionBackup OldFull, RetentionBackup Full, RetentionBackup EarlyLog,
+        RetentionBackup Differential, RetentionBackup Log, RetentionBackup KeptLog, RetentionBackup LaterLog);
+
+    private static KeptHistory BuildKeptHistory()
+    {
+        var history = new History();
+        var oldFull = history.Full(0, 10m, 20m);
+        history.Log(1, 20m, 30m);
+        var full = history.Full(2, 100m, 110m);
+        var earlyLog = history.Log(3, 110m, 120m);
+        var differential = history.Differential(4, full, 125m);
+        var log = history.Log(5, 120m, 130m);
+        var keptLog = history.Log(6, 130m, 140m);
+        var laterLog = history.Log(7, 140m, 150m);
+        history.Full(8, 200m, 210m);
+        history.Log(9, 210m, 220m);
+        return new(history, oldFull, full, earlyLog, differential, log, keptLog, laterLog);
+    }
+
+    [Fact]
+    public async Task A_kept_log_keeps_its_full_differential_and_logs_and_nothing_else()
+    {
+        var seed = BuildKeptHistory();
+        seed.History.Keep(seed.KeptLog);
+
+        var expired = await seed.History.ExpiredAsync(30);
+
+        Assert.Equal(seed.History.Backups.Take(2).Append(seed.EarlyLog).Append(seed.LaterLog).Select(backup => backup.ArtifactId),
+            expired.Select(backup => backup.ArtifactId));
+    }
+
+    [Fact]
+    public async Task A_kept_differential_keeps_only_its_full()
+    {
+        var seed = BuildKeptHistory();
+        seed.History.Keep(seed.Differential);
+
+        var expired = await seed.History.ExpiredAsync(30);
+
+        Assert.DoesNotContain(expired, backup => backup.ArtifactId == seed.Full.ArtifactId || backup.ArtifactId == seed.Differential.ArtifactId);
+        Assert.Contains(expired, backup => backup.ArtifactId == seed.Log.ArtifactId);
+        Assert.Contains(expired, backup => backup.ArtifactId == seed.OldFull.ArtifactId);
+    }
+
+    [Fact]
+    public async Task A_kept_backup_that_is_deleted_by_hand_protects_nothing()
+    {
+        var seed = BuildKeptHistory();
+        seed.History.Keep(seed.KeptLog);
+        seed.History.DeleteByHand(seed.KeptLog);
+
+        var expired = await seed.History.ExpiredAsync(30);
+
+        Assert.Contains(expired, backup => backup.ArtifactId == seed.Full.ArtifactId);
+        Assert.Contains(expired, backup => backup.ArtifactId == seed.Differential.ArtifactId);
+        Assert.Contains(expired, backup => backup.ArtifactId == seed.Log.ArtifactId);
+    }
+
+    [Fact]
+    public async Task A_kept_log_keeps_both_ways_while_its_differential_cannot_be_read()
+    {
+        var seed = BuildKeptHistory();
+        seed.History.Keep(seed.KeptLog);
+        seed.History.Unreadable(seed.Differential);
+
+        var expired = await seed.History.ExpiredAsync(30);
+
+        Assert.DoesNotContain(expired, backup => backup.ArtifactId == seed.Differential.ArtifactId || backup.ArtifactId == seed.EarlyLog.ArtifactId
+            || backup.ArtifactId == seed.Log.ArtifactId || backup.ArtifactId == seed.Full.ArtifactId);
+        Assert.Contains(expired, backup => backup.ArtifactId == seed.LaterLog.ArtifactId);
     }
 
     [Fact]

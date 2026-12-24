@@ -14179,6 +14179,8 @@ export interface components {
             /** @default false */
             restoreOnlyByDownload: boolean;
             version?: null | string;
+            /** @default false */
+            olderBackupsKept: boolean;
         };
         BackupLastRunView: {
             /** Format: uuid */

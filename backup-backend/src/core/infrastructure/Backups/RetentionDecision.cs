@@ -75,7 +75,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
                 row.Status == BackupStatus.Succeeded,
                 [.. row.Replicas.Where(replica => replica.VerificationState == "Verified" && replica.Status is not (BackupReplicaStatus.Deleted or BackupReplicaStatus.Quarantined))
                     .Select(replica => Copy(row.Artifact, replica))],
-                row.Artifact.RecoveryForkId ?? Guid.Empty, row.Artifact.FirstLsn ?? 0, row.Artifact.LastLsn ?? 0, row.Artifact.DifferentialBaseLsn);
+                row.Artifact.RecoveryForkId ?? Guid.Empty, row.Artifact.FirstLsn ?? 0, row.Artifact.LastLsn ?? 0, row.Artifact.DifferentialBaseLsn, row.Artifact.RetentionPinnedAt is not null);
         }).ToList();
         var evidence = backups.Where(backup => backup.Copies.Any(copy => copy.Evidence)).Select(backup => backup.ArtifactId).ToHashSet();
         var members = (await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId, now, cancellationToken))
@@ -104,6 +104,24 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
         }
 
         return approved;
+    }
+
+    private sealed class RecordedCopies : IStoredObjectProbe
+    {
+        public Task<bool> IsStoredAsync(BackupReplica replica, CancellationToken cancellationToken) => Task.FromResult(true);
+    }
+
+    public static async Task<IReadOnlySet<Guid>> KeptByRecordedCopiesAsync(PlatformDbContext context, TenantId tenantId, Guid jobId,
+        IReadOnlyCollection<Guid> artifactIds, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var copies = await context.BackupReplicas.AsNoTracking()
+            .Where(replica => replica.TenantId == tenantId && artifactIds.Contains(replica.ArtifactId)
+                && replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified")
+            .Select(replica => new { replica.Id, replica.ArtifactId }).ToListAsync(cancellationToken);
+        using var decision = new RetentionDecision(new RecordedCopies(), new BackupRetentionOptions().DeletionProbeBudget,
+            new AgentConnectivityOptions().OfflineTimeout);
+        var approved = await decision.ApproveAsync(context, tenantId, jobId, copies.Select(copy => copy.Id).ToArray(), byUser: false, now, cancellationToken);
+        return copies.Where(copy => !approved.Contains(copy.Id)).Select(copy => copy.ArtifactId).ToHashSet();
     }
 
     private static bool IsAttemptedBackendDelete(BackupReplica replica) =>
