@@ -254,7 +254,7 @@ describe('Backup computer page', () => {
     const section = within(await screen.findByRole('region', { name: 'Bu bilgisayarda bulunan veritabanları' }))
     expect(await section.findByText('ERP')).toBeVisible()
     expect(section.getAllByText('Son bilinen liste').length).toBeGreaterThan(0)
-    expect(section.getByText('Eski veri. Son veri: 2 Eki 2026 08:00')).toBeVisible()
+    expect(section.getByText('Liste güncel değil. Son güncelleme: 2 Eki 2026 08:00')).toBeVisible()
     expect(section.queryByText('Yedeklenemez')).not.toBeInTheDocument()
     expect(section.queryByText('Yedeklenebilir')).not.toBeInTheDocument()
   })

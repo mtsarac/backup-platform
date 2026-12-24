@@ -26,6 +26,7 @@ import { Pagination } from './pagination'
 
 export interface DataTableStaleData {
   lastDataAt?: string | null
+  partial?: boolean
 }
 
 export interface DataTablePagination {
@@ -193,11 +194,12 @@ function Loading({ caption }: { caption: string }) {
   </Card>
 }
 
-function StaleDataLine({ lastDataAt }: DataTableStaleData) {
-  const text = lastDataAt
-    ? tx('Eski veri. Son veri: {0}', { '0': formatDateTime(lastDataAt, tx('Bilinmiyor')) })
-    : tx('Eski veri. Son veri zamanı bilinmiyor.')
-  return <p className="min-h-5 truncate text-xs text-muted-foreground" title={text}>{text}</p>
+function StaleDataLine({ lastDataAt, partial }: DataTableStaleData) {
+  const time = lastDataAt ? formatDateTime(lastDataAt, tx('Bilinmiyor')) : null
+  const text = partial
+    ? time ? tx('Bazı sunucuların listesi güncel değil. En eski güncelleme: {0}', { '0': time }) : tx('Bazı sunucuların listesi güncel değil. Son güncelleme zamanı bilinmiyor.')
+    : time ? tx('Liste güncel değil. Son güncelleme: {0}', { '0': time }) : tx('Liste güncel değil. Son güncelleme zamanı bilinmiyor.')
+  return <p className="min-h-5 text-xs text-muted-foreground">{text}</p>
 }
 
 function FacetFilter({ facet }: { facet: DataTableFacet }) {
@@ -308,7 +310,7 @@ export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPen
       </Card>}
       {isPending ? <Loading caption={caption} /> : error ? <ErrorNotice title={tx('Veriler alınamadı')} error={error} onRetry={onRetry} /> : <div aria-busy={isFetching || undefined} className="space-y-4">
         {isFetching && <p role="status" className="sr-only">{tx('Güncelleniyor…')}</p>}
-        {staleData && rows.length > 0 && <StaleDataLine lastDataAt={staleData.lastDataAt} />}
+        {staleData && rows.length > 0 && <StaleDataLine {...staleData} />}
         {body}
         {pagination && <Pagination {...pagination} page={clampTo ?? pagination.page} />}
       </div>}

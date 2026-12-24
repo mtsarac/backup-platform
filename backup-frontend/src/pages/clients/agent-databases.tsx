@@ -90,15 +90,18 @@ export function AgentDatabases({ agentId, supported }: { agentId: string; suppor
       ...(['available', 'covered', 'unavailable', 'stale', 'locked'] as const).map(kind => ({ value: kind, label: kindLabel(kind), count: rows.filter(row => row.kind === kind).length })),
     ] },
   ]
-  const staleDetails = details.map(result => result.data).filter((detail): detail is DiscoveryInstanceDetail => Boolean(detail && isStaleList(detail)))
-  const lastDataAt = staleDetails.reduce<string | null>((latest, detail) =>
-    detail.databasesCheckedAt && (!latest || Date.parse(detail.databasesCheckedAt) > Date.parse(latest)) ? detail.databasesCheckedAt : latest, null)
+  const loaded = details.map(result => result.data).filter((detail): detail is DiscoveryInstanceDetail => Boolean(detail))
+  const staleDetails = loaded.filter(isStaleList)
+  const hasUnknownTime = staleDetails.some(detail => !detail.databasesCheckedAt)
+  const knownTimes = staleDetails.map(detail => detail.databasesCheckedAt).filter((at): at is string => Boolean(at))
+  const lastDataAt = hasUnknownTime ? null : knownTimes.reduce<string>((oldest, at) => Date.parse(at) < Date.parse(oldest) ? at : oldest, knownTimes[0] ?? '')
+  const partial = staleDetails.length > 0 && loaded.length > staleDetails.length
   return <Section card title={tx('Bu bilgisayarda bulunan veritabanları')} flush>
     {!supported
       ? <Notice tone="info">{tx('Bu bilgisayar veritabanı keşfini desteklemiyor.')}</Notice>
       : <QueryState isPending={instances.isPending} error={instances.error}>
         <DataTable rows={list.rows} columns={columns} keyExtractor={row => row.key} caption={tx('Bulunan veritabanları')}
-          staleData={staleDetails.length > 0 ? { lastDataAt } : undefined}
+          staleData={staleDetails.length > 0 ? { lastDataAt, partial } : undefined}
           sort={sortProps(state)} filtering={state.filtering}
           emptyMessage={tx('Bu bilgisayarda henüz veritabanı bulunamadı.')} noResultsMessage={tx('Aramanızla eşleşen veritabanı yok.')}
           onClearFilters={state.filtering ? state.clear : undefined}

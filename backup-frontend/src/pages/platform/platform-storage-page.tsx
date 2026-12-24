@@ -105,6 +105,9 @@ export function PlatformStoragePage() {
         return (
           <div className="min-w-0 space-y-1">
             <div className="text-sm font-semibold tabular-nums text-foreground">{formatBytes(used + reserved)}</div>
+            {!row.usageCurrent && (
+              <div className="text-xs text-muted-foreground">{tx('Son hesaplama')}: {formatDateTime(row.calculatedAt, tx('Bilinmiyor'))}</div>
+            )}
             {limit !== null && (
               <QuotaMeter
                 usedBytes={used}
