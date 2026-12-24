@@ -35,12 +35,13 @@ const secretItems = (transport: { secretUpdatedAt: string | null; updatedAt: str
 
 interface OpenFormProps { onCancel: () => void; onDirtyChange: (dirty: boolean) => void }
 
-function SecretControl({ label, transport, onSet, onClear, onDraftChange }: {
+function SecretControl({ label, transport, onSet, onClear, onDraftChange, onVersion }: {
   label: string
   onDraftChange: (typed: boolean) => void
   transport: { hasSecret: boolean }
-  onSet: { mutate: (value: string) => void; isPending: boolean; error: unknown; reset: () => void }
-  onClear: { mutate: () => void; isPending: boolean; error: unknown; reset: () => void }
+  onSet: { mutate: (value: string, options?: { onSuccess?: (saved: { version?: string | null }) => void }) => void; isPending: boolean; error: unknown; reset: () => void }
+  onClear: { mutate: (variables?: undefined, options?: { onSuccess?: (saved: { version?: string | null }) => void }) => void; isPending: boolean; error: unknown; reset: () => void }
+  onVersion?: (version: string | null | undefined) => void
 }) {
   useLanguage()
   const secret = useSecretValue()
@@ -50,7 +51,7 @@ function SecretControl({ label, transport, onSet, onClear, onDraftChange }: {
     event.preventDefault()
     const next = secret.take()
     onClear.reset()
-    onSet.mutate(next)
+    onSet.mutate(next, { onSuccess: saved => onVersion?.(saved.version) })
   }
   const error = onSet.error ?? onClear.error
   return <div className="space-y-3 border-t border-border pt-5">
@@ -72,7 +73,7 @@ function SecretControl({ label, transport, onSet, onClear, onDraftChange }: {
         who: tx("Bu kanaldan bildirim alan tüm çalışma alanları etkilenir."),
         reversible: tx("Evet. Yeni bir değer ayarlayabilirsiniz; silinen değer geri gelmez."),
       }}
-      confirmLabel={tx("Gizli değeri temizle")} pending={onClear.isPending} onConfirm={() => { onClear.mutate(); setConfirmClear(false) }} />
+      confirmLabel={tx("Gizli değeri temizle")} pending={onClear.isPending} onConfirm={() => { onClear.mutate(undefined, { onSuccess: saved => onVersion?.(saved.version) }); setConfirmClear(false) }} />
   </div>
 }
 
@@ -143,7 +144,7 @@ export function EmailTransportCard({ transport, onCancel, onDirtyChange }: { tra
       {save.isError && <ErrorNotice error={save.error} />}
       {save.isSuccess && <Notice tone="success">{tx("E-posta aktarımı kaydedildi.")}</Notice>}
     </form>
-    <SecretControl label={tx("SMTP parolası")} transport={transport} onSet={setSecret} onClear={clearSecret} onDraftChange={setSecretTyped} />
+    <SecretControl label={tx("SMTP parolası")} transport={transport} onSet={setSecret} onClear={clearSecret} onDraftChange={setSecretTyped} onVersion={setVersion} />
     </div>
   </Section>
 }
@@ -204,7 +205,7 @@ export function SmsTransportCard({ transport, onCancel, onDirtyChange }: { trans
       {save.isError && <ErrorNotice error={save.error} />}
       {save.isSuccess && <Notice tone="success">{tx("SMS aktarımı kaydedildi.")}</Notice>}
     </form>
-    {authentication !== 'none' && <SecretControl label={authentication === 'bearer' ? tx('Bearer token') : authentication === 'basic' ? tx('Parola') : tx('Header değeri')} transport={transport} onSet={setSecret} onClear={clearSecret} onDraftChange={setSecretTyped} />}
+    {authentication !== 'none' && <SecretControl label={authentication === 'bearer' ? tx('Bearer token') : authentication === 'basic' ? tx('Parola') : tx('Header değeri')} transport={transport} onSet={setSecret} onClear={clearSecret} onDraftChange={setSecretTyped} onVersion={setVersion} />}
     </div>
   </Section>
 }
@@ -262,7 +263,7 @@ export function WebhookTransportCard({ transport, onCancel, onDirtyChange }: { t
           {tx('Hedef: {0} · Saat: {1}. Ulaşmazsa', { '0': tested.target, '1': formatDateTime(tested.at) })} <Link to={platformPaths.failedDeliveries} className="underline">{tx('Başarısız gönderimler')}</Link> {tx('sayfasında görünür.')}
         </Notice>}
       </div>
-      {authentication !== 'none' && <SecretControl label={tx('Webhook gizli değeri')} transport={transport} onSet={setSecret} onClear={clearSecret} onDraftChange={setSecretTyped} />}
+      {authentication !== 'none' && <SecretControl label={tx('Webhook gizli değeri')} transport={transport} onSet={setSecret} onClear={clearSecret} onDraftChange={setSecretTyped} onVersion={setVersion} />}
     </div>
   </Section>
 }

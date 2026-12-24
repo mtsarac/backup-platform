@@ -9,6 +9,7 @@ import { setFeatureFlags } from '@/features/feature-flags/feature-flags'
 import { tx } from '@/lib/i18n'
 import { setViewportWidth } from '@/test/viewport'
 import { axeViolations } from '@/test/axe'
+import { ApiError } from '@/lib/api/client'
 import { actionName } from '@/lib/accessible-name'
 
 const retention = vi.hoisted(() => vi.fn())
@@ -107,6 +108,62 @@ describe('platform notification transports page', () => {
     await waitFor(() => expect(input.value).toBe(''))
     expect(document.body.innerHTML).not.toContain(SECRET)
     expect(JSON.stringify(client.getQueryCache().getAll().map((query) => [query.queryKey, query.state.data]))).not.toContain(SECRET)
+  })
+  it.each([
+    ['e-mail', 'E-posta (SMTP)', 'Yeni SMTP parolası', 'setEmailSecret', 'clearEmailSecret', 'updateEmailTransport'],
+    ['SMS', 'SMS ağ geçidi', 'Yeni Taşıyıcı kayıt anahtarı', 'setSmsSecret', 'clearSmsSecret', 'updateSmsTransport'],
+    ['webhook', 'Webhook', 'Yeni Webhook gizli değeri', 'setWebhookSecret', 'clearWebhookSecret', 'updateWebhookTransport'],
+  ] as const)('saves %s settings right after setting or clearing its secret without a reload', async (_label, title, secretLabel, setSecretKey, clearSecretKey, updateKey) => {
+    setFeatureFlags({ sms: true })
+    const first = email({ version: '10', host: 'smtp.example.com', port: 587, security: 'starttls', fromAddress: 'noreply@example.com', configured: true })
+    const afterSet = { ...first, version: '11', hasSecret: true }
+    const afterClear = { ...first, version: '12', hasSecret: false }
+    const smsWithSecret: SmsTransport = { ...sms, version: '11', authentication: 'bearer', endpoint: 'https://sms.example.com/send', hasSecret: true }
+    const initialTransports: NotificationTransports = {
+      email: first,
+      sms: { ...smsWithSecret, version: '10', hasSecret: false },
+      webhook: webhook({ version: '10', authentication: 'hmac' }),
+    }
+    let current = initialTransports
+    vi.mocked(api.getTransports).mockImplementation(async () => current)
+    vi.mocked(api[setSecretKey]).mockImplementation(async () => {
+      current = { ...initialTransports,
+        email: updateKey === 'updateEmailTransport' ? afterSet : initialTransports.email,
+        sms: updateKey === 'updateSmsTransport' ? smsWithSecret : initialTransports.sms,
+        webhook: updateKey === 'updateWebhookTransport' ? webhook({ version: '11', authentication: 'hmac', hasSecret: true }) : initialTransports.webhook }
+      return afterSet as never
+    })
+    vi.mocked(api[clearSecretKey]).mockImplementation(async () => {
+      current = initialTransports
+      return afterClear as never
+    })
+    vi.mocked(api[updateKey]).mockImplementation(async (input) => {
+      if (input.version !== '11' && input.version !== '12') throw new ApiError(409, { error: 'setting_changed' })
+      return (updateKey === 'updateSmsTransport' ? smsWithSecret : updateKey === 'updateWebhookTransport' ? webhook({ version: '12', authentication: 'hmac', hasSecret: false }) : afterClear) as never
+    })
+    const user = userEvent.setup()
+    renderPlatform(<PlatformNotificationTransportsPage />)
+    await open(title)
+    const card = within(await screen.findByRole('region', { name: title }))
+
+    await user.type(await card.findByLabelText(secretLabel), SECRET)
+    await user.click(card.getByRole('button', { name: 'Ayarla' }))
+    await waitFor(() => expect(api[setSecretKey]).toHaveBeenCalledWith(SECRET))
+    await user.click(card.getByRole('button', { name: 'Kaydet' }))
+    await waitFor(() => expect(api[updateKey]).toHaveBeenCalled())
+    expect(vi.mocked(api[updateKey]).mock.calls[0]![0].version).toBe('11')
+    expect(card.queryByText('Bu ayar siz düzenlerken başkası tarafından değiştirildi.')).not.toBeInTheDocument()
+    await waitFor(() => expect(card.getByRole('button', { name: 'Kaydet' })).toBeEnabled())
+
+    await user.click(card.getByRole('button', { name: 'Temizle' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Gizli değeri temizle' }))
+    await waitFor(() => expect(api[clearSecretKey]).toHaveBeenCalled())
+    expect(card.getByRole('button', { name: 'Kaydet' })).toBeEnabled()
+    await user.click(card.getByRole('button', { name: 'Kaydet' }))
+    await waitFor(() => expect(api[updateKey]).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(api[updateKey]).mock.calls[1]![0].version).toBe('12')
+    expect(card.queryByText('Bu ayar siz düzenlerken başkası tarafından değiştirildi.')).not.toBeInTheDocument()
   })
 
   it('clears the stored secret', async () => {
