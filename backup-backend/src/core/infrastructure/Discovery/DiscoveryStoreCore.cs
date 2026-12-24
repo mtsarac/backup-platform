@@ -191,7 +191,7 @@ internal sealed class DiscoveryStoreCore(Func<TenantId?, PlatformDbContext> open
             present.Count, present.Count(database => !database.IsSystem),
             present.Count(database => !database.IsSystem && database.State == DiscoveryDatabaseStates.Online && database.FullBackup != DiscoverySupportNames.Unsupported));
         var views = databases.Select(database => new DiscoveryDatabaseView(
-            database.Name, database.IsSystem, database.State, database.FullBackup, database.FullBackupReasonCode, database.Presence.ToString(), database.LastSeenAt,
+            database.Name, database.IsSystem, database.State, database.FullBackup, database.FullBackupReasonCode, database.RecoveryModel, database.Presence.ToString(), database.LastSeenAt,
             jobs.Where(job => DiscoveryJobMatcher.Covers(job.Configuration, instance, database.Name))
                 .Select(job => new DiscoveryJobReference(job.Id, job.Name, job.Enabled)).ToList())).ToList();
         return new DiscoveryInstanceDetail(ToSummary(instance, counts), views);

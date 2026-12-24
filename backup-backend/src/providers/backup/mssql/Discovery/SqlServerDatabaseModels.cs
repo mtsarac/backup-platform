@@ -74,7 +74,8 @@ public sealed record SqlServerDatabaseInfo(
     SqlServerSystemDatabase SystemDatabase,
     bool IsReadOnly,
     bool? IsTransparentDataEncrypted,
-    bool IsSnapshot)
+    bool IsSnapshot,
+    string? RecoveryModelDescription = null)
 {
     public bool IsSystem => SystemDatabase != SqlServerSystemDatabase.None;
 }

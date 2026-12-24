@@ -77,7 +77,8 @@ public sealed partial class SqlServerBackupProvider : IDatabaseBackupProvider
                         SqlServerDatabaseState.Unknown => DatabaseAvailability.Unknown,
                         _ => DatabaseAvailability.Unavailable
                     },
-                    SqlServerCapabilityEvaluator.EvaluateDatabase(instanceCapabilities, database)))
+                    SqlServerCapabilityEvaluator.EvaluateDatabase(instanceCapabilities, database),
+                    SqlServerInstanceInfoMapping.RecoveryModelName(database)))
                 .ToArray());
     }
 

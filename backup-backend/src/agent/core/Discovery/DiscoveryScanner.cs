@@ -381,6 +381,7 @@ public sealed partial class DiscoveryScanner
                     },
                     FullBackup = databaseSupport,
                     FullBackupReasonCode = databaseReason,
+                    RecoveryModel = database.RecoveryModel,
                 };
             })],
         };

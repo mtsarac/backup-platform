@@ -24,7 +24,7 @@ internal static class SqlServerDiscovery
 
     private const string DatabaseColumns = """
         SELECT d.database_id, d.name, d.state, d.user_access, d.recovery_model, d.compatibility_level,
-               d.is_read_only, d.is_encrypted, d.source_database_id
+               d.is_read_only, d.is_encrypted, d.source_database_id, d.recovery_model_desc
         FROM sys.databases AS d
         """;
 
@@ -140,7 +140,8 @@ internal static class SqlServerDiscovery
         CompatibilityLevel: GetInt(reader, 5),
         IsReadOnly: GetBool(reader, 6),
         IsEncrypted: GetBool(reader, 7),
-        SourceDatabaseId: GetInt(reader, 8));
+        SourceDatabaseId: GetInt(reader, 8),
+        RecoveryModelDescription: GetString(reader, 9));
 
     private static string? GetString(SqlDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? null : Convert.ToString(reader.GetValue(ordinal), System.Globalization.CultureInfo.InvariantCulture);

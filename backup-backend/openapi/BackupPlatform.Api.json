@@ -12285,6 +12285,12 @@
               "null",
               "string"
             ]
+          },
+          "recoveryModel": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -16709,6 +16715,7 @@
           "state",
           "fullBackup",
           "fullBackupReasonCode",
+          "recoveryModel",
           "presence",
           "lastSeenAt",
           "jobs"
@@ -16728,6 +16735,12 @@
             "type": "string"
           },
           "fullBackupReasonCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recoveryModel": {
             "type": [
               "null",
               "string"

@@ -100,6 +100,7 @@ internal sealed class DiscoveredDatabaseConfiguration : IEntityTypeConfiguration
         builder.Property(database => database.State).HasMaxLength(16).IsRequired();
         builder.Property(database => database.FullBackup).HasMaxLength(16).IsRequired();
         builder.Property(database => database.FullBackupReasonCode).HasMaxLength(64);
+        builder.Property(database => database.RecoveryModel).HasMaxLength(16);
         builder.Property(database => database.Presence).HasConversion<string>().HasMaxLength(16).IsRequired();
         builder.Property(database => database.FirstSeenAt).HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(database => database.LastSeenAt).HasColumnType("timestamp with time zone").IsRequired();

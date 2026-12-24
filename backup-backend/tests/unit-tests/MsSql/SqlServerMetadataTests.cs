@@ -249,6 +249,7 @@ public sealed class SqlServerMetadataTests
         int? compatibility = 160,
         int? sourceDatabaseId = null,
         bool? encrypted = false,
-        bool? readOnly = false) =>
-        new(id, name, state, UserAccess: 0, RecoveryModel: 1, compatibility, readOnly, encrypted, sourceDatabaseId);
+        bool? readOnly = false,
+        string? recoveryModelDescription = null) =>
+        new(id, name, state, UserAccess: 0, RecoveryModel: 1, compatibility, readOnly, encrypted, sourceDatabaseId, recoveryModelDescription);
 }

@@ -20,7 +20,8 @@ internal sealed record RawDatabaseRow(
     int? CompatibilityLevel,
     bool? IsReadOnly,
     bool? IsEncrypted,
-    int? SourceDatabaseId);
+    int? SourceDatabaseId,
+    string? RecoveryModelDescription);
 
 internal static class SqlServerMetadataMapper
 {
@@ -63,7 +64,8 @@ internal static class SqlServerMetadataMapper
             SystemDatabase: MapSystemDatabase(raw.DatabaseId),
             IsReadOnly: raw.IsReadOnly ?? false,
             IsTransparentDataEncrypted: raw.IsEncrypted,
-            IsSnapshot: raw.SourceDatabaseId is not null);
+            IsSnapshot: raw.SourceDatabaseId is not null,
+            RecoveryModelDescription: Clean(raw.RecoveryModelDescription));
     }
 
     public static SqlServerDatabaseState MapState(int? code) => code switch
