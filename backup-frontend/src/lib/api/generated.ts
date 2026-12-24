@@ -7581,6 +7581,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    channelKind?: string;
+                    status?: string;
                     Page?: string;
                     PageSize?: number;
                     Search?: string;
