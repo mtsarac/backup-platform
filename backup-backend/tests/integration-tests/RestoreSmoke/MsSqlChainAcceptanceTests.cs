@@ -77,14 +77,14 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
             var differential = await chain.BackUpAsync(BackupTypes.Differential);
             await chain.CommitAsync(6, "terminal kept");
             var terminal = await chain.TickAsync();
-            await chain.CommitAsync(7, "terminal excluded");
+            await chain.CommitLateAsync(7, "terminal excluded");
             await chain.BackUpAsync(BackupTypes.TransactionLog);
             await sql.ExecuteAsync($"ALTER DATABASE [{source}] SET RECOVERY BULK_LOGGED;");
             var beforeBulk = await chain.BackUpAsync(BackupTypes.TransactionLog);
             await sql.ExecuteAsync($"SELECT id, note INTO [{source}].dbo.bulk_copy FROM [{source}].dbo.ledger;");
             await chain.CommitAsync(8, "in bulk log");
             var bulkInside = await chain.TickAsync();
-            await chain.CommitAsync(9, "bulk endpoint");
+            await chain.CommitLateAsync(9, "bulk endpoint");
             await chain.TickAsync();
             var bulk = await chain.BackUpAsync(BackupTypes.TransactionLog);
             var afterBulk = await chain.TickAsync();
