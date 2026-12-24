@@ -1,3 +1,5 @@
+using System.Data.Common;
+using BackupPlatform.Infrastructure.Persistence;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Restores;
@@ -12,6 +14,7 @@ using BackupPlatform.StorageProviders.Abstractions;
 using Completion = BackupPlatform.Application.Backups.BackupCompletion;
 using WireChain = BackupPlatform.Contracts.Backups.BackupChainMetadata;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -793,6 +796,209 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
         Assert.Equal([BackupReplicaStatus.Available, BackupReplicaStatus.DeletePending], await StatusesAsync(tied));
     }
 
+    [Fact]
+    public async Task What_retention_keeps_can_be_repaired_and_what_it_retires_cannot()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await new Quota.QuotaWorld(fixture).AgentAsync();
+        var job = await AddChainJobAsync(harness, agent, Keep(10), missingProvider: "sftp");
+        var retired = await CompleteFullAsync(harness, store, agent, job, "retired-full", T0, Chain(T0.AddMinutes(1), first: ExactLsn, last: ExactLsn + 10));
+        var needed = await CompleteFullAsync(harness, store, agent, job, "needed-full", T0.AddDays(1),
+            Chain(T0.AddDays(1).AddMinutes(1), first: ExactLsn + 100, last: ExactLsn + 110));
+        await CompleteLogAsync(store, agent, job, "newer-log", T0.AddDays(20),
+            Chain(T0.AddDays(20).AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + 110, last: ExactLsn + 120));
+        var neededId = await ArtifactIdAsync(harness, needed.Id);
+        var retiredId = await ArtifactIdAsync(harness, retired.Id);
+        var sftp = job.Configuration.Destinations.Single(destination => destination.StorageProvider == "sftp").StorageConnectionId!.Value;
+        var repair = new ReplicaRepairStoreFacade(fixture.Options);
+        var now = T0.AddDays(25);
+
+        var kept = await repair.AdmitRepairAsync(agent.TenantId, neededId, sftp, null, now, default);
+        var expired = await repair.AdmitRepairAsync(agent.TenantId, retiredId, sftp, null, now, default);
+        var discovered = await repair.DiscoverEligibleRepairsAsync(now, 50, default, agent.TenantId);
+
+        Assert.True(kept.Allowed, kept.DenialCode);
+        Assert.Equal(ReplicaRepairFailureCodes.ArtifactExpired, expired.DenialCode);
+        Assert.Contains(discovered, operation => operation.ArtifactId == neededId);
+        Assert.DoesNotContain(discovered, operation => operation.ArtifactId == retiredId);
+        await using var context = fixture.CreatePlatformContext();
+        Assert.False(await context.ReplicaRepairRefusals.AnyAsync(refusal => refusal.ArtifactId == retiredId));
+        Assert.False(await context.AuditEvents.AnyAsync(audit => audit.TenantId == agent.TenantId && audit.TargetId == retiredId.ToString("D")
+            && audit.Action.Contains("repair")));
+    }
+
+    private sealed class DecisionCounter : DbCommandInterceptor
+    {
+        public int Count;
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("FROM backup_jobs", StringComparison.Ordinal) && command.CommandText.Contains("FOR SHARE", StringComparison.Ordinal))
+                Interlocked.Increment(ref Count);
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    public async Task Repair_discovery_decides_once_per_job_however_many_backups_have_expired(int expired)
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await new Quota.QuotaWorld(fixture).AgentAsync();
+        var job = await AddChainJobAsync(harness, agent, Keep(10), missingProvider: "sftp");
+        await CompleteFullAsync(harness, store, agent, job, "decided-full", T0, Chain(T0.AddMinutes(1), first: ExactLsn, last: ExactLsn + 10));
+        for (var index = 1; index <= expired; index++)
+        {
+            var at = index < expired ? T0.AddMinutes(index * 5) : T0.AddDays(20);
+            await CompleteLogAsync(store, agent, job, $"decided-log-{index}", at,
+                Chain(at.AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + index * 10, last: ExactLsn + index * 10 + 10));
+        }
+        var counter = new DecisionCounter();
+        var repair = new ReplicaRepairStoreFacade(new DbContextOptionsBuilder<PlatformDbContext>(fixture.Options).AddInterceptors(counter).Options);
+
+        var discovered = await repair.DiscoverEligibleRepairsAsync(T0.AddDays(25), 50, default, agent.TenantId);
+
+        Assert.Equal(expired + 1, discovered.Count);
+        Assert.Equal(1, counter.Count);
+    }
+
+    private sealed record KeptLog(StoreAgent Agent, BackupJob Job, Guid Full, Guid EarlyLog, Guid Kept, Guid LaterLog, Guid NewFull);
+
+    private async Task<KeptLog> SeedKeptLogAsync()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent, Keep(1));
+        var full = await CompleteFullAsync(harness, store, agent, job, "kept-base", T0, Chain(T0.AddMinutes(1), first: ExactLsn, last: ExactLsn + 10));
+        var runs = new List<BackupRun> { full };
+        foreach (var (name, hour, lsn) in new[] { ("early-log", 1, 10), ("kept-log", 2, 20), ("later-log", 3, 30) })
+        {
+            var at = T0.AddHours(hour);
+            runs.Add(await CompleteLogAsync(store, agent, job, name, at,
+                Chain(at.AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + lsn, last: ExactLsn + lsn + 10)));
+        }
+        runs.Add(await CompleteFullAsync(harness, store, agent, job, "next-full", T0.AddDays(2),
+            Chain(T0.AddDays(2).AddMinutes(1), first: ExactLsn + 100, last: ExactLsn + 110)));
+        var ids = new List<Guid>();
+        foreach (var run in runs) ids.Add(await ArtifactIdAsync(harness, run.Id));
+        return new KeptLog(agent, job, ids[0], ids[1], ids[2], ids[3], ids[4]);
+    }
+
+    [Fact]
+    public async Task A_backup_kept_between_marking_and_the_delete_brings_its_full_back()
+    {
+        var seed = await SeedKeptLogAsync();
+        var now = T0.AddDays(10);
+        var due = now.AddHours(2);
+        await ScanAsync(now);
+        Assert.Equal([BackupReplicaStatus.DeletePending, BackupReplicaStatus.DeletePending], await StatusesAsync([seed.Full, seed.Kept]));
+
+        var kept = await Retention().CancelDeleteAsync(seed.Agent.TenantId, seed.Kept, now.AddMinutes(10), default, Guid.NewGuid());
+        await ClaimAndCompleteAsync(seed.Agent.TenantId, due);
+        await ScanAsync(due);
+        await ClaimAndCompleteAsync(seed.Agent.TenantId, due.AddHours(2));
+
+        Assert.Equal(BackupArtifactCancelKind.Restored, kept.Kind);
+        Assert.Equal(
+            [BackupReplicaStatus.Available, BackupReplicaStatus.Available, BackupReplicaStatus.Available, BackupReplicaStatus.Deleted, BackupReplicaStatus.Available],
+            await StatusesAsync([seed.Full, seed.EarlyLog, seed.Kept, seed.LaterLog, seed.NewFull]));
+        Assert.Contains(await RangesAsync(seed.Agent.TenantId, seed.Job.Id, due), range => range.LatestAt == T0.AddHours(2).AddMinutes(1));
+    }
+
+    [Fact]
+    public async Task Once_a_kept_backup_is_deleted_by_hand_the_rest_expires_as_usual()
+    {
+        var seed = await SeedKeptLogAsync();
+        var now = T0.AddDays(10);
+        await ScanAsync(now);
+        await Retention().CancelDeleteAsync(seed.Agent.TenantId, seed.Kept, now, default, Guid.NewGuid());
+        await ClaimAndCompleteAsync(seed.Agent.TenantId, now.AddHours(2));
+        Assert.Equal(BackupReplicaStatus.Available, (await ReplicaOfAsync(seed.Full)).Status);
+
+        var deleted = await Retention().RequestDeleteAsync(seed.Agent.TenantId, seed.Kept, Guid.NewGuid(), now.AddHours(3), default);
+        await ScanAsync(now.AddHours(4));
+        await ClaimAndCompleteAsync(seed.Agent.TenantId, now.AddDays(2));
+
+        Assert.Equal(BackupArtifactDeleteKind.Requested, deleted.Kind);
+        Assert.Equal([BackupReplicaStatus.Deleted, BackupReplicaStatus.Deleted, BackupReplicaStatus.Deleted, BackupReplicaStatus.Available],
+            await StatusesAsync([seed.Full, seed.EarlyLog, seed.Kept, seed.NewFull]));
+    }
+
+    [Fact]
+    public async Task The_job_detail_says_older_backups_are_kept_for_a_kept_backup_past_the_keep_time()
+    {
+        var seed = await SeedKeptLogAsync();
+        var now = T0.AddDays(10);
+        var store = new PostgreSqlBackupUiStore(fixture.Options, new MutableTenantContext(seed.Agent.TenantId));
+        await ScanAsync(now);
+        await ClaimAndCompleteAsync(seed.Agent.TenantId, now.AddHours(2));
+        Assert.False((await store.GetJobAsync(seed.Agent.TenantId, seed.Job.Id, now.AddHours(3), default))!.OlderBackupsKept);
+
+        var other = await SeedKeptLogAsync();
+        await ScanAsync(now);
+        await Retention().CancelDeleteAsync(other.Agent.TenantId, other.Kept, now, default, Guid.NewGuid());
+
+        var detail = await new PostgreSqlBackupUiStore(fixture.Options, new MutableTenantContext(other.Agent.TenantId))
+            .GetJobAsync(other.Agent.TenantId, other.Job.Id, now.AddHours(3), default);
+
+        Assert.True(detail!.OlderBackupsKept);
+    }
+
+    private sealed class SelectCounter : DbCommandInterceptor
+    {
+        public int Count;
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("SELECT", StringComparison.Ordinal)) Interlocked.Increment(ref Count);
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    [Fact]
+    public async Task Marking_a_job_with_a_kept_log_asks_no_query_per_backup()
+    {
+        var counts = new List<int>();
+        foreach (var logs in new[] { 3, 30 })
+        {
+            await BackupStoreHarness.WithIsolatedDatabaseAsync(async harness =>
+            {
+                var store = harness.Store();
+                var agent = await harness.AddAgentAsync();
+                var job = await AddChainJobAsync(harness, agent, Keep(1));
+                await CompleteFullAsync(harness, store, agent, job, "counted-full", T0, Chain(T0.AddMinutes(1), first: ExactLsn, last: ExactLsn + 10));
+                BackupRun? last = null;
+                for (var index = 1; index <= logs; index++)
+                {
+                    var at = T0.AddMinutes(index * 5);
+                    last = await CompleteLogAsync(store, agent, job, $"counted-log-{index}", at,
+                        Chain(at.AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + index * 10, last: ExactLsn + index * 10 + 10));
+                }
+                var newest = await ArtifactIdAsync(harness, last!.Id);
+                await using (var context = harness.Database.CreatePlatformContext())
+                {
+                    await context.BackupArtifacts.Where(artifact => artifact.Id == newest)
+                        .ExecuteUpdateAsync(update => update.SetProperty(artifact => artifact.RetentionPinnedAt, T0.AddDays(1)));
+                }
+                var counter = new SelectCounter();
+                var options = new DbContextOptionsBuilder<PlatformDbContext>(harness.Database.Options).AddInterceptors(counter).Options;
+
+                var marked = await new RetentionStoreFacade(options).ApplyExpiredRetentionAsync(T0.AddDays(10), 1000, default);
+
+                Assert.Equal(0, marked.ReplicasMoved);
+                counts.Add(counter.Count);
+            });
+        }
+
+        Assert.Equal(counts[0], counts[1]);
+    }
+
     private async Task<RestorePointWindowView?> WindowAsync(TenantId tenantId, Guid jobId, DateTimeOffset now)
     {
         var service = new RestorePointService(new PostgreSqlRestorePointStore(fixture.Options, new MutableTenantContext(tenantId)), new FixedTime(now));
@@ -847,12 +1053,24 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
     }
 
     internal static async Task<BackupJob> AddChainJobAsync(BackupStoreHarness harness, StoreAgent agent, BackupRetentionPolicy? retention = null,
-        bool differentials = false, string provider = "central")
+        bool differentials = false, string provider = "central", string? missingProvider = null)
     {
         var connection = await BackupStoreHarness.EnsureConnectionAsync(harness.Database, agent.TenantId, provider);
         var configuration = new BackupConfiguration(DatabaseEngines.MsSql, "Database", "localhost", null, true, null,
             true, false, "default", "", false, "Preferred", "Preferred")
         { Destinations = [new BackupDestination(provider, connection.Id, true) { StorageExecutionLocation = BackupStorageExecutionLocation.Backend }] };
+        if (missingProvider is not null)
+        {
+            var missing = new StorageConnection(Guid.NewGuid(), agent.TenantId, $"Missing {missingProvider}", missingProvider,
+                StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>(), false, T0);
+            await using var seeding = harness.Database.CreatePlatformContext();
+            seeding.StorageConnections.Add(missing);
+            await seeding.SaveChangesAsync();
+            configuration = configuration with
+            {
+                Destinations = [.. configuration.Destinations, new BackupDestination(missingProvider, missing.Id) { StorageExecutionLocation = BackupStorageExecutionLocation.Backend }]
+            };
+        }
         BackupSchedule Schedule() => BackupSchedule.Create(true, "0 * * * *", "UTC", null, T0);
         var plan = new[] { BackupPlanEntry.Create(BackupTypes.Full, Schedule()), BackupPlanEntry.Create(BackupTypes.TransactionLog, Schedule()) };
         if (differentials) plan = [.. plan, BackupPlanEntry.Create(BackupTypes.Differential, Schedule())];

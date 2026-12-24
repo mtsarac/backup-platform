@@ -34,12 +34,12 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
         DateTimeOffset now,
         CancellationToken cancellationToken,
         Guid? excludeOperationId = null) =>
-        EvaluateRepairAsync(tenantId, artifactId, storageConnectionId, storageProvider, now, excludeOperationId, checkQuota: true, cancellationToken);
+        EvaluateRepairAsync(tenantId, artifactId, storageConnectionId, storageProvider, now, excludeOperationId, checkQuota: true, keptArtifacts: null, cancellationToken);
 
     public Task<ReplicaRepairAdmissionResult> RecheckAsync(ReplicaRepairOperation operation, CancellationToken cancellationToken) =>
         EvaluateRepairAsync(operation.TenantId, operation.ArtifactId,
             operation.StorageConnectionId == Guid.Empty ? null : operation.StorageConnectionId, operation.StorageProvider,
-            operation.CreatedAt, excludeOperationId: null, checkQuota: false, cancellationToken);
+            operation.CreatedAt, excludeOperationId: null, checkQuota: false, keptArtifacts: null, cancellationToken);
 
     private async Task<ReplicaRepairAdmissionResult> EvaluateRepairAsync(
         TenantId tenantId,
@@ -49,6 +49,7 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
         DateTimeOffset now,
         Guid? excludeOperationId,
         bool checkQuota,
+        IReadOnlySet<Guid>? keptArtifacts,
         CancellationToken cancellationToken)
     {
         await using var context = open(tenantId);
@@ -80,8 +81,9 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
         if (run is null)
             return new(false, "run_not_found", "Backup run not found.");
 
-        if (artifact.RetentionExpiresAt is { } expires && expires <= now && artifact.RetentionPinnedAt is null
-            && !await ReplicaRepairLookup.IsNewestSuccessfulAsync(context, tenantId, run.JobId, artifact.Id, cancellationToken))
+        if (NeedsRetentionDecision(artifact, now)
+            && !(keptArtifacts ?? await RetentionDecision.KeptByRecordedCopiesAsync(context, tenantId, run.JobId, [artifact.Id], now, cancellationToken))
+                .Contains(artifact.Id))
             return new(false, ReplicaRepairFailureCodes.ArtifactExpired, "Artifact has expired and cannot be repaired.");
 
         var snapshotDestinations = run.Configuration.Destinations;
@@ -190,6 +192,29 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
             return ReplicaRepairPersistence.Denied(quotaDecision);
 
         return new(true, null, null, artifact, targetDestination, selectedSource, candidateSources);
+    }
+
+    private static bool NeedsRetentionDecision(BackupArtifact artifact, DateTimeOffset now) =>
+        artifact.HasExpired(now) && artifact.RetentionPinnedAt is null;
+
+    private async Task<IReadOnlySet<Guid>> KeptAmongExpiredAsync(PlatformDbContext context, IReadOnlyCollection<BackupArtifact> candidates,
+        DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var expiredIds = candidates.Where(candidate => NeedsRetentionDecision(candidate, now)).Select(candidate => candidate.Id).ToArray();
+        var kept = new HashSet<Guid>();
+        if (expiredIds.Length == 0) return kept;
+        var owners = await (from artifact in context.BackupArtifacts.AsNoTracking()
+                            join attempt in context.BackupRunAttempts.AsNoTracking() on new { artifact.AttemptId, artifact.TenantId } equals new { AttemptId = attempt.Id, attempt.TenantId }
+                            join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
+                            where expiredIds.Contains(artifact.Id)
+                            select new { artifact.Id, artifact.TenantId, run.JobId }).ToListAsync(cancellationToken);
+        foreach (var job in owners.GroupBy(owner => (owner.TenantId, owner.JobId)))
+        {
+            await using var tenantContext = open(job.Key.TenantId);
+            kept.UnionWith(await RetentionDecision.KeptByRecordedCopiesAsync(tenantContext, job.Key.TenantId, job.Key.JobId,
+                job.Select(owner => owner.Id).ToArray(), now, cancellationToken));
+        }
+        return kept;
     }
 
     public async Task RecordRepairOrphanAsync(
@@ -379,16 +404,6 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
                 JOIN backup_runs run ON run."TenantId" = attempt."TenantId" AND run."Id" = attempt."RunId"
                 WHERE ({scopeId} = '00000000-0000-0000-0000-000000000000'::uuid OR artifact."TenantId" = {scopeId})
                     AND artifact."AcceptedAt" IS NOT NULL
-                    AND (artifact."RetentionExpiresAt" IS NULL OR artifact."RetentionExpiresAt" > {now} OR artifact."RetentionPinnedAt" IS NOT NULL
-                        OR artifact."Id" = (
-                            SELECT newest."Id" FROM backup_artifacts newest
-                            JOIN backup_run_attempts newest_attempt ON newest_attempt."Id" = newest."AttemptId" AND newest_attempt."TenantId" = newest."TenantId"
-                            JOIN backup_runs newest_run ON newest_run."Id" = newest_attempt."RunId" AND newest_run."TenantId" = newest_attempt."TenantId"
-                            WHERE newest."TenantId" = run."TenantId" AND newest_run."JobId" = run."JobId" AND newest_attempt."Status" = 4
-                                AND EXISTS (SELECT 1 FROM backup_replicas available WHERE available."TenantId" = newest."TenantId" AND available."ArtifactId" = newest."Id"
-                                    AND available."Status" = 'Available' AND available."VerificationState" = 'Verified')
-                            ORDER BY COALESCE(newest."AcceptedAt", newest."CreatedAt") DESC, newest."Id" DESC
-                            LIMIT 1))
                     AND attempt."Status" IN (4, 5, 6, 7)
                     AND (NOT {hasCursor} OR (artifact."CreatedAt", artifact."Id") < ({cursorTime}, {cursorId}))
                     AND EXISTS (
@@ -445,6 +460,8 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
                     .Where(r => candidateIds.Contains(r.ArtifactId)).ToListAsync(cancellationToken);
             var refusalsByDestination = refusalRows.ToDictionary(r => (r.ArtifactId, r.StorageConnectionId, r.StorageProvider));
 
+            var kept = await KeptAmongExpiredAsync(context, candidates, now, cancellationToken);
+
             var created = new List<ReplicaRepairOperation>();
             var examined = 0;
             foreach (var candidate in candidates)
@@ -453,6 +470,7 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
                 progress.CreatedAt = candidate.CreatedAt;
                 progress.Id = candidate.Id;
                 examined++;
+                if (NeedsRetentionDecision(candidate, now) && !kept.Contains(candidate.Id)) continue;
                 await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
                 var locked = await context.Database.SqlQuery<Guid>($"""
                     SELECT "Id" AS "Value" FROM backup_artifacts
@@ -495,7 +513,7 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
                     if (refusalsByDestination.TryGetValue((artifact.Id, destinationId, destination.StorageProvider), out var refusal)
                         && refusal.RefusedAt > now - AutomaticRefusalRetryInterval) continue;
                     var admission = await EvaluateRepairAsync(artifact.TenantId, artifact.Id, destination.StorageConnectionId,
-                        destination.StorageProvider, now, excludeOperationId: null, checkQuota: false, cancellationToken);
+                        destination.StorageProvider, now, excludeOperationId: null, checkQuota: false, kept, cancellationToken);
                     if (!admission.Allowed || admission.SelectedSource is null)
                     {
                         if (admission.DenialCode is { } denialCode && denialCode is not (ReplicaRepairFailureCodes.AlreadyVerified or "repair_already_in_progress"))
