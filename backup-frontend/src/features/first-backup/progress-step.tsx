@@ -13,7 +13,7 @@ import type { BackupRun } from '@/features/backups/types'
 import { RestoreTestStarter } from '@/features/restores/verification'
 import { useRestore } from '@/features/restores/hooks'
 import { useTenant } from '@/features/tenancy/use-tenant'
-import { formatBytes, formatDateTime } from '@/lib/format'
+import { formatBytes, formatDateTime, formatPercent } from '@/lib/format'
 import { restorePath } from '@/lib/routes'
 
 type Phase = 'preparing' | 'backing-up' | 'verifying' | 'done'
@@ -60,7 +60,7 @@ function ItemProgress({ runId, name, onFinished }: { runId: string; name: string
       <h3 className="font-medium text-foreground">{name}</h3>
       {phase === 'done' ? <StatusBadge level="safe">{phaseLabel(phase)}</StatusBadge> : <StatusBadge level="running">{phaseLabel(phase)}</StatusBadge>}
     </div>
-    <ProgressBar label={tx('{0}: ilerleme', { '0': name })} value={shown} valueText={shown == null ? phaseLabel(phase) : tx('{0}, %{1}', { '0': phaseLabel(phase), '1': Math.round(shown) })} />
+    <ProgressBar label={tx('{0}: ilerleme', { '0': name })} value={shown} valueText={shown == null ? phaseLabel(phase) : tx('{0} · {1}', { '0': phaseLabel(phase), '1': formatPercent(shown, { maximumFractionDigits: 0 }) })} />
     <p role="status" className="sr-only">{tx('{0}: {1}', { '0': name, '1': phaseLabel(phase) })}</p>
     {phase === 'done' && <div className="space-y-4">
       <p className="font-medium text-foreground">{tx('İlk yedeğiniz alındı ve doğrulandı')}</p>

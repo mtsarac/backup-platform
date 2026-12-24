@@ -1,4 +1,4 @@
-import { currentLocale, tx, useLanguage } from '@/lib/i18n'
+import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { oneOf, useUrlParams } from '@/features/lists/url-params'
@@ -24,7 +24,7 @@ import { RestoreStatusCard } from '@/features/restores/restore-status-card'
 import { canCancelRestore, databaseStateLabel, isActiveRestore, precheckLabel, verificationCheckLabel, restoreModeLabel, restoreProgressPercent, restoreStageLabel, safeRestoreCode, targetStateDescription, targetStateLabel, technicalChecks, dedupeChecks, checkResultLabel } from '@/features/restores/presentation'
 import type { RestorePrefill, RestoreStatus, RestoreView } from '@/features/restores/types'
 import { useTenant } from '@/features/tenancy/use-tenant'
-import { formatDateTime, formatDuration } from '@/lib/format'
+import { formatDateTime, formatDuration, formatPercent } from '@/lib/format'
 import { actionLabel, describeFailure } from '@/lib/api/failure-messages'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { statusLabel } from '@/lib/status'
@@ -35,7 +35,7 @@ function RestoreProgress({ stage, percent: rawPercent, at, label, status }: { st
   const tone = status === 'Failed' || status === 'AgentLost' ? 'error' : status === 'Cancelled' ? 'warning' : undefined
   return <div className="space-y-2">
     <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-      <p className="text-sm">{restoreStageLabel(stage)} · {percent == null ? tx('Yüzde bildirilmedi') : tx('%{0}', { '0': percent.toLocaleString(currentLocale(), { maximumFractionDigits: 1 }) })}</p>
+      <p className="text-sm">{restoreStageLabel(stage)} · {percent == null ? tx('Yüzde bildirilmedi') : formatPercent(percent)}</p>
       <p className="text-xs text-muted-foreground">{tx("Son bildirim:")}{' '}<RelativeTime value={at} /></p>
     </div>
     <ProgressBar label={label} value={percent} tone={tone} />

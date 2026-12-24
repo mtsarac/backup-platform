@@ -20,7 +20,7 @@ import { quotaStates, type StorageUsageRow, type EntitlementStatus } from '@/fea
 import { platformPaths } from '@/features/platform/paths'
 import { linkClass } from '@/components/ui/form-styles'
 import { useStorageUsage, useReconcileUsage, useRebuildUsage } from '@/features/platform/storage/hooks'
-import { formatBytes, formatDateTime } from '@/lib/format'
+import { formatBytes, formatDateTime, formatNumber } from '@/lib/format'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
 
 const subscriptionStatuses: readonly EntitlementStatus[] = ['Active', 'Suspended', 'Expired', 'NoSubscription']
@@ -156,12 +156,12 @@ export function PlatformStoragePage() {
     { label: tx("Politika sürümü"), value: String(row.policy.version) },
     { label: tx("Hesaplama modu"), value: row.accountingMode },
     { label: tx("Uygulama modu"), value: row.enforcementMode },
-    { label: tx("Uyarı eşiği (%)"), value: String(row.warningThreshold) },
-    { label: tx("Kritik eşik (%)"), value: String(row.criticalThreshold) },
-    { label: tx("Kullanılan (bayt)"), value: row.usedBytes === null ? '-' : String(row.usedBytes) },
-    { label: tx("Ayrılmış (bayt)"), value: row.reservedBytes === null ? '-' : String(row.reservedBytes) },
-    { label: tx("Limit (bayt)"), value: row.limitBytes === null ? '-' : String(row.limitBytes) },
-    { label: tx("Kalan (bayt)"), value: row.remainingBytes === null ? '-' : String(row.remainingBytes) },
+    { label: tx("Uyarı eşiği (%)"), value: formatNumber(row.warningThreshold) },
+    { label: tx("Kritik eşik (%)"), value: formatNumber(row.criticalThreshold) },
+    { label: tx("Kullanılan (bayt)"), value: formatNumber(row.usedBytes) },
+    { label: tx("Ayrılmış (bayt)"), value: formatNumber(row.reservedBytes) },
+    { label: tx("Limit (bayt)"), value: formatNumber(row.limitBytes) },
+    { label: tx("Kalan (bayt)"), value: formatNumber(row.remainingBytes) },
     { label: tx("Red kodu"), value: row.denialCode ?? '-' },
     { label: tx("Son hesaplama"), value: formatDateTime(row.calculatedAt, tx('Henüz hesaplanmadı')) },
   ]

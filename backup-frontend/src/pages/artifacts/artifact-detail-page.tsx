@@ -22,7 +22,7 @@ import { useRestores } from '@/features/restores/hooks'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { useAuth } from '@/features/auth/use-auth'
 import { type ErrorDescription, describeError, describeFailure } from '@/lib/api/failure-messages'
-import { formatDateTime } from '@/lib/format'
+import { formatBytes, formatDateTime, formatSeconds } from '@/lib/format'
 import { linkClass } from '@/components/ui/form-styles'
 import { storageProviderLabel } from '@/features/storage-connections/labels'
 import { useLargeScreen } from '@/hooks/use-large-screen'
@@ -35,9 +35,7 @@ function DeleteCountdown({ deleteAfter }: { deleteAfter: string }) {
     return () => window.clearInterval(timer)
   }, [])
   const seconds = Math.max(0, Math.ceil((new Date(deleteAfter).getTime() - now) / 1000))
-  const hours = Math.floor(seconds / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  return <p className="text-sm text-foreground">{seconds > 0 ? tx("Fiziksel silmeye kalan süre: {0} sa {1} dk {2} sn", { "0": hours, "1": minutes, "2": seconds % 60 }) : tx('Bekleme süresi doldu. Fiziksel silme işleminin başlaması bekleniyor.')} <span>{tx("En erken:")}{' '}{formatDateTime(deleteAfter)}</span></p>
+  return <p className="text-sm text-foreground">{seconds > 0 ? tx("Fiziksel silmeye kalan süre: {0}", { "0": formatSeconds(seconds) }) : tx('Bekleme süresi doldu. Fiziksel silme işleminin başlaması bekleniyor.')} <span>{tx("En erken:")}{' '}{formatDateTime(deleteAfter)}</span></p>
 }
 
 export function ArtifactDetail({ id, answers = true, verification = true, technical = true }: { id: string; answers?: boolean; verification?: boolean; technical?: boolean }) {
@@ -187,7 +185,7 @@ export function ArtifactDetail({ id, answers = true, verification = true, techni
           {visibleRepairError && <ErrorNotice title={tx("Onarım başarısız")} {...visibleRepairError} />}
           {activeRepairId && repairQuery.data && !repairFinished && <Notice tone="info" title={tx("Onarım işlemi devam ediyor")}
             action={large ? <Button variant="outline" size="sm" disabled={cancelRepair.isPending} onClick={handleCancelRepair}>{cancelRepair.isPending ? tx('İptal ediliyor…') : tx('Onarımı iptal et')}</Button> : undefined}>{tx("Durum:")}{' '}{repairQuery.data.status === 'InProgress' ? tx('Aktarılıyor ve doğrulanıyor') : tx('Sırada')}
-            {repairQuery.data.transferredBytes > 0 && tx(" · {0} MB aktarıldı", { "0": Math.round(repairQuery.data.transferredBytes / (1024 * 1024)) })}
+            {repairQuery.data.transferredBytes > 0 && tx(" · {0} aktarıldı", { "0": formatBytes(repairQuery.data.transferredBytes) })}
           </Notice>}
           {verification && artifact.backupMetadata?.engine !== 'file-system' && <ArtifactVerificationSection tenantId={tenantId} artifact={artifact} readOnly={!large} />}
           {technical && <ArtifactTechnical artifact={artifact} replication={artifact.replication && <ReplicationSection replication={artifact.replication} onRepair={(destination) => { if (repairFinished) setActiveRepairId(null); setRepairError(null); setRepairDestination(destination) }} repairingDestinationId={repairFinished ? null : repairingDestId} canRepair={canRepair && large} repairs={repairsQuery.data} />} />}

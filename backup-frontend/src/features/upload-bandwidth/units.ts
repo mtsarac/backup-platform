@@ -1,13 +1,13 @@
-import { currentLocale, tx } from '@/lib/i18n'
+import { tx } from '@/lib/i18n'
+import { formatNumber, formatSpeed } from '@/lib/format'
 const BYTES_PER_MBIT = 125_000
 
 export function formatBandwidth(bytesPerSecond: number): string {
-  const mbit = bytesPerSecond / BYTES_PER_MBIT
-  return `${mbit.toLocaleString(currentLocale(), { maximumFractionDigits: mbit < 10 ? 3 : 1 })} ${tx('Mbit/sn')}`
+  return formatSpeed(bytesPerSecond)
 }
 
 export function formatExactRate(bytesPerSecond: number): string {
-  return `${bytesPerSecond.toLocaleString(currentLocale())} ${tx('B/sn')}`
+  return `${formatNumber(bytesPerSecond)} ${tx('B/sn')}`
 }
 
 export const toInput = (bytesPerSecond: number) => String(bytesPerSecond / BYTES_PER_MBIT)

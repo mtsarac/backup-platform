@@ -1,6 +1,7 @@
 import { tx } from '@/lib/i18n'
 import type { BackupJob } from './types'
 import type { BackupJobHealth } from './health'
+import { formatPercent } from '@/lib/format'
 import { canRetryRun } from '@/features/backups/presentation'
 
 export type JobStatus = 'revoked' | 'attention' | 'running' | 'first' | 'manual' | 'paused' | 'current'
@@ -39,7 +40,7 @@ export function jobStatusLabel(status: JobStatus, percent?: number | null): stri
   switch (status) {
     case 'revoked': return tx('Bilgisayar iptal edildi')
     case 'attention': return tx('Dikkat gerekiyor')
-    case 'running': return percent == null ? tx('Çalışıyor') : tx('Çalışıyor %{0}', { '0': Math.round(percent) })
+    case 'running': return percent == null ? tx('Çalışıyor') : tx('Çalışıyor {0}', { '0': formatPercent(percent, { maximumFractionDigits: 0 }) })
     case 'first': return tx('İlk yedek bekleniyor')
     case 'manual': return tx('Elle çalışır')
     case 'paused': return tx('Durduruldu')
