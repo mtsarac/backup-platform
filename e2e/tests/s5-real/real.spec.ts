@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { english, realWorld, signIn, tenantUrl, watch, type RealWorld } from './support'
+import { english, openFileOperations, realWorld, signIn, tenantUrl, watch, type RealWorld } from './support'
 import { getObject, objectKey, putObject, removeObject, repairWithRealBytes, sha256 } from '../../s3-artifact'
 
 test.skip(process.env.E2E_STATE_FILE !== '.state-s5.json', 'Requires the isolated S5 stack; run e2e/s5-stack.sh and use its documented environment.')
@@ -13,7 +13,8 @@ test.beforeEach(async ({ context }) => { await english(context) })
 const runUrl = (id: string) => tenantUrl(w.t, `/backup-runs/${id}`)
 async function openDownload(page: Page, runId: string) {
   await page.goto(runUrl(runId))
-  await page.getByRole('tabpanel', { name: 'Summary' }).getByRole('button', { name: 'Download', exact: true }).click()
+  await openFileOperations(page)
+  await page.getByRole('tabpanel', { name: 'File operations' }).getByRole('button', { name: 'Download', exact: true }).click()
 }
 
 test.describe('download with SHA-256 check', () => {

@@ -56,15 +56,19 @@ for b in "${browsers[@]}"; do
 done
 docker compose -p bps2 -f docker-compose.yml -f e2e/compose/docker-compose.e2e-s2.yml down || true
 printf '\n=== starting S5 stack ===\n'
-bash e2e/s5-stack.sh || failed=1
-for b in "${browsers[@]}"; do
-  printf '\n=== S5 on %s ===\n' "$b"
-  if ! (cd e2e && env PUBLIC_HOST=localhost E2E_STATE_FILE=.state-s5.json E2E_BASE_URL=https://localhost:7273 E2E_API_URL=https://localhost:7273 bunx playwright test --project="$b" tests/s5 tests/s5-real); then
-    printf 'FAILED: S5 on %s\n' "$b"
-    failed=1
-  fi
-done
-docker compose -p bps5 -f docker-compose.yml -f e2e/compose/docker-compose.e2e-s5.yml down || true
+if bash e2e/s5-stack.sh; then
+  mapfile -t s5_env < <(bash e2e/s5-stack.sh env)
+  for b in "${browsers[@]}"; do
+    printf '\n=== S5 on %s ===\n' "$b"
+    if ! (cd e2e && env "${s5_env[@]}" bunx playwright test --project="$b" tests/s5 tests/s5-real); then
+      printf 'FAILED: S5 on %s\n' "$b"
+      failed=1
+    fi
+  done
+else
+  failed=1
+fi
+bash e2e/s5-stack.sh down || failed=1
 if [[ $failed -ne 0 ]]; then
   printf '\nrun-browsers: failures reported above\n' >&2
   exit 1

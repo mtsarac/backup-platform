@@ -53,6 +53,11 @@ export async function signIn(page: Page, account: Account) {
   await page.waitForURL((u) => u.pathname !== '/login')
 }
 
+export async function openFileOperations(page: Page) {
+  await page.getByRole('tab', { name: 'File operations' }).click()
+  await expect(page.getByRole('tabpanel', { name: 'File operations' })).toBeVisible()
+}
+
 /** Collects console errors/warnings, uncaught errors and failed (>=400) network responses. Expected failures can be allowed by status+path regex. */
 export function watch(page: Page, allow: { status: number; path: RegExp }[] = []) {
   const problems: string[] = []

@@ -129,7 +129,7 @@ test.describe('e-mail verification and password reset (needs a mail sink)', () =
     await p.getByLabel('Yeni şifre', { exact: true }).fill('short')
     await p.getByLabel('Yeni şifre (tekrar)').fill('short')
     await p.getByRole('button', { name: 'Şifreyi sıfırla' }).click()
-    await expect(p.getByRole('alert')).toContainText('en az 12 karakter')
+    await expect(p.getByRole('alert')).toContainText('en az 8 karakter')
 
     await p.getByLabel('Yeni şifre', { exact: true }).fill('password1234')
     await p.getByLabel('Yeni şifre (tekrar)').fill('password1234')
