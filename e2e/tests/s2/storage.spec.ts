@@ -401,7 +401,7 @@ test.describe('Quota view & empty/unprobed states', () => {
     await page.goto(`/tenants/${finiteTenant.tenantId}/storage`)
     await expect(page.getByRole('heading', { name: 'Depolama kullanımı' })).toBeVisible()
     await expect(page.getByText(/Toplam boyut:.*Kota:.*10/)).toBeVisible()
-    await expect(page.getByRole('row').filter({ hasText: 'Merkezi yönetilen depolama' }).first()).toBeVisible()
+    await expect(page.getByRole('row').filter({ hasText: 'Merkezi depolama' }).first()).toBeVisible()
 
     // Backend re-provisions DefaultStorageConnection.All on every GET, so mock zero items to exercise the empty-state CTA
     await page.route(`**/api/tenants/${finiteTenant.tenantId}/storage-connections`, (route) =>

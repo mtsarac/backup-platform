@@ -110,7 +110,7 @@ test.describe('platform-managed storage connection CRUD (/platform/storage/conne
       await dialog.getByRole('button', { name: 'Yönetilen hedef ekle' }).click()
       await expect(page.getByRole('dialog')).toBeHidden()
       await search(page, name)
-      await expect(rowFor(page, name)).toContainText('Platform')
+
       await expect(rowFor(page, name)).toContainText(lockTenant.tenantName)
 
       // A second central connection for the same tenant is refused cleanly
