@@ -303,7 +303,7 @@ describe('editing a section in place', () => {
     const paths = screen.getByLabelText('Seçilen dosya ve klasörler')
     fireEvent.change(paths, { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
-    expect(await screen.findByText('1–256 geçerli göreli yol girin.')).toBeInTheDocument()
+    expect(await screen.findByText('Yedeklenecek en az bir klasör veya dosya seçin.')).toBeInTheDocument()
     expect(saveBackupJob).not.toHaveBeenCalled()
     fireEvent.change(paths, { target: { value: 'b\nc' } })
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
