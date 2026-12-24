@@ -1,6 +1,7 @@
 using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.Contracts.Backups;
+using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Tasks;
 
@@ -45,8 +46,18 @@ public sealed partial class ReplicaRepairTaskWorker
         }
     }
 
-    private async Task CompleteAsync(ReplicaRepairTaskSnapshot task, ReplicaRepairCompletionRequest completion, CancellationToken cancellationToken) =>
-        await SendAsync(task, identity => _client.CompleteAsync(identity, task.OperationId, completion, cancellationToken), cancellationToken).ConfigureAwait(false);
+    private Task CompleteAsync(ReplicaRepairTaskSnapshot task, ReplicaRepairCompletionRequest completion, string? writtenKey, CancellationToken cancellationToken)
+    {
+        var refused = Failed(task, RepairFailure.ResultRefused, "The platform refused the repair result.");
+        var orphan = completion.OrphanKey ?? writtenKey;
+        ReplicaRepairCompletionRequest[] reports = orphan is null
+            ? [completion, refused]
+            : [completion, refused with { OrphanKey = orphan, OrphanQuarantine = completion.OrphanQuarantine }, refused];
+        return ResultDelivery.SendAsync(
+            report => BackupTaskLease.CallAsync(_identities, task.AgentId, identity => _client.CompleteAsync(identity, task.OperationId, report, cancellationToken), cancellationToken),
+            delay => Task.Delay(delay, _time, cancellationToken),
+            _logger, cancellationToken, reports);
+    }
 
     private async Task<AgentBackendResult<T>> SendAsync<T>(ReplicaRepairTaskSnapshot task,
         Func<AgentLocalIdentity, Task<AgentBackendResult<T>>> call, CancellationToken cancellationToken)

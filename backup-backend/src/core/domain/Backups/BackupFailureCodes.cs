@@ -30,6 +30,7 @@ public static class BackupFailureCodes
 
     public const string AgentNotConfigured = "AgentNotConfigured";
     public const string WalSegmentRemoved = "WalSegmentRemoved";
+    public const string ResultRefused = "ResultRefused";
 
     public const string Cancelled = "Cancelled";
     public const string AgentLost = "AgentLost";
@@ -63,7 +64,8 @@ public static class BackupFailureCodes
         [AgentNotConfigured] = false,
         [WalSegmentRemoved] = true,
         [StagingInvalid] = false,
-        [SnapshotFailed] = true
+        [SnapshotFailed] = true,
+        [ResultRefused] = false
     };
 
     public static IReadOnlyCollection<string> AgentReportable => AgentReported.Keys;

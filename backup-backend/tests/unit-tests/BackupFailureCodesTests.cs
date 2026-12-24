@@ -36,7 +36,8 @@ public sealed class BackupFailureCodesTests
         BackupFailureCodes.StorageHostKeyMismatch,
         BackupFailureCodes.ServerCertificateUntrusted,
         BackupFailureCodes.ServerTlsUnavailable,
-        BackupFailureCodes.AgentNotConfigured
+        BackupFailureCodes.AgentNotConfigured,
+        BackupFailureCodes.ResultRefused
     ];
 
     public static TheoryData<string> RetryableAgentCodes => new(Retryable);
@@ -47,7 +48,7 @@ public sealed class BackupFailureCodesTests
         "PreCheckFailed", "SqlBackupFailed", "VerificationFailed", "HashFailed", "StorageWriteFailed", "ReplicaVerificationFailed", "InternalError",
         "DatabaseUnavailable", "OperationTimedOut", "StorageUnavailable", "DatabaseNotFound", "InvalidConfiguration", "UnsupportedCapability",
         "AuthenticationFailed", "PermissionDenied", "StagingInvalid", "QuotaExceeded", "StorageInsufficientSpace", "EncryptionRequired", "SnapshotFailed", "StorageAuthenticationFailed", "StorageHostKeyMismatch",
-        "ServerCertificateUntrusted", "ServerTlsUnavailable", "AgentNotConfigured", "WalSegmentRemoved"
+        "ServerCertificateUntrusted", "ServerTlsUnavailable", "AgentNotConfigured", "WalSegmentRemoved", "ResultRefused"
     ];
 
     private static IEnumerable<string> AllDeclaredCodes() => typeof(BackupFailureCodes)

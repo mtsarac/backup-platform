@@ -7,8 +7,6 @@ namespace BackupPlatform.Agent.Core.Tasks;
 
 public sealed partial class DownloadTaskWorker
 {
-    private static readonly TimeSpan CompletionRetry = TimeSpan.FromSeconds(2);
-
     private async Task RenewLoopAsync(DownloadTaskSnapshot task, BackupTaskLease lease, CancellationTokenSource requestedCancel, CancellationToken cancellationToken)
     {
         try
@@ -45,13 +43,11 @@ public sealed partial class DownloadTaskWorker
             TransferredBytes = failure is null ? task.SizeBytes : 0,
             Checksum = failure is null ? task.Decrypt ? task.SourceChecksum : task.Checksum : null
         };
-        while (true)
-        {
-            var response = await BackupTaskLease.CallAsync(identities, null, identity => client.CompleteAsync(identity, task.SessionId, request, cancellationToken), cancellationToken).ConfigureAwait(false);
-            if (response.IsSuccess || !BackupTaskLease.IsRetryable(response.Failure)) return;
-            var delay = response.Failure.RetryAfter is { } retry && retry > CompletionRetry ? retry : CompletionRetry;
-            await Task.Delay(delay, time, cancellationToken).ConfigureAwait(false);
-        }
+        var refused = request with { Status = "Failed", FailureCode = DownloadAgentFailureCodes.ResultRefused, TransferredBytes = 0, Checksum = null };
+        await ResultDelivery.SendAsync(
+            report => BackupTaskLease.CallAsync(identities, null, identity => client.CompleteAsync(identity, task.SessionId, report, cancellationToken), cancellationToken),
+            delay => Task.Delay(delay, time, cancellationToken),
+            logger, cancellationToken, request, refused).ConfigureAwait(false);
     }
 
 }

@@ -85,6 +85,7 @@ public interface IBackupRunPlatformStore
     Task<BackupQuotaReservationResult> DecideMeasuredSizeAsync(BackupLeaseCommand command, long sizeBytes, CancellationToken cancellationToken);
     Task<BackupLeaseResult?> RenewLeaseAsync(BackupLeaseCommand command, TimeSpan leaseDuration, CancellationToken cancellationToken);
     Task<BackupMutationResult> RecordTransferAsync(BackupLeaseCommand command, BackupTransferIntent transfer, CancellationToken cancellationToken);
+    Task DiscardTransferCheckpointsAsync(BackupLeaseCommand command, CancellationToken cancellationToken);
     Task<BackupMutationResult> ReportProgressAsync(BackupLeaseCommand command, BackupProgress progress, CancellationToken cancellationToken);
     Task<BackupMutationResult> CompleteAttemptAsync(BackupLeaseCommand command, BackupCompletion completion, CancellationToken cancellationToken);
     Task<int> ExpireStaleAsync(DateTimeOffset now, CancellationToken cancellationToken);

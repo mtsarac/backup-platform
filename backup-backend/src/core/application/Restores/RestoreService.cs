@@ -337,6 +337,7 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         RestoreAgentFailureCodes.ServerTlsUnavailable => "The database server does not offer an encrypted connection; enable TLS on it or turn off connection encryption.",
         RestoreAgentFailureCodes.ProtocolVersionUnsupported => "The agent is too old or too new for this restore task; update the agent and start the restore again.",
         RestoreAgentFailureCodes.UnsupportedLayout => "The database files of this backup chain do not match its full backup, so the chain cannot be restored; choose an earlier point or take a new full backup.",
+        RestoreAgentFailureCodes.ResultRefused => "The server did not accept the result because the backup program does not fit this server; update the backup program.",
         RestoreFailureCodes.Cancelled => "The restore was cancelled.",
         RestoreFailureCodes.AgentLost => "The agent lease expired before the restore completed.",
         RestoreFailureCodes.NotClaimed => "No agent picked up the restore in time, so it was withdrawn without touching the target.",

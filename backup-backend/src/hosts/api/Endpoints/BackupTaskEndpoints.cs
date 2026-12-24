@@ -106,10 +106,14 @@ public static class BackupTaskEndpoints
     }
 
     private static async Task<IResult> CompleteAsync(Guid attemptId, BackupTaskCompletionRequest request, ICurrentAgent agent,
-        BackupOrchestrator service, CancellationToken cancellationToken)
+        BackupOrchestrator service, IBackupRunPlatformStore store, CancellationToken cancellationToken)
     {
         try { return Mutation(await service.CompleteAsync(agent.Identity!, attemptId, request, cancellationToken)); }
-        catch (ArgumentException) { return Invalid(); }
+        catch (ArgumentException)
+        {
+            await store.DiscardTransferCheckpointsAsync(service.Command(agent.Identity!, attemptId, request.LeaseToken), cancellationToken);
+            return Invalid();
+        }
     }
     private static async Task<IResult> RenewDeletionAsync(Guid replicaId, DeleteReplicaLeaseRequest request, ICurrentAgent agent,
         AgentReplicaDeletionService service, CancellationToken cancellationToken)

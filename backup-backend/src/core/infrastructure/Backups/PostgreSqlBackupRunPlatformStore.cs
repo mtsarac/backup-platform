@@ -133,6 +133,14 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
                 rows.Add(new TransferCheckpoint(command.TenantId, command.AttemptId, checkpoint.StorageProvider, checkpoint.DestinationId,
                     checkpoint.VerifiedByteOffset, checkpoint.ProviderState, command.Now));
             });
+    public async Task DiscardTransferCheckpointsAsync(BackupLeaseCommand command, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        await context.Set<TransferCheckpoint>().Where(checkpoint => checkpoint.TenantId == command.TenantId && checkpoint.AttemptId == command.AttemptId
+            && context.BackupRunAttempts.Any(attempt => attempt.TenantId == command.TenantId && attempt.AgentId == command.AgentId
+                && attempt.Id == command.AttemptId && attempt.LeaseToken == command.LeaseToken))
+            .ExecuteDeleteAsync(cancellationToken);
+    }
     public Task<BackupMutationResult> RecordTransferAsync(BackupLeaseCommand command, BackupTransferIntent transfer, CancellationToken cancellationToken) =>
         MutateAsync(command, run =>
         {

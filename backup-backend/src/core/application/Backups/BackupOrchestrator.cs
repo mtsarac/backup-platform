@@ -478,6 +478,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         BackupFailureCodes.WalSegmentRemoved => "The PostgreSQL server removed WAL files that the physical backup still needed; use the Streaming backup mode or raise wal_keep_size on the server.",
         BackupFailureCodes.SnapshotFailed => "The point-in-time snapshot of the source could not be created.",
         BackupFailureCodes.ChainAnchorMissing => "The full backup this one builds on is no longer available, so this backup could not be kept; take a new full backup.",
+        BackupFailureCodes.ResultRefused => "The server did not accept the result because the backup program does not fit this server; update the backup program.",
         BackupFailureCodes.Cancelled => "The backup was cancelled.",
         BackupFailureCodes.ScheduleGraceExpired => "The scheduled backup could not start within its grace period and was dropped.",
         BackupFailureCodes.AgentLost => "The agent lease expired before the backup completed.",
