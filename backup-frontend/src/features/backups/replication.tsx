@@ -22,6 +22,19 @@ export const copyKey = (destination: ReplicationDestination) => destination.stor
 export const repairOf = (destination: ReplicationDestination, repairs: readonly ReplicaRepairOperation[] | undefined) =>
   repairs?.find((repair) => destination.storageConnectionId ? repair.storageConnectionId === destination.storageConnectionId : repair.storageProvider === destination.storageProvider)
 
+const selfResolvingRefusals: Record<string, true> = { quota_exceeded: true, subscription_required: true, subscription_not_active: true, subscription_expired: true, storage_moving: true }
+
+const refusalText = (destination: ReplicationDestination) => {
+  const reason = failureMessage(destination.refusalCode, 'repairRefusal')
+  const retriesItself = Boolean(selfResolvingRefusals[destination.refusalCode ?? ''])
+  if (!destination.refusalAt) return retriesItself
+    ? tx("Otomatik onarım başlatılamadı: {0}. Platform kendiliğinden yeniden dener.", { "0": reason })
+    : tx("Otomatik onarım başlatılamadı: {0}.", { "0": reason })
+  return retriesItself
+    ? tx("Otomatik onarım başlatılamadı: {0}. Platform kendiliğinden yeniden dener. Son deneme: {1}.", { "0": reason, "1": formatDateTime(destination.refusalAt) })
+    : tx("Otomatik onarım başlatılamadı: {0}. Son deneme: {1}.", { "0": reason, "1": formatDateTime(destination.refusalAt) })
+}
+
 export function ReplicationBadge({ replication }: { replication?: ReplicationHealth | null }) {
   useLanguage()
   if (!replication) return null
@@ -65,7 +78,7 @@ function DestinationTable({ replication, repairs, onRepair, onCancel, canRepairC
   const states = [...new Set(replication.destinations.map(stateOf))]
   const table = useClientTable<ReplicationDestination, DestinationSortKey>({
     rows: replication.destinations,
-    searchText: (destination) => [nameOf(destination), storageProviderLabel(destination.storageProvider), statusLabel('destination', stateOf(destination)), destination.failureCode ? failureMessage(destination.failureCode) : '', destination.isPrimary ? tx('Birincil') : ''].join(' '),
+    searchText: (destination) => [nameOf(destination), storageProviderLabel(destination.storageProvider), statusLabel('destination', stateOf(destination)), destination.failureCode ? failureMessage(destination.failureCode) : '', destination.refusalCode ? failureMessage(destination.refusalCode) : '', destination.isPrimary ? tx('Birincil') : ''].join(' '),
     sortValue: (destination, key) => key === 'provider' ? nameOf(destination) : stateOf(destination),
     first: { provider: 'asc', state: 'asc' },
     defaultSort: { key: 'provider', dir: 'asc' },
@@ -77,6 +90,7 @@ function DestinationTable({ replication, repairs, onRepair, onCancel, canRepairC
     const broken = destination.state !== 'Verified'
     return <div className="space-y-1 text-sm">
       {!running && destination.state === 'Failed' && destination.failureCode && <p className="text-error">{failureMessage(destination.failureCode)}</p>}
+      {broken && !running && repair === undefined && destination.refusalCode && <p className="font-medium text-warning">{refusalText(destination)}</p>}
       {destination.objectMayRemain && destination.replicaStatus !== 'Quarantined' && <p className="text-warning">{tx("Hedefte tamamlanmamış bir dosya kalmış olabilir; saklama süreci bu dosyayı da kaldırır.")}</p>}
       {destination.replicaStatus === 'Quarantined' && <p className="text-warning">{tx("Bu replika karantinaya alınmıştır; sahipliği doğrulanmadan otomatik veya manuel olarak silinmez.")}</p>}
       {running && <RunningRepair repair={repair} />}

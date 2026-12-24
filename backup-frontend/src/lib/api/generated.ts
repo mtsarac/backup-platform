@@ -13948,6 +13948,9 @@ export interface components {
             /** Format: uuid */
             replicaId: null | string;
             replicaStatus: null | string;
+            refusalCode?: null | string;
+            /** Format: date-time */
+            refusalAt?: null | string;
         };
         BackupExecutionConfiguration: {
             engine?: string;

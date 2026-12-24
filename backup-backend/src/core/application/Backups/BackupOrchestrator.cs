@@ -43,7 +43,7 @@ public sealed record BackupReplicaView(Guid Id, string StorageProvider, string S
     int DeleteAttempts = 0, string? DeleteFailureCode = null, DateTimeOffset? DeleteNextAttemptAt = null,
     string DeletionExecutor = "Backend", bool WaitingForAgent = false, Guid? StorageConnectionId = null, DateTimeOffset? DeleteAbandonedAt = null);
 public sealed record BackupReplicationView(int RequiredVerifiedReplicas, int VerifiedReplicas, int DestinationCount, string Status, bool PolicySatisfied, IReadOnlyList<BackupDestinationHealthView> Destinations);
-public sealed record BackupDestinationHealthView(string StorageProvider, Guid? StorageConnectionId, bool IsPrimary, string State, string? FailureCode, string? FailureReason, bool ObjectMayRemain, Guid? ReplicaId, string? ReplicaStatus);
+public sealed record BackupDestinationHealthView(string StorageProvider, Guid? StorageConnectionId, bool IsPrimary, string State, string? FailureCode, string? FailureReason, bool ObjectMayRemain, Guid? ReplicaId, string? ReplicaStatus, string? RefusalCode = null, DateTimeOffset? RefusalAt = null);
 public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatformStore platformStore, TimeProvider time, BackupSchedulingOptions? scheduling = null, BackupRetentionOptions? retention = null, ITenantWrapKeyPlatformStore? wrapKeys = null,
     ArtifactRecoveryOptions? recovery = null, ITenantRecoveryKeyPlatformStore? tenantRecoveryKeys = null, IStorageCapacityProbeTrigger? probeTrigger = null)
 {

@@ -448,6 +448,28 @@ public sealed class BackupDeletionLifecycleIntegrationTests
     }
 
     [Fact]
+    public async Task CompletingTenantDeletionRemovesRepairRefusalsWithTheTenant()
+    {
+        await using var s = await ArrangeAsync(TimeSpan.FromDays(90));
+        await using (var context = s.Db.CreatePlatformContext())
+        {
+            context.ReplicaRepairRefusals.Add(new ReplicaRepairRefusal(Guid.NewGuid(), s.Agent.TenantId, s.ArtifactId, Guid.Empty,
+                "google-drive", "quota_exceeded", DateTimeOffset.UtcNow));
+            await context.SaveChangesAsync();
+        }
+
+        var secrets = new MemorySecrets();
+        var purge = new PostgreSqlTenantPurgeService(s.World.Options(), secrets, secrets);
+        var name = await RequestAndDeleteReplicasAsync(s);
+
+        Assert.Equal(TenantPurgeOutcome.Completed, await purge.CompleteAsync(s.Agent.TenantId, name, false, s.Actor, DateTimeOffset.UtcNow, default));
+
+        await using var read = s.Db.CreatePlatformContext();
+        Assert.Equal(0, await read.Database.SqlQueryRaw<long>("SELECT count(*) AS \"Value\" FROM replica_repair_refusals WHERE \"TenantId\" = {0}", s.Agent.TenantId.Value).SingleAsync());
+        Assert.False(await read.Tenants.AnyAsync(t => t.Id == s.Agent.TenantId));
+    }
+
+    [Fact]
     public async Task UnverifiableDatabaseCredentialsBlockEvenAForcedCompletion()
     {
         await using var s = await ArrangeAsync(TimeSpan.FromDays(90));

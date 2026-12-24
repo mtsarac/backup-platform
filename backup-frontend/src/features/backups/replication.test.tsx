@@ -115,6 +115,21 @@ describe('replication compliance rendering', () => {
     expect(screen.queryByText(/\(StorageHostKeyMismatch\)/)).not.toBeInTheDocument()
   })
 
+  it('names the automatic repair refusal when no repair was started for the destination', () => {
+    const refused = { ...destination('sftp', 'Failed'), refusalCode: 'quota_exceeded', refusalAt: '2026-10-11T12:00:00Z' }
+    render(<ReplicationSection replication={healthOf('Degraded', 1, 2, [refused, destination('central', 'Verified', null, true)])} />)
+    expect(screen.getByText(/Otomatik onarım başlatılamadı/)).toBeInTheDocument()
+    expect(screen.getByText(/Platform kendiliğinden yeniden dener/)).toBeInTheDocument()
+    expect(screen.getByText(failureMessage('quota_exceeded', 'repairRefusal'), { exact: false })).toBeInTheDocument()
+  })
+
+  it('omits the retry sentence for a refusal that does not go away by itself', () => {
+    const refused = { ...destination('sftp', 'Failed'), refusalCode: 'storage_connection_disabled', refusalAt: '2026-10-11T12:00:00Z' }
+    render(<ReplicationSection replication={healthOf('Degraded', 1, 2, [refused, destination('central', 'Verified', null, true)])} />)
+    expect(screen.getByText(/Otomatik onarım başlatılamadı/)).toBeInTheDocument()
+    expect(screen.queryByText(/Platform kendiliğinden yeniden dener/)).not.toBeInTheDocument()
+  })
+
   it('a Succeeded run with a degraded replication never shows a bare success', () => {
     state.run = makeRun({ status: 'Succeeded', replication: healthOf('Degraded', 2) })
     renderDetail()
