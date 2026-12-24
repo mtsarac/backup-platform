@@ -7,10 +7,10 @@ import type { PlatformSummary, SystemStatus, SystemStatusCertificate } from '../
 export interface Attention { key: string; text: string; to: string; level: StatusLevel }
 
 const certificateLabels: Record<string, () => string> = {
-  valid: () => tx('Geçerli'),
-  expiring: () => tx('Yakında doluyor'),
+  valid: () => tx('Etkin'),
+  expiring: () => tx('Süresi dolacak'),
   expired: () => tx('Süresi doldu'),
-  unreachable: () => tx('Ulaşılamadı'),
+  unreachable: () => tx('Unreachable'),
   unknown: () => tx('Bilinmiyor'),
   unusable: () => tx('Kullanılamıyor'),
 }
@@ -29,10 +29,9 @@ export function certificateVariant(state: string): 'success' | 'warning' | 'erro
 export const certificateSourceLabels: Record<string, string> = {
   get agent_mtls() { return tx('Bilgisayar sertifikaları (mTLS)') },
   get issuer() { return tx('Veren sertifika') },
-  get public_https() { return tx('Genel HTTPS sertifikası') },
-  get agent_credential() { return tx('Bilgisayar kimlik bilgisi gizli anahtarı') },
+  get public_https() { return `${tx('Genel')} HTTPS` },
+  get agent_credential() { return `${tx('Kimlik bilgisi')} ${tx('Gizli anahtar').toLocaleLowerCase(currentLocale())}` },
 }
-
 export function certificatePhrase(certificate: SystemStatusCertificate) {
   if (certificate.state === 'expiring' && certificate.daysRemaining !== null && certificate.daysRemaining >= 0) {
     return tx('{0} gün sonra doluyor', { '0': certificate.daysRemaining })
@@ -49,11 +48,8 @@ export function certificateDetail(certificate: SystemStatusCertificate) {
 }
 
 export function certificateExpiry(certificate: SystemStatusCertificate) {
-  if (!certificate.expiresAt) return tx('Son kullanma: {0}', { '0': tx('Bilinmiyor') })
-  const date = tx('Son kullanma: {0}', { '0': formatDateOnly(certificate.expiresAt, tx('Bilinmiyor')) })
-  return certificate.daysRemaining !== null && certificate.daysRemaining >= 0
-    ? `${date} · ${tx('{0} gün kaldı', { '0': certificate.daysRemaining })}`
-    : date
+  if (!certificate.expiresAt) return `${tx('Son kullanma:')} ${tx('Bilinmiyor')}`
+  return `${tx('Son kullanma:')} ${formatDateOnly(certificate.expiresAt, tx('Bilinmiyor'))}`
 }
 
 export function summaryAttention(data: PlatformSummary): Attention[] {
@@ -77,18 +73,18 @@ export function snapshotAttention(status: SystemStatus): Attention[] {
     const used = area.capacity.usedBytes !== null ? formatBytes(area.capacity.usedBytes) : tx('Bilinmiyor')
     const total = area.capacity.totalBytes !== null ? formatBytes(area.capacity.totalBytes) : tx('Bilinmiyor')
     const text = area.capacity.available
-      ? tx("{0} alanı: {1} / {2} kullanıldı", { '0': area.name, '1': used, '2': total })
-      : tx('{0} depolama alanı kullanılamıyor', { '0': area.name })
+      ? tx('{0}: {1}', { '0': area.name, '1': `${tx('Kullanılan')} ${used} / ${total}` })
+      : tx('{0}: {1}', { '0': area.name, '1': tx('Kullanılamıyor') })
     items.push({
       key: `area:${area.id}`,
-      text: area.sharedVolume ? `${text} (${tx('paylaşılan disk')})` : text,
+      text: area.sharedVolume ? `${text} (${tx('Ortak birim').toLocaleLowerCase(currentLocale())})` : text,
       to: platformPaths.storageAreas,
       level: area.state === 'Critical' || area.state === 'CapacityUnavailable' ? 'urgent' : 'attention',
     })
   }
   if (status.agents.silent > 0) items.push({
     key: 'silent',
-    text: tx("{0} yedekleme bilgisayarı {1} dakikadan uzun süredir sessiz.", { '0': status.agents.silent, '1': status.agents.silentThresholdMinutes }),
+    text: tx('{0} {1} {2} dakikadan uzun süredir sessiz.', { '0': status.agents.silent, '1': tx('Yedekleme bilgisayarları').toLocaleLowerCase(currentLocale()), '2': status.agents.silentThresholdMinutes }),
     to: `${platformPaths.agents()}?connectivity=offline`,
     level: 'attention',
   })
