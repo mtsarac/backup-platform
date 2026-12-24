@@ -15020,6 +15020,76 @@
           }
         }
       },
+      "BackupRunChainMemberView": {
+        "required": [
+          "runId",
+          "artifactId",
+          "backupType",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "artifactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "backupType": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "firstLsn": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "lastLsn": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "BackupRunChainView": {
+        "required": [
+          "id",
+          "admissionState",
+          "brokenReason",
+          "members"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "admissionState": {
+            "type": "string"
+          },
+          "brokenReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupRunChainMemberView"
+            }
+          }
+        }
+      },
       "BackupRunPage": {
         "required": [
           "items",
@@ -15220,6 +15290,16 @@
               "integer"
             ],
             "format": "int64"
+          },
+          "chain": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BackupRunChainView"
+              }
+            ]
           },
           "isSizeAnomaly": {
             "type": "boolean"

@@ -148,6 +148,6 @@ describe('job summary schedule', () => {
     const full = values.plan[0]!
     const plan = (['Full', 'Differential', 'TransactionLog'] as const).map(backupType => ({ ...full, backupType }))
     const text = () => String(summaryRows({ values: { ...values, plan }, agentLabel: '', connections: [] }).find(row => row.step === 'schedule')!.value)
-    expect(text()).toMatch(/^Tam yedekleme: .* · Fark yedeklemesi: .* · İşlem günlüğü yedeklemesi: /)
+    expect(text()).toMatch(/^Tam yedek: .* · Fark yedeği: .* · Günlük yedeği: /)
   })
 })

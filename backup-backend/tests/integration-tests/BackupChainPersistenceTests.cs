@@ -532,6 +532,71 @@ public sealed class BackupChainPersistenceTests(PostgreSqlFixture fixture) : ICl
     }
 
     [Fact]
+    public async Task A_run_view_names_its_chain_and_links_every_member_to_its_run()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        await CompleteFullAsync(harness, store, agent, job, "view-anchor", T0);
+        var differentialAt = T0.AddHours(1);
+        await CompleteDifferentialAsync(harness, store, agent, job, "view-differential", differentialAt,
+            Chain(differentialAt.AddMinutes(1), type: BackupTypes.Differential, last: ExactLsn + 50));
+        var firstLogAt = T0.AddHours(2);
+        await CompleteLogAsync(harness, store, agent, job, "view-log-one", firstLogAt,
+            Chain(firstLogAt.AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + 40, last: ExactLsn + 60));
+        var secondLogAt = T0.AddHours(3);
+        await CompleteLogAsync(harness, store, agent, job, "view-log-two", secondLogAt,
+            Chain(secondLogAt.AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + 60, last: ExactLsn + 80));
+
+        await using var context = fixture.CreatePlatformContext();
+        var runs = await context.BackupRuns.Where(item => item.TenantId == agent.TenantId)
+            .ToDictionaryAsync(item => item.IdempotencyKey, item => item.Id);
+        var chain = await context.BackupChains.SingleAsync(item => item.TenantId == agent.TenantId);
+        var ui = new PostgreSqlBackupUiStore(fixture.Options, new MutableTenantContext(agent.TenantId));
+        foreach (var key in new[] { "view-anchor", "view-differential", "view-log-one", "view-log-two" })
+        {
+            var view = await ui.GetRunAsync(agent.TenantId, runs[key], default);
+            Assert.NotNull(view);
+            Assert.NotNull(view.Chain);
+            Assert.Equal(chain.Id, view.Chain.Id);
+            Assert.Equal("Active", view.Chain.AdmissionState);
+            Assert.Null(view.Chain.BrokenReason);
+            Assert.Equal(new[] { BackupTypes.Full, BackupTypes.Differential, BackupTypes.TransactionLog, BackupTypes.TransactionLog },
+                view.Chain.Members.Select(member => member.BackupType));
+            Assert.Equal(
+                new[] { runs["view-anchor"], runs["view-differential"], runs["view-log-one"], runs["view-log-two"] },
+                view.Chain.Members.Select(member => member.RunId));
+            Assert.All(view.Chain.Members, member => Assert.NotNull(member.FirstLsn));
+            Assert.Contains(runs[key], view.Chain.Members.Select(member => member.RunId));
+        }
+    }
+
+    [Fact]
+    public async Task A_broken_chain_run_view_keeps_the_break_reason_and_the_earlier_members()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        await CompleteFullAsync(harness, store, agent, job, "broken-anchor", T0);
+        var at = T0.AddHours(1);
+        await CompleteLogAsync(harness, store, agent, job, "broken-log", at,
+            Chain(at.AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + 30, last: ExactLsn + 40));
+
+        await using var context = fixture.CreatePlatformContext();
+        var runs = await context.BackupRuns.Where(item => item.TenantId == agent.TenantId)
+            .ToDictionaryAsync(item => item.IdempotencyKey, item => item.Id);
+        var ui = new PostgreSqlBackupUiStore(fixture.Options, new MutableTenantContext(agent.TenantId));
+        var view = await ui.GetRunAsync(agent.TenantId, runs["broken-log"], default);
+        Assert.NotNull(view);
+        Assert.NotNull(view.Chain);
+        Assert.Equal("Broken", view.Chain.AdmissionState);
+        Assert.Equal("log-coverage", view.Chain.BrokenReason);
+        Assert.Equal([runs["broken-anchor"]], view.Chain.Members.Select(member => member.RunId));
+    }
+
+    [Fact]
     public async Task A_failed_log_upload_publishes_no_member_and_the_next_log_exposes_the_interval()
     {
         var harness = new BackupStoreHarness(fixture);

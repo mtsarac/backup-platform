@@ -30,7 +30,7 @@ import type { BackupAttempt, BackupRun } from '@/features/backups/types'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { describeFailure } from '@/lib/api/failure-messages'
-import { formatBytes, formatDateTime, formatDuration, formatNumber, formatPercent, formatSeconds } from '@/lib/format'
+import { formatBytes, formatClockTime, formatDateTime, formatDuration, formatNumber, formatPercent, formatSeconds } from '@/lib/format'
 import { ArtifactActions } from '@/features/artifacts/artifact-actions'
 import { ArtifactRetention, ArtifactSummary } from '@/features/artifacts/artifact-details'
 import { ArtifactTechnical } from '@/features/artifacts/artifact-technical'
@@ -66,6 +66,12 @@ function runTechnicalItems(run: BackupRun): TechnicalItem[] {
     { label: tx("İptal isteği"), value: formatDateTime(run.cancellationRequestedAt) },
     { label: tx("Bitiş"), value: formatDateTime(run.completedAt) },
     { label: tx("Yeniden deneme durumu"), value: retryStateLabels[retry.state] ?? retry.state },
+    ...(run.chain ? [
+      { label: tx("Zincir kimliği"), value: run.chain.id },
+      ...run.chain.members.filter(member => member.firstLsn != null && member.lastLsn != null)
+        .map(member => ({ label: tx("{0} LSN aralığı", { '0': statusLabel('backupType', member.backupType) }), value: `${member.firstLsn} - ${member.lastLsn}` })),
+      ...(run.chain.brokenReason ? [{ label: tx('Zincir kopma nedeni kodu'), value: run.chain.brokenReason }] : []),
+    ] : []),
     ...(run.status !== 'RetryPending' && retry.nextAttemptAt ? [{ label: tx("Sonraki deneme"), value: formatDateTime(retry.nextAttemptAt) }] : []),
     { label: tx("Çakışma politikası"), value: retry.overlapPolicy === 'Skip' ? tx('Aktif iş varsa atla') : tx('Sıraya al') },
     { label: tx("Yeniden deneme ilk gecikmesi"), value: formatSeconds(retry.policy.initialDelaySeconds) },
@@ -199,6 +205,7 @@ function BackupDetail({ id }: { id: string }) {
   const latest = run?.attempts.at(-1)
   const failureCode = run && (run.reasonCode ?? run.retry.lastFailureCode ?? (run.status === 'AgentLost' ? 'AgentLost' : null))
   const failure = describeFailure(failureCode)
+  const broken = run?.chain?.admissionState === 'Broken' ? describeFailure(run.chain.brokenReason) : undefined
   const retryable = (run: BackupRun) => canRetryRun(run.status) && run.currentAttemptNumber < run.retry.maxAttempts
   const failureNotice = (run: BackupRun) => ({
     title: tx("Yedekleme denemesi başarısız oldu"), ...failure,
@@ -254,7 +261,7 @@ function BackupDetail({ id }: { id: string }) {
               {isFeatureEnabled('sizeAnomaly') && run.sizeAnomalyStatus === 'SizeAnomalyWarning' && <Notice tone="warning">{tx("Yedek başarıyla tamamlandı. Boyut uyarısı yedeği geçersiz kılmaz; beklenmeyen veri değişikliklerini inceleyin.")}</Notice>}
               {isFeatureEnabled('sizeAnomaly') && run.sizeAnomalyStatus === 'BaselinePending' && <p className="text-sm text-muted-foreground">{tx("Karşılaştırma için en az 3 önceki başarılı yedek gerekir.")}</p>}
               <SizeAnomalyComparison run={run} />
-              {(run.status === 'Failed' || run.status === 'AgentLost') && (failure.certificateUntrusted && large
+              {(run.status === 'Failed' || run.status === 'AgentLost') && run.chain?.admissionState !== 'Broken' && (failure.certificateUntrusted && large
                 ? <TrustJobCertificate jobId={run.jobId}>{trust => <ErrorNotice {...failureNotice(run)} trust={trust} />}</TrustJobCertificate>
                 : <ErrorNotice {...failureNotice(run)} />)}
               <StagingSpaceFailure attempt={latest} />
@@ -263,7 +270,7 @@ function BackupDetail({ id }: { id: string }) {
               {run.status === 'Paused' && <Notice tone="warning">{run.pauseReason === 'PausedByNetworkError' ? tx('Ağ kesintisi nedeniyle aktarım duraklatıldı. Bağlantıyı kontrol edip Devam Et ile sürdürün.') : tx('Aktarım duraklatıldı. Hazırlanmış yedek korunur; Devam Et ile aynı baytlardan sürdürülür.')}</Notice>}
               {isActiveRun(run.status) && latest && <Section card title={tx("Güncel deneme")} description={tx("{0}. deneme · {1}", { "0": latest.number, "1": progressStageLabel(latest.progressStage) })}><AttemptProgress attempt={latest} /></Section>}
               <Section card title={tx("Yedekleme denemesi özeti")}>
-                <Facts columns={2}>
+                <Facts columns={3} className="gap-y-2">
                   <Fact label={tx("Veritabanı")}>{run.configuration.database}</Fact>
                   <Fact label={tx("Yedekleme bilgisayarı")}>{run.agentName ?? '-'}</Fact>
                   <Fact label={tx("Başlangıç")}>{formatDateTime(run.startedAt)}</Fact>
@@ -271,8 +278,23 @@ function BackupDetail({ id }: { id: string }) {
                   <Fact label={tx("Süre")}>{formatDuration(run.startedAt, run.completedAt)}</Fact>
                   <Fact label={tx("Boyut")}>{artifact ? formatBytes(artifact.sizeBytes) : '-'}</Fact>
                   <Fact label={tx("Yedek türü")}>{statusLabel('backupType', run.backupType)}</Fact>
+                  <Fact label={tx("Zincir")}>{run.chain ? <StatusBadge status={run.chain.admissionState} domain="chainState" /> : tx("Zincire ait değil")}</Fact>
                   <Fact label={tx("Saklama")}>{artifact?.retentionExpiresAt ? formatDateTime(artifact.retentionExpiresAt) : run.retention?.enabled ? formatSeconds(run.retention.keepForSeconds) : tx('Otomatik silme kapalı')}</Fact>
                 </Facts>
+                {run.chain && <div className="mt-2 space-y-1">
+                  {broken ? <Notice tone="warning" role="alert">{[broken.what, broken.action].filter(Boolean).join(' ')}</Notice>
+                    : <p className="text-sm text-muted-foreground">{tx("Zincir, birlikte geri yüklenen tam, fark ve günlük yedekleridir. Her satır aynı zincirin bir yedeğine gider.")}</p>}
+                  <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                    {run.chain.members.map((member) => <li key={member.artifactId}>
+                      <Link className={linkClass} to={`/tenants/${tenantId}/backup-runs/${member.runId}`}
+                        title={`${statusLabel('backupType', member.backupType)} · ${formatDateTime(member.createdAt)}`}
+                        aria-label={`${statusLabel('backupType', member.backupType)} · ${formatDateTime(member.createdAt)}`}>
+                        {statusLabel('backupType', member.backupType)} · {formatClockTime(member.createdAt)}
+                      </Link>
+                      {member.runId === run.id && <span className="ml-1 text-xs text-muted-foreground">({tx("Bu yedek")})</span>}
+                    </li>)}
+                  </ul>
+                </div>}
               </Section>
             </>}
             {tab === 'attempts' && <AttemptsTable attempts={run.attempts} onSummary={() => setTab('summary')} />}

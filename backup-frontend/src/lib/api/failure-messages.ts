@@ -89,6 +89,20 @@ const messages: Record<string, string> = {
   get chain_job_exists() { return tx("Bu veritabanının yedek zincirini başka bir iş tutuyor. Yedek türlerini o işe ekleyin ya da o işi devre dışı bırakın.") },
   get chain_required() { return tx("Henüz dayanılacak bir tam yedek yok. Önce tam yedek alın.") },
   get chain_anchor_missing() { return tx("Bu yedeğin dayanacağı tam yedek artık yok. Yeni bir tam yedek alın.") },
+  get 'replica-missing'() { return tx('Yedek kopyası depolamada bulunamadı.') },
+  get 'replica-size-mismatch'() { return tx('Kopyanın boyutu yedekle eşleşmiyor.') },
+  get 'replica-checksum-mismatch'() { return tx('Kopyanın içeriği yedekle eşleşmiyor.') },
+  get 'replica-read-failed'() { return tx('Yedek kopyası okunamadı.') },
+  get 'artifact-key-unavailable'() { return tx('Yedeğin şifre çözme anahtarı alınamadı.') },
+  get 'artifact-authentication-failed'() { return tx('Şifreli yedeğin bütünlüğü doğrulanamadı.') },
+  get 'source-checksum-mismatch'() { return tx('Çözülen yedek özgün dosyayla eşleşmiyor.') },
+  get 'log-coverage'() { return tx('Günlük yedeklerinde bir boşluk var; bu zincir artık kesintisiz geri yüklenemez.') },
+  get 'log-fork'() { return tx('Günlük yedekleri farklı bir veritabanı geçmişine ait; bu zincir artık kesintisiz geri yüklenemez.') },
+  get 'differential-base'() { return tx('Fark yedeği dayandığı tam yedekle eşleşmiyor; bu zincir artık kesintisiz geri yüklenemez.') },
+  get 'required-member'() { return tx('Zincirin gerekli bir yedeği artık yok; kesintisiz geri yükleme yapılamaz.') },
+  get 'external-full'() { return tx('Başka bir araçtan alınan tam yedek zinciri kesti; kesintisiz geri yükleme yapılamaz.') },
+  get 'external-log'() { return tx('Başka bir araçtan alınan günlük yedeği zinciri kesti; kesintisiz geri yükleme yapılamaz.') },
+  get 'reset-fork'() { return tx('Veritabanı kurtarma geçmişi sıfırlandı; bu zincir artık kesintisiz geri yüklenemez.') },
   get recovery_model_simple() { return tx("Veritabanı SIMPLE kurtarma modelinde, günlük yedeği alınamaz. Modeli FULL yapıp yeni bir tam yedek alın ya da günlük yedeğini kaldırın.") },
   get recovery_model_unknown() { return tx("Veritabanının kurtarma modeli henüz bilinmiyor. Önce tam yedek alın.") },
   get agent_backup_type_unsupported() { return tx("Yedekleme bilgisayarındaki program bu yedek türünü desteklemiyor. Programı güncelleyin.") },
@@ -321,9 +335,17 @@ export interface ErrorDescription {
 
 const certificateGuidance = { action: () => tx("Sunucu sizin sunucunuzsa sertifikasına güvenebilirsiniz; değilse sistem yöneticinize danışın.") }
 const isCertificateCode = (code: string | null | undefined) => code === 'ServerCertificateUntrusted' || code === 'server_certificate_untrusted'
+const chainBrokenGuidance = { action: () => tx('Yeni bir tam yedek alın.') }
 const guidance: Record<string, { dataImpact?: () => string; action?: () => string }> = {
   ServerCertificateUntrusted: certificateGuidance,
   server_certificate_untrusted: certificateGuidance,
+  'log-coverage': chainBrokenGuidance,
+  'log-fork': chainBrokenGuidance,
+  'differential-base': chainBrokenGuidance,
+  'required-member': chainBrokenGuidance,
+  'external-full': chainBrokenGuidance,
+  'external-log': chainBrokenGuidance,
+  'reset-fork': chainBrokenGuidance,
   'restore-role-privilege': { action: () => tx('Süper kullanıcı yetkisi olan bir PostgreSQL girişiyle yeniden deneyin.') },
   quota_exceeded: { action: () => tx("Depolama alanı açmak için yöneticinize danışın.") },
   quota_size_unknown: { action: () => tx("Bu işlem yapılamadı.") },

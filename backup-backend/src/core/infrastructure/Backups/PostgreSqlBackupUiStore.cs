@@ -76,7 +76,29 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
     {
         await using var context = new PlatformDbContext(options, tenant);
         var run = await BackupRunQueries.Runs(context).AsNoTracking().SingleOrDefaultAsync(run => run.TenantId == tenantId && run.Id == runId, cancellationToken);
-        return run is null ? null : (await RunViewsAsync(context, tenantId, [run], cancellationToken)).Single();
+        if (run is null) return null;
+        var view = (await RunViewsAsync(context, tenantId, [run], cancellationToken)).Single();
+        return view with { Chain = await RunChainAsync(context, tenantId, run, cancellationToken) };
+    }
+
+    private static async Task<BackupRunChainView?> RunChainAsync(PlatformDbContext context, TenantId tenantId, BackupRun run, CancellationToken cancellationToken)
+    {
+        var artifactChainId = run.Attempts.SelectMany(attempt => attempt.Artifacts)
+            .Select(artifact => artifact.ChainId).FirstOrDefault(id => id is not null);
+        var chain = artifactChainId is { } id
+            ? await context.BackupChains.AsNoTracking().SingleOrDefaultAsync(item => item.TenantId == tenantId && item.Id == id, cancellationToken)
+            : await context.BackupChains.AsNoTracking()
+                .Where(item => item.TenantId == tenantId && item.JobId == run.JobId && item.CreatedAt <= run.CreatedAt)
+                .OrderByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+        if (chain is null) return null;
+        var members = await (from artifact in context.BackupArtifacts.AsNoTracking()
+                             where artifact.TenantId == tenantId && artifact.ChainId == chain.Id
+                             join attempt in context.BackupRunAttempts.AsNoTracking() on artifact.AttemptId equals attempt.Id
+                             orderby artifact.CreatedAt, artifact.Id
+                             select new BackupRunChainMemberView(attempt.RunId, artifact.Id, artifact.BackupType, artifact.CreatedAt, artifact.FirstLsn, artifact.LastLsn))
+            .ToListAsync(cancellationToken);
+        return new BackupRunChainView(chain.Id, chain.AdmissionState.ToString(), chain.BrokenReason, members);
     }
 
     public async Task<BackupDashboardView> GetDashboardAsync(TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)

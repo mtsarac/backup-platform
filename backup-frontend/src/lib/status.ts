@@ -158,9 +158,21 @@ const dictionary = {
     NotRun: { level: 'neutral', get label() { return tx("Çalışmadı · NotRun") } },
   },
   backupType: {
-    Full: { level: 'neutral', get label() { return tx("Tam yedekleme") } },
-    Differential: { level: 'neutral', get label() { return tx("Fark yedeklemesi") } },
-    TransactionLog: { level: 'neutral', get label() { return tx("İşlem günlüğü yedeklemesi") } },
+    Full: { level: 'neutral', get label() { return tx("Tam yedek") } },
+    Differential: { level: 'neutral', get label() { return tx("Fark yedeği") } },
+    TransactionLog: { level: 'neutral', get label() { return tx("Günlük yedeği") } },
+  },
+  chainState: {
+    Active: { level: 'safe', get label() { return tx("Etkin") } },
+    Closed: { level: 'neutral', get label() { return tx("Kapatıldı") } },
+    Broken: { level: 'urgent', get label() { return tx("Koptu") } },
+  },
+  restorePartOutcome: {
+    Applied: { level: 'safe', get label() { return tx("Uygulandı") } },
+    Failed: { level: 'urgent', get label() { return tx("Başarısız") } },
+    Cancelled: { level: 'neutral', get label() { return tx("İptal edildi") } },
+    Pending: { level: 'pending', get label() { return tx("Bekliyor") } },
+    NotApplied: { level: 'neutral', get label() { return tx("Uygulanmadı") } },
   },
   verificationMethod: {
     ReadBack: { level: 'neutral', get label() { return tx("Geri okuma") } },

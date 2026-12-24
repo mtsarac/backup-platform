@@ -42,25 +42,16 @@ function RestoreProgress({ stage, percent: rawPercent, at, label, status }: { st
   </div>
 }
 
-const tabValues = ['summary', 'details', 'attempts', 'checks'] as const
+const tabValues = ['summary', 'details', 'attempts', 'parts', 'checks'] as const
 
 const yesNo = (value?: boolean) => value ? tx('Evet') : tx('Hayır')
-
-const partReasons: Record<string, () => string> = {
-  'replica-missing': () => tx('Yedek kopyası depolamada bulunamadı.'),
-  'replica-size-mismatch': () => tx('Kopyanın boyutu yedekle eşleşmiyor.'),
-  'replica-checksum-mismatch': () => tx('Kopyanın içeriği yedekle eşleşmiyor.'),
-  'replica-read-failed': () => tx('Yedek kopyası okunamadı.'),
-  'artifact-key-unavailable': () => tx('Yedeğin şifre çözme anahtarı alınamadı.'),
-  'artifact-authentication-failed': () => tx('Şifreli yedeğin bütünlüğü doğrulanamadı.'),
-  'source-checksum-mismatch': () => tx('Çözülen yedek özgün dosyayla eşleşmiyor.'),
-}
 
 function failedPart(restore: RestoreView | undefined, fallback: string) {
   const parts = restore?.result?.parts ?? []
   const part = parts.length > 1 ? parts.find((item) => item.outcome === 'Failed') : undefined
   if (!part) return undefined
-  return tx('{0}. parça ({1}): {2}', { '0': part.ordinal, '1': statusLabel('backupType', part.backupType), '2': partReasons[part.failureCode ?? '']?.() ?? fallback })
+  const reason = part.failureCode ? describeFailure(part.failureCode, 'restore').what : fallback
+  return tx('{0}. parça ({1}): {2}', { '0': part.ordinal, '1': statusLabel('backupType', part.backupType), '2': reason || fallback })
 }
 
 function technicalItems(restore: RestoreView): TechnicalItem[] {
@@ -72,6 +63,9 @@ function technicalItems(restore: RestoreView): TechnicalItem[] {
     { label: tx('Yedekleme bilgisayarı kimliği'), value: restore.agentId },
     { label: tx('Yedek kopyası kimliği'), value: restore.replicaId },
     ...(restore.target.host ? [{ label: tx('Hedef sunucu'), value: target }] : []),
+    ...(restore.chainId ? [{ label: tx('Zincir kimliği'), value: restore.chainId }] : []),
+    ...(restore.parts ?? []).filter(part => part.firstLsn != null && part.lastLsn != null)
+      .map(part => ({ label: tx('{0}. parça LSN aralığı', { '0': part.ordinal }), value: `${part.firstLsn} - ${part.lastLsn}` })),
     ...(restore.reason ? [{ label: tx('Sunucu mesajı'), value: restore.reason }] : []),
     ...(restore.targetState ? [{ label: tx('Hedef durumu kodu'), value: restore.targetState }] : []),
     { label: tx('Kaynak erişimi'), value: restore.sourceAccess === 'AgentLocal' ? tx('Yedekleme bilgisayarındaki kopya') : tx('Merkezi depolama') },
@@ -114,6 +108,12 @@ function RestoreDetail({ id }: { id: string }) {
   const title = restore ? restoreTitle(restore, databaseOfBackup) : ''
   const failure = describeFailure(restore?.failureCode, 'restore')
   const partFailure = failedPart(restore, failure.what)
+  const partRows: { ordinal: number; backupType: string; outcome: string; failureCode?: string | null }[] = restore?.result?.parts?.length ? restore.result.parts : restore?.parts ?? []
+  const chainDescription = partRows.length === 1
+    ? tx('Bu geri yükleme tek bir tam yedekten oluşur.')
+    : partRows.length > 1
+      ? tx('Bu geri yükleme {0} parçalı bir zincirden oluşur; parçalar sırayla uygulanır.', { '0': partRows.length })
+      : undefined
   function failureControl(code: string | null | undefined, cancelled = false) {
     if (!large || !restore || (!code && !cancelled)) return undefined
     const kind = cancelled ? 'retry' : describeFailure(code, 'restore').actionKind
@@ -136,6 +136,7 @@ function RestoreDetail({ id }: { id: string }) {
   const source = restore && <SettingRow name={tx("Kaynak yedek")} value={<>
     <span className="flex flex-wrap items-center gap-x-2">
       {artifact.data?.runId ? <Link className={linkClass} to={`/tenants/${tenantId}/backup-runs/${artifact.data.runId}`}>{sourceName}</Link> : <span>{sourceName}</span>}
+      {!fileRestore && artifact.data?.backupType && <span className="text-muted-foreground">· {statusLabel('backupType', artifact.data.backupType)}</span>}
       {sourceJob && <span className="text-muted-foreground">· {sourceJob}</span>}
     </span>
     {artifact.error && <p className="mt-1 text-sm text-muted-foreground">{tx("Yedek dosyasının ayrıntıları yüklenemedi; geri yükleme kaydı yine de kullanılabilir.")}</p>}
@@ -159,7 +160,9 @@ function RestoreDetail({ id }: { id: string }) {
           dataImpact={fileRestore ? tx('Başarısız veya iptal edilmiş işlemden sonra hedef dosyaları ve varsa korunan geri dönüş verilerini kontrol edin; elle müdahale gerekebilir.') : tx("Bu durum veritabanının sağlıklı olduğunu göstermez. Hedef veritabanının durumunu kontrol edin; elle müdahale gerekebilir.")}
           control={restore.status === 'Failed' ? failureControl(restore.failureCode) : restore.status === 'Cancelled' ? failureControl(null, true) : undefined} /></section>}
         <Tabs label={tx("Geri yükleme bölümleri")} idPrefix="restore" value={tab} onChange={value => update({ tab: value === 'summary' ? undefined : value }, { state: location.state })} items={[
-          { value: 'summary', label: tx('Özet') }, { value: 'details', label: tx('Seçenekler') }, { value: 'attempts', label: tx('Denemeler') }, { value: 'checks', label: tx('Doğrulama sonucu') },
+          { value: 'summary', label: tx('Özet') }, { value: 'details', label: tx('Seçenekler') }, { value: 'attempts', label: tx('Denemeler') },
+          ...(partRows.length > 0 ? [{ value: 'parts' as const, label: tx('Parçalar') }] : []),
+          { value: 'checks', label: tx('Doğrulama sonucu') },
         ]} />
         <div role="tabpanel" id={`restore-panel-${tab}`} aria-labelledby={`restore-tab-${tab}`} className="space-y-6">
           {tab === 'summary' && <>
@@ -171,6 +174,7 @@ function RestoreDetail({ id }: { id: string }) {
                 {!fileRestore && targetStateDescription(restore.targetState, restore.mode) && <p className="text-muted-foreground">{targetStateDescription(restore.targetState, restore.mode)}</p>}
               </>} />}>
               {source}
+              {chainDescription && <SettingRow name={tx("Zincir")} value={chainDescription} />}
               <SettingRow name={tx("Yedekleme bilgisayarı")} value={<span className="flex flex-wrap gap-x-4">
                 <span>{computer}</span>
                 <span>{tx("Mod")}: {fileRestore ? restore.mode === 'ReplaceExistingDatabase' ? tx('Mevcut dosyaların üzerine yazmaya izin ver') : tx('Mevcut dosyaların üzerine yazılmaz') : restoreModeLabel(restore.mode)}</span>
@@ -203,6 +207,20 @@ function RestoreDetail({ id }: { id: string }) {
               <RestoreProgress stage={attempt.progressStage} percent={attempt.progressPercent} at={attempt.progressAt} status={attempt.status} label={tx("{0}. deneme ilerlemesi", { "0": attempt.number })} />
               {attempt.failureCode && <ErrorNotice failureCode={attempt.failureCode} scope="restore" control={restore.purpose === 'Execution' ? failureControl(attempt.failureCode) : undefined} />}
             </article></li>)}</ol>}
+          </Section>}
+          {tab === 'parts' && <Section card title={tx("Uygulanan parçalar")}>
+            {partRows.length === 0 ? <EmptyState message={tx("Bu geri yüklemede parça bilgisi henüz yok; yedekleme bilgisayarı sonucu bildirdiğinde parçalar burada görünür.")} action={<Button onClick={() => void query.refetch()}>{tx("Yenile")}</Button>} /> : <ol className="divide-y divide-border text-sm">
+              {partRows.map((part, index) => {
+                const reason = part.outcome === 'Failed' ? (part.failureCode ? describeFailure(part.failureCode, 'restore').what : tx('Bu parça uygulanamadı.')) : undefined
+                return <li key={`${part.ordinal}:${index}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+                  <span className="font-medium">{tx('{0}. parça ({1})', { '0': part.ordinal, '1': statusLabel('backupType', part.backupType) })}</span>
+                  <span className="flex flex-wrap items-center gap-x-3">
+                    {reason && <span className="text-muted-foreground">{reason}</span>}
+                    <StatusBadge domain="restorePartOutcome" status={part.outcome} />
+                  </span>
+                </li>
+              })}
+            </ol>}
           </Section>}
           {tab === 'checks' && <Section card title={tx("Doğrulama sonucu")}>
             {restore.result ? <div className="space-y-4">
