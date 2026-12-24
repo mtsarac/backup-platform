@@ -14288,6 +14288,10 @@
                 "$ref": "#/components/schemas/RestorePointWindowView"
               }
             ]
+          },
+          "restoreOnlyByDownload": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -21701,6 +21705,10 @@
                 "$ref": "#/components/schemas/RestorePointTargetResolution"
               }
             ]
+          },
+          "restoreOnlyByDownload": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

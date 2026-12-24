@@ -62,7 +62,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
             var destination = replica.ExecutionLocation == BackupStorageExecutionLocation.Agent
                 ? $"{replica.OwningAgentId}/{replica.StorageProvider}/{replica.StorageTarget}"
                 : null;
-            return new(replica.Id, !going && !(revoked && destination is not null) && BackupRetrievability.CanStillBeRetrieved(artifact, replica, agentId), going, destination,
+            return new(replica.Id, !going && BackupRetrievability.CanStillBeRetrieved(artifact, replica, agentId, revoked), going, destination,
                 destination is null || replica.OwningAgentId == agentId.Value && local.Contains((replica.StorageProvider, replica.StorageTarget)));
         }
 
@@ -78,7 +78,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
                 row.Artifact.RecoveryForkId ?? Guid.Empty, row.Artifact.FirstLsn ?? 0, row.Artifact.LastLsn ?? 0, row.Artifact.DifferentialBaseLsn);
         }).ToList();
         var evidence = backups.Where(backup => backup.Copies.Any(copy => copy.Evidence)).Select(backup => backup.ArtifactId).ToHashSet();
-        var members = (await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId, DateTimeOffset.MinValue, DateTimeOffset.MaxValue, now, cancellationToken, existingOnly: true))
+        var members = (await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId, now, cancellationToken))
             .Select(member => member with { IsRestorable = evidence.Contains(member.ArtifactId) }).ToList();
         var requested = replicaIds.Where(replicas.ContainsKey).Select(id => replicas[id]).ToList();
         foreach (var replica in requested.Where(IsAttemptedBackendDelete))
@@ -162,8 +162,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
 
         IEnumerable<BackupReplica> Usable(BackupArtifact artifact, IEnumerable<BackupReplica> replicas) => replicas.Where(replica =>
             replica.Status == BackupReplicaStatus.Available
-            && !(agentStatus == AgentStatus.Revoked && replica.ExecutionLocation == BackupStorageExecutionLocation.Agent)
-            && BackupRetrievability.CanStillBeRetrieved(artifact, replica, agentId));
+            && BackupRetrievability.CanStillBeRetrieved(artifact, replica, agentId, agentStatus == AgentStatus.Revoked));
 
         var target = rows.SingleOrDefault(row => row.Artifact.Id == artifactId);
         if (target is null || !Usable(target.Artifact, target.Replicas).Any()) return new(BackupDeleteWarning.None);

@@ -171,23 +171,20 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
                 item.CreatedAt, item.ClosedAt, item.LastMemberAt, item.BrokenReason))
             .FirstOrDefaultAsync(cancellationToken);
         RestorePointWindowView? window = null;
+        var onlyByDownload = false;
         if (jobId is not null)
         {
-            var windowStart = await context.BackupChains.AsNoTracking()
-                .Where(item => item.TenantId == tenantId && item.JobId == jobId)
-                .OrderByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id)
-                .Select(item => (DateTimeOffset?)item.CreatedAt).FirstOrDefaultAsync(cancellationToken);
-            if (windowStart is { } start)
-            {
-                var members = await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId.Value, start, now, now, cancellationToken);
-                window = RestorePointWindow.From(RestorePointResolver.Resolve(members, null, now).Paths, rows.FirstOrDefault()?.Job.RetentionPolicy.KeepFor);
-            }
+            var members = await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId.Value, now, cancellationToken);
+            var resolution = RestorePointResolver.Resolve(members, null, now);
+            window = RestorePointWindow.From(resolution.Paths, rows.FirstOrDefault()?.Job.RetentionPolicy is { Enabled: true } policy ? (policy.KeepFor, now) : null);
+            onlyByDownload = members.Count > 0 ? resolution.RestoreOnlyByDownload
+                : await RestorePointMemberQuery.OnlyByDownloadWithoutChainAsync(context, tenantId, jobId.Value, now, cancellationToken);
         }
         return rows.Select(row =>
         {
             var view = BackupOrchestrator.ToView(row.Job, now);
             var last = row.LastRun;
-            return view with { AgentName = row.AgentName, AgentRevoked = row.AgentRevoked, Chain = chain, RestorableWindow = window, LastRun = last is null ? null : new(last.Id, BackupOrchestrator.RunStatus(last.Status, last.CancellationRequestedAt), last.CreatedAt, last.StartedAt, last.CompletedAt, last.TerminalReason) };
+            return view with { AgentName = row.AgentName, AgentRevoked = row.AgentRevoked, Chain = chain, RestorableWindow = window, RestoreOnlyByDownload = onlyByDownload, LastRun = last is null ? null : new(last.Id, BackupOrchestrator.RunStatus(last.Status, last.CancellationRequestedAt), last.CreatedAt, last.StartedAt, last.CompletedAt, last.TerminalReason) };
         }).ToArray();
     }
 
