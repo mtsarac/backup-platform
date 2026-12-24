@@ -15,7 +15,7 @@ export const DESKTOP = { width: 1440, height: 900 }
 /** Clears persisted throttle buckets on the isolated bps1 Postgres container between throttle-heavy spec files; never touches the shared bpe2e stack. */
 export function resetIsolatedThrottle() {
   if (!isIsolatedStack) return
-  execFileSync('docker', ['exec', 'bps1-postgres', 'psql', '-U', 'postgres', '-d', 'backup_platform_dev', '-q', '-c', 'TRUNCATE login_throttle_entries;'])
+  execFileSync('docker', ['exec', process.env.E2E_POSTGRES_CONTAINER ?? 'bps1-postgres', 'psql', '-U', 'postgres', '-d', 'backup_platform_dev', '-q', '-c', 'TRUNCATE login_throttle_entries;'])
 }
 
 /** Collects console errors/warnings, page errors, failed requests and 4xx/5xx responses; `allow` filters expected ones (e.g. a deliberate 401/400/429). */

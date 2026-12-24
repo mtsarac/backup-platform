@@ -60,7 +60,9 @@ jobs:
           bash e2e/s2-stack.sh
       - name: Start S5 stack
         if: matrix.slice == 'S5'
-        run: bash e2e/s5-stack.sh
+        run: |
+          bash e2e/s5-stack.sh
+          bash e2e/s5-stack.sh env >> "$GITHUB_ENV"
       - name: Playwright S1
         if: matrix.slice == 'S1'
         working-directory: e2e

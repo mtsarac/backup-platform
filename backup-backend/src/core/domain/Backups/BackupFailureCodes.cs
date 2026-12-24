@@ -30,6 +30,9 @@ public static class BackupFailureCodes
 
     public const string AgentNotConfigured = "AgentNotConfigured";
     public const string WalSegmentRemoved = "WalSegmentRemoved";
+    public const string ResultRefused = "ResultRefused";
+    public const string ResultNotAccepted = "ResultNotAccepted";
+    public const string ServerOutdated = "ServerOutdated";
 
     public const string Cancelled = "Cancelled";
     public const string AgentLost = "AgentLost";
@@ -63,14 +66,16 @@ public static class BackupFailureCodes
         [AgentNotConfigured] = false,
         [WalSegmentRemoved] = true,
         [StagingInvalid] = false,
-        [SnapshotFailed] = true
+        [SnapshotFailed] = true,
+        [ResultRefused] = false,
+        [ResultNotAccepted] = false
     };
 
     public static IReadOnlyCollection<string> AgentReportable => AgentReported.Keys;
 
     public static bool IsAgentReportable(string? code) => code is not null && AgentReported.ContainsKey(code);
 
-    public static bool IsPlatformGenerated(string? code) => code is ChainAnchorMissing;
+    public static bool IsPlatformGenerated(string? code) => code is ChainAnchorMissing or ServerOutdated;
 
     public static bool IsKnown(string? code) => IsAgentReportable(code) || IsPlatformGenerated(code) || code is Cancelled or AgentLost or ScheduleGraceExpired;
 
