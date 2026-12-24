@@ -79,7 +79,7 @@ export function snapshotAttention(status: SystemStatus): Attention[] {
     level: 'attention',
   })
   for (const entry of status.certificates) {
-    if (entry.state === 'valid') continue
+    if (!['expiring', 'expired', 'unreachable', 'unusable'].includes(entry.state)) continue
     items.push({
       key: `certificate:${entry.source}`,
       text: tx('Sertifika ({0}): {1}', { '0': certificateLabel(entry.state), '1': entry.subject }),
@@ -95,8 +95,7 @@ export function snapshotAttention(status: SystemStatus): Attention[] {
   })
   return items
 }
-
 export function attentionItems(data: PlatformSummary, status?: SystemStatus | null): Attention[] {
-  const fromSummary = status ? summaryAttention(data).filter(item => item.key !== 'runs') : summaryAttention(data)
+  const fromSummary = status ? summaryAttention(data).filter(item => item.key !== 'runs' || status.failedRunsLast24Hours === 0) : summaryAttention(data)
   return [...(status ? snapshotAttention(status) : []), ...fromSummary]
 }
