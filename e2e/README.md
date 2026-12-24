@@ -531,7 +531,7 @@ in the state file. The runner stays alive for this browser verification; stop it
 service, remove the disposable certificate, stop the stack and drop only its owned databases/containers/runtime directories.
 It refuses to replace an existing `BackupAgent` service.
 
-`browser-smoke-env.sh --download` can also create just the Owner/token fixture and configured Central root.
+`browser-smoke-env.sh --download` can also create just the Owner/token fixture and a registered central storage area.
 `download-smoke-fixture.py` exposes `setup`, real-Agent `backup` and bounded `verify` commands; all secrets remain in owner-only
 runtime files. `windows/Download-Smoke.ps1` configures only the onboarding-owned service, grants staging access to the SQL service,
 no longer injects any database login: the fixtures store the SQL login through the API (`POST .../agents/{id}/database-logins`).
