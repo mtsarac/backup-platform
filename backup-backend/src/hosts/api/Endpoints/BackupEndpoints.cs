@@ -210,6 +210,7 @@ public static class BackupEndpoints
             return Results.Ok(updated.Job);
         }
         catch (JobVersionConflictException) { return VersionConflict(); }
+        catch (InvalidBackupScheduleException exception) { return InvalidSchedule(exception); }
         catch (InvalidBackupJobException exception) { return InvalidJob(exception); }
         catch (ArgumentException) { return Invalid("Invalid backup job configuration."); }
         finally { await DropMintedAsync(vault, minted); }
@@ -233,6 +234,7 @@ public static class BackupEndpoints
             return job is null ? Results.NotFound() : Results.Ok(job);
         }
         catch (JobVersionConflictException) { return VersionConflict(); }
+        catch (InvalidBackupScheduleException exception) { return InvalidSchedule(exception); }
         catch (ArgumentException) { return Invalid("Invalid plan."); }
     }
 
@@ -251,6 +253,7 @@ public static class BackupEndpoints
             return job is null ? Results.NotFound() : Results.Ok(job);
         }
         catch (JobVersionConflictException) { return VersionConflict(); }
+        catch (ArgumentException) { return Results.BadRequest(new { error = "invalid_request", field = "retention", code = "invalid_value", message = "Invalid retention policy." }); }
     }
 
     private static async Task<IResult> DisableAsync(Guid jobId, ITenantContext tenant, BackupScheduleService schedules, ICurrentUser currentUser, CancellationToken cancellationToken)

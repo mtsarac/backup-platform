@@ -33,7 +33,7 @@ export function useSetUploadBandwidth() {
   const client = useQueryClient()
   const invalidate = () => client.invalidateQueries({ queryKey: uploadBandwidthQueryKeys.all(tenantId) })
   return useMutation({ mutationFn: async ({ target, bytesPerSecond, was }: { target: BandwidthTarget; bytesPerSecond: number | null; was: number | null }) => {
-    const version = target.scope === 'job' ? (await getBackupJob(tenantId, target.id)).version : null
+    const version = target.scope === 'job' ? (await getBackupJob(tenantId, target.id)).version : undefined
     if (target.scope !== 'job') await assertUnchanged(tenantId, target, 'bytesPerSecond', was, bytesPerSecond)
     return setUploadBandwidth(tenantId, target, bytesPerSecond, version)
   }, onSuccess: invalidate, onError: invalidate })
@@ -77,7 +77,7 @@ export function useAssignBandwidthProfile() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: async ({ target, profileId, was }: { target: BandwidthTarget; profileId: string | null; was: string | null }) => {
-      const version = target.scope === 'job' ? (await getBackupJob(tenantId, target.id)).version : null
+      const version = target.scope === 'job' ? (await getBackupJob(tenantId, target.id)).version : undefined
       if (target.scope !== 'job') await assertUnchanged(tenantId, target, 'profileId', was, profileId)
       return assignBandwidthProfile(tenantId, target, profileId, version)
     },

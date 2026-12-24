@@ -175,4 +175,44 @@ public sealed class BackupJobVersionIntegrationTests(PostgreSqlFixture database)
         using var get = await platform.GetAsync("/api/platform/notification-transports");
         Assert.True(AgentWorld.ReadJson(get).GetProperty("email").GetProperty("enabled").GetBoolean());
     }
+    [Theory]
+    [InlineData("job")]
+    [InlineData("plan")]
+    [InlineData("retention")]
+    [InlineData("speed")]
+    public async Task JobOfAnotherWorkspace_ReturnsNotFoundForAnyVersion(string target)
+    {
+        await using var scenario = await BackupApiScenario.CreateAsync(database);
+        var foreign = await scenario.World.CreateTenantAsync();
+        var jobId = await scenario.CreateJobAsync();
+        var current = await VersionAsync(scenario.Admin, $"{scenario.Root}/backup-jobs/{jobId}");
+        var path = target switch
+        {
+            "plan" => $"{scenario.Root}/backup-jobs/{jobId}/plan",
+            "retention" => $"{scenario.Root}/backup-jobs/{jobId}/retention",
+            "speed" => $"{scenario.Root}/upload-bandwidth/jobs/{jobId}",
+            _ => $"{scenario.Root}/backup-jobs/{jobId}"
+        };
+        foreach (var version in new[] { "0", current })
+        {
+            object body = target switch
+            {
+                "plan" => new { entries = new[] { new { backupType = "Full", schedule = new { cronExpression = "0 3 * * *", timeZone = "UTC", missedRunGraceSeconds = 1800 } } }, version },
+                "retention" => new { enabled = true, keepForSeconds = 864000.0, deleteGracePeriodSeconds = 3600.0, version },
+                "speed" => new { bytesPerSecond = (long?)1048576, version },
+                _ => new
+                {
+                    name = "Changed", agentId = scenario.Agent.AgentId, version,
+                    configuration = new BackupExecutionConfiguration
+                    {
+                        Database = "master", Host = "sql-server", IntegratedSecurity = true,
+                        Destinations = [BackupTestDestinations.Local(location: "Backend")], EncryptionPolicy = "Off"
+                    }
+                }
+            };
+            using var response = await foreign.Admin.SendAsync(HttpMethod.Put, path, body, includeVersion: false);
+            Assert.True(response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound,
+                $"Foreign workspace got {response.StatusCode}, expected 403 or 404, never 409.");
+        }
+    }
 }
