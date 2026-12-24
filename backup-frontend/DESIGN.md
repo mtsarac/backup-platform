@@ -38,11 +38,11 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 
 ## Prohibitions
 
-- Code MUST NOT use a gradient. (lint; Tailwind 4 gradient utilities pending #1040)
+- Code MUST NOT use a gradient. (lint)
 - Code MUST NOT use glassmorphism, backdrop blur or a frosted panel. (lint)
 - Code MUST NOT use a large shadow. Only the shadcn defaults on layers are allowed; a work surface MUST stay flat. (lint and human review)
-- Code MUST NOT use an emoji as an icon. Icons MUST come from `lucide-react`. (human review; lint pending #1040)
-- Code MUST NOT use decorative animation. Only base component state transitions and loading indicators are allowed. (human review; lint pending #1040)
+- Code MUST NOT use an emoji as an icon. Icons MUST come from `lucide-react`. (lint and human review)
+- Code MUST NOT use decorative animation. Only loading indicators (`animate-spin`, `animate-pulse`) and open or close transitions (`animate-in`, `animate-out` with their fade, zoom and slide companions, and `transition-*` utilities) are allowed. (lint and human review)
 - A card MUST NOT frame a single value, a page or another card. (human review)
 - A page MUST NOT define its own table, list, card or button. (human review)
 - Feature code MUST NOT hand-write surface or control styling, and MUST NOT use a raw `<input>`, `<button>` or `<select>`. (lint)
@@ -174,12 +174,13 @@ Lint is not the whole document. These are exactly the rules it checks today.
 - `no-base-control`: a raw `<button>`, `<input>`, `<select>`, `<textarea>`, `<dialog>` or `<h1>`; a hand-styled card surface; a locally defined `Table`, `Card`, `Button`, `Input`, `Select`, `Textarea`, `Dialog` or `Badge`; a direct `@base-ui/react` import.
 - `no-literal-colors`: a hex, `rgb()`, `hsl()`, `oklch()` and similar literal in a JSX class string or in a color-like inline style property.
 - `no-palette-classes`: a Tailwind palette class such as `bg-red-500` in a JSX class string.
-- `no-decorative-effects`: `bg-gradient-*`, an arbitrary linear, radial or conic gradient, `from-`, `via-` or `to-*`, `backdrop-blur*`, `blur*`, `drop-shadow*` or `shadow*` (except `shadow-none`) in a JSX class string.
+- `no-decorative-effects`: `bg-gradient-*`, Tailwind 4 `bg-linear-*`, `bg-radial*` or `bg-conic*`, an arbitrary linear, radial or conic gradient, `from-`, `via-` or `to-*`, `backdrop-blur*`, `blur*`, `drop-shadow*` or `shadow*` (except `shadow-none`) in a JSX class string.
 - `no-em-dash`: an em dash in a string literal, template text, JSX text or identifier.
 - `no-comments`: any comment except a tooling directive (`@ts-`, oxlint or eslint, `@vitest`, biome, istanbul or c8, `#__PURE__`, `// <`).
 - `no-hand-format`: `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString` or `toFixed`, an `Intl.NumberFormat` or `Intl.RelativeTimeFormat`, or an `Intl.DateTimeFormat` with `dateStyle` or `timeStyle`, outside `src/lib/format.ts`. Calendar weekday and month labels and `formatToParts` parsing are not display formatting and stay allowed.
+- `no-emoji`: an Extended_Pictographic character or a regional indicator in a string literal, template text or JSX text. An emoji used as an image or through a variable is human review.
+- `no-decorative-animation`: an `animate-*` class other than `animate-spin`, `animate-pulse`, `animate-in`, `animate-out` or `animate-none`; an arbitrary `[animation:...]` property; or an inline `animation*` style property other than `none`. Transition choices and keyframes in `index.css` are human review.
 - Production scope: the visual rules are errors on `src/features/**/*.tsx`, `src/pages/**/*.tsx`, `src/components/data/**/*.tsx` and `src/components/layout/**/*.tsx`, excluding tests. Em dash, comments and hand formatting are errors on all `src/**/*.ts` and `src/**/*.tsx`, excluding tests and `src/lib/format.ts` for hand formatting. `src/lib/api/generated.ts` is ignored.
-- Pending #1040: lint does not yet report Tailwind 4 `bg-linear-*`, `bg-radial*` or `bg-conic*`, does not check emoji or animation, and has no test of the production configuration.
 
 ## Changing this document
 
