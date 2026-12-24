@@ -2283,6 +2283,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Noktasal görünüm için yapılandırılmış snapshot kaynağı kullanın.": {"tr":"Noktasal görünüm için yapılandırılmış anlık görüntü kaynağı kullanın.","en":"Use a configured snapshot source for a point-in-time view."},
   "Geçerli bir dosya kaynağı referansı girin.": {"tr":"Geçerli bir dosya kaynağı referansı girin.","en":"Enter a valid file source reference."},
   "1–256 geçerli göreli yol girin.": {"tr":"1–256 geçerli göreli yol girin.","en":"Enter 1–256 valid relative paths."},
+  "Yedeklenecek en az bir klasör veya dosya seçin.": {"tr":"Yedeklenecek en az bir klasör veya dosya seçin.","en":"Choose at least one folder or file to back up."},
   "En fazla 256 geçerli göreli filtre girin.": {"tr":"En fazla 256 geçerli göreli filtre girin.","en":"Enter up to 256 valid relative filters."},
   "Dosya ve manifest bütünlüğü (SHA-256)": {"tr":"Dosya ve manifest bütünlüğü (SHA-256)","en":"File and manifest integrity (SHA-256)"},
   "Dosya arşivini özgün veya alternatif konuma, tümüyle ya da seçili yollarla geri yükleyin.": {"tr":"Dosya arşivini özgün veya alternatif konuma, tümüyle ya da seçili yollarla geri yükleyin.","en":"Restore the file archive to the original or an alternate location, in full or by selected paths."},
