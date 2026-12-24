@@ -11,8 +11,9 @@ const admin: Account = { login: process.env.BOOTSTRAP_ADMIN_LOGIN ?? 'admin', pa
 const TENANT = 'E2E Tenant'
 
 const platform = await Api.signIn(admin)
-await ensureStorageArea(platform, 'E2E Central', process.env.E2E_CENTRAL_ROOT ?? '/app/e2e-storage')
+const areaId = await ensureStorageArea(platform, 'E2E Central', process.env.E2E_CENTRAL_ROOT ?? '/app/e2e-storage')
 const tenantId = await ensureTenant(platform, TENANT)
+await platform.call('POST', `/api/platform/storage/areas/${areaId}/workspaces/assign-unbound`, {})
 const userAdmin: Account = { login: 'e2e.useradmin', password: pw }
 const userId = await ensureTenantUser(platform, [tenantId], userAdmin, { displayName: 'E2E User Admin' })
 await platform.call('POST', `/api/platform/tenants/${tenantId}/memberships`, { userId }, [200, 201, 409])

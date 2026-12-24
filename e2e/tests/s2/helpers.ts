@@ -94,10 +94,8 @@ export async function axeViolations(page: Page) {
   return r.violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.length} node(s) e.g. ${v.nodes[0]?.target.join(' ')}`)
 }
 
-let tenant: Promise<Api> | undefined
-let platform: Promise<Api> | undefined
-export const tenantApi = () => (tenant ??= Api.signIn(s.accounts.userAdmin))
-export const platformApi = () => (platform ??= Api.signIn(s.accounts.platformAdmin))
+export const tenantApi = () => Api.signIn(s.accounts.userAdmin)
+export const platformApi = () => Api.signIn(s.accounts.platformAdmin)
 
 export type IsolatedTenant = { tenantId: string; tenantName: string; account: Account; api: Api }
 
@@ -139,39 +137,47 @@ export async function cleanConnections(tenantId = s.tenantId, apiInstance?: Api)
     await api.call('DELETE', `/api/tenants/${tenantId}/storage-connections/${c.id}`, undefined, [200, 204, 404, 409])
 }
 
-export function sftpFingerprint(host = '192.168.122.1', port = 2222) {
+export const S2_SINK_HOST = process.env.S2_SINK_HOST ?? '172.36.0.1'
+export const S2_S3_HOST = process.env.S2_S3_HOST ?? 'minio'
+export const S2_S3_PORT = process.env.S2_S3_PORT ?? '9000'
+export const S2_SFTP_HOST = process.env.S2_SFTP_HOST ?? 'sftp'
+export const S2_SFTP_PORT = process.env.S2_SFTP_PORT ?? '22'
+export const S2_SFTP_SCAN_HOST = process.env.S2_SFTP_SCAN_HOST ?? '127.0.0.1'
+export const S2_SFTP_SCAN_PORT = process.env.S2_SFTP_SCAN_PORT ?? '2222'
+
+export function sftpFingerprint(host = S2_SFTP_SCAN_HOST, port = S2_SFTP_SCAN_PORT) {
   const scanned = execSync(`ssh-keyscan -p ${port} ${host} 2>/dev/null | grep ed25519 | ssh-keygen -lf - | awk '{print $2}'`, { shell: '/bin/bash' }).toString().trim()
   return scanned || 'SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU'
 }
 
 /** Mailpit & HTTPS webhook/SMS sink helpers for the isolated bps2 stack. */
-export async function mailpitMessages(mailpitUrl = 'http://127.0.0.1:8027') {
+export async function mailpitMessages(mailpitUrl = process.env.E2E_MAILPIT_URL ?? 'http://127.0.0.1:8027') {
   const ctx = await request.newContext({ baseURL: mailpitUrl })
   const list = await (await ctx.get('/api/v1/messages')).json()
   await ctx.dispose()
   return (list.messages ?? []) as { ID: string; Subject: string; To: { Address: string }[]; Snippet: string }[]
 }
 
-export async function mailpitMessageBody(id: string, mailpitUrl = 'http://127.0.0.1:8027'): Promise<{ Text: string; HTML: string }> {
+export async function mailpitMessageBody(id: string, mailpitUrl = process.env.E2E_MAILPIT_URL ?? 'http://127.0.0.1:8027'): Promise<{ Text: string; HTML: string }> {
   const ctx = await request.newContext({ baseURL: mailpitUrl })
   const msg = await (await ctx.get(`/api/v1/message/${id}`)).json()
   await ctx.dispose()
   return msg
 }
 
-export async function clearWebhookSink(sinkControlUrl = 'http://127.0.0.1:8028') {
+export async function clearWebhookSink(sinkControlUrl = process.env.E2E_WEBHOOK_URL ?? 'http://127.0.0.1:8028') {
   const ctx = await request.newContext({ baseURL: sinkControlUrl })
   await ctx.delete('/requests')
   await ctx.dispose()
 }
 
-export async function setWebhookFailMode(fail: boolean, sinkControlUrl = 'http://127.0.0.1:8028') {
+export async function setWebhookFailMode(fail: boolean, sinkControlUrl = process.env.E2E_WEBHOOK_URL ?? 'http://127.0.0.1:8028') {
   const ctx = await request.newContext({ baseURL: sinkControlUrl })
   await ctx.post(`/mode?fail=${fail}`)
   await ctx.dispose()
 }
 
-export async function webhookRequests(sinkControlUrl = 'http://127.0.0.1:8028') {
+export async function webhookRequests(sinkControlUrl = process.env.E2E_WEBHOOK_URL ?? 'http://127.0.0.1:8028') {
   const ctx = await request.newContext({ baseURL: sinkControlUrl })
   const data = await (await ctx.get('/requests')).json()
   await ctx.dispose()

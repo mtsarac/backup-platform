@@ -32,7 +32,7 @@ async function pickTenant(dialog: Locator, name = TENANT) {
 }
 const rowFor = (page: Page, name: string) => page.getByRole('row').filter({ hasText: name })
 async function search(page: Page, name: string) {
-  await page.getByLabel(/Depolama hedefi ara|Ara/i).fill(name)
+  await page.getByRole('searchbox', { name: /Depolama hedefi ara|Ara/i }).fill(name)
   await expect(rowFor(page, name)).toHaveCount(1)
 }
 
@@ -49,21 +49,21 @@ test.describe('platform storage usage (/platform/storage)', () => {
     // Reconcile usage
     await row.getByRole('button', { name: /^İşlemler - / }).click()
     await page.getByRole('menuitem', { name: 'Kullanımı doğrula' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Uzlaştırmayı çalıştır' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Uzlaştırmayı çalıştır' }).click()
     await expect(page.getByText(/tutarlılık denetimi tamamlandı/)).toBeVisible()
 
     // Rebuild usage (requires typing workspace name)
     await row.getByRole('button', { name: /^İşlemler - / }).click()
     await page.getByRole('menuitem', { name: 'Baştan hesapla' }).click()
-    const rebuildDialog = page.getByRole('dialog')
+    const rebuildDialog = page.getByRole('alertdialog')
     await expect(rebuildDialog.getByRole('button', { name: 'Yeniden hesaplamayı çalıştır' })).toBeDisabled()
     await rebuildDialog.getByRole('textbox').fill(TENANT)
     await rebuildDialog.getByRole('button', { name: 'Yeniden hesaplamayı çalıştır' }).click()
     await expect(page.getByText(/kullanım baştan hesaplandı/)).toBeVisible()
 
     // Filter empty-state + clear filters
-    await page.getByLabel('Kota durumu').click()
-    await page.getByRole('option', { name: 'Kota doldu' }).click()
+    await page.getByRole('button', { name: /^Kota durumu/ }).first().click()
+    await page.getByRole('button', { name: 'Kota doldu', exact: true }).click()
     await expect(page.getByText('Kriterlere uygun çalışma alanı kullanımı bulunamadı.').or(page.locator('table'))).toBeVisible()
     expect(problems).toEqual([])
   })
@@ -110,8 +110,14 @@ test.describe('platform-managed storage connection CRUD (/platform/storage/conne
       await dialog.getByRole('button', { name: 'Yönetilen hedef ekle' }).click()
       await expect(page.getByRole('dialog')).toBeHidden()
       await search(page, name)
-      await expect(rowFor(page, name)).toContainText('Platform yönetimli')
-      await expect(rowFor(page, name)).toContainText(lockTenant.tenantName)
+
+      await page.getByRole('button', { name: 'Sütunlar' }).click()
+      await page.getByRole('checkbox', { name: 'Sahiplik' }).check()
+      await expect(rowFor(page, name)).toContainText('Platform')
+      await rowFor(page, name).getByRole('button', { name: /^İşlemler - / }).click()
+      await page.getByRole('menuitem', { name: 'Teknik ayrıntılar' }).click()
+      await expect(page.getByRole('dialog', { name: 'Teknik ayrıntılar' })).toContainText('Platform yönetimli')
+      await page.getByRole('dialog', { name: 'Teknik ayrıntılar' }).getByRole('button', { name: 'Kapat' }).last().click()
 
       // A second central connection for the same tenant is refused cleanly
       const again = await openAddDialog(page)
@@ -137,42 +143,43 @@ test.describe('platform-managed storage connection CRUD (/platform/storage/conne
       // Platform lock on -> visible warning in tenant view -> unlock
       await page.getByRole('button', { name: `İşlemler - ${renamed}` }).click()
       await page.getByRole('menuitem', { name: 'Platform kilidi koy' }).click()
-      await page.getByRole('dialog').getByRole('button', { name: 'Platform kilidi koy' }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Platform kilidi koy' }).click()
       await page.getByRole('button', { name: `İşlemler - ${renamed}` }).click()
       await expect(page.getByRole('menuitem', { name: 'Platform kilidini kaldır' })).toBeVisible()
       await page.keyboard.press('Escape')
 
       await signInAs(page, lockTenant.account)
       await page.goto(`/tenants/${lockTenant.tenantId}/storage`)
-      await expect(page.getByRole('row').filter({ hasText: renamed })).toContainText(/Platform/i)
+      await page.getByRole('searchbox', { name: 'Bağlantı ara' }).fill(renamed)
+      await expect(page.getByRole('row').filter({ hasText: renamed })).toContainText('Platform yöneticisi')
 
       await signInPlatform(page)
       await page.goto(listUrl)
       await search(page, renamed)
       await page.getByRole('button', { name: `İşlemler - ${renamed}` }).click()
       await page.getByRole('menuitem', { name: 'Platform kilidini kaldır' }).click()
-      await page.getByRole('dialog').getByRole('button', { name: /Platform kilidini kaldır/ }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: /Platform kilidini kaldır/ }).click()
       await page.getByRole('button', { name: `İşlemler - ${renamed}` }).click()
       await expect(page.getByRole('menuitem', { name: 'Platform kilidi koy' })).toBeVisible()
       await page.keyboard.press('Escape')
 
-      // Ownership filter switches between TenantManaged (edit quotaScope on default Local) and PlatformManaged
-      await page.getByLabel('Sahiplik').click()
-      await page.getByRole('option', { name: 'Çalışma alanı yönetimli' }).click()
+      const tenantS3 = uniq('tenant-s3')
+      await lockTenant.api.call('POST', `/api/tenants/${lockTenant.tenantId}/storage-connections`, { providerType: 's3', name: tenantS3, configuration: { endpoint: 'https://minio:9000', bucket: 's2bucket', region: 'us-east-1' }, secret: { accessKey: 's2minio', secretKey: 'S2-minio-pass-1' } }, [200, 201])
+      await page.getByRole('button', { name: /^Sahiplik/ }).first().click()
+      await page.getByRole('button', { name: 'Çalışma alanı yönetimli', exact: true }).click()
       await expect(rowFor(page, renamed)).toHaveCount(0)
-      await page.getByLabel(/Depolama hedefi ara|Ara/i).fill(lockTenant.tenantName)
-      const tenantLocalRow = rowFor(page, lockTenant.tenantName).first()
-      await expect(tenantLocalRow).toBeVisible()
-      await tenantLocalRow.getByRole('button', { name: /^İşlemler - / }).click()
+      await page.getByRole('searchbox', { name: /Depolama hedefi ara|Ara/i }).fill(lockTenant.tenantName)
+      const tenantManagedRow = rowFor(page, tenantS3).first()
+      await expect(tenantManagedRow).toBeVisible()
+      await tenantManagedRow.getByRole('button', { name: /^İşlemler - / }).click()
       await page.getByRole('menuitem', { name: 'Düzenle' }).click()
       const tEdit = page.getByRole('dialog')
       await expect(tEdit.getByLabel('Ad', { exact: true })).toBeDisabled()
       await tEdit.getByLabel('Kota kapsamı').fill('tenant-s2')
       await tEdit.getByRole('button', { name: 'Kaydet' }).click()
       await expect(tEdit).toBeHidden()
-
-      await page.getByLabel('Sahiplik').click()
-      await page.getByRole('option', { name: 'Platform yönetimli' }).click()
+      await page.getByRole('button', { name: /^Sahiplik/ }).first().click()
+      await page.getByRole('button', { name: 'Platform yönetimli', exact: true }).click()
       await search(page, renamed)
 
       await page.getByRole('button', { name: `İşlemler - ${renamed}` }).click()
@@ -181,12 +188,12 @@ test.describe('platform-managed storage connection CRUD (/platform/storage/conne
 
       await page.getByRole('button', { name: `İşlemler - ${renamed}` }).click()
       await page.getByRole('menuitem', { name: 'Sil' }).click()
-      const del = page.getByRole('dialog')
+      const del = page.getByRole('alertdialog')
       await expect(del.getByRole('button', { name: 'Bağlantıyı sil' })).toBeDisabled()
       await del.getByRole('textbox').fill(renamed)
       await del.getByRole('button', { name: 'Bağlantıyı sil' }).click()
-      await expect(page.getByRole('dialog')).toBeHidden()
-      await page.getByLabel(/Depolama hedefi ara|Ara/i).fill(renamed)
+      await expect(page.getByRole('alertdialog')).toBeHidden()
+      await page.getByRole('searchbox', { name: /Depolama hedefi ara|Ara/i }).fill(renamed)
       await expect(rowFor(page, renamed)).toHaveCount(0)
       expect(problems).toEqual([])
     } finally {
@@ -255,9 +262,9 @@ test.describe('platform quota policies & agent settings forms', () => {
     await dialog.getByLabel('Politika adı').fill(renamed)
     await dialog.getByLabel('Etkin politika (planlarda seçilebilir)').uncheck()
     await dialog.getByRole('button', { name: 'Kaydet' }).click()
-    const confirmDialog = page.getByRole('dialog').last()
-    await confirmDialog.getByRole('button', { name: 'Kaydet' }).click()
-    await expect(page.getByRole('dialog')).toBeHidden()
+    await expect(page.getByRole('alertdialog')).toContainText('Kota politikası değiştirilsin mi?')
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Kaydet' }).click()
+    await expect(page.getByRole('alertdialog')).toBeHidden()
 
     await page.reload()
     await page.getByLabel('Politika ara').fill(key)
@@ -377,7 +384,7 @@ test.describe('platform notification transports & retention settings', () => {
     await expect(page.getByText('SMTP parolası: kayıtlı. Kayıtlı değer geri okunamaz.')).toBeVisible()
 
     await page.getByRole('button', { name: 'Temizle' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Gizli değeri temizle' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Gizli değeri temizle' }).click()
     await expect(page.getByText('SMTP parolası: ayarlanmadı.')).toBeVisible()
     expect(problems).toEqual([])
   })
@@ -386,10 +393,8 @@ test.describe('platform notification transports & retention settings', () => {
     await signInPlatform(page)
     const problems = watch(page)
 
-    // 1. Notification history retention on /platform/notification-transports
     await page.goto('/platform/notification-transports')
-    const openHistory = page.getByRole('button', { name: 'Değiştir - Bildirim geçmişi saklama süresi' })
-    await openHistory.click()
+    await page.getByRole('button', { name: /^(?:Kur|Değiştir) - Bildirim geçmişi saklama süresi$/ }).click()
     const histInput = page.getByLabel('Saklama süresi (gün)')
     const histSave = page.getByRole('button', { name: 'Saklama süresini kaydet' })
     for (const bad of ['0', '-5', '36501', '12.5', '']) {
@@ -403,12 +408,11 @@ test.describe('platform notification transports & retention settings', () => {
       histSave.click(),
     ])
     await page.reload()
-    await openHistory.click()
+    await page.getByRole('button', { name: /^(?:Kur|Değiştir) - Bildirim geçmişi saklama süresi$/ }).click()
     await expect(page.getByLabel('Saklama süresi (gün)')).toHaveValue('120')
 
-    // 2. Audit & share history retention on /platform/shares
-    await page.goto('/platform/shares')
-    await page.getByText('Denetim ve paylaşım geçmişi saklama süresi').first().click()
+    await page.goto(`/tenants/${s.tenantId}/settings/retention`)
+
     const auditInput = page.getByLabel('Saklama süresi (gün)')
     const auditSave = page.getByRole('button', { name: 'Saklama süresini kaydet' })
     await auditInput.fill('0')
@@ -419,7 +423,7 @@ test.describe('platform notification transports & retention settings', () => {
     await auditSave.click()
     await expect(page.getByText('Saklama süresi güncellendi.')).toBeVisible()
     await page.reload()
-    await page.getByText('Denetim ve paylaşım geçmişi saklama süresi').first().click()
+
     await expect(page.getByLabel('Saklama süresi (gün)')).toHaveValue('180')
     expect(problems).toEqual([])
   })
@@ -429,6 +433,7 @@ test.describe('platform notification transports & retention settings', () => {
     await api.call('PUT', '/api/platform/notifications/history-retention', { retentionDays: 90 })
     await signInPlatform(page)
     await page.goto('/platform/notification-transports')
+    await page.getByRole('button', { name: /^(?:Kur|Değiştir) - Bildirim geçmişi saklama süresi$/ }).click()
     await page.getByLabel('Saklama süresi (gün)').fill('121')
     await page.getByRole('button', { name: 'Saklama süresini kaydet' }).click()
     await expect(page.getByText('Saklama süresi kaydedildi.')).toBeVisible()
