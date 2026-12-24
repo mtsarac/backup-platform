@@ -35,13 +35,4 @@ export default defineConfig({
       '@': path.resolve(import.meta.dirname, './src'),
     },
   },
-  build: {
-    rolldownOptions: {
-      output: {
-        manualChunks(id: string) {
-          if (id.includes('/src/lib/i18n/source-catalog.ts')) return 'catalog'
-        },
-      },
-    },
-  },
 })
