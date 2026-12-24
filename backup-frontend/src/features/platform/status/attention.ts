@@ -104,7 +104,7 @@ export function snapshotAttention(status: SystemStatus): Attention[] {
   if (status.stoppedDeletions.copies > 0) items.push({
     key: 'stopped-deletions',
     text: tx('Duran silmeler: {0}', { '0': status.stoppedDeletions.copies }),
-    to: `${platformPaths.tenants}?tenantIds=${encodeURIComponent(status.stoppedDeletions.customers.map(customer => customer.tenantId).join(','))}`,
+    to: `${platformPaths.tenants}?stoppedDeletions=true`,
     level: 'urgent',
   })
   for (const entry of status.certificates) {

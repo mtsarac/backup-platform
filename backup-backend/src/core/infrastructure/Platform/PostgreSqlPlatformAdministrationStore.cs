@@ -46,7 +46,9 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         await using var context = PlatformOperationsDbContext.Create(options);
         var rows = await context.Database.SqlQuery<StoppedRow>($"""
             WITH stopped AS (
-                SELECT r."TenantId", t."Name", COUNT(*)::int AS "Copies"
+                SELECT r."TenantId", t."Name", COUNT(*)::int AS "Copies",
+                       SUM(CASE WHEN r."ExecutionLocation" = 'Backend' AND r."StorageProvider" NOT IN ('sftp','google-drive')
+                           AND r."DeleteOperationId" IS NULL THEN 1 ELSE 0 END)::int AS "Retryable"
                 FROM backup_replicas r
                 JOIN tenants t ON t."Id" = r."TenantId"
                 WHERE r."Status" = 'DeleteFailed' AND r."DeleteNextAttemptAt" IS NULL AND r."DeleteAbandonedAt" IS NULL
@@ -54,18 +56,20 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
             ), ranked AS (
                 SELECT "TenantId", "Name", "Copies",
                        SUM("Copies") OVER () AS "TotalCopies",
+                       SUM("Retryable") OVER () AS "TotalRetryable",
                        COUNT(*) OVER () AS "TotalTenants",
                        ROW_NUMBER() OVER (ORDER BY "Copies" DESC, "Name") AS "Rank"
                 FROM stopped
             )
-            SELECT "TotalCopies"::int AS "Copies", "TotalTenants"::int AS "Tenants", "TenantId", "Name", "Copies" AS "TenantCopies"
+            SELECT "TotalCopies"::int AS "Copies", "TotalTenants"::int AS "Tenants", "TotalRetryable"::int AS "Retryable",
+                   "TenantId", "Name", "Copies" AS "TenantCopies"
             FROM ranked
             WHERE "Rank" <= 3
             ORDER BY "Rank"
             """).ToListAsync(cancellationToken);
         return rows.Count == 0
-            ? new StoppedDeletionCounts(0, 0, [])
-            : new StoppedDeletionCounts(rows[0].Copies, rows[0].Tenants,
+            ? new StoppedDeletionCounts(0, 0, 0, [])
+            : new StoppedDeletionCounts(rows[0].Copies, rows[0].Tenants, rows[0].Retryable,
                 rows.Select(row => new StoppedDeletionCustomer(row.TenantId, row.Name, row.TenantCopies)).ToList());
     }
 
@@ -73,6 +77,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
     {
         public int Copies { get; set; }
         public int Tenants { get; set; }
+        public int Retryable { get; set; }
         public Guid TenantId { get; set; }
         public required string Name { get; set; }
         public int TenantCopies { get; set; }
@@ -100,9 +105,10 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         await using var context = PlatformOperationsDbContext.Create(options);
         var tenants = context.Tenants.AsNoTracking();
         var openSubscriptions = OpenSubscriptions(context);
-        if (filter.TenantIds is { } ids)
+        if (filter.StoppedDeletions == true)
         {
-            tenants = tenants.Where(tenant => ids.Contains(tenant.Id));
+            tenants = tenants.Where(tenant => context.BackupReplicas.Any(replica => replica.TenantId == tenant.Id
+                && replica.Status == BackupReplicaStatus.DeleteFailed && replica.DeleteNextAttemptAt == null && replica.DeleteAbandonedAt == null));
         }
         if (filter.PlanId is { } planId)
         {
@@ -176,8 +182,8 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
     public async Task<TenantDeletionStatus?> GetTenantDeletionAsync(TenantId tenantId, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.CreateScoped(options, tenantId);
-        var requested = await context.Tenants.Where(t => t.Id == tenantId).Select(t => t.DeletionRequestedAt).SingleOrDefaultAsync(cancellationToken);
-        if (requested is null) return null;
+        var tenant = await context.Tenants.AsNoTracking().SingleOrDefaultAsync(t => t.Id == tenantId, cancellationToken);
+        if (tenant is null) return null;
         var counts = await context.BackupReplicas.Where(r => r.TenantId == tenantId).GroupBy(_ => 1).Select(group => new
         {
             Total = group.Count(),
@@ -189,8 +195,8 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
                 && r.StorageProvider != StorageProviderTypes.GoogleDrive && r.DeleteOperationId == null)
         }).SingleOrDefaultAsync(cancellationToken);
         return counts is null
-            ? new TenantDeletionStatus(requested.Value, 0, 0, 0, 0, 0)
-            : new TenantDeletionStatus(requested.Value, counts.Deleted, counts.Total - counts.Deleted - counts.Unverified - counts.Stopped,
+            ? new TenantDeletionStatus(tenant.DeletionRequestedAt, 0, 0, 0, 0, 0)
+            : new TenantDeletionStatus(tenant.DeletionRequestedAt, counts.Deleted, counts.Total - counts.Deleted - counts.Unverified - counts.Stopped,
                 counts.Stopped, counts.Retryable, counts.Unverified);
     }
 
@@ -248,7 +254,6 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM tenants WHERE \"Id\" = {tenantId.Value} FOR UPDATE", cancellationToken);
         var tenant = await context.Tenants.SingleOrDefaultAsync(t => t.Id == tenantId, cancellationToken);
         if (tenant is null) return new(PlatformChangeOutcome.TenantNotFound);
-        if (tenant.DeletionRequestedAt is null) return new(PlatformChangeOutcome.DeletionNotReady);
         var retried = await context.BackupReplicas
             .Where(r => r.TenantId == tenantId && r.Status == BackupReplicaStatus.DeleteFailed && r.DeleteNextAttemptAt == null && r.DeleteAbandonedAt == null
                 && r.ExecutionLocation == BackupStorageExecutionLocation.Backend && r.StorageProvider != StorageProviderTypes.Sftp

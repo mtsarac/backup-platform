@@ -124,7 +124,7 @@ function TenantTabs({ tenant }: { tenant: PlatformTenantDetail }) {
   const { get, update } = useUrlParams()
   const requested = get('tab')
   const deletion = useTenantDeletion(tenant.tenantId)
-  const deleting = deletion.data
+  const deleting = deletion.data?.requestedAt ? deletion.data : null
   const items = deleting ? [deletionTab, ...tabs] : tabs
   const tab: TabValue = items.find((item) => item.value === requested)?.value ?? items[0].value
   const [renaming, setRenaming] = useState(false)
@@ -158,7 +158,7 @@ function TenantTabs({ tenant }: { tenant: PlatformTenantDetail }) {
             <SettingRow name={tx("Çalışma alanı adı")} value={tenant.name} action={<Button ref={renameButton} variant="outline" size="sm" aria-label={actionName(tx("Değiştir"), tx("Çalışma alanı adı"))} onClick={() => { setRenamed(false); setRenaming(true) }}>{tx("Değiştir")}</Button>} />
           </SettingRows></Section>}
           <RecentAudit tenantId={tenant.tenantId} />
-          {large && deletion.data === null && <TenantDeletionRequest tenantId={tenant.tenantId} tenantName={tenant.name} />}
+          {large && !deletion.data?.requestedAt && <TenantDeletionRequest tenantId={tenant.tenantId} tenantName={tenant.name} />}
           <TechnicalDetails items={[{ label: tx('Tenant kimliği'), value: tenant.tenantId }]} />
         </>)}
       {tab === 'people' && <MembershipsSection tenantId={tenant.tenantId} tenantName={tenant.name} />}

@@ -3220,7 +3220,7 @@ export interface paths {
                     planId?: string;
                     unassigned?: boolean;
                     enrollmentEnabled?: boolean;
-                    tenantIds?: string;
+                    stoppedDeletions?: boolean;
                 };
                 header?: never;
                 path?: never;
@@ -3358,13 +3358,6 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["TenantDeletionStatus"];
                     };
-                };
-                /** @description No Content */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
                 };
             };
         };
@@ -16580,6 +16573,8 @@ export interface components {
             copies: number;
             /** Format: int32 */
             tenants: number;
+            /** Format: int32 */
+            retryable: number;
             customers: components["schemas"]["StoppedDeletionCustomer"][];
         };
         StoppedDeletionCustomer: {
@@ -17027,7 +17022,7 @@ export interface components {
         };
         TenantDeletionStatus: {
             /** Format: date-time */
-            requestedAt: string;
+            requestedAt: null | string;
             /** Format: int32 */
             deleted: number;
             /** Format: int32 */

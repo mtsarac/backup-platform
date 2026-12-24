@@ -32,7 +32,7 @@ const systemStatus: SystemStatus = {
     certificate({ source: 'issuer', subject: 'Agent mTLS issuer', state: 'valid', daysRemaining: 40, warningDays: 30, expiresAt: '2027-02-02T10:00:00Z' }),
     certificate({ source: 'agent_credential', subject: 'Agent credential secrets', state: 'unknown', expiresAt: null, daysRemaining: null, warningDays: 0 }),
   ],
-  failedRunsLast24Hours: 0, alerts: [], stoppedDeletions: { copies: 0, tenants: 0, customers: [] },
+  failedRunsLast24Hours: 0, alerts: [], stoppedDeletions: { copies: 0, tenants: 0, retryable: 0, customers: [] },
 }
 
 beforeEach(() => {
@@ -295,7 +295,7 @@ describe('system status snapshot', () => {
     vi.mocked(api.getSystemStatus).mockResolvedValue({
       ...systemStatus,
       stoppedDeletions: {
-        copies: 7, tenants: 2,
+        copies: 7, tenants: 2, retryable: 7,
         customers: [
           { tenantId: 'tenant-a', name: 'Acme A.Ş.', copies: 5 },
           { tenantId: 'tenant-b', name: 'Contoso', copies: 2 },
@@ -310,7 +310,7 @@ describe('system status snapshot', () => {
     const list = within(screen.getByRole('list', { name: 'Dikkat gerektirenler' }))
     expect(list.getAllByRole('listitem')).toHaveLength(1)
     expect(list.getByText('Duran silmeler: 7')).toBeVisible()
-    expect(list.getByRole('link')).toHaveAttribute('href', '/platform/tenants?tenantIds=tenant-a%2Ctenant-b')
+    expect(list.getByRole('link')).toHaveAttribute('href', '/platform/tenants?stoppedDeletions=true')
     expect(await axeViolations(document.body)).toEqual([])
   })
 

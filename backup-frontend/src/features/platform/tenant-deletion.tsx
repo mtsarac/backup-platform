@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { linkClass } from '@/components/ui/form-styles'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
-import { Section } from '@/components/ui/section'
+import { Section, SettingRow, SettingRows } from '@/components/ui/section'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
 import { toServerQuery } from '@/features/lists/server-list-query'
@@ -102,13 +102,14 @@ export function TenantDeletionPanel({ tenantId, tenantName, status, editable }: 
       {editable && replica.canRetry && <Button variant="outline" size="sm" className="shrink-0" aria-label={tx("Yeniden dene: {0}", { "0": replica.fileName })} disabled={retry.isPending || retryAll.isPending} onClick={() => retry.mutate(replica.replicaId)}>{tx("Yeniden dene")}</Button>}
     </div> },
   ]
+  const started = status.requestedAt ? formatDateTime(status.requestedAt) : tx('Bilinmiyor')
   const emptyMessage = data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx("Aramaya uygun kopya yok.") : tx("Bekleyen silme yok.")
 
   return <div className="space-y-4">
     <Section className="py-4" title={counts.join(' · ')}
       description={left === 0
-        ? tx("Başlangıç: {0}. Silmeyi tamamlayabilirsiniz.", { "0": formatDateTime(status.requestedAt) })
-        : tx("Başlangıç: {0}. Kopya kaldığı için silme henüz tamamlanamaz.", { "0": formatDateTime(status.requestedAt) })}
+        ? tx("Başlangıç: {0}. Silmeyi tamamlayabilirsiniz.", { "0": started })
+        : tx("Başlangıç: {0}. Kopya kaldığı için silme henüz tamamlanamaz.", { "0": started })}
       actions={editable && <>
         {status.retryable > 0 && <Button variant="outline" disabled={retry.isPending || retryAll.isPending} onClick={() => retryAll.mutate('')}>{tx("Duranları yeniden dene ({0})", { "0": status.retryable })}</Button>}
         <Button variant="outline" disabled={left > 0} onClick={() => { complete.reset(); setDialog('complete') }}>{tx("Silmeyi tamamla")}</Button>
@@ -142,4 +143,18 @@ export function TenantDeletionPanel({ tenantId, tenantName, status, editable }: 
       confirmLabel={tx("Zorla bitir")} pending={force.isPending} error={describe(force.error)}
       onConfirm={() => force.mutate(tenantName, { onSuccess: () => navigate(platformPaths.tenants) })} />
   </div>
+}
+
+export function StoppedDeletionsSetting({ tenantId, status, editable = true }: { tenantId: string; status: TenantDeletionStatus; editable?: boolean }) {
+  useLanguage()
+  const retryAll = useRetryStoppedTenantDeletion(tenantId)
+  const agentOwned = status.stopped - status.retryable
+  return <SettingRows><SettingRow name={tx("Duran silmeler: {0}", { "0": status.stopped })} value={<div className="space-y-2">
+    <div className="flex flex-wrap items-center gap-3">
+      {editable && status.retryable > 0 && <Button variant="outline" size="sm" disabled={retryAll.isPending}
+        onClick={() => retryAll.mutate('')}>{tx("Silmeyi yeniden başlat")}</Button>}
+      {agentOwned > 0 && <span className="text-sm text-muted-foreground">{tx("{0} kopya yedekleme bilgisayarı tarafından silinir; buradan yeniden başlatılamaz.", { "0": agentOwned })}</span>}
+    </div>
+    {retryAll.error && <ErrorNotice title={tx("Silme yeniden başlatılamadı")} error={retryAll.error} />}
+  </div>} /></SettingRows>
 }

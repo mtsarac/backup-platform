@@ -4183,4 +4183,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Bildirim gönderimi zaman aşımına uğradı. Biraz sonra yeniden deneyin.": { tr: "Bildirim gönderimi zaman aşımına uğradı. Biraz sonra yeniden deneyin.", en: "The notification delivery timed out. Try again later." },
   "Sertifikalara git": { tr: "Sertifikalara git", en: "Go to certificates" },
   "Duran silmeler: {0}": { tr: "Duran silmeler: {0}", en: "Stopped deletions: {0}" },
+  "Duran silmeler": { tr: "Duran silmeler", en: "Stopped deletions" },
+  "Silmeyi yeniden başlat": { tr: "Silmeyi yeniden başlat", en: "Restart deletion" },
+  "{0} kopya yedekleme bilgisayarı tarafından silinir; buradan yeniden başlatılamaz.": { tr: "{0} kopya yedekleme bilgisayarı tarafından silinir; buradan yeniden başlatılamaz.", en: "{0} copies are deleted by the backup computer and cannot be started again here." },
 }

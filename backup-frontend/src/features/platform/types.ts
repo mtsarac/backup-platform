@@ -46,7 +46,7 @@ export interface SearchParams extends PageParams {
   planId?: string
   unassigned?: boolean
   enrollmentEnabled?: boolean
-  tenantIds?: string
+  stoppedDeletions?: boolean
 }
 
 export interface ListQueryParams extends SearchParams {

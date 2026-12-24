@@ -36,7 +36,7 @@ public sealed class StoppedDeletionAlertIntegrationTests
         return tenant.Id.Value;
     }
 
-    private static async Task<Guid> SeedStoppedReplicaAsync(PostgreSqlFixture database, Guid tenantId, DateTimeOffset now)
+    private static async Task<Guid> SeedStoppedReplicaAsync(PostgreSqlFixture database, Guid tenantId, DateTimeOffset now, string provider = "central")
     {
         await using var context = database.CreatePlatformContext();
         var tenant = new TenantId(tenantId);
@@ -45,10 +45,10 @@ public sealed class StoppedDeletionAlertIntegrationTests
         var job = new BackupJob(Guid.NewGuid(), tenant, "Database", agent.Id, BackupStoreHarness.Configuration(), now);
         var run = new BackupRun(Guid.NewGuid(), tenant, job.Id, agent.Id, job.Configuration, Guid.NewGuid().ToString("N"), now);
         run.QueueFirstAttempt(Guid.NewGuid(), now);
-        var connection = new StorageConnection(Guid.NewGuid(), tenant, $"Central {Guid.NewGuid():N}"[..20], "central",
+        var connection = new StorageConnection(Guid.NewGuid(), tenant, $"{provider} {Guid.NewGuid():N}"[..20], provider,
             StorageOwnership.PlatformManaged, StorageQuotaScopes.Managed, new Dictionary<string, string>(), false, now);
         var artifact = new BackupArtifact(Guid.NewGuid(), tenant, run.CurrentAttempt.Id, 1024, checksum, checksum, "sha256", now, "{}", "{}");
-        var replica = new BackupReplica(Guid.NewGuid(), tenant, artifact.Id, "central", "default", $"scope/{Guid.NewGuid():N}.bak",
+        var replica = new BackupReplica(Guid.NewGuid(), tenant, artifact.Id, provider, "default", $"scope/{Guid.NewGuid():N}.bak",
             1024, checksum, "sha256", "Verified", "ReadBack", now, now, BackupStorageExecutionLocation.Backend, storageConnectionId: connection.Id);
         Assert.True(replica.TakeForTeardown(now, BackupDeleteReason.TenantDeleted, TimeSpan.Zero));
         var lease = Guid.NewGuid();
@@ -271,6 +271,7 @@ public sealed class StoppedDeletionAlertIntegrationTests
             var counts = await store.CountStoppedDeletionsAsync(default);
             Assert.Equal(7, counts.Copies);
             Assert.Equal(4, counts.Tenants);
+            Assert.Equal(7, counts.Retryable);
             Assert.Equal([
                 new StoppedDeletionCustomer(globex, "Globex", 3),
                 new StoppedDeletionCustomer(contoso, "Contoso", 2),
@@ -278,10 +279,11 @@ public sealed class StoppedDeletionAlertIntegrationTests
             ], counts.Customers.ToList());
             Assert.Single(sql, statement => statement.Contains("backup_replicas", StringComparison.OrdinalIgnoreCase));
 
+            var clean = await SeedTenantAsync(world.Database, "Clean");
             var filtered = await store.ListTenantsAsync(new BackupPlatform.Application.Lists.ListQuery(1, 20),
-                new PlatformTenantFilter(TenantIds: counts.Customers.Select(customer => new TenantId(customer.TenantId)).ToList()), default);
-            Assert.Equal(3, filtered.TotalCount);
-            Assert.DoesNotContain(filtered.Items, item => item.TenantId.Value == initech);
+                new PlatformTenantFilter(StoppedDeletions: true), default);
+            Assert.Equal(4, filtered.TotalCount);
+            Assert.DoesNotContain(filtered.Items, item => item.TenantId.Value == clean);
 
             var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot() with { StoppedDeletions = counts } };
             Assert.Equal(1, await world.Service(source).SweepAsync(default));

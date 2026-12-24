@@ -47,11 +47,14 @@ public static class PlatformAlertEvaluator
         var named = stoppedDeletions.Customers.Take(3).ToList();
         var names = string.Join(", ", named.Select(customer => $"{customer.Name} ({customer.Copies})"));
         var extra = stoppedDeletions.Tenants - named.Count;
+        var agentOwned = stoppedDeletions.Copies - stoppedDeletions.Retryable;
+        var ending = (stoppedDeletions.Retryable > 0 ? " An administrator needs to start them again." : "")
+            + (agentOwned > 0 ? $" {agentOwned} of them are deleted by the backup computer and cannot be started again here." : "");
         var stoppedBody = stoppedDeletions.Copies == 0
             ? "No copy deletion is stopped."
             : names.Length == 0
-                ? $"{stoppedDeletions.Copies} copies in {stoppedDeletions.Tenants} workspaces have stopped deleting and need an administrator."
-                : $"{stoppedDeletions.Copies} copies in {stoppedDeletions.Tenants} workspaces have stopped deleting: {names}{(extra > 0 ? $" and {extra} more" : "")}. An administrator needs to start them again.";
+                ? $"{stoppedDeletions.Copies} copies in {stoppedDeletions.Tenants} workspaces have stopped deleting.{ending}"
+                : $"{stoppedDeletions.Copies} copies in {stoppedDeletions.Tenants} workspaces have stopped deleting: {names}{(extra > 0 ? $" and {extra} more" : "")}.{ending}";
         observations.Add(new PlatformAlertObservation(
             "deletions:stopped", PlatformAlertKind.DeletionStopped, "deletions", null, "Stopped deletions",
             NotificationSeverity.Critical, stoppedDeletions.Copies > 0,

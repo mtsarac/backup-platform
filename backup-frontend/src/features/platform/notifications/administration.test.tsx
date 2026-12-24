@@ -187,7 +187,7 @@ describe('notification administration', () => {
     renderPlatform(<NotificationAdministration />)
     expect(await screen.findByText('Duran silmeler · Duran kopya silmeleri')).toBeInTheDocument()
     await user.click(screen.getAllByRole('button', { name: /İşlemler/ })[0]!)
-    expect(await screen.findByRole('menuitem', { name: 'Çalışma alanlarına git' })).toHaveAttribute('href', '/platform/tenants')
+    expect(await screen.findByRole('menuitem', { name: 'Çalışma alanlarına git' })).toHaveAttribute('href', '/platform/tenants?stoppedDeletions=true')
   })
 
   it('hides the retry control on a small screen', async () => {

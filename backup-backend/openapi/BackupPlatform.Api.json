@@ -2367,10 +2367,10 @@
             }
           },
           {
-            "name": "tenantIds",
+            "name": "stoppedDeletions",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "boolean"
             }
           }
         ],
@@ -2565,9 +2565,6 @@
                 }
               }
             }
-          },
-          "204": {
-            "description": "No Content"
           }
         }
       }
@@ -23394,6 +23391,7 @@
         "required": [
           "copies",
           "tenants",
+          "retryable",
           "customers"
         ],
         "type": "object",
@@ -23403,6 +23401,10 @@
             "format": "int32"
           },
           "tenants": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "retryable": {
             "type": "integer",
             "format": "int32"
           },
@@ -25091,7 +25093,10 @@
         "type": "object",
         "properties": {
           "requestedAt": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "deleted": {

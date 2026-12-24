@@ -572,6 +572,17 @@ describe('platform tenant detail', () => {
     expect(within(storageSection).queryByRole('meter')).not.toBeInTheDocument()
     expect(await axeViolations(container)).toEqual([])
   })
+
+  it('shows stopped deletions with a restart button and agent note on the storage tab of an active workspace', async () => {
+    vi.mocked(api.getTenantDeletion).mockResolvedValue({ requestedAt: null, deleted: 0, waiting: 0, stopped: 3, retryable: 2, unverified: 0 })
+    const { container } = mount('storage')
+    expect(await screen.findByText('Duran silmeler: 3')).toBeVisible()
+    const restart = screen.getByRole('button', { name: 'Silmeyi yeniden başlat' })
+    expect(screen.getByText('1 kopya yedekleme bilgisayarı tarafından silinir; buradan yeniden başlatılamaz.')).toBeVisible()
+    expect(await axeViolations(container)).toEqual([])
+    await userEvent.click(restart)
+    await waitFor(() => expect(api.retryStoppedTenantDeletion).toHaveBeenCalledWith('tenant-a'))
+  })
 })
 
 function makeArea(id: string, name: string, overrides: Partial<StorageArea> = {}): StorageArea {
