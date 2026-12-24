@@ -6,96 +6,167 @@ import { renderPlatform } from '@/features/platform/test-utils'
 import { setViewport } from '@/test/viewport'
 import { axeViolations } from '@/test/axe'
 import { actionName } from '@/lib/accessible-name'
+import { formatBytes, formatDateTime } from '@/lib/format'
+import { changeLanguage } from '@/lib/i18n/runtime'
 import { PlatformStorageAreasPage } from './platform-storage-areas-page'
 
 vi.mock('@/features/platform/storage/api')
 
-const source: storageApi.StorageArea = {
-  id: 'area-source', name: 'Kaynak Alan', rootDirectory: '/srv/source', volumeIdentity: 'vol-1', reservedFreeBytes: 0,
-  enabled: true, mountCheckRequired: false, mountSource: null, createdAt: '2026-10-01T09:00:00Z', updatedAt: '2026-10-01T09:00:00Z',
-  workspaceCount: 2, serving: true,
-  capacity: { totalBytes: 1000, usedBytes: 100, freeBytes: 900, allocatableBytes: 800, status: 'ok', available: true, unavailableReason: null, diagnostic: null },
-}
-const target: storageApi.StorageArea = {
-  ...source, id: 'area-target', name: 'Hedef Alan', rootDirectory: '/srv/target', volumeIdentity: 'vol-2', workspaceCount: 0,
+function area(overrides: Partial<storageApi.StorageArea> = {}): storageApi.StorageArea {
+  return {
+    id: 'area-1', name: 'Kaynak Alan', rootDirectory: '/srv/kaynak', volumeIdentity: 'vol-1', reservedFreeBytes: 0,
+    enabled: true, mountCheckRequired: false, mountSource: null, createdAt: '2026-10-01T09:00:00Z', updatedAt: '2026-10-01T09:00:00Z',
+    workspaceCount: 2, serving: true, lastCheckedAt: '2026-12-24T10:30:00Z',
+    capacity: { totalBytes: 1000, usedBytes: 100, freeBytes: 900, allocatableBytes: 800, status: 'Available', available: true, unavailableReason: null, diagnostic: null },
+    ...overrides,
+  }
 }
 
-function mount() {
-  return renderPlatform(<PlatformStorageAreasPage />, { path: '/platform/storage/areas', route: '/platform/storage/areas' })
+const healthy = area()
+const shared = area({
+  id: 'area-2', name: 'Ortak Alan', rootDirectory: '/srv/ortak', volumeIdentity: 'vol-1', workspaceCount: 3,
+  capacity: { totalBytes: 2000, usedBytes: 1600, freeBytes: 400, allocatableBytes: 200, status: 'Warning', available: true, unavailableReason: null, diagnostic: null },
+})
+const unreachable = area({
+  id: 'area-unreachable', name: 'Asılı Alan', rootDirectory: '/mnt/asili', volumeIdentity: 'unknown:area-unreachable',
+  workspaceCount: 1, serving: false, lastCheckedAt: '2026-12-24T10:31:00Z',
+  capacity: { totalBytes: null, usedBytes: null, freeBytes: null, allocatableBytes: 0, status: 'CapacityUnavailable', available: false, unavailableReason: 'probe_timeout', diagnostic: null },
+})
+
+const areas = [healthy, shared, unreachable]
+
+function mount(path = '/platform/storage/areas') {
+  return renderPlatform(<PlatformStorageAreasPage />, { path, route: '/platform/storage/areas' })
 }
 
 beforeEach(() => {
+  setViewport(true)
   vi.resetAllMocks()
-  vi.mocked(storageApi.getStorageAreas).mockResolvedValue({ items: [source, target] })
+  changeLanguage('tr')
+  vi.mocked(storageApi.getStorageAreas).mockResolvedValue({ items: areas })
   vi.mocked(storageApi.getAreaWorkspaces).mockImplementation(async (areaId) => ({
-    items: areaId === source.id ? [{ id: 'tenant-a', name: 'Acme A.Ş.' }, { id: 'tenant-b', name: 'Beta Ltd.' }] : [],
+    items: areaId === healthy.id ? [{ id: 'tenant-a', name: 'Acme A.Ş.' }, { id: 'tenant-b', name: 'Beta Ltd.' }] : [],
   }))
 })
 
-describe('platform storage areas', () => {
-  it('lists workspaces under their storage area and opens the move dialog from a row action', async () => {
-    setViewport(true)
+describe('platform storage areas list', () => {
+  it('shows capacity, availability, workspace count and shared volume state as text with no axe violations', async () => {
     const { container } = mount()
-
-    expect(await screen.findByText('Acme A.Ş.')).toBeInTheDocument()
-    expect(screen.getByText('Beta Ltd.')).toBeInTheDocument()
-    expect(screen.getAllByText('Kaynak Alan').length).toBeGreaterThan(0)
-    const row = screen.getByText('Acme A.Ş.').closest('tr') as HTMLElement
-    await userEvent.click(within(row).getByRole('button', { name: actionName('İşlemler', 'Acme A.Ş.') }))
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Taşı' }))
-
-    expect(await screen.findByRole('dialog')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Çalışma alanını taşı' })).toBeInTheDocument()
+    const table = await screen.findByRole('table', { name: 'Depolama alanları' })
+    expect(within(table).getAllByRole('row')).toHaveLength(4)
+    expect(within(table).getByText('Erişilebilir')).toBeInTheDocument()
+    expect(within(table).getByText('Doluluk uyarısı')).toBeInTheDocument()
+    expect(within(table).getByText('Ulaşılamıyor')).toBeInTheDocument()
+    expect(within(table).getAllByText('Ortak birim (2 alan)')).toHaveLength(2)
+    expect(within(table).getByText('Ayrı birim')).toBeInTheDocument()
+    expect(within(table).getByRole('progressbar', { name: 'Kaynak Alan doluluk oranı' })).toHaveAttribute('aria-valuetext', expect.stringContaining('100 B / 1 KB'))
+    expect(within(table).getByText('Son kontrol: ' + formatDateTime(unreachable.lastCheckedAt))).toBeInTheDocument()
     expect(await axeViolations(container)).toEqual([])
   })
 
-  it('searches, filters, sorts and paginates the area workspaces', async () => {
-    setViewport(true)
-    mount()
+  it('searches, filters, sorts and pages in the URL', async () => {
+    const user = userEvent.setup()
+    mount('/platform/storage/areas?search=Asili')
+    await screen.findByText('Asılı Alan')
+    expect(screen.queryByText('Kaynak Alan')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
+    expect(await screen.findByText('Kaynak Alan')).toBeInTheDocument()
 
-    await screen.findByText('Acme A.Ş.')
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Çalışma alanı ara' }), 'Beta{Enter}')
-    expect(screen.queryByText('Acme A.Ş.')).not.toBeInTheDocument()
-    expect(screen.getByText('Beta Ltd.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Durum', expanded: false }))
+    await user.click(await screen.findByRole('button', { name: /^Kullanılamıyor/ }))
+    expect(screen.queryByText('Kaynak Alan')).not.toBeInTheDocument()
+    expect(screen.getByText('Asılı Alan')).toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent('state=unreachable')
 
-    await userEvent.clear(screen.getByRole('searchbox', { name: 'Çalışma alanı ara' }))
-    await userEvent.click(screen.getByRole('button', { name: /^Depolama alanı/, expanded: false }))
-    await userEvent.click(await screen.findByRole('button', { name: /Hedef Alan/ }))
-    expect(await screen.findByText('Aramaya uygun çalışma alanı bulunamadı.')).toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
-    const table = await screen.findByRole('table', { name: 'Depolama alanı çalışma alanları' })
-    await userEvent.click(within(table).getByRole('button', { name: 'Çalışma alanı' }))
-    expect(within(table).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0]!.textContent))
-      .toEqual(['Beta Ltd.', 'Acme A.Ş.'])
+    await user.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
+    const table = screen.getByRole('table', { name: 'Depolama alanları' })
+    await user.click(within(table).getByRole('button', { name: 'Ad' }))
+    await user.click(within(table).getByRole('button', { name: 'Ad' }))
+    expect(within(table).getAllByRole('row')[1]!.textContent).toContain('Asılı Alan')
+    await user.click(screen.getByRole('button', { name: 'Birim', expanded: false }))
+    await user.click(await screen.findByRole('button', { name: /^Ayrı birim/ }))
+    expect(screen.queryByText('Ortak Alan')).not.toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Sayfalama' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Sayfa boyutu' })).toBeInTheDocument()
   })
 
-  it('folds Turkish letters in search', async () => {
-    setViewport(true)
-    vi.mocked(storageApi.getAreaWorkspaces).mockImplementation(async (areaId) => ({
-      items: areaId === source.id ? [{ id: 'tenant-a', name: 'Işık' }, { id: 'tenant-b', name: 'Beta Ltd.' }] : [],
-    }))
+  it('exposes reserved, root, mount check and reason in the column menu and details', async () => {
+    const user = userEvent.setup()
+    vi.mocked(storageApi.getStorageAreas).mockResolvedValue({ items: [
+      area({ ...unreachable, mountCheckRequired: true, mountSource: '/dev/sdb1', reservedFreeBytes: 1024, capacity: { ...unreachable.capacity, unavailableReason: 'not_mount' } }),
+    ] })
     mount()
-    await screen.findByText('Işık')
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Çalışma alanı ara' }), 'ISIK{Enter}')
-    expect(screen.queryByText('Beta Ltd.')).not.toBeInTheDocument()
-    expect(screen.getByText('Işık')).toBeInTheDocument()
+    await screen.findByText('Asılı Alan')
+    expect(screen.queryByText('/mnt/asili')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Sütunlar' }))
+    await user.click(await screen.findByRole('checkbox', { name: 'Kök klasör' }))
+    expect(screen.getByText('/mnt/asili')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+
+    await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Asılı Alan') }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
+    const details = within(await screen.findByRole('dialog', { name: 'Teknik ayrıntılar' }))
+    expect(details.getByText(formatBytes(1024))).toBeInTheDocument()
+    expect(details.getByText('/dev/sdb1')).toBeInTheDocument()
+    expect(details.getByText('Klasör mount noktası değil.')).toBeInTheDocument()
   })
 
-  it('hides the row action on small screens', async () => {
+  it('creates an area from the dialog and shows it in the list', async () => {
+    const user = userEvent.setup()
+    let current = [...areas]
+    vi.mocked(storageApi.getStorageAreas).mockImplementation(async () => ({ items: current }))
+    vi.mocked(storageApi.createStorageArea).mockImplementation(async (input) => {
+      const created = area({ id: 'area-new', name: input.name ?? '', rootDirectory: input.rootDirectory ?? '', volumeIdentity: 'vol-new', workspaceCount: 0, serving: false })
+      current = [...current, created]
+      return created
+    })
+    mount()
+    await screen.findByText('Kaynak Alan')
+    await user.click(screen.getByRole('button', { name: 'Alan ekle' }))
+    await user.type(await screen.findByRole('textbox', { name: /Alan adı/ }), 'Yeni Alan')
+    await user.type(screen.getByRole('textbox', { name: /Kök klasör/ }), '/srv/yeni')
+    await user.click(screen.getByRole('button', { name: 'Alanı ekle' }))
+    expect(await screen.findByText('Yeni Alan')).toBeInTheDocument()
+    expect(storageApi.createStorageArea).toHaveBeenCalledWith(expect.objectContaining({ name: 'Yeni Alan', rootDirectory: '/srv/yeni' }))
+  })
+
+  it('opens a per-area workspace list with a real route back and a move action', async () => {
+    const user = userEvent.setup()
+    mount()
+    const table = await screen.findByRole('table', { name: 'Depolama alanları' })
+    await user.click(within(table).getByRole('link', { name: 'Kaynak Alan çalışma alanlarını aç' }))
+    expect(await screen.findByText('Acme A.Ş.')).toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent('area=area-1')
+    const back = screen.getByRole('link', { name: 'Alanlara dön' })
+    expect(back).toHaveAttribute('href', '/platform/storage/areas')
+    await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Acme A.Ş.') }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Taşı' }))
+    expect(await screen.findByRole('heading', { name: 'Çalışma alanını taşı' })).toBeInTheDocument()
+  })
+
+  it('hides mutating controls on mobile while keeping read-only rows', async () => {
     setViewport(false)
     mount()
-
-    expect(await screen.findByText('Acme A.Ş.')).toBeInTheDocument()
+    expect(await screen.findByText('Kaynak Alan')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Alan ekle' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /İşlemler/ })).not.toBeInTheDocument()
   })
 
-  it('shows the empty state when no workspace is bound', async () => {
-    vi.mocked(storageApi.getStorageAreas).mockResolvedValue({ items: [] })
-    mount()
-
-    expect(await screen.findByText('Depolama alanında çalışma alanı yok.')).toBeInTheDocument()
+  it('renders Turkish and English copy without raw codes', async () => {
+    const view = mount()
+    expect(await screen.findByText('Ulaşılamıyor')).toBeInTheDocument()
+    expect(screen.queryByText(/probe_timeout/)).not.toBeInTheDocument()
+    view.unmount()
+    localStorage.setItem('bp_language', 'en')
+    changeLanguage('en')
+    try {
+      mount()
+      expect(await screen.findByText('Not reachable')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Add area' })).toBeInTheDocument()
+    } finally {
+      localStorage.removeItem('bp_language')
+      changeLanguage('tr')
+    }
   })
 })

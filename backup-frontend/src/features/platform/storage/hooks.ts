@@ -4,9 +4,10 @@ import type { CreateQuotaPolicyInput, QuotaPolicyInput, StorageUsageFilters } fr
 import { useVisibleTab } from '@/hooks/use-visible-tab'
 import { platformKeys } from '../hooks'
 import {
-  createQuotaPolicy, getAreaWorkspaces, getPlatformTenantQuota, getQuotaPolicies, getStorageAreas, getStorageUsage, getWorkspaceMove,
+  createQuotaPolicy, createStorageArea, getAreaWorkspaces, getPlatformTenantQuota, getQuotaPolicies, getStorageAreas, getStorageUsage, getWorkspaceMove,
   rebuildUsage, reconcileUsage, requestWorkspaceMove, retryWorkspaceMoveCleanup, updateQuotaPolicy,
 } from './api'
+import type { components } from '@/lib/api/generated'
 
 const USAGE_LIST_POLL_MS = 30_000
 const MOVE_POLL_MS = 2_000
@@ -99,6 +100,17 @@ export function useAreaWorkspaces(areaId: string) {
     enabled: Boolean(areaId),
     staleTime: 0,
     refetchOnMount: 'always',
+  })
+}
+
+export function useCreateStorageArea() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: components['schemas']['StorageAreaRequest']) => createStorageArea(input),
+    onSettled: () => Promise.all([
+      client.invalidateQueries({ queryKey: platformKeys.storageAreas }),
+      client.invalidateQueries({ queryKey: platformKeys.audit }),
+    ]),
   })
 }
 

@@ -46,6 +46,7 @@ public static class StorageAreaUnavailableReason
     public const string Unreadable = "unreadable";
     public const string MountSourceUnknown = "mount_source_unknown";
     public const string MountMismatch = "mount_mismatch";
+    public const string ProbeTimeout = "probe_timeout";
 }
 
 public static class StorageAreaDiagnostic

@@ -200,7 +200,7 @@ const messages: Record<string, string> = {
   get not_rsa() { return tx("Yalnızca RSA genel anahtarları desteklenir.") },
   get too_weak() { return tx("RSA anahtarı en az 4096 bit olmalıdır.") },
 }
-export type ErrorScope = 'restore' | 'storageConnection' | 'delete'
+export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'storageArea'
 const scopedMessages: Record<ErrorScope, Record<string, string>> = {
   restore: {
   get ReplicaUnavailable() { return tx("Replica geri yükleme için kullanılamıyor.") }, get ArtifactTransferFailed() { return tx("Artifact aktarımı tamamlanamadı.") },
@@ -226,6 +226,18 @@ const scopedMessages: Record<ErrorScope, Record<string, string>> = {
   storageConnection: {
     get concurrent_update() { return tx('Bağlantı başka bir işlemle aynı anda değiştirildi. Sayfayı yenileyip tekrar deneyin.') },
     get rotation_test_failed() { return tx('Yeni kimlik bilgisi veya sunucu parmak izi doğrulanamadı. Mevcut bağlantı ve kimlik bilgisi korunuyor.') },
+  },
+  storageArea: {
+    get invalid_path() { return tx("Kök klasör yok veya okunamıyor. API konteynerinde görünen mutlak bir klasör girin.") },
+    get path_not_directory() { return tx("Girilen yol bir dosya. Klasör yolu girin.") },
+    get path_not_writable() { return tx("Kök klasör yazılabilir değil. Yazma izni verin veya başka klasör seçin.") },
+    get root_taken() { return tx("Bu kök zaten kayıtlı. Farklı bir klasör seçin.") },
+    get name_taken() { return tx("Bu ad zaten kullanılıyor. Farklı bir ad girin.") },
+    get path_overlaps() { return tx("Bu yol başka bir alanla çakışıyor. Çakışmayan bir klasör seçin.") },
+    get mount_mismatch() { return tx("Mount kaynağı eşleşmiyor. Doğru kaynağı girin veya kontrolü kapatın.") },
+    get invalid_value() { return tx("Alan değeri geçersiz. Ad, kök, rezerv ve mount kaynağını kontrol edin.") },
+    get required() { return tx("Mount kontrolü açıkken kaynak gerekir. Kaynağı girin veya kontrolü kapatın.") },
+    get unexpected() { return tx("Kontrol kapalıyken mount kaynağı girilemez. Kaynağı temizleyin veya kontrolü açın.") },
   },
   delete: {
     get unexpected() { return tx('Silme beklenmeyen bir nedenle tamamlanamadı.') },

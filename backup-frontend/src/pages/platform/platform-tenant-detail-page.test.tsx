@@ -578,7 +578,7 @@ function makeArea(id: string, name: string, overrides: Partial<StorageArea> = {}
   return {
     id, name, rootDirectory: `/srv/${id}`, volumeIdentity: `volume-${id}`, reservedFreeBytes: 0, enabled: true,
     mountCheckRequired: false, mountSource: null, createdAt: '2026-10-01T09:00:00Z', updatedAt: '2026-10-01T09:00:00Z',
-    workspaceCount: 0, serving: true,
+    workspaceCount: 0, serving: true, lastCheckedAt: '2026-10-01T09:00:00Z',
     capacity: { totalBytes: 1000, usedBytes: 100, freeBytes: 900, allocatableBytes: 800, status: 'ok', available: true, unavailableReason: null, diagnostic: null },
     ...overrides,
   }

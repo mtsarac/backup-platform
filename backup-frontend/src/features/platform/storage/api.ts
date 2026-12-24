@@ -50,6 +50,10 @@ export function getStorageAreas(signal?: AbortSignal) {
   return apiRequest<components['schemas']['StorageAreaListResponse']>('platform/storage/areas', { signal })
 }
 
+export function createStorageArea(input: components['schemas']['StorageAreaRequest']) {
+  return apiRequest<components['schemas']['StorageAreaView']>('platform/storage/areas', { method: 'POST', json: input })
+}
+
 export function getAreaWorkspaces(areaId: string, signal?: AbortSignal) {
   return apiRequest<components['schemas']['StorageAreaWorkspaceListResponse']>(`platform/storage/areas/${encodeURIComponent(areaId)}/workspaces`, { signal })
 }

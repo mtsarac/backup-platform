@@ -23,12 +23,14 @@ public sealed class CentralStorageCapacityClient(
     Func<string, (long TotalBytes, long UsedBytes, long FreeBytes)>? queryCapacity = null,
     Func<IReadOnlyList<CentralAreaRoot>>? areas = null,
     Func<string, string>? volumeIdentity = null,
-    Func<string, MountIdentity?>? mountIdentity = null) : IPlatformStorageCapacityClient
+    Func<string, MountIdentity?>? mountIdentity = null,
+    TimeSpan? probeTimeout = null) : IPlatformStorageCapacityClient
 {
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
     private readonly Func<string, (long TotalBytes, long UsedBytes, long FreeBytes)> _query = queryCapacity ?? FileSystemCapacity.Query;
     private readonly Func<string, string> _volume = volumeIdentity ?? PhysicalVolumeIdentity.For;
     private readonly Func<string, MountIdentity?> _mount = mountIdentity ?? (root => PhysicalVolumeIdentity.FindMountAt(root));
+    private readonly TimeSpan _probeTimeout = probeTimeout ?? TimeSpan.FromSeconds(3);
     private readonly Lock _gate = new();
     private readonly Dictionary<string, long> _reservedByArea = [];
     private readonly Dictionary<Guid, MoveReservation> _moveReservations = [];
@@ -59,10 +61,25 @@ public sealed class CentralStorageCapacityClient(
 
     public IReadOnlyList<CentralVolumeCapacityState> ProbeVolumes() => ProbeVolumes(Areas());
 
-    public IReadOnlyList<CentralVolumeCapacityState> ProbeVolumes(IReadOnlyList<CentralAreaRoot> roots)
+    public IReadOnlyList<CentralVolumeCapacityState> ProbeVolumes(IReadOnlyList<CentralAreaRoot> roots) =>
+        ProbeVolumesAsync(roots).GetAwaiter().GetResult();
+
+    public async Task<IReadOnlyList<CentralVolumeCapacityState>> ProbeVolumesAsync(IReadOnlyList<CentralAreaRoot> roots)
     {
-        var probes = roots.Select(ProbeArea).ToList();
+        var probes = await Task.WhenAll(roots.Select(ProbeBoundedAsync));
         return BuildVolumes(probes);
+    }
+
+    private async Task<AreaProbe> ProbeBoundedAsync(CentralAreaRoot area)
+    {
+        try
+        {
+            return await Task.Factory.StartNew(() => ProbeArea(area), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(_probeTimeout);
+        }
+        catch (TimeoutException)
+        {
+            return Unavailable(area, "unknown:" + area.Id, StorageAreaUnavailableReason.ProbeTimeout);
+        }
     }
 
     private IReadOnlyList<CentralVolumeCapacityState> BuildVolumes(IReadOnlyList<AreaProbe> probes)

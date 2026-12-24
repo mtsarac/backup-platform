@@ -326,6 +326,66 @@ public sealed class CentralStorageCapacityTests : IDisposable
         upload!.Dispose();
     }
 
+    [Fact]
+    public async Task AHangingProbeTimesOutWithoutBlockingTheOtherArea()
+    {
+        var healthy = Subdirectory("healthy");
+        var hanging = Subdirectory("hanging");
+        using var gate = new ManualResetEventSlim(false);
+        var client = new CentralStorageCapacityClient(
+            Options(),
+            queryCapacity: path => path == hanging ? Wait(gate, (1000, 400, 600)) : (1000, 400, 600),
+            areas: Areas(Area(healthy), Area(hanging)),
+            probeTimeout: TimeSpan.FromMilliseconds(150));
+
+        try
+        {
+            var volumes = await client.ProbeVolumesAsync([Area(healthy), Area(hanging)]);
+            var probes = volumes.SelectMany(volume => volume.Areas).ToArray();
+            Assert.Equal(2, probes.Length);
+            Assert.Equal(600, Assert.Single(probes, probe => probe.RootDirectory == healthy).FreeBytes);
+            var timedOut = Assert.Single(probes, probe => probe.RootDirectory == hanging);
+            Assert.False(timedOut.Available);
+            Assert.Equal(StorageAreaUnavailableReason.ProbeTimeout, timedOut.UnavailableReason);
+        }
+        finally
+        {
+            gate.Set();
+        }
+    }
+
+    [Fact]
+    public async Task AHangingVolumeIdentityTimesOutWithoutBlockingTheOtherArea()
+    {
+        var healthy = Subdirectory("healthy-volume");
+        var hanging = Subdirectory("hanging-volume");
+        using var gate = new ManualResetEventSlim(false);
+        var client = new CentralStorageCapacityClient(
+            Options(),
+            queryCapacity: _ => (1000, 400, 600),
+            areas: Areas(Area(healthy), Area(hanging)),
+            volumeIdentity: path => path == hanging ? Wait(gate, "volume-hanging") : "volume-healthy",
+            probeTimeout: TimeSpan.FromMilliseconds(150));
+
+        try
+        {
+            var volumes = await client.ProbeVolumesAsync([Area(healthy), Area(hanging)]);
+            Assert.Equal("volume-healthy", Assert.Single(volumes, volume => volume.Areas.Any(area => area.RootDirectory == healthy)).VolumeId);
+            var timedOut = Assert.Single(volumes, volume => volume.Areas.Any(area => area.RootDirectory == hanging));
+            Assert.Equal(StorageAreaUnavailableReason.ProbeTimeout, Assert.Single(timedOut.Areas).UnavailableReason);
+        }
+        finally
+        {
+            gate.Set();
+        }
+    }
+
+    private static T Wait<T>(ManualResetEventSlim gate, T value)
+    {
+        gate.Wait();
+        return value;
+    }
+
     private sealed class FixedStorages(IStorageProvider provider) : IBackupStorageResolver
     {
         public IStorageProvider? Resolve(TenantId tenantId, string storageProvider, string storageTarget) =>

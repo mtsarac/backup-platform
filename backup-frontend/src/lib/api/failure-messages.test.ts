@@ -243,6 +243,30 @@ describe('backend codes that had no mapping', () => {
   })
 })
 
+describe('storage area refusal codes', () => {
+  const codes = ['invalid_path', 'path_not_directory', 'path_not_writable', 'root_taken', 'name_taken', 'path_overlaps', 'mount_mismatch', 'invalid_value', 'required', 'unexpected']
+
+  it.each(codes)('gives %s a plain Turkish and English sentence with a next step, without the raw code', async (code) => {
+    const turkish = describeError(new ApiError(400, { error: code }), 'storageArea')
+    expect(turkish.banner).toBe(false)
+    expect(turkish.technical).toEqual([])
+    const turkishText = [turkish.what, turkish.action].filter(Boolean).join(' ')
+    expect(turkishText).not.toContain(code)
+    expect(turkishText.length).toBeGreaterThan(30)
+
+    await changeLanguage('en')
+    try {
+      const english = describeError(new ApiError(400, { error: code }), 'storageArea')
+      const englishText = [english.what, english.action].filter(Boolean).join(' ')
+      expect(englishText).not.toBe(turkishText)
+      expect(englishText).not.toContain(code)
+      expect(englishText.length).toBeGreaterThan(25)
+    } finally {
+      changeLanguage('tr')
+    }
+  })
+})
+
 describe('error tiers', () => {
   it('maps a known validation error to field errors without a banner', () => {
     const description = describeError(new ApiError(400, { error: 'invalid_request', field: 'name', code: 'invalid_length' }))
