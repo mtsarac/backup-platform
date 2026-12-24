@@ -73,7 +73,7 @@ Legend: **UI** = doable fully in UI; **API** = needs API/CLI for part; **VM** = 
 | Users | `/platform/users` create (PlatformAdmin/UserAdmin + tenant ids), edit, disable/enable, temporary password | UI; last PlatformAdmin cannot be disabled |
 | Plans & subscriptions | `/platform/plans` create/enable/disable; tenant plan assign; storage-limit override | UI |
 | Quota policies | `/platform/quota-policies` | UI |
-| Platform storage | `/platform/storage`, `/platform/storage/connections` (platform-managed connections, Central root) | UI; Central needs mounted root |
+| Platform storage | `/platform/storage`, `/platform/storage/connections`, `/platform/storage/areas` (registered storage areas and platform-managed connections) | UI; area root provisioned on host first |
 | Agents | `/platform/agents`, `/platform/tenants/:t/agents/:a`, revoke | needs agent for non-empty |
 | Agent settings | `/platform/agent-settings` (release publish, update policy) | UI; large upload |
 | Notification transports | `/platform/notification-transports` (SMTP/SMS) | UI + mail sink |
@@ -85,7 +85,7 @@ Legend: **UI** = doable fully in UI; **API** = needs API/CLI for part; **VM** = 
 | Flow | Steps | Expected |
 |---|---|---|
 | Add computer - Linux | `/tenants/:t/enrollment` → token + one-line `install-agent.sh` command → run on Fedora over SSH | agent appears Online in `/agents`; token cleared/consumed; same AgentId after restart |
-| Add computer — Windows | same with `install.ps1` (elevated PowerShell) / setup wizard `.exe` (not built on Linux) | Online; service `BackupAgent` Running |
+| Add computer - Windows | same with `install.ps1` (elevated PowerShell) / setup wizard `.exe` (not built on Linux) | Online; service `BackupAgent` Running |
 | Token errors | reused/expired token, enrollment disabled | clear error |
 | Agent detail | `/agents/:id` profile rename, settings, rescan, revoke, connectivity | UI |
 | Database discovery | `/agents/databases`, `/discovery/instances/:id` store credential, verify | UI; PostgreSQL on both VMs, MSSQL on Windows |
