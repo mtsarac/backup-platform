@@ -26,9 +26,9 @@ function technicalItems(agent: TechnicalAgent): TechnicalItem[] {
   ] as const).flatMap(([label, value]) => value ? [{ label, value }] : [])
 }
 
-export function AgentTechnicalDetails({ agent }: { agent: TechnicalAgent }) {
+export function AgentTechnicalDetails({ agent, extra = [] }: { agent: TechnicalAgent; extra?: readonly TechnicalItem[] }) {
   useLanguage()
-  return <TechnicalDetails items={technicalItems(agent)}>
+  return <TechnicalDetails items={[...technicalItems(agent), ...extra]}>
     <section className="space-y-3">
       <h2 className="text-sm font-semibold text-foreground">{tx("Bildirilen yetenekler")}</h2>
       {agent.capabilities.length ? <>

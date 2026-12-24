@@ -48,6 +48,7 @@ export function verificationCheckLabel(checkId: string): string {
 export function verificationCleanupText(cleanup: RestoreCleanup): string {
   if (cleanup.state === 'Completed') return tx('Geçici Database kaldırıldı')
   if (cleanup.needsAttention) return tx('Kaldırma dikkat gerektiriyor')
+  if (cleanup.attempts === 0) return tx("Kaldırma bekliyor, otomatik yeniden denenecek")
   return tx("Kaldırma bekliyor, otomatik yeniden denenecek (deneme {0})", { "0": cleanup.attempts })
 }
 export function precheckLabel(checkId: string): string {

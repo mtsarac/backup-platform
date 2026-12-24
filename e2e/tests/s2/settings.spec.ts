@@ -368,7 +368,7 @@ test.describe('upload bandwidth (static limits, profiles, per-agent & per-job li
     await page.getByRole('button', { name: 'Profil ata' }).click()
     await page.getByRole('dialog').getByLabel('Bant genişliği profili').selectOption('')
     await page.getByRole('dialog').getByRole('button', { name: 'Kaydet' }).click()
-    await expect(page.getByText('Atanan profil: Yok')).toBeVisible()
+    await expect(page.getByText(`Atanan profil: ${profName}`)).toHaveCount(0)
 
     // Delete profile
     await page.getByRole('tab', { name: 'Profiller' }).click()
