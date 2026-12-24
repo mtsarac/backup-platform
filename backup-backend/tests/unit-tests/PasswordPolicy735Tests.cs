@@ -105,10 +105,23 @@ public sealed class PasswordPolicy735Tests
     private static readonly UserId Actor = UserId.New();
 
     [Fact]
-    public async Task CreateUserAcceptsEmptyEmailAndWeakInitialPassword()
+    public async Task CreateUserAcceptsEmptyEmail()
     {
         var (service, store) = Sut();
-        await service.CreateUserAsync("deniz", "  ", "Deniz Kaya", "x", "PlatformAdmin", [], Actor, default);
+        await service.CreateUserAsync("deniz", "  ", "Deniz Kaya", "whatever-1", "PlatformAdmin", [], Actor, default);
+        Assert.Null(store.CreatedEmail);
+    }
+
+    [Theory]
+    [InlineData("short", "password_too_short")]
+    [InlineData("password1234", "password_common_or_breached")]
+    public async Task CreateUserRefusesAPasswordOutsideThePolicy(string password, string code)
+    {
+        var (service, store) = Sut();
+        var error = await Assert.ThrowsAsync<InvalidPlatformRequestException>(() =>
+            service.CreateUserAsync("deniz", null, "Deniz Kaya", password, "PlatformAdmin", [], Actor, default));
+        Assert.Equal("password", error.Field);
+        Assert.Equal(code, error.Code);
         Assert.Null(store.CreatedEmail);
     }
 
@@ -138,12 +151,17 @@ public sealed class PasswordPolicy735Tests
         Assert.Null(store.UpdatedEmail);
     }
 
-    [Fact]
-    public async Task TemporaryPasswordHasNoRules()
+    [Theory]
+    [InlineData("short", "password_too_short")]
+    [InlineData("password1234", "password_common_or_breached")]
+    public async Task TemporaryPasswordRefusesAPasswordOutsideThePolicy(string password, string code)
     {
         var (service, store) = Sut();
-        await service.AssignTemporaryPasswordAsync(UserId.New(), "x", Actor, default);
-        Assert.True(store.TemporaryAssigned);
+        var error = await Assert.ThrowsAsync<InvalidPlatformRequestException>(() =>
+            service.AssignTemporaryPasswordAsync(UserId.New(), password, Actor, default));
+        Assert.Equal("temporaryPassword", error.Field);
+        Assert.Equal(code, error.Code);
+        Assert.False(store.TemporaryAssigned);
     }
 
     [Theory]

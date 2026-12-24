@@ -36,10 +36,7 @@ public sealed class PlatformAdministrationService(IPlatformAdministrationStore s
         string? username, string? email, string? displayName, string? password, string? role, Guid[]? tenantIds, UserId actor, CancellationToken cancellationToken)
     {
         var (name, login, address, accountRole) = ValidateAccount(displayName, username, email, role);
-        if (string.IsNullOrWhiteSpace(password))
-        {
-            throw new InvalidPlatformRequestException("password", "required");
-        }
+        ValidatePassword(password, "password");
         if (tenantIds is null || tenantIds.Any(id => id == Guid.Empty) || tenantIds.Distinct().Count() != tenantIds.Length)
         {
             throw new InvalidPlatformRequestException("tenantIds", "invalid_value");
@@ -87,11 +84,20 @@ public sealed class PlatformAdministrationService(IPlatformAdministrationStore s
     {
         ArgumentNullException.ThrowIfNull(targetUserId);
         ArgumentNullException.ThrowIfNull(actor);
-        if (string.IsNullOrWhiteSpace(temporaryPassword))
-        {
-            throw new InvalidPlatformRequestException("temporaryPassword", "required");
-        }
+        ValidatePassword(temporaryPassword, "temporaryPassword");
         return store.AssignTemporaryPasswordAsync(targetUserId, passwordHasher.Hash(targetUserId, temporaryPassword!), actor, timeProvider.GetUtcNow(), cancellationToken);
+    }
+
+    private static void ValidatePassword(string? password, string field)
+    {
+        if (string.IsNullOrWhiteSpace(password))
+        {
+            throw new InvalidPlatformRequestException(field, "required");
+        }
+        if (!PasswordPolicy.Validate(password, out var failureReason))
+        {
+            throw new InvalidPlatformRequestException(field, failureReason!);
+        }
     }
 
     private static (string Name, string Username, string? Email, UserRole Role) ValidateAccount(string? displayName, string? username, string? email, string? role)

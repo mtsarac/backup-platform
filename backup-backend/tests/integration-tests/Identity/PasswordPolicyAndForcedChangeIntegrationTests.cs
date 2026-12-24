@@ -103,7 +103,7 @@ public sealed class PasswordPolicyAndForcedChangeIntegrationTests(PostgreSqlFixt
     }
 
     [Fact]
-    public async Task CreateUser_WithoutEmail_WeakInitialPassword_Accepted_EmailNull()
+    public async Task CreateUser_WithoutEmail_ValidPassword_Accepted_EmailNull()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
         var adminAccount = await world.SeedUserAsync(platformAdmin: true);
@@ -115,12 +115,43 @@ public sealed class PasswordPolicyAndForcedChangeIntegrationTests(PostgreSqlFixt
             username,
             email = "",
             displayName = "No Email User",
-            password = "x",
+            password = "whatever-1",
             role = "PlatformAdmin",
             tenantIds = Array.Empty<Guid>()
         });
         Assert.Equal(HttpStatusCode.Created, resp.StatusCode);
         Assert.Equal(JsonValueKind.Null, AgentWorld.ReadJson(resp).GetProperty("email").ValueKind);
+    }
+
+    [Fact]
+    public async Task CreateUser_WithWeakPassword_IsRefusedWithThePolicyFieldError()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var adminAccount = await world.SeedUserAsync(platformAdmin: true);
+        var admin = await world.SignInAsync(adminAccount);
+
+        using var resp = await admin.SendAsync(HttpMethod.Post, "/api/platform/users", new
+        {
+            username = $"weak_{Guid.NewGuid():N}"[..16],
+            email = "",
+            displayName = "Weak Password User",
+            password = "short",
+            role = "PlatformAdmin",
+            tenantIds = Array.Empty<Guid>()
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        var body = AgentWorld.ReadJson(resp);
+        Assert.Equal("password", body.GetProperty("field").GetString());
+        Assert.Equal("password_too_short", body.GetProperty("code").GetString());
+
+        using var tempResp = await admin.SendAsync(HttpMethod.Post, $"/api/platform/users/{adminAccount.UserId.Value}/temporary-password", new
+        {
+            temporaryPassword = "short"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, tempResp.StatusCode);
+        var tempBody = AgentWorld.ReadJson(tempResp);
+        Assert.Equal("temporaryPassword", tempBody.GetProperty("field").GetString());
+        Assert.Equal("password_too_short", tempBody.GetProperty("code").GetString());
     }
 
     [Fact]
