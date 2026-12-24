@@ -135,4 +135,29 @@ describe('storage area add dialog', () => {
       changeLanguage('tr')
     }
   })
+
+  it('refuses retargeting a populated area with the API reason and allows a clean retarget', async () => {
+    const user = userEvent.setup()
+    const populated: storageApi.StorageArea = { ...existing, id: 'area-2', name: 'Dolu Alan', rootDirectory: '/srv/dolu', workspaceCount: 2 }
+    const onClose = vi.fn()
+    const view = renderPlatform(<StorageAreaDialog areas={[existing, populated]} area={populated} onClose={onClose} />)
+
+    const root = screen.getByRole('textbox', { name: /Kök klasör/ })
+    expect(root).toHaveValue('/srv/dolu')
+    expect(screen.getByRole('textbox', { name: /Alan adı/ })).toHaveValue('Dolu Alan')
+    await user.clear(root)
+    await user.type(root, '/srv/yeni')
+    await user.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }))
+    expect(alerts()).toContain('çalışma alanı var')
+    expect(storageApi.updateStorageArea).not.toHaveBeenCalled()
+    expect(await axeViolations(view.container)).toEqual([])
+
+    await user.clear(root)
+    await user.type(root, '/srv/dolu')
+    await user.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }))
+    expect(await vi.waitFor(() => expect(storageApi.updateStorageArea).toHaveBeenCalledWith('area-2', expect.objectContaining({
+      name: 'Dolu Alan', rootDirectory: '/srv/dolu', reservedFreeBytes: 0,
+    })))).toBeDefined()
+    expect(onClose).toHaveBeenCalled()
+  })
 })

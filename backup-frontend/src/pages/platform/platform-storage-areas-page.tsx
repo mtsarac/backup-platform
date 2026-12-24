@@ -6,6 +6,7 @@ import { DataTable, type DataTableFacet } from '@/components/data/data-table'
 import { ProgressBar } from '@/components/data/progress-bar'
 import { AccessDenied } from '@/components/auth/access-denied'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge'
 import { isForbidden } from '@/lib/api/client'
@@ -19,7 +20,7 @@ import { listRows } from '@/features/lists/use-client-list'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { StorageAreaDialog } from '@/features/platform/storage/area-dialog'
 import type { StorageArea, StorageAreaWorkspace } from '@/features/platform/storage/api'
-import { useAreaWorkspaces, useStorageAreas } from '@/features/platform/storage/hooks'
+import { useAreaWorkspaces, useDeleteStorageArea, useStorageAreas, useUpdateStorageArea } from '@/features/platform/storage/hooks'
 import { WorkspaceMoveDialog } from '@/features/platform/storage/workspace-storage-section'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 
@@ -159,6 +160,10 @@ export function PlatformStorageAreasPage() {
   const areas = useStorageAreas()
   const items = areas.data?.items ?? []
   const [addOpen, setAddOpen] = useState(false)
+  const [editing, setEditing] = useState<StorageArea | null>(null)
+  const [confirming, setConfirming] = useState<{ area: StorageArea; action: 'enable' | 'disable' | 'delete' } | null>(null)
+  const toggleEnabled = useUpdateStorageArea(confirming?.area.id ?? '')
+  const remove = useDeleteStorageArea(confirming?.area.id ?? '')
   const { get, update } = useUrlParams()
   const state = useListState<typeof listConfig.filters, 'name' | 'state' | 'used' | 'workspaces'>(listConfig)
   const selectedAreaId = get('area')
@@ -253,7 +258,14 @@ export function PlatformStorageAreasPage() {
       emptyMessage={tx('Henüz depolama alanı yok. İlk alanı ekleyin.')}
       noResultsMessage={tx('Aramaya uygun depolama alanı bulunamadı.')}
       emptyAction={large ? <Button onClick={() => setAddOpen(true)}>{tx('Alan ekle')}</Button> : undefined}
-      rowActions={large ? (area) => <DropdownMenuItem onClick={() => update({ area: area.id })}>{tx('Çalışma alanlarını aç')}</DropdownMenuItem> : undefined}
+      rowActions={large ? (area) => <div className="contents">
+        <DropdownMenuItem onClick={() => update({ area: area.id })}>{tx('Çalışma alanlarını aç')}</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setEditing(area)}>{tx('Düzenle')}</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setConfirming({ area, action: area.enabled ? 'disable' : 'enable' })}>
+          {area.enabled ? tx('Devre dışı bırak') : tx('Etkinleştir')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setConfirming({ area, action: 'delete' })}>{tx('Alanı sil')}</DropdownMenuItem>
+      </div> : undefined}
       rowActionsLabel={(area) => area.name}
       details={details}
       pagination={{
@@ -261,5 +273,20 @@ export function PlatformStorageAreasPage() {
         onPageSizeChange: state.setPageSize,
       }} />
     {addOpen && <StorageAreaDialog areas={items} onClose={() => setAddOpen(false)} />}
+    {editing && <StorageAreaDialog areas={items} area={editing} onClose={() => setEditing(null)} />}
+    {confirming && <ConfirmDialog open destructive={confirming.action === 'delete'} onClose={() => setConfirming(null)}
+      title={confirming.action === 'delete' ? tx('Depolama alanı silinsin mi?') : confirming.action === 'disable' ? tx('Depolama alanı devre dışı bırakılsın mı?') : tx('Depolama alanı etkinleştirilsin mi?')}
+      consequence={{
+        what: tx('“{0}” depolama alanının durumu güncellenir.', { '0': confirming.area.name }),
+        who: confirming.action === 'delete' ? tx('Alan silinir; çalışma alanı barındırmıyorsa yedek yolları etkilenmez.') : tx('Bu alana bağlı çalışma alanlarının yedekleme durumu değişebilir.'),
+        reversible: confirming.action === 'delete' ? tx('Hayır. Alan kaydı silinir.') : tx('Evet. Durum yeniden değiştirilebilir.'),
+      }}
+      confirmLabel={confirming.action === 'delete' ? tx('Alanı sil') : confirming.action === 'disable' ? tx('Devre dışı bırak') : tx('Etkinleştir')}
+      pending={toggleEnabled.isPending || remove.isPending}
+      error={confirming.action === 'delete' ? remove.error : toggleEnabled.error}
+      onConfirm={() => {
+        if (confirming.action === 'delete') remove.mutate(undefined, { onSuccess: () => setConfirming(null) })
+        else toggleEnabled.mutate({ enabled: confirming.action === 'enable' }, { onSuccess: () => setConfirming(null) })
+      }} />}
   </div>
 }
