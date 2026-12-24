@@ -78,7 +78,13 @@ public sealed partial class SqlServerBackupProvider : IDatabaseBackupProvider
                         _ => DatabaseAvailability.Unavailable
                     },
                     SqlServerCapabilityEvaluator.EvaluateDatabase(instanceCapabilities, database),
-                    SqlServerInstanceInfoMapping.RecoveryModelName(database)))
+                    database.RecoveryModel switch
+                    {
+                        SqlServerRecoveryModel.Simple => "Simple",
+                        SqlServerRecoveryModel.Full => "Full",
+                        SqlServerRecoveryModel.BulkLogged => "BulkLogged",
+                        _ => "Unknown"
+                    }))
                 .ToArray());
     }
 

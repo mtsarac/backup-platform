@@ -55,23 +55,4 @@ internal static class SqlServerInstanceInfoMapping
 
         return new DatabaseBackupSource(ToInstanceInfo(instance), database.Name, details);
     }
-
-    public static string RecoveryModelName(SqlServerDatabaseInfo database)
-    {
-        var description = database.RecoveryModelDescription?.ToUpperInvariant() switch
-        {
-            "SIMPLE" => "Simple",
-            "FULL" => "Full",
-            "BULK_LOGGED" => "BulkLogged",
-            _ => null
-        };
-        if (description is not null) return description;
-        return database.RecoveryModel switch
-        {
-            SqlServerRecoveryModel.Simple => "Simple",
-            SqlServerRecoveryModel.Full => "Full",
-            SqlServerRecoveryModel.BulkLogged => "BulkLogged",
-            _ => "Unknown"
-        };
-    }
 }

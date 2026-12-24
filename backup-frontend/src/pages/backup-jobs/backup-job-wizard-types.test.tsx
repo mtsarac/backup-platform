@@ -40,14 +40,18 @@ const beforeFixture = {
   },
 }
 
-function mount(route = '/tenants/tenant-a/backup-jobs/new?discoveryInstance=inst-1&database=ERP') {
+function mount(route = '/tenants/tenant-a/backup-jobs/new?discoveryInstance=inst-1&database=ERP', draft?: unknown) {
   const router = createMemoryRouter(createRoutesFromElements(<>
     <Route path="/tenants/:tenantId/backup-jobs/new" element={<BackupJobWizardPage />} />
     <Route path="/tenants/:tenantId/backup-jobs" element={<p>Job listesi</p>} />
-  </>), { initialEntries: [route] })
+  </>), { initialEntries: [draft ? { pathname: '/tenants/tenant-a/backup-jobs/new', state: { returnState: { draft } } } : route] })
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>)
 }
 const next = (times = 1) => { for (let i = 0; i < times; i++) fireEvent.click(screen.getByRole('button', { name: 'İleri' })) }
+const back = (times = 1) => { for (let i = 0; i < times; i++) fireEvent.click(screen.getByRole('button', { name: 'Geri' })) }
+const finishParts = () => { for (let i = 0; i < 4 && !screen.queryByRole('button', { name: 'Kaydet' }); i++) next() }
+const tab = (name: string) => screen.getByRole('tab', { name })
+
 async function scheduleStep() {
   await screen.findByLabelText('İş adı')
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Yedekleme bilgisayarı' })).toHaveValue('SQL Agent'))
@@ -55,7 +59,9 @@ async function scheduleStep() {
   next(2)
   await screen.findByRole('group', { name: 'Yedek türleri' })
 }
-const tab = (name: string) => screen.getByRole('tab', { name })
+const confirmCopyOnly = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Bağımsız kopyayı kapat ve devam et' }))
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -78,7 +84,7 @@ describe('wizard backup types and schedules', () => {
   it('sends exactly today\'s request body when the customer changes nothing', async () => {
     mount()
     await scheduleStep()
-    next()
+    finishParts()
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
     expect(vi.mocked(saveBackupJob).mock.calls[0]![1]).toEqual(beforeFixture)
@@ -91,8 +97,27 @@ describe('wizard backup types and schedules', () => {
     fireEvent.click(tab('Zamanlamalar'))
     expect(await axeViolations(document.body)).toEqual([])
     fireEvent.click(tab('Saklama ve koruma'))
-    console.log('SECTIONS', [...document.querySelectorAll('section')].map(s => [s.getAttribute('aria-labelledby'), document.getElementById(s.getAttribute('aria-labelledby') || '')?.textContent]))
     expect(await axeViolations(document.body)).toEqual([])
+  })
+
+  it('walks through types, schedules and protection with İleri and Geri before changing step', async () => {
+    mount()
+    await scheduleStep()
+    expect(tab('Yedek türleri')).toHaveAttribute('aria-selected', 'true')
+    next()
+    expect(tab('Zamanlamalar')).toHaveAttribute('aria-selected', 'true')
+    next()
+    expect(tab('Saklama ve koruma')).toHaveAttribute('aria-selected', 'true')
+    next()
+    expect(screen.getByRole('button', { name: 'Kaydet' })).toBeInTheDocument()
+    back()
+    expect(tab('Saklama ve koruma')).toHaveAttribute('aria-selected', 'true')
+    back()
+    expect(tab('Zamanlamalar')).toHaveAttribute('aria-selected', 'true')
+    back()
+    expect(tab('Yedek türleri')).toHaveAttribute('aria-selected', 'true')
+    back()
+    expect(screen.getByRole('combobox', { name: 'Depolama bağlantısı' })).toBeInTheDocument()
   })
 
   it('offers both types off by default with one plain sentence each, and no copy-only control', async () => {
@@ -103,23 +128,23 @@ describe('wizard backup types and schedules', () => {
     expect(within(types).getByRole('switch', { name: 'Fark yedeklemesi' })).not.toBeChecked()
     expect(within(types).getByRole('switch', { name: 'İşlem günlüğü yedeklemesi' })).not.toBeChecked()
     expect(within(types).getByText(/Fark yedeği tam yedekten küçüktür/)).toBeInTheDocument()
-    expect(within(types).getByText(/İşlem günlüğü.*15 dakika/)).toBeInTheDocument()
+    expect(within(types).getByText(/Seçtiğiniz ana geri dönebilirsiniz.*15 dakikalık/)).toBeInTheDocument()
     expect(screen.queryByText('Kurtarma modeli')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Bağımsız kopya kapalı/)).not.toBeInTheDocument()
   })
 
   it('requires turning copy-only off with an explanation and anchor confirmation before enabling a type', async () => {
     mount()
     await scheduleStep()
     fireEvent.click(screen.getByRole('switch', { name: 'Fark yedeklemesi' }))
-    expect(await screen.findByRole('alertdialog')).toHaveTextContent('Copy-only kapatılsın mı?')
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('bir sonraki tam yedek')
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Sıradaki tam yedek, sonraki fark ve günlük yedeklerin temeli olur.')
     fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
     expect(screen.getByRole('switch', { name: 'Fark yedeklemesi' })).not.toBeChecked()
     fireEvent.click(screen.getByRole('switch', { name: 'Fark yedeklemesi' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Copy-only kapat ve devam et' }))
+    await confirmCopyOnly()
     expect(screen.getByRole('switch', { name: 'Fark yedeklemesi' })).toBeChecked()
-    expect(screen.getByText(/Copy-only kapalı/)).toBeInTheDocument()
-    next()
+    expect(screen.getByText(/Bağımsız kopya kapalı/)).toBeInTheDocument()
+    finishParts()
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
     expect(vi.mocked(saveBackupJob).mock.calls[0]![1]).toMatchObject({
@@ -134,28 +159,48 @@ describe('wizard backup types and schedules', () => {
     })
   })
 
+  it('requires the same confirmation when turning on a saved disabled differential entry in a copy-only plan', async () => {
+    const base = initialValues()
+    mount(undefined, {
+      values: {
+        ...base, name: 'ERP', agentId: 'agent-a', configuration: { ...base.configuration, engine: 'mssql', database: 'ERP', host: 'localhost', copyOnly: true },
+        plan: [...base.plan, { backupType: 'Differential', schedule: { enabled: false, cronExpression: '0 */6 * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800 }, draft: null }],
+      },
+      discovered: null, step: 'schedule-protection',
+    })
+    await screen.findByRole('switch', { name: 'Fark yedeklemesi' })
+    fireEvent.click(screen.getByRole('switch', { name: 'Fark yedeklemesi' }))
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+    await confirmCopyOnly()
+    expect(screen.getByRole('switch', { name: 'Fark yedeklemesi' })).toBeChecked()
+  })
+
   it('prefills editable six hours and fifteen minutes with zone, grace and next-run preview', async () => {
     mount()
     await scheduleStep()
     fireEvent.click(screen.getByRole('switch', { name: 'Fark yedeklemesi' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Copy-only kapat ve devam et' }))
+    await confirmCopyOnly()
     fireEvent.click(screen.getByRole('switch', { name: 'İşlem günlüğü yedeklemesi' }))
-    fireEvent.click(tab('Zamanlamalar'))
-    const differential = screen.getByRole('button', { name: 'Değiştir - Fark yedeklemesi' })
-    fireEvent.click(differential)
+    next()
+    expect(screen.getByText('Her 6 saat')).toBeInTheDocument()
+    expect(screen.getByText('Her 15 dakika')).toBeInTheDocument()
+    expect(screen.getAllByText(/Sonraki: /).length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Değiştir - Fark yedeklemesi' }))
+    expect(screen.queryByRole('button', { name: 'Dakika aralığıyla' })).not.toBeInTheDocument()
     expect(screen.getByLabelText('Saat dilimi')).toHaveValue(Intl.DateTimeFormat().resolvedOptions().timeZone)
-    expect(screen.getByLabelText('Tolerans (dakika)')).toHaveValue(30)
+    expect(screen.getByLabelText('Gecikme payı (dakika)')).toHaveValue(30)
+    expect(screen.getByText('Bilgisayar o saatte kapalıysa yedek bu süre içinde yine alınır.')).toBeInTheDocument()
     expect(screen.getByText(/Sonraki çalışma: .* \(.+\)/)).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Her 6 saat' }).length).toBeGreaterThan(0)
-    fireEvent.change(screen.getByLabelText('Tolerans (dakika)'), { target: { value: '12' } })
+    fireEvent.change(screen.getByLabelText('Gecikme payı (dakika)'), { target: { value: '12' } })
     fireEvent.change(screen.getByLabelText('Saat dilimi'), { target: { value: 'Europe/Istanbul' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Kapat - Fark yedeklemesi' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tamam - Fark yedeklemesi' }))
     fireEvent.click(screen.getByRole('button', { name: 'Değiştir - İşlem günlüğü yedeklemesi' }))
     expect(screen.getByLabelText('Saat dilimi')).toHaveValue(Intl.DateTimeFormat().resolvedOptions().timeZone)
-    expect(screen.getByLabelText('Tolerans (dakika)')).toHaveValue(15)
-    expect(screen.getByText(/Sonraki çalışma: .* \(.+\)/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Kapat - İşlem günlüğü yedeklemesi' }))
-    next()
+    expect(screen.getByLabelText('Gecikme payı (dakika)')).toHaveValue(15)
+    expect(screen.getByRole('button', { name: 'Dakika aralığıyla' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Tamam - İşlem günlüğü yedeklemesi' }))
+    finishParts()
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
     const entries = vi.mocked(saveBackupJob).mock.calls[0]![1]!.plan!.entries
@@ -163,17 +208,33 @@ describe('wizard backup types and schedules', () => {
     expect(entries.find(entry => entry.backupType === 'TransactionLog')!.schedule).toMatchObject({ cronExpression: '*/15 * * * *', missedRunGraceSeconds: 900 })
   })
 
-  it('shows the recovery model notice when log is on and a warning when discovery says SIMPLE, without changing anything', async () => {
-    const detail = makeDetail()
-    vi.mocked(getDiscoveryInstance).mockResolvedValue({ ...detail, databases: detail.databases.map(database => database.name === 'ERP' ? { ...database, recoveryModel: 'Simple' } : database) })
+  it('shows the real log interval in the plain sentence when it changes', async () => {
     mount()
+    await scheduleStep()
+    fireEvent.click(screen.getByRole('switch', { name: 'İşlem günlüğü yedeklemesi' }))
+    await confirmCopyOnly()
+    expect(screen.getByText(/varsayılan ayarda en fazla 15 dakikalık/)).toBeInTheDocument()
+    next()
+    fireEvent.click(screen.getByRole('button', { name: 'Değiştir - İşlem günlüğü yedeklemesi' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Her 30 dakika' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tamam - İşlem günlüğü yedeklemesi' }))
+    back()
+    expect(screen.getByText(/en fazla 30 dakikalık veri kaybolur/)).toBeInTheDocument()
+  })
+
+  it('shows the recovery model warning naming the SIMPLE databases, without changing anything', async () => {
+    const detail = makeDetail()
+    vi.mocked(getDiscoveryInstance).mockResolvedValue({ ...detail, databases: detail.databases.map(database => database.name === 'ERP' || database.name === 'CRM' ? { ...database, recoveryModel: 'Simple' } : database) })
+    mount('/tenants/tenant-a/backup-jobs/new?discoveryInstance=inst-1&database=ERP&database=CRM')
     await scheduleStep()
     expect(screen.queryByText('Kurtarma modeli')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('switch', { name: 'İşlem günlüğü yedeklemesi' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Copy-only kapat ve devam et' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('Veritabanı SIMPLE kurtarma modelinde')
-    expect(screen.getByRole('alert')).toHaveTextContent('FULL veya BULK_LOGGED')
-    expect(screen.getByRole('alert')).toHaveTextContent('platform değiştirmez')
+    await confirmCopyOnly()
+    expect(screen.getByRole('alert')).toHaveTextContent('Bu veritabanlarında günlük yedeği alınamaz:')
+    expect(screen.getByRole('alert')).toHaveTextContent('ERP, CRM')
+    expect(screen.getByRole('alert')).toHaveTextContent('Veritabanı yöneticisi kurtarma modelini FULL yapıp')
+    expect(screen.getByRole('alert')).toHaveTextContent('platform bu ayarı değiştirmez')
+    expect(screen.queryByText('Kurtarma modeli')).not.toBeInTheDocument()
   })
 
   it.each([null, 'Unknown'])('shows only the neutral notice when discovery reports %s', async recoveryModel => {
@@ -182,7 +243,7 @@ describe('wizard backup types and schedules', () => {
     mount()
     await scheduleStep()
     fireEvent.click(screen.getByRole('switch', { name: 'İşlem günlüğü yedeklemesi' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Copy-only kapat ve devam et' }))
+    await confirmCopyOnly()
     expect(screen.getByText('Kurtarma modeli')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
