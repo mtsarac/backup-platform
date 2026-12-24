@@ -197,8 +197,18 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         new(identity.TenantId, identity.AgentId, attemptId, leaseToken, time.GetUtcNow());
 
 
-    private static DateTimeOffset? StopTime(DateTimeOffset? target, DateTimeOffset? lastLogEndsAt) =>
-        target >= lastLogEndsAt ? null : target;
+    public static (DateTimeOffset? StopAt, DateTimeOffset? EndOfLogAfterClockChange, int? ClockChangeMinutes) StopTime(DateTimeOffset? target, IReadOnlyList<RestorePartReplica>? parts)
+    {
+        var newestFirst = parts?.OrderByDescending(part => part.Ordinal).ToArray() ?? [];
+        var logEndsAt = newestFirst.FirstOrDefault()?.LogEndsAt;
+        if (target is not { } time || time >= logEndsAt) return default;
+        if (newestFirst.Length > 0 && logEndsAt is null) return (time, null, null);
+        var offsets = newestFirst.Take(2)
+            .Select(part => part.SourceUtcOffsetMinutes ?? throw new InvalidOperationException("A restore to a point in time needs the offset of the source."))
+            .DefaultIfEmpty(0).ToArray();
+        var change = offsets.Max() - offsets.Min();
+        return (time.ToOffset(TimeSpan.FromMinutes(offsets.Max())), change == 0 ? null : logEndsAt, change == 0 ? null : change);
+    }
 
     public static RestoreTaskSnapshot ToSnapshot(RestoreClaim claim)
     {
@@ -225,13 +235,16 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
                 })
                 .ToArray()
             : [new RestoreTaskPart { Ordinal = 1, ArtifactId = operation.ArtifactId, ReplicaId = operation.ReplicaId, BackupType = BackupTypes.Full, Source = source }];
+        var stop = StopTime(operation.EffectiveTargetTime, claim.PartReplicas);
         return new RestoreTaskSnapshot
         {
             Engine = claim.Engine,
             OperationId = operation.Id, AttemptId = attempt.Id, AttemptNumber = attempt.Number, TenantId = operation.TenantId.Value, Purpose = operation.Purpose.ToString(),
             LeaseToken = attempt.LeaseToken!.Value, LeaseExpiresAt = attempt.LeaseExpiresAt!.Value,
             Parts = parts,
-            StopAt = StopTime(operation.EffectiveTargetTime, claim.PartReplicas?.MaxBy(part => part.Ordinal)?.LogEndsAt),
+            StopAt = stop.StopAt,
+            EndOfLogAfterClockChange = stop.EndOfLogAfterClockChange,
+            ClockChangeMinutes = stop.ClockChangeMinutes,
             Target = new RestoreTaskTarget
             {
                 Host = operation.Target.Host, Port = operation.Target.Port, IntegratedSecurity = operation.Target.IntegratedSecurity,
@@ -373,6 +386,7 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         RestoreSourceRejection.ReplicaNotVerified => "The replica has not been verified, so it is not used for a restore.",
         RestoreSourceRejection.ChecksumUnavailable => "The replica has no recorded SHA-256 checksum to verify its bytes against.",
         RestoreSourceRejection.BackupTypeUnsupported => "Only a full database backup artifact can be restored directly; restore a differential or transaction log backup through the backup job's chain restore, and a physical PostgreSQL base backup cannot be restored.",
+        RestoreSourceRejection.SourceTimeZoneUnknown => RestorePlanReasons.SourceTimeZoneUnknownMessage,
         RestoreSourceRejection.AgentTransferRequired => "The only usable replica is stored on another agent's local disk. Transferring a backup between agents is not supported: " +
             "restore with the agent that owns the replica, or use a backup stored in central storage.",
         _ => "No replica of this backup is reachable by the selected agent."

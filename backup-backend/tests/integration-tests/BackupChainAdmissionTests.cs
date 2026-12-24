@@ -227,6 +227,7 @@ public sealed class BackupChainAdmissionTests(PostgreSqlFixture fixture) : IClas
 
     private static WireChain Chain(DateTimeOffset at, string type = BackupTypes.Full, bool copyOnly = false) => new()
     {
+        SourceUtcOffsetMinutes = 0,
         BackupType = type,
         FirstLsn = Lsn,
         LastLsn = Lsn + 10,

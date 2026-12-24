@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { databaseStateLabel, precheckLabel, precheckWarningText, restoreInDateRange, targetStateDescription } from './presentation'
+import { databaseStateLabel, precheckLabel, precheckWarningText, restoreInDateRange, restoreWarningText, targetStateDescription } from './presentation'
 
 describe('restore presentation', () => {
+  it('says in plain words what a change of the source clock did to a point in time', () => {
+    expect(restoreWarningText({ code: 'restored-to-end-of-log', message: 'the data goes up to 2026-03-29 01:00:00 UTC.' })).toContain('2026')
+    expect(restoreWarningText({ code: 'clock-changed-near-chosen-time', message: 'so the data can go up to 60 minutes past it.' })).toContain('en fazla 60 dakika')
+    expect(restoreWarningText({ code: 'other', message: 'x' })).toBeUndefined()
+  })
+
   it('names a reported database state and keeps unknown ones unknown', () => {
     expect(databaseStateLabel('ONLINE')).toBe('Çevrimiçi')
     expect(databaseStateLabel('online')).toBe('Çevrimiçi')

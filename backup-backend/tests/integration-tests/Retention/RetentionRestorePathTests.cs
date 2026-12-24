@@ -875,6 +875,7 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
 
     internal static WireChain Chain(DateTimeOffset at, string type = BackupTypes.Full, decimal? first = null, decimal? last = null) => new()
     {
+        SourceUtcOffsetMinutes = 0,
         BackupType = type,
         FirstLsn = first ?? ExactLsn,
         LastLsn = last ?? ExactLsn + 10,

@@ -15,6 +15,9 @@ public static class SqlServerRestoreWarningCodes
 
     public const string UserAccessChanged = "user-access-changed";
 
+    public const string RestoredToEndOfLog = "restored-to-end-of-log";
+    public const string ClockChangedNearChosenTime = "clock-changed-near-chosen-time";
+
     public const string UserAccessNormalized = "user-access-normalized";
 
     public const string TargetStateUnreadable = "target-state-unreadable";

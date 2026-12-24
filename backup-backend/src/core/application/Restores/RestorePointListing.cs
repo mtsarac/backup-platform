@@ -4,6 +4,14 @@ using BackupPlatform.Domain.Restores;
 
 namespace BackupPlatform.Application.Restores;
 
+public static class RestoreTargetTime
+{
+    public static void RequireWholeSeconds(DateTimeOffset? at)
+    {
+        if (at is { } time && time.Ticks % TimeSpan.TicksPerSecond != 0) throw new ArgumentException("A target time must be in whole seconds.", "at");
+    }
+}
+
 public sealed record RestorePointQuery(Guid JobId, DateTimeOffset From, DateTimeOffset To, DateTimeOffset? At = null, bool Latest = false)
 {
     public const int MaximumDays = 366;
@@ -14,6 +22,7 @@ public sealed record RestorePointQuery(Guid JobId, DateTimeOffset From, DateTime
         if (To <= From) throw new ArgumentException("The end of the range must be after its start.", nameof(To));
         if (To - From > TimeSpan.FromDays(MaximumDays)) throw new ArgumentException($"The range cannot exceed {MaximumDays} days.", nameof(To));
         if (At is not null && Latest) throw new ArgumentException("A target time and the latest choice are exclusive.", nameof(At));
+        RestoreTargetTime.RequireWholeSeconds(At);
     }
 }
 

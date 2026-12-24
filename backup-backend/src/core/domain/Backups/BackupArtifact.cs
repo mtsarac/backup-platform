@@ -56,6 +56,7 @@ public sealed class BackupArtifact : ITenantOwned
             HasBulkLoggedData = chainMetadata.HasBulkLoggedData;
             IsCopyOnly = chainMetadata.IsCopyOnly;
             SourceDatabaseName = chainMetadata.DatabaseName;
+            SourceUtcOffsetMinutes = chainMetadata.SourceUtcOffsetMinutes;
         }
         EncryptionKeyId = encryptionKeyId;
         EncryptionKeyVersion = encryptionKeyVersion;
@@ -79,6 +80,7 @@ public sealed class BackupArtifact : ITenantOwned
     public bool? HasBulkLoggedData { get; private set; }
     public bool? IsCopyOnly { get; private set; }
     public string? SourceDatabaseName { get; private set; }
+    public int? SourceUtcOffsetMinutes { get; private set; }
     public BackupChainMetadata? ChainMetadata { get; private set; }
     public Guid AttemptId { get; private set; }
     public long SizeBytes { get; private set; }

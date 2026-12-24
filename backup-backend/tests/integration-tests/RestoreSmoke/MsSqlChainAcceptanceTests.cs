@@ -22,17 +22,19 @@ namespace BackupPlatform.IntegrationTests.RestoreSmoke;
 public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestOutputHelper output) : IClassFixture<PostgreSqlFixture>
 {
     [Theory]
-    [InlineData("local", "Off")]
-    [InlineData("central", "Required")]
-    [InlineData("sftp", "Required")]
-    public async Task AChainTakenByTheRealAgentRestoresExactlyTheRowsCommittedByTheChosenTime(string storage, string encryption)
+    [InlineData("local", "Off", "Europe/Istanbul", "UTC")]
+    [InlineData("central", "Required", "UTC", "Europe/Istanbul")]
+    [InlineData("sftp", "Required", "Europe/Istanbul", "UTC")]
+    public async Task AChainTakenByTheRealAgentRestoresExactlyTheRowsCommittedByTheChosenTime(string storage, string encryption, string sourceZone, string targetZone)
     {
-        var server = MsSqlServer.ForAgentHost;
+        var server = TestContainers.AgentHostMsSqlServerInZone(sourceZone);
+        var targetServer = TestContainers.AgentHostMsSqlServerInZone(targetZone);
         var suffix = Guid.NewGuid().ToString("N");
         var source = "bp_chain_src_" + suffix;
         var targets = new List<string>();
         var centralRoot = Directory.CreateTempSubdirectory("bp_chain_central_").FullName;
         await using var sql = new RestoreSmokeSql(server);
+        await using var targetSql = new RestoreSmokeSql(targetServer);
         try
         {
             await sql.CreateDatabaseAsync(source);
@@ -52,9 +54,9 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
             var tenant = await world.CreateTenantAsync();
             await world.EntitleAsync(tenant.Tenant);
             var agent = await world.DeclareBackupCapabilityAsync(await world.EnrollAsync(tenant));
-            await using var host = await AgentHostSmokeProcess.StartAsync(world, agent, output.WriteLine);
+            await using var host = await AgentHostSmokeProcess.StartAsync(world, agent, output.WriteLine, stagingServer: server);
             await WaitForCapabilityAsync(world, agent, "mssql.backup.log", host);
-            var chain = new Chain(tenant, agent, host, sql, server, source, targets);
+            var chain = new Chain(tenant, agent, host, sql, server, targetSql, targetServer, source, targets);
 
             var destination = storage switch
             {
@@ -75,14 +77,14 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
             var differential = await chain.BackUpAsync(BackupTypes.Differential);
             await chain.CommitAsync(6, "terminal kept");
             var terminal = await chain.TickAsync();
-            await chain.CommitAsync(7, "terminal excluded");
+            await chain.CommitLateAsync(7, "terminal excluded");
             await chain.BackUpAsync(BackupTypes.TransactionLog);
             await sql.ExecuteAsync($"ALTER DATABASE [{source}] SET RECOVERY BULK_LOGGED;");
             var beforeBulk = await chain.BackUpAsync(BackupTypes.TransactionLog);
             await sql.ExecuteAsync($"SELECT id, note INTO [{source}].dbo.bulk_copy FROM [{source}].dbo.ledger;");
             await chain.CommitAsync(8, "in bulk log");
             var bulkInside = await chain.TickAsync();
-            await chain.CommitAsync(9, "bulk endpoint");
+            await chain.CommitLateAsync(9, "bulk endpoint");
             await chain.TickAsync();
             var bulk = await chain.BackUpAsync(BackupTypes.TransactionLog);
             var afterBulk = await chain.TickAsync();
@@ -125,7 +127,7 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
         }
         finally
         {
-            foreach (var target in targets) await sql.DropAsync(target);
+            foreach (var target in targets) await targetSql.DropAsync(target);
             await sql.DropAsync(source);
             Directory.Delete(centralRoot, recursive: true);
         }
@@ -174,7 +176,7 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
     }
 
     private sealed class Chain(TenantSetup tenant, EnrolledAgent agent, AgentHostSmokeProcess host, RestoreSmokeSql sql, MsSqlServer server,
-        string source, List<string> targets)
+        RestoreSmokeSql targetSql, MsSqlServer targetServer, string source, List<string> targets)
     {
         private readonly string _root = $"/api/tenants/{tenant.Tenant.Id.Value}";
         private Guid _jobId;
@@ -255,7 +257,7 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
             if (at is not null) Assert.Equal(at, restore.GetProperty("effectiveTargetTime").GetDateTimeOffset());
             var expected = Rows.Take(expectedRows);
             Assert.Equal(string.Join(',', expected), await RowsAsync(target));
-            await sql.DropAsync(target);
+            await targetSql.DropAsync(target);
         }
 
         public async Task RefuseAsync(DateTimeOffset at, string reason)
@@ -288,7 +290,7 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
             Assert.Equal("NotModified", restore.GetProperty("targetState").GetString());
             Assert.Contains(restore.GetProperty("result").GetProperty("preCheck").EnumerateArray(),
                 item => item.GetProperty("reasonCode").GetString() == "replica-missing" && item.GetProperty("message").GetString()!.StartsWith("Part 3 (TransactionLog): ", StringComparison.Ordinal));
-            Assert.Equal(0, await sql.DatabaseCountAsync(target));
+            Assert.Equal(0, await targetSql.DatabaseCountAsync(target));
             await using var after = world.Database.CreatePlatformContext();
             var status = await after.BackupReplicas.Where(entity => entity.Id == logReplicaId || entity.Id == fullReplicaId)
                 .ToDictionaryAsync(entity => entity.Id, entity => entity.VerificationState);
@@ -298,16 +300,18 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
 
         public async Task AssertNoStagedFilesAsync()
         {
-            var names = string.Join(',', targets.Append(source).Select(name => $"N'{name}'"));
-            var devices = (string)(await sql.ScalarAsync($"""
-                SELECT STRING_AGG(CAST(device AS nvarchar(max)), N'|') FROM (
-                    SELECT m.physical_device_name AS device FROM msdb.dbo.backupset s
-                    JOIN msdb.dbo.backupmediafamily m ON m.media_set_id = s.media_set_id WHERE s.database_name = N'{source}'
-                    UNION
-                    SELECT m.physical_device_name FROM msdb.dbo.restorehistory h
+            var names = string.Join(',', targets.Select(name => $"N'{name}'"));
+            const string aggregate = "SELECT STRING_AGG(CAST(device AS nvarchar(max)), N'|') FROM";
+            var taken = (string)(await sql.ScalarAsync($"""
+                {aggregate} (SELECT DISTINCT m.physical_device_name AS device FROM msdb.dbo.backupset s
+                    JOIN msdb.dbo.backupmediafamily m ON m.media_set_id = s.media_set_id WHERE s.database_name = N'{source}') used
+                """))!;
+            var restored = (string)(await targetSql.ScalarAsync($"""
+                {aggregate} (SELECT DISTINCT m.physical_device_name AS device FROM msdb.dbo.restorehistory h
                     JOIN msdb.dbo.backupset s ON s.backup_set_id = h.backup_set_id
                     JOIN msdb.dbo.backupmediafamily m ON m.media_set_id = s.media_set_id WHERE h.destination_database_name IN ({names})) used
                 """))!;
+            var devices = taken + "|" + restored;
             var staged = devices.Split('|').Where(device => device.StartsWith(server.StagingServerDirectory, StringComparison.Ordinal)).ToArray();
             Assert.NotEmpty(staged);
             Assert.All(staged, device => Assert.False(File.Exists(Path.Combine(server.StagingAgentDirectory, Path.GetFileName(device))), device));
@@ -319,7 +323,7 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
             "6:terminal kept", "7:terminal excluded", "8:in bulk log", "9:bulk endpoint", "10:after the bulk log"
         ];
 
-        private async Task<string?> RowsAsync(string target) => await sql.ScalarAsync(
+        private async Task<string?> RowsAsync(string target) => await targetSql.ScalarAsync(
             $"SELECT STRING_AGG(CONCAT(id, N':', note), N',') WITHIN GROUP (ORDER BY id) FROM {SqlServerBackupCommandBuilder.QuoteIdentifier(target)}.dbo.ledger;") as string;
 
         private Task<JsonElement> PrecheckAsync(DateTimeOffset? at) =>
@@ -335,8 +339,8 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
                 agentId = agent.AgentId,
                 target = new
                 {
-                    host = server.Host, port = server.Port, trustServerCertificate = true,
-                    databaseCredentialReference = await MsSqlManualAgentSmokeTests.StoreSqlLoginAsync(tenant, agent.AgentId, server.User, server.Password)
+                    host = targetServer.Host, port = targetServer.Port, trustServerCertificate = true,
+                    databaseCredentialReference = await MsSqlManualAgentSmokeTests.StoreSqlLoginAsync(tenant, agent.AgentId, targetServer.User, targetServer.Password)
                 },
                 databaseName = target
             }, HttpStatusCode.Accepted);

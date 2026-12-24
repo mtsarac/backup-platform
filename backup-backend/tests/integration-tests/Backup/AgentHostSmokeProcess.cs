@@ -25,7 +25,7 @@ internal sealed class AgentHostSmokeProcess : IAsyncDisposable
 
     public string StorageDirectory => _storage;
 
-    public static async Task<AgentHostSmokeProcess> StartAsync(AgentWorld world, EnrolledAgent agent, Action<string>? diagnostic = null, string? localStorageRoot = null)
+    public static async Task<AgentHostSmokeProcess> StartAsync(AgentWorld world, EnrolledAgent agent, Action<string>? diagnostic = null, string? localStorageRoot = null, MsSqlServer? stagingServer = null)
     {
         var executable = Executable.Value;
         var scratch = Path.Combine(Path.GetTempPath(), "bp_agent_orchestration_" + Guid.NewGuid().ToString("N"));
@@ -60,7 +60,7 @@ internal sealed class AgentHostSmokeProcess : IAsyncDisposable
         start.Environment["Agent__Connectivity__PollInterval"] = "00:00:05";
         start.Environment["Agent__Connectivity__PushFallbackDelay"] = "00:00:00";
         start.Environment["Agent__Connectivity__MinimumPollSpacing"] = "00:00:01";
-        var sql = MsSqlServer.ForAgentHost;
+        var sql = stagingServer ?? MsSqlServer.ForAgentHost;
         var serverStaging = sql.StagingServerDirectory;
         var agentStaging = sql.StagingAgentDirectory;
         start.Environment["Agent__Backup__Staging__Mapping"] = serverStaging == agentStaging ? "SameHost" : "Mapped";
