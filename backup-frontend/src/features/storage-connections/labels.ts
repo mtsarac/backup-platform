@@ -1,8 +1,8 @@
-import { currentLocale, tx } from '@/lib/i18n'
+import { tx } from '@/lib/i18n'
 import type { StatusLevel } from '@/lib/status'
 import { ApiError } from '@/lib/api/client'
 import type { TechnicalItem } from '@/components/ui/technical-details'
-import { formatBytes } from '@/lib/format'
+import { formatBytes, formatNumber, formatPercent } from '@/lib/format'
 import type {
   ConnectionTest, ConnectionView, ExecutionLocation, ProviderDescriptor, ProviderTopology, TestMode,
   
@@ -178,8 +178,8 @@ export function footprintItems(connection: Pick<ConnectionView, 'storedBytes' | 
   const share = total > 0 ? Math.round((connection.storedBytes / total) * 100) : 0
   return [
     { label: tx("Saklanan veri"), value: formatBytes(connection.storedBytes) },
-    { label: tx("Replica"), value: `${connection.replicaCount.toLocaleString(currentLocale())} ${tx("Replica")}` },
-    { label: tx("Tenant'taki payı"), value: tx('%{0}', { '0': share.toLocaleString(currentLocale()) }) },
-    { label: tx("Tam boyut (bayt)"), value: connection.storedBytes.toLocaleString(currentLocale()) },
+    { label: tx("Replica"), value: `${formatNumber(connection.replicaCount)} ${tx("Replica")}` },
+    { label: tx("Tenant'taki payı"), value: formatPercent(share) },
+    { label: tx("Tam boyut (bayt)"), value: formatNumber(connection.storedBytes) },
   ]
 }

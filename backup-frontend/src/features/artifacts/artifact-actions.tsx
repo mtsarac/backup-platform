@@ -1,11 +1,12 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { QueryState } from '@/components/data/query-state'
 import { Button } from '@/components/ui/button'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Section } from '@/components/ui/section'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { Dialog, DialogBody, DialogFooter, DialogPopup } from '@/components/ui/dialog-parts'
 import { ArtifactDeletedNotice } from './artifact-details'
 import { DeletionWarning } from './deletion-warning'
 import { ArtifactDownload } from './artifact-download'
@@ -19,6 +20,19 @@ import { formatDateTime, formatSeconds } from '@/lib/format'
 import { linkClass } from '@/components/ui/form-styles'
 import { storageProviderLabel } from '@/features/storage-connections/labels'
 import { useLargeScreen } from '@/hooks/use-large-screen'
+
+function PartDialog({ label, open = true, keepMounted, onClose, children }: { label: string; open?: boolean; keepMounted?: boolean; onClose: () => void; children: ReactNode }) {
+  useLanguage()
+  return <Dialog.Root open={open} onOpenChange={next => { if (!next) onClose() }} disablePointerDismissal>
+    <Dialog.Portal keepMounted={keepMounted}>
+      <Dialog.Backdrop className="fixed inset-0 z-40 bg-scrim" />
+      <DialogPopup aria-label={label} className="max-w-5xl">
+        <DialogBody className="py-6 **:data-[slot=card]:max-w-none **:data-[slot=card]:border-0 **:data-[slot=card]:bg-transparent **:data-[slot=card]:p-0">{children}</DialogBody>
+        <DialogFooter><Dialog.Close render={<Button type="button" variant="outline" />}>{tx('Kapat')}</Dialog.Close></DialogFooter>
+      </DialogPopup>
+    </Dialog.Portal>
+  </Dialog.Root>
+}
 
 function DeleteCountdown({ deleteAfter }: { deleteAfter: string }) {
   useLanguage()
@@ -43,6 +57,7 @@ export function ArtifactActions({ id }: { id: string }) {
   const [abandonReplicaId, setAbandonReplicaId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [showDownload, setShowDownload] = useState(false)
+  const [downloadOpened, setDownloadOpened] = useState(false)
   const [showShares, setShowShares] = useState(false)
   const deletion = useDeletionCheck(tenantId, id, dialogOpen)
   const busy = requestDelete.isPending || cancelDelete.isPending || abandonDelete.isPending || retryDelete.isPending
@@ -75,16 +90,17 @@ export function ArtifactActions({ id }: { id: string }) {
           {artifact.state !== 'Deleted' && (canDownload || large && (artifact.state === 'Available' || canRequestDelete)) && <Section card title={tx('Yedek dosyası işlemleri')}>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
               <div role="group" aria-label={tx('Yedek dosyası işlemleri')} className="flex flex-wrap gap-2">
-                {canDownload && <Button variant="outline" aria-expanded={showDownload} onClick={() => setShowDownload(shown => !shown)}>{tx('İndir')}</Button>}
-                {large && artifact.state === 'Available' && <Button variant="outline" aria-expanded={showShares} onClick={() => setShowShares(shown => !shown)}>{tx('Paylaş')}</Button>}
+                {canDownload && <Button variant="outline" aria-haspopup="dialog" onClick={() => { setDownloadOpened(true); setShowDownload(true) }}>{tx('İndir')}</Button>}
+                {large && artifact.state === 'Available' && <Button variant="outline" aria-haspopup="dialog" onClick={() => setShowShares(true)}>{tx('Paylaş')}</Button>}
               </div>
               {large && canRequestDelete && <div className="w-full border-t border-border pt-3 sm:ml-auto sm:w-auto sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
                 <Button variant="destructive" disabled={busy} onClick={() => { requestDelete.reset(); cancelDelete.reset(); setDialogOpen(true) }}>{tx('Sil')}</Button>
               </div>}
             </div>
           </Section>}
-          {showDownload && canDownload && <ArtifactDownload tenantId={tenantId} artifactId={id} eligible={artifact.state === 'Available'} />}
-          {(showShares || !large) && artifact.state === 'Available' && <ArtifactSharesSection tenantId={tenantId} artifact={artifact} readOnly={!large} />}
+          {downloadOpened && canDownload && <PartDialog label={tx('İndir')} open={showDownload} keepMounted onClose={() => setShowDownload(false)}><ArtifactDownload tenantId={tenantId} artifactId={id} eligible={artifact.state === 'Available'} hidden={!showDownload} /></PartDialog>}
+          {large && showShares && artifact.state === 'Available' && <PartDialog label={tx('Paylaşımlar')} onClose={() => setShowShares(false)}><ArtifactSharesSection tenantId={tenantId} artifact={artifact} /></PartDialog>}
+          {!large && artifact.state === 'Available' && <ArtifactSharesSection tenantId={tenantId} artifact={artifact} readOnly />}
           {user?.role === 'PlatformAdmin' && <Notice tone="info">{tx('Platform yöneticileri doğrudan indirme yapamaz. İndirmek için bu yedek dosyasına ait etkin bir paylaşım gerekir.')}</Notice>}
           {pending && <Section card title={tx("Silme süreci")} className="border-warning-border">
             <div className="space-y-3">

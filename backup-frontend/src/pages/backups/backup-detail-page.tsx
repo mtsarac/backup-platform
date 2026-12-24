@@ -1,4 +1,4 @@
-import { currentLocale, tx, useLanguage } from '@/lib/i18n'
+import { tx, useLanguage } from '@/lib/i18n'
 import { statusLabel } from '@/lib/status'
 import { useState, type ReactNode } from 'react'
 import { ArrowLeft, History } from 'lucide-react'
@@ -30,7 +30,7 @@ import type { BackupAttempt, BackupRun } from '@/features/backups/types'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { describeFailure } from '@/lib/api/failure-messages'
-import { formatBytes, formatDateTime, formatDuration, formatSeconds } from '@/lib/format'
+import { formatBytes, formatDateTime, formatDuration, formatNumber, formatPercent, formatSeconds } from '@/lib/format'
 import { ArtifactActions } from '@/features/artifacts/artifact-actions'
 import { ArtifactRetention, ArtifactSummary } from '@/features/artifacts/artifact-details'
 import { ArtifactTechnical } from '@/features/artifacts/artifact-technical'
@@ -38,14 +38,14 @@ import { ArtifactVerificationSection } from '@/features/restores/verification'
 import { useRestores } from '@/features/restores/hooks'
 import { backupFacts } from '@/features/artifacts/backup-facts'
 import { restoreIneligibility } from '@/features/artifacts/restore-eligibility'
-import { artifactState } from '@/features/artifacts/format'
+import { artifactState, deletionInProgress } from '@/features/artifacts/format'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { Breadcrumbs } from '@/components/ui/page-header'
 
 function StagingSpaceFailure({ attempt }: { attempt: BackupAttempt | undefined }) {
   if (attempt?.stagingNeededBytes == null || attempt.stagingAvailableBytes == null) return null
   return <Notice tone="warning">{tx("Hazırlama alanında {1} bayt boş; en az {0} bayt gerekiyor. Yedekleme başlatılmadı.", {
-    '0': attempt.stagingNeededBytes.toLocaleString(currentLocale()), '1': attempt.stagingAvailableBytes.toLocaleString(currentLocale()),
+    '0': formatNumber(attempt.stagingNeededBytes), '1': formatNumber(attempt.stagingAvailableBytes),
   })}</Notice>
 }
 
@@ -91,7 +91,7 @@ function AttemptProgress({ attempt }: { attempt: BackupAttempt }) {
   useLanguage()
   const percent = attempt.progressPercent == null ? undefined : Math.min(100, Math.max(0, attempt.progressPercent))
   return <div className="space-y-2">
-    <p className="text-sm text-muted-foreground">{tx("İlerleme:")}{' '}{percent == null ? tx('Yüzde bildirilmedi') : tx('%{0}', { '0': percent.toLocaleString(currentLocale(), { maximumFractionDigits: 1 }) })}</p>
+    <p className="text-sm text-muted-foreground">{tx("İlerleme:")}{' '}{percent == null ? tx('Yüzde bildirilmedi') : formatPercent(percent)}</p>
     <ProgressBar label={tx("{0}. deneme ilerlemesi", { "0": attempt.number })} value={percent} />
   </div>
 }
@@ -122,7 +122,7 @@ function AttemptsTable({ attempts, onSummary }: { attempts: readonly BackupAttem
     { key: 'status', header: tx('Durum'), sortable: true, render: (attempt) => <div className="space-y-1"><div className="flex flex-wrap items-center gap-1"><StatusBadge status={attempt.status} className="whitespace-nowrap" /><ReplicationBadge replication={attempt.replication} /></div>{attempt.reasonCode ? <ErrorNotice failureCode={attempt.reasonCode} /> : <StagingSpaceFailure attempt={attempt} />}</div> },
     { key: 'startedAt', header: tx('Başlangıç'), sortable: true, wrap: true, render: (attempt) => formatDateTime(attempt.startedAt) },
     { key: 'duration', header: tx('Süre'), sortable: true, render: (attempt) => formatDuration(attempt.startedAt, attempt.completedAt) },
-    { key: 'progress', header: tx('İlerleme'), sortable: true, numeric: true, render: (attempt) => attempt.progressPercent == null ? tx('Yüzde bildirilmedi') : tx('%{0}', { '0': attempt.progressPercent.toLocaleString(currentLocale(), { maximumFractionDigits: 1 }) }) },
+    { key: 'progress', header: tx('İlerleme'), sortable: true, numeric: true, render: (attempt) => attempt.progressPercent == null ? tx('Yüzde bildirilmedi') : formatPercent(attempt.progressPercent) },
     { key: 'artifacts', header: tx('Yedek dosyaları'), render: (attempt) => attempt.artifacts.length === 0 ? tx('Bu denemede kayıtlı yedek dosyası yok.') : attempt.artifacts.map((item) => formatBytes(item.sizeBytes)).join(', ') },
   ]
   const statusFacet: DataTableFacet = { key: 'status', label: tx('Durum'), value: status, onChange: setStatus, options: [{ value: '', label: tx('Tüm durumlar') }, ...statuses.map((value) => ({ value, label: statusLabel('general', value) }))] }
@@ -230,7 +230,7 @@ function BackupDetail({ id }: { id: string }) {
       </div>
       <QueryState isPending={query.isPending} error={query.error} empty={!query.isPending && !run} emptyState={<EmptyState icon={History} message={tx("Bu yedekleme denemesi bulunamadı. Yedekleme denemeleri listesinden yeniden seçin.")} action={<Link className={buttonVariants()} to={`/tenants/${tenantId}/backup-runs`}>{tx("Yedekleme denemeleri")}</Link>} />}>
         {run && <>
-          {tab !== 'replication' && <Card as="dl" padding="lg" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {tab !== 'replication' && tab !== 'files' && <Card as="dl" padding="lg" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <FactCard label={tx('Yedek sonucu')}><StatusBadge status={run.status} className="whitespace-nowrap" /></FactCard>
             <FactCard label={tx('Bütünlük')}>{facts ? <StatusBadge level={facts.integrity.level} className="whitespace-nowrap">{facts.integrity.label}</StatusBadge> : <span className="whitespace-nowrap">{tx('Ölçülmedi')}</span>}{facts?.integrity.text && <p className="break-words text-muted-foreground">{facts.integrity.text}</p>}</FactCard>
             <FactCard label={tx('Doğrulanmış kopyalar')}>{facts ? <StatusBadge level={facts.verifiedCopies.level} className="whitespace-nowrap">{facts.verifiedCopies.label}</StatusBadge> : <span className="whitespace-nowrap">{tx('Bilinmiyor')}</span>}{facts?.verifiedCopies.text && <p className="break-words text-muted-foreground">{facts.verifiedCopies.text}</p>}</FactCard>
@@ -280,10 +280,10 @@ function BackupDetail({ id }: { id: string }) {
               {replication && <ReplicaRepair artifact={artifact} replication={replication} />}
               {!replication && <Card padding="none"><EmptyState message={tx("Kopya bilgisi yok.")} /></Card>}
             </>}
-            {tab === 'files' && (artifact ? <div className="space-y-6">
+            {tab === 'files' && (artifact ? <div className="grid items-start gap-6 lg:grid-cols-2">
               <ArtifactSummary artifact={artifact} />
-              <ArtifactRetention artifact={artifact} />
-              <ArtifactActions id={artifact.id} />
+              {!deletionInProgress(artifact) && <ArtifactRetention artifact={artifact} />}
+              <div className={deletionInProgress(artifact) ? 'min-w-0' : 'min-w-0 lg:col-span-2'}><ArtifactActions id={artifact.id} /></div>
             </div> : <Card padding="none"><EmptyState icon={History} message={tx("Bu denemede kayıtlı yedek dosyası yok.")} /></Card>)}
             {tab === 'restoreTest' && (artifact
               ? <ArtifactVerificationSection tenantId={tenantId} artifact={artifact} />
