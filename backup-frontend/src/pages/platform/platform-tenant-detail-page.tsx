@@ -101,7 +101,7 @@ function RecentAudit({ tenantId }: { tenantId: string }) {
   const query = usePlatformAudit({ tenantId, page: 1, pageSize: 3 })
   return <Section card flush title={tx("Son audit kayıtları")} actions={<Link className={`${linkClass} text-sm`} to={platformPaths.audit(tenantId)}>{tx("Tüm audit kayıtları")}</Link>}>
     <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>
-      {query.data && <AuditTable rows={query.data.items} showTenant={false} emptyMessage={tx("Bu tenant için audit kaydı yok.")} />}
+      {query.data && <AuditTable exception="activity-feed" rows={query.data.items} showTenant={false} emptyMessage={tx("Bu tenant için audit kaydı yok.")} />}
     </QueryState>
   </Section>
 }

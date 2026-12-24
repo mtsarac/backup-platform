@@ -9,7 +9,7 @@ import { EditConnectionDialog, SecretDialog } from './connection-dialogs'
 import { useGoogleDriveDisconnect, type ConnectionOps } from './hooks'
 import { GoogleOAuthNotice } from './google-oauth-flow'
 import { useGoogleOAuth } from './use-google-oauth'
-import { connectionDisplayName, disableEffects, enableEffect } from './labels'
+import { connectionDisplayName, disableEffects, enableEffect, platformLockMeaning } from './labels'
 import type { ConnectionView, ProviderDescriptor, SecretField } from './types'
 import { errorMessage } from '@/lib/api/failure-messages'
 import { actionName } from '@/lib/accessible-name'
@@ -91,7 +91,7 @@ export function ConnectionActions({ connection, descriptor, ops, show = ['edit',
       confirmLabel={toggleLabel}
       consequence={{
         what: <>
-          {ops.scope === 'platform' && <span className="block">{tx("Yalnızca platform kilidi değişir; sahibin etkin / devre dışı tercihi korunur.")}</span>}
+          {ops.scope === 'platform' && <span className="block">{tx(platformLockMeaning)}</span>}
           {toggledOn
             ? disableEffects.map((effect) => <span key={effect} className="mt-1 block">• {tx(effect)}</span>)
             : <span className="block">{ops.scope === 'platform' && !connection.enabled ? tx('Kilit kalksa da sahip tercihi devre dışı olduğu için yeni backup başlatılamaz.') : tx(enableEffect)}</span>}

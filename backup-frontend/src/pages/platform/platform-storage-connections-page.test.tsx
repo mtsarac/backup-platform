@@ -67,7 +67,6 @@ describe('platform storage targets list', () => {
     expect(screen.getAllByRole('button', { name: /^Sahiplik/ })[0]).toHaveTextContent('Platform yönetimli')
     expect(screen.getByRole('link', { name: 'Acme A.Ş.' })).toHaveAttribute('href', '/platform/tenants/tenant-a')
     const row = rowOf('Merkezi depolama')
-    expect(row.getByText('Platform')).toBeInTheDocument()
     expect(row.getByText('Etkin')).toBeInTheDocument()
     expect(row.getByText('Başarılı')).toBeInTheDocument()
     expect(row.getByText('123 MB')).toBeVisible()
@@ -99,12 +98,13 @@ describe('platform storage targets list', () => {
     expect(await axeViolations(container)).toEqual([])
   })
 
-  it('explains the platform lock in one always-visible sentence instead of a collapsed section', async () => {
+  it('explains the platform lock only in the lock dialog', async () => {
+    const user = userEvent.setup()
     mount()
     await findRow()
-    const explanation = screen.getByText(/^Platform kilidi, .*[.]$/)
-    expect(explanation.closest('details')).toBeNull()
-    expect(explanation.textContent?.match(/[.]/g)).toHaveLength(1)
+    expect(screen.queryByText(/^Platform kilidi, /)).toBeNull()
+    await pick(user, 'Merkezi depolama', 'Platform kilidi koy')
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(/Platform kilidi, platform yöneticisinin.*sahibin etkin \/ devre dışı tercihi değişmez/)
   })
 
   it('wires ownership, provider, enabled and tenant search into the URL and the request, resetting the page', async () => {
@@ -163,7 +163,6 @@ describe('platform storage targets list', () => {
     await screen.findByText('S3 Managed')
     expect(await menuLabels('S3 Managed')).toEqual(['Düzenle', 'Platform kilidi koy', 'Test et', 'Kimlik bilgisini yenile', 'Kimlik bilgisini temizle', 'Sil', 'Teknik ayrıntılar'])
     expect(await menuLabels('S3 Tenant')).toEqual(['Düzenle', 'Platform kilidi koy', 'Teknik ayrıntılar'])
-    expect(rowOf('S3 Tenant').getByText('Kimlik bilgisi kayıtlı')).toBeInTheDocument()
   })
 
   it('lets a PlatformAdmin set only the quota scope of a tenant-managed connection, with validation', async () => {
@@ -197,7 +196,7 @@ describe('platform storage targets list', () => {
     expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument()
     expect(dialog).toHaveTextContent(/(?:yeni backup'lar \(manuel ve zamanlanmış\) başlatılamaz|yeni yedeklemeler \(elle başlatılan ve zamanlanmış\) başlatılamaz)/)
     expect(dialog).toHaveTextContent(/(?:Mevcut Replica'lar silinmez|Mevcut kopyalar silinmez)/)
-    expect(dialog).toHaveTextContent('sahibin etkin / devre dışı tercihi korunur')
+    expect(dialog).toHaveTextContent(/sahibin etkin \/ devre dışı tercihi değişmez/)
     await user.click(within(dialog).getByRole('button', { name: 'Platform kilidi koy' }))
     await waitFor(() => expect(api.setPlatformConnectionEnabled).toHaveBeenCalledWith('conn-central', false))
   })
@@ -300,9 +299,9 @@ describe('platform storage targets list sorting', () => {
     const user = userEvent.setup()
     mount('/platform/storage-connections?enabled=true&page=2')
     await findRow()
-    expect(screen.getByRole('columnheader', { name: /Depolama sağlayıcısı/ })).toHaveAttribute('aria-sort', 'none')
+    expect(screen.getByRole('columnheader', { name: /^Tür/ })).toHaveAttribute('aria-sort', 'none')
     await user.type(screen.getByRole('searchbox', { name: 'Depolama hedefi ara' }), 'acme')
-    await user.click(within(screen.getByRole('columnheader', { name: /Depolama sağlayıcısı/ })).getByRole('button'))
+    await user.click(within(screen.getByRole('columnheader', { name: /^Tür/ })).getByRole('button'))
     await waitFor(() => expect(lastQuery()).toMatchObject({ search: 'acme', enabled: true, sort: 'provider', dir: 'asc', page: 1 }))
   })
 

@@ -128,7 +128,7 @@ function AreaWorkspaces({ areas }: { areas: readonly StorageArea[] }) {
       </div>
       <Link to={platformPaths.storageAreas} className={linkClass}>{tx('Alanlara dön')}</Link>
     </div>
-    <DataTable caption={tx('Depolama alanı çalışma alanları')} rows={listed.rows} columns={columns} keyExtractor={(row) => row.id} sort={sortProps(state)}
+    <DataTable exception="no-useful-filter" caption={tx('Depolama alanı çalışma alanları')} rows={listed.rows} columns={columns} keyExtractor={(row) => row.id} sort={sortProps(state)}
       isPending={workspaces.isPending} isFetching={workspaces.isFetching} error={workspaces.error} onRetry={() => void workspaces.refetch()}
       rowActions={large ? (row) => <DropdownMenuItem onClick={() => setMoving({ workspace: row, source: selected })}>{tx('Taşı')}</DropdownMenuItem> : undefined}
       rowActionsLabel={(row) => row.name}

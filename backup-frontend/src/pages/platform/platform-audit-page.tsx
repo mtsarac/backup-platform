@@ -24,7 +24,7 @@ export function PlatformAuditPage() {
   const empty = data?.totalCount === 0 && !state.filtering
   const toolbar = {
     search: { value: state.search, onChange: state.setSearch, label: tx('Ara'), placeholder: tx('İşlem, kullanıcı, hedef veya çalışma alanı') },
-    extra: <TenantPicker value={state.filters.tenantId} onChange={(value) => state.setFilter('tenantId', value)} />,
+    filter: <TenantPicker value={state.filters.tenantId} onChange={(value) => state.setFilter('tenantId', value)} />,
     active: state.filtering,
     onClear: state.filtering ? state.clear : undefined,
   }

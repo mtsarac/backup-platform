@@ -194,7 +194,7 @@ function RevokedJobs({ rows, base }: { rows: ProtectionRow[]; base: string }) {
     { key: 'status', header: tx('Durum'), card: 'status', sortable: true, render: () => <StatusBadge variant={variantOf[jobStatusLevel.revoked]}>{jobStatusLabel('revoked')}</StatusBadge> },
   ]
   return <Section card flush title={tx('Bilgisayarı iptal edilmiş işler')} headingLevel={3}>
-    <DataTable rows={table.items} columns={columns} keyExtractor={row => row.job.id} caption={tx('Bilgisayarı iptal edilmiş işler')} emptyMessage=""
+    <DataTable exception="few-rows-one-field" rows={table.items} columns={columns} keyExtractor={row => row.job.id} caption={tx('Bilgisayarı iptal edilmiş işler')} emptyMessage=""
       sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'name' | 'status', dir) }}
       toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('İş ara'), placeholder: tx('İş, bilgisayar veya veritabanı') }, onClear: () => table.setSearch('') }}
       pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize, label: tx('İptal edilmiş iş sayfaları') }} />

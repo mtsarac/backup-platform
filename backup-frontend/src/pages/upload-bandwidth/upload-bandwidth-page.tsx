@@ -68,7 +68,7 @@ export function UploadBandwidthPage() {
     <QueryState isPending={profiles.isPending} error={profiles.error} onRetry={() => { void profiles.refetch() }}>
       <Section card flush title={tx("Bant genişliği profilleri")} actions={profileList.length > 0 ? newProfile : undefined}>
         <div className="space-y-4">
-          <DataTable rows={table.items} columns={profileColumns} keyExtractor={p => p.id} caption={tx('Bant genişliği profilleri')}
+          <DataTable exception="few-rows-one-field" rows={table.items} columns={profileColumns} keyExtractor={p => p.id} caption={tx('Bant genişliği profilleri')}
             sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'name' | 'schedule', dir) }}
             toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('Profil ara'), placeholder: tx('Profil adı') }, onClear: () => table.setSearch('') }}
             pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize }}

@@ -1283,7 +1283,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Sil": {"tr":"Sil","en":"Delete"},
   "“{0}” devre dışı bırakılsın mı?": {"tr":"“{0}” devre dışı bırakılsın mı?","en":"Disable “{0}”?"},
   "“{0}” etkinleştirilsin mi?": {"tr":"“{0}” etkinleştirilsin mi?","en":"Enable “{0}”?"},
-  "Yalnızca platform kilidi değişir; sahibin etkin / devre dışı tercihi korunur.": {"tr":"Yalnızca platform kilidi değişir; sahibin etkin / devre dışı tercihi korunur.","en":"Only the platform lock changes; the owner’s enabled / disabled preference is preserved."},
   "Kilit kalksa da sahip tercihi devre dışı olduğu için yeni backup başlatılamaz.": {"tr":"Kilit kaldırılsa da sahibin tercihi devre dışı olduğu için yeni yedekleme başlatılamaz.","en":"Even after the lock is removed, new backups cannot start because the owner has disabled the connection."},
   "Bağlantıyı sil": {"tr":"Bağlantıyı sil","en":"Delete connection"},
   "Bağlantı kalıcı olarak silinir. Replica veya Backup Job hâlâ bu bağlantıyı kullanıyorsa silinemez; önce bunların başka bir hedefe taşınması gerekir.": {"tr":"Bağlantı kalıcı olarak silinir. Bir kopya veya yedekleme işi hâlâ bu bağlantıyı kullanıyorsa bağlantı silinemez; önce bunların başka bir hedefe taşınması gerekir.","en":"The connection will be permanently deleted. It cannot be deleted if a replica or backup job still uses it; move them to another destination first."},
