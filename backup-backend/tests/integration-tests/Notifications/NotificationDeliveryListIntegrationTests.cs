@@ -245,5 +245,23 @@ public sealed class NotificationDeliveryListIntegrationTests(PostgreSqlFixture f
         Assert.Equal("hourly_cap", suppressed.GetProperty("items")[0].GetProperty("errorCode").GetString());
         var all = await GetAsync(s.Platform, FailedPath, $"search={s.Tag}&status=all&channelKind=email&sort=createdAt&dir=asc");
         Assert.Equal([s.Ids["d1"], s.Ids["d6"]], Ids(all));
+        var row = all.GetProperty("items")[0];
+        Assert.Equal(3, row.GetProperty("attempts").GetInt32());
+        Assert.Equal(JsonValueKind.Null, row.GetProperty("nextAttemptAt").ValueKind);
+    }
+
+    [Theory]
+    [InlineData("channelKind=1")]
+    [InlineData("channelKind=")]
+    [InlineData("status=unknown")]
+    public async Task FailedDeliveries_InvalidFiltersAnswer400NamingTheField(string query)
+    {
+        var s = await SeedAsync();
+        await using var _ = s.World;
+
+        var body = await GetAsync(s.Platform, FailedPath, query, HttpStatusCode.BadRequest);
+
+        Assert.Equal("invalid_request", body.GetProperty("error").GetString());
+        Assert.Equal(query.Split('=')[0], body.GetProperty("field").GetString());
     }
 }

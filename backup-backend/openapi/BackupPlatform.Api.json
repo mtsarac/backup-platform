@@ -17768,7 +17768,8 @@
           "attempts",
           "errorCode",
           "createdAt",
-          "completedAt"
+          "completedAt",
+          "nextAttemptAt"
         ],
         "type": "object",
         "properties": {
@@ -17829,6 +17830,13 @@
             "format": "date-time"
           },
           "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "nextAttemptAt": {
             "type": [
               "null",
               "string"

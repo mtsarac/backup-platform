@@ -264,7 +264,16 @@ const scopedMessages: Record<ErrorScope, Record<string, string>> = {
   },
 }
 const lookup = (table: Record<string, string>, code: string) => Object.hasOwn(table, code) ? table[code] : undefined
-const knownMessage = (code: string, scope?: ErrorScope) => (scope && lookup(scopedMessages[scope], code)) ?? lookup(messages, code) ?? lookup(codeMessages, code) ?? (/^http_[345]\d\d$/.test(code) ? tx('Bildirim sunucusu isteği reddetti.') : undefined)
+const httpFailureMessage = (code: string) => {
+  const status = Number(/^http_(\d{3})$/.exec(code)?.[1])
+  if (status === 401 || status === 403) return tx('Bildirim sunucusu kimlik doğrulamasını reddetti. Bildirim ayarlarını kontrol edin.')
+  if (status === 404) return tx('Bildirim hedefi bulunamadı. Hedef adresi kontrol edin.')
+  if (status === 429) return tx('Bildirim sunucusu çok fazla istek nedeniyle reddetti. Biraz sonra yeniden deneyin.')
+  if (status >= 500) return tx('Bildirim sunucusu hata döndürdü. Sunucuyu kontrol edip yeniden deneyin.')
+  if (status >= 300) return tx('Bildirim sunucusu isteği reddetti. Bildirim ayarlarını kontrol edin.')
+  return undefined
+}
+const knownMessage = (code: string, scope?: ErrorScope) => (scope && lookup(scopedMessages[scope], code)) ?? lookup(messages, code) ?? lookup(codeMessages, code) ?? httpFailureMessage(code)
 const isPlainCode = (code: string) => /^[A-Za-z0-9_.-]{1,80}$/.test(code)
 
 const unknownFailure = () => tx('Beklenmeyen bir sorun oluştu. Biraz sonra yeniden deneyin; sürerse aşağıdaki kodu destek ekibine iletin.')

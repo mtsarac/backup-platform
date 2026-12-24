@@ -115,7 +115,7 @@ public sealed record NotificationTransportsResponse(
 
 public sealed record FailedDeliveryResponse(
     Guid Id, Guid TenantId, Guid EventId, string EventType, string Phase, string Severity, string? SubjectKind, string? SubjectName,
-    string ChannelKind, string ChannelName, string TargetDisplay, int Attempts, string? ErrorCode, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt);
+    string ChannelKind, string ChannelName, string TargetDisplay, int Attempts, string? ErrorCode, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt, DateTimeOffset? NextAttemptAt);
 
 public sealed record NotificationHistoryRetentionResponse(int RetentionDays);
 
@@ -288,9 +288,14 @@ public static class NotificationEndpoints
     private static Task<IResult> ListFailedDeliveriesAsync(string? channelKind, string? status, [AsParameters] ListParams list, INotificationStore store, CancellationToken cancellationToken) =>
         GuardAsync(async () =>
         {
-            var kind = channelKind is null or "all" ? (NotificationChannelKind?)null
-                : Enum.TryParse<NotificationChannelKind>(char.ToUpperInvariant(channelKind[0]) + channelKind[1..], out var parsed) ? parsed
-                : throw new InvalidNotificationException("channelKind", "invalid_value");
+            var kind = channelKind switch
+            {
+                null or "all" => (NotificationChannelKind?)null,
+                "email" => NotificationChannelKind.Email,
+                "webhook" => NotificationChannelKind.Webhook,
+                "sms" => NotificationChannelKind.Sms,
+                _ => throw new InvalidNotificationException("channelKind", "invalid_value")
+            };
             var deliveryStatus = status switch
             {
                 null or "failed" => NotificationDeliveryStatus.Failed,
@@ -305,7 +310,7 @@ public static class NotificationEndpoints
                     row.Phase.ToString().ToLowerInvariant(), row.Severity.ToString().ToLowerInvariant(),
                     row.SubjectKind, row.SubjectName, row.Delivery.ChannelKind.ToString().ToLowerInvariant(),
                     row.Delivery.ChannelName, row.Delivery.TargetDisplay, row.Delivery.AttemptCount,
-                    row.Delivery.ErrorCode, row.Delivery.CreatedAt, row.Delivery.CompletedAt)).ToList(),
+                    row.Delivery.ErrorCode, row.Delivery.CreatedAt, row.Delivery.CompletedAt, row.Delivery.NextAttemptAt)).ToList(),
                 result.TotalCount, result.Page, result.PageSize));
         });
 

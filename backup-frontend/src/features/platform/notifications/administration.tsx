@@ -6,7 +6,6 @@ import { DataTable } from '@/components/data/data-table'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Field } from '@/components/ui/field'
-import { linkClass } from '@/components/ui/form-styles'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Section } from '@/components/ui/section'
 import { TextInput } from '@/components/ui/text-input'
@@ -24,20 +23,22 @@ import type { FailedDelivery, NotificationHistoryRetention as Retention } from '
 const listConfig = {
   search: true,
   filters: { channelKind: ['email', 'webhook', 'sms'], status: ['failed', 'suppressed', 'all'] },
-  sort: { first: { createdAt: 'desc', kind: 'asc', eventType: 'asc', channel: 'asc', attempts: 'desc' }, default: { key: 'createdAt', dir: 'desc' } },
+  sort: { first: { createdAt: 'desc', eventType: 'asc' }, default: { key: 'createdAt', dir: 'desc' } },
 } as const
 const eventText = (item: FailedDelivery) => [item.subjectName, eventTypeLabels[item.eventType] ?? item.eventType].filter(Boolean).join(' · ')
-const channelText = (item: FailedDelivery) => `${item.channelName} · ${item.targetDisplay}`
+const channelText = (item: FailedDelivery) => `${kindLabels[item.channelKind] ?? item.channelName} · ${item.targetDisplay}`
+const storedChannelText = (item: FailedDelivery) => `${item.channelName} · ${item.targetDisplay}`
 const suppressed = (item: FailedDelivery) => item.errorCode === 'hourly_cap' || item.errorCode === 'burst_limited'
+const hasTenant = (item: FailedDelivery) => Boolean(item.tenantId) && item.tenantId !== '00000000-0000-0000-0000-000000000000'
 
-function deliveryTarget(item: FailedDelivery): { href: string; label: string } {
+function deliveryTarget(item: FailedDelivery): { href: string; label: string } | null {
   const tenant = encodeURIComponent(item.tenantId)
-  if (item.channelKind === 'webhook' || item.eventType === 'test') return { href: '/platform/notification-transports', label: tx('Bildirim ayarlarına git') }
+  if (item.eventType === 'storage_area_capacity') return { href: '/platform/storage/areas', label: tx('Depolama alanlarına git') }
+  if (item.eventType === 'certificate_expiry') return { href: '/platform?tab=certificates', label: tx('Sertifikalara git') }
   if (item.eventType === 'demo_request_created') return { href: '/platform/demo-requests', label: tx('Demo taleplerine git') }
-  if (item.eventType === 'failed_run_digest') return { href: '/platform/audit', label: tx('Denetim kaydına git') }
-  if (item.eventType === 'agent_offline' || item.eventType === 'silent_agents') return { href: `/platform/agents?tenantId=${tenant}`, label: tx('Bilgisayarlara git') }
-  if (item.eventType.startsWith('backup_') || item.eventType.startsWith('replica_')) return { href: `/platform/tenants/${tenant}`, label: tx('Çalışma alanına git') }
-  return { href: `/platform/tenants/${tenant}`, label: tx('Çalışma alanına git') }
+  if (item.channelKind === 'webhook' || item.eventType === 'test') return { href: '/platform/notification-transports', label: tx('Bildirim ayarlarına git') }
+  if (item.eventType === 'agent_offline' || item.eventType === 'silent_agents') return { href: hasTenant(item) ? `/platform/agents?tenantId=${tenant}` : '/platform/agents', label: tx('Bilgisayarlara git') }
+  return hasTenant(item) ? { href: `/platform/tenants/${tenant}`, label: tx('Çalışma alanına git') } : null
 }
 
 export function NotificationAdministration() {
@@ -48,17 +49,23 @@ export function NotificationAdministration() {
   const retry = useMutation({ mutationFn: (id: string) => apiRequest<void>(`platform/notifications/deliveries/${encodeURIComponent(id)}/retry`, { method: 'POST' }), onSuccess: () => client.invalidateQueries({ queryKey: failedDeliveryKeys.all }) })
 
   const columns: Column<FailedDelivery>[] = [
-    { key: 'eventType', card: 'title', header: tx('Olay'), sortable: true, width: 'w-[32%]', render: item => {
-      const target = deliveryTarget(item)
-      return <div className="min-w-0 space-y-0.5"><span className="font-medium">{eventText(item)}</span><Link className={`block text-xs ${linkClass}`} to={target.href}>{target.label}</Link></div>
-    } },
-    { key: 'channel', header: tx('Kanal'), sortable: true, width: 'w-[20%]', render: channelText },
-    { key: 'tenant', header: tx('Çalışma alanı'), hiddenByDefault: true, render: item => item.tenantId },
-    { key: 'createdAt', header: tx('Zaman'), sortable: true, width: 'w-[14%]', render: item => formatDateTime(item.createdAt) },
-    { key: 'attempts', header: tx('Deneme'), sortable: true, hiddenByDefault: true, numeric: true, render: item => item.attempts },
-    { key: 'errorCode', header: tx('Durum'), width: 'w-[18%]', render: item => failureMessage(item.errorCode) },
+    { key: 'eventType', card: 'title', header: tx('Olay'), sortable: true, wrap: true, render: item => <div className="min-w-0 space-y-0.5"><span className="font-medium break-words">{eventText(item)}</span><span className="block text-xs text-muted-foreground break-words">{channelText(item)}</span></div> },
+    { key: 'reason', header: tx('Neden'), wrap: true, render: item => failureMessage(item.errorCode) },
+    { key: 'createdAt', header: tx('Zaman'), sortable: true, wrap: true, render: item => formatDateTime(item.createdAt) },
   ]
-  const details = (item: FailedDelivery) => [{ label: tx('Olay'), value: eventText(item) }, { label: tx('Kanal'), value: channelText(item) }, ...(item.errorCode ? [{ label: tx('Hata kodu'), value: item.errorCode }] : [])]
+  const details = (item: FailedDelivery) => {
+    const target = deliveryTarget(item)
+    return [
+      { label: tx('Olay'), value: eventText(item) },
+      { label: tx('Kanal'), value: storedChannelText(item) },
+      { label: tx('Neden'), value: failureMessage(item.errorCode) },
+      ...(item.errorCode ? [{ label: tx('Hata kodu'), value: item.errorCode }] : []),
+      { label: tx('Çalışma alanı'), value: item.tenantId },
+      { label: tx('Deneme'), value: String(item.attempts) },
+      { label: tx('Sonraki deneme'), value: item.nextAttemptAt ? formatDateTime(item.nextAttemptAt) : tx('Yok') },
+      ...(target ? [{ label: tx('Bağlantı'), value: target.href }] : []),
+    ]
+  }
   const toolbar = {
     search: { value: state.search, onChange: state.setSearch, label: tx('Gönderim ara'), placeholder: tx('Kanal, hedef veya olay') },
     facets: [
@@ -75,7 +82,13 @@ export function NotificationAdministration() {
             isPending={failed.isPending} error={failed.error} onRetry={() => void failed.refetch()}
             emptyMessage={state.filtering ? tx('Aramayla eşleşen kayıt yok.') : tx('Başarısız bildirim gönderimi yok.')}
             onClearFilters={state.filtering ? state.clear : undefined}
-            rowActions={item => suppressed(item) ? null : <DropdownMenuItem onClick={() => retry.mutate(item.id)}>{tx('Gönderimi yeniden dene')}</DropdownMenuItem>}
+            rowActions={item => {
+              const target = deliveryTarget(item)
+              return <>
+                {target && <DropdownMenuItem render={<Link to={target.href}>{target.label}</Link>} />}
+                {!suppressed(item) && <DropdownMenuItem onClick={() => retry.mutate(item.id)}>{tx('Gönderimi yeniden dene')}</DropdownMenuItem>}
+              </>
+            }}
             rowActionsLabel={item => item.subjectName ?? item.eventType}
             pagination={failed.data ? { page: state.page, pageSize: state.pageSize, totalCount: failed.data.totalCount, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, disabled: failed.isFetching, label: tx('Başarısız gönderim sayfaları') } : undefined} />
   </Section>

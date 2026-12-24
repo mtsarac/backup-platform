@@ -15006,6 +15006,8 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             completedAt: null | string;
+            /** Format: date-time */
+            nextAttemptAt: null | string;
         };
         FileBrowseCompletion: {
             succeeded?: boolean;

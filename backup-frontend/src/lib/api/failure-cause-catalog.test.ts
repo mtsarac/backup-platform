@@ -19,6 +19,14 @@ const causes = [
   ...declared('domain/Backups/BackupScheduleOccurrence.cs', 'BackupAdmissionDenialCodes'),
   ...declared('domain/Restores/RestoreFailureCodes.cs', 'RestoreFailureCodes', 'restore'),
   ...declared('contracts/Restores/RestoreAgentFailureCodes.cs', 'RestoreAgentFailureCodes', 'restore'),
+  ...declared('domain/Notifications/NotificationEnums.cs', 'NotificationDeliveryCodes'),
+  ...[
+    'transport_unavailable', 'secret_unavailable', 'feature_disabled', 'transport_disabled', 'hourly_cap',
+    'no_sender', 'insecure_endpoint', 'redirect_not_followed', 'smtp_auth_failed', 'smtp_rejected',
+    'smtp_temporary', 'smtp_tls_failed', 'smtp_tls_unavailable', 'smtp_unavailable', 'secret_missing',
+    'invalid_endpoint', 'network_denied', 'dns_failed', 'connect_failed', 'timeout', 'send_failed', 'unreachable',
+    'http_400', 'http_401', 'http_403', 'http_404', 'http_429', 'http_500', 'http_503',
+  ].map(code => ['DeliverySenders', code, undefined] as const),
 ]
 
 describe('failure cause catalog', () => {
