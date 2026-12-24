@@ -172,4 +172,4 @@ public sealed record CreateChannelCommand(string? Kind, string? Name, string? Ta
 
 public sealed record UpdateChannelCommand(string? Name, string? Target, string? Authentication);
 
-public sealed record TransportCommand(bool Enabled, IReadOnlyDictionary<string, string?> Values, string? Version = null);
+public sealed record TransportCommand(bool Enabled, IReadOnlyDictionary<string, string?> Values, string? Version = null, bool CheckVersion = false);

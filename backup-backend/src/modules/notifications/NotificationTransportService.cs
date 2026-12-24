@@ -58,7 +58,7 @@ public sealed class NotificationTransportService(INotificationStore store, ISecr
                 settings.Apply(false, settings.Configuration, now);
             }
             return changed || obsolete is not null ? new TransportChange(NotificationAuditActions.TransportUpdated, obsolete) : null;
-        }, cancellationToken, command.Version, enforceVersion: true);
+        }, cancellationToken, command.Version, command.CheckVersion);
         await DiscardAsync(result.ObsoleteSecret);
         return Respond(result);
     }

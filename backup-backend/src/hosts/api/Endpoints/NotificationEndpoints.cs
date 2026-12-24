@@ -350,7 +350,7 @@ public static class NotificationEndpoints
                 ["host"] = request.Host, ["port"] = request.Port?.ToString(), ["security"] = request.Security, ["username"] = request.Username,
                 ["fromAddress"] = request.FromAddress, ["fromName"] = request.FromName
             };
-            var result = await service.UpdateAsync(NotificationTransports.Email, new TransportCommand(request.Enabled ?? throw new InvalidNotificationException("enabled", "required"), values, request.Version), PlatformActor(user), cancellationToken);
+            var result = await service.UpdateAsync(NotificationTransports.Email, new TransportCommand(request.Enabled ?? throw new InvalidNotificationException("enabled", "required"), values, request.Version, true), PlatformActor(user), cancellationToken);
             return result.Succeeded ? Results.Ok(ToEmailResponse(result.Value!)) : Failure(result.Outcome);
         });
 
@@ -362,7 +362,7 @@ public static class NotificationEndpoints
                 ["provider"] = request.Provider, ["endpoint"] = request.Endpoint, ["authentication"] = request.Authentication, ["username"] = request.Username,
                 ["headerName"] = request.HeaderName, ["sender"] = request.Sender
             };
-            var result = await service.UpdateAsync(NotificationTransports.Sms, new TransportCommand(request.Enabled ?? throw new InvalidNotificationException("enabled", "required"), values, request.Version), PlatformActor(user), cancellationToken);
+            var result = await service.UpdateAsync(NotificationTransports.Sms, new TransportCommand(request.Enabled ?? throw new InvalidNotificationException("enabled", "required"), values, request.Version, true), PlatformActor(user), cancellationToken);
             return result.Succeeded ? Results.Ok(ToSmsResponse(result.Value!)) : Failure(result.Outcome);
         });
 
@@ -370,7 +370,7 @@ public static class NotificationEndpoints
         GuardAsync(async () =>
         {
             var values = new Dictionary<string, string?> { ["endpoint"] = request.Endpoint, ["authentication"] = request.Authentication };
-            var result = await service.UpdateAsync(NotificationTransports.Webhook, new TransportCommand(request.Enabled ?? throw new InvalidNotificationException("enabled", "required"), values, request.Version), PlatformActor(user), cancellationToken);
+            var result = await service.UpdateAsync(NotificationTransports.Webhook, new TransportCommand(request.Enabled ?? throw new InvalidNotificationException("enabled", "required"), values, request.Version, true), PlatformActor(user), cancellationToken);
             return result.Succeeded ? Results.Ok(ToWebhookResponse(result.Value!)) : Failure(result.Outcome);
         });
 
