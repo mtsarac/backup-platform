@@ -9,9 +9,14 @@ import { setFeatureFlags } from '@/features/feature-flags/feature-flags'
 import { tx } from '@/lib/i18n'
 import { setViewportWidth } from '@/test/viewport'
 import { axeViolations } from '@/test/axe'
+import { actionName } from '@/lib/accessible-name'
 
+const retention = vi.hoisted(() => vi.fn())
 vi.mock('@/features/platform/notifications/api')
-vi.mock('@/features/platform/notifications/administration', () => ({ NotificationAdministration: () => null }))
+vi.mock('@/features/platform/notifications/administration', () => ({
+  RetentionForm: () => null,
+}))
+vi.mock('@/features/platform/notifications/hooks', async (original) => ({ ...await original<object>(), useNotificationHistoryRetention: retention }))
 
 const SECRET = 'smtp-pass-123'
 const email = (overrides: Partial<EmailTransport> = {}): EmailTransport => ({
@@ -20,14 +25,17 @@ const email = (overrides: Partial<EmailTransport> = {}): EmailTransport => ({
 const sms: SmsTransport = { enabled: false, configured: false, provider: 'generic-http', endpoint: null, authentication: 'none', username: null, headerName: null, sender: null, hasSecret: false, secretUpdatedAt: null, updatedAt: null }
 const serve = (value: EmailTransport) => vi.mocked(api.getTransports).mockResolvedValue({ email: value, sms } satisfies NotificationTransports)
 
-beforeEach(() => { vi.resetAllMocks(); serve(email()) })
+beforeEach(() => { vi.resetAllMocks(); serve(email()); retention.mockReturnValue({ data: { retentionDays: 90 }, isPending: false, error: null }) })
+
+const opener = (title = 'E-posta (SMTP)') => new RegExp(`^(Değiştir|Kur) - ${title.replace(/[()]/g, '\\$&')}$`)
+const open = async (title?: string) => userEvent.click(await screen.findByRole('button', { name: opener(title) }))
 
 describe('platform notification transports page', () => {
   it('shows no SMS gateway while the SMS feature is off', async () => {
     setFeatureFlags({})
     renderPlatform(<PlatformNotificationTransportsPage />)
-    await screen.findByRole('region', { name: tx('E-posta (SMTP)') })
-    expect(screen.queryByRole('region', { name: tx('SMS ağ geçidi') })).not.toBeInTheDocument()
+    await screen.findByText(tx('E-posta (SMTP)'))
+    expect(screen.queryByText(tx('SMS ağ geçidi'))).not.toBeInTheDocument()
   })
 
   it.each([
@@ -38,8 +46,7 @@ describe('platform notification transports page', () => {
   ])('tells at a glance whether email delivery works when it is %s', async (_state, transport, verdict) => {
     serve(email(transport))
     renderPlatform(<PlatformNotificationTransportsPage />)
-    const card = within(await screen.findByRole('region', { name: tx('E-posta (SMTP)') }))
-    expect(card.getByText(verdict)).toBeVisible()
+    expect(await screen.findByText(verdict)).toBeVisible()
   })
 
   it('keeps host, port and secret dates under collapsed copyable technical details and still says SMS is unverified', async () => {
@@ -47,6 +54,8 @@ describe('platform notification transports page', () => {
     serve(email({ enabled: true, configured: true, host: 'smtp.example.com', port: 465, security: 'implicit', fromAddress: 'noreply@example.com', hasSecret: true, secretUpdatedAt: '2026-10-14T10:00:00Z' }))
     const user = userEvent.setup()
     renderPlatform(<PlatformNotificationTransportsPage />)
+    await open()
+    expect(screen.queryByText(tx('SMS ağ geçidi'))).not.toBeInTheDocument()
     const card = within(await screen.findByRole('region', { name: tx('E-posta (SMTP)') }))
     expect(await card.findByDisplayValue('noreply@example.com')).toBeVisible()
     expect(card.queryByDisplayValue('smtp.example.com')).not.toBeInTheDocument()
@@ -58,6 +67,8 @@ describe('platform notification transports page', () => {
     expect(dialog.getByDisplayValue('465')).toBeVisible()
     expect(dialog.queryByRole('button', { name: /Kayıtlı sunucu/ })).not.toBeInTheDocument()
     expect(dialog.getByText(/Gizli değerin ayarlandığı zaman/)).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Vazgeç' }))
+    await open('SMS ağ geçidi')
     expect(screen.getByText('UYGULANDI - DOĞRULANMADI')).toBeInTheDocument()
     expect(screen.getByText(/genel bir HTTP JSON bağdaştırıcısı/)).toBeInTheDocument()
   })
@@ -66,7 +77,8 @@ describe('platform notification transports page', () => {
     vi.mocked(api.updateEmailTransport).mockResolvedValue(email())
     const user = userEvent.setup()
     renderPlatform(<PlatformNotificationTransportsPage />)
-    await user.click((await screen.findAllByRole('button', { name: 'Teknik ayrıntılar' }))[0]!)
+    await open()
+    await user.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
     await screen.findByRole('region', { name: 'Teknik ayrıntılar' })
     await user.type(await screen.findByLabelText('Sunucu'), 'smtp.example.com')
     await user.clear(screen.getByLabelText("Bağlantı noktası"))
@@ -83,6 +95,7 @@ describe('platform notification transports page', () => {
     vi.mocked(api.setEmailSecret).mockResolvedValue(email({ hasSecret: true, secretUpdatedAt: '2026-10-14T10:00:00Z' }))
     const user = userEvent.setup()
     const { client } = renderPlatform(<PlatformNotificationTransportsPage />)
+    await open()
     const input = await screen.findByLabelText('Yeni SMTP parolası') as HTMLInputElement
     expect(input.type).toBe('password')
     await user.type(input, SECRET)
@@ -98,6 +111,7 @@ describe('platform notification transports page', () => {
     vi.mocked(api.clearEmailSecret).mockResolvedValue(email())
     const user = userEvent.setup()
     renderPlatform(<PlatformNotificationTransportsPage />)
+    await open()
     expect(await screen.findByText(tx('{0}: kayıtlı. Kayıtlı değer geri okunamaz.', { '0': tx('SMTP parolası') }))).toBeVisible()
     expect(screen.queryByText(tx('Kayıtlı'), { exact: true })).not.toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: 'Temizle' }))
@@ -111,13 +125,36 @@ describe('platform notification transports page', () => {
     expect(screen.queryByRole('button', { name: 'Temizle' })).not.toBeInTheDocument()
   })
 
+  it.each([
+    ['never set up', {}, 'Kur'],
+    ['set up but incomplete', { enabled: true }, 'Değiştir'],
+  ])('names the button of a channel that is %s', async (_state, transport, label) => {
+    serve(email(transport))
+    renderPlatform(<PlatformNotificationTransportsPage />)
+    expect(await screen.findByRole('button', { name: actionName(label, 'E-posta (SMTP)') })).toBeVisible()
+  })
+
+  it('asks before leaving a changed form and never sends another row', async () => {
+    const user = userEvent.setup()
+    renderPlatform(<PlatformNotificationTransportsPage />)
+    await open()
+    await user.type(screen.getByLabelText('Gönderen adresi'), 'noreply@example.com')
+    await user.click(screen.getByRole('button', { name: 'Vazgeç' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Değişiklikleri at' }))
+    await open()
+    expect(screen.getByLabelText('Gönderen adresi')).toHaveValue('')
+    expect(api.updateEmailTransport).not.toHaveBeenCalled()
+    expect(api.updateSmsTransport).not.toHaveBeenCalled()
+  })
+
   it('shows saved email settings after a reload', async () => {
     const saved = email({ host: 'smtp.saved.example.com', port: 2525, fromAddress: 'saved@example.com' })
     vi.mocked(api.updateEmailTransport).mockResolvedValue(saved)
     serve(email())
     const user = userEvent.setup()
     const { unmount } = renderPlatform(<PlatformNotificationTransportsPage />)
-    await user.click((await screen.findAllByRole('button', { name: 'Teknik ayrıntılar' }))[0]!)
+    await open()
+    await user.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
     await user.type(await screen.findByLabelText('Sunucu'), 'smtp.saved.example.com')
     await user.type(screen.getByLabelText('Gönderen adresi'), 'saved@example.com')
     await user.click(within(screen.getByRole('region', { name: tx('E-posta (SMTP)') })).getByRole('button', { name: 'Kaydet' }))
@@ -125,7 +162,8 @@ describe('platform notification transports page', () => {
     serve(saved)
     unmount()
     renderPlatform(<PlatformNotificationTransportsPage />)
-    await user.click((await screen.findAllByRole('button', { name: 'Teknik ayrıntılar' }))[0]!)
+    await open()
+    await user.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
     expect(await screen.findByDisplayValue('smtp.saved.example.com')).toBeVisible()
     expect(screen.getByDisplayValue('saved@example.com')).toBeVisible()
   })
@@ -137,27 +175,60 @@ describe('platform notification transports page', () => {
     vi.mocked(api.updateSmsTransport).mockResolvedValue(saved)
     const user = userEvent.setup()
     const { unmount } = renderPlatform(<PlatformNotificationTransportsPage />)
-    await user.click((await screen.findAllByRole('button', { name: 'Teknik ayrıntılar' }))[1]!)
+    await open('SMS ağ geçidi')
+    await user.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
     await user.type(await screen.findByLabelText('Uç nokta (https://…)'), 'https://sms.saved.example.com')
     await user.click(within(screen.getByRole('region', { name: tx('SMS ağ geçidi') })).getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(api.updateSmsTransport).toHaveBeenCalled())
     vi.mocked(api.getTransports).mockResolvedValue({ email: email(), sms: saved })
     unmount()
     renderPlatform(<PlatformNotificationTransportsPage />)
-    await user.click((await screen.findAllByRole('button', { name: 'Teknik ayrıntılar' }))[1]!)
+    await open('SMS ağ geçidi')
+    await user.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
     expect(await screen.findByDisplayValue('https://sms.saved.example.com')).toBeVisible()
     setFeatureFlags({})
   })
+  it('keeps the transports when only the retention period cannot be loaded', async () => {
+    retention.mockReturnValue({ data: undefined, isPending: false, error: new Error('down') })
+    renderPlatform(<PlatformNotificationTransportsPage />)
+    expect(await screen.findByText(tx('E-posta (SMTP)'))).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Yeniden dene' })).toBeVisible()
+  })
+
+  it('keeps the retention row with one error when the transports cannot be loaded', async () => {
+    vi.mocked(api.getTransports).mockRejectedValue(new Error('down'))
+    renderPlatform(<PlatformNotificationTransportsPage />)
+    expect(await screen.findByRole('button', { name: actionName('Değiştir', 'Bildirim geçmişi saklama süresi') })).toBeVisible()
+    expect(screen.getAllByRole('button', { name: 'Yeniden dene' })).toHaveLength(1)
+  })
+
+  it('closes without a question after saving values typed with spaces around them', async () => {
+    const saved = email({ host: 'smtp.example.com', port: 587, fromAddress: 'noreply@example.com' })
+    vi.mocked(api.updateEmailTransport).mockImplementation(async () => { serve(saved); return saved })
+    const user = userEvent.setup()
+    renderPlatform(<PlatformNotificationTransportsPage />)
+    await open()
+    await user.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
+    await user.type(await screen.findByLabelText('Sunucu'), ' smtp.example.com ')
+    await user.type(screen.getByLabelText('Gönderen adresi'), ' noreply@example.com ')
+    await user.type(screen.getByLabelText('Gönderen adı'), '  ')
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }))
+    await waitFor(() => expect(screen.getByLabelText('Sunucu')).toHaveValue('smtp.example.com'))
+    await user.click(screen.getByRole('button', { name: 'Vazgeç' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: opener() })).toBeVisible()
+  })
+
   it.each([1023, 1024])('offers the transport forms only from 1024 px (%i)', async (width) => {
     setViewportWidth(width)
     renderPlatform(<PlatformNotificationTransportsPage />)
     const notice = 'Bu işlem için daha geniş bir ekran gerekir. Bilgisayardan açın veya pencereyi genişletin.'
     if (width >= 1024) {
-      expect(await screen.findByRole('region', { name: tx('E-posta (SMTP)') })).toBeVisible()
+      expect(await screen.findByRole('button', { name: opener() })).toBeVisible()
       expect(screen.queryByText(notice)).not.toBeInTheDocument()
     } else {
       expect(await screen.findByText(notice)).toBeVisible()
-      expect(screen.queryByRole('region', { name: tx('E-posta (SMTP)') })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Değiştir|Kur/ })).not.toBeInTheDocument()
     }
     expect(api.updateEmailTransport).not.toHaveBeenCalled()
     expect(await axeViolations(document.body)).toEqual([])

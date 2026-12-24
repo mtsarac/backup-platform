@@ -36,6 +36,7 @@ export const PlatformAgentsPage = lazy(() => import('./pages/platform/platform-a
 export const PlatformAgentDetailPage = lazy(() => import('./pages/platform/platform-agent-detail-page').then((m) => ({ default: m.PlatformAgentDetailPage })))
 export const PlatformAuditPage = lazy(() => import('./pages/platform/platform-audit-page').then((m) => ({ default: m.PlatformAuditPage })))
 export const NotificationsPage = lazy(() => import('./pages/notifications/notifications-page').then((m) => ({ default: m.NotificationsPage })))
+export const NotificationAdministration = lazy(() => import('./features/platform/notifications/administration').then((m) => ({ default: m.NotificationAdministration })))
 export const PlatformNotificationTransportsPage = lazy(() => import('./pages/platform/platform-notification-transports-page').then((m) => ({ default: m.PlatformNotificationTransportsPage })))
 export const PlatformAgentSettingsPage = lazy(() => import('./pages/platform/platform-agent-settings-page').then((m) => ({ default: m.PlatformAgentSettingsPage })))
 export const EncryptionPage = lazy(() => import('./pages/encryption/encryption-page').then((m) => ({ default: m.EncryptionPage })))

@@ -1,11 +1,13 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as clientModule from '@/lib/api/client'
 import { apiRequest } from '@/lib/api/client'
 import { renderPlatform } from '@/features/platform/test-utils'
+import { actionName } from '@/lib/accessible-name'
 import { axeViolations } from '@/test/axe'
 import { NotificationAdministration } from './administration'
+import { PlatformNotificationTransportsPage } from '@/pages/platform/platform-notification-transports-page'
 
 vi.mock('@/lib/api/client', async (importOriginal) => ({ ...(await importOriginal<typeof clientModule>()), apiRequest: vi.fn() }))
 
@@ -18,22 +20,31 @@ beforeEach(() => {
   items = [delivery]
   total = 1
   vi.mocked(apiRequest).mockReset().mockImplementation(async (path, options) => {
-    if (path.startsWith('platform/notifications/deliveries/failed')) return { items, totalCount: items.length ? total : 0, page: 1, pageSize: 20 } as never
+    if (path.startsWith('platform/notifications/deliveries/failed')) return { items, totalCount: items.length ? total : 0, page: 1, pageSize: 25 } as never
     if (path === 'platform/notifications/deliveries/delivery-1/retry') { items = []; return undefined as never }
     if (path === 'platform/notifications/history-retention') {
       const json = options?.json
       if (json && typeof json === 'object' && 'retentionDays' in json && typeof json.retentionDays === 'number') retentionDays = json.retentionDays
       return { retentionDays } as never
     }
+    if (path === 'platform/notification-transports') return { email: { enabled: false, configured: false, host: null, port: null, security: 'starttls', username: null, fromAddress: null, fromName: null, hasSecret: false, secretUpdatedAt: null, updatedAt: null }, sms: null } as never
     throw new Error('Unexpected request')
   })
 })
+
+async function showColumn(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(screen.getByRole('button', { name: 'Sütunlar' }))
+  await user.click(await screen.findByRole('checkbox', { name }))
+  await user.keyboard('{Escape}')
+}
 
 describe('notification administration', () => {
   it('lists failures and retries a delivery', async () => {
     const user = userEvent.setup()
     renderPlatform(<NotificationAdministration />)
     expect(await screen.findByText(/Sunucu A/)).toBeInTheDocument()
+    expect(screen.queryByText(/tenant-1/)).not.toBeInTheDocument()
+    await showColumn(user, 'Çalışma alanı')
     expect(screen.getByText(/tenant-1/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /İşlemler/ }))
     await user.click(await screen.findByRole('menuitem', { name: 'Gönderimi yeniden dene' }))
@@ -43,7 +54,10 @@ describe('notification administration', () => {
 
   it('validates and saves retention independently of audit history', async () => {
     const user = userEvent.setup()
-    const { unmount } = renderPlatform(<NotificationAdministration />)
+    const open = () => user.click(screen.getByRole('button', { name: actionName('Değiştir', 'Bildirim geçmişi saklama süresi') }))
+    const { unmount } = renderPlatform(<PlatformNotificationTransportsPage />)
+    expect(await screen.findByText('90 gün')).toBeInTheDocument()
+    await open()
     const input = await screen.findByLabelText('Saklama süresi (gün)')
     expect(input).toHaveValue(90)
     await user.clear(input)
@@ -55,8 +69,21 @@ describe('notification administration', () => {
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('platform/notifications/history-retention', { method: 'PUT', json: { retentionDays: 120 } }))
     expect(await screen.findByText('Saklama süresi kaydedildi.')).toBeInTheDocument()
     unmount()
+    renderPlatform(<PlatformNotificationTransportsPage />)
+    await screen.findByText('120 gün')
+    await open()
+    expect(screen.getByLabelText('Saklama süresi (gün)')).toHaveValue(120)
+  })
+
+  it('shows the full event and address of a cut row in its details', async () => {
+    const user = userEvent.setup()
     renderPlatform(<NotificationAdministration />)
-    expect(await screen.findByLabelText('Saklama süresi (gün)')).toHaveValue(120)
+    await screen.findByText(/Sunucu A/)
+    await user.click(screen.getByRole('button', { name: /İşlemler/ }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
+    const panel = within(await screen.findByRole('dialog'))
+    expect(panel.getByText(/Sunucu A · .*(Yedekleme|Backup)/)).toBeInTheDocument()
+    expect(panel.getByText(/E-posta · a\*\*\*@example\.com/)).toBeInTheDocument()
   })
 
   it('preserves a failed delivery and reports a failed retry', async () => {
@@ -75,13 +102,14 @@ describe('notification administration', () => {
     const user = userEvent.setup()
     renderPlatform(<NotificationAdministration />)
     await screen.findByText(/Sunucu A/)
-    expect(apiRequest).toHaveBeenCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=20', expect.anything())
+    expect(apiRequest).toHaveBeenCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=25', expect.anything())
     await user.type(screen.getByRole('searchbox', { name: 'Gönderim ara' }), 'smtp')
-    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=20&search=smtp', expect.anything()))
+    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=25&search=smtp', expect.anything()))
+    await showColumn(user, 'Deneme')
     await user.click(screen.getByRole('button', { name: 'Deneme' }))
-    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=20&search=smtp&sort=attempts&dir=desc', expect.anything()))
+    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=25&search=smtp&sort=attempts&dir=desc', expect.anything()))
     await user.click(screen.getByRole('button', { name: 'Sonraki' }))
-    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=2&pageSize=20&search=smtp&sort=attempts&dir=desc', expect.anything()))
+    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=2&pageSize=25&search=smtp&sort=attempts&dir=desc', expect.anything()))
   })
 
   it('offers clearing the search when no failure matches', async () => {
@@ -90,7 +118,7 @@ describe('notification administration', () => {
     renderPlatform(<NotificationAdministration />, { path: '/platform/notifications?search=zzz' })
     await screen.findByText('Aramayla eşleşen kayıt yok.')
     await user.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
-    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=20', expect.anything()))
+    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=25', expect.anything()))
   })
 
   it('keeps the failed delivery page size in the URL from the shared footer', async () => {
