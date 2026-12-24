@@ -55,6 +55,8 @@ jobs:
           bash e2e/up.sh
       - name: Start S2 sink stack
         if: matrix.slice == 'S2-sinks'
+        env:
+          S2_SINK_HOST: 192.168.122.1
         run: |
           sudo ip address add 192.168.122.1/32 dev lo
           bash e2e/s2-stack.sh
@@ -74,8 +76,8 @@ jobs:
         working-directory: e2e
         run: bun run test --project=chromium tests/s2/pages.spec.ts tests/s2/platform.spec.ts tests/s2/settings.spec.ts tests/s2/storage.spec.ts
       - name: Playwright S2 sinks
-        if: matrix.slice == 'S2-sinks'
-        working-directory: e2e
+        env:
+          S2_SINK_HOST: 192.168.122.1
         run: bun run test --project=chromium tests/s2/s2-sinks.spec.ts
       - name: Playwright S5
         if: matrix.slice == 'S5'

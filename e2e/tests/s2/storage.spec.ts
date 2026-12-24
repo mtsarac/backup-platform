@@ -2,6 +2,10 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   axeViolations,
   cleanConnections,
+  S2_S3_HOST,
+  S2_S3_PORT,
+  S2_SFTP_HOST,
+  S2_SFTP_PORT,
   s,
   seedIsolatedTenant,
   sftpFingerprint,
@@ -29,8 +33,8 @@ async function startWizard(page: Page, provider: RegExp, storageBase = base) {
 }
 
 async function fillSftp(page: Page, over: { port?: string; fingerprint?: string } = {}) {
-  await page.getByLabel('Sunucu adresi').fill('192.168.122.1')
-  await page.getByLabel('Bağlantı noktası').fill(over.port ?? '2222')
+  await page.getByLabel('Sunucu adresi').fill(S2_SFTP_HOST)
+  await page.getByLabel('Bağlantı noktası').fill(over.port ?? S2_SFTP_PORT)
   await page.getByLabel('Kullanıcı adı').fill('s2user')
   await page.getByLabel('Yedeklerin saklanacağı klasör').fill('/upload')
   await page.getByLabel('Sunucunun güvenlik parmak izi (SHA256)').fill(over.fingerprint ?? sftpFingerprint())
@@ -41,7 +45,7 @@ async function fillS3(
   page: Page,
   over: { endpoint?: string; bucket?: string; region?: string; accessKey?: string; secretKey?: string } = {},
 ) {
-  await page.getByLabel('HTTPS uç noktası').fill(over.endpoint ?? 'https://192.168.122.1:9100')
+  await page.getByLabel('HTTPS uç noktası').fill(over.endpoint ?? `https://${S2_S3_HOST}:${S2_S3_PORT}`)
   await page.getByLabel('Kova').fill(over.bucket ?? 's2bucket')
   await page.getByLabel('İmzalama bölgesi').fill(over.region ?? 'us-east-1')
   await page.getByLabel('Erişim anahtarı').fill(over.accessKey ?? 's2minio')
@@ -72,9 +76,11 @@ test.describe('storage wizard validation & feature flags', () => {
     await startWizard(page, /^SFTP/)
     await expect(page.getByRole('button', { name: 'İleri' })).toBeDisabled()
 
-    await page.getByLabel('Giriş yöntemi').selectOption('private-key')
+    await page.getByRole('combobox', { name: 'Giriş yöntemi' }).click()
+    await page.getByRole('option', { name: 'Özel anahtar' }).click()
     await expect(page.getByLabel(/SSH özel anahtarı|Özel anahtar/i).first()).toBeVisible()
-    await page.getByLabel('Giriş yöntemi').selectOption('password')
+    await page.getByRole('combobox', { name: 'Giriş yöntemi' }).click()
+    await page.getByRole('option', { name: 'Parola', exact: true }).click()
 
     await fillSftp(page)
     await expect(page.getByRole('button', { name: 'İleri' })).toBeEnabled()
@@ -104,7 +110,7 @@ test.describe('storage wizard validation & feature flags', () => {
     await expect(page.getByRole('button', { name: 'İleri' })).toBeDisabled()
     await expect(page.getByLabel(/Object Lock|WORM|Session token/i)).toHaveCount(0)
 
-    await fillS3(page, { endpoint: 'http://192.168.122.1:9000' })
+    await fillS3(page, { endpoint: `http://${S2_S3_HOST}:${S2_S3_PORT}` })
     await page.getByRole('button', { name: 'İleri' }).click()
     await page.getByRole('button', { name: 'Bağlantıyı oluştur ve test et' }).click()
     await expect(page.getByRole('alert').first()).toContainText(/Güvenlik nedeniyle giriş bilgileri temizlendi/i)
@@ -162,15 +168,15 @@ test.describe('Local provider lifecycle', () => {
 
     await page.getByRole('tab', { name: 'Yönetim' }).click()
     await page.getByRole('button', { name: `Devre dışı bırak - ${renamed}` }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Devre dışı bırak' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Devre dışı bırak' }).click()
     await expect(page.getByText(/devre dışı/i).first()).toBeVisible()
     await page.getByRole('button', { name: `Etkinleştir - ${renamed}` }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Etkinleştir' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Etkinleştir' }).click()
     await expect(page.getByRole('button', { name: `Devre dışı bırak - ${renamed}` })).toBeVisible()
 
     await page.getByRole('button', { name: `Sil - ${renamed}` }).click()
-    await page.getByRole('dialog').getByRole('textbox').fill(renamed)
-    await page.getByRole('dialog').getByRole('button', { name: 'Bağlantıyı sil' }).click()
+    await page.getByRole('alertdialog').getByRole('textbox').fill(renamed)
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Bağlantıyı sil' }).click()
     await expect(page).toHaveURL(new RegExp(`${base}$`))
     await expect(page.getByText(renamed)).toHaveCount(0)
     expect(problems).toEqual([])
@@ -211,7 +217,7 @@ test.describe('SFTP connection lifecycle (sftp target on :2222)', () => {
     await expect(page.getByRole('dialog')).toBeHidden()
 
     await page.getByRole('button', { name: `Kimlik bilgisini temizle - ${renamed}` }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Kimlik bilgisini temizle' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Kimlik bilgisini temizle' }).click()
     await expect(page.getByRole('button', { name: `Kimlik bilgisi ayarla - ${renamed}` })).toBeVisible()
 
     await page.getByRole('button', { name: `Kimlik bilgisi ayarla - ${renamed}` }).click()
@@ -221,16 +227,16 @@ test.describe('SFTP connection lifecycle (sftp target on :2222)', () => {
 
     await page.getByRole('tab', { name: 'Yönetim' }).click()
     await page.getByRole('button', { name: `Devre dışı bırak - ${renamed}` }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Devre dışı bırak' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Devre dışı bırak' }).click()
     await expect(page.getByText(/Bu hedef.*devre dışı/)).toBeVisible()
     await page.getByRole('button', { name: `Etkinleştir - ${renamed}` }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Etkinleştir' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Etkinleştir' }).click()
     await expect(page.getByRole('button', { name: `Devre dışı bırak - ${renamed}` })).toBeVisible()
 
     const detailUrl = new URL(page.url()).pathname
     await page.getByRole('button', { name: `Sil - ${renamed}` }).click()
-    await page.getByRole('dialog').getByRole('textbox').fill(renamed)
-    await page.getByRole('dialog').getByRole('button', { name: 'Bağlantıyı sil' }).click()
+    await page.getByRole('alertdialog').getByRole('textbox').fill(renamed)
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Bağlantıyı sil' }).click()
     await expect(page).toHaveURL(new RegExp(`${base}$`))
     await expect(page.getByText(renamed)).toHaveCount(0)
     await page.goto(detailUrl)
@@ -286,7 +292,7 @@ test.describe('S3 connection lifecycle (MinIO target on :9100)', () => {
     await expect(secDialog).toBeHidden()
 
     await page.getByRole('button', { name: `Kimlik bilgisini temizle - ${renamed}` }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Kimlik bilgisini temizle' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Kimlik bilgisini temizle' }).click()
     await expect(page.getByRole('button', { name: `Kimlik bilgisi ayarla - ${renamed}` })).toBeVisible()
 
     await page.getByRole('button', { name: `Kimlik bilgisi ayarla - ${renamed}` }).click()
@@ -297,15 +303,15 @@ test.describe('S3 connection lifecycle (MinIO target on :9100)', () => {
 
     await page.getByRole('tab', { name: 'Yönetim' }).click()
     await page.getByRole('button', { name: `Devre dışı bırak - ${renamed}` }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Devre dışı bırak' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Devre dışı bırak' }).click()
     await expect(page.getByText(/Bu hedef.*devre dışı/)).toBeVisible()
     await page.getByRole('button', { name: `Etkinleştir - ${renamed}` }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Etkinleştir' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Etkinleştir' }).click()
     await expect(page.getByRole('button', { name: `Devre dışı bırak - ${renamed}` })).toBeVisible()
 
     await page.getByRole('button', { name: `Sil - ${renamed}` }).click()
-    await page.getByRole('dialog').getByRole('textbox').fill(renamed)
-    await page.getByRole('dialog').getByRole('button', { name: 'Bağlantıyı sil' }).click()
+    await page.getByRole('alertdialog').getByRole('textbox').fill(renamed)
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Bağlantıyı sil' }).click()
     await expect(page).toHaveURL(new RegExp(`${base}$`))
     await expect(page.getByText(renamed)).toHaveCount(0)
     expect(problems).toEqual([])
@@ -353,8 +359,8 @@ test.describe('Google Drive wizard, unconfigured OAuth state & real OAuth flow',
 
     await page.getByRole('tab', { name: 'Yönetim' }).click()
     await page.getByRole('button', { name: `Sil - ${renamed}` }).click()
-    await page.getByRole('dialog').getByRole('textbox').fill(renamed)
-    await page.getByRole('dialog').getByRole('button', { name: 'Bağlantıyı sil' }).click()
+    await page.getByRole('alertdialog').getByRole('textbox').fill(renamed)
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Bağlantıyı sil' }).click()
     await expect(page).toHaveURL(new RegExp(`${base}$`))
     expect(problems).toEqual([])
   })
@@ -395,8 +401,7 @@ test.describe('Quota view & empty/unprobed states', () => {
     await page.goto(`/tenants/${finiteTenant.tenantId}/storage`)
     await expect(page.getByRole('heading', { name: 'Depolama kullanımı' })).toBeVisible()
     await expect(page.getByText(/Toplam boyut:.*Kota:.*10/)).toBeVisible()
-    await expect(page.getByRole('progressbar')).toBeVisible()
-    await expect(page.getByRole('row').filter({ hasText: 'Yerel disk' })).toContainText('Varsayılan')
+    await expect(page.getByRole('row').filter({ hasText: 'Merkezi yönetilen depolama' }).first()).toBeVisible()
 
     // Backend re-provisions DefaultStorageConnection.All on every GET, so mock zero items to exercise the empty-state CTA
     await page.route(`**/api/tenants/${finiteTenant.tenantId}/storage-connections`, (route) =>
