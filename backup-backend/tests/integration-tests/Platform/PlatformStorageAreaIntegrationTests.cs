@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using BackupPlatform.Api.Backups;
+using BackupPlatform.Api.Health;
 using BackupPlatform.Api.Storage;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Storage;
@@ -683,8 +684,10 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
             context.StorageAreas.Add(area);
             await context.SaveChangesAsync();
         }
-        return new StorageAreaAdministrationService(fixture.Options,
-            new StorageAreaCatalog(fixture.Options, new StorageAreaCatalogOptions()), capacity, TimeProvider.System,
+        var catalog = new StorageAreaCatalog(fixture.Options, new StorageAreaCatalogOptions());
+        var readiness = new StorageReadinessProbe(catalog, capacity.ProbeVolumes, TimeProvider.System,
+            NullLogger<StorageReadinessProbe>.Instance);
+        return new StorageAreaAdministrationService(fixture.Options, catalog, readiness, TimeProvider.System,
             NullLogger<StorageAreaAdministrationService>.Instance);
     }
 

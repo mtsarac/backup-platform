@@ -29,9 +29,16 @@ function nameKey(value: string) {
 interface AreaInput {
   name: string
   rootDirectory: string
-  reservedFreeBytes: string
+  reservedGb: string
   mountCheckRequired: boolean
   mountSource: string
+}
+
+function parseGigabytes(value: string): number | null {
+  const normalized = value.trim().replace(',', '.')
+  if (!/^\d+(\.\d+)?$/.test(normalized)) return null
+  const bytes = Math.round(Number(normalized) * 1_000_000_000)
+  return Number.isSafeInteger(bytes) ? bytes : null
 }
 
 function validate(input: AreaInput, areas: readonly StorageArea[]) {
@@ -51,9 +58,9 @@ function validate(input: AreaInput, areas: readonly StorageArea[]) {
     errors.rootDirectory = failureMessage('path_overlaps', 'storageArea')
   }
 
-  const reserve = input.reservedFreeBytes.trim()
-  if (reserve && (!/^\d+$/.test(reserve) || !Number.isSafeInteger(Number(reserve)))) {
-    errors.reservedFreeBytes = failureMessage('invalid_value', 'storageArea')
+  const reserve = input.reservedGb.trim()
+  if (reserve && parseGigabytes(reserve) === null) {
+    errors.reservedGb = failureMessage('invalid_value', 'storageArea')
   }
 
   if (input.mountCheckRequired) {
@@ -69,21 +76,21 @@ export function StorageAreaDialog({ areas, onClose }: { areas: readonly StorageA
   useLanguage()
   const [name, setName] = useState('')
   const [rootDirectory, setRootDirectory] = useState('')
-  const [reservedFreeBytes, setReservedFreeBytes] = useState('')
+  const [reservedGb, setReservedGb] = useState('')
   const [mountCheckRequired, setMountCheckRequired] = useState(false)
   const [mountSource, setMountSource] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof AreaInput, string>>>({})
   const create = useCreateStorageArea()
 
   function submit() {
-    const input: AreaInput = { name, rootDirectory, reservedFreeBytes, mountCheckRequired, mountSource }
+    const input: AreaInput = { name, rootDirectory, reservedGb, mountCheckRequired, mountSource }
     const errors = validate(input, areas)
     setFieldErrors(errors)
     if (Object.keys(errors).length > 0) return
     const payload: components['schemas']['StorageAreaRequest'] = {
       name: name.trim(),
       rootDirectory: canonicalRoot(rootDirectory),
-      reservedFreeBytes: reservedFreeBytes.trim() ? Number(reservedFreeBytes.trim()) : null,
+      reservedFreeBytes: reservedGb.trim() ? parseGigabytes(reservedGb) : null,
       mountCheck: { required: mountCheckRequired, source: mountCheckRequired ? mountSource.trim() : null },
     }
     create.mutate(payload, { onSuccess: onClose })
@@ -99,10 +106,13 @@ export function StorageAreaDialog({ areas, onClose }: { areas: readonly StorageA
     <Field label={tx('Kök klasör')} required hint={tx('API konteynerinde bağlı mutlak klasör yolu.')} error={fieldErrors.rootDirectory}>
       {(control) => <TextInput {...control} value={rootDirectory} onChange={(event) => setRootDirectory(event.target.value)} />}
     </Field>
-    <Field label={tx('Ayrılan boş alan (bayt)')} hint={tx('Boş bırakılırsa birim toplamının yüzde beşi ayrılır.')} error={fieldErrors.reservedFreeBytes}>
-      {(control) => <TextInput {...control} type="number" step="1" value={reservedFreeBytes} onChange={(event) => setReservedFreeBytes(event.target.value)} />}
+    <Field label={tx('Ayrılan boş alan (GB)')} hint={tx('Boş bırakılırsa birim toplamının yüzde beşi ayrılır.')} error={fieldErrors.reservedGb}>
+      {(control) => <TextInput {...control} inputMode="decimal" value={reservedGb} onChange={(event) => setReservedGb(event.target.value)} />}
     </Field>
-    <CheckField checked={mountCheckRequired} onChange={(event) => setMountCheckRequired(event.target.checked)} label={tx('Mount kontrolü gerekli')} />
+    <div className="space-y-1">
+      <CheckField checked={mountCheckRequired} onChange={(event) => setMountCheckRequired(event.target.checked)} aria-describedby="mount-check-hint" label={tx('Bağlı disk kontrolü')} />
+      <p id="mount-check-hint" className="text-sm text-muted-foreground">{tx('Disk bağlı değilse boş klasöre yazmayı engeller.')}</p>
+    </div>
     {mountCheckRequired && <Field label={tx('Beklenen mount kaynağı')} required hint={tx('Klasörün mount kaynağı ile birebir eşleşmelidir.')} error={fieldErrors.mountSource}>
       {(control) => <TextInput {...control} value={mountSource} onChange={(event) => setMountSource(event.target.value)} />}
     </Field>}

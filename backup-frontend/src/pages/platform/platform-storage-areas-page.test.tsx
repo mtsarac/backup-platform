@@ -6,7 +6,7 @@ import { renderPlatform } from '@/features/platform/test-utils'
 import { setViewport } from '@/test/viewport'
 import { axeViolations } from '@/test/axe'
 import { actionName } from '@/lib/accessible-name'
-import { formatBytes, formatDateTime } from '@/lib/format'
+import { formatDateTime, formatGigabytes } from '@/lib/format'
 import { changeLanguage } from '@/lib/i18n/runtime'
 import { PlatformStorageAreasPage } from './platform-storage-areas-page'
 
@@ -64,6 +64,15 @@ describe('platform storage areas list', () => {
     expect(await axeViolations(container)).toEqual([])
   })
 
+  it('shows no last check time and no serving warning for an area that never answered or has no workspaces', async () => {
+    vi.mocked(storageApi.getStorageAreas).mockResolvedValue({ items: [area({ ...unreachable, lastCheckedAt: null, workspaceCount: 0 })] })
+    const { container } = mount()
+    const table = await screen.findByRole('table', { name: 'Depolama alanları' })
+    expect(within(table).getByText('Henüz yanıt vermedi')).toBeInTheDocument()
+    expect(within(table).queryByText('Hizmet vermiyor')).not.toBeInTheDocument()
+    expect(await axeViolations(container)).toEqual([])
+  })
+
   it('searches, filters, sorts and pages in the URL', async () => {
     const user = userEvent.setup()
     mount('/platform/storage/areas?search=Asili')
@@ -93,7 +102,7 @@ describe('platform storage areas list', () => {
   it('exposes reserved, root, mount check and reason in the column menu and details', async () => {
     const user = userEvent.setup()
     vi.mocked(storageApi.getStorageAreas).mockResolvedValue({ items: [
-      area({ ...unreachable, mountCheckRequired: true, mountSource: '/dev/sdb1', reservedFreeBytes: 1024, capacity: { ...unreachable.capacity, unavailableReason: 'not_mount' } }),
+      area({ ...unreachable, mountCheckRequired: true, mountSource: '/dev/sdb1', reservedFreeBytes: 2_500_000_000, capacity: { ...unreachable.capacity, unavailableReason: 'not_mount' } }),
     ] })
     mount()
     await screen.findByText('Asılı Alan')
@@ -107,7 +116,7 @@ describe('platform storage areas list', () => {
     await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Asılı Alan') }))
     await user.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
     const details = within(await screen.findByRole('dialog', { name: 'Teknik ayrıntılar' }))
-    expect(details.getByText(formatBytes(1024))).toBeInTheDocument()
+    expect(details.getByText(formatGigabytes(2_500_000_000))).toBeInTheDocument()
     expect(details.getByText('/dev/sdb1')).toBeInTheDocument()
     expect(details.getByText('Klasör mount noktası değil.')).toBeInTheDocument()
   })

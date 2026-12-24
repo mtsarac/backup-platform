@@ -10,7 +10,7 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge'
 import { isForbidden } from '@/lib/api/client'
 import { failureMessage, platformOnlyMessage } from '@/lib/api/failure-messages'
-import { formatBytes, formatDateTime } from '@/lib/format'
+import { formatBytes, formatDateTime, formatGigabytes } from '@/lib/format'
 import { platformPaths } from '@/features/platform/paths'
 import { linkClass } from '@/components/ui/form-styles'
 import { PAGE_SIZES, useUrlParams } from '@/features/lists/url-params'
@@ -68,11 +68,11 @@ function reasonText(area: StorageArea): string {
 }
 
 function lastCheckText(area: StorageArea) {
-  return tx('Son kontrol: {0}', { '0': formatDateTime(area.lastCheckedAt, tx('Bilinmiyor')) })
+  return area.lastCheckedAt ? tx('Son kontrol: {0}', { '0': formatDateTime(area.lastCheckedAt) }) : tx('Henüz yanıt vermedi')
 }
 
 function reservedText(area: StorageArea) {
-  return area.reservedFreeBytes === null ? tx('Otomatik (%5)') : formatBytes(area.reservedFreeBytes)
+  return area.reservedFreeBytes === null ? tx('Otomatik (%5)') : formatGigabytes(area.reservedFreeBytes)
 }
 
 function mountText(area: StorageArea) {
@@ -211,7 +211,7 @@ export function PlatformStorageAreasPage() {
     { key: 'workspaces', header: tx('Çalışma alanları'), sortable: true, numeric: true, render: (area) => <div className="min-w-0 space-y-0.5">
       <Link to={`${platformPaths.storageAreas}?area=${encodeURIComponent(area.id)}`}
         aria-label={tx('{0} çalışma alanlarını aç', { '0': area.name })} className={linkClass}>{area.workspaceCount}</Link>
-      <div className="text-xs text-muted-foreground">{area.serving ? tx('Hizmet veriyor') : tx('Hizmet vermiyor')}</div>
+      {area.serving && <div className="text-xs text-muted-foreground">{tx('Hizmet veriyor')}</div>}
     </div> },
     { key: 'reserved', header: tx('Ayrılan'), hiddenByDefault: true, numeric: true, render: reservedText },
     { key: 'root', header: tx('Kök klasör'), hiddenByDefault: true, wrap: true, render: (area) => area.rootDirectory },
@@ -224,7 +224,7 @@ export function PlatformStorageAreasPage() {
     { label: tx('Mount kontrolü'), value: mountText(area) },
     { label: tx('Neden'), value: reasonText(area) },
     { label: tx('Birim kimliği'), value: area.volumeIdentity },
-    { label: tx('Son kontrol'), value: formatDateTime(area.lastCheckedAt, tx('Bilinmiyor')) },
+    { label: tx('Son kontrol'), value: formatDateTime(area.lastCheckedAt, tx('Henüz yanıt vermedi')) },
   ]
   const facets: DataTableFacet[] = [
     { key: 'state', label: tx('Durum'), value: state.filters.state,

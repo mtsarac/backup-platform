@@ -47,13 +47,13 @@ describe('storage area add dialog', () => {
 
     await user.clear(screen.getByRole('textbox', { name: /Kök klasör/ }))
     await user.type(screen.getByRole('textbox', { name: /Kök klasör/ }), '/srv/ikinci')
-    await user.type(screen.getByRole('spinbutton', { name: /Ayrılan boş alan/ }), '-5')
+    await user.type(screen.getByRole('textbox', { name: /Ayrılan boş alan/ }), '-5')
     await user.click(screen.getByRole('button', { name: 'Alanı ekle' }))
     expect(alerts()).toContain('geçersiz')
     expect(storageApi.createStorageArea).not.toHaveBeenCalled()
 
-    await user.clear(screen.getByRole('spinbutton', { name: /Ayrılan boş alan/ }))
-    await user.click(screen.getByRole('checkbox', { name: /Mount kontrolü/ }))
+    await user.clear(screen.getByRole('textbox', { name: /Ayrılan boş alan/ }))
+    await user.click(screen.getByRole('checkbox', { name: /Bağlı disk kontrolü/ }))
     await user.click(screen.getByRole('button', { name: 'Alanı ekle' }))
     expect(alerts()).toContain('kaynak gerekir')
     expect(storageApi.createStorageArea).not.toHaveBeenCalled()
@@ -94,13 +94,14 @@ describe('storage area add dialog', () => {
 
     await user.type(screen.getByRole('textbox', { name: /Alan adı/ }), 'İkinci Alan')
     await user.type(screen.getByRole('textbox', { name: /Kök klasör/ }), '/srv/ikinci')
-    await user.type(screen.getByRole('spinbutton', { name: /Ayrılan boş alan/ }), '1048576')
-    await user.click(screen.getByRole('checkbox', { name: /Mount kontrolü/ }))
+    await user.type(screen.getByRole('textbox', { name: /Ayrılan boş alan/ }), '2,5')
+    expect(screen.getByText('Disk bağlı değilse boş klasöre yazmayı engeller.')).toBeInTheDocument()
+    await user.click(screen.getByRole('checkbox', { name: /Bağlı disk kontrolü/ }))
     await user.type(screen.getByRole('textbox', { name: /Beklenen mount kaynağı/ }), '/dev/sdb1')
     await user.click(screen.getByRole('button', { name: 'Alanı ekle' }))
 
     expect(await vi.waitFor(() => expect(storageApi.createStorageArea).toHaveBeenCalledWith({
-      name: 'İkinci Alan', rootDirectory: '/srv/ikinci', reservedFreeBytes: 1048576,
+      name: 'İkinci Alan', rootDirectory: '/srv/ikinci', reservedFreeBytes: 2_500_000_000,
       mountCheck: { required: true, source: '/dev/sdb1' },
     }))).toBeDefined()
   })
