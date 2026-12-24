@@ -101,6 +101,12 @@ export function snapshotAttention(status: SystemStatus): Attention[] {
     to: platformPaths.audit(),
     level: 'attention',
   })
+  if (status.stoppedDeletions.copies > 0) items.push({
+    key: 'stopped-deletions',
+    text: tx('Duran silmeler: {0}', { '0': status.stoppedDeletions.copies }),
+    to: `${platformPaths.tenants}?stoppedDeletions=true`,
+    level: 'urgent',
+  })
   for (const entry of status.certificates) {
     if (!['expiring', 'expired', 'unreachable', 'unusable'].includes(entry.state)) continue
     items.push({
@@ -113,7 +119,7 @@ export function snapshotAttention(status: SystemStatus): Attention[] {
   const listed = new Set(items.map(item => item.key))
   for (const alert of status.alerts) {
     const [kind, subject = ''] = alert.key.split(':')
-    if (kind === 'area' || (kind === 'agents' && listed.has('silent')) || (kind === 'certificate' && listed.has(`certificate:${subject}`))) continue
+    if (kind === 'area' || kind === 'deletions' || (kind === 'agents' && listed.has('silent')) || (kind === 'certificate' && listed.has(`certificate:${subject}`))) continue
     const entry = kind === 'certificate' ? status.certificates.find(certificate => certificate.source === subject) : undefined
     items.push({
       key: `alert:${alert.key}`,

@@ -41,7 +41,7 @@ function CreateTenantDialog({ onClose, onCreated }: { onClose: () => void; onCre
 
 const tenantListConfig = {
   search: true,
-  filters: { enrollmentEnabled: ['true', 'false'] },
+  filters: { enrollmentEnabled: ['true', 'false'], stoppedDeletions: ['true'] },
   sort: { first: { name: 'asc', memberCount: 'asc', agentCount: 'asc', enrollmentEnabled: 'asc' }, default: { key: 'name', dir: 'asc' } },
 } as const
 
@@ -69,7 +69,8 @@ export function PlatformTenantsPage() {
   const emptyMessage = data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx('Aramaya uygun tenant bulunamadı.') : tx('Henüz tenant yok.')
   const toolbar = {
     search: { value: state.search, onChange: state.setSearch, label: tx('Tenant ara'), placeholder: tx('Tenant adı') },
-    facets: [{ key: 'enrollmentEnabled', label: tx('Bilgisayar kaydı'), value: state.filters.enrollmentEnabled, options: [{ value: '', label: tx('Tümü') }, { value: 'true', label: tx('Kayıt açık') }, { value: 'false', label: tx('Kayıt kapalı') }], onChange: (value: string) => state.setFilter('enrollmentEnabled', value) }],
+    facets: [{ key: 'enrollmentEnabled', label: tx('Bilgisayar kaydı'), value: state.filters.enrollmentEnabled, options: [{ value: '', label: tx('Tümü') }, { value: 'true', label: tx('Kayıt açık') }, { value: 'false', label: tx('Kayıt kapalı') }], onChange: (value: string) => state.setFilter('enrollmentEnabled', value) },
+      { key: 'stoppedDeletions', label: tx('Duran silmeler'), value: state.filters.stoppedDeletions, options: [{ value: '', label: tx('Tümü') }, { value: 'true', label: tx('Var') }], onChange: (value: string) => state.setFilter('stoppedDeletions', value) }],
     onClear: state.filtering ? state.clear : undefined,
   }
   return <div className="space-y-6">

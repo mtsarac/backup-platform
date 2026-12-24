@@ -8,7 +8,8 @@ public enum PlatformAlertKind
 {
     AreaCapacity = 1,
     SilentAgents = 2,
-    CertificateExpiry = 3
+    CertificateExpiry = 3,
+    DeletionStopped = 4
 }
 
 public enum PlatformAlertDecision

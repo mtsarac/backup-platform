@@ -71,6 +71,7 @@ function useDeletionMutation(run: (input: string) => Promise<unknown>) {
     mutationFn: run,
     onSettled: () => {
       void client.invalidateQueries({ queryKey: platformKeys.tenants })
+      void client.invalidateQueries({ queryKey: platformKeys.systemStatus });
       void client.invalidateQueries({ queryKey: platformKeys.audit })
     },
   })
