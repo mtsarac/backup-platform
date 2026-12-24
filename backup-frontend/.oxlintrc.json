@@ -16,7 +16,9 @@
         "design-language/no-base-control": "error",
         "design-language/no-literal-colors": "error",
         "design-language/no-palette-classes": "error",
-        "design-language/no-decorative-effects": "error"
+        "design-language/no-decorative-effects": "error",
+        "design-language/no-decorative-animation": "error",
+        "design-language/no-emoji": "error"
       }
     },
     {
