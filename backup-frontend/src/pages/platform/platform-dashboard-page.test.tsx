@@ -316,7 +316,7 @@ describe('system status snapshot', () => {
     ])
     expect(list.queryByText(/Yedek disk/)).not.toBeInTheDocument()
     expect(list.getByText('Bilgisayar sertifikaları (mTLS): süresi doldu')).toBeVisible()
-    expect(list.getByText('Bilgisayar kimlik bilgisi gizli anahtarı: durumu bilinmiyor')).toBeVisible()
+    expect(list.getByText('Bilgisayar kimlik bilgisi gizli anahtarı: bilinmiyor')).toBeVisible()
     expect(await axeViolations(document.body)).toEqual([])
   })
 

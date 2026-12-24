@@ -1,4 +1,4 @@
-import { tx } from '@/lib/i18n'
+import { currentLocale, tx } from '@/lib/i18n'
 import { formatBytes, formatDateOnly } from '@/lib/format'
 import type { StatusLevel } from '@/lib/status'
 import { platformPaths } from '../paths'
@@ -34,16 +34,10 @@ export const certificateSourceLabels: Record<string, string> = {
 }
 
 export function certificatePhrase(certificate: SystemStatusCertificate) {
-  switch (certificate.state) {
-    case 'valid': return tx('geçerli')
-    case 'expiring': return certificate.daysRemaining !== null && certificate.daysRemaining >= 0
-      ? tx('{0} gün sonra doluyor', { '0': certificate.daysRemaining })
-      : tx('yakında doluyor')
-    case 'expired': return tx('süresi doldu')
-    case 'unreachable': return tx('ulaşılamadı')
-    case 'unusable': return tx('kullanılamıyor')
-    default: return tx('durumu bilinmiyor')
+  if (certificate.state === 'expiring' && certificate.daysRemaining !== null && certificate.daysRemaining >= 0) {
+    return tx('{0} gün sonra doluyor', { '0': certificate.daysRemaining })
   }
+  return certificateLabel(certificate.state).toLocaleLowerCase(currentLocale())
 }
 
 export function certificateDetail(certificate: SystemStatusCertificate) {
@@ -55,7 +49,7 @@ export function certificateDetail(certificate: SystemStatusCertificate) {
 }
 
 export function certificateExpiry(certificate: SystemStatusCertificate) {
-  if (!certificate.expiresAt) return tx('Son kullanma: Bilinmiyor')
+  if (!certificate.expiresAt) return tx('Son kullanma: {0}', { '0': tx('Bilinmiyor') })
   const date = tx('Son kullanma: {0}', { '0': formatDateOnly(certificate.expiresAt, tx('Bilinmiyor')) })
   return certificate.daysRemaining !== null && certificate.daysRemaining >= 0
     ? `${date} · ${tx('{0} gün kaldı', { '0': certificate.daysRemaining })}`
@@ -121,8 +115,8 @@ export function snapshotAttention(status: SystemStatus): Attention[] {
     items.push({
       key: `alert:${alert.key}`,
       text: kind === 'certificate'
-        ? tx('{0}: {1}', { '0': certificateSourceLabels[subject] ?? alert.subject, '1': entry ? certificatePhrase(entry) : tx('durumu bilinmiyor') })
-        : tx('Etkin uyarı: {0}', { '0': alert.subject }),
+        ? tx('{0}: {1}', { '0': certificateSourceLabels[subject] ?? alert.subject, '1': entry ? certificatePhrase(entry) : tx('Bilinmiyor').toLocaleLowerCase(currentLocale()) })
+        : tx('{0}: {1}', { '0': tx('Active'), '1': alert.subject }),
       to: kind === 'certificate' ? `${platformPaths.root}?tab=certificates` : platformPaths.audit(),
       level: alert.severity === 'Critical' ? 'urgent' : 'attention',
     })
