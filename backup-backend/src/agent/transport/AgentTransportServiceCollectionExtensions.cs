@@ -16,6 +16,7 @@ public static class AgentTransportServiceCollectionExtensions
     public static IServiceCollection AddAgentTransport(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.TryAddSingleton<AgentOutboundGuard>();
         services.TryAddSingleton(static _ => AgentClientCertificateProvider.FromEnvironment());
         services.AddHttpClient<IAgentUpdateClient, HttpAgentUpdateClient>(client =>
             {

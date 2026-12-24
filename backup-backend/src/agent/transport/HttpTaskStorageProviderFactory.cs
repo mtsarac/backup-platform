@@ -26,8 +26,6 @@ public sealed class HttpTaskStorageProviderFactory(
     TimeProvider? time = null) : ITaskStorageProviderFactory
 {
     private readonly string? _stagingDirectory = stagingDirectory ?? Path.Combine(Path.GetTempPath(), "backup-platform-staging");
-    private static readonly HttpClient DirectHttp = new(new SocketsHttpHandler { AllowAutoRedirect = false,
-        PooledConnectionLifetime = TimeSpan.FromMinutes(2) }) { Timeout = Timeout.InfiniteTimeSpan };
 
     public IStorageProvider CreateBackup(BackupTaskSnapshot task, BackupDestinationContract destination)
     {
