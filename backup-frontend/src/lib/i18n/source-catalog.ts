@@ -3900,6 +3900,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Yedekleme bilgisayarındaki programın sürümü bu geri yüklemeyle uyumlu değil. Programı güncelleyip geri yüklemeyi yeniden başlatın.": {"tr":"Yedekleme bilgisayarındaki programın sürümü bu geri yüklemeyle uyumlu değil. Programı güncelleyip geri yüklemeyi yeniden başlatın.","en":"The program version on the backup computer does not match this restore. Update the program and start the restore again."},
   "Yedek zincirindeki veritabanı dosyaları tam yedekle uyuşmuyor, zincir geri yüklenemiyor. Daha eski bir nokta seçin ya da yeni bir tam yedek alın.": {"tr":"Yedek zincirindeki veritabanı dosyaları tam yedekle uyuşmuyor, zincir geri yüklenemiyor. Daha eski bir nokta seçin ya da yeni bir tam yedek alın.","en":"The database files in this backup chain do not match its full backup, so the chain cannot be restored. Choose an earlier point or take a new full backup."},
   "Kopya onarımı reddedildi": {"tr":"Kopya onarımı reddedildi","en":"Copy repair refused"},
+  "Otomatik onarım reddedildi: {0}": {"tr":"Otomatik onarım reddedildi: {0}","en":"Automatic repair was refused: {0}"},
+  "Otomatik onarım reddedildi: {0} · {1}": {"tr":"Otomatik onarım reddedildi: {0} · {1}","en":"Automatic repair was refused: {0} · {1}"},
   "Son onarım başarısız: {0}": {"tr":"Son onarım başarısız: {0}","en":"Last repair failed: {0}"},
   "Onarımın iptali istendi.": {"tr":"Onarımın iptali istendi.","en":"Repair cancellation requested."},
   "Onarım sırada bekliyor": {"tr":"Onarım sırada bekliyor","en":"Repair is waiting in the queue"},

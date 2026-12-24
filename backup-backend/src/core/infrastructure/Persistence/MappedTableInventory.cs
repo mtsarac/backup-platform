@@ -29,7 +29,7 @@ public static class MappedTableInventory
         "bandwidth_profiles", "central_upload_sessions", "discovery_agent_states", "discovery_databases", "discovery_instances",
         "download_sessions", "google_drive_file_metadata", "google_drive_oauth_states", "notification_channels",
         "notification_conditions", "notification_deliveries", "notification_policies", "quota_reservations",
-        "replica_repair_operations", "restore_attempts", "restore_operations", "restore_parts",
+        "replica_repair_operations", "replica_repair_refusals", "restore_attempts", "restore_operations", "restore_parts",
         "restore_plan_prechecks", "restore_replica_pins", "storage_capacity_snapshots", "storage_capacity_tasks",
         "storage_connections", "tenant_agent_enrollment_policies", "tenant_recovery_keys", "tenant_storage_usage",
         "tenant_subscriptions", "tenant_wrap_keys", "transfer_checkpoints", "upload_bandwidth_grants",

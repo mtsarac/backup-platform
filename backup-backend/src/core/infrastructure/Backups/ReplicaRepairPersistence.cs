@@ -86,6 +86,37 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
         await context.SaveChangesAsync(cancellationToken);
     }
 
+    internal static async Task UpsertAutomaticRefusalAsync(PlatformDbContext context, TenantId tenantId, Guid artifactId, Guid storageConnectionId,
+        string storageProvider, string code, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var row = await context.ReplicaRepairRefusals.SingleOrDefaultAsync(r => r.TenantId == tenantId && r.ArtifactId == artifactId
+            && r.StorageConnectionId == storageConnectionId && r.StorageProvider == storageProvider, cancellationToken);
+        bool changed;
+        if (row is null)
+        {
+            context.ReplicaRepairRefusals.Add(new ReplicaRepairRefusal(Guid.NewGuid(), tenantId, artifactId, storageConnectionId, storageProvider, code, now));
+            changed = true;
+        }
+        else
+        {
+            changed = row.Record(code, now);
+        }
+
+        if (changed)
+        {
+            context.RecordAudit(AuditEvent.Record(now, UserId.System, BackupAudit.ActorKind(UserId.System), AuditActions.ReplicaRepairRefused, tenantId,
+                "backup_artifact", artifactId.ToString("D"),
+                new Dictionary<string, object?>
+                {
+                    ["artifactId"] = artifactId.ToString("D"),
+                    ["storageConnectionId"] = storageConnectionId.ToString("D"),
+                    ["storageProvider"] = storageProvider,
+                    ["code"] = code,
+                    ["result"] = "refused"
+                }));
+        }
+    }
+
     public Task<bool> PinSourceAsync(TenantId tenantId, Guid operationId, Guid leaseToken, Guid sourceReplicaId, DateTimeOffset now, CancellationToken cancellationToken) =>
         PinSourceAsync(tenantId, operationId, leaseToken, sourceReplicaId, "default.bak", now, cancellationToken);
 
@@ -196,6 +227,10 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
             result = newReplica;
             operation.Succeed(leaseToken, newReplica.Id, now);
         }
+
+        var refusal = await context.ReplicaRepairRefusals.SingleOrDefaultAsync(r => r.TenantId == tenantId && r.ArtifactId == operation.ArtifactId
+            && r.StorageConnectionId == operation.StorageConnectionId && r.StorageProvider == operation.StorageProvider, cancellationToken);
+        if (refusal is not null) context.ReplicaRepairRefusals.Remove(refusal);
 
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

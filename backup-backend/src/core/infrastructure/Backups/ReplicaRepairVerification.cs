@@ -15,6 +15,7 @@ namespace BackupPlatform.Infrastructure.Backups;
 internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContext> open)
 {
     private const int DiscoveryScanLimit = 50;
+    private static readonly TimeSpan AutomaticRefusalRetryInterval = TimeSpan.FromHours(1);
 
     private static readonly ConcurrentDictionary<(string Database, Guid Tenant), DiscoveryProgress> DiscoveryCursors = new();
 
@@ -421,6 +422,14 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
                 LIMIT {DiscoveryScanLimit}
                 """).AsNoTracking().ToListAsync(cancellationToken);
 
+            var candidateIds = candidates.Select(candidate => candidate.Id).ToArray();
+            var refusalRows = tenantId is { } scope
+                ? await context.ReplicaRepairRefusals.AsNoTracking()
+                    .Where(r => r.TenantId == scope && candidateIds.Contains(r.ArtifactId)).ToListAsync(cancellationToken)
+                : await context.ReplicaRepairRefusals.AsNoTracking()
+                    .Where(r => candidateIds.Contains(r.ArtifactId)).ToListAsync(cancellationToken);
+            var refusalsByDestination = refusalRows.ToDictionary(r => (r.ArtifactId, r.StorageConnectionId, r.StorageProvider));
+
             var created = new List<ReplicaRepairOperation>();
             var examined = 0;
             foreach (var candidate in candidates)
@@ -450,9 +459,25 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
                     var destinationId = destination.StorageConnectionId ?? Guid.Empty;
                     if (await context.ReplicaRepairOperations.AnyAsync(r => r.TenantId == artifact.TenantId
                         && r.ArtifactId == artifact.Id && r.StorageConnectionId == destinationId, cancellationToken)) continue;
+                    var alreadyVerified = artifact.Replicas.Any(r => ((destination.StorageConnectionId is { } verifiedConnection && verifiedConnection != Guid.Empty)
+                        ? r.StorageConnectionId == verifiedConnection
+                        : string.Equals(r.StorageProvider, destination.StorageProvider, StringComparison.OrdinalIgnoreCase))
+                        && r.VerificationState == "Verified" && r.Status != BackupReplicaStatus.Deleted);
+                    if (alreadyVerified) continue;
+                    if (refusalsByDestination.TryGetValue((artifact.Id, destinationId, destination.StorageProvider), out var refusal)
+                        && refusal.RefusedAt > now - AutomaticRefusalRetryInterval) continue;
                     var admission = await EvaluateRepairAsync(artifact.TenantId, artifact.Id, destination.StorageConnectionId,
                         destination.StorageProvider, now, excludeOperationId: null, checkQuota: false, cancellationToken);
-                    if (!admission.Allowed || admission.SelectedSource is null) continue;
+                    if (!admission.Allowed || admission.SelectedSource is null)
+                    {
+                        if (admission.DenialCode is { } denialCode && denialCode is not (ReplicaRepairFailureCodes.AlreadyVerified or "repair_already_in_progress"))
+                        {
+                            await ReplicaRepairPersistence.UpsertAutomaticRefusalAsync(context, artifact.TenantId, artifact.Id, destinationId,
+                                destination.StorageProvider, denialCode, now, cancellationToken);
+                            await context.SaveChangesAsync(cancellationToken);
+                        }
+                        continue;
+                    }
                     var lockedSources = await context.Database.SqlQuery<Guid>($"""
                         SELECT "Id" AS "Value" FROM backup_replicas
                         WHERE "TenantId" = {artifact.TenantId.Value} AND "ArtifactId" = {artifact.Id}
@@ -465,7 +490,20 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
                         || source.ExecutionLocation != BackupStorageExecutionLocation.Backend) continue;
                     var operation = new ReplicaRepairOperation(Guid.NewGuid(), artifact.TenantId, artifact.Id, destinationId,
                         destination.StorageProvider, source.Id, now, totalBytes: artifact.SizeBytes, maxAttempts: 5, nextRetryAt: now);
-                    if (!(await ReplicaRepairPersistence.ReserveQuotaAsync(context, operation, now, cancellationToken)).Allowed) continue;
+                    var quota = await ReplicaRepairPersistence.ReserveQuotaAsync(context, operation, now, cancellationToken);
+                    if (!quota.Allowed)
+                    {
+                        if (quota.DenialCode is { } denialCode)
+                        {
+                            await ReplicaRepairPersistence.UpsertAutomaticRefusalAsync(context, artifact.TenantId, artifact.Id, destinationId,
+                                destination.StorageProvider, denialCode, now, cancellationToken);
+                            await context.SaveChangesAsync(cancellationToken);
+                        }
+                        continue;
+                    }
+                    var refusalRow = await context.ReplicaRepairRefusals.SingleOrDefaultAsync(r => r.TenantId == artifact.TenantId && r.ArtifactId == artifact.Id
+                        && r.StorageConnectionId == destinationId && r.StorageProvider == destination.StorageProvider, cancellationToken);
+                    if (refusalRow is not null) context.ReplicaRepairRefusals.Remove(refusalRow);
                     context.ReplicaRepairOperations.Add(operation);
                     await context.SaveChangesAsync(cancellationToken);
                     created.Add(operation);

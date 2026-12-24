@@ -45,10 +45,13 @@ public static class BackupArtifactEndpoints
         return Results.Ok(await service.QueryAsync(tenant.TenantId!, query, cancellationToken));
     }
 
-    private static async Task<IResult> GetAsync(Guid artifactId, ITenantContext tenant, BackupArtifactService service, CancellationToken cancellationToken)
+    private static async Task<IResult> GetAsync(Guid artifactId, ITenantContext tenant, BackupArtifactService service, IReplicaRepairPlatformStore repairs, CancellationToken cancellationToken)
     {
         var artifact = await service.GetAsync(tenant.TenantId!, artifactId, cancellationToken);
-        return artifact is null ? Results.NotFound() : Results.Ok(artifact);
+        if (artifact is null) return Results.NotFound();
+        var refusals = ReplicationRefusalMerge.ByDestination(
+            await repairs.ListRefusalsAsync(tenant.TenantId!, [artifact.Id], cancellationToken));
+        return Results.Ok(ReplicationRefusalMerge.WithRefusals(artifact, refusals));
     }
 
     private static async Task<IResult> CheckDeleteAsync(Guid artifactId, ITenantContext tenant, BackupArtifactService service, CancellationToken cancellationToken)

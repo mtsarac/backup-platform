@@ -107,6 +107,7 @@ public class PlatformDbContext : DbContext
     public DbSet<BackupReplica> BackupReplicas => Set<BackupReplica>();
     public DbSet<BackupDestinationOutcome> BackupDestinationOutcomes => Set<BackupDestinationOutcome>();
     public DbSet<ReplicaRepairOperation> ReplicaRepairOperations => Set<ReplicaRepairOperation>();
+    public DbSet<ReplicaRepairRefusal> ReplicaRepairRefusals => Set<ReplicaRepairRefusal>();
     public DbSet<TenantWrapKey> TenantWrapKeys => Set<TenantWrapKey>();
     public DbSet<TenantRecoveryKey> TenantRecoveryKeys => Set<TenantRecoveryKey>();
     public DbSet<BackupLifecycleFact> BackupLifecycleFacts => Set<BackupLifecycleFact>();

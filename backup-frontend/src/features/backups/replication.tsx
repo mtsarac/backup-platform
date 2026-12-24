@@ -65,7 +65,7 @@ function DestinationTable({ replication, repairs, onRepair, onCancel, canRepairC
   const states = [...new Set(replication.destinations.map(stateOf))]
   const table = useClientTable<ReplicationDestination, DestinationSortKey>({
     rows: replication.destinations,
-    searchText: (destination) => [nameOf(destination), storageProviderLabel(destination.storageProvider), statusLabel('destination', stateOf(destination)), destination.failureCode ? failureMessage(destination.failureCode) : '', destination.isPrimary ? tx('Birincil') : ''].join(' '),
+    searchText: (destination) => [nameOf(destination), storageProviderLabel(destination.storageProvider), statusLabel('destination', stateOf(destination)), destination.failureCode ? failureMessage(destination.failureCode) : '', destination.refusalCode ? failureMessage(destination.refusalCode) : '', destination.isPrimary ? tx('Birincil') : ''].join(' '),
     sortValue: (destination, key) => key === 'provider' ? nameOf(destination) : stateOf(destination),
     first: { provider: 'asc', state: 'asc' },
     defaultSort: { key: 'provider', dir: 'asc' },
@@ -77,6 +77,7 @@ function DestinationTable({ replication, repairs, onRepair, onCancel, canRepairC
     const broken = destination.state !== 'Verified'
     return <div className="space-y-1 text-sm">
       {!running && destination.state === 'Failed' && destination.failureCode && <p className="text-error">{failureMessage(destination.failureCode)}</p>}
+      {broken && !running && repair === undefined && destination.refusalCode && <p className="font-medium text-warning">{destination.refusalAt ? tx("Otomatik onarım reddedildi: {0} · {1}", { "0": failureMessage(destination.refusalCode), "1": formatDateTime(destination.refusalAt) }) : tx("Otomatik onarım reddedildi: {0}", { "0": failureMessage(destination.refusalCode) })}</p>}
       {destination.objectMayRemain && destination.replicaStatus !== 'Quarantined' && <p className="text-warning">{tx("Hedefte tamamlanmamış bir dosya kalmış olabilir; saklama süreci bu dosyayı da kaldırır.")}</p>}
       {destination.replicaStatus === 'Quarantined' && <p className="text-warning">{tx("Bu replika karantinaya alınmıştır; sahipliği doğrulanmadan otomatik veya manuel olarak silinmez.")}</p>}
       {running && <RunningRepair repair={repair} />}
