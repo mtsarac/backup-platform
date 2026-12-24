@@ -78,6 +78,14 @@ function SecretControl({ label, transport, onSet, onClear, onDraftChange }: {
 
 const blank = (text: string) => text.trim() || null
 
+function SaveActions({ formId, pending, disabled, onCancel }: { formId: string; pending: boolean; disabled: boolean; onCancel: () => void }) {
+  useLanguage()
+  return <>
+    <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>{tx('Vazgeç')}</Button>
+    <Button type="submit" form={formId} disabled={pending || disabled}>{pending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button>
+  </>
+}
+
 export function EmailTransportCard({ transport, onCancel, onDirtyChange }: { transport: EmailTransport } & OpenFormProps) {
   useLanguage()
   const formId = useId()
@@ -112,7 +120,7 @@ export function EmailTransportCard({ transport, onCancel, onDirtyChange }: { tra
   }
 
   const status = transportVerdict(transport)
-  return <Section card headingRef={focusOnMount} title={tx("E-posta (SMTP)")} description={tx("Tenant e-posta bildirimleri bu SMTP sunucusu üzerinden gönderilir.")} headerClassName="flex-nowrap" actions={<StatusBadge level={status.level}>{status.label}</StatusBadge>}>
+  return <Section card headingRef={focusOnMount} title={tx("E-posta (SMTP)")} description={tx("Tenant e-posta bildirimleri bu SMTP sunucusu üzerinden gönderilir.")} headerClassName="flex-nowrap" actions={<><StatusBadge level={status.level}>{status.label}</StatusBadge><SaveActions formId={formId} pending={save.isPending} disabled={!valid} onCancel={onCancel} /></>}>
     <div className="space-y-6">
     <form id={formId} onSubmit={submit} noValidate className="space-y-4">
       <CheckField label={tx("E-posta aktarımı etkin")} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
@@ -132,10 +140,6 @@ export function EmailTransportCard({ transport, onCancel, onDirtyChange }: { tra
       {!valid && <p className="text-sm text-muted-foreground">{tx("Kaydetmek için sunucu, geçerli bir bağlantı noktası ve gönderen adresi gerekir. Sunucu bilgileri “Teknik ayrıntılar” altındadır.")}</p>}
       {save.isError && <ErrorNotice error={save.error} />}
       {save.isSuccess && <Notice tone="success">{tx("E-posta aktarımı kaydedildi.")}</Notice>}
-      <div className="flex gap-2">
-        <Button type="submit" disabled={save.isPending || !valid}>{save.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button>
-        <Button type="button" variant="outline" disabled={save.isPending} onClick={onCancel}>{tx('Vazgeç')}</Button>
-      </div>
     </form>
     <SecretControl label={tx("SMTP parolası")} transport={transport} onSet={setSecret} onClear={clearSecret} onDraftChange={setSecretTyped} />
     </div>
@@ -177,7 +181,7 @@ export function SmsTransportCard({ transport, onCancel, onDirtyChange }: { trans
   }
 
   const status = transportVerdict(transport)
-  return <Section card headingRef={focusOnMount} title={tx("SMS ağ geçidi")} description={tx("Tenant SMS bildirimlerinin platform genelindeki gönderim ayarları.")} headerClassName="flex-nowrap" actions={<StatusBadge level={status.level}>{status.label}</StatusBadge>}>
+  return <Section card headingRef={focusOnMount} title={tx("SMS ağ geçidi")} description={tx("Tenant SMS bildirimlerinin platform genelindeki gönderim ayarları.")} headerClassName="flex-nowrap" actions={<><StatusBadge level={status.level}>{status.label}</StatusBadge><SaveActions formId={formId} pending={save.isPending} disabled={!endpoint.trim()} onCancel={onCancel} /></>}>
     <div className="space-y-6">
     <Notice tone="warning" title={tx("UYGULANDI - DOĞRULANMADI")}>{tx("Yalnızca genel bir HTTP JSON bağdaştırıcısı uygulandı; hiçbir gerçek SMS sağlayıcısına karşı doğrulanmadı. Canlıya almadan önce kendi sağlayıcınızla deneyin.")}</Notice>
     <form id={formId} onSubmit={submit} noValidate className="space-y-4">
@@ -195,10 +199,6 @@ export function SmsTransportCard({ transport, onCancel, onDirtyChange }: { trans
       {!endpoint.trim() && <p className="text-sm text-muted-foreground">{tx("Kaydetmek için uç nokta gerekir. Uç nokta “Teknik ayrıntılar” altındadır.")}</p>}
       {save.isError && <ErrorNotice error={save.error} />}
       {save.isSuccess && <Notice tone="success">{tx("SMS aktarımı kaydedildi.")}</Notice>}
-      <div className="flex gap-2">
-        <Button type="submit" disabled={save.isPending || !endpoint.trim()}>{save.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button>
-        <Button type="button" variant="outline" disabled={save.isPending} onClick={onCancel}>{tx('Vazgeç')}</Button>
-      </div>
     </form>
     {authentication !== 'none' && <SecretControl label={authentication === 'bearer' ? tx('Bearer token') : authentication === 'basic' ? tx('Parola') : tx('Header değeri')} transport={transport} onSet={setSecret} onClear={clearSecret} onDraftChange={setSecretTyped} />}
     </div>
@@ -239,7 +239,7 @@ export function WebhookTransportCard({ transport, onCancel, onDirtyChange }: { t
   }
 
   const status = transportVerdict(transport)
-  return <Section card headingRef={focusOnMount} title={tx("Webhook")} description={tx("Platform uyarıları bu adrese gönderilir. Gizli değer asla gösterilmez.")} headerClassName="flex-nowrap" actions={<StatusBadge level={status.level}>{status.label}</StatusBadge>}>
+  return <Section card headingRef={focusOnMount} title={tx("Webhook")} description={tx("Platform uyarıları bu adrese gönderilir. Gizli değer asla gösterilmez.")} headerClassName="flex-nowrap" actions={<><StatusBadge level={status.level}>{status.label}</StatusBadge><SaveActions formId={formId} pending={save.isPending} disabled={Boolean(endpointError)} onCancel={onCancel} /></>}>
     <div className="space-y-3">
       <form id={formId} onSubmit={submit} noValidate className="space-y-3">
         <CheckField label={tx("Webhook aktarımı etkin")} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
@@ -249,10 +249,6 @@ export function WebhookTransportCard({ transport, onCancel, onDirtyChange }: { t
         <Field label={tx("Kimlik doğrulama")}>{(control) => <Select {...control} value={authentication} onChange={(event) => setAuthentication(event.target.value as WebhookAuthentication)}>{(Object.keys(webhookAuthLabels) as WebhookAuthentication[]).map((item) => <option key={item} value={item}>{webhookAuthLabels[item]}</option>)}</Select>}</Field>
         <TechnicalDetails items={secretItems(transport)} />
         {save.isError && <ErrorNotice error={save.error} />}
-        <div className="flex gap-2">
-          <Button type="submit" disabled={save.isPending || Boolean(endpointError)}>{save.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button>
-          <Button type="button" variant="outline" disabled={save.isPending} onClick={onCancel}>{tx('Vazgeç')}</Button>
-        </div>
       </form>
       <div className="space-y-2">
         <Button type="button" variant="outline" disabled={!transport.configured || dirty || test.isPending} onClick={sendTest}>{test.isPending ? tx('Gönderiliyor…') : tx('Deneme gönder')}</Button>
