@@ -3247,6 +3247,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Paylaşım süresi geçersiz.": {"tr":"Paylaşım süresi geçersiz.","en":"The share duration is invalid."},
   "Paylaşım için bir bitiş süresi seçin.": {"tr":"Paylaşım için bir bitiş süresi seçin.","en":"Choose an expiry for the share."},
   "Bu yedeklerin türü veya saklandığı yer doğrudan geri yüklemeye izin vermiyor; yedek dosyalarını indirebilirsiniz.": {"tr":"Bu yedeklerin türü veya saklandığı yer doğrudan geri yüklemeye izin vermiyor; yedek dosyalarını indirebilirsiniz.","en":"The type or storage place of these backups does not allow a direct restore; you can download the backup files."},
+  "Bazı eski yedekler, daha yeni yedekleri veya saklamayı seçtiğiniz yedekleri geri yükleyebilmek için hâlâ duruyor.": {"tr":"Bazı eski yedekler, daha yeni yedekleri veya saklamayı seçtiğiniz yedekleri geri yükleyebilmek için hâlâ duruyor.","en":"Some older backups are still here because they are needed to restore newer backups or backups you chose to keep."},
   "Bu yedek dosyasının indirilebilir bir kopyası yok.": {"tr":"Bu yedek dosyasının indirilebilir bir kopyası yok.","en":"This backup file has no downloadable copy."},
   "Yedek dosyası geçersiz.": {"tr":"Yedek dosyası geçersiz.","en":"The backup file is invalid."},
   "Liste sayfası geçersiz. Sayfayı yenileyin.": {"tr":"Liste sayfası geçersiz. Sayfayı yenileyin.","en":"The list page is invalid. Refresh the page."},

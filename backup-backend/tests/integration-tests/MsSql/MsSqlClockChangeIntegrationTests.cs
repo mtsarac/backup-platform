@@ -9,6 +9,13 @@ using Testcontainers.MsSql;
 
 namespace BackupPlatform.IntegrationTests.MsSql;
 
+[CollectionDefinition(MsSqlClockChangeCollection.Name, DisableParallelization = true)]
+public sealed class MsSqlClockChangeCollection
+{
+    public const string Name = "mssql clock change";
+}
+
+[Collection(MsSqlClockChangeCollection.Name)]
 public sealed class MsSqlClockChangeIntegrationTests
 {
     private const string Staging = "/var/opt/mssql/staging";
@@ -21,7 +28,7 @@ public sealed class MsSqlClockChangeIntegrationTests
     public async Task ARestoreAcrossAChangeOfTheClockNeverGivesLessThanTheChosenTime(string zoneBefore, string zoneAfter)
     {
         var directory = TestContainers.CreateMsSqlStagingDirectory();
-        var builder = TestContainers.MsSqlWithStaging(directory, Staging, TestContainers.ZonedNetwork, user: "root");
+        var builder = TestContainers.MsSqlWithStaging(directory, Staging, TestContainers.ZonedNetwork, user: "root").WithEnvironment("MSSQL_MEMORY_LIMIT_MB", "2048");
         await using var container = builder.Build();
         await container.StartAsync();
         await ChangeClockAsync(container, zoneBefore);

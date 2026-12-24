@@ -95,6 +95,19 @@ it('says why nothing can be restored directly and that the backups can be downlo
   expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
 })
 
+it('says why older backups are still there only while they are', async () => {
+  const sentence = 'Bazı eski yedekler, daha yeni yedekleri veya saklamayı seçtiğiniz yedekleri geri yükleyebilmek için hâlâ duruyor.'
+  vi.mocked(getBackupJob).mockResolvedValue({ ...job, olderBackupsKept: true })
+  const { container, unmount } = mount()
+  expect(await screen.findByText(sentence)).toBeInTheDocument()
+  expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
+  unmount()
+  vi.mocked(getBackupJob).mockResolvedValue({ ...job, olderBackupsKept: false })
+  mount()
+  await screen.findByRole('heading', { level: 1, name: 'Muhasebe' })
+  expect(screen.queryByText(sentence)).not.toBeInTheDocument()
+})
+
 it('job detail headings do not skip a level', async () => {
   const { container } = mount()
   await screen.findByRole('heading', { level: 1, name: 'Muhasebe' })

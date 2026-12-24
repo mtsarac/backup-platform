@@ -14377,6 +14377,10 @@
               "null",
               "string"
             ]
+          },
+          "olderBackupsKept": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

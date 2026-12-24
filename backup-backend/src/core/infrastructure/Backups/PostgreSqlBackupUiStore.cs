@@ -192,11 +192,15 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
             .FirstOrDefaultAsync(cancellationToken);
         RestorePointWindowView? window = null;
         var onlyByDownload = false;
+        var olderBackupsKept = false;
         if (jobId is not null)
         {
             var members = await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId.Value, now, cancellationToken);
             var resolution = RestorePointResolver.Resolve(members, null, now);
-            window = RestorePointWindow.From(resolution.Paths, rows.FirstOrDefault()?.Job.RetentionPolicy is { Enabled: true } policy ? (policy.KeepFor, now) : null);
+            var retention = rows.FirstOrDefault()?.Job.RetentionPolicy is { Enabled: true } policy ? policy : null;
+            window = RestorePointWindow.From(resolution.Paths, retention is null ? null : (retention.KeepFor, now));
+            olderBackupsKept = window?.ExceedsKeepFor == true
+                || retention is not null && await HasKeptBackupBeforeAsync(context, tenantId, jobId.Value, now - retention.KeepFor, cancellationToken);
             onlyByDownload = members.Count > 0 ? resolution.RestoreOnlyByDownload
                 : await RestorePointMemberQuery.OnlyByDownloadWithoutChainAsync(context, tenantId, jobId.Value, now, cancellationToken);
         }
@@ -204,9 +208,19 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
         {
             var view = BackupOrchestrator.ToView(row.Job, now);
             var last = row.LastRun;
-            return view with { Version = row.Version, AgentName = row.AgentName, AgentRevoked = row.AgentRevoked, Chain = chain, RestorableWindow = window, RestoreOnlyByDownload = onlyByDownload, LastRun = last is null ? null : new(last.Id, BackupOrchestrator.RunStatus(last.Status, last.CancellationRequestedAt), last.CreatedAt, last.StartedAt, last.CompletedAt, last.TerminalReason) };
+            return view with { Version = row.Version, AgentName = row.AgentName, AgentRevoked = row.AgentRevoked, Chain = chain, RestorableWindow = window, RestoreOnlyByDownload = onlyByDownload, OlderBackupsKept = olderBackupsKept, LastRun = last is null ? null : new(last.Id, BackupOrchestrator.RunStatus(last.Status, last.CancellationRequestedAt), last.CreatedAt, last.StartedAt, last.CompletedAt, last.TerminalReason) };
         }).ToArray();
     }
+
+    private static Task<bool> HasKeptBackupBeforeAsync(PlatformDbContext context, TenantId tenantId, Guid jobId, DateTimeOffset periodStart,
+        CancellationToken cancellationToken) =>
+        (from artifact in context.BackupArtifacts.AsNoTracking()
+         join attempt in context.BackupRunAttempts.AsNoTracking() on new { artifact.AttemptId, artifact.TenantId } equals new { AttemptId = attempt.Id, attempt.TenantId }
+         join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
+         where artifact.TenantId == tenantId && run.JobId == jobId && artifact.RetentionPinnedAt != null
+             && (artifact.BackupFinishedAt ?? artifact.AcceptedAt) < periodStart
+             && artifact.Replicas.Any(replica => replica.Status != BackupReplicaStatus.Deleted)
+         select artifact.Id).AnyAsync(cancellationToken);
 
     private static async Task<IReadOnlyList<BackupRunView>> RunViewsAsync(PlatformDbContext context, TenantId tenantId, IReadOnlyList<BackupRun> runs, CancellationToken cancellationToken)
     {
