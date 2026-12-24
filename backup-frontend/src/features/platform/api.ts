@@ -3,7 +3,7 @@ import type { components } from '@/lib/api/generated'
 import type {
   AuditFilters, CreateUserInput, ListQueryParams, PageParams, PagedResult, PlatformAgent, PlatformAgentDetail,
   PlatformAgentFilters, PlatformAuditEntry, PlatformMembership, PlatformSummary, PlatformTenant, PlatformTenantDetail,
-  PlatformUser, SearchParams, TenantDeletionReplica, TenantDeletionReplicaQuery, TenantDeletionRetry, TenantDeletionStatus, TenantEnrollmentResult, UpdateUserInput,
+  PlatformUser, SearchParams, SystemStatus, TenantDeletionReplica, TenantDeletionReplicaQuery, TenantDeletionRetry, TenantDeletionStatus, TenantEnrollmentResult, UpdateUserInput,
 } from './types'
 import type {
   AssignSubscriptionInput, AssignSubscriptionResult, CreatePlanInput, Plan, PlanFilters, PlanInput, StorageLimitOverride,
@@ -29,6 +29,10 @@ export function getSummary(signal?: AbortSignal) {
 
 export function getPlatformEncryptionStatus(signal?: AbortSignal) {
   return apiRequest<PlatformEncryptionStatus>('platform/encryption/status', { signal })
+}
+
+export function getSystemStatus(signal?: AbortSignal) {
+  return apiRequest<SystemStatus>('platform/system-status', { signal })
 }
 
 export function getTenants(params: SearchParams, signal?: AbortSignal) {
