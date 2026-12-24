@@ -33,15 +33,25 @@ internal sealed record Account(UserId UserId, string Identifier, string Password
 
 internal sealed record EnrolledAgent(Guid AgentId, Guid CredentialId, string Secret, Guid TenantId, Guid InstallationId);
 
-internal sealed class BrowserSession(HttpClient client)
+internal sealed class BrowserSession(HttpClient client, PostgreSqlFixture? database = null)
 {
     public HttpClient Client { get; } = client;
 
-    public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null, bool includeAntiforgery = true, IEnumerable<KeyValuePair<string, string>>? headers = null, CancellationToken cancellationToken = default)
+    public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null, bool includeAntiforgery = true, IEnumerable<KeyValuePair<string, string>>? headers = null, CancellationToken cancellationToken = default, bool includeVersion = true)
     {
         using var request = new HttpRequestMessage(method, path);
         headers ??= method == HttpMethod.Post && path.EndsWith("/backup-jobs", StringComparison.Ordinal) ? [new("Idempotency-Key", Guid.NewGuid().ToString("N"))] : [];
         foreach (var (name, value) in headers) request.Headers.Add(name, value);
+        if (method == HttpMethod.Put && includeVersion && database is not null)
+        {
+            var version = await LookupVersionAsync(path, cancellationToken);
+            if (version is not null)
+            {
+                var node = JsonSerializer.SerializeToNode(body) as System.Text.Json.Nodes.JsonObject ?? new System.Text.Json.Nodes.JsonObject();
+                node["version"] = version;
+                body = node;
+            }
+        }
         if (body is not null)
         {
             request.Content = JsonContent.Create(body);
@@ -53,6 +63,22 @@ internal sealed class BrowserSession(HttpClient client)
             request.Headers.Add("X-CSRF-TOKEN", token);
         }
         return await Client.SendAsync(request, cancellationToken);
+    }
+
+    private async Task<string?> LookupVersionAsync(string path, CancellationToken cancellationToken)
+    {
+        var job = System.Text.RegularExpressions.Regex.Match(path, @"/(?:backup-jobs|upload-bandwidth/jobs)/([0-9a-fA-F-]{36})(?:/(?:plan|retention|profile))?$");
+        var transport = job.Success ? null : System.Text.RegularExpressions.Regex.Match(path, @"/notification-transports/(email|sms)$");
+        if (!job.Success && transport is not { Success: true }) return null;
+        await using var connection = new NpgsqlConnection(database!.OwnerConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var settings = new NpgsqlCommand("SELECT set_config('app.platform_operation', 'on', false)", connection);
+        await settings.ExecuteScalarAsync(cancellationToken);
+        await using var command = job.Success
+            ? new NpgsqlCommand("SELECT xmin::text FROM backup_jobs WHERE \"Id\" = @id", connection)
+            : new NpgsqlCommand("SELECT xmin::text FROM notification_transport_settings WHERE \"Key\" = @key", connection);
+        command.Parameters.AddWithValue(job.Success ? "id" : "key", job.Success ? Guid.Parse(job.Groups[1].Value) : transport!.Groups[1].Value.ToLowerInvariant());
+        return await command.ExecuteScalarAsync(cancellationToken) as string ?? (transport is not null ? "0" : null);
     }
 
     public Task<HttpResponseMessage> GetAsync(string path) => SendAsync(HttpMethod.Get, path);
@@ -247,7 +273,7 @@ internal sealed class AgentWorld : IAsyncDisposable
     public async Task<BrowserSession> SignInAsync(Account account, System.Net.CookieContainer? cookies = null)
     {
         var client = ServerAddress is null ? Factory.CreateBrowser() : CreateTrustingClient(ServerAddress, handleCookies: true, cookies);
-        var session = new BrowserSession(client);
+        var session = new BrowserSession(client, Database);
         using var response = await session.SendAsync(HttpMethod.Post, "/api/auth/login",
             new { loginIdentifier = account.Identifier, password = account.Password });
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);

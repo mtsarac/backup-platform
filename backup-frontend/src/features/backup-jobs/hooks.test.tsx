@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRunBackupJob, useSaveBackupJob } from './hooks'
-import { saveBackupJob, startJobRun } from './api'
+import { getBackupJob, saveBackupJob, startJobRun } from './api'
 import { pendingKeys } from '@/lib/idempotency-key'
 import type { BackupRun } from '@/features/backups/types'
 import { makeRun } from '@/features/backups/test-data'
@@ -154,10 +154,12 @@ describe('job oluşturma', () => {
     await act(async () => { await result.current.mutateAsync(input) })
     expect(vi.mocked(saveBackupJob).mock.calls[3]![3]!).not.toBe(calls[0]![3]!)
   })
-  it('düzenlemede (PUT) anahtar göndermez', async () => {
+  it('düzenlemede (PUT) anahtar göndermez, işin sürümünü gönderir', async () => {
+    vi.mocked(getBackupJob).mockResolvedValue({ version: '42' } as never)
     vi.mocked(saveBackupJob).mockResolvedValue({ id: 'job-a' } as never)
     const { result } = renderHook(() => useSaveBackupJob('job-a'), { wrapper })
     await act(async () => { await result.current.mutateAsync(input) })
     expect(vi.mocked(saveBackupJob).mock.calls[0]![3]!).toBeUndefined()
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![4]!).toBe('42')
   })
 })

@@ -33,7 +33,7 @@ export function useSaveBackupJob(id?: string) {
   const actions = useRef(new Map<string, { key: string; pending: number; settled: boolean }>())
   return useMutation({ mutationFn: async (input: BackupJobInput | SectionEdit) => {
     if ('section' in input) return saveJobSection(tenantId, id!, input)
-    if (id) return saveBackupJob(tenantId, input, id)
+    if (id) return saveBackupJob(tenantId, input, id, undefined, (await getBackupJob(tenantId, id)).version)
     const body = JSON.stringify([tenantId, input])
     const action = actions.current.get(body) ?? { key: pendingKeys.take(body), pending: 0, settled: false }
     actions.current.set(body, action)
@@ -57,8 +57,8 @@ export function useTrustJobCertificate() {
   const { tenantId } = useTenant()
   const invalidate = useInvalidateJobs()
   return useMutation({ mutationFn: async (id: string) => {
-    const { name, agentId, configuration, retryPolicy, overlapPolicy, plan, retention } = await getBackupJob(tenantId, id)
-    await saveBackupJob(tenantId, { name, agentId, configuration: { ...configuration, trustServerCertificate: true }, retryPolicy, overlapPolicy, plan: (plan as Plan | null) ?? null, retention }, id)
+    const { name, agentId, configuration, retryPolicy, overlapPolicy, plan, retention, version } = await getBackupJob(tenantId, id)
+    await saveBackupJob(tenantId, { name, agentId, configuration: { ...configuration, trustServerCertificate: true }, retryPolicy, overlapPolicy, plan: (plan as Plan | null) ?? null, retention }, id, undefined, version)
     return startJobRun(tenantId, id, crypto.randomUUID())
   }, retry: false, onSettled: invalidate })
 }

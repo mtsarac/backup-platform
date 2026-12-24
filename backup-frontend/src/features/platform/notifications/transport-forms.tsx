@@ -93,6 +93,7 @@ export function EmailTransportCard({ transport, onCancel, onDirtyChange }: { tra
   const setSecret = useSetEmailSecret()
   const clearSecret = useClearEmailSecret()
   const [enabled, setEnabled] = useState(transport.enabled)
+  const [version, setVersion] = useState(transport.version)
   const [host, setHost] = useState(transport.host ?? '')
   const [port, setPort] = useState(String(transport.port ?? 587))
   const [security, setSecurity] = useState<EmailSecurity>(transport.security)
@@ -109,9 +110,10 @@ export function EmailTransportCard({ transport, onCancel, onDirtyChange }: { tra
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (valid) save.mutate({ enabled, host: host.trim(), port: portNumber, security, username: blank(username), fromAddress: fromAddress.trim(), fromName: blank(fromName) }, {
+    if (valid) save.mutate({ enabled, host: host.trim(), port: portNumber, security, username: blank(username), fromAddress: fromAddress.trim(), fromName: blank(fromName), version }, {
       onSuccess: (saved) => {
         setHost(saved.host ?? '')
+        setVersion(saved.version)
         setUsername(saved.username ?? '')
         setFromAddress(saved.fromAddress ?? '')
         setFromName(saved.fromName ?? '')
@@ -153,6 +155,7 @@ export function SmsTransportCard({ transport, onCancel, onDirtyChange }: { trans
   const setSecret = useSetSmsSecret()
   const clearSecret = useClearSmsSecret()
   const [enabled, setEnabled] = useState(transport.enabled)
+  const [version, setVersion] = useState(transport.version)
   const [endpoint, setEndpoint] = useState(transport.endpoint ?? '')
   const [authentication, setAuthentication] = useState<SmsAuthentication>(transport.authentication)
   const [username, setUsername] = useState(transport.username ?? '')
@@ -169,10 +172,11 @@ export function SmsTransportCard({ transport, onCancel, onDirtyChange }: { trans
     if (!endpoint.trim()) return
     save.mutate({
       enabled, provider: 'generic-http', endpoint: endpoint.trim(), authentication,
-      username: authentication === 'basic' ? blank(username) : null, headerName: authentication === 'header' ? blank(headerName) : null, sender: blank(sender),
+      username: authentication === 'basic' ? blank(username) : null, headerName: authentication === 'header' ? blank(headerName) : null, sender: blank(sender), version,
     }, {
       onSuccess: (saved) => {
         setEndpoint(saved.endpoint ?? '')
+        setVersion(saved.version)
         setUsername(saved.username ?? '')
         setHeaderName(saved.headerName ?? '')
         setSender(saved.sender ?? '')

@@ -28,15 +28,15 @@ public static class BackupEndpoints
         tenant.MapPost("/backup-jobs", CreateJobAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupJobView>(StatusCodes.Status201Created);
         tenant.MapGet("/backup-jobs", ListJobsAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupJobView[]>();
         tenant.MapGet("/backup-jobs/health-timeline", GetHealthTimelineAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupHealthTimelineView>();
-        tenant.MapPut("/backup-jobs/{jobId:guid}", UpdateJobAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
+        tenant.MapPut("/backup-jobs/{jobId:guid}", UpdateJobAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status409Conflict);
         tenant.MapDelete("/backup-jobs/{jobId:guid}", ArchiveJobAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync);
         tenant.MapGet("/dashboard", GetDashboardAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<DashboardResponse>();
         tenant.MapGet("/backup-jobs/{jobId:guid}", GetJobAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupJobView>();
         tenant.MapGet("/backup-jobs/{jobId:guid}/restore-points", ListRestorePointsAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<RestorePointResolution>();
         tenant.MapPost("/backup-jobs/{jobId:guid}/restore-precheck", PrecheckRestorePlanAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<RestorePlanPrecheckView>();
-        tenant.MapPut("/backup-jobs/{jobId:guid}/plan", ChangePlanAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
+        tenant.MapPut("/backup-jobs/{jobId:guid}/plan", ChangePlanAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status409Conflict);
         tenant.MapGet("/backup-jobs/{jobId:guid}/schedule/occurrences", ListOccurrencesAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupOccurrenceView[]>();
-        tenant.MapPut("/backup-jobs/{jobId:guid}/retention", ChangeRetentionAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
+        tenant.MapPut("/backup-jobs/{jobId:guid}/retention", ChangeRetentionAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status409Conflict);
         tenant.MapPost("/backup-jobs/{jobId:guid}/enable", EnableAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
         tenant.MapPost("/backup-jobs/{jobId:guid}/disable", DisableAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
         tenant.MapPost("/backup-jobs/{jobId:guid}/runs", StartRunAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupRunView>();
@@ -194,6 +194,7 @@ public static class BackupEndpoints
     private static async Task<IResult> UpdateJobAsync(Guid jobId, UpdateBackupJobRequest request, HttpContext context, ITenantContext tenant,
         BackupOrchestrator service, BackupScheduleService schedules, DatabaseCredentialVault vault, AgentConnectivityQueryService agents, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
+        if (BackupVersion.Parse(request.Version) is null) return VersionRequired();
         string? minted = null;
         try
         {
@@ -208,7 +209,7 @@ public static class BackupEndpoints
             await schedules.TrySynchronizeAsync(tenant.TenantId!, jobId, cancellationToken);
             return Results.Ok(updated.Job);
         }
-        catch (InvalidBackupScheduleException exception) { return InvalidSchedule(exception); }
+        catch (JobVersionConflictException) { return VersionConflict(); }
         catch (InvalidBackupJobException exception) { return InvalidJob(exception); }
         catch (ArgumentException) { return Invalid("Invalid backup job configuration."); }
         finally { await DropMintedAsync(vault, minted); }
@@ -225,12 +226,13 @@ public static class BackupEndpoints
 
     private static async Task<IResult> ChangePlanAsync(Guid jobId, BackupPlanRequest request, ITenantContext tenant, BackupScheduleService schedules, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
+        if (BackupVersion.Parse(request.Version) is null) return VersionRequired();
         try
         {
             var job = await schedules.ChangePlanAsync(tenant.TenantId!, jobId, request, cancellationToken, currentUser.UserId!);
             return job is null ? Results.NotFound() : Results.Ok(job);
         }
-        catch (InvalidBackupScheduleException exception) { return InvalidSchedule(exception); }
+        catch (JobVersionConflictException) { return VersionConflict(); }
         catch (ArgumentException) { return Invalid("Invalid plan."); }
     }
 
@@ -242,12 +244,13 @@ public static class BackupEndpoints
 
     private static async Task<IResult> ChangeRetentionAsync(Guid jobId, BackupRetentionPolicyRequest request, ITenantContext tenant, BackupArtifactService service, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
+        if (BackupVersion.Parse(request.Version) is null) return VersionRequired();
         try
         {
             var job = await service.ChangeJobRetentionAsync(tenant.TenantId!, jobId, request, cancellationToken, currentUser.UserId!);
             return job is null ? Results.NotFound() : Results.Ok(job);
         }
-        catch (ArgumentException) { return Results.BadRequest(new { error = "invalid_request", field = "retention", code = "invalid_value", message = "Invalid retention policy." }); }
+        catch (JobVersionConflictException) { return VersionConflict(); }
     }
 
     private static async Task<IResult> DisableAsync(Guid jobId, ITenantContext tenant, BackupScheduleService schedules, ICurrentUser currentUser, CancellationToken cancellationToken)
@@ -397,4 +400,6 @@ public static class BackupEndpoints
         Results.BadRequest(new { error = "invalid_request", field = exception.Field, code = exception.Code, message = "Invalid backup job field." });
 
     private static IResult Invalid(string message) => Results.BadRequest(new { error = "invalid_request", message });
+    private static IResult VersionRequired() => Results.BadRequest(new { error = "invalid_request", field = "version", code = "version_required", message = "Send the current version from the job answer." });
+    private static IResult VersionConflict() => Results.Conflict(new { error = "setting_changed" });
 }

@@ -23,7 +23,7 @@ public sealed class PostgreSqlBackupScheduleStore(DbContextOptions<PlatformDbCon
             .OrderByDescending(occurrence => occurrence.ScheduledAt).Take(Math.Clamp(limit, 1, 200)).ToListAsync(cancellationToken);
     }
 
-    public async Task<BackupJob?> ModifyJobAsync(TenantId tenantId, Guid jobId, Action<BackupJob> change, CancellationToken cancellationToken, UserId? actor = null, DateTimeOffset? now = null)
+    public async Task<BackupJob?> ModifyJobAsync(TenantId tenantId, Guid jobId, Action<BackupJob> change, CancellationToken cancellationToken, UserId? actor = null, DateTimeOffset? now = null, uint? expectedVersion = null)
     {
         var at = now ?? DateTimeOffset.UtcNow;
         while (true)
@@ -36,8 +36,10 @@ public sealed class PostgreSqlBackupScheduleStore(DbContextOptions<PlatformDbCon
             var job = await context.BackupJobs.SingleOrDefaultAsync(job => job.TenantId == tenantId && job.Id == jobId, cancellationToken);
             if (job is null) return null;
             if (job.AgentId != owner) continue;
+            if (expectedVersion is { } version) BackupVersion.EnsureMatches(version, context.Entry(job).Property<uint>("xmin").CurrentValue);
             var before = BackupAudit.Capture(job);
             change(job);
+            context.Entry(job).State = EntityState.Modified;
             if (job.IsChainEnabled && await BackupRunEligibility.AnotherChainJobAsync(context, job, cancellationToken))
                 throw new InvalidBackupScheduleException("plan", "chain_job_exists", "Another chain-enabled job already protects this database on this agent.");
             BackupAudit.RecordJobChanges(context, job, before, actor, at);
