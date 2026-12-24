@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-mkdir -p e2e/.s2-certs
-if [ ! -f e2e/.s2-certs/public.crt ] || ! openssl x509 -in e2e/.s2-certs/public.crt -noout -text 2>/dev/null | grep -q "192.168.122.1"; then
+sink_host="${S2_SINK_HOST:-172.36.0.1}"
+cert=e2e/.s2-certs/public.crt
+if [ ! -f "$cert" ] || ! openssl x509 -in "$cert" -noout -text 2>/dev/null | grep -q "IP:${sink_host}"; then
   openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=bps2" \
-    -addext "subjectAltName=DNS:bps2-minio,DNS:minio,DNS:bps2-webhook,DNS:webhook,IP:127.0.0.1,IP:192.168.122.1" \
-    -keyout e2e/.s2-certs/private.key -out e2e/.s2-certs/public.crt 2>/dev/null
-  chmod 644 e2e/.s2-certs/private.key
+    -addext "subjectAltName=DNS:bps2-minio,DNS:minio,DNS:bps2-webhook,DNS:webhook,IP:127.0.0.1,IP:${sink_host}" \
+    -keyout e2e/.s2-certs/private.key -out "$cert" 2>/dev/null
 fi
+chmod 644 e2e/.s2-certs/private.key
 
-export PUBLIC_HOST=localhost FRONTEND_PORT=7473 FRONTEND_HTTP_PORT=7474 POSTGRES_PORT=5436 POSTGRES_PASSWORD=postgres
+export S2_SINK_HOST="$sink_host"
 BUILD_ARG=""
 docker image inspect bpe2e-api:latest >/dev/null 2>&1 || BUILD_ARG="--build"
 DC="docker compose -p bps2 -f docker-compose.yml -f e2e/compose/docker-compose.e2e-s2.yml -f e2e/compose/docker-compose.e2e-storage.yml"
@@ -34,4 +35,4 @@ done
 $DC exec -T -u 0 api install -d -m 0700 -o app -g app /app/e2e-storage
 cd e2e
 E2E_STATE_FILE=.state-s2.json PUBLIC_HOST=localhost E2E_BASE_URL=https://localhost:7473 E2E_API_URL=https://localhost:7473 bun seed.ts
-echo "bps2 ready: UI https://localhost:7473  Mailpit http://127.0.0.1:8027  Webhook http://127.0.0.1:8028"
+echo "bps2 ready: UI https://localhost:7473  Mailpit http://127.0.0.1:8027  Webhook http://127.0.0.1:8028  Sink host ${sink_host}"

@@ -304,10 +304,14 @@ public static class BackupEndpoints
             ? Results.NotFound()
             : await ListRunsAsync(jobId, agentId, status, trigger, from, to, list, tenant, views, cancellationToken);
 
-    private static async Task<IResult> GetRunAsync(Guid runId, ITenantContext tenant, IBackupUiStore store, CancellationToken cancellationToken)
+    private static async Task<IResult> GetRunAsync(Guid runId, ITenantContext tenant, IBackupUiStore store, IReplicaRepairPlatformStore repairs, CancellationToken cancellationToken)
     {
         var run = await store.GetRunAsync(tenant.TenantId!, runId, cancellationToken);
-        return run is null ? Results.NotFound() : Results.Ok(run);
+        if (run is null) return Results.NotFound();
+        var artifactIds = run.Attempts.SelectMany(attempt => attempt.Artifacts).Select(artifact => artifact.Id).Distinct().ToArray();
+        var refusals = ReplicationRefusalMerge.ByDestination(
+            await repairs.ListRefusalsAsync(tenant.TenantId!, artifactIds, cancellationToken));
+        return Results.Ok(ReplicationRefusalMerge.WithRefusals(run, refusals));
     }
 
     private static Task<IResult> PauseAsync(Guid runId, ITenantContext tenant, IBackupRunStore store, TimeProvider time, ICurrentUser user, CancellationToken cancellationToken) =>

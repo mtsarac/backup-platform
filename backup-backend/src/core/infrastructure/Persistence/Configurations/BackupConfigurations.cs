@@ -489,6 +489,20 @@ internal sealed class ReplicaRepairOperationConfiguration : IEntityTypeConfigura
     }
 }
 
+internal sealed class ReplicaRepairRefusalConfiguration : IEntityTypeConfiguration<ReplicaRepairRefusal>
+{
+    public void Configure(EntityTypeBuilder<ReplicaRepairRefusal> builder)
+    {
+        BackupMapping.Base(builder, "replica_repair_refusals");
+        builder.Property(refusal => refusal.StorageProvider).HasMaxLength(128).IsRequired();
+        builder.Property(refusal => refusal.Code).HasMaxLength(128).IsRequired();
+        builder.Property(refusal => refusal.RefusedAt).IsRequired();
+        builder.HasOne<BackupArtifact>().WithMany().HasForeignKey(refusal => new { refusal.ArtifactId, refusal.TenantId })
+            .HasPrincipalKey(artifact => new { artifact.Id, artifact.TenantId }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(refusal => new { refusal.TenantId, refusal.ArtifactId, refusal.StorageConnectionId, refusal.StorageProvider }).HasDatabaseName("ux_replica_repair_refusals").IsUnique();
+    }
+}
+
 internal sealed class JobCredentialClaimConfiguration : IEntityTypeConfiguration<BackupPlatform.Infrastructure.Backups.JobCredentialClaimRecord>
 {
     public void Configure(EntityTypeBuilder<BackupPlatform.Infrastructure.Backups.JobCredentialClaimRecord> builder)

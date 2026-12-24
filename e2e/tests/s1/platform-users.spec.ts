@@ -60,7 +60,7 @@ test('desktop 1440px: long unspaced usernames and e-mails wrap without overflowi
   await expectNoHorizontalScroll(page)
 })
 
-test('create: required fields, UserAdmin needs a workspace, duplicate username and short password are refused, then the user is created and forced to change password', async ({ page }) => {
+test('create: required fields, UserAdmin needs a workspace, duplicate username is refused, admin-set short password is accepted and forces a change', async ({ page }) => {
   const login = `e2e-s1-${rand()}`
   const initial = 'E2e-S1-Initial!2026'
   await admin(page)
@@ -72,19 +72,17 @@ test('create: required fields, UserAdmin needs a workspace, duplicate username a
   await dialog(page).getByLabel('Kullanıcı adı').fill(login)
   await dialog(page).getByLabel('E-posta').fill('not-an-email')
   await dialog(page).getByLabel('Görünen ad').fill(`S1 ${login}`)
-  await dialog(page).getByLabel('Şifre', { exact: true }).fill('short')
-  await dialog(page).getByLabel(s.tenantName).check()
+  await dialog(page).getByLabel('Şifre', { exact: true }).fill(initial)
+  await dialog(page).getByRole('combobox', { name: 'Çalışma alanı' }).fill(s.tenantName)
+  await page.getByRole('option', { name: s.tenantName }).click()
   await submit.click()
   await expect(dialog(page)).toBeVisible()
   await dialog(page).getByLabel('E-posta').fill(`${login}@example.test`)
-  await submit.click()
-  await expect(dialog(page).getByRole('alert')).toBeVisible()
-  await dialog(page).getByLabel('Şifre', { exact: true }).fill(initial)
   await dialog(page).getByLabel('Kullanıcı adı').fill('e2e.useradmin')
   await submit.click()
   await expect(dialog(page).getByRole('alert')).toBeVisible()
   await dialog(page).getByLabel('Kullanıcı adı').fill(login)
-  await dialog(page).getByLabel('Şifre', { exact: true }).fill(initial)
+  await dialog(page).getByLabel('Şifre', { exact: true }).fill('short')
   await submit.click()
   await expect(dialog(page)).toBeHidden()
   await searchUsers(page, login)
@@ -93,7 +91,7 @@ test('create: required fields, UserAdmin needs a workspace, duplicate username a
 
   const ctx = await page.context().browser()!.newContext({ ignoreHTTPSErrors: true })
   const p2 = await ctx.newPage()
-  await signIn(p2, login, initial)
+  await signIn(p2, login, 'short')
   await expect(p2.getByRole('heading', { name: 'Şifrenizi değiştirin' })).toBeVisible()
   await ctx.close()
 })
@@ -221,14 +219,11 @@ test('temporary password: sessions end, old password stops working, next sign-in
   await rowAction(page, u.login, 'Geçici şifre ata')
   await dialog(page).getByLabel('Geçici şifre', { exact: true }).fill('short')
   await dialog(page).getByRole('button', { name: 'Geçici şifre ata' }).click()
-  await expect(dialog(page).getByRole('alert')).toBeVisible()
-  await dialog(page).getByLabel('Geçici şifre', { exact: true }).fill('Temp-S1-Passw0rd!2026')
-  await dialog(page).getByRole('button', { name: 'Geçici şifre ata' }).click()
   await expect(page.getByText(/geçici şifre atandı/)).toBeVisible()
 
   await victim.goto('/account')
   await expect(victim).toHaveURL(/\/login/)
-  await signIn(victim, u.login, 'Temp-S1-Passw0rd!2026')
+  await signIn(victim, u.login, 'short')
   await expect(victim.getByRole('heading', { name: 'Şifrenizi değiştirin' })).toBeVisible()
   await ctx.close()
 })

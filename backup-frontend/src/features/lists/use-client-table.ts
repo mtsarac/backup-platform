@@ -57,7 +57,7 @@ export function useClientTable<T, K extends string>({
     toggleSort: (key: K) => setSort(key, sort.key === key ? (sort.dir === 'asc' ? 'desc' : 'asc') : first[key]),
     page: listed.page,
     pageSize,
-    pageSizes: PAGE_SIZES,
+    pageSizes: [initialPageSize, ...PAGE_SIZES.filter(size => size !== initialPageSize)],
     setPage,
     setPageSize: (value: number) => {
       setPageSizeValue(value)

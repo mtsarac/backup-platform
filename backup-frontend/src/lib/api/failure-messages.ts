@@ -85,11 +85,26 @@ const messages: Record<string, string> = {
   get system_database_tempdb() { return tx("tempdb sistem veritabanı yedeklenemez. Başka bir veritabanı seçin.") },
   get system_database_model() { return tx("model sistem veritabanı yalnızca düz tam yedeklenebilir. Başka bir veritabanı seçin ya da diğer yedek türlerini kaldırın.") },
   get database_snapshot() { return tx("Veritabanı anlık görüntüsü yalnızca düz tam yedeklenebilir. Kaynak veritabanını seçin.") },
-  get chain_copy_only() { return tx("Yalnızca kopya (copy-only) işi fark veya günlük yedeği alamaz. Copy-only seçeneğini kapatın ya da bu türleri kaldırın.") },
+  get chain_copy_only() { return tx("Yalnızca kopya (copy-only) işi fark veya işlem günlüğü yedeği alamaz. Copy-only seçeneğini kapatın ya da bu türleri kaldırın.") },
   get chain_job_exists() { return tx("Bu veritabanının yedek zincirini başka bir iş tutuyor. Yedek türlerini o işe ekleyin ya da o işi devre dışı bırakın.") },
   get chain_required() { return tx("Henüz dayanılacak bir tam yedek yok. Önce tam yedek alın.") },
   get chain_anchor_missing() { return tx("Bu yedeğin dayanacağı tam yedek artık yok. Yeni bir tam yedek alın.") },
-  get recovery_model_simple() { return tx("Veritabanı SIMPLE kurtarma modelinde, günlük yedeği alınamaz. Modeli FULL yapıp yeni bir tam yedek alın ya da günlük yedeğini kaldırın.") },
+  get ChainBroken() { return tx('Bu yedeğin zinciri koptu, bu yüzden yedek saklanmadı. Yeni bir tam yedek alın.') },
+  get 'replica-missing'() { return tx('Yedek kopyası depolamada bulunamadı.') },
+  get 'replica-size-mismatch'() { return tx('Kopyanın boyutu yedekle eşleşmiyor.') },
+  get 'replica-checksum-mismatch'() { return tx('Kopyanın içeriği yedekle eşleşmiyor.') },
+  get 'replica-read-failed'() { return tx('Yedek kopyası okunamadı.') },
+  get 'artifact-key-unavailable'() { return tx('Yedeğin şifre çözme anahtarı alınamadı.') },
+  get 'artifact-authentication-failed'() { return tx('Şifreli yedeğin bütünlüğü doğrulanamadı.') },
+  get 'source-checksum-mismatch'() { return tx('Çözülen yedek özgün dosyayla eşleşmiyor.') },
+  get 'log-coverage'() { return tx('İşlem günlüğü yedeklerinde bir boşluk var; bu zincir artık kesintisiz geri yüklenemez.') },
+  get 'log-fork'() { return tx('İşlem günlüğü yedekleri farklı bir veritabanı geçmişine ait; bu zincir artık kesintisiz geri yüklenemez.') },
+  get 'differential-base'() { return tx('Fark yedeği dayandığı tam yedekle eşleşmiyor; bu zincir artık kesintisiz geri yüklenemez.') },
+  get 'required-member'() { return tx('Zincirin gerekli bir yedeği artık yok; kesintisiz geri yükleme yapılamaz.') },
+  get 'external-full'() { return tx('Başka bir araçtan alınan tam yedek zinciri kesti; kesintisiz geri yükleme yapılamaz.') },
+  get 'external-log'() { return tx('Başka bir araçtan alınan işlem günlüğü yedeği zinciri kesti; kesintisiz geri yükleme yapılamaz.') },
+  get 'reset-fork'() { return tx('Veritabanı kurtarma geçmişi sıfırlandı; bu zincir artık kesintisiz geri yüklenemez.') },
+  get recovery_model_simple() { return tx("Veritabanı SIMPLE kurtarma modelinde, işlem günlüğü yedeği alınamaz. Modeli FULL yapıp yeni bir tam yedek alın ya da işlem günlüğü yedeğini kaldırın.") },
   get recovery_model_unknown() { return tx("Veritabanının kurtarma modeli henüz bilinmiyor. Önce tam yedek alın.") },
   get agent_backup_type_unsupported() { return tx("Yedekleme bilgisayarındaki program bu yedek türünü desteklemiyor. Programı güncelleyin.") },
   get backup_type_not_in_plan() { return tx("İşin planında bu yedek türü yok. Plana ekleyin ya da başka bir tür seçin.") },
@@ -208,7 +223,7 @@ const messages: Record<string, string> = {
   get not_rsa() { return tx("Yalnızca RSA genel anahtarları desteklenir.") },
   get too_weak() { return tx("RSA anahtarı en az 4096 bit olmalıdır.") },
 }
-export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'storageArea' | 'delivery'
+export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'repairRefusal' | 'storageArea' | 'delivery'
 const scopedMessages: Record<ErrorScope, Record<string, string>> = {
   delivery: {
     get timeout() { return tx('Bildirim gönderimi zaman aşımına uğradı. Biraz sonra yeniden deneyin.') },
@@ -225,6 +240,25 @@ const scopedMessages: Record<ErrorScope, Record<string, string>> = {
     get storage_connection_disabled() { return tx("Hedef depolama bağlantısı devre dışı; onarım başlatılamaz.") },
     get QuotaExceeded() { return tx("Hedef depolamada bu kopya için yeterli boş alan yok; onarım tamamlanmadı.") },
     get StorageInsufficientSpace() { return tx("Hedef depolamada bu kopya için yeterli boş alan yok; onarım tamamlanmadı.") },
+  },
+  repairRefusal: {
+    get quota_exceeded() { return tx("depolama kotasında yer yok") },
+    get subscription_required() { return tx("etkin abonelik yok") },
+    get subscription_not_active() { return tx("abonelik etkin değil") },
+    get subscription_expired() { return tx("abonelik süresi dolmuş") },
+    get storage_moving() { return tx("depolama taşınıyor") },
+    get storage_connection_disabled() { return tx("hedef depolama bağlantısı kapalı") },
+    get storage_connection_not_found() { return tx("hedef depolama bağlantısı bulunamadı") },
+    get storage_connection_unavailable() { return tx("hedef depolama bağlantısına ulaşılamıyor") },
+    get quota_size_unknown() { return tx("kopya boyutu bilinmiyor") },
+    get quota_bounded_upload_unsupported() { return tx("hedef kotayı uygulayamıyor") },
+    get unauthorized_destination() { return tx("hedef, yedeğin yapılandırmasında yok") },
+    get ArtifactExpired() { return tx("yedeğin saklama süresi doldu") },
+    get artifact_deleted() { return tx("yedek silindi") },
+    get NoVerifiedSourceAvailable() { return tx("doğrulanmış sağlam kopya yok") },
+    get attempt_not_found() { return tx("yedeği üreten deneme bulunamadı") },
+    get run_not_found() { return tx("yedeği üreten çalışma bulunamadı") },
+    get artifact_not_found() { return tx("yedek bulunamadı") },
   },
   restore: {
   get ReplicaUnavailable() { return tx("Replica geri yükleme için kullanılamıyor.") }, get ArtifactTransferFailed() { return tx("Artifact aktarımı tamamlanamadı.") },
@@ -339,9 +373,17 @@ export interface ErrorDescription {
 
 const certificateGuidance = { action: () => tx("Sunucu sizin sunucunuzsa sertifikasına güvenebilirsiniz; değilse sistem yöneticinize danışın.") }
 const isCertificateCode = (code: string | null | undefined) => code === 'ServerCertificateUntrusted' || code === 'server_certificate_untrusted'
+const chainBrokenGuidance = { action: () => tx('Yeni bir tam yedek alın.') }
 const guidance: Record<string, { dataImpact?: () => string; action?: () => string }> = {
   ServerCertificateUntrusted: certificateGuidance,
   server_certificate_untrusted: certificateGuidance,
+  'log-coverage': chainBrokenGuidance,
+  'log-fork': chainBrokenGuidance,
+  'differential-base': chainBrokenGuidance,
+  'required-member': chainBrokenGuidance,
+  'external-full': chainBrokenGuidance,
+  'external-log': chainBrokenGuidance,
+  'reset-fork': chainBrokenGuidance,
   'restore-role-privilege': { action: () => tx('Süper kullanıcı yetkisi olan bir PostgreSQL girişiyle yeniden deneyin.') },
   quota_exceeded: { action: () => tx("Depolama alanı açmak için yöneticinize danışın.") },
   quota_size_unknown: { action: () => tx("Bu işlem yapılamadı.") },

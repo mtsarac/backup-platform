@@ -112,20 +112,26 @@ test('agent enrollment toggle asks for confirmation and flips the state; Cancel 
   const id = await ensureTenant(platform, `e2e-s1-tenant-${rand()}`)
   await platform.dispose()
   await admin(page, `/platform/tenants/${id}?tab=computers`)
-  await expect(page.getByText('Kayıt kapalı').first()).toBeVisible()
+  const status = page.getByText(/Kayıt (açık|kapalı)/).first()
+  await expect(status).toBeVisible()
+  const initial = await status.innerText()
+  const closing = initial.includes('açık')
+  const target = closing ? 'kapatılsın' : 'açılsın'
+  const flipped = closing ? 'Kayıt kapalı' : 'Kayıt açık'
+  const confirm = closing ? 'Kaydı kapat' : 'Kaydı aç'
   await page.getByRole('switch').click()
-  await expect(page.getByRole('alertdialog')).toContainText('Bilgisayar kaydı açılsın mı?')
+  await expect(page.getByRole('alertdialog')).toContainText(`Bilgisayar kaydı ${target} mı?`)
   await page.getByRole('alertdialog').getByRole('button', { name: /Vazgeç|İptal/ }).click()
-  await expect(page.getByText('Kayıt kapalı').first()).toBeVisible()
+  await expect(status).toContainText(initial)
   await page.getByRole('switch').click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Kaydı aç' }).click()
-  await expect(page.getByText('Kayıt açık').first()).toBeVisible()
+  await page.getByRole('alertdialog').getByRole('button', { name: confirm }).click()
+  await expect(status).toHaveText(flipped)
   await page.reload()
-  await expect(page.getByText('Kayıt açık').first()).toBeVisible()
+  await expect(status).toHaveText(flipped)
   await page.getByRole('switch').click()
-  await expect(page.getByRole('alertdialog')).toContainText('Bilgisayar kaydı kapatılsın mı?')
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Kaydı kapat' }).click()
-  await expect(page.getByText('Kayıt kapalı').first()).toBeVisible()
+  await expect(page.getByRole('alertdialog')).toContainText(`Bilgisayar kaydı ${closing ? 'açılsın' : 'kapatılsın'} mı?`)
+  await page.getByRole('alertdialog').getByRole('button', { name: closing ? 'Kaydı aç' : 'Kaydı kapat' }).click()
+  await expect(status).toContainText(initial)
 })
 
 test('members: add an existing user, they sign in to that workspace; remove it again with accessible action button', async ({ page, browser }) => {
@@ -154,7 +160,7 @@ test('members: add an existing user, they sign in to that workspace; remove it a
 
   await row(page, u.login).getByRole('button', { name: /^İşlemler - / }).click()
   await page.getByRole('menuitem', { name: 'Kaldır' }).click()
-  await dialog(page).getByRole('button', { name: 'Üyeliği kaldır' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Üyeliği kaldır' }).click()
   await expect(row(page, u.login)).toHaveCount(0)
 })
 

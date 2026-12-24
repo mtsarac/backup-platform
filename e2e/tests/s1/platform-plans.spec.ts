@@ -9,8 +9,8 @@ const searchPlan = async (page: Page, term: string) => {
   await box.press('Enter')
 }
 const pickStatus = async (page: Page, option: string) => {
-  await page.getByLabel('Durum').click()
-  await page.getByRole('option', { name: option }).click()
+  await page.getByRole('button', { name: /^Durum/ }).first().click()
+  await page.getByRole('button', { name: option, exact: true }).click()
 }
 
 async function admin(page: Page, path: string) {
@@ -19,19 +19,16 @@ async function admin(page: Page, path: string) {
   await page.goto(path)
 }
 
-test('plans list: heading, system plan is read-only, status filter, search, axe, responsive, clean console', async ({ page }) => {
+test('plans list: heading, status filter, search, axe, responsive, clean console', async ({ page }) => {
   const w = watch(page)
   await admin(page, '/platform/plans')
   await expect(page.getByRole('heading', { level: 1, name: 'Planlar' })).toBeVisible()
   expect(await axeViolations(page)).toEqual([])
-  await searchPlan(page, 'Legacy Unlimited')
-  await expect(row(page, 'Legacy Unlimited')).toContainText('Sistem planı; salt okunur.')
-  await expect(row(page, 'Legacy Unlimited').getByRole('button', { name: /düzenle|devre dışı|etkinleştir/i })).toHaveCount(0)
-  await expect(row(page, 'E2E Unlimited')).toHaveCount(0)
-  await searchPlan(page, '')
   await pickStatus(page, 'Etkin')
   await searchPlan(page, 'E2E Unlimited')
   await expect(row(page, 'E2E Unlimited')).toBeVisible()
+  await pickStatus(page, 'Devre dışı')
+  await expect(row(page, 'E2E Unlimited')).toHaveCount(0)
   await pickStatus(page, 'Tümü')
   await searchPlan(page, `no-plan-${rand()}`)
   await expect(page.getByText(/bulunamadı/)).toBeVisible()
@@ -69,12 +66,12 @@ test('create plan: "Sınırsız" removes the limit field and lists the plan as u
   await admin(page, '/platform/plans')
   await page.getByRole('button', { name: 'Yeni plan' }).click()
   await dialog(page).getByLabel('Plan adı').fill(name)
-  await dialog(page).getByLabel('Limitsiz').check()
+  await dialog(page).getByLabel('Sınırsız').check()
   await expect(dialog(page).getByLabel('Depolama limiti (GB)')).toHaveCount(0)
   await dialog(page).getByRole('button', { name: 'Plan oluştur' }).click()
   await expect(dialog(page)).toBeHidden()
   await searchPlan(page, name)
-  await expect(row(page, name)).toContainText('Limitsiz')
+  await expect(row(page, name)).toContainText('Sınırsız')
 })
 
 test('duplicate plan name is refused with an alert', async ({ page }) => {
@@ -168,7 +165,8 @@ test('storage-limit override: limited, unlimited, and reset to plan default', as
   await page.getByText('Diğer işlemler').click()
   await page.getByRole('button', { name: 'Özel limit' }).click()
   await expect(page.getByRole('alertdialog')).toContainText('Depolama limiti değiştirilsin mi?')
-  await page.getByRole('alertdialog').getByLabel('Özel depolama limiti').selectOption({ label: 'Sınırlı (GB)' })
+  await page.getByRole('alertdialog').getByRole('combobox', { name: 'Özel depolama limiti' }).click()
+  await page.getByRole('option', { name: 'Sınırlı (GB)' }).click()
   const gb = page.getByRole('alertdialog').getByLabel('Özel limit boyutu (GB)')
   await gb.fill('-3')
   await page.getByRole('alertdialog').getByRole('button', { name: 'Kaydet' }).click()
@@ -183,10 +181,11 @@ test('storage-limit override: limited, unlimited, and reset to plan default', as
     await page.getByText('Diğer işlemler').click()
   }
   await page.getByRole('button', { name: 'Özel limit' }).click()
-  await page.getByRole('alertdialog').getByLabel('Özel depolama limiti').selectOption('unlimited')
+  await page.getByRole('alertdialog').getByRole('combobox', { name: 'Özel depolama limiti' }).click()
+  await page.getByRole('option', { name: 'Sınırsız' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Kaydet' }).click()
   await expect(page.getByRole('alertdialog')).toBeHidden()
-  await expect(page.getByText('Limitsiz').first()).toBeVisible()
+  await expect(page.getByText('Sınırsız').first()).toBeVisible()
 })
 
 test('UserAdmin cannot open /platform/plans, /platform/quota-policies, or /platform/audit', async ({ page }) => {

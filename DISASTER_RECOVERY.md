@@ -172,8 +172,7 @@ on stderr, and the file must be shredded afterwards.
 The platform rows (tenants, jobs, storage settings, history) cannot be rebuilt, but the customer data can: the
 artifacts in storage plus the shares are enough.
 
-1. Collect the artifacts from every storage target, keeping their relative paths: the central storage root
-   (`<root>/tenants/<scope>/...`) or the SFTP, S3 or SMB replica.
+1. Collect the artifacts from every storage target, keeping their relative paths: the `<scope>/...` folders under each registered central storage area root, or the SFTP, S3 or SMB replica.
 2. Each `.bpe` artifact describes itself well enough to restore without the platform. Its header lists the
    recipient key ids, and the recovery key must be one of them (`bp-decrypt` names every recipient when the
    supplied key does not match). After decryption the engine archive carries its own header, for example the

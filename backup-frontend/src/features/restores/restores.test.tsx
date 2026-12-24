@@ -589,7 +589,7 @@ describe('RestoreDetailPage', () => {
     const part = (ordinal: number, backupType: string, outcome: string, failureCode: string | null) => ({ ordinal, artifactId: `artifact-${ordinal}`, replicaId: `replica-${ordinal}`, backupType, outcome, failureCode })
     vi.mocked(RestoreApi.getRestore).mockResolvedValue({ ...failed, failureCode: 'ReplicaUnavailable', result: { preCheck: [], warnings: [], fileMappings: [], checksumVerified: false, backupVerified: false, parts: [part(1, 'Full', 'NotApplied', null), part(2, 'TransactionLog', 'Failed', 'replica-checksum-mismatch')] } } as unknown as RestoreView)
     renderWithClient(detailRoutes, detailUrl)
-    expect(await screen.findByText(/2\. parça \(İşlem günlüğü yedeklemesi\): Kopyanın içeriği yedekle eşleşmiyor\./)).toBeInTheDocument()
+    expect(await screen.findByText(/2\. parça \(İşlem günlüğü yedeği\): Kopyanın içeriği yedekle eşleşmiyor\./)).toBeInTheDocument()
   })
 
   it('keeps the technical details collapsed and copyable as one block', async () => {
@@ -1650,5 +1650,84 @@ describe('Restores pages on the shared design language', () => {
     const { container } = renderWithClient(wizardRoute, wizardPath)
     await next()
     expect(await violations(container)).toEqual([])
+  })
+})
+
+describe('restore detail chain and parts', () => {
+  const detailRoutes = <Routes><Route path="/tenants/:tenantId/restores/:id" element={<RestoreDetailPage />} /></Routes>
+  const detailUrl = '/tenants/tenant-a/restores/restore-1'
+  const chainId = 'chain-11111111-1111-4111-8111-111111111111'
+  const part = (ordinal: number, backupType: string, outcome: string, failureCode: string | null = null) =>
+    ({ ordinal, artifactId: `artifact-${ordinal}`, replicaId: `replica-${ordinal}`, backupType, outcome, failureCode })
+  const chainParts = [part(1, 'Full', 'Applied'), part(2, 'Differential', 'Applied'), part(3, 'TransactionLog', 'Failed', 'replica-checksum-mismatch')]
+
+  it('lists the applied parts in a paged table with type, outcome and a plain failure reason', async () => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({
+      ...sampleRestore, id: 'restore-1', status: 'Failed', failureCode: 'ReplicaUnavailable', chainId,
+      result: { preCheck: [], warnings: [], fileMappings: [], checksumVerified: false, backupVerified: false,
+        sourceBackup: { backupFinishedAt: '2026-12-24T11:00:00Z' }, parts: chainParts },
+    } as unknown as RestoreView)
+    const { container } = renderWithClient(detailRoutes, detailUrl)
+    await screen.findByRole('heading', { level: 1, name: /Geri yükleme · RestoredSalesDB/ })
+    expect(screen.getByText('Bu geri yükleme 3 parçalı bir zincirden oluşur; parçalar sırayla uygulanır.')).toBeInTheDocument()
+    expect(screen.getByText(/3\. parça \(İşlem günlüğü yedeği\): Kopyanın içeriği yedekle eşleşmiyor\./)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Parçalar' }))
+    const table = screen.getByRole('table', { name: 'Uygulanan parçalar' })
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(rows.map(row => row.textContent)).toEqual([
+      '1. parçaTam yedekUygulandı-',
+      '2. parçaFark yedeğiUygulandı-',
+      '3. parçaİşlem günlüğü yedeğiBaşarısızKopyanın içeriği yedekle eşleşmiyor.',
+    ])
+    expect(screen.getByText('Yedek tarihi: 24 Ara 2026 11:00')).toBeInTheDocument()
+    expect(screen.queryByText(chainId)).not.toBeInTheDocument()
+    expect(screen.queryByText('replica-checksum-mismatch')).not.toBeInTheDocument()
+    expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations).toEqual([])
+  })
+
+  it('shows the one-part case for a restore of a single full backup', async () => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({
+      ...sampleRestore, status: 'Succeeded', chainId, targetState: 'Online',
+      result: { preCheck: [], warnings: [], fileMappings: [], checksumVerified: true, backupVerified: true, parts: [part(1, 'Full', 'Applied')] },
+    } as unknown as RestoreView)
+    renderWithClient(detailRoutes, detailUrl)
+    await screen.findByText('Bu geri yükleme tek bir tam yedekten oluşur.')
+    fireEvent.click(screen.getByRole('tab', { name: 'Parçalar' }))
+    expect(within(screen.getByRole('table', { name: 'Uygulanan parçalar' })).getAllByRole('row')).toHaveLength(2)
+  })
+
+  it('pages one hundred parts ordered by part number', async () => {
+    const parts = Array.from({ length: 100 }, (_, index) => part(index + 1, 'TransactionLog', index === 59 ? 'Failed' : 'Applied', index === 59 ? 'replica-checksum-mismatch' : null))
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({
+      ...sampleRestore, status: 'Failed', failureCode: 'ReplicaUnavailable',
+      result: { preCheck: [], warnings: [], fileMappings: [], checksumVerified: false, backupVerified: false, parts },
+    } as unknown as RestoreView)
+    renderWithClient(detailRoutes, detailUrl)
+    await screen.findByRole('tab', { name: 'Parçalar' })
+    fireEvent.click(screen.getByRole('tab', { name: 'Parçalar' }))
+    const table = screen.getByRole('table', { name: 'Uygulanan parçalar' })
+    expect(within(table).getAllByRole('row').length).toBeLessThan(15)
+    expect(screen.getByText(/100/)).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Sonuç' })[0]!)
+    fireEvent.click(screen.getByRole('button', { name: 'Başarısız' }))
+    expect(within(table).getAllByRole('row')).toHaveLength(2)
+  })
+
+  it('keeps the chain id and only the failed part LSN range under collapsed technical details', async () => {
+    const partWithLsn = (ordinal: number, outcome: string, firstLsn: number, lastLsn: number) =>
+      ({ id: `part-${ordinal}`, ordinal, artifactId: `artifact-${ordinal}`, replicaId: `replica-${ordinal}`, backupType: 'TransactionLog',
+        firstLsn, lastLsn, outcome, createdAt: '2026-10-08T12:00:00Z', completedAt: '2026-10-08T12:05:00Z' })
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({
+      ...sampleRestore, status: 'Failed', chainId,
+      parts: [partWithLsn(1, 'Applied', 1000, 2000), partWithLsn(2, 'Failed', 3000, 4000)],
+      result: { preCheck: [], warnings: [], fileMappings: [], checksumVerified: true, backupVerified: true, parts: [part(1, 'Full', 'Applied'), part(2, 'TransactionLog', 'Failed', 'replica-checksum-mismatch')] },
+    } as unknown as RestoreView)
+    renderWithClient(detailRoutes, detailUrl)
+    await screen.findByRole('heading', { level: 1, name: /Geri yükleme · RestoredSalesDB/ })
+    await userEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
+    const details = within(screen.getByRole('region', { name: 'Teknik ayrıntılar' }))
+    expect(details.getByText(chainId)).toBeInTheDocument()
+    expect(details.getByText('3000 - 4000')).toBeInTheDocument()
+    expect(details.queryByText('1000 - 2000')).not.toBeInTheDocument()
   })
 })

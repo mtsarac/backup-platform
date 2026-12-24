@@ -78,6 +78,9 @@ test.describe('route guards', () => {
     await signIn(page, single.login, single.password)
     await page.waitForURL(/\/tenants\//)
     await page.goto('/no-such-page')
+    await expect(page.getByRole('heading', { level: 1, name: 'Sayfa bulunamadı.' })).toBeVisible()
+    expect(await axeViolations(page)).toEqual([])
+    await page.getByRole('link', { name: 'Ana sayfaya dön' }).click()
     await expect(page).toHaveURL(new RegExp(`/tenants/${s.tenantId}$`))
 
     await page.goto(`/tenants/${s.tenantId}/no-such-page`)

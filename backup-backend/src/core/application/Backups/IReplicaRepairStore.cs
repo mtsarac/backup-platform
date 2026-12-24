@@ -128,6 +128,8 @@ public interface IReplicaRepairStore : IReplicaRepairOperations
         CancellationToken cancellationToken);
 }
 
+public sealed record ReplicaRepairRefusalView(Guid ArtifactId, Guid StorageConnectionId, string StorageProvider, string Code, DateTimeOffset RefusedAt);
+
 public interface IReplicaRepairPlatformStore : IReplicaRepairOperations
 {
     Task<ReplicaRepairOperation?> ClaimDueRepairAsync(
@@ -153,4 +155,7 @@ public interface IReplicaRepairPlatformStore : IReplicaRepairOperations
         int maxBatch,
         CancellationToken cancellationToken,
         TenantId? tenantId = null);
+    Task RecordAutomaticRefusalAsync(TenantId tenantId, Guid artifactId, Guid storageConnectionId, string storageProvider,
+        string code, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ReplicaRepairRefusalView>> ListRefusalsAsync(TenantId tenantId, IReadOnlyList<Guid> artifactIds, CancellationToken cancellationToken);
 }

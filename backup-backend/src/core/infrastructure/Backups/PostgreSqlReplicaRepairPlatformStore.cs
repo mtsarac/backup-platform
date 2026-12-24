@@ -32,4 +32,6 @@ public sealed class PostgreSqlReplicaRepairPlatformStore(DbContextOptions<Platfo
     public Task<BackupDestination?> FindRunDestinationAsync(TenantId tenantId, Guid artifactId, Guid storageConnectionId, CancellationToken cancellationToken) => core.FindRunDestinationAsync(tenantId, artifactId, storageConnectionId, cancellationToken);
     public Task<int> RecoverStaleRepairsAsync(DateTimeOffset now, TimeSpan initialRetryDelay, CancellationToken cancellationToken) => core.RecoverStaleRepairsAsync(now, initialRetryDelay, cancellationToken);
     public Task<IReadOnlyList<ReplicaRepairOperation>> DiscoverEligibleRepairsAsync(DateTimeOffset now, int maxBatch, CancellationToken cancellationToken, TenantId? tenantId = null) => core.DiscoverEligibleRepairsAsync(now, maxBatch, cancellationToken, tenantId);
+    public Task RecordAutomaticRefusalAsync(TenantId tenantId, Guid artifactId, Guid storageConnectionId, string storageProvider, string code, DateTimeOffset now, CancellationToken cancellationToken) => core.RecordAutomaticRefusalAsync(tenantId, artifactId, storageConnectionId, storageProvider, code, now, cancellationToken);
+    public Task<IReadOnlyList<ReplicaRepairRefusalView>> ListRefusalsAsync(TenantId tenantId, IReadOnlyList<Guid> artifactIds, CancellationToken cancellationToken) => core.ListRefusalsAsync(tenantId, artifactIds, cancellationToken);
 }
