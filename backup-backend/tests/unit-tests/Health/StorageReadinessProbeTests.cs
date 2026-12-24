@@ -50,6 +50,15 @@ public sealed class StorageReadinessProbeTests
     private static Func<IReadOnlyList<CentralAreaRoot>, IReadOnlyList<CentralVolumeCapacityState>> AllAvailable =>
         roots => roots.Select(root => Volume(root, available: true)).ToList();
 
+    private static async Task AdvanceClockUntilAsync(FakeTimeProvider clock, Func<bool> done)
+    {
+        for (var attempt = 0; attempt < 2000 && !done(); attempt++)
+        {
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(10);
+        }
+    }
+
     [Fact]
     public async Task Zero_areas_is_ready_with_no_area_configured()
     {
@@ -152,6 +161,7 @@ public sealed class StorageReadinessProbeTests
     [Fact]
     public async Task A_hanging_area_probe_is_started_once_for_many_requests()
     {
+        var clock = new FakeTimeProvider();
         using var hang = new ManualResetEventSlim();
         var starts = 0;
         var area = Area("hanging", "/tmp/hanging");
@@ -162,10 +172,11 @@ public sealed class StorageReadinessProbeTests
                 hang.Wait(TimeSpan.FromSeconds(30));
                 return [Volume(roots[0], available: true)];
             },
-            new FakeTimeProvider(), area);
+            clock, area);
         try
         {
             var requests = Enumerable.Range(0, 100).Select(_ => probe.EvaluateAsync(CancellationToken.None)).ToArray();
+            await AdvanceClockUntilAsync(clock, () => Volatile.Read(ref starts) == 1 && requests.All(request => request.IsCompleted));
             var results = await Task.WhenAll(requests).WaitAsync(TimeSpan.FromSeconds(20));
 
             Assert.All(results, result => Assert.False(result.Ready));
@@ -263,6 +274,7 @@ public sealed class StorageReadinessProbeTests
     [Fact]
     public async Task A_hanging_mount_does_not_hide_a_healthy_area()
     {
+        var clock = new FakeTimeProvider();
         using var hang = new ManualResetEventSlim();
         var hanging = Area("hanging", "/tmp/hanging");
         var healthy = Area("healthy", "/tmp/healthy");
@@ -272,10 +284,12 @@ public sealed class StorageReadinessProbeTests
                 if (roots[0].Id == hanging.Id.ToString("D")) hang.Wait(TimeSpan.FromSeconds(30));
                 return [Volume(roots[0], available: true)];
             },
-            new FakeTimeProvider(), hanging, healthy);
+            clock, hanging, healthy);
         try
         {
-            var result = await probe.EvaluateAsync(CancellationToken.None);
+            var evaluate = probe.EvaluateAsync(CancellationToken.None);
+            await AdvanceClockUntilAsync(clock, () => evaluate.IsCompleted);
+            var result = await evaluate.WaitAsync(TimeSpan.FromSeconds(20));
 
             Assert.True(result.Ready);
             Assert.Equal(StorageReadinessOutcome.Degraded, result.Outcome);
@@ -307,6 +321,7 @@ public sealed class StorageReadinessProbeTests
     [Fact]
     public async Task Ten_page_loads_while_an_area_hangs_start_one_measurement()
     {
+        var clock = new FakeTimeProvider();
         using var hang = new ManualResetEventSlim();
         var starts = 0;
         var area = Area("hanging", "/tmp/hanging");
@@ -317,11 +332,12 @@ public sealed class StorageReadinessProbeTests
                 hang.Wait(TimeSpan.FromSeconds(30));
                 return [Volume(roots[0], available: true)];
             },
-            new FakeTimeProvider(), area);
+            clock, area);
         var root = CentralStorageAreas.CapacityRoot(area);
         try
         {
             var loads = Enumerable.Range(0, 10).Select(_ => probe.MeasureAsync(root, CancellationToken.None)).ToArray();
+            await AdvanceClockUntilAsync(clock, () => Volatile.Read(ref starts) == 1 && loads.All(load => load.IsCompleted));
             var measurements = await Task.WhenAll(loads).WaitAsync(TimeSpan.FromSeconds(20));
 
             Assert.Equal(1, Volatile.Read(ref starts));
@@ -362,7 +378,9 @@ public sealed class StorageReadinessProbeTests
             Assert.Equal(answeredAt, first.LastAnsweredAt);
 
             clock.Advance(TimeSpan.FromMinutes(5));
-            var second = await probe.MeasureAsync(root, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+            var secondTask = probe.MeasureAsync(root, CancellationToken.None);
+            await AdvanceClockUntilAsync(clock, () => Volatile.Read(ref starts) == 2 && secondTask.IsCompleted);
+            var second = await secondTask.WaitAsync(TimeSpan.FromSeconds(20));
 
             Assert.True(second.TimedOut);
             Assert.Equal(answeredAt, second.LastAnsweredAt);
