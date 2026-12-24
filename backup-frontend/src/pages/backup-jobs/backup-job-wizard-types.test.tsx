@@ -103,7 +103,7 @@ describe('wizard backup types and schedules', () => {
     expect(within(types).getByRole('switch', { name: 'Fark yedeklemesi' })).not.toBeChecked()
     expect(within(types).getByRole('switch', { name: 'İşlem günlüğü yedeklemesi' })).not.toBeChecked()
     expect(within(types).getByText(/Fark yedeği tam yedekten küçüktür/)).toBeInTheDocument()
-    expect(within(types).getByText(/İşlem günlüğü yedeği.*15 dakika/)).toBeInTheDocument()
+    expect(within(types).getByText(/İşlem günlüğü.*15 dakika/)).toBeInTheDocument()
     expect(screen.queryByText('Kurtarma modeli')).not.toBeInTheDocument()
   })
 
@@ -171,10 +171,9 @@ describe('wizard backup types and schedules', () => {
     expect(screen.queryByText('Kurtarma modeli')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('switch', { name: 'İşlem günlüğü yedeklemesi' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Copy-only kapat ve devam et' }))
-    expect(screen.getByText('Kurtarma modeli')).toBeInTheDocument()
-    expect(screen.getByRole('alert')).toHaveTextContent('SIMPLE')
+    expect(screen.getByRole('alert')).toHaveTextContent('Veritabanı SIMPLE kurtarma modelinde')
+    expect(screen.getByRole('alert')).toHaveTextContent('FULL veya BULK_LOGGED')
     expect(screen.getByRole('alert')).toHaveTextContent('platform değiştirmez')
-    expect(screen.queryByText(/Modeli FULL yap/)).not.toBeInTheDocument()
   })
 
   it.each([null, 'Unknown'])('shows only the neutral notice when discovery reports %s', async recoveryModel => {

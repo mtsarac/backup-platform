@@ -2,10 +2,11 @@ import { useLanguage } from '@/lib/i18n'
 import type { ReactNode, Ref } from 'react'
 import { Button } from '@/components/ui/button'
 import { Section } from '@/components/ui/section'
+import { cn } from '@/lib/utils'
 
-export function FormGrid({ children }: { children: ReactNode }) {
+export function FormGrid({ children, columns = 2 }: { children: ReactNode; columns?: 2 | 3 }) {
   useLanguage()
-  return <div className="grid gap-4 md:grid-cols-2 [&>div]:min-w-0">{children}</div>
+  return <div className={cn('grid gap-4 [&>div]:min-w-0', columns === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2')}>{children}</div>
 }
 
 export function Why({ children }: { children: ReactNode }) {

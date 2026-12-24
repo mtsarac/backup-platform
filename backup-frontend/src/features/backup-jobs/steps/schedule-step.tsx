@@ -86,18 +86,10 @@ function ScheduleEntryEditor({ form, backupType, headingLevel, fullZone, now }: 
   const Heading = form.job ? 'p' : headingLevel === 2 ? 'h2' : 'h3'
   const daysError = errors[backupType === 'Full' ? 'scheduleDays' : `${backupType}.scheduleDays`]
   const graceError = errors[backupType === 'Full' ? 'missedRunGraceSeconds' : `${backupType}.missedRunGraceSeconds`]
-  const description = !schedule.enabled ? tx('Kapalıyken bu yedek türü çalışmaz; kaydedilmiş değerler korunur.')
-    : model.kind === 'daily' ? tx('Her gün aynı saatte çalışır.')
-    : model.kind === 'days' ? tx('Seçilen günlerde aynı saatte çalışır.')
-    : model.kind === 'hourly' || model.kind === 'minutes' ? tx('Belirli aralıklarla gün boyunca çalışır.')
-    : tx('Mevcut özel zamanlama olduğu gibi korunur.')
-  return <div className="space-y-4" aria-labelledby={titleId}>
-    <div className="flex items-start justify-between gap-4">
-      <div className="min-w-0">
-        <Heading id={titleId} className="flex items-center gap-2 text-base font-semibold text-foreground"><Clock aria-hidden className="size-4" />{statusLabel('backupType', backupType)}</Heading>
-        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-      </div>
-      <Switch id={switchId} aria-label={tx('{0} zamanlaması etkin', { '0': statusLabel('backupType', backupType) })} checked={schedule.enabled} onChange={event => apply(current => ({ schedule: { ...current.schedule, enabled: event.target.checked } }))} className="mt-1" />
+  return <div className="space-y-3" aria-labelledby={titleId}>
+    <div className="flex items-center justify-between gap-4">
+      <Heading id={titleId} className="flex items-center gap-2 text-base font-semibold text-foreground"><Clock aria-hidden className="size-4" />{statusLabel('backupType', backupType)}</Heading>
+      <Switch id={switchId} aria-label={tx('{0} zamanlaması etkin', { '0': statusLabel('backupType', backupType) })} checked={schedule.enabled} onChange={event => apply(current => ({ schedule: { ...current.schedule, enabled: event.target.checked } }))} />
     </div>
     <div>
       <Segments<ScheduleModel['kind']> label={tx('Zamanlama türü')} value={model.kind} disabled={!schedule.enabled} options={[['daily', tx('Her gün')], ['days', tx('Seçili günler')], ['hourly', tx('Saat aralığıyla')], ['minutes', tx('Dakika aralığıyla')]]} onChange={kind => {
@@ -108,7 +100,7 @@ function ScheduleEntryEditor({ form, backupType, headingLevel, fullZone, now }: 
         else if (kind === 'minutes') update({ kind: 'minutes', intervalMinutes: 15 })
       }} />
     </div>
-    <div className="space-y-4">
+    <div className="space-y-2">
       {model.kind === 'days' && <div className="space-y-2">
         <div role="group" aria-label={tx('Günler')} className="flex flex-wrap gap-2">
           {weekDays.map((day, index) => <Button key={day} type="button" size="sm" className="rounded-full" variant={days.includes(day) ? 'default' : 'outline'} aria-pressed={days.includes(day)} disabled={!schedule.enabled} onClick={() => apply(current => {
@@ -122,27 +114,21 @@ function ScheduleEntryEditor({ form, backupType, headingLevel, fullZone, now }: 
         </div>
         {daysError && <p role="alert" className="text-sm text-destructive">{daysError}</p>}
       </div>}
-      <FormGrid>
+      <FormGrid columns={model.kind === 'minutes' ? 2 : 3}>
         {model.kind !== 'minutes' && <div className="max-w-xs"><TimeField label={model.kind === 'hourly' ? tx('Başlangıç saati') : tx('Saat')} value={time} disabled={!schedule.enabled || model.kind === 'custom'} onChange={value => { if (model.kind !== 'custom') update({ ...model, time: value }) }} /></div>}
-        {model.kind === 'hourly' && <div className="space-y-2">
-          <p className="text-sm font-medium text-foreground">{tx('Aralık')}</p>
-          <Segments<number> label={tx('Aralık')} value={model.intervalHours} disabled={!schedule.enabled} options={hourlyIntervals.map(hours => [hours, hours === 1 ? tx('Her saat') : tx('Her {0} saat', { '0': hours })] as const)} onChange={hours => update({ ...model, intervalHours: hours })} />
-        </div>}
-        {model.kind === 'minutes' && <div className="space-y-2">
-          <p className="text-sm font-medium text-foreground">{tx('Aralık')}</p>
-          <Segments<number> label={tx('Aralık')} value={model.intervalMinutes} disabled={!schedule.enabled} options={minuteIntervals.map(minutes => [minutes, tx('Her {0} dakika', { '0': minutes })] as const)} onChange={minutes => update({ ...model, intervalMinutes: minutes })} />
-        </div>}
-        <Field label={tx('Saat dilimi')} hint={schedule.timeZone !== fullZone ? tx('Gösterilen saatler tam yedeğin saat dilimindedir.') : undefined}>
+        <Field label={tx('Saat dilimi')}>
           {control => <Select {...control} value={schedule.timeZone} disabled={!schedule.enabled} onChange={event => apply(current => ({ schedule: { ...current.schedule, timeZone: event.target.value } }))}>
             {zoneList(schedule.timeZone).map(zone => <option key={zone} value={zone}>{zone}</option>)}
           </Select>}
         </Field>
-        <Field label={tx('Tolerans (dakika)')} hint={tx('Bu süre içinde başlatılamayan çalışma atlanır.')} error={graceError}>
+        <Field label={tx('Tolerans (dakika)')} error={graceError}>
           {control => <TextInput {...control} type="number" inputMode="numeric" min={0} max={1440} step={1} disabled={!schedule.enabled}
             value={Math.round(schedule.missedRunGraceSeconds / 60)}
             onChange={event => apply(current => ({ schedule: { ...current.schedule, missedRunGraceSeconds: (Number(event.target.value) || 0) * 60 } }))} />}
         </Field>
       </FormGrid>
+      {model.kind === 'hourly' && <Segments<number> label={tx('Aralık')} value={model.intervalHours} disabled={!schedule.enabled} options={hourlyIntervals.map(hours => [hours, hours === 1 ? tx('Her saat') : tx('Her {0} saat', { '0': hours })] as const)} onChange={hours => update({ ...model, intervalHours: hours })} />}
+      {model.kind === 'minutes' && <Segments<number> label={tx('Aralık')} value={model.intervalMinutes} disabled={!schedule.enabled} options={minuteIntervals.map(minutes => [minutes, tx('Her {0} dakika', { '0': minutes })] as const)} onChange={minutes => update({ ...model, intervalMinutes: minutes })} />}
       {schedule.enabled && next && <p className="text-sm text-muted-foreground">{tx('Sonraki çalışma: {0} ({1})', { '0': formatDateTimeInZone(next, fullZone), '1': fullZone })}</p>}
       {schedule.enabled && model.kind === 'custom' && !next && <p className="text-sm text-muted-foreground">{tx('Sonraki çalışma kaydedilmiş zamanlamadan okunur.')}</p>}
     </div>
@@ -155,16 +141,16 @@ export function ScheduleQuestion({ form, headingLevel }: Props) {
   const [now] = useState(() => new Date())
   const row = useOpenRow<BackupType>('Full')
   const fullZone = displayZone(values)
-  const why = tx('Her yedek türünün kendi zamanlaması vardır. Tam yedek zorunludur; fark ve işlem günlüğü yedekleri isteğe bağlıdır.')
-  return <Question compact={Boolean(form.job)} headingLevel={headingLevel} title={<span className="flex items-center gap-2"><Clock aria-hidden className="size-4" />{tx('Yedek zamanlaması')}</span>} why={why}>
+  const why = tx('Her yedek türünün kendi zamanlaması vardır.')
+  return <Question compact={Boolean(form.job)} headingLevel={headingLevel} title={<span className="flex items-center gap-2"><Clock aria-hidden className="size-4" />{tx('Yedek zamanlaması')}</span>} why={form.job ? why : ''}>
     {form.job && <p className="text-sm text-muted-foreground">{why}</p>}
     <SettingRows>
       {values.plan.map(entry => {
         const next = nextOf(entry, saved, now)
         const summary = !entry.schedule.enabled ? tx('Kapalı')
-          : `${schedulePresetLabel(entry.schedule.cronExpression) ?? tx('Özel zamanlama')} · ${entry.schedule.timeZone} · ${tx('{0} dakika tolerans', { '0': Math.round(entry.schedule.missedRunGraceSeconds / 60) })}${next ? ` · ${tx('Sonraki: {0}', { '0': formatDateTimeInZone(next, fullZone) })}` : ''}`
+          : <span>{schedulePresetLabel(entry.schedule.cronExpression) ?? tx('Özel zamanlama')} · {entry.schedule.timeZone} · {Math.round(entry.schedule.missedRunGraceSeconds / 60)} {tx('dk')}{next ? ` · ${formatDateTimeInZone(next, fullZone)}` : ''}</span>
         const label = statusLabel('backupType', entry.backupType)
-        return <SettingRow key={entry.backupType} name={label} value={summary}
+        return <SettingRow key={entry.backupType} name={label} value={summary} className="py-2"
           action={<Button ref={row.opener(entry.backupType)} type="button" variant="outline" size="sm"
             aria-label={actionName(tx(row.open === entry.backupType ? 'Kapat' : 'Değiştir'), label)}
             onClick={() => row.open === entry.backupType ? row.close() : row.show(entry.backupType)}>
@@ -172,7 +158,7 @@ export function ScheduleQuestion({ form, headingLevel }: Props) {
           </Button>} />
       })}
     </SettingRows>
-    {row.open && entryOf(values, row.open) && <div className="border-t border-border pt-4">
+    {row.open && entryOf(values, row.open) && <div className="border-t border-border pt-3">
       <ScheduleEntryEditor form={form} backupType={row.open} headingLevel={headingLevel} fullZone={fullZone} now={now} />
     </div>}
   </Question>
@@ -202,7 +188,7 @@ export function BackupTypesQuestion({ form, headingLevel }: Props) {
   const types: readonly { backupType: TypedBackupType | 'Full'; sentence: string }[] = [
     { backupType: 'Full', sentence: tx('Veritabanının tamamını alır; diğer yedeklerin temelidir.') },
     { backupType: 'Differential', sentence: tx('Fark yedeği tam yedekten küçüktür ve daha hızlı alınır.') },
-    { backupType: 'TransactionLog', sentence: tx('İşlem günlüğü yedeği her dakikaya dönmenizi sağlar; varsayılan ayarda en fazla 15 dakika kayıp olur.') },
+    { backupType: 'TransactionLog', sentence: tx('İşlem günlüğü her dakikaya dönmenizi sağlar; en fazla 15 dakika kayıp olur.') },
   ]
   return <>
     <Question headingLevel={headingLevel} title={tx('Hangi yedekler alınsın?')} why={tx('Tam yedek zaten alınıyor. Arada kaybı azaltmak ister misiniz?')}>
@@ -210,7 +196,7 @@ export function BackupTypesQuestion({ form, headingLevel }: Props) {
         {types.map(({ backupType, sentence }) => {
           const label = statusLabel('backupType', backupType)
           const enabled = backupType === 'Full' || (entryOf(values, backupType)?.schedule.enabled ?? false)
-          return <div key={backupType} className="flex items-center justify-between gap-4 px-4 py-3">
+          return <div key={backupType} className="flex items-center justify-between gap-4 px-4 py-2">
             <div className="min-w-0 space-y-0.5">
               <p className="text-sm font-medium text-foreground">{label}{backupType === 'Full' && <span className="text-muted-foreground"> · {tx('Zorunlu')}</span>}</p>
               <p className="text-sm text-muted-foreground">{sentence}</p>
@@ -219,10 +205,11 @@ export function BackupTypesQuestion({ form, headingLevel }: Props) {
           </div>
         })}
       </div>
-      <div className="space-y-3">
-        {logOn && <Notice tone="info" title={tx('Kurtarma modeli')}>{tx('İşlem günlüğü yedekleri veritabanının FULL veya BULK_LOGGED kurtarma modelinde olmasını ister. Platform bu ayarı sizin yerinize değiştirmez.')}</Notice>}
-        {logOn && simple && <Notice tone="warning" role="alert" title={tx('Veritabanı SIMPLE kurtarma modelinde')}>{tx('Bu veritabanı SIMPLE kurtarma modelinde. Kurtarma modelini FULL yapıp yeni bir tam yedek alana kadar işlem günlüğü yedekleri başarısız olur. Modeli platform değiştirmez; bunu veritabanı yöneticisi yapar.')}</Notice>}
-        {chain && <Notice tone="info">{tx('Copy-only kapalı. Bir sonraki tam yedek, fark ve işlem günlüğü yedeklerinin dayandığı yeni zinciri başlatır.')}</Notice>}
+      <div className="space-y-2">
+        {logOn && (simple
+          ? <Notice tone="warning" role="alert" title={tx('Veritabanı SIMPLE kurtarma modelinde')}>{tx('İşlem günlüğü yedekleri FULL veya BULK_LOGGED ister; bu veritabanı SIMPLE olduğu için başarısız olur. Modeli platform değiştirmez; veritabanı yöneticisi FULL yapıp yeni tam yedek almalıdır.')}</Notice>
+          : <Notice tone="info" title={tx('Kurtarma modeli')}>{tx('İşlem günlüğü yedekleri FULL veya BULK_LOGGED kurtarma modelini ister. Platform bu ayarı değiştirmez.')}</Notice>)}
+        {chain && <Notice tone="info">{tx('Copy-only kapalı. Bir sonraki tam yedek yeni zincirin dayanağı olur.')}</Notice>}
       </div>
     </Question>
     <ConfirmDialog open={pending !== null} onClose={() => setPending(null)} pending={false} destructive={false}
