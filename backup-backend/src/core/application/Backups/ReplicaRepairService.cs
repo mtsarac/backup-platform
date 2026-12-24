@@ -169,7 +169,6 @@ public sealed partial class ReplicaRepairService(
             var destinationProvider = storageResolver.Resolve(tenantId, targetDestination.StorageProvider, destinationTarget);
             if (destinationProvider is null)
             {
-                // A move that fences the workspace after the lease was taken also hides its central storage.
                 await FailOrRetryAsync(ops, claimed, leaseToken,
                     gate?.IsFenced(tenantId.Value) == true ? WorkspaceFenceRefusal.StorageMoving : ReplicaRepairFailureCodes.DestinationNotConfigured,
                     "Destination storage provider is not configured or resolved.", CancellationToken.None);
