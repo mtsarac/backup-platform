@@ -14,7 +14,7 @@ public sealed record FailedRunDigestRow(
 public static class FailedRunDigestPolicy
 {
     public static readonly TimeSpan Overlap = TimeSpan.FromMinutes(15);
-    public const int PassLimit = 20_000;
+    public const int PassLimit = 10_000;
 }
 
 public sealed record PlatformAlertSettingsDefaults(int ReminderHours, int HourlyCap, bool RecoveryNotificationsEnabled);

@@ -288,17 +288,21 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
                           SELECT 1 FROM platform_failed_run_digest_entries e
                           WHERE e."RunId" = f."RunId" AND e."TerminalStatus" = a."Status" AND e."AttemptNumber" = a."Number"
                       )
-                      AND NOT EXISTS (
-                          SELECT 1 FROM backup_run_attempts newer
-                          WHERE newer."RunId" = f."RunId" AND newer."TenantId" = f."TenantId"
-                            AND newer."Number" > a."Number" AND newer."Status" = {(int)BackupStatus.Succeeded}
-                      )
-                    ORDER BY f."At", f."RunId"
+                    ORDER BY f."At"
                     LIMIT {FailedRunDigestPolicy.PassLimit}
+                ), eligible AS MATERIALIZED (
+                    SELECT facts."RunId", facts."At", facts."TenantId", facts."TerminalStatus",
+                           facts."AttemptNumber", facts."TerminalReason"
+                    FROM facts
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM backup_run_attempts newer
+                        WHERE newer."RunId" = facts."RunId" AND newer."TenantId" = facts."TenantId"
+                          AND newer."Number" > facts."AttemptNumber" AND newer."Status" = {(int)BackupStatus.Succeeded}
+                    )
                 ), inserted AS (
                     INSERT INTO platform_failed_run_digest_entries
                         ("RunId", "TerminalStatus", "AttemptNumber", "CompletedAt", "TenantId", "TerminalReason")
-                    SELECT "RunId", "TerminalStatus", "AttemptNumber", "At", "TenantId", "TerminalReason" FROM facts
+                    SELECT "RunId", "TerminalStatus", "AttemptNumber", "At", "TenantId", "TerminalReason" FROM eligible
                     ON CONFLICT ("RunId", "TerminalStatus", "AttemptNumber") DO NOTHING
                     RETURNING "TenantId", "TerminalReason", "CompletedAt", "RunId"
                 ), grouped AS (
