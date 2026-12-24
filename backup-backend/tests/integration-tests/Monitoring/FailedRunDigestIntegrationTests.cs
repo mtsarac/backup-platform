@@ -45,7 +45,7 @@ public sealed class FailedRunDigestIntegrationTests
             var delivery = Assert.Single(await DigestDeliveriesAsync(world));
             Assert.Contains("Acme", delivery.Body);
             Assert.Contains("/platform/tenants/", delivery.Body);
-            Assert.Contains("backup could not be completed 1", delivery.Body);
+            Assert.Contains("yedekleme tamamlanamadı (1)", delivery.Body);
             Assert.DoesNotContain(BackupFailureCodes.SqlBackupFailed, delivery.Body);
             Assert.False(delivery.EventKey.EndsWith(".recovered", StringComparison.Ordinal));
 
@@ -167,7 +167,7 @@ public sealed class FailedRunDigestIntegrationTests
 
             var deliveries = await DigestDeliveriesAsync(world);
             Assert.Equal(2, deliveries.Count);
-            Assert.Contains($"run https://backup.example.com/tenants/{first.TenantId:D}/backup-runs/{first.RunId:D}", deliveries[0].Body);
+            Assert.Contains($"Son başarısız yedekleme: https://backup.example.com/tenants/{first.TenantId:D}/backup-runs/{first.RunId:D}", deliveries[0].Body);
             Assert.DoesNotContain("Beta", deliveries[0].Body);
             Assert.Contains("Beta", deliveries[1].Body);
             Assert.DoesNotContain("Acme", deliveries[1].Body);
@@ -194,10 +194,10 @@ public sealed class FailedRunDigestIntegrationTests
             Assert.Equal(1, await world.Service(source).SweepAsync(default));
 
             var delivery = Assert.Single(await DigestDeliveriesAsync(world));
-            Assert.Equal("Backup failures: 60 runs", delivery.Title);
-            Assert.StartsWith("60 backup runs failed in 2 workspaces.", delivery.Body);
-            Assert.Contains("Beta: 30 failed", delivery.Body);
-            Assert.Contains("and 10 more: https://backup.example.com/platform/audit", delivery.Body);
+            Assert.Equal("Başarısız yedeklemeler: 60", delivery.Title);
+            Assert.StartsWith("2 çalışma alanında 60 yedekleme başarısız oldu.", delivery.Body);
+            Assert.Contains("Beta çalışma alanında 30 yedekleme başarısız oldu", delivery.Body);
+            Assert.Contains("Listede olmayan 10 başarısız yedekleme daha var. Denetim kaydı: https://backup.example.com/platform/audit", delivery.Body);
             Assert.True(delivery.Body.Length <= PlatformAlertDelivery.MaximumBodyLength);
         });
     }
@@ -254,8 +254,8 @@ public sealed class FailedRunDigestIntegrationTests
 
             var deliveries = await DigestDeliveriesAsync(world);
             Assert.Equal(2, deliveries.Count);
-            Assert.Contains($"run https://backup.example.com/tenants/{run.TenantId:D}/backup-runs/{run.RunId:D}", deliveries[1].Body);
-            Assert.Contains("database credentials were rejected 1", deliveries[1].Body);
+            Assert.Contains($"Son başarısız yedekleme: https://backup.example.com/tenants/{run.TenantId:D}/backup-runs/{run.RunId:D}", deliveries[1].Body);
+            Assert.Contains("veritabanı kimlik bilgileri reddedildi (1)", deliveries[1].Body);
         });
     }
 
@@ -276,8 +276,8 @@ public sealed class FailedRunDigestIntegrationTests
             Assert.Equal(1, await service.SweepAsync(default));
 
             var delivery = Assert.Single(await DigestDeliveriesAsync(world));
-            Assert.StartsWith("1 backup run failed", delivery.Body);
-            Assert.Contains("database credentials were rejected 1", delivery.Body);
+            Assert.StartsWith("1 çalışma alanında 1 yedekleme başarısız oldu.", delivery.Body);
+            Assert.Contains("veritabanı kimlik bilgileri reddedildi (1)", delivery.Body);
         });
     }
 
@@ -296,7 +296,7 @@ public sealed class FailedRunDigestIntegrationTests
             await world.DuplicateFailureFactAsync(run.RunId);
 
             Assert.Equal(1, await service.SweepAsync(default));
-            Assert.StartsWith("1 backup run failed", Assert.Single(await DigestDeliveriesAsync(world)).Body);
+            Assert.StartsWith("1 çalışma alanında 1 yedekleme başarısız oldu.", Assert.Single(await DigestDeliveriesAsync(world)).Body);
         });
     }
 
@@ -320,7 +320,7 @@ public sealed class FailedRunDigestIntegrationTests
             await world.SeedFailedRunAsync(start.AddMinutes(10), "Beta", BackupFailureCodes.SqlBackupFailed);
             Assert.Equal(1, await service.SweepAsync(default));
             var delivery = Assert.Single(await DigestDeliveriesAsync(world));
-            Assert.StartsWith("1 backup run failed", delivery.Body);
+            Assert.StartsWith("1 çalışma alanında 1 yedekleme başarısız oldu.", delivery.Body);
             Assert.Contains("Beta", delivery.Body);
             Assert.DoesNotContain("Acme", delivery.Body);
         });
@@ -413,7 +413,7 @@ public sealed class FailedRunDigestIntegrationTests
 
                 Assert.Equal(1, await service.SweepAsync(default));
                 var delivery = Assert.Single(await DigestDeliveriesAsync(world));
-                Assert.StartsWith("1 backup run failed", delivery.Body);
+                Assert.StartsWith("1 çalışma alanında 1 yedekleme başarısız oldu.", delivery.Body);
                 Assert.Contains("Beta", delivery.Body);
                 Assert.DoesNotContain("Acme", delivery.Body);
                 Assert.Equal(4, await world.DigestEntryCountAsync());

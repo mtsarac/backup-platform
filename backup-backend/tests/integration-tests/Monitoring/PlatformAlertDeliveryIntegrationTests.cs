@@ -29,7 +29,7 @@ public sealed class PlatformAlertDeliveryIntegrationTests
             Assert.Equal(1, await world.Service(source).SweepAsync(default));
             Assert.Equal(1, await world.Processor().ProcessAsync("owner-1", default));
             Assert.Single(smtp.Messages);
-            Assert.Contains("Storage area is nearly full", MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[0]))).Subject);
+            Assert.Contains("Depolama alanı neredeyse dolu", MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[0]))).Subject);
 
             Assert.Equal(0, await world.Service(source).SweepAsync(default));
             Assert.Equal(0, await world.Processor().ProcessAsync("owner-2", default));
@@ -55,7 +55,7 @@ public sealed class PlatformAlertDeliveryIntegrationTests
             Assert.Equal(1, await world.Processor().ProcessAsync("owner-2", default));
 
             Assert.Equal(2, smtp.Messages.Count);
-            Assert.Contains("recovered", MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[1]))).Subject);
+            Assert.Contains("sona erdi", MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[1]))).Subject);
             Assert.Equal(0, await world.Service(source).SweepAsync(default));
         });
     }
@@ -254,13 +254,13 @@ public sealed class PlatformAlertDeliveryIntegrationTests
 
             Assert.Equal(1, await service.SweepAsync(default));
             Assert.Equal(1, await world.Processor().ProcessAsync("owner-1", default));
-            Assert.Contains("Public HTTPS certificate has expired", MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[0]))).Subject);
+            Assert.Contains("HTTPS sertifikasının süresi doldu", MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[0]))).Subject);
 
             source.Document = PlatformAlertWorld.Snapshot(certificates: [PlatformAlertWorld.Certificate(CertificateStates.Valid, world.Clock.GetUtcNow().AddDays(30), 30)]);
             Assert.Equal(1, await service.SweepAsync(default));
             Assert.Equal(1, await world.Processor().ProcessAsync("owner-2", default));
             Assert.Equal(2, smtp.Messages.Count);
-            Assert.Contains("recovered", MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[1]))).Subject);
+            Assert.Contains("sona erdi", MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[1]))).Subject);
         });
     }
 
@@ -341,8 +341,8 @@ public sealed class PlatformAlertDeliveryIntegrationTests
             Assert.Equal(1, await service.SweepAsync(default));
             Assert.Equal(1, await world.Processor().ProcessAsync("owner-1", default));
             var expired = MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[0])));
-            Assert.Contains("Agent mTLS certificate has expired", expired.Subject);
-            Assert.Contains("1 agent certificates", expired.TextBody);
+            Assert.Contains("Yedekleme bilgisayarı sertifikasının süresi doldu", expired.Subject);
+            Assert.Contains("1 yedekleme bilgisayarı sertifikasının", expired.TextBody);
 
             source.Document = PlatformAlertWorld.Snapshot(certificates:
             [
@@ -351,7 +351,7 @@ public sealed class PlatformAlertDeliveryIntegrationTests
             Assert.Equal(1, await service.SweepAsync(default));
             Assert.Equal(1, await world.Processor().ProcessAsync("owner-2", default));
             Assert.Equal(2, smtp.Messages.Count);
-            Assert.Contains("recovered", MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[1]))).Subject);
+            Assert.Contains("sona erdi", MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[1]))).Subject);
         });
     }
 }

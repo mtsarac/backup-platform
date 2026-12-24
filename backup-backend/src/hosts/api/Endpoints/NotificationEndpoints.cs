@@ -377,6 +377,7 @@ public static class NotificationEndpoints
     private static async Task<IResult> TestWebhookTransportAsync(IPlatformAlertStore alerts, NotificationOptions options, CancellationToken cancellationToken)
     {
         var id = Guid.NewGuid();
+        var (title, body) = PlatformAlertEvaluator.Test(options.PublicBaseUrl);
         var outcome = await alerts.InSessionAsync(async session =>
         {
             if (NotificationTransportRules.ReadWebhook(await session.GetTransportAsync(NotificationTransports.Webhook)) is not { } webhook) return "not_configured";
@@ -384,7 +385,7 @@ public static class NotificationEndpoints
             if (await session.CountTestDeliveriesSinceAsync(now - TimeSpan.FromHours(1)) >= options.TestNotificationsPerChannelPerHour) return "rate_limited";
             session.AddDelivery(new PlatformAlertDelivery(id, "transport:webhook:test", $"test#{Guid.NewGuid():N}",
                 NotificationTargets.Display(NotificationChannelKind.Webhook, webhook.Endpoint), PlatformAlertDelivery.WebhookTransport,
-                "Test alert", "This is a test webhook from the backup platform.", NotificationSeverity.Info, now));
+                title, body, NotificationSeverity.Info, now));
             return "created";
         }, cancellationToken);
         return outcome switch
