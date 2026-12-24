@@ -1,3 +1,4 @@
+using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.Agent.Core.Backup;
 using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Discovery;
@@ -16,7 +17,6 @@ public static class AgentTransportServiceCollectionExtensions
     public static IServiceCollection AddAgentTransport(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.TryAddSingleton<AgentOutboundGuard>();
         services.TryAddSingleton(static _ => AgentClientCertificateProvider.FromEnvironment());
         services.AddHttpClient<IAgentUpdateClient, HttpAgentUpdateClient>(client =>
             {
@@ -109,13 +109,25 @@ public static class AgentTransportServiceCollectionExtensions
             })
             .ConfigurePrimaryHttpMessageHandler(AgentMtlsTransport.CreateHandler)
             .SetHandlerLifetime(TimeSpan.FromMinutes(2));
-        services.AddHttpClient<ITaskStorageProviderFactory, HttpTaskStorageProviderFactory>(client =>
+        services.AddHttpClient(nameof(HttpTaskStorageProviderFactory), client =>
             {
                 client.Timeout = Timeout.InfiniteTimeSpan;
                 client.MaxResponseContentBufferSize = 1024 * 1024;
             })
             .ConfigurePrimaryHttpMessageHandler(AgentMtlsTransport.CreateHandler)
             .SetHandlerLifetime(TimeSpan.FromMinutes(2));
+        services.AddHttpClient("presigned-storage", client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .ConfigurePrimaryHttpMessageHandler(static _ => AgentOutboundGuard.CreateHandler())
+            .SetHandlerLifetime(TimeSpan.FromMinutes(2));
+        services.AddTransient<ITaskStorageProviderFactory>(provider =>
+        {
+            var clients = provider.GetRequiredService<IHttpClientFactory>();
+            return new HttpTaskStorageProviderFactory(
+                clients.CreateClient(nameof(HttpTaskStorageProviderFactory)),
+                provider.GetRequiredService<AgentBackendEndpoint>(),
+                provider.GetRequiredService<IAgentCredentialStore>(),
+                storageHttp: clients.CreateClient("presigned-storage"));
+        });
         services.AddHttpClient<IRetainedUploadAborter, HttpRetainedUploadAborter>(client =>
             {
                 client.Timeout = Timeout.InfiniteTimeSpan;

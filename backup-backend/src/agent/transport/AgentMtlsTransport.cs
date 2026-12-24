@@ -117,25 +117,24 @@ public static class AgentMtlsTransport
 {
     public static HttpMessageHandler CreateHandler(IServiceProvider services)
     {
-        var guard = services.GetService<AgentOutboundGuard>() ?? new AgentOutboundGuard();
         var provider = services.GetService<AgentClientCertificateProvider>();
         if (provider is not null)
         {
             var endpoint = services.GetRequiredService<AgentBackendEndpoint>();
             if (!provider.IsConfigured)
             {
-                return AgentOutboundGuard.Wrap(CreateSocketsHandler(endpoint, null, guard));
+                return CreateSocketsHandler(endpoint, null);
             }
-            return AgentOutboundGuard.Wrap(new RotatingCertificateHttpHandler(provider, endpoint, guard));
+            return new RotatingCertificateHttpHandler(provider, endpoint);
         }
 
         var certificate = LoadCertificate();
         if (certificate is not null)
         {
             var endpoint = services.GetRequiredService<AgentBackendEndpoint>();
-            return AgentOutboundGuard.Wrap(new CertificateOwningHandler(CreateSocketsHandler(endpoint, certificate, guard), certificate));
+            return new CertificateOwningHandler(CreateSocketsHandler(endpoint, certificate), certificate);
         }
-        return AgentOutboundGuard.Wrap(ConfigureGuard(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2), AllowAutoRedirect = false, UseProxy = false }, guard));
+        return new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2), AllowAutoRedirect = false };
     }
 
     public static Func<string, string> ReadPasswordFile { get; set; } = path => File.ReadAllText(path).Trim();
@@ -167,9 +166,9 @@ public static class AgentMtlsTransport
         return X509CertificateLoader.LoadPkcs12FromFile(path, password, flags);
     }
 
-    private static SocketsHttpHandler CreateSocketsHandler(AgentBackendEndpoint endpoint, X509Certificate2? certificate, AgentOutboundGuard guard)
+    private static SocketsHttpHandler CreateSocketsHandler(AgentBackendEndpoint endpoint, X509Certificate2? certificate)
     {
-        var handler = ConfigureGuard(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2), AllowAutoRedirect = false, UseProxy = false }, guard);
+        var handler = new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2), AllowAutoRedirect = false };
         if (endpoint.HasLoopbackServerTrust)
         {
             handler.SslOptions.RemoteCertificateValidationCallback = (_, remote, _, errors) => endpoint.ValidateLoopbackServer(remote, errors);
@@ -188,13 +187,7 @@ public static class AgentMtlsTransport
         return handler;
     }
 
-    private static SocketsHttpHandler ConfigureGuard(SocketsHttpHandler handler, AgentOutboundGuard guard)
-    {
-        handler.ConnectCallback = guard.ConnectAsync;
-        return handler;
-    }
-
-    private sealed class RotatingCertificateHttpHandler(AgentClientCertificateProvider provider, AgentBackendEndpoint endpoint, AgentOutboundGuard guard) : HttpMessageHandler
+    private sealed class RotatingCertificateHttpHandler(AgentClientCertificateProvider provider, AgentBackendEndpoint endpoint) : HttpMessageHandler
     {
         private readonly object _gate = new();
         private HandlerSlot? _active;
@@ -211,7 +204,7 @@ public static class AgentMtlsTransport
                 {
                     var lease = provider.AcquireLease(out var version, out var certificate);
                     retired = _active;
-                    _active = new HandlerSlot(version, CreateSocketsHandler(endpoint, certificate, guard), lease);
+                    _active = new HandlerSlot(version, CreateSocketsHandler(endpoint, certificate), lease);
                 }
                 slot = _active;
                 slot.Retain();

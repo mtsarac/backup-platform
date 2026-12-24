@@ -1,7 +1,13 @@
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using BackupPlatform.Agent.Core.Tasks;
 using BackupPlatform.Agent.Transport;
+using BackupPlatform.AgentTests.Support;
+using BackupPlatform.Contracts.Backups;
+using BackupPlatform.Contracts.Restores;
 using BackupPlatform.StorageProviders.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -93,7 +99,7 @@ public sealed class AgentOutboundGuardTests
             using var client = await accepted;
             await using var stream = client.GetStream();
             var response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-            await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(response), default);
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(response), default);
         });
 
         using var response = await http.GetAsync($"http://storage.example:{((IPEndPoint)listener.LocalEndpoint).Port}/", HttpCompletionOption.ResponseHeadersRead, default);
@@ -115,7 +121,7 @@ public sealed class AgentOutboundGuardTests
             using var client = await listener.AcceptTcpClientAsync();
             await using var stream = client.GetStream();
             var response = "HTTP/1.1 302 Found\r\nLocation: http://169.254.169.254/latest/meta-data/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-            await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(response), default);
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(response), default);
         });
 
         var guard = new AgentOutboundGuard((host, _) => Task.FromResult<IPAddress[]>(host == "storage.example"
@@ -129,25 +135,150 @@ public sealed class AgentOutboundGuardTests
     }
 
     [Fact]
-    public void AgentHttpHandlersDisableProxiesAndRedirects()
+    public async Task ASilentFirstAddressGetsItsOwnTimeoutAndTheSecondAddressIsTried()
     {
-        using var services = new ServiceCollection().BuildServiceProvider();
-        using var handler = AgentMtlsTransport.CreateHandler(services);
+        var first = IPAddress.Parse("10.0.0.1");
+        var second = IPAddress.Parse("10.0.0.2");
+        var attempts = new List<IPAddress>();
+        var guard = new AgentOutboundGuard((_, _) => Task.FromResult<IPAddress[]>([first, second]),
+            TimeSpan.FromMilliseconds(100),
+            async (endpoint, token) =>
+            {
+                attempts.Add(endpoint.Address);
+                if (endpoint.Address.Equals(first)) await Task.Delay(Timeout.Infinite, token);
+                return new ResponseStream(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+            });
+        using var handler = AgentOutboundGuard.Wrap(new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false, UseProxy = false, ConnectCallback = guard.ConnectAsync
+        });
+        using var http = new HttpClient(handler);
+
+        using var response = await http.GetAsync("http://destination.example/", HttpCompletionOption.ResponseHeadersRead, default);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal([first, second], attempts);
+    }
+
+    [Fact]
+    public void TheGuardedStorageClientDisablesProxiesRedirectsAndClientCertificates()
+    {
+        using var handler = AgentOutboundGuard.CreateHandler();
         var wrapper = Assert.IsAssignableFrom<DelegatingHandler>(handler);
         var sockets = Assert.IsType<SocketsHttpHandler>(wrapper.InnerHandler);
         Assert.False(sockets.UseProxy);
         Assert.False(sockets.AllowAutoRedirect);
         Assert.NotNull(sockets.ConnectCallback);
+        Assert.Null(sockets.SslOptions.ClientCertificates);
+        Assert.Null(sockets.SslOptions.LocalCertificateSelectionCallback);
     }
 
     [Fact]
-    public async Task TheAgentHandlerExposesADeniedDestinationAsAStorageFailure()
+    public void ApiClientsKeepTheOriginalHandlerWithSystemProxyAndNoGuard()
     {
         using var services = new ServiceCollection().BuildServiceProvider();
         using var handler = AgentMtlsTransport.CreateHandler(services);
+        var sockets = Assert.IsType<SocketsHttpHandler>(handler);
+        Assert.True(sockets.UseProxy);
+        Assert.False(sockets.AllowAutoRedirect);
+        Assert.Null(sockets.ConnectCallback);
+    }
+
+    [Fact]
+    public async Task AnApiClientStillReachesARefusedRangeThroughAConfiguredProxy()
+    {
+        using var proxy = new TcpListener(IPAddress.Loopback, 0);
+        proxy.Start();
+        var proxyPort = ((IPEndPoint)proxy.LocalEndpoint).Port;
+        var seen = new List<string?>();
+        var server = Task.Run(async () =>
+        {
+            using var client = await proxy.AcceptTcpClientAsync();
+            await using var stream = client.GetStream();
+            var buffer = new byte[4096];
+            var builder = new StringBuilder();
+            while (!builder.ToString().Contains("\r\n\r\n", StringComparison.Ordinal))
+            {
+                var length = await stream.ReadAsync(buffer, default);
+                if (length == 0) break;
+                builder.Append(Encoding.ASCII.GetString(buffer, 0, length));
+            }
+            seen.Add(builder.ToString().Split('\r', '\n').FirstOrDefault());
+            var response = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(response), default);
+        });
+
+        using var services = new ServiceCollection().BuildServiceProvider();
+        using var handler = AgentMtlsTransport.CreateHandler(services);
+        var sockets = Assert.IsType<SocketsHttpHandler>(handler);
+        sockets.Proxy = new WebProxy($"http://127.0.0.1:{proxyPort}");
+        using var http = new HttpClient(handler);
+
+        using var response = await http.GetAsync("http://100.64.0.1/api/agent/", HttpCompletionOption.ResponseHeadersRead, default);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await server;
+        Assert.Contains("http://100.64.0.1/api/agent/", seen[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheRealFactoryRefusesAPresignedUrlToTheMetadataAddress()
+    {
+        const string denied = "http://169.254.169.254/latest/meta-data/";
+        using var api = new FakeHttpHandler
+        {
+            Respond = (request, _) => Task.FromResult(FakeHttpHandler.Json(HttpStatusCode.OK, JsonSerializer.Serialize(new TaskStorageAccessResponse
+            {
+                ProviderType = "s3",
+                ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(5),
+                GetUrl = denied,
+                HeadUrl = denied
+            }, JsonSerializerOptions.Web)))
+        };
+        using var apiHttp = new HttpClient(api);
+        using var storageHttp = new HttpClient(AgentOutboundGuard.CreateHandler());
+        var factory = new HttpTaskStorageProviderFactory(apiHttp, new AgentBackendEndpoint(new Uri("https://backup.example.test/")),
+            new FakeCredentialStore(TestIdentity.Create()), storageHttp: storageHttp);
+        var part = new RestoreTaskPart
+        {
+            Ordinal = 1, ArtifactId = Guid.NewGuid(), ReplicaId = Guid.NewGuid(),
+            Source = new RestoreTaskSource
+            {
+                Access = "AgentDirect", StorageProvider = "s3", StorageTarget = Guid.NewGuid().ToString("D"),
+                StorageKey = "backups/part-1.bak", SizeBytes = 1, Checksum = new string('a', 64)
+            }
+        };
+        var task = new RestoreTaskSnapshot
+        {
+            OperationId = Guid.NewGuid(), AttemptId = Guid.NewGuid(), TenantId = Guid.NewGuid(), LeaseToken = Guid.NewGuid(),
+            Parts = [part], Target = new RestoreTaskTarget { Host = "database.test" }
+        };
+
+        var provider = factory.CreateRestore(task, part);
+
+        var error = await Assert.ThrowsAsync<StorageException>(() => provider.GetMetadataAsync(new StorageObjectKey(part.Source.StorageKey), default));
+        Assert.Equal(StorageFailureKind.NetworkDenied, error.Kind);
+        Assert.DoesNotContain(api.Requests, request => request.Uri.Host == "169.254.169.254");
+    }
+
+    [Fact]
+    public async Task TheGuardedHandlerExposesADeniedDestinationAsAStorageFailure()
+    {
+        using var handler = AgentOutboundGuard.CreateHandler();
         using var http = new HttpClient(handler);
 
         var error = await Assert.ThrowsAsync<StorageException>(() => http.GetAsync("http://169.254.169.254/latest/meta-data/", HttpCompletionOption.ResponseHeadersRead, default));
+        Assert.Equal(StorageFailureKind.NetworkDenied, error.Kind);
+    }
+
+    [Theory]
+    [InlineData("169.254.169.254")]
+    [InlineData("::ffff:169.254.169.254")]
+    [InlineData("fd00:ec2::254")]
+    public void SftpAlsoRefusesCloudMetadataAddresses(string address)
+    {
+        var error = Assert.Throws<StorageException>(() => BackupPlatform.StorageProviders.Sftp.SftpNetworkValidator.AssertIpPermitted(
+            IPAddress.Parse(address), [.. BackupPlatform.StorageProviders.Sftp.SftpNetworkOptions.AgentDefaultPrivateNetworks]));
         Assert.Equal(StorageFailureKind.NetworkDenied, error.Kind);
     }
 
@@ -163,14 +294,11 @@ public sealed class AgentOutboundGuardTests
         Assert.Fail("the request was not refused");
     }
 
-    [Theory]
-    [InlineData("169.254.169.254")]
-    [InlineData("::ffff:169.254.169.254")]
-    [InlineData("fd00:ec2::254")]
-    public void SftpAlsoRefusesCloudMetadataAddresses(string address)
+    private sealed class ResponseStream(byte[] response) : MemoryStream(response, writable: false)
     {
-        var error = Assert.Throws<StorageException>(() => BackupPlatform.StorageProviders.Sftp.SftpNetworkValidator.AssertIpPermitted(
-            IPAddress.Parse(address), [.. BackupPlatform.StorageProviders.Sftp.SftpNetworkOptions.AgentDefaultPrivateNetworks]));
-        Assert.Equal(StorageFailureKind.NetworkDenied, error.Kind);
+        public override void Write(byte[] buffer, int offset, int count) { }
+        public override void Write(ReadOnlySpan<byte> buffer) { }
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => Task.CompletedTask;
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
     }
 }

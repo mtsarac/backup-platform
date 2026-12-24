@@ -23,15 +23,16 @@ public sealed class HttpTaskStorageProviderFactory(
     AgentBackendEndpoint endpoint,
     IAgentCredentialStore identities,
     string? stagingDirectory = null, IWindowsNetworkSession? windowsSession = null, SftpNetworkOptions? sftpNetwork = null,
-    TimeProvider? time = null) : ITaskStorageProviderFactory
+    TimeProvider? time = null, HttpClient? storageHttp = null) : ITaskStorageProviderFactory
 {
     private readonly string? _stagingDirectory = stagingDirectory ?? Path.Combine(Path.GetTempPath(), "backup-platform-staging");
+    private readonly HttpClient _storageHttp = storageHttp ?? http;
 
     public IStorageProvider CreateBackup(BackupTaskSnapshot task, BackupDestinationContract destination)
     {
         if (destination.Direct && AgentStorageProviders.External(destination.StorageProvider) && destination.StorageConnectionId is { } connectionId)
         {
-            return new DirectTaskStorageProvider(http, endpoint, identities, task.AttemptId, task.LeaseToken,
+            return new DirectTaskStorageProvider(http, _storageHttp, endpoint, identities, task.AttemptId, task.LeaseToken,
                 connectionId, task.TenantId, destination.StorageProvider, _stagingDirectory, null, windowsSession, sftpNetwork: sftpNetwork, time: time);
         }
         if (destination.StorageProvider == AgentStorageProviders.Central)
@@ -46,7 +47,7 @@ public sealed class HttpTaskStorageProviderFactory(
             return new CentralDownloadProvider(http, endpoint, identities, task.AttemptId, task.LeaseToken, new(task.OperationId, part.ArtifactId), part.Source.StorageKey);
         if (part.Source.Access == "AgentDirect" && AgentStorageProviders.External(part.Source.StorageProvider) && Guid.TryParse(part.Source.StorageTarget, out var connectionId))
         {
-            return new DirectTaskStorageProvider(http, endpoint, identities, task.AttemptId, task.LeaseToken,
+            return new DirectTaskStorageProvider(http, _storageHttp, endpoint, identities, task.AttemptId, task.LeaseToken,
                 connectionId, task.TenantId, part.Source.StorageProvider, _stagingDirectory, new(task.OperationId, part.ArtifactId), windowsSession, sftpNetwork: sftpNetwork, time: time);
         }
         return new Provider(http, endpoint, identities,
@@ -54,7 +55,7 @@ public sealed class HttpTaskStorageProviderFactory(
     }
 
     public IStorageProvider CreateScoped(DirectStorageScope scope) =>
-        new DirectTaskStorageProvider(http, endpoint, identities, Guid.Empty, scope.LeaseToken, scope.ConnectionId, scope.TenantId,
+        new DirectTaskStorageProvider(http, _storageHttp, endpoint, identities, Guid.Empty, scope.LeaseToken, scope.ConnectionId, scope.TenantId,
             scope.ProviderType, _stagingDirectory, null, windowsSession, scope.AccessPath, sftpNetwork, time);
 
     private sealed record RestoreRead(Guid OperationId, Guid ArtifactId)
@@ -414,7 +415,7 @@ public sealed class HttpTaskStorageProviderFactory(
     }
 
     private sealed class DirectTaskStorageProvider(
-        HttpClient http, AgentBackendEndpoint endpoint, IAgentCredentialStore identities,
+        HttpClient http, HttpClient storageHttp, AgentBackendEndpoint endpoint, IAgentCredentialStore identities,
         Guid attemptId, Guid lease, Guid connectionId, Guid tenantId, string providerType,
         string? stagingDirectory, RestoreRead? restoreRead, IWindowsNetworkSession? windowsSession, string? scopedAccessPath = null, SftpNetworkOptions? sftpNetwork = null, TimeProvider? time = null) : IStorageProvider, IScopedDriveRecordSource
     {
@@ -503,14 +504,14 @@ public sealed class HttpTaskStorageProviderFactory(
                 if (Uri.TryCreate(access.GetUrl, UriKind.Absolute, out _) && Uri.TryCreate(access.HeadUrl, UriKind.Absolute, out _))
                 {
                     var grant = new ExpiringAccessCredential(FetchAccessAsync, time ?? TimeProvider.System, access);
-                    _targetProvider = new PresignedS3ReadProvider(http, grant);
+                    _targetProvider = new PresignedS3ReadProvider(storageHttp, grant);
                     return _targetProvider;
                 }
                 if (access.GetUrl is not null || access.HeadUrl is not null)
                     throw new StorageException(StorageFailureKind.InvalidConfiguration, "The storage read grant is invalid.");
                 if (access.DeleteUrl is { Length: > 0 } deleteUrl && Uri.TryCreate(deleteUrl, UriKind.Absolute, out var deleteUri))
                 {
-                    _targetProvider = new PresignedS3DeleteProvider(http, deleteUri);
+                    _targetProvider = new PresignedS3DeleteProvider(storageHttp, deleteUri);
                     return _targetProvider;
                 }
                 if (access.DeleteUrl is not null)
@@ -519,12 +520,12 @@ public sealed class HttpTaskStorageProviderFactory(
                 {
                     var basePath = scopedAccessPath.EndsWith("/access", StringComparison.Ordinal)
                         ? scopedAccessPath[..^"/access".Length] : scopedAccessPath;
-                    _targetProvider = new PresignedS3StorageProvider(http, endpoint, identities, basePath, lease, connectionId, ownsUploadCleanup: true);
+                    _targetProvider = new PresignedS3StorageProvider(http, endpoint, identities, basePath, lease, connectionId, ownsUploadCleanup: true, remoteHttp: storageHttp);
                     return _targetProvider;
                 }
                 if (access.ProviderType == AgentStorageProviders.S3 && restoreRead is null && scopedAccessPath is null)
                 {
-                    _targetProvider = new PresignedS3StorageProvider(http, endpoint, identities, $"api/agent/tasks/{attemptId:D}/storage", lease, connectionId, ownsUploadCleanup: false);
+                    _targetProvider = new PresignedS3StorageProvider(http, endpoint, identities, $"api/agent/tasks/{attemptId:D}/storage", lease, connectionId, ownsUploadCleanup: false, remoteHttp: storageHttp);
                     return _targetProvider;
                 }
                 if (access.ProviderType == AgentStorageProviders.Smb)
