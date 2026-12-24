@@ -4,12 +4,11 @@ import type { Column } from '@/components/data/data-list'
 import { DataTable } from '@/components/data/data-table'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
-import { Fact, Facts, Section } from '@/components/ui/section'
+import { Fact, Facts, Section, SettingRow, SettingRows } from '@/components/ui/section'
 import { describeFailure } from '@/lib/api/failure-messages'
 import { artifactState, deletionReason } from './format'
 import { executionLocationLabel, storageProviderLabel } from '@/features/storage-connections/labels'
 import type { BackupArtifact, BackupReplica } from './types'
-import { ReplicationSummary } from '@/features/backups/replication'
 import { formatBytes, formatDateTime } from '@/lib/format'
 import { useState } from 'react'
 import { useClientTable } from '@/features/lists/use-client-table'
@@ -26,35 +25,24 @@ export function ArtifactDeletedNotice({ artifact }: { artifact: ArtifactPresenta
 
 export function ArtifactSummary({ artifact }: { artifact: ArtifactPresentation }) {
   useLanguage()
-  return <Section card title={tx("Backup bilgileri")} description={tx("Bu dosyanın kaynağı, boyutu ve durumu.")}>
-    <Facts columns={3}>
-      <Fact label={tx("Durum")}><StatusBadge status={artifactState(artifact)} /></Fact>
-      {artifact.replication && <Fact label={tx("Kopyalar")}><ReplicationSummary replication={artifact.replication} /></Fact>}
-      <Fact label={tx("Backup tipi")}>{artifact.backupType ? statusLabel('backupType', artifact.backupType) : '-'}</Fact>
-      <Fact label={tx("Database")}>{artifact.databaseName || '-'}</Fact>
-      <Fact label={tx("Backup Job")}>{artifact.jobName || '-'}</Fact>
-      <Fact label={tx("Agent")}>{artifact.agentName || '-'}</Fact>
-      <Fact label={tx("Boyut")}>{formatBytes(artifact.sizeBytes)}</Fact>
-      <Fact label={tx("Oluşturulma")}>{formatDateTime(artifact.createdAt)}</Fact>
-      <Fact label={tx("Kabul edilme")}>{formatDateTime(artifact.acceptedAt)}</Fact>
-    </Facts>
-    <div className="mt-4"><Facts columns={1}>
-      <Fact label={tx("Checksum algoritması")}>{artifact.checksumAlgorithm}</Fact>
-      <Fact label={tx("Kaynak checksum")}><code className="break-all font-mono text-sm">{artifact.sourceChecksum}</code></Fact>
-      <Fact label={tx("Backup checksum")}><code className="break-all font-mono text-sm">{artifact.artifactChecksum}</code></Fact>
-    </Facts></div>
+  return <Section card title={tx("Backup bilgileri")}>
+    <SettingRows>
+      <SettingRow name={tx("Durum")} value={<StatusBadge status={artifactState(artifact)} />} />
+      <SettingRow name={tx("Boyut")} value={formatBytes(artifact.sizeBytes)} />
+      <SettingRow name={tx("Oluşturulma")} value={formatDateTime(artifact.createdAt)} />
+    </SettingRows>
   </Section>
 }
 
 export function ArtifactRetention({ artifact }: { artifact: ArtifactPresentation }) {
   useLanguage()
-  return <Section card title={tx("Saklama ve silme")} description={tx("Dosyanın ne kadar saklanacağı ve silme sürecinin durumu.")}>
-    <Facts>
-      <Fact label={tx("Saklama süresi sonu")}>{artifact.retentionExpiresAt ? formatDateTime(artifact.retentionExpiresAt) : tx('Süre sınırı yok')}</Fact>
-      <Fact label={tx("Otomatik silme koruması")}>{artifact.retentionPinnedAt ? tx("Etkin · {0}", { "0": formatDateTime(artifact.retentionPinnedAt) }) : tx('Yok')}</Fact>
-      <Fact label={tx("Fiziksel silme en erken")}>{formatDateTime(artifact.deleteAfter)}</Fact>
-      <Fact label={tx("Silme nedeni")}>{deletionReason(artifact.deleteReason)}</Fact>
-    </Facts>
+  return <Section card title={tx("Saklama ve silme")}>
+    <SettingRows>
+      <SettingRow name={tx("Saklama süresi sonu")} value={artifact.retentionExpiresAt ? formatDateTime(artifact.retentionExpiresAt) : tx('Süre sınırı yok')} />
+      <SettingRow name={tx("Otomatik silme koruması")} value={artifact.retentionPinnedAt ? tx("Etkin · {0}", { "0": formatDateTime(artifact.retentionPinnedAt) }) : tx('Yok')} />
+      {artifact.deleteAfter && <SettingRow name={tx("Fiziksel silme en erken")} value={formatDateTime(artifact.deleteAfter)} />}
+      {artifact.deleteReason && <SettingRow name={tx("Silme nedeni")} value={deletionReason(artifact.deleteReason)} />}
+    </SettingRows>
   </Section>
 }
 

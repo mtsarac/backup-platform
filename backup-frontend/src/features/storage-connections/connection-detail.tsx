@@ -22,7 +22,7 @@ import { CapabilityChips, CapacityPill, HealthBadge, SecretStatus } from './conn
 import { useTenantConnectionCapacity, useProbeTenantConnectionCapacity, useTenantConnectionOps, useTenantConnections, useTenantProviders } from './hooks'
 import { configurationSummary, connectionDisplayName, connectionHealth, connectionProviderLabel, disableEffects, enableEffect, footprintItems, platformLockState, showsDefaultBadge, testMessage, testTechnical } from './labels'
 import type { ConnectionView, ProviderDescriptor } from './types'
-import { formatBytes, formatDateTime, formatRelativeTime } from '@/lib/format'
+import { formatBytes, formatDateTime, formatPercent, formatRelativeTime } from '@/lib/format'
 import { RelativeTime } from '@/components/data/relative-time'
 import { ProgressBar } from '@/components/data/progress-bar'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -110,7 +110,7 @@ function CapacitySection({ connection }: { connection: ConnectionView }) {
           <div className="space-y-1">
             <div className="flex justify-between text-xs text-muted-foreground">
               <span>{tx("Doluluk oranı")}</span>
-              <span>{percentUsed}%</span>
+              <span>{formatPercent(percentUsed)}</span>
             </div>
             <ProgressBar label={tx("Doluluk oranı")} value={percentUsed} tone={isCritical ? 'error' : isWarning ? 'warning' : 'primary'} />
           </div>
