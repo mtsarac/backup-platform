@@ -2,8 +2,10 @@ using BackupPlatform.Api.Monitoring;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Monitoring;
 using BackupPlatform.Domain.Notifications;
+using BackupPlatform.Domain.Storage;
 using BackupPlatform.IntegrationTests.Notifications;
 using BackupPlatform.UnitTests.Notifications.Support;
+using Npgsql;
 
 namespace BackupPlatform.IntegrationTests.Monitoring;
 
@@ -275,6 +277,107 @@ public sealed class FailedRunDigestIntegrationTests
             var delivery = Assert.Single(await DigestDeliveriesAsync(world));
             Assert.StartsWith("1 backup run failed", delivery.Body);
             Assert.Contains("database credentials were rejected 1", delivery.Body);
+        });
+    }
+
+    [Fact]
+    public async Task Two_failed_facts_for_one_attempt_do_not_stop_the_sweep()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var service = world.Service(new FakeStatusSource());
+            var start = await world.Store().GetNowAsync(default);
+            await service.SweepAsync(default);
+            var run = await world.SeedFailedRunAsync(start.AddMinutes(1), "Acme");
+            await world.DuplicateFailureFactAsync(run.RunId);
+
+            Assert.Equal(1, await service.SweepAsync(default));
+            Assert.StartsWith("1 backup run failed", Assert.Single(await DigestDeliveriesAsync(world)).Body);
+        });
+    }
+
+    [Fact]
+    public async Task A_run_repaired_by_manual_retry_before_the_digest_is_not_reported()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var service = world.Service(new FakeStatusSource());
+            var start = await world.Store().GetNowAsync(default);
+            await service.SweepAsync(default);
+            var repaired = await world.SeedFailedRunAsync(start.AddMinutes(1), "Acme", BackupFailureCodes.AuthenticationFailed);
+            await world.SucceedAfterManualRetryAsync(repaired.RunId, start.AddMinutes(7));
+            await world.AgeLastDigestAsync(TimeSpan.FromHours(1));
+            Assert.Equal(0, await service.SweepAsync(default));
+            Assert.Empty(await DigestDeliveriesAsync(world));
+
+            await world.SeedFailedRunAsync(start.AddMinutes(10), "Beta", BackupFailureCodes.SqlBackupFailed);
+            Assert.Equal(1, await service.SweepAsync(default));
+            var delivery = Assert.Single(await DigestDeliveriesAsync(world));
+            Assert.StartsWith("1 backup run failed", delivery.Body);
+            Assert.Contains("Beta", delivery.Body);
+            Assert.DoesNotContain("Acme", delivery.Body);
+        });
+    }
+
+    [Fact]
+    public async Task A_tenant_scope_sees_no_digest_ledger_rows()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var service = world.Service(new FakeStatusSource());
+            var start = await world.Store().GetNowAsync(default);
+            await service.SweepAsync(default);
+            await world.SeedFailedRunAsync(start.AddMinutes(1), "Acme");
+            Assert.Equal(1, await service.SweepAsync(default));
+            Assert.Equal(1, await world.DigestEntryCountAsync());
+
+            var builder = new NpgsqlConnectionStringBuilder(world.Database.ConnectionString) { Pooling = false };
+            await using var connection = new NpgsqlConnection(builder.ConnectionString);
+            await connection.OpenAsync();
+            await using var transaction = await connection.BeginTransactionAsync();
+            await using (var scope = new NpgsqlCommand("SELECT set_config('app.tenant_id', @tenant, true), set_config('app.platform_operation', '', true)", connection, transaction))
+            {
+                scope.Parameters.AddWithValue("tenant", Guid.NewGuid().ToString("D"));
+                await scope.ExecuteNonQueryAsync();
+            }
+            await using var count = new NpgsqlCommand("SELECT count(*) FROM public.platform_failed_run_digest_entries", connection, transaction);
+            Assert.Equal(0L, await count.ExecuteScalarAsync());
+        });
+    }
+
+    [Fact]
+    public async Task Digests_do_not_use_up_the_hourly_cap_of_other_alerts()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            world.Monitoring.AlertHourlyCap = 1;
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("ops@example.com");
+            await world.AddPlatformAdminAsync("ops2@example.com");
+            var source = new FakeStatusSource();
+            var service = world.Service(source);
+            await service.SweepAsync(default);
+            await world.AgeLastDigestAsync(TimeSpan.FromHours(1));
+            await world.SeedFailedRunAsync((await world.Store().GetNowAsync(default)).AddMinutes(1), "Acme");
+            Assert.Equal(2, await service.SweepAsync(default));
+
+            source.Document = PlatformAlertWorld.Snapshot(areas: [PlatformAlertWorld.Area(StorageCapacityStatus.Critical)]);
+            Assert.Equal(2, await service.SweepAsync(default));
+
+            var deliveries = await world.DeliveriesAsync();
+            Assert.Equal(2, deliveries.Count(delivery => delivery.ConditionKey == FailedRunDigest.ConditionKey && delivery.Status == NotificationDeliveryStatus.Pending));
+            Assert.Single(deliveries, delivery => delivery.ConditionKey != FailedRunDigest.ConditionKey && delivery.Status == NotificationDeliveryStatus.Pending);
+            Assert.Single(deliveries, delivery => delivery.ErrorCode == "hourly_cap");
         });
     }
 }

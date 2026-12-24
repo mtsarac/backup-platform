@@ -1,5 +1,6 @@
 using BackupPlatform.Application.Monitoring;
 using BackupPlatform.Domain.Audit;
+using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Monitoring;
 using BackupPlatform.Domain.Notifications;
@@ -217,7 +218,8 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
         public Task<int> CountDeliveriesSinceAsync(string transport, DateTimeOffset since) =>
             context.PlatformAlertDeliveries.CountAsync(delivery => delivery.Transport == transport
                 && delivery.CreatedAt >= since && delivery.Status != NotificationDeliveryStatus.Suppressed
-                && !delivery.ConditionKey.StartsWith("transport:"));
+                && !delivery.ConditionKey.StartsWith("transport:")
+                && !delivery.ConditionKey.StartsWith("runs:"));
 
         public Task<int> CountTestDeliveriesSinceAsync(DateTimeOffset since) =>
             context.PlatformAlertDeliveries.CountAsync(delivery => delivery.ConditionKey.StartsWith("transport:") && delivery.CreatedAt >= since);
@@ -275,11 +277,10 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
 
         public async Task<IReadOnlyList<FailedRunDigestRow>> RecordFailedRunsDigestedAsync(DateTimeOffset since) =>
             await context.Database.SqlQuery<FailedRunDigestRow>($"""
-                WITH inserted AS (
-                    INSERT INTO platform_failed_run_digest_entries
-                        ("RunId", "TerminalStatus", "AttemptNumber", "CompletedAt", "TenantId", "TerminalReason")
-                    SELECT f."RunId", a."Status", a."Number", f."At", f."TenantId",
-                           COALESCE(a."TerminalReason", CASE a."Status" WHEN 7 THEN 'AgentLost' END)
+                WITH facts AS MATERIALIZED (
+                    SELECT f."RunId", f."At", f."TenantId", a."Status" AS "TerminalStatus",
+                           a."Number" AS "AttemptNumber",
+                           COALESCE(a."TerminalReason", CASE a."Status" WHEN {(int)BackupStatus.AgentLost} THEN 'AgentLost' END) AS "TerminalReason"
                     FROM backup_lifecycle_facts f
                     JOIN backup_run_attempts a ON a."Id" = f."AttemptId" AND a."TenantId" = f."TenantId"
                     WHERE f."At" >= {since} AND f."Kind" = 'BackupRunFailed'
@@ -287,7 +288,18 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
                           SELECT 1 FROM platform_failed_run_digest_entries e
                           WHERE e."RunId" = f."RunId" AND e."TerminalStatus" = a."Status" AND e."AttemptNumber" = a."Number"
                       )
-                    ORDER BY f."RunId", a."Status", a."Number"
+                      AND NOT EXISTS (
+                          SELECT 1 FROM backup_run_attempts newer
+                          WHERE newer."RunId" = f."RunId" AND newer."TenantId" = f."TenantId"
+                            AND newer."Number" > a."Number" AND newer."Status" = {(int)BackupStatus.Succeeded}
+                      )
+                    ORDER BY f."At", f."RunId"
+                    LIMIT {FailedRunDigestPolicy.PassLimit}
+                ), inserted AS (
+                    INSERT INTO platform_failed_run_digest_entries
+                        ("RunId", "TerminalStatus", "AttemptNumber", "CompletedAt", "TenantId", "TerminalReason")
+                    SELECT "RunId", "TerminalStatus", "AttemptNumber", "At", "TenantId", "TerminalReason" FROM facts
+                    ON CONFLICT ("RunId", "TerminalStatus", "AttemptNumber") DO NOTHING
                     RETURNING "TenantId", "TerminalReason", "CompletedAt", "RunId"
                 ), grouped AS (
                     SELECT "TenantId", "TerminalReason", count(*)::int AS "Count", max("CompletedAt") AS "LatestCompletedAt",

@@ -24,7 +24,7 @@ public static class TenantPolicyConvention
             $"(\"WorkspaceId\" = {DatabaseSessionSettings.TenantIdSql} OR {DatabaseSessionSettings.PlatformOperationSql})",
         "backup_capacity_counters" =>
             $"((\"TenantId\" = {DatabaseSessionSettings.TenantIdSql} AND \"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid) OR {DatabaseSessionSettings.PlatformOperationSql})",
-        "backup_transfer_leases" or "job_credential_claims" or "google_drive_staging_reservations" =>
+        "backup_transfer_leases" or "job_credential_claims" or "google_drive_staging_reservations" or "platform_failed_run_digest_entries" =>
             $"({DatabaseSessionSettings.PlatformOperationSql})",
         _ => $"(\"TenantId\" = {DatabaseSessionSettings.TenantIdSql} OR {DatabaseSessionSettings.PlatformOperationSql})"
     };
@@ -34,7 +34,7 @@ public static class TenantPolicyConvention
         "tenants" => $"(\"Id\" = {DatabaseSessionSettings.TenantIdSql} OR {DatabaseSessionSettings.PlatformOperationSql})",
         "tenant_memberships" => $"(\"TenantId\" = {DatabaseSessionSettings.TenantIdSql} OR {DatabaseSessionSettings.PlatformOperationSql})",
         "notification_events" => $"(\"TenantId\" = {DatabaseSessionSettings.TenantIdSql} OR {DatabaseSessionSettings.PlatformOperationSql})",
-        "user_notifications" or "backup_transfer_leases" or "job_credential_claims" or "google_drive_staging_reservations" =>
+        "user_notifications" or "backup_transfer_leases" or "job_credential_claims" or "google_drive_staging_reservations" or "platform_failed_run_digest_entries" =>
             $"({DatabaseSessionSettings.PlatformOperationSql})",
         _ => ReadPredicate(table)
     };

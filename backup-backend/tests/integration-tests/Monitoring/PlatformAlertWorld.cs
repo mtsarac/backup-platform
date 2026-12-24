@@ -248,6 +248,40 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
         await context.SaveChangesAsync();
     }
 
+    public async Task SucceedAfterManualRetryAsync(Guid runId, DateTimeOffset completedAt)
+    {
+        await using var context = Database.CreatePlatformContext();
+        var run = await context.BackupRuns.Include(candidate => candidate.Attempts).Include(candidate => candidate.Facts)
+            .AsSplitQuery().SingleAsync(candidate => candidate.Id == runId);
+        var startedAt = completedAt.AddMinutes(-2);
+        Assert.Equal(BackupManualRetryResult.Started, run.RequestManualRetry(Guid.NewGuid(), startedAt));
+        await context.SaveChangesAsync();
+
+        var token = Guid.NewGuid();
+        run.Claim(token, startedAt, TimeSpan.FromMinutes(10));
+        run.Start(token, completedAt.AddMinutes(-1), "1.0", "1.0", "linux");
+        var checksum = new string('b', 64);
+        var artifact = new BackupArtifact(Guid.NewGuid(), run.TenantId, run.CurrentAttempt.Id, 1024,
+            checksum, checksum, "sha256", completedAt, "{}", "{}");
+        var connectionId = Guid.NewGuid();
+        context.StorageConnections.Add(new StorageConnection(connectionId, run.TenantId, "Central", "central",
+            StorageOwnership.PlatformManaged, StorageQuotaScopes.Managed, new Dictionary<string, string>(), false, completedAt));
+        artifact.AddReplica(new BackupReplica(Guid.NewGuid(), run.TenantId, artifact.Id, "central", "default",
+            "backup.bak", 1024, checksum, "sha256", "Verified", "ReadBack", completedAt, completedAt,
+            BackupStorageExecutionLocation.Backend, storageConnectionId: connectionId));
+        run.Complete(token, completedAt, new BackupCompletion(BackupStatus.Succeeded, null, artifact, []));
+        await context.SaveChangesAsync();
+    }
+
+    public async Task DuplicateFailureFactAsync(Guid runId)
+    {
+        await using var context = Database.CreatePlatformContext();
+        var failed = await context.BackupLifecycleFacts.SingleAsync(fact => fact.RunId == runId && fact.Kind == "BackupRunFailed");
+        context.BackupLifecycleFacts.Add(new BackupLifecycleFact(Guid.NewGuid(), failed.TenantId, failed.RunId,
+            failed.AttemptId, failed.Kind, failed.At));
+        await context.SaveChangesAsync();
+    }
+
     public async Task<DateTimeOffset?> DigestWatermarkAsync()
     {
         await using var context = Database.CreatePlatformContext();

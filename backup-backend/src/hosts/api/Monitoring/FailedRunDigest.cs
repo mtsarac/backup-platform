@@ -3,6 +3,7 @@ using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Monitoring;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Monitoring;
+using BackupPlatform.Notifications;
 
 namespace BackupPlatform.Api.Monitoring;
 
@@ -12,7 +13,6 @@ public static class FailedRunDigest
 {
     public const string ConditionKey = "runs:digest";
     public const string AuditPath = "/platform/audit";
-    private const int MaximumWorkspaceNameLength = PlatformAlertCondition.MaximumSubjectLength;
 
     public static FailedRunDigestContent? Build(IReadOnlyList<FailedRunDigestRow> rows, int maxRuns, string? publicBaseUrl)
     {
@@ -25,6 +25,7 @@ public static class FailedRunDigest
         var listed = 0;
         foreach (var workspace in workspaces)
         {
+            if (listed >= maxRuns) break;
             var covered = Math.Min(workspace.Count, maxRuns - listed);
             var summary = $"{Head(workspace)} workspace {baseUrl}/platform/tenants/{workspace.TenantId:D}";
             var segment = covered == workspace.Count ? $"{summary} {DetailLinks(workspace, baseUrl)}" : summary;
@@ -91,8 +92,7 @@ public static class FailedRunDigest
 
     private static string OverflowLine(int remaining, string baseUrl) => $"and {remaining} more: {baseUrl}{AuditPath}";
 
-    private static string Shorten(string value) =>
-        value.Length <= MaximumWorkspaceNameLength ? value : value[..(MaximumWorkspaceNameLength - 1)] + "…";
+    private static string Shorten(string value) => NotificationMessageFormatter.Flatten(value);
 
     private sealed record Workspace(
         Guid TenantId, string Name, int Count, Guid JobId, Guid RunId, IReadOnlyList<(string? TerminalReason, int Count)> Causes);

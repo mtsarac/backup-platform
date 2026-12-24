@@ -94,8 +94,24 @@ public sealed class FailedRunDigestTests
         Assert.Equal(30, content.ListedRuns);
         Assert.StartsWith("100 backup runs failed in 10 workspaces.", content.Body);
         Assert.Contains("Workspace 2: 10 failed", content.Body);
-        Assert.Contains("Workspace 3: 10 failed", content.Body);
+        Assert.DoesNotContain("Workspace 3", content.Body);
         Assert.Contains($"and 70 more: {Base}/platform/audit", content.Body);
+    }
+
+    [Fact]
+    public void Workspace_names_are_flattened_without_control_characters_or_broken_surrogates()
+    {
+        var name = "Acme\r\nSpoofed: 99 failed" + new string('a', 100) + "\U0001F600";
+        var content = FailedRunDigest.Build([Row(Acme, name, "StorageUnavailable", 1)], maxRuns: 50, Base);
+
+        Assert.NotNull(content);
+        Assert.DoesNotContain("\r", content.Body);
+        Assert.DoesNotContain("\n", content.Body);
+        Assert.Contains("Acme  Spoofed: 99 failed", content.Body);
+        var surrogate = FailedRunDigest.Build([Row(Acme, new string('a', 99) + "\U0001F600", "StorageUnavailable", 1)], maxRuns: 50, Base);
+        Assert.NotNull(surrogate);
+        Assert.DoesNotContain("\uFFFD", surrogate.Body);
+        Assert.Contains(new string('a', 99) + ": 1 failed", surrogate.Body);
     }
 
     [Fact]

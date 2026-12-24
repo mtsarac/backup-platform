@@ -51,11 +51,21 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 name: "ix_platform_failed_run_digest_entries_completed",
                 table: "platform_failed_run_digest_entries",
                 column: "CompletedAt");
+
+            foreach (var statement in TenantPolicyConvention.EnableStatements("platform_failed_run_digest_entries"))
+            {
+                migrationBuilder.Sql(statement);
+            }
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            foreach (var statement in TenantPolicyConvention.DisableStatements("platform_failed_run_digest_entries"))
+            {
+                migrationBuilder.Sql(statement);
+            }
+
             migrationBuilder.DropTable(
                 name: "platform_failed_run_digest_entries");
 
