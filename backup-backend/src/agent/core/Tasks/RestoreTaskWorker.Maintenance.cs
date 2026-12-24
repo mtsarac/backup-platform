@@ -86,8 +86,8 @@ public sealed partial class RestoreTaskWorker
             report => BackupTaskLease.CallAsync(_identities, null, identity => _client.CompleteAsync(identity, task.AttemptId, report, cancellationToken), cancellationToken),
             delay => _time.ObserveAsync("restore worker", Task.Delay(delay, _time, cancellationToken)),
             _logger, cancellationToken, completion,
-            update => [RestoreTaskResultMapper.Failure(completion.LeaseToken,
-                update ? RestoreAgentFailureCodes.ResultRefused : RestoreAgentFailureCodes.ResultNotAccepted, state)]).ConfigureAwait(false);
+            blamesAgent => [RestoreTaskResultMapper.Failure(completion.LeaseToken,
+                blamesAgent ? RestoreAgentFailureCodes.ResultRefused : RestoreAgentFailureCodes.ResultNotAccepted, state)]).ConfigureAwait(false);
     }
 
     private sealed class TaskProgress : IProgress<RestoreProgress>

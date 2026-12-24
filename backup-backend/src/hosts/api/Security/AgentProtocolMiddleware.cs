@@ -52,13 +52,18 @@ public sealed class AgentProtocolMiddleware(RequestDelegate next, AgentProtocolG
 
     private static async Task EndRefusedBackupAsync(HttpContext context, string reason)
     {
-        if (context.GetEndpoint()!.Metadata.GetMetadata<CompletesBackupAttempt>() is null
+        if (context.GetEndpoint()?.Metadata.GetMetadata<CompletesBackupAttempt>() is null
             || context.RequestServices.GetRequiredService<ICurrentAgent>().Identity is not { } identity
             || !Guid.TryParse(context.Request.RouteValues["attemptId"]?.ToString(), out var attemptId)
             || !context.Request.HasJsonContentType()) return;
         BackupTaskLeaseRequest? request;
         try { request = await context.Request.ReadFromJsonAsync<BackupTaskLeaseRequest>(context.RequestAborted); }
-        catch (JsonException) { return; }
+        catch (Exception exception) when (exception is JsonException or IOException)
+        {
+            context.RequestServices.GetRequiredService<ILogger<AgentProtocolMiddleware>>()
+                .LogWarning("Refused backup attempt {AttemptId} could not be ended: its report is unreadable ({ExceptionType}).", attemptId, exception.GetType().Name);
+            return;
+        }
         if (request is null) return;
         await context.RequestServices.GetRequiredService<BackupOrchestrator>()
             .EndRefusedAsync(identity, attemptId, request.LeaseToken, reason, context.RequestAborted);

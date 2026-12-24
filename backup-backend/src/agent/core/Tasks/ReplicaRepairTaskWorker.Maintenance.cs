@@ -52,9 +52,9 @@ public sealed partial class ReplicaRepairTaskWorker
         return ResultDelivery.SendAsync(
             report => BackupTaskLease.CallAsync(_identities, task.AgentId, identity => _client.CompleteAsync(identity, task.OperationId, report, cancellationToken), cancellationToken),
             delay => Task.Delay(delay, _time, cancellationToken),
-            _logger, cancellationToken, completion, update =>
+            _logger, cancellationToken, completion, blamesAgent =>
             {
-                var refused = Failed(task, update ? RepairFailure.ResultRefused : RepairFailure.ResultNotAccepted, "The platform refused the repair result.");
+                var refused = Failed(task, blamesAgent ? RepairFailure.ResultRefused : RepairFailure.ResultNotAccepted, "The platform refused the repair result.");
                 return orphan is null ? [refused] : [refused with { OrphanKey = orphan, OrphanQuarantine = completion.OrphanQuarantine }, refused];
             });
     }

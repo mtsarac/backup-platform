@@ -183,9 +183,9 @@ public sealed class RestoreCleanupWorker : IAgentTaskSink
             delay => _time.ObserveAsync("restore cleanup", Task.Delay(delay, _time, cancellationToken)),
             _logger, cancellationToken,
             completion,
-            update => [new RestoreCleanupCompletionRequest
+            blamesAgent => [new RestoreCleanupCompletionRequest
             {
                 LeaseToken = completion.LeaseToken, Outcome = "Failed",
-                FailureCode = update ? RestoreAgentFailureCodes.ResultRefused : RestoreAgentFailureCodes.ResultNotAccepted
+                FailureCode = blamesAgent ? RestoreAgentFailureCodes.ResultRefused : RestoreAgentFailureCodes.ResultNotAccepted
             }]);
 }

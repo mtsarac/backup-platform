@@ -47,10 +47,10 @@ public sealed partial class DownloadTaskWorker
             report => BackupTaskLease.CallAsync(identities, null, identity => client.CompleteAsync(identity, task.SessionId, report, cancellationToken), cancellationToken),
             delay => Task.Delay(delay, time, cancellationToken),
             logger, cancellationToken, request,
-            update => [request with
+            blamesAgent => [request with
             {
                 Status = "Failed", TransferredBytes = 0, Checksum = null,
-                FailureCode = update ? DownloadAgentFailureCodes.ResultRefused : DownloadAgentFailureCodes.ResultNotAccepted
+                FailureCode = blamesAgent ? DownloadAgentFailureCodes.ResultRefused : DownloadAgentFailureCodes.ResultNotAccepted
             }]).ConfigureAwait(false);
     }
 

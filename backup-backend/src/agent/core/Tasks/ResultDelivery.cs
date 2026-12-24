@@ -25,13 +25,13 @@ internal static class ResultDelivery
             logger.LogWarning("The platform refused the {Report} report {Attempt} of {Attempts} for good (HTTP {StatusCode}).",
                 typeof(T).Name, index + 1, reports.Length, response.Failure.StatusCode);
             if (response.Failure.Kind == AgentBackendFailureKind.Unauthorized) return null;
-            if (index == 0) reports = [result, .. refusalReports(AsksForAgentUpdate(response.Failure))];
+            if (index == 0) reports = [result, .. refusalReports(BlamesAgentVersion(response.Failure))];
             index++;
         }
         return null;
     }
 
-    private static bool AsksForAgentUpdate(AgentBackendFailure failure) =>
+    private static bool BlamesAgentVersion(AgentBackendFailure failure) =>
         failure is { StatusCode: 400, Error: { Error: AgentErrorCodes.InvalidRequest or AgentErrorCodes.ProtocolIncompatible or AgentErrorCodes.ProtocolMissing } error }
         && error.Action != AgentErrorActions.WaitForServerUpgrade;
 }
