@@ -275,7 +275,7 @@ describe('platform notification transports page', () => {
     expect(await axeViolations(document.body)).toEqual([])
   })
 
-  it('shows the redacted test answer and time', async () => {
+  it('shows the queued test notice with the saved redacted destination and time', async () => {
     vi.mocked(api.testWebhookTransport).mockResolvedValue({ deliveryId: 'delivery-1' })
     const user = userEvent.setup()
     serve(email(), webhook({ configured: true, enabled: true, endpoint: 'https://hooks.example.com/alerts/secret-path', authentication: 'hmac', hasSecret: true }))
@@ -283,9 +283,31 @@ describe('platform notification transports page', () => {
     await open(tx('Webhook'))
     const card = within(await screen.findByRole('region', { name: tx('Webhook') }))
     await user.click(card.getByRole('button', { name: tx('Deneme gönder') }))
-    expect(await screen.findByText(/https:\/\/hooks\.example\.com\/…/)).toBeVisible()
+    expect(await screen.findByText(tx('Deneme sıraya alındı'))).toBeVisible()
+    expect(card.getByText(/https:\/\/hooks\.example\.com\/…/)).toBeVisible()
+    expect(card.queryByText(/secret-path/)).not.toBeInTheDocument()
     expect(api.testWebhookTransport).toHaveBeenCalledOnce()
     expect(await axeViolations(document.body)).toEqual([])
+  })
+
+  it('disables the test button while the form has unsaved changes', async () => {
+    vi.mocked(api.testWebhookTransport).mockResolvedValue({ deliveryId: 'delivery-1' })
+    const user = userEvent.setup()
+    serve(email(), webhook({ configured: true, enabled: true, endpoint: 'https://hooks.example.com/alerts', authentication: 'bearer', hasSecret: true }))
+    renderPlatform(<PlatformNotificationTransportsPage />)
+    await open(tx('Webhook'))
+    const card = within(await screen.findByRole('region', { name: tx('Webhook') }))
+    await user.type(card.getByLabelText(tx('Uç nokta (https://…)')), '/draft')
+    expect(card.getByRole('button', { name: tx('Deneme gönder') })).toBeDisabled()
+    await user.click(card.getByRole('button', { name: tx('Vazgeç') }))
+    await user.click(await screen.findByRole('button', { name: tx('Değişiklikleri at') }))
+    expect(await screen.findByRole('button', { name: /^(Değiştir|Kur) - Webhook$/ })).toBeVisible()
+    await open(tx('Webhook'))
+    const reopened = within(await screen.findByRole('region', { name: tx('Webhook') }))
+    await user.click(reopened.getByRole('button', { name: tx('Deneme gönder') }))
+    expect(await screen.findByText(tx('Deneme sıraya alındı'))).toBeVisible()
+    expect(reopened.getByText(/https:\/\/hooks\.example\.com\/…/)).toBeVisible()
+    expect(api.testWebhookTransport).toHaveBeenCalledOnce()
   })
 
   it('shows no webhook mutating control below 1024 px', async () => {

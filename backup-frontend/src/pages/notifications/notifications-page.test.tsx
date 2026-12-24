@@ -364,7 +364,7 @@ describe('delivery history', () => {
     mount('/?tab=deliveries')
     await openTab(user, 'Gönderim geçmişi')
     await pickFilter(user, 'Durum', 'Başarısız')
-    await pickFilter(user, 'Kanal türü', 'Web Kancası')
+    await pickFilter(user, 'Kanal türü', 'Webhook')
     await pickFilter(user, 'Olay türü', 'Test bildirimi')
     await waitFor(() => expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', expect.objectContaining({ status: 'failed', kind: 'webhook', eventType: 'test' }), expect.anything()))
     const empty = screen.getByText('Aramayla eşleşen kayıt yok.').parentElement!
@@ -425,7 +425,7 @@ describe('delivery history', () => {
     await screen.findByText(/build-01/)
     expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 1, pageSize: 25, status: undefined, kind: undefined, eventType: undefined }, expect.anything())
     await pickFilter(user, 'Durum', 'Başarısız')
-    await pickFilter(user, 'Kanal türü', 'Web Kancası')
+    await pickFilter(user, 'Kanal türü', 'Webhook')
     await pickFilter(user, 'Olay türü', 'Test bildirimi')
     await waitFor(() => expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 1, pageSize: 25, status: 'failed', kind: 'webhook', eventType: 'test' }, expect.anything()))
   })

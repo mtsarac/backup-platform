@@ -207,7 +207,6 @@ export function SmsTransportCard({ transport, onCancel, onDirtyChange }: { trans
 
 const webhookAuthLabels: Record<WebhookAuthentication, string> = { get none() { return tx("Yok") }, get bearer() { return tx("Bearer token") }, get hmac() { return tx("HMAC imza") } }
 
-
 export function WebhookTransportCard({ transport, onCancel, onDirtyChange }: { transport: WebhookTransport } & OpenFormProps) {
   useLanguage()
   const formId = useId()
@@ -236,30 +235,32 @@ export function WebhookTransportCard({ transport, onCancel, onDirtyChange }: { t
   }
 
   function sendTest() {
-    test.mutate(undefined, { onSuccess: () => setTested({ target: redactedEndpoint(trimmed || transport.endpoint), at: new Date().toISOString() }) })
+    test.mutate(undefined, { onSuccess: () => setTested({ target: redactedEndpoint(transport.endpoint), at: new Date().toISOString() }) })
   }
 
   const status = transportVerdict(transport)
   return <Section card headingRef={focusOnMount} title={tx("Webhook")} description={tx("Platform uyarıları bu adrese gönderilir. Gizli değer asla gösterilmez.")} headerClassName="flex-nowrap" actions={<StatusBadge level={status.level}>{status.label}</StatusBadge>}>
-    <div className="space-y-4">
+    <div className="space-y-3">
       <form id={formId} onSubmit={submit} noValidate className="space-y-3">
         <CheckField label={tx("Webhook aktarımı etkin")} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
-        <Field label={tx("Uç nokta (https://…)")} hint={tx("Yalnızca HTTPS adresi kabul edilir; sorgu dizisi veya parola eklemeyin.")} error={endpointError}>
+        <Field label={tx("Uç nokta (https://…)")} error={endpointError}>
           {(control) => <TextInput {...control} value={endpoint} autoComplete="off" onChange={(event) => setEndpoint(event.target.value)} />}
         </Field>
         <Field label={tx("Kimlik doğrulama")}>{(control) => <Select {...control} value={authentication} onChange={(event) => setAuthentication(event.target.value as WebhookAuthentication)}>{(Object.keys(webhookAuthLabels) as WebhookAuthentication[]).map((item) => <option key={item} value={item}>{webhookAuthLabels[item]}</option>)}</Select>}</Field>
         <TechnicalDetails items={secretItems(transport)} />
         {save.isError && <ErrorNotice error={save.error} />}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex gap-2">
           <Button type="submit" disabled={save.isPending || Boolean(endpointError)}>{save.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button>
           <Button type="button" variant="outline" disabled={save.isPending} onClick={onCancel}>{tx('Vazgeç')}</Button>
-          <Button type="button" variant="outline" disabled={!transport.configured || test.isPending} onClick={sendTest}>{test.isPending ? tx('Gönderiliyor…') : tx('Deneme gönder')}</Button>
         </div>
       </form>
-      {test.error && <ErrorNotice error={test.error} />}
-      {tested && <Notice tone="success" title={tx('Deneme gönderildi')}>
-        {tx('Yanıt (kısaltıldı): {0} · Saat: {1}', { '0': tested.target, '1': formatDateTime(tested.at) })} <Link to={platformPaths.failedDeliveries} className="underline">{tx('Başarısız gönderimler')}</Link>
-      </Notice>}
+      <div className="space-y-2">
+        <Button type="button" variant="outline" disabled={!transport.configured || dirty || test.isPending} onClick={sendTest}>{test.isPending ? tx('Gönderiliyor…') : tx('Deneme gönder')}</Button>
+        {test.error && <ErrorNotice error={test.error} />}
+        {tested && <Notice tone="info" title={tx('Deneme sıraya alındı')}>
+          {tx('Hedef: {0} · Saat: {1}. Ulaşmazsa', { '0': tested.target, '1': formatDateTime(tested.at) })} <Link to={platformPaths.failedDeliveries} className="underline">{tx('Başarısız gönderimler')}</Link> {tx('sayfasında görünür.')}
+        </Notice>}
+      </div>
       {authentication !== 'none' && <SecretControl label={tx('Webhook gizli değeri')} transport={transport} onSet={setSecret} onClear={clearSecret} onDraftChange={setSecretTyped} />}
     </div>
   </Section>
