@@ -19,9 +19,15 @@ import { TechnicalDetailsPanel } from '@/components/ui/technical-details-panel'
 import type { TechnicalItem } from '@/components/ui/technical-details'
 import { useLargeScreen, useWideScreen } from '@/hooks/use-large-screen'
 import { actionName } from '@/lib/accessible-name'
+import { formatDateTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { DataList, type Column, type SortState } from './data-list'
 import { Pagination } from './pagination'
+
+export interface DataTableStaleData {
+  lastDataAt?: string | null
+  partial?: boolean
+}
 
 export interface DataTablePagination {
   page: number
@@ -94,6 +100,7 @@ export interface DataTableProps<T> {
   rowActionsLabel?: (row: T) => string
   details?: (row: T) => readonly TechnicalItem[] | undefined
   expansion?: DataTableExpansion<T>
+  staleData?: DataTableStaleData
   className?: string
 }
 export interface DataTableExpansion<T> {
@@ -187,6 +194,14 @@ function Loading({ caption }: { caption: string }) {
   </Card>
 }
 
+function StaleDataLine({ lastDataAt, partial }: DataTableStaleData) {
+  const time = lastDataAt ? formatDateTime(lastDataAt, tx('Bilinmiyor')) : null
+  const text = partial
+    ? time ? tx('Bazı sunucuların listesi güncel değil. En eski güncelleme: {0}', { '0': time }) : tx('Bazı sunucuların listesi güncel değil. Son güncelleme zamanı bilinmiyor.')
+    : time ? tx('Liste güncel değil. Son güncelleme: {0}', { '0': time }) : tx('Liste güncel değil. Son güncelleme zamanı bilinmiyor.')
+  return <p className="min-h-5 text-xs text-muted-foreground">{text}</p>
+}
+
 function FacetFilter({ facet }: { facet: DataTableFacet }) {
   const [open, setOpen] = useState(false)
   const active = facet.options.find(option => option.value === facet.value)
@@ -230,7 +245,7 @@ function Toolbar<T>({ toolbar, columns, hidden, onToggle }: { toolbar: DataTable
   </div>
 }
 
-export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPending, isFetching, error, onRetry, emptyMessage, noResultsMessage, filtering, emptyAction, onClearFilters, toolbar, pagination, columnVisibility = true, selection, rowActions, rowActionsLabel, details, expansion, className }: DataTableProps<T>) {
+export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPending, isFetching, error, onRetry, emptyMessage, noResultsMessage, filtering, emptyAction, onClearFilters, toolbar, pagination, columnVisibility = true, selection, rowActions, rowActionsLabel, details, expansion, staleData, className }: DataTableProps<T>) {
   useLanguage()
   const large = useLargeScreen()
   const wide = useWideScreen()
@@ -295,6 +310,7 @@ export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPen
       </Card>}
       {isPending ? <Loading caption={caption} /> : error ? <ErrorNotice title={tx('Veriler alınamadı')} error={error} onRetry={onRetry} /> : <div aria-busy={isFetching || undefined} className="space-y-4">
         {isFetching && <p role="status" className="sr-only">{tx('Güncelleniyor…')}</p>}
+        {staleData && rows.length > 0 && <StaleDataLine {...staleData} />}
         {body}
         {pagination && <Pagination {...pagination} page={clampTo ?? pagination.page} />}
       </div>}
