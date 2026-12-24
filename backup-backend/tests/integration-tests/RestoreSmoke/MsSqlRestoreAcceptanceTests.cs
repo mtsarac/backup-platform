@@ -35,7 +35,7 @@ public sealed class MsSqlRestoreAcceptanceTests(PostgreSqlFixture database, ITes
         await using var target = new RestoreSmokeSql(targetServer);
         try
         {
-            await source.ExecuteAsync($"CREATE DATABASE {Identifier(sourceName)};");
+            await source.CreateDatabaseAsync(sourceName);
             await source.ExecuteAsync($"""
                 ALTER DATABASE {Identifier(sourceName)} SET RECOVERY SIMPLE;
                 USE {Identifier(sourceName)};
@@ -217,6 +217,11 @@ internal sealed class RestoreSmokeSql : IAsyncDisposable
         await using var command = await CommandAsync(text);
         await command.ExecuteNonQueryAsync();
     });
+    public Task CreateDatabaseAsync(string name) => SqlServerDeadlockRetry.RunAsync(async () =>
+    {
+        await using var command = await CommandAsync($"CREATE DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(name)};");
+        await command.ExecuteNonQueryAsync();
+    }, () => DropAsync(name));
     public Task DropAsync(string name) => SqlServerDeadlockRetry.RunAsync(async () =>
     {
         await using var command = await CommandAsync($"IF DB_ID(@name) IS NOT NULL BEGIN IF DATABASEPROPERTYEX(@name, 'Status') = 'ONLINE' ALTER DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(name)} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(name)}; END;");

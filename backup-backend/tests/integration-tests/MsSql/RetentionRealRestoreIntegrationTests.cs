@@ -131,11 +131,13 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
                     File.SetUnixFileMode(copy, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
                 var path = SqlServerBackupCommandBuilder.QuoteStringLiteral(sql.Staging.ServerDirectory.Value + "/" + staged);
                 var stopAt = at.ToString("yyyy-MM-ddTHH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture);
-                await sql.ExecuteAsync(member.IsLog
+                var statement = member.IsLog
                     ? $"RESTORE LOG [{database}] FROM DISK = {path} WITH NORECOVERY, STOPAT = N'{stopAt}'"
-                    : $"RESTORE DATABASE [{database}] FROM DISK = {path} WITH NORECOVERY, {moves}");
+                    : $"RESTORE DATABASE [{database}] FROM DISK = {path} WITH NORECOVERY, {moves}";
+                if (member == target.Members[0]) await sql.ExecuteCreatingAsync(database, statement);
+                else await sql.ExecuteOnceAsync(statement);
             }
-            await sql.ExecuteAsync($"RESTORE DATABASE [{database}] WITH RECOVERY");
+            await sql.ExecuteOnceAsync($"RESTORE DATABASE [{database}] WITH RECOVERY");
             try
             {
                 return [.. (await sql.QueryAsync($"SELECT Value FROM [{database}].dbo.Rows ORDER BY Value")).Select(value => (int)value[0]!)];

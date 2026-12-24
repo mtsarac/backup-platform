@@ -35,7 +35,7 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
         await using var sql = new RestoreSmokeSql(server);
         try
         {
-            await sql.ExecuteAsync($"CREATE DATABASE [{source}];");
+            await sql.CreateDatabaseAsync(source);
             await sql.ExecuteAsync($"ALTER DATABASE [{source}] SET RECOVERY FULL; CREATE TABLE [{source}].dbo.ledger (id int PRIMARY KEY, note nvarchar(40) NOT NULL);");
             await using var world = await AgentWorld.CreateAsync(database, clock: new MutableClock(live: true), kestrel: true,
                 limits: new AgentRateLimitOptions { PollPerAgent = 600 },
