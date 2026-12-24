@@ -69,7 +69,7 @@ function runTechnicalItems(run: BackupRun): TechnicalItem[] {
     { label: tx("Yeniden deneme durumu"), value: retryStateLabels[retry.state] ?? retry.state },
     ...(run.chain ? [
       { label: tx("Zincir kimliği"), value: run.chain.id },
-      ...run.chain.members.filter(member => member.firstLsn != null && member.lastLsn != null)
+      ...run.chain.members.filter(member => member.runId === run.id && member.firstLsn != null && member.lastLsn != null)
         .map(member => ({ label: tx("{0} LSN aralığı", { '0': statusLabel('backupType', member.backupType) }), value: `${member.firstLsn} - ${member.lastLsn}` })),
       ...(run.chain.brokenReason ? [{ label: tx('Zincir kopma nedeni kodu'), value: run.chain.brokenReason }] : []),
     ] : []),
@@ -161,7 +161,6 @@ function ChainMembersTable({ members, currentRunId, tenantId }: { members: reado
     first: { createdAt: 'desc', backupType: 'asc', sizeBytes: 'desc' },
     defaultSort: { key: 'createdAt', dir: 'desc' },
     filter: backupType ? member => member.backupType === backupType : undefined,
-    pageSize: 3,
   })
   const clear = () => {
     table.setSearch('')
@@ -250,8 +249,9 @@ function BackupDetail({ id }: { id: string }) {
   const latest = run?.attempts.at(-1)
   const failureCode = run && (run.reasonCode ?? run.retry.lastFailureCode ?? (run.status === 'AgentLost' ? 'AgentLost' : null))
   const failure = describeFailure(failureCode)
+  const chainBroken = failureCode === 'ChainBroken'
   const broken = run?.chain?.admissionState === 'Broken' ? describeFailure(run.chain.brokenReason) : undefined
-  const retryable = (run: BackupRun) => canRetryRun(run.status) && run.currentAttemptNumber < run.retry.maxAttempts
+  const retryable = (run: BackupRun) => !chainBroken && canRetryRun(run.status) && run.currentAttemptNumber < run.retry.maxAttempts
   const failureNotice = (run: BackupRun) => ({
     title: tx("Yedekleme denemesi başarısız oldu"), ...failure,
     onAction: failure.actionKind && failure.actionKind !== 'retry' && (failure.actionKind !== 'backupNow' || (large && retryable(run))) ? () => {
@@ -282,7 +282,7 @@ function BackupDetail({ id }: { id: string }) {
       </div>
       <QueryState isPending={query.isPending} error={query.error} empty={!query.isPending && !run} emptyState={<EmptyState icon={History} message={tx("Bu yedekleme denemesi bulunamadı. Yedekleme denemeleri listesinden yeniden seçin.")} action={<Link className={buttonVariants()} to={`/tenants/${tenantId}/backup-runs`}>{tx("Yedekleme denemeleri")}</Link>} />}>
         {run && <>
-          {tab !== 'replication' && tab !== 'files' && <Card as="dl" padding="lg" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {tab === 'summary' && <Card as="dl" padding="lg" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <FactCard label={tx('Yedek sonucu')}><StatusBadge status={run.status} className="whitespace-nowrap" /></FactCard>
             <FactCard label={tx('Bütünlük')}>{facts ? <StatusBadge level={facts.integrity.level} className="whitespace-nowrap">{facts.integrity.label}</StatusBadge> : <span className="whitespace-nowrap">{tx('Ölçülmedi')}</span>}{facts?.integrity.text && <p className="break-words text-muted-foreground">{facts.integrity.text}</p>}</FactCard>
             <FactCard label={tx('Doğrulanmış kopyalar')}>{facts ? <StatusBadge level={facts.verifiedCopies.level} className="whitespace-nowrap">{facts.verifiedCopies.label}</StatusBadge> : <span className="whitespace-nowrap">{tx('Bilinmiyor')}</span>}{facts?.verifiedCopies.text && <p className="break-words text-muted-foreground">{facts.verifiedCopies.text}</p>}</FactCard>
@@ -306,11 +306,9 @@ function BackupDetail({ id }: { id: string }) {
               {isFeatureEnabled('sizeAnomaly') && run.sizeAnomalyStatus === 'SizeAnomalyWarning' && <Notice tone="warning">{tx("Yedek başarıyla tamamlandı. Boyut uyarısı yedeği geçersiz kılmaz; beklenmeyen veri değişikliklerini inceleyin.")}</Notice>}
               {isFeatureEnabled('sizeAnomaly') && run.sizeAnomalyStatus === 'BaselinePending' && <p className="text-sm text-muted-foreground">{tx("Karşılaştırma için en az 3 önceki başarılı yedek gerekir.")}</p>}
               <SizeAnomalyComparison run={run} />
-              {(run.status === 'Failed' || run.status === 'AgentLost') && (run.chain?.admissionState === 'Broken'
-                ? <Notice tone="warning" role="alert">{[failure.what, failure.action].filter(Boolean).join(' ')}</Notice>
-                : failure.certificateUntrusted && large
-                  ? <TrustJobCertificate jobId={run.jobId}>{trust => <ErrorNotice {...failureNotice(run)} trust={trust} />}</TrustJobCertificate>
-                  : <ErrorNotice {...failureNotice(run)} />)}
+              {(run.status === 'Failed' || run.status === 'AgentLost') && (failure.certificateUntrusted && large
+                ? <TrustJobCertificate jobId={run.jobId}>{trust => <ErrorNotice {...failureNotice(run)} trust={trust} />}</TrustJobCertificate>
+                : <ErrorNotice {...failureNotice(run)} />)}
               <StagingSpaceFailure attempt={latest} />
               {run.status === 'RetryPending' && <Notice tone="warning">{tx("Otomatik yeniden deneme bekleniyor. Sonraki deneme:")}{' '}{formatDateTime(run.retry.nextAttemptAt)}. {describeFailure(run.retry.lastFailureCode).what}</Notice>}
               {run.status === 'CancellationRequested' && <Notice tone="warning">{tx("İptal istendi; yedekleme denemesi henüz iptal edilmiş değildir. Yedekleme bilgisayarı sonucu bildirdiğinde durum güncellenir.")}</Notice>}

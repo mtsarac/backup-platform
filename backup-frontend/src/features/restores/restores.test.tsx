@@ -1713,17 +1713,21 @@ describe('restore detail chain and parts', () => {
     expect(within(table).getAllByRole('row')).toHaveLength(2)
   })
 
-  it('keeps the chain id and part LSN numbers under collapsed technical details', async () => {
+  it('keeps the chain id and only the failed part LSN range under collapsed technical details', async () => {
+    const partWithLsn = (ordinal: number, outcome: string, firstLsn: number, lastLsn: number) =>
+      ({ id: `part-${ordinal}`, ordinal, artifactId: `artifact-${ordinal}`, replicaId: `replica-${ordinal}`, backupType: 'TransactionLog',
+        firstLsn, lastLsn, outcome, createdAt: '2026-10-08T12:00:00Z', completedAt: '2026-10-08T12:05:00Z' })
     vi.mocked(RestoreApi.getRestore).mockResolvedValue({
-      ...sampleRestore, status: 'Succeeded', chainId,
-      parts: [{ id: 'part-1', ordinal: 1, artifactId: 'artifact-1', replicaId: 'replica-1', backupType: 'Full', firstLsn: 1000, lastLsn: 2000, outcome: 'Applied', createdAt: '2026-10-08T12:00:00Z', completedAt: '2026-10-08T12:05:00Z' }],
-      result: { preCheck: [], warnings: [], fileMappings: [], checksumVerified: true, backupVerified: true, parts: [part(1, 'Full', 'Applied')] },
+      ...sampleRestore, status: 'Failed', chainId,
+      parts: [partWithLsn(1, 'Applied', 1000, 2000), partWithLsn(2, 'Failed', 3000, 4000)],
+      result: { preCheck: [], warnings: [], fileMappings: [], checksumVerified: true, backupVerified: true, parts: [part(1, 'Full', 'Applied'), part(2, 'TransactionLog', 'Failed', 'replica-checksum-mismatch')] },
     } as unknown as RestoreView)
     renderWithClient(detailRoutes, detailUrl)
     await screen.findByRole('heading', { level: 1, name: /Geri yükleme · RestoredSalesDB/ })
     await userEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
     const details = within(screen.getByRole('region', { name: 'Teknik ayrıntılar' }))
     expect(details.getByText(chainId)).toBeInTheDocument()
-    expect(details.getByText('1000 - 2000')).toBeInTheDocument()
+    expect(details.getByText('3000 - 4000')).toBeInTheDocument()
+    expect(details.queryByText('1000 - 2000')).not.toBeInTheDocument()
   })
 })

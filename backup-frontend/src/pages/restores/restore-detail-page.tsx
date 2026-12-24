@@ -71,14 +71,13 @@ function RestorePartsTable({ parts, backupDate }: { parts: readonly RestorePartR
     first: { ordinal: 'asc', backupType: 'asc', outcome: 'asc' },
     defaultSort: { key: 'ordinal', dir: 'asc' },
     filter: outcome ? part => part.outcome === outcome : undefined,
-    pageSize: 5,
   })
   const clear = () => {
     table.setSearch('')
     setOutcome('')
   }
   const columns: Column<RestorePartRow>[] = [
-    { key: 'ordinal', header: tx('Parça'), sortable: true, numeric: true, render: part => tx('{0}. parça', { '0': part.ordinal }) },
+    { key: 'ordinal', header: tx('Parça'), sortable: true, width: 'w-28', render: part => tx('{0}. parça', { '0': part.ordinal }) },
     { key: 'backupType', header: tx('Yedek türü'), sortable: true, render: part => statusLabel('backupType', part.backupType) },
     { key: 'outcome', header: tx('Sonuç'), sortable: true, render: part => <StatusBadge domain="restorePartOutcome" status={part.outcome} /> },
     { key: 'reason', header: tx('Neden'), wrap: true, render: part => part.outcome === 'Failed' ? (part.failureCode ? describeFailure(part.failureCode, 'restore').what : tx('Bu parça uygulanamadı.')) : '-' },
@@ -107,7 +106,7 @@ function technicalItems(restore: RestoreView): TechnicalItem[] {
     { label: tx('Yedek kopyası kimliği'), value: restore.replicaId },
     ...(restore.target.host ? [{ label: tx('Hedef sunucu'), value: target }] : []),
     ...(restore.chainId ? [{ label: tx('Zincir kimliği'), value: restore.chainId }] : []),
-    ...(restore.parts ?? []).filter(part => part.firstLsn != null && part.lastLsn != null)
+    ...(restore.parts ?? []).filter(part => part.outcome === 'Failed' && part.firstLsn != null && part.lastLsn != null)
       .map(part => ({ label: tx('{0}. parça LSN aralığı', { '0': part.ordinal }), value: `${part.firstLsn} - ${part.lastLsn}` })),
     ...(restore.reason ? [{ label: tx('Sunucu mesajı'), value: restore.reason }] : []),
     ...(restore.targetState ? [{ label: tx('Hedef durumu kodu'), value: restore.targetState }] : []),

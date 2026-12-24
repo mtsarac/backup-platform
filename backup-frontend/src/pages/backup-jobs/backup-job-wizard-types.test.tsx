@@ -137,7 +137,7 @@ describe('wizard backup types and schedules', () => {
     mount()
     await scheduleStep()
     fireEvent.click(screen.getByRole('switch', { name: 'Fark yedeği' }))
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('Sıradaki tam yedek, sonraki fark ve işlem günlüğü yedeklerin temeli olur.')
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Sıradaki tam yedek, sonraki fark ve işlem günlüğü yedeklerinin temeli olur.')
     fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
     expect(screen.getByRole('switch', { name: 'Fark yedeği' })).not.toBeChecked()
     fireEvent.click(screen.getByRole('switch', { name: 'Fark yedeği' }))

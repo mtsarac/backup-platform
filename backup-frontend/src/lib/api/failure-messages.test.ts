@@ -313,6 +313,8 @@ describe('restore part and chain reasons', () => {
       expect(description.what).not.toBe(code)
       expect(description.action).toMatch(/Yeni bir tam yedek alın/)
     })
+})
+
 describe('delivery failure scope', () => {
   it('keeps shared codes general outside notifications and delivery-specific inside them', () => {
     expect(failureMessage('timeout')).toBe('Zaman aşımına uğradı.')

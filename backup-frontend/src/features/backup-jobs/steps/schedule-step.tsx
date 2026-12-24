@@ -65,7 +65,7 @@ function CopyOnlyConfirm({ open, onClose, onConfirm }: { open: boolean; onClose:
   useLanguage()
   return <ConfirmDialog open={open} onClose={onClose} pending={false} destructive={false}
     title={tx('Bağımsız kopya (copy-only) kapatılsın mı?')}
-    consequence={{ what: tx('Sıradaki tam yedek, sonraki fark ve işlem günlüğü yedeklerin temeli olur.'), who: tx('Bu işin koruduğu veritabanının yedekleri ve geri yükleme noktaları etkilenir.'), reversible: tx('Copy-only yeniden açılabilir; ancak zincir başladıktan sonra fark ve işlem günlüğü yedeklerini kapatmanız gerekir.') }}
+    consequence={{ what: tx('Sıradaki tam yedek, sonraki fark ve işlem günlüğü yedeklerinin temeli olur.'), who: tx('Bu işin koruduğu veritabanının yedekleri ve geri yükleme noktaları etkilenir.'), reversible: tx('Copy-only yeniden açılabilir; ancak zincir başladıktan sonra fark ve işlem günlüğü yedeklerini kapatmanız gerekir.') }}
     confirmLabel={tx('Bağımsız kopyayı kapat ve devam et')} onConfirm={onConfirm} />
 }
 
@@ -247,7 +247,7 @@ export function BackupTypesQuestion({ form, headingLevel }: Props) {
       </div>
       <div className="mt-5 space-y-3">
         {logOn && (simpleNames.length ? simpleNotice : neutralNotice)}
-        {values.confirmAnchor && <Notice tone="info">{tx('Bağımsız kopya kapalı. Sıradaki tam yedek, sonraki fark ve işlem günlüğü yedeklerin temeli olur.')}</Notice>}
+        {values.confirmAnchor && <Notice tone="info">{tx('Bağımsız kopya kapalı. Sıradaki tam yedek, sonraki fark ve işlem günlüğü yedeklerinin temeli olur.')}</Notice>}
       </div>
     </Question>
     <CopyOnlyConfirm open={pending !== null} onClose={close} onConfirm={confirm} />
