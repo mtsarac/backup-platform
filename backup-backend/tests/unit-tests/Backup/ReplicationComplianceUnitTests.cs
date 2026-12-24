@@ -343,7 +343,7 @@ public sealed class ReplicationComplianceUnitTests
     public void A_completion_whose_chain_type_differs_from_the_run_type_is_refused(string chainType, bool accepted)
     {
         var request = Completion([ReplicaOf("central", Central), ReplicaOf("sftp", Sftp)], [Verified("central", Central), Verified("sftp", Sftp), Failed("google-drive", Drive)]);
-        request = request with { Artifact = request.Artifact! with { Chain = new BackupPlatform.Contracts.Backups.BackupChainMetadata { BackupType = chainType } } };
+        request = request with { Artifact = request.Artifact! with { Chain = new BackupPlatform.Contracts.Backups.BackupChainMetadata { BackupType = chainType, SourceUtcOffsetMinutes = 0 } } };
 
         Assert.Equal(accepted, BackupInputValidation.IsValidCompletion(request, Snapshot(2), BackupTypes.Full));
     }
