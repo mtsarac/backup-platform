@@ -23288,6 +23288,12 @@
             ],
             "format": "int64"
           },
+          "clearReservedFreeBytes": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
           "enabled": {
             "type": [
               "null",

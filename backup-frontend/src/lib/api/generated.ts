@@ -16454,6 +16454,7 @@ export interface components {
             rootDirectory?: null | string;
             /** Format: int64 */
             reservedFreeBytes?: null | number;
+            clearReservedFreeBytes?: null | boolean;
             enabled?: null | boolean;
             mountCheck?: null | components["schemas"]["StorageAreaMountCheckRequest"];
         };

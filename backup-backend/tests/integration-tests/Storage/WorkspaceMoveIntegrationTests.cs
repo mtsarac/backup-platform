@@ -317,7 +317,7 @@ public sealed class WorkspaceMoveIntegrationTests(PostgreSqlFixture fixture) : I
         var deleted = await administration.DeleteAsync(scenario.Target.Id, scenario.Tenant.Account.UserId, CancellationToken.None);
         Assert.Equal(StorageAreaOutcome.AreaHasPendingMove, deleted.Outcome);
         var retargeted = await administration.UpdateAsync(scenario.Target.Id,
-            new StorageAreaEdit(null, Path.Combine(_root, "elsewhere"), null, null, false, null, null),
+            new StorageAreaEdit(null, Path.Combine(_root, "elsewhere"), null, null, false, false, null, null),
             scenario.Tenant.Account.UserId, CancellationToken.None);
         Assert.Equal(StorageAreaOutcome.AreaHasPendingMove, retargeted.Outcome);
 
