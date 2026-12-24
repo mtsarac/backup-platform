@@ -195,6 +195,30 @@ describe('platform notification transports page', () => {
     expect(screen.getByRole('button', { name: 'Yeniden dene' })).toBeVisible()
   })
 
+  it('keeps the retention row with one error when the transports cannot be loaded', async () => {
+    vi.mocked(api.getTransports).mockRejectedValue(new Error('down'))
+    renderPlatform(<PlatformNotificationTransportsPage />)
+    expect(await screen.findByRole('button', { name: actionName('Değiştir', 'Bildirim geçmişi saklama süresi') })).toBeVisible()
+    expect(screen.getAllByRole('button', { name: 'Yeniden dene' })).toHaveLength(1)
+  })
+
+  it('closes without a question after saving values typed with spaces around them', async () => {
+    const saved = email({ host: 'smtp.example.com', port: 587, fromAddress: 'noreply@example.com' })
+    vi.mocked(api.updateEmailTransport).mockImplementation(async () => { serve(saved); return saved })
+    const user = userEvent.setup()
+    renderPlatform(<PlatformNotificationTransportsPage />)
+    await open()
+    await user.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
+    await user.type(await screen.findByLabelText('Sunucu'), ' smtp.example.com ')
+    await user.type(screen.getByLabelText('Gönderen adresi'), ' noreply@example.com ')
+    await user.type(screen.getByLabelText('Gönderen adı'), '  ')
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }))
+    await waitFor(() => expect(screen.getByLabelText('Sunucu')).toHaveValue('smtp.example.com'))
+    await user.click(screen.getByRole('button', { name: 'Vazgeç' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: opener() })).toBeVisible()
+  })
+
   it.each([1023, 1024])('offers the transport forms only from 1024 px (%i)', async (width) => {
     setViewportWidth(width)
     renderPlatform(<PlatformNotificationTransportsPage />)

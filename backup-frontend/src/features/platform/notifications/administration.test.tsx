@@ -82,7 +82,7 @@ describe('notification administration', () => {
     await user.click(screen.getByRole('button', { name: /İşlemler/ }))
     await user.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
     const panel = within(await screen.findByRole('dialog'))
-    expect(panel.getByText(/Yedekleme.*Sunucu A|Backup.*Sunucu A/)).toBeInTheDocument()
+    expect(panel.getByText(/Sunucu A · .*(Yedekleme|Backup)/)).toBeInTheDocument()
     expect(panel.getByText(/E-posta · a\*\*\*@example\.com/)).toBeInTheDocument()
   })
 

@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react'
 import { QueryState } from '@/components/data/query-state'
 import { Button } from '@/components/ui/button'
 import { DesktopNotice, Notice } from '@/components/ui/notice'
@@ -6,6 +5,7 @@ import { Section, SettingRow, SettingRows } from '@/components/ui/section'
 import { TechnicalDetails } from '@/components/ui/technical-details'
 import { DiscardDialog, UnsavedChangesGuard } from '@/features/backup-jobs/discard-changes-link'
 import { useLargeScreen } from '@/hooks/use-large-screen'
+import { useOpenRow } from '@/hooks/use-open-row'
 import { actionName } from '@/lib/accessible-name'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
 import { tx, useLanguage } from '@/lib/i18n'
@@ -22,33 +22,20 @@ export function TenantSecurity({ tenantId, tenantName, editable }: { tenantId: s
   const canEdit = editable && large
   const encryption = useTenantEncryption(tenantId)
   const keys = useWrapKeys(tenantId)
-  const [open, setOpen] = useState<Open | null>(null)
-  const [dirty, setDirty] = useState(false)
-  const [discarding, setDiscarding] = useState(false)
-  const openers = useRef(new Map<Open, HTMLButtonElement | null>())
-  const last = useRef<Open | null>(null)
-  useEffect(() => {
-    if (!open && last.current) openers.current.get(last.current)?.focus()
-    last.current = open
-  }, [open])
-  const close = () => {
-    setDiscarding(false)
-    setDirty(false)
-    setOpen(null)
-  }
-  const opener = (name: Open, label: string, title: string) => <Button ref={(node) => { openers.current.set(name, node) }} variant="outline" size="sm" aria-label={actionName(label, title)} onClick={() => setOpen(name)}>{label}</Button>
+  const row = useOpenRow<Open>()
+  const opener = (name: Open, label: string, title: string) => <Button ref={row.opener(name)} variant="outline" size="sm" aria-label={actionName(label, title)} onClick={() => row.show(name)}>{label}</Button>
   const data = encryption.data
 
-  if (open) return <div className="space-y-4">
-    <Button type="button" variant="ghost" onClick={() => dirty ? setDiscarding(true) : close()}>{tx('Vazgeç')}</Button>
+  if (row.open) return <div className="space-y-4">
+    <Button type="button" variant="ghost" onClick={row.cancel}>{tx('Vazgeç')}</Button>
     {!large && <DesktopNotice />}
-    {open === 'keys'
+    {row.open === 'keys'
       ? <WrapKeysSection tenantId={tenantId} tenantName={tenantName} editable={editable} />
       : data && <fieldset disabled={!large} className="min-w-0 space-y-4">
-        <RecoveryKeyManager tenantId={tenantId} tenantName={tenantName} encryption={data} platformView onDirtyChange={setDirty} />
+        <RecoveryKeyManager tenantId={tenantId} tenantName={tenantName} encryption={data} platformView onDirtyChange={row.setDirty} />
       </fieldset>}
-    <UnsavedChangesGuard dirty={dirty} />
-    <DiscardDialog open={discarding} title={tx('Değişiklikler kaydedilmedi')} onClose={() => setDiscarding(false)} onDiscard={close} />
+    <UnsavedChangesGuard dirty={row.dirty} />
+    <DiscardDialog open={row.discarding} title={tx('Değişiklikler kaydedilmedi')} onClose={row.keep} onDiscard={row.close} />
   </div>
 
   const active = keys.data?.items.find((key) => key.state === 'Active')

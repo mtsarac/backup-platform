@@ -22,7 +22,7 @@ const listConfig = {
   search: true,
   sort: { first: { createdAt: 'desc', kind: 'asc', eventType: 'asc', channel: 'asc', attempts: 'desc' }, default: { key: 'createdAt', dir: 'desc' } },
 } as const
-const eventText = (item: FailedDelivery) => `${eventTypeLabels[item.eventType as keyof typeof eventTypeLabels] ?? item.eventType} · ${item.subjectName}`
+const eventText = (item: FailedDelivery) => [item.subjectName, eventTypeLabels[item.eventType as keyof typeof eventTypeLabels] ?? item.eventType].filter(Boolean).join(' · ')
 const channelText = (item: FailedDelivery) => `${item.channelName} · ${item.targetDisplay}`
 
 export function NotificationAdministration() {
@@ -33,7 +33,7 @@ export function NotificationAdministration() {
   const retry = useMutation({ mutationFn: (id: string) => apiRequest<void>(`platform/notifications/deliveries/${encodeURIComponent(id)}/retry`, { method: 'POST' }), onSuccess: () => client.invalidateQueries({ queryKey: failedDeliveryKeys.all }) })
 
   const columns: Column<FailedDelivery>[] = [
-    { key: 'eventType', card: 'title', header: tx('Olay'), sortable: true, render: item => <span className="font-medium">{eventText(item)}</span> },
+    { key: 'eventType', card: 'title', header: tx('Olay'), sortable: true, width: 'w-2/5', render: item => <span className="font-medium">{eventText(item)}</span> },
     { key: 'channel', header: tx('Kanal'), sortable: true, render: channelText },
     { key: 'tenant', header: tx('Çalışma alanı'), hiddenByDefault: true, render: item => item.tenantId },
     { key: 'createdAt', header: tx('Zaman'), sortable: true, render: item => formatDateTime(item.createdAt) },

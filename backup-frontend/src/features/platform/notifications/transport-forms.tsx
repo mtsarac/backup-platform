@@ -97,7 +97,14 @@ export function EmailTransportCard({ transport, onCancel, onDirtyChange }: { tra
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (valid) save.mutate({ enabled, host: host.trim(), port: portNumber, security, username: blank(username), fromAddress: fromAddress.trim(), fromName: blank(fromName) })
+    if (valid) save.mutate({ enabled, host: host.trim(), port: portNumber, security, username: blank(username), fromAddress: fromAddress.trim(), fromName: blank(fromName) }, {
+      onSuccess: (saved) => {
+        setHost(saved.host ?? '')
+        setUsername(saved.username ?? '')
+        setFromAddress(saved.fromAddress ?? '')
+        setFromName(saved.fromName ?? '')
+      },
+    })
   }
 
   const status = transportVerdict(transport)
@@ -155,6 +162,13 @@ export function SmsTransportCard({ transport, onCancel, onDirtyChange }: { trans
     save.mutate({
       enabled, provider: 'generic-http', endpoint: endpoint.trim(), authentication,
       username: authentication === 'basic' ? blank(username) : null, headerName: authentication === 'header' ? blank(headerName) : null, sender: blank(sender),
+    }, {
+      onSuccess: (saved) => {
+        setEndpoint(saved.endpoint ?? '')
+        setUsername(saved.username ?? '')
+        setHeaderName(saved.headerName ?? '')
+        setSender(saved.sender ?? '')
+      },
     })
   }
 

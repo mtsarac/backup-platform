@@ -14,7 +14,7 @@ export function useNotificationTransports() {
   return useQuery({ queryKey: transportKeys.all, queryFn: ({ signal }) => getTransports(signal) })
 }
 
-function useTransportMutation<V>(fn: (variables: V) => Promise<unknown>, secret = false) {
+function useTransportMutation<V, R>(fn: (variables: V) => Promise<R>, secret = false) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: fn,
