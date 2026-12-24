@@ -62,7 +62,7 @@ export function AgentLogs({ tenantId, agentId, jobId, runId }: Scope) {
     link.click()
     URL.revokeObjectURL(url)
   }
-  return <Section card flush title={tx('Bilgisayar günlükleri')} description={tx('En fazla son 1000 kayıt gösterilir.')} actions={<>
+  return <Section flush title={tx('Bilgisayar günlükleri')} description={tx('En fazla son 1000 kayıt gösterilir.')} actions={<>
     <CheckField label={tx('Canlı takip')} checked={tail} onChange={event => setTail(event.target.checked)} />
     <Button variant="outline" onClick={() => void query.refetch()}>{tx('Yenile')}</Button>
     <Button variant="outline" disabled={!query.data?.length} onClick={download}>{tx('İndir')}</Button>

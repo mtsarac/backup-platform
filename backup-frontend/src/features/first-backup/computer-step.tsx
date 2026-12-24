@@ -65,7 +65,7 @@ export function ComputerStep({ tenantId, onOnline }: { tenantId: string; onOnlin
     finally { if (!controller.signal.aborted) setPending(false) }
   }
 
-  return <Section card title={tx('Yedekleme bilgisayarı ekle')} description={tx('Yedekleri alacak bilgisayara küçük bir program kurulur.')}><div className="space-y-4">
+  return <Section title={tx('Yedekleme bilgisayarı ekle')} description={tx('Yedekleri alacak bilgisayara küçük bir program kurulur.')}><div className="space-y-4">
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label={tx('Bilgisayarın adı')} hint={tx('Listede bilgisayarı bu adla tanırsınız.')} required>{control => <TextInput {...control} required autoFocus value={name} maxLength={200} onChange={event => setName(event.target.value)} />}</Field>
       <Field label={tx('İşletim sistemi')}>{control => <Select {...control} value={platform} onChange={event => setPlatform(event.target.value as AgentPlatform)}><option>Windows</option><option>Linux</option></Select>}</Field>

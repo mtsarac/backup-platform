@@ -71,7 +71,7 @@ export function NotificationAdministration() {
     active: state.filtering,
     onClear: state.clear,
   }
-  return <Section card flush title={tx('Başarısız bildirim gönderimleri')}>
+  return <Section flush title={tx('Başarısız bildirim gönderimleri')}>
           {retry.error && <ErrorNotice error={retry.error} />}
           <DataTable caption={tx('Başarısız bildirim gönderimleri')} rows={failed.data?.items ?? []} columns={columns} keyExtractor={item => item.id} sort={sortProps(state)} details={details}
             toolbar={failed.data && (failed.data.items.length > 0 || state.filtering) ? toolbar : undefined}
@@ -100,7 +100,7 @@ export function RetentionForm({ days: saved, onCancel, onDirtyChange }: { days: 
   const dirty = value !== String(saved)
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
   function submit(event: FormEvent) { event.preventDefault(); if (valid) save.mutate(daysNumber) }
-  return <Section card headingRef={focusOnMount} title={tx('Bildirim geçmişi saklama süresi')} description={tx('Bildirim geçmişi bu süreden sonra silinir; denetim geçmişi etkilenmez.')}>
+  return <Section headingRef={focusOnMount} title={tx('Bildirim geçmişi saklama süresi')} description={tx('Bildirim geçmişi bu süreden sonra silinir; denetim geçmişi etkilenmez.')}>
     <form onSubmit={submit} noValidate className="space-y-3">
       <Field label={tx('Saklama süresi (gün)')} hint={tx('1 ile 36500 arasında bir tam sayı girin.')} required>
         {(control) => <TextInput {...control} type="number" min={1} max={36500} step={1} required value={value} onChange={(event) => setDays(event.target.value)} />}

@@ -12,7 +12,7 @@ export function CertificatesSection() {
   useLanguage()
   const status = useSystemStatus()
   const entries = [...(status.data?.certificates ?? [])].sort((a, b) => sourceOrder.indexOf(a.source) - sourceOrder.indexOf(b.source))
-  return <Section card title={tx('Sertifikalar')} description={tx('Bilgisayar, veren ve genel HTTPS sertifikalarının durumu.')}>
+  return <Section title={tx('Sertifikalar')} description={tx('Bilgisayar, veren ve genel HTTPS sertifikalarının durumu.')}>
     {status.error && <ErrorNotice error={status.error} onRetry={() => void status.refetch()} />}
     {status.isPending && <div className="h-24 animate-pulse rounded-lg bg-muted" />}
     {status.isSuccess && (entries.length === 0

@@ -58,7 +58,7 @@ export function WrapKeysSection({ tenantId, tenantName, editable = true }: { ten
     { key: 'created', header: tx('Oluşturulma'), sortable: true, render: key => <RelativeTime value={key.createdAt} /> },
     { key: 'artifacts', header: tx('Korunan yedek sayısı'), render: key => <span className="tabular-nums">{key.artifactCount}</span> },
   ]
-  return <Section card flush headingRef={focusOnMount} title={tx("Şifreleme anahtarları")} description={tx("Anahtarı döndürmek yeni yedeklerde yeni bir anahtar kullanılmasını sağlar. Eski yedekler önceki anahtarla açılmaya devam eder.")}
+  return <Section flush headingRef={focusOnMount} title={tx("Şifreleme anahtarları")} description={tx("Anahtarı döndürmek yeni yedeklerde yeni bir anahtar kullanılmasını sağlar. Eski yedekler önceki anahtarla açılmaya devam eder.")}
     actions={canEdit && <RotateKeyButton tenantId={tenantId} tenantName={tenantName} />}>
     {isForbidden(keys.error)
       ? <AccessDenied what={platformOnlyMessage()} />

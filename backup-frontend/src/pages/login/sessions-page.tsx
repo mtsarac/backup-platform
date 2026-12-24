@@ -81,7 +81,7 @@ export function SessionsPage({ embedded = false }: { embedded?: boolean }) {
   const endAll = <Button variant="destructive" disabled={!sessions.data?.length || pending} onClick={() => { setError(null); setSelected('all') }}>{tx('Tüm oturumları sonlandır')}</Button>
   return <div className="space-y-6">
     {embedded
-      ? <Section card flush title={tx('Oturumlarım')} description={description} actions={endAll}>{list}</Section>
+      ? <Section flush title={tx('Oturumlarım')} description={description} actions={endAll}>{list}</Section>
       : <><PageHeader title={tx('Oturumlarım')} description={description} actions={endAll} tabs={<AccountTabs />} />{list}</>}
     <ConfirmDialog desktopException destructive={false} open={selected !== null} onClose={() => setSelected(null)} title={all ? tx('Tüm oturumlar sonlandırılsın mı?') : tx('Oturum sonlandırılsın mı?')} consequence={{ what: all ? tx('Tüm oturumlarınız sonlandırılır.') : tx('Seçilen oturum sonlandırılır.'), who: all ? tx('Bu cihaz dahil tüm cihazlarda çıkış yapılır.') : selected?.isCurrent ? tx('Bu cihazda çıkış yapılır.') : tx('Seçilen cihazda çıkış yapılır.'), reversible: tx('Yeniden giriş yapabilirsiniz.') }} pending={pending} error={error} onConfirm={() => { void revoke() }} confirmLabel={all ? tx('Tüm oturumları sonlandır') : tx('Oturumu sonlandır')} />
   </div>

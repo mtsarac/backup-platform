@@ -35,7 +35,7 @@ export function JobRuns({ jobId }: { jobId: string }) {
     { key: 'size', sortable: true, numeric: true, header: tx('Boyut'), render: entry => entry.sizeBytes === null ? '-' : formatBytes(entry.sizeBytes) },
     { key: 'duration', sortable: true, numeric: true, header: tx('Süre'), render: entry => formatDuration(entry.startedAt, entry.completedAt) },
   ]
-  return <Section card flush title={tx('Yedekleme denemeleri')}>
+  return <Section flush title={tx('Yedekleme denemeleri')}>
     <DataTable exception="no-search-single-job" rows={entries} columns={columns} keyExtractor={entry => entry.key} caption={tx('Yedekleme denemeleri')} sort={sortProps(state)}
       toolbar={{ facets: [{ key: 'status', label: tx('Durum'), value: state.filters.status, onChange: value => state.setFilter('status', value), options: [{ value: '', label: tx('Tüm durumlar') }, ...runStatuses.map(value => ({ value, label: statusLabel('general', value) }))] }], active: state.filtering, onClear: state.clear }}
       filtering={state.filtering} onClearFilters={state.filtering ? state.clear : undefined}
