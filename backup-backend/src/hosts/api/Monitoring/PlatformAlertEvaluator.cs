@@ -44,13 +44,19 @@ public static class PlatformAlertEvaluator
             silentAgents > 0 ? "Agents have gone silent" : "Agents are reporting again",
             silentAgents > 0 ? $"{silentAgents} agents have not sent a heartbeat within the configured threshold." : "Every agent has sent a heartbeat within the configured threshold.",
             silentAgents));
+        var named = stoppedDeletions.Customers.Take(3).ToList();
+        var names = string.Join(", ", named.Select(customer => $"{customer.Name} ({customer.Copies})"));
+        var extra = stoppedDeletions.Tenants - named.Count;
+        var stoppedBody = stoppedDeletions.Copies == 0
+            ? "No copy deletion is stopped."
+            : names.Length == 0
+                ? $"{stoppedDeletions.Copies} copies in {stoppedDeletions.Tenants} workspaces have stopped deleting and need an administrator."
+                : $"{stoppedDeletions.Copies} copies in {stoppedDeletions.Tenants} workspaces have stopped deleting: {names}{(extra > 0 ? $" and {extra} more" : "")}. An administrator needs to start them again.";
         observations.Add(new PlatformAlertObservation(
             "deletions:stopped", PlatformAlertKind.DeletionStopped, "deletions", null, "Stopped deletions",
             NotificationSeverity.Critical, stoppedDeletions.Copies > 0,
             stoppedDeletions.Copies > 0 ? "Copy deletions have stopped" : "Copy deletions are running again",
-            stoppedDeletions.Copies > 0
-                ? $"{stoppedDeletions.Copies} copies in {stoppedDeletions.Tenants} workspaces have stopped deleting and need an administrator."
-                : "No copy deletion is stopped.",
+            stoppedBody,
             stoppedDeletions.Copies));
         foreach (var certificate in certificates)
         {

@@ -44,18 +44,38 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
     public async Task<StoppedDeletionCounts> CountStoppedDeletionsAsync(CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        var row = await context.Database.SqlQuery<StoppedRow>($"""
-            SELECT COUNT(*)::int AS "Copies", COUNT(DISTINCT "TenantId")::int AS "Tenants"
-            FROM backup_replicas
-            WHERE "Status" = 'DeleteFailed' AND "DeleteNextAttemptAt" IS NULL AND "DeleteAbandonedAt" IS NULL
-            """).SingleAsync(cancellationToken);
-        return new StoppedDeletionCounts(row.Copies, row.Tenants);
+        var rows = await context.Database.SqlQuery<StoppedRow>($"""
+            WITH stopped AS (
+                SELECT r."TenantId", t."Name", COUNT(*)::int AS "Copies"
+                FROM backup_replicas r
+                JOIN tenants t ON t."Id" = r."TenantId"
+                WHERE r."Status" = 'DeleteFailed' AND r."DeleteNextAttemptAt" IS NULL AND r."DeleteAbandonedAt" IS NULL
+                GROUP BY r."TenantId", t."Name"
+            ), ranked AS (
+                SELECT "TenantId", "Name", "Copies",
+                       SUM("Copies") OVER () AS "TotalCopies",
+                       COUNT(*) OVER () AS "TotalTenants",
+                       ROW_NUMBER() OVER (ORDER BY "Copies" DESC, "Name") AS "Rank"
+                FROM stopped
+            )
+            SELECT "TotalCopies"::int AS "Copies", "TotalTenants"::int AS "Tenants", "TenantId", "Name", "Copies" AS "TenantCopies"
+            FROM ranked
+            WHERE "Rank" <= 3
+            ORDER BY "Rank"
+            """).ToListAsync(cancellationToken);
+        return rows.Count == 0
+            ? new StoppedDeletionCounts(0, 0, [])
+            : new StoppedDeletionCounts(rows[0].Copies, rows[0].Tenants,
+                rows.Select(row => new StoppedDeletionCustomer(row.TenantId, row.Name, row.TenantCopies)).ToList());
     }
 
     private sealed class StoppedRow
     {
         public int Copies { get; set; }
         public int Tenants { get; set; }
+        public Guid TenantId { get; set; }
+        public required string Name { get; set; }
+        public int TenantCopies { get; set; }
     }
 
     private sealed class TenantRow
@@ -80,6 +100,10 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         await using var context = PlatformOperationsDbContext.Create(options);
         var tenants = context.Tenants.AsNoTracking();
         var openSubscriptions = OpenSubscriptions(context);
+        if (filter.TenantIds is { } ids)
+        {
+            tenants = tenants.Where(tenant => ids.Contains(tenant.Id));
+        }
         if (filter.PlanId is { } planId)
         {
             var wanted = new PlanId(planId);

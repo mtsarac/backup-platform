@@ -16454,6 +16454,12 @@ export interface components {
             options?: null | components["schemas"]["RestoreOptionsRequest"];
             shareId?: components["schemas"]["JsonElement"];
         };
+        StoppedDeletionCounts: {
+            /** Format: int32 */
+            copies?: number;
+            /** Format: int32 */
+            tenants?: number;
+        };
         StorageAreaAssignmentResponse: {
             /** Format: int32 */
             assignedWorkspaces: number;
@@ -16822,6 +16828,7 @@ export interface components {
             /** Format: int64 */
             failedRunsLast24Hours: number;
             alerts: components["schemas"]["SystemStatusAlert"][];
+            stoppedDeletions: components["schemas"]["StoppedDeletionCounts"];
         };
         TaskStorageCatalogRecord: {
             fileId: string;

@@ -9,7 +9,7 @@ public sealed record PagedResult<T>(IReadOnlyList<T> Items, long TotalCount, int
 
 public sealed record PlatformTenantItem(TenantId TenantId, string Name, int MemberCount, int AgentCount, bool EnrollmentEnabled, Guid? PlanId, string? PlanName);
 
-public sealed record PlatformTenantFilter(Guid? PlanId = null, bool? Unassigned = null, bool? EnrollmentEnabled = null);
+public sealed record PlatformTenantFilter(Guid? PlanId = null, bool? Unassigned = null, bool? EnrollmentEnabled = null, IReadOnlyList<TenantId>? TenantIds = null);
 public sealed record PlatformTenantDetail(
     TenantId TenantId, string Name, int MemberCount, int EnabledBackupJobs, bool EnrollmentEnabled, DateTimeOffset? EnrollmentChangedAt);
 
@@ -33,7 +33,8 @@ public sealed record PlatformAuditItem(
     TenantId? TenantId, string? TenantName, string TargetType, string TargetId, string DetailsJson);
 
 public sealed record PlatformCounts(long Tenants, long Users, long EnabledBackupJobs, long FailedRunsLast24Hours);
-public readonly record struct StoppedDeletionCounts(int Copies, int Tenants);
+public sealed record StoppedDeletionCustomer(Guid TenantId, string Name, int Copies);
+public sealed record StoppedDeletionCounts(int Copies, int Tenants, IReadOnlyList<StoppedDeletionCustomer> Customers);
 
 public enum PlatformChangeOutcome
 {

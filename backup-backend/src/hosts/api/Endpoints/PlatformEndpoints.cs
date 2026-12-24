@@ -119,14 +119,24 @@ public static class PlatformEndpoints
     }
 
     private static async Task<IResult> ListTenantsAsync(
-        [AsParameters] ListParams list, Guid? planId, bool? unassigned, bool? enrollmentEnabled,
+        [AsParameters] ListParams list, Guid? planId, bool? unassigned, bool? enrollmentEnabled, string? tenantIds,
         IPlatformAdministrationStore store, CancellationToken cancellationToken)
     {
         if (planId is not null && unassigned == true)
         {
             return Results.BadRequest(new { error = "invalid_request", field = "planId", code = "invalid_value" });
         }
-        var filter = new PlatformTenantFilter(planId, unassigned, enrollmentEnabled);
+        IReadOnlyList<TenantId>? ids = null;
+        if (tenantIds is not null)
+        {
+            var parts = tenantIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length is 0 or > 20 || parts.Any(part => !Guid.TryParse(part, out var id) || id == Guid.Empty))
+            {
+                return Results.BadRequest(new { error = "invalid_request", field = "tenantIds", code = "invalid_value" });
+            }
+            ids = parts.Select(part => new TenantId(Guid.Parse(part))).Distinct().ToList();
+        }
+        var filter = new PlatformTenantFilter(planId, unassigned, enrollmentEnabled, ids);
         return Results.Ok(Page(await store.ListTenantsAsync(list.ToQuery(), filter, cancellationToken), ToResponse));
     }
 
