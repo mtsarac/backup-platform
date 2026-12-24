@@ -251,7 +251,7 @@ describe('platform storage areas list', () => {
     vi.mocked(storageApi.deleteStorageArea).mockRejectedValueOnce(new ApiError(409, { error: 'area_has_pending_move' }))
     await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Boş Alan') }))
     await user.click(await screen.findByRole('menuitem', { name: 'Alanı sil' }))
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('Alan listeden kalkar. Klasördeki dosyalar silinmez.')
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Hiçbir çalışma alanı etkilenmez. Klasördeki dosyalar silinmez.')
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Alanı sil' }))
     expect(screen.getAllByRole('alert').map(item => item.textContent).join(' ')).toContain('süren bir taşıma')
 

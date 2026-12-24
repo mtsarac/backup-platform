@@ -190,13 +190,13 @@ export function PlatformStorageAreasPage() {
   if (selectedAreaId && (areas.isPending || items.some(area => area.id === selectedAreaId))) return <AreaWorkspaces areas={items} />
 
   const columns: Column<StorageArea>[] = [
-    { key: 'name', header: tx('Ad'), sortable: true, wrap: true, card: 'title', render: (area) => <div className="min-w-0 space-y-0.5">
+    { key: 'name', header: tx('Ad'), sortable: true, wrap: true, card: 'title', render: (area) => <div className="min-w-0 space-y-1">
       <div className="font-medium">{area.name}</div>
       <div className="text-xs text-muted-foreground">{(counts[area.volumeIdentity] ?? 0) > 1
         ? tx('Ortak birim ({0} alan)', { '0': String(counts[area.volumeIdentity] ?? 0) })
         : tx('Ayrı birim')}</div>
     </div> },
-    { key: 'state', header: tx('Durum'), sortable: true, wrap: true, card: 'status', render: (area) => <div className="min-w-0 space-y-0.5">
+    { key: 'state', header: tx('Durum'), sortable: true, wrap: true, card: 'status', render: (area) => <div className="min-w-0 space-y-1">
       <StatusBadge variant={stateVariants[areaState(area)]}>{stateLabel(area)}</StatusBadge>
       {!area.capacity.available && <div className="text-xs text-muted-foreground">{lastCheckText(area)}</div>}
     </div> },
@@ -213,7 +213,7 @@ export function PlatformStorageAreasPage() {
         <div className="text-sm tabular-nums text-foreground">{formatBytes(usedBytes)} / {formatBytes(totalBytes)}</div>
       </div>
     } },
-    { key: 'workspaces', header: tx('Çalışma alanları'), sortable: true, numeric: true, render: (area) => <div className="min-w-0 space-y-0.5">
+    { key: 'workspaces', header: tx('Çalışma alanları'), sortable: true, numeric: true, render: (area) => <div className="min-w-0 space-y-1">
       <Link to={`${platformPaths.storageAreas}?area=${encodeURIComponent(area.id)}`}
         aria-label={tx('{0} çalışma alanlarını aç', { '0': area.name })} className={linkClass}>{area.workspaceCount}</Link>
       {area.serving && <div className="text-xs text-muted-foreground">{tx('Hizmet veriyor')}</div>}
@@ -282,7 +282,7 @@ export function PlatformStorageAreasPage() {
       title={confirming.action === 'delete' ? tx('Depolama alanı silinsin mi?') : confirming.action === 'disable' ? tx('Depolama alanı devre dışı bırakılsın mı?') : tx('Depolama alanı etkinleştirilsin mi?')}
       consequence={confirming.action === 'delete' ? {
         what: tx('“{0}” depolama alanı listeden kalkar.', { '0': confirming.area.name }),
-        who: tx('Alan listeden kalkar. Klasördeki dosyalar silinmez.'),
+        who: tx('Hiçbir çalışma alanı etkilenmez. Klasördeki dosyalar silinmez.'),
         reversible: tx('Hayır. Alan kaydı silinir.'),
       } : confirming.action === 'disable' ? {
         what: tx('“{0}” depolama alanı devre dışı bırakılır.', { '0': confirming.area.name }),

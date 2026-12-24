@@ -153,7 +153,7 @@ describe('storage area add dialog', () => {
 
     fireEvent.change(root, { target: { value: '/srv/dolu' } })
     await user.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }))
-    expect(await vi.waitFor(() => expect(storageApi.updateStorageArea).toHaveBeenCalledWith('area-2', {}))).toBeDefined()
+    expect(storageApi.updateStorageArea).not.toHaveBeenCalled()
     expect(onClose).toHaveBeenCalled()
   })
 
@@ -164,7 +164,7 @@ describe('storage area add dialog', () => {
     renderPlatform(<StorageAreaDialog areas={[current]} area={current} onClose={vi.fn()} />)
 
     const name = screen.getByRole('textbox', { name: /Alan adı/ })
-    expect(screen.getByRole('textbox', { name: /Ayrılan boş alan/ })).toHaveValue('1.23')
+    expect(screen.getByRole('textbox', { name: /Ayrılan boş alan/ })).toHaveValue('1,23')
     fireEvent.change(name, { target: { value: 'Yeni Ad' } })
     await user.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }))
     expect(await vi.waitFor(() => expect(storageApi.updateStorageArea).toHaveBeenCalledWith('area-3', { name: 'Yeni Ad' }))).toBeDefined()

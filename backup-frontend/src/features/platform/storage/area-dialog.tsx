@@ -5,6 +5,7 @@ import { Field } from '@/components/ui/field'
 import { FormDialog } from '@/components/ui/form-dialog'
 import { TextInput } from '@/components/ui/text-input'
 import { failureMessage } from '@/lib/api/failure-messages'
+import { formatNumber } from '@/lib/format'
 import type { components } from '@/lib/api/generated'
 import type { StorageArea } from './api'
 import { useCreateStorageArea, useUpdateStorageArea } from './hooks'
@@ -79,7 +80,7 @@ function validate(input: AreaInput, areas: readonly StorageArea[], current?: Sto
 
 export function StorageAreaDialog({ areas, area, onClose }: { areas: readonly StorageArea[]; area?: StorageArea; onClose: () => void }) {
   useLanguage()
-  const initialReservedGb = area?.reservedFreeBytes != null ? String(Math.round(area.reservedFreeBytes / 1_000_000_000 * 100) / 100) : ''
+  const initialReservedGb = area?.reservedFreeBytes != null ? formatNumber(Math.round(area.reservedFreeBytes / 10_000_000) / 100, 2) : ''
   const [name, setName] = useState(area?.name ?? '')
   const [rootDirectory, setRootDirectory] = useState(area?.rootDirectory ?? '')
   const [reservedGb, setReservedGb] = useState(initialReservedGb)
@@ -106,6 +107,7 @@ export function StorageAreaDialog({ areas, area, onClose }: { areas: readonly St
       reservedFreeBytes: reservedGb.trim() ? parseGigabytes(reservedGb) : null,
       mountCheck: { required: mountCheckRequired, source: mountCheckRequired ? mountSource.trim() : null },
     }
+    if (area && Object.keys(payload).length === 0) { onClose(); return }
     const mutation = area ? update : create
     mutation.mutate(payload, { onSuccess: onClose })
   }
