@@ -11,6 +11,7 @@ export interface JobValues {
   selected: string[]
   sourceMode: 'discovery' | 'manual'
   sourceKind: 'database' | 'files' | null
+  confirmAnchor: boolean
 }
 export interface JobDraft { values: JobValues; discovered: DiscoveryInstanceDetail | null; step: JobStep }
 export interface JobPrefill { instance: DiscoveryInstanceDetail; databases: string[] }
@@ -42,6 +43,7 @@ export function withEntry(values: JobValues, backupType: BackupType, patch: Part
 
 export const planForEngine = (plan: PlanEntryValues[], engine: Engine): PlanEntryValues[] =>
   engine === 'mssql' ? plan : plan.filter(entry => entry.backupType === 'Full')
+export const isChainPlan = (plan: PlanEntryValues[]) => plan.some(entry => entry.backupType !== 'Full' && entry.schedule.enabled)
 
 export function initialValues(job?: BackupJob, prefill?: JobPrefill): JobValues {
   const saved = job?.configuration
@@ -54,6 +56,7 @@ export function initialValues(job?: BackupJob, prefill?: JobPrefill): JobValues 
     plan, overlap: job?.overlapPolicy ?? 'Skip',
     retry: job?.retryPolicy ?? initialRetry, retention: job?.retention ?? initialRetention, selected: prefill?.databases ?? [], sourceMode: job ? 'manual' : 'discovery',
     sourceKind: job ? job.configuration.engine === 'file-system' ? 'files' : 'database' : prefill ? 'database' : null,
+    confirmAnchor: false,
   }
 }
 

@@ -15,7 +15,7 @@ export type RetentionPolicy = components['schemas']['BackupRetentionPolicyView']
 export type BackupJob = Omit<components['schemas']['BackupJobView'], 'configuration'> & { configuration: BackupConfiguration }
 export type Schedule = Omit<Schemas['BackupScheduleView'], 'effectiveFrom' | 'nextOccurrenceAt'> & { effectiveFrom?: string; nextOccurrenceAt?: string | null }
 export type PlanEntry = { backupType: 'Full' | 'Differential' | 'TransactionLog'; schedule: Schedule }
-export type Plan = { entries: PlanEntry[] }
+export type Plan = { entries: PlanEntry[]; confirmNextFullIsAnchor?: boolean };
 export type BackupJobInput = Omit<Schemas['CreateBackupJobRequest'], 'configuration' | 'retryPolicy' | 'overlapPolicy' | 'plan' | 'retention'> & { configuration: BackupConfiguration; retryPolicy: RetryPolicy; overlapPolicy: Schemas['BackupOverlapPolicy']; plan: Plan | null; retention?: RetentionPolicy | null }
 export type Occurrence = components['schemas']['BackupOccurrenceView']
 

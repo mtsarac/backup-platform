@@ -19,7 +19,8 @@ public sealed record DatabaseInfo(
     string Name,
     bool IsSystem,
     DatabaseAvailability Availability,
-    DatabaseCapabilitySet Capabilities);
+    DatabaseCapabilitySet Capabilities,
+    string? RecoveryModel = null);
 
 public sealed record DatabaseInstanceDiscovery(
     DatabaseInstanceInfo Instance,

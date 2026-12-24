@@ -13544,6 +13544,7 @@ export interface components {
             state?: string;
             fullBackup?: string;
             fullBackupReasonCode?: null | string;
+            recoveryModel?: null | string;
         };
         AgentDiscoveredInstance: {
             instanceKey?: string;
@@ -14727,6 +14728,7 @@ export interface components {
             state: string;
             fullBackup: string;
             fullBackupReasonCode: null | string;
+            recoveryModel: null | string;
             presence: string;
             /** Format: date-time */
             lastSeenAt: string;

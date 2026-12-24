@@ -72,6 +72,7 @@ const succeeded = (id: string) => makeRun({ id, status: 'Succeeded', completedAt
 
 describe('first backup flow', () => {
   const next = () => fireEvent.click(screen.getByRole('button', { name: 'İleri' }))
+  const finishParts = () => { for (let i = 0; i < 5 && !screen.queryByRole('button', { name: 'Yedeklemeyi oluştur ve ilk yedeği başlat' }); i++) next() }
 
   async function pickServer() {
     fireEvent.click(await screen.findByRole('combobox', { name: 'Veritabanı sunucusu' }))
@@ -161,7 +162,7 @@ describe('first backup flow', () => {
     mount()
     await pickDatabases(user, [/Muhasebe/, /CRM/])
     fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'İlk yedek' } })
-    next(); next(); next()
+    next(); next(); finishParts()
     await user.click(await screen.findByRole('button', { name: 'Yedeklemeyi oluştur ve ilk yedeği başlat' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(2))
     expect(vi.mocked(saveBackupJob).mock.calls.map(call => call[1]!.name)).toEqual(['İlk yedek – Muhasebe', 'İlk yedek – CRM'])
@@ -182,7 +183,7 @@ describe('first backup flow', () => {
     mount()
     await pickDatabases(user)
     fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'İlk yedek' } })
-    next(); next(); next()
+    next(); next(); finishParts()
     await user.click(await screen.findByRole('button', { name: 'Yedeklemeyi oluştur ve ilk yedeği başlat' }))
     expect(await screen.findByText('İlk yedeğiniz alındı ve doğrulandı')).toBeVisible()
     expect(screen.getByText('2 MB')).toBeVisible()
@@ -198,7 +199,7 @@ describe('first backup flow', () => {
     mount()
     await pickDatabases(user)
     fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'İlk yedek' } })
-    next(); next(); next()
+    next(); next(); finishParts()
     await user.click(await screen.findByRole('button', { name: 'Yedeklemeyi oluştur ve ilk yedeği başlat' }))
     await user.click(await screen.findByRole('button', { name: 'Atla' }))
     expect(screen.getByText('Atlandı.')).toBeVisible()

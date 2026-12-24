@@ -17,6 +17,11 @@ describe('reading a cron expression', () => {
     expect(readSchedule('15 * * * *')).toEqual({ kind: 'hourly', intervalHours: 1, time: '00:15' })
   })
 
+  it('reads the default step expressions for differential and log schedules', () => {
+    expect(readSchedule('0 */6 * * *')).toEqual({ kind: 'hourly', intervalHours: 6, time: '00:00' })
+    expect(readSchedule('*/15 * * * *')).toEqual({ kind: 'minutes', intervalMinutes: 15 })
+  })
+
   it.each(['0 8,20 * * *', '0 8-23/2 * * *', '0 2-23/6 * * *', '0 2 * * 1-5', '0 0 1 * *'])('keeps %s as a custom schedule', cron => {
     expect(readSchedule(cron)).toEqual({ kind: 'custom' })
   })
@@ -35,6 +40,11 @@ describe('writing a schedule', () => {
 
   it('cannot write selected days with no day chosen', () => {
     expect(writeSchedule({ kind: 'days', days: [], time: '02:00' })).toBeNull()
+  })
+
+  it('writes a minute interval', () => {
+    expect(writeSchedule({ kind: 'minutes', intervalMinutes: 15 })).toBe('*/15 * * * *')
+    expect(writeSchedule(readSchedule('*/15 * * * *'))).toBe('*/15 * * * *')
   })
 
   it.each(['0 2 * * *', '30 14 * * 1,3,5', '0 2,8,14,20 * * *', '0 * * * *'])('round-trips %s unchanged', cron => {
@@ -62,6 +72,11 @@ describe('the next run', () => {
     ['0 2 * * *', 'UTC', '2026-12-17T02:00:00.000Z'],
   ])('of %s in %s is %s', (cron, timeZone, expected) => {
     expect(nextRun(cron, timeZone, NOW)?.toISOString()).toBe(expected)
+  })
+
+  it('previews the next run of the default step schedules', () => {
+    expect(nextRun('0 */6 * * *', 'UTC', NOW)?.toISOString()).toBe('2026-12-16T18:00:00.000Z')
+    expect(nextRun('*/15 * * * *', 'UTC', NOW)?.toISOString()).toBe('2026-12-16T12:15:00.000Z')
   })
 
   it('moves a time inside the spring-forward gap to the first run after it', () => {
