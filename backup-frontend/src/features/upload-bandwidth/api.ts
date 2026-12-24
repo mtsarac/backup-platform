@@ -14,8 +14,8 @@ function targetPath(tenantId: string, target: BandwidthTarget) {
   return tenantPath(tenantId, `upload-bandwidth/${target.scope}s/${encodeURIComponent(target.id)}`)
 }
 
-export const setUploadBandwidth = (tenantId: string, target: BandwidthTarget, bytesPerSecond: number | null) =>
-  apiRequest<UploadBandwidthLimit>(targetPath(tenantId, target), { method: 'PUT', json: { bytesPerSecond } })
+export const setUploadBandwidth = (tenantId: string, target: BandwidthTarget, bytesPerSecond: number | null, version?: string | null) =>
+  apiRequest<UploadBandwidthLimit>(targetPath(tenantId, target), { method: 'PUT', json: { bytesPerSecond, ...(version != null ? { version } : {}) } })
 
 export const getBandwidthProfiles = (tenantId: string, signal?: AbortSignal) =>
   apiRequest<BandwidthProfile[]>(tenantPath(tenantId, 'bandwidth-profiles'), { signal })
@@ -28,5 +28,5 @@ export const saveBandwidthProfile = (tenantId: string, profile: SaveBandwidthPro
 export const deleteBandwidthProfile = (tenantId: string, profileId: string) =>
   apiRequest<void>(tenantPath(tenantId, `bandwidth-profiles/${encodeURIComponent(profileId)}`), { method: 'DELETE' })
 
-export const assignBandwidthProfile = (tenantId: string, target: BandwidthTarget, profileId: string | null) =>
-  apiRequest<UploadBandwidthAssignment>(`${targetPath(tenantId, target)}/profile`, { method: 'PUT', json: { profileId } })
+export const assignBandwidthProfile = (tenantId: string, target: BandwidthTarget, profileId: string | null, version?: string | null) =>
+  apiRequest<UploadBandwidthAssignment>(`${targetPath(tenantId, target)}/profile`, { method: 'PUT', json: { profileId, ...(version != null ? { version } : {}) } })

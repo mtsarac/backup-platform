@@ -23,7 +23,7 @@ internal sealed class UploadBandwidthStoreCore(Func<TenantId?, PlatformDbContext
             assignments.Where(a => a.Scope == UploadBandwidthScope.Job).ToDictionary(a => a.ScopeId, a => a.ProfileId));
     }
 
-    internal async Task<bool> SetAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, long? bytesPerSecond, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
+    internal async Task<bool> SetAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, long? bytesPerSecond, UserId actor, DateTimeOffset now, CancellationToken cancellationToken, uint? expectedVersion = null)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -37,6 +37,7 @@ internal sealed class UploadBandwidthStoreCore(Func<TenantId?, PlatformDbContext
                 _ => false
             };
             if (!owned) return false;
+            await EnsureVersionAsync(context, tenantId, scope, scopeId, expectedVersion, cancellationToken);
             var existing = await context.UploadBandwidthLimits.SingleOrDefaultAsync(limit => limit.TenantId == tenantId && limit.Scope == scope && limit.ScopeId == scopeId, cancellationToken);
             var before = existing?.BytesPerSecond;
             if (before == bytesPerSecond) return true;
@@ -232,7 +233,7 @@ internal sealed class UploadBandwidthStoreCore(Func<TenantId?, PlatformDbContext
         return true;
     }
 
-    internal async Task<bool> AssignProfileAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, Guid? profileId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
+    internal async Task<bool> AssignProfileAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, Guid? profileId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken, uint? expectedVersion = null)
     {
         await using var context = open(tenantId);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
@@ -244,6 +245,7 @@ internal sealed class UploadBandwidthStoreCore(Func<TenantId?, PlatformDbContext
             _ => false
         };
         if (!owned) return false;
+        await EnsureVersionAsync(context, tenantId, scope, scopeId, expectedVersion, cancellationToken);
 
         if (profileId != null && !await context.BandwidthProfiles.AnyAsync(p => p.TenantId == tenantId && p.Id == profileId.Value, cancellationToken))
             return false;
@@ -270,6 +272,14 @@ internal sealed class UploadBandwidthStoreCore(Func<TenantId?, PlatformDbContext
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
+    }
+
+    private static async Task EnsureVersionAsync(PlatformDbContext context, TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, uint? expectedVersion, CancellationToken cancellationToken)
+    {
+        if (scope != UploadBandwidthScope.Job || expectedVersion is not { } version) return;
+        var updated = await context.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE backup_jobs SET \"Name\" = \"Name\" WHERE \"Id\" = {scopeId} AND \"TenantId\" = {tenantId.Value} AND xmin::text = {version.ToString()}", cancellationToken);
+        if (updated == 0) throw new JobVersionConflictException();
     }
 
     private static BandwidthProfileView ToView(BandwidthProfile profile) =>

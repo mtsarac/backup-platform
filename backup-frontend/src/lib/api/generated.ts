@@ -7218,6 +7218,20 @@ export interface paths {
                         "application/json": components["schemas"]["EmailTransportResponse"];
                     };
                 };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         post?: never;
@@ -7256,6 +7270,20 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["SmsTransportResponse"];
                     };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -7411,6 +7439,20 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["WebhookTransportResponse"];
                     };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -8051,6 +8093,20 @@ export interface paths {
                         "application/json": components["schemas"]["BackupJobView"];
                     };
                 };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         post?: never;
@@ -8229,6 +8285,20 @@ export interface paths {
                         "application/json": components["schemas"]["BackupJobView"];
                     };
                 };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         post?: never;
@@ -8308,6 +8378,20 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["BackupJobView"];
                     };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -10714,6 +10798,20 @@ export interface paths {
                         "application/json": components["schemas"]["UploadBandwidthLimitResponse"];
                     };
                 };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         post?: never;
@@ -10834,6 +10932,20 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["UploadBandwidthAssignmentResponse"];
                     };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -14067,6 +14179,7 @@ export interface components {
             restorableWindow?: null | components["schemas"]["RestorePointWindowView"];
             /** @default false */
             restoreOnlyByDownload: boolean;
+            version?: null | string;
         };
         BackupLastRunView: {
             /** Format: uuid */
@@ -14125,6 +14238,7 @@ export interface components {
             entries: components["schemas"]["BackupPlanEntryRequest"][];
             /** @default false */
             confirmNextFullIsAnchor: boolean;
+            version?: null | string;
         };
         BackupPlanView: {
             entries: components["schemas"]["BackupPlanEntryView"][];
@@ -14220,6 +14334,7 @@ export interface components {
             keepForSeconds?: null | number;
             /** Format: double */
             deleteGracePeriodSeconds?: null | number;
+            version?: null | string;
         };
         BackupRetentionPolicyView: {
             enabled: boolean;
@@ -14496,6 +14611,7 @@ export interface components {
         BandwidthProfileAssignmentRequest: {
             /** Format: uuid */
             profileId: null | string;
+            version?: null | string;
         };
         BandwidthProfileView: {
             /** Format: uuid */
@@ -14940,6 +15056,7 @@ export interface components {
             username?: null | string;
             fromAddress?: null | string;
             fromName?: null | string;
+            version?: null | string;
         };
         EmailTransportResponse: {
             enabled: boolean;
@@ -14956,6 +15073,7 @@ export interface components {
             secretUpdatedAt: null | string;
             /** Format: date-time */
             updatedAt: null | string;
+            version?: null | string;
         };
         EmailVerificationConfirmationRequest: {
             token: null | string;
@@ -16380,6 +16498,7 @@ export interface components {
             username?: null | string;
             headerName?: null | string;
             sender?: null | string;
+            version?: null | string;
         };
         SmsTransportResponse: {
             enabled: boolean;
@@ -16395,6 +16514,7 @@ export interface components {
             secretUpdatedAt: null | string;
             /** Format: date-time */
             updatedAt: null | string;
+            version?: null | string;
         };
         StartChainRestoreRequest: {
             /** Format: uuid */
@@ -17029,6 +17149,7 @@ export interface components {
             plan?: null | components["schemas"]["BackupPlanRequest"];
             retention?: null | components["schemas"]["BackupRetentionPolicyRequest"];
             enabled?: null | boolean;
+            version?: null | string;
         };
         UpdateNotificationChannelRequest: {
             name?: null | string;
@@ -17073,6 +17194,7 @@ export interface components {
         UploadBandwidthLimitRequest: {
             /** Format: int64 */
             bytesPerSecond: null | number;
+            version?: null | string;
         };
         UploadBandwidthLimitResponse: {
             scope: string;
@@ -17138,6 +17260,7 @@ export interface components {
             enabled?: null | boolean;
             endpoint?: null | string;
             authentication?: null | string;
+            version?: null | string;
         };
         WebhookTransportResponse: {
             enabled: boolean;
@@ -17149,6 +17272,7 @@ export interface components {
             secretUpdatedAt: null | string;
             /** Format: date-time */
             updatedAt: null | string;
+            version?: null | string;
         };
         WorkspaceMoveRequest: {
             /** Format: uuid */

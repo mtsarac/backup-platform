@@ -58,7 +58,7 @@ public sealed class NotificationTransportService(INotificationStore store, ISecr
                 settings.Apply(false, settings.Configuration, now);
             }
             return changed || obsolete is not null ? new TransportChange(NotificationAuditActions.TransportUpdated, obsolete) : null;
-        }, cancellationToken);
+        }, cancellationToken, command.Version, command.CheckVersion);
         await DiscardAsync(result.ObsoleteSecret);
         return Respond(result);
     }
@@ -110,7 +110,7 @@ public sealed class NotificationTransportService(INotificationStore store, ISecr
         new(result.Outcome, result.Settings is null ? null : ToView(result.Settings));
 
     private static NotificationTransportView ToView(NotificationTransportSettings settings) =>
-        new(settings.Key, settings.Enabled, NotificationTransportRules.IsConfigured(settings), settings.Configuration, settings.HasSecret, settings.SecretUpdatedAt, settings.UpdatedAt);
+        new(settings.Key, settings.Enabled, NotificationTransportRules.IsConfigured(settings), settings.Configuration, settings.HasSecret, settings.SecretUpdatedAt, settings.UpdatedAt, settings.Version);
 
     private async Task DiscardAsync(string? reference)
     {

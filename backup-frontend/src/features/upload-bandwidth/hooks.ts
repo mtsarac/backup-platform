@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTenant } from '@/features/tenancy/use-tenant'
+import { getBackupJob } from '@/features/backup-jobs/api'
 import { assignBandwidthProfile, deleteBandwidthProfile, getBandwidthProfiles, getUploadBandwidth, saveBandwidthProfile, setUploadBandwidth } from './api'
 import type { BandwidthTarget, TransferScheduleWindowDto } from './types'
 import { ApiError } from '@/lib/api/client'
@@ -33,7 +34,8 @@ export function useSetUploadBandwidth() {
   const invalidate = () => client.invalidateQueries({ queryKey: uploadBandwidthQueryKeys.all(tenantId) })
   return useMutation({ mutationFn: async ({ target, bytesPerSecond, was }: { target: BandwidthTarget; bytesPerSecond: number | null; was: number | null }) => {
     await assertUnchanged(tenantId, target, 'bytesPerSecond', was, bytesPerSecond)
-    return setUploadBandwidth(tenantId, target, bytesPerSecond)
+    const version = target.scope === 'job' ? (await getBackupJob(tenantId, target.id)).version : undefined
+    return setUploadBandwidth(tenantId, target, bytesPerSecond, version)
   }, onSuccess: invalidate, onError: invalidate })
 }
 
@@ -76,7 +78,8 @@ export function useAssignBandwidthProfile() {
   return useMutation({
     mutationFn: async ({ target, profileId, was }: { target: BandwidthTarget; profileId: string | null; was: string | null }) => {
       await assertUnchanged(tenantId, target, 'profileId', was, profileId)
-      return assignBandwidthProfile(tenantId, target, profileId)
+      const version = target.scope === 'job' ? (await getBackupJob(tenantId, target.id)).version : undefined
+      return assignBandwidthProfile(tenantId, target, profileId, version)
     },
     onSuccess: () => client.invalidateQueries({ queryKey: uploadBandwidthQueryKeys.all(tenantId) })
   })
