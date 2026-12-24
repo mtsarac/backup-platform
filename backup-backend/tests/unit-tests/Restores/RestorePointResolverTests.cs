@@ -411,7 +411,7 @@ public sealed class RestorePointResolverTests
     [Fact]
     public void An_older_full_behind_a_coverage_gap_that_a_differential_needs_exceeds_keep_for()
     {
-        var full = Full(Now.AddDays(-25));
+        var full = Full(Now.AddDays(-12));
         var differential = Differential(Now.AddDays(-5), full.ArtifactId);
 
         var window = RestorePointWindow.From(RestorePointResolver.Paths([full, differential]), (TimeSpan.FromDays(10), Now));
