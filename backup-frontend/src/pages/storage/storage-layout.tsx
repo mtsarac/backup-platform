@@ -53,14 +53,14 @@ export function StorageLayout() {
     {failures.length > 0 && <ErrorNotice title={tx('Depolama bilgileri alınamadı')} error={failures[0]!.error} onRetry={() => { failures.forEach(query => void query.refetch()) }} />}
     {failures.length === 0 && <>
       <QueryState isPending={quota.isPending} error={null}>
-        {quota.data && <Section card title={tx('Depolama kullanımı')}>
+        {quota.data && <Section title={tx('Depolama kullanımı')}>
           <p>{tx('Toplam boyut')}: {formatBytes(quota.data.usedBytes)}{quota.data.limitBytes !== null && <> · {tx('Kota')}: {formatBytes(quota.data.limitBytes)}</>}</p>
           {quota.data.limitBytes !== null && <QuotaMeter usedBytes={quota.data.usedBytes} reservedBytes={quota.data.reservedBytes} limitBytes={quota.data.limitBytes} state={quota.data.state} />}
         </Section>}
       </QueryState>
       <Outlet />
     </>}
-    {failures.length === 0 && failed.data && (failed.data.totalCount > 0 || failedState.filtering) && <Section card flush title={tx('Silinemeyen yedek dosyaları')}>
+    {failures.length === 0 && failed.data && (failed.data.totalCount > 0 || failedState.filtering) && <Section flush title={tx('Silinemeyen yedek dosyaları')}>
       <div className="space-y-4">
         <DataTable exception="no-useful-filter" caption={tx('Silinemeyen yedek dosyaları')} rows={failed.data.items} columns={failedColumns(base)} keyExtractor={artifact => artifact.id} sort={sortProps(failedState)}
           toolbar={{ search: { value: failedState.search, onChange: failedState.setSearch, label: tx('Yedek dosyası ara'), placeholder: tx('İş, veritabanı veya dosya adı') }, onClear: failedState.clear }}

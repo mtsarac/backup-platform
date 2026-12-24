@@ -33,7 +33,7 @@ export function FileRestoreTargetStep({ instancePrefix, originalAgent, original,
     <div className="space-y-4">
       {precheckBlocked && checkPanel}
 
-      <Section card title={tx("Dosyalar nereye geri konsun?")}>
+      <Section title={tx("Dosyalar nereye geri konsun?")}>
         <div className="space-y-4">
           <fieldset className="space-y-3">
             <legend className="sr-only">{tx("Geri yükleme konumu")}</legend>

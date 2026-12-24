@@ -48,7 +48,7 @@ export function AgentDisks({ agentId, isWindows }: { agentId: string; isWindows:
     { key: 'total', header: tx('Toplam'), numeric: true, sortable: true, render: disk => disk.totalBytes === null ? tx('Ölçülemedi') : formatBytes(disk.totalBytes) },
     { key: 'capacity', header: tx('Durum'), card: 'status', sortable: true, render: disk => { const state = capacity(disk); return <StatusBadge variant={state.variant}>{state.label}</StatusBadge> } },
   ]
-  return <Section card title={tx('Yerel diskler')} description={tx('Yedeklerin bu bilgisayarda bir klasöre yazılması için disk ekleyin.')}
+  return <Section title={tx('Yerel diskler')} description={tx('Yedeklerin bu bilgisayarda bir klasöre yazılması için disk ekleyin.')}
     actions={large ? <Button onClick={() => setAdding(true)}>{tx('Disk ekle')}</Button> : undefined} flush>
     <Notice tone="warning">{tx('Bu disk yedekleme bilgisayarının kendisindedir; bilgisayar kaybolursa üzerindeki kopya da kaybolur. Başka bir yerde de kopya tutun.')}</Notice>
     <DataTable rows={table.items} columns={columns} keyExtractor={disk => disk.id} caption={tx('Yerel diskler')}

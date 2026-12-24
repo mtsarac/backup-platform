@@ -44,7 +44,7 @@ export function DashboardQuotaAttention() {
     onChange: value => state.setFilter('quotaState', value === 'all' ? '' : value),
     options: Object.entries(quotaNames).map(([value, label]) => ({ value, label })),
   }
-  return <Section title={tx('Limite yakın ve limiti aşan çalışma alanları')} card flush
+  return <Section title={tx('Limite yakın ve limiti aşan çalışma alanları')} flush
     actions={<Link className={`${linkClass} text-sm`} to={platformPaths.storage}>{tx('Tüm kota durumları')}</Link>}>
     {isForbidden(query.error) ? <AccessDenied what={platformOnlyMessage()} /> : <DataTable caption={tx('Kota durumu')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(row) => row.tenantId}
       toolbar={{

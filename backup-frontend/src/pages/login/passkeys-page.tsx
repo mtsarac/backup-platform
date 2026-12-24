@@ -143,7 +143,7 @@ export function PasskeysPage({ embedded = false, onDirtyChange }: { embedded?: b
   ]
   const forms = <>
       {large && addOpen && (
-        <Section card headingRef={focusOnMount} title={tx('Geçiş anahtarı ekle')}><form onSubmit={handleAdd} className="space-y-4">
+        <Section headingRef={focusOnMount} title={tx('Geçiş anahtarı ekle')}><form onSubmit={handleAdd} className="space-y-4">
           <Field label={tx('Geçiş anahtarı adı')} required>
             {(control) => (
               <TextInput
@@ -187,7 +187,7 @@ export function PasskeysPage({ embedded = false, onDirtyChange }: { embedded?: b
       )}
 
       {large && deleteTarget && (
-        <Section card headingRef={focusOnMount} title={tx('Geçiş anahtarı kaldır')}><form onSubmit={handleDelete} className="space-y-4">
+        <Section headingRef={focusOnMount} title={tx('Geçiş anahtarı kaldır')}><form onSubmit={handleDelete} className="space-y-4">
           <p className="text-sm text-muted-foreground">
             {tx('Bu geçiş anahtarını kaldırmak istediğinizden emin misiniz?')} (<strong>{deleteTarget.name}</strong>)
           </p>
@@ -258,7 +258,7 @@ export function PasskeysPage({ embedded = false, onDirtyChange }: { embedded?: b
       {recoveryCodes.length > 0 && <RecoveryCodesDialog codes={recoveryCodes} onClose={() => setRecoveryCodes([])} />}
     {embedded
       ? <>
-        <Section card flush headingRef={focusOnMount} title={tx('Geçiş anahtarları')} description={tx('Geçiş anahtarlarınızı görüntüleyin ve yönetin.')}
+        <Section flush headingRef={focusOnMount} title={tx('Geçiş anahtarları')} description={tx('Geçiş anahtarlarınızı görüntüleyin ve yönetin.')}
           actions={large && <Button disabled={addOpen || addPending} onClick={() => { setAddOpen(true); setAddError(null); setAddName(''); setAddPassword('') }}><Plus aria-hidden="true" className="size-4" />{tx('Geçiş anahtarı ekle')}</Button>}>{list}</Section>
         {forms}
       </>

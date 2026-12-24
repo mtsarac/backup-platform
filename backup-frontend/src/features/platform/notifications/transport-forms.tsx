@@ -120,7 +120,7 @@ export function EmailTransportCard({ transport, onCancel, onDirtyChange }: { tra
   }
 
   const status = transportVerdict(transport)
-  return <Section card headingRef={focusOnMount} title={tx("E-posta (SMTP)")} description={tx("Tenant e-posta bildirimleri bu SMTP sunucusu üzerinden gönderilir.")} headerClassName="flex-nowrap" actions={<><StatusBadge level={status.level}>{status.label}</StatusBadge><SaveActions formId={formId} pending={save.isPending} disabled={!valid} onCancel={onCancel} /></>}>
+  return <Section headingRef={focusOnMount} title={tx("E-posta (SMTP)")} description={tx("Tenant e-posta bildirimleri bu SMTP sunucusu üzerinden gönderilir.")} headerClassName="flex-nowrap" actions={<><StatusBadge level={status.level}>{status.label}</StatusBadge><SaveActions formId={formId} pending={save.isPending} disabled={!valid} onCancel={onCancel} /></>}>
     <div className="space-y-6">
     <form id={formId} onSubmit={submit} noValidate className="space-y-4">
       <CheckField label={tx("E-posta aktarımı etkin")} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
@@ -181,7 +181,7 @@ export function SmsTransportCard({ transport, onCancel, onDirtyChange }: { trans
   }
 
   const status = transportVerdict(transport)
-  return <Section card headingRef={focusOnMount} title={tx("SMS ağ geçidi")} description={tx("Tenant SMS bildirimlerinin platform genelindeki gönderim ayarları.")} headerClassName="flex-nowrap" actions={<><StatusBadge level={status.level}>{status.label}</StatusBadge><SaveActions formId={formId} pending={save.isPending} disabled={!endpoint.trim()} onCancel={onCancel} /></>}>
+  return <Section headingRef={focusOnMount} title={tx("SMS ağ geçidi")} description={tx("Tenant SMS bildirimlerinin platform genelindeki gönderim ayarları.")} headerClassName="flex-nowrap" actions={<><StatusBadge level={status.level}>{status.label}</StatusBadge><SaveActions formId={formId} pending={save.isPending} disabled={!endpoint.trim()} onCancel={onCancel} /></>}>
     <div className="space-y-6">
     <Notice tone="warning" title={tx("UYGULANDI - DOĞRULANMADI")}>{tx("Yalnızca genel bir HTTP JSON bağdaştırıcısı uygulandı; hiçbir gerçek SMS sağlayıcısına karşı doğrulanmadı. Canlıya almadan önce kendi sağlayıcınızla deneyin.")}</Notice>
     <form id={formId} onSubmit={submit} noValidate className="space-y-4">
@@ -239,7 +239,7 @@ export function WebhookTransportCard({ transport, onCancel, onDirtyChange }: { t
   }
 
   const status = transportVerdict(transport)
-  return <Section card headingRef={focusOnMount} title={tx("Webhook")} description={tx("Platform uyarıları bu adrese gönderilir. Gizli değer asla gösterilmez.")} headerClassName="flex-nowrap" actions={<><StatusBadge level={status.level}>{status.label}</StatusBadge><SaveActions formId={formId} pending={save.isPending} disabled={Boolean(endpointError)} onCancel={onCancel} /></>}>
+  return <Section headingRef={focusOnMount} title={tx("Webhook")} description={tx("Platform uyarıları bu adrese gönderilir. Gizli değer asla gösterilmez.")} headerClassName="flex-nowrap" actions={<><StatusBadge level={status.level}>{status.label}</StatusBadge><SaveActions formId={formId} pending={save.isPending} disabled={Boolean(endpointError)} onCancel={onCancel} /></>}>
     <div className="space-y-3">
       <form id={formId} onSubmit={submit} noValidate className="space-y-3">
         <CheckField label={tx("Webhook aktarımı etkin")} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />

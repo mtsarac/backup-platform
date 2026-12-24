@@ -73,7 +73,7 @@ export function SubscriptionSection({ tenantId, tenantName, editable: allowed = 
   }
   const button = (action: SubscriptionAction, variant: 'default' | 'outline') => <Button key={action} variant={variant} onClick={() => open(action)}>{actionLabels[action]()}</Button>
   return <div className="space-y-6">
-    <Section card title={tx("Plan ve kota")} description={tx("Çalışma alanının planı, aboneliği ve geçerli depolama limiti.")}
+    <Section title={tx("Plan ve kota")} description={tx("Çalışma alanının planı, aboneliği ve geçerli depolama limiti.")}
       actions={editable && subscription && button(primary, 'default')}>
       <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>
         {query.data && (subscription

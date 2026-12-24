@@ -52,7 +52,7 @@ export function RestoreModeStep({ instancePrefix, isPg, mode, targetDatabaseName
     <div className="space-y-5">
       {precheckBlocked && checkPanel}
 
-      <Section card title={tx("Nereye ve nasıl geri yüklensin?")}>
+      <Section title={tx("Nereye ve nasıl geri yüklensin?")}>
         <div className="grid items-start gap-6 lg:grid-cols-2">
           {target}
           <div className="space-y-3">

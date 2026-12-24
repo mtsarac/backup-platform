@@ -39,7 +39,7 @@ export function TenantSecurity({ tenantId, tenantName, editable }: { tenantId: s
   </div>
 
   const active = keys.data?.items.find((key) => key.state === 'Active')
-  return <Section card title={tx('Yedek şifreleme')}>
+  return <Section title={tx('Yedek şifreleme')}>
     <div className="space-y-4">
       <SettingRows>
         <SettingRow name={tx('Şifreleme anahtarları')}

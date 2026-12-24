@@ -62,7 +62,7 @@ function CredentialSection({ instance, save, verify, needsLogin }: { instance: D
     </div>
   </form>
   return needsLogin
-    ? <Section card title={tx("Veritabanı sunucusuna giriş")} description={description}>{form}</Section>
+    ? <Section title={tx("Veritabanı sunucusuna giriş")} description={description}>{form}</Section>
     : <Disclosure title={tx("Giriş bilgilerini değiştir")}><div className="space-y-3"><p className="text-muted-foreground">{description}</p>{form}</div></Disclosure>
 }
 
@@ -114,7 +114,7 @@ function Databases({ instance }: { instance: DiscoveryInstanceDetail }) {
   const creatable = canCreateJob(instance)
   const picks = selected.filter(name => instance.databases.some(db => db.name === name && databaseSelectable(db, instance)))
   const stale = isStaleList(instance)
-  return <Section card title={stale ? staleListTitle() : tx("Veritabanları")} description={stale ? staleListNote() : tx("Yedeklenebilir olanları seçip yedekleme işi oluşturabilirsiniz. Sistem veritabanları ve zaten yedeklenenler seçilemez.")} flush
+  return <Section title={stale ? staleListTitle() : tx("Veritabanları")} description={stale ? staleListNote() : tx("Yedeklenebilir olanları seçip yedekleme işi oluşturabilirsiniz. Sistem veritabanları ve zaten yedeklenenler seçilemez.")} flush
     actions={creatable && large ? <Button disabled={picks.length === 0} onClick={() => navigate(`/tenants/${tenantId}/backup-jobs/new?${new URLSearchParams([['discoveryInstance', instance.id], ...picks.map(name => ['database', name])])}`)}>{tx("Yedekleme işi oluştur")}{picks.length > 0 ? ` (${picks.length})` : ''}</Button> : undefined}>
     <DatabaseTable instance={instance} selected={picks} onChange={creatable ? setSelected : undefined} />
   </Section>
@@ -169,7 +169,7 @@ export function InstanceDetailPage() {
       </>} />
     <QueryState isPending={query.isPending} error={query.error} notFound={{ backTo: discoveredDatabasesPath(tenantId), backLabel: tx('Bulunan veritabanları') }}>
       {instance && <>
-        {warned && <Section card title={tx("Uyarılar")}><div className="space-y-3">
+        {warned && <Section title={tx("Uyarılar")}><div className="space-y-3">
           {instance.presence === 'Missing' && <Notice tone="warning" title={tx("Sunucu bulunamadı")}>{tx("Son aramalarda bu veritabanı sunucusu bulunamadı; kaydı silinmedi.")}</Notice>}
           {accessWarning && <AccessNotice instance={instance} save={save} verify={verify} />}
           {noAddress && <Notice tone="warning">{tx("Bu sunucunun adresi bilinmediği için yedekleme işi oluşturulamıyor.")}</Notice>}

@@ -86,7 +86,7 @@ export function ChannelsSection() {
     },
   ]
 
-  return <Section card flush title={tx("Kanallar")} description={tx("Bildirimlerin gönderileceği adresler. Hedefler güvenlik için yalnızca kısaltılmış biçimde gösterilir.")}>
+  return <Section flush title={tx("Kanallar")} description={tx("Bildirimlerin gönderileceği adresler. Hedefler güvenlik için yalnızca kısaltılmış biçimde gösterilir.")}>
     <div className="space-y-4">
       {toggle.error && <ErrorNotice error={toggle.error} />}
       {test.error && <ErrorNotice error={test.error} />}

@@ -105,7 +105,7 @@ export function TenantDeletionPanel({ tenantId, tenantName, status, editable }: 
   const emptyMessage = data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx("Aramaya uygun kopya yok.") : tx("Bekleyen silme yok.")
 
   return <div className="space-y-4">
-    <Section card className="py-4" title={counts.join(' · ')}
+    <Section className="py-4" title={counts.join(' · ')}
       description={left === 0
         ? tx("Başlangıç: {0}. Silmeyi tamamlayabilirsiniz.", { "0": formatDateTime(status.requestedAt) })
         : tx("Başlangıç: {0}. Kopya kaldığı için silme henüz tamamlanamaz.", { "0": formatDateTime(status.requestedAt) })}

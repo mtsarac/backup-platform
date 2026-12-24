@@ -87,7 +87,7 @@ export function ArtifactActions({ id }: { id: string }) {
         {artifact && <>
           <ArtifactDeletedNotice artifact={artifact} />
           {artifactState(artifact) === 'DeleteFailed' && <p className="text-sm text-foreground">{tx('Fiziksel silme tamamlanamadı; dosyalar hâlâ depolamada olabilir.')}{' '}<Link className={linkClass} to={`/tenants/${tenantId}/storage`}>{tx('Depolama')}</Link></p>}
-          {artifact.state !== 'Deleted' && (canDownload || large && (artifact.state === 'Available' || canRequestDelete)) && <Section card title={tx('Yedek dosyası işlemleri')}>
+          {artifact.state !== 'Deleted' && (canDownload || large && (artifact.state === 'Available' || canRequestDelete)) && <Section title={tx('Yedek dosyası işlemleri')}>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
               <div role="group" aria-label={tx('Yedek dosyası işlemleri')} className="flex flex-wrap gap-2">
                 {canDownload && <Button variant="outline" aria-haspopup="dialog" onClick={() => { setDownloadOpened(true); setShowDownload(true) }}>{tx('İndir')}</Button>}
@@ -102,14 +102,14 @@ export function ArtifactActions({ id }: { id: string }) {
           {large && showShares && artifact.state === 'Available' && <PartDialog label={tx('Paylaşımlar')} onClose={() => setShowShares(false)}><ArtifactSharesSection tenantId={tenantId} artifact={artifact} /></PartDialog>}
           {!large && artifact.state === 'Available' && <ArtifactSharesSection tenantId={tenantId} artifact={artifact} readOnly />}
           {user?.role === 'PlatformAdmin' && <Notice tone="info">{tx('Platform yöneticileri doğrudan indirme yapamaz. İndirmek için bu yedek dosyasına ait etkin bir paylaşım gerekir.')}</Notice>}
-          {pending && <Section card title={tx("Silme süreci")} className="border-warning-border">
+          {pending && <Section title={tx("Silme süreci")} className="border-warning-border">
             <div className="space-y-3">
               {artifact.deleteAfter && artifact.replicas.some(replica => replica.status === 'DeletePending') && <DeleteCountdown deleteAfter={artifact.deleteAfter} />}
               <p className="text-sm text-muted-foreground">{cancellable ? tx('Fiziksel silme henüz başlamadı. Yönetici silme isteğini iptal edebilir.') : tx('Silme isteği bu aşamada artık iptal edilemez.')}</p>
               {large && cancellable && <Button variant="outline" disabled={busy} onClick={cancelDeletion}>{cancelDelete.isPending ? tx('İptal ediliyor…') : tx('Silmeyi iptal et')}</Button>}
             </div>
           </Section>}
-          {artifact.replicas.some(replica => replica.deleteFailureCode) && <Section card title={tx('Kopya silme sorunları')}>
+          {artifact.replicas.some(replica => replica.deleteFailureCode) && <Section title={tx('Kopya silme sorunları')}>
             <div className="space-y-3">
               {artifact.replicas.filter(replica => replica.deleteFailureCode).map(replica => <div key={replica.id} className="space-y-2">
                 <p className="text-sm text-foreground"><strong>{storageProviderLabel(replica.storageProvider)}</strong>{': '}{describeFailure(replica.deleteFailureCode, 'delete').what}</p>

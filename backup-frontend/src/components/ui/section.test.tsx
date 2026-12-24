@@ -21,11 +21,11 @@ describe('Section', () => {
     expect(within(region).getByText('içerik')).toBeInTheDocument()
   })
 
-  it('draws a card only when asked, and never around a table section', () => {
+  it('draws a card by default, and leaves plain sections and flush table sections unframed', () => {
     render(<>
-      <Section title="Plain">a</Section>
-      <Section title="Boxed" card>b</Section>
-      <Section title="Listed" card flush>c</Section>
+      <Section plain title="Plain">a</Section>
+      <Section title="Boxed">b</Section>
+      <Section flush title="Listed">c</Section>
     </>)
     const card = (name: string) => screen.getByRole('region', { name }).getAttribute('data-slot')
     expect(card('Plain')).toBeNull()
@@ -33,10 +33,10 @@ describe('Section', () => {
     expect(card('Listed')).toBeNull()
   })
 
-  it('frames the table of a page that has not moved to cards, and leaves a moved table section to the table', () => {
+  it('frames the table of a plain section, and leaves a flush table section to the table', () => {
     render(<>
-      <Section title="Old" flush>a</Section>
-      <Section title="New" card flush>b</Section>
+      <Section plain flush title="Old">a</Section>
+      <Section flush title="New">b</Section>
     </>)
     const framed = (name: string) => screen.getByRole('region', { name }).querySelector('[data-slot=table-frame]') !== null
     expect(framed('Old')).toBe(true)
@@ -45,13 +45,27 @@ describe('Section', () => {
 
   it('marks a danger zone with and without the card', () => {
     render(<>
-      <Section title="Sil" tone="danger">x</Section>
-      <Section title="Hesabı sil" card tone="danger">y</Section>
-      <Section title="Profil" card>z</Section>
+      <Section plain title="Sil" tone="danger">x</Section>
+      <Section title="Hesabı sil" tone="danger">y</Section>
+      <Section title="Profil">z</Section>
     </>)
     const tone = (name: string) => screen.getByRole('region', { name }).getAttribute('data-tone')
     expect(tone('Sil')).toBe('danger')
     expect(tone('Hesabı sil')).toBe('danger')
     expect(tone('Profil')).toBeNull()
+  })
+})
+
+describe('Section plain usage', () => {
+  it('allows plain only on public pages and inside another card or dialog', () => {
+    const sources = import.meta.glob<string>(['/src/**/*.tsx', '!/src/**/*.test.tsx', '!/src/components/ui/section.tsx'], { query: '?raw', import: 'default', eager: true })
+    const allowed = [
+      '/src/pages/product/product-page.tsx',
+      '/src/pages/privacy/privacy-page.tsx',
+      '/src/features/artifact-encryption/tenant-recovery-key-section.tsx',
+    ]
+    const used = Object.entries(sources).filter(([, code]) => /<Section\s[^>]*\bplain\b/.test(code)).map(([file]) => file)
+    expect(used.filter(file => !allowed.includes(file))).toEqual([])
+    expect(used.sort()).toEqual(allowed.sort())
   })
 })
