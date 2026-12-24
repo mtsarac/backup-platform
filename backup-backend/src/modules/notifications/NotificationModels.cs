@@ -116,7 +116,7 @@ public interface INotificationStore
     Task<NotificationPolicy?> GetPolicyAsync(TenantId tenantId, CancellationToken cancellationToken);
     Task<(NotificationPolicy Policy, bool Changed)?> UpdatePolicyAsync(TenantId tenantId, NotificationActor actor, Func<NotificationPolicy, bool> apply, CancellationToken cancellationToken);
     Task<PagedResult<NotificationDeliveryRecord>> ListDeliveriesAsync(TenantId tenantId, DeliveryFilter filter, ListQuery query, CancellationToken cancellationToken);
-    Task<PagedResult<NotificationDeliveryRecord>> ListFailedDeliveriesAsync(ListQuery query, CancellationToken cancellationToken);
+    Task<PagedResult<NotificationDeliveryRecord>> ListFailedDeliveriesAsync(ListQuery query, DeliveryFilter filter, CancellationToken cancellationToken);
     Task<bool> RetryFailedDeliveryAsync(Guid id, NotificationActor actor, CancellationToken cancellationToken);
     Task<int> GetHistoryRetentionDaysAsync(CancellationToken cancellationToken);
     Task SetHistoryRetentionDaysAsync(int days, NotificationActor actor, CancellationToken cancellationToken);

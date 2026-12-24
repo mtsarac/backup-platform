@@ -30,6 +30,10 @@ export const eventTypeLabels: Record<string, string> = {
   get security_recovery_used() { return tx("Bir kurtarma kodu kullanıldı") },
   get security_email_changed() { return tx("E-posta adresiniz değiştirildi") },
   get security_suspicious_login() { return tx("Şüpheli giriş etkinliği") },
+  get failed_run_digest() { return tx("Başarısız yedek özeti") },
+  get silent_agents() { return tx("Sessiz bilgisayarlar") },
+  get storage_area_capacity() { return tx("Depolama alanı kapasitesi") },
+  get certificate_expiry() { return tx("Sertifika süresi") },
 }
 export const severityLabels: Record<string, string> = { get info() { return tx("Bilgi") }, get warning() { return tx("Uyarı") }, get critical() { return tx("Kritik") } }
 export const kindLabels: Record<string, string> = { get email() { return tx("E-posta") }, get webhook() { return tx("Webhook") }, sms: 'SMS' }

@@ -194,8 +194,12 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
             return rows;
         }, query, cancellationToken, tenantId);
 
-    public Task<PagedResult<NotificationDeliveryRecord>> ListFailedDeliveriesAsync(ListQuery query, CancellationToken cancellationToken) =>
-        PageDeliveriesAsync(rows => rows.Where(row => row.Delivery.Status == NotificationDeliveryStatus.Failed), query, cancellationToken);
+    public Task<PagedResult<NotificationDeliveryRecord>> ListFailedDeliveriesAsync(ListQuery query, DeliveryFilter filter, CancellationToken cancellationToken)
+    {
+        var statuses = filter.Status is { } status ? new[] { status } : [NotificationDeliveryStatus.Failed, NotificationDeliveryStatus.Suppressed];
+        var kind = filter.Kind;
+        return PageDeliveriesAsync(rows => rows.Where(row => statuses.Contains(row.Delivery.Status) && (kind == null || row.Delivery.ChannelKind == kind.Value)), query, cancellationToken);
+    }
 
     private async Task<PagedResult<NotificationDeliveryRecord>> PageDeliveriesAsync(
         Func<IQueryable<DeliveryRow>, IQueryable<DeliveryRow>> scope, ListQuery query, CancellationToken cancellationToken, TenantId? tenantId = null)
