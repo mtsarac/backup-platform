@@ -316,7 +316,7 @@ public sealed class RestoreTaskWorkerTests
         await Wait.UntilAsync(() => harness.Client.Completions.Count == 2, "refused report");
         await harness.Time.AdvanceAsync(TimeSpan.FromSeconds(30));
         Assert.Equal(2, harness.Client.Completions.Count);
-        Assert.Equal(RestoreAgentFailureCodes.ResultRefused, harness.Client.Completions.Last().FailureCode);
+        Assert.Equal(RestoreAgentFailureCodes.ResultNotAccepted, harness.Client.Completions.Last().FailureCode);
     }
 
     [Fact]

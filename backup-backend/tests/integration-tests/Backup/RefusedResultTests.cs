@@ -29,7 +29,7 @@ public sealed class RefusedResultTests(PostgreSqlFixture fixture) : IClassFixtur
 {
     private static readonly AgentSoftwareInfo Software = new("1.2.3", "linux", null, null);
 
-    private enum Fault { None, Refuse, RefuseAll, LoseAnswer, Unavailable }
+    private enum Fault { None, Refuse, RefuseAll, LoseAnswer, Unavailable, TooLarge, ForeignLease, NewerAgent, OlderAgent }
 
     [Fact]
     public async Task A_refused_backup_result_ends_the_run_removes_the_copy_and_lets_the_next_backup_start()
@@ -71,17 +71,54 @@ public sealed class RefusedResultTests(PostgreSqlFixture fixture) : IClassFixtur
     }
 
     [Fact]
-    public async Task When_the_failure_report_is_refused_too_the_lease_ends_and_the_run_does_not_pause_and_resume()
+    public async Task When_the_failure_report_is_refused_too_the_server_has_already_ended_the_run()
     {
-        await using var run = await BackupRun.StartAsync(fixture, Fault.RefuseAll, maxAttempts: 1, checkpoint: true);
+        await using var run = await BackupRun.StartAsync(fixture, Fault.RefuseAll, checkpoint: true);
+
+        await run.UntilAsync(2);
+
+        Assert.Equal([HttpStatusCode.BadRequest, HttpStatusCode.BadRequest], run.Faults.Statuses);
+        var view = await run.Scenario.RunAsync(run.RunId);
+        Assert.Equal(("Failed", "ResultRefused"), (BackupApiScenario.StatusOf(view), view.GetProperty("reasonCode").GetString()));
+    }
+
+    [Theory]
+    [InlineData("NewerAgent", "ServerOutdated")]
+    [InlineData("OlderAgent", "ResultRefused")]
+    public async Task A_result_refused_by_the_protocol_gate_ends_the_run_and_does_not_pause_it(string fault, string reason)
+    {
+        await using var run = await BackupRun.StartAsync(fixture, Enum.Parse<Fault>(fault), checkpoint: true);
 
         await run.UntilAsync(2);
         await run.StopAgentAsync();
         run.Scenario.Clock.Advance(TimeSpan.FromSeconds(121));
         await run.Scenario.ExpireStaleAsync();
 
-        Assert.Equal([HttpStatusCode.BadRequest, HttpStatusCode.BadRequest], run.Faults.Statuses);
-        Assert.Equal("AgentLost", BackupApiScenario.StatusOf(await run.Scenario.RunAsync(run.RunId)));
+        var view = await run.Scenario.RunAsync(run.RunId);
+        Assert.Equal(("Failed", reason), (BackupApiScenario.StatusOf(view), view.GetProperty("reasonCode").GetString()));
+    }
+
+    [Fact]
+    public async Task A_result_that_is_too_large_does_not_ask_for_an_update_of_the_backup_program()
+    {
+        await using var run = await BackupRun.StartAsync(fixture, Fault.TooLarge);
+
+        await run.UntilAsync(2);
+
+        Assert.Equal([HttpStatusCode.RequestEntityTooLarge, HttpStatusCode.NoContent], run.Faults.Statuses);
+        var view = await run.Scenario.RunAsync(run.RunId);
+        Assert.Equal(("Failed", "ResultNotAccepted"), (BackupApiScenario.StatusOf(view), view.GetProperty("reasonCode").GetString()));
+    }
+
+    [Fact]
+    public async Task A_refused_result_without_the_lease_of_the_run_ends_nothing()
+    {
+        await using var run = await BackupRun.StartAsync(fixture, Fault.ForeignLease);
+
+        await run.UntilAsync(2);
+
+        Assert.Equal("Running", BackupApiScenario.StatusOf(await run.Scenario.RunAsync(run.RunId)));
+        Assert.True(File.Exists(run.CopyPath));
     }
 
     [Theory]
@@ -236,13 +273,20 @@ public sealed class RefusedResultTests(PostgreSqlFixture fixture) : IClassFixtur
             if (!request.RequestUri!.AbsolutePath.EndsWith("/complete", StringComparison.Ordinal))
                 return await base.SendAsync(request, cancellationToken);
             var first = Statuses.Count == 0;
+            if (fault is Fault.NewerAgent or Fault.OlderAgent)
+            {
+                request.Headers.Remove("X-Backup-Agent-Protocol");
+                request.Headers.Add("X-Backup-Agent-Protocol", fault == Fault.NewerAgent ? "99.0" : "0.1");
+            }
+            if (first && fault == Fault.TooLarge) return Record(new HttpResponseMessage(HttpStatusCode.RequestEntityTooLarge));
             if (first && fault == Fault.Unavailable) return Record(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
-            if (first && fault == Fault.Refuse || fault == Fault.RefuseAll)
+            if (first && fault == Fault.Refuse || fault is Fault.RefuseAll or Fault.ForeignLease)
             {
                 var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!.AsObject();
                 foreach (var name in new[] { "status", "outcome" })
                     if (body.ContainsKey(name)) body[name] = "FromAnotherVersion";
                 if (body.ContainsKey("operationId")) body["operationId"] = Guid.Empty;
+                if (fault == Fault.ForeignLease) body["leaseToken"] = Guid.NewGuid();
                 request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
             }
             var response = Record(await base.SendAsync(request, cancellationToken));

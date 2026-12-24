@@ -88,7 +88,11 @@ public sealed partial class BackupTaskWorker
             delay => _time.ObserveAsync("backup worker", Task.Delay(delay, _time, cancellationToken)),
             _logger, cancellationToken,
             completion,
-            new BackupTaskCompletionRequest { LeaseToken = completion.LeaseToken, Status = "Failed", FailureCode = nameof(BackupTaskFailureCode.ResultRefused) }).ConfigureAwait(false);
+            update => [new BackupTaskCompletionRequest
+            {
+                LeaseToken = completion.LeaseToken, Status = "Failed",
+                FailureCode = update ? nameof(BackupTaskFailureCode.ResultRefused) : nameof(BackupTaskFailureCode.ResultNotAccepted)
+            }]).ConfigureAwait(false);
         if (accepted > 0) await RemoveLocalCopiesAsync(task, completion, cancellationToken).ConfigureAwait(false);
     }
 

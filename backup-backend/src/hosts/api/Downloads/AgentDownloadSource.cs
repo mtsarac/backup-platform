@@ -132,7 +132,8 @@ public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConne
     {
         DownloadAgentFailureCodes.InvalidConfiguration or DownloadAgentFailureCodes.SourceMissing or DownloadAgentFailureCodes.SourceInaccessible
             or DownloadAgentFailureCodes.IntegrityMismatch or DownloadAgentFailureCodes.AgentUnavailable or DownloadAgentFailureCodes.Cancelled
-            or DownloadAgentFailureCodes.DirectPathUnavailable or DownloadAgentFailureCodes.ResultRefused => failure,
+            or DownloadAgentFailureCodes.DirectPathUnavailable or DownloadAgentFailureCodes.ResultRefused
+            or DownloadAgentFailureCodes.ResultNotAccepted => failure,
         _ => DownloadAgentFailureCodes.InternalError
     };
 }

@@ -58,7 +58,8 @@ public sealed partial class DeleteReplicaTaskWorker
         ResultDelivery.SendAsync(
             report => BackupTaskLease.CallAsync(_identities, task.AgentId, identity => _client.CompleteAsync(identity, task.ReplicaId, report, cancellationToken), cancellationToken),
             delay => Task.Delay(delay, _time, cancellationToken),
-            _logger, cancellationToken, completion, Completion(task, DeleteReplicaFailureCodes.ResultRefused));
+            _logger, cancellationToken, completion,
+            update => [Completion(task, update ? DeleteReplicaFailureCodes.ResultRefused : DeleteReplicaFailureCodes.ResultNotAccepted)]);
 
     private Task DelayRetryAsync(AgentBackendFailure failure, CancellationToken cancellationToken) =>
         Task.Delay(failure.RetryAfter is { } delay && delay > TransportRetry ? delay : TransportRetry, _time, cancellationToken);

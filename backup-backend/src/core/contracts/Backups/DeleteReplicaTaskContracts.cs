@@ -47,6 +47,7 @@ public static class DeleteReplicaFailureCodes
     public const string HostKeyMismatch = "host_key_mismatch";
     public const string IoError = "io_error";
     public const string ResultRefused = "result_refused";
+    public const string ResultNotAccepted = "result_not_accepted";
     public const string DeleteNotSupported = "delete_not_supported";
     public const string DeleteNotVerified = "delete_not_verified";
     public const string Unexpected = "unexpected";

@@ -80,13 +80,14 @@ public sealed partial class RestoreTaskWorker
 
     private async Task CompleteAsync(RestoreTaskSnapshot task, RestoreTaskCompletionRequest completion, CancellationToken cancellationToken)
     {
-        var refused = RestoreTaskResultMapper.Failure(completion.LeaseToken, RestoreAgentFailureCodes.ResultRefused,
-            task.Purpose == "Execution" && completion.TargetState != nameof(DatabaseRestoreTargetState.NotModified)
-                ? DatabaseRestoreTargetState.Unknown : DatabaseRestoreTargetState.NotModified);
+        var state = task.Purpose == "Execution" && completion.TargetState != nameof(DatabaseRestoreTargetState.NotModified)
+            ? DatabaseRestoreTargetState.Unknown : DatabaseRestoreTargetState.NotModified;
         await ResultDelivery.SendAsync(
             report => BackupTaskLease.CallAsync(_identities, null, identity => _client.CompleteAsync(identity, task.AttemptId, report, cancellationToken), cancellationToken),
             delay => _time.ObserveAsync("restore worker", Task.Delay(delay, _time, cancellationToken)),
-            _logger, cancellationToken, completion, refused).ConfigureAwait(false);
+            _logger, cancellationToken, completion,
+            update => [RestoreTaskResultMapper.Failure(completion.LeaseToken,
+                update ? RestoreAgentFailureCodes.ResultRefused : RestoreAgentFailureCodes.ResultNotAccepted, state)]).ConfigureAwait(false);
     }
 
     private sealed class TaskProgress : IProgress<RestoreProgress>

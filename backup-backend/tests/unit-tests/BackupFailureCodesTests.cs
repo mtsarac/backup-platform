@@ -37,7 +37,8 @@ public sealed class BackupFailureCodesTests
         BackupFailureCodes.ServerCertificateUntrusted,
         BackupFailureCodes.ServerTlsUnavailable,
         BackupFailureCodes.AgentNotConfigured,
-        BackupFailureCodes.ResultRefused
+        BackupFailureCodes.ResultRefused,
+        BackupFailureCodes.ResultNotAccepted
     ];
 
     public static TheoryData<string> RetryableAgentCodes => new(Retryable);
@@ -48,7 +49,7 @@ public sealed class BackupFailureCodesTests
         "PreCheckFailed", "SqlBackupFailed", "VerificationFailed", "HashFailed", "StorageWriteFailed", "ReplicaVerificationFailed", "InternalError",
         "DatabaseUnavailable", "OperationTimedOut", "StorageUnavailable", "DatabaseNotFound", "InvalidConfiguration", "UnsupportedCapability",
         "AuthenticationFailed", "PermissionDenied", "StagingInvalid", "QuotaExceeded", "StorageInsufficientSpace", "EncryptionRequired", "SnapshotFailed", "StorageAuthenticationFailed", "StorageHostKeyMismatch",
-        "ServerCertificateUntrusted", "ServerTlsUnavailable", "AgentNotConfigured", "WalSegmentRemoved", "ResultRefused"
+        "ServerCertificateUntrusted", "ServerTlsUnavailable", "AgentNotConfigured", "WalSegmentRemoved", "ResultRefused", "ResultNotAccepted"
     ];
 
     private static IEnumerable<string> AllDeclaredCodes() => typeof(BackupFailureCodes)
@@ -67,7 +68,7 @@ public sealed class BackupFailureCodesTests
     [Fact]
     public void EveryDeclaredCodeIsClassifiedInTheRetryableOrNonRetryableTable()
     {
-        var classified = Retryable.Concat(NonRetryable).Concat([BackupFailureCodes.Cancelled, BackupFailureCodes.AgentLost, BackupFailureCodes.ScheduleGraceExpired, BackupFailureCodes.ChainAnchorMissing]);
+        var classified = Retryable.Concat(NonRetryable).Concat([BackupFailureCodes.Cancelled, BackupFailureCodes.AgentLost, BackupFailureCodes.ScheduleGraceExpired, BackupFailureCodes.ChainAnchorMissing, BackupFailureCodes.ServerOutdated]);
         Assert.Equal(AllDeclaredCodes().Order(StringComparer.Ordinal), classified.Order(StringComparer.Ordinal));
     }
 

@@ -43,11 +43,15 @@ public sealed partial class DownloadTaskWorker
             TransferredBytes = failure is null ? task.SizeBytes : 0,
             Checksum = failure is null ? task.Decrypt ? task.SourceChecksum : task.Checksum : null
         };
-        var refused = request with { Status = "Failed", FailureCode = DownloadAgentFailureCodes.ResultRefused, TransferredBytes = 0, Checksum = null };
         await ResultDelivery.SendAsync(
             report => BackupTaskLease.CallAsync(identities, null, identity => client.CompleteAsync(identity, task.SessionId, report, cancellationToken), cancellationToken),
             delay => Task.Delay(delay, time, cancellationToken),
-            logger, cancellationToken, request, refused).ConfigureAwait(false);
+            logger, cancellationToken, request,
+            update => [request with
+            {
+                Status = "Failed", TransferredBytes = 0, Checksum = null,
+                FailureCode = update ? DownloadAgentFailureCodes.ResultRefused : DownloadAgentFailureCodes.ResultNotAccepted
+            }]).ConfigureAwait(false);
     }
 
 }

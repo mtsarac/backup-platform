@@ -4,6 +4,7 @@ public static class RestoreAgentFailureCodes
 {
     public const string ReplicaUnavailable = "ReplicaUnavailable";
     public const string ResultRefused = "ResultRefused";
+    public const string ResultNotAccepted = "ResultNotAccepted";
     public const string ArtifactTransferFailed = "ArtifactTransferFailed";
     public const string ArtifactKeyUnavailable = "ArtifactKeyUnavailable";
     public const string ChecksumMismatch = "ChecksumMismatch";
@@ -44,6 +45,6 @@ public static class RestoreAgentFailureCodes
         PreCheckFailed, TargetDatabaseExists, TargetDatabaseNotFound, TargetInUse, TargetProtected, InsufficientDiskSpace,
         SqlRestoreFailed, DatabaseUnavailable, OperationTimedOut, AuthenticationFailed, PermissionDenied,
         InvalidConfiguration, UnsupportedCapability, StagingInvalid, InternalError, VerificationFailed, ServerCertificateUntrusted, AgentNotConfigured,
-        ProtocolVersionUnsupported, UnsupportedLayout, ServerTlsUnavailable, ResultRefused
+        ProtocolVersionUnsupported, UnsupportedLayout, ServerTlsUnavailable, ResultRefused, ResultNotAccepted
     ];
 }

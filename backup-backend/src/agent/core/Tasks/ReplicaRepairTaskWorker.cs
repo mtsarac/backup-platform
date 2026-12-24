@@ -345,6 +345,7 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
     {
         public const string SourceInaccessible = "SourceInaccessible";
         public const string ResultRefused = "ResultRefused";
+        public const string ResultNotAccepted = "ResultNotAccepted";
         public const string SourceChecksumMismatch = "SourceChecksumMismatch";
         public const string DestinationReadbackFailed = "DestinationReadbackFailed";
         public const string DestinationNotConfigured = "DestinationNotConfigured";

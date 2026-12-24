@@ -367,7 +367,6 @@ public sealed class ArtifactEncryptionPolicyTests
         public Task<BackupQuotaReservationResult> AdjustQuotaReservationAsync(BackupLeaseCommand command, long sizeBytes, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<BackupQuotaReservationResult> DecideMeasuredSizeAsync(BackupLeaseCommand command, long sizeBytes, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<BackupLeaseResult?> RenewLeaseAsync(BackupLeaseCommand command, TimeSpan leaseDuration, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task DiscardTransferCheckpointsAsync(BackupLeaseCommand command, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<BackupMutationResult> RecordTransferAsync(BackupLeaseCommand command, BackupTransferIntent transfer, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<BackupMutationResult> ReportProgressAsync(BackupLeaseCommand command, BackupProgress progress, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int> ExpireStaleAsync(DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
