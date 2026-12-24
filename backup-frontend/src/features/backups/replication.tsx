@@ -22,6 +22,16 @@ export const copyKey = (destination: ReplicationDestination) => destination.stor
 export const repairOf = (destination: ReplicationDestination, repairs: readonly ReplicaRepairOperation[] | undefined) =>
   repairs?.find((repair) => destination.storageConnectionId ? repair.storageConnectionId === destination.storageConnectionId : repair.storageProvider === destination.storageProvider)
 
+const selfResolvingRefusals: Record<string, true> = { quota_exceeded: true, subscription_required: true, storage_moving: true }
+
+const refusalText = (destination: ReplicationDestination) => {
+  const reason = failureMessage(destination.refusalCode)
+  if (!destination.refusalAt) return tx("Otomatik onarım başlatılamadı: {0}.", { "0": reason })
+  return selfResolvingRefusals[destination.refusalCode ?? '']
+    ? tx("Otomatik onarım başlatılamadı: {0}. En geç bir saat içinde yeniden denenir. Son deneme: {1}.", { "0": reason, "1": formatDateTime(destination.refusalAt) })
+    : tx("Otomatik onarım başlatılamadı: {0}. Son deneme: {1}.", { "0": reason, "1": formatDateTime(destination.refusalAt) })
+}
+
 export function ReplicationBadge({ replication }: { replication?: ReplicationHealth | null }) {
   useLanguage()
   if (!replication) return null
@@ -77,7 +87,7 @@ function DestinationTable({ replication, repairs, onRepair, onCancel, canRepairC
     const broken = destination.state !== 'Verified'
     return <div className="space-y-1 text-sm">
       {!running && destination.state === 'Failed' && destination.failureCode && <p className="text-error">{failureMessage(destination.failureCode)}</p>}
-      {broken && !running && repair === undefined && destination.refusalCode && <p className="font-medium text-warning">{destination.refusalAt ? tx("Otomatik onarım reddedildi: {0} · {1}", { "0": failureMessage(destination.refusalCode), "1": formatDateTime(destination.refusalAt) }) : tx("Otomatik onarım reddedildi: {0}", { "0": failureMessage(destination.refusalCode) })}</p>}
+      {broken && !running && repair === undefined && destination.refusalCode && <p className="font-medium text-warning">{refusalText(destination)}</p>}
       {destination.objectMayRemain && destination.replicaStatus !== 'Quarantined' && <p className="text-warning">{tx("Hedefte tamamlanmamış bir dosya kalmış olabilir; saklama süreci bu dosyayı da kaldırır.")}</p>}
       {destination.replicaStatus === 'Quarantined' && <p className="text-warning">{tx("Bu replika karantinaya alınmıştır; sahipliği doğrulanmadan otomatik veya manuel olarak silinmez.")}</p>}
       {running && <RunningRepair repair={repair} />}

@@ -422,6 +422,21 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
                 LIMIT {DiscoveryScanLimit}
                 """).AsNoTracking().ToListAsync(cancellationToken);
 
+
+            var refusalScopeId = tenantId?.Value ?? Guid.Empty;
+            await context.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM replica_repair_refusals refusal
+                WHERE ({refusalScopeId} = '00000000-0000-0000-0000-000000000000'::uuid OR refusal."TenantId" = {refusalScopeId})
+                    AND NOT EXISTS (
+                        SELECT 1 FROM backup_artifacts artifact
+                        JOIN backup_run_attempts attempt ON attempt."TenantId" = artifact."TenantId" AND attempt."Id" = artifact."AttemptId"
+                        JOIN backup_runs run ON run."TenantId" = attempt."TenantId" AND run."Id" = attempt."RunId"
+                        WHERE artifact."TenantId" = refusal."TenantId" AND artifact."Id" = refusal."ArtifactId"
+                            AND EXISTS (
+                                SELECT 1 FROM jsonb_array_elements(run."Configuration"->'Destinations') destination
+                                WHERE COALESCE((destination->>'StorageConnectionId')::uuid, '00000000-0000-0000-0000-000000000000'::uuid) = refusal."StorageConnectionId"
+                                    AND destination->>'StorageProvider' = refusal."StorageProvider"))
+                """, cancellationToken);
             var candidateIds = candidates.Select(candidate => candidate.Id).ToArray();
             var refusalRows = tenantId is { } scope
                 ? await context.ReplicaRepairRefusals.AsNoTracking()
@@ -463,7 +478,20 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
                         ? r.StorageConnectionId == verifiedConnection
                         : string.Equals(r.StorageProvider, destination.StorageProvider, StringComparison.OrdinalIgnoreCase))
                         && r.VerificationState == "Verified" && r.Status != BackupReplicaStatus.Deleted);
-                    if (alreadyVerified) continue;
+                    if (alreadyVerified)
+                    {
+                        if (refusalsByDestination.ContainsKey((artifact.Id, destinationId, destination.StorageProvider)))
+                        {
+                            var stale = await context.ReplicaRepairRefusals.SingleOrDefaultAsync(r => r.TenantId == artifact.TenantId && r.ArtifactId == artifact.Id
+                                && r.StorageConnectionId == destinationId && r.StorageProvider == destination.StorageProvider, cancellationToken);
+                            if (stale is not null)
+                            {
+                                context.ReplicaRepairRefusals.Remove(stale);
+                                await context.SaveChangesAsync(cancellationToken);
+                            }
+                        }
+                        continue;
+                    }
                     if (refusalsByDestination.TryGetValue((artifact.Id, destinationId, destination.StorageProvider), out var refusal)
                         && refusal.RefusedAt > now - AutomaticRefusalRetryInterval) continue;
                     var admission = await EvaluateRepairAsync(artifact.TenantId, artifact.Id, destination.StorageConnectionId,
