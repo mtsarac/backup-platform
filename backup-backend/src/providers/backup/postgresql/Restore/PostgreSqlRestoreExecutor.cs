@@ -85,7 +85,7 @@ internal static class PostgreSqlRestoreExecutor
             {
                 commands.Add($"ALTER DATABASE {Q(request.DatabaseName)} ALLOW_CONNECTIONS false");
                 if (request.TerminateActiveConnections)
-                    commands.Add($"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = {Literal(request.DatabaseName)} AND pid <> pg_backend_pid()");
+                    commands.Add($"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = {Literal(request.DatabaseName)} AND pid <> pg_backend_pid() AND backend_type IS DISTINCT FROM {Literal(PostgreSqlRestoreProvider.AutovacuumWorkerBackendType)}");
                 commands.Add($"ALTER DATABASE {Q(request.DatabaseName)} RENAME TO {Q(retired)}");
                 commands.Add($"COMMENT ON DATABASE {Q(retired)} IS {Literal(Marker("previous", request.DatabaseName, scratch))}");
             }
@@ -138,8 +138,8 @@ internal static class PostgreSqlRestoreExecutor
                 await using var clean = await PostgreSqlSession.OpenAsync(target, "postgres", provider.Logger, cleanup.Token).ConfigureAwait(false);
                 if (await DatabaseOidAsync(clean, scratch, cleanup.Token).ConfigureAwait(false) == scratchOid)
                 {
-                    await clean.ExecuteAsync("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = @name AND datid::bigint = @oid",
-                        MaintenanceTimeout, cleanup.Token, ("name", scratch), ("oid", (long)scratchOid.Value)).ConfigureAwait(false);
+                    await clean.ExecuteAsync("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = @name AND datid::bigint = @oid AND backend_type IS DISTINCT FROM @autovacuumWorker",
+                        MaintenanceTimeout, cleanup.Token, ("name", scratch), ("oid", (long)scratchOid.Value), ("autovacuumWorker", PostgreSqlRestoreProvider.AutovacuumWorkerBackendType)).ConfigureAwait(false);
                     await clean.ExecuteAsync($"DROP DATABASE {Q(scratch)}", MaintenanceTimeout, cleanup.Token).ConfigureAwait(false);
                 }
             }

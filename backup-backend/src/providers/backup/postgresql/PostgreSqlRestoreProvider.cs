@@ -11,6 +11,7 @@ namespace BackupPlatform.BackupProviders.PostgreSql;
 
 public sealed class PostgreSqlRestoreProvider : IDatabaseRestoreProvider, IRestoreVerificationProvider
 {
+    internal const string AutovacuumWorkerBackendType = "autovacuum worker";
     private readonly ILogger<PostgreSqlRestoreProvider> _logger;
     private readonly PostgreSqlClientTools _tools;
     private readonly TimeProvider _clock;
@@ -144,7 +145,7 @@ public sealed class PostgreSqlRestoreProvider : IDatabaseRestoreProvider, IResto
             throw PostgreSqlArchive.Failure(RestoreReasonCodes.TargetDatabaseExists, "A new restore never overwrites an existing database.");
         if (mode == DatabaseRestoreMode.ReplaceExistingDatabase && database is null)
             throw PostgreSqlArchive.Failure(RestoreReasonCodes.TargetDatabaseMissing, "Replacement requires an existing database and explicit upstream overwrite confirmation.");
-        if (database is not null && !terminate && await session.ScalarAsync("SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = @name)", token, ("name", name)).ConfigureAwait(false) is true)
+        if (database is not null && !terminate && await session.ScalarAsync("SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = @name AND backend_type IS DISTINCT FROM @autovacuumWorker)", token, ("name", name), ("autovacuumWorker", AutovacuumWorkerBackendType)).ConfigureAwait(false) is true)
             throw PostgreSqlArchive.Failure(RestoreReasonCodes.TargetInUse, "The target has active connections and session termination was not permitted.");
         items.Add(Pass("postgres.target", "The target database matches the selected restore mode."));
         return new RestoreTargetInfo(new DatabaseInstanceInfo(DatabaseEngineId.PostgreSql, "PostgreSQL", null, server.Version, null, server.HostPlatform),
