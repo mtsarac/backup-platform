@@ -208,8 +208,17 @@ const messages: Record<string, string> = {
   get not_rsa() { return tx("Yalnızca RSA genel anahtarları desteklenir.") },
   get too_weak() { return tx("RSA anahtarı en az 4096 bit olmalıdır.") },
 }
-export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'storageArea'
+export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'storageArea' | 'delivery'
 const scopedMessages: Record<ErrorScope, Record<string, string>> = {
+  delivery: {
+    get timeout() { return tx('Bildirim gönderimi zaman aşımına uğradı. Biraz sonra yeniden deneyin.') },
+    get network_denied() { return tx('Sunucuya erişim ağ güvenlik politikası tarafından engellendi. Platform yöneticisine başvurun.') },
+    get unreachable() { return tx('Bildirim sunucusuna ulaşılamadı. Adresi ve ağı kontrol edin.') },
+    get feature_disabled() { return tx('Bu özellik şu anda kapalı. Özelliği etkinleştirin.') },
+    get secret_unavailable() { return tx('Bildirim kimlik bilgisi kullanılamıyor. Kimlik bilgisini yeniden ayarlayın.') },
+    get invalid_endpoint() { return tx('Bildirim adresi geçersiz. Hedef adresi düzeltin.') },
+    get insecure_endpoint() { return tx('Bildirim adresi güvenli değil. HTTPS adresi kullanın.') },
+  },
   repair: {
     get quota_exceeded() { return tx("Bu kopya depolama kotasında kalan alana sığmıyor; onarım başlatılmadı. Mevcut kopyalar silinmedi.") },
     get subscription_required() { return tx("Etkin bir abonelik bulunmadığı için onarım başlatılamadı.") },
@@ -264,7 +273,16 @@ const scopedMessages: Record<ErrorScope, Record<string, string>> = {
   },
 }
 const lookup = (table: Record<string, string>, code: string) => Object.hasOwn(table, code) ? table[code] : undefined
-const knownMessage = (code: string, scope?: ErrorScope) => (scope && lookup(scopedMessages[scope], code)) ?? lookup(messages, code) ?? lookup(codeMessages, code) ?? (/^http_[345]\d\d$/.test(code) ? tx('Bildirim sunucusu isteği reddetti.') : undefined)
+const httpFailureMessage = (code: string) => {
+  const status = Number(/^http_(\d{3})$/.exec(code)?.[1])
+  if (status === 401 || status === 403) return tx('Bildirim sunucusu kimlik doğrulamasını reddetti. Bildirim ayarlarını kontrol edin.')
+  if (status === 404) return tx('Bildirim hedefi bulunamadı. Hedef adresi kontrol edin.')
+  if (status === 429) return tx('Bildirim sunucusu çok fazla istek nedeniyle reddetti. Biraz sonra yeniden deneyin.')
+  if (status >= 500) return tx('Bildirim sunucusu hata döndürdü. Sunucuyu kontrol edip yeniden deneyin.')
+  if (status >= 300) return tx('Bildirim sunucusu isteği reddetti. Bildirim ayarlarını kontrol edin.')
+  return undefined
+}
+const knownMessage = (code: string, scope?: ErrorScope) => (scope && lookup(scopedMessages[scope], code)) ?? lookup(messages, code) ?? lookup(codeMessages, code) ?? httpFailureMessage(code)
 const isPlainCode = (code: string) => /^[A-Za-z0-9_.-]{1,80}$/.test(code)
 
 const unknownFailure = () => tx('Beklenmeyen bir sorun oluştu. Biraz sonra yeniden deneyin; sürerse aşağıdaki kodu destek ekibine iletin.')
