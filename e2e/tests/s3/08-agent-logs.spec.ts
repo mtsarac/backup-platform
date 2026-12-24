@@ -105,17 +105,17 @@ test('real Fedora agent logs are displayed, filtered by level/text/date, live-ta
   // Filter by level
   const levelFilter = logs.getByRole('button', { name: /^Seviye/ }).first()
   await levelFilter.click()
-  await logs.getByRole('button', { name: 'Uyarı', exact: true }).click()
+  await page.getByRole('button', { name: 'Uyarı', exact: true }).click()
   await expect(logs.getByRole('cell', { name: 'Bilgi' })).toHaveCount(0)
   await expect(logs.getByRole('cell', { name: 'Uyarı' }).first()).toBeVisible()
 
   // Filter by text (empty state + match)
   const search = logs.getByRole('searchbox', { name: 'Günlükte ara' })
   await search.fill('kesinlikle-eslesmeyen-metin-xyz')
-  await expect(logs.getByText('Bu filtrelerle günlük kaydı bulunamadı.')).toBeVisible()
+  await expect(logs.getByText('Filtrelere uygun kayıt bulunamadı.')).toBeVisible()
   await search.fill('')
   await levelFilter.click()
-  await logs.getByRole('button', { name: 'Tümü', exact: true }).click()
+  await page.getByRole('button', { name: 'Tümü', exact: true }).click()
 
   // Filter by future start date -> empty -> clear
   const future = new Date(Date.now() + 3 * 86_400_000)
@@ -126,8 +126,8 @@ test('real Fedora agent logs are displayed, filtered by level/text/date, live-ta
     await fromCalendar.getByRole('button', { name: 'Başlangıç Sonraki ay' }).click()
   }
   await fromCalendar.getByRole('button', { name: new Intl.DateTimeFormat('tr-TR', { dateStyle: 'full' }).format(future) }).click()
-  await expect(logs.getByText('Bu filtrelerle günlük kaydı bulunamadı.')).toBeVisible()
-  await logs.getByRole('button', { name: 'Tarihi temizle' }).click()
+  await expect(logs.getByText('Filtrelere uygun kayıt bulunamadı.')).toBeVisible()
+  await page.getByRole('button', { name: 'Tarihi temizle' }).click()
   await expect(logs.getByRole('cell', { name: 'Bilgi' }).first()).toBeVisible()
 
   // Live tail receives a new real startup log entry when the Fedora unit restarts
@@ -147,11 +147,10 @@ test('real Fedora agent logs are displayed, filtered by level/text/date, live-ta
   expect(exported.length).toBeGreaterThan(0)
   expect(exported.every((e: any) => e.agentId === logAgentId)).toBe(true)
 
-  // Scoped log panels on job detail and run detail show the warning log from the failed run
-  for (const sub of [`backup-jobs/${logJobId}?tab=logs`, `backup-runs/${logRunId}`]) {
-    await page.goto(tenantPath(tenantId, sub))
-    const scopedLogs = page.getByRole('region', { name: 'Bilgisayar günlükleri' })
-    await expect(scopedLogs.getByRole('cell', { name: 'Uyarı' }).first(), sub).toBeVisible()
-  }
+  await page.goto(tenantPath(tenantId, `backup-jobs/${logJobId}?tab=logs`))
+  await expect(page.getByRole('region', { name: 'Bilgisayar günlükleri' }).getByRole('cell', { name: 'Uyarı' }).first()).toBeVisible()
+  await page.goto(tenantPath(tenantId, `backup-runs/${logRunId}`))
+  await page.getByRole('tab', { name: 'Teknik ayrıntılar' }).click()
+  await expect(page.getByRole('region', { name: 'Bilgisayar günlükleri' }).getByRole('cell', { name: 'Uyarı' }).first()).toBeVisible()
   w.expectClean()
 })
