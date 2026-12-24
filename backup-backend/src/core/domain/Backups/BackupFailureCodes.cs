@@ -27,6 +27,7 @@ public static class BackupFailureCodes
     public const string EncryptionRequired = "EncryptionRequired";
     public const string ServerCertificateUntrusted = "ServerCertificateUntrusted";
     public const string ServerTlsUnavailable = "ServerTlsUnavailable";
+    public const string NetworkDenied = "NetworkDenied";
 
     public const string AgentNotConfigured = "AgentNotConfigured";
     public const string WalSegmentRemoved = "WalSegmentRemoved";
@@ -64,6 +65,7 @@ public static class BackupFailureCodes
         [EncryptionRequired] = false,
         [ServerCertificateUntrusted] = false,
         [ServerTlsUnavailable] = false,
+        [NetworkDenied] = false,
         [AgentNotConfigured] = false,
         [WalSegmentRemoved] = true,
         [StagingInvalid] = false,

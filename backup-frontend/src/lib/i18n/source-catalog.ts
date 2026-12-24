@@ -4187,4 +4187,5 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Duran silmeler": { tr: "Duran silmeler", en: "Stopped deletions" },
   "Silmeyi yeniden başlat": { tr: "Silmeyi yeniden başlat", en: "Restart deletion" },
   "{0} kopya yedekleme bilgisayarı tarafından silinir; buradan yeniden başlatılamaz.": { tr: "{0} kopya yedekleme bilgisayarı tarafından silinir; buradan yeniden başlatılamaz.", en: "{0} copies are deleted by the backup computer and cannot be started again here." },
+  "Bu depolama hedefi ağ güvenlik politikası tarafından engellendi. Hedef adresi ve depolama ayarlarını kontrol edin.": { tr: "Bu depolama hedefi ağ güvenlik politikası tarafından engellendi. Hedef adresi ve depolama ayarlarını kontrol edin.", en: "This storage destination is blocked by the network security policy. Check the destination address and storage settings." },
 }

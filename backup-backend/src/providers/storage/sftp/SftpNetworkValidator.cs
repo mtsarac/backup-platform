@@ -61,6 +61,8 @@ public static class SftpNetworkValidator
         ArgumentNullException.ThrowIfNull(ip);
         ArgumentNullException.ThrowIfNull(allowedPrivateNetworks);
 
+        if (OutboundAddressPolicy.IsCloudMetadata(ip))
+            throw new StorageException(StorageFailureKind.NetworkDenied, "Target SFTP IP address is a cloud metadata address.");
         var allowed = new List<IPNetwork>(allowedPrivateNetworks.Length);
         foreach (var cidr in allowedPrivateNetworks)
         {

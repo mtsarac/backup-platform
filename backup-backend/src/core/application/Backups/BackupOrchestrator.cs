@@ -476,6 +476,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         BackupFailureCodes.PermissionDenied => "A required permission is missing.",
         BackupFailureCodes.ServerCertificateUntrusted => "The database server's certificate could not be verified.",
         BackupFailureCodes.ServerTlsUnavailable => "The database server does not offer an encrypted connection; enable TLS on it or turn off connection encryption.",
+        BackupFailureCodes.NetworkDenied => "The storage destination is blocked by the network security policy; check the destination address and storage settings.",
         BackupFailureCodes.StorageAuthenticationFailed => "The backup storage rejected the stored credentials.",
         BackupFailureCodes.StorageHostKeyMismatch => "The backup storage server's SSH host key does not match the pinned fingerprint.",
         BackupFailureCodes.StagingInvalid => "The staging directory is not usable.",
