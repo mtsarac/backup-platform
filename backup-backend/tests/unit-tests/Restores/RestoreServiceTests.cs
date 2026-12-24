@@ -737,6 +737,7 @@ public sealed class RestoreServiceTests
         Assert.Equal(target, snapshot.StopAt);
         Assert.Equal(TimeSpan.FromMinutes(expectedOffset), snapshot.StopAt!.Value.Offset);
         Assert.Equal(clockChanged ? logEndsAt : null, snapshot.EndOfLogAfterClockChange);
+        Assert.Equal(clockChanged ? Math.Abs(previousOffset - lastOffset) : null, snapshot.ClockChangeMinutes);
     }
 
     [Theory]

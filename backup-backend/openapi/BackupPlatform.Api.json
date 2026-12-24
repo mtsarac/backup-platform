@@ -23299,7 +23299,8 @@
           "updatedAt",
           "workspaceCount",
           "serving",
-          "capacity"
+          "capacity",
+          "lastCheckedAt"
         ],
         "type": "object",
         "properties": {
@@ -23352,6 +23353,13 @@
           },
           "capacity": {
             "$ref": "#/components/schemas/StorageAreaCapacityView"
+          },
+          "lastCheckedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

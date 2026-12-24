@@ -346,6 +346,7 @@ public sealed record DatabaseRestoreRequest
     public TimeSpan RestoreTimeout { get; }
     public DateTimeOffset? StopAt { get; init; }
     public DateTimeOffset? EndOfLogAfterClockChange { get; init; }
+    public int? ClockChangeMinutes { get; init; }
     public FileRestoreSelection? Files { get; init; }
 }
 

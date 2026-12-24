@@ -16470,6 +16470,8 @@ export interface components {
             workspaceCount: number;
             serving: boolean;
             capacity: components["schemas"]["StorageAreaCapacityView"];
+            /** Format: date-time */
+            lastCheckedAt: null | string;
         };
         StorageAreaWorkspaceListResponse: {
             items: components["schemas"]["StorageAreaWorkspaceView"][];

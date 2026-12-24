@@ -1,4 +1,5 @@
 import { tx } from '@/lib/i18n'
+import { formatDateTime } from '@/lib/format'
 import { ApiError } from '@/lib/api/client'
 import { withinRange } from '@/features/lists/day-range'
 import type { TechnicalItem } from '@/components/ui/technical-details'
@@ -34,6 +35,17 @@ export function restoreStageLabel(stage?: string | null): string {
 }
 export function safeRestoreCode(code?: string | null): string { return code && /^[A-Za-z0-9_.-]{1,80}$/.test(code) ? code : '-' }
 const databaseStates = ['ONLINE', 'RESTORING', 'RECOVERING', 'RECOVERY_PENDING', 'SUSPECT', 'EMERGENCY', 'OFFLINE', 'COPYING', 'OFFLINE_SECONDARY']
+export function restoreWarningText(warning: { code: string; message?: string | null }): string | undefined {
+  if (warning.code === 'restored-to-end-of-log') {
+    const time = warning.message?.match(/(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) UTC/)
+    if (time) return tx('Kaynak sunucunun saati seçilen zamana yakın bir anda değişti; bu yüzden son işlem günlüğü sonuna kadar geri yüklendi. Veriler {0} tarihine kadar geliyor.', { '0': formatDateTime(`${time[1]}T${time[2]}Z`) })
+  }
+  if (warning.code === 'clock-changed-near-chosen-time') {
+    const minutes = warning.message?.match(/(\d+) minutes/)
+    if (minutes) return tx('Kaynak sunucunun saati seçilen zamana yakın bir anda değişti; bu yüzden veriler seçilen zamandan en fazla {0} dakika sonrasını içerebilir.', { '0': minutes[1] })
+  }
+  return undefined
+}
 export function databaseStateLabel(state?: string | null): string {
   const key = state?.toUpperCase()
   return key && databaseStates.includes(key) ? tx(key) : tx('Bilinmiyor')

@@ -303,4 +303,73 @@ public sealed class StorageReadinessProbeTests
         Assert.False(result.Ready);
         Assert.Equal(StorageReadinessOutcome.Fail, result.Outcome);
     }
+
+    [Fact]
+    public async Task Ten_page_loads_while_an_area_hangs_start_one_measurement()
+    {
+        using var hang = new ManualResetEventSlim();
+        var starts = 0;
+        var area = Area("hanging", "/tmp/hanging");
+        var probe = Probe(
+            roots =>
+            {
+                Interlocked.Increment(ref starts);
+                hang.Wait(TimeSpan.FromSeconds(30));
+                return [Volume(roots[0], available: true)];
+            },
+            new FakeTimeProvider(), area);
+        var root = CentralStorageAreas.CapacityRoot(area);
+        try
+        {
+            var loads = Enumerable.Range(0, 10).Select(_ => probe.MeasureAsync(root, CancellationToken.None)).ToArray();
+            var measurements = await Task.WhenAll(loads).WaitAsync(TimeSpan.FromSeconds(20));
+
+            Assert.Equal(1, Volatile.Read(ref starts));
+            Assert.All(measurements, measurement =>
+            {
+                Assert.True(measurement.TimedOut);
+                Assert.Null(measurement.Capacity);
+                Assert.Null(measurement.LastAnsweredAt);
+            });
+        }
+        finally
+        {
+            hang.Set();
+        }
+    }
+
+    [Fact]
+    public async Task A_hanging_area_reports_the_time_of_its_last_real_answer()
+    {
+        var clock = new FakeTimeProvider();
+        using var hang = new ManualResetEventSlim();
+        var answeredAt = new DateTimeOffset(2026, 12, 24, 10, 15, 0, TimeSpan.Zero);
+        clock.SetUtcNow(answeredAt);
+        var starts = 0;
+        var area = Area("flaky", "/tmp/flaky");
+        var probe = Probe(
+            roots =>
+            {
+                if (Interlocked.Increment(ref starts) > 1) hang.Wait(TimeSpan.FromSeconds(30));
+                return [Volume(roots[0], available: true)];
+            },
+            clock, area);
+        var root = CentralStorageAreas.CapacityRoot(area);
+        try
+        {
+            var first = await probe.MeasureAsync(root, CancellationToken.None);
+            Assert.False(first.TimedOut);
+            Assert.Equal(answeredAt, first.LastAnsweredAt);
+
+            clock.Advance(TimeSpan.FromMinutes(5));
+            var second = await probe.MeasureAsync(root, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+
+            Assert.True(second.TimedOut);
+            Assert.Equal(answeredAt, second.LastAnsweredAt);
+        }
+        finally
+        {
+            hang.Set();
+        }
+    }
 }

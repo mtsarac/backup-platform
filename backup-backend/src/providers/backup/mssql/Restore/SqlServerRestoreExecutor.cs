@@ -273,9 +273,20 @@ internal sealed partial class SqlServerRestoreExecutor(ILogger logger, TimeProvi
         RestoreRun run,
         CancellationToken cancellationToken)
     {
-        if (request.StopAt is null || request.EndOfLogAfterClockChange is not { } endOfLog
-            || await SqlServerRestoreTargetReader.ObserveAsync(session, request.DatabaseName, cancellationToken).ConfigureAwait(false)
-                is not { State: SqlServerDatabaseState.Restoring })
+        if (request.StopAt is null || request.EndOfLogAfterClockChange is not { } endOfLog)
+        {
+            return true;
+        }
+
+        var observed = await SqlServerRestoreTargetReader.ObserveAsync(session, request.DatabaseName, cancellationToken).ConfigureAwait(false);
+        if (observed is { State: SqlServerDatabaseState.Online })
+        {
+            run.Warnings.Add(new BackupWarning(SqlServerRestoreWarningCodes.ClockChangedNearChosenTime,
+                string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The clock of the source server changed near the chosen time, so the data can go up to {request.ClockChangeMinutes} minutes past it.")));
+        }
+
+        if (observed is not { State: SqlServerDatabaseState.Restoring })
         {
             return true;
         }

@@ -37,6 +37,11 @@ export function formatTimeOnly(value: string | null | undefined): string {
   return value != null && /^\d{2}:\d{2}(:\d{2})?$/.test(value) ? value.slice(0, 5) : MISSING
 }
 
+export function formatGigabytes(bytes: number | null | undefined, fallback = MISSING): string {
+  if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) return fallback
+  return `${(Math.max(0, bytes) / 1_000_000_000).toLocaleString(currentLocale(), { maximumFractionDigits: 3 })} GB`
+}
+
 function toDate(value: string | number | Date | null | undefined): Date | null {
   if (value == null || value === '') return null
   const date = new Date(value)

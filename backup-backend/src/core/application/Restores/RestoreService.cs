@@ -197,16 +197,17 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         new(identity.TenantId, identity.AgentId, attemptId, leaseToken, time.GetUtcNow());
 
 
-    public static (DateTimeOffset? StopAt, DateTimeOffset? EndOfLogAfterClockChange) StopTime(DateTimeOffset? target, IReadOnlyList<RestorePartReplica>? parts)
+    public static (DateTimeOffset? StopAt, DateTimeOffset? EndOfLogAfterClockChange, int? ClockChangeMinutes) StopTime(DateTimeOffset? target, IReadOnlyList<RestorePartReplica>? parts)
     {
         var newestFirst = parts?.OrderByDescending(part => part.Ordinal).ToArray() ?? [];
         var logEndsAt = newestFirst.FirstOrDefault()?.LogEndsAt;
         if (target is not { } time || time >= logEndsAt) return default;
-        if (newestFirst.Length > 0 && logEndsAt is null) return (time, null);
+        if (newestFirst.Length > 0 && logEndsAt is null) return (time, null, null);
         var offsets = newestFirst.Take(2)
             .Select(part => part.SourceUtcOffsetMinutes ?? throw new InvalidOperationException("A restore to a point in time needs the offset of the source."))
             .DefaultIfEmpty(0).ToArray();
-        return (time.ToOffset(TimeSpan.FromMinutes(offsets.Max())), offsets.Min() == offsets.Max() ? null : logEndsAt);
+        var change = offsets.Max() - offsets.Min();
+        return (time.ToOffset(TimeSpan.FromMinutes(offsets.Max())), change == 0 ? null : logEndsAt, change == 0 ? null : change);
     }
 
     public static RestoreTaskSnapshot ToSnapshot(RestoreClaim claim)
@@ -243,6 +244,7 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
             Parts = parts,
             StopAt = stop.StopAt,
             EndOfLogAfterClockChange = stop.EndOfLogAfterClockChange,
+            ClockChangeMinutes = stop.ClockChangeMinutes,
             Target = new RestoreTaskTarget
             {
                 Host = operation.Target.Host, Port = operation.Target.Port, IntegratedSecurity = operation.Target.IntegratedSecurity,

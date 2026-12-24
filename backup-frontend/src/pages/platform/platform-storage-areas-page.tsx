@@ -1,91 +1,265 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
-import { useQueries } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import type { Column, SortState } from '@/components/data/data-list'
-import { DataTable } from '@/components/data/data-table'
+import { DataTable, type DataTableFacet } from '@/components/data/data-table'
+import { ProgressBar } from '@/components/data/progress-bar'
 import { AccessDenied } from '@/components/auth/access-denied'
+import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge'
 import { isForbidden } from '@/lib/api/client'
-import { platformOnlyMessage } from '@/lib/api/failure-messages'
-import { platformKeys } from '@/features/platform/hooks'
-import { getAreaWorkspaces } from '@/features/platform/storage/api'
-import { useStorageAreas } from '@/features/platform/storage/hooks'
+import { failureMessage, platformOnlyMessage } from '@/lib/api/failure-messages'
+import { formatBytes, formatDateTime, formatGigabytes } from '@/lib/format'
+import { platformPaths } from '@/features/platform/paths'
+import { linkClass } from '@/components/ui/form-styles'
+import { PAGE_SIZES, useUrlParams } from '@/features/lists/url-params'
+import { compareNumber, compareText } from '@/features/lists/compare'
+import { listRows } from '@/features/lists/use-client-list'
+import { sortProps, useListState } from '@/features/lists/use-list-state'
+import { StorageAreaDialog } from '@/features/platform/storage/area-dialog'
+import type { StorageArea, StorageAreaWorkspace } from '@/features/platform/storage/api'
+import { useAreaWorkspaces, useStorageAreas } from '@/features/platform/storage/hooks'
 import { WorkspaceMoveDialog } from '@/features/platform/storage/workspace-storage-section'
 import { useLargeScreen } from '@/hooks/use-large-screen'
-import { PAGE_SIZES, oneOf, pageParam, pageSizeParam, useUrlParams } from '@/features/lists/url-params'
-import { compareText } from '@/features/lists/compare'
-import { listRows } from '@/features/lists/use-client-list'
 
-interface AreaWorkspaceRow { id: string; name: string; areaId: string; areaName: string }
+type AreaState = 'available' | 'warning' | 'critical' | 'unreachable' | 'disabled'
+type VolumeKind = 'shared' | 'dedicated'
+
+const areaStateNames: Record<AreaState, () => string> = {
+  available: () => tx('Erişilebilir'),
+  warning: () => tx('Doluluk uyarısı'),
+  critical: () => tx('Kritik doluluk'),
+  unreachable: () => tx('Kullanılamıyor'),
+  disabled: () => tx('Devre dışı'),
+}
+const stateVariants: Record<AreaState, StatusBadgeVariant> = {
+  available: 'success', warning: 'warning', critical: 'error', unreachable: 'error', disabled: 'neutral',
+}
+const volumeNames: Record<VolumeKind, () => string> = {
+  shared: () => tx('Ortak birim'),
+  dedicated: () => tx('Ayrı birim'),
+}
+
+function areaState(area: StorageArea): AreaState {
+  if (!area.enabled) return 'disabled'
+  if (!area.capacity.available) return 'unreachable'
+  if (area.capacity.status === 'Critical') return 'critical'
+  if (area.capacity.status === 'Warning') return 'warning'
+  return 'available'
+}
+
+function stateLabel(area: StorageArea): string {
+  if (areaState(area) === 'unreachable') return area.capacity.unavailableReason === 'probe_timeout' ? tx('Ulaşılamıyor') : tx('Kullanılamıyor')
+  return areaStateNames[areaState(area)]()
+}
+
+function reasonText(area: StorageArea): string {
+  if (areaState(area) !== 'unreachable') return '-'
+  switch (area.capacity.unavailableReason) {
+    case 'probe_timeout': return tx('Kontrol zaman aşımına uğradı.')
+    case 'root_missing': return failureMessage('invalid_path', 'storageArea')
+    case 'not_mount': return tx('Klasör mount noktası değil.')
+    case 'not_writable': return failureMessage('path_not_writable', 'storageArea')
+    case 'unreadable': return failureMessage('invalid_path', 'storageArea')
+    case 'mount_source_unknown': return tx('Mount kaynağı belirlenemedi.')
+    case 'mount_mismatch': return failureMessage('mount_mismatch', 'storageArea')
+    default: return area.capacity.diagnostic === 'out_of_space' ? tx('Disk dolu.') : tx('Bilinmiyor')
+  }
+}
+
+function lastCheckText(area: StorageArea) {
+  return area.lastCheckedAt ? tx('Son kontrol: {0}', { '0': formatDateTime(area.lastCheckedAt) }) : tx('Henüz yanıt vermedi')
+}
+
+function reservedText(area: StorageArea) {
+  return area.reservedFreeBytes === null ? tx('Otomatik (%5)') : formatGigabytes(area.reservedFreeBytes)
+}
+
+function mountText(area: StorageArea) {
+  return area.mountCheckRequired ? (area.mountSource ?? tx('Kaynak bilinmiyor')) : tx('Kapalı')
+}
+
+function volumeCounts(areas: readonly StorageArea[]) {
+  return areas.reduce<Record<string, number>>((counts, area) => {
+    counts[area.volumeIdentity] = (counts[area.volumeIdentity] ?? 0) + 1
+    return counts
+  }, {})
+}
+
+const listConfig = {
+  search: true,
+  filters: { state: ['available', 'warning', 'critical', 'unreachable', 'disabled'], volume: ['shared', 'dedicated'] },
+  sort: { first: { name: 'asc', state: 'asc', used: 'desc', workspaces: 'desc' }, default: { key: 'name', dir: 'asc' } },
+} as const
+
+function AreaWorkspaces({ areas }: { areas: readonly StorageArea[] }) {
+  useLanguage()
+  const large = useLargeScreen()
+  const { get } = useUrlParams()
+  const selectedId = get('area')
+  const selected = areas.find(area => area.id === selectedId)
+  const workspaces = useAreaWorkspaces(selected?.id ?? '')
+  const [moving, setMoving] = useState<{ workspace: StorageAreaWorkspace; source: StorageArea } | null>(null)
+  const state = useListState<Record<never, string>, 'name'>({
+    search: true,
+    sort: { first: { name: 'asc' }, default: { key: 'name', dir: 'asc' } },
+    paramPrefix: 'ws-',
+  })
+  const rows = workspaces.data?.items ?? []
+  const listed = listRows(rows, {
+    search: state.search,
+    searchText: (row) => row.name,
+    compare: (left, right) => compareText(left[state.sort.key], right[state.sort.key]),
+    dir: state.sort.dir,
+    page: state.page,
+    pageSize: state.pageSize,
+  })
+  const columns: Column<(typeof rows)[number]>[] = [
+    { key: 'name', header: tx('Çalışma alanı'), sortable: true, wrap: true, render: (row) => <span className="font-medium">{row.name}</span> },
+  ]
+  if (!selected) return <p role="status" className="text-sm text-muted-foreground">{tx('Yükleniyor…')}</p>
+  return <div className="space-y-6">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0 space-y-1">
+        <p className="font-medium">{selected.name}</p>
+        <p className="text-sm text-muted-foreground">{tx('Bir depolama alanındaki çalışma alanları. Taşıma, bakım onayıyla çalışma alanını başka bir alana aktarır.')}</p>
+      </div>
+      <Link to={platformPaths.storageAreas} className={linkClass}>{tx('Alanlara dön')}</Link>
+    </div>
+    <DataTable caption={tx('Depolama alanı çalışma alanları')} rows={listed.rows} columns={columns} keyExtractor={(row) => row.id} sort={sortProps(state)}
+      isPending={workspaces.isPending} isFetching={workspaces.isFetching} error={workspaces.error} onRetry={() => void workspaces.refetch()}
+      rowActions={large ? (row) => <DropdownMenuItem onClick={() => setMoving({ workspace: row, source: selected })}>{tx('Taşı')}</DropdownMenuItem> : undefined}
+      rowActionsLabel={(row) => row.name}
+      filtering={state.filtering}
+      onClearFilters={state.clear}
+      toolbar={{
+        search: { value: state.search, onChange: state.setSearch, label: tx('Çalışma alanı ara'), placeholder: tx('Çalışma alanı adı') },
+      }}
+      emptyMessage={tx('Depolama alanında çalışma alanı yok.')}
+      noResultsMessage={tx('Aramaya uygun çalışma alanı bulunamadı.')}
+      pagination={{
+        page: listed.page, pageSize: state.pageSize, totalCount: listed.total, onPageChange: state.setPage, pageSizeOptions: PAGE_SIZES,
+        onPageSizeChange: state.setPageSize,
+      }} />
+    {moving && <WorkspaceMoveDialog
+      workspaceId={moving.workspace.id}
+      workspaceName={moving.workspace.name}
+      sourceArea={moving.source}
+      areas={[...areas]}
+      moveId={null}
+      onStarted={() => undefined}
+      onClose={() => setMoving(null)} />}
+  </div>
+}
 
 export function PlatformStorageAreasPage() {
   useLanguage()
   const large = useLargeScreen()
   const areas = useStorageAreas()
   const items = areas.data?.items ?? []
-  const lists = useQueries({
-    queries: items.map((area) => ({
-      queryKey: platformKeys.areaWorkspaces(area.id),
-      queryFn: ({ signal }: { signal: AbortSignal }) => getAreaWorkspaces(area.id, signal),
-      staleTime: 0,
-    })),
-  })
-  const [moving, setMoving] = useState<AreaWorkspaceRow | null>(null)
+  const [addOpen, setAddOpen] = useState(false)
   const { get, update } = useUrlParams()
-  const search = get('search')
-  const areaFilter = get('area')
-  const sortKey = oneOf(get('sort'), ['name', 'areaName'] as const) ?? 'name'
-  const sortDirection = get('dir') === 'desc' ? 'desc' as const : 'asc' as const
-  const page = pageParam(get('page'))
-  const pageSize = pageSizeParam(get('page-size'))
-  const rows: AreaWorkspaceRow[] = items.flatMap((area, index) =>
-    (lists[index]?.data?.items ?? []).map((workspace) => ({ id: workspace.id, name: workspace.name, areaId: area.id, areaName: area.name })))
-  const listed = listRows(rows, {
-    search,
-    searchText: (row) => `${row.name}\n${row.areaName}`,
-    matches: (row) => !areaFilter || row.areaId === areaFilter,
-    compare: (left, right) => compareText(left[sortKey], right[sortKey]),
-    dir: sortDirection,
-    page,
-    pageSize,
+  const state = useListState<typeof listConfig.filters, 'name' | 'state' | 'used' | 'workspaces'>(listConfig)
+  const selectedAreaId = get('area')
+  const counts = volumeCounts(items)
+  const listed = listRows(items, {
+    search: state.search,
+    searchText: (area) => `${area.name}\n${area.rootDirectory}`,
+    matches: (area) => (!state.filters.state || areaState(area) === state.filters.state)
+      && (!state.filters.volume || ((counts[area.volumeIdentity] ?? 0) > 1 ? 'shared' : 'dedicated') === state.filters.volume),
+    compare: (left, right) => {
+      if (state.sort.key === 'state') return compareText(stateLabel(left), stateLabel(right))
+      if (state.sort.key === 'used') return compareNumber(left.capacity.usedBytes, right.capacity.usedBytes)
+      if (state.sort.key === 'workspaces') return compareNumber(left.workspaceCount, right.workspaceCount)
+      return compareText(left.name, right.name)
+    },
+    dir: state.sort.dir,
+    tieBreak: (left, right) => compareText(left.name, right.name),
+    page: state.page,
+    pageSize: state.pageSize,
   })
-  const columns: Column<AreaWorkspaceRow>[] = [
-    { key: 'name', header: tx('Çalışma alanı'), sortable: true, wrap: true, render: (row) => <span className="font-medium">{row.name}</span> },
-    { key: 'areaName', header: tx('Depolama alanı'), sortable: true, wrap: true, render: (row) => row.areaName },
-  ]
-  const error = areas.error ?? lists.find((list) => list.error)?.error
-  const sortState: SortState = {
-    key: sortKey, direction: sortDirection, first: { name: 'asc', areaName: 'asc' },
-    onChange: (key, direction) => update({ sort: key, dir: direction, page: undefined }),
-  }
 
-  if (isForbidden(error)) return <AccessDenied what={platformOnlyMessage()} />
+  if (isForbidden(areas.error)) return <AccessDenied what={platformOnlyMessage()} />
+
+  if (selectedAreaId && (areas.isPending || items.some(area => area.id === selectedAreaId))) return <AreaWorkspaces areas={items} />
+
+  const columns: Column<StorageArea>[] = [
+    { key: 'name', header: tx('Ad'), sortable: true, wrap: true, card: 'title', render: (area) => <div className="min-w-0 space-y-0.5">
+      <div className="font-medium">{area.name}</div>
+      <div className="text-xs text-muted-foreground">{(counts[area.volumeIdentity] ?? 0) > 1
+        ? tx('Ortak birim ({0} alan)', { '0': String(counts[area.volumeIdentity] ?? 0) })
+        : tx('Ayrı birim')}</div>
+    </div> },
+    { key: 'state', header: tx('Durum'), sortable: true, wrap: true, card: 'status', render: (area) => <div className="min-w-0 space-y-0.5">
+      <StatusBadge variant={stateVariants[areaState(area)]}>{stateLabel(area)}</StatusBadge>
+      {!area.capacity.available && <div className="text-xs text-muted-foreground">{lastCheckText(area)}</div>}
+    </div> },
+    { key: 'used', header: tx('Kapasite'), sortable: true, numeric: true, width: '22%', render: (area) => {
+      const { totalBytes, usedBytes, status } = area.capacity
+      if (totalBytes === null || usedBytes === null) return <div className="space-y-1">
+        <div className="text-sm text-muted-foreground">{tx('Kapasite ölçülemedi')}</div>
+      </div>
+      const percent = totalBytes > 0 ? Math.min(100, (usedBytes / totalBytes) * 100) : 0
+      const tone = status === 'Critical' ? 'error' : status === 'Warning' ? 'warning' : 'success'
+      return <div className="space-y-1.5">
+        <ProgressBar label={tx('{0} doluluk oranı', { '0': area.name })} value={percent} tone={tone}
+          valueText={tx('{0} / {1}', { '0': formatBytes(usedBytes), '1': formatBytes(totalBytes) })} />
+        <div className="text-sm tabular-nums text-foreground">{formatBytes(usedBytes)} / {formatBytes(totalBytes)}</div>
+      </div>
+    } },
+    { key: 'workspaces', header: tx('Çalışma alanları'), sortable: true, numeric: true, render: (area) => <div className="min-w-0 space-y-0.5">
+      <Link to={`${platformPaths.storageAreas}?area=${encodeURIComponent(area.id)}`}
+        aria-label={tx('{0} çalışma alanlarını aç', { '0': area.name })} className={linkClass}>{area.workspaceCount}</Link>
+      {area.serving && <div className="text-xs text-muted-foreground">{tx('Hizmet veriyor')}</div>}
+    </div> },
+    { key: 'reserved', header: tx('Ayrılan'), hiddenByDefault: true, numeric: true, render: reservedText },
+    { key: 'root', header: tx('Kök klasör'), hiddenByDefault: true, wrap: true, render: (area) => area.rootDirectory },
+    { key: 'mount', header: tx('Mount kontrolü'), hiddenByDefault: true, wrap: true, render: mountText },
+    { key: 'reason', header: tx('Neden'), hiddenByDefault: true, wrap: true, render: (area) => reasonText(area) },
+  ]
+  const details = (area: StorageArea) => [
+    { label: tx('Ayrılan'), value: reservedText(area) },
+    { label: tx('Kök klasör'), value: area.rootDirectory },
+    { label: tx('Mount kontrolü'), value: mountText(area) },
+    { label: tx('Neden'), value: reasonText(area) },
+    { label: tx('Birim kimliği'), value: area.volumeIdentity },
+    { label: tx('Son kontrol'), value: formatDateTime(area.lastCheckedAt, tx('Henüz yanıt vermedi')) },
+  ]
+  const facets: DataTableFacet[] = [
+    { key: 'state', label: tx('Durum'), value: state.filters.state,
+      options: [{ value: '', label: tx('Tümü') }, ...(Object.keys(areaStateNames) as AreaState[]).map(key => ({ value: key, label: areaStateNames[key]() }))],
+      onChange: (value) => state.setFilter('state', value) },
+    { key: 'volume', label: tx('Birim'), value: state.filters.volume,
+      options: [{ value: '', label: tx('Tümü') }, ...(Object.keys(volumeNames) as VolumeKind[]).map(key => ({ value: key, label: volumeNames[key]() }))],
+      onChange: (value) => state.setFilter('volume', value) },
+  ]
+  const sortState: SortState = sortProps(state)
 
   return <div className="space-y-6">
-    <p className="text-sm text-muted-foreground">{tx('Bir depolama alanındaki çalışma alanları. Taşıma, bakım onayıyla çalışma alanını başka bir alana aktarır.')}</p>
-    <DataTable caption={tx('Depolama alanı çalışma alanları')} rows={listed.rows} columns={columns} keyExtractor={(row) => row.id} sort={sortState}
-      isPending={areas.isPending || lists.some((list) => list.isPending)} isFetching={areas.isFetching || lists.some((list) => list.isFetching)} error={error} onRetry={() => void areas.refetch()}
-      rowActions={large ? (row) => <DropdownMenuItem onClick={() => setMoving(row)}>{tx('Taşı')}</DropdownMenuItem> : undefined}
-      rowActionsLabel={(row) => row.name}
-      filtering={Boolean(search || areaFilter)}
-      onClearFilters={() => update({ search: undefined, area: undefined, page: undefined })}
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <p className="text-sm text-muted-foreground">{tx('Her depolama alanının kapasitesi, durumu ve bağlı çalışma alanları. Ortak birimler tek bütçeyle izlenir.')}</p>
+      {large && items.length > 0 && <Button onClick={() => setAddOpen(true)}>{tx('Alan ekle')}</Button>}
+    </div>
+    <DataTable caption={tx('Depolama alanları')} rows={listed.rows} columns={columns} keyExtractor={(area) => area.id} sort={sortState}
+      isPending={areas.isPending} isFetching={areas.isFetching} error={areas.error} onRetry={() => void areas.refetch()}
       toolbar={{
-        search: { value: search, onChange: (value) => update({ search: value || undefined, page: undefined }), label: tx('Çalışma alanı ara'), placeholder: tx('Ad veya depolama alanı') },
-        facets: [{ key: 'area', label: tx('Depolama alanı'), value: areaFilter, options: [{ value: '', label: tx('Tümü') }, ...items.map((area) => ({ value: area.id, label: area.name, count: area.workspaceCount }))], onChange: (value) => update({ area: value || undefined, page: undefined }) }],
+        search: { value: state.search, onChange: state.setSearch, label: tx('Depolama alanı ara'), placeholder: tx('Ad veya kök klasör') },
+        facets,
+        onClear: state.filtering ? state.clear : undefined,
       }}
-      emptyMessage={tx('Depolama alanında çalışma alanı yok.')}
-      noResultsMessage={tx('Aramaya uygun çalışma alanı bulunamadı.')}
+      filtering={state.filtering}
+      onClearFilters={state.clear}
+      emptyMessage={tx('Henüz depolama alanı yok. İlk alanı ekleyin.')}
+      noResultsMessage={tx('Aramaya uygun depolama alanı bulunamadı.')}
+      emptyAction={large ? <Button onClick={() => setAddOpen(true)}>{tx('Alan ekle')}</Button> : undefined}
+      rowActions={large ? (area) => <DropdownMenuItem onClick={() => update({ area: area.id })}>{tx('Çalışma alanlarını aç')}</DropdownMenuItem> : undefined}
+      rowActionsLabel={(area) => area.name}
+      details={details}
       pagination={{
-        page: listed.page, pageSize, totalCount: listed.total, onPageChange: (next) => update({ page: next > 1 ? next : undefined }), pageSizeOptions: PAGE_SIZES,
-        onPageSizeChange: (size) => update({ 'page-size': size === 25 ? undefined : size, page: undefined }),
+        page: listed.page, pageSize: state.pageSize, totalCount: listed.total, onPageChange: state.setPage, pageSizeOptions: PAGE_SIZES,
+        onPageSizeChange: state.setPageSize,
       }} />
-    {moving && <WorkspaceMoveDialog
-      workspaceId={moving.id}
-      workspaceName={moving.name}
-      sourceArea={items.find((area) => area.id === moving.areaId)!}
-      areas={items}
-      moveId={null}
-      onStarted={() => undefined}
-      onClose={() => setMoving(null)} />}
+    {addOpen && <StorageAreaDialog areas={items} onClose={() => setAddOpen(false)} />}
   </div>
 }

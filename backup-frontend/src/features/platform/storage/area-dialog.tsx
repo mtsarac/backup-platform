@@ -1,0 +1,120 @@
+import { tx, useLanguage } from '@/lib/i18n'
+import { useState } from 'react'
+import { CheckField } from '@/components/ui/check-field'
+import { Field } from '@/components/ui/field'
+import { FormDialog } from '@/components/ui/form-dialog'
+import { TextInput } from '@/components/ui/text-input'
+import { failureMessage } from '@/lib/api/failure-messages'
+import type { components } from '@/lib/api/generated'
+import type { StorageArea } from './api'
+import { useCreateStorageArea } from './hooks'
+
+const MAX_NAME_LENGTH = 100
+const MAX_ROOT_LENGTH = 1024
+const MAX_MOUNT_SOURCE_LENGTH = 512
+
+function canonicalRoot(value: string) {
+  const trimmed = value.trim().replaceAll('\\', '/')
+  return trimmed.length > 1 ? trimmed.replace(/\/+$/, '') : trimmed
+}
+
+function isUnder(path: string, parent: string) {
+  return path === parent || path.startsWith(parent === '/' ? '/' : `${parent}/`)
+}
+
+function nameKey(value: string) {
+  return value.trim().replaceAll('İ', 'i').toLowerCase()
+}
+
+interface AreaInput {
+  name: string
+  rootDirectory: string
+  reservedGb: string
+  mountCheckRequired: boolean
+  mountSource: string
+}
+
+function parseGigabytes(value: string): number | null {
+  const normalized = value.trim().replace(',', '.')
+  if (!/^\d+(\.\d+)?$/.test(normalized)) return null
+  const bytes = Math.round(Number(normalized) * 1_000_000_000)
+  return Number.isSafeInteger(bytes) ? bytes : null
+}
+
+function validate(input: AreaInput, areas: readonly StorageArea[]) {
+  const errors: Partial<Record<keyof AreaInput, string>> = {}
+  const name = input.name.trim()
+  if (!name) errors.name = tx('Bir ad girin.')
+  else if (name.length > MAX_NAME_LENGTH || [...name].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) errors.name = failureMessage('invalid_value', 'storageArea')
+  else if (areas.some(area => nameKey(area.name) === nameKey(name))) errors.name = failureMessage('name_taken', 'storageArea')
+
+  const root = canonicalRoot(input.rootDirectory)
+  const absolute = root.startsWith('/') || /^[A-Za-z]:\//.test(root)
+  if (!root || !absolute || root.length > MAX_ROOT_LENGTH || input.rootDirectory.includes('\0')) {
+    errors.rootDirectory = failureMessage('invalid_path', 'storageArea')
+  } else if (areas.some(area => canonicalRoot(area.rootDirectory) === root)) {
+    errors.rootDirectory = failureMessage('root_taken', 'storageArea')
+  } else if (areas.some(area => isUnder(root, canonicalRoot(area.rootDirectory)) || isUnder(canonicalRoot(area.rootDirectory), root))) {
+    errors.rootDirectory = failureMessage('path_overlaps', 'storageArea')
+  }
+
+  const reserve = input.reservedGb.trim()
+  if (reserve && parseGigabytes(reserve) === null) {
+    errors.reservedGb = failureMessage('invalid_value', 'storageArea')
+  }
+
+  if (input.mountCheckRequired) {
+    const source = input.mountSource.trim()
+    if (!source || source.length > MAX_MOUNT_SOURCE_LENGTH || source.includes('\0')) {
+      errors.mountSource = failureMessage('required', 'storageArea')
+    }
+  }
+  return errors
+}
+
+export function StorageAreaDialog({ areas, onClose }: { areas: readonly StorageArea[]; onClose: () => void }) {
+  useLanguage()
+  const [name, setName] = useState('')
+  const [rootDirectory, setRootDirectory] = useState('')
+  const [reservedGb, setReservedGb] = useState('')
+  const [mountCheckRequired, setMountCheckRequired] = useState(false)
+  const [mountSource, setMountSource] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof AreaInput, string>>>({})
+  const create = useCreateStorageArea()
+
+  function submit() {
+    const input: AreaInput = { name, rootDirectory, reservedGb, mountCheckRequired, mountSource }
+    const errors = validate(input, areas)
+    setFieldErrors(errors)
+    if (Object.keys(errors).length > 0) return
+    const payload: components['schemas']['StorageAreaRequest'] = {
+      name: name.trim(),
+      rootDirectory: canonicalRoot(rootDirectory),
+      reservedFreeBytes: reservedGb.trim() ? parseGigabytes(reservedGb) : null,
+      mountCheck: { required: mountCheckRequired, source: mountCheckRequired ? mountSource.trim() : null },
+    }
+    create.mutate(payload, { onSuccess: onClose })
+  }
+
+  return <FormDialog title={tx('Depolama alanı ekle')}
+    description={tx('API konteynerinde zaten bulunan bir klasörü depolama alanı olarak kaydedin.')}
+    submitLabel={tx('Alanı ekle')} pendingLabel={tx('Ekleniyor…')} pending={create.isPending}
+    error={create.error} errorScope="storageArea" onSubmit={submit} onClose={onClose}>
+    <Field label={tx('Alan adı')} required hint={tx('Yöneticilerin göreceği benzersiz ad.')} error={fieldErrors.name}>
+      {(control) => <TextInput {...control} value={name} onChange={(event) => setName(event.target.value)} />}
+    </Field>
+    <Field label={tx('Kök klasör')} required hint={tx('API konteynerinde bağlı mutlak klasör yolu.')} error={fieldErrors.rootDirectory}>
+      {(control) => <TextInput {...control} value={rootDirectory} onChange={(event) => setRootDirectory(event.target.value)} />}
+    </Field>
+    <Field label={tx('Ayrılan boş alan (GB)')} hint={tx('Boş bırakılırsa birim toplamının yüzde beşi ayrılır.')} error={fieldErrors.reservedGb}>
+      {(control) => <TextInput {...control} inputMode="decimal" value={reservedGb} onChange={(event) => setReservedGb(event.target.value)} />}
+    </Field>
+    <div className="space-y-1">
+      <CheckField checked={mountCheckRequired} onChange={(event) => setMountCheckRequired(event.target.checked)} aria-describedby="mount-check-hint" label={tx('Bağlı disk kontrolü')} />
+      <p id="mount-check-hint" className="text-sm text-muted-foreground">{tx('Disk bağlı değilse boş klasöre yazmayı engeller.')}</p>
+    </div>
+    {mountCheckRequired && <Field label={tx('Beklenen mount kaynağı')} required hint={tx('Klasörün mount kaynağı ile birebir eşleşmelidir.')} error={fieldErrors.mountSource}>
+      {(control) => <TextInput {...control} value={mountSource} onChange={(event) => setMountSource(event.target.value)} />}
+    </Field>}
+  </FormDialog>
+}

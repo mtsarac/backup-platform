@@ -52,13 +52,14 @@ public sealed class MsSqlClockChangeIntegrationTests
         ];
         var early = RestoreService.StopTime(first, parts);
         var late = RestoreService.StopTime(third, parts);
-        var beforeChange = await RestoreAsync(container, "before_change", early.StopAt, early.EndOfLogAfterClockChange);
-        var afterChange = await RestoreAsync(container, "after_change", late.StopAt, late.EndOfLogAfterClockChange);
+        var beforeChange = await RestoreAsync(container, "before_change", early.StopAt, early.EndOfLogAfterClockChange, early.ClockChangeMinutes);
+        var afterChange = await RestoreAsync(container, "after_change", late.StopAt, late.EndOfLogAfterClockChange, late.ClockChangeMinutes);
 
         if (zoneBefore == Later)
         {
             Assert.Equal("1", Rows(beforeChange));
-            Assert.Contains(afterChange.Result.Warnings, warning => warning.Code == "restored-to-end-of-log");
+            var warning = Assert.Single(afterChange.Result.Warnings, warning => warning.Code is "restored-to-end-of-log" or "clock-changed-near-chosen-time");
+            Assert.Equal("restored-to-end-of-log", warning.Code);
             var withoutRecovery = await RestoreAsync(container, "no_recovery", late.StopAt, endOfLog: null);
             Assert.Equal(DatabaseRestoreStatus.Failed, withoutRecovery.Result.Status);
             Assert.Equal("RESTORING", withoutRecovery.Result.DatabaseState);
@@ -66,6 +67,9 @@ public sealed class MsSqlClockChangeIntegrationTests
         else
         {
             Assert.StartsWith("1", Rows(beforeChange), StringComparison.Ordinal);
+            var warning = Assert.Single(afterChange.Result.Warnings, warning => warning.Code is "restored-to-end-of-log" or "clock-changed-near-chosen-time");
+            Assert.Equal("clock-changed-near-chosen-time", warning.Code);
+            Assert.Contains($"up to {Math.Abs(log.SourceUtcOffsetMinutes!.Value - full.SourceUtcOffsetMinutes!.Value)} minutes", warning.Message, StringComparison.Ordinal);
         }
 
         Assert.StartsWith("1,2,3", Rows(afterChange), StringComparison.Ordinal);
@@ -164,7 +168,7 @@ public sealed class MsSqlClockChangeIntegrationTests
     }
 
     private static async Task<(DatabaseRestoreResult Result, string? Rows)> RestoreAsync(MsSqlContainer container, string target,
-        DateTimeOffset? stopAt, DateTimeOffset? endOfLog)
+        DateTimeOffset? stopAt, DateTimeOffset? endOfLog, int? clockChangeMinutes = null)
     {
         var provider = new SqlServerRestoreProvider(NullLogger<SqlServerRestoreProvider>.Instance);
         var steps = new List<DatabaseRestoreStep>();
@@ -178,7 +182,7 @@ public sealed class MsSqlClockChangeIntegrationTests
         var planned = await provider.PlanRestoreAsync(Settings(container), Credential(),
             new RestorePlanRequest(target, DatabaseRestoreMode.NewDatabase, false, steps[0].Inspection), CancellationToken.None);
         var result = await provider.ExecuteRestoreAsync(Settings(container), Credential(),
-            new DatabaseRestoreRequest(target, steps, DatabaseRestoreMode.NewDatabase, false, planned.Plan!) { StopAt = stopAt, EndOfLogAfterClockChange = endOfLog },
+            new DatabaseRestoreRequest(target, steps, DatabaseRestoreMode.NewDatabase, false, planned.Plan!) { StopAt = stopAt, EndOfLogAfterClockChange = endOfLog, ClockChangeMinutes = clockChangeMinutes },
             progress: null, CancellationToken.None);
         var rows = result.Status == DatabaseRestoreStatus.Succeeded
             ? (string?)await ExecuteAsync(container, $"SELECT STRING_AGG(id, ',') WITHIN GROUP (ORDER BY id) FROM [{target}].dbo.ledger;")
