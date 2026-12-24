@@ -47,7 +47,7 @@ export function NotificationAdministration() {
   }
   return <Section card flush title={tx('Başarısız bildirim gönderimleri')}>
           {retry.error && <ErrorNotice error={retry.error} />}
-          <DataTable caption={tx('Başarısız bildirim gönderimleri')} rows={failed.data?.items ?? []} columns={columns} keyExtractor={item => item.id} sort={sortProps(state)} details={details}
+          <DataTable exception="backend-search-only" caption={tx('Başarısız bildirim gönderimleri')} rows={failed.data?.items ?? []} columns={columns} keyExtractor={item => item.id} sort={sortProps(state)} details={details}
             toolbar={failed.data && (failed.data.items.length > 0 || state.filtering) ? toolbar : undefined}
             isPending={failed.isPending} error={failed.error} onRetry={() => void failed.refetch()}
             emptyMessage={state.filtering ? tx('Aramayla eşleşen kayıt yok.') : tx('Başarısız bildirim gönderimi yok.')}

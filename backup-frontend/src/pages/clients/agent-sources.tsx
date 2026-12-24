@@ -28,7 +28,7 @@ export function AgentSources({ agentId }: { agentId: string }) {
     {roots.data?.status === 'failed'
       ? <Notice tone="warning">{tx('Kaynaklar listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')}</Notice>
       : <QueryState isPending={roots.isPending} error={roots.error} onRetry={() => void roots.refetch()}>
-        <DataTable rows={table.items} columns={columns} keyExtractor={entry => entry.relativePath ?? ''}
+        <DataTable exception="few-rows-one-field" rows={table.items} columns={columns} keyExtractor={entry => entry.relativePath ?? ''}
           sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'name' | 'reference', dir) }}
           toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('Kaynak ara'), placeholder: tx('Kaynak veya başvuru') }, onClear: () => table.setSearch('') }}
           pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize }}

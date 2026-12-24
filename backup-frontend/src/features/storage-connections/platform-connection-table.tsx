@@ -2,7 +2,7 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { Link } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import type { Column, SortState } from '@/components/data/data-list'
-import { DataTable, type DataTablePagination, type DataTableToolbar } from '@/components/data/data-table'
+import { DataTable, type DataTableFullToolbar, type DataTablePagination } from '@/components/data/data-table'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { RelativeTime } from '@/components/data/relative-time'
@@ -21,8 +21,8 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { TechnicalDetailsPanel } from '@/components/ui/technical-details-panel'
 
 export function PlatformConnectionTable({ rows, providers, ops, showTenant, emptyMessage, sort, toolbar, isPending, error, onRetry, onClearFilters, emptyAction, pagination }: {
-  rows: readonly ConnectionView[]; providers: readonly ProviderDescriptor[]; ops: ConnectionOps; showTenant: boolean; emptyMessage: string; sort?: SortState; toolbar?: DataTableToolbar
-  isPending?: boolean; error?: unknown; onRetry?: () => void; onClearFilters?: () => void; emptyAction?: ReactNode; pagination?: DataTablePagination
+  rows: readonly ConnectionView[]; providers: readonly ProviderDescriptor[]; ops: ConnectionOps; showTenant: boolean; emptyMessage: string; sort: SortState | undefined; toolbar: DataTableFullToolbar | undefined
+  isPending?: boolean; error?: unknown; onRetry?: () => void; onClearFilters?: () => void; emptyAction?: ReactNode; pagination: DataTablePagination | undefined
 }) {
   useLanguage()
   const large = useLargeScreen()

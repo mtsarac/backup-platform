@@ -222,7 +222,7 @@ export function PasskeysPage({ embedded = false, onDirtyChange }: { embedded?: b
         </form></Section>
       )}
   </>
-  const list = <DataTable caption={tx('Geçiş anahtarları')} rows={table.items} columns={columns} keyExtractor={passkey => passkey.id}
+  const list = <DataTable exception="few-rows-one-field" caption={tx('Geçiş anahtarları')} rows={table.items} columns={columns} keyExtractor={passkey => passkey.id}
         sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'name' | 'createdAt' | 'lastUsedAt', dir) }}
         toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('Geçiş anahtarı ara'), placeholder: tx('Ad') }, onClear: () => table.setSearch('') }}
         pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize }}

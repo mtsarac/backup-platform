@@ -64,6 +64,7 @@ export interface DataTableFacet {
 export interface DataTableToolbar {
   search?: DataTableSearch
   facets?: readonly DataTableFacet[]
+  filter?: ReactNode
   extra?: ReactNode
   trailing?: ReactNode
   active?: boolean
@@ -77,12 +78,24 @@ export interface DataTableSelection<T> {
   selectable?: (row: T) => boolean
 }
 
-export interface DataTableProps<T> {
+export type DataTableException =
+  | 'file-tree'
+  | 'activity-feed'
+  | 'no-search-single-job'
+  | 'few-rows-one-field'
+  | 'backend-search-only'
+  | 'detail-history'
+
+export type DataTableFullToolbar = DataTableToolbar & { search: DataTableSearch } & (
+  | { facets: readonly DataTableFacet[]; filter?: ReactNode }
+  | { filter: ReactNode; facets?: readonly DataTableFacet[] }
+)
+
+interface DataTableCoreProps<T> {
   rows: readonly T[]
   columns: readonly Column<T>[]
   keyExtractor: (row: T) => string
   caption: string
-  sort?: SortState
   isPending?: boolean
   isFetching?: boolean
   error?: unknown
@@ -92,8 +105,6 @@ export interface DataTableProps<T> {
   filtering?: boolean
   emptyAction?: ReactNode
   onClearFilters?: () => void
-  toolbar?: DataTableToolbar
-  pagination?: DataTablePagination
   columnVisibility?: boolean
   selection?: DataTableSelection<T>
   rowActions?: (row: T) => ReactNode
@@ -103,6 +114,12 @@ export interface DataTableProps<T> {
   staleData?: DataTableStaleData
   className?: string
 }
+
+export type DataTableProps<T> = DataTableCoreProps<T> & (
+  | { toolbar: DataTableFullToolbar | undefined; sort: SortState | undefined; pagination: DataTablePagination | undefined; exception?: DataTableException }
+  | { exception: DataTableException; toolbar?: DataTableToolbar; sort?: SortState; pagination?: DataTablePagination }
+)
+
 export interface DataTableExpansion<T> {
   isExpanded: (row: T) => boolean
   render: (row: T) => ReactNode
@@ -238,6 +255,7 @@ function Toolbar<T>({ toolbar, columns, hidden, onToggle }: { toolbar: DataTable
   return <div className="flex flex-wrap items-center gap-2">
     {toolbar.search && <SearchInput className="w-full sm:w-56" value={toolbar.search.value} onCommit={toolbar.search.onChange} label={toolbar.search.label} placeholder={toolbar.search.placeholder} />}
     {toolbar.facets?.map(facet => <FacetFilter key={facet.key} facet={facet} />)}
+    {toolbar.filter}
     {toolbar.extra}
     {active && toolbar.onClear && <Button type="button" variant="ghost" size="sm" onClick={toolbar.onClear}>{tx('Filtreleri temizle')}</Button>}
     <div className="ms-auto"><ColumnChooser columns={columns} hidden={hidden} onToggle={onToggle} /></div>

@@ -86,7 +86,7 @@ export function MembershipsSection({ tenantId, tenantName, scope = 'platform' }:
     <Section card flush title={tx("Üyelikler")} description={tx("Üyeliği kaldırmak kullanıcı hesabını silmez.")}>
       {isForbidden(query.error)
         ? <AccessDenied what={scope === 'platform' ? platformOnlyMessage() : tx('Bu çalışma alanının üyelerini görüntüleme yetkiniz yok.')} />
-        : <DataTable caption={tx('Üyelikler')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(member) => member.userId}
+        : <DataTable exception="few-rows-one-field" caption={tx('Üyelikler')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(member) => member.userId}
             rowActionsLabel={(member) => member.displayName}
             rowActions={(member) => (
               <DropdownMenuItem variant="destructive" onClick={() => { remove.reset(); setSelected(member) }}>{tx('Kaldır')}</DropdownMenuItem>

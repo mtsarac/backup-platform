@@ -9,7 +9,7 @@ import type { Column, SortState } from './data-list'
 interface Pc { id: string; name: string }
 const rows: Pc[] = [{ id: '1', name: 'Ofis-PC' }, { id: '2', name: 'Depo-PC' }]
 const columns: Column<Pc>[] = [{ key: 'name', header: 'Ad', sortable: true, render: pc => pc.name }]
-const base = { rows, columns, keyExtractor: (pc: Pc) => pc.id, caption: 'Bilgisayarlar', emptyMessage: 'Bilgisayar yok.' }
+const base = { rows, columns, keyExtractor: (pc: Pc) => pc.id, caption: 'Bilgisayarlar', emptyMessage: 'Bilgisayar yok.', exception: 'detail-history' as const }
 
 function Counter() {
   const [count, setCount] = useState(0)

@@ -1,7 +1,7 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { Link } from 'react-router-dom'
 import type { Column, SortState } from '@/components/data/data-list'
-import { DataTable, type DataTablePagination, type DataTableToolbar } from '@/components/data/data-table'
+import { DataTable, type DataTableFullToolbar, type DataTablePagination } from '@/components/data/data-table'
 import { RelativeTime } from '@/components/data/relative-time'
 import { Badge } from '@/components/ui/badge'
 import { platformPaths } from './paths'
@@ -19,7 +19,21 @@ const actorLabels: Record<PlatformAuditEntry['actorKind'], string> = {
   get Anonymous() { return tx("Anonim") },
 }
 
-export function AuditTable({ rows, emptyMessage, showTenant = true, className, sort, toolbar, pagination, isPending, error, onRetry, onClearFilters }: { rows: readonly PlatformAuditEntry[]; emptyMessage: string; showTenant?: boolean; className?: string; sort?: SortState; toolbar?: DataTableToolbar; pagination?: DataTablePagination; isPending?: boolean; error?: unknown; onRetry?: () => void; onClearFilters?: () => void }) {
+type AuditTableProps = {
+  rows: readonly PlatformAuditEntry[]
+  emptyMessage: string
+  showTenant?: boolean
+  className?: string
+  isPending?: boolean
+  error?: unknown
+  onRetry?: () => void
+  onClearFilters?: () => void
+} & (
+  | { toolbar: DataTableFullToolbar | undefined; sort: SortState | undefined; pagination: DataTablePagination | undefined; exception?: 'activity-feed' }
+  | { exception: 'activity-feed'; toolbar?: never; sort?: never; pagination?: never }
+)
+
+export function AuditTable({ rows, emptyMessage, showTenant = true, className, sort, toolbar, pagination, exception, isPending, error, onRetry, onClearFilters }: AuditTableProps) {
   useLanguage()
   const columns: Column<PlatformAuditEntry>[] = [
     { key: 'at', header: tx('Zaman'), sortable: true, render: (entry) => <RelativeTime value={entry.at} /> },
@@ -28,7 +42,7 @@ export function AuditTable({ rows, emptyMessage, showTenant = true, className, s
     ...(showTenant ? [{ key: 'tenant', header: tx('Tenant'), sortable: true, wrap: true, render: (entry: PlatformAuditEntry) => entry.tenantId ? <Link className={`${linkClass} inline-flex items-center`} to={platformPaths.tenant(entry.tenantId)}>{entry.tenantName ?? tx('Tenant')}</Link> : <span className="text-muted-foreground">-</span> }] : []),
   ]
   return <DataTable caption={tx('Denetim kayıtları')} rows={rows} columns={columns} keyExtractor={(entry) => entry.id} emptyMessage={emptyMessage} className={className} sort={sort}
-    toolbar={toolbar} pagination={pagination} isPending={isPending} error={error} onRetry={onRetry} onClearFilters={onClearFilters} rowActionsLabel={(entry) => auditActionLabel(entry.action) ?? tx('Bilinmeyen işlem')}
+    toolbar={toolbar} pagination={pagination} exception={exception} isPending={isPending} error={error} onRetry={onRetry} onClearFilters={onClearFilters} rowActionsLabel={(entry) => auditActionLabel(entry.action) ?? tx('Bilinmeyen işlem')}
     details={(entry) => [
       { label: tx('İşlem kodu'), value: entry.action },
       { label: tx('Hedef türü'), value: entry.targetType },
