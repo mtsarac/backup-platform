@@ -1,21 +1,21 @@
 // S5: artifacts with REAL bytes in a MinIO bucket, so backend-executed paths (download SHA-256, replica missing, repair) run for real.
-// The MinIO is the bps5 stack's own (e2e/s5-stack.sh). The protocol agent only reports the upload; the bytes are put by `mc`.
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { type ProtocolAgent, type S5Tenant } from './protocol-agent'
 
-const container = process.env.E2E_MINIO_CONTAINER ?? 'bps5-minio'
+const container = process.env.E2E_MINIO_CONTAINER
 const user = process.env.E2E_MINIO_USER ?? 's5minio'
 const pass = process.env.E2E_MINIO_PASSWORD ?? 'S5-minio-pass-1'
-const endpoint = process.env.E2E_MINIO_ENDPOINT ?? 'https://bps5-minio:9000' // as the backend container sees it
+const endpoint = process.env.E2E_MINIO_ENDPOINT ?? 'https://minio:9000'
 
 function mc(args: string[], input?: Buffer): Buffer {
+  if (!container) throw new Error('Load E2E_MINIO_CONTAINER from e2e/s5-stack.sh env')
   const r = spawnSync('docker', ['exec', '-i', '-e', `MC_HOST_e2e=https://${user}:${pass}@localhost:9000`, container, 'mc', '--insecure', ...args], { input, maxBuffer: 64 << 20 })
   if (r.status !== 0) throw new Error(`mc ${args.join(' ')} -> ${r.status} ${r.stderr}`)
   return r.stdout
 }
-export const minioReachable = () => spawnSync('docker', ['exec', container, 'true']).status === 0
+export const minioReachable = () => container !== undefined && spawnSync('docker', ['exec', container, 'true']).status === 0
 export const ensureBucket = (bucket: string) => void mc(['mb', '--ignore-existing', `e2e/${bucket}`])
 export const putObject = (bucket: string, key: string, bytes: Buffer) => void mc(['pipe', `e2e/${bucket}/${key}`], bytes)
 export const getObject = (bucket: string, key: string) => mc(['cat', `e2e/${bucket}/${key}`])
