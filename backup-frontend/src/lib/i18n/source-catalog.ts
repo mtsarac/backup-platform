@@ -4037,7 +4037,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "paylaşılan disk": { tr: "paylaşılan disk", en: "shared volume" },
   "{0} yedekleme bilgisayarı {1} dakikadır sessiz.": { tr: "{0} yedekleme bilgisayarı {1} dakikadır sessiz.", en: "{0} backup computers have been silent for {1} minutes." },
   "Sertifika ({0}): {1}": { tr: "Sertifika ({0}): {1}", en: "Certificate ({0}): {1}" },
-  "{0} etkin uyarı koşulu var.": { tr: "{0} etkin uyarı koşulu var.", en: "{0} active alert conditions." },
+  "{0} etkin uyarı koşulu var.": { tr: "{0} etkin uyarı koşulu var.", en: "{0} {0?active alert condition|active alert conditions}." },
   "Sertifikalar": { tr: "Sertifikalar", en: "Certificates" },
   "Bilgisayar, veren ve genel HTTPS sertifikalarının durumu.": { tr: "Bilgisayar, veren ve genel HTTPS sertifikalarının durumu.", en: "Status of computer, issuer and public HTTPS certificates." },
   "Sertifika kaydı yok": { tr: "Sertifika kaydı yok", en: "No certificate entries" },
