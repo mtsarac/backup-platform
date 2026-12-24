@@ -37,7 +37,7 @@ function mount(tab = '') {
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(api.getTenant).mockResolvedValue(tenant)
-  vi.mocked(api.getTenantDeletion).mockResolvedValue(null)
+  vi.mocked(api.getTenantDeletion).mockResolvedValue({ requestedAt: null, deleted: 0, waiting: 0, stopped: 0, retryable: 0, unverified: 0 })
   vi.mocked(api.getMemberships).mockResolvedValue(paged([ayse, can]))
   vi.mocked(api.getUsers).mockResolvedValue(paged(users))
   vi.mocked(api.getAudit).mockResolvedValue(paged([audit]))
@@ -571,6 +571,25 @@ describe('platform tenant detail', () => {
     expect(within(storageSection).queryByText('Kalan')).not.toBeInTheDocument()
     expect(within(storageSection).queryByRole('meter')).not.toBeInTheDocument()
     expect(await axeViolations(container)).toEqual([])
+  })
+
+  it('shows stopped deletions with a restart button and agent note on the storage tab of an active workspace', async () => {
+    vi.mocked(api.getTenantDeletion).mockResolvedValue({ requestedAt: null, deleted: 0, waiting: 0, stopped: 3, retryable: 2, unverified: 0 })
+    const { container } = mount('storage')
+    expect(await screen.findByText('Duran silmeler: 3')).toBeVisible()
+    const restart = screen.getByRole('button', { name: 'Silmeyi yeniden başlat' })
+    expect(screen.getByText('1 kopya yedekleme bilgisayarı tarafından silinir; buradan yeniden başlatılamaz.')).toBeVisible()
+    expect(await axeViolations(container)).toEqual([])
+    await userEvent.click(restart)
+    await waitFor(() => expect(api.retryStoppedTenantDeletion).toHaveBeenCalledWith('tenant-a'))
+  })
+
+  it('does not offer workspace deletion when the deletion status cannot be read', async () => {
+    vi.mocked(api.getTenantDeletion).mockRejectedValue(new ApiError(500))
+    const { client } = mount()
+    client.setDefaultOptions({ queries: { retryOnMount: false } })
+    expect(await screen.findByRole('heading', { name: 'Acme A.Ş.' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Çalışma alanını sil' })).not.toBeInTheDocument()
   })
 })
 

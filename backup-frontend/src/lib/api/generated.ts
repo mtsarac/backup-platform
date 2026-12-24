@@ -3220,6 +3220,7 @@ export interface paths {
                     planId?: string;
                     unassigned?: boolean;
                     enrollmentEnabled?: boolean;
+                    stoppedDeletions?: boolean;
                 };
                 header?: never;
                 path?: never;
@@ -3357,13 +3358,6 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["TenantDeletionStatus"];
                     };
-                };
-                /** @description No Content */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
                 };
             };
         };
@@ -16644,6 +16638,22 @@ export interface components {
             options?: null | components["schemas"]["RestoreOptionsRequest"];
             shareId?: components["schemas"]["JsonElement"];
         };
+        StoppedDeletionCounts: {
+            /** Format: int32 */
+            copies: number;
+            /** Format: int32 */
+            tenants: number;
+            /** Format: int32 */
+            retryable: number;
+            customers: components["schemas"]["StoppedDeletionCustomer"][];
+        };
+        StoppedDeletionCustomer: {
+            /** Format: uuid */
+            tenantId: string;
+            name: string;
+            /** Format: int32 */
+            copies: number;
+        };
         StorageAreaAssignmentResponse: {
             /** Format: int32 */
             assignedWorkspaces: number;
@@ -17012,6 +17022,7 @@ export interface components {
             /** Format: int64 */
             failedRunsLast24Hours: number;
             alerts: components["schemas"]["SystemStatusAlert"][];
+            stoppedDeletions: components["schemas"]["StoppedDeletionCounts"];
         };
         TaskStorageCatalogRecord: {
             fileId: string;
@@ -17081,7 +17092,7 @@ export interface components {
         };
         TenantDeletionStatus: {
             /** Format: date-time */
-            requestedAt: string;
+            requestedAt: null | string;
             /** Format: int32 */
             deleted: number;
             /** Format: int32 */

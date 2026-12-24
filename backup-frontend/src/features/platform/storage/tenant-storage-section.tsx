@@ -13,12 +13,15 @@ import { formatBytes, formatDateTime } from '@/lib/format'
 import { usePlatformTenantQuota, useRebuildUsage, useReconcileUsage } from './hooks'
 import { QueryState } from '@/components/data/query-state'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
+import { useTenantDeletion } from '../hooks'
+import { StoppedDeletionsSetting } from '../tenant-deletion'
 import { WorkspaceStorageFacts } from './workspace-storage-section'
 
 export function TenantStorageSection({ tenantId, tenantName, editable: allowed = true }: { tenantId: string; tenantName: string; editable?: boolean }) {
   useLanguage()
   const large = useLargeScreen()
   const editable = allowed && large
+  const deletion = useTenantDeletion(tenantId)
   const query = usePlatformTenantQuota(tenantId)
   const reconcile = useReconcileUsage(tenantId)
   const rebuild = useRebuildUsage(tenantId)
@@ -68,6 +71,7 @@ export function TenantStorageSection({ tenantId, tenantName, editable: allowed =
       </>}>
       <div className="space-y-4">
       {lastResult && <Notice tone="success">{lastResult}</Notice>}
+      {deletion.data && deletion.data.stopped > 0 && <StoppedDeletionsSetting tenantId={tenantId} status={deletion.data} editable={editable} />}
 
       <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>
         {quota && (

@@ -88,7 +88,7 @@ public static class PlatformEndpoints
         platform.MapGet("/tenants/{tenantId:guid}", GetTenantAsync).Produces<PlatformTenantDetailResponse>();
         platform.MapPut("/tenants/{tenantId:guid}", RenameTenantAsync).Produces<PlatformTenantResponse>();
         platform.MapPost("/tenants/{tenantId:guid}/deletion", RequestTenantDeletionAsync).Produces<TenantDeletionRequestedResponse>(StatusCodes.Status202Accepted);
-        platform.MapGet("/tenants/{tenantId:guid}/deletion", GetTenantDeletionAsync).Produces<TenantDeletionStatus>().Produces(StatusCodes.Status204NoContent);
+        platform.MapGet("/tenants/{tenantId:guid}/deletion", GetTenantDeletionAsync).Produces<TenantDeletionStatus>();
         platform.MapGet("/tenants/{tenantId:guid}/deletion/replicas", ListTenantDeletionReplicasAsync).WithListQuery().Produces<PagedResult<TenantDeletionReplica>>();
         platform.MapPost("/tenants/{tenantId:guid}/deletion/retry-stopped", RetryStoppedTenantDeletionAsync).Produces<TenantDeletionRetry>();
         platform.MapPost("/tenants/{tenantId:guid}/deletion/replicas/{replicaId:guid}/retry-delete", RetryTenantDeletionReplicaAsync).Produces(StatusCodes.Status204NoContent);
@@ -119,14 +119,14 @@ public static class PlatformEndpoints
     }
 
     private static async Task<IResult> ListTenantsAsync(
-        [AsParameters] ListParams list, Guid? planId, bool? unassigned, bool? enrollmentEnabled,
+        [AsParameters] ListParams list, Guid? planId, bool? unassigned, bool? enrollmentEnabled, bool? stoppedDeletions,
         IPlatformAdministrationStore store, CancellationToken cancellationToken)
     {
         if (planId is not null && unassigned == true)
         {
             return Results.BadRequest(new { error = "invalid_request", field = "planId", code = "invalid_value" });
         }
-        var filter = new PlatformTenantFilter(planId, unassigned, enrollmentEnabled);
+        var filter = new PlatformTenantFilter(planId, unassigned, enrollmentEnabled, stoppedDeletions);
         return Results.Ok(Page(await store.ListTenantsAsync(list.ToQuery(), filter, cancellationToken), ToResponse));
     }
 
@@ -165,8 +165,7 @@ public static class PlatformEndpoints
     private static async Task<IResult> GetTenantDeletionAsync(Guid tenantId, IPlatformAdministrationStore store, CancellationToken cancellationToken)
     {
         var result = await store.GetTenantDeletionAsync(new TenantId(tenantId), cancellationToken);
-        if (result is not null) return Results.Ok(result);
-        return await store.GetTenantAsync(new TenantId(tenantId), cancellationToken) is null ? Results.NotFound() : Results.NoContent();
+        return result is not null ? Results.Ok(result) : TenantNotFound();
     }
 
     private static async Task<IResult> CompleteTenantDeletionAsync(Guid tenantId, TenantDeletionRequest? request, ICurrentUser user,

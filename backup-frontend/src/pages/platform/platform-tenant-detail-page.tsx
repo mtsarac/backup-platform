@@ -25,7 +25,7 @@ import { linkClass } from '@/components/ui/form-styles'
 import { TextInput } from '@/components/ui/text-input'
 import { MembershipsSection } from '@/features/platform/tenant-members'
 import { TenantDeletionPanel, TenantDeletionRequest, TenantDeletionSummaryLine } from '@/features/platform/tenant-deletion'
-import type { PlatformTenantDetail } from '@/features/platform/types'
+import type { PlatformTenantDetail, TenantDeletionStatus } from '@/features/platform/types'
 import { useUrlParams } from '@/features/lists/url-params'
 import { PlatformTenantConnections } from '@/features/storage-connections/platform-tenant-connections'
 import { ApiError } from '@/lib/api/client'
@@ -48,6 +48,10 @@ const tabs = [
 ] as const
 const deletionTab = { value: 'deletion', get label() { return tx("Silme durumu") } } as const
 type TabValue = (typeof tabs)[number]['value'] | typeof deletionTab.value
+
+function hasRequestedAt(status: TenantDeletionStatus): status is TenantDeletionStatus & { requestedAt: string } {
+  return status.requestedAt !== null
+}
 
 function RenameForm({ tenantId, name, onClose }: { tenantId: string; name: string; onClose: (saved: boolean) => void }) {
   useLanguage()
@@ -124,7 +128,8 @@ function TenantTabs({ tenant }: { tenant: PlatformTenantDetail }) {
   const { get, update } = useUrlParams()
   const requested = get('tab')
   const deletion = useTenantDeletion(tenant.tenantId)
-  const deleting = deletion.data
+  const deletionStatus = deletion.data
+  const deleting = deletionStatus && hasRequestedAt(deletionStatus) ? deletionStatus : null
   const items = deleting ? [deletionTab, ...tabs] : tabs
   const tab: TabValue = items.find((item) => item.value === requested)?.value ?? items[0].value
   const [renaming, setRenaming] = useState(false)
@@ -158,7 +163,7 @@ function TenantTabs({ tenant }: { tenant: PlatformTenantDetail }) {
             <SettingRow name={tx("Çalışma alanı adı")} value={tenant.name} action={<Button ref={renameButton} variant="outline" size="sm" aria-label={actionName(tx("Değiştir"), tx("Çalışma alanı adı"))} onClick={() => { setRenamed(false); setRenaming(true) }}>{tx("Değiştir")}</Button>} />
           </SettingRows></Section>}
           <RecentAudit tenantId={tenant.tenantId} />
-          {large && deletion.data === null && <TenantDeletionRequest tenantId={tenant.tenantId} tenantName={tenant.name} />}
+          {large && deletionStatus && deletionStatus.requestedAt === null && <TenantDeletionRequest tenantId={tenant.tenantId} tenantName={tenant.name} />}
           <TechnicalDetails items={[{ label: tx('Tenant kimliği'), value: tenant.tenantId }]} />
         </>)}
       {tab === 'people' && <MembershipsSection tenantId={tenant.tenantId} tenantName={tenant.name} />}
