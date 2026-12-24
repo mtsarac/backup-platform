@@ -114,7 +114,7 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
         var members = await new PostgreSqlRestorePointStore(world.DbOptions(), new MutableTenantContext(agent.TenantId))
             .ListMembersAsync(agent.TenantId, job.Id, now, default);
 
-        async Task<int[]> Restore(DateTimeOffset at, string suffix)
+        async Task<int[]> Restore(DateTimeOffset at, string suffix, bool wholeLogs = false)
         {
             var target = RestorePointResolver.Resolve(members, at, now).Target!;
             Assert.True(target.IsCovered, target.Reason);
@@ -133,7 +133,7 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
                 var path = SqlServerBackupCommandBuilder.QuoteStringLiteral(sql.Staging.ServerDirectory.Value + "/" + staged);
                 var stopAt = at.ToString("yyyy-MM-ddTHH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture);
                 var statement = member.IsLog
-                    ? $"RESTORE LOG [{database}] FROM DISK = {path} WITH NORECOVERY, STOPAT = N'{stopAt}'"
+                    ? $"RESTORE LOG [{database}] FROM DISK = {path} WITH NORECOVERY{(wholeLogs ? "" : $", STOPAT = N'{stopAt}'")}"
                     : $"RESTORE DATABASE [{database}] FROM DISK = {path} WITH NORECOVERY, {moves}";
                 if (member == target.Members[0]) await sql.ExecuteCreatingAsync(database, statement);
                 else await sql.ExecuteOnceAsync(statement);
@@ -150,10 +150,35 @@ public sealed class RetentionRealRestoreIntegrationTests(MsSqlFixture sql)
         }
 
         await using var context = harness.Database.CreatePlatformContext();
-        var keyByArtifact = context.BackupReplicas.ToDictionary(replica => replica.ArtifactId, replica => replica.Key);
+        Dictionary<Guid, string> keyByArtifact = [];
+        void ReadKeys() => keyByArtifact = context.BackupReplicas.ToDictionary(replica => replica.ArtifactId, replica => replica.Key);
+        ReadKeys();
         string KeyOf(Guid artifactId) => keyByArtifact[artifactId];
 
         Assert.Equal(Enumerable.Range(1, rowsAtCutoff), await Restore(cutoff, "cutoff"));
         Assert.Equal(Enumerable.Range(1, rowsBeforeDiff), await Restore(beforeDiff, "between"));
+
+        DateTimeOffset shared = default;
+        string[] sameSecond = [];
+        for (var attempt = 0; attempt < 5 && sameSecond.Length == 0; attempt++)
+        {
+            await sql.ExecuteAsync("WHILE DATEPART(millisecond, SYSDATETIME()) > 100 WAITFOR DELAY '00:00:00.010'");
+            await sql.ExecuteAsync($"INSERT [{source}].dbo.Rows VALUES ({++row})");
+            var first = await Take($"same-a{attempt}", BackupTypes.TransactionLog);
+            await sql.ExecuteAsync($"INSERT [{source}].dbo.Rows VALUES ({++row})");
+            var second = await Take($"same-b{attempt}", BackupTypes.TransactionLog);
+            await Publish($"same-a{attempt}", first);
+            await Publish($"same-b{attempt}", second);
+            if (first.Chain.BackupFinishedAt != second.Chain.BackupFinishedAt) continue;
+            shared = second.Chain.BackupFinishedAt;
+            sameSecond = [keys[$"same-a{attempt}"], keys[$"same-b{attempt}"]];
+        }
+        Assert.NotEmpty(sameSecond);
+        members = await new PostgreSqlRestorePointStore(world.DbOptions(), new MutableTenantContext(agent.TenantId))
+            .ListMembersAsync(agent.TenantId, job.Id, now, default);
+        ReadKeys();
+
+        Assert.Equal(sameSecond, RestorePointResolver.Resolve(members, shared, now).Target!.Members.TakeLast(2).Select(member => KeyOf(member.ArtifactId)));
+        Assert.Equal(Enumerable.Range(1, row), await Restore(shared, "same", wholeLogs: true));
     });
 }
