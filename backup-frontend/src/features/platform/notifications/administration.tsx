@@ -36,6 +36,7 @@ function deliveryTarget(item: FailedDelivery): { href: string; label: string } |
   const tenant = encodeURIComponent(item.tenantId)
   if (item.eventType === 'storage_area_capacity') return { href: '/platform/storage/areas', label: tx('Depolama alanlarına git') }
   if (item.eventType === 'certificate_expiry') return { href: '/platform?tab=certificates', label: tx('Sertifikalara git') }
+  if (item.eventType === 'deletions_stopped') return { href: '/platform/tenants?stoppedDeletions=true', label: tx('Çalışma alanlarına git') }
   if (item.eventType === 'demo_request_created') return { href: '/platform/demo-requests', label: tx('Demo taleplerine git') }
   if (item.channelKind === 'webhook' || item.eventType === 'test') return { href: '/platform/notification-transports', label: tx('Bildirim ayarlarına git') }
   if (item.eventType === 'agent_offline' || item.eventType === 'silent_agents') return { href: hasTenant(item) ? `/platform/agents?tenantId=${tenant}` : '/platform/agents', label: tx('Bilgisayarlara git') }

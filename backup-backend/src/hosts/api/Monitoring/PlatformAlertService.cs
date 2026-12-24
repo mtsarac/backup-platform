@@ -17,7 +17,7 @@ public sealed class PlatformAlertService(
     ILogger<PlatformAlertService> logger)
 {
     private static readonly TimeSpan CapWindow = TimeSpan.FromHours(1);
-    private static readonly PlatformAlertKind[] CoveredKinds = [PlatformAlertKind.AreaCapacity, PlatformAlertKind.SilentAgents, PlatformAlertKind.CertificateExpiry];
+    private static readonly PlatformAlertKind[] CoveredKinds = [PlatformAlertKind.AreaCapacity, PlatformAlertKind.SilentAgents, PlatformAlertKind.CertificateExpiry, PlatformAlertKind.DeletionStopped];
     private static readonly TimeSpan CollectionTimeout = TimeSpan.FromSeconds(30);
 
     public async Task<int?> SweepAsync(CancellationToken cancellationToken)
@@ -27,7 +27,7 @@ public sealed class PlatformAlertService(
             using var collection = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             collection.CancelAfter(CollectionTimeout);
             var document = await status.CollectAsync(collection.Token);
-            var observations = PlatformAlertEvaluator.Evaluate(document.Areas, document.Agents.Silent, document.Certificates);
+            var observations = PlatformAlertEvaluator.Evaluate(document.Areas, document.Agents.Silent, document.Certificates, document.StoppedDeletions);
             var settings = await store.GetSettingsAsync(Defaults, cancellationToken);
             var now = time.GetUtcNow();
             var deliveryNow = await session.GetNowAsync();

@@ -1,5 +1,6 @@
 using BackupPlatform.Api.Monitoring;
 using BackupPlatform.Application.Monitoring;
+using BackupPlatform.Application.Platform;
 using BackupPlatform.Domain.Agents;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Audit;
@@ -23,7 +24,7 @@ namespace BackupPlatform.IntegrationTests.Monitoring;
 
 internal sealed class FakeStatusSource : IPlatformStatusSnapshotSource
 {
-    public SystemStatusResponse Document { get; set; } = new(DateTimeOffset.UnixEpoch, [], new SystemStatusAgentSection(0, 15), [], 0, []);
+    public SystemStatusResponse Document { get; set; } = new(DateTimeOffset.UnixEpoch, [], new SystemStatusAgentSection(0, 15), [], 0, [], new StoppedDeletionCounts(0, 0, 0, []));
 
     public int Collects { get; private set; }
 
@@ -89,7 +90,7 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
         new SystemStatusAreaCapacity(1000, 900, 100, 100, 0, state != StorageCapacityStatus.CapacityUnavailable, null));
 
     public static SystemStatusResponse Snapshot(int silentAgents = 0, IReadOnlyList<SystemStatusCertificate>? certificates = null, params SystemStatusArea[] areas) =>
-        new(DateTimeOffset.UnixEpoch, areas, new SystemStatusAgentSection(silentAgents, 15), certificates ?? [], 0, []);
+        new(DateTimeOffset.UnixEpoch, areas, new SystemStatusAgentSection(silentAgents, 15), certificates ?? [], 0, [], new StoppedDeletionCounts(0, 0, 0, []));
 
     public static SystemStatusCertificate Certificate(string state, DateTimeOffset? expiresAt = null, int? daysRemaining = null, string source = PublicHttpsCertificateObserver.Source, int warningDays = 14, int count = 0, string? subject = null) => new(
         source, state, subject ?? $"{source}.example.com", expiresAt, daysRemaining, warningDays, null, count);

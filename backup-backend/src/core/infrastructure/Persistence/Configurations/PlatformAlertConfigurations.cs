@@ -13,7 +13,7 @@ internal sealed class PlatformAlertConditionConfiguration : IEntityTypeConfigura
         {
             table.HasCheckConstraint("ck_platform_alert_conditions_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
             table.HasCheckConstraint("ck_platform_alert_conditions_key", $"length(\"Key\") BETWEEN 1 AND {PlatformAlertCondition.MaximumKeyLength}");
-            table.HasCheckConstraint("ck_platform_alert_conditions_kind", "\"Kind\" IN ('AreaCapacity','SilentAgents','CertificateExpiry')");
+            table.HasCheckConstraint("ck_platform_alert_conditions_kind", "\"Kind\" IN ('AreaCapacity','SilentAgents','CertificateExpiry','DeletionStopped')");
             table.HasCheckConstraint("ck_platform_alert_conditions_state", "\"State\" IN ('Active','Resolved')");
             table.HasCheckConstraint("ck_platform_alert_conditions_severity", $"\"Severity\" IN ({NotificationMapping.Severities}) AND \"NotifiedSeverity\" IN ({NotificationMapping.Severities})");
             table.HasCheckConstraint("ck_platform_alert_conditions_activations", "\"Activations\" >= 0 AND \"Sequence\" >= 0 AND \"SuppressedCount\" >= 0");

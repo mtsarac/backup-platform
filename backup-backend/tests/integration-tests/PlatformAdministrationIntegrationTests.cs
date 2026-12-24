@@ -1,8 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BackupPlatform.Domain.Agents;
 using BackupPlatform.Domain.Audit;
+using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Storage;
 using BackupPlatform.Domain.Tenancy;
 using Microsoft.EntityFrameworkCore;
 
@@ -23,6 +26,35 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
     {
         await using var context = fixture.CreatePlatformContext();
         return await context.AuditEvents.AsNoTracking().Where(row => row.TenantId == tenantId).OrderBy(row => row.At).ThenBy(row => row.Id).ToListAsync();
+    }
+
+    private async Task<Guid> SeedStoppedReplicaAsync(Guid tenantId, string provider, DateTimeOffset now)
+    {
+        await using var context = fixture.CreatePlatformContext();
+        var tenant = new TenantId(tenantId);
+        var checksum = new string('b', 64);
+        var agent = new Agent(AgentId.New(), tenant, new AgentSoftware(AgentPlatform.Linux, new Version(1, 0), new AgentProtocolVersion(1, 0)));
+        var job = new BackupJob(Guid.NewGuid(), tenant, "Database", agent.Id, BackupStoreHarness.Configuration(), now);
+        var run = new BackupRun(Guid.NewGuid(), tenant, job.Id, agent.Id, job.Configuration, Guid.NewGuid().ToString("N"), now);
+        run.QueueFirstAttempt(Guid.NewGuid(), now);
+        var connection = new StorageConnection(Guid.NewGuid(), tenant, $"{provider} {Guid.NewGuid():N}"[..20], provider,
+            StorageOwnership.PlatformManaged, StorageQuotaScopes.Managed, new Dictionary<string, string>(), false, now);
+        var artifact = new BackupArtifact(Guid.NewGuid(), tenant, run.CurrentAttempt.Id, 1024, checksum, checksum, "sha256", now, "{}", "{}");
+        var replica = new BackupReplica(Guid.NewGuid(), tenant, artifact.Id, provider, "default", $"scope/{Guid.NewGuid():N}.bak",
+            1024, checksum, "sha256", "Verified", "ReadBack", now, now, BackupStorageExecutionLocation.Backend, storageConnectionId: connection.Id);
+        Assert.True(replica.TakeForTeardown(now, BackupDeleteReason.TenantDeleted, TimeSpan.Zero));
+        var lease = Guid.NewGuid();
+        var attemptAt = now.AddSeconds(1);
+        Assert.True(replica.BeginDelete(lease, "test", attemptAt, TimeSpan.FromMinutes(5)));
+        Assert.True(replica.FailDelete(lease, attemptAt, BackupDeleteFailureCodes.IoError, null));
+        context.Agents.Add(agent);
+        context.BackupJobs.Add(job);
+        context.BackupRuns.Add(run);
+        context.StorageConnections.Add(connection);
+        artifact.AddReplica(replica);
+        context.BackupArtifacts.Add(artifact);
+        await context.SaveChangesAsync();
+        return replica.Id;
     }
 
     [Fact]
@@ -52,9 +84,11 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
         var admin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
         var path = $"/api/platform/tenants/{setup.Tenant.Id.Value}/deletion";
         var active = await CallAsync(admin, HttpMethod.Get, path);
-        Assert.Equal((HttpStatusCode.NoContent, JsonValueKind.Undefined), (active.Status, active.Json.ValueKind));
+        Assert.Equal(HttpStatusCode.OK, active.Status);
+        Assert.Equal(JsonValueKind.Null, active.Json.GetProperty("requestedAt").ValueKind);
+        Assert.Equal(0, active.Json.GetProperty("stopped").GetInt32());
         Assert.Equal(HttpStatusCode.Conflict, (await CallAsync(admin, HttpMethod.Get, path + "/replicas")).Status);
-        Assert.Equal(HttpStatusCode.Conflict, (await CallAsync(admin, HttpMethod.Post, path + "/retry-stopped")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Post, path + "/retry-stopped")).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(admin, HttpMethod.Get, $"/api/platform/tenants/{Guid.NewGuid()}/deletion/replicas")).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(admin, HttpMethod.Get, $"/api/platform/tenants/{Guid.NewGuid()}/deletion")).Status);
         Assert.Equal(HttpStatusCode.Accepted, (await CallAsync(admin, HttpMethod.Post, path, new { confirmation = setup.Tenant.Name })).Status);
@@ -66,10 +100,58 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
         Assert.Equal((HttpStatusCode.OK, 0), (replicaPage.Status, replicaPage.Json.GetProperty("totalCount").GetInt32()));
         var retry = await CallAsync(admin, HttpMethod.Post, path + "/retry-stopped");
         Assert.Equal((HttpStatusCode.OK, 0), (retry.Status, retry.Json.GetProperty("retried").GetInt32()));
-        var retryAudit = Assert.Single(await AuditOfAsync(setup.Tenant.Id), entry => entry.Action == AuditActions.TenantDeletionRetryRequested);
+        var retryAudits = (await AuditOfAsync(setup.Tenant.Id)).Where(entry => entry.Action == AuditActions.TenantDeletionRetryRequested).ToList();
+        Assert.Equal(2, retryAudits.Count);
+        var retryAudit = retryAudits[^1];
         Assert.Equal((AuditActorKind.PlatformAdmin, setup.Tenant.Id.Value.ToString("D")), (retryAudit.ActorKind, retryAudit.TargetId));
         Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(admin, HttpMethod.Get, path + "/replicas?state=nope")).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(admin, HttpMethod.Post, path + "/force-finish", new { confirmation = "wrong" })).Status);
+    }
+
+    [Fact]
+    public async Task ActiveWorkspaceStoppedDeletionsAreRetriedByPlatformAdminOnly()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var active = await world.CreateTenantAsync();
+        var other = await world.CreateTenantAsync();
+        var clean = await world.CreateTenantAsync();
+        var admin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
+        var now = world.Clock.GetUtcNow();
+        var central = await SeedStoppedReplicaAsync(active.Tenant.Id.Value, StorageProviderTypes.Central, now);
+        var sftp = await SeedStoppedReplicaAsync(active.Tenant.Id.Value, StorageProviderTypes.Sftp, now);
+        var otherReplica = await SeedStoppedReplicaAsync(other.Tenant.Id.Value, StorageProviderTypes.Central, now);
+        var path = $"/api/platform/tenants/{active.Tenant.Id.Value}/deletion";
+
+        var status = await CallAsync(admin, HttpMethod.Get, path);
+        Assert.Equal(HttpStatusCode.OK, status.Status);
+        Assert.Equal(JsonValueKind.Null, status.Json.GetProperty("requestedAt").ValueKind);
+        Assert.Equal((2, 1), (status.Json.GetProperty("stopped").GetInt32(), status.Json.GetProperty("retryable").GetInt32()));
+        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(active.Admin, HttpMethod.Post, path + "/retry-stopped")).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await CallAsync(admin, HttpMethod.Get, path + "/replicas")).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await CallAsync(admin, HttpMethod.Post, path + "/force-finish", new { confirmation = active.Tenant.Name })).Status);
+
+        var retry = await CallAsync(admin, HttpMethod.Post, path + "/retry-stopped");
+        Assert.Equal((HttpStatusCode.OK, 1), (retry.Status, retry.Json.GetProperty("retried").GetInt32()));
+        var audit = Assert.Single(await AuditOfAsync(active.Tenant.Id), entry => entry.Action == AuditActions.TenantDeletionRetryRequested);
+        Assert.Equal((AuditActorKind.PlatformAdmin, active.Tenant.Id.Value.ToString("D")), (audit.ActorKind, audit.TargetId));
+        Assert.Equal(1, JsonDocument.Parse(audit.DetailsJson).RootElement.GetProperty("replicas").GetInt32());
+
+        var after = await CallAsync(admin, HttpMethod.Get, path);
+        Assert.Equal((1, 0), (after.Json.GetProperty("stopped").GetInt32(), after.Json.GetProperty("retryable").GetInt32()));
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            var replicas = await context.BackupReplicas.AsNoTracking().Where(r => new[] { central, sftp, otherReplica }.Contains(r.Id))
+                .ToDictionaryAsync(r => r.Id);
+            Assert.NotNull(replicas[central].DeleteNextAttemptAt);
+            Assert.Null(replicas[sftp].DeleteNextAttemptAt);
+            Assert.Null(replicas[otherReplica].DeleteNextAttemptAt);
+        }
+
+        var filtered = await CallAsync(admin, HttpMethod.Get, "/api/platform/tenants?stoppedDeletions=true");
+        var ids = filtered.Json.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("tenantId").GetGuid()).ToList();
+        Assert.Contains(active.Tenant.Id.Value, ids);
+        Assert.Contains(other.Tenant.Id.Value, ids);
+        Assert.DoesNotContain(clean.Tenant.Id.Value, ids);
     }
 
     [Fact]

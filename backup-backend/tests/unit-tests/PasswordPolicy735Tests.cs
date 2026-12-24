@@ -52,6 +52,7 @@ public sealed class PasswordPolicy735Tests
 
         public Task<PlatformCounts> GetCountsAsync(DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<long> CountFailedRunsAsync(DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<StoppedDeletionCounts> CountStoppedDeletionsAsync(CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<PagedResult<PlatformTenantItem>> ListTenantsAsync(ListQuery query, PlatformTenantFilter filter, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<PlatformTenantDetail?> GetTenantAsync(TenantId tenantId, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<PlatformChange<PlatformTenantItem>> CreateTenantAsync(string name, Guid storageAreaId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();

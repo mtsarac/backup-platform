@@ -47,6 +47,7 @@ internal sealed partial class DatabaseBackupExecution
         StorageFailureKind.InvalidConfiguration => BackupFailureCause.InvalidConfiguration,
         StorageFailureKind.NotSupported => BackupFailureCause.Unsupported,
         StorageFailureKind.InsufficientSpace or StorageFailureKind.AlreadyExists or StorageFailureKind.QuotaExceeded => BackupFailureCause.Unclassified,
+        StorageFailureKind.NetworkDenied => BackupFailureCause.NetworkDenied,
         _ => BackupFailureCause.StorageUnavailable
     };
 

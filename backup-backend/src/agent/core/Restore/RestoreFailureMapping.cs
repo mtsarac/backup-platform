@@ -100,6 +100,7 @@ internal static class RestoreFailureMapping
         BackupFailureCause.StorageUnavailable => RestoreAgentFailureCodes.StorageUnavailable,
         BackupFailureCause.StorageHostKeyMismatch => RestoreAgentFailureCodes.StorageHostKeyMismatch,
         BackupFailureCause.ServerTlsUnavailable => RestoreAgentFailureCodes.ServerTlsUnavailable,
+        BackupFailureCause.NetworkDenied => RestoreAgentFailureCodes.NetworkDenied,
         _ => null
     };
 
@@ -111,6 +112,7 @@ internal static class RestoreFailureMapping
         StorageFailureKind.NotSupported => RestoreAgentFailureCodes.UnsupportedCapability,
         StorageFailureKind.InvalidConfiguration => RestoreAgentFailureCodes.InvalidConfiguration,
         StorageFailureKind.HostKeyMismatch => RestoreAgentFailureCodes.StorageHostKeyMismatch,
+        StorageFailureKind.NetworkDenied => RestoreAgentFailureCodes.NetworkDenied,
         _ => RestoreAgentFailureCodes.StorageUnavailable
     };
 }

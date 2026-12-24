@@ -105,6 +105,16 @@ public static class RestorePointResolver
 
     public static IReadOnlyList<RestorePointPath> Paths(IReadOnlyList<RestoreChainMember> members) => BuildPaths(members);
 
+    public static IEnumerable<Guid> WayTo(IReadOnlyList<RestorePointPath> paths, Guid artifactId)
+    {
+        foreach (var way in paths.SelectMany(path => path.Legs).Select(leg => leg.Way))
+        {
+            for (var index = 0; index < way.Count; index++)
+                if (way[index].ArtifactId == artifactId) return way.Take(index + 1).Select(member => member.ArtifactId);
+        }
+        return [];
+    }
+
     private sealed record FullLeg(DateTimeOffset AnchorFinishedAt, IReadOnlySet<int> ReachedAt, IReadOnlyList<RestorePointRange> Ranges,
         IReadOnlyList<RestorePointExclusion> Gaps, bool LatestIsConservative);
 

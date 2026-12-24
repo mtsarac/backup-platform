@@ -2365,6 +2365,13 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "stoppedDeletions",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -2558,9 +2565,6 @@
                 }
               }
             }
-          },
-          "204": {
-            "description": "No Content"
           }
         }
       }
@@ -14373,6 +14377,10 @@
               "null",
               "string"
             ]
+          },
+          "olderBackupsKept": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -23383,6 +23391,56 @@
           }
         }
       },
+      "StoppedDeletionCounts": {
+        "required": [
+          "copies",
+          "tenants",
+          "retryable",
+          "customers"
+        ],
+        "type": "object",
+        "properties": {
+          "copies": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tenants": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "retryable": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "customers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoppedDeletionCustomer"
+            }
+          }
+        }
+      },
+      "StoppedDeletionCustomer": {
+        "required": [
+          "tenantId",
+          "name",
+          "copies"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "copies": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "StorageAreaAssignmentResponse": {
         "required": [
           "assignedWorkspaces"
@@ -24734,7 +24792,8 @@
           "agents",
           "certificates",
           "failedRunsLast24Hours",
-          "alerts"
+          "alerts",
+          "stoppedDeletions"
         ],
         "type": "object",
         "properties": {
@@ -24766,6 +24825,9 @@
             "items": {
               "$ref": "#/components/schemas/SystemStatusAlert"
             }
+          },
+          "stoppedDeletions": {
+            "$ref": "#/components/schemas/StoppedDeletionCounts"
           }
         }
       },
@@ -25035,7 +25097,10 @@
         "type": "object",
         "properties": {
           "requestedAt": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "deleted": {

@@ -32,7 +32,7 @@ const systemStatus: SystemStatus = {
     certificate({ source: 'issuer', subject: 'Agent mTLS issuer', state: 'valid', daysRemaining: 40, warningDays: 30, expiresAt: '2027-02-02T10:00:00Z' }),
     certificate({ source: 'agent_credential', subject: 'Agent credential secrets', state: 'unknown', expiresAt: null, daysRemaining: null, warningDays: 0 }),
   ],
-  failedRunsLast24Hours: 0, alerts: [],
+  failedRunsLast24Hours: 0, alerts: [], stoppedDeletions: { copies: 0, tenants: 0, retryable: 0, customers: [] },
 }
 
 beforeEach(() => {
@@ -288,6 +288,29 @@ describe('system status snapshot', () => {
     expect(list.getByText('Bilgisayar sertifikaları (mTLS): 2 gün sonra doluyor')).toBeVisible()
     expect(list.queryByText(/Agent mTLS certificates/)).not.toBeInTheDocument()
     expect(list.queryByText(/çevrimdışı/)).not.toBeInTheDocument()
+    expect(await axeViolations(document.body)).toEqual([])
+  })
+
+  it('shows stopped deletions only when they are not zero and links to the filtered customer list', async () => {
+    vi.mocked(api.getSystemStatus).mockResolvedValue({
+      ...systemStatus,
+      stoppedDeletions: {
+        copies: 7, tenants: 2, retryable: 7,
+        customers: [
+          { tenantId: 'tenant-a', name: 'Acme A.Ş.', copies: 5 },
+          { tenantId: 'tenant-b', name: 'Contoso', copies: 2 },
+        ],
+      },
+      alerts: [
+        { key: 'deletions:stopped', kind: 'DeletionStopped', subject: 'Stopped deletions', severity: 'Critical', state: 'Active', firstSeenAt: '2026-12-24T08:00:00Z', lastNotifiedAt: null, suppressedCount: 0 },
+      ],
+    })
+    renderPlatform(<PlatformDashboardPage />)
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Acil'))
+    const list = within(screen.getByRole('list', { name: 'Dikkat gerektirenler' }))
+    expect(list.getAllByRole('listitem')).toHaveLength(1)
+    expect(list.getByText('Duran silmeler: 7')).toBeVisible()
+    expect(list.getByRole('link')).toHaveAttribute('href', '/platform/tenants?stoppedDeletions=true')
     expect(await axeViolations(document.body)).toEqual([])
   })
 

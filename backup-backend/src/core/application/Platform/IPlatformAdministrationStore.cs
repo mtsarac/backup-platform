@@ -9,12 +9,12 @@ public sealed record PagedResult<T>(IReadOnlyList<T> Items, long TotalCount, int
 
 public sealed record PlatformTenantItem(TenantId TenantId, string Name, int MemberCount, int AgentCount, bool EnrollmentEnabled, Guid? PlanId, string? PlanName);
 
-public sealed record PlatformTenantFilter(Guid? PlanId = null, bool? Unassigned = null, bool? EnrollmentEnabled = null);
+public sealed record PlatformTenantFilter(Guid? PlanId = null, bool? Unassigned = null, bool? EnrollmentEnabled = null, bool? StoppedDeletions = null);
 public sealed record PlatformTenantDetail(
     TenantId TenantId, string Name, int MemberCount, int EnabledBackupJobs, bool EnrollmentEnabled, DateTimeOffset? EnrollmentChangedAt);
 
 public sealed record TenantDeletionReplica(Guid ReplicaId, string FileName, string Provider, string? StorageName, string State, bool CanRetry, string? FailureCode);
-public sealed record TenantDeletionStatus(DateTimeOffset RequestedAt, int Deleted, int Waiting, int Stopped, int Retryable, int Unverified);
+public sealed record TenantDeletionStatus(DateTimeOffset? RequestedAt, int Deleted, int Waiting, int Stopped, int Retryable, int Unverified);
 public sealed record TenantDeletionRetry(int Retried);
 public static class TenantDeletionReplicaStates
 {
@@ -33,6 +33,8 @@ public sealed record PlatformAuditItem(
     TenantId? TenantId, string? TenantName, string TargetType, string TargetId, string DetailsJson);
 
 public sealed record PlatformCounts(long Tenants, long Users, long EnabledBackupJobs, long FailedRunsLast24Hours);
+public sealed record StoppedDeletionCustomer(Guid TenantId, string Name, int Copies);
+public sealed record StoppedDeletionCounts(int Copies, int Tenants, int Retryable, IReadOnlyList<StoppedDeletionCustomer> Customers);
 
 public enum PlatformChangeOutcome
 {
@@ -61,6 +63,7 @@ public interface IPlatformAdministrationStore
 {
     Task<PlatformCounts> GetCountsAsync(DateTimeOffset now, CancellationToken cancellationToken);
     Task<long> CountFailedRunsAsync(DateTimeOffset now, CancellationToken cancellationToken);
+    Task<StoppedDeletionCounts> CountStoppedDeletionsAsync(CancellationToken cancellationToken);
 
     Task<PagedResult<PlatformTenantItem>> ListTenantsAsync(ListQuery query, PlatformTenantFilter filter, CancellationToken cancellationToken);
     Task<PlatformTenantDetail?> GetTenantAsync(TenantId tenantId, CancellationToken cancellationToken);

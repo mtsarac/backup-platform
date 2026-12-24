@@ -348,6 +348,7 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         RestoreAgentFailureCodes.StagingInvalid => "The staging directory is not usable.",
         RestoreAgentFailureCodes.AgentNotConfigured => "The agent is not set up to run this restore: its staging folder, local backup folder or database client tools are missing.",
         RestoreAgentFailureCodes.ServerTlsUnavailable => "The database server does not offer an encrypted connection; enable TLS on it or turn off connection encryption.",
+        RestoreAgentFailureCodes.NetworkDenied => "The storage destination is blocked by the network security policy; check the destination address and the backup storage settings.",
         RestoreAgentFailureCodes.ProtocolVersionUnsupported => "The agent is too old or too new for this restore task; update the agent and start the restore again.",
         RestoreAgentFailureCodes.UnsupportedLayout => "The database files of this backup chain do not match its full backup, so the chain cannot be restored; choose an earlier point or take a new full backup.",
         RestoreAgentFailureCodes.ResultRefused => "The server did not accept the result because the backup program does not fit this server; update the backup program.",
