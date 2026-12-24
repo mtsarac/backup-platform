@@ -13,6 +13,10 @@ import { useBandwidthProfiles, useUploadBandwidth } from './hooks'
 import type { BandwidthTarget } from './types'
 import { formatBandwidth, formatExactRate } from './units'
 
+export function useBandwidthTechnicalItems(target: BandwidthTarget) {
+  return useBandwidthLimit(target, '').technical
+}
+
 function useBandwidthLimit(target: BandwidthTarget, name: string) {
   const large = useLargeScreen()
   const limits = useUploadBandwidth()
@@ -21,7 +25,7 @@ function useBandwidthLimit(target: BandwidthTarget, name: string) {
   const [assigning, setAssigning] = useState(false)
   const data = limits.data
   const entry = target.scope === 'tenant' ? data?.tenant : target.scope === 'agent' ? data?.agents?.find(item => item.agentId === target.id) : data?.jobs?.find(item => item.jobId === target.id)
-  const profileName = entry?.profileId ? profiles.data?.find(profile => profile.id === entry.profileId)?.name ?? tx('Profil') : tx('Yok')
+  const profileName = entry?.profileId ? profiles.data?.find(profile => profile.id === entry.profileId)?.name ?? tx('Profil') : null
   const actions = large && data ? <>
     <Button variant="outline" size="sm" aria-label={actionName(tx('Düzenle'), name)} onClick={() => setEditing(true)}>{tx('Düzenle')}</Button>
     <Button variant="outline" size="sm" onClick={() => setAssigning(true)}>{tx("Profil ata")}</Button>
@@ -35,7 +39,7 @@ function useBandwidthLimit(target: BandwidthTarget, name: string) {
     actions,
     dialogs,
     limit: entry?.bytesPerSecond == null ? tx('Sınırsız') : formatBandwidth(entry.bytesPerSecond),
-    profile: tx('Atanan profil: {0}', { '0': profileName }),
+    profile: profileName === null ? null : tx('Atanan profil: {0}', { '0': profileName }),
     technical: entry?.bytesPerSecond != null ? [{ label: tx('Yükleme hızı sınırı'), value: formatExactRate(entry.bytesPerSecond) }] : [],
   }
 }
@@ -47,7 +51,7 @@ export function BandwidthLimitSection({ target, name, headingRef }: { target: Ba
     <QueryState isPending={limits.isPending} error={limits.error}>
       {limits.data && <div className="space-y-2">
         <p className="text-sm text-foreground">{limit}</p>
-        <p className="text-sm text-muted-foreground">{profile}</p>
+        {profile && <p className="text-sm text-muted-foreground">{profile}</p>}
         {technical.length > 0 && <TechnicalDetails items={technical} />}
       </div>}
     </QueryState>
@@ -57,9 +61,9 @@ export function BandwidthLimitSection({ target, name, headingRef }: { target: Ba
 
 export function BandwidthLimitRow({ target, name }: { target: BandwidthTarget; name: string }) {
   useLanguage()
-  const { limits, actions, dialogs, limit, profile, technical } = useBandwidthLimit(target, name)
+  const { limits, actions, dialogs, limit, profile } = useBandwidthLimit(target, name)
   return <SettingRow name={tx('Yükleme hızı sınırı')} action={actions} value={<>
-    {limits.error ? <ErrorNotice error={limits.error} /> : !limits.data ? tx('Yükleniyor') : <><p>{limit} · {profile}</p><TechnicalDetails items={technical} /></>}
+    {limits.error ? <ErrorNotice error={limits.error} /> : !limits.data ? tx('Yükleniyor') : profile ? `${limit} · ${profile}` : limit}
     {dialogs}
   </>} />
 }

@@ -361,6 +361,17 @@ describe('Backup computer page', () => {
     expect(screen.queryByRole('region', { name: 'Bilgisayar kaydı' })).not.toBeInTheDocument()
   })
 
+  it('shows a rounded limit without a profile, one technical details block and no repeated last seen', async () => {
+    vi.mocked(uploadApi.getUploadBandwidth).mockResolvedValue({ minimumBytesPerSecond: 1000, maximumBytesPerSecond: 1_000_000_000, tenant: { bytesPerSecond: null, profileId: null }, agents: [{ agentId: 'agent-a', bytesPerSecond: 10_485_760, profileId: '00000000-0000-0000-0000-000000000000' }], jobs: [] })
+    mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+    const card = await screen.findByRole('region', { name: 'Bilgisayar bilgileri' })
+    expect(await within(card).findByText('83,9 Mbit/sn')).toBeInTheDocument()
+    expect(within(card).queryByText(/Atanan profil/)).not.toBeInTheDocument()
+    expect(within(card).queryByText('Son görülme')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
+    expect(screen.getByRole('region', { name: 'Teknik ayrıntılar' })).toHaveTextContent('10.485.760 B/sn')
+  })
+
   it('hides revoking a computer on a phone', async () => {
     setViewport(false)
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')

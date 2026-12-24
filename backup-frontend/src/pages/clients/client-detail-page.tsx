@@ -24,7 +24,7 @@ import { formatDateTime } from '@/lib/format'
 import { supportsDiscovery } from '@/features/discovery/status'
 import { useUrlParams, oneOf } from '@/features/lists/url-params'
 import { AgentDatabases } from './agent-databases'
-import { BandwidthLimitRow } from '@/features/upload-bandwidth/bandwidth-limit-section'
+import { BandwidthLimitRow, useBandwidthTechnicalItems } from '@/features/upload-bandwidth/bandwidth-limit-section'
 import { AgentDisks } from './agent-disks'
 import { AgentJobs } from './agent-jobs'
 import { AgentSources } from './agent-sources'
@@ -103,6 +103,7 @@ function AgentDetailContent({ tenantId, id }: { tenantId: string; id: string }) 
 
 function AgentOverview({ agent }: { agent: Agent }) {
   useLanguage()
+  const rateDetails = useBandwidthTechnicalItems({ scope: 'agent', id: agent.agentId })
   return <>
     {agent.status === 'Active' && agent.connectivity === 'offline' && <Notice tone="warning">{tx('Bu bilgisayar çevrimdışı; yedeklemeler bilgisayar yeniden bağlanana kadar çalışmaz. Bilgisayarın açık olduğunu ve yedekleme programının çalıştığını kontrol edin.')}</Notice>}
     <Section card title={tx('Bilgisayar bilgileri')}>
@@ -110,11 +111,10 @@ function AgentOverview({ agent }: { agent: Agent }) {
         <SettingRow name={tx('Platform')} value={agent.platform ?? '-'} />
         <SettingRow name={tx('Yedekleme programı sürümü')} value={agent.agentVersion ?? '-'} />
         <SettingRow name={tx('İşletim sistemi')} value={agent.osDescription ?? '-'} />
-        <SettingRow name={tx('Son görülme')} value={agent.lastSeenAt ? <RelativeTime value={agent.lastSeenAt} /> : tx('Henüz bağlanmadı')} />
         <SettingRow name={tx('Eklenme')} value={agent.enrolledAt ? <RelativeTime value={agent.enrolledAt} /> : '-'} />
         <BandwidthLimitRow target={{ scope: 'agent', id: agent.agentId }} name={agent.hostName ?? tx('Adsız bilgisayar')} />
       </SettingRows>
     </Section>
-    <AgentTechnicalDetails agent={agent} />
+    <AgentTechnicalDetails agent={agent} extra={rateDetails} />
   </>
 }

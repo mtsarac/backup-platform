@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Column } from '@/components/data/data-list'
 import { DataTable } from '@/components/data/data-table'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -53,7 +54,7 @@ export function SessionsPage({ embedded = false }: { embedded?: boolean }) {
     defaultSort: { key: 'lastActivityAt', dir: 'desc' },
   })
   const columns: Column<AccountSession>[] = [
-    { key: 'device', card: 'title', header: tx('Cihaz'), sortable: true, render: session => <span className="flex flex-wrap items-center gap-1"><span className="font-semibold text-foreground">{deviceName(session.device)}</span>{session.isCurrent && <span className="text-sm font-normal text-muted-foreground">· {tx('Bu oturum')}</span>}</span> },
+    { key: 'device', card: 'title', header: tx('Cihaz'), sortable: true, render: session => <span className="flex flex-wrap items-center gap-1"><span className="font-semibold text-foreground">{deviceName(session.device)}</span>{session.isCurrent && <Badge>{tx('Bu oturum')}</Badge>}</span> },
     { key: 'ipAddress', header: tx('IP adresi'), sortable: true, render: session => session.ipAddress || tx('Bilinmiyor') },
     { key: 'lastActivityAt', header: tx('Son etkinlik'), sortable: true, render: session => formatDateTime(session.lastActivityAt) },
     ...(large ? [] : [{ key: 'revoke', card: 'actions' as const, header: tx('İşlemler'), render: (session: AccountSession) => <Button size="sm" variant="outline" disabled={pending} onClick={() => { setError(null); setSelected(session) }}>{tx('Oturumu sonlandır')}</Button> }]),

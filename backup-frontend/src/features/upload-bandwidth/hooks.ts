@@ -1,16 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { assignBandwidthProfile, deleteBandwidthProfile, getBandwidthProfiles, getUploadBandwidth, saveBandwidthProfile, setUploadBandwidth } from './api'
-import type { BandwidthTarget, TransferScheduleWindowDto } from './types'
+import type { BandwidthTarget, TransferScheduleWindowDto, UploadBandwidth } from './types'
 import { ApiError } from '@/lib/api/client'
 
 export const uploadBandwidthQueryKeys = {
   all: (tenantId: string) => ['tenant', tenantId, 'upload-bandwidth'] as const,
   profiles: (tenantId: string) => ['tenant', tenantId, 'bandwidth-profiles'] as const,
 }
+const NO_PROFILE = '00000000-0000-0000-0000-000000000000'
+const withoutEmptyProfile = <T extends { profileId?: string | null }>(entry: T): T => entry.profileId === NO_PROFILE ? { ...entry, profileId: null } : entry
+const withoutEmptyProfiles = (data: UploadBandwidth): UploadBandwidth => ({ ...data, tenant: data.tenant && withoutEmptyProfile(data.tenant), agents: data.agents?.map(withoutEmptyProfile), jobs: data.jobs?.map(withoutEmptyProfile) })
+
 export function useUploadBandwidth() {
   const { tenantId } = useTenant()
-  return useQuery({ queryKey: uploadBandwidthQueryKeys.all(tenantId), queryFn: ({ signal }) => getUploadBandwidth(tenantId, signal) })
+  return useQuery({ queryKey: uploadBandwidthQueryKeys.all(tenantId), queryFn: ({ signal }) => getUploadBandwidth(tenantId, signal), select: withoutEmptyProfiles })
 }
 async function assertUnchanged(tenantId: string, target: BandwidthTarget, key: 'bytesPerSecond' | 'profileId', was: number | string | null, next: number | string | null) {
   const data = await getUploadBandwidth(tenantId)

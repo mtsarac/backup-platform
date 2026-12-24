@@ -71,7 +71,7 @@ describe('session management', () => {
     mount(<SessionsPage />)
     expect(await screen.findByText(/Firefox · Linux/)).toBeInTheDocument()
     expect(screen.getByText('127.0.0.1', { exact: false })).toBeInTheDocument()
-    expect(screen.getByText(/Bu oturum/)).toBeInTheDocument()
+    expect(screen.getByText('Bu oturum')).toBeInTheDocument()
     await rowAction('Chrome · Windows', 'Oturumu sonlandır')
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Oturumu sonlandır' }))
     await waitFor(() => expect(api).toHaveBeenCalledWith('auth/sessions/other', { method: 'DELETE' }))

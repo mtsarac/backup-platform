@@ -1173,6 +1173,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Kaldırma dikkat gerektiriyor": {"tr":"Kaldırma dikkat gerektiriyor","en":"Removal requires attention"},
   "Kaldırma bekliyor, otomatik yeniden denenecek (deneme {0})": {"tr":"Kaldırma bekliyor, otomatik yeniden denenecek (deneme {0})","en":"Removal pending, will retry automatically (attempt {0})"},
   "Restore testi sonucu": {"tr":"Geri yükleme testi sonucu","en":"Restore test result"},
+  "Kaldırma bekliyor, otomatik yeniden denenecek": {"tr":"Kaldırma bekliyor, otomatik yeniden denenecek","en":"Removal pending, will retry automatically"},
   "Geçici Database sunucu mesajı": {"tr":"Geçici veritabanı sunucu mesajı","en":"Temporary database server message"},
   "Test geçici bir Database'e geri yükler; kullanıcının Database'i değiştirilmez.": {"tr":"Test, geçici bir veritabanına geri yükler; kullanıcının veritabanı değiştirilmez.","en":"The test restores to a temporary database; the user's database is not modified."},
   "Süre": {"tr":"Süre","en":"Duration"},

@@ -159,6 +159,20 @@ describe('restore verification detail', () => {
     expect(screen.queryByRole('region', { name: 'İlerleme' })).not.toBeInTheDocument()
   })
 
+  it('does not count a cleanup try before the first one', async () => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue(withResult({ ...base, cleanup: cleanupOf({ state: 'Pending', attempts: 0 }) }))
+    renderDetail()
+    expect(await screen.findByText(/otomatik yeniden denenecek/)).toBeInTheDocument()
+    expect(screen.queryByText(/deneme 0/)).not.toBeInTheDocument()
+  })
+
+  it('names the database status only when it differs from the target state', async () => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({ ...base, purpose: 'Execution', targetState: 'Online', result: { ...withResult(base).result!, databaseState: 'ONLINE' } })
+    renderDetail()
+    expect(await screen.findByText('Hedef veritabanının durumu')).toBeInTheDocument()
+    expect(screen.queryByText(/Veritabanı durumu:/)).not.toBeInTheDocument()
+  })
+
   it('opens the section named in the address', async () => {
     vi.mocked(RestoreApi.getRestore).mockResolvedValue(withResult({ ...base }))
     renderDetail('?tab=attempts')

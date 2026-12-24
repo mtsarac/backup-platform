@@ -167,7 +167,7 @@ function RestoreDetail({ id }: { id: string }) {
               progress={<RestoreProgress stage={restore.progress.stage} percent={restore.progress.percent} at={restore.progress.at} status={restore.status} label={tx("Geri yükleme ilerlemesi")} />}
               targetState={restore.purpose !== 'Verification' && <SettingRow name={fileRestore ? tx('Hedef dosyaların durumu') : tx("Hedef veritabanının durumu")} value={<>
                 <p><span className="font-medium">{targetStateLabel(restore.targetState, Boolean(fileRestore))}</span>
-                  {restore.result && !fileRestore && <span> · {tx("Veritabanı durumu:")}{' '}{databaseStateLabel(restore.result.databaseState)}</span>}</p>
+                  {restore.result && !fileRestore && databaseStateLabel(restore.result.databaseState) !== targetStateLabel(restore.targetState) && <span> · {tx("Veritabanı durumu:")}{' '}{databaseStateLabel(restore.result.databaseState)}</span>}</p>
                 {!fileRestore && targetStateDescription(restore.targetState, restore.mode) && <p className="text-muted-foreground">{targetStateDescription(restore.targetState, restore.mode)}</p>}
               </>} />}>
               {source}
