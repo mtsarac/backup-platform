@@ -223,7 +223,7 @@ test.describe('notification channels & deliveries history', () => {
     await dialog.getByLabel('Gizli anahtar').fill('s2-hook-secret')
     await dialog.getByRole('button', { name: 'Kanal ekle' }).click()
     await expect(dialog).toBeHidden()
-    await expect(card(page, name)).toContainText('Web Kancası')
+    await expect(card(page, name)).toContainText('Webhook')
 
     await expect(card(page, name)).toContainText('Gizli anahtar kayıtlı')
     await channelMenuItem(page, name, 'Gizli anahtarı temizle')
@@ -248,7 +248,7 @@ test.describe('notification channels & deliveries history', () => {
     await page.getByLabel('Gönderim ara').fill(name)
     await expect(item).toBeVisible()
     await page.getByLabel('Kanal türü', { exact: true }).click()
-    await page.getByRole('option', { name: 'Web Kancası' }).click()
+    await page.getByRole('option', { name: 'Webhook' }).click()
     await page.getByLabel('Olay türü', { exact: true }).click()
     await page.getByRole('option', { name: 'Test bildirimi' }).click()
     await expect(item).toBeVisible()
