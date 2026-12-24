@@ -178,6 +178,7 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
             .OrderBy(job => job.Name).ThenBy(job => job.Id).Select(job => new
             {
                 Job = job,
+                Version = EF.Property<uint>(job, "xmin").ToString(),
                 AgentName = context.Agents.Where(agent => agent.TenantId == tenantId && agent.Id == job.AgentId).Select(agent => agent.HostName).FirstOrDefault(),
                 AgentRevoked = context.Agents.Any(agent => agent.TenantId == tenantId && agent.Id == job.AgentId && agent.Status == AgentStatus.Revoked),
                 LastRun = context.BackupRuns.Where(run => run.TenantId == tenantId && run.JobId == job.Id).OrderByDescending(run => run.CreatedAt).ThenBy(run => run.Id)
@@ -203,7 +204,7 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
         {
             var view = BackupOrchestrator.ToView(row.Job, now);
             var last = row.LastRun;
-            return view with { AgentName = row.AgentName, AgentRevoked = row.AgentRevoked, Chain = chain, RestorableWindow = window, RestoreOnlyByDownload = onlyByDownload, LastRun = last is null ? null : new(last.Id, BackupOrchestrator.RunStatus(last.Status, last.CancellationRequestedAt), last.CreatedAt, last.StartedAt, last.CompletedAt, last.TerminalReason) };
+            return view with { Version = row.Version, AgentName = row.AgentName, AgentRevoked = row.AgentRevoked, Chain = chain, RestorableWindow = window, RestoreOnlyByDownload = onlyByDownload, LastRun = last is null ? null : new(last.Id, BackupOrchestrator.RunStatus(last.Status, last.CancellationRequestedAt), last.CreatedAt, last.StartedAt, last.CompletedAt, last.TerminalReason) };
         }).ToArray();
     }
 

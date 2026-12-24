@@ -61,7 +61,7 @@ public sealed class BackupArtifactService(IBackupRetentionStore store, IBackupSc
     {
         ArgumentNullException.ThrowIfNull(request);
         var now = time.GetUtcNow();
-        var job = await jobs.ModifyJobAsync(tenantId, jobId, target => target.ChangeRetention(BackupOrchestrator.ToDomain(request, options, target.RetentionPolicy)), cancellationToken, actor, now);
+        var job = await jobs.ModifyJobAsync(tenantId, jobId, target => target.ChangeRetention(BackupOrchestrator.ToDomain(request, options, target.RetentionPolicy)), cancellationToken, actor, now, BackupVersion.Parse(request.Version));
         return job is null ? null : BackupOrchestrator.ToView(job, now);
     }
 

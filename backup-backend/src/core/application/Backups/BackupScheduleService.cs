@@ -7,7 +7,7 @@ namespace BackupPlatform.Application.Backups;
 public sealed record BackupScheduleRequest(bool? Enabled = null, string? CronExpression = null, string? TimeZone = null, double? MissedRunGraceSeconds = null);
 public sealed record BackupScheduleView(bool Enabled, string CronExpression, string TimeZone, double MissedRunGraceSeconds, DateTimeOffset EffectiveFrom, DateTimeOffset? NextOccurrenceAt);
 public sealed record BackupPlanEntryRequest(string BackupType, BackupScheduleRequest? Schedule = null);
-public sealed record BackupPlanRequest(IReadOnlyList<BackupPlanEntryRequest> Entries, bool ConfirmNextFullIsAnchor = false);
+public sealed record BackupPlanRequest(IReadOnlyList<BackupPlanEntryRequest> Entries, bool ConfirmNextFullIsAnchor = false, string? Version = null);
 public sealed record BackupPlanEntryView(string BackupType, BackupScheduleView Schedule);
 public sealed record BackupPlanView(IReadOnlyList<BackupPlanEntryView> Entries);
 public sealed record BackupOccurrenceView(Guid Id, DateTimeOffset ScheduledAt, string BackupType, string Outcome, string Reason, Guid? RunId, DateTimeOffset DecidedAt, double DelaySeconds);
@@ -96,7 +96,7 @@ public sealed class BackupScheduleService(
                 target.Reconfigure(target.Configuration with { CopyOnly = false });
             }
             target.ChangePlan(plan);
-        }, cancellationToken, actor, now);
+        }, cancellationToken, actor, now, BackupVersion.Parse(request?.Version));
         if (job is null) return null;
         await TrySynchronizeAsync(tenantId, jobId, cancellationToken);
         return BackupOrchestrator.ToView(job, now);

@@ -57,7 +57,7 @@ describe('upload bandwidth page', () => {
     await screen.findByRole('dialog')
     fireEvent.change(screen.getByLabelText('Hız sınırı'), { target: { value: '20' } })
     await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
-    await waitFor(() => expect(setUploadBandwidth).toHaveBeenCalledWith('tenant-a', { scope: 'tenant' }, 2_500_000))
+    await waitFor(() => expect(setUploadBandwidth).toHaveBeenCalledWith('tenant-a', { scope: 'tenant' }, 2_500_000, undefined))
   })
 
   it('guides to creating a profile when none exists', async () => {

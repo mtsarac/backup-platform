@@ -32,7 +32,7 @@ function renderDetail() {
 beforeEach(() => {
   vi.clearAllMocks()
   state.run = makeRun({ status: 'Failed', reasonCode: 'ServerCertificateUntrusted' })
-  vi.mocked(getBackupJob).mockResolvedValue({ ...savedJob, id: 'job-id' })
+  vi.mocked(getBackupJob).mockResolvedValue({ ...savedJob, id: 'job-id', version: '10' })
   vi.mocked(saveBackupJob).mockResolvedValue({} as never)
   vi.mocked(startJobRun).mockResolvedValue(makeRun({ id: 'run-2' }))
 })
@@ -58,7 +58,7 @@ describe('trusting the server certificate from a failed backup', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Güven ve yeniden dene' }))
     await waitFor(() => expect(startJobRun).toHaveBeenCalledWith('tenant-a', 'job-id', expect.any(String)))
     const { name, agentId, configuration, retryPolicy, overlapPolicy, plan, retention } = savedJob
-    expect(saveBackupJob).toHaveBeenCalledWith('tenant-a', { name, agentId, configuration: { ...configuration, trustServerCertificate: true }, retryPolicy, overlapPolicy, plan, retention }, 'job-id')
+    expect(saveBackupJob).toHaveBeenCalledWith('tenant-a', { name, agentId, configuration: { ...configuration, trustServerCertificate: true }, retryPolicy, overlapPolicy, plan, retention }, 'job-id', undefined, '10')
     expect(vi.mocked(saveBackupJob).mock.invocationCallOrder[0]!).toBeLessThan(vi.mocked(startJobRun).mock.invocationCallOrder[0]!)
   })
 

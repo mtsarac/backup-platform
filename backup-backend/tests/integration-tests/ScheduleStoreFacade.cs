@@ -15,7 +15,7 @@ internal sealed class ScheduleStoreFacade(DbContextOptions<PlatformDbContext> op
     private IBackupScheduleStore For(TenantId tenantId) => new PostgreSqlBackupScheduleStore(options, new MutableTenantContext(tenantId));
 
     public Task<IReadOnlyList<BackupScheduleOccurrence>> ListOccurrencesAsync(TenantId tenantId, Guid jobId, int limit, CancellationToken cancellationToken) => For(tenantId).ListOccurrencesAsync(tenantId, jobId, limit, cancellationToken);
-    public Task<BackupJob?> ModifyJobAsync(TenantId tenantId, Guid jobId, Action<BackupJob> change, CancellationToken cancellationToken, UserId? actor = null, DateTimeOffset? now = null) => For(tenantId).ModifyJobAsync(tenantId, jobId, change, cancellationToken, actor, now);
+    public Task<BackupJob?> ModifyJobAsync(TenantId tenantId, Guid jobId, Action<BackupJob> change, CancellationToken cancellationToken, UserId? actor = null, DateTimeOffset? now = null, uint? expectedVersion = null) => For(tenantId).ModifyJobAsync(tenantId, jobId, change, cancellationToken, actor, now, expectedVersion);
     public Task<BackupJob?> ArchiveJobAsync(TenantId tenantId, Guid jobId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => For(tenantId).ArchiveJobAsync(tenantId, jobId, actor, now, cancellationToken);
     public Task<BackupScheduleEvaluation> EvaluateAsync(TenantId tenantId, Guid jobId, DateTimeOffset now, CancellationToken cancellationToken) => _platform.EvaluateAsync(tenantId, jobId, now, cancellationToken);
     public Task<IReadOnlyList<ScheduledJobReference>> FindDueJobsAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken) => _platform.FindDueJobsAsync(now, limit, cancellationToken);

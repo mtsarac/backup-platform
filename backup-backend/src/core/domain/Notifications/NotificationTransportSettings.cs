@@ -46,7 +46,9 @@ public sealed class NotificationTransportSettings
     public string? SecretReference { get; private set; }
     public DateTimeOffset? SecretUpdatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
+    public string? Version { get; private set; }
 
+    public void SetVersion(string? version) => Version = version;
     public bool HasSecret => SecretReference is not null;
 
     public bool Apply(bool enabled, IReadOnlyDictionary<string, string> configuration, DateTimeOffset now)

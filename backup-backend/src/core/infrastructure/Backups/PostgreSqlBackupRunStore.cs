@@ -90,12 +90,14 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
         var job = await context.BackupJobs.SingleOrDefaultAsync(job => job.TenantId == tenantId && job.Id == jobId, cancellationToken);
         if (job is null) return (null, false);
         if (job.AgentId != owner) return (null, true);
+        if (update.ExpectedVersion is { } version) BackupVersion.EnsureMatches(version, context.Entry(job).Property<uint>("xmin").CurrentValue);
         if (update.AgentId != owner && !await context.Agents.AnyAsync(agent => agent.Id == update.AgentId && agent.TenantId == tenantId && agent.Status == AgentStatus.Active, cancellationToken)) return (null, false);
         await StorageTargetGate.EnsureJobTargetAsync(context, tenantId, update.Configuration, cancellationToken);
         var before = BackupAudit.Capture(job);
         update.ObserveBeforeUpdate?.Invoke(job);
         job.Update(update.Name, update.AgentId, update.Configuration, update.RetryPolicy ?? job.RetryPolicy, update.OverlapPolicy ?? job.OverlapPolicy);
         update.ApplyUnderLock?.Invoke(job);
+        context.Entry(job).State = EntityState.Modified;
         await using var login = await StoredLogins.TryHoldAsync(context, job.Configuration.DatabaseCredentialReference, cancellationToken)
             ?? throw LoginExpired();
         if (job.IsChainEnabled && await BackupRunEligibility.AnotherChainJobAsync(context, job, cancellationToken))

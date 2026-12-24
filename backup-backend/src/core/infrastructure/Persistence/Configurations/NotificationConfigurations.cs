@@ -204,6 +204,7 @@ internal sealed class NotificationTransportSettingsConfiguration : IEntityTypeCo
         builder.Property(settings => settings.UpdatedAt).HasColumnType("timestamp with time zone").IsRequired();
         builder.Property<uint>("xmin").IsRowVersion();
         builder.Ignore(settings => settings.HasSecret);
+        builder.Ignore(settings => settings.Version);
     }
 }
 

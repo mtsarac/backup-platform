@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '@/lib/api/client'
-import { getHealthTimeline, saveBackupJob } from './api'
+import { changeBackupPlan, changeBackupRetention, getHealthTimeline, saveBackupJob } from './api'
 import type { BackupJobInput } from './types'
 
 vi.mock('@/lib/api/client', async importOriginal => ({ ...(await importOriginal()), apiRequest: vi.fn().mockResolvedValue({ id: 'job-a' }) }))
@@ -40,6 +40,17 @@ describe('saveBackupJob', () => {
     expect(path).toMatch(/backup-jobs$/)
     expect(options).toMatchObject({ method: 'POST', json: { enabled: false, plan, retention: input.retention } })
   })
+})
+
+it('sends the job version on PUTs', async () => {
+  await saveBackupJob('tenant-a', input, 'job-a', undefined, '42')
+  expect(sentJson()).toMatchObject({ version: '42' })
+  vi.mocked(apiRequest).mockClear()
+  await changeBackupPlan('tenant-a', 'job-a', plan as never, '42')
+  expect(sentJson()).toMatchObject({ version: '42' })
+  vi.mocked(apiRequest).mockClear()
+  await changeBackupRetention('tenant-a', 'job-a', input.retention!, '42')
+  expect(sentJson()).toMatchObject({ version: '42' })
 })
 
 it('asks the day summary for the browser\'s IANA time zone', async () => {

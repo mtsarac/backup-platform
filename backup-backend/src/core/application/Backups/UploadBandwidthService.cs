@@ -28,12 +28,12 @@ public enum UploadSliceAction
 public interface IUploadBandwidthStore
 {
     Task<UploadBandwidthSettings> GetAsync(TenantId tenantId, CancellationToken cancellationToken);
-    Task<bool> SetAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, long? bytesPerSecond, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<bool> SetAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, long? bytesPerSecond, UserId actor, DateTimeOffset now, CancellationToken cancellationToken, uint? expectedVersion = null);
     Task<IReadOnlyList<BandwidthProfileView>> ListProfilesAsync(TenantId tenantId, CancellationToken cancellationToken);
     Task<BandwidthProfileView?> GetProfileAsync(TenantId tenantId, Guid profileId, CancellationToken cancellationToken);
     Task<BandwidthProfileView> SaveProfileAsync(TenantId tenantId, Guid? profileId, string name, string timeZoneId, IEnumerable<TransferScheduleWindowDto> windows, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
     Task<bool> DeleteProfileAsync(TenantId tenantId, Guid profileId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
-    Task<bool> AssignProfileAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, Guid? profileId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<bool> AssignProfileAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, Guid? profileId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken, uint? expectedVersion = null);
 }
 
 public interface IUploadBandwidthPlatformStore
@@ -70,19 +70,19 @@ public sealed class UploadBandwidthService(IUploadBandwidthStore store, IUploadB
         return store.DeleteProfileAsync(tenantId, profileId, actor, time.GetUtcNow(), cancellationToken);
     }
 
-    public Task<bool> AssignProfileAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, Guid? profileId, UserId actor, CancellationToken cancellationToken)
+    public Task<bool> AssignProfileAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, Guid? profileId, UserId actor, CancellationToken cancellationToken, uint? expectedVersion = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         if (scopeId == Guid.Empty) return Task.FromResult(false);
-        return store.AssignProfileAsync(tenantId, scope, scopeId, profileId, actor, time.GetUtcNow(), cancellationToken);
+        return store.AssignProfileAsync(tenantId, scope, scopeId, profileId, actor, time.GetUtcNow(), cancellationToken, expectedVersion);
     }
 
-    public Task<bool> SetAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, long? bytesPerSecond, UserId actor, CancellationToken cancellationToken)
+    public Task<bool> SetAsync(TenantId tenantId, UploadBandwidthScope scope, Guid scopeId, long? bytesPerSecond, UserId actor, CancellationToken cancellationToken, uint? expectedVersion = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         if (bytesPerSecond is { } value) UploadBandwidth.Validate(value);
         if (scopeId == Guid.Empty) return Task.FromResult(false);
-        return store.SetAsync(tenantId, scope, scopeId, bytesPerSecond, actor, time.GetUtcNow(), cancellationToken);
+        return store.SetAsync(tenantId, scope, scopeId, bytesPerSecond, actor, time.GetUtcNow(), cancellationToken, expectedVersion);
     }
 
     public async Task<UploadPolicyResponse?> PolicyAsync(BackupLeaseCommand lease, UploadSliceAction action, CancellationToken cancellationToken)
