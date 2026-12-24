@@ -46,7 +46,7 @@ test.describe('download integrity', () => {
     const download = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Download Backup' }).first().click()
     expect(await (await download).failure()).not.toBeNull()
-    await expect(page.getByRole('main').getByRole('alert')).toContainText('File checksum verification failed')
+    await expect(page.getByRole('dialog').getByRole('alert')).toContainText('File checksum verification failed')
   })
 
   test('with one replica missing the other still serves a bit-identical download', async ({ page }) => {
