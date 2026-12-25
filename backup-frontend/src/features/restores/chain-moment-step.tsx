@@ -55,7 +55,8 @@ export function ChainMomentStep({ timeZone, resolution, dayResolution, targetRes
   const covered = choice === 'latest' || targetResolution?.outcome === 'Covered'
   const validTime = choice !== null && (choice === 'latest' || (Boolean(day) && parsed !== null && candidates.length > 0 && Boolean(targetResolution) && covered))
   const canContinue = validTime && !pending
-  const zoneLabel = activeCandidate?.label ?? zoneOffsetLabel(activeCandidate?.utc ?? latestAt ?? (day ? `${day}T12:00:00Z` : new Date()), timeZone)
+  const offsetReference = activeCandidate?.utc ?? latestAt ?? (day ? `${day}T12:00:00Z` : month ? `${month}-15T12:00:00Z` : null)
+  const zoneLabel = activeCandidate?.label ?? (offsetReference ? zoneOffsetLabel(offsetReference, timeZone) : null)
   const gapReason = chainReasonText(targetResolution?.reason) ?? (targetResolution ? tx('Bu saatte geri yüklenebilir bir an yok.') : undefined)
   const zoneUnknown = targetResolution?.reason === 'source-time-zone-unknown'
   const before = targetResolution?.nearestBefore

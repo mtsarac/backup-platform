@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import axe from 'axe-core'
 import type { RestoreView } from './types'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@/test/render'
 import { setViewport } from '@/test/viewport'
@@ -524,5 +524,40 @@ describe('chain restore wizard month paging', () => {
     fireEvent.click(await screen.findByRole('button', { name: `${formatDay(secondDay)}, geri yükleme noktası var` }))
     expect(screen.getByText('Yalnızca 05:00 anı')).toBeTruthy()
     expect(screen.queryByText('Bu günde geri yükleme noktası yok.')).toBeNull()
+  })
+
+  it('keeps latest preselected by default and preserves a chosen moment in the URL across reload', async () => {
+    const seen = { search: '' }
+    function LocationObserver() {
+      seen.search = useLocation().search
+      return null
+    }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const first = render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/tenants/tenant-a/backup-jobs/job-1/restore']}>
+      <LocationObserver />
+      <Routes><Route path="/tenants/:tenantId/backup-jobs/:id/restore" element={<ChainRestoreWizard tenantId="tenant-a" job={job} />} /></Routes>
+    </MemoryRouter></QueryClientProvider>)
+    await screen.findByText(/17:35 \(UTC\+03:00\)/)
+    expect((screen.getByRole('radio', { name: /En son hal/ }) as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(screen.getByRole('radio', { name: /Belirli bir an/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Saat (saniyesiyle)' }), { target: { value: '14:35:07' } })
+    await waitFor(() => expect(seen.search).toBe('?at=2026-11-10T11%3A35%3A07.000Z'))
+    first.unmount()
+
+    const reloadedSearch = seen.search
+    const reloadedAt = new URLSearchParams(reloadedSearch).get('at') ?? undefined
+    const client2 = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(<QueryClientProvider client={client2}><MemoryRouter initialEntries={[`/tenants/tenant-a/backup-jobs/job-1/restore${reloadedSearch}`]}>
+      <LocationObserver />
+      <Routes><Route path="/tenants/:tenantId/backup-jobs/:id/restore" element={<ChainRestoreWizard tenantId="tenant-a" job={job} initialAt={reloadedAt} />} /></Routes>
+    </MemoryRouter></QueryClientProvider>)
+    await screen.findByRole('textbox', { name: 'Saat (saniyesiyle)' })
+    expect((screen.getByRole('radio', { name: /Belirli bir an/ }) as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByRole('textbox', { name: 'Saat (saniyesiyle)' }) as HTMLInputElement).value).toBe('14:35:07')
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Saat (saniyesiyle)' }), { target: { value: '99:99:99' } })
+    await waitFor(() => expect(seen.search).toBe('?moment=specific'))
+    fireEvent.click(screen.getByRole('radio', { name: /En son hal/ }))
+    await waitFor(() => expect(seen.search).toBe(''))
   })
 })

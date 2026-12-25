@@ -1,6 +1,6 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError } from '@/lib/api/client'
 import { describeError } from '@/lib/api/failure-messages'
 import { chainReasonText } from './chain-reason-messages'
@@ -58,17 +58,19 @@ function chainPlanTechnicalItems(parts: readonly RestorePlanPartView[], extra: r
 export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt, windowLatestAt }: { tenantId: string; job: BackupJob; initialAt?: string; earliestAt?: string; windowLatestAt?: string }) {
   useLanguage()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const instancePrefix = useId()
   const fullZone = job.plan?.entries.find((entry) => entry.backupType === 'Full')?.schedule.timeZone
   const timeZone = isValidTimeZone(fullZone) ? fullZone : 'UTC'
-  const validInitialAt = initialAt && !Number.isNaN(Date.parse(initialAt)) ? new Date(Math.floor(Date.parse(initialAt) / 1000) * 1000).toISOString() : null
+  const requestedAt = initialAt ?? searchParams.get('at') ?? undefined
+  const validInitialAt = requestedAt && !Number.isNaN(Date.parse(requestedAt)) ? new Date(Math.floor(Date.parse(requestedAt) / 1000) * 1000).toISOString() : null
   const [now] = useState(() => Date.now())
   const earliestMs = earliestAt && Number.isFinite(Date.parse(earliestAt)) ? Date.parse(earliestAt) : Number.NEGATIVE_INFINITY
   const latestMs = windowLatestAt && Number.isFinite(Date.parse(windowLatestAt)) ? Date.parse(windowLatestAt) : now
   const latestEnd = Math.max(now, latestMs) + 1000
   const latestRange = { from: new Date(Math.max(earliestMs, latestEnd - 365 * 86_400_000)).toISOString(), to: new Date(latestEnd).toISOString() }
   const [step, setStep] = useState<'moment' | 'target' | 'confirm'>('moment')
-  const [choice, setChoice] = useState<'latest' | 'specific'>(validInitialAt ? 'specific' : 'latest')
+  const [choice, setChoice] = useState<'latest' | 'specific'>(validInitialAt || searchParams.get('moment') === 'specific' ? 'specific' : 'latest')
   const [day, setDay] = useState(() => wallClock(validInitialAt ?? new Date(), timeZone).day)
   const [time, setTime] = useState(() => validInitialAt ? wallClock(validInitialAt, timeZone).time : '00:00:00')
   const [chosenUtc, setChosenUtc] = useState<string | null>(validInitialAt)
@@ -104,8 +106,20 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt, windo
 
   const candidates = useMemo(() => choice === 'specific' ? resolveLocalTime(effectiveDay, effectiveTime, timeZone) : [], [choice, effectiveDay, effectiveTime, timeZone])
   const activeCandidate = candidates.find((candidate) => candidate.utc === effectiveChosenUtc) ?? candidates[0]
-  const activeUtc = choice === 'specific' ? activeCandidate?.utc : null
+  const activeUtc = choice === 'specific' ? activeCandidate?.utc ?? null : null
   const bounds = useMemo(() => dayBoundsInZone(effectiveDay, timeZone), [effectiveDay, timeZone])
+
+  useEffect(() => {
+    const desiredAt = choice === 'specific' ? activeUtc : null
+    const desiredMoment = choice === 'specific' && !activeUtc ? 'specific' : null
+    if (searchParams.get('at') === desiredAt && searchParams.get('moment') === desiredMoment) return
+    const next = new URLSearchParams(searchParams)
+    if (desiredAt) next.set('at', desiredAt)
+    else next.delete('at')
+    if (desiredMoment) next.set('moment', desiredMoment)
+    else next.delete('moment')
+    setSearchParams(next, { replace: true })
+  }, [choice, activeUtc, searchParams, setSearchParams])
   const targetQuery = useRestorePoints({ jobId: job.id, from: bounds?.fromUtc ?? monthRange.from, to: bounds?.toUtc ?? monthRange.to, at: activeUtc ?? undefined },
     choice === 'specific' && Boolean(activeUtc) && Boolean(bounds))
   const momentRequest = useMemo<RestorePlanPrecheckRequest | null>(() => choice === 'latest' ? { latest: true } : activeUtc ? { latest: false, at: activeUtc } : null, [choice, activeUtc])
