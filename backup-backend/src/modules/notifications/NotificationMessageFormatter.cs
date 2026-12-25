@@ -73,6 +73,19 @@ public static class NotificationMessageFormatter
 
     public static string UnsubscribeLine(NotificationLanguage language) => language == NotificationLanguage.Turkish ? "Bu e-postaları almayı bırakmak için şu bağlantıyı açın:" : "To stop receiving these emails, open:";
 
+    public static string Size(long bytes, NotificationLanguage language = NotificationLanguages.Default)
+    {
+        string[] units = ["B", "KB", "MB", "GB", "TB", "PB"];
+        double value = Math.Max(0, bytes);
+        var unit = 0;
+        while (unit < units.Length - 1 && Math.Round(value, 1) >= 1000)
+        {
+            value /= 1000;
+            unit++;
+        }
+        return $"{value.ToString("0.#", Culture(language == NotificationLanguage.Turkish))} {units[unit]}";
+    }
+
     private static CultureInfo Culture(bool tr) => tr ? CultureInfo.GetCultureInfo("tr-TR") : CultureInfo.InvariantCulture;
 
     private static string SeverityText(NotificationSeverity severity, bool tr) => severity switch

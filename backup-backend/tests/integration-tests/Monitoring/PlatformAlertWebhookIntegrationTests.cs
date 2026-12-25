@@ -142,7 +142,7 @@ public sealed class PlatformAlertWebhookIntegrationTests
             Assert.Equal("raised", root.GetProperty("phase").GetString());
             Assert.Equal("critical", root.GetProperty("severity").GetString());
             Assert.Equal("storage_area", root.GetProperty("subject").GetProperty("kind").GetString());
-            Assert.Equal("Storage area is nearly full", root.GetProperty("title").GetString());
+            Assert.StartsWith("Depolama alanı neredeyse dolu: area-", root.GetProperty("title").GetString());
             Assert.False(string.IsNullOrEmpty(root.GetProperty("body").GetString()));
             var delivery = Assert.Single(await world.DeliveriesAsync());
             Assert.Equal(NotificationDeliveryStatus.Sent, delivery.Status);
@@ -255,7 +255,7 @@ public sealed class PlatformAlertWebhookIntegrationTests
             var deliveries = await world.DeliveriesAsync();
             Assert.Equal(2, deliveries.Count);
             Assert.All(deliveries, delivery => Assert.Equal(PlatformAlertDelivery.EmailTransport, delivery.Transport));
-            Assert.Contains(deliveries, delivery => delivery.Title == "Alert recovered");
+            Assert.Contains(deliveries, delivery => delivery.Title.Contains("sona erdi", StringComparison.Ordinal));
         });
     }
 
@@ -277,7 +277,7 @@ public sealed class PlatformAlertWebhookIntegrationTests
 
             var delivery = Assert.Single(await world.DeliveriesAsync());
             Assert.Equal((NotificationDeliveryStatus.Cancelled, "condition_recovered"), (delivery.Status, delivery.ErrorCode));
-            Assert.DoesNotContain("Alert recovered", delivery.Title);
+            Assert.DoesNotContain("sona erdi", delivery.Title);
         });
     }
 
@@ -595,7 +595,7 @@ public sealed class PlatformAlertWebhookIntegrationTests
             await world.Processor(hook.Port).ProcessAsync("owner-2", default);
 
             var delivery = Assert.Single(await world.DeliveriesAsync());
-            Assert.NotEqual("Alert recovered", delivery.Title);
+            Assert.DoesNotContain("sona erdi", delivery.Title);
         });
     }
 

@@ -27,7 +27,7 @@ public sealed class PlatformAlertService(
             using var collection = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             collection.CancelAfter(CollectionTimeout);
             var document = await status.CollectAsync(collection.Token);
-            var observations = PlatformAlertEvaluator.Evaluate(document.Areas, document.Agents.Silent, document.Certificates, document.StoppedDeletions);
+            var observations = PlatformAlertEvaluator.Evaluate(document.Areas, document.Agents.Silent, document.Certificates, document.StoppedDeletions, notifications.PublicBaseUrl);
             var settings = await store.GetSettingsAsync(Defaults, cancellationToken);
             var now = time.GetUtcNow();
             var deliveryNow = await session.GetNowAsync();
@@ -64,7 +64,7 @@ public sealed class PlatformAlertService(
                         await session.CancelOutstandingAsync(condition.Key, condition.Activations, "condition_recovered", deliveryNow);
                         var delivered = await session.DeliveredDestinationsAsync(condition.Key, condition.Activations);
                         count += await EnqueueAsync(session, settings, DeliveredTransports(transports, delivered), counters, condition, decision,
-                            "Alert recovered", $"{condition.SubjectName} recovered.", NotificationSeverity.Info, deliveryNow);
+                            observation.Title, observation.Body, NotificationSeverity.Info, deliveryNow);
                     }
                     else if (decision is PlatformAlertDecision.Raise or PlatformAlertDecision.Remind)
                     {
@@ -78,8 +78,9 @@ public sealed class PlatformAlertService(
                     if (condition.ObserveResolved(recoveryAdmitted, 0, now) != PlatformAlertDecision.Recover) continue;
                     await session.CancelOutstandingAsync(condition.Key, condition.Activations, "condition_recovered", deliveryNow);
                     var delivered = await session.DeliveredDestinationsAsync(condition.Key, condition.Activations);
+                    var (title, body) = PlatformAlertEvaluator.Recovered(condition.Kind, condition.Key, condition.SubjectName, notifications.PublicBaseUrl);
                     count += await EnqueueAsync(session, settings, DeliveredTransports(transports, delivered), counters, condition, PlatformAlertDecision.Recover,
-                        "Alert recovered", $"{condition.SubjectName} recovered.", NotificationSeverity.Info, deliveryNow);
+                        title, body, NotificationSeverity.Info, deliveryNow);
                 }
             }
             count += await DigestFailedRunsAsync(session, transports, deliveryNow);
