@@ -98,7 +98,6 @@ export function ChainMomentStep({ timeZone, resolution, dayResolution, targetRes
                     : range.kind === 'point' ? tx('Yalnızca {0}', { '0': displayTime(range.start) })
                     : tx('{0} ile {1} arası her an', { '0': displayTime(range.start), '1': range.end === 'gün sonu' ? tx('gün sonu') : displayTime(range.end) })}
                   {range.conservative && <span className="text-muted-foreground"> · {tx('Aralığın sonu yaklaşıktır')}</span>}
-                  {range.dataOnly && <span className="text-muted-foreground"> · {tx('Yalnızca veri anı')}</span>}
                 </li>)}
               </ul>}
               {gaps.map((gap, index) => <p key={`${gap.from}:${gap.to}:${index}`} className="text-sm text-muted-foreground">
