@@ -7,7 +7,7 @@ import { discoveredConfiguration } from '@/features/discovery/job-prefill'
 import type { DiscoveryInstanceDetail } from '@/features/discovery/types'
 import { useSaveBackupJob } from '@/features/backup-jobs/hooks'
 import type { FieldErrors } from '@/features/backup-jobs/job-field-kit'
-import { initialValues, planForEngine, resetSource, switchEngine, type Engine, type EngineMemory, type JobDraft, type JobPrefill, type JobValues } from '@/features/backup-jobs/job-form-values'
+import { initialValues, planForEngine, resetSource, switchEngine, type Engine, type EngineMemory, type JobPrefill, type JobValues } from '@/features/backup-jobs/job-form-values'
 import { stepOfField, validateJob, type EditSection } from '@/features/backup-jobs/job-wizard-model'
 import { useTenantConnections, useTenantProviders } from '@/features/storage-connections/hooks'
 import { connectionUnavailableReason, managedStorageDestination, primaryDestination, resolveDestinationConnection } from '@/features/storage-connections/job-connection-picker-utils'
@@ -18,15 +18,15 @@ import { errorMessage, failureMessage } from '@/lib/api/failure-messages'
 import { beginDesktopAction } from '@/lib/desktop-only'
 
 export type CreatedJob = { id: string; name: string }
-export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }: { job?: BackupJob; prefill?: JobPrefill; draft?: JobDraft; storageConnectionId?: string; onSaved?: (created: readonly CreatedJob[]) => void }) {
+export function useJobForm({ job, prefill, onSaved }: { job?: BackupJob; prefill?: JobPrefill; onSaved?: (created: readonly CreatedJob[]) => void }) {
   const { tenantId } = useTenant()
   const navigate = useNavigate()
   const save = useSaveBackupJob(job?.id)
   const agents = useQuery({ queryKey: ['tenant', tenantId, 'agents'], queryFn: ({ signal }) => getAgents(tenantId, signal) })
   const [saved, setSaved] = useState(() => initialValues(job, prefill))
-  const [values, setValues] = useState(draft?.values ?? saved)
+  const [values, setValues] = useState(saved)
   const [results, setResults] = useState<Record<string, string>>({})
-  const [discovered, setDiscovered] = useState<DiscoveryInstanceDetail | null>(draft ? draft.discovered : prefill?.databases.length ? prefill.instance : null)
+  const [discovered, setDiscovered] = useState<DiscoveryInstanceDetail | null>(prefill?.databases.length ? prefill.instance : null)
   const [clientErrors, setClientErrors] = useState<FieldErrors>({})
   const engines = useRef<EngineMemory>({})
   const saving = useRef(false)
@@ -98,14 +98,14 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
     setResults({})
   }
   const [adopted, setAdopted] = useState(false)
-  const managed = !storageConnectionId && !job && !draft ? managedStorageDestination(connectionItems, providerItems) : null
-  const adoptable = connectionItems.find(item => item.id === (storageConnectionId ?? managed?.storageConnectionId))
+  const managed = !job ? managedStorageDestination(connectionItems, providerItems) : null
+  const adoptable = connectionItems.find(item => item.id === managed?.storageConnectionId)
   const adoptableLocation = providerItems.find(item => item.providerType === adoptable?.providerType)?.executionLocation
   if (!adopted && adoptable && adoptableLocation) {
     setAdopted(true)
     const adopt = (current: JobValues): JobValues => ({ ...current, configuration: { ...current.configuration, destinations: current.configuration.destinations.map(item => item.isPrimary ? { ...item, storageProvider: adoptable.providerType, storageConnectionId: adoptable.id, storageExecutionLocation: adoptableLocation } : item) } })
     setValues(adopt)
-    if (!storageConnectionId) setSaved(adopt)
+    setSaved(adopt)
   }
   const listPath = `/tenants/${tenantId}/backup-jobs`
   useEffect(() => {

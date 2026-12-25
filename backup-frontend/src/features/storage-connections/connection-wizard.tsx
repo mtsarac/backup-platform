@@ -3,7 +3,7 @@ import { connectionDisplayName, connectionProviderLabel } from './labels'
 import { TextInput } from '@/components/ui/text-input'
 import { RequiredText } from '@/components/ui/field'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { QueryState } from '@/components/data/query-state'
 import { Button } from '@/components/ui/button'
@@ -16,19 +16,20 @@ import { Stepper } from '@/components/ui/stepper'
 import { WizardFooter } from '@/components/ui/wizard-footer'
 import { TechnicalDetails } from '@/components/ui/technical-details'
 import { useTenant } from '@/features/tenancy/use-tenant'
-import { activeSecretFields, buildConfiguration, buildSecretValues, configurationComplete, hasSecretInput, initialFieldValues, providerPayload, secretsComplete } from './descriptor-values'
+import { activeSecretFields, buildConfiguration, buildSecretValues, configurationComplete, initialFieldValues, providerPayload, secretsComplete } from './descriptor-values'
 import type { FieldValues } from './descriptor-values'
 import { beginDesktopAction, DesktopRequiredError, runDesktopAction } from '@/lib/desktop-only'
 import { useGoogleOAuth } from './use-google-oauth'
-import { useCreateTenantConnection, useTenantConnectionOps, useTenantConnections, useTenantProviders } from './hooks'
+import { saveConnectionDetails, useCreateTenantConnection, useTenantConnectionOps, useTenantConnections, useTenantProviders } from './hooks'
 import { CapabilityChips } from './connection-parts'
 import { errorField, executionLocationLabel, tenantCreateState, testModeLabel, topologyLabel, configurationSummary } from './labels'
 import { ProviderIcon } from './provider-icon'
 import { ProviderFields } from './provider-form'
+import { LocalTargetFields } from './local-target-fields'
 import type { ConnectionView, ProviderDescriptor } from './types'
 import { describeError } from '@/lib/api/failure-messages'
 import { RadioField } from '@/components/ui/radio-field'
-import { autoName, mainProviders, otherProviders, providerTitle, wizardProvider, wizardReturn } from './wizard-providers'
+import { autoName, mainProviders, otherProviders, providerTitle, wizardProvider } from './wizard-providers'
 import { WizardResult } from './wizard-result'
 
 type StepKey = 'provider' | 'details' | 'review'
@@ -74,7 +75,7 @@ function ProviderStep({ providers, connections, value, onChange }: { providers: 
   </fieldset>
 }
 
-function NameRow({ name, editing, invalid, onEdit, onChange }: { name: string; editing: boolean; invalid: boolean; onEdit: () => void; onChange: (name: string) => void }) {
+export function NameRow({ name, editing, invalid, onEdit, onChange }: { name: string; editing: boolean; invalid: boolean; onEdit: () => void; onChange: (name: string) => void }) {
   useLanguage()
   return editing || invalid
     ? <label className="block space-y-1 text-sm font-medium text-foreground"><RequiredText>{tx("Ad")}</RequiredText><TextInput className="mt-1" value={name} required aria-label={tx("Ad")} aria-invalid={invalid} onChange={(event) => onChange(event.target.value)} /></label>
@@ -102,7 +103,6 @@ function ConnectionWizardForm() {
   useLanguage()
   const { tenantId } = useTenant()
   const [params] = useSearchParams()
-  const back = wizardReturn(useLocation().state)
   const providers = useTenantProviders()
   const connections = useTenantConnections()
   const ops = useTenantConnectionOps()
@@ -131,7 +131,6 @@ function ConnectionWizardForm() {
   const name = customName ?? (provider ? autoName(provider, config) : '')
   const needsCredentials = provider !== undefined && activeSecretFields(provider.providerType, config, provider.secretFields).length > 0
   const stepIndex = stepKeys.indexOf(step)
-  const leave = back ? { to: back.returnTo, state: { returnState: back.returnState } } : { to: storage, state: undefined }
 
   const renamed = useRef(false)
   useEffect(() => {
@@ -148,7 +147,7 @@ function ConnectionWizardForm() {
   }
 
   const credentialsReady = provider !== undefined && secretsComplete(activeSecretFields(provider.providerType, config, provider.secretFields), secret)
-  const detailsReady = Boolean(provider) && name.trim() !== '' && configurationComplete(provider?.configFields ?? [], config) && credentialsReady
+  const detailsReady = Boolean(provider) && (provider?.providerType !== 'local' || Boolean(config.agentId)) && name.trim() !== '' && configurationComplete(provider?.configFields ?? [], config) && credentialsReady
   const stepValid: Record<StepKey, boolean> = { provider: Boolean(provider), details: detailsReady, review: detailsReady }
 
   async function saveNew() {
@@ -183,8 +182,7 @@ function ConnectionWizardForm() {
     try {
       let connection = created
       await runDesktopAction(async () => {
-        connection = await ops.update.mutateAsync({ connection, input: { name: name.trim(), configuration: buildConfiguration(descriptor.configFields, config) } })
-        if (hasSecretInput(values)) connection = await ops.setSecret.mutateAsync({ connection, values })
+        connection = await saveConnectionDetails(ops, connection, { name: name.trim(), configuration: buildConfiguration(descriptor.configFields, config) }, values)
       })
       setCreated(connection)
       setStep('review')
@@ -228,7 +226,9 @@ function ConnectionWizardForm() {
                 {failure}
               </div>
               : <>
-                <ProviderFields provider={provider} config={config} secret={secret} error={createError} onConfig={(field, value) => setEdits((current) => ({ ...current, [field]: value }))} onSecret={(field, value) => setSecret((current) => ({ ...current, [field]: value }))} />
+                {provider.providerType === 'local'
+                  ? <LocalTargetFields provider={provider} config={config} error={createError} onConfig={(field, value) => setEdits((current) => ({ ...current, [field]: value }))} />
+                  : <ProviderFields provider={provider} config={config} secret={secret} error={createError} onConfig={(field, value) => setEdits((current) => ({ ...current, [field]: value }))} onSecret={(field, value) => setSecret((current) => ({ ...current, [field]: value }))} />}
                 {failure}
               </>)}
             {step === 'review' && provider && !created && <div className="space-y-5">
@@ -247,11 +247,11 @@ function ConnectionWizardForm() {
               {failure}
             </div>}
             {showResult && <WizardResult created={created} google={Boolean(google)} ops={ops} googleOutcome={googleOutcome} googleError={googleConnect.error} googlePending={googleConnect.isPending}
-              onGoogle={() => authorizeGoogle(created)} onFix={() => setStep('details')} storage={storage} back={back} />}
+              onGoogle={() => authorizeGoogle(created)} onFix={() => setStep('details')} storage={storage} />}
           </QueryState>
           {!showResult && <WizardFooter className="border-t border-border pt-4"
             back={stepIndex > 0 && <Button type="button" variant="outline" disabled={saving} onClick={() => setStep(created && step === 'details' ? 'review' : stepKeys[stepIndex - 1]!)}><ArrowLeft aria-hidden="true" className="size-4" />{tx("Geri")}</Button>}
-            cancel={<Link to={leave.to} state={leave.state} className={buttonVariants({ variant: 'ghost' })}>{tx("Vazgeç")}</Link>}>
+            cancel={<Link to={storage} className={buttonVariants({ variant: 'ghost' })}>{tx("Vazgeç")}</Link>}>
             {step === 'review'
               ? <Button type="submit" disabled={!stepValid.review || saving}>{saving ? tx('Oluşturuluyor…') : tx('Bağlantıyı oluştur ve test et')}</Button>
               : step === 'details' && (google || created)

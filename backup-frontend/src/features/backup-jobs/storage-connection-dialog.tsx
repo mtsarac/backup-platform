@@ -2,14 +2,17 @@ import { useEffect, useMemo, useState } from 'react'
 import { tx, useLanguage } from '@/lib/i18n'
 import { FormDialog } from '@/components/ui/form-dialog'
 import { Notice } from '@/components/ui/notice'
-import { activeSecretFields, configurationComplete, initialFieldValues, providerPayload, secretsComplete } from '@/features/storage-connections/descriptor-values'
+import { activeSecretFields, buildConfiguration, buildSecretValues, configurationComplete, initialFieldValues, providerPayload, secretsComplete } from '@/features/storage-connections/descriptor-values'
 import type { FieldValues } from '@/features/storage-connections/descriptor-values'
 import { GoogleOAuthNotice } from '@/features/storage-connections/google-oauth-flow'
-import { useCreateTenantConnection, useTenantConnectionOps, useTenantProviders } from '@/features/storage-connections/hooks'
+import { saveConnectionDetails, useCreateTenantConnection, useTenantConnectionOps, useTenantProviders } from '@/features/storage-connections/hooks'
 import { ProviderFields } from '@/features/storage-connections/provider-form'
+import { NameRow } from '@/features/storage-connections/connection-wizard'
+import { errorField } from '@/features/storage-connections/labels'
 import type { ConnectionView } from '@/features/storage-connections/types'
 import { useGoogleOAuth } from '@/features/storage-connections/use-google-oauth'
 import { autoName, providerTitle, wizardProvider } from '@/features/storage-connections/wizard-providers'
+import { ConnectionTestFailure } from '@/features/storage-connections/wizard-result'
 
 export function StorageConnectionDialog({ providerType, onClose, onCreated }: {
   providerType: string
@@ -26,42 +29,69 @@ export function StorageConnectionDialog({ providerType, onClose, onCreated }: {
   const [edits, setEdits] = useState<FieldValues>({})
   const [secret, setSecret] = useState<Record<string, string>>({})
   const [created, setCreated] = useState<ConnectionView | null>(null)
+  const [customName, setCustomName] = useState<string | null>(null)
   const google = providerType === 'google-drive'
   const config = useMemo(() => provider ? { ...initialFieldValues(provider.configFields, {}, provider.providerType), ...edits } : {}, [provider, edits])
   const credentials = provider ? activeSecretFields(provider.providerType, config, provider.secretFields) : []
-  const name = provider ? autoName(provider, config) : ''
+  const name = customName ?? (provider ? autoName(provider, config) : '')
   const ready = Boolean(provider) && name.trim() !== '' && configurationComplete(provider?.configFields ?? [], config) && secretsComplete(credentials, secret)
 
+  const test = ops.test.data?.test
+  const testing = ops.test.isPending
+  const failed = !testing && Boolean(created) && (test?.status === 'Failed' || Boolean(ops.test.error))
+  const passed = !testing && Boolean(created) && test !== undefined && test.status !== 'Failed'
+  const saving = create.isPending || ops.update.isPending || ops.setSecret.isPending
+
   useEffect(() => {
-    if (google && created && outcome.status === 'connected') onCreated(created)
-  }, [google, created, outcome, onCreated])
+    if (passed && created) onCreated(created)
+  }, [passed, created, onCreated])
+
+  async function fix(connection: ConnectionView) {
+    if (!provider) return
+    const values = buildSecretValues(credentials, secret)
+    setSecret({})
+    ops.test.reset()
+    try {
+      const saved = await saveConnectionDetails(ops, connection, { name: name.trim(), configuration: buildConfiguration(provider.configFields, config) }, values)
+      setCreated(saved)
+      ops.test.mutate(saved)
+    } catch {
+      return
+    }
+  }
 
   function submit() {
-    if (!provider || !ready || create.isPending) return
-    if (created && google) { start(created); return }
+    if (!provider || !ready || saving || testing) return
+    if (created) {
+      if (google) start(created)
+      else void fix(created)
+      return
+    }
     const input = providerPayload(provider, name, config, secret)
     create.mutate(input, {
       onSuccess: connection => {
         setSecret({})
-        if (!google) { onCreated(connection); return }
         setCreated(connection)
-        start(connection)
+        if (google) start(connection)
+        else ops.test.mutate(connection)
       },
     })
   }
 
   const submitLabel = google
     ? created ? tx('Google ile yeniden bağlan') : tx('Kaydet ve Google ile bağlan')
-    : tx('Bağlantıyı ekle')
+    : created ? tx('Kaydet ve yeniden test et') : tx('Bağlantıyı ekle')
 
   return <FormDialog
     title={provider ? tx('{0} ekle', { '0': providerTitle(provider) }) : tx('Depolama hedefi ekle')}
     description={tx('Bağlantı burada oluşturulur ve sihirbaza seçili olarak döner.')}
     submitLabel={submitLabel}
-    pendingLabel={tx('Ekleniyor…')}
-    pending={create.isPending}
-    error={create.error ?? connect.error}
+    pendingLabel={testing ? tx('Bağlantı test ediliyor…') : tx('Ekleniyor…')}
+    pending={saving || testing}
+    disabled={!ready}
+    error={create.error ?? ops.update.error ?? ops.setSecret.error ?? connect.error}
     errorScope="storageConnection"
+    size={google ? 'lg' : 'xl'}
     onSubmit={submit}
     onClose={onClose}>
     {providers.isPending && <p role="status" className="text-sm text-muted-foreground">{tx('Sağlayıcılar yükleniyor…')}</p>}
@@ -71,8 +101,12 @@ export function StorageConnectionDialog({ providerType, onClose, onCreated }: {
         <p className="text-sm text-muted-foreground">{tx('Yedekler Google hesabınızdaki bir klasörde saklanır. Düğmeye bastığınızda bağlantı kaydedilir ve Google penceresi açılır. Google parolanızı burada girmeyin.')}</p>
         {created && <GoogleOAuthNotice outcome={outcome} />}
       </div>
-      : <ProviderFields provider={provider} config={config} secret={secret} error={create.error}
-        onConfig={(field, value) => setEdits(current => ({ ...current, [field]: value }))}
-        onSecret={(field, value) => setSecret(current => ({ ...current, [field]: value }))} />)}
+      : <div className="grid items-start gap-5 sm:grid-cols-2">
+        <ProviderFields provider={provider} config={config} secret={secret} error={create.error}
+          onConfig={(field, value) => setEdits(current => ({ ...current, [field]: value }))}
+          onSecret={(field, value) => setSecret(current => ({ ...current, [field]: value }))} />
+      </div>)}
+    {errorField(create.error) === 'name' && <NameRow name={name} editing invalid onEdit={() => setCustomName(name)} onChange={setCustomName} />}
+    {failed && <ConnectionTestFailure test={test} google={google} />}
   </FormDialog>
 }

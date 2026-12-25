@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { render } from '@/test/render'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryRouter, createRoutesFromElements, Link, Outlet, Route, RouterProvider, useLocation, useNavigate } from 'react-router-dom'
+import { createMemoryRouter, createRoutesFromElements, Link, Outlet, Route, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { BackupJobWizardPage } from './backup-job-wizard-page'
@@ -29,16 +29,10 @@ vi.mock('@/features/file-browsing/file-tree-picker', () => ({
       <textarea aria-label="Seçilen dosya ve klasörler" value={selectedPaths.join('\n')} onChange={event => onSelectedChange(event.target.value.split('\n').filter(Boolean))} />
     </div>,
 }))
-function StorageWizardStub() {
-  const navigate = useNavigate()
-  const { returnTo, returnState } = useLocation().state as { returnTo: string; returnState: unknown }
-  return <><button onClick={() => void navigate(returnTo, { state: { returnState, storageConnectionId: 'conn-central' } })}>Bu depolamayı kullan</button><button onClick={() => void navigate(returnTo, { state: { returnState } })}>Vazgeç</button></>
-}
 function makeRouter(route = '/tenants/tenant-a/backup-jobs/new', initialEntries = [route]) {
   return createMemoryRouter(createRoutesFromElements(<Route element={<><nav><Link to="/tenants/tenant-a/agents">Computers</Link></nav><Outlet /></>}>
     <Route path="/tenants/:tenantId/backup-jobs/new" element={<BackupJobWizardPage />} />
     <Route path="/tenants/:tenantId/backup-jobs" element={<p>Job listesi</p>} />
-    <Route path="/tenants/:tenantId/storage/connections/new" element={<StorageWizardStub />} />
     <Route path="/tenants/:tenantId/agents" element={<p>Computer list</p>} />
   </Route>), { initialEntries })
 }
@@ -424,15 +418,17 @@ describe('iş formu', () => {
     expect(screen.getByRole('heading', { name: 'Yeni yedekleme işi' })).toBeInTheDocument()
     expect(saveBackupJob).toHaveBeenCalledTimes(1)
   })
-  it.each([['Bu depolamayı kullan', 'Merkezi depolama'], ['Vazgeç', 'Merkezi depolama']])('"Yeni depolama ekle" opens the storage wizard and "%s" returns to the review with the draft kept', async (button, target) => {
+  it('keeps everything entered when a new destination modal is closed by mistake, without leaving the wizard', async () => {
     const { router } = renderPageWithRouter()
-    await reach(3)
-    fireEvent.click(screen.getByRole('button', { name: 'Yeni depolama ekle' }))
-    fireEvent.click(await screen.findByRole('button', { name: button }))
-    expect(await screen.findByText('ERP backup')).toBeInTheDocument()
-    expect(await screen.findByText(target)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Kaydet' })).toBeInTheDocument()
-    expect(router.state.location.search).toBe('')
+    await reach(1)
+    fireEvent.click(screen.getByRole('button', { name: 'SFTP ekle' }))
+    fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(router.state.location.pathname).toBe('/tenants/tenant-a/backup-jobs/new')
+    next(2)
+    finishParts()
+    expect(screen.getByText('ERP backup')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Yeni depolama ekle' })).not.toBeInTheDocument()
     expect(sessionStorage.length + localStorage.length).toBe(0)
   })
   it('liste isteği başarısızsa varsayılan sahte başarıya dönüşmez ve tekrar yüklenebilir', async () => {

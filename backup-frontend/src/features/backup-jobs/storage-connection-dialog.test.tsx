@@ -8,16 +8,8 @@ import { makeConnection, makeProvider } from '@/features/storage-connections/tes
 import type { ProviderDescriptor } from '@/features/storage-connections/types'
 import { StorageConnectionDialog } from './storage-connection-dialog'
 
-const google = vi.hoisted(() => ({
-  start: vi.fn(),
-  outcome: { status: 'idle' } as { status: 'idle' | 'waiting' | 'incomplete' | 'connected'; account?: unknown },
-}))
-
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
 vi.mock('@/features/storage-connections/api')
-vi.mock('@/features/storage-connections/use-google-oauth', () => ({
-  useGoogleOAuth: () => ({ start: google.start, connect: { error: null }, outcome: google.outcome }),
-}))
 
 const sftpProvider: ProviderDescriptor = makeProvider({
   providerType: 'sftp', displayName: 'SFTP', topology: 'BackendRelayed', executionLocation: 'Backend', tenantCreatable: true, testMode: 'BackendRoundTrip',
@@ -36,9 +28,13 @@ function mount(providerType: string, onCreated = vi.fn()) {
   return { onCreated, onClose }
 }
 
+const passed = (connection: ReturnType<typeof makeConnection>, status: 'Succeeded' | 'Failed' = 'Succeeded') =>
+  ({ connection, test: { status, code: status === 'Failed' ? 'authentication_failed' : 'ok', message: '', testedAt: '2026-10-06T10:00:00Z', durationMs: 12 } })
+
 beforeEach(() => {
   vi.resetAllMocks()
-  google.outcome = { status: 'idle' }
+  vi.mocked(api.testTenantConnection).mockImplementation(async () => passed(makeConnection()))
+  vi.mocked(api.getGoogleDriveAuthorizeUrl).mockResolvedValue({ authorizationUrl: 'https://accounts.google.com/o/oauth2/auth' })
   vi.mocked(api.getTenantProviders).mockResolvedValue({ items: [sftpProvider, googleProvider] })
   vi.mocked(api.getTenantConnections).mockResolvedValue({ items: [] })
 })
@@ -71,6 +67,28 @@ describe('StorageConnectionDialog', () => {
     expect(api.createTenantConnection).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps a refused connection open, fixes the saved one and returns it only after a passing test', async () => {
+    const connection = makeConnection({ id: 'conn-sftp', providerType: 'sftp', name: 'SFTP (sftp.example.com)' })
+    vi.mocked(api.createTenantConnection).mockResolvedValue(connection)
+    vi.mocked(api.testTenantConnection).mockResolvedValueOnce(passed(connection, 'Failed')).mockResolvedValueOnce(passed(connection))
+    vi.mocked(api.updateTenantConnection).mockResolvedValue(connection)
+    vi.mocked(api.setTenantConnectionSecret).mockResolvedValue(connection)
+    const { onCreated } = mount('sftp')
+    await userEvent.type(await screen.findByLabelText('Sunucu adresi'), 'sftp.example.com')
+    await userEvent.type(screen.getByLabelText('Parola'), 'yanlis-parola')
+    await userEvent.click(screen.getByRole('button', { name: 'Bağlantıyı ekle' }))
+    expect(await screen.findByText('Test başarısız')).toBeInTheDocument()
+    expect(onCreated).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Sunucu adresi')).toHaveValue('sftp.example.com')
+    expect(screen.getByLabelText('Parola')).toHaveValue('')
+    await userEvent.type(screen.getByLabelText('Parola'), 'dogru-parola')
+    await userEvent.click(screen.getByRole('button', { name: 'Kaydet ve yeniden test et' }))
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(connection))
+    expect(api.createTenantConnection).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(api.setTenantConnectionSecret).mock.calls[0]).toEqual(expect.arrayContaining(['tenant-a', 'conn-sftp']))
+    expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state])).not.toContain('parola')
+  })
+
   it('closes without creating anything when cancelled', async () => {
     const { onClose } = mount('sftp')
     await screen.findByLabelText('Sunucu adresi')
@@ -79,25 +97,30 @@ describe('StorageConnectionDialog', () => {
     expect(api.createTenantConnection).not.toHaveBeenCalled()
   })
 
-  it('returns a Google Drive destination once authorization completes', async () => {
-    const connection = makeConnection({ id: 'conn-drive', providerType: 'google-drive' })
-    vi.mocked(api.createTenantConnection).mockResolvedValue(connection)
-    google.outcome = { status: 'connected', account: connection }
+  const drive = makeConnection({ id: 'conn-drive', providerType: 'google-drive', hasSecret: false, secretUpdatedAt: null })
+  const popup = (closed: boolean) => vi.spyOn(window, 'open').mockReturnValue({ closed, close: vi.fn() } as unknown as Window)
+
+  it('returns a Google Drive destination after authorization and a passing test', async () => {
+    popup(false)
+    vi.mocked(api.createTenantConnection).mockResolvedValue(drive)
+    vi.mocked(api.getTenantConnections).mockResolvedValue({ items: [{ ...drive, hasSecret: true, secretUpdatedAt: '2026-10-06T11:00:00Z' }] })
+    vi.mocked(api.testTenantConnection).mockResolvedValue(passed(drive))
     const { onCreated } = mount('google-drive')
     await userEvent.click(await screen.findByRole('button', { name: 'Kaydet ve Google ile bağlan' }))
-    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(connection))
-    expect(google.start).toHaveBeenCalledWith(connection)
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(drive), { timeout: 4000 })
+    expect(api.testTenantConnection).toHaveBeenCalledWith('tenant-a', 'conn-drive')
   })
 
-  it('reports an unfinished authorization and lets the user retry it', async () => {
-    const connection = makeConnection({ id: 'conn-drive', providerType: 'google-drive' })
-    vi.mocked(api.createTenantConnection).mockResolvedValue(connection)
-    google.outcome = { status: 'incomplete' }
-    const { onCreated } = mount('google-drive')
+  it('stays open after a closed Google popup and lets the user retry', async () => {
+    const open = popup(true)
+    vi.mocked(api.createTenantConnection).mockResolvedValue(drive)
+    const { onCreated, onClose } = mount('google-drive')
     await userEvent.click(await screen.findByRole('button', { name: 'Kaydet ve Google ile bağlan' }))
-    expect(await screen.findByText('Google yetkilendirmesi tamamlanmadı')).toBeInTheDocument()
+    expect(await screen.findByText('Google yetkilendirmesi tamamlanmadı', {}, { timeout: 4000 })).toBeInTheDocument()
     expect(onCreated).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: 'Google ile yeniden bağlan' }))
-    expect(google.start).toHaveBeenCalledTimes(2)
-  })
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(2))
+    expect(api.createTenantConnection).toHaveBeenCalledTimes(1)
+  }, 10_000)
 })

@@ -187,13 +187,20 @@ describe('discovery-first source step', () => {
     expect(screen.queryByText('Otomatik taramadan bir veritabanı seçin veya kaynağı elle yapılandırın.')).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
-  it('points to the discovery page when the computer has no usable server', async () => {
+  it('offers the scan again and the manual connection in place when no server is found', async () => {
     vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [] })
     mount()
     fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
     expect(await screen.findByText('Bu bilgisayarda kullanılabilir veritabanı sunucusu yok.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Bulunan veritabanları sayfasına gidin' })).toHaveAttribute('href', '/tenants/tenant-a/agents/databases')
-    expect(screen.getByRole('button', { name: 'Elle yapılandır' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Bulunan veritabanları/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Elle yapılandır' })).toHaveLength(1)
+    await waitFor(() => expect(rescanDiscoveryAgent).toHaveBeenCalled())
+    const scans = vi.mocked(rescanDiscoveryAgent).mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: 'Yeniden tara' }))
+    await waitFor(() => expect(rescanDiscoveryAgent).toHaveBeenCalledTimes(scans + 1))
+    fireEvent.click(screen.getByRole('button', { name: 'Elle yapılandır' }))
+    expect(await screen.findByLabelText('Veritabanı')).toBeEnabled()
+    expect(screen.queryByText(/Dosya \/ klasör yedekleri/)).not.toBeInTheDocument()
   })
   it('offers a discovered named SQL Server instance without a port and prefills host\\instance', async () => {
     const named = makeInstance({ instanceName: 'MSSQLSERVER25', port: null, displayName: 'SQL Server (MSSQLSERVER25)' })

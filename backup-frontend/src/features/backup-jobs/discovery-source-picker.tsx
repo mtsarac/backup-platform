@@ -1,11 +1,9 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { Link } from 'react-router-dom'
 import { SearchablePicker } from '@/components/ui/searchable-picker'
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { QueryState } from '@/components/data/query-state'
 import { Button } from '@/components/ui/button'
-import { linkClass } from '@/components/ui/form-styles'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { StatusBadge } from '@/components/ui/status-badge'
 import type { Agent } from '@/features/agents/types'
@@ -14,9 +12,7 @@ import { useAutoRescan, useDiscoveryAgents, useDiscoveryInstance, useDiscoveryIn
 import { selectableNames } from '@/features/discovery/job-prefill'
 import { canCreateJob, engineLabels, instanceEndpoint, instanceUnusableReason, isRescanThrottled, plainReasonText, supportsDiscovery } from '@/features/discovery/status'
 import type { DiscoveryInstanceDetail } from '@/features/discovery/types'
-import { discoveredDatabasesPath } from '@/lib/routes'
 import { failureMessage } from '@/lib/api/failure-messages'
-import { useTenant } from '@/features/tenancy/use-tenant'
 import { DiscoveryCredentialDialog } from './discovery-credential-dialog'
 
 export interface DiscoverySourceProps {
@@ -24,11 +20,11 @@ export interface DiscoverySourceProps {
   agentId: string
   instanceId?: string
   onApply: (instance: DiscoveryInstanceDetail, databases: string[]) => void
+  onManual: () => void
 }
 
-export function DiscoverySourcePicker({ agents, agentId: startAgent, instanceId: startInstance = '', onApply }: DiscoverySourceProps) {
+export function DiscoverySourcePicker({ agents, agentId: startAgent, instanceId: startInstance = '', onApply, onManual }: DiscoverySourceProps) {
   useLanguage()
-  const { tenantId } = useTenant()
   const [pickedAgent, setPickedAgent] = useState(startAgent)
   const [pickedInstance, setPickedInstance] = useState(startInstance)
   const [picked, setPicked] = useState<string[]>([])
@@ -54,7 +50,13 @@ export function DiscoverySourcePicker({ agents, agentId: startAgent, instanceId:
   const names = instance ? selectableNames(instance, picked) : []
   const status = statuses.data?.items.find(item => item.agentId === agentId)
   const scanning = agentId ? statuses.scanningFor(agentId) : statuses.scanning
-  if (supported.length === 0) return <Notice tone="info">{tx("Otomatik keşfi destekleyen bilgisayar yok. Kaynağı elle yapılandırın.")}</Notice>
+  const manualButton = <Button type="button" variant="outline" size="sm" onClick={onManual}>{tx("Elle yapılandır")}</Button>
+  const manualRow = <div className="flex flex-wrap items-center gap-3">
+    {manualButton}
+    <p className="min-w-0 flex-1 text-sm text-muted-foreground">{tx("Listede olmayan bir veritabanı için bağlantı bilgilerini kendiniz girersiniz.")}</p>
+  </div>
+  if (supported.length === 0) return <div className="space-y-4"><Notice tone="info">{tx("Otomatik keşfi destekleyen bilgisayar yok. Kaynağı elle yapılandırın.")}</Notice>{manualRow}</div>
+  const empty = Boolean(agentId) && !scanning && !instances.isPending && !instances.error && discovered.length === 0
   return <div className="space-y-3">
     {supported.length === 1 && <p className="text-sm text-foreground"><span className="font-medium text-foreground">{tx("Yedekleme bilgisayarı")}:</span> {supported[0]!.hostName ?? tx('Adsız bilgisayar')}</p>}
     {supported.length > 1 && <SearchablePicker label={tx("Keşif Agent'ı")} value={agentId} placeholder={tx("Agent seçin")} options={supported.map(agent => ({ value: agent.agentId, label: agent.hostName ?? tx('Adsız Agent') }))}
@@ -65,13 +67,13 @@ export function DiscoverySourcePicker({ agents, agentId: startAgent, instanceId:
         : status?.lastOutcome === 'Failed' ? <div className="space-y-2" role="status" aria-label={tx("Tarama durumu")}>
           <StatusBadge level="urgent">{tx("Tarama başarısız")}</StatusBadge>
           <p className="text-sm text-muted-foreground">{plainReasonText(status.lastFailureCode) ?? tx('Bilgisayara ulaşılamadı ya da tarama tamamlanamadı. Yeniden tarayın.')}</p>
-          <Button type="button" variant="outline" size="sm" disabled={rescan.isPending} onClick={() => rescan.mutate(agentId)}>{tx("Yeniden tara")}</Button>
+          {!empty && <Button type="button" variant="outline" size="sm" disabled={rescan.isPending} onClick={() => rescan.mutate(agentId)}>{tx("Yeniden tara")}</Button>}
         </div> : null}
       {rescan.error && (isRescanThrottled(rescan.error) ? <Notice>{failureMessage('rescan_too_soon')}</Notice> : <ErrorNotice error={rescan.error} onRetry={() => rescan.mutate(agentId)} />)}
     </>}
     {agentId && <QueryState isPending={instances.isPending} error={instances.error}>
-      {discovered.length === 0 ? <Notice tone="info">{tx("Bu bilgisayarda kullanılabilir veritabanı sunucusu yok.")}{' '}<Link className={linkClass} to={discoveredDatabasesPath(tenantId)}>{tx("Bulunan veritabanları sayfasına gidin")}</Link></Notice>
-        : <SearchablePicker label={tx("Instance")} value={instanceId} placeholder={tx("Instance seçin")} options={discovered.map(item => ({ value: item.id, label: item.displayName, description: [engineLabels[item.engine], instanceEndpoint(item), canCreateJob(item) ? null : instanceUnusableReason(item)].filter(Boolean).join(' · ') }))}
+      {empty ? <Notice tone="info" action={<div className="flex flex-wrap gap-2"><Button type="button" variant="outline" size="sm" disabled={rescan.isPending} onClick={() => rescan.mutate(agentId)}>{tx("Yeniden tara")}</Button>{manualButton}</div>}>{tx("Bu bilgisayarda kullanılabilir veritabanı sunucusu yok.")}</Notice>
+        : discovered.length > 0 && <SearchablePicker label={tx("Instance")} value={instanceId} placeholder={tx("Instance seçin")} options={discovered.map(item => ({ value: item.id, label: item.displayName, description: [engineLabels[item.engine], instanceEndpoint(item), canCreateJob(item) ? null : instanceUnusableReason(item)].filter(Boolean).join(' · ') }))}
           onChange={id => { setPickedInstance(id); setPicked([]); const chosen = discovered.find(item => item.id === id); setCredentialFor(chosen && chosen.access !== 'Authenticated' ? id : '') }} />}
       {unusable.length > 0 && <ul className="space-y-1 text-sm text-muted-foreground">{unusable.map(item => <li key={item.id} className="flex flex-wrap items-center gap-2">
         <span className="min-w-0">{item.displayName}: {instanceUnusableReason(item) ?? ''}</span>
@@ -86,5 +88,6 @@ export function DiscoverySourcePicker({ agents, agentId: startAgent, instanceId:
         {credentialFor === instance.id && <DiscoveryCredentialDialog key={instance.id} instance={instance} onClose={() => setCredentialFor('')} />}
       </>}
     </QueryState>}
+    {!empty && manualRow}
   </div>
 }

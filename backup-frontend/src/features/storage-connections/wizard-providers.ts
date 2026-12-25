@@ -36,7 +36,3 @@ export function wizardProvider(provider: ProviderDescriptor): ProviderDescriptor
     secretFields: provider.secretFields.filter((field) => !extra?.secret.includes(field.name)),
   }
 }
-
-export interface WizardReturn { returnTo: string; returnState?: unknown }
-export const wizardReturn = (state: unknown): WizardReturn | undefined =>
-  typeof state === 'object' && state !== null && 'returnTo' in state && typeof state.returnTo === 'string' ? (state as WizardReturn) : undefined

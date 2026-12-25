@@ -1,6 +1,5 @@
 import { discoveredConfiguration } from '@/features/discovery/job-prefill'
 import type { DiscoveryInstanceDetail } from '@/features/discovery/types'
-import type { JobStep } from '@/features/backup-jobs/job-wizard-model'
 import type { BackupConfiguration, BackupJob, BackupType, FileBackupPolicy, RetentionPolicy, RetryPolicy, Schedule } from '@/features/backup-jobs/types'
 import type { ScheduleModel } from '@/features/backup-jobs/schedule-model'
 
@@ -13,7 +12,6 @@ export interface JobValues {
   sourceKind: 'database' | 'files' | null
   confirmAnchor: boolean
 }
-export interface JobDraft { values: JobValues; discovered: DiscoveryInstanceDetail | null; step: JobStep }
 export interface JobPrefill { instance: DiscoveryInstanceDetail; databases: string[] }
 
 export type Engine = BackupConfiguration['engine']
@@ -88,6 +86,3 @@ export function switchEngine(configuration: BackupConfiguration, memory: EngineM
 
 export const resetSource = (configuration: BackupConfiguration): BackupConfiguration =>
   ({ ...configuration, ...engineDefaults[configuration.engine], encrypt: true, trustServerCertificate: false })
-
-export const draftValues = (values: JobValues): JobValues =>
-  values.configuration.databaseLogin ? { ...values, configuration: { ...values.configuration, databaseLogin: null } } : values
