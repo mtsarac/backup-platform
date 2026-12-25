@@ -190,7 +190,7 @@ test('PlatformAdmin downloading an agent-direct BackupShare from /platform/share
     const adminRow = adminPage.getByRole('row', { name: new RegExp(fixmeShareReason) })
     await adminRow.getByRole('button', { name: 'İndir' }).click()
     // The bytes go through the browser's save-file picker, which headless Chromium cannot answer (see the skipped WebRTC test above); reaching the prepared state proves the session is ready.
-    await expect(adminRow.getByRole('button', { name: 'Dosyayı kaydet' })).toBeVisible({ timeout: 30_000 })
+    await expect(adminRow.getByRole('button', { name: 'Dosyayı kaydet' }).or(adminRow.getByText('Dosya aktarımı tamamlandı.'))).toBeVisible({ timeout: 30_000 })
     await expect(adminRow.getByRole('alert')).toHaveCount(0)
   } finally {
     await adminCtx.close()

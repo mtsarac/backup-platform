@@ -213,7 +213,7 @@ test('First-backup guide (/first-backup) creates and runs a PostgreSQL backup fr
   await page.goto(tenantPath(tenantId, 'first-backup'))
   await expect(page.getByRole('heading', { name: 'İlk yedeğinizi alın' })).toBeVisible()
   await page.getByRole('radio', { name: /Veritabanı/ }).check()
-  await expect(page.getByRole('button', { name: 'Otomatik keşiften seç' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Otomatik keşiften seç/ })).toBeVisible()
   await page.getByRole('searchbox', { name: 'Veritabanı ara' }).fill(firstDb)
   await page.getByRole('row', { name: new RegExp(`^${firstDb}\\b`) }).getByRole('checkbox').check()
   await page.getByRole('button', { name: 'Yedekleme işi oluştur' }).click()

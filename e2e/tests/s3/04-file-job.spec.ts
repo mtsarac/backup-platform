@@ -74,10 +74,8 @@ test('job wizard creates a file job, Run now backs up the directory, and file re
     await page.getByRole('button', { name: 'Devam et →' }).click()
   }
   await page.getByRole('radio', { name: 'Alternatif konum' }).check()
+  await page.getByRole('button', { name: 'Devam et →' }).click()
   await expect(page.getByText('Tüm ön kontroller başarıyla tamamlandı.')).toBeVisible({ timeout: 60_000 })
-  while (!(await page.getByRole('button', { name: 'Dosyaları geri yükle' }).isVisible())) {
-    await page.getByRole('button', { name: 'Devam et →' }).click()
-  }
   await page.getByRole('button', { name: 'Dosyaları geri yükle' }).click()
   await expect(page.getByText('Tamamlandı · %100')).toBeVisible({ timeout: 90_000 })
   expect(treeHashes(`${SOURCE_ROOT}/restored/docs`)).toBe(treeHashes(`${SOURCE_ROOT}/docs`))
@@ -89,7 +87,7 @@ test('job detail renames a job, fires a scheduled occurrence on time, and pauses
     name: scheduledName,
     agentId,
     overlapPolicy: 'Skip',
-    schedule: { enabled: true, cronExpression: '*/1 * * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800, overlapPolicy: 'Skip' },
+    plan: { entries: [{ backupType: 'Full', schedule: { enabled: true, cronExpression: '*/1 * * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800 } }] },
     configuration: {
       engine: 'file-system', database: FILE_SOURCE, host: 'localhost', port: null, integratedSecurity: true,
       databaseCredentialReference: null, encrypt: false, trustServerCertificate: false, stagingReference: 'default',
