@@ -67,7 +67,7 @@ export function TooltipText({ text, children, className, focusable = false }: { 
         suppress.current = false
         event.preventDefault()
         event.stopPropagation()
-      }}>{isText ? <span data-slot="tooltip-truncate" tabIndex={focusable && cut ? 0 : undefined} className={cn('block truncate', focusable && cut && 'focus-visible:outline-2 focus-visible:outline-ring')}>{children ?? text}</span> : children}</span>
+      }}>{isText ? <span data-slot="tooltip-truncate" tabIndex={focusable && cut ? 0 : undefined} className={cn('block w-full truncate', focusable && cut && 'focus-visible:outline-2 focus-visible:outline-ring')}>{children ?? text}</span> : children}</span>
     {open && createPortal(<span id={id} role="tooltip" className="fixed z-50 max-w-xs rounded-md border border-border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground break-words shadow-xs" style={{ left: position.left, top: position.top }}>{text}</span>, document.body)}
   </>
 }
