@@ -92,8 +92,13 @@ def powershell_command(script):
             f"powershell -NoProfile -NonInteractive -EncodedCommand {encoded}"]
 
 
-def powershell(script, stdin=None):
-    return run(powershell_command(script), input=stdin)
+def powershell(script):
+    return run(powershell_command(script))
+
+
+def powershell_file(path, stdin):
+    loader = "& ([ScriptBlock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadLine()))))"
+    return run(powershell_command(loader), input=base64.b64encode(path.read_bytes()).decode() + "\n" + stdin)
 
 
 def wait_for(what, probe, timeout, interval=2):
@@ -276,8 +281,8 @@ def scenario(lab, record):
     wait_for("SSH", lambda: answers(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", SSH, "exit 0"]), 600, 5)
     wait_for("the SMB port", lambda: port_open(lab.host, 445), 300, 5)
 
-    provisioned = json.loads(powershell((ROOT / "scripts/windows/provision-smb-lab.ps1").read_text(),
-                                        stdin=lab.password + "\n").strip().splitlines()[-1])
+    provisioned = json.loads(powershell_file(ROOT / "scripts/windows/provision-smb-lab.ps1",
+                                             lab.password + "\n").strip().splitlines()[-1])
     lab.auth.write_text(f"username={ACCOUNT}\npassword={lab.password}\n")
     lab.auth.chmod(0o600)
     before = lab.listing()
