@@ -19,7 +19,7 @@ void Promise.all([loadLanguage(currentLanguage()), loadFeatureFlags()]).then(
   ),
   () => root.render(
     <ThemeProvider>
-      <LanguageLoadError language={currentLanguage()} />
+      <LanguageLoadError />
     </ThemeProvider>,
   ),
 )
