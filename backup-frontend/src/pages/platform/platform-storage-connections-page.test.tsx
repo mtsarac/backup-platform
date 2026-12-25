@@ -65,7 +65,7 @@ describe('platform storage targets list', () => {
     await findRow()
     expect(api.getPlatformConnections).toHaveBeenCalledWith(expect.objectContaining({ ownership: 'PlatformManaged', page: 1, pageSize: 25 }), expect.any(AbortSignal))
     expect(screen.getAllByRole('button', { name: /^Sahiplik/ })[0]).toHaveTextContent('Platform yönetimli')
-    expect(screen.getByRole('link', { name: 'Acme A.Ş.' })).toHaveAttribute('href', '/platform/tenants/tenant-a')
+    expect(screen.getByRole('link', { name: 'Acme A.Ş.' })).toHaveAttribute('href', '/platform/tenants/tenant-a?tab=storageConnections')
     const row = rowOf('Merkezi depolama')
     expect(row.getByText('Etkin')).toBeInTheDocument()
     expect(row.getByText('Başarılı')).toBeInTheDocument()

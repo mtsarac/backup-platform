@@ -37,7 +37,7 @@ export function PlatformConnectionTable({ rows, providers, ops, showTenant, empt
   const secret: Column<ConnectionView> = { key: 'secret', card: 'hidden', header: tx('Kimlik bilgisi'), wrap: true, hideBelowWide: true, hiddenByDefault: true, render: (row) => <SecretStatus connection={row} /> }
   const columns: Column<ConnectionView>[] = [
     ...(showTenant
-      ? [name, enabled, { key: 'tenant', header: tx('Çalışma alanı'), sortable: true, wrap: true, render: (row: ConnectionView) => <Link className={linkClass} to={platformPaths.tenant(row.tenantId)}>{row.tenantName ?? tx('Çalışma alanı')}</Link> }, provider, size, lastTest]
+      ? [name, enabled, { key: 'tenant', header: tx('Çalışma alanı'), sortable: true, wrap: true, render: (row: ConnectionView) => <Link className={linkClass} to={`${platformPaths.tenant(row.tenantId)}?tab=storageConnections`}>{row.tenantName ?? tx('Çalışma alanı')}</Link> }, provider, size, lastTest]
       : [name, provider, enabled, size, lastTest]),
     ownership,
     createdAt,

@@ -3,6 +3,7 @@ import { useRef, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { usePageTitle } from '@/hooks/use-page-title'
+
 import { useFocusOnNavigation } from '@/hooks/use-focus-on-navigation'
 
 export interface Crumb { label: string; to?: string }
@@ -36,7 +37,7 @@ export function PageHeader({ title, description, crumbs, actions, meta, tabs }: 
     <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
       <div className="min-w-0 max-w-3xl space-y-1">
         <h1 ref={heading} tabIndex={-1} className="break-words text-2xl font-semibold text-foreground">{title}</h1>
-        {description && <p className="line-clamp-2 min-h-10 text-sm text-muted-foreground" title={typeof description === 'string' ? description : undefined}>{description}</p>}
+        {description && <p className="break-words text-sm text-muted-foreground">{description}</p>}
         {meta && <div data-slot="page-meta" className="flex flex-wrap items-center gap-2 pt-1">{meta}</div>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>}

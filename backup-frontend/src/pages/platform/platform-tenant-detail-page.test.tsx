@@ -245,12 +245,12 @@ describe('platform tenant detail', () => {
     expect(screen.getByRole('tab', { name: 'Silme' })).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('exposes six URL-addressable sections and loads only the active section', async () => {
+  it('exposes seven URL-addressable sections and loads only the active section', async () => {
     vi.mocked(encryptionApi.getWrapKeys).mockResolvedValue({ items: [] })
     vi.mocked(encryptionApi.getTenantEncryption).mockRejectedValue(new ApiError(403))
     mount()
     await screen.findByRole('heading', { name: tenant.name })
-    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Özet', 'Kişiler', 'Abonelik', 'Depolama', 'Yedekleme bilgisayarları', 'Güvenlik'])
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Özet', 'Kişiler', 'Abonelik', 'Depolama', 'Depolama bağlantıları', 'Yedekleme bilgisayarları', 'Güvenlik'])
     expect(api.getMemberships).not.toHaveBeenCalled()
     expect(api.getTenantSubscription).not.toHaveBeenCalled()
     expect(connectionApi.getPlatformTenantConnections).not.toHaveBeenCalled()
@@ -269,10 +269,14 @@ describe('platform tenant detail', () => {
     expect(connectionApi.getPlatformTenantConnections).not.toHaveBeenCalled()
 
     await userEvent.click(screen.getByRole('tab', { name: 'Depolama' }))
-    await waitFor(() => expect(connectionApi.getPlatformTenantConnections).toHaveBeenCalled())
+    await waitFor(() => expect(storageApi.getPlatformTenantQuota).toHaveBeenCalled())
     expect(screen.getByTestId('location')).toHaveTextContent('?tab=storage')
-    expect(storageApi.getPlatformTenantQuota).toHaveBeenCalled()
+    expect(connectionApi.getPlatformTenantConnections).not.toHaveBeenCalled()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Depolama bağlantıları' }))
+    await waitFor(() => expect(connectionApi.getPlatformTenantConnections).toHaveBeenCalled())
+    expect(screen.getByTestId('location')).toHaveTextContent('?tab=storageConnections')
 
     await userEvent.click(screen.getByRole('tab', { name: 'Yedekleme bilgisayarları' }))
     expect(await screen.findByRole('switch')).toBeInTheDocument()
@@ -492,7 +496,7 @@ describe('platform tenant detail', () => {
       makeConnection({ permissions: { ...noPermissions, canSetQuotaScope: true, canToggle: true } }),
     ] })
     vi.mocked(connectionApi.createPlatformConnection).mockResolvedValue(makeManaged())
-    mount('storage')
+    mount('storageConnections')
     expect(await screen.findByRole('heading', { name: 'Depolama bağlantıları' })).toBeInTheDocument()
     expect(connectionApi.getPlatformTenantConnections).toHaveBeenCalledWith('tenant-a', expect.any(AbortSignal))
     const managedHeading = (await screen.findAllByText('Merkezi depolama')).find(el => el.tagName === 'SPAN')!
@@ -521,7 +525,7 @@ describe('platform tenant detail', () => {
   it('keeps one row menu and hides secondary connection columns at 1024 while the Columns menu can restore them', async () => {
     setViewportWidth(1024)
     vi.mocked(connectionApi.getPlatformTenantConnections).mockResolvedValue({ items: [makeManaged({ permissions: { canEdit: true, canSetQuotaScope: true, canToggle: true, canDelete: true, canManageSecret: true, canTest: true } })] })
-    mount('storage')
+    mount('storageConnections')
 
     const table = await screen.findByRole('table', { name: 'Depolama hedefleri' })
     expect(within(table).getByRole('columnheader', { name: 'Bağlantı' })).toBeInTheDocument()
@@ -533,7 +537,7 @@ describe('platform tenant detail', () => {
 
   it('shows the authorization state for the connections section on 403', async () => {
     vi.mocked(connectionApi.getPlatformTenantConnections).mockRejectedValue(new ApiError(403))
-    mount('storage')
+    mount('storageConnections')
     expect(await screen.findByRole('heading', { name: 'Depolama bağlantıları' })).toBeInTheDocument()
     expect(await screen.findByText('Bu alan için yetkiniz yok')).toBeInTheDocument()
   })
@@ -560,13 +564,15 @@ describe('platform tenant detail', () => {
       calculatedAt: '2026-10-08T12:00:00Z',
       policy: { policyId: 'policy-1', key: 'default', version: 1 },
     })
-    const { container } = mount('storage')
+    const { container } = mount('storageConnections')
     const connectionsSection = await screen.findByRole('region', { name: 'Depolama bağlantıları' })
-    const storageSection = await screen.findByRole('region', { name: /Depolama ve Kota/ })
     await within(connectionsSection).findAllByText('Merkezi depolama')
-    await within(storageSection).findByText('Geçerli limit')
     expect(connectionsSection).not.toHaveClass('bg-card')
     expect(container.querySelectorAll('.text-card-foreground .text-card-foreground')).toHaveLength(0)
+    await userEvent.click(screen.getByRole('tab', { name: 'Depolama' }))
+    const storageSection = await screen.findByRole('region', { name: /Depolama ve Kota/ })
+    await within(storageSection).findByText('Geçerli limit')
+    expect(within(storageSection).getByText('Abonelik yok')).toBeInTheDocument()
     expect(within(storageSection).getByText('Abonelik yok').closest('[data-variant]')).toHaveAttribute('data-variant', 'neutral')
     expect(within(storageSection).queryByText('Kalan')).not.toBeInTheDocument()
     expect(within(storageSection).queryByRole('meter')).not.toBeInTheDocument()
@@ -711,7 +717,7 @@ describe('PlatformTenantDetailPage below the desktop breakpoint', () => {
     ['subscription', 'Plan ata'],
     ['storage', 'Kullanımı doğrula'],
     ['storage', 'Baştan hesapla'],
-    ['storage', 'Yönetilen hedef ekle'],
+    ['storageConnections', 'Yönetilen hedef ekle'],
     ['security', 'Anahtarı döndür'],
   ])('hides %s mutation %s on mobile and shows it on desktop', async (tab, name) => {
     setViewport(false)
