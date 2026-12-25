@@ -253,6 +253,10 @@ class Lab:
         wait_for("the interrupted run to succeed", succeeded, 900, 2)
         return seen
 
+    def artifact_size(self, run_id):
+        attempts = self.get(f"/backup-runs/{run_id}")["attempts"]
+        return next(item["sizeBytes"] for attempt in attempts for item in attempt["artifacts"])
+
     def unfinished(self):
         return {path: size for path, size in self.listing().items() if path.endswith(".partial")}
 
@@ -422,7 +426,7 @@ def scenario(lab, record):
     lab.wait_for_success(run_id)
     wait_for("the transfer journal to be forgotten", lambda: not list((work / "staging").rglob("transfer-*.json")), 120)
     time.sleep(SECONDS_FOR_LATE_CLEANUP)
-    added = only_final_file(before_resume, lab.listing())
+    added = only_final_file(before_resume, lab.listing(), lab.artifact_size(run_id))
     record.result("C8", "PASS", f"partial of {size_mib(left)} MiB stayed while the agent was stopped, the run resumed and succeeded and "
                                 f"the share gained only the final file of {size_mib(added)} MiB")
 
@@ -434,18 +438,19 @@ def scenario(lab, record):
     seen = []
 
     def paused_again():
-        status = lab.get(f"/backup-runs/{run_id}")["status"]
+        detail = lab.get(f"/backup-runs/{run_id}")
+        status = detail["status"]
         if seen[-1:] != [status]:
             seen.append(status)
         assert status not in ("Failed", "Cancelled", "AgentLost", "Succeeded"), f"the run ended {status} while the upload was held"
-        return "Running" in seen and status == "Paused"
+        return "Running" in seen and status == "Paused" and detail.get("pauseReason") == "PausedByNetworkError"
     wait_for("the run to pause on the held upload", paused_again, SECONDS_HELD_OPEN - 10, 1)
     assert holder.poll() is None, "the upload was released before the run paused"
     assert lab.unfinished().keys() == left.keys(), "a second unfinished upload appeared while the first was held"
     holder.wait(SECONDS_HELD_OPEN + 60)
     lab.wait_for_success(run_id)
     time.sleep(SECONDS_FOR_LATE_CLEANUP)
-    only_final_file(before_held, lab.listing())
+    only_final_file(before_held, lab.listing(), lab.artifact_size(run_id))
     record.result("C9", "PASS", f"held open on the server for {SECONDS_HELD_OPEN} seconds, the resumed run paused again under the same "
                                 "name, then succeeded after the release and only the final file was added")
 
@@ -460,16 +465,17 @@ def scenario(lab, record):
     wait_for("the SMB port", lambda: port_open(lab.host, 445), 300, 5)
     seen = lab.wait_for_success(run_id)
     time.sleep(SECONDS_FOR_LATE_CLEANUP)
-    only_final_file(before_cut, lab.listing())
+    only_final_file(before_cut, lab.listing(), lab.artifact_size(run_id))
     record.result("C10", "PASS", f"link down for {SECONDS_WITHOUT_NETWORK} seconds, run was {interrupted['status']} when it came back, "
                                 f"then {' then '.join(seen)}, only the final file added")
 
 
-def only_final_file(before, after):
+def only_final_file(before, after, size):
     added = {path: size for path, size in after.items() if path not in before}
     partials = {path: size for path, size in added.items() if path.endswith(".partial")}
     assert not partials, f"the run succeeded but {len(partials)} unfinished upload of {size_mib(partials)} MiB stayed on the share"
     assert len(added) == 1 and before.items() <= after.items(), f"expected one new file and no other change, {len(added)} were added"
+    assert list(added.values()) == [size], f"the new file has {list(added.values())} bytes, the artifact has {size}"
     return added
 
 
