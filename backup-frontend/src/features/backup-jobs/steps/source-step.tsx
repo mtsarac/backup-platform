@@ -47,10 +47,11 @@ export function FileSourceGroup({ configuration, errors, onChange, agentId, brow
 
 export function DatabaseSourceGroup({ configuration, errors, onChange }: GroupProps) {
   useLanguage()
-  const { text, check } = fieldKit(errors)
+  const { text, number, check } = fieldKit(errors)
   const isPg = configuration.engine === 'postgres'
   return <FormGrid>
     {text('configuration.host', isPg ? tx('PostgreSQL host') : tx('SQL Server host / instance'), configuration.host, host => onChange({ ...configuration, host }), false, true)}
+    {number('configuration.port', tx('Port'), configuration.port, port => onChange({ ...configuration, port }))}
     {text('configuration.database', 'Database', configuration.database, database => onChange({ ...configuration, database }), false, true)}
     {!isPg && <div role="group" aria-label={tx('Giriş yöntemi')} className="flex flex-wrap gap-4 md:col-span-2">
       <RadioField name="configuration-auth" checked={configuration.integratedSecurity} onChange={() => onChange({ ...configuration, integratedSecurity: true })} label={tx('Windows hesabıyla giriş yap')} />

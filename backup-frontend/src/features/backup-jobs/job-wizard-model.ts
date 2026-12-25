@@ -90,6 +90,8 @@ export function validateStep(step: JobStep | EditSection, values: JobValues): St
       return errors
     }
     if (!host.trim()) errors['configuration.host'] = tx('Database sunucusunun host adını girin.')
+    else if (host.includes(',') || /^[^:]*:\d+$/.test(host)) errors['configuration.host'] = tx('Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.')
+    else if (!/^[A-Za-z0-9._\\:-]{1,253}$/.test(host)) errors['configuration.host'] = tx('Sunucu adında yalnızca İngilizce harf, rakam, nokta, tire, alt çizgi, ters eğik çizgi ve iki nokta olabilir.')
     if (!database.trim()) errors['configuration.database'] = tx('Database adını girin.')
     if (values.configuration.engine === 'postgres') {
       if (new TextEncoder().encode(database).length > 63) errors['configuration.database'] = tx('PostgreSQL Database adı en fazla 63 UTF-8 byte olabilir.')

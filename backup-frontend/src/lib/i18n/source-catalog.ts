@@ -4316,4 +4316,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Zincir kapandı; önce yeni bir tam yedek alın.": { tr: "Zincir kapandı; önce yeni bir tam yedek alın.", en: "The chain is closed. Take a new full backup first." },
   "Yedekle": { tr: "Yedekle", en: "Back up" },
   "Listede olmayan bir veritabanı için bağlantı bilgilerini kendiniz girersiniz.": { tr: "Listede olmayan bir veritabanı için bağlantı bilgilerini kendiniz girersiniz.", en: "For a database that is not listed, you enter the connection details yourself." },
+  "Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.": { tr: "Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.", en: "Enter the port in the Port field, not in the server name." },
+  "Sunucu adında yalnızca İngilizce harf, rakam, nokta, tire, alt çizgi, ters eğik çizgi ve iki nokta olabilir.": { tr: "Sunucu adında yalnızca İngilizce harf, rakam, nokta, tire, alt çizgi, ters eğik çizgi ve iki nokta olabilir.", en: "A server name can contain only English letters, digits, dots, hyphens, underscores, backslashes and colons." },
 }

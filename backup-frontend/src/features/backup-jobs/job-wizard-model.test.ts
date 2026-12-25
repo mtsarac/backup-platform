@@ -101,6 +101,18 @@ describe('editing an existing job', () => {
     const kept = { ...named, configuration: { ...named.configuration, databaseLogin: null, databaseCredentialReference: 'cred-1' } }
     expect(validateEdit('source', kept)).toEqual({})
   })
+  it.each([
+    ['sql01,14330', 'Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.'],
+    ['db.local:5433', 'Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.'],
+    ['sql 01', 'Sunucu adında yalnızca İngilizce harf, rakam, nokta, tire, alt çizgi, ters eğik çizgi ve iki nokta olabilir.'],
+  ])('rejects the server name %s at its own field', (host, message) => {
+    const configuration = { ...values.configuration, host, database: 'ERP' }
+    expect(validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', configuration })).toEqual({ 'configuration.host': message })
+  })
+  it.each(['sql01', 'sql01\\SQLEXPRESS', '::1', 'fe80::1', 'db_1.local'])('accepts the server name %s', host => {
+    const configuration = { ...values.configuration, host, database: 'ERP' }
+    expect(validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', configuration })).toEqual({})
+  })
   it('validates the editable file source reference of an existing file job', () => {
     const files = { ...values.configuration, engine: 'file-system' as const, database: 'bad ref!', files: { paths: ['a'], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' as const } }
     expect(Object.keys(validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', configuration: files }))).toEqual(['configuration.database'])
