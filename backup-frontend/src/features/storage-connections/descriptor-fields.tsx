@@ -52,6 +52,6 @@ export function SecretFieldInputs({ fields, values, onChange, invalidName, provi
   return <>{fields.map((field) => <SecretInput key={field.name} id={`${prefix}-${field.name}`} label={tx(field.label)}
     multiline={providerType === 'sftp' && field.name === 'privateKey'} saved={savedNames.includes(field.name)} invalid={invalidName === field.name}
     hint={providerType === 'sftp' && field.name === 'passphrase' ? <span className="block">{tx("İsteğe bağlı; yalnızca şifreli özel anahtar için girin.")}</span> : undefined}
-    required={field.required && !savedNames.includes(field.name)}
+    required={field.required}
     value={values[field.name] ?? ''} onChange={(value) => onChange(field.name, value)} />)}</>
 }

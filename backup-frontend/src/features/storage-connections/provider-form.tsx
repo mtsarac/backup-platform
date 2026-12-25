@@ -12,6 +12,7 @@ export function ProviderFields({ provider, config, secret, error, savedNames, on
   useLanguage()
   const configFields = editableConfigFields(provider.providerType, provider.configFields)
   const fields = activeSecretFields(provider.providerType, config, provider.secretFields)
+    .map(field => savedNames?.includes(field.name) ? { ...field, required: false } : field)
   return <>
     {configFields.length > 0 && <ConfigFieldInputs providerType={provider.providerType} fields={configFields} values={config} invalidName={invalidFieldName(error, 'configuration')} onChange={onConfig} />}
     {fields.length > 0 && <div className="space-y-3">
