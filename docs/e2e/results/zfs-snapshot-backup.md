@@ -25,5 +25,5 @@
 | C2 | PASS | snapshot backup and restore SHA-256 trees match |
 | C3 | PASS | observed 1 bp_ snapshot(s) on bp884pool/data during the backup |
 | C4 | PASS | no bp_ snapshot remains |
-| C5 | PASS | controlled snapshot failure returned SnapshotFailed; live source readable; fallback live-source backup and restore match hashes |
+| C5 | PASS | The run fails with SnapshotFailed and does not go on without a snapshot. The live source stays readable, and a separate backup from a source without a snapshot succeeds and restores with matching hashes. |
 | C6 | PASS | pool destroyed; disk detach and VM shutdown performed by the launcher |

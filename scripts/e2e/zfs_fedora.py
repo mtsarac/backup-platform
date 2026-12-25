@@ -274,8 +274,8 @@ sudo -n chmod 755 {zfs_bin}
         live, artifact, job2 = run_backup(tenant_session, tenant_id, agent_id, LIVE_SOURCE, "bp884-zfs-fallback")
         cleanup_jobs.append(job2)
         fallback_ok = live["status"] == "Succeeded" and artifact is not None and restore_and_compare(tenant_session, tenant_id, agent_id, artifact["id"], "fallback")
-        if failed["status"] == "Failed" and readable and fallback_ok:
-            record.result("C5", "PASS", f"controlled snapshot failure returned {failed['reasonCode']}; live source readable; fallback live-source backup and restore match hashes")
+        if failed["status"] == "Failed" and failed.get("reasonCode") == "SnapshotFailed" and readable and fallback_ok:
+            record.result("C5", "PASS", "The run fails with SnapshotFailed and does not go on without a snapshot. The live source stays readable, and a separate backup from a source without a snapshot succeeds and restores with matching hashes.")
         else:
             record.result("C5", "FAIL", f"snapshot failure={failed['status']}/{failed.get('reasonCode')} readable={readable} fallback={live['status']}")
     finally:
