@@ -343,6 +343,7 @@ describe('editing a section in place', () => {
     expect(await screen.findByText('Geçerli bir dosya kaynağı referansı girin.')).toBeInTheDocument()
     expect(saveBackupJob).not.toHaveBeenCalled()
     fireEvent.change(reference, { target: { value: 'customerfiles' } })
+    fireEvent.change(screen.getByLabelText('Seçilen dosya ve klasörler'), { target: { value: 'a' } })
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
     expect(sentBody().configuration.database).toBe('customerfiles')
