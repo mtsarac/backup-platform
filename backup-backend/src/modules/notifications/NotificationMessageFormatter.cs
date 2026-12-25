@@ -106,6 +106,8 @@ public static class NotificationMessageFormatter
             _ => tr ? "kritik" : "critical"
         };
         var replicas = Fixed("status", "degraded") == "insufficient" ? (tr ? "yetersiz" : "insufficient") : (tr ? "azaldı" : "degraded");
+        string Bytes(string key) => e.Facts.TryGetValue(key, out var value) && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var bytes)
+            ? Size(bytes, tr ? NotificationLanguage.Turkish : NotificationLanguage.English) : (tr ? "bilinmiyor" : "unknown");
         var reason = ReasonText(e.Facts.TryGetValue("code", out var code) ? code : null, tr);
         return e.Type switch
         {
@@ -128,8 +130,8 @@ public static class NotificationMessageFormatter
                 ? ($"Depolama kapasitesi kritik: {name}", $"\"{name}\" depolama hedefi %{Fact("percent")} doluluğa ulaştı (%90 kritik eşik aşıldı).")
                 : ($"Storage capacity critical: {name}", $"Storage target \"{name}\" is at {Fact("percent")}% capacity (critical threshold 90% exceeded)."),
             NotificationEventTypes.BackupSizeAnomaly => tr
-                ? ($"Yedek boyutunda olağandışı değişim: {name}", $"\"{name}\" işinin yedeği başarıyla tamamlandı ancak boyutu olağandışı: {Fact("sizeBytes")} bayt (son ortalama {Fact("baselineBytes")} bayt, %{Fact("deviationPercent")} değişim). Bu yalnızca bir uyarıdır, yedeği geçersiz kılmaz.")
-                : ($"Backup size anomaly: {name}", $"A backup of job \"{name}\" succeeded with an unusual backup file size: {Fact("sizeBytes")} bytes compared with a recent average of {Fact("baselineBytes")} bytes ({Fact("deviationPercent")}% change). This advisory does not invalidate the backup."),
+                ? ($"Yedek boyutunda olağandışı değişim: {name}", $"\"{name}\" işinin yedeği başarıyla tamamlandı ancak boyutu olağandışı: {Bytes("sizeBytes")} (son ortalama {Bytes("baselineBytes")}, %{Fact("deviationPercent")} değişim). Bu yalnızca bir uyarıdır, yedeği geçersiz kılmaz.")
+                : ($"Backup size anomaly: {name}", $"A backup of job \"{name}\" succeeded with an unusual backup file size: {Bytes("sizeBytes")} compared with a recent average of {Bytes("baselineBytes")} ({Fact("deviationPercent")}% change). This advisory does not invalidate the backup."),
             NotificationEventTypes.BackupShareCreated => tr
                 ? ($"Paylaşım oluşturuldu: {name}", $"\"{name}\" için bir yedek paylaşımı oluşturuldu.")
                 : ($"Backup share created: {name}", $"A backup share was created for \"{name}\"."),

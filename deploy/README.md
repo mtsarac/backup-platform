@@ -8,7 +8,7 @@ This is the single deployment and configuration guide. Run commands from the rep
 * Self-hosted on premises or with another hosting provider. Central storage uses local disks and folders, never a cloud object store.
 * Upload and move reservations and the in-memory area catalog are per process and are lost on a restart. The area catalog rows, workspace bindings, move fences, move progress, alert conditions and delivery records are durable in PostgreSQL. A second replica would need shared reservations, shared catalog invalidation and shared fencing; none of those exist.
 * One API container and one PostgreSQL container. There is no Prometheus, Grafana or collector container.
-* Not measured: load at 100 customers, 1,000 computers and 50 TB; first-backup timing; accessibility measurements on a deployed host; Linux arm64 agent updates; SMB end to end; ZFS snapshots; S3 and SMB capacity.
+* Not measured: load at 100 customers, 1,000 computers and 50 TB; first-backup timing; accessibility measurements on a deployed host; Linux arm64 agent updates; S3 and SMB capacity. SMB was exercised only against an encrypted share on a Windows 11 lab VM with a linux-x64 agent and synthetic files of up to 96 MiB, not against a NAS, a Windows Server share or a Windows agent ([record](../docs/e2e/results/smb-windows-vm-share.md)). ZFS snapshots were exercised only on one Fedora 44 VM with an OpenZFS pool on a disposable disk and central storage ([record](../docs/e2e/results/zfs-snapshot-backup.md)).
 
 ## Prepare the host
 
@@ -173,5 +173,5 @@ Every key below is read from the API options class, appsettings or compose file 
 | `Metrics:Enabled` | false | Enables `/metrics` on Prometheus format. | `backup-backend/src/hosts/api/Observability/MetricsOptions.cs` |
 | `Metrics:Token` | unset | Bearer token required when `Metrics:Enabled` is true and `Metrics:Listener` is unset. | `backup-backend/src/hosts/api/Observability/MetricsOptions.cs` |
 | `Metrics:Listener` | unset | Isolated loopback or private listener for `/metrics` without a token. Exposed as `METRICS_LISTENER` in compose. | `backup-backend/src/hosts/api/Observability/MetricsOptions.cs` |
-| `Notifications:PublicBaseUrl` | unset | Public URL for email confirmation, unsubscribe and recovery links. | `backup-backend/src/modules/notifications/NotificationOptions.cs` |
+| `Notifications:PublicBaseUrl` | unset | Public URL for email confirmation, unsubscribe and recovery links, and for the links in alert mails. | `backup-backend/src/modules/notifications/NotificationOptions.cs` |
 | `Notifications:AllowedPrivateNetworks` | empty | CIDR allowlist for private notification destinations. | `backup-backend/src/modules/notifications/NotificationOptions.cs` |

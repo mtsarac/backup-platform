@@ -287,7 +287,7 @@ describe('Backup computer page', () => {
     expect(within(section).getByText('Desteklenmiyor')).toBeInTheDocument()
     expect(within(section).getByText('Bilinmiyor')).toBeInTheDocument()
     expect(within(section).getByText('vendor.custom-feature')).toBeInTheDocument()
-    expect(within(section).getByText('MSSQL Tam Yedekleme')).toBeInTheDocument()
+    expect(within(section).getByText('MSSQL tam yedek')).toBeInTheDocument()
     expect(dialog.getByText('c1-abc')).toBeInTheDocument()
   })
 

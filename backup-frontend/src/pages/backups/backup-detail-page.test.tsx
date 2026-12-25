@@ -455,7 +455,7 @@ describe('run detail backup type and chain', () => {
     expect(screen.queryByText(/Her satır aynı zincirin/)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Zinciri göster' }))
     expect(screen.getByRole('table', { name: 'Zincirdeki yedekler' })).toBeInTheDocument()
-    expect(screen.getByText(/Zincir, tam, fark ve işlem günlüğü yedeklerinin birlikte geri yüklendiği dizidir/)).toBeInTheDocument()
+    expect(screen.getByText(/Zincir, birlikte geri yüklenen yedeklerden oluşur/)).toBeInTheDocument()
     expect(screen.queryByText('Yedek sonucu')).not.toBeInTheDocument()
     expect(screen.getAllByText('1,02 KB').length).toBe(5)
     expect(screen.getAllByRole('link', { name: 'Yedeği aç' }).map(link => link.getAttribute('href'))).toContain('/tenants/tenant-a/backup-runs/run-log-3')

@@ -28,6 +28,20 @@ public sealed class NotificationMessageFormatterTests
         }
     }
 
+    [Theory]
+    [InlineData(NotificationLanguage.Turkish, "1,5 GB (son ortalama 200 MB, ")]
+    [InlineData(NotificationLanguage.English, "1.5 GB compared with a recent average of 200 MB ")]
+    public void Size_anomaly_shows_readable_sizes(NotificationLanguage language, string expected)
+    {
+        var work = Work(NotificationChannelKind.Email, "a@example.com", type: NotificationEventTypes.BackupSizeAnomaly,
+            facts: new Dictionary<string, string> { ["sizeBytes"] = "1500000000", ["baselineBytes"] = "200000000", ["deviationPercent"] = "650" });
+
+        var text = NotificationMessageFormatter.Render(work.Event, language).Text;
+
+        Assert.Contains(expected, text);
+        Assert.DoesNotContain("1500000000", text);
+    }
+
     private static bool IsWellFormed(string text)
     {
         for (var index = 0; index < text.Length; index++)

@@ -1683,7 +1683,7 @@ describe('restore detail chain and parts', () => {
     } as unknown as RestoreView)
     const { container } = renderWithClient(detailRoutes, detailUrl)
     await screen.findByRole('heading', { level: 1, name: /Geri yükleme · RestoredSalesDB/ })
-    expect(screen.getByText('Bu geri yükleme 3 parçalı bir zincirden oluşur; parçalar sırayla uygulanır.')).toBeInTheDocument()
+    expect(screen.getByText('Bu geri yükleme 3 parçadan oluşur; her parça zincirdeki bir yedektir ve sırayla uygulanır.')).toBeInTheDocument()
     expect(screen.getByText(/3\. parça \(İşlem günlüğü yedeği\): Kopyanın içeriği yedekle eşleşmiyor\./)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Parçalar' }))
     const table = screen.getByRole('table', { name: 'Uygulanan parçalar' })
