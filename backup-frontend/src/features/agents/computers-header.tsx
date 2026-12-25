@@ -14,6 +14,6 @@ export function ComputersHeader({ tenantId, addDisabled = false }: { tenantId: s
     <PageHeader title={tx("Bilgisayarlar")} description={tx("Veritabanı yedeklerini alan bilgisayarlar ve açık olup olmadıkları.")}
       actions={large ? <Button disabled={addDisabled} onClick={() => setAdding(true)}>{tx("Yedekleme bilgisayarı ekle")}</Button> : null}
       tabs={<AgentsTabs />} />
-    {adding && <AddAgentDialog key={tenantId} tenantId={tenantId} onClose={() => setAdding(false)} />}
+    {adding && !addDisabled && <AddAgentDialog key={tenantId} tenantId={tenantId} onClose={() => setAdding(false)} />}
   </>
 }

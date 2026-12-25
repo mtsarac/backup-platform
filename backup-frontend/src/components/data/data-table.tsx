@@ -261,6 +261,7 @@ function Toolbar<T>({ toolbar, columns, hidden, onToggle }: { toolbar: DataTable
       {active && toolbar.onClear && <Button type="button" variant="ghost" size="sm" onClick={toolbar.onClear}>{tx('Filtreleri temizle')}</Button>}
       <ColumnChooser columns={columns} hidden={hidden} onToggle={onToggle} />
     </div>
+    {toolbar.trailing}
   </div>
 }
 

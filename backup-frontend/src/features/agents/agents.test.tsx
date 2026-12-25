@@ -467,6 +467,19 @@ describe('Adding a computer from the new-computer page', () => {
     fireEvent.click(toggle)
     await waitFor(() => expect(api.setEnrollmentPolicy).toHaveBeenCalledWith('tenant-a', true))
   })
+  it('closes the add dialog when enrollment is switched off', async () => {
+    vi.mocked(api.setEnrollmentPolicy).mockImplementation(async () => {
+      vi.mocked(api.getEnrollmentPolicy).mockResolvedValue({ tenantId: 'tenant-a', enabled: false, changedAt: null })
+      return { tenantId: 'tenant-a', enabled: false, changed: true }
+    })
+    mount(<AgentRegisterPage />)
+    const toggle = await screen.findByRole('switch', { name: "Yeni bilgisayar kayıtlarına izin ver" })
+    fireEvent.click(screen.getByRole('button', { name: 'Yedekleme bilgisayarı ekle' }))
+    await screen.findByRole('dialog')
+    fireEvent.click(toggle)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(api.setEnrollmentPolicy).toHaveBeenCalledWith('tenant-a', false))
+  })
 
   it('shows plaintext once without query or mutation cache persistence, and clears it on close', async () => {
     const { client } = mount(<AgentRegisterPage />)
