@@ -1,8 +1,8 @@
 import path from 'node:path'
 import { runnerImport, type Plugin } from 'vite'
+import type { SupportedLanguage } from '../src/lib/i18n/types.ts'
 
-type Language = 'tr' | 'en'
-type Catalog = Record<string, Record<Language, string>>
+type Catalog = Record<string, Record<SupportedLanguage, string>>
 
 const RESERVED_LABEL_LIMIT = 80
 
@@ -26,7 +26,7 @@ function widestTexts(catalog: Catalog) {
   return (text: string) => longest.get(rootOf(text))!
 }
 
-function languageTexts(catalog: Catalog, language: Language) {
+function languageTexts(catalog: Catalog, language: SupportedLanguage) {
   const widestOf = widestTexts(catalog)
   const texts: [string, string][] = []
   const wider: [string, string][] = []

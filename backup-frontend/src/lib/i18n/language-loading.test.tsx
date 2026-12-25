@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { axeViolations } from '@/test/axe'
 
 vi.mock('@/features/feature-flags/feature-flags', () => ({ loadFeatureFlags: () => Promise.resolve() }))
 
@@ -67,6 +68,7 @@ describe('loading the texts of a language', () => {
     expect(alert).toHaveTextContent('Dil dosyası yüklenemedi.')
     expect(alert).toHaveTextContent('The language file could not be loaded.')
     expect(screen.getByRole('button', { name: 'Yeniden dene / Retry' })).toBeInTheDocument()
+    expect(await axeViolations(document.body)).toEqual([])
   })
 
   it('shows the same message when the file of a switch fails', async () => {
