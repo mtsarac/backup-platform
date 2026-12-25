@@ -4317,6 +4317,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Zinciri yeniden kurmak için yeni bir tam yedek alın.": { tr: "Zinciri yeniden kurmak için yeni bir tam yedek alın.", en: "Take a new full backup to rebuild the chain." },
   "Zincir koptu; önce yeni bir tam yedek alın.": { tr: "Zincir koptu; önce yeni bir tam yedek alın.", en: "The chain is broken. Take a new full backup first." },
   "Zincir kapandı; önce yeni bir tam yedek alın.": { tr: "Zincir kapandı; önce yeni bir tam yedek alın.", en: "The chain is closed. Take a new full backup first." },
+  "Zincir koptu; yeni bir tam yedek alın.": { tr: "Zincir koptu; yeni bir tam yedek alın.", en: "Chain broken. Take a new full backup." },
+  "{0}: yedekleme zinciri koptu; yeni bir tam yedek alın": { tr: "{0}: yedekleme zinciri koptu; yeni bir tam yedek alın", en: "{0}: backup chain broken; take a new full backup" },
   "Yedekle": { tr: "Yedekle", en: "Back up" },
   "Listede olmayan bir veritabanı için bağlantı bilgilerini kendiniz girersiniz.": { tr: "Listede olmayan bir veritabanı için bağlantı bilgilerini kendiniz girersiniz.", en: "For a database that is not listed, you enter the connection details yourself." },
   "Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.": { tr: "Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.", en: "Enter the port in the Port field, not in the server name." },
