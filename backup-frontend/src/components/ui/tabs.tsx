@@ -13,7 +13,7 @@ export function RouteTabs({ label, items }: { label: string; items: readonly { t
   const scroller = useScrollFade<HTMLUListElement>()
   const { pathname } = useLocation()
   useEffect(() => { scroller.ref.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) }, [pathname, scroller.ref])
-  return <nav aria-label={label} className="border-b border-border">
+  return <nav aria-label={label} className="mb-4 border-b border-border">
     <ul ref={scroller.ref} style={scroller.style} className="flex gap-1 overflow-x-auto [scrollbar-width:none]">{items.map((item) => <li key={item.to} className="shrink-0">
       <NavLink to={item.to} end={item.end} className={({ isActive }) => tabClass(isActive)}><span className="whitespace-nowrap"><StableTextChildren>{tx(item.label)}</StableTextChildren></span></NavLink>
     </li>)}</ul>
@@ -38,7 +38,7 @@ export function Tabs<T extends string>({ label, value, onChange, items, idPrefix
     onChange(next.value)
     refs.current.get(next.value)?.focus()
   }
-  return <div role="tablist" aria-label={label} onKeyDown={onKeyDown} ref={scroller.ref} style={scroller.style} className="flex overflow-x-auto border-b border-border [scrollbar-width:none]">
+  return <div role="tablist" aria-label={label} onKeyDown={onKeyDown} ref={scroller.ref} style={scroller.style} className="mb-4 flex overflow-x-auto border-b border-border [scrollbar-width:none]">
     {items.map((item) => <button key={item.value} ref={(node) => { if (node) refs.current.set(item.value, node); else refs.current.delete(item.value) }} type="button" role="tab" id={`${idPrefix}-tab-${item.value}`}
       disabled={item.disabled} aria-selected={item.value === value} aria-controls={`${idPrefix}-panel-${item.value}`} tabIndex={item.value === value && !item.disabled ? 0 : -1}
       onClick={() => onChange(item.value)} className={cn(tabClass(item.value === value), 'disabled:opacity-50')}><span className="whitespace-nowrap"><StableTextChildren>{tx(item.label)}</StableTextChildren></span></button>)}

@@ -6,7 +6,7 @@ import { TooltipText } from './tooltip-text'
 export function StableText({ text, className }: { text: string; className?: string }) {
   const alternative = widestTranslation(text)
   return <span data-slot="stable-text" data-alt={alternative} className={cn('inline-grid min-w-0', className)}>
-    <TooltipText text={text} className="col-start-1 row-start-1" />
+    <TooltipText text={text} className="col-start-1 row-start-1 truncate" />
   </span>
 }
 

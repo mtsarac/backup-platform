@@ -3,7 +3,7 @@ import { useRef, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { usePageTitle } from '@/hooks/use-page-title'
-import { StableTextChildren } from './stable-text'
+
 import { useFocusOnNavigation } from '@/hooks/use-focus-on-navigation'
 
 export interface Crumb { label: string; to?: string }
@@ -40,7 +40,7 @@ export function PageHeader({ title, description, crumbs, actions, meta, tabs }: 
         {description && <p className="break-words text-sm text-muted-foreground">{description}</p>}
         {meta && <div data-slot="page-meta" className="flex flex-wrap items-center gap-2 pt-1">{meta}</div>}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2"><StableTextChildren>{actions}</StableTextChildren></div>}
+      {actions && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>}
     </div>
     {tabs}
   </header>

@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState, isValidElement, type ReactNode } from 'react'
-import { getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronsUpDown, Columns3, EllipsisVertical } from 'lucide-react'
 import { tx, useLanguage } from '@/lib/i18n'
 import { Badge } from '@/components/ui/badge'
@@ -16,7 +16,6 @@ import { SearchInput } from '@/components/ui/search-input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { TechnicalDetailsPanel } from '@/components/ui/technical-details-panel'
-import { TooltipText } from '@/components/ui/tooltip-text'
 import type { TechnicalItem } from '@/components/ui/technical-details'
 import { useLargeScreen, useWideScreen } from '@/hooks/use-large-screen'
 import { actionName } from '@/lib/accessible-name'
@@ -125,20 +124,13 @@ export interface DataTableExpansion<T> {
 }
 
 const SKELETON_ROWS = 5
-function plainText(node: ReactNode): string {
-  if (typeof node === 'string' || typeof node === 'number') return String(node)
-  if (Array.isArray(node)) return node.map(plainText).join('')
-  if (isValidElement<{ children?: ReactNode }>(node)) return plainText(node.props.children)
-  return ''
-}
 
 function SortHeader<T>({ column, sort }: { column: Column<T>; sort: SortState }) {
-  const headerText = plainText(column.header)
   const active = sort.key === column.key
   const Icon = !active ? ChevronsUpDown : sort.direction === 'asc' ? ArrowUp : ArrowDown
   const next = active ? (sort.direction === 'asc' ? 'desc' : 'asc') : sort.first[column.key] ?? 'asc'
   return <Button type="button" variant="ghost" size="sm" className="-ml-2 w-full min-w-control justify-start" onClick={() => sort.onChange(column.key, next)}>
-    {headerText ? <TooltipText text={headerText} className="min-w-0 flex-1" /> : column.header}<Icon aria-hidden="true" className={cn('size-3.5 shrink-0', !active && 'opacity-50')} />
+    <span className="truncate">{column.header}</span><Icon aria-hidden="true" className={cn('size-3.5 shrink-0', !active && 'opacity-50')} />
   </Button>
 }
 
@@ -179,13 +171,11 @@ function Grid<T>({ rows, columns, keyExtractor, caption, sort, expansion }: Pick
       <TableHeader>
         {table.getHeaderGroups().map(group => (
           <TableRow key={group.id} className="hover:bg-transparent">
-            {group.headers.map(header => {
-              const column = source(header.column.id)
-              const headerText = plainText(column.header)
-              return <TableHead key={header.id} aria-sort={ariaSort(column, sort)} className={headClass(column)}>
-                {column.card === 'actions' ? <span className="sr-only">{column.header}</span> : column.sortable && sort ? <SortHeader column={column} sort={sort} /> : headerText ? <TooltipText text={headerText} className="w-full" /> : column.header}
+            {group.headers.map(header => (
+              <TableHead key={header.id} aria-sort={ariaSort(source(header.column.id), sort)} className={headClass(source(header.column.id))}>
+                {source(header.column.id).card === 'actions' ? <span className="sr-only">{source(header.column.id).header}</span> : source(header.column.id).sortable && sort ? <SortHeader column={source(header.column.id)} sort={sort} /> : <span className="block truncate">{source(header.column.id).header}</span>}
               </TableHead>
-            })}
+            ))}
           </TableRow>
         ))}
       </TableHeader>
@@ -194,12 +184,11 @@ function Grid<T>({ rows, columns, keyExtractor, caption, sort, expansion }: Pick
           const expanded = expansion?.isExpanded(row.original) ?? false
           return <Fragment key={row.id}>
             <TableRow className="h-control">
-              {row.getVisibleCells().map(cell => {
-                const column = source(cell.column.id)
-                const content = column.render(row.original)
-                const tooltip = !column.wrap && column.card !== 'actions' && (typeof content === 'string' || typeof content === 'number')
-                return <TableCell key={cell.id} className={cellClass(column)}>{tooltip ? <TooltipText text={String(content)}>{content}</TooltipText> : content}</TableCell>
-              })}
+              {row.getVisibleCells().map(cell => (
+                <TableCell key={cell.id} className={cellClass(source(cell.column.id))}>
+                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                </TableCell>
+              ))}
             </TableRow>
             {expanded && <TableRow className="hover:bg-transparent">
               <TableCell colSpan={row.getVisibleCells().length} className="bg-muted/40 p-3 align-top whitespace-normal">
@@ -233,13 +222,13 @@ function FacetFilter({ facet }: { facet: DataTableFacet }) {
   const active = facet.options.find(option => option.value === facet.value)
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className={cn('min-w-40 justify-between', facet.value && 'border-dashed')} />}>
-      <TooltipText text={`${facet.label}${facet.value && active ? `: ${active.label}` : ''}`} className="min-w-0 flex-1" />
+      <span className="min-w-0 truncate">{facet.label}{facet.value && active ? `: ${active.label}` : ''}</span>
       {active?.count !== undefined && <Badge tone="neutral" className="tabular-nums" aria-hidden="true">{active.count}</Badge>}
       <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
     </PopoverTrigger>
     <PopoverContent align="start" className="w-56 space-y-1">
       {facet.options.map(option => <Button key={option.value} type="button" variant={option.value === facet.value ? 'secondary' : 'ghost'} size="sm" className="w-full justify-between" aria-pressed={option.value === facet.value} onClick={() => { facet.onChange(option.value); setOpen(false) }}>
-        <TooltipText text={option.label} className="min-w-0 flex-1" />
+        <span className="min-w-0 truncate">{option.label}</span>
         {option.count !== undefined && <span className="tabular-nums text-muted-foreground" aria-hidden="true">{option.count}</span>}
       </Button>)}
     </PopoverContent>
