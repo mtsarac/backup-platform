@@ -44,6 +44,7 @@ SECONDS_FOR_LATE_CLEANUP = 90
 TERMINAL = ("Succeeded", "Failed", "Cancelled", "AgentLost", "Skipped", "Paused")
 COMPOSE = ["docker", "compose", "-p", "bpe2e", "--env-file", ".env.e2e", "-f", "docker-compose.yml",
            "-f", "e2e/compose/docker-compose.e2e-storage.yml", "-f", "e2e/compose/docker-compose.e2e-smb.yml"]
+TITLE = "SMB backup, restore and unfinished-upload removal on a Windows share"
 CRITERIA = [
     ("C1", "Host readiness is verified before the run: VM running, SSH, SMB port, encrypted share reachable"),
     ("C2", "With the smb flag off the provider is not offered and an SMB connection is refused"),
@@ -276,8 +277,7 @@ class Lab:
                 "options": {"files": {"relativeDirectory": directory}}}
 
 
-def scenario(lab, record):
-    work = lab.work
+def start_lab(lab, record, criterion="C1"):
     lab.compose("up", "-d", "--no-build", "postgres", "api", "frontend")
     api.wait_ready(600)
     run(["virsh", "-c", "qemu:///system", "start", VM])
@@ -291,8 +291,12 @@ def scenario(lab, record):
     lab.auth.chmod(0o600)
     before = lab.listing()
     assert vm_state() == "running" and provisioned["encrypted"], "the VM or the encrypted share is not ready"
-    record.result("C1", "PASS", f"virsh reports running, SSH and port 445 answered, encrypted share listed; {provisioned['system']}")
+    record.result(criterion, "PASS", f"virsh reports running, SSH and port 445 answered, encrypted share listed; {provisioned['system']}")
 
+    return provisioned, before
+
+
+def create_tenant(lab):
     env = api.env
     lab.compose("exec", "-T",
                 "-e", f"BACKUP_PLATFORM_BOOTSTRAP_LOGIN={env['BOOTSTRAP_ADMIN_LOGIN']}",
@@ -309,9 +313,46 @@ def scenario(lab, record):
                                                                      "quotaPolicyReference": "default"})["planId"]
     tenant = claim_load.prepare_tenant(platform, None, 0, stamp, plan)
     lab.session, lab.base = tenant["session"], f"{api.BASE}/api/tenants/{tenant['tenant']}"
+    return platform, tenant
 
-    connection_body = {"providerType": "smb", "name": "smb-vm", "configuration": {"host": lab.host, "share": SHARE},
-                       "secret": {"username": ACCOUNT, "password": lab.password}}
+
+def connection_request(lab):
+    return {"providerType": "smb", "name": "smb-vm", "configuration": {"host": lab.host, "share": SHARE},
+            "secret": {"username": ACCOUNT, "password": lab.password}}
+
+
+def enroll_lab_agent(lab):
+    work, env = lab.work, api.env
+    for directory in ("identity", "staging"):
+        (work / directory).mkdir(mode=0o700)
+
+    certificate = requests.get(f"http://{env['PUBLIC_HOST']}:{env['FRONTEND_HTTP_PORT']}/cert.crt", timeout=30)
+    certificate.raise_for_status()
+    (work / "cert.pem").write_bytes(certificate.content)
+    token_file = work / "token.json"
+    token_file.touch(mode=0o600)
+    token_file.write_text(json.dumps({"token": lab.call("POST", "/agent-enrollment-tokens", {}).json()["token"]}))
+    run(["scripts/integration/enroll-agent.sh", "--host", str(lab.agent_dir / "BackupPlatform.Agent.Host"), "--server", api.BASE,
+         "--token-file", str(token_file), "--store-directory", str(work / "identity"), "--name", "smb-lab-agent",
+         "--certificate", str(work / "cert.pem")])
+    token_file.unlink()
+    lab.start_agent()
+
+    def online():
+        items = lab.get("/agents")
+        items = items["items"] if isinstance(items, dict) else items
+        return next((item["agentId"] for item in items if item.get("connectivity", item.get("status")) in ("Online", "online")), None)
+    agent = wait_for("the agent", online, 180)
+    wait_for("the file source capability", lambda: "file" in json.dumps(lab.get(f"/agents/{agent}")).lower(), 120)
+    return agent
+
+
+def scenario(lab, record):
+    work = lab.work
+    provisioned, before = start_lab(lab, record)
+    platform, _ = create_tenant(lab)
+
+    connection_body = connection_request(lab)
     offered = lambda: [item["providerType"] for item in lab.get("/storage-providers")["items"]]
     assert "smb" not in offered(), "the provider list offers smb while the flag is off"
     refused = lab.call("POST", "/storage-connections", connection_body, expect=())
@@ -337,27 +378,7 @@ def scenario(lab, record):
         (source / f"small/file-{index}.bin").write_bytes(os.urandom(64 * 1024 + index))
     (source / "small/nested/unicode-ğüş.txt").write_text("synthetic content\n", encoding="utf-8")
     (source / "big/random.bin").write_bytes(os.urandom(BIG_BYTES))
-    for directory in ("identity", "staging"):
-        (work / directory).mkdir(mode=0o700)
-
-    certificate = requests.get(f"http://{env['PUBLIC_HOST']}:{env['FRONTEND_HTTP_PORT']}/cert.crt", timeout=30)
-    certificate.raise_for_status()
-    (work / "cert.pem").write_bytes(certificate.content)
-    token_file = work / "token.json"
-    token_file.touch(mode=0o600)
-    token_file.write_text(json.dumps({"token": lab.call("POST", "/agent-enrollment-tokens", {}).json()["token"]}))
-    run(["scripts/integration/enroll-agent.sh", "--host", str(lab.agent_dir / "BackupPlatform.Agent.Host"), "--server", api.BASE,
-         "--token-file", str(token_file), "--store-directory", str(work / "identity"), "--name", "smb-lab-agent",
-         "--certificate", str(work / "cert.pem")])
-    token_file.unlink()
-    lab.start_agent()
-
-    def online():
-        items = lab.get("/agents")
-        items = items["items"] if isinstance(items, dict) else items
-        return next((item["agentId"] for item in items if item.get("connectivity", item.get("status")) in ("Online", "online")), None)
-    agent = wait_for("the agent", online, 180)
-    wait_for("the file source capability", lambda: "file" in json.dumps(lab.get(f"/agents/{agent}")).lower(), 120)
+    agent = enroll_lab_agent(lab)
 
     small = lab.job("smb-small", ["small"], connection, agent)
     detail = lab.finished(f"/backup-runs/{lab.call('POST', f'/backup-jobs/{small}/runs', {}).json()['id']}")
@@ -505,8 +526,8 @@ def shut_down(lab):
     return failures
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(title=TITLE, criteria=CRITERIA, steps=None, notes=None, description=__doc__):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--agent-dir", required=True, type=Path)
     parser.add_argument("--record", required=True, type=Path)
     parser.add_argument("--work-root", default="/tmp")
@@ -516,15 +537,16 @@ def main():
     work = Path(tempfile.mkdtemp(prefix="bp-smb-", dir=options.work_root))
     print(f"raw logs: {work}")
     lab = Lab(work, options.agent_dir.resolve())
+    last = criteria[-1][0]
     record = lab_record.begin(
-        "SMB backup, restore and unfinished-upload removal on a Windows share", CRITERIA,
+        title, criteria,
         "win11 lab VM (SMB share); API, PostgreSQL and nginx in the compose stack on the lab host; linux-x64 agent as a process on the lab host",
         f"synthetic random files, share {SHARE}, one local account created by scripts/windows/provision-smb-lab.ps1 with a password made for the run")
     try:
-        scenario(lab, record)
+        (steps or scenario)(lab, record)
     except Exception as error:
         traceback.print_exc()
-        missing = [criterion for criterion, _ in CRITERIA if criterion not in record.results and criterion != "C11"]
+        missing = [criterion for criterion, _ in criteria if criterion not in record.results and criterion != last]
         if missing:
             reason = str(error) if isinstance(error, AssertionError) and "unfinished upload of" in str(error) else f"{type(error).__name__}, see the raw log of the run"
             record.result(missing[0], "FAIL", reason)
@@ -538,16 +560,20 @@ def main():
                 traceback.print_exc()
         try:
             failures = shut_down(lab)
-            record.result("C11", "FAIL" if failures else "PASS",
+            record.result(last, "FAIL" if failures else "PASS",
                           f"cleanup failed for {', '.join(failures)}" if failures else "virsh reports shut off, account disabled, stack removed")
         except Exception as error:
             traceback.print_exc()
-            record.result("C11", "FAIL", f"{type(error).__name__} while shutting down")
+            record.result(last, "FAIL", f"{type(error).__name__} while shutting down")
         finally:
-            for secret in (lab.auth, work / "token.json"):
+            for secret in (*work.glob("*.auth"), work / "token.json"):
                 secret.unlink(missing_ok=True)
             shutil.rmtree(work / "identity", ignore_errors=True)
     record.write(options.record)
+    if notes:
+        text = options.record.read_text(encoding="utf-8") + "\n" + "\n".join(notes) + "\n"
+        assert not lab_record.validate_text(text), lab_record.validate_text(text)
+        options.record.write_text(text, encoding="utf-8")
     return 0 if all(result == "PASS" for result, _ in record.results.values()) else 1
 
 
