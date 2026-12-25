@@ -8,13 +8,12 @@ import { QueryState } from '@/components/data/query-state'
 import { RelativeTime } from '@/components/data/relative-time'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { AccessDenied } from '@/components/auth/access-denied'
+import { ComputersHeader } from '@/features/agents/computers-header'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { ErrorNotice } from '@/components/ui/notice'
 import { EmptyState } from '@/components/ui/empty-state'
 import { FilterSelect } from '@/components/ui/filters'
 import { linkClass } from '@/components/ui/form-styles'
-import { PageHeader } from '@/components/ui/page-header'
-import { AgentsTabs } from '@/features/agents/agents-tabs'
 import { useAgents } from '@/features/agents/hooks'
 import { useDiscoveryAgents, useDiscoveryInstances } from '@/features/discovery/hooks'
 import { AccessPill } from '@/features/discovery/access-pill'
@@ -99,8 +98,8 @@ export function DiscoveryPage() {
   if (isForbidden(instances.error) || isForbidden(statuses.error) || isForbidden(agents.error)) body = <AccessDenied title={tx("Yetki yok")} what={tx("Veritabanı bulma sonuçlarını görüntüleme yetkiniz yok.")} />
   else if (agents.error || statuses.error) body = <ErrorNotice error={agents.error || statuses.error} />
   else if (agents.isPending) body = <QueryState isPending error={null} />
-  else if (agents.isSuccess && agentList.length === 0) body = <Card padding="none"><EmptyState icon={Radar} message={tx("Henüz yedekleme bilgisayarı yok; veritabanları bir yedekleme bilgisayarında aranır.")} action={<Link className={buttonVariants()} to={computersPath}>{tx("Yedekleme bilgisayarı ekle")}</Link>} /></Card>
-  else if (agents.isSuccess && !awaiting && !agentList.some(item => supportsDiscovery(item.capabilities))) body = <Card padding="none"><EmptyState icon={Radar} message={tx("Yedekleme bilgisayarlarınızdaki program veritabanı bulmayı desteklemiyor; programı güncelleyin veya veritabanını yedekleme işinde elle girin.")} action={<Link className={buttonVariants()} to={computersPath}>{tx("Yedekleme bilgisayarlarına git")}</Link>} /></Card>
+  else if (agents.isSuccess && agentList.length === 0) body = <Card padding="none"><EmptyState icon={Radar} message={tx("Henüz yedekleme bilgisayarı yok; veritabanları bir yedekleme bilgisayarında aranır.")} /></Card>
+  else if (agents.isSuccess && !awaiting && !agentList.some(item => supportsDiscovery(item.capabilities))) body = <Card padding="none"><EmptyState icon={Radar} message={tx("Yedekleme bilgisayarlarınızdaki program veritabanı bulmayı desteklemiyor; programı güncelleyin veya veritabanını yedekleme işinde elle girin.")} /></Card>
   else body = <>
     <div className="space-y-4">{scans.filter(scan => scan.needsAttention).map(({ agent, status }) => <ComputerScanCard key={agent.agentId} agent={agent} status={status} />)}</div>
     <QueryState isPending={instances.isPending} error={instances.error}>
@@ -119,8 +118,7 @@ export function DiscoveryPage() {
     <div className="space-y-4">{scans.filter(scan => !scan.needsAttention).map(({ agent, status }) => <ComputerScanCard key={agent.agentId} agent={agent} status={status} />)}</div>
   </>
   return <div className="space-y-6">
-    <PageHeader title={tx("Bulunan veritabanları")} description={tx("Yedekleme bilgisayarlarınızda bulunan veritabanları ve hangilerinin yedeklenebileceği.")} />
-    <AgentsTabs />
+    <ComputersHeader key={tenantId} tenantId={tenantId} />
     {guided && !agents.isPending && <AddedComputerGuide agent={agentList.find(item => item.agentId === added)} agentId={added} onDismiss={() => setDismissed(true)} />}
     {body}
   </div>

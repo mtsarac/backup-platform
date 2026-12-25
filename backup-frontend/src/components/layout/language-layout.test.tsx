@@ -56,8 +56,16 @@ describe('shared layout stays the same when the language changes', () => {
     render(<DataTable exception="few-rows-one-field" rows={[{ id: '1', name: 'sunucu' }]} columns={[{ key: 'name', header: 'Ad', sortable: true, render: row => row.name }]} keyExtractor={row => row.id} caption="Sunucular" emptyMessage="Yok." sort={{ key: 'name', direction: 'asc', first: { name: 'asc' }, onChange: vi.fn() }} toolbar={{ facets: [{ key: 'status', label: 'Durum', value: '', options: [{ value: '', label: 'Tümü' }], onChange: vi.fn() }] }} />)
     bothLanguages(() => {
       expect(screen.getByRole('table')).toHaveClass('table-fixed')
-      expect(screen.getByRole('button', { name: /Durum|Status/ })).toHaveClass('min-w-40')
+      expect(screen.getByRole('button', { name: /Durum|Status/ })).toHaveClass('w-48')
       expect(screen.getByRole('columnheader', { name: /Ad|Name/ }).querySelector('.truncate')).not.toBeNull()
+    })
+  })
+  it('anchors the clear-filters button to the right-hand toolbar cluster', () => {
+    render(<DataTable exception="few-rows-one-field" rows={[{ id: '1', name: 'sunucu' }]} columns={[{ key: 'name', header: 'Ad', render: row => row.name }]} keyExtractor={row => row.id} caption="Sunucular" emptyMessage="Yok."
+      toolbar={{ search: { value: 'su', onChange: vi.fn(), label: 'Ara', placeholder: 'Ad' }, facets: [{ key: 'status', label: 'Durum', value: 'online', options: [{ value: 'online', label: 'Çevrimiçi' }], onChange: vi.fn() }], onClear: vi.fn() }} />)
+    bothLanguages(() => {
+      const clear = screen.getByRole('button', { name: /Filtreleri temizle|Clear filters/ })
+      expect(clear.parentElement).toHaveClass('ms-auto')
     })
   })
 

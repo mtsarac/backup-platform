@@ -237,6 +237,17 @@ describe('editing a section in place', () => {
     await waitFor(() => expect(changeBackupPlan).toHaveBeenCalledTimes(2))
     expect(sentPlan().entries[0]?.schedule.enabled).toBe(false)
   })
+  it('shows a one-line description for the backup type and a described switch row after a divider', async () => {
+    mount()
+    await change('Zamanlama')
+    expect(screen.getByText('Yedeklerin ne zaman alınacağını belirleyin.')).toBeInTheDocument()
+    expect(screen.getByText('Veritabanının tamamını alır; diğer yedeklerin temelidir.')).toBeInTheDocument()
+    const sw = screen.getByRole('switch', { name: 'Tam yedek zamanlaması etkin' })
+    const row = sw.closest('div.flex') as HTMLElement
+    expect(row).toHaveClass('border-t')
+    expect(within(row).getByText('Zamanlama etkin')).toBeInTheDocument()
+    expect(within(row).getByText(/yalnızca elle/)).toBeInTheDocument()
+  })
 
   it('shows the inline error and blocks the save when selected days has no day', async () => {
     mount()

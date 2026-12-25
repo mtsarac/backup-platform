@@ -1,20 +1,15 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import type { Column } from '@/components/data/data-list'
 import { DataTable, type DataTableFacet } from '@/components/data/data-table'
 import { RelativeTime } from '@/components/data/relative-time'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { PageHeader } from '@/components/ui/page-header'
+import { ComputersHeader } from '@/features/agents/computers-header'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { useAgents } from '@/features/agents/hooks'
 import type { Agent } from '@/features/agents/types'
-import { AgentsTabs } from '@/features/agents/agents-tabs'
-import { AddAgentDialog } from '@/features/agents/add-agent-dialog'
 import { linkClass } from '@/components/ui/form-styles'
-import { useLargeScreen } from '@/hooks/use-large-screen'
 import { compareDate, compareNumber, compareText } from '@/features/lists/compare'
 import { useClientList } from '@/features/lists/use-client-list'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
@@ -50,7 +45,6 @@ function protectionBadge(rows: readonly ProtectionRow[]) {
   if (badge === 'current') return <StatusBadge variant="success">{tx('Korunuyor')}</StatusBadge>
   return <span className="text-muted-foreground">{tx('İş yok')}</span>
 }
-
 function agentDetails(agent: Agent) {
   return [
     { label: tx('Bilgisayar kimliği'), value: agent.agentId },
@@ -66,13 +60,11 @@ function agentDetails(agent: Agent) {
 
 export function ClientsPage() {
   useLanguage()
-  const large = useLargeScreen()
   const navigate = useNavigate()
   const { tenantId } = useTenant()
   const state = useListState(listConfig)
   const { connectivity, revoked } = state.filters
   const query = useAgents(tenantId, Boolean(revoked))
-  const [addingTenant, setAddingTenant] = useState<string | null>(null)
   const protection = useJobRows(tenantId)
   const jobsByAgent = new Map<string, ProtectionRow[]>()
   for (const row of protection.rows) jobsByAgent.set(row.job.agentId, [...(jobsByAgent.get(row.job.agentId) ?? []), row])
@@ -112,10 +104,8 @@ export function ClientsPage() {
     { key: 'enrolled', header: tx('Eklenme'), sortable: true, render: (agent) => <RelativeTime value={agent.enrolledAt} /> },
   ]
   const empty = query.data?.length === 0
-  const addButton = large ? <Button onClick={() => setAddingTenant(tenantId)}>{tx("Yedekleme bilgisayarı ekle")}</Button> : null
   return <div className="space-y-6">
-    <PageHeader title={tx("Bilgisayarlar")} description={tx("Veritabanı yedeklerini alan bilgisayarlar ve açık olup olmadıkları.")} actions={!empty && addButton} />
-    <AgentsTabs />
+    <ComputersHeader key={tenantId} tenantId={tenantId} />
     <DataTable
       rows={list.rows}
       columns={columns}
@@ -129,7 +119,6 @@ export function ClientsPage() {
       filtering={state.filtering}
       emptyMessage={tx("Henüz yedekleme bilgisayarı eklenmedi.")}
       noResultsMessage={tx('Filtrelere uygun bilgisayar bulunamadı.')}
-      emptyAction={empty ? addButton : undefined}
       onClearFilters={state.filtering ? state.clear : undefined}
       toolbar={empty ? undefined : {
         search: { value: state.search, onChange: state.setSearch, label: tx("Bilgisayar ara"), placeholder: tx("Bilgisayar adı") },
@@ -140,6 +129,5 @@ export function ClientsPage() {
       details={agentDetails}
       rowActions={(agent) => <DropdownMenuItem onClick={() => navigate(`/tenants/${tenantId}/agents/${agent.agentId}`)}>{tx('Bilgisayarı aç')}</DropdownMenuItem>}
     />
-    {addingTenant === tenantId && <AddAgentDialog key={tenantId} tenantId={tenantId} onClose={() => setAddingTenant(null)} />}
   </div>
 }

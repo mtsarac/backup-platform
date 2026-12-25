@@ -11,6 +11,7 @@ import type { ReactNode } from 'react'
 import { ClientsPage } from '@/pages/clients/clients-page'
 import { ClientDetailPage } from '@/pages/clients/client-detail-page'
 import { AgentRegisterPage } from '@/pages/clients/agent-register-page'
+import { DiscoveryPage } from '@/pages/discovery/discovery-page'
 import { AddAgentDialog } from './add-agent-dialog'
 import type { AgentDetail, CreatedEnrollmentToken } from './types'
 import * as api from './api'
@@ -160,6 +161,19 @@ describe('Backup computers list', () => {
     mount(<ClientsPage />)
     await screen.findByText(/Henüz yedekleme bilgisayarı eklenmedi/)
     expect(screen.getAllByRole('button', { name: 'Yedekleme bilgisayarı ekle' })).toHaveLength(1)
+  })
+  it('keeps the same header on every computers tab', async () => {
+    vi.mocked(api.getEnrollmentPolicy).mockResolvedValue({ tenantId: 'tenant-a', enabled: true, changedAt: null })
+    vi.mocked(api.getEnrollmentTokens).mockResolvedValue([])
+    vi.mocked(discoveryApi.getDiscoveryAgents).mockResolvedValue({ items: [] })
+    vi.mocked(discoveryApi.getDiscoveryInstances).mockResolvedValue({ items: [] })
+    for (const page of [<ClientsPage key="clients" />, <DiscoveryPage key="discovery" />, <AgentRegisterPage key="enrollment" />]) {
+      const view = mount(page, '/tenants/tenant-a/agents')
+      expect(await screen.findByRole('heading', { level: 1, name: 'Bilgisayarlar' })).toBeInTheDocument()
+      expect(screen.getByText('Veritabanı yedeklerini alan bilgisayarlar ve açık olup olmadıkları.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Yedekleme bilgisayarı ekle' })).toBeInTheDocument()
+      view.unmount()
+    }
   })
 
   it('pages through computers and sorts them by name', async () => {

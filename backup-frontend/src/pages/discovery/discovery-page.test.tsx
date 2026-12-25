@@ -145,15 +145,15 @@ describe('discovery page', () => {
   it('guides a tenant with no computer to add one', async () => {
     vi.mocked(getAgents).mockResolvedValue([])
     mount()
-    expect(await screen.findByRole('link', { name: 'Yedekleme bilgisayarı ekle' })).toHaveAttribute('href', '/tenants/tenant-a/agents')
-    expect(screen.getByText(/Henüz yedekleme bilgisayarı yok/)).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Yedekleme bilgisayarı ekle' })).toBeInTheDocument()
+    expect(await screen.findByText(/Henüz yedekleme bilgisayarı yok/)).toBeInTheDocument()
     expect(screen.queryByText(/program veritabanı bulmayı desteklemiyor/)).not.toBeInTheDocument()
   })
   it('guides tenants with an unsupported program to update or enter databases manually', async () => {
     vi.mocked(getAgents).mockResolvedValue([legacyAgent] as never)
     mount()
     expect(await screen.findByText(/programı güncelleyin veya veritabanını/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Yedekleme bilgisayarlarına git' })).toHaveAttribute('href', '/tenants/tenant-a/agents')
+    expect(await screen.findByRole('button', { name: 'Yedekleme bilgisayarı ekle' })).toBeInTheDocument()
     expect(screen.queryByText(/Henüz yedekleme bilgisayarı yok/)).not.toBeInTheDocument()
   })
   it('guides users with no results to the existing rescan, without adding another scan action', async () => {

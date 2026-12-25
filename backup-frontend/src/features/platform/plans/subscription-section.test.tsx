@@ -307,6 +307,24 @@ describe('assign and change plan', () => {
     expect(legacy).toHaveTextContent('Sistem planı')
     expect(legacy).toHaveTextContent('Sınırsız')
   })
+  it('lists plan options from the smallest storage limit to the largest', async () => {
+    serve(null)
+    vi.mocked(api.getPlans).mockResolvedValue(paged([
+      makePlan({ planId: 'plan-1000', name: '1000 GB', storageLimitBytes: 1_000_000_000_000 }),
+      makePlan({ planId: 'plan-2', name: '2 GB', storageLimitBytes: 2_000_000_000 }),
+      makePlan({ planId: 'plan-10', name: '10 GB', storageLimitBytes: 10_000_000_000 }),
+      makePlan({ planId: 'plan-1', name: '1 GB', storageLimitBytes: 1_000_000_000 }),
+      makePlan({ planId: 'plan-5', name: '5 GB', storageLimitBytes: 5_000_000_000 }),
+      systemPlan,
+    ]))
+    mount()
+    await userEvent.click(await screen.findByRole('button', { name: 'Plan ata' }))
+    const dialog = await dialogByName()
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Sistem planlarını göster' }))
+    fireEvent.click(within(dialog).getByRole('combobox', { name: 'Plan' }))
+    const options = await screen.findAllByRole('option')
+    expect(options.map(option => option.querySelector('span > span')?.textContent)).toEqual(['1 GB', '2 GB', '5 GB', '10 GB', '1000 GB', 'Sistem Planı'])
+  })
 
   it('blocks submitting until a plan is picked', async () => {
     serve(null)

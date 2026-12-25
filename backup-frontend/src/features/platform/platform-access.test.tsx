@@ -81,7 +81,7 @@ describe('PlatformAdminRoute guard', () => {
     const nav = screen.getAllByRole('navigation', { name: "Platform gezinme menüsü" })[0]!
     for (const name of ['Platform özeti', 'Çalışma alanları', 'Kullanıcılar', 'Yedekleme bilgisayarları', 'Denetim kaydı']) expect(within(nav).getByRole('link', { name })).toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: "Depolama" })).toHaveAttribute('href', '/platform/storage')
-    expect(within(nav).getByRole('link', { name: "Çalışma alanı arayüzüne dön" })).toHaveAttribute('href', '/')
+    expect(within(nav).getByRole('link', { name: "Çalışma alanına dön" })).toHaveAttribute('href', '/')
     expect(screen.getAllByText("Platform yönetimi").length).toBeGreaterThan(0)
     expect(within(nav.closest('aside')!).getByText("Platform yöneticisi")).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Platform Operatörü/ })).toHaveAttribute('href', '/account')

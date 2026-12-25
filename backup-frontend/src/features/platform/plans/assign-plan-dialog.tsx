@@ -23,7 +23,8 @@ export function AssignPlanDialog({ tenantId, replacing, onClose }: { tenantId: s
   const [overrideError, setOverrideError] = useState('')
   const [endsAt, setEndsAt] = useState('')
   const assign = useAssignSubscriptionPlan(tenantId)
-  const options = plans.data?.items.filter((plan) => (showSystem || !plan.isSystem) && plan.planId !== replacing?.planId) ?? []
+  const options = (plans.data?.items.filter((plan) => (showSystem || !plan.isSystem) && plan.planId !== replacing?.planId) ?? [])
+    .toSorted((a, b) => (a.storageLimitBytes ?? Number.MAX_SAFE_INTEGER) - (b.storageLimitBytes ?? Number.MAX_SAFE_INTEGER) || a.name.localeCompare(b.name))
   function submit() {
     if (!chosen) return
     const input: AssignSubscriptionInput = { planId: chosen.planId }

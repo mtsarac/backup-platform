@@ -5,6 +5,7 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { StableText } from '@/components/ui/stable-text'
+import { TooltipText } from '@/components/ui/tooltip-text'
 import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CheckField } from '@/components/ui/check-field'
@@ -220,9 +221,10 @@ function StaleDataLine({ lastDataAt, partial }: DataTableStaleData) {
 function FacetFilter({ facet }: { facet: DataTableFacet }) {
   const [open, setOpen] = useState(false)
   const active = facet.options.find(option => option.value === facet.value)
+  const text = `${facet.label}${facet.value && active ? `: ${active.label}` : ''}`
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className={cn('min-w-40 justify-between', facet.value && 'border-dashed')} />}>
-      <span className="min-w-0 truncate">{facet.label}{facet.value && active ? `: ${active.label}` : ''}</span>
+    <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className="w-48 justify-between" />}>
+      <TooltipText text={text} focusable className="min-w-0 flex-1">{text}</TooltipText>
       {active?.count !== undefined && <Badge tone="neutral" className="tabular-nums" aria-hidden="true">{active.count}</Badge>}
       <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
     </PopoverTrigger>
@@ -255,9 +257,10 @@ function Toolbar<T>({ toolbar, columns, hidden, onToggle }: { toolbar: DataTable
     {toolbar.facets?.map(facet => <FacetFilter key={facet.key} facet={facet} />)}
     {toolbar.filter}
     {toolbar.extra}
-    {active && toolbar.onClear && <Button type="button" variant="ghost" size="sm" onClick={toolbar.onClear}>{tx('Filtreleri temizle')}</Button>}
-    <div className="ms-auto"><ColumnChooser columns={columns} hidden={hidden} onToggle={onToggle} /></div>
-    {toolbar.trailing}
+    <div className="ms-auto flex items-center gap-2">
+      {active && toolbar.onClear && <Button type="button" variant="ghost" size="sm" onClick={toolbar.onClear}>{tx('Filtreleri temizle')}</Button>}
+      <ColumnChooser columns={columns} hidden={hidden} onToggle={onToggle} />
+    </div>
   </div>
 }
 

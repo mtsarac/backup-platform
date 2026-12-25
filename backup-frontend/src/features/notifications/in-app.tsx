@@ -118,18 +118,22 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
     const security = item.type.startsWith('security_')
     const title = security ? tx('Hesap güvenliği') : item.subjectName
     const isUnread = !item.readAt
-    return <li key={item.id} className={cn('relative flex items-start gap-3 px-4 py-3 hover:bg-muted', isUnread ? 'bg-accent/40' : 'text-muted-foreground')}>
-      <span aria-hidden="true" className={cn('mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full', isUnread ? toneClass[tone] : 'bg-muted text-muted-foreground')}><Icon className="size-4" /></span>
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <Button type="button" variant="ghost" className="block h-auto max-w-full truncate px-0 text-left font-medium text-foreground hover:bg-transparent hover:underline" onClick={() => { setOpen(false); setSelectedId(item.id); if (isUnread) markReadOnOpen.mutate([item.id]) }}>{title}</Button>
-        <p className="text-sm text-muted-foreground">{eventTypeLabels[item.type as keyof typeof eventTypeLabels] ?? item.type}</p>
-        {security && <p className="text-xs text-muted-foreground">{tx('Zorunlu güvenlik bildirimi')}</p>}
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          {isUnread && <><span aria-hidden="true" className="size-1.5 rounded-full bg-primary" /><span className="sr-only">{tx('Okunmamış')}</span></>}
-          <time dateTime={item.occurredAt} title={formatDateTime(item.occurredAt)}>{formatRelativeTime(item.occurredAt)}</time>
-        </p>
-      </div>
-      {large && isUnread && <Button variant="ghost" size="icon" className="relative z-10 -mr-2 shrink-0" disabled={markRead.isPending} aria-label={tx('Okundu olarak işaretle: {0}', { '0': title })} onClick={() => markRead.mutate([item.id])}><Check aria-hidden="true" /></Button>}
+    return <li key={item.id} className={cn('relative flex items-stretch hover:bg-muted', isUnread ? 'bg-accent/40' : 'text-muted-foreground')}>
+      <Button type="button" variant="ghost"
+        className="flex h-auto min-w-0 flex-1 items-start gap-3 rounded-none px-4 py-3 text-left font-normal hover:bg-transparent"
+        onClick={() => { setOpen(false); setSelectedId(item.id); if (isUnread) markReadOnOpen.mutate([item.id]) }}>
+        <span aria-hidden="true" className={cn('mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full', isUnread ? toneClass[tone] : 'bg-muted text-muted-foreground')}><Icon className="size-4" /></span>
+        <span className="min-w-0 flex-1 space-y-0.5">
+          <span className="block max-w-full truncate font-medium text-foreground">{title}</span>
+          <span className="block text-sm text-muted-foreground">{eventTypeLabels[item.type as keyof typeof eventTypeLabels] ?? item.type}</span>
+          {security && <span className="block text-xs text-muted-foreground">{tx('Zorunlu güvenlik bildirimi')}</span>}
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            {isUnread && <><span aria-hidden="true" className="size-1.5 rounded-full bg-primary" /><span className="sr-only">{tx('Okunmamış')}</span></>}
+            <time dateTime={item.occurredAt} title={formatDateTime(item.occurredAt)}>{formatRelativeTime(item.occurredAt)}</time>
+          </span>
+        </span>
+      </Button>
+      {large && isUnread && <Button variant="ghost" size="icon" className="relative z-10 -mr-2 shrink-0 self-start" disabled={markRead.isPending} aria-label={tx('Okundu olarak işaretle: {0}', { '0': title })} onClick={() => markRead.mutate([item.id])}><Check aria-hidden="true" /></Button>}
     </li>
   }
 
