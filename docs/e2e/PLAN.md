@@ -205,3 +205,7 @@ Manual SMB, ZFS and arm64 lab scenarios publish their criteria before running an
 ```bash
 python3 scripts/e2e/lab_record.py validate docs/e2e/results/<record>.md
 ```
+
+## Manual UI acceptance flows
+
+- [SQL Server backup chains](SQLSERVER_CHAIN_ACCEPTANCE.md)
