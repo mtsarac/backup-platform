@@ -68,6 +68,18 @@ describe('chain moment step', () => {
     expect((screen.getByRole('button', { name: 'Devam et →' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
+  it('names the gap between two ranges and shows a single moment instead of a range with equal ends', () => {
+    render(<ChainMomentStep {...props} time="09:30:00"
+      candidates={resolveLocalTime('2026-11-01', '09:30:00', 'America/New_York')}
+      targetResolution={{ outcome: 'Uncovered', requestedAt: '2026-11-01T14:30:00Z', effectiveAt: null, chainId: null, members: [],
+        nearestBefore: { earliestAt: '2026-11-01T14:00:00Z', latestAt: '2026-11-01T14:00:00Z' },
+        nearestAfter: { earliestAt: '2026-11-01T15:00:00Z', latestAt: '2026-11-01T18:30:00Z' }, reason: 'between-coverage' }} />)
+    expect(screen.getAllByText(/iki yedek aralığının arasında/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Önceki en yakın aralık/)).toBeNull()
+    expect(screen.getByText(/Sonraki en yakın aralık/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Önceki en yakın an/ })).toBeTruthy()
+  })
+
   it('shows both offsets of a repeated hour and preselects the earlier', async () => {
     const onContinue = vi.fn()
     const onCandidate = vi.fn()

@@ -120,13 +120,13 @@ export function ChainMomentStep({ timeZone, resolution, dayResolution, targetRes
               {tx('En son hali seç')}
             </Button> : (before || after) && <div className="space-y-2">
               {before && <div className="space-y-1">
-                <p className="text-sm text-muted-foreground">{tx('Önceki en yakın aralık: {0} - {1}', { '0': zoneTime(before.earliestAt, timeZone), '1': zoneTime(before.latestAt, timeZone) })}</p>
+                {Date.parse(before.earliestAt) !== Date.parse(before.latestAt) && <p className="text-sm text-muted-foreground">{tx('Önceki en yakın aralık: {0} - {1}', { '0': zoneTime(before.earliestAt, timeZone), '1': zoneTime(before.latestAt, timeZone) })}</p>}
                 <Button type="button" variant="outline" size="sm" onClick={() => onSelectInstant(before.latestAt)}>
                   {tx('Önceki en yakın an: {0}', { '0': zoneTime(before.latestAt, timeZone) })}
                 </Button>
               </div>}
               {after && <div className="space-y-1">
-                <p className="text-sm text-muted-foreground">{tx('Sonraki en yakın aralık: {0} - {1}', { '0': zoneTime(after.earliestAt, timeZone), '1': zoneTime(after.latestAt, timeZone) })}</p>
+                {Date.parse(after.earliestAt) !== Date.parse(after.latestAt) && <p className="text-sm text-muted-foreground">{tx('Sonraki en yakın aralık: {0} - {1}', { '0': zoneTime(after.earliestAt, timeZone), '1': zoneTime(after.latestAt, timeZone) })}</p>}
                 <Button type="button" variant="outline" size="sm" onClick={() => onSelectInstant(after.earliestAt)}>
                   {tx('Sonraki en yakın an: {0}', { '0': zoneTime(after.earliestAt, timeZone) })}
                 </Button>

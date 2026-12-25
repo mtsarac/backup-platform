@@ -27,7 +27,7 @@ import { ChainPlanParts } from './chain-plan-parts'
 import type { RestoreMode, RestoreOptions, RestorePlanPartView, RestorePlanPrecheckRequest, RestorePlanPrecheckView, RestorePointTargetResolution, RestoreTarget } from './types'
 import { restoreModeLabel } from './presentation'
 import { dayBoundsInZone, dayRangesFromResolution, emptyResolution, formatInstantWithSeconds, isValidTimeZone, resolveLocalTime, wallClock } from './chain-moment'
-const momentReasons: Record<string, true> = { 'source-time-zone-unknown': true, 'before-coverage': true, 'after-coverage': true, future: true, 'bulk-logged': true, 'no-restorable-path': true }
+const momentReasons: Record<string, true> = { 'source-time-zone-unknown': true, 'before-coverage': true, 'after-coverage': true, 'between-coverage': true, future: true, 'bulk-logged': true, 'no-restorable-path': true }
 
 
 function latestMoment(paths: readonly { latestAt: string }[]): string | null {

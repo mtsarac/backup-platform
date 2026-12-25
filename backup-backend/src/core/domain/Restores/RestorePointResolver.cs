@@ -92,6 +92,7 @@ public static class RestorePointResolver
     public const string FutureReason = "future";
     public const string BeforeCoverageReason = "before-coverage";
     public const string AfterCoverageReason = "after-coverage";
+    public const string BetweenCoverageReason = "between-coverage";
     public const string NoPathReason = "no-restorable-path";
 
     public static RestorePointResolution Resolve(IReadOnlyList<RestoreChainMember> members, DateTimeOffset? target, DateTimeOffset now, bool latest = false)
@@ -309,12 +310,12 @@ public static class RestorePointResolver
                 return new(RestorePointTargetOutcome.Covered, requested, requested, path.ChainId, members, null, null, null);
             }
         }
-        var segments = paths.SelectMany(Segments).Distinct().ToArray();
-        var before = segments.Where(segment => segment.LatestAt <= requested).OrderByDescending(segment => segment.LatestAt).ThenByDescending(segment => segment.EarliestAt).FirstOrDefault();
-        var after = segments.Where(segment => segment.EarliestAt >= requested).OrderBy(segment => segment.EarliestAt).ThenBy(segment => segment.LatestAt).FirstOrDefault();
+        var segments = Merged(paths.SelectMany(Segments));
+        var before = segments.LastOrDefault(segment => segment.LatestAt <= requested);
+        var after = segments.FirstOrDefault(segment => segment.EarliestAt >= requested);
         var reason = requested > now ? FutureReason
             : paths.Any(path => IsExcluded(path, requested)) ? BulkLoggedReason
-            : before is null ? BeforeCoverageReason : AfterCoverageReason;
+            : before is null ? BeforeCoverageReason : after is null ? AfterCoverageReason : BetweenCoverageReason;
         return new(RestorePointTargetOutcome.Uncovered, requested, null, null, [], before, after, reason);
     }
 
