@@ -18,9 +18,10 @@ label recorded once):
 | `Microsoft.AspNetCore.RateLimiting` | 38 | request lease histogram, active leases and requests |
 | `Microsoft.AspNetCore.Routing` | 10 | match attempts |
 | `Microsoft.AspNetCore.Hosting` | 156 | nine http server streams of 15 buckets, sum and count (153), plus three active requests |
+| `System.Net.Http` | 53 | one outgoing GET over http returning 200: request duration, time in queue and connection duration histograms (17 each), active requests and open connections (1 each) |
 | `System.Runtime` | 29 | runtime instruments, without `dotnet_exceptions_total` |
 | Prometheus exporter | 1 | `target_info` |
-| **Total** | **312** | |
+| **Total** | **365** | |
 
 ## Labels
 
@@ -30,6 +31,25 @@ value would not change the series count, so the count alone would miss it. This 
 proved by temporarily adding `tenant_id` to `backup.runs`: the test failed on the
 unlisted label, and the change was reverted.
 
+## Outgoing http client metrics
+
+The `System.Net.Http` meter tells an operator whether outgoing calls (storage,
+mail, web hooks) fail and how long they take. The view in
+`MetricsServiceCollectionExtensions` keeps only the labels below, so no host
+name, port, peer address or URL is exported even though the runtime records
+them:
+
+| Metric | Meaning | Labels besides `otel_scope_name` |
+|--------|---------|-----------------------------------|
+| `http_client_request_duration_seconds` | duration of one outgoing request, histogram | `http_request_method`, `http_response_status_code`, `url_scheme`, `le` on buckets |
+| `http_client_request_time_in_queue_seconds` | time an outgoing request waits for a connection, histogram | `http_request_method`, `url_scheme`, `le` on buckets |
+| `http_client_connection_duration_seconds` | time to open one outgoing connection, histogram | `url_scheme`, `le` on buckets |
+| `http_client_active_requests` | outgoing requests in flight right now | `http_request_method`, `url_scheme` |
+| `http_client_open_connections` | outgoing connections open right now | `url_scheme` |
+
+A failed outgoing request has no `http_response_status_code` series, so its
+duration lands in a stream without that label.
+
 ## What grows
 
 - Each new http server method, route or status stream adds 17 series (15 histogram
@@ -37,7 +57,11 @@ unlisted label, and the change was reverted.
 - `backup.runs` adds one series per outcome and `central.upload.refusals` one per
   refusal reason. The refusal list follows the `Refuse` calls in
   `CentralUploadEndpoints`.
-- A host that serves network storage can add http client streams, 17 series each.
+- A host that serves network storage can add http client streams: 17 series per
+  new request duration stream (method, status code and scheme), 17 per new
+  time in queue stream (method and scheme), 18 per new scheme for connection
+  duration and open connections together, and one per new method and scheme
+  for active requests.
 - `dotnet_exceptions_total` is process-wide: one series per exception type the test
   process has seen, including tests that ran before this class. It is excluded from
   the count because the host cannot bound it.

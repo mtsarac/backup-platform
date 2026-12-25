@@ -63,6 +63,17 @@ public sealed class MetricsEndpointIntegrationTests(PostgreSqlFixture fixture) :
         ["dotnet_thread_pool_thread_count"] = ["otel_scope_name"],
         ["dotnet_thread_pool_work_item_count_total"] = ["otel_scope_name"],
         ["dotnet_timer_count"] = ["otel_scope_name"],
+        ["http_client_active_requests"] = ["otel_scope_name", "http_request_method", "url_scheme"],
+        ["http_client_connection_duration_seconds_bucket"] = ["otel_scope_name", "url_scheme", "le"],
+        ["http_client_connection_duration_seconds_count"] = ["otel_scope_name", "url_scheme"],
+        ["http_client_connection_duration_seconds_sum"] = ["otel_scope_name", "url_scheme"],
+        ["http_client_open_connections"] = ["otel_scope_name", "url_scheme"],
+        ["http_client_request_duration_seconds_bucket"] = ["otel_scope_name", "http_request_method", "http_response_status_code", "url_scheme", "le"],
+        ["http_client_request_duration_seconds_count"] = ["otel_scope_name", "http_request_method", "http_response_status_code", "url_scheme"],
+        ["http_client_request_duration_seconds_sum"] = ["otel_scope_name", "http_request_method", "http_response_status_code", "url_scheme"],
+        ["http_client_request_time_in_queue_seconds_bucket"] = ["otel_scope_name", "http_request_method", "url_scheme", "le"],
+        ["http_client_request_time_in_queue_seconds_count"] = ["otel_scope_name", "http_request_method", "url_scheme"],
+        ["http_client_request_time_in_queue_seconds_sum"] = ["otel_scope_name", "http_request_method", "url_scheme"],
         ["http_server_active_requests"] = ["otel_scope_name", "http_request_method"],
         ["http_server_request_duration_seconds_bucket"] = ["otel_scope_name", "http_request_method", "http_response_status_code", "http_route", "le"],
         ["http_server_request_duration_seconds_count"] = ["otel_scope_name", "http_request_method", "http_response_status_code", "http_route"],
@@ -86,6 +97,15 @@ public sealed class MetricsEndpointIntegrationTests(PostgreSqlFixture fixture) :
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    private static async Task RespondOnceAsync(TcpListener listener)
+    {
+        using var client = await listener.AcceptTcpClientAsync();
+        var stream = client.GetStream();
+        using var reader = new System.IO.StreamReader(stream, System.Text.Encoding.ASCII, leaveOpen: true);
+        while (await reader.ReadLineAsync() is { Length: > 0 }) { }
+        await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray());
     }
 
     private static async Task<HttpResponseMessage> GetAsync(HttpClient client, string path, string? token = null)
@@ -280,6 +300,22 @@ public sealed class MetricsEndpointIntegrationTests(PostgreSqlFixture fixture) :
         foreach (var status in new[] { BackupStatus.Succeeded, BackupStatus.Failed, BackupStatus.Cancelled, BackupStatus.AgentLost })
             metrics.RecordBackupRun(status);
         foreach (var reason in RefusalReasons) metrics.RecordCentralUploadRefusal(reason);
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var serving = RespondOnceAsync(listener);
+            using (var probe = new HttpClient())
+            using (var response = await probe.GetAsync($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/"))
+            {
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            }
+            await serving;
+        }
+        finally
+        {
+            listener.Stop();
+        }
         var document = await ScrapeAsync(world.Anonymous, Token);
         AssertLabels(document);
         var series = SeriesCount(document);
