@@ -118,7 +118,7 @@ export function ChainMomentStep({ timeZone, resolution, dayResolution, targetRes
             </div>
           </Notice>}
 
-          {day && targetResolution && targetResolution.outcome !== 'Covered' && <Notice tone="warning" title={tx('Seçilen an geri yüklenemez')}>
+          {day && parsed !== null && candidates.length > 0 && targetResolution && targetResolution.outcome !== 'Covered' && <Notice tone="warning" title={tx('Seçilen an geri yüklenemez')}>
             <p>{gapReason}</p>
             {zoneUnknown ? <Button type="button" variant="outline" size="sm" onClick={() => onChoice('latest')}>
               {tx('En son hali seç')}

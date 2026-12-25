@@ -111,6 +111,15 @@ it('shows the approximate end for a last log without a valid restore time ending
   expect(screen.getByText(/Aralığın sonu yaklaşıktır/)).toBeTruthy()
 })
 
+it('hides the refusal box when the time input is invalid', () => {
+  render(<ChainMomentStep {...props} time="99:99:99" candidates={[]}
+    targetResolution={{ outcome: 'Uncovered', requestedAt: '2026-11-01T14:30:00Z', effectiveAt: null, chainId: null, members: [],
+      nearestBefore: { earliestAt: '2026-11-01T06:00:00Z', latestAt: '2026-11-01T14:00:00Z' },
+      nearestAfter: null, reason: 'bulk-logged' }} />)
+  expect(screen.queryByText('Seçilen an geri yüklenemez')).toBeNull()
+  expect(screen.getByText('Saati saat:dakika:saniye olarak yazın, örneğin 14:30:00.')).toBeTruthy()
+})
+
 it('says when the displayed month has no restore points and disables Continue when day is cleared', () => {
   render(<ChainMomentStep {...props}
     resolution={{ paths: [], target: null, restoreOnlyByDownload: false }}

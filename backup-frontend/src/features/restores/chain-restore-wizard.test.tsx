@@ -560,4 +560,25 @@ describe('chain restore wizard month paging', () => {
     fireEvent.click(screen.getByRole('radio', { name: /En son hal/ }))
     await waitFor(() => expect(seen.search).toBe(''))
   })
+
+  it('hides the refusal box when a refused time becomes invalid', async () => {
+    vi.mocked(ChainApi.getRestorePoints).mockImplementation(async (_tenantId, _jobId, params) => {
+      if (params.latest) return latestResolution
+      if (params.at) return {
+        paths,
+        target: { outcome: 'Uncovered', requestedAt: params.at, effectiveAt: null, chainId: null, members: [],
+          nearestBefore: { earliestAt: '2026-11-10T06:00:00Z', latestAt: '2026-11-10T14:35:00Z' },
+          nearestAfter: null, reason: 'after-coverage' },
+        restoreOnlyByDownload: false,
+      }
+      return { paths, target: null, restoreOnlyByDownload: false }
+    })
+    mount()
+    await screen.findByText(/17:35 \(UTC\+03:00\)/)
+    fireEvent.click(screen.getByRole('radio', { name: /Belirli bir an/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Saat (saniyesiyle)' }), { target: { value: '20:00:00' } })
+    expect(await screen.findByText('Seçilen an geri yüklenemez')).toBeTruthy()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Saat (saniyesiyle)' }), { target: { value: '25:00:00' } })
+    expect(screen.queryByText('Seçilen an geri yüklenemez')).toBeNull()
+  })
 })

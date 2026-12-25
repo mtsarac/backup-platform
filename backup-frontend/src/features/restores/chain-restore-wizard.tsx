@@ -377,7 +377,7 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt, windo
   const canLeaveMoment = Boolean(momentRequest && covered && !targetQuery.isError && !latestQuery.isError)
   const chosenMoment = choice === 'latest' && latestAt ? formatInstantWithSeconds(latestAt, timeZone) : activeUtc ? formatInstantWithSeconds(activeUtc, timeZone) : '-'
   const effectiveMoment = plan?.effectiveAt ? formatInstantWithSeconds(plan.effectiveAt, timeZone) : chosenMoment
-  const shownTargetResolution = momentRejection ? toTargetResolution(momentRejection) : targetQuery.data?.target
+  const shownTargetResolution = momentRejection ? toTargetResolution(momentRejection) : activeUtc ? targetQuery.data?.target : undefined
   const reasonText = isPlanPrecheck(precheckError) ? chainReasonText(precheckError.reason)
     : precheckError instanceof ApiError ? chainReasonText(precheckError.code) ?? describeError(precheckError, 'restore').what
     : undefined
