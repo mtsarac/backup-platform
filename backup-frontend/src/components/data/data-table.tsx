@@ -129,7 +129,7 @@ function SortHeader<T>({ column, sort }: { column: Column<T>; sort: SortState })
   const active = sort.key === column.key
   const Icon = !active ? ChevronsUpDown : sort.direction === 'asc' ? ArrowUp : ArrowDown
   const next = active ? (sort.direction === 'asc' ? 'desc' : 'asc') : sort.first[column.key] ?? 'asc'
-  return <Button type="button" variant="ghost" size="sm" className="-ml-2 w-full min-w-control justify-start" onClick={() => sort.onChange(column.key, next)}>
+  return <Button type="button" variant="ghost" size="sm" className="-ml-2.75 w-full min-w-control justify-start text-left" onClick={() => sort.onChange(column.key, next)}>
     <span className="truncate">{column.header}</span><Icon aria-hidden="true" className={cn('size-3.5 shrink-0', !active && 'opacity-50')} />
   </Button>
 }

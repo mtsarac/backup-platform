@@ -1,60 +1,68 @@
-import type { SupportedLanguage } from './types'
-import { sourceCatalog } from './source-catalog'
+import type { LanguageTexts, SupportedLanguage } from './types'
 
 const STORAGE_KEY = 'bp_language'
 const listeners = new Set<() => void>()
+const sources = { tr: () => import('virtual:i18n/tr'), en: () => import('virtual:i18n/en') }
+const loaded: Partial<Record<SupportedLanguage, LanguageTexts>> = {}
 function savedLanguage(): SupportedLanguage {
   try { return localStorage.getItem(STORAGE_KEY) === 'en' ? 'en' : 'tr' } catch { return 'tr' }
 }
+function saveLanguage(next: SupportedLanguage) {
+  try { localStorage.setItem(STORAGE_KEY, next) } catch {}
+}
 let language = savedLanguage()
+let wanted = language
+let failed: SupportedLanguage | null = null
 
 export function currentLanguage(): SupportedLanguage { return language }
+export function failedLanguage() { return failed }
+export async function loadLanguage(next: SupportedLanguage) {
+  loaded[next] ??= (await sources[next]()).default
+}
+function notify() { listeners.forEach(listener => listener()) }
+function show(next: SupportedLanguage, save: boolean) {
+  wanted = next
+  const apply = () => {
+    if (wanted !== next) return
+    language = next
+    if (save) saveLanguage(next)
+    document.documentElement.lang = next
+    notify()
+  }
+  if (loaded[next]) return apply()
+  void loadLanguage(next).then(apply, () => {
+    if (wanted !== next) return
+    failed = next
+    notify()
+  })
+}
+export function changeLanguage(next: SupportedLanguage) { show(next, true) }
 export function syncLanguagePreference() {
   const next = savedLanguage()
-  if (language === next) return
-  language = next
-  listeners.forEach(listener => listener())
+  if (language !== next) show(next, false)
+}
+export function reloadWithLanguage(next: SupportedLanguage) {
+  saveLanguage(next)
+  window.location.reload()
 }
 export function currentLocale(): 'tr-TR' | 'en-US' { return currentLanguage() === 'tr' ? 'tr-TR' : 'en-US' }
 export function subscribeLanguage(listener: () => void) {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
 }
-export function changeLanguage(next: SupportedLanguage) {
-  language = next
-  try { localStorage.setItem(STORAGE_KEY, next) } catch {}
-  document.documentElement.lang = next
-  listeners.forEach(listener => listener())
-}
 
-const roots = new Map<string, string>()
-function rootOf(text: string): string {
-  let root = roots.get(text) ?? text
-  while (root !== (roots.get(root) ?? root)) root = roots.get(root) ?? root
-  roots.set(text, root)
-  return root
-}
-for (const entry of Object.values(sourceCatalog)) {
-  if (!entry.tr || !entry.en) continue
-  for (const text of [entry.tr, entry.en]) if (!roots.has(text)) roots.set(text, text)
-  roots.set(rootOf(entry.tr), rootOf(entry.en))
-}
-const longest = new Map<string, string>()
-for (const text of roots.keys()) {
-  const root = rootOf(text)
-  if ((longest.get(root)?.length ?? 0) < text.length) longest.set(root, text)
+function lookup(table: Record<string, string> | undefined, key: string) {
+  return table && Object.hasOwn(table, key) ? table[key] : undefined
 }
 export function widestTranslation(text: string): string | undefined {
-  const alternative = longest.get(rootOf(text))
-  return alternative === text ? undefined : alternative
+  return lookup(loaded[language]?.wider, text)
 }
 
 export function tx(source: string, params?: Record<string, unknown>): string
 export function tx<T>(source: T, params?: Record<string, unknown>): T | string
 export function tx(source: unknown, params?: Record<string, unknown>) {
   if (typeof source !== 'string') return source
-  const entry = sourceCatalog[source]
-  let text = entry ? entry[currentLanguage()] : source
+  let text = lookup(loaded[language]?.texts, source) ?? source
   if (params) {
     text = text.replace(/\{(\w+)\?([^|{}]*)\|([^{}]*)\}/g, (_, key: string, one: string, many: string) => Number(params[key]) === 1 ? one : many)
     text = text.replace(/\{(\w+)\}/g, (placeholder, key: string) => String(params[key] ?? placeholder))
