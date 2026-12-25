@@ -325,6 +325,15 @@ describe('assign and change plan', () => {
     const options = await screen.findAllByRole('option')
     expect(options.map(option => option.querySelector('span > span')?.textContent)).toEqual(['1 GB', '2 GB', '5 GB', '10 GB', '1000 GB', 'Sistem Planı'])
   })
+  it('shows at most two decimals in the plan picker display text', async () => {
+    serve(null)
+    vi.mocked(api.getPlans).mockResolvedValue(paged([makePlan({ planId: 'plan-frac', name: 'GiB plan', storageLimitBytes: 1_073_741_824 })]))
+    mount()
+    await userEvent.click(await screen.findByRole('button', { name: 'Plan ata' }))
+    const dialog = await dialogByName()
+    fireEvent.click(within(dialog).getByRole('combobox', { name: 'Plan' }))
+    expect(await screen.findByRole('option', { name: /GiB plan/ })).toHaveTextContent('1,07 GB')
+  })
 
   it('blocks submitting until a plan is picked', async () => {
     serve(null)

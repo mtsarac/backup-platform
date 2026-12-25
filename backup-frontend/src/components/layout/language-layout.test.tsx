@@ -56,7 +56,7 @@ describe('shared layout stays the same when the language changes', () => {
     render(<DataTable exception="few-rows-one-field" rows={[{ id: '1', name: 'sunucu' }]} columns={[{ key: 'name', header: 'Ad', sortable: true, render: row => row.name }]} keyExtractor={row => row.id} caption="Sunucular" emptyMessage="Yok." sort={{ key: 'name', direction: 'asc', first: { name: 'asc' }, onChange: vi.fn() }} toolbar={{ facets: [{ key: 'status', label: 'Durum', value: '', options: [{ value: '', label: 'Tümü' }], onChange: vi.fn() }] }} />)
     bothLanguages(() => {
       expect(screen.getByRole('table')).toHaveClass('table-fixed')
-      expect(screen.getByRole('button', { name: /Durum|Status/ })).toHaveClass('w-48')
+      expect(screen.getByRole('button', { name: /Durum|Status/ })).toHaveClass('w-48', 'text-left')
       expect(screen.getByRole('columnheader', { name: /Ad|Name/ }).querySelector('.truncate')).not.toBeNull()
     })
   })

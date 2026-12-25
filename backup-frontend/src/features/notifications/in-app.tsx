@@ -133,7 +133,7 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
           </span>
         </span>
       </Button>
-      {large && isUnread && <Button variant="ghost" size="icon" className="relative z-10 -mr-2 shrink-0 self-start" disabled={markRead.isPending} aria-label={tx('Okundu olarak işaretle: {0}', { '0': title })} onClick={() => markRead.mutate([item.id])}><Check aria-hidden="true" /></Button>}
+      {large && isUnread && <Button variant="ghost" size="icon" className="relative z-10 mr-2 mt-1.5 shrink-0 self-start" disabled={markRead.isPending} aria-label={tx('Okundu olarak işaretle: {0}', { '0': title })} onClick={() => markRead.mutate([item.id])}><Check aria-hidden="true" /></Button>}
     </li>
   }
 

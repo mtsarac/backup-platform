@@ -32,6 +32,11 @@ const typeDescriptions: Record<BackupType, string> = {
   get Differential() { return tx('Fark yedeği tam yedekten küçüktür ve daha hızlı alınır.') },
   get TransactionLog() { return tx('İşlem günlüğündeki değişiklikleri alır; kesintisiz geri yüklemeyi sağlar.') },
 }
+const switchDescriptions: Record<BackupType, string> = {
+  get Full() { return tx('Kapalıysa bu yedek türü yalnızca elle başlatılır.') },
+  get Differential() { return tx('Kapalıysa bu yedek türü alınmaz.') },
+  get TransactionLog() { return tx('Kapalıysa bu yedek türü alınmaz.') },
+}
 
 const displayZone = (values: JobFormState['values']) => entryOf(values, 'Full')?.schedule.timeZone ?? 'UTC'
 const zoneList = (current: string) => [...new Set([current, ...zoneOptions, Intl.DateTimeFormat().resolvedOptions().timeZone])]
@@ -169,7 +174,7 @@ function ScheduleEntryEditor({ form, backupType, headingLevel, fullZone, now, on
     <div className="flex items-center justify-between gap-4 border-t border-border pt-3">
       <div className="min-w-0 space-y-0.5">
         <p className="text-sm font-medium text-foreground">{tx('Zamanlama etkin')}</p>
-        <p className="text-sm text-muted-foreground">{tx('Kapalıysa bu yedek türü yalnızca elle başlatılır.')}</p>
+        <p className="text-sm text-muted-foreground">{switchDescriptions[backupType]}</p>
       </div>
       <Switch id={switchId} aria-label={tx('{0} zamanlaması etkin', { '0': statusLabel('backupType', backupType) })} checked={schedule.enabled} onChange={event => onToggle(event.target.checked)} />
     </div>

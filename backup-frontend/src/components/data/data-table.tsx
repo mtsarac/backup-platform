@@ -223,7 +223,7 @@ function FacetFilter({ facet }: { facet: DataTableFacet }) {
   const active = facet.options.find(option => option.value === facet.value)
   const text = `${facet.label}${facet.value && active ? `: ${active.label}` : ''}`
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className="w-48 justify-between" />}>
+    <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className="w-48 justify-between text-left" />}>
       <TooltipText text={text} focusable className="min-w-0 flex-1">{text}</TooltipText>
       {active?.count !== undefined && <Badge tone="neutral" className="tabular-nums" aria-hidden="true">{active.count}</Badge>}
       <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
