@@ -124,7 +124,7 @@ for attempt in 1..maxAttempts:
 - The contract between parts of the system (frontend and backend, services, public library APIs) is written down in a machine-readable form where possible (schema or typed definitions), and kept as the single source of truth.
 - Requests and responses have a defined shape; validate both sides of the boundary that you don't fully control.
 - Errors use one consistent format across the API, with a stable code the caller can act on and a readable message.
-- **Must:** Don't break things others depend on (fields, endpoints, CLI options, config names, events) without warning. Add new things, deprecate old ones, remove them later. Until the first customer installation this does not apply: no compatibility or migration code.
+- **Must:** Don't break things others depend on (fields, endpoints, CLI options, config names, events) without warning. Add new things, deprecate old ones, remove them later. Until the first customer installation this does not apply: no compatibility or migration code (owner decision 2026-12-13, recorded in #845).
 - Operations that may be retried (payments, submissions, webhooks) are idempotent.
 - Lists are paginated; inputs have size limits.
 
@@ -204,7 +204,7 @@ for attempt in 1..maxAttempts:
 ## 15. Documentation
 
 - The README says what the project is, how to run it, test it and configure it, in a few minutes of reading.
-- No comments in code (enforced by scripts/ci/check-no-comments.py); names and tests carry the meaning.
+- No comments in code (owner decision 2026-12-01, enforced by scripts/ci/check-no-comments.py); names and tests carry the meaning.
 - Write down important decisions and their reasons in a short note in the repo.
 - Note user-visible and breaking changes in a changelog or release notes.
 - Every `TODO` has an issue link or an owner. Public repos have a `LICENSE` file.

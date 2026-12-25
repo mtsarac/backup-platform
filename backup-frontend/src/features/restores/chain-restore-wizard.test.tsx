@@ -111,7 +111,7 @@ describe('chain restore wizard', () => {
     mount()
     await chooseLatest()
     fireEvent.click(screen.getByRole('radio', { name: /Belirli bir an/ }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Saat (sn dahil)' }), { target: { value: '14:35:07' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Saat (saniyesiyle)' }), { target: { value: '14:35:07' } })
     await waitFor(() => expect((screen.getByRole('button', { name: 'Devam et →' }) as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(screen.getByRole('button', { name: 'Devam et →' }))
     await screen.findByRole('heading', { name: 'Nereye ve nasıl geri yüklensin?' })
@@ -137,8 +137,8 @@ describe('chain restore wizard', () => {
     await waitFor(() => expect(screen.getByRole('radio', { name: /Belirli bir an/ })).toBeTruthy())
     fireEvent.click(screen.getByRole('radio', { name: /Belirli bir an/ }))
     await screen.findByText('Bütün gün, her an')
-    expect((screen.getByRole('textbox', { name: 'Saat (sn dahil)' }) as HTMLInputElement).value).toBe('00:00:00')
-    expect(screen.queryByText('Saati SS:DD:SS biçiminde yazın.')).toBeNull()
+    expect((screen.getByRole('textbox', { name: 'Saat (saniyesiyle)' }) as HTMLInputElement).value).toBe('00:00:00')
+    expect(screen.queryByText('Saati saat:dakika:saniye olarak yazın, örneğin 14:30:00.')).toBeNull()
   })
   it('uses the resolved chain anchor for a moment in an older chain', async () => {
     const olderPaths: RestorePointResolution['paths'] = [
@@ -189,7 +189,7 @@ describe('chain restore wizard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Devam et →' }))
     await screen.findByRole('heading', { name: 'Nereye ve nasıl geri yüklensin?' })
     await continueFromTarget()
-    await screen.findByText('Bu yedek için kaynak sunucunun saat dilimi bilinmiyor, bu yüzden belirli bir zamana dönülemez. En son noktaya dönün ya da yeni bir tam yedek alın.')
+    await screen.findByText('Bu yedek için kaynak sunucunun saat dilimi bilinmiyor, bu yüzden belirli bir ana dönülemez. En son hali seçin ya da yeni bir tam yedek alın.')
     expect(screen.queryByText('source-time-zone-unknown')).toBeNull()
   })
 
@@ -242,9 +242,9 @@ describe('chain restore wizard', () => {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/tenants/tenant-a/backup-jobs/job-1/restore?at=2026-11-10T11:35:07.000Z']}>
       <Routes><Route path="/tenants/:tenantId/backup-jobs/:id/restore" element={<ChainRestoreWizard tenantId="tenant-a" job={job} initialAt="2026-11-10T11:35:07.000Z" />} /></Routes>
     </MemoryRouter></QueryClientProvider>)
-    await screen.findByRole('textbox', { name: 'Saat (sn dahil)' })
+    await screen.findByRole('textbox', { name: 'Saat (saniyesiyle)' })
     expect((screen.getByRole('radio', { name: /Belirli bir an/ }) as HTMLInputElement).checked).toBe(true)
-    expect((screen.getByRole('textbox', { name: 'Saat (sn dahil)' }) as HTMLInputElement).value).toBe('14:35:07')
+    expect((screen.getByRole('textbox', { name: 'Saat (saniyesiyle)' }) as HTMLInputElement).value).toBe('14:35:07')
   })
   it('confirms a repeated DST hour once with the moment shown once', async () => {
     const nyJob = { ...job, plan: { entries: [{ ...job.plan!.entries[0]!, schedule: { ...job.plan!.entries[0]!.schedule, timeZone: 'America/New_York' } }] } } as BackupJob
@@ -259,7 +259,7 @@ describe('chain restore wizard', () => {
     </MemoryRouter></QueryClientProvider>)
     await screen.findByText(/13:00 \(UTC-05:00\)/)
     fireEvent.click(screen.getByRole('radio', { name: /Belirli bir an/ }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Saat (sn dahil)' }), { target: { value: '01:30:00' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Saat (saniyesiyle)' }), { target: { value: '01:30:00' } })
     await waitFor(() => expect((screen.getByRole('button', { name: 'Devam et →' }) as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(screen.getByRole('button', { name: 'Devam et →' }))
     expect(screen.getByText('Saat değişiminde geri yükleme anını onayla')).toBeTruthy()
@@ -297,7 +297,7 @@ describe('chain restore wizard', () => {
     await screen.findByText('Kullanılacak yedekler')
     fireEvent.click(screen.getByRole('button', { name: 'Geri yüklemeyi başlat' }))
     expect(await screen.findByRole('heading', { name: 'Nereye ve nasıl geri yüklensin?' })).toBeTruthy()
-    expect(screen.getByText('Seçilen geri yükleme yolu artık kullanılamıyor.')).toBeTruthy()
+    expect(screen.getByText('Seçtiğiniz ana artık dönülemiyor. Başka bir an seçin.')).toBeTruthy()
   })
 
   it('shows the effective moment from the precheck when a new backup arrives before approval', async () => {
@@ -393,7 +393,7 @@ describe('chain restore wizard', () => {
     const dayButton = await screen.findByRole('button', { name: `${formatDay(older.day)}, geri yükleme noktası var` })
     expect((dayButton as HTMLButtonElement).disabled).toBe(false)
     fireEvent.click(dayButton)
-    fireEvent.change(screen.getByRole('textbox', { name: 'Saat (sn dahil)' }), { target: { value: '02:00:00' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Saat (saniyesiyle)' }), { target: { value: '02:00:00' } })
     await waitFor(() => expect((screen.getByRole('button', { name: 'Devam et →' }) as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(screen.getByRole('button', { name: 'Devam et →' }))
     await screen.findByRole('heading', { name: 'Nereye ve nasıl geri yüklensin?' })
@@ -469,13 +469,13 @@ describe('chain restore wizard month paging', () => {
     const { fulls, monthDay } = mountMonthFixture()
     mount(undefined, monthDay(-2))
     fireEvent.click(await screen.findByRole('radio', { name: /Belirli bir an/ }))
-    await screen.findByText('Yalnızca 02:00')
+    await screen.findByText('Yalnızca 02:00 anı')
     const previous = () => screen.getByRole('button', { name: 'Geri yükleme noktaları olan günler Önceki ay' })
     const before = vi.mocked(ChainApi.getRestorePoints).mock.calls.length
     fireEvent.click(previous())
     await waitFor(() => expect(vi.mocked(ChainApi.getRestorePoints).mock.calls.slice(before).some(call =>
       !call[2].latest && !call[2].at && Date.parse(call[2].from) > Date.parse(fulls[1]!.at) && Date.parse(call[2].to) < Date.parse(fulls[0]!.at))).toBe(true))
-    expect(screen.getByText('Yalnızca 02:00')).toBeTruthy()
+    expect(screen.getByText('Yalnızca 02:00 anı')).toBeTruthy()
     expect(screen.queryByText('Bu günde geri yükleme noktası yok.')).toBeNull()
   })
 
@@ -517,9 +517,9 @@ describe('chain restore wizard month paging', () => {
     })
     mount()
     fireEvent.click(await screen.findByRole('radio', { name: /Belirli bir an/ }))
-    await screen.findByText('Yalnızca 02:00')
+    await screen.findByText('Yalnızca 02:00 anı')
     fireEvent.click(await screen.findByRole('button', { name: `${formatDay(secondDay)}, geri yükleme noktası var` }))
-    expect(screen.getByText('Yalnızca 05:00')).toBeTruthy()
+    expect(screen.getByText('Yalnızca 05:00 anı')).toBeTruthy()
     expect(screen.queryByText('Bu günde geri yükleme noktası yok.')).toBeNull()
   })
 })

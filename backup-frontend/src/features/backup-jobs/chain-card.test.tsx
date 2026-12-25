@@ -43,7 +43,7 @@ describe('chain card', () => {
     ])
     render(<MemoryRouter><ChainCard job={job} resolution={withGap} /></MemoryRouter>)
     expect(screen.getByText('Kesintisiz')).toBeInTheDocument()
-    expect(screen.getByText(/2 aralık/)).toBeInTheDocument()
+    expect(screen.getByText(/2 ayrı aralık/)).toBeInTheDocument()
     expect(screen.getByText(/Tam yedek: 1 · Fark yedeği: 3 · İşlem günlüğü yedeği: 2/)).toBeInTheDocument()
     expect(screen.queryByText(/yol/)).not.toBeInTheDocument()
   })

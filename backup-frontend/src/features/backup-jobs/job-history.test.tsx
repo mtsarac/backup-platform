@@ -19,7 +19,7 @@ describe('typed job history', () => {
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><JobHistory jobId="job-a" /></MemoryRouter></QueryClientProvider>)
     expect(await screen.findByRole('link', { name: /2026/ })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-1')
     expect(getHistory).toHaveBeenCalledWith('tenant-a', 'job-a', { page: 1, pageSize: 4 }, expect.anything())
-    expect(screen.getByText('Çakışma nedeniyle atlandı')).toBeInTheDocument()
+    expect(screen.getByText('Önceki yedek sürdüğü için atlandı')).toBeInTheDocument()
     expect(screen.getByText('Atlanan zamanlama')).toBeInTheDocument()
     expect(screen.getAllByText('Yedekleme').length).toBeGreaterThan(0)
     expect(screen.getByText(/MB/)).toBeInTheDocument()

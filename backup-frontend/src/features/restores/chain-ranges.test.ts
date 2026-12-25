@@ -20,7 +20,7 @@ describe('plain-language ranges from API ranges', () => {
   it('says all day for a fully covered day ending at the next midnight', () => {
     const data = resolution([[{ earliestAt: '2026-12-23T21:00:00Z', latestAt: '2026-12-24T21:00:00Z' }]])
     const day = dayRangesFromResolution(data, '2026-12-24', 'Europe/Istanbul')
-    expect(day.ranges).toEqual([{ kind: 'full-day', start: '', end: '', conservative: false, dataOnly: false }])
+    expect(day.ranges).toEqual([{ kind: 'full-day', start: '', end: '', conservative: false }])
   })
 
   it('shows only the discrete points of a full plus differential path without logs', () => {

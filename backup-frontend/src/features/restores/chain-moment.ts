@@ -18,7 +18,6 @@ export interface DayRange {
   readonly start: string
   readonly end: string
   readonly conservative: boolean
-  readonly dataOnly: boolean
 }
 
 export interface DayGap {
@@ -138,7 +137,6 @@ interface ApiRange {
   readonly earliestAt: number
   readonly latestAt: number
   readonly conservative: boolean
-  readonly dataOnly: boolean
 }
 
 function apiRanges(resolution: RestorePointResolution): ApiRange[] {
@@ -146,7 +144,6 @@ function apiRanges(resolution: RestorePointResolution): ApiRange[] {
     earliestAt: Date.parse(range.earliestAt),
     latestAt: Date.parse(range.latestAt),
     conservative: path.latestIsConservative && Math.floor(Date.parse(range.latestAt) / 1000) === Math.floor(Date.parse(path.latestAt) / 1000),
-    dataOnly: path.kind === 'DataOnly',
   }))).sort((left, right) => left.earliestAt - right.earliestAt || left.latestAt - right.latestAt)
   const merged: ApiRange[] = []
   for (const range of all) {
@@ -156,7 +153,6 @@ function apiRanges(resolution: RestorePointResolution): ApiRange[] {
         earliestAt: last.earliestAt,
         latestAt: Math.max(last.latestAt, range.latestAt),
         conservative: last.conservative || range.conservative,
-        dataOnly: last.dataOnly && range.dataOnly,
       }
     } else merged.push(range)
   }
@@ -184,7 +180,6 @@ export function dayRangesFromResolution(resolution: RestorePointResolution, day:
       start: fullDay ? '' : dayTime(start, timeZone, to),
       end: fullDay ? '' : isPoint ? dayTime(start, timeZone, to) : dayTime(end, timeZone, to),
       conservative: range.conservative && end >= range.latestAt,
-      dataOnly: range.dataOnly,
     })
   }
   const gaps: DayGap[] = []
