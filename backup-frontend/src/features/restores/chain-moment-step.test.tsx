@@ -110,3 +110,12 @@ it('shows the approximate end for a last log without a valid restore time ending
   render(<ChainMomentStep {...props} resolution={fractional} day="2026-11-01" time="09:00:00" />)
   expect(screen.getByText(/Aralığın sonu yaklaşıktır/)).toBeTruthy()
 })
+
+it('says when the displayed month has no restore points and disables Continue when day is cleared', () => {
+  render(<ChainMomentStep {...props}
+    resolution={{ paths: [], target: null, restoreOnlyByDownload: false }}
+    day="" time="" candidates={[]} targetResolution={null} month="2026-10" monthLoading={false} />)
+  expect(screen.getByText('Bu ayda geri yükleme noktası yok.')).toBeTruthy()
+  expect(screen.queryByText('Saati SS:DD:SS biçiminde yazın.')).toBeNull()
+  expect((screen.getByRole('button', { name: 'Devam et →' }) as HTMLButtonElement).disabled).toBe(true)
+})

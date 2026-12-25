@@ -465,18 +465,21 @@ describe('chain restore wizard month paging', () => {
     expect(latestText()).toContain('10 Ara 2026 02:00')
   })
 
-  it('keeps the chosen day ranges when another month is shown', async () => {
+  it('says when a month has no restore points, clears the old day and time, and disables Continue', async () => {
     const { fulls, monthDay } = mountMonthFixture()
     mount(undefined, monthDay(-2))
     fireEvent.click(await screen.findByRole('radio', { name: /Belirli bir an/ }))
     await screen.findByText('Yalnızca 02:00 anı')
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Devam et →' }) as HTMLButtonElement).disabled).toBe(false))
     const previous = () => screen.getByRole('button', { name: 'Geri yükleme noktaları olan günler Önceki ay' })
     const before = vi.mocked(ChainApi.getRestorePoints).mock.calls.length
     fireEvent.click(previous())
     await waitFor(() => expect(vi.mocked(ChainApi.getRestorePoints).mock.calls.slice(before).some(call =>
       !call[2].latest && !call[2].at && Date.parse(call[2].from) > Date.parse(fulls[1]!.at) && Date.parse(call[2].to) < Date.parse(fulls[0]!.at))).toBe(true))
-    expect(screen.getByText('Yalnızca 02:00 anı')).toBeTruthy()
-    expect(screen.queryByText('Bu günde geri yükleme noktası yok.')).toBeNull()
+    expect(await screen.findByText('Bu ayda geri yükleme noktası yok.')).toBeTruthy()
+    expect((screen.getByRole('textbox', { name: 'Saat (saniyesiyle)' }) as HTMLInputElement).value).toBe('')
+    expect(screen.queryByText(formatDay(fulls[0]!.day))).toBeNull()
+    expect((screen.getByRole('button', { name: 'Devam et →' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('stops paging at the earliest restorable month and at the latest point month', async () => {

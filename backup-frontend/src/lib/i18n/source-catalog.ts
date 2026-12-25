@@ -4103,6 +4103,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Gün seçin": { tr: "Gün seçin", en: "Choose a day" },
   "Geri yükleme noktaları olan günler": { tr: "Geri yükleme noktaları olan günler", en: "Days with restore points" },
   "Noktalı günlerde geri yükleme noktası vardır.": { tr: "Noktalı günlerde geri yükleme noktası vardır.", en: "Marked days have restore points." },
+  "Bu ayda geri yükleme noktası yok.": { tr: "Bu ayda geri yükleme noktası yok.", en: "No restore points in this month." },
+  "Önce geri yükleme noktası olan bir gün seçin.": { tr: "Önce geri yükleme noktası olan bir gün seçin.", en: "Select a day with restore points first." },
   "Saat (sn dahil)": { tr: "Saat (saniyesiyle)", en: "Time (including seconds)" },
   "Saat dilimi: {0}": { tr: "Saat dilimi: {0}", en: "Time zone: {0}" },
   "Saati SS:DD:SS biçiminde yazın.": { tr: "Saati saat:dakika:saniye olarak yazın, örneğin 14:30:00.", en: "Enter the time as hours:minutes:seconds, for example 14:30:00." },
