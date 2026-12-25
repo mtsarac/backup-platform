@@ -1,6 +1,7 @@
 import path from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { i18nCatalog } from './scripts/i18n-catalog.ts'
 import { defineConfig, type Plugin } from 'vite'
 import { iconVersion, versionIconLinks } from './scripts/icon-version.ts'
 
@@ -14,7 +15,7 @@ function versionedIconLinks(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), versionedIconLinks()],
+  plugins: [react(), tailwindcss(), versionedIconLinks(), i18nCatalog()],
   server: {
     proxy: {
       '/api': {

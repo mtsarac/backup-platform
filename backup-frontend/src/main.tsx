@@ -4,11 +4,22 @@ import './index.css'
 import App from './App.tsx'
 import { Providers } from './lib/providers'
 import { loadFeatureFlags } from './features/feature-flags/feature-flags'
+import { ThemeProvider } from './components/theme-provider'
+import { LanguageLoadError } from './lib/i18n/load-error'
+import { currentLanguage, loadLanguage } from './lib/i18n/runtime'
 
-void loadFeatureFlags().then(() => createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <Providers>
-      <App />
-    </Providers>
-  </StrictMode>,
-))
+const root = createRoot(document.getElementById('root')!)
+void Promise.all([loadLanguage(currentLanguage()), loadFeatureFlags()]).then(
+  () => root.render(
+    <StrictMode>
+      <Providers>
+        <App />
+      </Providers>
+    </StrictMode>,
+  ),
+  () => root.render(
+    <ThemeProvider>
+      <LanguageLoadError />
+    </ThemeProvider>,
+  ),
+)

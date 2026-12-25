@@ -20,5 +20,5 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": true
   },
-  "include": ["vite.config.ts", "scripts/icon-version.ts", "scripts/check-icon-versions.ts"]
+  "include": ["vite.config.ts", "scripts/icon-version.ts", "scripts/check-icon-versions.ts", "scripts/i18n-catalog.ts"]
 }
