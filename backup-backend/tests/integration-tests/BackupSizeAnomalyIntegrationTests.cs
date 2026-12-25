@@ -237,6 +237,11 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         Assert.Empty(await _world.EventsAsync(agent.TenantId));
     }
 
+    private const string SizeAnomalySubject = "Yedek boyutunda olağandışı değişim";
+
+    private static string Subject(string raw) =>
+        MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(raw))).Subject ?? "";
+
     private sealed class CapturedLogger : Microsoft.Extensions.Logging.ILogger<BackupPlatform.Infrastructure.Backups.PostgreSqlBackupRunPlatformStore>
     {
         public List<string> Errors { get; } = [];
@@ -264,7 +269,7 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         var run = await CompleteStoreAsync(agent, job, 500);
         Assert.Equal(2, (await _world.DeliveriesAsync(agent.TenantId)).Count);
         Assert.Equal(2, await _world.DeliverAsync());
-        Assert.Contains("Backup size anomaly", Assert.Single(smtp.Messages));
+        Assert.Contains(SizeAnomalySubject, Subject(Assert.Single(smtp.Messages)));
         using var payload = JsonDocument.Parse(Assert.Single(hook.Requests).Body);
         var webhook = payload.RootElement;
         Assert.Equal("backup_size_anomaly", webhook.GetProperty("type").GetString());
@@ -420,7 +425,7 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         Assert.Equal(2, (await _world.EventsAsync(tenant)).Count);
         Assert.Equal(4, await _world.DeliverAsync());
         Assert.Equal(2, smtp.Messages.Count);
-        Assert.Contains(smtp.Messages, message => message.Contains("Backup size anomaly", StringComparison.Ordinal));
+        Assert.Contains(smtp.Messages, message => Subject(message).Contains(SizeAnomalySubject, StringComparison.Ordinal));
         Assert.Equal(new[] { "backup_size_anomaly", "storage_capacity_critical" }, hook.Requests.Select(request =>
         {
             using var payload = JsonDocument.Parse(request.Body);

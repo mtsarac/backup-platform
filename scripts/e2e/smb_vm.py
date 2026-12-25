@@ -479,15 +479,22 @@ def scenario(lab, record):
     cut_job = lab.job("smb-network-cut", ["big"], connection, agent)
     run_id, _ = lab.start_upload(cut_job)
     lab.set_link("down")
-    time.sleep(SECONDS_WITHOUT_NETWORK)
-    interrupted = lab.get(f"/backup-runs/{run_id}")
+    cut_at = time.time()
+    during = []
+
+    def paused_during_the_cut():
+        status = lab.get(f"/backup-runs/{run_id}")["status"]
+        if during[-1:] != [status]:
+            during.append(status)
+            print(f"run status {status} during the cut", flush=True)
+        return "Paused" in during and time.time() - cut_at >= SECONDS_WITHOUT_NETWORK
+    wait_for("the cut to pause the run", paused_during_the_cut, SECONDS_WITHOUT_NETWORK * 2, 2)
     lab.set_link("up")
-    assert interrupted["status"] == "Paused", f"the cut did not interrupt the upload, the run was {interrupted['status']}"
     wait_for("the SMB port", lambda: port_open(lab.host, 445), 300, 5)
     seen = lab.wait_for_success(run_id)
     time.sleep(SECONDS_FOR_LATE_CLEANUP)
     only_final_file(before_cut, lab.listing(), lab.artifact_size(run_id))
-    record.result("C10", "PASS", f"link down for {SECONDS_WITHOUT_NETWORK} seconds, run was {interrupted['status']} when it came back, "
+    record.result("C10", "PASS", f"link down for {SECONDS_WITHOUT_NETWORK} seconds, run was {' then '.join(during)} during the cut, "
                                 f"then {' then '.join(seen)}, only the final file added")
 
 

@@ -81,10 +81,16 @@ public sealed class SmbResumedUploadTests
                 RecordCheckpointAsync = (checkpoint, _) => { recorded?.Add(checkpoint.ProviderState); return Task.CompletedTask; }
             }, null, new SmbCredential("user", "password"), default);
 
-    private sealed class FakeShare : ISmbSession, ISMBFileStore
+    internal sealed class FakeShare : ISmbSession, ISMBFileStore
     {
         public Dictionary<string, List<byte>> Files { get; } = [];
         public string? Held { get; init; }
+        public Func<NTStatus?>? OnWrite { get; init; }
+        public Func<NTStatus?>? OnFlush { get; init; }
+        public bool Aborted { get; private set; }
+        public TaskCompletionSource Released { get; } = new();
+        public void Abort() { Aborted = true; Released.TrySetResult(); }
+        private void Connected() { if (Aborted) throw new InvalidOperationException("The client is no longer connected"); }
         public ISMBFileStore Store => this;
         public uint MaxWriteSize => 65536;
         public uint MaxReadSize => 65536;
@@ -127,6 +133,9 @@ public sealed class SmbResumedUploadTests
 
         public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, byte[] data)
         {
+            Connected();
+            numberOfBytesWritten = 0;
+            if (OnWrite?.Invoke() is { } scripted) return scripted;
             var bytes = Files[((Handle)handle).Path];
             while (bytes.Count < offset + data.Length) bytes.Add(0);
             for (var index = 0; index < data.Length; index++) bytes[(int)offset + index] = data[index];
@@ -136,6 +145,7 @@ public sealed class SmbResumedUploadTests
 
         public NTStatus SetFileInformation(object handle, FileInformation information)
         {
+            Connected();
             var file = (Handle)handle;
             if (information is FileRenameInformationType2 rename)
             {
@@ -150,11 +160,16 @@ public sealed class SmbResumedUploadTests
 
         public NTStatus CloseFile(object handle)
         {
+            Connected();
             if (handle is Handle { Delete: true } file) Files.Remove(file.Path);
             return NTStatus.STATUS_SUCCESS;
         }
 
-        public NTStatus FlushFileBuffers(object handle) => NTStatus.STATUS_SUCCESS;
+        public NTStatus FlushFileBuffers(object handle)
+        {
+            Connected();
+            return OnFlush?.Invoke() ?? NTStatus.STATUS_SUCCESS;
+        }
         public void Dispose() { }
         public NTStatus Disconnect() => NTStatus.STATUS_SUCCESS;
         public NTStatus ReadFile(out byte[] data, object handle, long offset, int maxCount) => throw new NotSupportedException();
