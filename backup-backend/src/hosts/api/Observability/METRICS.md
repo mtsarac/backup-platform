@@ -43,7 +43,7 @@ them:
 |--------|---------|-----------------------------------|
 | `http_client_request_duration_seconds` | duration of one outgoing request, histogram | `http_request_method`, `http_response_status_code`, `url_scheme`, `le` on buckets |
 | `http_client_request_time_in_queue_seconds` | time an outgoing request waits for a connection, histogram | `http_request_method`, `url_scheme`, `le` on buckets |
-| `http_client_connection_duration_seconds` | time to open one outgoing connection, histogram | `url_scheme`, `le` on buckets |
+| `http_client_connection_duration_seconds` | how long an established outgoing connection lived, histogram | `url_scheme`, `le` on buckets |
 | `http_client_active_requests` | outgoing requests in flight right now | `http_request_method`, `url_scheme` |
 | `http_client_open_connections` | outgoing connections open right now | `url_scheme` |
 
@@ -65,6 +65,10 @@ duration lands in a stream without that label.
 - `dotnet_exceptions_total` is process-wide: one series per exception type the test
   process has seen, including tests that ran before this class. It is excluded from
   the count because the host cannot bound it.
+- The same process-wide problem applies to `http_client_*`: a parallel test's
+  POST or 404 adds its own streams, so the count includes only the stream the
+  bound test itself makes (GET, http, 200, plus the methodless http series).
+  The label check still covers every `http_client_*` line.
 
 ## What does not grow
 

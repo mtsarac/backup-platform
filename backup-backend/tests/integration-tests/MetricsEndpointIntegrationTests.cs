@@ -104,8 +104,10 @@ public sealed class MetricsEndpointIntegrationTests(PostgreSqlFixture fixture) :
         using var client = await listener.AcceptTcpClientAsync();
         var stream = client.GetStream();
         using var reader = new System.IO.StreamReader(stream, System.Text.Encoding.ASCII, leaveOpen: true);
+        var requestLine = await reader.ReadLineAsync();
         while (await reader.ReadLineAsync() is { Length: > 0 }) { }
-        await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray());
+        var status = requestLine is not null && requestLine.StartsWith("POST ", StringComparison.Ordinal) ? "404 Not Found" : "200 OK";
+        await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
     }
 
     private static async Task<HttpResponseMessage> GetAsync(HttpClient client, string path, string? token = null)
@@ -124,7 +126,18 @@ public sealed class MetricsEndpointIntegrationTests(PostgreSqlFixture fixture) :
 
     private static int SeriesCount(string document) => document.Split('\n')
         .Count(line => line.Length != 0 && !line.StartsWith('#')
-            && !line.StartsWith("dotnet_exceptions_total", StringComparison.Ordinal));
+            && !line.StartsWith("dotnet_exceptions_total", StringComparison.Ordinal)
+            && IsCountedHttpClientSeries(line));
+
+    private static bool IsCountedHttpClientSeries(string line)
+    {
+        if (!line.StartsWith("http_client_", StringComparison.Ordinal)) return true;
+        if (!line.Contains("url_scheme=\"http\"", StringComparison.Ordinal)) return false;
+        if (line.Contains("http_request_method=\"", StringComparison.Ordinal)
+            && !line.Contains("http_request_method=\"GET\"", StringComparison.Ordinal)) return false;
+        return !line.Contains("http_response_status_code=\"", StringComparison.Ordinal)
+            || line.Contains("http_response_status_code=\"200\"", StringComparison.Ordinal);
+    }
 
     private static string[] TagKeys(string line)
     {
@@ -304,13 +317,22 @@ public sealed class MetricsEndpointIntegrationTests(PostgreSqlFixture fixture) :
         listener.Start();
         try
         {
-            var serving = RespondOnceAsync(listener);
+            var address = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/";
             using (var probe = new HttpClient())
-            using (var response = await probe.GetAsync($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/"))
             {
-                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                var servingGet = RespondOnceAsync(listener);
+                using (var response = await probe.GetAsync(address))
+                {
+                    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                }
+                await servingGet;
+                var servingPost = RespondOnceAsync(listener);
+                using (var response = await probe.PostAsync(address, new ByteArrayContent([])))
+                {
+                    Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+                }
+                await servingPost;
             }
-            await serving;
         }
         finally
         {
@@ -318,6 +340,9 @@ public sealed class MetricsEndpointIntegrationTests(PostgreSqlFixture fixture) :
         }
         var document = await ScrapeAsync(world.Anonymous, Token);
         AssertLabels(document);
+        Assert.Contains(document.Split('\n'), line => line.StartsWith("http_client_request_duration_seconds_bucket", StringComparison.Ordinal)
+            && line.Contains("http_request_method=\"POST\"", StringComparison.Ordinal)
+            && line.Contains("http_response_status_code=\"404\"", StringComparison.Ordinal));
         var series = SeriesCount(document);
         Assert.True(series <= MetricsSeriesBound.FixedSeries,
             $"{series} series exceeds the documented bound {MetricsSeriesBound.FixedSeries} (hosts/api/Observability/METRICS.md).");
