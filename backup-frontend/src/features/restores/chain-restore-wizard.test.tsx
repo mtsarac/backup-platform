@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { execFileSync } from 'node:child_process'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import axe from 'axe-core'
 import type { RestoreView } from './types'
@@ -15,6 +16,7 @@ import type { RestorePlanPrecheckView, RestorePointResolution, RestoreTargetsRes
 const tenancy = vi.hoisted(() => ({ tenantId: 'tenant-a' }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => tenancy }))
 vi.mock('./api', async (importOriginal) => ({ ...await importOriginal<typeof ChainApi>(), getRestorePoints: vi.fn(), precheckChainRestore: vi.fn(), startChainRestore: vi.fn(), startRestorePrecheck: vi.fn(), getRestoreTargets: vi.fn(), getRestore: vi.fn(), getRestores: vi.fn(), startRestoreDiscovery: vi.fn() }))
+import { resolveLocalTime, wallClock } from './chain-moment'
 import { formatDay } from '@/lib/format'
 
 const job: BackupJob = {
@@ -163,12 +165,14 @@ describe('chain restore wizard', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Devam et →' })) })
     await waitFor(() => expect(ChainApi.precheckChainRestore).toHaveBeenCalledWith('tenant-a', 'job-1', expect.objectContaining({ anchorPrecheckId: 'anchor-precheck-1' })))
   })
-  it('never asks for more than the server limit and can navigate back to older months', async () => {
+  it('never asks for more than the server limit when paging back to an old window', async () => {
     mount(undefined, '2020-01-01T00:00:00Z')
     await screen.findByRole('radio', { name: /Belirli bir an/ })
+    const initialFrom = vi.mocked(ChainApi.getRestorePoints).mock.calls.find(call => !call[2].latest && !call[2].at)![2].from
     fireEvent.click(screen.getByRole('radio', { name: /Belirli bir an/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Geri yükleme noktaları olan günler Önceki ay' }))
-    await waitFor(() => expect(vi.mocked(ChainApi.getRestorePoints).mock.calls.some(call => /2026-10/.test(call[2].from))).toBe(true))
+    await waitFor(() => expect(vi.mocked(ChainApi.getRestorePoints).mock.calls.some(call =>
+      !call[2].latest && !call[2].at && Date.parse(call[2].from) < Date.parse(initialFrom))).toBe(true))
     for (const call of vi.mocked(ChainApi.getRestorePoints).mock.calls) {
       const { from, to } = call[2]
       expect(Date.parse(to) - Date.parse(from)).toBeLessThanOrEqual(366 * 86_400_000)
@@ -309,9 +313,10 @@ describe('chain restore wizard', () => {
     expect(screen.queryByText(/17:35:00 \(UTC\+03:00\)/)).toBeNull()
   })
 
-  it('formats a calendar day without shifting it to the previous day in a western time zone', () => {
-    expect(formatDay('2026-11-10')).toContain('10')
-    expect(formatDay('2026-11-10')).not.toMatch(/9 Kas|9 November/)
+  it('formats a calendar day without shifting it to the previous day in New York', () => {
+    const output = execFileSync('bun', ['-e', 'import { formatDay } from "./src/lib/format.ts"; console.log(formatDay("2026-11-10"))'],
+      { env: { ...process.env, TZ: 'America/New_York' }, encoding: 'utf8' })
+    expect(output.trim()).toContain('10 Kasım')
   })
 
   it('sends trustServerCertificate true on the first trust confirmation', async () => {
@@ -346,5 +351,55 @@ describe('chain restore wizard', () => {
     mount()
     await chooseLatest()
     await waitFor(() => expect(ChainApi.getRestoreTargets).not.toHaveBeenCalled())
+  })
+
+  it('loads older months and confirms a restore in a month two pages back', async () => {
+    const zone = 'Europe/Istanbul'
+    const current = wallClock(new Date(), zone).day
+    const monthDay = (offset: number) => {
+      const date = new Date(Number(current.slice(0, 4)), Number(current.slice(5, 7)) - 1 + offset, 10)
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-10`
+    }
+    const days = [monthDay(0), monthDay(-1), monthDay(-2)]
+    const atOf = (day: string) => resolveLocalTime(day, '02:00:00', zone)[0]!.utc
+    const fulls = days.map((day, index) => ({ day, at: atOf(day), artifactId: `anchor-${index}` }))
+    const pathFor = (full: typeof fulls[number]): RestorePointResolution['paths'][number] => ({
+      ...paths[0]!, chainId: `chain-${full.artifactId}`, anchorArtifactId: full.artifactId,
+      earliestAt: full.at, latestAt: full.at,
+      ranges: [{ earliestAt: full.at, latestAt: full.at }],
+    })
+    vi.mocked(ChainApi.getRestorePoints).mockImplementation(async (_tenantId, _jobId, params) => {
+      const from = Date.parse(params.from)
+      const to = Date.parse(params.to)
+      const inWindow = fulls.filter((full) => Date.parse(full.at) >= from && Date.parse(full.at) <= to)
+      const found = params.at ? fulls.find((full) => full.at === params.at) : undefined
+      return {
+        paths: (params.at ? found ? [pathFor(found)] : [] : inWindow.map(pathFor)),
+        target: found ? { outcome: 'Covered', requestedAt: params.at!, effectiveAt: params.at!, chainId: `chain-${found.artifactId}`,
+          members: [{ ...anchorMember, artifactId: found.artifactId }], nearestBefore: null, nearestAfter: null, reason: null } : null,
+        restoreOnlyByDownload: false,
+      }
+    })
+    mount()
+    await screen.findByRole('radio', { name: /En son hal/ })
+    fireEvent.click(screen.getByRole('radio', { name: /En son hal/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /Belirli bir an/ }))
+    const previous = () => screen.getByRole('button', { name: 'Geri yükleme noktaları olan günler Önceki ay' })
+    fireEvent.click(previous())
+    fireEvent.click(previous())
+    const older = fulls[2]!
+    await waitFor(() => expect(vi.mocked(ChainApi.getRestorePoints).mock.calls.some(call =>
+      Date.parse(call[2].from) <= Date.parse(older.at) && Date.parse(call[2].to) >= Date.parse(older.at) && !call[2].at && !call[2].latest)).toBe(true))
+    const dayButton = await screen.findByRole('button', { name: `${formatDay(older.day)}, geri yükleme noktası var` })
+    expect((dayButton as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.click(dayButton)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Saat (sn dahil)' }), { target: { value: '02:00:00' } })
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Devam et →' }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Devam et →' }))
+    await screen.findByRole('heading', { name: 'Nereye ve nasıl geri yüklensin?' })
+    await continueFromTarget()
+    fireEvent.click(await screen.findByRole('button', { name: 'Geri yüklemeyi başlat' }))
+    await waitFor(() => expect(ChainApi.startChainRestore).toHaveBeenCalledWith('tenant-a', 'job-1',
+      expect.objectContaining({ precheckId: 'precheck-1' }), expect.any(String)))
   })
 })

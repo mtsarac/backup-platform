@@ -32,21 +32,22 @@ public sealed record BackupChainMetadata
         DatabaseFamilyId = databaseFamilyId;
         RecoveryForkId = recoveryForkId;
         ForkPointLsn = forkPointLsn;
-        if (backupType == BackupTypes.TransactionLog)
+        var finishedRaw = backupFinishedAt.ToUniversalTime();
+        if (backupType == BackupTypes.TransactionLog && !hasBulkLoggedData)
         {
-            BackupFinishedAt = backupFinishedAt.ToUniversalTime();
+            BackupFinishedAt = finishedRaw;
             LastValidRestoreTime = lastValidRestoreTime?.ToUniversalTime();
         }
         else
         {
-            var finished = backupFinishedAt.ToUniversalTime();
-            var remainder = finished.UtcTicks % TimeSpan.TicksPerSecond;
-            BackupFinishedAt = remainder == 0 ? finished : new(finished.UtcTicks + TimeSpan.TicksPerSecond - remainder, TimeSpan.Zero);
+            var remainder = finishedRaw.UtcTicks % TimeSpan.TicksPerSecond;
+            BackupFinishedAt = remainder == 0 ? finishedRaw : new(finishedRaw.UtcTicks + TimeSpan.TicksPerSecond - remainder, TimeSpan.Zero);
             if (lastValidRestoreTime is { } valid)
             {
                 var utc = valid.ToUniversalTime();
-                var floored = new DateTimeOffset(utc.UtcTicks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, TimeSpan.Zero);
-                LastValidRestoreTime = floored >= BackupFinishedAt ? floored : BackupFinishedAt;
+                var validRemainder = utc.UtcTicks % TimeSpan.TicksPerSecond;
+                var ceiling = validRemainder == 0 ? utc : new(utc.UtcTicks + TimeSpan.TicksPerSecond - validRemainder, TimeSpan.Zero);
+                LastValidRestoreTime = backupType == BackupTypes.TransactionLog ? ceiling : ceiling >= BackupFinishedAt ? ceiling : BackupFinishedAt;
             }
         }
         RecoveryModel = recoveryModel;

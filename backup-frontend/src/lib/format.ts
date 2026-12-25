@@ -1,5 +1,5 @@
-import { parseDay } from '@/components/ui/calendar-day'
-import { currentLocale, tx } from '@/lib/i18n'
+import { parseDay } from '../components/ui/calendar-day'
+import { currentLocale, tx } from './i18n'
 
 const MISSING = '-'
 

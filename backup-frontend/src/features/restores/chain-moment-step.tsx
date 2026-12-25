@@ -30,6 +30,7 @@ export interface ChainMomentStepProps {
   onCandidate: (utc: string) => void
   onSelectInstant: (utc: string) => void
   onBack: () => void
+  month?: string; onMonthChange?: (month: string) => void; monthLoading?: boolean
   onContinue: () => void
 }
 
@@ -42,7 +43,7 @@ function zoneTime(instant: string, timeZone: string): string {
   return `${formatDay(clock.day)} ${displayTime(clock.time)}`
 }
 
-export function ChainMomentStep({ timeZone, resolution, targetResolution, latestAt, choice, day, time, candidates, selectedCandidateUtc, pending, onChoice, onDay, onTime, onCandidate, onSelectInstant, onBack, onContinue }: ChainMomentStepProps) {
+export function ChainMomentStep({ timeZone, resolution, targetResolution, latestAt, choice, day, time, candidates, selectedCandidateUtc, pending, onChoice, onDay, onTime, onCandidate, onSelectInstant, onBack, onContinue, month, onMonthChange, monthLoading }: ChainMomentStepProps) {
   const data = resolution ?? emptyResolution
   const { ranges, gaps } = dayRangesFromResolution(data, day, timeZone)
   const marked = markedDays(data, timeZone)
@@ -77,7 +78,7 @@ export function ChainMomentStep({ timeZone, resolution, targetResolution, latest
       {choice === 'specific' && <div className="grid items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
         <div className="space-y-2">
           <p className="text-sm font-medium">{tx('Gün seçin')}</p>
-          <CalendarMonth label={tx('Geri yükleme noktaları olan günler')} value={day} markedDays={marked} allowedDays={marked} onDay={(picked) => onDay(dayValue(picked))} />
+          <CalendarMonth label={tx('Geri yükleme noktaları olan günler')} value={day} markedDays={marked} allowedDays={marked} onDay={(picked) => onDay(dayValue(picked))} month={month} onMonthChange={onMonthChange} daysDisabled={monthLoading} />
           <p className="text-xs text-muted-foreground">{tx('Noktalı günlerde geri yükleme noktası vardır.')}</p>
         </div>
 

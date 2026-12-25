@@ -88,3 +88,13 @@ describe('chain moment step', () => {
     expect(await axeViolations(container)).toEqual([])
   })
 })
+
+it('shows the approximate end for a last log without a valid restore time ending on a fraction', () => {
+  const fractional: RestorePointResolution = {
+    ...resolution,
+    paths: [{ ...resolution.paths[0]!, latestIsConservative: true, latestAt: '2026-11-01T18:30:00.700Z',
+      ranges: [{ earliestAt: '2026-11-01T06:00:00Z', latestAt: '2026-11-01T18:30:00Z' }] }],
+  }
+  render(<ChainMomentStep {...props} resolution={fractional} day="2026-11-01" time="09:00:00" />)
+  expect(screen.getByText(/Aralığın sonu yaklaşıktır/)).toBeTruthy()
+})

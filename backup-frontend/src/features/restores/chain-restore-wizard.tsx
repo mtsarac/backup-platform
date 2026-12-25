@@ -76,8 +76,9 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt, windo
   const [momentRejection, setMomentRejection] = useState<RestorePlanPrecheckView | null>(null)
   const dayTouched = useRef(Boolean(validInitialAt))
   const dayInitialized = useRef(Boolean(validInitialAt))
-  const monthDay = `${day.slice(0, 7)}-01`
-  const nextMonth = day.slice(5, 7) === '12' ? `${Number(day.slice(0, 4)) + 1}-01-01` : `${day.slice(0, 4)}-${String(Number(day.slice(5, 7)) + 1).padStart(2, '0')}-01`
+  const [shownMonth, setShownMonth] = useState(() => day.slice(0, 7))
+  const monthDay = `${shownMonth}-01`
+  const nextMonth = shownMonth.slice(5, 7) === '12' ? `${Number(shownMonth.slice(0, 4)) + 1}-01-01` : `${shownMonth.slice(0, 4)}-${String(Number(shownMonth.slice(5, 7)) + 1).padStart(2, '0')}-01`
   const monthBounds = dayBoundsInZone(monthDay, timeZone)
   const nextMonthBounds = dayBoundsInZone(nextMonth, timeZone)
   const monthRange = monthBounds && nextMonthBounds ? { from: monthBounds.fromUtc, to: nextMonthBounds.fromUtc } : latestRange
@@ -92,6 +93,7 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt, windo
     dayInitialized.current = true
     const initialDay = wallClock(latestAt, timeZone).day
     setDay(initialDay)
+    setShownMonth(initialDay.slice(0, 7))
     const ranges = dayRangesFromResolution(base.data ?? emptyResolution, initialDay, timeZone)
     setTime(ranges.ranges[0]?.start || '00:00:00')
   }, [latestAt, base.data, timeZone])
@@ -212,6 +214,7 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt, windo
     const clock = wallClock(utc, timeZone)
     dayTouched.current = true
     setDay(clock.day)
+    setShownMonth(clock.day.slice(0, 7))
     setTime(clock.time)
     setChosenUtc(utc)
     setMomentRejection(null)
@@ -370,7 +373,7 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt, windo
 
     {step === 'moment' && <>
       {base.isPending ? <Section title={tx('Hangi ana?')}><p role="status" className="text-sm text-muted-foreground">{tx('Yükleniyor…')}</p></Section>
-        : !base.isPending && paths.length === 0 && !base.isError ? <EmptyState message={tx('Bu iş için henüz geri yüklenebilir bir yedek yok.')} />
+        : !base.isFetching && paths.length === 0 && !base.isError ? <EmptyState message={tx('Bu iş için henüz geri yüklenebilir bir yedek yok.')} />
           : <>
             {momentError && <ErrorNotice title={tx('Geri yükleme noktaları alınamadı.')} error={momentError} onRetry={momentRetry} />}
             <ChainMomentStep
@@ -386,6 +389,7 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt, windo
               pending={base.isPending || targetQuery.isFetching || precheck.isPending}
               onChoice={(next) => next === 'latest' ? chooseLatest() : chooseSpecific()}
               onDay={pickDay}
+              month={shownMonth} onMonthChange={setShownMonth} monthLoading={base.isFetching}
               onTime={changeTime}
               onCandidate={pickCandidate}
               onSelectInstant={selectInstant}

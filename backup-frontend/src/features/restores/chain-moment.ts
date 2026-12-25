@@ -145,7 +145,7 @@ function apiRanges(resolution: RestorePointResolution): ApiRange[] {
   const all = resolution.paths.flatMap((path) => path.ranges.map((range) => ({
     earliestAt: Date.parse(range.earliestAt),
     latestAt: Date.parse(range.latestAt),
-    conservative: path.latestIsConservative && Date.parse(range.latestAt) === Date.parse(path.latestAt),
+    conservative: path.latestIsConservative && Math.floor(Date.parse(range.latestAt) / 1000) === Math.floor(Date.parse(path.latestAt) / 1000),
     dataOnly: path.kind === 'DataOnly',
   }))).sort((left, right) => left.earliestAt - right.earliestAt || left.latestAt - right.latestAt)
   const merged: ApiRange[] = []
