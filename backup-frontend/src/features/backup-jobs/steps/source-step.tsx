@@ -37,7 +37,7 @@ export function FileSourceGroup({ configuration, errors, onChange, agentId, brow
   if (!agentId || !browseSupported) return <FormGrid><Notice tone="info" title={tx('Dosya taraması bu bilgisayarda kullanılamıyor')}>{tx('Dosya ve klasör seçmek için bu bilgisayarın dosya taramasını desteklemesi gerekir. Bilgisayarın yeteneklerini Bilgisayarlar sayfasından kontrol edin.')}</Notice>{hint}</FormGrid>
   return <FormGrid>
     <FileTreePicker agentId={agentId} reference={configuration.database} error={pathError('configuration.database') ?? errors['configuration.database']}
-      onReferenceChange={database => onChange({ ...configuration, database })}
+      onReferenceChange={database => onChange({ ...configuration, database, files: { ...files, paths: [] } })}
       selectedPaths={files.paths}
       onSelectedChange={paths => onChange({ ...configuration, files: { ...files, paths } })} />
     {hint}

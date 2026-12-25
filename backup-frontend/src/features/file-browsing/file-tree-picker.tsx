@@ -29,7 +29,7 @@ export function FileTreePicker({ agentId, reference, onReferenceChange, selected
   return <div className="space-y-3 md:col-span-2">
     <SearchablePicker label={tx('Kaynak klasörü')} placeholder={tx('Kaynak seçin')} disabled={roots.isPending}
       options={rootEntries.map(entry => ({ value: entry.relativePath ?? '', label: rootLabel(entry) }))}
-      value={reference} onChange={value => { onReferenceChange(value); onSelectedChange([]) }} />
+      value={reference} onChange={onReferenceChange} />
     {error && <p role="alert" className="text-sm text-error">{error}</p>}
     {roots.isPending && <p role="status" className="text-sm text-muted-foreground">{tx('Kaynaklar yükleniyor…')}</p>}
     {roots.data?.status === 'failed' && <Notice tone="warning">{tx('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')}</Notice>}
