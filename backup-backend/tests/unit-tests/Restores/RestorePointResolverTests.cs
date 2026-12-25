@@ -577,4 +577,25 @@ public sealed class RestorePointResolverTests
         Assert.Equal((T0, T0.AddMinutes(30)), (SinglePath(resolution).EarliestAt, SinglePath(resolution).LatestAt));
         Assert.Equal([full.ArtifactId, idle.ArtifactId, next.ArtifactId], resolution.Target!.Members.Select(member => member.ArtifactId));
     }
+    [Fact]
+    public void Nearest_moments_come_from_whole_ranges_when_a_sub_second_range_empties()
+    {
+        var family = Guid.NewGuid();
+        var anchor = Guid.NewGuid();
+        var full = Full(T0, id: Anchor);
+        var older = Log(T0.AddMinutes(10), 200m, 300m);
+        var newerFull = Full(T0.AddMinutes(10).AddMilliseconds(200), id: anchor, family: family);
+        var tiny = Log(T0.AddMinutes(10).AddMilliseconds(800), 200m, 400m, family: family);
+        var later = Log(T0.AddMinutes(20), 400m, 500m, family: family);
+        RestoreChainMember[] beforeMembers = [full, older, newerFull, tiny];
+        RestoreChainMember[] afterMembers = [.. beforeMembers, later];
+
+        var before = RestorePointResolver.Resolve(beforeMembers, T0.AddMinutes(15), Now).Target!;
+        Assert.NotEqual(RestorePointTargetOutcome.Covered, before.Outcome);
+        Assert.Equal(T0.AddMinutes(10), before.NearestBefore!.LatestAt);
+
+        var after = RestorePointResolver.Resolve(afterMembers, T0.AddMilliseconds(100).AddMinutes(10), Now).Target!;
+        Assert.NotEqual(RestorePointTargetOutcome.Covered, after.Outcome);
+        Assert.Equal(T0.AddMinutes(10).AddSeconds(1), after.NearestAfter!.EarliestAt);
+    }
 }

@@ -38,9 +38,10 @@ function failureCodeOf(data: RestoreView, items: PrecheckItem[]): string | null 
   return [...reasons, data.failureCode].find((code) => code && describeFailure(code).certificateUntrusted) || reasons.find(Boolean) || data.failureCode
 }
 
-export function PrecheckResults({ data, failed, passed, onRecheck, recheckDisabled, fileArchive = false, trust }: {
+export function PrecheckResults({ data, failed, passed, onRecheck, recheckDisabled, fileArchive = false, trust, compact = false }: {
   data: RestoreView; failed: boolean; passed: boolean; onRecheck: () => void; recheckDisabled: boolean; fileArchive?: boolean
   trust?: { note: string; onConfirm: () => void; pending?: boolean }
+  compact?: boolean
 }) {
   useLanguage()
   const { tenantId } = useTenant()
@@ -53,6 +54,19 @@ export function PrecheckResults({ data, failed, passed, onRecheck, recheckDisabl
   const attention = ['Failed', 'Warning', 'Skipped'].flatMap((status) => items.filter((item) => item.status === status))
   const settled = items.filter((item) => !attention.includes(item))
   const list = (rows: PrecheckItem[]) => <DataList rows={rows} columns={columns} keyExtractor={(item) => `${item.checkId}:${item.reasonCode}:${item.status}:${items.indexOf(item)}`} emptyMessage={tx("Henüz kontrol sonucu bildirilmedi.")} />
+  const details = <>
+    {(attention.length > 0 || items.length === 0) && list(attention)}
+    {(settled.length > 0 || source) && <Disclosure title={tx("Geçen kontroller ({0})", { "0": settled.length })}><div className="space-y-4">
+      {settled.length > 0 && list(settled)}
+      {source && <Facts columns={2}>
+        <Fact label={fileArchive ? tx('Dosya kaynağı referansı') : tx("Kaynak Database")}>{source.databaseName}</Fact>
+        {!fileArchive && <Fact label={tx("Hedef Database motoru sürümü")}>{data.result?.targetServer?.version ?? tx('Bilinmiyor')}</Fact>}
+        <Fact label={tx("Yedek doğrulandı")}>{data.result?.backupVerified ? tx('Evet') : tx('Hayır')}</Fact>
+        <Fact label={tx("Yedek dosyasının bütünlüğü doğrulandı")}>{data.result?.checksumVerified ? tx('Evet') : tx('Hayır')}</Fact>
+      </Facts>}
+    </div></Disclosure>}
+    <TechnicalDetails items={technicalChecks(items)} />
+  </>
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-2"><span className="font-medium text-foreground">{tx("Durum:")}</span><StatusBadge status={data.status} /></div>
@@ -61,16 +75,6 @@ export function PrecheckResults({ data, failed, passed, onRecheck, recheckDisabl
     {failed && <ErrorNotice title={tx("Ön kontrol başarısız oldu! Restore başlatılamaz.")} {...(failure ?? { what: tx('Aşağıdaki kontrollerden en az biri başarısız oldu. Hataları giderdikten sonra tekrar deneyin.'), dataImpact: fileArchive ? tx('Geri yükleme başlamadı; hedefteki dosyalar değişmedi.') : tx('Geri yükleme başlamadı; hedef veritabanı değişmedi.'), action: tx('Başarısız kontrolleri giderip ön kontrolü yeniden çalıştırın.'), technical: [] })} control={destination && failure?.actionKind ? <Link className={buttonVariants({ variant: 'outline' })} to={destination}>{actionLabel(failure.actionKind)}</Link> : undefined} technical={[]} trust={trust} />}
     {passed && warnings.length > 0 && <Notice tone="warning" title={tx("Ön kontrol uyarılarla geçti.")}>{tx("Aşağıdaki uyarıları inceleyerek devam edebilirsiniz.")}</Notice>}
     {passed && warnings.length === 0 && <Notice tone="success" title={tx("Tüm ön kontroller başarıyla tamamlandı. Geri yükleme güvenle başlatılabilir.")} />}
-    {(attention.length > 0 || items.length === 0) && list(attention)}
-    {(settled.length > 0 || source) && <Disclosure title={tx("Geçen kontroller ({0})", { "0": settled.length })}><div className="space-y-4">
-    {settled.length > 0 && list(settled)}
-    {source && <Facts columns={2}>
-      <Fact label={fileArchive ? tx('Dosya kaynağı referansı') : tx("Kaynak Database")}>{source.databaseName}</Fact>
-      {!fileArchive && <Fact label={tx("Hedef Database motoru sürümü")}>{data.result?.targetServer?.version ?? tx('Bilinmiyor')}</Fact>}
-      <Fact label={tx("Yedek doğrulandı")}>{data.result?.backupVerified ? tx('Evet') : tx('Hayır')}</Fact>
-      <Fact label={tx("Yedek dosyasının bütünlüğü doğrulandı")}>{data.result?.checksumVerified ? tx('Evet') : tx('Hayır')}</Fact>
-    </Facts>}
-    </div></Disclosure>}
-    <TechnicalDetails items={technicalChecks(items)} />
+    {compact ? <Disclosure title={tx("Kontrol ayrıntıları")}>{details}</Disclosure> : details}
   </div>
 }

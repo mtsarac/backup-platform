@@ -133,6 +133,73 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
         }
     }
 
+
+    [Fact]
+    public async Task AnOlderMomentUsesTheAnchorOfItsOwnChain()
+    {
+        var server = TestContainers.AgentHostMsSqlServerInZone("UTC");
+        var targetServer = TestContainers.AgentHostMsSqlServerInZone("UTC");
+        var suffix = Guid.NewGuid().ToString("N");
+        var source = "bp_anchor_src_" + suffix;
+        var targets = new List<string>();
+        await using var sql = new RestoreSmokeSql(server);
+        await using var targetSql = new RestoreSmokeSql(targetServer);
+        try
+        {
+            await sql.CreateDatabaseAsync(source);
+            await sql.ExecuteAsync($"ALTER DATABASE [{source}] SET RECOVERY FULL; CREATE TABLE [{source}].dbo.ledger (id int PRIMARY KEY, note nvarchar(40) NOT NULL);");
+            await using var world = await AgentWorld.CreateAsync(database, clock: new MutableClock(live: true), kestrel: true,
+                limits: new AgentRateLimitOptions { PollPerAgent = 600 });
+            var tenant = await world.CreateTenantAsync();
+            await world.EntitleAsync(tenant.Tenant);
+            var agent = await world.DeclareBackupCapabilityAsync(await world.EnrollAsync(tenant));
+            await using var host = await AgentHostSmokeProcess.StartAsync(world, agent, output.WriteLine, stagingServer: server);
+            await WaitForCapabilityAsync(world, agent, "mssql.backup.log", host);
+            var chain = new Chain(tenant, agent, host, sql, server, targetSql, targetServer, source, targets);
+            await chain.CreateJobAsync(BackupTestDestinations.Local(), "Off");
+
+            await chain.CommitAsync(1, "before first full");
+            var firstFull = await chain.BackUpAsync(BackupTypes.Full);
+            await chain.CommitAsync(2, "in first log");
+            await chain.BackUpAsync(BackupTypes.TransactionLog);
+            var olderMoment = await chain.TickAsync();
+            await chain.CommitAsync(3, "before second full");
+            await chain.BackUpAsync(BackupTypes.TransactionLog);
+            await chain.BackUpAsync(BackupTypes.Full);
+            await chain.CommitAsync(4, "in second chain");
+            await chain.BackUpAsync(BackupTypes.TransactionLog);
+            await chain.TickAsync();
+
+            var listing = await chain.GetAsync($"/backup-jobs/{chain.JobId}/restore-points?at={Uri.EscapeDataString(olderMoment.ToString("O"))}");
+            var chainId = listing.GetProperty("target").GetProperty("chainId").GetGuid();
+            var path = listing.GetProperty("paths").EnumerateArray().Single(item => item.GetProperty("chainId").GetGuid() == chainId);
+            var anchorId = path.GetProperty("anchorArtifactId").GetGuid();
+            Assert.Equal(firstFull.GetProperty("id").GetGuid(), anchorId);
+
+            var anchorName = string.Create(CultureInfo.InvariantCulture, $"bp_anchor_{suffix[^24..]}");
+            targets.Add(anchorName);
+            var anchorPrecheck = await chain.AnchorPrecheckAsync(anchorId, anchorName);
+            Assert.True(anchorPrecheck.GetProperty("status").GetString() == "Succeeded", anchorPrecheck.ToString());
+
+            var precheck = await chain.PostAsync($"/backup-jobs/{chain.JobId}/restore-precheck",
+                new { at = olderMoment, latest = false, anchorPrecheckId = anchorPrecheck.GetProperty("id").GetGuid() }, HttpStatusCode.OK);
+            Assert.Equal("Valid", precheck.GetProperty("outcome").GetString());
+            Assert.Equal([BackupTypes.Full, BackupTypes.TransactionLog, BackupTypes.TransactionLog],
+                precheck.GetProperty("parts").EnumerateArray().Select(part => part.GetProperty("backupType").GetString()));
+
+            var (restore, target) = await chain.StartRestoreAsync("older_anchor", precheck);
+            Assert.True(restore.GetProperty("status").GetString() == "Succeeded", restore.ToString());
+            var actual = await targetSql.ScalarAsync(
+                $"SELECT STRING_AGG(CONCAT(id, N':', note), N',') WITHIN GROUP (ORDER BY id) FROM {SqlServerBackupCommandBuilder.QuoteIdentifier(target)}.dbo.ledger;") as string;
+            Assert.Equal("1:before first full,2:in first log", actual);
+        }
+        finally
+        {
+            foreach (var target in targets) await targetSql.DropAsync(target);
+            await sql.DropAsync(source);
+        }
+    }
+
     private sealed class TenantCentral(string root) : IBackupStorageResolver
     {
         public IStorageProvider? Resolve(TenantId tenantId, string storageProvider, string storageTarget) =>
@@ -180,6 +247,7 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
     {
         private readonly string _root = $"/api/tenants/{tenant.Tenant.Id.Value}";
         private Guid _jobId;
+        public Guid JobId => _jobId;
 
         public async Task CreateJobAsync(BackupDestinationContract destination, string encryption)
         {
@@ -328,8 +396,23 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
 
         private Task<JsonElement> PrecheckAsync(DateTimeOffset? at) =>
             PostAsync($"/backup-jobs/{_jobId}/restore-precheck", new { at, latest = at is null }, HttpStatusCode.OK);
+        public async Task<JsonElement> AnchorPrecheckAsync(Guid anchorArtifactId, string databaseName)
+        {
+            var created = await PostAsync($"/backup-artifacts/{anchorArtifactId}/restore-precheck", new
+            {
+                agentId = agent.AgentId,
+                target = new
+                {
+                    host = targetServer.Host, port = targetServer.Port, trustServerCertificate = true,
+                    databaseCredentialReference = await MsSqlManualAgentSmokeTests.StoreSqlLoginAsync(tenant, agent.AgentId, targetServer.User, targetServer.Password)
+                },
+                databaseName, mode = "NewDatabase",
+                options = new { terminateActiveConnections = false, verifyChecksum = true, verifyBackup = true }
+            }, HttpStatusCode.Accepted);
+            return await WaitAsync("restores", created.GetProperty("id").GetGuid());
+        }
 
-        private async Task<(JsonElement Restore, string Target)> StartRestoreAsync(string label, JsonElement precheck)
+        public async Task<(JsonElement Restore, string Target)> StartRestoreAsync(string label, JsonElement precheck)
         {
             var target = string.Create(CultureInfo.InvariantCulture, $"bp_chain_{label}_{source[^32..]}");
             targets.Add(target);
@@ -347,7 +430,7 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
             return (await WaitAsync("restores", restore.GetProperty("id").GetGuid()), target);
         }
 
-        private async Task<JsonElement> PostAsync(string path, object? body, HttpStatusCode expected)
+        public async Task<JsonElement> PostAsync(string path, object? body, HttpStatusCode expected)
         {
             using var response = await tenant.Admin.SendAsync(HttpMethod.Post, _root + path, body,
                 headers: [new("Idempotency-Key", Guid.NewGuid().ToString("N"))]);
@@ -356,7 +439,7 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
             return json;
         }
 
-        private async Task<JsonElement> GetAsync(string path)
+        public async Task<JsonElement> GetAsync(string path)
         {
             using var response = await tenant.Admin.GetAsync(_root + path);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);

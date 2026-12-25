@@ -23,7 +23,7 @@ const path = (anchorArtifactId: string, excludedRanges: { fromAt: string; toAt: 
 ]) => ({
   chainId: 'chain-1', anchorArtifactId, databaseName: 'ERP', databaseFamilyId: 'family', kind: 'LogBacked' as const,
   earliestAt: '2026-10-01T02:00:00Z', latestAt: '2026-10-03T02:00:00Z', latestIsConservative: false,
-  memberCount: members.length, brokenReason: null, members, points: [], excludedRanges,
+  memberCount: members.length, brokenReason: null, members, points: [], excludedRanges, ranges: [],
 })
 const resolution: Resolution = { paths: [path('artifact-old', [], [member('artifact-old', 'Full', '2026-09-01T02:00:00Z')]), path('artifact-new')], target: null, restoreOnlyByDownload: false }
 

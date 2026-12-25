@@ -16265,6 +16265,7 @@ export interface components {
             members: components["schemas"]["RestorePointMember"][];
             points: components["schemas"]["RestorePoint"][];
             excludedRanges: components["schemas"]["RestorePointExclusion"][];
+            ranges: components["schemas"]["RestorePointRange"][];
         };
         /** @enum {unknown} */
         RestorePointPathKind: "LogBacked" | "DataOnly";

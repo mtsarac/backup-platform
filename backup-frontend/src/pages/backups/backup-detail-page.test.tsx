@@ -14,6 +14,7 @@ import { runStatuses } from '@/features/backups/presentation'
 import type { BackupRun } from '@/features/backups/types'
 import { BackupDetailPage } from './backup-detail-page'
 import type { BackupArtifact } from '@/features/artifacts/types'
+import type { RestorePointResolution } from '@/features/restores/types'
 import { formatBytes, formatDateTime } from '@/lib/format'
 import { changeLanguage } from '@/lib/i18n/runtime'
 import { setViewport } from '@/test/viewport'
@@ -30,6 +31,9 @@ vi.mock('@/lib/api/client', async importOriginal => ({ ...await importOriginal<t
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
 vi.mock('@/features/backups/hooks', () => ({ useBackup: () => state.query, useBackupActions: () => ({ retry: state.retry, cancel: state.cancel, pause: state.pause, resume: state.resume }) }))
 vi.mock('@/features/artifacts/artifact-actions', () => ({ ArtifactActions: ({ id }: { id: string }) => <div data-testid="artifact-detail">{id}</div> }))
+const restoreState = vi.hoisted(() => ({ chained: false, resolution: undefined as RestorePointResolution | undefined }))
+vi.mock('@/features/backup-jobs/hooks', () => ({ useBackupJobs: () => ({ data: restoreState.chained ? [{ id: 'job-id', plan: { entries: [{ backupType: 'Differential' }] } }] : [], isPending: false, error: null }) }))
+vi.mock('@/features/restores/hooks', async (importOriginal) => ({ ...await importOriginal<typeof import('@/features/restores/hooks')>(), useRestorePoints: () => ({ data: restoreState.resolution, isPending: false, isFetching: false, isError: false, error: null, refetch: vi.fn() }) }))
 function queryWrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>
 }
@@ -44,6 +48,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   state.query.data = makeRun()
   state.query.error = null
+  restoreState.chained = false
+  restoreState.resolution = undefined
   state.retry.error = null
   state.cancel.error = null
   state.retry.isPending = false
@@ -391,6 +397,39 @@ it('shows the run in the content header breadcrumb with the history list as its 
   const nav = screen.getByRole('navigation', { name: 'Sayfa yolu' })
   expect(within(nav).getByRole('link', { name: 'Yedekleme denemeleri' })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs')
   expect(within(nav).getByText('Günlük SQL yedeği')).toHaveAttribute('aria-current', 'page')
+})
+it('offers one restore button at the resolver end time for a backup in a chain', () => {
+  setViewport(true)
+  restoreState.chained = true
+  restoreState.resolution = {
+    paths: [{ chainId: 'chain-1', anchorArtifactId: 'anchor-1', databaseName: 'Uygulama', databaseFamilyId: 'family-1',
+      kind: 'LogBacked', earliestAt: '2026-10-06T08:00:00Z', latestAt: '2026-10-06T10:35:00Z',
+      latestIsConservative: false, memberCount: 2, brokenReason: null, members: [
+        { artifactId: 'artifact-log', backupType: 'TransactionLog', ordinal: 2, at: '2026-10-06T10:40:00Z', firstLsn: 10, lastLsn: 20,
+          lastValidRestoreTime: '2026-10-06T10:35:00Z', hasBulkLoggedData: false },
+      ], points: [], excludedRanges: [], ranges: [{ earliestAt: '2026-10-06T08:00:00Z', latestAt: '2026-10-06T10:35:00Z' }] }],
+    target: null, restoreOnlyByDownload: false,
+  }
+  const artifact: BackupArtifact = {
+    id: 'artifact-log', backupType: 'TransactionLog', databaseName: 'Uygulama', state: 'Available',
+    sizeBytes: 850000, sourceChecksum: 'sha256-test', artifactChecksum: 'sha256-test', checksumAlgorithm: 'sha256',
+    createdAt: '2026-10-06T11:35:07Z', acceptedAt: '2026-10-06T11:35:07Z',
+    retentionExpiresAt: null, retentionPinnedAt: null, deleteAfter: null, deleteReason: null,
+    runId: 'run-id', jobId: 'job-id', attemptId: 'attempt-id', cancelDeleteAllowed: true,
+    lastValidRestoreTime: '2026-10-06T11:35:07Z',
+    replicas: [{ id: 'replica-1', storageProvider: 'central', storageTarget: 'default',
+      key: 'test-key', sizeBytes: 850000, checksum: 'sha256-test', checksumAlgorithm: 'sha256', createdAt: '2026-10-06T11:35:07Z',
+      status: 'Available', verificationState: 'Verified', verificationMethod: 'Checksum', usable: true, verifiedAt: '2026-10-06T11:36:00Z',
+      deleteAttempts: 0, deletionExecutor: 'agent-a', waitingForAgent: false }],
+  }
+  const base = makeRun()
+  state.query.data = makeRun({ status: 'Succeeded', backupType: 'mssql-log',
+    chain: { id: 'chain-1', admissionState: 'Active', brokenReason: null, members: [] },
+    attempts: [{ ...base.attempts[0]!, status: 'Succeeded', artifacts: [artifact] }] })
+  renderDetail()
+  expect(screen.getAllByRole('link', { name: 'Geri yükle' })).toHaveLength(1)
+  expect(screen.getByRole('link', { name: 'Geri yükle' }))
+    .toHaveAttribute('href', '/tenants/tenant-a/backup-jobs/job-id/restore?at=2026-10-06T10%3A35%3A00Z')
 })
 
 describe('run detail backup type and chain', () => {
