@@ -60,9 +60,22 @@ public sealed class SmbResumedUploadTests
         Assert.Equal([share.Held], share.Files.Keys);
     }
 
-    private static Task<StorageObjectMetadata> Upload(FakeShare share, string checkpointName, List<string?>? recorded = null) =>
+    [Fact]
+    public async Task A_resumed_upload_that_fails_its_length_check_removes_the_file()
+    {
+        var earlier = TemporaryObjectName.Unique(Key.FileName);
+        var share = new FakeShare();
+        share.Files[$@"{Folder}\{earlier}"] = [1, 2, 3];
+
+        var error = await Assert.ThrowsAsync<StorageException>(() => Upload(share, earlier, expectedLength: Content.Length + 1));
+
+        Assert.Equal(StorageFailureKind.IntegrityMismatch, error.Kind);
+        Assert.Empty(share.Files);
+    }
+
+    private static Task<StorageObjectMetadata> Upload(FakeShare share, string checkpointName, List<string?>? recorded = null, long? expectedLength = null) =>
         new SmbUserSpaceStore(Options, new("smb"), (_, _) => Task.FromResult<ISmbSession>(share)).PutAsync(Key, new MemoryStream(Content),
-            new StoragePutOptions(StorageOverwritePolicy.Fail, null, Content.Length)
+            new StoragePutOptions(StorageOverwritePolicy.Fail, null, expectedLength ?? Content.Length)
             {
                 Checkpoint = new(0, checkpointName),
                 RecordCheckpointAsync = (checkpoint, _) => { recorded?.Add(checkpoint.ProviderState); return Task.CompletedTask; }
