@@ -185,8 +185,8 @@ public sealed record RestoreSourceBackupSummary
     public string BackupType { get; init; } = string.Empty;
     public string? SourceServerName { get; init; }
     public string? SourceServerVersion { get; init; }
-    public DateTime? BackupStartedAt { get; init; }
-    public DateTime? BackupFinishedAt { get; init; }
+    public DateTimeOffset? BackupStartedAt { get; init; }
+    public DateTimeOffset? BackupFinishedAt { get; init; }
     public int Position { get; init; }
     public long BackupSizeBytes { get; init; }
     public int? CompatibilityLevel { get; init; }

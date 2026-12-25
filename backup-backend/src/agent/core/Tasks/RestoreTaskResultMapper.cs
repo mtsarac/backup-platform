@@ -185,8 +185,6 @@ internal static class RestoreTaskResultMapper
         BackupType = header.Kind.ToString(),
         SourceServerName = Optional(header.SourceServerName, MaxName),
         SourceServerVersion = header.SourceServerVersion?.ToString(),
-        BackupStartedAt = header.BackupStartedAt,
-        BackupFinishedAt = header.BackupFinishedAt,
         Position = header.Position,
         BackupSizeBytes = header.BackupSizeBytes,
         CompatibilityLevel = header.CompatibilityLevel,

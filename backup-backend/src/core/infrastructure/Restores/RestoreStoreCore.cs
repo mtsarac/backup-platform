@@ -670,6 +670,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
                                   select artifact.SourceMetadataJson).SingleOrDefaultAsync(cancellationToken);
             if (metadata is not null) engine = BackupArtifactEngine.Read(metadata);
         }
+        completion = await WithSourceTimesAsync(command, completion, cancellationToken);
         Guid? missingReplicaId = null;
         Dictionary<Guid, RestorePartOutcome> before = [];
         var outcome = await MutateAttemptAsync(command, operation =>
@@ -695,6 +696,25 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
                     await PostgreSqlReplicaMissingReporter.MarkMissingAsync(context, command.TenantId, missing, cancellationToken);
             });
         return outcome;
+    }
+
+    private async Task<RestoreCompletion> WithSourceTimesAsync(RestoreLeaseCommand command, RestoreCompletion completion, CancellationToken cancellationToken)
+    {
+        if (RestoreInputValidation.ReadResult(completion.ResultJson) is not { SourceBackup: { } reported } result) return completion;
+        await using var context = open(command.TenantId);
+        var source = await (from operation in context.RestoreOperations.AsNoTracking()
+                            where operation.TenantId == command.TenantId && operation.AgentId == command.AgentId &&
+                                operation.Attempts.Any(attempt => attempt.Id == command.AttemptId)
+                            from artifact in context.BackupArtifacts
+                            where artifact.TenantId == command.TenantId &&
+                                artifact.Id == (operation.Parts.Where(part => part.Ordinal == 1).Select(part => (Guid?)part.ArtifactId).FirstOrDefault() ?? operation.ArtifactId)
+                            select new { artifact.SourceMetadataJson, artifact.AppliedOptionsJson, artifact.BackupFinishedAt }).SingleOrDefaultAsync(cancellationToken);
+        var metadata = source is null ? null : BackupMetadataProjection.Read(source.SourceMetadataJson, source.AppliedOptionsJson);
+        var stamped = result with
+        {
+            SourceBackup = reported with { BackupStartedAt = metadata?.BackupStartedAt, BackupFinishedAt = source?.BackupFinishedAt ?? metadata?.BackupFinishedAt }
+        };
+        return completion with { ResultJson = System.Text.Json.JsonSerializer.Serialize(stamped, System.Text.Json.JsonSerializerOptions.Web) };
     }
 
     private static Guid? MissingReplica(RestoreOperation operation, RestoreCompletion completion)
