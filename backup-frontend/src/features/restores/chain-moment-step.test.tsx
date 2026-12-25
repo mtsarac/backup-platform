@@ -76,8 +76,8 @@ describe('chain moment step', () => {
       nearestBefore: null, nearestAfter: null, reason: null }
     const { container } = render(<ChainMomentStep {...props} time="01:30:00" candidates={candidates}
       targetResolution={targetResolution} onCandidate={onCandidate} onContinue={onContinue} />)
-    const earlier = screen.getByRole('radio', { name: '01:30 UTC-04:00' }) as HTMLInputElement
-    const later = screen.getByRole('radio', { name: '01:30 UTC-05:00' }) as HTMLInputElement
+    const earlier = screen.getByRole('radio', { name: '01:30:00 UTC-04:00' }) as HTMLInputElement
+    const later = screen.getByRole('radio', { name: '01:30:00 UTC-05:00' }) as HTMLInputElement
     expect(earlier.checked).toBe(true)
     expect(later.checked).toBe(false)
     expect(within(screen.getByRole('status')).getByText(/Erken olan seçildi/)).toBeTruthy()

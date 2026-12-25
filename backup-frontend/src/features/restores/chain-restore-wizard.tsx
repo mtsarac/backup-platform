@@ -26,7 +26,7 @@ import { ChainMomentStep } from './chain-moment-step'
 import { ChainPlanParts } from './chain-plan-parts'
 import type { RestoreMode, RestoreOptions, RestorePlanPartView, RestorePlanPrecheckRequest, RestorePlanPrecheckView, RestorePointTargetResolution, RestoreTarget } from './types'
 import { restoreModeLabel } from './presentation'
-import { dayBoundsInZone, dayRangesFromResolution, emptyResolution, formatInstant, isValidTimeZone, resolveLocalTime, wallClock } from './chain-moment'
+import { dayBoundsInZone, dayRangesFromResolution, emptyResolution, formatInstantWithSeconds, isValidTimeZone, resolveLocalTime, wallClock } from './chain-moment'
 const momentReasons: Record<string, true> = { 'source-time-zone-unknown': true, 'before-coverage': true, 'after-coverage': true, future: true, 'bulk-logged': true, 'no-restorable-path': true }
 
 
@@ -55,7 +55,7 @@ function chainPlanTechnicalItems(parts: readonly RestorePlanPartView[], extra: r
   ]
 }
 
-export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt }: { tenantId: string; job: BackupJob; initialAt?: string; earliestAt?: string }) {
+export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt, windowLatestAt }: { tenantId: string; job: BackupJob; initialAt?: string; earliestAt?: string; windowLatestAt?: string }) {
   useLanguage()
   const navigate = useNavigate()
   const instancePrefix = useId()
@@ -63,9 +63,10 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt }: { t
   const timeZone = isValidTimeZone(fullZone) ? fullZone : 'UTC'
   const validInitialAt = initialAt && !Number.isNaN(Date.parse(initialAt)) ? new Date(Math.floor(Date.parse(initialAt) / 1000) * 1000).toISOString() : null
   const [now] = useState(() => Date.now())
-  const defaultFrom = now - 366 * 86_400_000
-  const earliest = earliestAt && Number.isFinite(Date.parse(earliestAt)) ? Date.parse(earliestAt) : Number.POSITIVE_INFINITY
-  const windowRange = { from: new Date(Math.min(defaultFrom, earliest)).toISOString(), to: new Date(now).toISOString() }
+  const earliestMs = earliestAt && Number.isFinite(Date.parse(earliestAt)) ? Date.parse(earliestAt) : Number.NEGATIVE_INFINITY
+  const latestMs = windowLatestAt && Number.isFinite(Date.parse(windowLatestAt)) ? Date.parse(windowLatestAt) : now
+  const latestEnd = Math.max(now, latestMs) + 1000
+  const latestRange = { from: new Date(Math.max(earliestMs, latestEnd - 365 * 86_400_000)).toISOString(), to: new Date(latestEnd).toISOString() }
   const [step, setStep] = useState<'moment' | 'target' | 'confirm'>('moment')
   const [choice, setChoice] = useState<'latest' | 'specific'>(validInitialAt ? 'specific' : 'latest')
   const [day, setDay] = useState(() => wallClock(validInitialAt ?? new Date(), timeZone).day)
@@ -75,12 +76,16 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt }: { t
   const [momentRejection, setMomentRejection] = useState<RestorePlanPrecheckView | null>(null)
   const dayTouched = useRef(Boolean(validInitialAt))
   const dayInitialized = useRef(Boolean(validInitialAt))
+  const monthDay = `${day.slice(0, 7)}-01`
+  const nextMonth = day.slice(5, 7) === '12' ? `${Number(day.slice(0, 4)) + 1}-01-01` : `${day.slice(0, 4)}-${String(Number(day.slice(5, 7)) + 1).padStart(2, '0')}-01`
+  const monthBounds = dayBoundsInZone(monthDay, timeZone)
+  const nextMonthBounds = dayBoundsInZone(nextMonth, timeZone)
+  const monthRange = monthBounds && nextMonthBounds ? { from: monthBounds.fromUtc, to: nextMonthBounds.fromUtc } : latestRange
 
-  const base = useRestorePoints({ jobId: job.id, from: windowRange.from, to: windowRange.to })
-  const latestQuery = useRestorePoints({ jobId: job.id, from: windowRange.from, to: windowRange.to, latest: true }, choice === 'latest')
+  const base = useRestorePoints({ jobId: job.id, from: monthRange.from, to: monthRange.to })
+  const latestQuery = useRestorePoints({ jobId: job.id, from: latestRange.from, to: latestRange.to, latest: true }, choice === 'latest')
   const paths = base.data?.paths ?? latestQuery.data?.paths ?? []
   const latestAt = choice === 'latest' ? latestQuery.data?.target?.effectiveAt ?? latestMoment(paths) : latestMoment(paths)
-  const latestPath = [...paths].sort((left, right) => Date.parse(left.latestAt) - Date.parse(right.latestAt)).at(-1)
 
   useEffect(() => {
     if (dayInitialized.current || !latestAt || dayTouched.current) return
@@ -95,13 +100,12 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt }: { t
   const activeCandidate = candidates.find((candidate) => candidate.utc === chosenUtc) ?? candidates[0]
   const activeUtc = choice === 'specific' ? activeCandidate?.utc : null
   const bounds = useMemo(() => dayBoundsInZone(day, timeZone), [day, timeZone])
-  const targetQuery = useRestorePoints({ jobId: job.id, from: bounds?.fromUtc ?? windowRange.from, to: bounds?.toUtc ?? windowRange.to, at: activeUtc ?? undefined },
+  const targetQuery = useRestorePoints({ jobId: job.id, from: bounds?.fromUtc ?? monthRange.from, to: bounds?.toUtc ?? monthRange.to, at: activeUtc ?? undefined },
     choice === 'specific' && Boolean(activeUtc) && Boolean(bounds))
   const momentRequest = useMemo<RestorePlanPrecheckRequest | null>(() => choice === 'latest' ? { latest: true } : activeUtc ? { latest: false, at: activeUtc } : null, [choice, activeUtc])
 
   const activeTarget = choice === 'latest' ? latestQuery.data?.target : targetQuery.data?.target
-  const resolvedPath = !momentRejection && activeTarget?.chainId ? paths.find((path) => path.chainId === activeTarget.chainId) : undefined
-  const anchorArtifactId = momentRejection ? null : resolvedPath?.anchorArtifactId ?? latestPath?.anchorArtifactId ?? ''
+  const anchorArtifactId = momentRejection ? null : activeTarget?.members[0]?.artifactId ?? ''
   const targets = useRestoreTargets(anchorArtifactId ?? '')
   const ownTarget = targets.data?.targets.find((item) => item.jobId === job.id)?.target
   const eligibleAgents = targets.data?.agents.filter((agent) => agent.canRestore && agent.sourceEligible) ?? []
@@ -243,7 +247,7 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt }: { t
   }
 
   async function triggerDiscovery() {
-    if (!eligibleForRestore || !targetValid || loginPending || !latestPath || pendingRef.current) return
+    if (!eligibleForRestore || !targetValid || loginPending || !anchorArtifactId || pendingRef.current) return
     const request = { agentId: chosenAgentId, target: { ...effectiveTarget } }
     const fingerprint = discoveryFingerprint
     const key = discoveryKey.keyFor(request)
@@ -273,13 +277,14 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt }: { t
     }
   }
 
-  async function triggerTargetPrecheck() {
+  async function triggerTargetPrecheck(trust = trustCertificate) {
     if (!eligibleForRestore || !targetValid || !databaseNameValid || loginPending || !anchorArtifactId || startAnchorPrecheck.isPending) return
     if (anchorPrecheckData && anchorPrecheckPassed && anchorPrecheckFingerprint === discoveryFingerprint) {
       void runChainPrecheck(anchorPrecheckData.id)
       return
     }
-    const request = { agentId: chosenAgentId, target: { ...effectiveTarget }, databaseName: targetDatabaseName.trim(), mode, options: { ...options } }
+    const target = { ...effectiveTarget, trustServerCertificate: effectiveTarget.trustServerCertificate || trust }
+    const request = { agentId: chosenAgentId, target, databaseName: targetDatabaseName.trim(), mode, options: { ...options } }
     const fingerprint = discoveryFingerprint
     invalidatePrecheck()
     setAnchorPrecheckFingerprint(fingerprint)
@@ -349,8 +354,8 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt }: { t
   const current = step === 'moment' ? 0 : step === 'target' ? 1 : 2
   const covered = choice === 'latest' ? Boolean(latestAt) : !momentRejection && targetQuery.data?.target?.outcome === 'Covered'
   const canLeaveMoment = Boolean(momentRequest && covered && !targetQuery.isError && !latestQuery.isError)
-  const chosenMoment = choice === 'latest' && latestAt ? formatInstant(latestAt, timeZone) : activeUtc ? formatInstant(activeUtc, timeZone) : '-'
-  const effectiveMoment = plan?.effectiveAt ? formatInstant(plan.effectiveAt, timeZone) : chosenMoment
+  const chosenMoment = choice === 'latest' && latestAt ? formatInstantWithSeconds(latestAt, timeZone) : activeUtc ? formatInstantWithSeconds(activeUtc, timeZone) : '-'
+  const effectiveMoment = plan?.effectiveAt ? formatInstantWithSeconds(plan.effectiveAt, timeZone) : chosenMoment
   const shownTargetResolution = momentRejection ? toTargetResolution(momentRejection) : targetQuery.data?.target
   const reasonText = isPlanPrecheck(precheckError) ? chainReasonText(precheckError.reason)
     : precheckError instanceof ApiError ? chainReasonText(precheckError.code) ?? describeError(precheckError, 'restore').what
@@ -426,7 +431,7 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt }: { t
               failed={anchorPrecheckFailed} passed={anchorPrecheckPassed} onRecheck={() => void triggerTargetPrecheck()}
               recheckDisabled={startAnchorPrecheck.isPending || anchorPrecheckPending || precheck.isPending}
               trust={{ note: tx('Bu güven yalnızca bu geri yükleme için geçerlidir; sertifika kaydedilmez.'), pending: startAnchorPrecheck.isPending,
-                onConfirm: () => { setTrustCertificate(true); void triggerTargetPrecheck() } }} /></div> : null}
+                onConfirm: () => void triggerTargetPrecheck(true) }} /></div> : null}
         target={<div className="space-y-3">
           {eligibleAgents.length > 1 && <Field label={tx('Yedekleme bilgisayarı')}>
             {(control) => <Select {...control} value={chosenAgentId} onChange={(event) => { invalidateDiscovery(); setSelectedAgentId(event.target.value) }}>

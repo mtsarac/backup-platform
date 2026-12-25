@@ -517,6 +517,84 @@ public sealed class RestorePlanPrecheckListingTests(PostgreSqlFixture fixture) :
         var snapshot = RestoreService.ToSnapshot(await RestoreWorld.MustClaimAsync(restoreStore, agent, now));
         Assert.Null(snapshot.StopAt);
     }
+
+    [Fact]
+    public async Task A_fractional_log_end_and_a_whole_second_target_carries_stop_at()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent, BackupStorageExecutionLocation.Agent);
+        var logAt = T0.AddMinutes(10).AddMilliseconds(700);
+        await CompleteFullAsync(harness, store, agent, job, "stop-full", T0, Chain(T0));
+        await CompleteLogAsync(store, agent, job, "stop-log", logAt, Chain(logAt, BackupTypes.TransactionLog,
+            first: ExactLsn + 10, last: ExactLsn + 20, finished: logAt, lastValid: logAt, offsetMinutes: 0));
+        await EnableRestoreAsync(agent);
+        var now = T0.AddHours(3);
+        var listed = await ListAsync(agent, job, now);
+        Assert.Equal(T0.AddMinutes(10), Assert.Single(Assert.Single(listed.Paths).Ranges).LatestAt);
+        var target = T0.AddMinutes(10);
+        var precheck = await Service(agent.TenantId, now).PrecheckAsync(agent.TenantId, job.Id,
+            new RestorePlanPrecheckRequest(At: target), default);
+        Assert.Equal(RestorePlanCheckOutcome.Valid, precheck.Outcome);
+        var restoreStore = new RestoreStoreFacade(fixture.Options);
+        Assert.Equal(RestoreChainCreateOutcome.Created,
+            (await restoreStore.CreateChainAsync(ChainCommand(agent, job, precheck.PrecheckId!.Value, now: now), default)).Outcome);
+        Assert.Equal(target, RestoreService.ToSnapshot(await RestoreWorld.MustClaimAsync(restoreStore, agent, now)).StopAt);
+    }
+
+    [Fact]
+    public async Task Latest_with_a_full_ending_point_two_and_a_log_ending_point_nine_uses_both_members()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent, BackupStorageExecutionLocation.Agent);
+        var fullAt = T0.AddMilliseconds(200);
+        var logAt = T0.AddMilliseconds(900);
+        await CompleteFullAsync(harness, store, agent, job, "same-sec-full", T0,
+            Chain(fullAt, finished: fullAt, lastValid: fullAt, offsetMinutes: 0));
+        await CompleteLogAsync(store, agent, job, "same-sec-log", logAt, Chain(logAt, BackupTypes.TransactionLog,
+            first: ExactLsn + 10, last: ExactLsn + 20, finished: logAt, lastValid: logAt, offsetMinutes: 0));
+        await EnableRestoreAsync(agent);
+        var now = T0.AddHours(3);
+        var precheck = await Service(agent.TenantId, now).PrecheckAsync(agent.TenantId, job.Id,
+            new RestorePlanPrecheckRequest(Latest: true), default);
+        Assert.Equal(RestorePlanCheckOutcome.Valid, precheck.Outcome);
+        Assert.Equal([BackupTypes.Full, BackupTypes.TransactionLog], precheck.Parts.Select(part => part.BackupType));
+        var restoreStore = new RestoreStoreFacade(fixture.Options);
+        Assert.Equal(RestoreChainCreateOutcome.Created,
+            (await restoreStore.CreateChainAsync(ChainCommand(agent, job, precheck.PrecheckId!.Value, now: now), default)).Outcome);
+        Assert.Null(RestoreService.ToSnapshot(await RestoreWorld.MustClaimAsync(restoreStore, agent, now)).StopAt);
+    }
+
+    [Fact]
+    public async Task A_bulk_logged_gap_ending_on_a_fraction_offers_a_really_covered_whole_second()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent, BackupStorageExecutionLocation.Agent);
+        var bulkAt = T0.AddMinutes(10).AddMilliseconds(400);
+        var nextAt = T0.AddMinutes(11).AddMilliseconds(200);
+        await CompleteFullAsync(harness, store, agent, job, "bulk-frac-full", T0, Chain(T0));
+        await CompleteLogAsync(store, agent, job, "bulk-frac-log", bulkAt, Chain(bulkAt, BackupTypes.TransactionLog,
+            first: ExactLsn + 10, last: ExactLsn + 20, finished: bulkAt, lastValid: bulkAt, bulkLogged: true, offsetMinutes: 0));
+        await CompleteLogAsync(store, agent, job, "bulk-frac-next", nextAt, Chain(nextAt, BackupTypes.TransactionLog,
+            first: ExactLsn + 20, last: ExactLsn + 30, finished: nextAt, lastValid: nextAt, offsetMinutes: 0));
+        await EnableRestoreAsync(agent);
+        var now = T0.AddHours(3);
+        var listed = await ListAsync(agent, job, now);
+        var start = T0.AddMinutes(10).AddSeconds(1);
+        Assert.Equal(start, Assert.Single(listed.Paths).Ranges.Last().EarliestAt);
+        var precheck = await Service(agent.TenantId, now).PrecheckAsync(agent.TenantId, job.Id,
+            new RestorePlanPrecheckRequest(At: start), default);
+        Assert.Equal(RestorePlanCheckOutcome.Valid, precheck.Outcome);
+        var restoreStore = new RestoreStoreFacade(fixture.Options);
+        Assert.Equal(RestoreChainCreateOutcome.Created,
+            (await restoreStore.CreateChainAsync(ChainCommand(agent, job, precheck.PrecheckId!.Value, now: now), default)).Outcome);
+        Assert.Equal(start, RestoreService.ToSnapshot(await RestoreWorld.MustClaimAsync(restoreStore, agent, now)).StopAt);
+    }
     private async Task<RestorePointResolution> ListAsync(StoreAgent agent, BackupJob job, DateTimeOffset now, DateTimeOffset? at = null) =>
         await new RestorePointService(new PostgreSqlRestorePointStore(fixture.Options, new MutableTenantContext(agent.TenantId)), new FixedTime(now))
             .ListAsync(agent.TenantId, new RestorePointQuery(job.Id, T0, now, At: at), default);

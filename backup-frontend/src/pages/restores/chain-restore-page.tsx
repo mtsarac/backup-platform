@@ -25,7 +25,7 @@ export function ChainRestorePage() {
     {job ? <>
       <PageHeader crumbs={[{ label: tx('Yedekleme işleri'), to: `/tenants/${tenantId}/backup-jobs` }, { label: job.name }]}
         title={tx('Geri yükle')} description={job.configuration.database} />
-      {large ? <ChainRestoreWizard tenantId={tenantId} job={job} initialAt={search.get('at') ?? undefined} earliestAt={detail.data?.restorableWindow?.earliestAt} /> : <DesktopNotice />}
+      {large ? <ChainRestoreWizard tenantId={tenantId} job={job} initialAt={search.get('at') ?? undefined} earliestAt={detail.data?.restorableWindow?.earliestAt} windowLatestAt={detail.data?.restorableWindow?.latestAt} /> : <DesktopNotice />}
     </> : <EmptyState message={tx('Yedekleme işi bulunamadı.')} action={<Link className={buttonVariants()} to={`/tenants/${tenantId}/backup-jobs`}>{tx('Yedekleme işlerine git')}</Link>} />}
   </QueryState>
 }

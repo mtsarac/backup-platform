@@ -15,6 +15,7 @@ import type { RestorePlanPrecheckView, RestorePointResolution, RestoreTargetsRes
 const tenancy = vi.hoisted(() => ({ tenantId: 'tenant-a' }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => tenancy }))
 vi.mock('./api', async (importOriginal) => ({ ...await importOriginal<typeof ChainApi>(), getRestorePoints: vi.fn(), precheckChainRestore: vi.fn(), startChainRestore: vi.fn(), startRestorePrecheck: vi.fn(), getRestoreTargets: vi.fn(), getRestore: vi.fn(), getRestores: vi.fn(), startRestoreDiscovery: vi.fn() }))
+import { formatDay } from '@/lib/format'
 
 const job: BackupJob = {
   id: 'job-1', createdAt: '2026-10-01T08:00:00Z', name: 'ERP backup', agentId: 'agent-a', agentName: 'SQL Agent',
@@ -29,12 +30,13 @@ const paths: RestorePointResolution['paths'] = [{
   latestIsConservative: false, memberCount: 3, brokenReason: null, members: [],
   points: [], excludedRanges: [], ranges: [{ earliestAt: '2026-11-10T06:00:00Z', latestAt: '2026-11-10T14:35:00Z' }],
 }]
+const anchorMember = { artifactId: 'anchor-1', backupType: 'Full', ordinal: 1, at: '2026-11-10T06:00:00Z', firstLsn: 100, lastLsn: 120, lastValidRestoreTime: null, hasBulkLoggedData: false, recoveryModel: 'Full' }
 
 const latestResolution: RestorePointResolution = {
-  paths, target: { outcome: 'Covered', requestedAt: null, effectiveAt: '2026-11-10T14:35:00Z', chainId: 'chain-1', members: [], nearestBefore: null, nearestAfter: null, reason: null },
+  paths, target: { outcome: 'Covered', requestedAt: null, effectiveAt: '2026-11-10T14:35:00Z', chainId: 'chain-1', members: [anchorMember], nearestBefore: null, nearestAfter: null, reason: null },
   restoreOnlyByDownload: false,
 }
-const coveredTarget = { outcome: 'Covered' as const, requestedAt: '2026-11-10T11:35:00Z', effectiveAt: '2026-11-10T11:35:00Z', chainId: 'chain-1', members: [], nearestBefore: null, nearestAfter: null, reason: null }
+const coveredTarget = { outcome: 'Covered' as const, requestedAt: '2026-11-10T11:35:00Z', effectiveAt: '2026-11-10T11:35:00Z', chainId: 'chain-1', members: [anchorMember], nearestBefore: null, nearestAfter: null, reason: null }
 const validPrecheck: RestorePlanPrecheckView = {
   precheckId: 'precheck-1', outcome: 'Valid', reason: null, chainId: 'chain-1', anchorArtifactId: 'anchor-1', databaseName: 'SalesDB',
   requestedAt: '2026-11-10T11:35:00Z', effectiveAt: '2026-11-10T11:35:00Z',
@@ -144,8 +146,8 @@ describe('chain restore wizard', () => {
         ranges: [{ earliestAt: '2026-11-09T06:00:00Z', latestAt: '2026-11-09T14:35:00Z' }] },
     ]
     vi.mocked(ChainApi.getRestorePoints).mockImplementation(async (_tenantId, _jobId, params) => {
-      if (params.latest) return { paths: olderPaths, target: { outcome: 'Covered', requestedAt: null, effectiveAt: '2026-11-10T22:00:00Z', chainId: 'chain-new', members: [], nearestBefore: null, nearestAfter: null, reason: null }, restoreOnlyByDownload: false }
-      if (params.at) return { paths: olderPaths, target: { ...coveredTarget, requestedAt: params.at, effectiveAt: params.at, chainId: 'chain-old' }, restoreOnlyByDownload: false }
+      if (params.latest) return { paths: olderPaths, target: { outcome: 'Covered', requestedAt: null, effectiveAt: '2026-11-10T22:00:00Z', chainId: 'chain-new', members: [{ ...anchorMember, artifactId: 'anchor-new' }], nearestBefore: null, nearestAfter: null, reason: null }, restoreOnlyByDownload: false }
+      if (params.at) return { paths: olderPaths, target: { ...coveredTarget, members: [{ ...anchorMember, artifactId: 'anchor-old' }], requestedAt: params.at, effectiveAt: params.at, chainId: 'chain-old' }, restoreOnlyByDownload: false }
       return { paths: olderPaths, target: null, restoreOnlyByDownload: false }
     })
     mount('2026-11-09T11:35:00Z')
@@ -161,9 +163,16 @@ describe('chain restore wizard', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Devam et →' })) })
     await waitFor(() => expect(ChainApi.precheckChainRestore).toHaveBeenCalledWith('tenant-a', 'job-1', expect.objectContaining({ anchorPrecheckId: 'anchor-precheck-1' })))
   })
-  it('looks back to the start of the restorable window when it is older than a year', async () => {
+  it('never asks for more than the server limit and can navigate back to older months', async () => {
     mount(undefined, '2020-01-01T00:00:00Z')
-    await waitFor(() => expect(ChainApi.getRestorePoints).toHaveBeenCalledWith('tenant-a', 'job-1', expect.objectContaining({ from: '2020-01-01T00:00:00.000Z' }), expect.anything()))
+    await screen.findByRole('radio', { name: /Belirli bir an/ })
+    fireEvent.click(screen.getByRole('radio', { name: /Belirli bir an/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Geri yükleme noktaları olan günler Önceki ay' }))
+    await waitFor(() => expect(vi.mocked(ChainApi.getRestorePoints).mock.calls.some(call => /2026-10/.test(call[2].from))).toBe(true))
+    for (const call of vi.mocked(ChainApi.getRestorePoints).mock.calls) {
+      const { from, to } = call[2]
+      expect(Date.parse(to) - Date.parse(from)).toBeLessThanOrEqual(366 * 86_400_000)
+    }
   })
 
 
@@ -237,7 +246,7 @@ describe('chain restore wizard', () => {
     const nyJob = { ...job, plan: { entries: [{ ...job.plan!.entries[0]!, schedule: { ...job.plan!.entries[0]!.schedule, timeZone: 'America/New_York' } }] } } as BackupJob
     const dstPaths = [{ ...paths[0]!, earliestAt: '2026-11-01T04:00:00Z', latestAt: '2026-11-01T18:00:00Z' }]
     vi.mocked(ChainApi.getRestorePoints).mockImplementation(async (_tenantId, _jobId, params) => {
-      if (params.at) return { paths: dstPaths, target: { outcome: 'Covered', requestedAt: params.at, effectiveAt: params.at, chainId: 'chain-1', members: [], nearestBefore: null, nearestAfter: null, reason: null }, restoreOnlyByDownload: false }
+      if (params.at) return { paths: dstPaths, target: { outcome: 'Covered', requestedAt: params.at, effectiveAt: params.at, chainId: 'chain-1', members: [anchorMember], nearestBefore: null, nearestAfter: null, reason: null }, restoreOnlyByDownload: false }
       return { paths: dstPaths, target: null, restoreOnlyByDownload: false }
     })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -250,6 +259,7 @@ describe('chain restore wizard', () => {
     await waitFor(() => expect((screen.getByRole('button', { name: 'Devam et →' }) as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(screen.getByRole('button', { name: 'Devam et →' }))
     expect(screen.getByText('Saat değişiminde geri yükleme anını onayla')).toBeTruthy()
+    expect(screen.getByText(/01:30:00 \(UTC-04:00\)/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Bu anı onayla' }))
     expect(await screen.findByRole('heading', { name: 'Nereye ve nasıl geri yüklensin?' })).toBeTruthy()
   })
@@ -295,7 +305,46 @@ describe('chain restore wizard', () => {
     await screen.findByRole('heading', { name: 'Nereye ve nasıl geri yüklensin?' })
     await continueFromTarget()
     await screen.findByText('Kullanılacak yedekler')
-    expect(screen.getByText(/18:00 \(UTC\+03:00\)/)).toBeTruthy()
-    expect(screen.queryByText(/17:35 \(UTC\+03:00\)/)).toBeNull()
+    expect(screen.getByText(/18:00:00 \(UTC\+03:00\)/)).toBeTruthy()
+    expect(screen.queryByText(/17:35:00 \(UTC\+03:00\)/)).toBeNull()
+  })
+
+  it('formats a calendar day without shifting it to the previous day in a western time zone', () => {
+    expect(formatDay('2026-11-10')).toContain('10')
+    expect(formatDay('2026-11-10')).not.toMatch(/9 Kas|9 November/)
+  })
+
+  it('sends trustServerCertificate true on the first trust confirmation', async () => {
+    const untrusted: RestoreView = { ...anchorPrecheckView, id: 'anchor-precheck-1', status: 'Failed', failureCode: 'ServerCertificateUntrusted',
+      result: { ...anchorPrecheckView.result, preCheck: [{ checkId: 'restore.disk-space', status: 'Failed', reasonCode: 'ServerCertificateUntrusted', message: 'Untrusted' }] } }
+    vi.mocked(ChainApi.getRestore).mockResolvedValue(untrusted)
+    vi.mocked(ChainApi.startRestorePrecheck).mockImplementation(async (_tenantId, _artifactId, request) =>
+      request.target.trustServerCertificate ? anchorPrecheckView : untrusted)
+    vi.mocked(ChainApi.getRestorePoints).mockImplementation(async (_tenantId, _jobId, params) => {
+      if (params.latest) return latestResolution
+      if (params.at) return { paths, target: coveredTarget, restoreOnlyByDownload: false }
+      return { paths, target: null, restoreOnlyByDownload: false }
+    })
+    mount()
+    await chooseLatest()
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Devam et →' }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Devam et →' }))
+    await screen.findByRole('heading', { name: 'Nereye ve nasıl geri yüklensin?' })
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Devam et →' }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Devam et →' }))
+    fireEvent.click(await screen.findByText('Bu sunucunun sertifikasına yine de güven'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Güven ve yeniden dene' }))
+    await waitFor(() => expect(ChainApi.startRestorePrecheck).toHaveBeenLastCalledWith('tenant-a', 'anchor-1',
+      expect.objectContaining({ target: expect.objectContaining({ trustServerCertificate: true }) }), expect.any(String)))
+  })
+
+  it('does not fall back to another path anchor when the resolved target has no members', async () => {
+    vi.mocked(ChainApi.getRestorePoints).mockImplementation(async (_tenantId, _jobId, params) => {
+      if (params.latest) return { ...latestResolution, target: { ...latestResolution.target!, members: [] } }
+      return { paths, target: null, restoreOnlyByDownload: false }
+    })
+    mount()
+    await chooseLatest()
+    await waitFor(() => expect(ChainApi.getRestoreTargets).not.toHaveBeenCalled())
   })
 })

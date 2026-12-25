@@ -108,7 +108,7 @@ export function ChainMomentStep({ timeZone, resolution, targetResolution, latest
           {ambiguous && <Notice tone="warning" title={tx('Saat değişimi: bu saat iki kez yaşandı')}>
             <p>{tx('Aynı yerel saat için iki farklı geri yükleme anı var. Erken olan seçildi; devam etmeden önce hangisini istediğinizi onaylayın.')}</p>
             <div className="mt-2 flex flex-wrap gap-4">
-              {candidates.map((candidate) => <RadioField key={candidate.utc} name="dstOffset" label={`${displayTime(time)} ${candidate.label}`}
+              {candidates.map((candidate) => <RadioField key={candidate.utc} name="dstOffset" label={`${time} ${candidate.label}`}
                 checked={activeCandidate?.utc === candidate.utc} onChange={() => onCandidate(candidate.utc)} />)}
             </div>
           </Notice>}

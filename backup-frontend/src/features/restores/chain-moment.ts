@@ -1,5 +1,5 @@
 import { parseDay } from '@/components/ui/calendar-day'
-import { formatDateTimeInZone } from '@/lib/format'
+import { formatDateTimeInZone, formatDateTimeWithSecondsInZone } from '@/lib/format'
 import type { RestorePointResolution } from './types'
 function formatUtcOffset(offsetMinutes: number): string {
   const sign = offsetMinutes < 0 ? '-' : '+'
@@ -71,6 +71,11 @@ export const emptyResolution: RestorePointResolution = { paths: [], target: null
 export function formatInstant(instant: string, timeZone: string): string {
   const offset = zoneOffsetLabel(instant, timeZone)
   return offset ? `${formatDateTimeInZone(instant, timeZone)} (${offset})` : formatDateTimeInZone(instant, timeZone)
+}
+export function formatInstantWithSeconds(instant: string, timeZone: string): string {
+  const offset = zoneOffsetLabel(instant, timeZone)
+  const text = formatDateTimeWithSecondsInZone(instant, timeZone)
+  return offset ? `${text} (${offset})` : text
 }
 
 export function wallClock(instant: Date | string, timeZone: string): { day: string; time: string } {

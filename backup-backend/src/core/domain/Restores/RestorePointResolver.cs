@@ -98,8 +98,36 @@ public static class RestorePointResolver
     {
         ArgumentNullException.ThrowIfNull(members);
         var paths = BuildPaths(members);
-        return new(paths, (latest || target is not null) ? ResolveTarget(paths, target, now, latest) : null,
+        var answer = (latest || target is not null) ? ResolveTarget(paths, target, now, latest) : null;
+        return new(
+            [.. paths.Select(path => path with { Ranges = WholeRanges(path.Ranges), ExcludedRanges = WholeExclusions(path.ExcludedRanges) })],
+            answer is null ? null : answer with { NearestBefore = WholeRange(answer.NearestBefore), NearestAfter = WholeRange(answer.NearestAfter) },
             paths.Count == 0 && members.Any(member => member.IsDownloadable));
+    }
+
+    private static DateTimeOffset CeilingSecond(DateTimeOffset value) =>
+        value.Ticks % TimeSpan.TicksPerSecond == 0 ? value : new(value.UtcTicks + TimeSpan.TicksPerSecond - value.UtcTicks % TimeSpan.TicksPerSecond, TimeSpan.Zero);
+
+    private static DateTimeOffset FloorSecond(DateTimeOffset value) => new(value.UtcTicks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, TimeSpan.Zero);
+
+    private static RestorePointRange? WholeRange(RestorePointRange? range)
+    {
+        if (range is null) return null;
+        var from = CeilingSecond(range.EarliestAt);
+        var to = FloorSecond(range.LatestAt);
+        return from <= to ? new(from, to) : null;
+    }
+
+    private static IReadOnlyList<RestorePointRange> WholeRanges(IEnumerable<RestorePointRange> ranges) =>
+        [.. ranges.Select(WholeRange).OfType<RestorePointRange>()];
+
+    private static IReadOnlyList<RestorePointExclusion> WholeExclusions(IEnumerable<RestorePointExclusion> exclusions)
+    {
+        var result = new List<RestorePointExclusion>();
+        foreach (var gap in exclusions)
+            if (WholeRange(new RestorePointRange(gap.FromAt, gap.ToAt)) is { } whole)
+                result.Add(gap with { FromAt = whole.EarliestAt, ToAt = whole.LatestAt });
+        return result;
     }
 
     public static IReadOnlyList<RestorePointPath> Paths(IReadOnlyList<RestoreChainMember> members) => BuildPaths(members);
@@ -189,9 +217,9 @@ public static class RestorePointResolver
                 way.Add(Point(index, anchorIndex));
                 indexes.Add(index);
                 covered = log.LastLsn;
-                if (log.ProvenThrough < reached) continue;
+                if (CeilingSecond(log.ProvenThrough) < CeilingSecond(reached)) continue;
                 if (log.HasBulkLoggedData && log.ProvenThrough > reached) gaps.Add(new(reached, log.ProvenThrough, BulkLoggedReason));
-                reached = log.ProvenThrough;
+                if (log.ProvenThrough > reached) reached = log.ProvenThrough;
                 reachedAt.Add(index);
                 if (newer is null || !newer.ReachedAt.Contains(index)) continue;
                 tail = newer;
@@ -226,7 +254,7 @@ public static class RestorePointResolver
         var paths = new List<RestorePointPath>();
         foreach (var group in members.Where(member => member.DatabaseFamilyId != Guid.Empty).GroupBy(member => member.DatabaseFamilyId))
         {
-            var ordered = group.OrderBy(member => member.BackupFinishedAt).ThenBy(member => member.LastLsn).ThenBy(member => member.FirstLsn).ThenBy(member => member.ArtifactId).ToArray();
+            var ordered = group.OrderBy(member => CeilingSecond(member.BackupFinishedAt)).ThenBy(member => member.LastLsn).ThenBy(member => member.FirstLsn).ThenBy(member => member.ArtifactId).ToArray();
             var broken = new Dictionary<Guid, string>();
             foreach (var member in ordered)
                 if (member.AdmissionState == BackupChainAdmissionState.Broken && member.BrokenReason is { } reason) broken.TryAdd(member.ChainId, reason);
@@ -321,7 +349,7 @@ public static class RestorePointResolver
                 if (target < step.From || target > step.To) continue;
                 var way = leg.Way;
                 var count = step.Count;
-                while (count < way.Count && way[count].At == target && !(way[count - 1].BulkLoggedBackupAt > target)) count++;
+                while (count < way.Count && way[count].At <= target && CeilingSecond(way[count].At) >= CeilingSecond(way[count - 1].At) && !(way[count - 1].BulkLoggedBackupAt > target)) count++;
                 return [.. way.Take(count).Select((member, index) => member with { Ordinal = index + 1 })];
             }
         }

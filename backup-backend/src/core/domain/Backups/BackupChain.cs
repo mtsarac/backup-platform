@@ -32,14 +32,22 @@ public sealed record BackupChainMetadata
         DatabaseFamilyId = databaseFamilyId;
         RecoveryForkId = recoveryForkId;
         ForkPointLsn = forkPointLsn;
-        var finished = backupFinishedAt.ToUniversalTime();
-        var remainder = finished.UtcTicks % TimeSpan.TicksPerSecond;
-        BackupFinishedAt = remainder == 0 ? finished : new(finished.UtcTicks + TimeSpan.TicksPerSecond - remainder, TimeSpan.Zero);
-        if (lastValidRestoreTime is { } valid)
+        if (backupType == BackupTypes.TransactionLog)
         {
-            var utc = valid.ToUniversalTime();
-            var floored = new DateTimeOffset(utc.UtcTicks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, TimeSpan.Zero);
-            LastValidRestoreTime = backupType == BackupTypes.TransactionLog || floored >= BackupFinishedAt ? floored : BackupFinishedAt;
+            BackupFinishedAt = backupFinishedAt.ToUniversalTime();
+            LastValidRestoreTime = lastValidRestoreTime?.ToUniversalTime();
+        }
+        else
+        {
+            var finished = backupFinishedAt.ToUniversalTime();
+            var remainder = finished.UtcTicks % TimeSpan.TicksPerSecond;
+            BackupFinishedAt = remainder == 0 ? finished : new(finished.UtcTicks + TimeSpan.TicksPerSecond - remainder, TimeSpan.Zero);
+            if (lastValidRestoreTime is { } valid)
+            {
+                var utc = valid.ToUniversalTime();
+                var floored = new DateTimeOffset(utc.UtcTicks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, TimeSpan.Zero);
+                LastValidRestoreTime = floored >= BackupFinishedAt ? floored : BackupFinishedAt;
+            }
         }
         RecoveryModel = recoveryModel;
         HasBulkLoggedData = hasBulkLoggedData;
