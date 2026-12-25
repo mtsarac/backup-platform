@@ -8,7 +8,14 @@ using SmbAttributes = SMBLibrary.FileAttributes;
 
 namespace BackupPlatform.StorageProviders.Smb;
 
-internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProviderId id)
+internal interface ISmbSession : IDisposable
+{
+    ISMBFileStore Store { get; }
+    uint MaxWriteSize { get; }
+}
+
+internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProviderId id,
+    Func<SmbCredential, CancellationToken, Task<ISmbSession>>? openForUpload = null)
 {
     private const int BlockSize = 1024 * 1024;
     private const AccessMask ReadAttributes = (AccessMask)0x80;
@@ -18,17 +25,24 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
 
     public async Task<StorageObjectMetadata> PutAsync(StorageObjectKey key, Stream content, StoragePutOptions put, IProgress<long>? progress, SmbCredential credential, CancellationToken token)
     {
-        using var session = await SmbSession.OpenAsync(options, credential, token).ConfigureAwait(false);
+        using var session = openForUpload is null
+            ? await SmbSession.OpenAsync(options, credential, token).ConfigureAwait(false)
+            : await openForUpload(credential, token).ConfigureAwait(false);
         var segments = Segments(key);
         var directory = segments[..^1];
         EnsureDirectories(session.Store, directory, create: true);
         var finalPath = Join(segments);
         if (Probe(session.Store, finalPath) is not null) { if (put.Overwrite == StorageOverwritePolicy.Fail || IsDirectory(session.Store, finalPath)) throw AlreadyExists(); }
-        var temporaryName = TemporaryObjectName.Unique(key.FileName);
+        var earlierName = put.Checkpoint?.ProviderState is { } name && TemporaryObjectName.IsUniqueFor(name, key.FileName) ? name : null;
+        var temporaryName = earlierName ?? TemporaryObjectName.Unique(key.FileName);
         var temporaryPath = Join([.. directory, temporaryName]);
         if (put.RecordCheckpointAsync is { } record) await record(new(0, temporaryName), token).ConfigureAwait(false);
+        if (earlierName is not null) Probe(session.Store, temporaryPath);
         var status = session.Store.CreateFile(out var handle, out _, temporaryPath, AccessMask.GENERIC_WRITE | AccessMask.DELETE | AccessMask.SYNCHRONIZE, SmbAttributes.Normal,
-            ShareAccess.None, CreateDisposition.FILE_CREATE, CreateOptions.FILE_NON_DIRECTORY_FILE | CreateOptions.FILE_SEQUENTIAL_ONLY | CreateOptions.FILE_OPEN_REPARSE_POINT, null);
+            ShareAccess.None, earlierName is null ? CreateDisposition.FILE_CREATE : CreateDisposition.FILE_OVERWRITE_IF,
+            CreateOptions.FILE_NON_DIRECTORY_FILE | CreateOptions.FILE_SEQUENTIAL_ONLY | CreateOptions.FILE_OPEN_REPARSE_POINT, null);
+        if (status == NTStatus.STATUS_SHARING_VIOLATION && earlierName is not null)
+            throw new StorageException(StorageFailureKind.NetworkUnavailable, "The SMB server still holds the earlier upload open.");
         Check(status);
         var published = false;
         try
@@ -175,7 +189,7 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
         return new SmbReadStream(session, handle, length, ownsSession);
     }
 
-    private static async Task<(long Length, ContentChecksum Checksum)> WriteAsync(SmbSession session, object handle, Stream content, StoragePutOptions put, IProgress<long>? progress, CancellationToken token)
+    private static async Task<(long Length, ContentChecksum Checksum)> WriteAsync(ISmbSession session, object handle, Stream content, StoragePutOptions put, IProgress<long>? progress, CancellationToken token)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var block = (int)Math.Min(BlockSize, Math.Max(4096, session.MaxWriteSize));
@@ -235,7 +249,7 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
         _ => new(StorageFailureKind.Io, "The SMB share could not be read or written.")
     };
 
-    internal sealed class SmbSession : IDisposable
+    internal sealed class SmbSession : ISmbSession
     {
         private readonly SMB2Client _client;
         private SmbSession(SMB2Client client, ISMBFileStore store) { _client = client; Store = store; }
