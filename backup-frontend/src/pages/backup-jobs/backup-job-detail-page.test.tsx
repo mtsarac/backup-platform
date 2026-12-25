@@ -348,6 +348,19 @@ it('shows a failed quota request as an error, never as no plan', async () => {
   expect(screen.queryByText('Bu çalışma alanına plan atanmadı')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Şimdi yedekle' })).toBeDisabled()
 })
+it('offers the moment restore entry only for a SQL Server job with a restore point', async () => {
+  vi.mocked(getBackupJob).mockResolvedValue({ ...job, restoreOnlyByDownload: false,
+    restorableWindow: { earliestAt: '2026-10-01T00:00:00Z', latestAt: '2026-10-02T00:00:00Z', latestIsConservative: false, pathCount: 1, brokenReason: null, exceedsKeepFor: false } })
+  mount()
+  expect(await screen.findByRole('link', { name: 'Geri yükle' })).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs/job-a/restore')
+})
+
+it('does not offer the moment restore entry without a restore point', async () => {
+  vi.mocked(getBackupJob).mockResolvedValue({ ...job, restoreOnlyByDownload: false, restorableWindow: null })
+  mount()
+  await screen.findByRole('button', { name: 'Şimdi yedekle' })
+  expect(screen.queryByRole('link', { name: 'Geri yükle' })).not.toBeInTheDocument()
+})
 
 it('starts a typed run on the chain tab and explains disabled types', async () => {
   const differential = { backupType: 'Differential', schedule: { enabled: true, cronExpression: '0 */6 * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800, effectiveFrom: '2026-10-01T00:00:00Z', nextOccurrenceAt: '2026-12-25T12:00:00Z' } }
@@ -368,6 +381,7 @@ it('disables differential and log runs on a broken chain with the reason to take
   const differential = { backupType: 'Differential', schedule: { enabled: true, cronExpression: '0 */6 * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800, effectiveFrom: '2026-10-01T00:00:00Z', nextOccurrenceAt: null } }
   const broken = { ...job, plan: { entries: [...job.plan!.entries, differential] }, chain: { id: 'chain-1', admissionState: 'Broken', anchorArtifactId: 'a1', databaseName: 'ERP', databaseFamilyId: 'f1', createdAt: '2026-10-01T00:00:00Z', closedAt: null, lastMemberAt: '2026-10-01T03:00:00Z', brokenReason: 'log-coverage' }, restorableWindow: { earliestAt: '2026-10-01T02:00:00Z', latestAt: '2026-10-01T03:00:00Z', latestIsConservative: false, pathCount: 1, brokenReason: 'log-coverage', exceedsKeepFor: false } }
   vi.mocked(getBackupJobs).mockResolvedValue([broken, other])
+  vi.mocked(getBackupJob).mockResolvedValue(broken)
   mount()
   fireEvent.click(await screen.findByRole('tab', { name: 'Zincir' }))
   expect(await screen.findByText(/Zinciri yeniden kurmak için yeni bir tam yedek alın/)).toBeInTheDocument()

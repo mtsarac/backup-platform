@@ -451,6 +451,75 @@ public sealed class RestorePlanPrecheckListingTests(PostgreSqlFixture fixture) :
         Assert.Equal(RestoreSourceRejection.NoAccessibleReplica,
             RestoreSourceEvaluator.Evaluate(artifact, artifact.Replicas.Single(), agent.AgentId, now, allowChainTypes: true).Rejection);
     }
+    [Fact]
+    public async Task A_fractional_full_without_logs_has_one_reachable_whole_second_point()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        var finished = T0.AddHours(1).AddMilliseconds(400);
+        await CompleteFullAsync(harness, store, agent, job, "frac-full", T0, Chain(finished, finished: finished, lastValid: finished));
+        var now = T0.AddHours(3);
+        var listed = await ListAsync(agent, job, now);
+        var range = Assert.Single(Assert.Single(listed.Paths).Ranges);
+        Assert.Equal(T0.AddHours(1).AddSeconds(1), range.EarliestAt);
+        Assert.Equal(range.EarliestAt, range.LatestAt);
+        var at = await ListAsync(agent, job, now, at: range.EarliestAt);
+        Assert.True(at.Target!.IsCovered);
+    }
+
+    [Fact]
+    public async Task A_fractional_full_and_differential_without_logs_offers_both_points()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        var fullAt = T0.AddHours(1).AddMilliseconds(400);
+        await CompleteFullAsync(harness, store, agent, job, "frac-diff-full", T0, Chain(fullAt, finished: fullAt, lastValid: fullAt));
+        var diffAt = T0.AddHours(2).AddMilliseconds(400);
+        await CompleteDifferentialAsync(store, agent, job, "frac-diff", diffAt, Chain(diffAt, BackupTypes.Differential,
+            last: ExactLsn + 20, finished: diffAt, lastValid: diffAt));
+        var now = T0.AddHours(3);
+        var listed = await ListAsync(agent, job, now);
+        var path = Assert.Single(listed.Paths);
+        Assert.Equal([T0.AddHours(1).AddSeconds(1), T0.AddHours(2).AddSeconds(1)], path.Points.Select(point => point.At));
+        foreach (var point in path.Points)
+            Assert.True((await ListAsync(agent, job, now, at: point.At)).Target!.IsCovered);
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(false, null)]
+    [InlineData(true, 0)]
+    public async Task Latest_with_a_fractional_log_carries_no_stop_time(bool bulkLogged, int? offsetMinutes)
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent, BackupStorageExecutionLocation.Agent);
+        var fullAt = T0.AddMilliseconds(400);
+        await CompleteFullAsync(harness, store, agent, job, "frac-latest-full", T0,
+            Chain(fullAt, finished: fullAt, lastValid: fullAt, offsetMinutes: offsetMinutes));
+        var logAt = T0.AddMinutes(10).AddMilliseconds(400);
+        await CompleteLogAsync(store, agent, job, "frac-latest-log", logAt, Chain(logAt, BackupTypes.TransactionLog,
+            first: ExactLsn + 10, last: ExactLsn + 20, finished: logAt, lastValid: logAt.AddMilliseconds(-200),
+            bulkLogged: bulkLogged, offsetMinutes: offsetMinutes));
+        await EnableRestoreAsync(agent);
+        var now = T0.AddHours(3);
+        var precheck = await Service(agent.TenantId, now).PrecheckAsync(agent.TenantId, job.Id,
+            new RestorePlanPrecheckRequest(Latest: true), default);
+        Assert.Equal(RestorePlanCheckOutcome.Valid, precheck.Outcome);
+        var restoreStore = new RestoreStoreFacade(fixture.Options);
+        Assert.Equal(RestoreChainCreateOutcome.Created,
+            (await restoreStore.CreateChainAsync(ChainCommand(agent, job, precheck.PrecheckId!.Value, now: now), default)).Outcome);
+        var snapshot = RestoreService.ToSnapshot(await RestoreWorld.MustClaimAsync(restoreStore, agent, now));
+        Assert.Null(snapshot.StopAt);
+    }
+    private async Task<RestorePointResolution> ListAsync(StoreAgent agent, BackupJob job, DateTimeOffset now, DateTimeOffset? at = null) =>
+        await new RestorePointService(new PostgreSqlRestorePointStore(fixture.Options, new MutableTenantContext(agent.TenantId)), new FixedTime(now))
+            .ListAsync(agent.TenantId, new RestorePointQuery(job.Id, T0, now, At: at), default);
 
     private async Task EnableRestoreAsync(StoreAgent agent)
     {
@@ -521,21 +590,22 @@ public sealed class RestorePlanPrecheckListingTests(PostgreSqlFixture fixture) :
             [new BackupReplicaResult(provider, "default", "tenant/job/run/attempt/backup.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)],
             ChainMetadata: chain));
 
-    private static WireChain Chain(DateTimeOffset at, string type = BackupTypes.Full, decimal? first = null, decimal? last = null) => new()
+    private static WireChain Chain(DateTimeOffset at, string type = BackupTypes.Full, decimal? first = null, decimal? last = null,
+        DateTimeOffset? finished = null, DateTimeOffset? lastValid = null, bool bulkLogged = false, int? offsetMinutes = 0, decimal? differentialBase = null) => new()
     {
-        SourceUtcOffsetMinutes = 0,
+        SourceUtcOffsetMinutes = offsetMinutes,
         BackupType = type,
         FirstLsn = first ?? ExactLsn,
         LastLsn = last ?? ExactLsn + 10,
         AnchorBaseLsn = ExactLsn - 1,
-        DifferentialBaseLsn = type == BackupTypes.Differential ? ExactLsn : ExactLsn - 2,
+        DifferentialBaseLsn = differentialBase ?? (type == BackupTypes.Differential ? ExactLsn : ExactLsn - 2),
         DatabaseFamilyId = Family,
         RecoveryForkId = Fork,
         ForkPointLsn = ExactLsn - 3,
-        BackupFinishedAt = at,
-        LastValidRestoreTime = at,
+        BackupFinishedAt = finished ?? at,
+        LastValidRestoreTime = lastValid ?? at,
         RecoveryModel = "Full",
-        HasBulkLoggedData = false,
+        HasBulkLoggedData = bulkLogged,
         IsCopyOnly = false,
         DatabaseName = "Database"
     };

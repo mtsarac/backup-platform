@@ -21,6 +21,7 @@ export const ConnectionWizard = lazy(() => import('./features/storage-connection
 export const RestoresPage = lazy(() => import('./pages/restores/restores-page').then((m) => ({ default: m.RestoresPage })))
 export const RestoreDetailPage = lazy(() => import('./pages/restores/restore-detail-page').then((m) => ({ default: m.RestoreDetailPage })))
 export const RestoreWizardPage = lazy(() => import('./pages/restores/restore-wizard-page').then((m) => ({ default: m.RestoreWizardPage })))
+export const ChainRestorePage = lazy(() => import('./pages/restores/chain-restore-page').then((m) => ({ default: m.ChainRestorePage })))
 export const SharesPage = lazy(() => import('./pages/shares/shares-page').then((m) => ({ default: m.SharesPage })))
 export const PlatformDashboardPage = lazy(() => import('./pages/platform/platform-dashboard-page').then((m) => ({ default: m.PlatformDashboardPage })))
 export const PlatformPlansPage = lazy(() => import('./pages/platform/platform-plans-page').then((m) => ({ default: m.PlatformPlansPage })))

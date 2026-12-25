@@ -21970,7 +21970,8 @@
           "brokenReason",
           "members",
           "points",
-          "excludedRanges"
+          "excludedRanges",
+          "ranges"
         ],
         "type": "object",
         "properties": {
@@ -22029,6 +22030,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RestorePointExclusion"
+            }
+          },
+          "ranges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestorePointRange"
             }
           }
         }

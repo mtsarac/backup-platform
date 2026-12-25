@@ -63,8 +63,7 @@ public sealed record RestorePointPath(Guid ChainId, Guid AnchorArtifactId, strin
     [JsonIgnore]
     internal IReadOnlyList<RestorePointLeg> Legs { get; init; } = [];
 
-    [JsonIgnore]
-    public IReadOnlyList<RestorePointRange> Ranges { get; init; } = [];
+    public required IReadOnlyList<RestorePointRange> Ranges { get; init; }
 }
 
 public sealed record RestorePointRange(DateTimeOffset EarliestAt, DateTimeOffset LatestAt);

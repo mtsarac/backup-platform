@@ -1,0 +1,301 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import axe from 'axe-core'
+import type { RestoreView } from './types'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render } from '@/test/render'
+import { setViewport } from '@/test/viewport'
+import { ApiError } from '@/lib/api/client'
+import type { BackupJob } from '@/features/backup-jobs/types'
+import { ChainRestoreWizard } from './chain-restore-wizard'
+import * as ChainApi from './api'
+import type { RestorePlanPrecheckView, RestorePointResolution, RestoreTargetsResponse } from './types'
+
+const tenancy = vi.hoisted(() => ({ tenantId: 'tenant-a' }))
+vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => tenancy }))
+vi.mock('./api', async (importOriginal) => ({ ...await importOriginal<typeof ChainApi>(), getRestorePoints: vi.fn(), precheckChainRestore: vi.fn(), startChainRestore: vi.fn(), startRestorePrecheck: vi.fn(), getRestoreTargets: vi.fn(), getRestore: vi.fn(), getRestores: vi.fn(), startRestoreDiscovery: vi.fn() }))
+
+const job: BackupJob = {
+  id: 'job-1', createdAt: '2026-10-01T08:00:00Z', name: 'ERP backup', agentId: 'agent-a', agentName: 'SQL Agent',
+  enabled: true, overlapPolicy: 'Skip', plan: { entries: [{ backupType: 'Full', schedule: { enabled: true, cron: '0 2 * * *', timeZone: 'Europe/Istanbul', graceMinutes: 30 } }] },
+  nextOccurrenceAt: null, lastRun: null, restoreOnlyByDownload: false, agentRevoked: false,
+  configuration: { engine: 'mssql', host: 'sql.local', port: 1433, database: 'SalesDB', integratedSecurity: true, destinations: [], checksumPolicy: 'Preferred', compressionPolicy: 'Preferred', encryptionPolicy: 'Disabled' },
+} as unknown as BackupJob
+
+const paths: RestorePointResolution['paths'] = [{
+  chainId: 'chain-1', anchorArtifactId: 'anchor-1', databaseName: 'SalesDB', databaseFamilyId: 'family-1',
+  kind: 'LogBacked', earliestAt: '2026-11-10T06:00:00Z', latestAt: '2026-11-10T14:35:00Z',
+  latestIsConservative: false, memberCount: 3, brokenReason: null, members: [],
+  points: [], excludedRanges: [], ranges: [{ earliestAt: '2026-11-10T06:00:00Z', latestAt: '2026-11-10T14:35:00Z' }],
+}]
+
+const latestResolution: RestorePointResolution = {
+  paths, target: { outcome: 'Covered', requestedAt: null, effectiveAt: '2026-11-10T14:35:00Z', chainId: 'chain-1', members: [], nearestBefore: null, nearestAfter: null, reason: null },
+  restoreOnlyByDownload: false,
+}
+const coveredTarget = { outcome: 'Covered' as const, requestedAt: '2026-11-10T11:35:00Z', effectiveAt: '2026-11-10T11:35:00Z', chainId: 'chain-1', members: [], nearestBefore: null, nearestAfter: null, reason: null }
+const validPrecheck: RestorePlanPrecheckView = {
+  precheckId: 'precheck-1', outcome: 'Valid', reason: null, chainId: 'chain-1', anchorArtifactId: 'anchor-1', databaseName: 'SalesDB',
+  requestedAt: '2026-11-10T11:35:00Z', effectiveAt: '2026-11-10T11:35:00Z',
+  parts: [
+    { ordinal: 1, artifactId: 'full-1', backupType: 'Full', firstLsn: 100, lastLsn: 120, at: '2026-11-10T06:00:00Z' },
+    { ordinal: 2, artifactId: 'log-1', backupType: 'TransactionLog', firstLsn: 121, lastLsn: 150, at: '2026-11-10T14:35:00Z' },
+  ],
+  nearestBefore: null, nearestAfter: null, requiresConfirmation: false,
+}
+const targets: RestoreTargetsResponse = {
+  artifactId: 'anchor-1', sourceDatabase: 'SalesDB', backupType: 'Full', sizeBytes: 1000,
+  agents: [{ agentId: 'agent-a', hostName: 'SQL Agent', status: 'Active', connectivity: 'online', canRestore: true, canPrecheck: true, canDiscover: true, sourceEligible: true, sourceAccess: 'Central', rejectionCode: null, rejectionMessage: null, canVerify: false }],
+  targets: [{ jobId: 'job-1', jobName: 'ERP backup', agentId: 'agent-a', database: 'SalesDB', target: { host: 'sql.local', port: 1433, integratedSecurity: true, databaseCredentialReference: null, encrypt: true, trustServerCertificate: false } }],
+  engine: 'mssql',
+}
+const anchorPrecheckView: RestoreView = {
+  id: 'anchor-precheck-1', artifactId: 'anchor-1', replicaId: 'replica-1', agentId: 'agent-a',
+  status: 'Succeeded', mode: 'NewDatabase', overwritePolicy: 'Forbidden', sourceAccess: 'CentralStorage',
+  databaseName: 'SalesDB_restored', target: targets.targets[0]!.target,
+  options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true },
+  createdAt: '2026-11-10T11:00:00Z', startedAt: null, completedAt: '2026-11-10T11:00:01Z',
+  cancellationRequestedAt: null, failureCode: null, reason: null, targetState: 'NotModified', targetStateSummary: null,
+  progress: { stage: 'Completed', percent: 100, at: '2026-11-10T11:00:01Z' }, replicaPinned: false,
+  result: { preCheck: [{ checkId: 'restore.disk-space', status: 'Passed', reasonCode: 'ok', message: 'Enough.' }], warnings: [], checksumVerified: true, backupVerified: true },
+  attempts: [], purpose: 'Precheck', precheckId: null,
+}
+
+function mount(initialAt?: string, earliestAt?: string) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/tenants/tenant-a/backup-jobs/job-1/restore`]}>
+    <Routes>
+      <Route path="/tenants/:tenantId/backup-jobs/:id/restore" element={<ChainRestoreWizard tenantId="tenant-a" job={job} initialAt={initialAt} earliestAt={earliestAt} />} />
+      <Route path="/tenants/:tenantId/restores/:id" element={<p>Geri yükleme açıldı</p>} />
+    </Routes>
+  </MemoryRouter></QueryClientProvider>)
+}
+
+beforeEach(() => {
+  setViewport(true)
+  vi.mocked(ChainApi.getRestoreTargets).mockResolvedValue(targets)
+  vi.mocked(ChainApi.getRestore).mockImplementation(async (_tenantId, id) => id === 'anchor-precheck-1' ? anchorPrecheckView : ({ id } as RestoreView))
+  vi.mocked(ChainApi.startRestorePrecheck).mockResolvedValue(anchorPrecheckView)
+  vi.mocked(ChainApi.startRestoreDiscovery).mockResolvedValue({} as never)
+  vi.mocked(ChainApi.getRestorePoints).mockImplementation(async (_tenantId, _jobId, params) => {
+    if (params.latest) return latestResolution
+    if (params.at) return { paths, target: coveredTarget, restoreOnlyByDownload: false }
+    return { paths, target: null, restoreOnlyByDownload: false }
+  })
+  vi.mocked(ChainApi.precheckChainRestore).mockResolvedValue(validPrecheck)
+  vi.mocked(ChainApi.startChainRestore).mockResolvedValue({ ...anchorPrecheckView, id: 'restore-1', purpose: 'Execution' })
+})
+
+afterEach(() => cleanup())
+async function chooseLatest() {
+  await screen.findByText(/17:35 \(UTC\+03:00\)/)
+  fireEvent.click(screen.getByRole('radio', { name: /En son hal/ }))
+}
+async function continueFromTarget() {
+  const button = () => screen.getByRole('button', { name: 'Devam et →' }) as HTMLButtonElement
+  await waitFor(() => expect(button().disabled).toBe(false))
+  fireEvent.click(button())
+  await screen.findByText('Hedef sunucu ön kontrolü')
+  await waitFor(() => expect(button().disabled).toBe(false))
+  fireEvent.click(button())
+  await act(async () => {})
+}
+
+describe('chain restore wizard', () => {
+  it('sends a whole-second UTC instant and lists the backups used before start', async () => {
+    mount()
+    await chooseLatest()
+    fireEvent.click(screen.getByRole('radio', { name: /Belirli bir an/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Saat (sn dahil)' }), { target: { value: '14:35:07' } })
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Devam et →' }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Devam et →' }))
+    await screen.findByRole('heading', { name: 'Nereye ve nasıl geri yüklensin?' })
+    await continueFromTarget()
+    expect(await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }).then((r) => r.violations)).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
+    expect(screen.getByText('100 - 120')).toBeTruthy()
+    expect(screen.getByText('full-1')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Geri yüklemeyi başlat' }))
+    await waitFor(() => expect(ChainApi.startChainRestore).toHaveBeenCalledWith('tenant-a', 'job-1', expect.objectContaining({ precheckId: 'precheck-1' }), expect.any(String)))
+    expect(await screen.findByText('Geri yükleme açıldı')).toBeTruthy()
+  })
+  it('fills a valid default time when the day is fully covered', async () => {
+    const dayPaths: RestorePointResolution['paths'] = [{
+      ...paths[0]!, earliestAt: '2026-11-10T21:00:00Z', latestAt: '2026-11-11T21:00:00Z',
+      ranges: [{ earliestAt: '2026-11-10T21:00:00Z', latestAt: '2026-11-11T21:00:00Z' }],
+    }]
+    vi.mocked(ChainApi.getRestorePoints).mockResolvedValue({
+      paths: dayPaths, target: { outcome: 'Covered', requestedAt: null, effectiveAt: '2026-11-11T10:00:00Z', chainId: 'chain-1', members: [], nearestBefore: null, nearestAfter: null, reason: null },
+      restoreOnlyByDownload: false,
+    })
+    mount()
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Belirli bir an/ })).toBeTruthy())
+    fireEvent.click(screen.getByRole('radio', { name: /Belirli bir an/ }))
+    await screen.findByText('Bütün gün, her an')
+    expect((screen.getByRole('textbox', { name: 'Saat (sn dahil)' }) as HTMLInputElement).value).toBe('00:00:00')
+    expect(screen.queryByText('Saati SS:DD:SS biçiminde yazın.')).toBeNull()
+  })
+  it('uses the resolved chain anchor for a moment in an older chain', async () => {
+    const olderPaths: RestorePointResolution['paths'] = [
+      { ...paths[0]!, chainId: 'chain-new', anchorArtifactId: 'anchor-new', earliestAt: '2026-11-10T21:00:00Z', latestAt: '2026-11-10T22:00:00Z',
+        ranges: [{ earliestAt: '2026-11-10T21:00:00Z', latestAt: '2026-11-10T22:00:00Z' }] },
+      { ...paths[0]!, chainId: 'chain-old', anchorArtifactId: 'anchor-old', earliestAt: '2026-11-09T06:00:00Z', latestAt: '2026-11-09T14:35:00Z',
+        ranges: [{ earliestAt: '2026-11-09T06:00:00Z', latestAt: '2026-11-09T14:35:00Z' }] },
+    ]
+    vi.mocked(ChainApi.getRestorePoints).mockImplementation(async (_tenantId, _jobId, params) => {
+      if (params.latest) return { paths: olderPaths, target: { outcome: 'Covered', requestedAt: null, effectiveAt: '2026-11-10T22:00:00Z', chainId: 'chain-new', members: [], nearestBefore: null, nearestAfter: null, reason: null }, restoreOnlyByDownload: false }
+      if (params.at) return { paths: olderPaths, target: { ...coveredTarget, requestedAt: params.at, effectiveAt: params.at, chainId: 'chain-old' }, restoreOnlyByDownload: false }
+      return { paths: olderPaths, target: null, restoreOnlyByDownload: false }
+    })
+    mount('2026-11-09T11:35:00Z')
+    await waitFor(() => expect(ChainApi.getRestoreTargets).toHaveBeenLastCalledWith('tenant-a', 'anchor-old', expect.anything()))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Devam et →' })) })
+    await screen.findByRole('heading', { name: 'Nereye ve nasıl geri yüklensin?' })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Yerine geç/ })) })
+    expect(ChainApi.startRestoreDiscovery).toHaveBeenCalledWith('tenant-a', 'anchor-old', expect.anything(), expect.any(String))
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Devam et →' }) as HTMLButtonElement).disabled).toBe(false))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Devam et →' })) })
+    await screen.findByText('Hedef sunucu ön kontrolü')
+    expect(ChainApi.startRestorePrecheck).toHaveBeenCalledWith('tenant-a', 'anchor-old', expect.anything(), expect.any(String))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Devam et →' })) })
+    await waitFor(() => expect(ChainApi.precheckChainRestore).toHaveBeenCalledWith('tenant-a', 'job-1', expect.objectContaining({ anchorPrecheckId: 'anchor-precheck-1' })))
+  })
+  it('looks back to the start of the restorable window when it is older than a year', async () => {
+    mount(undefined, '2020-01-01T00:00:00Z')
+    await waitFor(() => expect(ChainApi.getRestorePoints).toHaveBeenCalledWith('tenant-a', 'job-1', expect.objectContaining({ from: '2020-01-01T00:00:00.000Z' }), expect.anything()))
+  })
+
+
+
+
+  it('shows a plain precheck reason when the source time zone is unknown', async () => {
+    vi.mocked(ChainApi.precheckChainRestore).mockRejectedValueOnce(new ApiError(409, { error: 'source-time-zone-unknown' }))
+    mount()
+    await chooseLatest()
+    fireEvent.click(screen.getByRole('button', { name: 'Devam et →' }))
+    await screen.findByRole('heading', { name: 'Nereye ve nasıl geri yüklensin?' })
+    await continueFromTarget()
+    await screen.findByText('Bu yedek için kaynak sunucunun saat dilimi bilinmiyor, bu yüzden belirli bir zamana dönülemez. En son noktaya dönün ya da yeni bir tam yedek alın.')
+    expect(screen.queryByText('source-time-zone-unknown')).toBeNull()
+  })
+
+  it('shows the fresh precheck and asks again when the plan changed before start', async () => {
+    const fresh: RestorePlanPrecheckView = { ...validPrecheck, precheckId: 'precheck-2', outcome: 'Changed', reason: 'newer-log', requiresConfirmation: true,
+      parts: [...validPrecheck.parts, { ordinal: 3, artifactId: 'log-2', backupType: 'TransactionLog', firstLsn: 151, lastLsn: 180, at: '2026-11-10T15:00:00Z' }] }
+    vi.mocked(ChainApi.startChainRestore)
+      .mockRejectedValueOnce(new ApiError(409, { error: 'plan_changed', precheck: fresh }))
+      .mockResolvedValueOnce({ id: 'restore-2' } as never)
+    mount()
+    await chooseLatest()
+    fireEvent.click(screen.getByRole('button', { name: 'Devam et →' }))
+    await screen.findByRole('heading', { name: 'Nereye ve nasıl geri yüklensin?' })
+    await continueFromTarget()
+    await screen.findByText('Kullanılacak yedekler')
+    fireEvent.click(screen.getByRole('button', { name: 'Geri yüklemeyi başlat' }))
+    await screen.findByText('Kontrolden sonra yeni bir işlem günlüğü yedeği eklendi.')
+    expect(screen.getByText('1 tam yedek (10 Kas 2026 09:00), 2 işlem günlüğü yedeği (17:35 ile 18:00 arası)')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Yeni planı onayla ve başlat' }))
+    await waitFor(() => expect(ChainApi.startChainRestore).toHaveBeenLastCalledWith('tenant-a', 'job-1', expect.objectContaining({ precheckId: 'precheck-2' }), expect.any(String)))
+  })
+
+  it('summarizes a long chain in one sentence with counts and first/last times', async () => {
+    const logs = Array.from({ length: 23 }, (_, index) => ({
+      ordinal: index + 3, artifactId: `log-${index}`, backupType: 'TransactionLog',
+      firstLsn: 100 + index, lastLsn: 101 + index,
+      at: new Date(Date.UTC(2026, 10, 10, 4, 15 + index * 10)).toISOString(),
+    }))
+    vi.mocked(ChainApi.precheckChainRestore).mockResolvedValueOnce({ ...validPrecheck, effectiveAt: '2026-11-10T08:00:00Z',
+      parts: [
+        { ordinal: 1, artifactId: 'full-1', backupType: 'Full', firstLsn: 1, lastLsn: 2, at: '2026-11-09T23:00:00Z' },
+        { ordinal: 2, artifactId: 'diff-1', backupType: 'Differential', firstLsn: 3, lastLsn: 4, at: '2026-11-10T05:00:00Z' },
+        ...logs,
+      ],
+    })
+    mount()
+    await chooseLatest()
+    fireEvent.click(screen.getByRole('button', { name: 'Devam et →' }))
+    await screen.findByRole('heading', { name: 'Nereye ve nasıl geri yüklensin?' })
+    await continueFromTarget()
+    await screen.findByText('Kullanılacak yedekler')
+    expect(screen.getByText('1 tam yedek (10 Kas 2026 02:00), 1 fark yedeği (10 Kas 2026 08:00), 23 işlem günlüğü yedeği (07:15 ile 10:55 arası)')).toBeTruthy()
+    expect(screen.queryByText(/25\. parça LSN aralığı/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
+    expect(screen.getByText(/25\. parça LSN aralığı/)).toBeTruthy()
+  })
+
+  it('opens with the time of the backup chosen when arriving from a log backup detail', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/tenants/tenant-a/backup-jobs/job-1/restore?at=2026-11-10T11:35:07.000Z']}>
+      <Routes><Route path="/tenants/:tenantId/backup-jobs/:id/restore" element={<ChainRestoreWizard tenantId="tenant-a" job={job} initialAt="2026-11-10T11:35:07.000Z" />} /></Routes>
+    </MemoryRouter></QueryClientProvider>)
+    await screen.findByRole('textbox', { name: 'Saat (sn dahil)' })
+    expect((screen.getByRole('radio', { name: /Belirli bir an/ }) as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByRole('textbox', { name: 'Saat (sn dahil)' }) as HTMLInputElement).value).toBe('14:35:07')
+  })
+  it('confirms a repeated DST hour once with the moment shown once', async () => {
+    const nyJob = { ...job, plan: { entries: [{ ...job.plan!.entries[0]!, schedule: { ...job.plan!.entries[0]!.schedule, timeZone: 'America/New_York' } }] } } as BackupJob
+    const dstPaths = [{ ...paths[0]!, earliestAt: '2026-11-01T04:00:00Z', latestAt: '2026-11-01T18:00:00Z' }]
+    vi.mocked(ChainApi.getRestorePoints).mockImplementation(async (_tenantId, _jobId, params) => {
+      if (params.at) return { paths: dstPaths, target: { outcome: 'Covered', requestedAt: params.at, effectiveAt: params.at, chainId: 'chain-1', members: [], nearestBefore: null, nearestAfter: null, reason: null }, restoreOnlyByDownload: false }
+      return { paths: dstPaths, target: null, restoreOnlyByDownload: false }
+    })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/tenants/tenant-a/backup-jobs/job-1/restore']}>
+      <Routes><Route path="/tenants/:tenantId/backup-jobs/:id/restore" element={<ChainRestoreWizard tenantId="tenant-a" job={nyJob} />} /></Routes>
+    </MemoryRouter></QueryClientProvider>)
+    await screen.findByText(/13:00 \(UTC-05:00\)/)
+    fireEvent.click(screen.getByRole('radio', { name: /Belirli bir an/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Saat (sn dahil)' }), { target: { value: '01:30:00' } })
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Devam et →' }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Devam et →' }))
+    expect(screen.getByText('Saat değişiminde geri yükleme anını onayla')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Bu anı onayla' }))
+    expect(await screen.findByRole('heading', { name: 'Nereye ve nasıl geri yüklensin?' })).toBeTruthy()
+  })
+  it('returns to the moment step when the precheck answers 200 with an invalid plan', async () => {
+    vi.mocked(ChainApi.precheckChainRestore).mockResolvedValueOnce({
+      precheckId: null, outcome: 'Invalid', reason: 'source-time-zone-unknown', chainId: null, anchorArtifactId: null,
+      databaseName: null, requestedAt: null, effectiveAt: null, parts: [],
+      nearestBefore: { earliestAt: '2026-11-10T06:00:00Z', latestAt: '2026-11-10T11:00:00Z' },
+      nearestAfter: null, requiresConfirmation: false,
+    })
+    mount()
+    await chooseLatest()
+    fireEvent.click(screen.getByRole('button', { name: 'Devam et →' }))
+    await screen.findByRole('heading', { name: 'Nereye ve nasıl geri yüklensin?' })
+    await continueFromTarget()
+    expect(await screen.findByRole('heading', { name: 'Hangi ana?' })).toBeTruthy()
+    expect(screen.getByText(/Bu yedek için kaynak sunucunun saat dilimi bilinmiyor/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'En son hali seç' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Önceki en yakın an/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Geri yüklemeyi başlat' })).toBeNull()
+  })
+
+  it('stays actionable when a 409 fresh plan is invalid', async () => {
+    const invalidFresh: RestorePlanPrecheckView = { ...validPrecheck, precheckId: null, outcome: 'Invalid', reason: 'path-removed', parts: [] }
+    vi.mocked(ChainApi.startChainRestore).mockRejectedValueOnce(new ApiError(409, { error: 'plan_changed', precheck: invalidFresh }))
+    mount()
+    await chooseLatest()
+    fireEvent.click(screen.getByRole('button', { name: 'Devam et →' }))
+    await screen.findByRole('heading', { name: 'Nereye ve nasıl geri yüklensin?' })
+    await continueFromTarget()
+    await screen.findByText('Kullanılacak yedekler')
+    fireEvent.click(screen.getByRole('button', { name: 'Geri yüklemeyi başlat' }))
+    expect(await screen.findByRole('heading', { name: 'Nereye ve nasıl geri yüklensin?' })).toBeTruthy()
+    expect(screen.getByText('Seçilen geri yükleme yolu artık kullanılamıyor.')).toBeTruthy()
+  })
+
+  it('shows the effective moment from the precheck when a new backup arrives before approval', async () => {
+    const freshMoment = '2026-11-10T15:00:00Z'
+    vi.mocked(ChainApi.precheckChainRestore).mockResolvedValueOnce({ ...validPrecheck, effectiveAt: freshMoment, requestedAt: freshMoment })
+    mount()
+    await chooseLatest()
+    fireEvent.click(screen.getByRole('button', { name: 'Devam et →' }))
+    await screen.findByRole('heading', { name: 'Nereye ve nasıl geri yüklensin?' })
+    await continueFromTarget()
+    await screen.findByText('Kullanılacak yedekler')
+    expect(screen.getByText(/18:00 \(UTC\+03:00\)/)).toBeTruthy()
+    expect(screen.queryByText(/17:35 \(UTC\+03:00\)/)).toBeNull()
+  })
+})

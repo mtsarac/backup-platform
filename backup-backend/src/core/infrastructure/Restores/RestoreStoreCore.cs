@@ -684,8 +684,10 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
                     operation.Purpose == RestorePurpose.Verification && !SuccessfulVerification(result))
                     throw new ArgumentException("A successful read-only operation requires its actual report.");
             }
-            if (operation.IsTerminal && SameJson(operation.ResultJson, completion.ResultJson)) completion = completion with { ResultJson = operation.ResultJson };
-            operation.Complete(command.LeaseToken, command.Now, completion);
+            var reports = operation.Parts.Count == 0 && operation.Purpose != RestorePurpose.Execution ? [] : completion.PartReports;
+            var final = completion with { PartReports = reports };
+            if (operation.IsTerminal && SameJson(operation.ResultJson, final.ResultJson)) final = final with { ResultJson = operation.ResultJson };
+            operation.Complete(command.LeaseToken, command.Now, final);
         }, cancellationToken, (operation, context) => AddPartAudits(context, operation, before, command.Now),
             async (_, context, _) =>
             {

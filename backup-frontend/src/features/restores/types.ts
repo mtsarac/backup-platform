@@ -28,3 +28,15 @@ export interface RestoreFilters { page?: number; pageSize?: number; status?: str
 export interface StartRestoreVariables { artifactId: string; request: StartRestoreRequest; idempotencyKey: string }
 export interface StartRestorePrecheckVariables { artifactId: string; request: StartRestorePrecheckRequest; idempotencyKey: string }
 export interface StartRestoreDiscoveryVariables { artifactId: string; request: StartRestoreDiscoveryRequest; idempotencyKey: string }
+export type RestorePlanPrecheckRequest = Schemas['RestorePlanPrecheckRequest']
+export type RestorePointPath = Schemas['RestorePointPath']
+export type RestorePointRange = Schemas['RestorePointRange']
+export type RestorePointResolution = Schemas['RestorePointResolution']
+export type RestorePointTargetResolution = Schemas['RestorePointTargetResolution']
+export type RestorePlanPrecheckView = Schemas['RestorePlanPrecheckView']
+export type RestorePlanCheckOutcome = Schemas['RestorePlanCheckOutcome']
+export type RestorePlanPartView = Schemas['RestorePlanPartView']
+export type StartChainRestoreRequest = Schemas['StartChainRestoreRequest']
+export interface ChainRestorePointVariables { jobId: string; from: string; to: string; at?: string; latest?: boolean }
+export interface ChainRestorePrecheckVariables { jobId: string; request: Schemas['RestorePlanPrecheckRequest'] }
+export interface StartChainRestoreVariables { jobId: string; request: StartChainRestoreRequest; idempotencyKey: string }

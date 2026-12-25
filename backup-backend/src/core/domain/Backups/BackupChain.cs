@@ -32,8 +32,15 @@ public sealed record BackupChainMetadata
         DatabaseFamilyId = databaseFamilyId;
         RecoveryForkId = recoveryForkId;
         ForkPointLsn = forkPointLsn;
-        BackupFinishedAt = backupFinishedAt.ToUniversalTime();
-        LastValidRestoreTime = lastValidRestoreTime?.ToUniversalTime();
+        var finished = backupFinishedAt.ToUniversalTime();
+        var remainder = finished.UtcTicks % TimeSpan.TicksPerSecond;
+        BackupFinishedAt = remainder == 0 ? finished : new(finished.UtcTicks + TimeSpan.TicksPerSecond - remainder, TimeSpan.Zero);
+        if (lastValidRestoreTime is { } valid)
+        {
+            var utc = valid.ToUniversalTime();
+            var floored = new DateTimeOffset(utc.UtcTicks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, TimeSpan.Zero);
+            LastValidRestoreTime = backupType == BackupTypes.TransactionLog || floored >= BackupFinishedAt ? floored : BackupFinishedAt;
+        }
         RecoveryModel = recoveryModel;
         HasBulkLoggedData = hasBulkLoggedData;
         IsCopyOnly = isCopyOnly;

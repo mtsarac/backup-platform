@@ -261,6 +261,7 @@ public sealed class RestorePlanPrecheckTests
         var parts = ordered.Select((member, index) => new RestorePointMember(member.ArtifactId, member.BackupType, index + 1, member.ProvenThrough,
             member.FirstLsn, member.LastLsn, member.LastValidRestoreTime, member.HasBulkLoggedData, member.RecoveryModel)).ToArray();
         return new(Chain, ordered[0].ArtifactId, "Database", Family, RestorePointPathKind.LogBacked, ordered[0].BackupFinishedAt,
-            parts[^1].At, false, parts.Length, null, parts, [new(parts[0].ArtifactId, parts[0].BackupType, parts[0].At)], []);
+            parts[^1].At, false, parts.Length, null, parts, [new(parts[0].ArtifactId, parts[0].BackupType, parts[0].At)], []) {
+            Ranges = [new(ordered[0].BackupFinishedAt, parts[^1].At)] };
     }
 }

@@ -659,6 +659,18 @@ describe('RestoreDetailPage', () => {
       await closeTechnical()
     }
   })
+  it('shows clock-change warnings once on the result summary', async () => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({
+      ...sampleRestore, status: 'Succeeded',
+      result: { checksumVerified: true, backupVerified: true, databaseState: 'ONLINE', targetStateNote: null, preCheck: [],
+        warnings: [{ code: 'clock-changed-near-chosen-time', message: 'The source clock changed 60 minutes before the chosen time.' }],
+        sourceBackup: null, targetServer: null, fileMappings: [], startedAt: null, finishedAt: null, restoreStartedAt: null, restoreFinishedAt: null },
+    })
+    renderWithClient(detailRoutes, detailUrl)
+    expect(await screen.findAllByText(/Kaynak sunucunun saati seçilen zamana yakın bir anda değişti/)).toHaveLength(1)
+    fireEvent.click(screen.getByRole('tab', { name: 'Doğrulama sonucu' }))
+    expect(screen.queryByText(/Kaynak sunucunun saati seçilen zamana yakın bir anda değişti/)).toBeNull()
+  })
 })
 
 const wizardRoutes = <Routes><Route path="/tenants/:tenantId/backup-runs/:id/restore" element={<RestoreWizardPage />} /></Routes>

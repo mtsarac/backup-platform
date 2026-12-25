@@ -5,7 +5,7 @@ import { dayValue, parseDay } from '@/components/ui/calendar-day'
 import { currentLocale, tx, useLanguage } from '@/lib/i18n'
 import { formatDay } from '@/lib/format'
 
-export function CalendarMonth({ label, value, min, max, onDay }: { label: string; value: string; min?: string; max?: string; onDay: (date: Date) => void }) {
+export function CalendarMonth({ label, value, min, max, onDay, markedDays, allowedDays }: { label: string; value: string; min?: string; max?: string; onDay: (date: Date) => void; markedDays?: ReadonlySet<string>; allowedDays?: ReadonlySet<string> }) {
   useLanguage()
   const locale = currentLocale()
   const selected = parseDay(value)
@@ -33,7 +33,11 @@ export function CalendarMonth({ label, value, min, max, onDay }: { label: string
         const date = new Date(year, monthIndex, i + 1)
         const iso = dayValue(date)
         const isSelected = value === iso
-        return <Button key={iso} type="button" size="sm" variant={isSelected ? 'default' : 'ghost'} aria-label={formatDay(date)} aria-pressed={isSelected || undefined} disabled={(min !== undefined && iso < min) || (max !== undefined && iso > max)} onClick={() => onDay(date)}>{i + 1}</Button>
+        const hasPoint = markedDays?.has(iso) ?? false
+        const disabled = (min !== undefined && iso < min) || (max !== undefined && iso > max) || (allowedDays !== undefined && !allowedDays.has(iso))
+        return <Button key={iso} type="button" size="sm" variant={isSelected ? 'default' : 'ghost'} aria-label={hasPoint ? `${formatDay(date)}, ${tx('geri yükleme noktası var')}` : formatDay(date)} aria-pressed={isSelected || undefined} disabled={disabled} onClick={() => onDay(date)}>
+          {hasPoint ? <span className="flex flex-col items-center leading-tight">{i + 1}<span aria-hidden="true" className="mt-0.5 size-1 rounded-full bg-current" /></span> : i + 1}
+        </Button>
       })}
     </div>
   </section>

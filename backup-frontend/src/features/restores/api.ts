@@ -1,5 +1,5 @@
 import { apiRequest, tenantPath } from '@/lib/api/client'
-import type { DatabaseLoginReference, RestoreFilters, RestorePage, RestoreTargetsResponse, RestoreView, StartRestoreDiscoveryRequest, StartRestorePrecheckRequest, StartRestoreRequest, StartRestoreVerificationRequest } from './types'
+import type { DatabaseLoginReference, RestoreFilters, RestorePage, RestorePlanPrecheckRequest, RestorePlanPrecheckView, RestorePointResolution, RestoreTargetsResponse, RestoreView, StartChainRestoreRequest, StartRestoreDiscoveryRequest, StartRestorePrecheckRequest, StartRestoreRequest, StartRestoreVerificationRequest } from './types'
 
 export function getRestores(tenantId: string, filters: RestoreFilters = {}, signal?: AbortSignal) {
   const search = new URLSearchParams({ page: String(filters.page ?? 1), pageSize: String(filters.pageSize ?? 25) })
@@ -50,3 +50,17 @@ export function removeRollbackCopy(tenantId: string, id: string, confirmDatabase
 
 export const storeDatabaseLogin = (tenantId: string, agentId: string, login: { userName: string; password: string }) =>
   apiRequest<DatabaseLoginReference>(tenantPath(tenantId, `agents/${encodeURIComponent(agentId)}/database-logins`), { method: 'POST', json: login })
+export function getRestorePoints(tenantId: string, jobId: string, params: { from: string; to: string; at?: string; latest?: boolean }, signal?: AbortSignal) {
+  const search = new URLSearchParams({ from: params.from, to: params.to })
+  if (params.at) search.set('at', params.at)
+  if (params.latest) search.set('latest', 'true')
+  return apiRequest<RestorePointResolution>(tenantPath(tenantId, `backup-jobs/${encodeURIComponent(jobId)}/restore-points?${search}`), { signal })
+}
+export function precheckChainRestore(tenantId: string, jobId: string, request: RestorePlanPrecheckRequest) {
+  return apiRequest<RestorePlanPrecheckView>(tenantPath(tenantId, `backup-jobs/${encodeURIComponent(jobId)}/restore-precheck`), { method: 'POST', json: request })
+}
+export function startChainRestore(tenantId: string, jobId: string, request: StartChainRestoreRequest, idempotencyKey: string) {
+  return apiRequest<RestoreView>(tenantPath(tenantId, `backup-jobs/${encodeURIComponent(jobId)}/restores`), {
+    method: 'POST', json: request, headers: { 'Idempotency-Key': idempotencyKey },
+  })
+}

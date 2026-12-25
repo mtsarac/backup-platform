@@ -22,6 +22,7 @@ import {
   RestoresPage,
   RestoreDetailPage,
   RestoreWizardPage,
+  ChainRestorePage,
   SharesPage,
   PlatformDashboardPage,
   PlatformPlansPage,
@@ -71,6 +72,7 @@ export const tenantRoutes = <>
   </Route>
   <Route path="backup-jobs/new" element={<BackupJobWizardPage />} />
   <Route path="backup-jobs/:id" element={<BackupJobDetailPage />} />
+  <Route path="backup-jobs/:id/restore" element={<ChainRestorePage />} />
   <Route path="backup-runs/:id/restore" element={<RestoreWizardPage />} />
   <Route path="storage" element={<StorageLayout />}>
     <Route index element={<ConnectionList />} />
