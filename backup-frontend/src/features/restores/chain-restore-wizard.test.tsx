@@ -402,4 +402,97 @@ describe('chain restore wizard', () => {
     await waitFor(() => expect(ChainApi.startChainRestore).toHaveBeenCalledWith('tenant-a', 'job-1',
       expect.objectContaining({ precheckId: 'precheck-1' }), expect.any(String)))
   })
+
+})
+function mountMonthFixture() {
+  const zone = 'Europe/Istanbul'
+  const current = wallClock(new Date(Math.max(Date.now(), Date.parse('2026-12-10T12:00:00Z'))), zone).day
+  const monthDay = (offset: number, day = 10) => {
+    const date = new Date(Number(current.slice(0, 4)), Number(current.slice(5, 7)) - 1 + offset, day)
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+  }
+  const days = [monthDay(0), monthDay(-2)]
+  const atOf = (day: string) => resolveLocalTime(day, '02:00:00', zone)[0]!.utc
+  const fulls = days.map((day, index) => ({ day, at: atOf(day), artifactId: `anchor-${index}` }))
+  const pathFor = (full: typeof fulls[number]): RestorePointResolution['paths'][number] => ({
+    ...paths[0]!, chainId: `chain-${full.artifactId}`, anchorArtifactId: full.artifactId,
+    earliestAt: full.at, latestAt: full.at, ranges: [{ earliestAt: full.at, latestAt: full.at }],
+  })
+  vi.mocked(ChainApi.getRestorePoints).mockImplementation(async (_tenantId, _jobId, params) => {
+    const from = Date.parse(params.from)
+    const to = Date.parse(params.to)
+    const inWindow = fulls.filter((full) => Date.parse(full.at) >= from && Date.parse(full.at) <= to)
+    const found = params.at ? fulls.find((full) => full.at === params.at) : undefined
+    return {
+      paths: params.latest ? [pathFor(fulls[0]!)] : params.at ? found ? [pathFor(found)] : [] : inWindow.map(pathFor),
+      target: params.latest
+        ? { outcome: 'Covered', requestedAt: null, effectiveAt: fulls[0]!.at, chainId: `chain-${fulls[0]!.artifactId}`,
+          members: [{ ...anchorMember, artifactId: fulls[0]!.artifactId }], nearestBefore: null, nearestAfter: null, reason: null }
+        : found ? { outcome: 'Covered', requestedAt: params.at!, effectiveAt: params.at!, chainId: `chain-${found.artifactId}`,
+          members: [{ ...anchorMember, artifactId: found.artifactId }], nearestBefore: null, nearestAfter: null, reason: null } : null,
+      restoreOnlyByDownload: false,
+    }
+  })
+  return { fulls, zone, monthDay }
+}
+
+describe('chain restore wizard month paging', () => {
+  it('keeps the calendar and pages on through an empty month to a day with points', async () => {
+    const { fulls } = mountMonthFixture()
+    mount()
+    await screen.findByRole('radio', { name: /En son hal/ })
+    fireEvent.click(screen.getByRole('radio', { name: /Belirli bir an/ }))
+    const previous = () => screen.getByRole('button', { name: 'Geri yükleme noktaları olan günler Önceki ay' })
+    fireEvent.click(previous())
+    await waitFor(() => expect(vi.mocked(ChainApi.getRestorePoints).mock.calls.some(call =>
+      !call[2].latest && !call[2].at && Date.parse(call[2].from) > Date.parse(fulls[1]!.at) && Date.parse(call[2].to) < Date.parse(fulls[0]!.at))).toBe(true))
+    await waitFor(() => expect(screen.queryByText('Yükleniyor…')).toBeNull())
+    expect(screen.queryByText('Bu iş için henüz geri yüklenebilir bir yedek yok.')).toBeNull()
+    fireEvent.click(previous())
+    const dayButton = await screen.findByRole('button', { name: `${formatDay(fulls[1]!.day)}, geri yükleme noktası var` })
+    expect((dayButton as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('keeps the latest moment from the latest query while paging', async () => {
+    mountMonthFixture()
+    mount()
+    await screen.findByText(/10 Ara 2026 02:00/)
+    fireEvent.click(screen.getByRole('radio', { name: /Belirli bir an/ }))
+    const latestText = () => screen.getByRole('radio', { name: /En son hal/ }).closest('label')?.textContent ?? ''
+    expect(latestText()).toContain('10 Ara 2026 02:00')
+    fireEvent.click(screen.getByRole('button', { name: 'Geri yükleme noktaları olan günler Önceki ay' }))
+    await waitFor(() => expect(vi.mocked(ChainApi.getRestorePoints).mock.calls.some(call => !call[2].latest && !call[2].at)).toBe(true))
+    expect(latestText()).toContain('10 Ara 2026 02:00')
+  })
+
+  it('keeps the chosen day ranges when another month is shown', async () => {
+    const { fulls, monthDay } = mountMonthFixture()
+    mount(undefined, monthDay(-2))
+    fireEvent.click(await screen.findByRole('radio', { name: /Belirli bir an/ }))
+    await screen.findByText('Yalnızca 02:00')
+    const previous = () => screen.getByRole('button', { name: 'Geri yükleme noktaları olan günler Önceki ay' })
+    const before = vi.mocked(ChainApi.getRestorePoints).mock.calls.length
+    fireEvent.click(previous())
+    await waitFor(() => expect(vi.mocked(ChainApi.getRestorePoints).mock.calls.slice(before).some(call =>
+      !call[2].latest && !call[2].at && Date.parse(call[2].from) > Date.parse(fulls[1]!.at) && Date.parse(call[2].to) < Date.parse(fulls[0]!.at))).toBe(true))
+    expect(screen.getByText('Yalnızca 02:00')).toBeTruthy()
+    expect(screen.queryByText('Bu günde geri yükleme noktası yok.')).toBeNull()
+  })
+
+  it('stops paging at the earliest restorable month and at the latest point month', async () => {
+    const { monthDay } = mountMonthFixture()
+    mount(undefined, monthDay(-2))
+    await screen.findByRole('radio', { name: /En son hal/ })
+    fireEvent.click(screen.getByRole('radio', { name: /Belirli bir an/ }))
+    const previous = () => screen.getByRole('button', { name: 'Geri yükleme noktaları olan günler Önceki ay' }) as HTMLButtonElement
+    const next = () => screen.getByRole('button', { name: 'Geri yükleme noktaları olan günler Sonraki ay' }) as HTMLButtonElement
+    fireEvent.click(previous())
+    fireEvent.click(previous())
+    await waitFor(() => expect(previous().disabled).toBe(true))
+    expect(next().disabled).toBe(false)
+    fireEvent.click(next())
+    fireEvent.click(next())
+    await waitFor(() => expect(next().disabled).toBe(true))
+    expect(previous().disabled).toBe(false)
+  })
 })

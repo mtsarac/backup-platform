@@ -16,6 +16,7 @@ import type { RestorePointResolution } from './types'
 export interface ChainMomentStepProps {
   timeZone: string
   resolution: RestorePointResolution | undefined
+  dayResolution?: RestorePointResolution | null
   targetResolution: RestorePointResolution['target'] | undefined
   latestAt: string | null
   choice: 'latest' | 'specific' | null
@@ -30,7 +31,7 @@ export interface ChainMomentStepProps {
   onCandidate: (utc: string) => void
   onSelectInstant: (utc: string) => void
   onBack: () => void
-  month?: string; onMonthChange?: (month: string) => void; monthLoading?: boolean
+  month?: string; onMonthChange?: (month: string) => void; monthLoading?: boolean; minMonth?: string; maxMonth?: string
   onContinue: () => void
 }
 
@@ -43,9 +44,9 @@ function zoneTime(instant: string, timeZone: string): string {
   return `${formatDay(clock.day)} ${displayTime(clock.time)}`
 }
 
-export function ChainMomentStep({ timeZone, resolution, targetResolution, latestAt, choice, day, time, candidates, selectedCandidateUtc, pending, onChoice, onDay, onTime, onCandidate, onSelectInstant, onBack, onContinue, month, onMonthChange, monthLoading }: ChainMomentStepProps) {
+export function ChainMomentStep({ timeZone, resolution, dayResolution, targetResolution, latestAt, choice, day, time, candidates, selectedCandidateUtc, pending, onChoice, onDay, onTime, onCandidate, onSelectInstant, onBack, onContinue, month, onMonthChange, monthLoading, minMonth, maxMonth }: ChainMomentStepProps) {
   const data = resolution ?? emptyResolution
-  const { ranges, gaps } = dayRangesFromResolution(data, day, timeZone)
+  const { ranges, gaps } = dayRangesFromResolution(dayResolution ?? data, day, timeZone)
   const marked = markedDays(data, timeZone)
   const parsed = parseTimeInput(time)
   const ambiguous = candidates.length > 1
@@ -78,7 +79,7 @@ export function ChainMomentStep({ timeZone, resolution, targetResolution, latest
       {choice === 'specific' && <div className="grid items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
         <div className="space-y-2">
           <p className="text-sm font-medium">{tx('Gün seçin')}</p>
-          <CalendarMonth label={tx('Geri yükleme noktaları olan günler')} value={day} markedDays={marked} allowedDays={marked} onDay={(picked) => onDay(dayValue(picked))} month={month} onMonthChange={onMonthChange} daysDisabled={monthLoading} />
+          <CalendarMonth label={tx('Geri yükleme noktaları olan günler')} value={day} markedDays={marked} allowedDays={marked} onDay={(picked) => onDay(dayValue(picked))} month={month} onMonthChange={onMonthChange} daysDisabled={monthLoading} minMonth={minMonth} maxMonth={maxMonth} />
           <p className="text-xs text-muted-foreground">{tx('Noktalı günlerde geri yükleme noktası vardır.')}</p>
         </div>
 

@@ -84,9 +84,8 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt, windo
   const monthRange = monthBounds && nextMonthBounds ? { from: monthBounds.fromUtc, to: nextMonthBounds.fromUtc } : latestRange
 
   const base = useRestorePoints({ jobId: job.id, from: monthRange.from, to: monthRange.to })
-  const latestQuery = useRestorePoints({ jobId: job.id, from: latestRange.from, to: latestRange.to, latest: true }, choice === 'latest')
-  const paths = base.data?.paths ?? latestQuery.data?.paths ?? []
-  const latestAt = choice === 'latest' ? latestQuery.data?.target?.effectiveAt ?? latestMoment(paths) : latestMoment(paths)
+  const latestQuery = useRestorePoints({ jobId: job.id, from: latestRange.from, to: latestRange.to, latest: true })
+  const latestAt = latestQuery.data?.target?.effectiveAt ?? latestMoment(latestQuery.data?.paths ?? [])
 
   useEffect(() => {
     if (dayInitialized.current || !latestAt || dayTouched.current) return
@@ -372,13 +371,14 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt, windo
     {base.isError && <ErrorNotice title={tx('Geri yükleme noktaları alınamadı.')} error={base.error} onRetry={() => void base.refetch()} />}
 
     {step === 'moment' && <>
-      {base.isPending ? <Section title={tx('Hangi ana?')}><p role="status" className="text-sm text-muted-foreground">{tx('Yükleniyor…')}</p></Section>
-        : !base.isFetching && paths.length === 0 && !base.isError ? <EmptyState message={tx('Bu iş için henüz geri yüklenebilir bir yedek yok.')} />
+      {base.isPending && !base.data ? <Section title={tx('Hangi ana?')}><p role="status" className="text-sm text-muted-foreground">{tx('Yükleniyor…')}</p></Section>
+        : !latestQuery.isFetching && !base.isFetching && latestQuery.data && latestMoment(latestQuery.data.paths) === null && !base.isError && !latestQuery.isError ? <EmptyState message={tx('Bu iş için henüz geri yüklenebilir bir yedek yok.')} />
           : <>
             {momentError && <ErrorNotice title={tx('Geri yükleme noktaları alınamadı.')} error={momentError} onRetry={momentRetry} />}
             <ChainMomentStep
               timeZone={timeZone}
               resolution={base.data}
+              dayResolution={targetQuery.data}
               targetResolution={shownTargetResolution}
               latestAt={latestAt}
               choice={choice}
@@ -389,7 +389,9 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt, windo
               pending={base.isPending || targetQuery.isFetching || precheck.isPending}
               onChoice={(next) => next === 'latest' ? chooseLatest() : chooseSpecific()}
               onDay={pickDay}
-              month={shownMonth} onMonthChange={setShownMonth} monthLoading={base.isFetching}
+              month={shownMonth} onMonthChange={setShownMonth} monthLoading={base.isPending || base.isFetching}
+              minMonth={earliestAt && Number.isFinite(Date.parse(earliestAt)) ? wallClock(earliestAt, timeZone).day.slice(0, 7) : undefined}
+              maxMonth={latestAt ? wallClock(latestAt, timeZone).day.slice(0, 7) : undefined}
               onTime={changeTime}
               onCandidate={pickCandidate}
               onSelectInstant={selectInstant}

@@ -7,10 +7,10 @@ import { formatDay } from '@/lib/format'
 
 const monthKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
 
-export function CalendarMonth({ label, value, min, max, onDay, markedDays, allowedDays, month: controlledMonth, onMonthChange, daysDisabled = false }: {
+export function CalendarMonth({ label, value, min, max, onDay, markedDays, allowedDays, month: controlledMonth, onMonthChange, daysDisabled = false, minMonth, maxMonth }: {
   label: string; value: string; min?: string; max?: string; onDay: (date: Date) => void
   markedDays?: ReadonlySet<string>; allowedDays?: ReadonlySet<string>
-  month?: string; onMonthChange?: (month: string) => void; daysDisabled?: boolean
+  month?: string; onMonthChange?: (month: string) => void; daysDisabled?: boolean; minMonth?: string; maxMonth?: string
 }) {
   useLanguage()
   const locale = currentLocale()
@@ -31,9 +31,9 @@ export function CalendarMonth({ label, value, min, max, onDay, markedDays, allow
   return <section aria-label={label} className="w-72 space-y-2">
     <p className="text-sm font-medium">{label}</p>
     <div className="flex items-center justify-between">
-      <Button type="button" variant="ghost" size="icon" aria-label={`${label} ${tx('Önceki ay')}`} onClick={() => move(-1)}><ChevronLeft aria-hidden="true" className="size-4" /></Button>
+      <Button type="button" variant="ghost" size="icon" aria-label={`${label} ${tx('Önceki ay')}`} disabled={minMonth !== undefined && month <= minMonth} onClick={() => move(-1)}><ChevronLeft aria-hidden="true" className="size-4" /></Button>
       <p className="text-sm">{monthLabel}</p>
-      <Button type="button" variant="ghost" size="icon" aria-label={`${label} ${tx('Sonraki ay')}`} onClick={() => move(1)}><ChevronRight aria-hidden="true" className="size-4" /></Button>
+      <Button type="button" variant="ghost" size="icon" aria-label={`${label} ${tx('Sonraki ay')}`} disabled={maxMonth !== undefined && month >= maxMonth} onClick={() => move(1)}><ChevronRight aria-hidden="true" className="size-4" /></Button>
     </div>
     <div className="grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground" aria-hidden="true">
       {weekdays.map((day, index) => <span key={index}>{day}</span>)}

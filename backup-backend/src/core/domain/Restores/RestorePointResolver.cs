@@ -98,11 +98,9 @@ public static class RestorePointResolver
     {
         ArgumentNullException.ThrowIfNull(members);
         var paths = BuildPaths(members);
-        var answer = (latest || target is not null) ? ResolveTarget(paths, target, now, latest) : null;
-        return new(
-            [.. paths.Select(path => path with { Ranges = WholeRanges(path.Ranges), ExcludedRanges = WholeExclusions(path.ExcludedRanges) })],
-            answer is null ? null : answer with { NearestBefore = WholeRange(answer.NearestBefore), NearestAfter = WholeRange(answer.NearestAfter) },
-            paths.Count == 0 && members.Any(member => member.IsDownloadable));
+        IReadOnlyList<RestorePointPath> wholePaths = [.. paths.Select(path => path with { Ranges = WholeRanges(path.Ranges), ExcludedRanges = WholeExclusions(path.ExcludedRanges) })];
+        var answer = (latest || target is not null) ? ResolveTarget(wholePaths, target, now, latest) : null;
+        return new(wholePaths, answer, paths.Count == 0 && members.Any(member => member.IsDownloadable));
     }
 
     private static DateTimeOffset CeilingSecond(DateTimeOffset value) =>
