@@ -1,7 +1,7 @@
 # Lab scenario: SMB backup, restore and unfinished-upload removal on a Windows share
 
-- Commit: 961dca32
-- Date: 2026-12-25
+- Commit: a419cc1c
+- Date: 2026-12-26
 - Environment: win11 lab VM (SMB share); API, PostgreSQL and nginx in the compose stack on the lab host; linux-x64 agent as a process on the lab host
 - Inputs: synthetic random files, share bp-smb-lab, one local account created by scripts/windows/provision-smb-lab.ps1 with a password made for the run
 - Lab constraints: VMs are shut down after the run and never snapshotted.
@@ -35,5 +35,5 @@
 | C7 | PASS | partial of 19 MiB stayed while the agent was stopped and the run cancelled, removed after restart with an agent.abort_cleanup audit event, earlier artifact untouched |
 | C8 | PASS | partial of 19 MiB stayed while the agent was stopped, the run resumed and succeeded and the share gained only the final file of 96 MiB |
 | C9 | PASS | held open on the server for 100 seconds, the resumed run paused again under the same name, then succeeded after the release and only the final file was added |
-| C10 | PASS | link down for 90 seconds, run was Paused when it came back, then Paused then Pending then Running then Succeeded, only the final file added |
+| C10 | PASS | link down for 90 seconds, run was Running then Paused during the cut, then Paused then Running then Paused then Pending then Running then Succeeded, only the final file added |
 | C11 | PASS | virsh reports shut off, account disabled, stack removed |
