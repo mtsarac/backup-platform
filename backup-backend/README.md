@@ -88,6 +88,7 @@ schedule. Missing, failed, unknown-quota, future-dated, or over-24-hour-old
 capacity observations earn no capacity points. Capacity probes and health share
 the same thresholds: below 80% earns ten points, 80% up to (but excluding) 90%
 earns five, and 90% or above is Critical and earns zero.
+If the job's latest backup chain is Broken, the freshness factor is zero with reason `chain_broken`; a new conventional full backup opens an active chain and restores full freshness evaluation.
 
 Scores of at least 80 are Healthy, 50–79 Degraded, and below 50 Critical.
 Untested or expired (over 30 days) successful restore verification earns twenty
