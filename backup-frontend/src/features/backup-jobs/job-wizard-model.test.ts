@@ -103,7 +103,7 @@ describe('editing an existing job', () => {
   })
   it.each([
     ['sql01,14330', 'Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.'],
-    ['db.local:5433', 'Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.'],
+    ['db.local:1433', 'Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.'],
     ['sql 01', 'Sunucu adında yalnızca İngilizce harf, rakam, nokta, tire, alt çizgi, ters eğik çizgi ve iki nokta olabilir.'],
   ])('rejects the server name %s at its own field', (host, message) => {
     const configuration = { ...values.configuration, host, database: 'ERP' }
@@ -111,6 +111,10 @@ describe('editing an existing job', () => {
   })
   it.each(['sql01', 'sql01\\SQLEXPRESS', '::1', 'fe80::1', 'db_1.local'])('accepts the server name %s', host => {
     const configuration = { ...values.configuration, host, database: 'ERP' }
+    expect(validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', configuration })).toEqual({})
+  })
+  it('accepts a PostgreSQL server name with its port, as a saved job may hold it', () => {
+    const configuration = { ...values.configuration, engine: 'postgres' as const, host: 'db.local:5433', database: 'ERP', databaseCredentialReference: 'cred-1', integratedSecurity: false }
     expect(validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', configuration })).toEqual({})
   })
   it('validates the editable file source reference of an existing file job', () => {

@@ -90,7 +90,7 @@ export function validateStep(step: JobStep | EditSection, values: JobValues): St
       return errors
     }
     if (!host.trim()) errors['configuration.host'] = tx('Database sunucusunun host adını girin.')
-    else if (host.includes(',') || /^[^:]*:\d+$/.test(host)) errors['configuration.host'] = tx('Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.')
+    else if (host.includes(',') || (values.configuration.engine === 'mssql' && /^[^:]*:\d+$/.test(host))) errors['configuration.host'] = tx('Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.')
     else if (!/^[A-Za-z0-9._\\:-]{1,253}$/.test(host)) errors['configuration.host'] = tx('Sunucu adında yalnızca İngilizce harf, rakam, nokta, tire, alt çizgi, ters eğik çizgi ve iki nokta olabilir.')
     if (!database.trim()) errors['configuration.database'] = tx('Database adını girin.')
     if (values.configuration.engine === 'postgres') {
