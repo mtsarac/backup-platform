@@ -67,7 +67,7 @@ public sealed class RestorePlanPrecheckService(IRestorePlanPrecheckStore store, 
         RestorePointResolution resolution, CancellationToken cancellationToken)
     {
         if (request.AnchorPrecheckId is not { } precheckId) return (null, null);
-        var anchorArtifactId = resolution.Paths.FirstOrDefault(path => path.ChainId == resolution.Target?.ChainId)?.AnchorArtifactId;
+        var anchorArtifactId = resolution.Target?.Members.FirstOrDefault()?.ArtifactId;
         if (anchorArtifactId is not { } anchor) return (null, null);
         var versions = await store.GetAnchorPrecheckVersionsAsync(tenantId, precheckId, anchor, cancellationToken)
             ?? throw new InvalidRestoreRequestException("anchorPrecheckId");

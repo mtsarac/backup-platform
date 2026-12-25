@@ -10,7 +10,7 @@ async function matchesContract(method: string, path: string, status: number, bod
 
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '')
 const http = ky.create({ credentials: 'include', retry: 0, timeout: 30_000, throwHttpErrors: false, headers: { Accept: 'application/json' }, hooks: { beforeRequest: [({ request }) => { request.headers.set('Accept-Language', currentLocale()) }] } })
-type ErrorBody = { error?: string; code?: string; reason?: string; message?: string; field?: string; errors?: Record<string, string[]>; activeRunId?: string; sessionId?: string; permission?: string }
+type ErrorBody = { error?: string; code?: string; reason?: string; message?: string; field?: string; errors?: Record<string, string[]>; activeRunId?: string; sessionId?: string; permission?: string; precheck?: unknown }
 export const isNotFound = (error: unknown): error is ApiError => error instanceof ApiError && error.status === 404
 export const isForbidden = (error: unknown): error is ApiError => error instanceof ApiError && error.status === 403
 
@@ -25,6 +25,7 @@ export class ApiError extends Error {
   readonly activeRunId?: string
   readonly sessionId?: string
   readonly permission?: string
+  readonly precheck?: unknown
   constructor(status: number, body: ErrorBody = {}, retryAfterSeconds?: number) {
     super(tx("API request failed ({0})", { "0": status }))
     this.name = 'ApiError'
@@ -37,6 +38,7 @@ export class ApiError extends Error {
     this.activeRunId = body.activeRunId
     this.sessionId = body.sessionId
     this.permission = body.permission
+    this.precheck = body.precheck
     this.fields = Object.fromEntries(Object.entries(body.errors ?? {}).map(([field]) => [field, 'invalid_request']))
     if (body.field) this.fields[body.field] = body.code ?? 'invalid_request'
   }

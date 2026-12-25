@@ -36,10 +36,11 @@ import { ArtifactActions } from '@/features/artifacts/artifact-actions'
 import { ArtifactRetention, ArtifactSummary } from '@/features/artifacts/artifact-details'
 import { ArtifactTechnical } from '@/features/artifacts/artifact-technical'
 import { ArtifactVerificationSection } from '@/features/restores/verification'
-import { useRestores } from '@/features/restores/hooks'
+import { useRestorePoints, useRestores } from '@/features/restores/hooks'
 import { backupFacts } from '@/features/artifacts/backup-facts'
 import { restoreIneligibility } from '@/features/artifacts/restore-eligibility'
 import { artifactState, deletionInProgress } from '@/features/artifacts/format'
+import { artifactRestoreEndAt } from '@/features/artifacts/restore-end'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { Breadcrumbs } from '@/components/ui/page-header'
 
@@ -222,7 +223,14 @@ function BackupDetail({ id }: { id: string }) {
   const restoreTestOutcome = restoreTests.isPending || restoreTests.error ? undefined : latestRestoreTest ? latestRestoreTest.verificationOutcome ?? latestRestoreTest.status : null
   const facts = artifact ? backupFacts(artifact, restoreTestOutcome) : undefined
   const busy = actions.retry.isPending || actions.cancel.isPending || actions.pause.isPending || actions.resume.isPending
-
+  const chained = Boolean(run?.chain && run.configuration.engine === 'mssql')
+  const pointWindow = artifact && Number.isFinite(Date.parse(artifact.createdAt)) ? { from: new Date(Date.parse(artifact.createdAt) - 30 * 86_400_000).toISOString(), to: new Date(Date.parse(artifact.createdAt) + 30 * 86_400_000).toISOString() } : null
+  const points = useRestorePoints({ jobId: run?.jobId ?? '', from: pointWindow?.from ?? '', to: pointWindow?.to ?? '' }, chained && Boolean(pointWindow))
+  const chainMoment = chained && artifact ? artifactRestoreEndAt(artifact, points.data) : null
+  const restoreLink = run?.status === 'Succeeded' && artifact && !deletionInProgress(artifact) ? chained
+    ? chainMoment && artifact.replicas.some((r) => r.verificationState === 'Verified' && r.usable) ? `/tenants/${tenantId}/backup-jobs/${run.jobId}/restore?at=${encodeURIComponent(chainMoment)}` : null
+    : artifactState(artifact) !== 'DeleteFailed' && !restoreIneligibility(artifact) ? `/tenants/${tenantId}/backup-runs/${run.id}/restore` : null
+    : null
   async function perform(action: 'retry' | 'cancel' | 'pause' | 'resume') {
     setNotice('')
     actions.retry.reset()
@@ -273,7 +281,7 @@ function BackupDetail({ id }: { id: string }) {
           {run && <div className="flex flex-wrap items-center gap-2"><StatusBadge status={run.status} />{tab !== 'replication' && <ReplicationBadge replication={run.replication} />}</div>}
         </div>
         {run && large && <div className="flex flex-wrap items-center gap-2">
-          {run.status === 'Succeeded' && artifact && artifactState(artifact) !== 'DeleteFailed' && !restoreIneligibility(artifact) && <Link className={buttonVariants()} to={`/tenants/${tenantId}/backup-runs/${run.id}/restore`}>{tx('Geri yükle')}</Link>}
+          {restoreLink && <Link className={buttonVariants()} to={restoreLink}>{tx('Geri yükle')}</Link>}
           {retryable(run) && <Button disabled={busy} onClick={() => void perform('retry')}>{actions.retry.isPending ? tx('Sıraya alınıyor…') : tx('Yeniden dene')}</Button>}
           {(run.status === 'Running' || run.status === 'Leased') && <Button disabled={busy || run.pauseRequested} onClick={() => void perform('pause')}>{actions.pause.isPending || run.pauseRequested ? tx('İletiliyor…') : tx('Duraklat')}</Button>}
           {run.status === 'Paused' && <Button disabled={busy} onClick={() => void perform('resume')}>{actions.resume.isPending ? tx('Sıraya alınıyor…') : tx('Devam et')}</Button>}

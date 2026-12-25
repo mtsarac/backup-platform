@@ -1,9 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useVisibleTab } from '@/hooks/use-visible-tab'
 import { useTenant } from '@/features/tenancy/use-tenant'
-import { cancelRestore, getRestore, getRestores, getRestoreTargets, removeRollbackCopy, retryRestoreCleanup, startRestore, startRestoreDiscovery, startRestorePrecheck, startRestoreVerification } from './api'
+import { cancelRestore, getRestore, getRestorePoints, getRestores, getRestoreTargets, precheckChainRestore, removeRollbackCopy, retryRestoreCleanup, startChainRestore, startRestore, startRestoreDiscovery, startRestorePrecheck, startRestoreVerification } from './api'
 import { isActiveRestore } from './presentation'
-import type { RestoreFilters, RestoreView, StartRestoreDiscoveryVariables, StartRestorePrecheckVariables, StartRestoreVariables, StartRestoreVerificationVariables } from './types'
+import type { ChainRestorePrecheckVariables, ChainRestorePointVariables, RestoreFilters, RestorePointResolution, RestoreView, StartChainRestoreVariables, StartRestoreDiscoveryVariables, StartRestorePrecheckVariables, StartRestoreVariables, StartRestoreVerificationVariables } from './types'
 
 export const restoreQueryKeys = {
   all: (tenantId: string) => ['tenant', tenantId, 'restores'] as const,
@@ -126,4 +126,37 @@ export function useRetryRestoreCleanup(id: string) {
 }
 export function useRemoveRollbackCopy(id: string) {
   return useCleanupMutation(id, (tenantId, confirmDatabaseName) => removeRollbackCopy(tenantId, id, confirmDatabaseName))
+}
+export const chainRestoreQueryKeys = {
+  points: (tenantId: string, variables: Omit<ChainRestorePointVariables, 'jobId'>, jobId: string) => ['tenant', tenantId, 'backup-jobs', jobId, 'restore-points', variables] as const,
+}
+export function useRestorePoints(variables: ChainRestorePointVariables, enabled = true) {
+  const { tenantId } = useTenant()
+  const { jobId, ...params } = variables
+  return useQuery<RestorePointResolution>({
+    queryKey: chainRestoreQueryKeys.points(tenantId, params, jobId),
+    queryFn: ({ signal }) => getRestorePoints(tenantId, jobId, params, signal),
+    enabled: enabled && jobId.length > 0,
+    placeholderData: keepPreviousData,
+    refetchOnWindowFocus: false,
+  })
+}
+export function useChainRestorePrecheck() {
+  const { tenantId } = useTenant()
+  return useMutation({
+    mutationFn: ({ jobId, request }: ChainRestorePrecheckVariables) => precheckChainRestore(tenantId, jobId, request),
+    retry: false,
+  })
+}
+export function useStartChainRestore() {
+  const { tenantId } = useTenant()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ jobId, request, idempotencyKey }: StartChainRestoreVariables) => startChainRestore(tenantId, jobId, request, idempotencyKey),
+    retry: false,
+    onSuccess: async (restore) => {
+      if (restore?.id) client.setQueryData(restoreQueryKeys.detail(tenantId, restore.id), restore)
+      await client.invalidateQueries({ queryKey: restoreQueryKeys.all(tenantId) })
+    },
+  })
 }

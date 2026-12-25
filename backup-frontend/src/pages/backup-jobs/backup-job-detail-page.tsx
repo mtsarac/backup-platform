@@ -116,6 +116,7 @@ function JobDetail({ job }: { job: BackupJob }) {
       meta={!editing && badges}
       actions={large && <>
         {!editing && <>
+          {job.configuration.engine === 'mssql' && detail.data?.restorableWindow && detail.data.restorableWindow.pathCount > 0 && <Link className={buttonVariants({ variant: 'outline' })} to={`${base}/backup-jobs/${job.id}/restore`}>{tx('Geri yükle')}</Link>}
           <Button disabled={run.isPending || run.blocked || !job.enabled || job.agentRevoked} onClick={event => { if (event.detail > 1) return; setActionError(null); setStartedRun(undefined); void run.run(job.id, 'Full').then(result => { if (result) setStartedRun(result.id) }).catch(setActionError) }}>{tx('Şimdi yedekle')}</Button>
           {planEntry(job, 'Full')?.schedule.enabled && <Button variant="outline" disabled={toggle.isPending || job.agentRevoked} onClick={() => { setActionError(null); toggle.mutate({ id: job.id, enabled: !job.enabled }, { onError: setActionError }) }}>{job.enabled ? tx('Zamanlamayı durdur') : tx('Zamanlamayı sürdür')}</Button>}
         </>}

@@ -225,6 +225,7 @@ function RestoreDetail({ id }: { id: string }) {
                 {restore.completedAt && <span>{tx("Süre")}: {formatDuration(restore.startedAt, restore.completedAt)}</span>}
               </span>} />
             </RestoreStatusCard>
+            {restore.result?.warnings?.map((warning) => <Notice key={warning.code} tone="warning">{restoreWarningText(warning) ?? tx('Geri yükleme sırasında uyarılar bildirildi; ayrıntıları doğrulama sonucunda ve teknik ayrıntılarda bulabilirsiniz.')}</Notice>)}
           </>}
           {tab === 'details' && <Section title={tx("Seçenekler")}><Facts>
             <Fact label={tx("Dosya bütünlüğü kontrolü istendi")}>{yesNo(restore.options.verifyChecksum)}</Fact>
@@ -253,8 +254,6 @@ function RestoreDetail({ id }: { id: string }) {
             {restore.result ? <div className="space-y-4">
               <Facts><Fact label={tx("Dosya bütünlüğü doğrulandı")}>{yesNo(restore.result.checksumVerified)}</Fact><Fact label={tx("Yedek doğrulandı")}>{yesNo(restore.result.backupVerified)}</Fact></Facts>
               <ul className="divide-y divide-border text-sm">{dedupeChecks(restore.result.preCheck ?? []).map((check, index) => <li key={`${check.checkId}:${index}`} className="flex flex-wrap justify-between gap-2 py-3"><span className="min-w-0 break-words">{precheckLabel(check.checkId)}</span><span className="font-medium">{checkResultLabel(check.status)}</span></li>)}</ul>
-              {restore.result.warnings?.map((warning) => { const text = restoreWarningText(warning); return text && <Notice key={warning.code} tone="warning">{text}</Notice> })}
-              {restore.result.warnings?.some((warning) => !restoreWarningText(warning)) && <Notice tone="warning">{tx("Geri yükleme sırasında uyarılar bildirildi; ayrıntıları aşağıdaki teknik ayrıntılarda bulabilirsiniz.")}</Notice>}
             </div> : <EmptyState message={tx("Doğrulama sonucu henüz bildirilmedi; yedekleme bilgisayarı sonucu gönderince kontrol ayrıntıları burada görünür.")} action={<Button onClick={() => void query.refetch()}>{tx("Yenile")}</Button>} />}
           </Section>}
         </div>

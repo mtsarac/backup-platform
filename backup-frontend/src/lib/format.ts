@@ -1,4 +1,5 @@
-import { currentLocale, tx } from '@/lib/i18n'
+import { parseDay } from '../components/ui/calendar-day'
+import { currentLocale, tx } from './i18n'
 
 const MISSING = '-'
 
@@ -61,9 +62,14 @@ export function formatDateTimeInZone(value: string | number | Date | null | unde
   const date = toDate(value)
   return date ? new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium', timeStyle: 'short', timeZone, hourCycle: 'h23' }).format(date) : fallback
 }
+export function formatDateTimeWithSecondsInZone(value: string | number | Date | null | undefined, timeZone: string, fallback = MISSING): string {
+  const date = toDate(value)
+  return date ? new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium', timeStyle: 'medium', timeZone, hourCycle: 'h23' }).format(date) : fallback
+}
 
 export function formatDay(value: string | number | Date | null | undefined): string {
-  const date = toDate(value)
+  const calendar = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? parseDay(value) : null
+  const date = calendar ?? toDate(value)
   return date ? new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'full' }).format(date) : MISSING
 }
 
