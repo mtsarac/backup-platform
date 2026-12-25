@@ -89,6 +89,21 @@ describe('StorageConnectionDialog', () => {
     expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state])).not.toContain('parola')
   })
 
+  it('retests a saved connection without asking for the secret again', async () => {
+    const connection = makeConnection({ id: 'conn-sftp', providerType: 'sftp' })
+    vi.mocked(api.createTenantConnection).mockResolvedValue(connection)
+    vi.mocked(api.testTenantConnection).mockResolvedValueOnce(passed(connection, 'Failed')).mockResolvedValueOnce(passed(connection))
+    vi.mocked(api.updateTenantConnection).mockResolvedValue(connection)
+    const { onCreated } = mount('sftp')
+    await userEvent.type(await screen.findByLabelText('Sunucu adresi'), 'sftp.example.com')
+    await userEvent.type(screen.getByLabelText('Parola'), 'parola')
+    await userEvent.click(screen.getByRole('button', { name: 'Bağlantıyı ekle' }))
+    await screen.findByText('Test başarısız')
+    await userEvent.click(screen.getByRole('button', { name: 'Kaydet ve yeniden test et' }))
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(connection))
+    expect(api.setTenantConnectionSecret).not.toHaveBeenCalled()
+  })
+
   it('closes without creating anything when cancelled', async () => {
     const { onClose } = mount('sftp')
     await screen.findByLabelText('Sunucu adresi')

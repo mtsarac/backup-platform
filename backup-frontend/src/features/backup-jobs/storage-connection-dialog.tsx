@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { tx, useLanguage } from '@/lib/i18n'
 import { FormDialog } from '@/components/ui/form-dialog'
 import { Notice } from '@/components/ui/notice'
-import { activeSecretFields, buildConfiguration, buildSecretValues, configurationComplete, initialFieldValues, providerPayload, secretsComplete } from '@/features/storage-connections/descriptor-values'
+import { activeSecretFields, buildConfiguration, buildSecretValues, configurationComplete, hasSecretInput, initialFieldValues, providerPayload, secretsComplete } from '@/features/storage-connections/descriptor-values'
 import type { FieldValues } from '@/features/storage-connections/descriptor-values'
 import { GoogleOAuthNotice } from '@/features/storage-connections/google-oauth-flow'
 import { saveConnectionDetails, useCreateTenantConnection, useTenantConnectionOps, useTenantProviders } from '@/features/storage-connections/hooks'
@@ -29,12 +29,15 @@ export function StorageConnectionDialog({ providerType, onClose, onCreated }: {
   const [edits, setEdits] = useState<FieldValues>({})
   const [secret, setSecret] = useState<Record<string, string>>({})
   const [created, setCreated] = useState<ConnectionView | null>(null)
+  const [savedNames, setSavedNames] = useState<string[]>([])
   const [customName, setCustomName] = useState<string | null>(null)
   const google = providerType === 'google-drive'
   const config = useMemo(() => provider ? { ...initialFieldValues(provider.configFields, {}, provider.providerType), ...edits } : {}, [provider, edits])
   const credentials = provider ? activeSecretFields(provider.providerType, config, provider.secretFields) : []
   const name = customName ?? (provider ? autoName(provider, config) : '')
-  const ready = Boolean(provider) && name.trim() !== '' && configurationComplete(provider?.configFields ?? [], config) && secretsComplete(credentials, secret)
+  const ready = Boolean(provider) && name.trim() !== '' && configurationComplete(provider?.configFields ?? [], config)
+    && (secretsComplete(credentials, secret)
+      || (!hasSecretInput(buildSecretValues(credentials, secret)) && credentials.every(field => !field.required || savedNames.includes(field.name))))
 
   const test = ops.test.data?.test
   const testing = ops.test.isPending
@@ -54,6 +57,7 @@ export function StorageConnectionDialog({ providerType, onClose, onCreated }: {
     try {
       const saved = await saveConnectionDetails(ops, connection, { name: name.trim(), configuration: buildConfiguration(provider.configFields, config) }, values)
       setCreated(saved)
+      if (hasSecretInput(values)) setSavedNames(Object.keys(values))
       ops.test.mutate(saved)
     } catch {
       return
@@ -71,6 +75,7 @@ export function StorageConnectionDialog({ providerType, onClose, onCreated }: {
     create.mutate(input, {
       onSuccess: connection => {
         setSecret({})
+        setSavedNames(Object.keys(input.secret ?? {}))
         setCreated(connection)
         if (google) start(connection)
         else ops.test.mutate(connection)
@@ -102,7 +107,7 @@ export function StorageConnectionDialog({ providerType, onClose, onCreated }: {
         {created && <GoogleOAuthNotice outcome={outcome} />}
       </div>
       : <div className="grid items-start gap-5 sm:grid-cols-2">
-        <ProviderFields provider={provider} config={config} secret={secret} error={create.error}
+        <ProviderFields provider={provider} config={config} secret={secret} error={create.error} savedNames={savedNames}
           onConfig={(field, value) => setEdits(current => ({ ...current, [field]: value }))}
           onSecret={(field, value) => setSecret(current => ({ ...current, [field]: value }))} />
       </div>)}
