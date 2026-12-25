@@ -495,4 +495,31 @@ describe('chain restore wizard month paging', () => {
     await waitFor(() => expect(next().disabled).toBe(true))
     expect(previous().disabled).toBe(false)
   })
+  it('shows the ranges of another day in the shown month before the target answer arrives', async () => {
+    const zone = 'Europe/Istanbul'
+    const latestDay = wallClock(new Date(Math.max(Date.now(), Date.parse('2026-12-10T12:00:00Z'))), zone).day
+    const firstDay = `${latestDay.slice(0, 7)}-10`
+    const secondDay = `${latestDay.slice(0, 7)}-12`
+    const momentOf = (day: string, time: string) => resolveLocalTime(day, time, zone)[0]!.utc
+    const firstAt = momentOf(firstDay, '02:00:00')
+    const secondAt = momentOf(secondDay, '05:00:00')
+    const pathFor = (at: string) => ({ ...paths[0]!, earliestAt: at, latestAt: at, ranges: [{ earliestAt: at, latestAt: at }] })
+    let targetCalls = 0
+    vi.mocked(ChainApi.getRestorePoints).mockImplementation(async (_tenantId, _jobId, params) => {
+      if (params.latest) return { paths: [pathFor(firstAt)], target: null, restoreOnlyByDownload: false }
+      if (params.at) {
+        const first = targetCalls++ === 0
+        if (!first) return new Promise(() => {})
+        return { paths: [pathFor(firstAt)], target: null, restoreOnlyByDownload: false }
+      }
+      const found = [firstAt, secondAt].filter((at) => Date.parse(at) >= Date.parse(params.from) && Date.parse(at) <= Date.parse(params.to))
+      return { paths: found.map(pathFor), target: null, restoreOnlyByDownload: false }
+    })
+    mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /Belirli bir an/ }))
+    await screen.findByText('Yalnızca 02:00')
+    fireEvent.click(await screen.findByRole('button', { name: `${formatDay(secondDay)}, geri yükleme noktası var` }))
+    expect(screen.getByText('Yalnızca 05:00')).toBeTruthy()
+    expect(screen.queryByText('Bu günde geri yükleme noktası yok.')).toBeNull()
+  })
 })

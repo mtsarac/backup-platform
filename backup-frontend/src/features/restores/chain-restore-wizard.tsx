@@ -378,7 +378,7 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt, windo
             <ChainMomentStep
               timeZone={timeZone}
               resolution={base.data}
-              dayResolution={targetQuery.data}
+              dayResolution={shownMonth === day.slice(0, 7) ? base.data : targetQuery.data}
               targetResolution={shownTargetResolution}
               latestAt={latestAt}
               choice={choice}
