@@ -65,6 +65,7 @@ function JobDetail({ job }: { job: BackupJob }) {
   const health = useQuery({ queryKey: ['tenant', tenantId, 'backup-jobs', job.id, 'health'], queryFn: ({ signal }) => getBackupJobHealth(tenantId, job.id, signal) })
   const timeline = useQuery({ queryKey: ['tenant', tenantId, 'backup-jobs', 'health-timeline'], queryFn: ({ signal }) => getHealthTimeline(tenantId, signal) })
   const detail = useQuery({ queryKey: ['tenant', tenantId, 'backup-jobs', job.id, 'detail'], queryFn: ({ signal }) => getBackupJob(tenantId, job.id, signal) })
+  const detailed = detail.data ?? job
   const restorePoints = useRestorePoints(job.id, tab === 'chain')
   const agents = useAgents(tenantId)
   const successes = useBackups({ status: 'Succeeded', jobId: job.id, page: 1, pageSize: 1 })
@@ -87,6 +88,7 @@ function JobDetail({ job }: { job: BackupJob }) {
   const reason = status === 'revoked' ? tx('Bu bilgisayar iptal edildi; yeni bir yedekleme işi oluşturun.')
     : status !== 'attention' ? null
     : offline ? tx('Yedekleme bilgisayarı çevrimdışı.')
+    : reasons.includes('chain_broken') ? tx('Zincir koptu; yeni bir tam yedek alın.')
     : !hasSucceeded && failedRecently ? tx('İlk yedek alınamadı.')
     : reasons.includes('backup_stale') || reasons.includes('backup_missing') ? tx('Son başarılı yedek, planlanan periyodu aştı.')
     : reasons.includes('capacity_critical') ? tx('Depolama alanı doluyor')
@@ -116,7 +118,7 @@ function JobDetail({ job }: { job: BackupJob }) {
       meta={!editing && badges}
       actions={large && <>
         {!editing && <>
-          {job.configuration.engine === 'mssql' && detail.data?.restorableWindow && detail.data.restorableWindow.pathCount > 0 && <Link className={buttonVariants({ variant: 'outline' })} to={`${base}/backup-jobs/${job.id}/restore`}>{tx('Geri yükle')}</Link>}
+          {job.configuration.engine === 'mssql' && detailed.restorableWindow && detailed.restorableWindow.pathCount > 0 && <Link className={buttonVariants({ variant: 'outline' })} to={`${base}/backup-jobs/${job.id}/restore`}>{tx('Geri yükle')}</Link>}
           <Button disabled={run.isPending || run.blocked || !job.enabled || job.agentRevoked} onClick={event => { if (event.detail > 1) return; setActionError(null); setStartedRun(undefined); void run.run(job.id, 'Full').then(result => { if (result) setStartedRun(result.id) }).catch(setActionError) }}>{tx('Şimdi yedekle')}</Button>
           {planEntry(job, 'Full')?.schedule.enabled && <Button variant="outline" disabled={toggle.isPending || job.agentRevoked} onClick={() => { setActionError(null); toggle.mutate({ id: job.id, enabled: !job.enabled }, { onError: setActionError }) }}>{job.enabled ? tx('Zamanlamayı durdur') : tx('Zamanlamayı sürdür')}</Button>}
         </>}
@@ -144,14 +146,14 @@ function JobDetail({ job }: { job: BackupJob }) {
     </JobSections>}
     {tab === 'chain' && <div className="space-y-2">
       <QueryState isPending={restorePoints.isPending} error={restorePoints.error} onRetry={() => void restorePoints.refetch()}>
-        <ChainCard job={job} resolution={restorePoints.data} />
+        <ChainCard job={detailed} resolution={restorePoints.data} />
       </QueryState>
       <Card padding="none" className="px-6 py-3">
         <p className="mb-1 text-sm font-semibold text-foreground">{tx('Yedeklemeyi başlat')}</p>
         <SettingRows>
           {backupTypeOrder.map(type => {
             const enabled = Boolean(planEntry(job, type)?.schedule.enabled)
-            const state = job.chain?.admissionState
+            const state = detailed.chain?.admissionState
             const chainReason = type !== 'Full' && state !== 'Active'
               ? state === 'Broken' ? tx('Zincir koptu; önce yeni bir tam yedek alın.')
                 : state === 'Closed' ? tx('Zincir kapandı; önce yeni bir tam yedek alın.')

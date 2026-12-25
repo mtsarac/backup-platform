@@ -7,7 +7,7 @@ import { canRetryRun, isActiveRun } from '@/features/backups/presentation'
 
 export interface StripDay { date: string; status: string; attemptCount: number }
 
-export type Topic = 'stale' | 'firstFailed' | 'offline' | 'capacity' | 'replica' | 'restoreFailed' | 'lastFailed'
+export type Topic = 'stale' | 'firstFailed' | 'offline' | 'chainBroken' | 'capacity' | 'replica' | 'restoreFailed' | 'lastFailed'
 export type BandAction = 'runNow' | 'checkComputer' | 'manageStorage' | 'retryRestore' | null
 
 export interface RowInput {
@@ -41,6 +41,7 @@ const noHealth = { jobId: '', jobName: '', score: 100, state: 'Healthy', evaluat
 const notes: Record<string, () => string> = {
   capacity_warning: () => tx('Depolama alanı doluyor.'),
   capacity_unavailable: () => tx('Depolama alanı ölçülemiyor.'),
+  chain_broken: () => tx('Zincir koptu; yeni bir tam yedek alın.'),
 }
 
 export function buildRow({ job, health = noHealth, days, hasSucceeded, lastSuccessId, lastSuccessAt, offline, percent }: RowInput): ProtectionRow {
@@ -58,6 +59,7 @@ export function buildRow({ job, health = noHealth, days, hasSucceeded, lastSucce
     : !scheduled && job.lastRun != null && canRetryRun(job.lastRun.status) ? 'lastFailed'
     : scheduled && (reasons.includes('backup_stale') || reasons.includes('backup_missing')) ? 'stale'
     : offline ? 'offline'
+    : reasons.includes('chain_broken') ? 'chainBroken'
     : reasons.includes('capacity_critical') ? 'capacity'
     : reasons.includes('no_verified_replica') || reasons.includes('replicas_missing') ? 'replica'
     : reasons.includes('restore_failed') ? 'restoreFailed' : null
@@ -77,7 +79,7 @@ export function headerBadge(rows: readonly ProtectionRow[]): Badge {
   return rows.some(row => !row.hasSucceeded) ? 'first' : 'current'
 }
 
-const rank: Record<Topic, number> = { stale: 0, firstFailed: 0, offline: 1, capacity: 2, replica: 3, restoreFailed: 4, lastFailed: 0 }
+const rank: Record<Topic, number> = { stale: 0, firstFailed: 0, offline: 1, chainBroken: 1, capacity: 2, replica: 3, restoreFailed: 4, lastFailed: 0 }
 
 
 export type Band =
@@ -91,6 +93,7 @@ function bandText(row: ProtectionRow, topic: Topic): string {
     case 'lastFailed': return tx('{0}: son yedek alınamadı', { '0': name })
     case 'stale': return tx('{0}: yedek zamanında alınmadı', { '0': name })
     case 'offline': return tx('{0}: yedekleme bilgisayarı çevrimdışı', { '0': name })
+    case 'chainBroken': return tx('{0}: yedekleme zinciri koptu; yeni bir tam yedek alın', { '0': name })
     case 'capacity': return tx('{0}: depolama alanı dolmak üzere', { '0': name })
     case 'replica': return tx('{0}: yedeğin doğrulanmış kopyası yok', { '0': name })
     case 'restoreFailed': return tx('{0}: geri yükleme denemesi başarısız oldu', { '0': name })
@@ -99,7 +102,7 @@ function bandText(row: ProtectionRow, topic: Topic): string {
 
 function bandAction(row: ProtectionRow, topic: Topic): BandAction {
   switch (topic) {
-    case 'firstFailed': case 'stale': case 'lastFailed': return row.offline ? 'checkComputer' : 'runNow'
+    case 'firstFailed': case 'stale': case 'lastFailed': case 'chainBroken': return row.offline ? 'checkComputer' : 'runNow'
     case 'offline': return 'checkComputer'
     case 'capacity': return 'manageStorage'
     case 'replica': return null

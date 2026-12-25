@@ -252,6 +252,13 @@ describe('attention band', () => {
     expect(await screen.findByRole('link', { name: 'Denemeyi aç' })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-new')
   })
 
+  it('says the chain is broken and a new full backup is needed', async () => {
+    healths = [health('job-a', 'chain_broken')]
+    mount()
+    expect(await screen.findByRole('region', { name: 'Dikkat gerekiyor' })).toHaveTextContent('Muhasebe: yedekleme zinciri koptu; yeni bir tam yedek alın')
+    expect(screen.queryByText('Güncel')).not.toBeInTheDocument()
+  })
+
   it('shows a neutral running band while nothing needs attention', async () => {
     jobs = [makeJob('job-a', 'Muhasebe', { lastRun: { id: 'run-r', status: 'Running' as const, createdAt: '', startedAt: null, completedAt: null, reasonCode: null } })]
     mount()

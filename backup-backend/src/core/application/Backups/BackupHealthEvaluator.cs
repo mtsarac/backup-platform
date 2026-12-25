@@ -1,3 +1,4 @@
+using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Restores;
 using BackupPlatform.Domain.Storage;
@@ -31,7 +32,9 @@ public sealed class BackupHealthEvaluator(IBackupHealthStore store, TimeProvider
 
     private static BackupJobHealth Evaluate(BackupHealthEvidence evidence, DateTimeOffset now)
     {
-        var freshness = Freshness(evidence, now);
+        var freshness = evidence.ChainState == BackupChainAdmissionState.Broken
+            ? new BackupHealthFactor(0, 40, "Unavailable", "chain_broken")
+            : Freshness(evidence, now);
         var required = Math.Max(1, evidence.Job.Configuration.RequiredVerifiedReplicaCount);
         var replicas = Math.Min(required, evidence.VerifiedReplicas);
         var replication = new BackupHealthFactor((int)Math.Floor(30d * replicas / required), 30, replicas >= required ? "Available" : "Degraded",

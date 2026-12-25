@@ -251,7 +251,7 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
                     .Select(run => new { run.Id, run.Status, run.CreatedAt, run.StartedAt, run.CompletedAt, run.TerminalReason, run.CancellationRequestedAt }).FirstOrDefault()
             }).ToListAsync(cancellationToken);
         var chain = jobId is null ? null : await context.BackupChains.AsNoTracking()
-            .Where(item => item.TenantId == tenantId && item.JobId == jobId && item.AdmissionState == BackupChainAdmissionState.Active)
+            .Where(item => item.TenantId == tenantId && item.JobId == jobId)
             .OrderByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id)
             .Select(item => new BackupChainView(item.Id, item.AdmissionState.ToString(), item.AnchorArtifactId, item.DatabaseName, item.DatabaseFamilyId,
                 item.CreatedAt, item.ClosedAt, item.LastMemberAt, item.BrokenReason))

@@ -468,6 +468,26 @@ public sealed class BackupChainPersistenceTests(PostgreSqlFixture fixture) : ICl
     }
 
     [Fact]
+    public async Task A_broken_chain_is_returned_on_the_job_detail()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        await CompleteFullAsync(harness, store, agent, job, "detail-gap-anchor", T0);
+        var at = T0.AddHours(1);
+        await CompleteLogAsync(harness, store, agent, job, "detail-log-gap", at,
+            Chain(at.AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + 30, last: ExactLsn + 40));
+
+        var detail = await new PostgreSqlBackupUiStore(fixture.Options, new MutableTenantContext(agent.TenantId))
+            .GetJobAsync(agent.TenantId, job.Id, at.AddMinutes(2), default);
+        Assert.NotNull(detail);
+        Assert.NotNull(detail.Chain);
+        Assert.Equal("Broken", detail.Chain.AdmissionState);
+        Assert.Equal("log-coverage", detail.Chain.BrokenReason);
+    }
+
+    [Fact]
     public async Task A_log_from_another_fork_breaks_the_chain_with_the_log_fork_reason()
     {
         var harness = new BackupStoreHarness(fixture);
