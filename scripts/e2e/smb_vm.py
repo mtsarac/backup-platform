@@ -350,7 +350,7 @@ def enroll_lab_agent(lab):
 def scenario(lab, record):
     work = lab.work
     provisioned, before = start_lab(lab, record)
-    create_tenant(lab)
+    platform, _ = create_tenant(lab)
 
     connection_body = connection_request(lab)
     offered = lambda: [item["providerType"] for item in lab.get("/storage-providers")["items"]]
@@ -566,7 +566,7 @@ def main(title=TITLE, criteria=CRITERIA, steps=None, notes=None, description=__d
             traceback.print_exc()
             record.result(last, "FAIL", f"{type(error).__name__} while shutting down")
         finally:
-            for secret in (lab.auth, work / "token.json"):
+            for secret in (*work.glob("*.auth"), work / "token.json"):
                 secret.unlink(missing_ok=True)
             shutil.rmtree(work / "identity", ignore_errors=True)
     record.write(options.record)

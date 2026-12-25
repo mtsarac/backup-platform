@@ -87,7 +87,6 @@ class Attempt:
         else:
             self.headers.update({"X-Restore-Operation": task["operationId"], "X-Restore-Artifact": task["parts"][0]["artifactId"]})
         self.operation = self.id if kind == "backup" else task["operationId"]
-        self.expires = moment(task["leaseExpiresAt"])
         started = agent.post(f"{self.base}/start", {"leaseToken": self.lease, "softwareVersion": "1.2.3",
                                                     "protocolVersion": "1.0", "platform": "linux"})
         assert started.status_code == 200, f"{kind} start answered {started.status_code}"
@@ -177,7 +176,7 @@ class Access:
 
     def revoked(self):
         attempts = self.attempts()
-        credential = [attempt.issued() for attempt in attempts][0]
+        credential, _ = [attempt.issued() for attempt in attempts]
         for attempt in attempts:
             self.lab.call("POST", f"/agents/{attempt.agent.id}/revoke", {})
         assert all(attempt.expires > now() for attempt in attempts), "a lease ran out, the refusal would have two reasons"
@@ -186,13 +185,12 @@ class Access:
 
 
 class Shares:
-    def __init__(self, lab, tenant, artifact, checksum):
+    def __init__(self, tenant, artifact, checksum):
         self.tenant, self.artifact, self.checksum = tenant, artifact, checksum
-        self.lab = lab
+        self.admin = api.login()
 
     def request(self, method, path, body=None):
-        admin = api.login()
-        return admin.request(method, api.BASE + path, json=body, timeout=120, headers={"Idempotency-Key": uuid.uuid4().hex})
+        return self.admin.request(method, api.BASE + path, json=body, timeout=120, headers={"Idempotency-Key": uuid.uuid4().hex})
 
     def create(self, seconds):
         response = self.request("POST", "/api/platform/backup-shares", {
@@ -216,7 +214,7 @@ class Shares:
         assert response.status_code == 403 and response.json()["error"] == error, \
             f"preparation answered {response.status_code} {response.text[:200]}, expected {error}"
         started = self.request("GET", pending)
-        assert started.status_code >= 400, f"a download prepared before the change answered {started.status_code}"
+        assert started.status_code == 403, f"a download prepared before the change answered {started.status_code}"
         return f"new download answered 403 {error}, one prepared before the change answered {started.status_code}"
 
     def pending(self, share):
@@ -253,20 +251,23 @@ def smb(lab, auth, command):
                           capture_output=True, text=True, timeout=120, cwd=lab.work)
 
 
-def refused_by_server(done):
-    return next((word for word in done.stdout.split() + done.stderr.split() if word.startswith("NT_STATUS_")), None) \
-        if done.returncode != 0 else None
+def refused_by_server(done, status):
+    assert done.returncode != 0 and status in done.stdout + done.stderr, \
+        f"expected {status}, smbclient exited {done.returncode}: {(done.stdout + done.stderr)[-200:]}"
+    return status
 
 
-def residual(lab, issued, published):
+def residual(lab, issued, published, checksum):
     time.sleep(max(0, (moment(issued["expiresAt"]) - now()).total_seconds()) + 2)
     auth = auth_file(lab, "issued.auth", issued["password"])
-    outside = next(path for path in published if not path.startswith(issued["path"].replace("\\", "/")))
+    run_path = issued["path"].replace("\\", "/")
+    assert run_path.startswith("tenants/") and all(path.startswith("tenants/") for path in published), "the paths are not comparable"
+    outside = next(path for path in published if not path.startswith(run_path + "/"))
     (lab.work / "probe.txt").write_text("synthetic probe\n")
     windows = outside.replace("/", "\\")
     done = smb(lab, auth, f'get "{windows}" outside.bin; put probe.txt probe.txt; del probe.txt')
-    assert done.returncode == 0, f"the issued credential was refused: {refused_by_server(done)}"
-    assert (lab.work / "outside.bin").stat().st_size == published[outside], "the file read outside the run path is incomplete"
+    assert done.returncode == 0, f"the issued credential was refused: {done.stdout[-200:]}"
+    assert hashlib.sha256((lab.work / "outside.bin").read_bytes()).hexdigest() == checksum, "the file read outside the run path differs"
     age = int((now() - moment(issued["expiresAt"])).total_seconds())
     return auth, (f"the credential issued to the agent before it was revoked, used {age} seconds after its own stated expiry, "
                   "read a file of another run outside its run path and wrote and deleted a file on the share")
@@ -312,12 +313,12 @@ def end_access(lab, auth, published):
         assert held.read(), "the held session could not read before the account change"
 
         powershell(f"Disable-LocalUser -Name '{ACCOUNT}'")
-        disabled = refused_by_server(smb(lab, auth, "ls"))
-        assert disabled, "a new session was accepted after the account was disabled"
+        disabled = refused_by_server(smb(lab, auth, "ls"), "NT_STATUS_ACCOUNT_DISABLED")
         survived = held.read()
 
         powershell(f"Get-SmbSession | Where-Object ClientUserName -like '*\\{ACCOUNT}' | Close-SmbSession -Force")
-        assert not held.read(), "the held session still read after the server closed it with the account disabled"
+        assert not held.read() and held.process.poll() is None, \
+            "the server did not end the held session: it still read, or the client exited on its own"
     finally:
         held.close()
 
@@ -325,14 +326,13 @@ def end_access(lab, auth, published):
     assert smb(lab, auth, "ls").returncode == 0, "the enabled account was refused, the next refusal would have two reasons"
     replacement = "Smb-" + secrets.token_urlsafe(18) + "1a!"
     set_password(replacement)
-    old = refused_by_server(smb(lab, auth, "ls"))
-    assert old, "the old password was accepted after the change"
+    old = refused_by_server(smb(lab, auth, "ls"), "NT_STATUS_LOGON_FAILURE")
     assert smb(lab, auth_file(lab, "replaced.auth", replacement), "ls").returncode == 0, "the new password was refused"
     open_session = "still read a file" if survived else "could no longer read"
     notes.extend([
         "## Ending access on the server", "",
         f"- Disable the account (Disable-LocalUser) or change its password (Set-LocalUser). New sessions are then refused ({disabled} after disabling, {old} with the old password).",
-        f"- A session opened before the change {open_session} after the account was disabled. Close it with Get-SmbSession and Close-SmbSession.",
+        f"- A session opened before the account was disabled {open_session} after it. Close it with Get-SmbSession and Close-SmbSession.",
         "- Re-enter the new password in the platform connection afterwards, or backups to the share fail.", ""])
     return (f"new session refused {disabled} when disabled and {old} with the old password after a change; "
             f"the session opened earlier {open_session} until Close-SmbSession ended it")
@@ -342,6 +342,10 @@ def scenario(lab, record):
     _, before = smb_vm.start_lab(lab, record, "A1")
     platform, tenant = smb_vm.create_tenant(lab)
     lab.set_flag(True)
+    if "smb" not in [item["providerType"] for item in lab.get("/storage-providers")["items"]]:
+        for criterion, _ in CRITERIA[1:-1]:
+            record.blocked(criterion, "the SMB access implementation is not available in this build")
+        return
     connection = lab.call("POST", "/storage-connections", smb_vm.connection_request(lab)).json()["id"]
     source = lab.work / "source/small"
     source.mkdir(parents=True)
@@ -366,11 +370,11 @@ def scenario(lab, record):
     record.result("A6", "PASS", evidence)
 
     checksum = lab.get(f"/backup-artifacts/{artifact['id']}")["artifactChecksum"]
-    shares = Shares(lab, tenant["tenant"], artifact["id"], checksum)
+    shares = Shares(tenant["tenant"], artifact["id"], checksum)
     record.result("A7", "PASS", shares.expiry())
     record.result("A8", "PASS", shares.revocation())
 
-    auth, evidence = residual(lab, issued, published)
+    auth, evidence = residual(lab, issued, published, checksum)
     record.result("A9", "PASS", evidence)
     record.result("A10", "PASS", end_access(lab, auth, published))
 
@@ -379,7 +383,7 @@ NOTES = [
     "## Contract",
     "",
     "- L1 confirmed by the owner on 2026-12-25: fencing covers only the issuance of new credentials. A credential that was already issued keeps working on the SMB server until the server side changes it.",
-    "- Residual lifetime of an issued credential: unbounded. The expiry in the response (at most 10 minutes, never past the lease) is advice to the agent, the SMB server does not enforce it. The credential is the account password of the connection.",
+    "- Residual lifetime of an issued credential: not limited by the platform. It works for as long as the server accepts the account password. The expiry in the response (at most 10 minutes, never past the lease) is advice to the agent, the SMB server does not enforce it. The credential is the account password of the connection.",
     "- Residual reach: everything the account can reach on the share (Change on the whole share), not only the run-scoped path in the response.",
     "- No SMB credential is ever issued through a share: the API reads the artifact itself and streams the download.",
     "",
