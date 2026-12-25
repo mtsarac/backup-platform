@@ -24,7 +24,7 @@ export function RestoreTargetStep({ tenantId, instancePrefix, isPg, engineName, 
   useLanguage()
   const needsLogin = isPg || !otherTarget.integratedSecurity
   return (
-    <fieldset className="space-y-3">
+    <fieldset className="min-w-0 space-y-3">
         <legend className="mb-2 text-sm font-medium">{tx("{0} sunucusu", { "0": engineName })}</legend>
         <div className="flex flex-wrap gap-4 text-sm">
           <RadioField label={ownTarget ? tx("Yedeğin alındığı sunucu ({0})", { "0": `${ownTarget.host}${ownTarget.port ? `:${ownTarget.port}` : ''}` }) : tx("Yedeğin alındığı sunucu")} name="targetType"

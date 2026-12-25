@@ -8,15 +8,16 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  wrap = false,
   children,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & { wrap?: boolean }) {
   return (
     <ButtonPrimitive
       data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant, size, className }), wrap && "h-auto whitespace-normal")}
       {...props}
-    ><StableTextChildren>{children}</StableTextChildren></ButtonPrimitive>
+    >{wrap ? children : <StableTextChildren>{children}</StableTextChildren>}</ButtonPrimitive>
   )
 }
 
