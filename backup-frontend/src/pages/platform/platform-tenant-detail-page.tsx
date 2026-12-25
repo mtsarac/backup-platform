@@ -43,6 +43,7 @@ const tabs = [
   { value: 'people', get label() { return tx("Kişiler") } },
   { value: 'subscription', get label() { return tx("Abonelik") } },
   { value: 'storage', get label() { return tx("Depolama") } },
+  { value: 'storageConnections', get label() { return tx("Depolama bağlantıları") } },
   { value: 'computers', get label() { return tx("Yedekleme bilgisayarları") } },
   { value: 'security', get label() { return tx("Güvenlik") } },
 ] as const
@@ -168,10 +169,8 @@ function TenantTabs({ tenant }: { tenant: PlatformTenantDetail }) {
         </>)}
       {tab === 'people' && <MembershipsSection tenantId={tenant.tenantId} tenantName={tenant.name} />}
       {tab === 'subscription' && <SubscriptionSection tenantId={tenant.tenantId} tenantName={tenant.name} editable={large} />}
-      {tab === 'storage' && <>
-        <TenantStorageSection tenantId={tenant.tenantId} tenantName={tenant.name} editable={large} />
-        <PlatformTenantConnections tenantId={tenant.tenantId} tenantName={tenant.name} editable={large} />
-      </>}
+      {tab === 'storage' && <TenantStorageSection tenantId={tenant.tenantId} tenantName={tenant.name} editable={large} />}
+      {tab === 'storageConnections' && <PlatformTenantConnections tenantId={tenant.tenantId} tenantName={tenant.name} editable={large} />}
       {tab === 'computers' && <>
         <Section title={tx("Yedekleme bilgisayarlarının durumu")}><AgentBreakdown counts={tenant.agents} /></Section>
         <EnrollmentSection tenant={tenant} editable={large} />

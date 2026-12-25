@@ -464,11 +464,13 @@ describe('RestoresPage search, sorting and paging', () => {
   })
 
   it('restores the search, the sort and the page from the URL and ignores an unknown sort', async () => {
+    listRestores({ ...sampleRestorePage, totalCount: 75 })
     await mountAt('/?search=sales&sort=computer&dir=desc&page=3')
     expect(lastQuery()).toEqual({ page: 3, pageSize: 25, purpose: 'All', search: 'sales', sort: 'computer', dir: 'desc' })
     expect(screen.getByRole('searchbox', { name: 'Ara' })).toHaveValue('sales')
     expect(await header('Yedekleme bilgisayarı')).toHaveAttribute('aria-sort', 'descending')
     cleanup()
+    listRestores(sampleRestorePage)
     await mountAt('/?sort=databaseName&dir=sideways')
     expect(lastQuery()).toEqual({ page: 1, pageSize: 25, purpose: 'All' })
   })
