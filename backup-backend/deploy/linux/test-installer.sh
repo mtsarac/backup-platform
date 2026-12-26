@@ -83,23 +83,47 @@ if [[ ${1:-} == --icu && $# -eq 2 ]]; then
   server=$2
   unused=11111111111111111111111111111111.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
   marker=$(mktemp -d)
-  trap 'rm -rf -- "$marker"' EXIT
+  identity=/var/lib/backup-platform-agent/identity/agent-identity.json
+  trap 'rm -rf -- "$marker"; if [[ -f "$ICU_TEST_IDENTITY_MARKER" ]]; then rm -f -- "$identity"; rmdir -- /var/lib/backup-platform-agent/identity /var/lib/backup-platform-agent 2>/dev/null || true; fi' EXIT
+  export ICU_TEST_IDENTITY_MARKER="$marker/identity-created"
   cat > "$marker/ldconfig" <<'SH'
 #!/usr/bin/env bash
 [[ ${ICU_TEST_ICU_PRESENT:-} == 1 ]] && printf 'libicuuc.so.76 (libc6,x86-64) => /lib/x86_64-linux-gnu/libicuuc.so.76\n'
 SH
   cat > "$marker/apt-cache" <<'SH'
 #!/usr/bin/env bash
-printf 'libicu76 - International Components for Unicode\n'
+printf '%s - International Components for Unicode\n' "${ICU_TEST_APT_PACKAGE:-libicu76}"
 SH
   cat > "$marker/apt-get" <<'SH'
 #!/usr/bin/env bash
 printf 'apt-get %s\n' "$*" >> "$ICU_TEST_EVENT_LOG"
-if [[ ${ICU_TEST_APT_FAIL:-} == 1 ]]; then
+if [[ " $* " == *' update '* ]]; then
+  [[ ${ICU_TEST_APT_UPDATE_FAIL:-} != 1 ]] || { printf 'simulated update failure\n' >&2; exit 1; }
+  exit 0
+fi
+if [[ ${ICU_TEST_APT_FAIL:-} == 1 ]] || [[ ${ICU_TEST_APT_FIRST_INSTALL_FAIL:-} == 1 && ! -f "$ICU_TEST_RETRY_MARKER" ]]; then
+  touch "$ICU_TEST_RETRY_MARKER"
   printf 'simulated apt failure\n' >&2
   exit 1
 fi
 exit 0
+SH
+  cat > "$marker/dnf" <<'SH'
+#!/usr/bin/env bash
+printf 'dnf %s\n' "$*" >> "$ICU_TEST_EVENT_LOG"
+[[ ${ICU_TEST_DNF_FAIL:-} != 1 ]] || { printf 'simulated dnf failure\n' >&2; exit 1; }
+exit 0
+SH
+  cat > "$marker/zypper" <<'SH'
+#!/usr/bin/env bash
+printf 'zypper %s\n' "$*" >> "$ICU_TEST_EVENT_LOG"
+[[ ${ICU_TEST_ZYPPER_FAIL:-} != 1 ]] || { printf 'simulated zypper failure\n' >&2; exit 1; }
+exit 0
+SH
+  cat > "$marker/uname" <<'SH'
+#!/usr/bin/env bash
+[[ ${ICU_TEST_BAD_ARCH:-} != 1 ]] || { printf 'riscv64\n'; exit 0; }
+exec /usr/bin/uname "$@"
 SH
   cat > "$marker/python3" <<'SH'
 #!/usr/bin/env bash
@@ -112,29 +136,122 @@ exit 22
 SH
   chmod +x "$marker"/*
   export ICU_TEST_EVENT_LOG="$marker/events.log"
+  restricted_path() {
+    local dir="$marker/$1" command
+    shift
+    mkdir -p "$dir"
+    for command in bash awk tail sort head grep mktemp chmod rm uname ln cat sed stat install cmp getent systemctl runuser useradd groupadd; do
+      target=$(command -v "$command" || true)
+      if [[ -n "$target" ]]; then ln -sf "$target" "$dir/$command"; fi
+    done
+    for command in "$@"; do cp "$marker/$command" "$dir/$command"; done
+    printf '%s' "$dir"
+  }
+  dnf_path=$(restricted_path dnf-bin ldconfig dnf zypper python3 curl)
+  zypper_path=$(restricted_path zypper-bin ldconfig zypper python3 curl)
+  noldconfig_path=$(restricted_path noldconfig apt-get apt-cache python3 curl)
+  run_installer() {
+    local path=${ICU_TEST_PATH:-"$marker:$PATH"}
+    PATH="$path" bash "$script_dir/install-agent.sh" "$@"
+  }
+  expect_event() {
+    grep -Fxq -- "$1" "$ICU_TEST_EVENT_LOG" || { printf 'Expected event "%s", got:\n%s\n' "$1" "$(<"$ICU_TEST_EVENT_LOG")" >&2; exit 1; }
+  }
+  expect_no_event() {
+    if grep -q -- "$1" "$ICU_TEST_EVENT_LOG"; then
+      printf 'Unexpected event "%s":\n%s\n' "$1" "$(<"$ICU_TEST_EVENT_LOG")" >&2; exit 1
+    fi
+  }
+  no_curl() { expect_no_event '^curl '; }
+  expect_curl() { grep -q '^curl ' "$ICU_TEST_EVENT_LOG" || { printf 'Package download did not run after ICU provisioning:\n%s\n' "$(<"$ICU_TEST_EVENT_LOG")" >&2; exit 1; }; }
   : > "$ICU_TEST_EVENT_LOG"
-  output=$(SCENARIO=present ICU_TEST_ICU_PRESENT=1 PATH="$marker:$PATH" bash "$script_dir/install-agent.sh" --server "$server" --token "$unused" 2>&1 || true)
-  if grep -q 'apt-get' "$ICU_TEST_EVENT_LOG"; then
-    printf 'Installer installed ICU even though it was already present.\n' >&2; exit 1
-  fi
+  output=$(ICU_TEST_ICU_PRESENT=1 run_installer --server "$server" --token "$unused" 2>&1 || true)
+  expect_no_event 'apt-get'
+  expect_curl
+
   : > "$ICU_TEST_EVENT_LOG"
-  output=$(SCENARIO=install PATH="$marker:$PATH" bash "$script_dir/install-agent.sh" --server "$server" --token "$unused" 2>&1 || true)
-  first=$(head -1 "$ICU_TEST_EVENT_LOG")
-  [[ $first == apt-get\ install\ *libicu76* ]] || { printf 'ICU package was not installed first: %s\n%s\n' "$first" "$output" >&2; exit 1; }
-  grep -q '^curl ' "$ICU_TEST_EVENT_LOG" || { printf 'Package download did not run after ICU provisioning.\n' >&2; exit 1; }
+  output=$(run_installer --server "$server" --token "$unused" 2>&1 || true)
+  expect_event 'apt-get -o DPkg::Lock::Timeout=120 update -qq'
+  expect_event 'apt-get -o DPkg::Lock::Timeout=120 install -y -qq libicu76'
+  expect_curl
+  [[ $(grep -Fc 'apt-get -o DPkg::Lock::Timeout=120 install' "$ICU_TEST_EVENT_LOG") == 1 ]] || { printf 'ICU installed more than once: %s\n' "$(<"$ICU_TEST_EVENT_LOG")" >&2; exit 1; }
+
   : > "$ICU_TEST_EVENT_LOG"
-  if output=$(SCENARIO=fail ICU_TEST_APT_FAIL=1 PATH="$marker:$PATH" bash "$script_dir/install-agent.sh" --server "$server" --token "$unused" 2>&1); then
+  output=$(ICU_TEST_RETRY_MARKER="$marker/retry" ICU_TEST_APT_FIRST_INSTALL_FAIL=1 run_installer --server "$server" --token "$unused" 2>&1 || true)
+  expect_event 'apt-get -o DPkg::Lock::Timeout=120 update -qq'
+  expect_event 'apt-get -o DPkg::Lock::Timeout=120 install -y -qq libicu76'
+  expect_curl
+  [[ $(grep -Fc 'apt-get -o DPkg::Lock::Timeout=120 install' "$ICU_TEST_EVENT_LOG") == 2 ]] || { printf 'Expected exactly one retry: %s\n' "$(<"$ICU_TEST_EVENT_LOG")" >&2; exit 1; }
+
+  : > "$ICU_TEST_EVENT_LOG"
+  if output=$(ICU_TEST_APT_FAIL=1 run_installer --server "$server" --token "$unused" --language en 2>&1); then
     printf 'Installer accepted a failed ICU installation.\n' >&2; exit 1
   fi
-  [[ $output == *'libicu76'* && $output == *'simulated apt failure'* ]] || { printf 'ICU failure did not name the package and reason: %s\n' "$output" >&2; exit 1; }
-  [[ $output == *'ICU library is required'* && $output == *'ICU kitaplığı gerekli'* ]] || { printf 'ICU failure did not explain in both languages: %s\n' "$output" >&2; exit 1; }
-  if grep -q '^curl ' "$ICU_TEST_EVENT_LOG"; then
-    printf 'Package download ran after ICU installation failed.\n' >&2; exit 1
+  [[ $output == *'libicu76'* && $output == *'simulated apt failure'* && $output == *'ICU library is required'* && $output != *'ICU kitaplığı'* ]] || { printf 'English ICU failure was unclear: %s\n' "$output" >&2; exit 1; }
+  no_curl
+  [[ $(grep -Fc 'apt-get -o DPkg::Lock::Timeout=120 install' "$ICU_TEST_EVENT_LOG") == 2 ]] || { printf 'Expected exactly one retry on failure: %s\n' "$(<"$ICU_TEST_EVENT_LOG")" >&2; exit 1; }
+
+  : > "$ICU_TEST_EVENT_LOG"
+  if output=$(ICU_TEST_APT_FAIL=1 run_installer --server "$server" --token "$unused" --language tr 2>&1); then
+    printf 'Installer accepted a failed ICU installation.\n' >&2; exit 1
   fi
-  printf 'ICU acceptance passed: skips when present, installs the offered libicu package before download, and a failed install stops in both languages without using the enrollment key.\n'
+  [[ $output == *'libicu76'* && $output == *'simulated apt failure'* && $output == *'ICU kitaplığı gerekli'* && $output != *'ICU library is required'* ]] || { printf 'Turkish ICU failure was unclear: %s\n' "$output" >&2; exit 1; }
+  no_curl
+
+  : > "$ICU_TEST_EVENT_LOG"
+  output=$(ICU_TEST_PATH="$dnf_path" run_installer --server "$server" --token "$unused" 2>&1 || true)
+  expect_event 'dnf install -y libicu'
+  expect_curl
+  expect_no_event 'apt-get'
+
+  : > "$ICU_TEST_EVENT_LOG"
+  if output=$(ICU_TEST_PATH="$dnf_path" ICU_TEST_DNF_FAIL=1 run_installer --server "$server" --token "$unused" 2>&1); then
+    printf 'Installer accepted a failed dnf installation.\n' >&2; exit 1
+  fi
+  [[ $output == *'libicu'* && $output == *'simulated dnf failure'* ]] || { printf 'dnf ICU failure was unclear: %s\n' "$output" >&2; exit 1; }
+  no_curl
+
+  : > "$ICU_TEST_EVENT_LOG"
+  output=$(ICU_TEST_PATH="$zypper_path" run_installer --server "$server" --token "$unused" 2>&1 || true)
+  expect_event 'zypper --non-interactive install libicu'
+  expect_curl
+  expect_no_event 'apt-get'
+
+  : > "$ICU_TEST_EVENT_LOG"
+  if output=$(ICU_TEST_PATH="$zypper_path" ICU_TEST_ZYPPER_FAIL=1 run_installer --server "$server" --token "$unused" 2>&1); then
+    printf 'Installer accepted a failed zypper installation.\n' >&2; exit 1
+  fi
+  [[ $output == *'libicu'* && $output == *'simulated zypper failure'* ]] || { printf 'zypper ICU failure was unclear: %s\n' "$output" >&2; exit 1; }
+  no_curl
+
+  : > "$ICU_TEST_EVENT_LOG"
+  output=$(ICU_TEST_PATH="$noldconfig_path" run_installer --server "$server" --token "$unused" 2>&1 || true)
+  expect_event 'apt-get -o DPkg::Lock::Timeout=120 update -qq'
+  expect_event 'apt-get -o DPkg::Lock::Timeout=120 install -y -qq libicu76'
+  expect_curl
+
+  : > "$ICU_TEST_EVENT_LOG"
+  if output=$(run_installer 2>&1); then printf 'Installer accepted a usage-only run.\n' >&2; exit 1; fi
+  [[ $output == *'Usage'* ]] || { printf 'Usage was not printed: %s\n' "$output" >&2; exit 1; }
+  expect_no_event 'apt-get'
+
+  : > "$ICU_TEST_EVENT_LOG"
+  if output=$(ICU_TEST_BAD_ARCH=1 run_installer --server "$server" --token "$unused" 2>&1); then printf 'Installer accepted an unsupported architecture.\n' >&2; exit 1; fi
+  [[ $output == *'Only Linux x64 and arm64'* ]] || { printf 'Architecture refusal was unclear: %s\n' "$output" >&2; exit 1; }
+  expect_no_event 'apt-get'
+
+  mkdir -p /var/lib/backup-platform-agent/identity
+  printf '{}' > "$identity"
+  touch "$ICU_TEST_IDENTITY_MARKER"
+  : > "$ICU_TEST_EVENT_LOG"
+  if output=$(run_installer --server "$server" --token "$unused" 2>&1); then printf 'Installer accepted an existing identity.\n' >&2; exit 1; fi
+  [[ $output == *'An agent identity already exists'* ]] || { printf 'Identity refusal was unclear: %s\n' "$output" >&2; exit 1; }
+  expect_no_event 'apt-get'
+
+  printf 'ICU acceptance passed: skips when present, refreshes the apt index and retries once with a 120s dpkg lock timeout, handles dnf and zypper and a missing ldconfig, prints one message in the chosen language, and installs nothing behind usage, architecture or existing identity checks.\n'
   exit 0
 fi
-[[ $# -eq 1 ]] || { printf 'Usage: test-installer.sh /absolute/publish | --online https://server token | --checksums https://server\n' >&2; exit 1; }
+[[ $# -eq 1 ]] || { printf 'Usage: test-installer.sh /absolute/publish | --online https://server token | --checksums https://server | --icu https://server\n' >&2; exit 1; }
 bash "$script_dir/install-agent.sh" "$1" 0.0.1
 [[ $(readlink /opt/backup-platform-agent/current) = releases/0.0.1 ]]
 [[ $(systemctl show backup-platform-agent.service --property User --value) = backup-agent ]]

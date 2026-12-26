@@ -80,7 +80,7 @@ services:
       - "traefik.http.routers.backup-api.rule=Host(`${PUBLIC_HOST}`) && (PathPrefix(`/api/`) || PathPrefix(`/hubs/`) || Path(`/health/ready`))"
       - "traefik.http.routers.backup-api.entrypoints=websecure"
       - "traefik.http.routers.backup-api.tls.options=backup-mtls@file"
-      - "traefik.http.routers.backup-api.middlewares=protected@file,backup-strip-cert,backup-client-cert"
+      - "traefik.http.routers.backup-api.middlewares=backup-strip-cert,backup-client-cert"
       - "traefik.http.middlewares.backup-strip-cert.headers.customrequestheaders.X-Forwarded-Tls-Client-Cert="
       - "traefik.http.middlewares.backup-client-cert.passtlsclientcert.pem=true"
       - "traefik.http.middlewares.backup-strip-cert.headers.customrequestheaders.X-Forwarded-Proto=https"
@@ -123,7 +123,6 @@ services:
       - "traefik.http.routers.backup-ui.rule=Host(`${PUBLIC_HOST}`) && !PathPrefix(`/api/`) && !PathPrefix(`/hubs/`) && !Path(`/health/ready`)"
       - "traefik.http.routers.backup-ui.entrypoints=websecure"
       - "traefik.http.routers.backup-ui.tls.options=backup-mtls@file"
-      - "traefik.http.routers.backup-ui.middlewares=protected@file"
       - "traefik.http.services.backup-ui.loadbalancer.server.port=80"
 
 volumes:

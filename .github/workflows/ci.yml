@@ -64,7 +64,11 @@ jobs:
           python3 scripts/dev/test_bootstrap.py
           bash .github/scripts/test-generate-changelog.sh
           bash .github/scripts/test-cut-release.sh
-          shellcheck .github/scripts/test-generate-changelog.sh .github/scripts/test-cut-release.sh
+          bash .github/scripts/test-release-version.sh
+          python3 .github/scripts/test-agent-update-archive.py
+          python3 .github/scripts/test-release-assets.py
+          sudo BACKUP_AGENT_DISPOSABLE_HOST=1 bash backup-backend/deploy/linux/test-installer.sh --icu https://invalid.example
+          shellcheck .github/scripts/test-generate-changelog.sh .github/scripts/test-cut-release.sh .github/scripts/test-release-version.sh backup-backend/deploy/linux/test-installer.sh
       - name: Workflow lint
         working-directory: .
         run: |

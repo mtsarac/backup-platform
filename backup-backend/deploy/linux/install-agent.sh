@@ -9,14 +9,16 @@ ensure_icu() {
   if command -v ldconfig >/dev/null 2>&1 && [[ $(ldconfig -p 2>/dev/null) == *libicuuc.so.* ]]; then
     return 0
   fi
-  local package='' output='' update_output=''
+  local package='' output='' update_output='' apt_opts=(-o DPkg::Lock::Timeout=120)
   if command -v apt-get >/dev/null 2>&1; then
+    update_output=$(apt-get "${apt_opts[@]}" update -qq 2>&1 | tail -5 || true)
     package=$(apt-cache search --names-only '^libicu[0-9]+$' 2>/dev/null | awk '{print $1}' | sort -V | tail -1 || true)
-    if [[ -z "$package" ]]; then
-      update_output=$(apt-get update -qq 2>&1 | tail -5 || true)
-      package=$(apt-cache search --names-only '^libicu[0-9]+$' 2>/dev/null | awk '{print $1}' | sort -V | tail -1 || true)
+    if [[ -n "$package" ]] && output=$(DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y -qq "$package" 2>&1 | tail -5); then
+      return 0
     fi
-    if [[ -n "$package" ]] && output=$(DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$package" 2>&1 | tail -5); then
+    update_output=$(apt-get "${apt_opts[@]}" update -qq 2>&1 | tail -5 || true)
+    package=$(apt-cache search --names-only '^libicu[0-9]+$' 2>/dev/null | awk '{print $1}' | sort -V | tail -1 || true)
+    if [[ -n "$package" ]] && output=$(DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y -qq "$package" 2>&1 | tail -5); then
       return 0
     fi
   elif command -v dnf >/dev/null 2>&1; then
@@ -28,10 +30,7 @@ ensure_icu() {
   fi
   package=${package:-libicu}
   local reason=${output:-${update_output:-no package manager output}}
-  printf 'ICU library is required by the agent but is missing and installing %s failed (%s). Install %s and rerun the command.\n' "$package" "$reason" "$package" >&2
-  printf 'Ajan için ICU kitaplığı gerekli ancak eksik ve %s kurulamadı (%s). %s paketini kurup komutu yeniden çalıştırın.\n' "$package" "$reason" "$package" >&2
-  printf '\n' >&2
-  exit 1
+  fail "ICU library is required by the agent but is missing and installing $package failed ($reason). Install $package and rerun the command." "Ajan için ICU kitaplığı gerekli ancak eksik ve $package kurulamadı ($reason). $package paketini kurup komutu yeniden çalıştırın."
 }
 
 trap cleanup EXIT
@@ -113,9 +112,9 @@ sys.exit(1 if bad or (uri.port is not None and not 1 <= uri.port <= 65535) else 
 PY
   SERVER=${SERVER%/}
   (( EUID == 0 )) || fail 'Run this installer as root (sudo bash).' 'Kurulumu root yetkisiyle calistirin (sudo bash).'
-  ensure_icu
   case $(uname -m) in x86_64) arch=x64 ;; aarch64|arm64) arch=arm64 ;; *) fail 'Only Linux x64 and arm64 are supported.' 'Yalnizca Linux x64 ve arm64 desteklenir.' ;; esac
   [[ ! -e "$state/identity/agent-identity.json" && ! -L "$state/identity/agent-identity.json" ]] || fail 'An agent identity already exists; uninstall the agent with --remove-identity first.' 'Bir ajan kimligi zaten var; once --remove-identity ile ajani kaldirin.'
+  ensure_icu
   WORK=$(mktemp -d /tmp/backup-agent-install.XXXXXXXX)
   chmod 755 "$WORK"; umask 022
   text 'Downloading and validating the agent package...' 'Ajan paketi indiriliyor ve dogrulaniyor...'; printf '\n'
@@ -184,11 +183,11 @@ PY
   exit 0
 fi
 (( EUID == 0 )) || fail 'Run this installer as root (sudo bash).' 'Kurulumu root yetkisiyle calistirin (sudo bash).'
-ensure_icu
 if [[ $# -ne 2 && $# -ne 3 ]]; then
   printf 'Usage (root): bash install-agent.sh /absolute/published-agent version [instance] | --server https://host --token T [--name N] [--language tr|en] [--instance NAME] [--file-roots DIR]...\n' >&2
   exit 1
 fi
+ensure_icu
 payload=$1
 version=$2
 INSTANCE=${3:-}

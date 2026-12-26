@@ -6,6 +6,7 @@ import json
 import os
 import pathlib
 import re
+import release_assets
 import subprocess
 import tempfile
 import time
@@ -368,15 +369,17 @@ def verify_release(repo, tag):
     if data['isDraft']:
         raise SystemExit(f'release {tag} is still a draft')
     names = {asset['name'] for asset in data['assets']}
-    if 'SHA256SUMS.txt' not in names or len(names) < 2:
-        raise SystemExit(f'release {tag} is missing its assets or SHA256SUMS.txt')
+    required = release_assets.required_names(tag.lstrip('v'))
+    missing = required - names
+    if missing:
+        raise SystemExit(f'release {tag} is missing required assets: {sorted(missing)}')
     with tempfile.TemporaryDirectory() as folder:
         gh('release', 'download', tag, '--repo', repo, '--pattern', 'SHA256SUMS.txt', '--dir', folder)
         lines = pathlib.Path(folder, 'SHA256SUMS.txt').read_text().splitlines()
     listed = {line.split()[-1] for line in lines if line.strip()}
-    missing = names - {'SHA256SUMS.txt'} - listed
-    if missing:
-        raise SystemExit(f'SHA256SUMS.txt does not cover {sorted(missing)}')
+    uncovered = names - {'SHA256SUMS.txt'} - listed
+    if uncovered:
+        raise SystemExit(f'SHA256SUMS.txt does not cover {sorted(uncovered)}')
     print(f'Release {tag} is public with {len(names)} assets')
 
 
