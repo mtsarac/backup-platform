@@ -10,8 +10,8 @@ import { useCreateFileBrowseDirectory, useFileBrowse } from './hooks'
 vi.mock('./hooks', () => ({ useFileBrowse: vi.fn(), useCreateFileBrowseDirectory: vi.fn() }))
 
 const browse = (patch: Record<string, unknown>) => ({ isPending: false, error: null, refetch: vi.fn(), ...patch }) as never
-const mount = (onPick: (path: string | null) => void, initial?: string) =>
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><FolderPicker agentId="agent-a" isWindows={false} initial={initial} onPick={onPick} /></QueryClientProvider>)
+const mount = (onPick: (path: string | null) => void, initial?: string, canCreateFolder = false) =>
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><FolderPicker agentId="agent-a" isWindows={false} initial={initial} canCreateFolder={canCreateFolder} onPick={onPick} /></QueryClientProvider>)
 
 beforeEach(() => {
   vi.mocked(useCreateFileBrowseDirectory).mockReturnValue({ isPending: false, mutate: vi.fn() } as never)
@@ -57,7 +57,7 @@ it('creates a new folder by name, refuses path separators, and selects the creat
   })
   vi.mocked(useCreateFileBrowseDirectory).mockReturnValue({ isPending: false, mutate } as never)
 
-  mount(picked)
+  mount(picked, undefined, true)
   await userEvent.click(screen.getByRole('combobox', { name: 'Disk' }))
   await userEvent.click(await screen.findByRole('option', { name: /Bilgisayar/ }))
   await userEvent.click(screen.getByRole('button', { name: 'Aç: Bilgisayar klasörü' }))

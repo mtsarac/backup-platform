@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { createFileBrowse, createFileBrowseDirectory, getFileBrowse } from './api'
@@ -44,10 +45,15 @@ export function useFileBrowse(agentId: string, input: FileBrowseRequestInput, en
 export function useCreateFileBrowseDirectory(agentId: string) {
   const { tenantId } = useTenant()
   const client = useQueryClient()
+  const controllerRef = useRef<AbortController | null>(null)
+  useEffect(() => () => { controllerRef.current?.abort() }, [])
   return useMutation<FileBrowseStatus, unknown, FileBrowseCreateDirectoryInput>({
     mutationFn: async (input) => {
+      controllerRef.current?.abort()
+      const controller = new AbortController()
+      controllerRef.current = controller
       const initial = await createFileBrowseDirectory(tenantId, agentId, input)
-      return pollUntilDone(tenantId, initial)
+      return pollUntilDone(tenantId, initial, controller.signal)
     },
     onSuccess: (status, input) => {
       if (status.status === 'completed') {

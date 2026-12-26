@@ -94,12 +94,12 @@ export function StorageAreaDialog({ areas, area, onClose }: { areas: readonly St
   const [mountCheckRequired, setMountCheckRequired] = useState(area?.mountCheckRequired ?? false)
   const [mountSource, setMountSource] = useState(area?.mountSource ?? '')
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof AreaInput, string>>>({})
-  const mountedFolders = useMountedStorageFolders()
+  const rootLocked = Boolean(area && area.workspaceCount > 0)
+  const mountedFolders = useMountedStorageFolders(!rootLocked)
   const create = useCreateStorageArea()
   const update = useUpdateStorageArea(area?.id ?? '')
 
   const allFolders = mountedFolders.data?.items ?? []
-  const rootLocked = Boolean(area && area.workspaceCount > 0)
   const isOwnFolder = (folder: MountedStorageFolder) =>
     Boolean(area && (folder.usedByAreaId === area.id || canonicalRoot(folder.path) === canonicalRoot(area.rootDirectory)))
   const selectableFolders = allFolders.filter(folder => folder.usable || (!rootLocked && isOwnFolder(folder)))
@@ -110,15 +110,16 @@ export function StorageAreaDialog({ areas, area, onClose }: { areas: readonly St
     setRootDirectory(path)
     setFieldErrors(current => ({ ...current, rootDirectory: undefined }))
     const picked = allFolders.find(folder => folder.path === path)
-    if (mountCheckRequired && picked?.mountSource) {
-      setMountSource(picked.mountSource)
+    if (mountCheckRequired) {
+      setMountSource(picked?.mountSource ?? '')
     }
   }
 
   function handleMountCheckChange(checked: boolean) {
     setMountCheckRequired(checked)
-    if (checked && !mountSource.trim() && selectedFolder?.mountSource) {
-      setMountSource(selectedFolder.mountSource)
+    if (checked) {
+      const unchangedOwnRoot = Boolean(area && canonicalRoot(rootDirectory) === canonicalRoot(area.rootDirectory) && area.mountSource)
+      setMountSource(unchangedOwnRoot ? (area?.mountSource ?? '') : (selectedFolder?.mountSource ?? ''))
     }
   }
 

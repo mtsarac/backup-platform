@@ -127,4 +127,26 @@ public sealed class StorageAreaMountedFolderDiscoveryTests
         Assert.Equal("/dev/sdc1", item.MountSource);
         Assert.True(item.Usable);
     }
+
+    [Fact]
+    public void Excludes_app_base_directory_exactly_without_hiding_storage_mounted_under_app()
+    {
+        var mountInfo = new[]
+        {
+            "30 21 8:1 / /app rw,relatime - ext4 /dev/sda1 rw",
+            "31 21 8:1 / /app/dp-keys rw,relatime - ext4 /dev/sda1 rw",
+            "32 21 8:16 / /app/e2e-storage rw,relatime - ext4 /dev/sdb1 rw"
+        };
+
+        var result = StorageAreaMountedFolderDiscovery.DiscoverFromLines(
+            mountInfo,
+            ["/app/dp-keys"],
+            [],
+            probe: _ => new StorageAreaMountProbeResult(true, true, true, 1_000_000, 500_000),
+            exactExcludedPaths: ["/app"]);
+
+        var item = Assert.Single(result);
+        Assert.Equal("/app/e2e-storage", item.Path);
+        Assert.True(item.Usable);
+    }
 }

@@ -188,7 +188,7 @@ describe('Storage connection wizard: details', () => {
     expect(screen.queryByLabelText(/Domain|Alan adı/)).not.toBeInTheDocument()
   })
 
-  const computer = (capabilities: string[]) => ({ agentId: 'agent-a', hostName: 'ofis-pc', platform: 'linux', capabilities: capabilities.map(identifier => ({ identifier, support: 'Supported' })) }) as unknown as Agent
+  const computer = (capabilities: string[]) => ({ agentId: 'agent-a', hostName: 'ofis-pc', platform: 'linux', connectivity: 'online', capabilities: capabilities.map(identifier => ({ identifier, support: 'Supported' })) }) as unknown as Agent
 
   async function pickComputer(user: UserEvent) {
     await user.click(await screen.findByRole('radio', { name: /Yerel disk/ }))

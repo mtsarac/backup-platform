@@ -7,6 +7,7 @@ import { Notice } from '@/components/ui/notice'
 import { SearchablePicker } from '@/components/ui/searchable-picker'
 import { TextInput } from '@/components/ui/text-input'
 import { QueryState } from '@/components/data/query-state'
+import { errorMessage, failureMessage } from '@/lib/api/failure-messages'
 import { formatBytes } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { joinAbsolutePath } from './folder-path'
@@ -31,16 +32,7 @@ function validateFolderName(name: string): string | null {
   return null
 }
 
-function createDirectoryFailureMessage(errorCode: string | null | undefined) {
-  switch (errorCode) {
-    case 'already_exists': return tx('Bu adda bir klasör zaten var.')
-    case 'permission_denied': return tx('Bu konumda klasör oluşturma izni yok.')
-    case 'invalid_path': return tx('Yalnızca klasör adı girin; yol ayırıcı karakter kullanılamaz.')
-    default: return tx('Klasör oluşturulamadı. Bilgisayarın çevrimiçi olduğundan emin olun.')
-  }
-}
-
-export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = true, onPick }: {
+export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = false, onPick }: {
   agentId: string
   isWindows: boolean
   initial?: string
@@ -80,7 +72,7 @@ export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = tr
       {
         onSuccess: (status) => {
           if (status.status !== 'completed') {
-            setCreateError(createDirectoryFailureMessage(status.errorCode))
+            setCreateError(failureMessage(status.errorCode ?? 'unavailable', 'fileBrowse'))
             return
           }
           const created = status.entries?.[0]
@@ -90,15 +82,15 @@ export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = tr
           setCreating(false)
           selectFolder(nextFull, nextRelative)
         },
-        onError: () => {
-          setCreateError(tx('Klasör oluşturulamadı. Bilgisayarın çevrimiçi olduğundan emin olun.'))
+        onError: (error) => {
+          setCreateError(errorMessage(error, 'fileBrowse'))
         },
       },
     )
   }
 
   return <div className="space-y-3">
-    <SearchablePicker label={tx('Disk')} placeholder={tx('Disk seçin')} disabled={roots.isPending}
+    <SearchablePicker label={tx('Disk')} placeholder={tx('Disk seçin')} disabled={roots.isPending || createDirectory.isPending}
       options={rootEntries.map(entry => ({
         value: entry.relativePath ?? '',
         label: rootLabel(entry),
@@ -124,10 +116,10 @@ export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = tr
         {(control) => <TextInput {...control} maxLength={255} value={newFolderName} onChange={(event) => { setNewFolderName(event.target.value); setCreateError(null) }} />}
       </Field>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" disabled={createDirectory.isPending} onClick={submitNewFolder}>
+        <Button type="button" variant="outline" size="sm" disabled={createDirectory.isPending} onClick={submitNewFolder}>
           {createDirectory.isPending ? tx('Oluşturuluyor…') : tx('Klasörü oluştur')}
         </Button>
-        <Button type="button" variant="outline" size="sm" disabled={createDirectory.isPending} onClick={() => { setCreating(false); setNewFolderName(''); setCreateError(null) }}>
+        <Button type="button" variant="ghost" size="sm" disabled={createDirectory.isPending} onClick={() => { setCreating(false); setNewFolderName(''); setCreateError(null) }}>
           {tx('Vazgeç')}
         </Button>
       </div>

@@ -61,6 +61,13 @@ describe('storage area add dialog', () => {
     await user.click(screen.getByRole('button', { name: 'Alanı ekle' }))
     expect(alerts()).toContain('geçersiz')
     expect(storageApi.createStorageArea).not.toHaveBeenCalled()
+
+    await user.clear(screen.getByRole('textbox', { name: /Ayrılan boş alan/ }))
+    await user.click(screen.getByRole('checkbox', { name: /Bağlı disk kontrolü/ }))
+    await user.clear(screen.getByRole('textbox', { name: /Beklenen mount kaynağı/ }))
+    await user.click(screen.getByRole('button', { name: 'Alanı ekle' }))
+    expect(alerts()).toContain('kaynak gerekir')
+    expect(storageApi.createStorageArea).not.toHaveBeenCalled()
     expect(await axeViolations(container)).toEqual([])
   })
 
@@ -121,7 +128,24 @@ describe('storage area add dialog', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Kök klasör yazılabilir değil')
     expect(alerts()).not.toContain('path_not_writable')
+    expect(screen.getByRole('combobox', { name: 'Kök klasör' })).toHaveValue('/srv/ikinci')
     expect(await axeViolations(view.container)).toEqual([])
+
+    view.unmount()
+    localStorage.setItem('bp_language', 'en')
+    changeLanguage('en')
+    try {
+      mount()
+      await screen.findByText('/mnt/readonly')
+      await userEvent.type(screen.getByRole('textbox', { name: /Area name/ }), 'Second Area')
+      await userEvent.click(screen.getByRole('combobox', { name: 'Root folder' }))
+      await userEvent.click(await screen.findByRole('option', { name: /\/srv\/ikinci/ }))
+      await userEvent.click(screen.getByRole('button', { name: 'Add area' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Root folder is not writable')
+    } finally {
+      localStorage.removeItem('bp_language')
+      changeLanguage('tr')
+    }
   })
 
   it('locks the root folder when editing an area that has workspaces', async () => {
