@@ -15918,8 +15918,6 @@ export interface components {
             shareId?: null | string;
             paths?: null | string[];
             filename?: null | string;
-            /** Format: int64 */
-            sizeBytesOverride?: null | number;
             selectionDetails?: null | Record<string, never>;
         };
         /** @enum {unknown} */
