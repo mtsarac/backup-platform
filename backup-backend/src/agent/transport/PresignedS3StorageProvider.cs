@@ -3,8 +3,9 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Xml.Linq;
+using System.Text.Json.Serialization;
 using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.Contracts.Agents;
@@ -22,6 +23,8 @@ internal sealed class PresignedS3StorageProvider(
     Guid? destinationId,
     bool ownsUploadCleanup, HttpClient? remoteHttp = null) : IStorageProvider
 {
+    private const int PartBatchSize = 10;
+    private static readonly JsonSerializerOptions StateJson = new(JsonSerializerDefaults.Web) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private readonly HttpClient _remote = remoteHttp ?? http;
 
     private string? _uploadId;
@@ -56,7 +59,7 @@ internal sealed class PresignedS3StorageProvider(
             if (start.SizeBytes != _expectedLength)
                 throw new StorageException(StorageFailureKind.IntegrityMismatch, "The completed object does not match the upload.");
             _completedETag = start.ETag;
-            _computedETag = ComputeMultipartETag(resumed?.Parts is { } saved ? ParseParts(saved) : []);
+            _computedETag = ComputeMultipartETag(resumed?.Parts is { } saved ? ToUploadedParts(saved) : []);
             return new StorageObjectMetadata(new(Id, key), start.SizeBytes, _expectedChecksum, start.LastModifiedUtc);
         }
         if (start.PartSizeBytes <= 0 || start.PartCount <= 0)
@@ -71,27 +74,39 @@ internal sealed class PresignedS3StorageProvider(
         {
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var buffer = ArrayPool<byte>.Shared.Rent(128 * 1024);
+            var pending = new List<PreparedPart>(PartBatchSize);
             try
             {
                 long total = 0;
                 foreach (var part in parts)
-                    total += await ConsumeAsync(content, hash, buffer, Math.Min(_partSizeBytes, _expectedLength - total), cancellationToken);
+                    total += await ConsumeAsync(content, hash, part, buffer, Math.Min(_partSizeBytes, _expectedLength - total), cancellationToken);
 
                 for (var number = parts.Count + 1; total < _expectedLength; number++)
                 {
                     var length = Math.Min(_partSizeBytes, _expectedLength - total);
-                    var (etag, digest) = await UploadPartAsync(number, content, hash, buffer, length, cancellationToken);
-                    parts.Add(new UploadedPart(number, etag, Convert.ToBase64String(digest)));
+                    var prepared = await PreparePartAsync(number, content, hash, buffer, length, cancellationToken);
+                    pending.Add(prepared);
                     total += length;
-                    progress?.Report(total);
-                    if (options.RecordCheckpointAsync is { } checkpoint)
-                        await checkpoint(new StorageTransferCheckpoint(total, SerializeState(parts)), cancellationToken);
+                    if (pending.Count == PartBatchSize || total == _expectedLength)
+                    {
+                        await UploadBatchAsync(pending, parts, cancellationToken);
+                        foreach (var item in pending) File.Delete(item.Path);
+                        pending.Clear();
+                        progress?.Report(total);
+                        if (options.RecordCheckpointAsync is { } checkpoint)
+                            await checkpoint(new StorageTransferCheckpoint(total, SerializeState(parts)), cancellationToken);
+                        cancellationToken.ThrowIfCancellationRequested();
+                    }
                 }
                 if (await content.ReadAsync(buffer.AsMemory(0, 1), cancellationToken) != 0
                     || !CryptographicOperations.FixedTimeEquals(hash.GetHashAndReset(), Convert.FromHexString(_expectedChecksum.Hex)))
                     throw new StorageException(StorageFailureKind.IntegrityMismatch, "The upload did not match the expected content.");
             }
-            finally { ArrayPool<byte>.Shared.Return(buffer); }
+            finally
+            {
+                foreach (var item in pending) File.Delete(item.Path);
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
 
             completionSent = true;
             var result = await SendBackendAsync<TaskStorageMultipartCompleteResponse>(HttpMethod.Post, "multipart/complete",
@@ -103,9 +118,11 @@ internal sealed class PresignedS3StorageProvider(
             completed = true;
             return new StorageObjectMetadata(new(Id, key), result.SizeBytes, _expectedChecksum, result.LastModifiedUtc);
         }
-        catch
+        catch (Exception error)
         {
-            if (!completed && !completionSent && options.RecordCheckpointAsync is null && _uploadId is not null) await AbortQuietlyAsync();
+            if (!completed && !completionSent && (options.RecordCheckpointAsync is null
+                || error is StorageException { Kind: StorageFailureKind.IntegrityMismatch }) && _uploadId is not null)
+                await AbortQuietlyAsync();
             throw;
         }
     }
@@ -178,7 +195,9 @@ internal sealed class PresignedS3StorageProvider(
         return granted.Parts;
     }
 
-    private async Task<(string ETag, byte[] Digest)> UploadPartAsync(int number, Stream content, IncrementalHash hash, byte[] buffer, long length,
+    private sealed record PreparedPart(int Number, string Path, long Length, byte[] Digest);
+
+    private async Task<PreparedPart> PreparePartAsync(int number, Stream content, IncrementalHash hash, byte[] buffer, long length,
         CancellationToken cancellationToken)
     {
         var temporary = Path.Combine(Path.GetTempPath(), $"bp-s3-{Guid.NewGuid():N}.part");
@@ -188,7 +207,6 @@ internal sealed class PresignedS3StorageProvider(
             Options = FileOptions.Asynchronous | FileOptions.SequentialScan
         };
         if (!OperatingSystem.IsWindows()) fileOptions.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        byte[] digest;
         try
         {
             await using (var part = new FileStream(temporary, fileOptions))
@@ -204,31 +222,41 @@ internal sealed class PresignedS3StorageProvider(
                     md5.AppendData(buffer, 0, read);
                     remaining -= read;
                 }
-                digest = md5.GetHashAndReset();
+                return new PreparedPart(number, temporary, length, md5.GetHashAndReset());
             }
+        }
+        catch { File.Delete(temporary); throw; }
+    }
 
-            var base64 = Convert.ToBase64String(digest);
-            var granted = (await GrantPartsAsync([number], new Dictionary<int, string> { [number] = base64 }, cancellationToken))[0];
+    private async Task UploadBatchAsync(IReadOnlyList<PreparedPart> batch, List<UploadedPart> parts, CancellationToken cancellationToken)
+    {
+        var numbers = batch.Select(part => part.Number).ToArray();
+        var digests = batch.ToDictionary(part => part.Number, part => Convert.ToBase64String(part.Digest));
+        var grants = (await GrantPartsAsync(numbers, digests, cancellationToken)).ToDictionary(grant => grant.PartNumber, grant => grant.Url);
+        foreach (var part in batch)
+        {
+            var url = grants[part.Number];
             for (var attempt = 0; ; attempt++)
             {
                 try
                 {
-                    await using var part = new FileStream(temporary, FileMode.Open, FileAccess.Read, FileShare.Read,
+                    await using var content = new FileStream(part.Path, FileMode.Open, FileAccess.Read, FileShare.Read,
                         64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-                    using var body = new StreamContent(part);
-                    body.Headers.ContentLength = length;
-                    body.Headers.ContentMD5 = digest;
-                    using var response = await SendRemoteAsync(new HttpRequestMessage(HttpMethod.Put, granted.Url) { Content = body }, cancellationToken);
-                    return (response.Headers.ETag?.ToString()
-                        ?? throw new StorageException(StorageFailureKind.Io, "S3 did not acknowledge the uploaded part."), digest);
+                    using var body = new StreamContent(content);
+                    body.Headers.ContentLength = part.Length;
+                    body.Headers.ContentMD5 = part.Digest;
+                    using var response = await SendRemoteAsync(new HttpRequestMessage(HttpMethod.Put, url) { Content = body }, cancellationToken);
+                    var etag = response.Headers.ETag?.ToString()
+                        ?? throw new StorageException(StorageFailureKind.Io, "S3 did not acknowledge the uploaded part.");
+                    parts.Add(new UploadedPart(part.Number, etag, digests[part.Number]));
+                    break;
                 }
                 catch (StorageException error) when (error.Kind == StorageFailureKind.AccessDenied && attempt == 0)
                 {
-                    granted = (await GrantPartsAsync([number], new Dictionary<int, string> { [number] = base64 }, cancellationToken))[0];
+                    url = (await GrantPartsAsync([part.Number], new Dictionary<int, string> { [part.Number] = digests[part.Number] }, cancellationToken))[0].Url;
                 }
             }
         }
-        finally { File.Delete(temporary); }
     }
 
     private async Task<StorageVerificationResult> ReadBackAsync(StorageObjectKey key, StorageVerificationExpectation expected, long sizeBytes,
@@ -236,11 +264,28 @@ internal sealed class PresignedS3StorageProvider(
     {
         var location = new StorageLocation(Id, key);
         var grant = await SendBackendAsync<TaskStorageObjectReadGrantResponse>(HttpMethod.Post, "object/read", null, key, cancellationToken);
-        using var response = await SendRemoteAsync(new HttpRequestMessage(HttpMethod.Get, new Uri(grant.Url)), cancellationToken);
-        await using var content = await response.Content.ReadAsStreamAsync(cancellationToken);
-        var actual = Convert.ToHexStringLower(await SHA256.HashDataAsync(content, cancellationToken));
-        return new(location, actual == expected.Checksum.Hex ? StorageVerificationStatus.Verified : StorageVerificationStatus.ChecksumMismatch,
-            StorageVerificationMethod.ReadBack, sizeBytes, null);
+        HttpResponseMessage? response = null;
+        Stream? content = null;
+        try
+        {
+            response = await _remote.SendAsync(new HttpRequestMessage(HttpMethod.Get, new Uri(grant.Url)), HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                throw new StorageException(StorageFailureKind.Io, "The storage target refused the read-back.",
+                    new HttpRequestException($"Read-back failed with {(int)response.StatusCode}."));
+            content = await response.Content.ReadAsStreamAsync(cancellationToken);
+            var actual = Convert.ToHexStringLower(await SHA256.HashDataAsync(content, cancellationToken));
+            return new(location, actual == expected.Checksum.Hex ? StorageVerificationStatus.Verified : StorageVerificationStatus.ChecksumMismatch,
+                StorageVerificationMethod.ReadBack, sizeBytes, null);
+        }
+        catch (Exception error) when (error is HttpRequestException or IOException)
+        {
+            throw new StorageException(StorageFailureKind.NetworkUnavailable, "The storage target became unreachable during read-back.", error);
+        }
+        finally
+        {
+            if (content is not null) await content.DisposeAsync();
+            response?.Dispose();
+        }
     }
 
     private static string? ComputeMultipartETag(IReadOnlyList<UploadedPart> parts)
@@ -253,57 +298,69 @@ internal sealed class PresignedS3StorageProvider(
     }
 
     private static string Normalize(string etag) => etag.Trim().Trim('"');
+    internal static string SerializeCheckpoint(string uploadId, IReadOnlyList<UploadedPart> parts, long offset) =>
+        JsonSerializer.Serialize(new PresignedMultipartState(uploadId,
+            parts.Select(part => new PresignedPartState(part.Number, part.ETag, part.DigestBase64)).ToArray(), offset), StateJson);
 
-    private static async Task<long> ConsumeAsync(Stream content, IncrementalHash hash, byte[] buffer, long length, CancellationToken cancellationToken)
+    internal static PresignedMultipartState? ParseCheckpoint(string state)
     {
+        try { return JsonSerializer.Deserialize<PresignedMultipartState>(state, StateJson); }
+        catch (JsonException) { return null; }
+    }
+    private static async Task<long> ConsumeAsync(Stream content, IncrementalHash hash, UploadedPart part, byte[] buffer, long length,
+        CancellationToken cancellationToken)
+    {
+        using var md5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
         long consumed = 0;
         while (consumed < length)
         {
             var read = await content.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, length - consumed)), cancellationToken);
             if (read == 0) throw new StorageException(StorageFailureKind.IntegrityMismatch, "The upload ended before its declared length.");
             hash.AppendData(buffer, 0, read);
+            md5.AppendData(buffer, 0, read);
             consumed += read;
         }
+        if (part.DigestBase64 is null || !CryptographicOperations.FixedTimeEquals(md5.GetHashAndReset(), Convert.FromBase64String(part.DigestBase64)))
+            throw new StorageException(StorageFailureKind.IntegrityMismatch, "A resumed part no longer matches its recorded digest.");
         return consumed;
     }
 
     private List<UploadedPart> ResumedParts(PresignedMultipartState? resumed, string uploadId)
     {
-        if (resumed is null || resumed.UploadId != uploadId) return [];
-        var parts = ParseParts(resumed.Parts);
+        if (resumed is null || resumed.UploadId != uploadId || resumed.Parts is null) return [];
+        var parts = ToUploadedParts(resumed.Parts);
         if (parts.Count > _partCount || resumed.Offset != OffsetAfter(parts.Count)) return [];
         return parts;
+    }
+
+    private static List<UploadedPart> ToUploadedParts(IReadOnlyList<PresignedPartState> saved)
+    {
+        var parts = saved.Select(part => new UploadedPart(part.Number, part.ETag, part.DigestBase64)).ToList();
+        return parts.Select(part => part.Number).SequenceEqual(Enumerable.Range(1, parts.Count)) ? parts : [];
     }
 
     private long OffsetAfter(int partCount) => partCount >= _partCount
         ? _expectedLength
         : Math.Min(partCount * _partSizeBytes, _expectedLength);
 
-    private static List<UploadedPart> ParseParts(string xml)
-    {
-        try
-        {
-            var parts = XElement.Parse(xml).Elements("Part").Select(part => new UploadedPart(
-                int.Parse(part.Element("PartNumber")!.Value, CultureInfo.InvariantCulture), part.Element("ETag")!.Value,
-                part.Element("Digest")?.Value)).ToList();
-            return parts.Select(part => part.Number).SequenceEqual(Enumerable.Range(1, parts.Count)) ? parts : [];
-        }
-        catch (Exception error) when (error is System.Xml.XmlException or FormatException or ArgumentNullException)
-        {
-            return [];
-        }
-    }
-
     private static PresignedMultipartState? ParseState(string? state)
     {
         if (state is null) return null;
-        try { return JsonSerializer.Deserialize<PresignedMultipartState>(state); }
+        try { return JsonSerializer.Deserialize<PresignedMultipartState>(state, StateJson); }
         catch (JsonException) { return null; }
     }
 
-    private sealed record UploadedPart(int Number, string ETag, string? DigestBase64);
+    internal sealed record UploadedPart(int Number, string ETag, string? DigestBase64);
 
-    private sealed record PresignedMultipartState(string UploadId, string Parts, long Offset, DateTimeOffset? RetainUntil);
+    internal sealed record PresignedMultipartState(
+        [property: JsonPropertyName("u")] string UploadId,
+        [property: JsonPropertyName("p")] IReadOnlyList<PresignedPartState>? Parts,
+        [property: JsonPropertyName("o")] long Offset);
+
+    internal sealed record PresignedPartState(
+        [property: JsonPropertyName("n")] int Number,
+        [property: JsonPropertyName("e")] string ETag,
+        [property: JsonPropertyName("d")] string? DigestBase64);
 
     private async Task<TaskStorageObjectHeadResponse> HeadAsync(StorageObjectKey key, CancellationToken cancellationToken) =>
         await SendBackendAsync<TaskStorageObjectHeadResponse>(HttpMethod.Post, "object/head", null, key, cancellationToken);
@@ -331,13 +388,8 @@ internal sealed class PresignedS3StorageProvider(
     }
 
     private string SerializeState(IReadOnlyList<UploadedPart> parts) =>
-        JsonSerializer.Serialize(new PresignedMultipartState(_uploadId!, SerializeParts(parts), OffsetAfter(parts.Count), null));
-
-    private static string SerializeParts(IEnumerable<UploadedPart> parts) =>
-        new XElement("CompleteMultipartUpload", parts.OrderBy(part => part.Number).Select(part =>
-            new XElement("Part", new XElement("PartNumber", part.Number), new XElement("ETag", part.ETag),
-                part.DigestBase64 is { } digest ? new XElement("Digest", digest) : null)))
-        .ToString(SaveOptions.DisableFormatting);
+        JsonSerializer.Serialize(new PresignedMultipartState(_uploadId!,
+            parts.Select(part => new PresignedPartState(part.Number, part.ETag, part.DigestBase64)).ToArray(), OffsetAfter(parts.Count)), StateJson);
 
     private async Task SendBackendAsync(HttpMethod method, string relativePath, HttpContent? content, StorageObjectKey? key,
         CancellationToken cancellationToken)

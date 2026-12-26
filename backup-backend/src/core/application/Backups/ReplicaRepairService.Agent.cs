@@ -210,7 +210,8 @@ public sealed partial class ReplicaRepairService
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        if (!Enum.TryParse<StorageVerificationMethod>(request.VerificationMethod, out var method) || !Enum.IsDefined(method))
+        if (!Enum.TryParse<StorageVerificationMethod>(request.VerificationMethod, out var method) || !Enum.IsDefined(method)
+            || !BackupVerificationMethods.ContentChecked.Contains(request.VerificationMethod, StringComparer.Ordinal))
             throw new ArgumentException("A verification method is required.", nameof(request));
         var isDrive = operation.StorageProvider == StorageProviderTypes.GoogleDrive;
         if (isDrive && string.IsNullOrWhiteSpace(request.DriveRecord?.FileId))

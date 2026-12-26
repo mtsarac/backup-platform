@@ -134,5 +134,5 @@ public static class BackupVerificationMethods
 {
     public const string ReadBack = "ReadBack";
     public const string ServerSideChecksum = "ServerSideChecksum";
-    public static readonly string[] ContentChecked = [ReadBack, ServerSideChecksum];
+    public static readonly IReadOnlyList<string> ContentChecked = Array.AsReadOnly([ReadBack, ServerSideChecksum]);
 }

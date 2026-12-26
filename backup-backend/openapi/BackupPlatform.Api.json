@@ -9810,6 +9810,29 @@
         }
       }
     },
+    "/api/agent/replica-repairs/{operationId}/storage/target/object/read": {
+      "post": {
+        "tags": [
+          "ReplicaRepairTaskEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "operationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/tenants/{tenantId}/upload-bandwidth": {
       "get": {
         "tags": [

@@ -8,7 +8,6 @@ namespace BackupPlatform.StorageProviders.S3;
 public static class S3Presigner
 {
     public const string Algorithm = "AWS4-HMAC-SHA256";
-    public const string SignedHeaders = "host";
 
     public static Uri Presign(S3StorageOptions options, S3Credential credential, HttpMethod method, StorageObjectKey? key,
         IReadOnlyDictionary<string, string>? query, DateTimeOffset expiresAt, DateTimeOffset now,
