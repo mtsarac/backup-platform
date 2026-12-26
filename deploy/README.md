@@ -42,6 +42,8 @@ The public HTTPS certificate for clients belongs to nginx or Traefik, not to the
 6. PostgreSQL starts with `POSTGRES_PASSWORD` and `deploy/postgres/init-roles.sh` creates `backup_platform_owner` (migrations) and `backup_platform_runtime` (API, no superuser, BYPASSRLS or DDL rights) on an empty data directory. The API refuses to start if the runtime role's posture is wrong. On an existing data volume, create the two roles and grant their passwords once by hand before switching.
 7. The retired central root settings have no effect and must not be set on the API: `Backups__Storage__Central__RootDirectory`, `Backups__Storage__Central__ReservedFreeBytes`, `Backups__Storage__Central__RequireMount`, `Backups__Storage__Central__HostMountInfoPath` and `Backups__Storage__Central__HostMountPoint`. `Backups__Storage__Central__AllTenants` and `Backups__Storage__Central__TenantScopes` remain for folder naming only.
 
+Test installs from before v0.5 have no upgrade path. Remove the old database and volumes and install from scratch with a fresh bootstrap; the single baseline migration creates the schema on an empty database.
+
 ## Start
 
 Development (`docker-compose.yml`) exposes PostgreSQL, uses a self-signed certificate and plaintext HTTP on port 5174. Do not expose it publicly. Replace `POSTGRES_PASSWORD`, `BOOTSTRAP_ADMIN_PASSWORD` and `PUBLIC_HOST` in `.env`, then run:
@@ -124,6 +126,8 @@ Both proxies route exactly `/health/ready` to the API, never to the web app. Rem
 
 ## Update
 
+An install from before v0.5 cannot be updated. The API entrypoint applies the single baseline and fails with `relation "audit_events" already exists`, retries 30 times (~60 seconds) and then refuses to start; if the API binary is started without the entrypoint, `/health/ready` stays 503 with `migrations: fail`. Remove the old database and volumes and install from scratch.
+
 Never build images on a small deploy host. The [Images workflow](../.github/workflows/images.yml) builds `linux/arm64` on native arm runners and pushes `ghcr.io/mtsarac/backup-platform-api` and `ghcr.io/mtsarac/backup-platform-frontend` tagged with the commit SHA. Run it for a branch or PR with `gh workflow run images.yml --ref main -f ref=<branch>` (or `-f ref=refs/pull/<n>/head`). For private packages, run `docker login ghcr.io` with a token that has only `read:packages`. Set `IMAGE_TAG` to the new SHA and run `$DC up -d`; migrations are applied by the API entrypoint before serving.
 
 Signed agent updates use ECDSA P-256 release keys. Put the trusted signing public key (PEM with newlines escaped as `\n` in a double-quoted value) in `AGENT_UPDATE_PUBLIC_KEY` and store packages under `DATA_DIR/agent-updates`; without a trusted key updates cannot be published. Publish and retire packages with `scripts/agent-update.py` or the platform routes. A retired update is hidden from new manifest and package requests without deleting its files; requests and downloads already in flight are not revoked. Retirement changes are audited, but the filesystem change and audit write are not atomic, so verify the release state after an API failure.
@@ -131,6 +135,7 @@ Signed agent updates use ECDSA P-256 release keys. Put the trusted signing publi
 ## Problems
 
 * Bootstrap container left behind: see the `docker rm -f` commands in [Start](#start).
+* `migrations` fails with `relation "audit_events" already exists`: the database is a pre-v0.5 test install. There is no upgrade path; remove the old database and volumes and install from scratch.
 * Readiness fails: query `/health/ready` for the stable check code. `database` means PostgreSQL is unreachable, `migrations` means the entrypoint was skipped or failed, and `storage` means no enabled area is usable. An administrator sees the per-area reason in System status.
 * A storage area reports missing, not a mount, not writable or out of space: fix the host mount or permissions, then retry. A lost mount must never be replaced by an empty directory on the host disk. If the API container was created before the mount was remounted, recreate only the API container: `docker compose up -d --no-deps --force-recreate api`.
 * A move is refused: check `workspace_busy` (active streams did not drain within `Storage__Move:DrainTimeoutSeconds`), `mount_access_active` (disable direct mount access for that workspace), or `insufficient_space` (target volume plus reserve). A `cleanup_failed` move serves from the target and its cleanup can be retried in the UI.

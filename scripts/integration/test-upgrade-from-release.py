@@ -10,11 +10,16 @@ SCRIPT = REPO / 'scripts/integration/run-upgrade-from-release.sh'
 
 
 class Detect(unittest.TestCase):
-    def detect(self, paths=None, force=False, **environment):
+    def detect(self, paths=None, force=False, pinned=True, **environment):
         arguments = [str(SCRIPT), '--detect']
         if force:
             arguments.append('--force')
-        path = None
+        path = pin = None
+        if pinned:
+            with tempfile.NamedTemporaryFile('w', prefix='bp-upgrade-pin-', delete=False) as handle:
+                handle.write('PREVIOUS_RELEASE_VERSION=0.4.1\nPREVIOUS_RELEASE_COMMIT=25da5d0979fcaa572ad7b5d0f1fcbf45635b952d\n')
+                pin = handle.name
+            environment['PIN_FILE'] = pin
         if paths is not None:
             with tempfile.NamedTemporaryFile('w', prefix='bp-upgrade-paths-', delete=False) as handle:
                 handle.write('\n'.join(paths) + '\n')
@@ -28,11 +33,25 @@ class Detect(unittest.TestCase):
         finally:
             if path:
                 os.unlink(path)
+            if pin:
+                os.unlink(pin)
 
-    def assert_run(self, expected, paths, force=False, **environment):
-        result = self.detect(paths, force=force, **environment)
+    def assert_run(self, expected, paths, force=False, pinned=True, **environment):
+        result = self.detect(paths, force=force, pinned=pinned, **environment)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), f'run={str(expected).lower()}', result.stderr)
+
+    def test_paused_pin_skips_with_one_line(self):
+        result = self.detect(pinned=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.strip().splitlines()
+        self.assertEqual(lines[-1], 'run=false')
+        self.assertEqual(len([l for l in lines if 'no supported previous release' in l]), 1)
+
+    def test_paused_pin_forced_run_fails_with_the_same_line(self):
+        result = self.detect(force=True, pinned=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('no supported previous release until v0.5 is published', result.stderr)
 
     def test_unrelated_changes_skip(self):
         self.assert_run(False, ['backup-frontend/src/routes/index.tsx', 'README.md', 'e2e/run-browsers.sh'])
@@ -40,7 +59,7 @@ class Detect(unittest.TestCase):
     def test_persistence_changes_run(self):
         for path in (
             'backup-backend/src/core/infrastructure/Persistence/PlatformDbContext.cs',
-            'backup-backend/src/core/infrastructure/Persistence/Migrations/20261214122650_Baseline.cs',
+            'backup-backend/src/core/infrastructure/Persistence/Migrations/20261226062204_Baseline.cs',
             'backup-backend/src/core/infrastructure/Scheduling/Schema/quartz-4.7.sql',
             'backup-backend/src/core/infrastructure/Persistence/Schema/baseline-objects.sql',
             'backup-backend/src/core/domain/Backups/BackupRun.cs',
@@ -83,14 +102,14 @@ class Detect(unittest.TestCase):
 
 
 class Pin(unittest.TestCase):
-    def test_pin_names_a_release_and_its_commit(self):
+    def test_pin_is_paused_until_v0_5_is_published(self):
         values = {}
         for line in (REPO / 'scripts/integration/previous-release.env').read_text(encoding='utf-8').splitlines():
             if line and not line.startswith('#'):
                 key, _, value = line.partition('=')
                 values[key] = value
-        self.assertRegex(values['PREVIOUS_RELEASE_VERSION'], r'^\d+\.\d+\.\d+$')
-        self.assertRegex(values['PREVIOUS_RELEASE_COMMIT'], r'^[0-9a-f]{40}$')
+        self.assertEqual(values['PREVIOUS_RELEASE_VERSION'], '')
+        self.assertEqual(values['PREVIOUS_RELEASE_COMMIT'], '')
 
     def test_one_pin_file_is_referenced_by_the_workflow_and_the_script(self):
         workflow = (REPO / '.github/workflows/ci.yml').read_text(encoding='utf-8')

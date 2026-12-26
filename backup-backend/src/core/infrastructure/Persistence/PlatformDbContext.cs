@@ -64,6 +64,8 @@ public class PlatformDbContext : DbContext
         return new PlatformDbContext(options, tenant);
     }
 
+    internal static PlatformDbContext ForPlatformOperations(DbContextOptions<PlatformDbContext> options) => new(options);
+
     internal TenantId? CurrentTenantId => _tenantId;
     private Guid CurrentTenantGuid => _tenantId?.Value ?? Guid.Empty;
     internal bool IsPlatformOperations => _platformOperations;

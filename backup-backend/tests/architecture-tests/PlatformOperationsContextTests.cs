@@ -137,12 +137,13 @@ public sealed class PlatformOperationsContextTests
     }
 
     private const string SettingsFile = "core/infrastructure/Persistence/DatabaseSessionSettings.cs";
+    private const string FactoryFile = "core/infrastructure/Persistence/PlatformDbContextFactory.cs";
 
     private static bool TouchesSessionSettings(string source) =>
         source.Contains("set_config", StringComparison.OrdinalIgnoreCase) && source.Contains("app.", StringComparison.Ordinal)
         || source.Contains("app.tenant_id", StringComparison.OrdinalIgnoreCase)
         || source.Contains("app.platform_operation", StringComparison.OrdinalIgnoreCase)
-        || Regex.IsMatch(source, @"DatabaseSessionSettings\.(TenantId|PlatformOperation)\b");
+        || Regex.IsMatch(source, @"DatabaseSessionSettings\.(TenantId|PlatformOperation|MigrationConnectionOptions)\b");
 
     private static bool DeclaresAContext(string source) =>
         Regex.IsMatch(source, @"\bclass\s+\w+[^{;]*:\s*PlatformDbContext\b");
@@ -178,7 +179,20 @@ public sealed class PlatformOperationsContextTests
             .Select(file => Path.GetRelativePath(root, file).Replace('\\', '/'))
             .ToArray();
 
-        Assert.Equal([SettingsFile], users);
+        Assert.Equal([SettingsFile, FactoryFile], users);
+    }
+
+    [Fact]
+    public void OnlyTheContextAndTheFactoryUseThePlatformMigrationContext()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src"));
+        Assert.True(Directory.Exists(root), $"Source directory not found: {root}");
+        var users = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                && Regex.IsMatch(File.ReadAllText(file), @"\b(ForPlatformOperations|CreateMigrationContext|MigrationOptions)\b"))
+            .Select(file => Path.GetRelativePath(root, file).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(["core/infrastructure/Persistence/PlatformDbContext.cs", FactoryFile], users);
     }
 
     [Theory]

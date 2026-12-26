@@ -35,6 +35,23 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "backup_capacity_counters",
+                columns: table => new
+                {
+                    Scope = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    AgentId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Held = table.Column<int>(type: "integer", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_backup_capacity_counters", x => new { x.Scope, x.TenantId, x.AgentId });
+                    table.CheckConstraint("ck_backup_capacity_counters_held", "\"Held\" >= 0");
+                    table.CheckConstraint("ck_backup_capacity_counters_scope", "(\"Scope\" = 'global' AND \"TenantId\" = '00000000-0000-0000-0000-000000000000'::uuid AND \"AgentId\" = '00000000-0000-0000-0000-000000000000'::uuid) OR (\"Scope\" = 'tenant' AND \"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"AgentId\" = '00000000-0000-0000-0000-000000000000'::uuid) OR (\"Scope\" = 'agent' AND \"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"AgentId\" <> '00000000-0000-0000-0000-000000000000'::uuid)");
+                });
+
+            migrationBuilder.CreateTable(
                 name: "backup_deletion_records",
                 columns: table => new
                 {
@@ -66,21 +83,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "bandwidth_profile_assignments",
-                columns: table => new
-                {
-                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Scope = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
-                    ScopeId = table.Column<Guid>(type: "uuid", nullable: false),
-                    ProfileId = table.Column<Guid>(type: "uuid", nullable: false),
-                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_bandwidth_profile_assignments", x => new { x.TenantId, x.Scope, x.ScopeId });
-                });
-
-            migrationBuilder.CreateTable(
                 name: "bandwidth_profiles",
                 columns: table => new
                 {
@@ -94,6 +96,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_bandwidth_profiles", x => x.Id);
+                    table.UniqueConstraint("AK_bandwidth_profiles_Id_TenantId", x => new { x.Id, x.TenantId });
                 });
 
             migrationBuilder.CreateTable(
@@ -235,7 +238,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_notification_transport_settings", x => x.Key);
-                    table.CheckConstraint("ck_notification_transport_settings_key", "\"Key\" IN ('email','sms')");
+                    table.CheckConstraint("ck_notification_transport_settings_key", "\"Key\" IN ('email','sms','webhook')");
                     table.CheckConstraint("ck_notification_transport_settings_secret", "(\"SecretReference\" IS NULL) = (\"SecretUpdatedAt\" IS NULL)");
                 });
 
@@ -275,6 +278,97 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "platform_alert_conditions",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Key = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
+                    Kind = table.Column<string>(type: "character varying(24)", maxLength: 24, nullable: false),
+                    SubjectKind = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                    SubjectId = table.Column<Guid>(type: "uuid", nullable: true),
+                    SubjectName = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    Severity = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    State = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    Activations = table.Column<int>(type: "integer", nullable: false),
+                    Sequence = table.Column<int>(type: "integer", nullable: false),
+                    Notified = table.Column<bool>(type: "boolean", nullable: false),
+                    NotifiedSeverity = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    LastNotifiedCount = table.Column<int>(type: "integer", nullable: true),
+                    LastObservedCount = table.Column<int>(type: "integer", nullable: true),
+                    FirstSeenAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    LastObservedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    LastNotifiedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    ResolvedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    SuppressedCount = table.Column<int>(type: "integer", nullable: false),
+                    xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_platform_alert_conditions", x => x.Id);
+                    table.CheckConstraint("ck_platform_alert_conditions_activations", "\"Activations\" >= 0 AND \"Sequence\" >= 0 AND \"SuppressedCount\" >= 0");
+                    table.CheckConstraint("ck_platform_alert_conditions_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.CheckConstraint("ck_platform_alert_conditions_key", "length(\"Key\") BETWEEN 1 AND 200");
+                    table.CheckConstraint("ck_platform_alert_conditions_kind", "\"Kind\" IN ('AreaCapacity','SilentAgents','CertificateExpiry','DeletionStopped')");
+                    table.CheckConstraint("ck_platform_alert_conditions_severity", "\"Severity\" IN ('Info','Warning','Critical') AND \"NotifiedSeverity\" IN ('Info','Warning','Critical')");
+                    table.CheckConstraint("ck_platform_alert_conditions_state", "\"State\" IN ('Active','Resolved')");
+                });
+
+            migrationBuilder.CreateTable(
+                name: "platform_alert_deliveries",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    ConditionKey = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
+                    EventKey = table.Column<string>(type: "character varying(240)", maxLength: 240, nullable: false),
+                    Recipient = table.Column<string>(type: "character varying(254)", maxLength: 254, nullable: false),
+                    Transport = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    IdempotencyKey = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
+                    Title = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
+                    Body = table.Column<string>(type: "character varying(2000)", maxLength: 2000, nullable: false),
+                    Severity = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    Status = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    AttemptCount = table.Column<int>(type: "integer", nullable: false),
+                    NextAttemptAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    ErrorCode = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
+                    LeaseOwner = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true),
+                    LeaseExpiresAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    LastAttemptAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    SentAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    CompletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_platform_alert_deliveries", x => x.Id);
+                    table.CheckConstraint("ck_platform_alert_deliveries_attempts", "\"AttemptCount\" >= 0");
+                    table.CheckConstraint("ck_platform_alert_deliveries_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.CheckConstraint("ck_platform_alert_deliveries_severity", "\"Severity\" IN ('Info','Warning','Critical')");
+                    table.CheckConstraint("ck_platform_alert_deliveries_state", "(\"Status\" = 'Pending' AND \"NextAttemptAt\" IS NOT NULL AND \"LeaseOwner\" IS NULL AND \"CompletedAt\" IS NULL) OR (\"Status\" = 'InProgress' AND \"LeaseOwner\" IS NOT NULL AND \"LeaseExpiresAt\" IS NOT NULL AND \"CompletedAt\" IS NULL) OR (\"Status\" IN ('Sent','Failed','Suppressed','Cancelled') AND \"NextAttemptAt\" IS NULL AND \"LeaseOwner\" IS NULL AND \"CompletedAt\" IS NOT NULL)");
+                    table.CheckConstraint("ck_platform_alert_deliveries_status", "\"Status\" IN ('Pending','InProgress','Sent','Failed','Suppressed','Cancelled')");
+                    table.CheckConstraint("ck_platform_alert_deliveries_transport", "\"Transport\" IN ('email','webhook')");
+                });
+
+            migrationBuilder.CreateTable(
+                name: "platform_alert_settings",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "integer", nullable: false),
+                    ReminderHours = table.Column<int>(type: "integer", nullable: false),
+                    HourlyCap = table.Column<int>(type: "integer", nullable: false),
+                    RecoveryNotificationsEnabled = table.Column<bool>(type: "boolean", nullable: false),
+                    UpdatedBy = table.Column<Guid>(type: "uuid", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_platform_alert_settings", x => x.Id);
+                    table.CheckConstraint("ck_platform_alert_settings_ranges", "\"ReminderHours\" BETWEEN 0 AND 168 AND \"HourlyCap\" BETWEEN 1 AND 200");
+                    table.CheckConstraint("ck_platform_alert_settings_singleton", "\"Id\" = 1");
+                });
+
+            migrationBuilder.CreateTable(
                 name: "platform_audit_retention_settings",
                 columns: table => new
                 {
@@ -288,6 +382,36 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     table.PrimaryKey("PK_platform_audit_retention_settings", x => x.Id);
                     table.CheckConstraint("ck_platform_audit_retention_settings_days", "\"RetentionDays\" >= 1");
                     table.CheckConstraint("ck_platform_audit_retention_settings_singleton", "\"Id\" = 1");
+                });
+
+            migrationBuilder.CreateTable(
+                name: "platform_failed_run_digest_entries",
+                columns: table => new
+                {
+                    RunId = table.Column<Guid>(type: "uuid", nullable: false),
+                    TerminalStatus = table.Column<int>(type: "integer", nullable: false),
+                    AttemptNumber = table.Column<int>(type: "integer", nullable: false),
+                    CompletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    TerminalReason = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_platform_failed_run_digest_entries", x => new { x.RunId, x.TerminalStatus, x.AttemptNumber });
+                });
+
+            migrationBuilder.CreateTable(
+                name: "platform_failed_run_digest_state",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "integer", nullable: false),
+                    WatermarkAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    LastDigestAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_platform_failed_run_digest_state", x => x.Id);
+                    table.CheckConstraint("ck_platform_failed_run_digest_state_singleton", "\"Id\" = 1");
                 });
 
             migrationBuilder.CreateTable(
@@ -341,6 +465,33 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "storage_areas",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    NormalizedName = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    RootDirectory = table.Column<string>(type: "character varying(1024)", maxLength: 1024, nullable: false),
+                    VolumeIdentity = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
+                    ReservedFreeBytes = table.Column<long>(type: "bigint", nullable: true),
+                    Enabled = table.Column<bool>(type: "boolean", nullable: false),
+                    MountCheckRequired = table.Column<bool>(type: "boolean", nullable: false),
+                    MountSource = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: true),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_storage_areas", x => x.Id);
+                    table.CheckConstraint("ck_storage_areas_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.CheckConstraint("ck_storage_areas_mount", "(\"MountCheckRequired\" AND \"MountSource\" IS NOT NULL AND length(\"MountSource\") BETWEEN 1 AND 512) OR (NOT \"MountCheckRequired\" AND \"MountSource\" IS NULL)");
+                    table.CheckConstraint("ck_storage_areas_name", "length(btrim(\"Name\")) BETWEEN 1 AND 100 AND \"NormalizedName\" = lower(btrim(\"Name\"))");
+                    table.CheckConstraint("ck_storage_areas_reserved", "\"ReservedFreeBytes\" IS NULL OR \"ReservedFreeBytes\" >= 0");
+                    table.CheckConstraint("ck_storage_areas_root", "length(\"RootDirectory\") BETWEEN 2 AND 1024 AND \"RootDirectory\" LIKE '/%'");
+                    table.CheckConstraint("ck_storage_areas_volume", "length(\"VolumeIdentity\") BETWEEN 1 AND 256");
+                });
+
+            migrationBuilder.CreateTable(
                 name: "tenants",
                 columns: table => new
                 {
@@ -390,6 +541,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 {
                     table.PrimaryKey("PK_upload_bandwidth_limits", x => new { x.TenantId, x.Scope, x.ScopeId });
                     table.CheckConstraint("ck_upload_bandwidth_limits_range", "\"BytesPerSecond\" BETWEEN 16000 AND 100000000000");
+                    table.CheckConstraint("ck_upload_bandwidth_limits_scope", "\"Scope\" IN ('Tenant','Agent','Job')");
                 });
 
             migrationBuilder.CreateTable(
@@ -400,7 +552,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     DisplayName = table.Column<string>(type: "text", nullable: false),
                     Role = table.Column<int>(type: "integer", nullable: false, defaultValue: 2),
                     IsManuallyDisabled = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false),
-                    IsSecurityDisabled = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false),
                     IsNoMembershipDisabled = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false),
                     DeletionRequestedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     ManualDisableReason = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
@@ -412,6 +563,28 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     table.CheckConstraint("ck_users_display_name_nonblank", "\"DisplayName\" ~ '[^[:space:]]'");
                     table.CheckConstraint("ck_users_id_nonempty", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                     table.CheckConstraint("ck_users_role", "\"Role\" IN (1, 2)");
+                });
+
+            migrationBuilder.CreateTable(
+                name: "bandwidth_profile_assignments",
+                columns: table => new
+                {
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Scope = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    ScopeId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ProfileId = table.Column<Guid>(type: "uuid", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_bandwidth_profile_assignments", x => new { x.TenantId, x.Scope, x.ScopeId });
+                    table.CheckConstraint("ck_bandwidth_profile_assignments_scope", "\"Scope\" IN ('Tenant','Agent','Job')");
+                    table.ForeignKey(
+                        name: "FK_bandwidth_profile_assignments_bandwidth_profiles_ProfileId_~",
+                        columns: x => new { x.ProfileId, x.TenantId },
+                        principalTable: "bandwidth_profiles",
+                        principalColumns: new[] { "Id", "TenantId" },
+                        onDelete: ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateTable(
@@ -482,16 +655,23 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     Status = table.Column<int>(type: "integer", nullable: false),
                     CredentialGeneration = table.Column<int>(type: "integer", nullable: false),
                     CertificateBound = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false),
+                    CertificateExpiresAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    CertificateRecordedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    PendingCertificateExpiresAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    PendingCertificateRecordedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    PendingCertificateCredentialId = table.Column<Guid>(type: "uuid", nullable: true),
                     xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_agents", x => x.Id);
                     table.UniqueConstraint("ak_agents_id_tenant_id", x => new { x.Id, x.TenantId });
+                    table.CheckConstraint("ck_agents_certificate_expiry", "(\"CertificateExpiresAt\" IS NULL) = (\"CertificateRecordedAt\" IS NULL)");
                     table.CheckConstraint("ck_agents_credential_generation", "(\"Status\" = 1 AND \"CredentialGeneration\" = 0)\nOR (\"Status\" IN (2, 3) AND \"CredentialGeneration\" >= 1)\nOR (\"Status\" = 4 AND \"CredentialGeneration\" >= 0)");
                     table.CheckConstraint("ck_agents_host_name", "\"HostName\" IS NULL OR \"HostName\" ~ '[^[:space:]]'");
                     table.CheckConstraint("ck_agents_id_nonempty", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                     table.CheckConstraint("ck_agents_installation_id", "\"InstallationId\" IS NULL OR \"InstallationId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.CheckConstraint("ck_agents_pending_certificate_expiry", "(\"PendingCertificateExpiresAt\" IS NULL) = (\"PendingCertificateRecordedAt\" IS NULL) AND (\"PendingCertificateExpiresAt\" IS NULL) = (\"PendingCertificateCredentialId\" IS NULL)");
                     table.CheckConstraint("ck_agents_status", "\"Status\" BETWEEN 1 AND 4");
                     table.CheckConstraint("ck_agents_tenant_id_nonempty", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                     table.ForeignKey(
@@ -824,6 +1004,122 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     table.CheckConstraint("ck_tenant_wrap_keys_version", "\"Version\" >= 1");
                     table.ForeignKey(
                         name: "FK_tenant_wrap_keys_tenants_TenantId",
+                        column: x => x.TenantId,
+                        principalTable: "tenants",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "workspace_fences",
+                columns: table => new
+                {
+                    WorkspaceId = table.Column<Guid>(type: "uuid", nullable: false),
+                    AcquiredAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_workspace_fences", x => x.WorkspaceId);
+                    table.CheckConstraint("ck_workspace_fences_workspace", "\"WorkspaceId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.ForeignKey(
+                        name: "FK_workspace_fences_tenants_WorkspaceId",
+                        column: x => x.WorkspaceId,
+                        principalTable: "tenants",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "workspace_mount_access",
+                columns: table => new
+                {
+                    WorkspaceId = table.Column<Guid>(type: "uuid", nullable: false),
+                    EnabledAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_workspace_mount_access", x => x.WorkspaceId);
+                    table.CheckConstraint("ck_workspace_mount_access_workspace", "\"WorkspaceId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.ForeignKey(
+                        name: "FK_workspace_mount_access_tenants_WorkspaceId",
+                        column: x => x.WorkspaceId,
+                        principalTable: "tenants",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "workspace_moves",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    SourceAreaId = table.Column<Guid>(type: "uuid", nullable: false),
+                    TargetAreaId = table.Column<Guid>(type: "uuid", nullable: false),
+                    State = table.Column<int>(type: "integer", nullable: false),
+                    CleanupState = table.Column<int>(type: "integer", nullable: false),
+                    Phase = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                    TotalBytes = table.Column<long>(type: "bigint", nullable: false),
+                    CopiedBytes = table.Column<long>(type: "bigint", nullable: false),
+                    VerifiedBytes = table.Column<long>(type: "bigint", nullable: false),
+                    ReservedBytes = table.Column<long>(type: "bigint", nullable: false),
+                    StagingIdentity = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
+                    AttemptCount = table.Column<int>(type: "integer", nullable: false),
+                    LastError = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    PublishedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    CommittedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    CompletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_workspace_moves", x => x.Id);
+                    table.CheckConstraint("ck_workspace_moves_areas", "\"SourceAreaId\" <> \"TargetAreaId\"");
+                    table.CheckConstraint("ck_workspace_moves_bytes", "\"CopiedBytes\" >= 0 AND \"VerifiedBytes\" >= 0 AND \"ReservedBytes\" >= 0 AND \"CopiedBytes\" <= \"TotalBytes\" AND \"VerifiedBytes\" <= \"TotalBytes\" AND \"ReservedBytes\" <= \"TotalBytes\"");
+                    table.CheckConstraint("ck_workspace_moves_workspace", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.ForeignKey(
+                        name: "FK_workspace_moves_storage_areas_SourceAreaId",
+                        column: x => x.SourceAreaId,
+                        principalTable: "storage_areas",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_workspace_moves_storage_areas_TargetAreaId",
+                        column: x => x.TargetAreaId,
+                        principalTable: "storage_areas",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_workspace_moves_tenants_TenantId",
+                        column: x => x.TenantId,
+                        principalTable: "tenants",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "workspace_storage_bindings",
+                columns: table => new
+                {
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    StorageAreaId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_workspace_storage_bindings", x => x.TenantId);
+                    table.CheckConstraint("ck_workspace_storage_bindings_area", "\"StorageAreaId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.CheckConstraint("ck_workspace_storage_bindings_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.ForeignKey(
+                        name: "FK_workspace_storage_bindings_storage_areas_StorageAreaId",
+                        column: x => x.StorageAreaId,
+                        principalTable: "storage_areas",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_workspace_storage_bindings_tenants_TenantId",
                         column: x => x.TenantId,
                         principalTable: "tenants",
                         principalColumn: "Id",
@@ -1279,7 +1575,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     TenantId = table.Column<Guid>(type: "uuid", nullable: false),
                     AgentId = table.Column<Guid>(type: "uuid", nullable: false),
                     Name = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
-                    BackupType = table.Column<string>(type: "text", nullable: false),
                     Configuration = table.Column<string>(type: "jsonb", nullable: false),
                     CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     Enabled = table.Column<bool>(type: "boolean", nullable: false),
@@ -1295,22 +1590,16 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     RetryInitialDelay = table.Column<TimeSpan>(type: "interval", nullable: false),
                     RetryJitter = table.Column<double>(type: "double precision", nullable: false),
                     RetryMaxAttempts = table.Column<int>(type: "integer", nullable: false),
-                    RetryMaxDelay = table.Column<TimeSpan>(type: "interval", nullable: false),
-                    ScheduleCron = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true),
-                    ScheduleEffectiveFrom = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    ScheduleEnabled = table.Column<bool>(type: "boolean", nullable: true),
-                    ScheduleMissedRunGrace = table.Column<TimeSpan>(type: "interval", nullable: true),
-                    ScheduleTimeZone = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true)
+                    RetryMaxDelay = table.Column<TimeSpan>(type: "interval", nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_backup_jobs", x => x.Id);
                     table.UniqueConstraint("AK_backup_jobs_Id_TenantId", x => new { x.Id, x.TenantId });
-                    table.CheckConstraint("ck_backup_job_policy", "\"BackupType\" = 'Full' AND \"OverlapPolicy\" IN ('Skip','Queue')");
+                    table.CheckConstraint("ck_backup_job_policy", "\"OverlapPolicy\" IN ('Skip','Queue')");
                     table.CheckConstraint("ck_backup_jobs_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                     table.CheckConstraint("ck_backup_jobs_retention_policy", "\"RetentionKeepFor\" BETWEEN interval '1 second' AND interval '3650 days' AND \"RetentionDeleteGrace\" BETWEEN interval '1 second' AND interval '365 days'");
                     table.CheckConstraint("ck_backup_jobs_retry_policy", "\"RetryMaxAttempts\" BETWEEN 1 AND 10 AND \"RetryInitialDelay\" >= interval '1 second' AND \"RetryMaxDelay\" >= \"RetryInitialDelay\" AND \"RetryMaxDelay\" <= interval '24 hours' AND \"RetryBackoff\" IN (1,2) AND \"RetryJitter\" BETWEEN 0 AND 1");
-                    table.CheckConstraint("ck_backup_jobs_schedule", "(\"ScheduleEnabled\" IS NULL AND \"ScheduleCron\" IS NULL AND \"ScheduleTimeZone\" IS NULL AND \"ScheduleMissedRunGrace\" IS NULL AND \"ScheduleEffectiveFrom\" IS NULL) OR (\"ScheduleEnabled\" IS NOT NULL AND \"ScheduleCron\" IS NOT NULL AND \"ScheduleTimeZone\" IS NOT NULL AND \"ScheduleMissedRunGrace\" IS NOT NULL AND \"ScheduleEffectiveFrom\" IS NOT NULL AND \"ScheduleMissedRunGrace\" BETWEEN interval '1 minute' AND interval '7 days')");
                     table.CheckConstraint("ck_backup_jobs_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                     table.ForeignKey(
                         name: "FK_backup_jobs_agents_AgentId_TenantId",
@@ -1477,10 +1766,11 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     EventId = table.Column<Guid>(type: "uuid", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: true),
                     UserId = table.Column<Guid>(type: "uuid", nullable: false),
                     ReadAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    RecognizedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    EmailHandledAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                    EmailHandledAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    RecognizedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -1522,10 +1812,10 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     table.CheckConstraint("ck_storage_capacity_snapshots_status", "\"Status\" IN ('Available','Warning','Critical','CapacityUnavailable')");
                     table.CheckConstraint("ck_storage_capacity_snapshots_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                     table.ForeignKey(
-                        name: "FK_storage_capacity_snapshots_storage_connections_ConnectionId",
-                        column: x => x.ConnectionId,
+                        name: "FK_storage_capacity_snapshots_storage_connections_ConnectionId~",
+                        columns: x => new { x.ConnectionId, x.TenantId },
                         principalTable: "storage_connections",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "Id", "TenantId" },
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
                         name: "FK_storage_capacity_snapshots_tenants_TenantId",
@@ -1599,6 +1889,72 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "backup_chains",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    JobId = table.Column<Guid>(type: "uuid", nullable: false),
+                    AgentId = table.Column<Guid>(type: "uuid", nullable: false),
+                    DatabaseName = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
+                    DatabaseFamilyId = table.Column<Guid>(type: "uuid", nullable: false),
+                    AnchorArtifactId = table.Column<Guid>(type: "uuid", nullable: false),
+                    AdmissionState = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    BrokenReason = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    ClosedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    LastMemberAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_backup_chains", x => x.Id);
+                    table.UniqueConstraint("AK_backup_chains_Id_TenantId", x => new { x.Id, x.TenantId });
+                    table.CheckConstraint("ck_backup_chains_closed", "(\"AdmissionState\" = 'Active' AND \"ClosedAt\" IS NULL) OR (\"AdmissionState\" <> 'Active' AND \"ClosedAt\" IS NOT NULL)");
+                    table.CheckConstraint("ck_backup_chains_family", "\"DatabaseFamilyId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.CheckConstraint("ck_backup_chains_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.CheckConstraint("ck_backup_chains_reason", "(\"AdmissionState\" = 'Broken' AND \"BrokenReason\" IS NOT NULL) OR (\"AdmissionState\" <> 'Broken' AND \"BrokenReason\" IS NULL)");
+                    table.CheckConstraint("ck_backup_chains_state", "\"AdmissionState\" IN ('Active','Closed','Broken')");
+                    table.CheckConstraint("ck_backup_chains_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.CheckConstraint("ck_backup_chains_timestamps", "\"LastMemberAt\" >= \"CreatedAt\" AND (\"ClosedAt\" IS NULL OR \"ClosedAt\" >= \"CreatedAt\")");
+                    table.ForeignKey(
+                        name: "FK_backup_chains_backup_jobs_JobId_TenantId",
+                        columns: x => new { x.JobId, x.TenantId },
+                        principalTable: "backup_jobs",
+                        principalColumns: new[] { "Id", "TenantId" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_backup_chains_tenants_TenantId",
+                        column: x => x.TenantId,
+                        principalTable: "tenants",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "backup_plan_entries",
+                columns: table => new
+                {
+                    BackupType = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    JobId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ScheduleEnabled = table.Column<bool>(type: "boolean", nullable: false),
+                    ScheduleCron = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
+                    ScheduleTimeZone = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    ScheduleMissedRunGrace = table.Column<TimeSpan>(type: "interval", nullable: false),
+                    ScheduleEffectiveFrom = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_backup_plan_entries", x => new { x.JobId, x.BackupType });
+                    table.ForeignKey(
+                        name: "FK_backup_plan_entries_backup_jobs_JobId",
+                        column: x => x.JobId,
+                        principalTable: "backup_jobs",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "backup_runs",
                 columns: table => new
                 {
@@ -1647,11 +2003,12 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     table.CheckConstraint("ck_backup_runs_retry_policy", "\"RetryMaxAttempts\" BETWEEN 1 AND 10 AND \"RetryInitialDelay\" >= interval '1 second' AND \"RetryMaxDelay\" >= \"RetryInitialDelay\" AND \"RetryMaxDelay\" <= interval '24 hours' AND \"RetryBackoff\" IN (1,2) AND \"RetryJitter\" BETWEEN 0 AND 1");
                     table.CheckConstraint("ck_backup_runs_retry_schedule", "(\"Status\" = 8) = (\"NextAttemptAt\" IS NOT NULL)");
                     table.CheckConstraint("ck_backup_runs_retry_state", "\"RetryState\" BETWEEN 0 AND 3 AND ((\"Status\" = 8) = (\"RetryState\" = 1))");
+                    table.CheckConstraint("ck_backup_runs_size_anomaly_status", "\"SizeAnomalyStatus\" IS NULL OR \"SizeAnomalyStatus\" IN ('BaselinePending','Normal','SizeAnomalyWarning')");
                     table.CheckConstraint("ck_backup_runs_status", "\"Status\" BETWEEN 1 AND 9");
                     table.CheckConstraint("ck_backup_runs_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                     table.CheckConstraint("ck_backup_runs_terminal", "(\"Status\" IN (4,5,6,7)) = (\"CompletedAt\" IS NOT NULL)");
                     table.CheckConstraint("ck_backup_runs_trigger", "(\"TriggerType\" = 'Manual' AND \"ScheduledOccurrence\" IS NULL AND \"ClaimDeadline\" IS NULL) OR (\"TriggerType\" = 'Scheduled' AND \"ScheduledOccurrence\" IS NOT NULL AND \"ClaimDeadline\" IS NOT NULL AND \"ClaimDeadline\" >= \"ScheduledOccurrence\")");
-                    table.CheckConstraint("ck_backup_runs_type", "\"BackupType\" = 'Full'");
+                    table.CheckConstraint("ck_backup_runs_type", "\"BackupType\" IN ('Full','Differential','TransactionLog')");
                     table.ForeignKey(
                         name: "FK_backup_runs_agents_AgentId_TenantId",
                         columns: x => new { x.AgentId, x.TenantId },
@@ -1673,6 +2030,38 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "restore_plan_prechecks",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    JobId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Plan = table.Column<string>(type: "jsonb", nullable: false),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    SupersededByPrecheckId = table.Column<Guid>(type: "uuid", nullable: true),
+                    xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_restore_plan_prechecks", x => x.Id);
+                    table.UniqueConstraint("AK_restore_plan_prechecks_Id_TenantId", x => new { x.Id, x.TenantId });
+                    table.CheckConstraint("ck_restore_plan_prechecks_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.CheckConstraint("ck_restore_plan_prechecks_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.ForeignKey(
+                        name: "FK_restore_plan_prechecks_backup_jobs_JobId_TenantId",
+                        columns: x => new { x.JobId, x.TenantId },
+                        principalTable: "backup_jobs",
+                        principalColumns: new[] { "Id", "TenantId" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_restore_plan_prechecks_tenants_TenantId",
+                        column: x => x.TenantId,
+                        principalTable: "tenants",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "discovery_databases",
                 columns: table => new
                 {
@@ -1684,6 +2073,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     State = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
                     FullBackup = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
                     FullBackupReasonCode = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
+                    RecoveryModel = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: true),
                     Presence = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
                     FirstSeenAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     LastSeenAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
@@ -1779,6 +2169,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     TenantId = table.Column<Guid>(type: "uuid", nullable: false),
                     JobId = table.Column<Guid>(type: "uuid", nullable: false),
+                    BackupType = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
                     ScheduledAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     Outcome = table.Column<string>(type: "character varying(24)", maxLength: 24, nullable: false),
                     Reason = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
@@ -1790,8 +2181,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 {
                     table.PrimaryKey("PK_backup_schedule_occurrences", x => x.Id);
                     table.UniqueConstraint("AK_backup_schedule_occurrences_Id_TenantId", x => new { x.Id, x.TenantId });
-                    table.CheckConstraint("ck_backup_occurrence_outcome", "\"Outcome\" IN ('RunCreated','SkippedOverlap','MissedGraceExpired','MissedSuperseded','JobDisabled','AdmissionDenied')");
+                    table.CheckConstraint("ck_backup_occurrence_outcome", "\"Outcome\" IN ('RunCreated','SkippedOverlap','MissedGraceExpired','MissedSuperseded','JobDisabled','AdmissionDenied','SkippedNoChain')");
                     table.CheckConstraint("ck_backup_occurrence_run", "(\"Outcome\" IN ('RunCreated','SkippedOverlap')) = (\"RunId\" IS NOT NULL)");
+                    table.CheckConstraint("ck_backup_occurrence_type", "\"BackupType\" IN ('Full','Differential','TransactionLog')");
                     table.CheckConstraint("ck_backup_schedule_occurrences_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                     table.CheckConstraint("ck_backup_schedule_occurrences_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                     table.ForeignKey(
@@ -1821,6 +2213,21 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     TenantId = table.Column<Guid>(type: "uuid", nullable: false),
                     BackupType = table.Column<string>(type: "text", nullable: false),
+                    ChainId = table.Column<Guid>(type: "uuid", nullable: true),
+                    FirstLsn = table.Column<decimal>(type: "numeric(25,0)", nullable: true),
+                    LastLsn = table.Column<decimal>(type: "numeric(25,0)", nullable: true),
+                    AnchorBaseLsn = table.Column<decimal>(type: "numeric(25,0)", nullable: true),
+                    DifferentialBaseLsn = table.Column<decimal>(type: "numeric(25,0)", nullable: true),
+                    DatabaseFamilyId = table.Column<Guid>(type: "uuid", nullable: true),
+                    RecoveryForkId = table.Column<Guid>(type: "uuid", nullable: true),
+                    ForkPointLsn = table.Column<decimal>(type: "numeric(25,0)", nullable: true),
+                    BackupFinishedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    LastValidRestoreTime = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    RecoveryModel = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: true),
+                    HasBulkLoggedData = table.Column<bool>(type: "boolean", nullable: true),
+                    IsCopyOnly = table.Column<bool>(type: "boolean", nullable: true),
+                    SourceDatabaseName = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true),
+                    SourceUtcOffsetMinutes = table.Column<int>(type: "integer", nullable: true),
                     AttemptId = table.Column<Guid>(type: "uuid", nullable: false),
                     SizeBytes = table.Column<long>(type: "bigint", nullable: false),
                     SourceChecksum = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
@@ -1835,11 +2242,8 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     EncryptionWrappedDekBase64 = table.Column<string>(type: "character varying(4096)", maxLength: 4096, nullable: true),
                     EncryptionRecipientsJson = table.Column<string>(type: "character varying(2048)", maxLength: 2048, nullable: true),
                     AcceptedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    RetentionExpiresAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     RetentionGracePeriod = table.Column<TimeSpan>(type: "interval", nullable: false, defaultValue: new TimeSpan(1, 0, 0, 0, 0)),
                     RetentionPinnedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    RetentionAppliedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    Sealed = table.Column<bool>(type: "boolean", nullable: false),
                     xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
                 },
                 constraints: table =>
@@ -1847,13 +2251,20 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     table.PrimaryKey("PK_backup_artifacts", x => x.Id);
                     table.UniqueConstraint("AK_backup_artifacts_Id_TenantId", x => new { x.Id, x.TenantId });
                     table.UniqueConstraint("AK_backup_artifacts_Id_TenantId_SizeBytes_ArtifactChecksum_Che~", x => new { x.Id, x.TenantId, x.SizeBytes, x.ArtifactChecksum, x.ChecksumAlgorithm });
+                    table.CheckConstraint("ck_backup_artifact_chain_lsn", "(\"FirstLsn\" IS NULL AND \"LastLsn\" IS NULL AND \"AnchorBaseLsn\" IS NULL AND \"DifferentialBaseLsn\" IS NULL AND \"ForkPointLsn\" IS NULL AND \"DatabaseFamilyId\" IS NULL AND \"RecoveryForkId\" IS NULL AND \"BackupFinishedAt\" IS NULL AND \"RecoveryModel\" IS NULL AND \"SourceDatabaseName\" IS NULL) OR (\"FirstLsn\" >= 0 AND \"LastLsn\" >= \"FirstLsn\" AND (\"AnchorBaseLsn\" IS NULL OR \"AnchorBaseLsn\" >= 0) AND (\"DifferentialBaseLsn\" IS NULL OR \"DifferentialBaseLsn\" >= 0) AND (\"ForkPointLsn\" IS NULL OR \"ForkPointLsn\" >= 0) AND \"BackupFinishedAt\" IS NOT NULL AND \"RecoveryModel\" IS NOT NULL AND \"SourceDatabaseName\" IS NOT NULL)");
                     table.CheckConstraint("ck_backup_artifact_checksums", "\"ChecksumAlgorithm\" = 'sha256' AND \"SourceChecksum\" ~ '^[0-9a-f]{64}$' AND \"ArtifactChecksum\" ~ '^[0-9a-f]{64}$'");
                     table.CheckConstraint("ck_backup_artifact_encryption", "(\"Format\" = 'v1-plain' AND \"EncryptionKeyId\" IS NULL AND \"EncryptionKeyVersion\" IS NULL AND \"EncryptionWrappedDekBase64\" IS NULL AND \"EncryptionRecipientsJson\" IS NULL) OR (\"Format\" = 'v2-bpe' AND \"EncryptionKeyId\" IS NOT NULL AND \"EncryptionKeyVersion\" >= 1 AND \"EncryptionWrappedDekBase64\" IS NOT NULL)");
-                    table.CheckConstraint("ck_backup_artifact_retention", "\"RetentionGracePeriod\" BETWEEN interval '1 second' AND interval '365 days' AND (\"RetentionExpiresAt\" IS NULL OR (\"AcceptedAt\" IS NOT NULL AND \"RetentionExpiresAt\" > \"AcceptedAt\"))");
+                    table.CheckConstraint("ck_backup_artifact_retention", "\"RetentionGracePeriod\" BETWEEN interval '1 second' AND interval '365 days'");
                     table.CheckConstraint("ck_backup_artifact_size", "\"SizeBytes\" > 0");
-                    table.CheckConstraint("ck_backup_artifact_type", "\"BackupType\" = 'Full'");
+                    table.CheckConstraint("ck_backup_artifact_type", "\"BackupType\" IN ('Full','Differential','TransactionLog')");
                     table.CheckConstraint("ck_backup_artifacts_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                     table.CheckConstraint("ck_backup_artifacts_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.ForeignKey(
+                        name: "FK_backup_artifacts_backup_chains_ChainId_TenantId",
+                        columns: x => new { x.ChainId, x.TenantId },
+                        principalTable: "backup_chains",
+                        principalColumns: new[] { "Id", "TenantId" },
+                        onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_backup_artifacts_backup_run_attempts_AttemptId_TenantId",
                         columns: x => new { x.AttemptId, x.TenantId },
@@ -1866,6 +2277,27 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         principalTable: "tenants",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "backup_capacity_reservations",
+                columns: table => new
+                {
+                    AttemptId = table.Column<Guid>(type: "uuid", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    AgentId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ReservedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_backup_capacity_reservations", x => x.AttemptId);
+                    table.CheckConstraint("ck_backup_capacity_reservations_ids", "\"AttemptId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"AgentId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.ForeignKey(
+                        name: "FK_backup_capacity_reservations_backup_run_attempts_AttemptId_~",
+                        columns: x => new { x.AttemptId, x.TenantId },
+                        principalTable: "backup_run_attempts",
+                        principalColumns: new[] { "Id", "TenantId" },
+                        onDelete: ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateTable(
@@ -1898,6 +2330,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     table.CheckConstraint("ck_backup_destination_outcome_state", "\"State\" IN ('Verified','Failed','Cancelled') AND \"Upload\" IN ('Succeeded','Failed','NotAttempted') AND \"Verification\" IN ('Verified','Failed','NotRun')");
                     table.CheckConstraint("ck_backup_destination_outcome_times", "\"CompletedAt\" >= \"StartedAt\"");
                     table.CheckConstraint("ck_backup_destination_outcome_verified", "(\"State\" = 'Verified') = (\"ReplicaId\" IS NOT NULL) AND (\"State\" <> 'Verified' OR (\"FailureCode\" IS NULL AND \"Upload\" = 'Succeeded' AND \"Verification\" = 'Verified' AND \"Key\" IS NOT NULL)) AND (\"State\" = 'Verified' OR (\"FailureCode\" IS NOT NULL AND \"Verification\" <> 'Verified')) AND (NOT \"ObjectMayRemain\" OR (\"State\" <> 'Verified' AND \"Key\" IS NOT NULL AND \"Upload\" = 'Succeeded'))");
+                    table.CheckConstraint("ck_backup_destination_outcomes_execution_location", "\"ExecutionLocation\" IN ('Backend','Agent')");
                     table.CheckConstraint("ck_backup_destination_outcomes_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                     table.CheckConstraint("ck_backup_destination_outcomes_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                     table.ForeignKey(
@@ -2025,7 +2458,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     table.CheckConstraint("ck_backup_replica_checksum", "\"ChecksumAlgorithm\" = 'sha256' AND \"Checksum\" ~ '^[0-9a-f]{64}$'");
                     table.CheckConstraint("ck_backup_replica_completion", "(\"DeleteCompletionToken\" IS NULL AND \"DeleteCompletionAbsenceVerified\" IS NULL AND \"DeleteCompletionFailureCode\" IS NULL) OR ((\"ExecutionLocation\" = 'Agent' OR (\"ExecutionLocation\" = 'Backend' AND \"StorageProvider\" IN ('sftp','google-drive') AND \"DeleteAgentId\" IS NOT NULL)) AND \"DeleteOperationId\" IS NOT NULL AND \"DeleteCompletionToken\" IS NOT NULL AND \"DeleteCompletionAbsenceVerified\" IS NOT NULL AND ((\"Status\" = 'Deleted' AND \"DeleteCompletionAbsenceVerified\" AND \"DeleteCompletionFailureCode\" IS NULL) OR (\"Status\" = 'DeleteFailed' AND NOT \"DeleteCompletionAbsenceVerified\" AND \"DeleteCompletionFailureCode\" = \"DeleteFailureCode\")))");
                     table.CheckConstraint("ck_backup_replica_executor", "(\"DeleteAgentId\" IS NULL OR \"DeleteAgentId\" <> '00000000-0000-0000-0000-000000000000'::uuid) AND ((\"ExecutionLocation\" = 'Backend' AND \"OwningAgentId\" IS NULL AND (\"StorageProvider\" IN ('sftp','google-drive') OR (\"DeleteOperationId\" IS NULL AND \"DeleteCompletionToken\" IS NULL AND \"DeleteAgentId\" IS NULL))) OR (\"ExecutionLocation\" = 'Agent' AND \"StorageProvider\" = 'local' AND \"OwningAgentId\" IS NOT NULL AND \"OwningAgentId\" <> '00000000-0000-0000-0000-000000000000'::uuid))");
-                    table.CheckConstraint("ck_backup_replica_lifecycle", "(\"DeleteReason\" IS NULL OR \"DeleteReason\" IN ('RetentionExpired','Manual','PlanExpired')) AND (\"DeleteRequestedByUserId\" IS NULL OR \"DeleteReason\" = 'Manual') AND ((\"Status\" IN ('Available','Quarantined') AND \"DeleteRequestedAt\" IS NULL AND \"DeleteReason\" IS NULL AND \"DeleteAfter\" IS NULL AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteFailureCode\" IS NULL AND \"DeletedAt\" IS NULL AND \"DeleteAttempts\" = 0) OR (\"Status\" = 'DeletePending' AND \"DeleteRequestedAt\" IS NOT NULL AND \"DeleteReason\" IS NOT NULL AND \"DeleteAfter\" IS NOT NULL AND \"DeleteAfter\" >= \"DeleteRequestedAt\" AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteFailureCode\" IS NULL AND \"DeletedAt\" IS NULL AND \"DeleteAttempts\" = 0) OR (\"Status\" = 'Deleting' AND \"DeleteRequestedAt\" IS NOT NULL AND \"DeleteReason\" IS NOT NULL AND \"DeleteAfter\" IS NOT NULL AND \"DeletedAt\" IS NULL AND ((\"DeleteLeaseToken\" IS NOT NULL AND \"DeleteLeaseOwner\" IS NOT NULL AND \"DeleteLeaseExpiresAt\" IS NOT NULL AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteAttempts\" >= 1 AND (\"ExecutionLocation\" = 'Backend' OR (\"DeleteOperationId\" IS NOT NULL AND \"DeleteFailureCode\" IS NULL))) OR ((\"ExecutionLocation\" = 'Agent' OR (\"ExecutionLocation\" = 'Backend' AND \"StorageProvider\" IN ('sftp','google-drive'))) AND \"DeleteOperationId\" IS NOT NULL AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteNextAttemptAt\" IS NOT NULL AND \"DeleteFailureCode\" = 'agent_unavailable' AND \"DeleteAttempts\" >= 0))) OR (\"Status\" = 'DeleteFailed' AND \"DeleteRequestedAt\" IS NOT NULL AND \"DeleteReason\" IS NOT NULL AND \"DeleteAfter\" IS NOT NULL AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteFailureCode\" IS NOT NULL AND \"DeletedAt\" IS NULL AND (\"DeleteAttempts\" >= 1 OR (\"DeleteAttempts\" = 0 AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteFailureCode\" IN ('agent_unavailable','agent_revoked') AND (\"ExecutionLocation\" = 'Agent' OR (\"ExecutionLocation\" = 'Backend' AND \"StorageProvider\" IN ('sftp','google-drive')))))) OR (\"Status\" = 'Deleted' AND \"DeleteRequestedAt\" IS NOT NULL AND \"DeleteReason\" IS NOT NULL AND \"DeletedAt\" IS NOT NULL AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteFailureCode\" IS NULL AND \"DeleteAttempts\" >= 1))");
+                    table.CheckConstraint("ck_backup_replica_lifecycle", "(\"DeleteReason\" IS NULL OR \"DeleteReason\" IN ('RetentionExpired','Manual','PlanExpired','TenantDeleted')) AND (\"DeleteRequestedByUserId\" IS NULL OR \"DeleteReason\" = 'Manual') AND ((\"Status\" IN ('Available','Quarantined') AND \"DeleteRequestedAt\" IS NULL AND \"DeleteReason\" IS NULL AND \"DeleteAfter\" IS NULL AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteFailureCode\" IS NULL AND \"DeletedAt\" IS NULL AND \"DeleteAttempts\" = 0) OR (\"Status\" = 'DeletePending' AND \"DeleteRequestedAt\" IS NOT NULL AND \"DeleteReason\" IS NOT NULL AND \"DeleteAfter\" IS NOT NULL AND \"DeleteAfter\" >= \"DeleteRequestedAt\" AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteFailureCode\" IS NULL AND \"DeletedAt\" IS NULL AND \"DeleteAttempts\" = 0) OR (\"Status\" = 'Deleting' AND \"DeleteRequestedAt\" IS NOT NULL AND \"DeleteReason\" IS NOT NULL AND \"DeleteAfter\" IS NOT NULL AND \"DeletedAt\" IS NULL AND ((\"DeleteLeaseToken\" IS NOT NULL AND \"DeleteLeaseOwner\" IS NOT NULL AND \"DeleteLeaseExpiresAt\" IS NOT NULL AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteAttempts\" >= 1 AND (\"ExecutionLocation\" = 'Backend' OR (\"DeleteOperationId\" IS NOT NULL AND \"DeleteFailureCode\" IS NULL))) OR ((\"ExecutionLocation\" = 'Agent' OR (\"ExecutionLocation\" = 'Backend' AND \"StorageProvider\" IN ('sftp','google-drive'))) AND \"DeleteOperationId\" IS NOT NULL AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteNextAttemptAt\" IS NOT NULL AND \"DeleteFailureCode\" = 'agent_unavailable' AND \"DeleteAttempts\" >= 0))) OR (\"Status\" = 'DeleteFailed' AND \"DeleteRequestedAt\" IS NOT NULL AND \"DeleteReason\" IS NOT NULL AND \"DeleteAfter\" IS NOT NULL AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteFailureCode\" IS NOT NULL AND \"DeletedAt\" IS NULL AND (\"DeleteAttempts\" >= 1 OR (\"DeleteAttempts\" = 0 AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteFailureCode\" IN ('agent_unavailable','agent_revoked') AND (\"ExecutionLocation\" = 'Agent' OR (\"ExecutionLocation\" = 'Backend' AND \"StorageProvider\" IN ('sftp','google-drive')))))) OR (\"Status\" = 'Deleted' AND \"DeleteRequestedAt\" IS NOT NULL AND \"DeleteReason\" IS NOT NULL AND \"DeletedAt\" IS NOT NULL AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteFailureCode\" IS NULL AND \"DeleteAttempts\" >= 1))");
                     table.CheckConstraint("ck_backup_replica_size", "\"SizeBytes\" > 0");
                     table.CheckConstraint("ck_backup_replica_status", "\"Status\" IN ('Available','DeletePending','Deleting','DeleteFailed','Deleted','Quarantined')");
                     table.CheckConstraint("ck_backup_replica_verification", "\"VerificationState\" IN ('Verified','Unverified','Failed') AND ((\"VerificationState\" = 'Verified') = (\"VerifiedAt\" IS NOT NULL)) AND (\"VerifiedAt\" IS NULL OR \"VerifiedAt\" >= \"CreatedAt\")");
@@ -2099,6 +2532,39 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         name: "FK_backup_shares_users_RevokedByUserId",
                         column: x => x.RevokedByUserId,
                         principalTable: "users",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "replica_repair_refusals",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ArtifactId = table.Column<Guid>(type: "uuid", nullable: false),
+                    StorageConnectionId = table.Column<Guid>(type: "uuid", nullable: false),
+                    StorageProvider = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
+                    Code = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
+                    RefusedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_replica_repair_refusals", x => x.Id);
+                    table.UniqueConstraint("AK_replica_repair_refusals_Id_TenantId", x => new { x.Id, x.TenantId });
+                    table.CheckConstraint("ck_replica_repair_refusals_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.CheckConstraint("ck_replica_repair_refusals_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.ForeignKey(
+                        name: "FK_replica_repair_refusals_backup_artifacts_ArtifactId_TenantId",
+                        columns: x => new { x.ArtifactId, x.TenantId },
+                        principalTable: "backup_artifacts",
+                        principalColumns: new[] { "Id", "TenantId" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_replica_repair_refusals_tenants_TenantId",
+                        column: x => x.TenantId,
+                        principalTable: "tenants",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
                 });
@@ -2193,6 +2659,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     FailureCode = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true),
                     TargetState = table.Column<string>(type: "character varying(24)", maxLength: 24, nullable: true),
                     ResultJson = table.Column<string>(type: "jsonb", nullable: true),
+                    RequestedTargetTime = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    EffectiveTargetTime = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    ChainId = table.Column<Guid>(type: "uuid", nullable: true),
                     xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false),
                     CleanupAttempts = table.Column<int>(type: "integer", nullable: false),
                     CleanupDatabaseName = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true),
@@ -2312,10 +2781,10 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         principalColumns: new[] { "Id", "TenantId" },
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
-                        name: "FK_download_sessions_backup_shares_ShareId",
-                        column: x => x.ShareId,
+                        name: "FK_download_sessions_backup_shares_ShareId_TenantId",
+                        columns: x => new { x.ShareId, x.TenantId },
                         principalTable: "backup_shares",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "Id", "TenantId" },
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_download_sessions_tenants_TenantId",
@@ -2385,12 +2854,68 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "restore_parts",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    OperationId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Ordinal = table.Column<int>(type: "integer", nullable: false),
+                    ArtifactId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ReplicaId = table.Column<Guid>(type: "uuid", nullable: false),
+                    BackupType = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                    FirstLsn = table.Column<decimal>(type: "numeric(25,0)", nullable: true),
+                    LastLsn = table.Column<decimal>(type: "numeric(25,0)", nullable: true),
+                    Outcome = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    CompletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_restore_parts", x => x.Id);
+                    table.UniqueConstraint("AK_restore_parts_Id_TenantId", x => new { x.Id, x.TenantId });
+                    table.CheckConstraint("ck_restore_parts_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.CheckConstraint("ck_restore_parts_lsn", "(\"FirstLsn\" IS NULL AND \"LastLsn\" IS NULL) OR (\"FirstLsn\" >= 0 AND \"LastLsn\" >= \"FirstLsn\")");
+                    table.CheckConstraint("ck_restore_parts_ordinal", "\"Ordinal\" >= 1");
+                    table.CheckConstraint("ck_restore_parts_outcome", "\"Outcome\" IN ('Pending','Applied','Failed','Cancelled')");
+                    table.CheckConstraint("ck_restore_parts_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                    table.CheckConstraint("ck_restore_parts_terminal", "(\"Outcome\" = 'Pending') = (\"CompletedAt\" IS NULL)");
+                    table.CheckConstraint("ck_restore_parts_type", "\"BackupType\" IN ('Full','Differential','TransactionLog')");
+                    table.ForeignKey(
+                        name: "FK_restore_parts_backup_artifacts_ArtifactId_TenantId",
+                        columns: x => new { x.ArtifactId, x.TenantId },
+                        principalTable: "backup_artifacts",
+                        principalColumns: new[] { "Id", "TenantId" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_restore_parts_backup_replicas_ReplicaId_TenantId",
+                        columns: x => new { x.ReplicaId, x.TenantId },
+                        principalTable: "backup_replicas",
+                        principalColumns: new[] { "Id", "TenantId" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_restore_parts_restore_operations_OperationId_TenantId",
+                        columns: x => new { x.OperationId, x.TenantId },
+                        principalTable: "restore_operations",
+                        principalColumns: new[] { "Id", "TenantId" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_restore_parts_tenants_TenantId",
+                        column: x => x.TenantId,
+                        principalTable: "tenants",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "restore_replica_pins",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     TenantId = table.Column<Guid>(type: "uuid", nullable: false),
                     OperationId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Ordinal = table.Column<int>(type: "integer", nullable: false),
                     ReplicaId = table.Column<Guid>(type: "uuid", nullable: false),
                     CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ReleasedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
@@ -2515,21 +3040,51 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 columns: new[] { "AttemptId", "TenantId" });
 
             migrationBuilder.CreateIndex(
-                name: "ix_backup_artifacts_retention_due",
+                name: "IX_backup_artifacts_ChainId_TenantId",
                 table: "backup_artifacts",
-                column: "RetentionExpiresAt",
-                filter: "\"RetentionExpiresAt\" IS NOT NULL AND \"RetentionPinnedAt\" IS NULL AND \"RetentionAppliedAt\" IS NULL");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_backup_artifacts_TenantId",
-                table: "backup_artifacts",
-                column: "TenantId");
+                columns: new[] { "ChainId", "TenantId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_backup_artifacts_TenantId_AttemptId",
                 table: "backup_artifacts",
                 columns: new[] { "TenantId", "AttemptId" },
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_backup_artifacts_TenantId_ChainId",
+                table: "backup_artifacts",
+                columns: new[] { "TenantId", "ChainId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_backup_capacity_reservations_AttemptId_TenantId",
+                table: "backup_capacity_reservations",
+                columns: new[] { "AttemptId", "TenantId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_backup_capacity_reservations_TenantId_AgentId",
+                table: "backup_capacity_reservations",
+                columns: new[] { "TenantId", "AgentId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_backup_chains_JobId_TenantId",
+                table: "backup_chains",
+                columns: new[] { "JobId", "TenantId" });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_backup_chains_newest_active",
+                table: "backup_chains",
+                columns: new[] { "TenantId", "JobId", "DatabaseName", "CreatedAt" },
+                filter: "\"AdmissionState\" = 'Active'");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_backup_chains_tenant_job_latest",
+                table: "backup_chains",
+                columns: new[] { "TenantId", "JobId", "CreatedAt", "Id" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_backup_chains_TenantId_AnchorArtifactId",
+                table: "backup_chains",
+                columns: new[] { "TenantId", "AnchorArtifactId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_backup_deletion_records_TenantId_DeletedAt",
@@ -2548,11 +3103,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 columns: new[] { "AttemptId", "TenantId" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_backup_destination_outcomes_TenantId",
-                table: "backup_destination_outcomes",
-                column: "TenantId");
-
-            migrationBuilder.CreateIndex(
                 name: "IX_backup_destination_outcomes_TenantId_AttemptId_StorageProvi~",
                 table: "backup_destination_outcomes",
                 columns: new[] { "TenantId", "AttemptId", "StorageProvider", "StorageConnectionId" },
@@ -2567,17 +3117,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 name: "IX_backup_jobs_AgentId_TenantId",
                 table: "backup_jobs",
                 columns: new[] { "AgentId", "TenantId" });
-
-            migrationBuilder.CreateIndex(
-                name: "ix_backup_jobs_scheduled",
-                table: "backup_jobs",
-                columns: new[] { "TenantId", "Id" },
-                filter: "\"Enabled\" AND \"ScheduleEnabled\"");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_backup_jobs_TenantId",
-                table: "backup_jobs",
-                column: "TenantId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_backup_jobs_TenantId_AgentId",
@@ -2596,14 +3135,15 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 columns: new[] { "AttemptId", "TenantId" });
 
             migrationBuilder.CreateIndex(
+                name: "ix_backup_lifecycle_facts_failed_at",
+                table: "backup_lifecycle_facts",
+                column: "At",
+                filter: "\"Kind\" = 'BackupRunFailed'");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_backup_lifecycle_facts_RunId_TenantId",
                 table: "backup_lifecycle_facts",
                 columns: new[] { "RunId", "TenantId" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_backup_lifecycle_facts_TenantId",
-                table: "backup_lifecycle_facts",
-                column: "TenantId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_backup_lifecycle_facts_TenantId_RunId_At",
@@ -2661,11 +3201,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 columns: new[] { "StorageConnectionId", "TenantId", "StorageProvider" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_backup_replicas_TenantId",
-                table: "backup_replicas",
-                column: "TenantId");
-
-            migrationBuilder.CreateIndex(
                 name: "IX_backup_replicas_TenantId_ArtifactId_StorageProvider_Storage~",
                 table: "backup_replicas",
                 columns: new[] { "TenantId", "ArtifactId", "StorageProvider", "StorageTarget", "Key" },
@@ -2701,11 +3236,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 columns: new[] { "Status", "LeaseExpiresAt" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_backup_run_attempts_TenantId",
-                table: "backup_run_attempts",
-                column: "TenantId");
-
-            migrationBuilder.CreateIndex(
                 name: "IX_backup_run_attempts_TenantId_AgentId_EligibleAt",
                 table: "backup_run_attempts",
                 columns: new[] { "TenantId", "AgentId", "EligibleAt" },
@@ -2739,15 +3269,16 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 columns: new[] { "JobId", "TenantId" });
 
             migrationBuilder.CreateIndex(
+                name: "ix_backup_runs_last_success",
+                table: "backup_runs",
+                columns: new[] { "TenantId", "JobId", "CompletedAt" },
+                filter: "\"Status\" = 4");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_backup_runs_NextAttemptAt_Id",
                 table: "backup_runs",
                 columns: new[] { "NextAttemptAt", "Id" },
                 filter: "\"Status\" = 8");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_backup_runs_TenantId",
-                table: "backup_runs",
-                column: "TenantId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_backup_runs_TenantId_AgentId_Status_CreatedAt",
@@ -2767,6 +3298,13 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 filter: "\"OverlapPolicy\" = 'Skip' AND \"Status\" IN (1,2,3,8,9)");
 
             migrationBuilder.CreateIndex(
+                name: "IX_backup_runs_TenantId_JobId_BackupType_ScheduledOccurrence",
+                table: "backup_runs",
+                columns: new[] { "TenantId", "JobId", "BackupType", "ScheduledOccurrence" },
+                unique: true,
+                filter: "\"ScheduledOccurrence\" IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_backup_runs_TenantId_JobId_CreatedAt",
                 table: "backup_runs",
                 columns: new[] { "TenantId", "JobId", "CreatedAt" });
@@ -2776,13 +3314,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 table: "backup_runs",
                 columns: new[] { "TenantId", "JobId", "IdempotencyKey" },
                 unique: true);
-
-            migrationBuilder.CreateIndex(
-                name: "IX_backup_runs_TenantId_JobId_ScheduledOccurrence",
-                table: "backup_runs",
-                columns: new[] { "TenantId", "JobId", "ScheduledOccurrence" },
-                unique: true,
-                filter: "\"ScheduledOccurrence\" IS NOT NULL");
 
             migrationBuilder.CreateIndex(
                 name: "IX_backup_runs_TenantId_SizeAnomalyStatus_CompletedAt",
@@ -2810,14 +3341,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 columns: new[] { "RunId", "TenantId" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_backup_schedule_occurrences_TenantId",
+                name: "IX_backup_schedule_occurrences_TenantId_JobId_BackupType_Sched~",
                 table: "backup_schedule_occurrences",
-                column: "TenantId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_backup_schedule_occurrences_TenantId_JobId_ScheduledAt",
-                table: "backup_schedule_occurrences",
-                columns: new[] { "TenantId", "JobId", "ScheduledAt" },
+                columns: new[] { "TenantId", "JobId", "BackupType", "ScheduledAt" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
@@ -2846,11 +3372,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 name: "IX_backup_shares_RevokedByUserId",
                 table: "backup_shares",
                 column: "RevokedByUserId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_backup_shares_TenantId",
-                table: "backup_shares",
-                column: "TenantId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_backup_shares_TenantId_ArtifactId",
@@ -2888,6 +3409,11 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 name: "IX_bandwidth_profile_assignments_ProfileId",
                 table: "bandwidth_profile_assignments",
                 column: "ProfileId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_bandwidth_profile_assignments_ProfileId_TenantId",
+                table: "bandwidth_profile_assignments",
+                columns: new[] { "ProfileId", "TenantId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_bandwidth_profiles_TenantId_Name",
@@ -2965,14 +3491,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 columns: new[] { "ReplicaId", "TenantId" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_download_sessions_ShareId",
+                name: "IX_download_sessions_ShareId_TenantId",
                 table: "download_sessions",
-                column: "ShareId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_download_sessions_TenantId",
-                table: "download_sessions",
-                column: "TenantId");
+                columns: new[] { "ShareId", "TenantId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_download_sessions_TenantId_AgentId_State",
@@ -3011,11 +3532,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 column: "LastFailureAt");
 
             migrationBuilder.CreateIndex(
-                name: "IX_notification_channels_TenantId",
-                table: "notification_channels",
-                column: "TenantId");
-
-            migrationBuilder.CreateIndex(
                 name: "ux_notification_channels_name",
                 table: "notification_channels",
                 columns: new[] { "TenantId", "NormalizedName" },
@@ -3032,11 +3548,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 table: "notification_conditions",
                 columns: new[] { "TenantId", "Type" },
                 filter: "\"IsActive\"");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_notification_conditions_TenantId",
-                table: "notification_conditions",
-                column: "TenantId");
 
             migrationBuilder.CreateIndex(
                 name: "ux_notification_conditions_key",
@@ -3065,11 +3576,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 table: "notification_deliveries",
                 column: "LeaseExpiresAt",
                 filter: "\"Status\" = 'InProgress'");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_notification_deliveries_TenantId",
-                table: "notification_deliveries",
-                column: "TenantId");
 
             migrationBuilder.CreateIndex(
                 name: "ux_notification_deliveries_event_channel",
@@ -3165,6 +3671,55 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 filter: "\"SystemKey\" IS NOT NULL");
 
             migrationBuilder.CreateIndex(
+                name: "ix_platform_alert_conditions_resolved",
+                table: "platform_alert_conditions",
+                column: "ResolvedAt");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_platform_alert_conditions_state",
+                table: "platform_alert_conditions",
+                columns: new[] { "Kind", "State" });
+
+            migrationBuilder.CreateIndex(
+                name: "ux_platform_alert_conditions_key",
+                table: "platform_alert_conditions",
+                column: "Key",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ix_platform_alert_deliveries_cap",
+                table: "platform_alert_deliveries",
+                columns: new[] { "Transport", "CreatedAt" });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_platform_alert_deliveries_created",
+                table: "platform_alert_deliveries",
+                column: "CreatedAt");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_platform_alert_deliveries_due",
+                table: "platform_alert_deliveries",
+                column: "NextAttemptAt",
+                filter: "\"Status\" = 'Pending'");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_platform_alert_deliveries_lease",
+                table: "platform_alert_deliveries",
+                column: "LeaseExpiresAt",
+                filter: "\"Status\" = 'InProgress'");
+
+            migrationBuilder.CreateIndex(
+                name: "ux_platform_alert_deliveries_key",
+                table: "platform_alert_deliveries",
+                column: "IdempotencyKey",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ix_platform_failed_run_digest_entries_completed",
+                table: "platform_failed_run_digest_entries",
+                column: "CompletedAt");
+
+            migrationBuilder.CreateIndex(
                 name: "ux_quota_policies_normalized_name",
                 table: "quota_policies",
                 column: "NormalizedName",
@@ -3188,11 +3743,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 table: "quota_reservations",
                 column: "ExpiresAt",
                 filter: "\"ReleasedAt\" IS NULL");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_recovery_codes_UserId",
-                table: "recovery_codes",
-                column: "UserId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_recovery_codes_UserId_CodeHash",
@@ -3234,6 +3784,17 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 filter: "\"Status\" IN ('Pending', 'InProgress')");
 
             migrationBuilder.CreateIndex(
+                name: "IX_replica_repair_refusals_ArtifactId_TenantId",
+                table: "replica_repair_refusals",
+                columns: new[] { "ArtifactId", "TenantId" });
+
+            migrationBuilder.CreateIndex(
+                name: "ux_replica_repair_refusals",
+                table: "replica_repair_refusals",
+                columns: new[] { "TenantId", "ArtifactId", "StorageConnectionId", "StorageProvider" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_restore_attempts_AgentId_TenantId",
                 table: "restore_attempts",
                 columns: new[] { "AgentId", "TenantId" });
@@ -3255,11 +3816,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 name: "IX_restore_attempts_OperationId_TenantId",
                 table: "restore_attempts",
                 columns: new[] { "OperationId", "TenantId" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_restore_attempts_TenantId",
-                table: "restore_attempts",
-                column: "TenantId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_restore_attempts_TenantId_AgentId_Status",
@@ -3300,11 +3856,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 columns: new[] { "ReplicaId", "TenantId" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_restore_operations_TenantId",
-                table: "restore_operations",
-                column: "TenantId");
-
-            migrationBuilder.CreateIndex(
                 name: "IX_restore_operations_TenantId_AgentId_Status_CreatedAt",
                 table: "restore_operations",
                 columns: new[] { "TenantId", "AgentId", "Status", "CreatedAt" });
@@ -3331,16 +3882,52 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 columns: new[] { "TenantId", "Status", "CreatedAt" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_restore_parts_ArtifactId_TenantId",
+                table: "restore_parts",
+                columns: new[] { "ArtifactId", "TenantId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_restore_parts_OperationId_TenantId",
+                table: "restore_parts",
+                columns: new[] { "OperationId", "TenantId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_restore_parts_ReplicaId_TenantId",
+                table: "restore_parts",
+                columns: new[] { "ReplicaId", "TenantId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_restore_parts_TenantId_OperationId_Ordinal",
+                table: "restore_parts",
+                columns: new[] { "TenantId", "OperationId", "Ordinal" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_restore_plan_prechecks_JobId_TenantId",
+                table: "restore_plan_prechecks",
+                columns: new[] { "JobId", "TenantId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_restore_plan_prechecks_TenantId_JobId_CreatedAt",
+                table: "restore_plan_prechecks",
+                columns: new[] { "TenantId", "JobId", "CreatedAt" });
+
+            migrationBuilder.CreateIndex(
                 name: "ix_restore_replica_pins_active",
                 table: "restore_replica_pins",
                 column: "ReplicaId",
                 filter: "\"ReleasedAt\" IS NULL");
 
             migrationBuilder.CreateIndex(
+                name: "IX_restore_replica_pins_OperationId_Ordinal_TenantId",
+                table: "restore_replica_pins",
+                columns: new[] { "OperationId", "Ordinal", "TenantId" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_restore_replica_pins_OperationId_TenantId",
                 table: "restore_replica_pins",
-                columns: new[] { "OperationId", "TenantId" },
-                unique: true);
+                columns: new[] { "OperationId", "TenantId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_restore_replica_pins_ReplicaId_TenantId",
@@ -3353,29 +3940,31 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 column: "TenantId");
 
             migrationBuilder.CreateIndex(
+                name: "ux_storage_areas_name",
+                table: "storage_areas",
+                column: "NormalizedName",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ux_storage_areas_root",
+                table: "storage_areas",
+                column: "RootDirectory",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "ix_storage_capacity_snapshots_connection",
                 table: "storage_capacity_snapshots",
                 columns: new[] { "TenantId", "ConnectionId", "ReportedAt" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_storage_capacity_snapshots_ConnectionId",
+                name: "IX_storage_capacity_snapshots_ConnectionId_TenantId",
                 table: "storage_capacity_snapshots",
-                column: "ConnectionId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_storage_capacity_snapshots_TenantId",
-                table: "storage_capacity_snapshots",
-                column: "TenantId");
+                columns: new[] { "ConnectionId", "TenantId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_storage_capacity_tasks_ConnectionId_TenantId",
                 table: "storage_capacity_tasks",
                 columns: new[] { "ConnectionId", "TenantId" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_storage_capacity_tasks_TenantId",
-                table: "storage_capacity_tasks",
-                column: "TenantId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_storage_capacity_tasks_TenantId_AgentId_CreatedAt",
@@ -3393,11 +3982,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 name: "ix_storage_connections_ownership",
                 table: "storage_connections",
                 columns: new[] { "Ownership", "ProviderType" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_storage_connections_TenantId",
-                table: "storage_connections",
-                column: "TenantId");
 
             migrationBuilder.CreateIndex(
                 name: "ux_storage_connections_default",
@@ -3515,8 +4099,47 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 table: "user_sessions",
                 column: "UserId");
 
+            migrationBuilder.CreateIndex(
+                name: "ix_workspace_moves_source",
+                table: "workspace_moves",
+                column: "SourceAreaId");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_workspace_moves_target",
+                table: "workspace_moves",
+                column: "TargetAreaId");
+
+            migrationBuilder.CreateIndex(
+                name: "ux_workspace_moves_active",
+                table: "workspace_moves",
+                column: "TenantId",
+                unique: true,
+                filter: "\"State\" NOT IN (6, 7)");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_workspace_storage_bindings_area",
+                table: "workspace_storage_bindings",
+                column: "StorageAreaId");
+
             ExecuteEmbedded(migrationBuilder, "BackupPlatform.Infrastructure.Scheduling.Schema.quartz-4.7.sql");
             ExecuteEmbedded(migrationBuilder, "BackupPlatform.Infrastructure.Persistence.Schema.baseline-objects.sql");
+
+            foreach (var table in new[]
+            {
+                "agent_capabilities", "agent_connectivity", "agent_credentials", "agent_enrollment_tokens", "agent_logs", "agents", "audit_events", "backup_artifacts", "backup_capacity_counters", "backup_capacity_reservations",
+                "backup_chains", "backup_deletion_records", "backup_destination_outcomes", "backup_jobs", "backup_lifecycle_facts", "backup_plan_entries", "backup_replicas", "backup_run_attempts", "backup_runs", "backup_schedule_occurrences",
+                "backup_shares", "backup_storage_cleanups", "backup_transfer_leases", "bandwidth_profile_assignments", "bandwidth_profiles", "central_upload_sessions", "discovery_agent_states", "discovery_databases", "discovery_instances", "download_sessions",
+                "google_drive_file_metadata", "google_drive_oauth_states", "google_drive_staging_reservations", "job_credential_claims", "notification_channels", "notification_conditions", "notification_deliveries", "notification_events", "notification_policies", "platform_failed_run_digest_entries",
+                "quota_reservations", "replica_repair_operations", "replica_repair_refusals", "restore_attempts", "restore_operations", "restore_parts", "restore_plan_prechecks", "restore_replica_pins", "storage_capacity_snapshots", "storage_capacity_tasks",
+                "storage_connections", "tenant_agent_enrollment_policies", "tenant_memberships", "tenant_recovery_keys", "tenant_storage_usage", "tenant_subscriptions", "tenant_wrap_keys", "tenants", "transfer_checkpoints", "transfer_schedule_windows",
+                "upload_bandwidth_grants", "upload_bandwidth_limits", "user_notifications", "workspace_fences", "workspace_mount_access", "workspace_moves", "workspace_storage_bindings"
+            })
+            {
+                foreach (var statement in TenantPolicyConvention.EnableStatements(table))
+                {
+                    migrationBuilder.Sql(statement);
+                }
+            }
         }
 
         private static void ExecuteEmbedded(MigrationBuilder migrationBuilder, string resource)
@@ -3549,6 +4172,12 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 name: "audit_events");
 
             migrationBuilder.DropTable(
+                name: "backup_capacity_counters");
+
+            migrationBuilder.DropTable(
+                name: "backup_capacity_reservations");
+
+            migrationBuilder.DropTable(
                 name: "backup_deletion_records");
 
             migrationBuilder.DropTable(
@@ -3556,6 +4185,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "backup_lifecycle_facts");
+
+            migrationBuilder.DropTable(
+                name: "backup_plan_entries");
 
             migrationBuilder.DropTable(
                 name: "backup_schedule_occurrences");
@@ -3630,7 +4262,22 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 name: "platform_agent_settings");
 
             migrationBuilder.DropTable(
+                name: "platform_alert_conditions");
+
+            migrationBuilder.DropTable(
+                name: "platform_alert_deliveries");
+
+            migrationBuilder.DropTable(
+                name: "platform_alert_settings");
+
+            migrationBuilder.DropTable(
                 name: "platform_audit_retention_settings");
+
+            migrationBuilder.DropTable(
+                name: "platform_failed_run_digest_entries");
+
+            migrationBuilder.DropTable(
+                name: "platform_failed_run_digest_state");
 
             migrationBuilder.DropTable(
                 name: "platform_secrets");
@@ -3645,7 +4292,16 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 name: "replica_repair_operations");
 
             migrationBuilder.DropTable(
+                name: "replica_repair_refusals");
+
+            migrationBuilder.DropTable(
                 name: "restore_attempts");
+
+            migrationBuilder.DropTable(
+                name: "restore_parts");
+
+            migrationBuilder.DropTable(
+                name: "restore_plan_prechecks");
 
             migrationBuilder.DropTable(
                 name: "restore_replica_pins");
@@ -3696,6 +4352,18 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 name: "user_sessions");
 
             migrationBuilder.DropTable(
+                name: "workspace_fences");
+
+            migrationBuilder.DropTable(
+                name: "workspace_mount_access");
+
+            migrationBuilder.DropTable(
+                name: "workspace_moves");
+
+            migrationBuilder.DropTable(
+                name: "workspace_storage_bindings");
+
+            migrationBuilder.DropTable(
                 name: "password_credentials");
 
             migrationBuilder.DropTable(
@@ -3717,6 +4385,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 name: "notification_events");
 
             migrationBuilder.DropTable(
+                name: "storage_areas");
+
+            migrationBuilder.DropTable(
                 name: "users");
 
             migrationBuilder.DropTable(
@@ -3730,6 +4401,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "storage_connections");
+
+            migrationBuilder.DropTable(
+                name: "backup_chains");
 
             migrationBuilder.DropTable(
                 name: "backup_run_attempts");

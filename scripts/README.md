@@ -106,6 +106,7 @@ python3 .github/scripts/generate-changelog.py --from "$(git describe --tags --ab
 2. Open the link and create the pull request; the title and body are filled in.
 3. Merge it when all checks are green.
 4. Watch `Finish release` on the merged commit: it runs Nightly, tags the merged commit, publishes the Release and verifies its assets.
+After v0.5 is published, set `PREVIOUS_RELEASE_VERSION` and `PREVIOUS_RELEASE_COMMIT` in `scripts/integration/previous-release.env` to that release so the Release upgrade check resumes; it compares the schema of a fresh and an upgraded database.
 
 ## Credentials
 

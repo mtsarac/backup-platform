@@ -61,7 +61,6 @@ BackupPlatform.IntegrationTests.BackupJobIdempotencyApiTests 25.3
 BackupPlatform.IntegrationTests.BackupOrchestrationApiTests 20.8
 BackupPlatform.IntegrationTests.BackupOrchestrationPersistenceTests 10.6
 BackupPlatform.IntegrationTests.BackupOverlapTests 7.4
-BackupPlatform.IntegrationTests.BackupPlanUpgradeTests 5.3
 BackupPlatform.IntegrationTests.BackupReportApiTests 3.4
 BackupPlatform.IntegrationTests.BackupRetryApiTests 80.4
 BackupPlatform.IntegrationTests.BackupRetryPersistenceTests 56.7
