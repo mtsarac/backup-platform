@@ -36,9 +36,7 @@ public sealed class PostgreSqlReplicaMissingReporter(DbContextOptions<PlatformDb
         {
             var chain = await context.BackupChains.SingleOrDefaultAsync(item => item.TenantId == tenantId && item.Id == id
                 && item.AdmissionState == BackupChainAdmissionState.Active, cancellationToken);
-            var others = await context.BackupReplicas.AsNoTracking().Where(item => item.TenantId == tenantId
-                && item.ArtifactId == artifactId && item.Id != replicaId).ToListAsync(cancellationToken);
-            if (chain is not null && !replica.IsRestorable(now) && !others.Any(item => item.IsRestorable(now)))
+            if (chain is not null && !await ChainContinuity.HasUnbrokenPathAsync(context, chain, now, cancellationToken, replicaId))
                 chain.ObserveRequiredMemberUnavailable(now);
         }
         return true;

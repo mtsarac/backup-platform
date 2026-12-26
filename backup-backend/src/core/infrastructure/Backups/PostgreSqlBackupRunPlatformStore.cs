@@ -182,7 +182,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
                         ? await context.BackupChains.AsNoTracking().AnyAsync(item => item.TenantId == run.TenantId && item.JobId == run.JobId
                             && item.DatabaseName.ToLower() == chain.DatabaseName.ToLower() && item.AdmissionState == BackupChainAdmissionState.Broken, cancellationToken)
                             ? BackupFailureCodes.ChainBroken : BackupFailureCodes.ChainAnchorMissing
-                        : chain.BackupType == BackupTypes.Differential && await AnchorHasNoRestorableCopyAsync(context, active, command.Now, cancellationToken)
+                        : chain.BackupType == BackupTypes.Differential && !await ChainContinuity.HasUnbrokenPathAsync(context, active, command.Now, cancellationToken)
                             ? BreakAnchorUnavailable(active, command.Now)
                             : chain.BackupType == BackupTypes.Differential && !await DifferentialAnchorMatchesAsync(context, active, chain, cancellationToken)
                                 ? BackupFailureCodes.ChainAnchorMissing : null;
@@ -480,13 +480,6 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         if (anchor == Guid.Empty) return false;
         return await context.BackupReplicas.AsNoTracking().AnyAsync(replica => replica.TenantId == chain.TenantId && replica.ArtifactId == anchor
             && replica.VerificationState == "Verified" && replica.Status == BackupReplicaStatus.Available, cancellationToken);
-    }
-    private static async Task<bool> AnchorHasNoRestorableCopyAsync(PlatformDbContext context, BackupChain chain, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var replicas = await context.BackupReplicas.AsNoTracking()
-            .Where(item => item.TenantId == chain.TenantId && item.ArtifactId == chain.AnchorArtifactId)
-            .ToListAsync(cancellationToken);
-        return replicas.All(item => !item.IsRestorable(now));
     }
 
     private static string BreakAnchorUnavailable(BackupChain chain, DateTimeOffset at)
