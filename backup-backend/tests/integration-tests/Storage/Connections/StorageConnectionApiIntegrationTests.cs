@@ -118,6 +118,33 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
             sftp.GetProperty("tenantCreatable").GetBoolean(), sftp.GetProperty("platformCreatable").GetBoolean()));
     }
 
+    [Fact]
+    public async Task LocalConnectionRejectsAnAgentFromAnotherTenant()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var setup = await world.CreateTenantAsync();
+        var other = await world.CreateTenantAsync();
+        var ownAgent = await world.EnrollAsync(setup);
+        var foreignAgent = await world.EnrollAsync(other);
+        var url = $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections";
+
+        using var foreign = await setup.Admin.SendAsync(HttpMethod.Post, url, new
+        {
+            providerType = "local", name = "Foreign",
+            configuration = new Dictionary<string, string> { ["agentId"] = foreignAgent.AgentId.ToString("D"), ["volume"] = "/srv/data" },
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, foreign.StatusCode);
+        Assert.Equal("configuration.agentId", AgentWorld.ReadJson(foreign).GetProperty("field").GetString());
+
+        using var own = await setup.Admin.SendAsync(HttpMethod.Post, url, new
+        {
+            providerType = "local", name = "Own",
+            configuration = new Dictionary<string, string> { ["agentId"] = ownAgent.AgentId.ToString("D"), ["volume"] = "/srv/data" },
+        });
+        Assert.Equal(HttpStatusCode.Created, own.StatusCode);
+        Assert.Equal(ownAgent.AgentId, AgentWorld.ReadJson(own).GetProperty("configuration").GetProperty("agentId").GetGuid());
+    }
+
 
     [Fact]
     public async Task ListAutoProvisionsTheCentralDefaultWithTheExpectedPermissionsPerRole()

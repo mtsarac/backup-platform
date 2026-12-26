@@ -7,7 +7,8 @@ import userEvent from '@testing-library/user-event'
 import { BackupJobWizardPage } from './backup-job-wizard-page'
 import { saveBackupJob } from '@/features/backup-jobs/api'
 import { ApiError } from '@/lib/api/client'
-import { getTenantConnections, getTenantProviders } from '@/features/storage-connections/api'
+import { createTenantConnection, getTenantConnections, getTenantProviders, testTenantConnection } from '@/features/storage-connections/api'
+import { dialogCatalog, dialogConnection, passedTest } from '@/test/wizard-dialog-fixtures'
 import { catalog, makeConnection, makeManaged } from '@/features/storage-connections/test-fixtures'
 import { getAgents } from '@/features/agents/api'
 import { axeViolations } from '@/test/axe'
@@ -938,5 +939,63 @@ describe('plan access', () => {
     renderPage()
     expect(await screen.findByText('Plan bilgisi alınamadı')).toBeVisible()
     expect(screen.queryByText('Bu çalışma alanına plan atanmadı')).not.toBeInTheDocument()
+  })
+})
+
+describe('destination creation through the real dialog', () => {
+  it('creates an SFTP destination inside the wizard and saves the job with it selected', async () => {
+    const user = userEvent.setup()
+    const connection = dialogConnection('sftp')
+    vi.mocked(getTenantProviders).mockResolvedValue({ items: dialogCatalog })
+    vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection(), makeManaged(), connection] })
+    vi.mocked(createTenantConnection).mockResolvedValue(connection)
+    vi.mocked(testTenantConnection).mockResolvedValue(passedTest(connection))
+    vi.mocked(saveBackupJob).mockResolvedValue({ id: 'job-1' } as never)
+    renderPage()
+    await reach(1)
+    fireEvent.click(screen.getByRole('button', { name: 'SFTP ekle' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Sunucu adresi'), 'sftp.example.com')
+    await user.type(within(dialog).getByLabelText('Kullanıcı adı'), 'backup')
+    await user.type(within(dialog).getByLabelText('Yedeklerin saklanacağı klasör'), '/backups')
+    await user.type(within(dialog).getByLabelText('Sunucunun güvenlik parmak izi (SHA256)'), 'SHA256:trusted')
+    await user.type(within(dialog).getByLabelText('Parola'), 'secret')
+    await user.click(within(dialog).getByRole('button', { name: 'Bağlantıyı ekle' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(createTenantConnection).toHaveBeenCalledWith('tenant-a', expect.objectContaining({ providerType: 'sftp', configuration: expect.objectContaining({ host: 'sftp.example.com' }) }))
+    expect(testTenantConnection).toHaveBeenCalledWith('tenant-a', 'conn-sftp')
+    next(2)
+    finishParts()
+    await submit()
+    await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1].configuration.destinations).toEqual(expect.arrayContaining([expect.objectContaining({ storageProvider: 'sftp', storageConnectionId: 'conn-sftp', isPrimary: true })]))
+  })
+
+  it('creates an S3 destination inside the wizard and saves the job with it selected', async () => {
+    const user = userEvent.setup()
+    const connection = dialogConnection('s3')
+    vi.mocked(getTenantProviders).mockResolvedValue({ items: dialogCatalog })
+    vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection(), makeManaged(), connection] })
+    vi.mocked(createTenantConnection).mockResolvedValue(connection)
+    vi.mocked(testTenantConnection).mockResolvedValue(passedTest(connection))
+    vi.mocked(saveBackupJob).mockResolvedValue({ id: 'job-1' } as never)
+    renderPage()
+    await reach(1)
+    fireEvent.click(screen.getByRole('button', { name: 'S3 ekle' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('HTTPS uç noktası'), 'https://s3.example.com')
+    await user.type(within(dialog).getByLabelText('Kova'), 'backups')
+    await user.type(within(dialog).getByLabelText('İmzalama bölgesi'), 'eu-west-1')
+    await user.type(within(dialog).getByLabelText('Erişim anahtarı'), 'key')
+    await user.type(within(dialog).getByLabelText('Gizli anahtar'), 'secret')
+    await user.click(within(dialog).getByRole('button', { name: 'Bağlantıyı ekle' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(createTenantConnection).toHaveBeenCalledWith('tenant-a', expect.objectContaining({ providerType: 's3', configuration: expect.objectContaining({ bucket: 'backups' }) }))
+    expect(testTenantConnection).toHaveBeenCalledWith('tenant-a', 'conn-s3')
+    next(2)
+    finishParts()
+    await submit()
+    await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1].configuration.destinations).toEqual(expect.arrayContaining([expect.objectContaining({ storageProvider: 's3', storageConnectionId: 'conn-s3', isPrimary: true })]))
   })
 })
