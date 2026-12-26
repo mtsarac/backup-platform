@@ -47,7 +47,7 @@ public sealed class BackupArtifactServiceTests
         var artifact = new BackupArtifact(Guid.NewGuid(), tenant, Guid.NewGuid(), 100, Hash, Hash, "sha256", Now, "{}", "{}");
         artifact.AddReplica(new BackupReplica(Guid.NewGuid(), tenant, artifact.Id, "local", "default", "k", 100, Hash, "sha256", "Verified", "ReadBack", Now, Now,
             executionLocation: BackupStorageExecutionLocation.Backend));
-        return new BackupArtifactRecord(artifact, runId ?? Guid.NewGuid(), jobId ?? Guid.NewGuid());
+        return new BackupArtifactRecord(artifact, runId ?? Guid.NewGuid(), jobId ?? Guid.NewGuid(), null, null, null, null, null, null);
     }
 
 

@@ -219,7 +219,7 @@ public sealed class ReplicationComplianceUnitTests
             BackupStorageExecutionLocation.Backend, null, missing.StorageConnectionId);
         artifact.AddRepairedReplica(replacement);
 
-        var health = BackupOrchestrator.ToView(run).Replication!;
+        var health = BackupOrchestrator.ToView(run, null).Replication!;
 
         Assert.Equal("Healthy", health.Status);
         Assert.Equal(3, health.VerifiedReplicas);

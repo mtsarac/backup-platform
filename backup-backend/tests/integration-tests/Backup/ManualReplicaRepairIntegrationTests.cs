@@ -580,7 +580,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
 
         Assert.Equal(BackupStatus.Succeeded, reloaded.Status);
         Assert.Empty(reloaded.CurrentAttempt.DestinationOutcomes);
-        var replication = BackupOrchestrator.ToView(reloaded).Replication!;
+        var replication = BackupOrchestrator.ToView(reloaded, null).Replication!;
         Assert.Equal(("Healthy", 1, 1), (replication.Status, replication.VerifiedReplicas, replication.DestinationCount));
     }
 

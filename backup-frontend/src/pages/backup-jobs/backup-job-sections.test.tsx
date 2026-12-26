@@ -470,10 +470,10 @@ describe('editing a section in place', () => {
 })
 
 describe('retention and encryption', () => {
-  it('lets an administrator change retention and says it applies to future backups only', async () => {
+  it('lets an administrator change retention and says it applies to existing backups too', async () => {
     mount()
     await change('Saklama ve şifreleme')
-    const note = 'Yeni süre yalnızca bundan sonraki yedeklere uygulanır; mevcut yedeklerin süresi değişmez.'
+    const note = 'Yeni süre mevcut yedeklere de uygulanır. Süreyi kısaltırsanız daha eski yedekler silinir.'
     expect(screen.queryByText(note)).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Saklama süresi'), { target: { value: String(90 * 86400) } })
     expect(screen.getByText(note)).toBeInTheDocument()

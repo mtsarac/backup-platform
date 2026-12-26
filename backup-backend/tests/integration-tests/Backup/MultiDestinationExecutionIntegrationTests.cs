@@ -240,7 +240,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         Assert.Equal(("google-drive", "Failed", "StorageUnavailable", false), (failed.StorageProvider, failed.State, failed.FailureCode, failed.ObjectMayRemain));
         Assert.All(attempt.DestinationOutcomes.Where(o => o.IsVerified), o => Assert.Contains(artifact.Replicas, r => r.Id == o.ReplicaId));
 
-        var view = BackupOrchestrator.ToView(run);
+        var view = BackupOrchestrator.ToView(run, null);
         Assert.Equal(BackupRunViewStatus.Succeeded, view.Status);
         var replication = view.Replication!;
         Assert.Equal(("Degraded", true, 2, 2, 3), (replication.Status, replication.PolicySatisfied, replication.VerifiedReplicas, replication.RequiredVerifiedReplicas, replication.DestinationCount));
@@ -281,8 +281,8 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         Assert.Equal(("google-drive", BackupReplicaStatus.DeletePending, false), (orphan.StorageProvider, orphan.Status, orphan.IsUsable));
         Assert.Equal(BackupArtifactState.Available, artifact.State);
         await World.AssertUsedAsync(multi.Agent.TenantId, 300);
-        Assert.Equal(2, BackupOrchestrator.ToView(run).Replication!.VerifiedReplicas);
-        Assert.True(BackupOrchestrator.ToView(run).Replication!.Destinations.Single(d => d.StorageProvider == "google-drive").ObjectMayRemain);
+        Assert.Equal(2, BackupOrchestrator.ToView(run, null).Replication!.VerifiedReplicas);
+        Assert.True(BackupOrchestrator.ToView(run, null).Replication!.Destinations.Single(d => d.StorageProvider == "google-drive").ObjectMayRemain);
     }
 
     [Fact]
@@ -294,7 +294,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         await BackupStoreHarness.CompleteAsync(World.RunStore(), claim, Report(multi, T0, 100, new HashSet<string> { "sftp" }), T0);
 
         var run = await ReloadAsync(multi, started.Id);
-        var view = BackupOrchestrator.ToView(run);
+        var view = BackupOrchestrator.ToView(run, null);
         Assert.Equal(BackupStatus.Succeeded, run.Status);
         Assert.Equal(BackupArtifactState.Available, run.CurrentAttempt.Artifacts.Single().State);
         Assert.Equal(("InsufficientReplicas", false, 1), (view.Replication!.Status, view.Replication.PolicySatisfied, view.Replication.VerifiedReplicas));
@@ -315,7 +315,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         Assert.Empty(attempt.Artifacts);
         Assert.Equal(3, attempt.DestinationOutcomes.Count);
         Assert.All(attempt.DestinationOutcomes, outcome => Assert.Equal("Failed", outcome.State));
-        var replication = BackupOrchestrator.ToView(run).Replication!;
+        var replication = BackupOrchestrator.ToView(run, null).Replication!;
         Assert.Equal(("Unavailable", false, 0), (replication.Status, replication.PolicySatisfied, replication.VerifiedReplicas));
         await World.AssertOracleAsync(multi.Agent.TenantId, 0, 0);
         Assert.Empty(await UnreleasedAsync(fixture, multi.Agent.TenantId));
@@ -335,7 +335,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         Assert.Equal(BackupStatus.Failed, run.Status);
         var artifact = Assert.Single(run.CurrentAttempt.Artifacts);
         Assert.Equal(BackupArtifactState.DeletePending, artifact.State);
-        Assert.False(BackupOrchestrator.ToView(run).Attempts.Single().Artifacts.Single().CancelDeleteAllowed);
+        Assert.False(BackupOrchestrator.ToView(run, null).Attempts.Single().Artifacts.Single().CancelDeleteAllowed);
         Assert.All(artifact.Replicas, replica =>
         {
             Assert.False(replica.IsUsable);
@@ -345,8 +345,8 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
             Assert.Equal(BackupReplicaStatus.DeletePending, replica.Status);
             Assert.Equal(T0, replica.DeleteAfter);
         });
-        Assert.Equal(0, artifact.CancelDelete(T0));
-        Assert.Equal("Unavailable", BackupOrchestrator.ToView(run).Replication!.Status);
+        Assert.Equal(0, artifact.CancelDelete(T0, null));
+        Assert.Equal("Unavailable", BackupOrchestrator.ToView(run, null).Replication!.Status);
         await World.AssertUsedAsync(multi.Agent.TenantId, 200);
         await World.AssertNoDriftAsync(multi.Agent.TenantId);
         await using (var context = fixture.CreatePlatformContext())
@@ -443,7 +443,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
             Assert.Equal(BackupReplicaStatus.Available, replica.Status);
         });
         Assert.Equal(BackupReplicaStatus.DeletePending, artifact.Replicas.Single(replica => replica.StorageProvider == "google-drive").Status);
-        Assert.Equal("Degraded", BackupOrchestrator.ToView(run).Replication!.Status);
+        Assert.Equal("Degraded", BackupOrchestrator.ToView(run, null).Replication!.Status);
         await World.AssertUsedAsync(multi.Agent.TenantId, expectedBytes);
         await World.AssertNoDriftAsync(multi.Agent.TenantId);
         await DispatchDeletionsAsync("cleanup", T0);
@@ -538,7 +538,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
 
         Assert.Equal(BackupStatus.Succeeded, reloaded.Status);
         Assert.Empty(reloaded.CurrentAttempt.DestinationOutcomes);
-        var replication = BackupOrchestrator.ToView(reloaded).Replication!;
+        var replication = BackupOrchestrator.ToView(reloaded, null).Replication!;
         Assert.Equal(("Healthy", 1, 1), (replication.Status, replication.VerifiedReplicas, replication.DestinationCount));
     }
 }

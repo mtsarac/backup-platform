@@ -9,7 +9,6 @@ public sealed class BackupArtifact : ITenantOwned
 {
     private IReadOnlyList<BackupReplica>? _replicaView;
     private readonly List<BackupReplica> _replicas = [];
-    private bool _sealed;
     public const string PlainFormat = "v1-plain";
     public const string BpeFormat = "v2-bpe";
     private BackupArtifact() { TenantId = null!; SourceChecksum = null!; ArtifactChecksum = null!; ChecksumAlgorithm = null!; SourceMetadataJson = null!; AppliedOptionsJson = null!; Format = null!; }
@@ -106,7 +105,7 @@ public sealed class BackupArtifact : ITenantOwned
     public void AddReplica(BackupReplica replica)
     {
         ArgumentNullException.ThrowIfNull(replica);
-        if (_sealed) throw new InvalidOperationException("Terminal artifact metadata is immutable.");
+        if (AcceptedAt is not null) throw new InvalidOperationException("Terminal artifact metadata is immutable.");
         if (replica.ArtifactId != Id || replica.TenantId != TenantId || replica.SizeBytes != SizeBytes ||
             replica.Checksum != ArtifactChecksum || replica.ChecksumAlgorithm != ChecksumAlgorithm ||
             _replicas.Any(existing => existing.StorageProvider == replica.StorageProvider && existing.StorageTarget == replica.StorageTarget && existing.Key == replica.Key) ||
@@ -118,7 +117,7 @@ public sealed class BackupArtifact : ITenantOwned
     public void AddRepairedReplica(BackupReplica replica)
     {
         ArgumentNullException.ThrowIfNull(replica);
-        if (!_sealed) throw new InvalidOperationException("Only a sealed artifact can accept a repaired replica.");
+        if (AcceptedAt is null) throw new InvalidOperationException("Only a sealed artifact can accept a repaired replica.");
         if (replica.ArtifactId != Id || replica.TenantId != TenantId || replica.SizeBytes != SizeBytes ||
             replica.Checksum != ArtifactChecksum || replica.ChecksumAlgorithm != ChecksumAlgorithm)
             throw new ArgumentException("Replica does not match its artifact.");
@@ -144,7 +143,7 @@ public sealed class BackupArtifact : ITenantOwned
     public void AddQuarantinedReplica(BackupReplica replica)
     {
         ArgumentNullException.ThrowIfNull(replica);
-        if (!_sealed || replica.ArtifactId != Id || replica.TenantId != TenantId)
+        if (AcceptedAt is null || replica.ArtifactId != Id || replica.TenantId != TenantId)
             throw new ArgumentException("Replica does not match a sealed artifact.");
         replica.Quarantine();
         _replicas.Add(replica);
@@ -153,7 +152,7 @@ public sealed class BackupArtifact : ITenantOwned
     public void AddOrphanReplica(BackupReplica replica, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(replica);
-        if (!_sealed) throw new InvalidOperationException("Only a sealed artifact can accept an orphan replica.");
+        if (AcceptedAt is null) throw new InvalidOperationException("Only a sealed artifact can accept an orphan replica.");
         if (replica.ArtifactId != Id || replica.TenantId != TenantId)
             throw new ArgumentException("Replica does not match its artifact.");
         if (replica.VerificationState == "Verified")
@@ -181,9 +180,7 @@ public sealed class BackupArtifact : ITenantOwned
             throw new InvalidOperationException("A successful artifact requires a verified replica.");
         retention.Validate();
         AcceptedAt = BackupGuard.Timestamp(acceptedAt);
-        RetentionExpiresAt = retention.ExpiresAt(AcceptedAt.Value);
         RetentionGracePeriod = retention.DeleteGracePeriod;
-        _sealed = true;
         QueueOrphanCleanup(acceptedAt);
     }
 
@@ -192,7 +189,6 @@ public sealed class BackupArtifact : ITenantOwned
         if (_replicas.Count == 0 || _replicas.Any(replica => replica.VerificationState == "Verified"))
             throw new ArgumentException("An unsuccessful artifact may only retain cleanup-bound unverified objects.");
         AcceptedAt = BackupGuard.Timestamp(acceptedAt);
-        _sealed = true;
         QueueOrphanCleanup(acceptedAt);
     }
 
@@ -203,12 +199,17 @@ public sealed class BackupArtifact : ITenantOwned
     }
 
     public DateTimeOffset? AcceptedAt { get; private set; }
-    public DateTimeOffset? RetentionExpiresAt { get; private set; }
     public TimeSpan RetentionGracePeriod { get; private set; } = TimeSpan.FromHours(24);
     public DateTimeOffset? RetentionPinnedAt { get; private set; }
-    public DateTimeOffset? RetentionAppliedAt { get; private set; }
 
-    public bool HasExpired(DateTimeOffset now) => RetentionExpiresAt is { } expires && expires <= now;
+    public DateTimeOffset FinishedAt => (IsCopyOnly == true || DatabaseFamilyId is null ? null : BackupFinishedAt) ?? AcceptedAt ?? CreatedAt;
+
+    public bool HasExpired(DateTimeOffset now, BackupRetentionPolicy retention) =>
+        retention.ExpiresAt(FinishedAt) is { } expires && expires < now;
+
+    public DateTimeOffset? RetentionExpiresAt(BackupRetentionPolicy? retention) =>
+        retention is not null && RetentionPinnedAt is null && State is not (BackupArtifactState.Deleted or BackupArtifactState.Unverified)
+            && Replicas.Any(replica => replica.VerificationState == "Verified") ? retention.ExpiresAt(FinishedAt) : null;
 
     public BackupArtifactState State =>
         _replicas.Any(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified") ? BackupArtifactState.Available
@@ -220,28 +221,17 @@ public sealed class BackupArtifact : ITenantOwned
     {
         ArgumentNullException.ThrowIfNull(approvedReplicaIds);
         if (RetentionPinnedAt is not null) return 0;
-        var moved = _replicas.Where(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified"
+        return _replicas.Where(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified"
                 && approvedReplicaIds.Contains(replica.Id)).ToList()
             .Count(replica => replica.RequestDelete(now, BackupDeleteReason.RetentionExpired, RetentionGracePeriod, null));
-        if (!_replicas.Any(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified"))
-            RetentionAppliedAt ??= BackupGuard.Timestamp(now);
-        return moved;
     }
 
-    public bool Withhold(Guid replicaId)
-    {
-        if (_replicas.SingleOrDefault(replica => replica.Id == replicaId) is not { } replica
-            || !replica.CancelDelete() && !replica.RevokeUntouchedDispatch()) return false;
-        RetentionAppliedAt = null;
-        return true;
-    }
+    public bool Withhold(Guid replicaId) =>
+        _replicas.SingleOrDefault(replica => replica.Id == replicaId) is { } replica
+        && (replica.CancelDelete() || replica.RevokeUntouchedDispatch());
 
-    public bool ReturnWithheld(Guid replicaId)
-    {
-        if (_replicas.SingleOrDefault(replica => replica.Id == replicaId) is not { } replica || !replica.ReturnWithheld()) return false;
-        RetentionAppliedAt = null;
-        return true;
-    }
+    public bool ReturnWithheld(Guid replicaId) =>
+        _replicas.SingleOrDefault(replica => replica.Id == replicaId) is { } replica && replica.ReturnWithheld();
 
     public int Teardown(DateTimeOffset now, BackupDeleteReason reason) =>
         _replicas.Count(replica => replica.TakeForTeardown(now, reason, RetentionGracePeriod));
@@ -255,11 +245,12 @@ public sealed class BackupArtifact : ITenantOwned
             : BackupArtifactDeleteOutcome.AlreadyInProgress;
     }
 
-    public int CancelDelete(DateTimeOffset now, BackupDeleteReason? onlyReason = null)
+    public int CancelDelete(DateTimeOffset now, BackupRetentionPolicy? retention, BackupDeleteReason? onlyReason = null)
     {
         var automatic = _replicas.Any(replica => replica.Status == BackupReplicaStatus.DeletePending && replica.DeleteReason == BackupDeleteReason.RetentionExpired);
         var restored = _replicas.Count(replica => replica.CancelDelete(onlyReason));
-        if (restored > 0 && onlyReason is null && (automatic || HasExpired(now))) RetentionPinnedAt ??= BackupGuard.Timestamp(now);
+        if (restored > 0 && onlyReason is null && (automatic || retention is { } policy && HasExpired(now, policy)))
+            RetentionPinnedAt ??= BackupGuard.Timestamp(now);
         return restored;
     }
     internal bool SameResult(BackupArtifact other) => SizeBytes == other.SizeBytes && SourceChecksum == other.SourceChecksum &&

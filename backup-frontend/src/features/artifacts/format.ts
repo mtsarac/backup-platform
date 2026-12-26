@@ -1,3 +1,5 @@
+import { formatDateTime } from '@/lib/format'
+import { statusLabel } from '@/lib/status'
 import { tx } from '@/lib/i18n'
 import type { BackupArtifact } from './types'
 
@@ -5,6 +7,19 @@ export function artifactState(artifact: { state: string; replicas: { status: str
   if (artifact.state === 'Deleted') return 'Deleted'
   if (['DeletePending', 'Deleting'].includes(artifact.state) && artifact.replicas.some((replica) => replica.status === 'DeleteFailed')) return 'DeleteFailed'
   return artifact.state
+}
+
+export function retentionFact(artifact: {
+  retentionExpiresAt?: string | null; retentionPinnedAt?: string | null; state: string
+  replicas: readonly { verificationState: string }[]
+}, protectionOwnRow = false): { label: string; value: string } {
+  if (artifact.retentionExpiresAt) return { label: tx("Saklama süresi sonu"), value: formatDateTime(artifact.retentionExpiresAt) }
+  if (artifact.retentionPinnedAt) return protectionOwnRow
+    ? { label: tx("Saklama süresi sonu"), value: '-' }
+    : { label: tx("Otomatik silme koruması"), value: tx("Etkin · {0}", { "0": formatDateTime(artifact.retentionPinnedAt) }) }
+  if (artifact.state === 'Deleted') return { label: tx("Durum"), value: statusLabel('general', 'Deleted') }
+  if (!artifact.replicas.some(replica => replica.verificationState === 'Verified')) return { label: tx("Saklama süresi sonu"), value: '-' }
+  return { label: tx("Saklama süresi sonu"), value: tx('Otomatik silme kapalı') }
 }
 
 export function deletionInProgress(artifact: BackupArtifact): boolean {

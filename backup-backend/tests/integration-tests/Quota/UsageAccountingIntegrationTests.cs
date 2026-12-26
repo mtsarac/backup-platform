@@ -237,7 +237,7 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
 
         await _world.ChangeArtifactAsync(artifactId, artifact => artifact.RequestDelete(QuotaWorld.T0, null));
         await _world.AssertUsedAsync(agent.TenantId, 0);
-        await _world.ChangeArtifactAsync(artifactId, artifact => Assert.Equal(2, artifact.CancelDelete(QuotaWorld.T0)));
+        await _world.ChangeArtifactAsync(artifactId, artifact => Assert.Equal(2, artifact.CancelDelete(QuotaWorld.T0, null)));
         await _world.AssertUsedAsync(agent.TenantId, 4 * Gb);
         await _world.AssertOracleAsync(agent.TenantId, 2 * Gb, 4 * Gb);
 
@@ -246,7 +246,7 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
             artifact.RequestDelete(QuotaWorld.T0, null);
             Assert.True(UsageTestKit.ReplicaOf(artifact, "central").BeginDelete(Guid.NewGuid(), "node-a", Due, Lease));
         });
-        await _world.ChangeArtifactAsync(artifactId, artifact => Assert.Equal(1, artifact.CancelDelete(Due)));
+        await _world.ChangeArtifactAsync(artifactId, artifact => Assert.Equal(1, artifact.CancelDelete(Due, null)));
 
         await _world.AssertUsedAsync(agent.TenantId, 4 * Gb);
         await _world.AssertOracleAsync(agent.TenantId, 2 * Gb, 4 * Gb);

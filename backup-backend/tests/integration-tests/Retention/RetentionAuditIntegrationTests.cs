@@ -103,8 +103,6 @@ public sealed class RetentionAuditIntegrationTests(PostgreSqlFixture fixture) : 
         Assert.Equal(before.Status, after.Status);
         Assert.Equal(before.DeleteLeaseToken, after.DeleteLeaseToken);
         Assert.Null(after.DeletedAt);
-        if (action == AuditActions.BackupArtifactRetentionApplied)
-            Assert.Null((await world.ArtifactAsync(backup.ArtifactId)).RetentionAppliedAt);
         Assert.DoesNotContain(await EventsAsync(target), e => e.Action == action);
     }
 

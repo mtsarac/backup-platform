@@ -117,11 +117,11 @@ public sealed class BackupScheduleServiceMappingTests
         Fail(run, BackupFailureCodes.DatabaseUnavailable, Now.AddHours(1).AddMinutes(1));
         Assert.True(run.StartScheduledRetry(Guid.NewGuid(), Now.AddHours(2)));
 
-        var view = BackupOrchestrator.ToView(run);
+        var view = BackupOrchestrator.ToView(run, null);
 
         Assert.Equal((BackupTriggerView.Scheduled, Now.AddHours(1), 12d), (view.TriggerType, view.ScheduledFor, view.ScheduleDelaySeconds));
         Assert.Equal([BackupTriggerView.Scheduled, BackupTriggerView.AutomaticRetry], view.Attempts.OrderBy(a => a.Number).Select(a => a.Trigger));
-        var manual = BackupOrchestrator.ToView(NewRun());
+        var manual = BackupOrchestrator.ToView(NewRun(), null);
         Assert.Equal((BackupTriggerView.Manual, null, null), (manual.TriggerType, manual.ScheduledFor, manual.ScheduleDelaySeconds));
         Assert.Equal(BackupTriggerView.Manual, Assert.Single(manual.Attempts).Trigger);
     }
@@ -134,7 +134,7 @@ public sealed class BackupScheduleServiceMappingTests
         run.QueueFirstAttempt(Guid.NewGuid(), run.CreatedAt);
         Assert.True(run.ExpireUnclaimed(Now.AddHours(3)));
 
-        var view = BackupOrchestrator.ToView(run);
+        var view = BackupOrchestrator.ToView(run, null);
 
         Assert.Equal((BackupFailureCodes.ScheduleGraceExpired, BackupRunViewStatus.Cancelled), (view.ReasonCode, view.Status));
         Assert.Contains("grace period", view.Reason);

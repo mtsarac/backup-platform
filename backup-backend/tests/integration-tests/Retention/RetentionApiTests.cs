@@ -103,13 +103,12 @@ public sealed class RetentionApiTests(PostgreSqlFixture fixture) : IClassFixture
     }
 
     [Fact]
-    public async Task ChangingTheJobPolicyNeverRewritesAnExistingRunOrBackupButANewRunSnapshotsTheNewPolicy()
+    public async Task ChangingTheJobPolicyNeverRewritesAnExistingRunSnapshotButMovesTheExpiryOfEveryExistingBackup()
     {
         var clock = new MutableClock(new DateTimeOffset(2026, 10, 5, 8, 30, 0, TimeSpan.Zero));
         await using var scenario = await CreateAsync(fixture, clock: clock);
         var jobId = await CreateJobAsync(scenario, Policy(true, 7200, 3600));
         var first = await AcceptBackupAsync(scenario, jobId);
-        var expiresAt = first.AcceptedAt + TimeSpan.FromHours(2);
 
         using var change = await PutRetentionAsync(scenario, jobId, Policy(keepForSeconds: 36000, deleteGracePeriodSeconds: 7200));
         Assert.Equal(HttpStatusCode.OK, change.StatusCode);
@@ -118,8 +117,7 @@ public sealed class RetentionApiTests(PostgreSqlFixture fixture) : IClassFixture
 
         var firstRun = await scenario.RunAsync(first.RunId);
         Assert.Equal((true, 7200d, 3600d), Read(firstRun));
-        var firstArtifact = ArtifactOf(firstRun);
-        Assert.Equal(expiresAt, firstArtifact.GetProperty("retentionExpiresAt").GetDateTimeOffset());
+        Assert.Equal(first.AcceptedAt + TimeSpan.FromHours(10), ArtifactOf(firstRun).GetProperty("retentionExpiresAt").GetDateTimeOffset());
         var secondRun = await scenario.RunAsync(second.RunId);
         Assert.Equal((true, 36000d, 7200d), Read(secondRun));
         Assert.Equal(second.AcceptedAt + TimeSpan.FromHours(10), ArtifactOf(secondRun).GetProperty("retentionExpiresAt").GetDateTimeOffset());
@@ -323,6 +321,39 @@ public sealed class RetentionApiTests(PostgreSqlFixture fixture) : IClassFixture
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, unknownDelete.StatusCode);
+    }
+
+    [Fact]
+    public async Task StartAnswerReplayCarriesTheCurrentRetentionDate()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        await using var scenario = await CreateAsync(fixture, WorkerConfiguration(root));
+        var jobId = await CreateJobAsync(scenario, Policy(true, 7 * 86400d, 3600));
+        const string key = "start-replay-retention-date";
+        using var started = await scenario.StartRawAsync(jobId, key);
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+        var runId = AgentWorld.ReadJson(started).GetProperty("id").GetGuid();
+        var claim = await scenario.ClaimAsync();
+        Assert.Equal(runId, claim.RunId);
+        await scenario.StartAttemptAsync(claim);
+        var objectKey = ManagedKey(scenario, jobId, claim);
+        var path = Path.Combine(root, objectKey.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, new string('b', 1024));
+        var request = scenario.SuccessRequest(claim);
+        using var completed = await scenario.CompleteRawAsync(claim, request with
+        {
+            Artifact = request.Artifact! with { Replicas = [request.Artifact!.Replicas[0] with { Key = objectKey }] }
+        });
+        Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
+        var acceptedAt = ArtifactOf(await scenario.RunAsync(runId)).GetProperty("acceptedAt").GetDateTimeOffset();
+
+        using var changed = await PutRetentionAsync(scenario, jobId, Policy(true, 3 * 86400d, 3600));
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+
+        using var replayed = await scenario.StartRawAsync(jobId, key);
+        Assert.Equal(HttpStatusCode.OK, replayed.StatusCode);
+        Assert.Equal(acceptedAt.AddDays(3), ArtifactOf(AgentWorld.ReadJson(replayed)).GetProperty("retentionExpiresAt").GetDateTimeOffset());
     }
 
     private static (bool Enabled, double Keep, double Grace) Read(JsonElement view)

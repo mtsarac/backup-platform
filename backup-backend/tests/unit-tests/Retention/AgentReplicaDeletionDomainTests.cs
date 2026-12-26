@@ -52,7 +52,7 @@ public sealed class AgentReplicaDeletionDomainTests
         Assert.Null(replica.DeleteLeaseToken);
         Assert.Equal("agent_unavailable", replica.DeleteFailureCode);
         Assert.Equal(Now.AddMinutes(1), replica.DeleteNextAttemptAt);
-        Assert.Equal(0, artifact.CancelDelete(Now));
+        Assert.Equal(0, artifact.CancelDelete(Now, null));
         Assert.False(replica.BeginDelete(Guid.NewGuid(), "backend", Now.AddDays(1), Lease));
         Assert.False(replica.DispatchAgentDeletion(Guid.NewGuid(), Now, Now.AddMinutes(1)));
     }

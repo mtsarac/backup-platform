@@ -150,7 +150,6 @@ public sealed class RetentionServiceTests
             Assert.Equal(new RetentionCycleResult(0, 0, 0, 0, 0, 0), result);
             Assert.True(world.Exists(backup.Key));
             Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(backup.ReplicaId)).Status);
-            Assert.Null((await world.ArtifactAsync(backup.ArtifactId)).RetentionExpiresAt);
         });
     }
 
@@ -447,8 +446,8 @@ public sealed class RetentionServiceTests
             var later = await world.SeedMoreAsync(seeded, A + TimeSpan.FromHours(1));
             var first = await world.ArtifactAsync(seeded.Backup.ArtifactId);
             var second = await world.ArtifactAsync(later.ArtifactId);
-            Assert.Equal(A + TimeSpan.FromHours(2), first.RetentionExpiresAt);
-            Assert.Equal(A + TimeSpan.FromHours(1) + TimeSpan.FromDays(30), second.RetentionExpiresAt);
+            Assert.Equal(A, first.FinishedAt);
+            Assert.Equal(A + TimeSpan.FromHours(1), second.FinishedAt);
 
             var service = world.Service("node-a", clock);
             var result = await CycleAsync(service, clock, A + TimeSpan.FromHours(2));

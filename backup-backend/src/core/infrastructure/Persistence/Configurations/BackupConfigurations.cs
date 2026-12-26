@@ -251,8 +251,7 @@ internal sealed class BackupArtifactConfiguration : IEntityTypeConfiguration<Bac
             table.HasCheckConstraint("ck_backup_artifact_size", "\"SizeBytes\" > 0");
             table.HasCheckConstraint("ck_backup_artifact_type", "\"BackupType\" IN ('Full','Differential','TransactionLog')");
             table.HasCheckConstraint("ck_backup_artifact_checksums", "\"ChecksumAlgorithm\" = 'sha256' AND \"SourceChecksum\" ~ '^[0-9a-f]{64}$' AND \"ArtifactChecksum\" ~ '^[0-9a-f]{64}$'");
-            table.HasCheckConstraint("ck_backup_artifact_retention", "\"RetentionGracePeriod\" BETWEEN interval '1 second' AND interval '365 days' " +
-                "AND (\"RetentionExpiresAt\" IS NULL OR (\"AcceptedAt\" IS NOT NULL AND \"RetentionExpiresAt\" > \"AcceptedAt\"))");
+            table.HasCheckConstraint("ck_backup_artifact_retention", "\"RetentionGracePeriod\" BETWEEN interval '1 second' AND interval '365 days'");
             table.HasCheckConstraint("ck_backup_artifact_encryption", "(\"Format\" = 'v1-plain' AND \"EncryptionKeyId\" IS NULL AND \"EncryptionKeyVersion\" IS NULL AND \"EncryptionWrappedDekBase64\" IS NULL AND \"EncryptionRecipientsJson\" IS NULL) OR " +
                 "(\"Format\" = 'v2-bpe' AND \"EncryptionKeyId\" IS NOT NULL AND \"EncryptionKeyVersion\" >= 1 AND \"EncryptionWrappedDekBase64\" IS NOT NULL)");
             table.HasCheckConstraint("ck_backup_artifact_chain_lsn",
@@ -277,12 +276,9 @@ internal sealed class BackupArtifactConfiguration : IEntityTypeConfiguration<Bac
         builder.Property(artifact => artifact.ForkPointLsn).HasColumnType("numeric(25,0)");
         builder.Property(artifact => artifact.RecoveryModel).HasMaxLength(16);
         builder.Property(artifact => artifact.SourceDatabaseName).HasMaxLength(128);
-        builder.Property<bool>("_sealed").HasColumnName("Sealed");
         builder.Property(artifact => artifact.RetentionGracePeriod).HasDefaultValue(TimeSpan.FromHours(24));
         builder.Ignore(artifact => artifact.State);
         builder.Ignore(artifact => artifact.ChainMetadata);
-        builder.HasIndex(artifact => artifact.RetentionExpiresAt).HasDatabaseName("ix_backup_artifacts_retention_due")
-            .HasFilter("\"RetentionExpiresAt\" IS NOT NULL AND \"RetentionPinnedAt\" IS NULL AND \"RetentionAppliedAt\" IS NULL");
         builder.HasIndex(artifact => new { artifact.TenantId, artifact.AttemptId }).IsUnique();
         builder.HasIndex(artifact => new { artifact.TenantId, artifact.ChainId });
         builder.HasOne<BackupChain>().WithMany()

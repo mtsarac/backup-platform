@@ -307,7 +307,7 @@ export function RetentionQuestion({ form, headingLevel }: Props) {
         ...retentionPresets.map(([seconds]) => ({ text: keepForLabel(seconds), pressed: retention.enabled && retention.keepForSeconds === seconds, onSelect: () => setRetention({ ...retention, enabled: true, keepForSeconds: seconds }) })),
         { text: tx('Hiç silinmesin'), pressed: !retention.enabled, onSelect: () => setRetention({ ...retention, enabled: false }) },
       ]} />}
-      {form.job && JSON.stringify(retention) !== JSON.stringify(saved.retention) && <p className="text-sm text-muted-foreground md:col-span-2">{tx("Yeni süre yalnızca bundan sonraki yedeklere uygulanır; mevcut yedeklerin süresi değişmez.")}</p>}
+      {form.job && JSON.stringify(retention) !== JSON.stringify(saved.retention) && <p className="text-sm text-muted-foreground md:col-span-2">{tx("Yeni süre mevcut yedeklere de uygulanır. Süreyi kısaltırsanız daha eski yedekler silinir.")}</p>}
     </FormGrid>
   </Question>
 }

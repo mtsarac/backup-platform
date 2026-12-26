@@ -39,7 +39,7 @@ import { ArtifactVerificationSection } from '@/features/restores/verification'
 import { useRestorePoints, useRestores } from '@/features/restores/hooks'
 import { backupFacts } from '@/features/artifacts/backup-facts'
 import { restoreIneligibility } from '@/features/artifacts/restore-eligibility'
-import { artifactState, deletionInProgress } from '@/features/artifacts/format'
+import { artifactState, deletionInProgress, retentionFact } from '@/features/artifacts/format'
 import { artifactRestoreEndAt } from '@/features/artifacts/restore-end'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { Breadcrumbs } from '@/components/ui/page-header'
@@ -79,8 +79,8 @@ function runTechnicalItems(run: BackupRun): TechnicalItem[] {
     { label: tx("Yeniden deneme ilk gecikmesi"), value: formatSeconds(retry.policy.initialDelaySeconds) },
     { label: tx("Yeniden deneme üst gecikmesi"), value: formatSeconds(retry.policy.maxDelaySeconds) },
     { label: tx("Geri çekilme"), value: tx("{0} · Jitter {1}", { "0": retry.policy.backoff, "1": retry.policy.jitter }) },
-    { label: tx("Saklama"), value: retention?.enabled ? formatSeconds(retention.keepForSeconds) : tx('Otomatik silme kapalı') },
-    { label: tx("Silme bekleme süresi"), value: retention?.enabled ? formatSeconds(retention.deleteGracePeriodSeconds) : '-' },
+    { label: tx("{0} (yedekleme sırasındaki ayar)", { "0": tx("Saklama") }), value: retention?.enabled ? formatSeconds(retention.keepForSeconds) : tx('Otomatik silme kapalı') },
+    { label: tx("{0} (yedekleme sırasındaki ayar)", { "0": tx("Silme bekleme süresi") }), value: retention?.enabled ? formatSeconds(retention.deleteGracePeriodSeconds) : '-' },
   ]
 }
 
@@ -256,6 +256,7 @@ function BackupDetail({ id }: { id: string }) {
   ]
   const latest = run?.attempts.at(-1)
   const failureCode = run && (run.reasonCode ?? run.retry.lastFailureCode ?? (run.status === 'AgentLost' ? 'AgentLost' : null))
+  const shownRetention = artifact ? retentionFact(artifact) : { label: tx("Saklama"), value: '-' }
   const failure = describeFailure(failureCode)
   const chainBroken = failureCode === 'ChainBroken'
   const broken = run?.chain?.admissionState === 'Broken' ? describeFailure(run.chain.brokenReason) : undefined
@@ -332,7 +333,7 @@ function BackupDetail({ id }: { id: string }) {
                   <Fact label={tx("Boyut")}>{artifact ? formatBytes(artifact.sizeBytes) : '-'}</Fact>
                   <Fact label={tx("Yedek türü")}>{statusLabel('backupType', run.backupType)}</Fact>
                   <Fact label={tx("Zincir")}>{run.chain ? <span className="flex flex-wrap items-center gap-2"><StatusBadge status={run.chain.admissionState} domain="chainState" /><Button variant="ghost" size="sm" onClick={() => setTab('chain')}>{tx("Zinciri göster")}</Button></span> : tx("Zincire ait değil")}</Fact>
-                  <Fact label={tx("Saklama")}>{artifact?.retentionExpiresAt ? formatDateTime(artifact.retentionExpiresAt) : run.retention?.enabled ? formatSeconds(run.retention.keepForSeconds) : tx('Otomatik silme kapalı')}</Fact>
+                  <Fact label={shownRetention.label}>{shownRetention.value}</Fact>
                 </Facts>
               </Section>
             </>}

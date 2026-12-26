@@ -6,7 +6,7 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Fact, Facts, Section, SettingRow, SettingRows } from '@/components/ui/section'
 import { describeFailure } from '@/lib/api/failure-messages'
-import { artifactState, deletionReason } from './format'
+import { artifactState, deletionReason, retentionFact } from './format'
 import { executionLocationLabel, storageProviderLabel } from '@/features/storage-connections/labels'
 import type { BackupArtifact, BackupReplica } from './types'
 import { formatBytes, formatDateTime } from '@/lib/format'
@@ -38,7 +38,7 @@ export function ArtifactRetention({ artifact }: { artifact: ArtifactPresentation
   useLanguage()
   return <Section title={tx("Saklama ve silme")}>
     <SettingRows>
-      <SettingRow name={tx("Saklama süresi sonu")} value={artifact.retentionExpiresAt ? formatDateTime(artifact.retentionExpiresAt) : tx('Süre sınırı yok')} />
+      <SettingRow name={tx("Saklama süresi sonu")} value={retentionFact(artifact, true).value} />
       <SettingRow name={tx("Otomatik silme koruması")} value={artifact.retentionPinnedAt ? tx("Etkin · {0}", { "0": formatDateTime(artifact.retentionPinnedAt) }) : tx('Yok')} />
       {artifact.deleteAfter && <SettingRow name={tx("Fiziksel silme en erken")} value={formatDateTime(artifact.deleteAfter)} />}
       {artifact.deleteReason && <SettingRow name={tx("Silme nedeni")} value={deletionReason(artifact.deleteReason)} />}

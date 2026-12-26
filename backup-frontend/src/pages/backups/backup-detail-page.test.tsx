@@ -521,3 +521,148 @@ describe('run detail backup type and chain', () => {
     expect(result.violations).toEqual([])
   })
 })
+
+it('labels the artifact expiry date as the earliest automatic deletion', async () => {
+  const base = makeRun()
+  const artifact: BackupArtifact = {
+    id: 'artifact-1', backupType: 'Full', state: 'Available', sizeBytes: 1024,
+    sourceChecksum: 'sha256-test', artifactChecksum: 'sha256-test', checksumAlgorithm: 'sha256',
+    createdAt: '2026-10-05T10:00:00Z', acceptedAt: '2026-10-05T10:02:00Z',
+    retentionExpiresAt: '2026-11-05T10:02:00Z', retentionPinnedAt: null, deleteAfter: null, deleteReason: null,
+    runId: 'run-id', jobId: 'job-id', attemptId: 'attempt-id', cancelDeleteAllowed: false,
+    replicas: [],
+  }
+  state.query.data = makeRun({ status: 'Succeeded', attempts: [{ ...base.attempts[0]!, status: 'Succeeded', artifacts: [artifact] }] })
+  const { container } = renderDetail()
+  expect(screen.getByText('En erken otomatik silinme')).toBeInTheDocument()
+  expect(screen.getByText(formatDateTime('2026-11-05T10:02:00Z'))).toBeInTheDocument()
+  const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
+  expect(result.violations).toEqual([])
+})
+
+describe('run detail retention facts', () => {
+  const artifact = (patch: Partial<BackupArtifact> = {}): BackupArtifact => ({
+    id: 'artifact-1', backupType: 'Full', state: 'Available', sizeBytes: 1024,
+    sourceChecksum: 'sha256-test', artifactChecksum: 'sha256-test', checksumAlgorithm: 'sha256',
+    createdAt: '2026-10-05T10:00:00Z', acceptedAt: '2026-10-05T10:02:00Z',
+    retentionExpiresAt: '2026-11-05T10:02:00Z', retentionPinnedAt: null, deleteAfter: null, deleteReason: null,
+    runId: 'run-id', jobId: 'job-id', attemptId: 'attempt-id', cancelDeleteAllowed: false,
+    replicas: [{ id: 'replica-1', storageProvider: 'local', storageTarget: 'default', key: 'k', sizeBytes: 1024,
+      checksum: 'sha256-test', checksumAlgorithm: 'sha256', createdAt: '2026-10-05T10:00:00Z',
+      status: 'Available', verificationState: 'Verified', verificationMethod: 'ReadBack', usable: true,
+      verifiedAt: '2026-10-05T10:01:00Z', deleteAttempts: 0, deletionExecutor: 'agent-a', waitingForAgent: false }],
+    ...patch,
+  })
+  const withArtifact = (value: BackupArtifact) => {
+    const base = makeRun()
+    state.query.data = makeRun({ status: 'Succeeded', attempts: [{ ...base.attempts[0]!, status: 'Succeeded', artifacts: [value] }] })
+  }
+  const factValue = (label: string) => within(within(screen.getByRole('region', { name: 'Yedekleme denemesi özeti' })).getByText(label).parentElement!).getByRole('definition')
+  const snapshot = { enabled: true, keepForSeconds: 365 * 86400, deleteGracePeriodSeconds: 86400 }
+
+  it('says automatic deletion is off instead of the run snapshot when retention is off', () => {
+    const base = makeRun()
+    state.query.data = makeRun({
+      status: 'Succeeded', retention: snapshot,
+      attempts: [{ ...base.attempts[0]!, status: 'Succeeded', artifacts: [artifact({ retentionExpiresAt: null })] }],
+    })
+    renderDetail()
+    expect(factValue('En erken otomatik silinme')).toHaveTextContent('Otomatik silme kapalı')
+    expect(screen.queryByText('8760 sa 0 dk 0 sn')).not.toBeInTheDocument()
+  })
+
+  it('names the technical retention rows as settings from the time of the backup', async () => {
+    withArtifact(artifact({ retentionExpiresAt: null }))
+    state.query.data = { ...state.query.data!, retention: snapshot }
+    renderDetail()
+    fireEvent.click(screen.getByRole('tab', { name: 'Teknik ayrıntılar' }))
+    const region = screen.getByRole('region', { name: 'Yedekleme denemesi ayrıntıları' })
+    await userEvent.click(within(region).getByRole('button', { name: 'Teknik ayrıntılar' }))
+    expect(within(screen.getByRole('region', { name: 'Teknik ayrıntılar' })).getByText(/Saklama \(yedekleme sırasındaki ayar\)/)).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Teknik ayrıntılar' })).getByText(/Silme bekleme süresi \(yedekleme sırasındaki ayar\)/)).toBeInTheDocument()
+  })
+
+  it('shows protection for a pinned backup instead of a deletion date', () => {
+    withArtifact(artifact({ retentionPinnedAt: '2026-10-05T10:02:00Z', retentionExpiresAt: null }))
+    renderDetail()
+    expect(factValue('Otomatik silme koruması')).toHaveTextContent(`Etkin · ${formatDateTime('2026-10-05T10:02:00Z')}`)
+    expect(screen.queryByText('Otomatik silme kapalı')).not.toBeInTheDocument()
+  })
+
+  it('shows the deleted state for a fully deleted backup', () => {
+    withArtifact(artifact({ state: 'Deleted', retentionExpiresAt: null }))
+    renderDetail()
+    expect(factValue('Durum')).toHaveTextContent('Silindi')
+    expect(screen.queryByText('Otomatik silme kapalı')).not.toBeInTheDocument()
+  })
+
+  it('shows a dash for an unsuccessful attempt with no backup', () => {
+    state.query.data = makeRun({ status: 'Failed', retention: snapshot })
+    renderDetail()
+    expect(factValue('Saklama')).toHaveTextContent('-')
+    expect(screen.queryByText('Otomatik silme kapalı')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['Unverified', 'Unverified'],
+    ['DeletePending', 'DeletePending'],
+  ] as const)('shows a dash for %s without a verified copy', (state, replicaStatus) => {
+    withArtifact(artifact({ state, retentionExpiresAt: null,
+      replicas: [{ id: 'replica-1', storageProvider: 'local', storageTarget: 'default', key: 'k', sizeBytes: 1024,
+        checksum: 'sha256-test', checksumAlgorithm: 'sha256', createdAt: '2026-10-05T10:00:00Z',
+        status: replicaStatus, verificationState: 'Unverified', verificationMethod: 'None', usable: false,
+        verifiedAt: null, deleteAttempts: 0, deletionExecutor: 'agent-a', waitingForAgent: false }] }))
+    renderDetail()
+    expect(factValue('En erken otomatik silinme')).toHaveTextContent('-')
+    expect(screen.queryByText('Otomatik silme kapalı')).not.toBeInTheDocument()
+  })
+})
+
+describe('artifact retention card', () => {
+  const artifact = (patch: Partial<BackupArtifact> = {}): BackupArtifact => ({
+    id: 'artifact-1', backupType: 'Full', state: 'Available', sizeBytes: 1024,
+    sourceChecksum: 'sha256-test', artifactChecksum: 'sha256-test', checksumAlgorithm: 'sha256',
+    createdAt: '2026-10-05T10:00:00Z', acceptedAt: '2026-10-05T10:02:00Z',
+    retentionExpiresAt: '2026-11-05T10:02:00Z', retentionPinnedAt: null, deleteAfter: null, deleteReason: null,
+    runId: 'run-id', jobId: 'job-id', attemptId: 'attempt-id', cancelDeleteAllowed: false,
+    replicas: [{ id: 'replica-1', storageProvider: 'local', storageTarget: 'default', key: 'k', sizeBytes: 1024,
+      checksum: 'sha256-test', checksumAlgorithm: 'sha256', createdAt: '2026-10-05T10:00:00Z',
+      status: 'Available', verificationState: 'Verified', verificationMethod: 'ReadBack', usable: true,
+      verifiedAt: '2026-10-05T10:01:00Z', deleteAttempts: 0, deletionExecutor: 'agent-a', waitingForAgent: false }],
+    ...patch,
+  })
+  const settingValue = (label: string) => within(within(screen.getByRole('region', { name: 'Saklama ve silme' })).getByText(label).parentElement!).getByRole('definition')
+  const renderCard = (value: BackupArtifact) => {
+    const base = makeRun()
+    state.query.data = makeRun({ status: 'Succeeded', attempts: [{ ...base.attempts[0]!, status: 'Succeeded', artifacts: [value] }] })
+    renderDetail()
+    fireEvent.click(screen.getByRole('tab', { name: 'Dosya işlemleri' }))
+  }
+
+  it('shows the date when automatic deletion is scheduled', () => {
+    renderCard(artifact())
+    expect(settingValue('En erken otomatik silinme')).toHaveTextContent(formatDateTime('2026-11-05T10:02:00Z'))
+  })
+
+  it('shows a dash for a pinned backup because its protection has its own row', () => {
+    renderCard(artifact({ retentionPinnedAt: '2026-10-05T10:02:00Z', retentionExpiresAt: null }))
+    expect(settingValue('En erken otomatik silinme')).toHaveTextContent('-')
+    expect(settingValue('Otomatik silme koruması')).toHaveTextContent(`Etkin · ${formatDateTime('2026-10-05T10:02:00Z')}`)
+  })
+
+  it('shows the deleted state for a fully deleted backup', () => {
+    renderCard(artifact({ state: 'Deleted', retentionExpiresAt: null }))
+    expect(settingValue('En erken otomatik silinme')).toHaveTextContent('Silindi')
+  })
+
+  it('shows a dash for an artifact without a verified copy', () => {
+    renderCard(artifact({ state: 'Unverified', retentionExpiresAt: null,
+      replicas: [{ ...artifact().replicas[0]!, verificationState: 'Unverified', verificationMethod: 'None', usable: false, verifiedAt: null, status: 'DeletePending' }] }))
+    expect(settingValue('En erken otomatik silinme')).toHaveTextContent('-')
+  })
+
+  it('says automatic deletion is off when retention is disabled', () => {
+    renderCard(artifact({ retentionExpiresAt: null }))
+    expect(settingValue('En erken otomatik silinme')).toHaveTextContent('Otomatik silme kapalı')
+  })
+})

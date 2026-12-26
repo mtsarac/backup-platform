@@ -16,7 +16,7 @@ export function ArtifactTechnical({ artifact, extraItems = [] }: { artifact: Bac
     { label: tx('Boyut (bayt)'), value: String(artifact.sizeBytes) },
     { label: tx('Oluşturulma'), value: formatDateTime(artifact.createdAt) },
     { label: tx('Kabul edilme'), value: formatDateTime(artifact.acceptedAt) },
-    ...(artifact.retentionExpiresAt ? [{ label: tx('Saklama süresi sonu'), value: artifact.retentionExpiresAt }] : []),
+    ...(artifact.retentionExpiresAt ? [{ label: tx('Saklama süresi sonu'), value: formatDateTime(artifact.retentionExpiresAt) }] : []),
     ...(artifact.retentionPinnedAt ? [{ label: tx('Otomatik silme koruması'), value: formatDateTime(artifact.retentionPinnedAt) }] : []),
     ...(!deletionInProgress(artifact) && artifact.deleteAfter ? [{ label: tx('Fiziksel silme en erken'), value: formatDateTime(artifact.deleteAfter) }] : []),
     { label: tx('Silme nedeni'), value: deletionReason(artifact.deleteReason) },
