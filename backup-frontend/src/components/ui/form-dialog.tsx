@@ -8,7 +8,7 @@ import type { ErrorScope } from '@/lib/api/failure-messages'
 
 export function FormDialog({ title, description, submitLabel, pendingLabel, pending, error, errorScope, disabled, destructive, size = 'lg', finalFocus, onSubmit, onClose, children }: {
   title: string; description?: ReactNode; submitLabel: string; pendingLabel: string; pending: boolean; error?: unknown; errorScope?: ErrorScope
-  disabled?: boolean; destructive?: boolean; size?: 'lg' | 'xl'; finalFocus?: () => boolean; onSubmit: () => void; onClose: () => void; children: ReactNode
+  disabled?: boolean; destructive?: boolean; size?: 'lg' | 'xl'; finalFocus?: () => HTMLElement | null | undefined; onSubmit: () => void; onClose: () => void; children: ReactNode
 }) {
   useLanguage()
   function submit(event: FormEvent) { event.preventDefault(); event.stopPropagation(); if (!pending && !disabled) onSubmit() }

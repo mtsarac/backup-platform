@@ -361,6 +361,14 @@ describe('editing a section in place', () => {
     expect(sentBody().configuration.trustServerCertificate).toBe(true)
   })
 
+  it('shows certificate trust unchecked and disabled when a saved job has encryption off', async () => {
+    mount([withConfiguration({ encrypt: false, trustServerCertificate: true })])
+    await change('Kaynak')
+    const form = within(screen.getByRole('form', { name: 'Kaynak' }))
+    expect(form.getByRole('checkbox', { name: 'Bu sunucunun sertifikasına yine de güven' })).not.toBeChecked()
+    expect(form.getByRole('checkbox', { name: 'Bu sunucunun sertifikasına yine de güven' })).toBeDisabled()
+  })
+
   it('rejects an empty host and a missing login instead of saving', async () => {
     mount()
     await change('Kaynak')

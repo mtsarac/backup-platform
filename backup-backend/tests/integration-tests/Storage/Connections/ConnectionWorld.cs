@@ -63,7 +63,7 @@ internal sealed class ConnectionWorld(PostgreSqlFixture database)
 
     public StorageConnectionService Service(ISecretStore? secrets = null) => new(
         Store(), Store(), VaultProvider.Catalog(), secrets ?? Secrets(), [new AgentSideConnectionTester(StorageProviderTypes.Local), new VaultTester()], TimeProvider.System,
-        NullLogger<StorageConnectionService>.Instance);
+        NullLogger<StorageConnectionService>.Instance, new AllowAllLocalAgents());
 
     public async Task<StorageActor> PlatformActorAsync() => new(await Quota.ActorAsync(), AuditActorKind.PlatformAdmin);
 

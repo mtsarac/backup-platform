@@ -9,7 +9,7 @@ import { loginErrors } from './database-login-validation'
 import type { DatabaseLogin } from './types'
 import { runDesktopAction } from '@/lib/desktop-only'
 
-export function DiscoveryCredentialDialog({ instance, onClose, finalFocus }: { instance: DiscoveryInstanceDetail; onClose: () => void; finalFocus?: () => boolean }) {
+export function DiscoveryCredentialDialog({ instance, onClose, finalFocus }: { instance: DiscoveryInstanceDetail; onClose: () => void; finalFocus?: () => HTMLElement | null | undefined }) {
   useLanguage()
   const warningId = useId()
   const save = useSaveCredential(instance.id)

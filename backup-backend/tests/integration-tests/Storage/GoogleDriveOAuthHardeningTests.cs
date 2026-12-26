@@ -511,7 +511,7 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
 
     private StorageConnectionService Service(ISecretStore secrets, IEnumerable<IStorageConnectionTester> testers) =>
         new(new StorageConnectionStoreFacade(DbOptions, TimeProvider.System), new StorageConnectionStoreFacade(DbOptions, TimeProvider.System),
-            StorageProviderCatalog.BuiltIn(), secrets, testers, TimeProvider.System, NullLogger<StorageConnectionService>.Instance);
+            StorageProviderCatalog.BuiltIn(), secrets, testers, TimeProvider.System, NullLogger<StorageConnectionService>.Instance, new AllowAllLocalAgents());
 
     private sealed class MemorySecrets : ISecretStore
     {
@@ -602,4 +602,9 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
             return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { files = Array.Empty<object>() }) };
         }
     }
+}
+
+internal sealed class AllowAllLocalAgents : BackupPlatform.Domain.Storage.ILocalAgentOwnership
+{
+    public Task<bool> BelongsToTenantAsync(BackupPlatform.Domain.Identity.TenantId tenantId, Guid agentId, CancellationToken cancellationToken) => Task.FromResult(true);
 }

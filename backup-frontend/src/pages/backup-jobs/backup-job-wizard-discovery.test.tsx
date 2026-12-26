@@ -429,6 +429,23 @@ describe('discovery-first source step', () => {
     expect(document.activeElement).not.toBe(document.body)
   })
 
+  it('returns focus inside the wizard when the opener disappears after saving credentials', async () => {
+    const needsLogin = makeDetail({ access: 'CredentialsRequired', accessReasonCode: 'credentials_required', credential: { bound: false, credentialReference: null, integratedSecurity: false, encrypt: true, trustServerCertificate: false } })
+    vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [makeInstance({ access: 'CredentialsRequired', accessReasonCode: 'credentials_required' })] })
+    vi.mocked(getDiscoveryInstance).mockResolvedValueOnce(needsLogin).mockResolvedValue(makeDetail({ access: 'Authenticated' }))
+    mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+    const opener = await screen.findByRole('button', { name: 'Bağlantı bilgilerini gir - SQL Server (default)' })
+    fireEvent.click(opener)
+    fireEvent.change(await screen.findByLabelText('Veritabanı kullanıcı adı'), { target: { value: 'sa' } })
+    fireEvent.change(screen.getByLabelText('Veritabanı parolası'), { target: { value: 'very-secret' } })
+    vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [makeInstance({ access: 'Authenticated' })] })
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet ve doğrula' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Kaydet ve doğrula' })).not.toBeInTheDocument())
+    expect(opener.isConnected).toBe(false)
+    expect(document.activeElement).not.toBe(document.body)
+  })
+
   it('names an unusable server action after its server and styles Seçimi uygula as outline', async () => {
     vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [makeInstance({ access: 'CredentialsRequired', accessReasonCode: 'credentials_required' })] })
     mount()

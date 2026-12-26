@@ -145,6 +145,56 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal(ownAgent.AgentId, AgentWorld.ReadJson(own).GetProperty("configuration").GetProperty("agentId").GetGuid());
     }
 
+    [Theory]
+    [InlineData("not-a-guid")]
+    [InlineData("00000000-0000-0000-0000-000000000000")]
+    public async Task LocalConnectionRejectsAnInvalidAgentId(string agentId)
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var setup = await world.CreateTenantAsync();
+        await world.EnrollAsync(setup);
+        using var response = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections", new
+        {
+            providerType = "local", name = "Invalid agent",
+            configuration = new Dictionary<string, string> { ["agentId"] = agentId, ["volume"] = "/srv/data" },
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("configuration.agentId", AgentWorld.ReadJson(response).GetProperty("field").GetString());
+        Assert.Equal("invalid_value", AgentWorld.ReadJson(response).GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task PlatformUpdateRejectsAForeignAgentAndUnknownConnectionRemainsNotFound()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var setup = await world.CreateTenantAsync();
+        var other = await world.CreateTenantAsync();
+        var ownAgent = await world.EnrollAsync(setup);
+        var foreignAgent = await world.EnrollAsync(other);
+        var platform = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
+        var localId = Guid.NewGuid();
+        await using (var db = world.Database.CreatePlatformContext())
+        {
+            db.StorageConnections.Add(new StorageConnection(localId, new BackupPlatform.Domain.Identity.TenantId(setup.Tenant.Id.Value), "Platform local", "local",
+                BackupPlatform.Domain.Storage.StorageOwnership.PlatformManaged, BackupPlatform.Domain.Storage.StorageQuotaScopes.Tenant,
+                new Dictionary<string, string> { ["agentId"] = ownAgent.AgentId.ToString("D"), ["volume"] = "/srv/data" }, isDefault: false, world.Clock.GetUtcNow()));
+            await db.SaveChangesAsync();
+        }
+
+        using var foreign = await platform.SendAsync(HttpMethod.Put, $"/api/platform/storage-connections/{localId}", new
+        {
+            configuration = new Dictionary<string, string> { ["agentId"] = foreignAgent.AgentId.ToString("D"), ["volume"] = "/srv/data" },
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, foreign.StatusCode);
+        Assert.Equal("configuration.agentId", AgentWorld.ReadJson(foreign).GetProperty("field").GetString());
+
+        using var unknown = await platform.SendAsync(HttpMethod.Put, $"/api/platform/storage-connections/{Guid.NewGuid():D}", new
+        {
+            configuration = new Dictionary<string, string> { ["agentId"] = "not-a-guid", ["volume"] = "/srv/data" },
+        });
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+    }
+
 
     [Fact]
     public async Task ListAutoProvisionsTheCentralDefaultWithTheExpectedPermissionsPerRole()

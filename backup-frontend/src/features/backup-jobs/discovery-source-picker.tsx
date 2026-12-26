@@ -39,6 +39,7 @@ export function DiscoverySourcePicker({ agents, agentId: startAgent, instanceId:
     setPickedInstance('')
     setPicked([])
     setCredentialFor('')
+    focusReturn.current = null
   }
   const supported = agents.filter(agent => supportsDiscovery(agent.capabilities))
   const agentId = supported.some(agent => agent.agentId === pickedAgent) ? pickedAgent : supported.length === 1 ? supported[0]!.agentId : ''
@@ -63,7 +64,7 @@ export function DiscoverySourcePicker({ agents, agentId: startAgent, instanceId:
   return <div ref={wrapper} tabIndex={-1} className="space-y-3 outline-none">
     {supported.length === 1 && <p className="text-sm text-foreground"><span className="font-medium text-foreground">{tx("Yedekleme bilgisayarı")}:</span> {supported[0]!.hostName ?? tx('Adsız bilgisayar')}</p>}
     {supported.length > 1 && <SearchablePicker label={tx("Keşif Agent'ı")} value={agentId} placeholder={tx("Agent seçin")} options={supported.map(agent => ({ value: agent.agentId, label: agent.hostName ?? tx('Adsız Agent') }))}
-      onChange={value => { setPickedAgent(value); setPickedInstance(''); setPicked([]); setCredentialFor('') }} />}
+      onChange={value => { setPickedAgent(value); setPickedInstance(''); setPicked([]); setCredentialFor(''); focusReturn.current = null }} />}
     {agentId && <>
       {statuses.error ? <ErrorNotice error={statuses.error} onRetry={() => void statuses.refetch()} />
         : scanning ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 aria-hidden="true" className="size-4 animate-spin text-primary" />{tx("Veritabanları aranıyor…")}</p>
@@ -77,7 +78,7 @@ export function DiscoverySourcePicker({ agents, agentId: startAgent, instanceId:
     {agentId && <QueryState isPending={instances.isPending} error={instances.error}>
       {empty ? <Notice tone="info" action={<div className="flex flex-wrap gap-2"><Button type="button" variant="outline" size="sm" disabled={rescan.isPending} onClick={() => rescan.mutate(agentId)}>{tx("Yeniden tara")}</Button>{manualButton}</div>}>{tx("Bu bilgisayarda kullanılabilir veritabanı sunucusu yok.")}</Notice>
         : discovered.length > 0 && <SearchablePicker label={tx("Instance")} value={instanceId} placeholder={tx("Instance seçin")} options={discovered.map(item => ({ value: item.id, label: item.displayName, description: [engineLabels[item.engine], instanceEndpoint(item), canCreateJob(item) ? null : instanceUnusableReason(item)].filter(Boolean).join(' · ') }))}
-          onChange={id => { setPickedInstance(id); setPicked([]); const chosen = discovered.find(item => item.id === id); setCredentialFor(chosen && chosen.access !== 'Authenticated' ? id : '') }} />}
+          onChange={id => { setPickedInstance(id); setPicked([]); const chosen = discovered.find(item => item.id === id); setCredentialFor(chosen && chosen.access !== 'Authenticated' ? id : ''); focusReturn.current = null }} />}
       {unusable.length > 0 && <ul className="space-y-1 text-sm text-muted-foreground">{unusable.map(item => <li key={item.id} className="flex flex-wrap items-center gap-2">
         <span className="min-w-0">{item.displayName}: {instanceUnusableReason(item) ?? ''}</span>
         {item.access !== 'Authenticated' && <Button type="button" variant="link" size="sm" className="h-auto p-0" aria-label={actionName(tx('Bağlantı bilgilerini gir'), item.displayName)} onClick={event => { focusReturn.current = event.currentTarget; setPickedInstance(item.id); setCredentialFor(item.id) }}>{tx("Bağlantı bilgilerini gir")}</Button>}
@@ -86,9 +87,9 @@ export function DiscoverySourcePicker({ agents, agentId: startAgent, instanceId:
     {instanceId && <QueryState isPending={detail.isPending} error={detail.error}>
       {instance && <>
         {instance.access !== 'Authenticated' && <Notice tone="warning">{tx("Veritabanlarını listelemek için bağlantı bilgilerini girin.")}{' '}<Button type="button" variant="outline" size="sm" aria-label={actionName(tx('Bağlantı bilgilerini gir'), tx('Seçili sunucu'))} onClick={event => { focusReturn.current = event.currentTarget; setCredentialFor(instance.id) }}>{tx("Bağlantı bilgilerini gir")}</Button></Notice>}
-        <DatabaseTable instance={instance} selected={picked} onChange={setPicked} onCredentialsNeeded={name => { setPicked(current => current.includes(name) ? current : [...current, name]); setCredentialFor(instance.id) }} />
+        <DatabaseTable instance={instance} selected={picked} onChange={setPicked} onCredentialsNeeded={name => { setPicked(current => current.includes(name) ? current : [...current, name]); setCredentialFor(instance.id); focusReturn.current = null }} />
         <Button type="button" variant="outline" disabled={names.length === 0} onClick={() => onApply(instance, names)}>{tx("Seçimi uygula")}{names.length > 0 ? ` (${names.length})` : ''}</Button>
-        {credentialFor === instance.id && <DiscoveryCredentialDialog key={instance.id} instance={instance} onClose={() => setCredentialFor('')} finalFocus={() => { const node = focusReturn.current; if (node?.isConnected) { node.focus(); return true } wrapper.current?.focus(); return true }} />}
+        {credentialFor === instance.id && <DiscoveryCredentialDialog key={instance.id} instance={instance} onClose={() => setCredentialFor('')} finalFocus={() => { const node = focusReturn.current; focusReturn.current = null; return node?.isConnected ? node : wrapper.current }} />}
       </>}
     </QueryState>}
     {!empty && manualRow}
