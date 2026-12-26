@@ -110,3 +110,23 @@ it('shows the approximate end for a last log without a valid restore time ending
   render(<ChainMomentStep {...props} resolution={fractional} day="2026-11-01" time="09:00:00" />)
   expect(screen.getByText(/Aralığın sonu yaklaşıktır/)).toBeTruthy()
 })
+
+it('hides the refusal box when the time input is invalid', () => {
+  render(<ChainMomentStep {...props} time="99:99:99" candidates={[]}
+    targetResolution={{ outcome: 'Uncovered', requestedAt: '2026-11-01T14:30:00Z', effectiveAt: null, chainId: null, members: [],
+      nearestBefore: { earliestAt: '2026-11-01T06:00:00Z', latestAt: '2026-11-01T14:00:00Z' },
+      nearestAfter: null, reason: 'bulk-logged' }} />)
+  expect(screen.queryByText('Seçilen an geri yüklenemez')).toBeNull()
+  expect(screen.getByText('Saati saat:dakika:saniye olarak yazın, örneğin 14:30:00.')).toBeTruthy()
+})
+
+it('says when the displayed month has no restore points and disables Continue when day is cleared', () => {
+  render(<ChainMomentStep {...props}
+    resolution={{ paths: [], target: null, restoreOnlyByDownload: false }}
+    day="" time="" candidates={[]} targetResolution={null} month="2026-10" monthLoading={false} />)
+  expect(screen.getByText('Bu ayda geri yükleme noktası yok.')).toBeTruthy()
+  expect(screen.queryByText('Saati SS:DD:SS biçiminde yazın.')).toBeNull()
+  expect(screen.queryByText('Bu günün geri yüklenebilir aralıkları')).toBeNull()
+  expect(screen.queryByText('Bu günde geri yükleme noktası yok.')).toBeNull()
+  expect((screen.getByRole('button', { name: 'Devam et →' }) as HTMLButtonElement).disabled).toBe(true)
+})

@@ -1,5 +1,6 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { oneOf, useUrlParams } from '@/features/lists/url-params'
 import { QueryState } from '@/components/data/query-state'
@@ -21,6 +22,9 @@ import { TechnicalDetails, type TechnicalItem } from '@/components/ui/technical-
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useAgents } from '@/features/agents/hooks'
 import { useArtifact } from '@/features/artifacts/hooks'
+import { getBackupJob } from '@/features/backup-jobs/api'
+import { backupJobQueryKeys } from '@/features/backup-jobs/hooks'
+import { formatInstantWithSeconds, fullScheduleTimeZone } from '@/features/restores/chain-moment'
 import { restoreTitle, sourceBackupLabel, useSourceDatabaseName } from '@/features/restores/source-backup'
 import { useCancelRestore, useRestore } from '@/features/restores/hooks'
 import { RestoreStatusCard } from '@/features/restores/restore-status-card'
@@ -30,6 +34,7 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 import { formatDateTime, formatDuration, formatPercent } from '@/lib/format'
 import { actionLabel, describeFailure } from '@/lib/api/failure-messages'
 import { useLargeScreen } from '@/hooks/use-large-screen'
+import { useVisibleTab } from '@/hooks/use-visible-tab'
 import { statusLabel } from '@/lib/status'
 
 function RestoreProgress({ stage, percent: rawPercent, at, label, status }: { stage: string | null; percent: number | null; at: string | null; label: string; status: RestoreStatus }) {
@@ -46,6 +51,7 @@ function RestoreProgress({ stage, percent: rawPercent, at, label, status }: { st
 }
 
 const tabValues = ['summary', 'details', 'attempts', 'parts', 'checks'] as const
+const ACTIVE_POLL_INTERVAL_MS = 5000
 
 const yesNo = (value?: boolean) => value ? tx('Evet') : tx('Hayır')
 
@@ -106,6 +112,7 @@ function technicalItems(restore: RestoreView): TechnicalItem[] {
     { label: tx('Yedek kopyası kimliği'), value: restore.replicaId },
     ...(restore.target.host ? [{ label: tx('Hedef sunucu'), value: target }] : []),
     ...(restore.chainId ? [{ label: tx('Zincir kimliği'), value: restore.chainId }] : []),
+    ...(restore.effectiveTargetTime ? [{ label: restore.status === 'Succeeded' ? tx('Geri yüklenen an (UTC)') : tx('Geri yükleme anı (UTC)'), value: restore.effectiveTargetTime }] : []),
     ...(restore.parts ?? []).filter(part => part.outcome === 'Failed' && part.firstLsn != null && part.lastLsn != null)
       .map(part => ({ label: tx('{0}. parça LSN aralığı', { '0': part.ordinal }), value: `${part.firstLsn} - ${part.lastLsn}` })),
     ...(restore.reason ? [{ label: tx('Sunucu mesajı'), value: restore.reason }] : []),
@@ -131,20 +138,36 @@ export function RestoreDetailPage() {
 function RestoreDetail({ id }: { id: string }) {
   useLanguage()
   const large = useLargeScreen()
+  const visible = useVisibleTab()
   const location = useLocation()
   const { tenantId } = useTenant()
   const query = useRestore(id)
   const cancel = useCancelRestore(id)
-  const agents = useAgents(tenantId, true)
   const restore = query.data
+  const agents = useAgents(tenantId, true, () => visible && restore && isActiveRestore(restore.status) ? ACTIVE_POLL_INTERVAL_MS : false)
   const fileRestore = restore?.options.files
   const artifact = useArtifact(tenantId, restore?.artifactId ?? '')
+  const jobId = artifact.data?.jobId ?? ''
+  const jobQuery = useQuery({
+    queryKey: backupJobQueryKeys.detail(tenantId, jobId),
+    queryFn: ({ signal }) => getBackupJob(tenantId, jobId, signal),
+    enabled: Boolean(restore?.effectiveTargetTime && jobId),
+  })
+  const scheduleZone = fullScheduleTimeZone(jobQuery.data?.plan)
+  const restoredMoment = restore?.effectiveTargetTime
+    ? scheduleZone
+      ? `${formatInstantWithSeconds(restore.effectiveTargetTime, scheduleZone)} · ${scheduleZone}`
+      : formatInstantWithSeconds(restore.effectiveTargetTime, 'UTC')
+    : undefined
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const { get, update } = useUrlParams()
   const tab = oneOf(get('tab'), tabValues) ?? 'summary'
   const mayCancel = Boolean(large && restore && canCancelRestore(restore.status, restore.cancellationRequestedAt))
-  const computer = agents.data?.find((agent) => agent.agentId === restore?.agentId)?.hostName ?? tx('Yedekleme bilgisayarı bulunamadı')
+  const agent = agents.data?.find((item) => item.agentId === restore?.agentId)
+  const computer = agent?.hostName ?? tx('Yedekleme bilgisayarı bulunamadı')
+  const agentOffline = Boolean(restore && isActiveRestore(restore.status) && agent?.connectivity === 'offline')
+  const offlineSince = agent?.lastHeartbeatAt ?? agent?.lastSeenAt
   const { name: databaseOfBackup, createdAt: backupCreatedAt } = useSourceDatabaseName(restore)
   const sourceName = restore && sourceBackupLabel(databaseOfBackup, backupCreatedAt)
   const title = restore ? restoreTitle(restore, databaseOfBackup) : ''
@@ -194,6 +217,11 @@ function RestoreDetail({ id }: { id: string }) {
           actions={mayCancel && <Button variant="destructive" disabled={cancel.isPending} onClick={() => { cancel.reset(); setConfirmOpen(true) }}>{tx("Geri yüklemeyi iptal et")}</Button>} />
         {notice && (isActiveRestore(restore.status) || restore.status === 'Cancelled') && !(restore.cancellationRequestedAt && isActiveRestore(restore.status)) && <Notice>{notice}</Notice>}
         {restore.cancellationRequestedAt && isActiveRestore(restore.status) && <Notice tone="warning">{tx("İptal istendi; işlem henüz sona ermedi. Yedekleme bilgisayarının sonucu ve veritabanının durumu bekleniyor.")}</Notice>}
+        {agentOffline && <Notice tone="warning" title={tx("Yedekleme bilgisayarı çevrimdışı")}>
+          {offlineSince
+            ? <p>{tx("{0} bilgisayarı çevrimdışı. Son iletişim:", { '0': computer })}{' '}{formatDateTime(offlineSince)} (<RelativeTime value={offlineSince} />)</p>
+            : <p>{tx("{0} bilgisayarı çevrimdışı.", { '0': computer })}</p>}
+        </Notice>}
         {['Failed', 'Cancelled', 'AgentLost'].includes(restore.status) && restore.purpose !== 'Verification' && <section aria-label={tx("Geri yükleme sonucu uyarısı")}><ErrorNotice
           title={fileRestore ? tx('Hedef dosyaları kontrol edin') : tx("Hedef veritabanını kontrol edin")}
           {...failure}
@@ -214,6 +242,7 @@ function RestoreDetail({ id }: { id: string }) {
                 {!fileRestore && targetStateDescription(restore.targetState, restore.mode) && <p className="text-muted-foreground">{targetStateDescription(restore.targetState, restore.mode)}</p>}
               </>} />}>
               {source}
+              {restoredMoment && <SettingRow name={restore.status === 'Succeeded' ? tx("Geri yüklenen an") : tx("Geri yükleme anı")} value={restoredMoment} />}
               {chainDescription && <SettingRow name={tx("Zincir")} value={chainDescription} />}
               <SettingRow name={tx("Yedekleme bilgisayarı")} value={<span className="flex flex-wrap gap-x-4">
                 <span>{computer}</span>

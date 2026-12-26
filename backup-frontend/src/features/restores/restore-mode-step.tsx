@@ -54,34 +54,36 @@ export function RestoreModeStep({ instancePrefix, isPg, mode, targetDatabaseName
 
       <Section title={tx("Nereye ve nasıl geri yüklensin?")}>
         <div className="grid items-start gap-6 lg:grid-cols-2">
-          {target}
-          <div className="space-y-3">
-          <fieldset>
+          <div className="min-w-0">{target}</div>
+          <div className="min-w-0 space-y-3">
+          <fieldset className="min-w-0">
             <legend className="mb-2 text-sm font-medium">{tx("Geri yükleme şekli")}</legend>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
               <Button
                 type="button"
+                wrap
                 variant={mode === 'NewDatabase' ? 'secondary' : 'outline'}
                 aria-pressed={mode === 'NewDatabase'}
                 aria-describedby={newDescriptionId}
-                className="h-auto flex-col items-start whitespace-normal p-3 text-left"
+                className="w-full min-w-0 shrink flex-col items-start justify-start p-3 text-left"
                 onClick={onSelectNewDatabase}
               >
-                <p className="font-semibold text-foreground">{tx("Yeni veritabanı")}</p>
-                <p id={newDescriptionId} className="text-sm text-muted-foreground">{tx("Mevcut veritabanlarına dokunulmaz.")}</p>
+                <p className="w-full break-words font-semibold text-foreground">{tx("Yeni veritabanı")}</p>
+                <p id={newDescriptionId} className="w-full break-words text-sm text-muted-foreground">{tx("Mevcut veritabanlarına dokunulmaz.")}</p>
               </Button>
 
               <Button
                 type="button"
+                wrap
                 variant={mode === 'ReplaceExistingDatabase' ? 'destructive' : 'outline'}
                 aria-pressed={mode === 'ReplaceExistingDatabase'}
                 aria-describedby={replaceDescriptionId}
-                className="h-auto flex-col items-start whitespace-normal p-3 text-left"
+                className="w-full min-w-0 shrink flex-col items-start justify-start p-3 text-left"
                 disabled={discoveryStarting}
                 onClick={onSelectReplaceExisting}
               >
-                <p className="font-semibold text-error">{tx("Yerine geç")} <span className="text-sm font-normal">({tx("riskli")})</span></p>
-                <p id={replaceDescriptionId} className="text-sm text-muted-foreground">
+                <p className="w-full break-words font-semibold text-error">{tx("Yerine geç")} <span className="text-sm font-normal">({tx("riskli")})</span></p>
+                <p id={replaceDescriptionId} className="w-full break-words text-sm text-muted-foreground">
                   {isPg ? tx('Seçtiğiniz veritabanı yedektekiyle değiştirilir.') : tx('Seçtiğiniz veritabanının içeriği yedektekiyle değiştirilir.')}
                 </p>
               </Button>

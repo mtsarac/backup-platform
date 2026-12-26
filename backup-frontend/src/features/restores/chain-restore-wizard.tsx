@@ -1,6 +1,6 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError } from '@/lib/api/client'
 import { describeError } from '@/lib/api/failure-messages'
 import { chainReasonText } from './chain-reason-messages'
@@ -26,7 +26,7 @@ import { ChainMomentStep } from './chain-moment-step'
 import { ChainPlanParts } from './chain-plan-parts'
 import type { RestoreMode, RestoreOptions, RestorePlanPartView, RestorePlanPrecheckRequest, RestorePlanPrecheckView, RestorePointTargetResolution, RestoreTarget } from './types'
 import { restoreModeLabel } from './presentation'
-import { dayBoundsInZone, dayRangesFromResolution, emptyResolution, formatInstantWithSeconds, isValidTimeZone, resolveLocalTime, wallClock } from './chain-moment'
+import { dayBoundsInZone, dayRangesFromResolution, emptyResolution, formatInstantWithSeconds, fullScheduleTimeZone, isValidTimeZone, markedDays, resolveLocalTime, wallClock } from './chain-moment'
 const momentReasons: Record<string, true> = { 'source-time-zone-unknown': true, 'before-coverage': true, 'after-coverage': true, 'between-coverage': true, future: true, 'bulk-logged': true, 'no-restorable-path': true }
 
 
@@ -58,17 +58,19 @@ function chainPlanTechnicalItems(parts: readonly RestorePlanPartView[], extra: r
 export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt, windowLatestAt }: { tenantId: string; job: BackupJob; initialAt?: string; earliestAt?: string; windowLatestAt?: string }) {
   useLanguage()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const instancePrefix = useId()
-  const fullZone = job.plan?.entries.find((entry) => entry.backupType === 'Full')?.schedule.timeZone
-  const timeZone = isValidTimeZone(fullZone) ? fullZone : 'UTC'
-  const validInitialAt = initialAt && !Number.isNaN(Date.parse(initialAt)) ? new Date(Math.floor(Date.parse(initialAt) / 1000) * 1000).toISOString() : null
+  const fullZone = fullScheduleTimeZone(job.plan)
+  const timeZone = fullZone ?? 'UTC'
+  const requestedAt = initialAt ?? searchParams.get('at') ?? undefined
+  const validInitialAt = requestedAt && !Number.isNaN(Date.parse(requestedAt)) ? new Date(Math.floor(Date.parse(requestedAt) / 1000) * 1000).toISOString() : null
   const [now] = useState(() => Date.now())
   const earliestMs = earliestAt && Number.isFinite(Date.parse(earliestAt)) ? Date.parse(earliestAt) : Number.NEGATIVE_INFINITY
   const latestMs = windowLatestAt && Number.isFinite(Date.parse(windowLatestAt)) ? Date.parse(windowLatestAt) : now
   const latestEnd = Math.max(now, latestMs) + 1000
   const latestRange = { from: new Date(Math.max(earliestMs, latestEnd - 365 * 86_400_000)).toISOString(), to: new Date(latestEnd).toISOString() }
   const [step, setStep] = useState<'moment' | 'target' | 'confirm'>('moment')
-  const [choice, setChoice] = useState<'latest' | 'specific'>(validInitialAt ? 'specific' : 'latest')
+  const [choice, setChoice] = useState<'latest' | 'specific'>(validInitialAt || searchParams.get('moment') === 'specific' ? 'specific' : 'latest')
   const [day, setDay] = useState(() => wallClock(validInitialAt ?? new Date(), timeZone).day)
   const [time, setTime] = useState(() => validInitialAt ? wallClock(validInitialAt, timeZone).time : '00:00:00')
   const [chosenUtc, setChosenUtc] = useState<string | null>(validInitialAt)
@@ -97,10 +99,27 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt, windo
     setTime(ranges.ranges[0]?.start || '00:00:00')
   }, [latestAt, base.data, timeZone])
 
-  const candidates = useMemo(() => choice === 'specific' ? resolveLocalTime(day, time, timeZone) : [], [choice, day, time, timeZone])
-  const activeCandidate = candidates.find((candidate) => candidate.utc === chosenUtc) ?? candidates[0]
-  const activeUtc = choice === 'specific' ? activeCandidate?.utc : null
-  const bounds = useMemo(() => dayBoundsInZone(day, timeZone), [day, timeZone])
+  const monthEmpty = choice === 'specific' && !base.isFetching && !base.isPlaceholderData && Boolean(base.data && markedDays(base.data, timeZone).size === 0)
+  const effectiveDay = monthEmpty ? '' : day
+  const effectiveTime = monthEmpty ? '' : time
+  const effectiveChosenUtc = monthEmpty ? null : chosenUtc
+
+  const candidates = useMemo(() => choice === 'specific' ? resolveLocalTime(effectiveDay, effectiveTime, timeZone) : [], [choice, effectiveDay, effectiveTime, timeZone])
+  const activeCandidate = candidates.find((candidate) => candidate.utc === effectiveChosenUtc) ?? candidates[0]
+  const activeUtc = choice === 'specific' ? activeCandidate?.utc ?? null : null
+  const bounds = useMemo(() => dayBoundsInZone(effectiveDay, timeZone), [effectiveDay, timeZone])
+
+  useEffect(() => {
+    const desiredAt = choice === 'specific' ? activeUtc : null
+    const desiredMoment = choice === 'specific' && !activeUtc ? 'specific' : null
+    if (searchParams.get('at') === desiredAt && searchParams.get('moment') === desiredMoment) return
+    const next = new URLSearchParams(searchParams)
+    if (desiredAt) next.set('at', desiredAt)
+    else next.delete('at')
+    if (desiredMoment) next.set('moment', desiredMoment)
+    else next.delete('moment')
+    setSearchParams(next, { replace: true })
+  }, [choice, activeUtc, searchParams, setSearchParams])
   const targetQuery = useRestorePoints({ jobId: job.id, from: bounds?.fromUtc ?? monthRange.from, to: bounds?.toUtc ?? monthRange.to, at: activeUtc ?? undefined },
     choice === 'specific' && Boolean(activeUtc) && Boolean(bounds))
   const momentRequest = useMemo<RestorePlanPrecheckRequest | null>(() => choice === 'latest' ? { latest: true } : activeUtc ? { latest: false, at: activeUtc } : null, [choice, activeUtc])
@@ -358,7 +377,7 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt, windo
   const canLeaveMoment = Boolean(momentRequest && covered && !targetQuery.isError && !latestQuery.isError)
   const chosenMoment = choice === 'latest' && latestAt ? formatInstantWithSeconds(latestAt, timeZone) : activeUtc ? formatInstantWithSeconds(activeUtc, timeZone) : '-'
   const effectiveMoment = plan?.effectiveAt ? formatInstantWithSeconds(plan.effectiveAt, timeZone) : chosenMoment
-  const shownTargetResolution = momentRejection ? toTargetResolution(momentRejection) : targetQuery.data?.target
+  const shownTargetResolution = momentRejection ? toTargetResolution(momentRejection) : activeUtc ? targetQuery.data?.target : undefined
   const reasonText = isPlanPrecheck(precheckError) ? chainReasonText(precheckError.reason)
     : precheckError instanceof ApiError ? chainReasonText(precheckError.code) ?? describeError(precheckError, 'restore').what
     : undefined
@@ -378,14 +397,14 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt, windo
             <ChainMomentStep
               timeZone={timeZone}
               resolution={base.data}
-              dayResolution={shownMonth === day.slice(0, 7) ? base.data : targetQuery.data}
+              dayResolution={shownMonth === effectiveDay.slice(0, 7) ? base.data : targetQuery.data}
               targetResolution={shownTargetResolution}
               latestAt={latestAt}
               choice={choice}
-              day={day}
-              time={time}
+              day={effectiveDay}
+              time={effectiveTime}
               candidates={candidates}
-              selectedCandidateUtc={chosenUtc}
+              selectedCandidateUtc={effectiveChosenUtc}
               pending={base.isPending || targetQuery.isFetching || precheck.isPending}
               onChoice={(next) => next === 'latest' ? chooseLatest() : chooseSpecific()}
               onDay={pickDay}

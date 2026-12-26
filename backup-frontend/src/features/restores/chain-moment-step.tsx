@@ -48,13 +48,15 @@ export function ChainMomentStep({ timeZone, resolution, dayResolution, targetRes
   const data = resolution ?? emptyResolution
   const { ranges, gaps } = dayRangesFromResolution(dayResolution ?? data, day, timeZone)
   const marked = markedDays(data, timeZone)
+  const monthHasNoPoints = !monthLoading && resolution !== undefined && marked.size === 0
   const parsed = parseTimeInput(time)
   const ambiguous = candidates.length > 1
   const activeCandidate = candidates.find((candidate) => candidate.utc === selectedCandidateUtc) ?? candidates[0]
   const covered = choice === 'latest' || targetResolution?.outcome === 'Covered'
-  const validTime = choice !== null && (choice === 'latest' || (parsed !== null && candidates.length > 0 && Boolean(targetResolution) && covered))
+  const validTime = choice !== null && (choice === 'latest' || (Boolean(day) && parsed !== null && candidates.length > 0 && Boolean(targetResolution) && covered))
   const canContinue = validTime && !pending
-  const zoneLabel = activeCandidate?.label ?? zoneOffsetLabel(activeCandidate?.utc ?? latestAt ?? `${day}T12:00:00Z`, timeZone)
+  const offsetReference = activeCandidate?.utc ?? latestAt ?? (day ? `${day}T12:00:00Z` : month ? `${month}-15T12:00:00Z` : null)
+  const zoneLabel = activeCandidate?.label ?? (offsetReference ? zoneOffsetLabel(offsetReference, timeZone) : null)
   const gapReason = chainReasonText(targetResolution?.reason) ?? (targetResolution ? tx('Bu saatte geri yüklenebilir bir an yok.') : undefined)
   const zoneUnknown = targetResolution?.reason === 'source-time-zone-unknown'
   const before = targetResolution?.nearestBefore
@@ -80,17 +82,19 @@ export function ChainMomentStep({ timeZone, resolution, dayResolution, targetRes
         <div className="space-y-2">
           <p className="text-sm font-medium">{tx('Gün seçin')}</p>
           <CalendarMonth label={tx('Geri yükleme noktaları olan günler')} value={day} markedDays={marked} allowedDays={marked} onDay={(picked) => onDay(dayValue(picked))} month={month} onMonthChange={onMonthChange} daysDisabled={monthLoading} minMonth={minMonth} maxMonth={maxMonth} />
-          <p className="text-xs text-muted-foreground">{tx('Noktalı günlerde geri yükleme noktası vardır.')}</p>
+          <p role={monthHasNoPoints ? 'status' : undefined} className="text-xs text-muted-foreground">
+            {monthHasNoPoints ? tx('Bu ayda geri yükleme noktası yok.') : tx('Noktalı günlerde geri yükleme noktası vardır.')}
+          </p>
         </div>
 
         <div className="space-y-4">
-          <p className="text-sm font-medium">{formatDay(day)}</p>
+          {day ? <p className="text-sm font-medium">{formatDay(day)}</p> : <p className="text-sm text-muted-foreground">{tx('Önce geri yükleme noktası olan bir gün seçin.')}</p>}
           <div className="grid items-start gap-4 sm:grid-cols-[12rem_minmax(0,1fr)]">
             <Field id="chain-time" label={tx('Saat (sn dahil)')} hint={hint}
-              error={parsed === null ? tx('Saati SS:DD:SS biçiminde yazın.') : candidates.length === 0 ? tx('Bu yerel saat bu saat diliminde yaşanmadı; başka bir saat seçin.') : undefined}>
-              {(control) => <TextInput {...control} value={time} onChange={(event) => onTime(event.target.value)} inputMode="numeric" autoComplete="off" spellCheck={false} />}
+              error={day ? (parsed === null ? tx('Saati SS:DD:SS biçiminde yazın.') : candidates.length === 0 ? tx('Bu yerel saat bu saat diliminde yaşanmadı; başka bir saat seçin.') : undefined) : undefined}>
+              {(control) => <TextInput {...control} value={time} disabled={!day} onChange={(event) => onTime(event.target.value)} inputMode="numeric" autoComplete="off" spellCheck={false} />}
             </Field>
-            <div className="space-y-2 text-sm">
+            {day && <div className="space-y-2 text-sm">
               <p className="font-medium">{tx('Bu günün geri yüklenebilir aralıkları')}</p>
               {ranges.length === 0 ? <p className="text-muted-foreground">{tx('Bu günde geri yükleme noktası yok.')}</p> : <ul className="space-y-1">
                 {ranges.map((range) => <li key={`${range.kind}:${range.start}:${range.end}`} className="text-foreground">
@@ -103,7 +107,7 @@ export function ChainMomentStep({ timeZone, resolution, dayResolution, targetRes
               {gaps.map((gap, index) => <p key={`${gap.from}:${gap.to}:${index}`} className="text-sm text-muted-foreground">
                 {tx('{0} ile {1} arası geri yüklenemez: {2}', { '0': displayTime(gap.from), '1': gap.to === 'gün sonu' ? tx('gün sonu') : displayTime(gap.to), '2': chainReasonText(gap.reason) ?? tx('Bu aralıkta yedek yok.') })}
               </p>)}
-            </div>
+            </div>}
           </div>
 
           {ambiguous && <Notice tone="warning" title={tx('Saat değişimi: bu saat iki kez yaşandı')}>
@@ -114,7 +118,7 @@ export function ChainMomentStep({ timeZone, resolution, dayResolution, targetRes
             </div>
           </Notice>}
 
-          {targetResolution && targetResolution.outcome !== 'Covered' && <Notice tone="warning" title={tx('Seçilen an geri yüklenemez')}>
+          {day && parsed !== null && candidates.length > 0 && targetResolution && targetResolution.outcome !== 'Covered' && <Notice tone="warning" title={tx('Seçilen an geri yüklenemez')}>
             <p>{gapReason}</p>
             {zoneUnknown ? <Button type="button" variant="outline" size="sm" onClick={() => onChoice('latest')}>
               {tx('En son hali seç')}

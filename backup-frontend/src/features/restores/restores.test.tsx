@@ -16,6 +16,7 @@ import * as RestoreApi from './api'
 import * as AgentApi from '@/features/agents/api'
 import * as ArtifactApi from '@/features/artifacts/api'
 import * as BackupApi from '@/features/backups/api'
+import * as BackupJobApi from '@/features/backup-jobs/api'
 import { makeRun } from '@/features/backups/test-data'
 import type { RestorePage, RestoreResult, RestoreTargetsResponse, RestoreView } from './types'
 import { LocationProbe } from '@/features/platform/location-probe'
@@ -45,6 +46,9 @@ vi.mock('@/features/backups/api', async (importOriginal) => ({ ...await importOr
 vi.mock('@/features/artifacts/api', () => ({
   getArtifact: vi.fn(),
   listArtifacts: vi.fn(),
+}))
+vi.mock('@/features/backup-jobs/api', () => ({
+  getBackupJob: vi.fn(),
 }))
 
 const sampleArtifact: BackupArtifact = {
@@ -1743,5 +1747,59 @@ describe('restore detail chain and parts', () => {
     expect(details.getByText(chainId)).toBeInTheDocument()
     expect(details.getByText('3000 - 4000')).toBeInTheDocument()
     expect(details.queryByText('1000 - 2000')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['Succeeded', 'Geri yüklenen an', 'Geri yüklenen an (UTC)'],
+    ['Pending', 'Geri yükleme anı', 'Geri yükleme anı (UTC)'],
+    ['Failed', 'Geri yükleme anı', 'Geri yükleme anı (UTC)'],
+  ] as const)('shows the moment label for a %s restore in the job schedule time zone', async (status, summaryLabel, technicalLabel) => {
+    vi.mocked(BackupJobApi.getBackupJob).mockResolvedValue({
+      id: 'job-1',
+      plan: { entries: [{ backupType: 'Full', schedule: { enabled: true, cron: '0 2 * * *', timeZone: 'Europe/Istanbul', graceMinutes: 30 } }] },
+    } as never)
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({
+      ...sampleRestore,
+      status,
+      effectiveTargetTime: '2026-12-25T12:47:00Z',
+    })
+    const { container } = renderWithClient(detailRoutes, detailUrl)
+    expect(await screen.findByText(summaryLabel)).toBeInTheDocument()
+    expect(await screen.findByText(/25 Ara 2026 15:47:00 \(UTC\+03:00\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Europe\/Istanbul/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
+    const details = within(screen.getByRole('region', { name: 'Teknik ayrıntılar' }))
+    expect(details.getByText(`${technicalLabel}:`)).toBeInTheDocument()
+    expect(details.getByText('2026-12-25T12:47:00Z')).toBeInTheDocument()
+    expect(await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }).then((result) => result.violations)).toEqual([])
+  })
+
+  it('shows an offline notice with the last contact time when the computer goes offline during an active restore', async () => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({ ...sampleRestore, status: 'Running' })
+    vi.mocked(AgentApi.getAgents).mockResolvedValue([{
+      agentId: 'agent-1',
+      hostName: 'SQL-HOST-01',
+      status: 'Active',
+      connectivity: 'offline',
+      operationalStatus: 'Offline',
+      lastSeenAt: '2026-10-08T12:08:00Z',
+      lastHeartbeatAt: '2026-10-08T12:09:00Z',
+      lastConnectedAt: '2026-10-08T11:00:00Z',
+      platform: 'Linux',
+      agentVersion: '1.0.0',
+      protocolVersion: '1',
+      capabilityRevision: null,
+      osDescription: null,
+      runtimeVersion: null,
+      enrolledAt: null,
+      capabilitiesRevision: null,
+      capabilitiesReportedAt: null,
+      capabilities: [],
+    }])
+    const { container } = renderWithClient(detailRoutes, detailUrl)
+    expect(await screen.findByText('Yedekleme bilgisayarı çevrimdışı')).toBeInTheDocument()
+    expect(screen.getByText(/SQL-HOST-01 bilgisayarı çevrimdışı/)).toBeInTheDocument()
+    expect(screen.getByText(/Son iletişim:/)).toBeInTheDocument()
+    expect(await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }).then((result) => result.violations)).toEqual([])
   })
 })

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import axe from 'axe-core'
 import type { RestoreView } from './types'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@/test/render'
 import { setViewport } from '@/test/viewport'
@@ -465,18 +465,21 @@ describe('chain restore wizard month paging', () => {
     expect(latestText()).toContain('10 Ara 2026 02:00')
   })
 
-  it('keeps the chosen day ranges when another month is shown', async () => {
+  it('says when a month has no restore points, clears the old day and time, and disables Continue', async () => {
     const { fulls, monthDay } = mountMonthFixture()
     mount(undefined, monthDay(-2))
     fireEvent.click(await screen.findByRole('radio', { name: /Belirli bir an/ }))
     await screen.findByText('Yalnızca 02:00 anı')
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Devam et →' }) as HTMLButtonElement).disabled).toBe(false))
     const previous = () => screen.getByRole('button', { name: 'Geri yükleme noktaları olan günler Önceki ay' })
     const before = vi.mocked(ChainApi.getRestorePoints).mock.calls.length
     fireEvent.click(previous())
     await waitFor(() => expect(vi.mocked(ChainApi.getRestorePoints).mock.calls.slice(before).some(call =>
       !call[2].latest && !call[2].at && Date.parse(call[2].from) > Date.parse(fulls[1]!.at) && Date.parse(call[2].to) < Date.parse(fulls[0]!.at))).toBe(true))
-    expect(screen.getByText('Yalnızca 02:00 anı')).toBeTruthy()
-    expect(screen.queryByText('Bu günde geri yükleme noktası yok.')).toBeNull()
+    expect(await screen.findByText('Bu ayda geri yükleme noktası yok.')).toBeTruthy()
+    expect((screen.getByRole('textbox', { name: 'Saat (saniyesiyle)' }) as HTMLInputElement).value).toBe('')
+    expect(screen.queryByText(formatDay(fulls[0]!.day))).toBeNull()
+    expect((screen.getByRole('button', { name: 'Devam et →' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('stops paging at the earliest restorable month and at the latest point month', async () => {
@@ -521,5 +524,61 @@ describe('chain restore wizard month paging', () => {
     fireEvent.click(await screen.findByRole('button', { name: `${formatDay(secondDay)}, geri yükleme noktası var` }))
     expect(screen.getByText('Yalnızca 05:00 anı')).toBeTruthy()
     expect(screen.queryByText('Bu günde geri yükleme noktası yok.')).toBeNull()
+  })
+
+  it('keeps latest preselected by default and preserves a chosen moment in the URL across reload', async () => {
+    const seen = { search: '' }
+    function LocationObserver() {
+      seen.search = useLocation().search
+      return null
+    }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const first = render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/tenants/tenant-a/backup-jobs/job-1/restore']}>
+      <LocationObserver />
+      <Routes><Route path="/tenants/:tenantId/backup-jobs/:id/restore" element={<ChainRestoreWizard tenantId="tenant-a" job={job} />} /></Routes>
+    </MemoryRouter></QueryClientProvider>)
+    await screen.findByText(/17:35 \(UTC\+03:00\)/)
+    expect((screen.getByRole('radio', { name: /En son hal/ }) as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(screen.getByRole('radio', { name: /Belirli bir an/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Saat (saniyesiyle)' }), { target: { value: '14:35:07' } })
+    await waitFor(() => expect(seen.search).toBe('?at=2026-11-10T11%3A35%3A07.000Z'))
+    first.unmount()
+
+    const reloadedSearch = seen.search
+    const reloadedAt = new URLSearchParams(reloadedSearch).get('at') ?? undefined
+    const client2 = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(<QueryClientProvider client={client2}><MemoryRouter initialEntries={[`/tenants/tenant-a/backup-jobs/job-1/restore${reloadedSearch}`]}>
+      <LocationObserver />
+      <Routes><Route path="/tenants/:tenantId/backup-jobs/:id/restore" element={<ChainRestoreWizard tenantId="tenant-a" job={job} initialAt={reloadedAt} />} /></Routes>
+    </MemoryRouter></QueryClientProvider>)
+    await screen.findByRole('textbox', { name: 'Saat (saniyesiyle)' })
+    expect((screen.getByRole('radio', { name: /Belirli bir an/ }) as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByRole('textbox', { name: 'Saat (saniyesiyle)' }) as HTMLInputElement).value).toBe('14:35:07')
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Saat (saniyesiyle)' }), { target: { value: '99:99:99' } })
+    await waitFor(() => expect(seen.search).toBe('?moment=specific'))
+    fireEvent.click(screen.getByRole('radio', { name: /En son hal/ }))
+    await waitFor(() => expect(seen.search).toBe(''))
+  })
+
+  it('hides the refusal box when a refused time becomes invalid', async () => {
+    vi.mocked(ChainApi.getRestorePoints).mockImplementation(async (_tenantId, _jobId, params) => {
+      if (params.latest) return latestResolution
+      if (params.at) return {
+        paths,
+        target: { outcome: 'Uncovered', requestedAt: params.at, effectiveAt: null, chainId: null, members: [],
+          nearestBefore: { earliestAt: '2026-11-10T06:00:00Z', latestAt: '2026-11-10T14:35:00Z' },
+          nearestAfter: null, reason: 'after-coverage' },
+        restoreOnlyByDownload: false,
+      }
+      return { paths, target: null, restoreOnlyByDownload: false }
+    })
+    mount()
+    await screen.findByText(/17:35 \(UTC\+03:00\)/)
+    fireEvent.click(screen.getByRole('radio', { name: /Belirli bir an/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Saat (saniyesiyle)' }), { target: { value: '20:00:00' } })
+    expect(await screen.findByText('Seçilen an geri yüklenemez')).toBeTruthy()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Saat (saniyesiyle)' }), { target: { value: '25:00:00' } })
+    expect(screen.queryByText('Seçilen an geri yüklenemez')).toBeNull()
   })
 })
