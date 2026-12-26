@@ -7,7 +7,10 @@ public static class FileBrowseDefaults
 
     private static readonly string[] LinuxExcluded =
     [
-        "/proc", "/sys", "/dev", "/run", "/tmp", "/var/tmp", "/lost+found", "/etc", "/root"
+        "/proc", "/sys", "/dev", "/run", "/tmp", "/var/tmp", "/lost+found",
+        "/etc/backup-platform-agent", "/opt/backup-platform-agent",
+        "/var/lib/backup-platform-agent/identity", "/var/lib/backup-platform-agent/staging",
+        "/var/lib/backup-platform-agent/updates"
     ];
 
     public static IReadOnlyDictionary<string, FileSystemRoot> Resolve(

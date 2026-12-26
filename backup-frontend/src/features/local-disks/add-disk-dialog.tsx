@@ -18,6 +18,6 @@ export function AddDiskDialog({ agentId, isWindows, onClose, onCreated }: { agen
     <Field label={tx('Disk adı')} required hint={tx('Listede bu adla görünür.')}>
       {control => <TextInput {...control} required maxLength={200} value={name} onChange={event => setName(event.target.value)} />}
     </Field>
-    <FolderPicker agentId={agentId} isWindows={isWindows} onPick={setPath} />
+    <FolderPicker agentId={agentId} isWindows={isWindows} requireWritable onPick={setPath} />
   </FormDialog>
 }

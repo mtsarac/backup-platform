@@ -17,7 +17,6 @@ import { Section } from '@/components/ui/section'
 import { RestoreSourceSummary } from './restore-source-summary'
 import type { RestoreTargetsResponse, RestoreView } from './types'
 
-const alternateDirectory = 'restored'
 
 const localTarget = { host: 'localhost', port: null, integratedSecurity: true, databaseCredentialReference: null, encrypt: true, trustServerCertificate: false }
 
@@ -51,6 +50,8 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
 
   const original = location === 'original'
   const targetReference = targets.sourceDatabase
+  const alternateDirectory = targets.agents.find(agent => agent.agentId === agentId)?.platform === 'Windows'
+    ? 'restored' : 'var/lib/backup-platform-agent/restored';
   const relativeDirectory = original ? '' : alternateDirectory
   const request = {
     agentId, target: localTarget, databaseName: targetReference,

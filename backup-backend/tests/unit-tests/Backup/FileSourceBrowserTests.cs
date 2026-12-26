@@ -159,4 +159,11 @@ public sealed class FileSourceBrowserTests
         }
         finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
     }
+    [LinuxFact]
+    public void Whole_computer_root_allows_nested_absolute_volumes_outside_exclusions()
+    {
+        var roots = new Dictionary<string, FileSystemRoot> { ["computer"] = FileBrowseDefaults.WholeComputer()["computer"] };
+        Assert.Equal("/etc/hostname", FileSourceBrowser.ResolveAllowed(roots, "/etc/hostname"));
+        Assert.Null(FileSourceBrowser.ResolveAllowed(roots, "/var/lib/backup-platform-agent/identity/agent-identity.json"));
+    }
 }

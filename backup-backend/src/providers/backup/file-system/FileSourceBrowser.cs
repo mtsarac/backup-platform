@@ -1,8 +1,8 @@
 namespace BackupPlatform.BackupProviders.FileSystem;
 
-public sealed record FileSourceRootInfo(string Reference, string DisplayName, bool IsAvailable, string FullPath);
+public sealed record FileSourceRootInfo(string Reference, string DisplayName, bool IsAvailable, string FullPath, bool CanWrite);
 
-public sealed record FileSourceEntryInfo(string Name, string RelativePath, bool IsDirectory, bool IsSymbolicLink, long? SizeBytes);
+public sealed record FileSourceEntryInfo(string Name, string RelativePath, bool IsDirectory, bool IsSymbolicLink, long? SizeBytes, bool CanWrite);
 
 public sealed record FileSourceListing(string Reference, string RelativePath, IReadOnlyList<FileSourceEntryInfo> Entries, bool Truncated);
 
@@ -13,7 +13,7 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
     private static StringComparison NameComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
     public IReadOnlyList<FileSourceRootInfo> Roots => roots
-        .Select(pair => new FileSourceRootInfo(pair.Key, DisplayNameOf(pair.Value.RootDirectory), IsUsableRoot(pair.Value.RootDirectory), pair.Value.RootDirectory))
+        .Select(pair => new FileSourceRootInfo(pair.Key, DisplayNameOf(pair.Value.RootDirectory), IsUsableRoot(pair.Value.RootDirectory), pair.Value.RootDirectory, CanWriteDirectory(pair.Value.RootDirectory)))
         .ToArray();
 
     public FileSourceListing List(string reference, string relativePath, CancellationToken cancellationToken)
@@ -40,7 +40,7 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
                 try { size = new FileInfo(item.FullName).Length; }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { size = null; }
             }
-            entries.Add(new(item.Name, relative, isDirectory, isLink, size));
+            entries.Add(new(item.Name, relative, isDirectory, isLink, size, isDirectory && !isLink && CanWriteDirectory(item.FullName)));
         }
         entries.Sort((a, b) =>
         {
@@ -91,7 +91,8 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
     }
 
     private static bool IsUnder(string candidate, string root) =>
-        candidate.Equals(root, NameComparison) || candidate.StartsWith(root + Path.DirectorySeparatorChar, NameComparison);
+        candidate.Equals(root, NameComparison) || root == Path.GetPathRoot(root)
+        || candidate.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, NameComparison);
 
     internal static string RealPath(string path)
     {
@@ -146,4 +147,13 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
             throw new ArgumentException("A confined relative path is required.", nameof(path));
         return path;
     }
+    private static bool CanWriteDirectory(string? directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory)) return false;
+        if (OperatingSystem.IsWindows()) return (File.GetAttributes(directory) & FileAttributes.ReadOnly) == 0;
+        return access(directory, 2) == 0;
+    }
+
+    [System.Runtime.InteropServices.DllImport("libc", SetLastError = true)]
+    private static extern int access(string pathname, int mode);
 }

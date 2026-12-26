@@ -61,6 +61,28 @@ public sealed class FileSystemBackupProviderTests
         }
         finally { Directory.Delete(source, recursive: true); }
     }
+
+    [LinuxFact]
+    public async Task Explicit_selection_cannot_follow_a_symlink_out_of_the_source()
+    {
+        var source = Path.Combine(Path.GetTempPath(), "bp-selected-link-" + Guid.NewGuid().ToString("N"));
+        var outside = Path.Combine(Path.GetTempPath(), "bp-outside-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(outside);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(outside, "secret"), "outside");
+            File.CreateSymbolicLink(Path.Combine(source, "escape"), Path.Combine(outside, "secret"));
+            var selection = new FileBackupSelection(["escape"], [], [], "Preserve");
+            var provider = new FileSystemBackupProvider([], null);
+            Assert.Throws<FileAccessFailureException>(() => provider.EstimateSize(source, selection, default));
+            var staging = Path.Combine(outside, "staging");
+            Directory.CreateDirectory(staging);
+            await Assert.ThrowsAsync<FileAccessFailureException>(() => provider.CreateBackupAsync(
+                new(source, ["**"], [], FileSymlinkPolicy.Preserve, ["escape"]), staging, null, default));
+        }
+        finally { Directory.Delete(source, recursive: true); Directory.Delete(outside, recursive: true); }
+    }
     [Fact]
     public async Task Archive_write_failure_removes_partial_file()
     {

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
-SERVER='' TOKEN='' AGENT_NAME='' LANGUAGE=en WORK='' PIN='' INSTANCE='' ROOTS=()
+SERVER='' TOKEN='' AGENT_NAME='' LANGUAGE=en WORK='' PIN='' INSTANCE='' ROOTS=() WRITE_ROOTS=()
 text() { if [[ "$LANGUAGE" == tr ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 fail() { text "$1" "${2:-$1}" >&2; printf '\n' >&2; exit 1; }
 cleanup() { unset TOKEN BACKUP_AGENT_ENROLLMENT_TOKEN; [[ -z "$WORK" ]] || rm -rf -- "$WORK"; }
@@ -82,12 +82,35 @@ PY
   fi
   systemctl daemon-reload
 }
+provision_write_roots() {
+  local dropin_dir=/etc/systemd/system/$unit.service.d
+  local dropin="$dropin_dir/write-roots.conf"
+  [[ ! -L "$state/restored" && ! -L "$state/storage" && ! -L "$dropin" ]] || fail 'Unsafe write root path.' 'Guvenli olmayan yazma yolu.'
+  install -d -m 0700 -o "$account" -g "$account" "$state/restored" "$state/storage"
+  local dir
+  for dir in "${WRITE_ROOTS[@]}"; do
+    [[ "$dir" == /* && -d "$dir" && ! -L "$dir" ]] || fail 'Every --write-roots value must be an existing absolute non-link directory.' 'Her --write-roots degeri var olan mutlak ve baglanti olmayan bir dizin olmalidir.'
+  done
+  if (( ${#WRITE_ROOTS[@]} == 0 )); then
+    [[ ! -e "$dropin" ]] || { rm -f "$dropin"; systemctl daemon-reload; }
+    return 0
+  fi
+  install -d -m 0755 -o root -g root "$dropin_dir"
+  {
+    printf '[Service]\nReadWritePaths=\nReadWritePaths=/opt/%s /var/lib/%s' "$unit" "$unit"
+    for dir in "${WRITE_ROOTS[@]}"; do printf ' %s' "$dir"; done
+    printf '\n'
+  } > "$dropin"
+  chmod 0644 "$dropin"
+  for dir in "${WRITE_ROOTS[@]}"; do chgrp "$account" "$dir"; chmod g+rwx "$dir"; done
+  systemctl daemon-reload
+}
 if [[ ${1:-} == --* ]]; then
   while (( $# )); do
     case "$1" in
-      --server|--token|--name|--language|--sha256|--instance|--file-roots)
+      --server|--token|--name|--language|--sha256|--instance|--file-roots|--write-roots)
         (( $# >= 2 )) && [[ "$2" != --* ]] || fail 'Missing option value.' 'Parametre degeri eksik.'
-        case "$1" in --server) SERVER=$2 ;; --token) TOKEN=$2 ;; --name) AGENT_NAME=$2 ;; --language) LANGUAGE=$2 ;; --sha256) PIN=${2,,} ;; --instance) INSTANCE=$2 ;; --file-roots) ROOTS+=("$2") ;; esac
+        case "$1" in --server) SERVER=$2 ;; --token) TOKEN=$2 ;; --name) AGENT_NAME=$2 ;; --language) LANGUAGE=$2 ;; --sha256) PIN=${2,,} ;; --instance) INSTANCE=$2 ;; --file-roots) ROOTS+=("$2") ;; --write-roots) WRITE_ROOTS+=("$2") ;; esac
         shift 2 ;;
       *) fail 'Unknown installer option.' 'Bilinmeyen kurulum parametresi.' ;;
     esac
@@ -96,6 +119,9 @@ if [[ ${1:-} == --* ]]; then
   [[ "$LANGUAGE" == en || "$LANGUAGE" == tr ]] || fail 'Language must be tr or en.' 'Dil tr veya en olmalidir.'
   for root in "${ROOTS[@]}"; do
     [[ "$root" == /* && -d "$root" ]] || fail 'Every --file-roots value must be an existing absolute directory.' 'Her --file-roots degeri var olan mutlak bir dizin olmalidir.'
+  done
+  for root in "${WRITE_ROOTS[@]}"; do
+    [[ "$root" == /* && -d "$root" && ! -L "$root" ]] || fail 'Every --write-roots value must be an existing absolute non-link directory.' 'Her --write-roots degeri var olan mutlak ve baglanti olmayan bir dizin olmalidir.'
   done
   [[ -z "$PIN" || "$PIN" =~ ^[0-9a-f]{64}$ ]] || fail 'The --sha256 value must be 64 hexadecimal characters.' '--sha256 degeri 64 onaltilik karakter olmalidir.'
   AGENT_NAME=${AGENT_NAME:-$(uname -n)}
@@ -176,6 +202,7 @@ PY
     fail 'Enrollment failed. The enrollment key is single-use and may be consumed: create a new key in the web UI and run the command again.' 'Kayit basarisiz. Kayit anahtari tek kullanimliktir ve harcanmis olabilir: arayuzden yeni bir anahtar uretin ve komutu yeniden calistirin.'
   fi
   unset BACKUP_AGENT_ENROLLMENT_TOKEN
+  provision_write_roots
   provision_mtls
   systemctl start $unit.service
   systemctl is-active --quiet $unit.service || fail "The service did not start; see journalctl -u $unit." "Hizmet baslamadi; journalctl -u $unit komutuna bakin."
@@ -184,7 +211,7 @@ PY
 fi
 (( EUID == 0 )) || fail 'Run this installer as root (sudo bash).' 'Kurulumu root yetkisiyle calistirin (sudo bash).'
 if [[ $# -ne 2 && $# -ne 3 ]]; then
-  printf 'Usage (root): bash install-agent.sh /absolute/published-agent version [instance] | --server https://host --token T [--name N] [--language tr|en] [--instance NAME] [--file-roots DIR]...\n' >&2
+  printf 'Usage (root): bash install-agent.sh /absolute/published-agent version [instance] | --server https://host --token T [--name N] [--language tr|en] [--instance NAME] [--file-roots DIR]... [--write-roots DIR]...\n' >&2
   exit 1
 fi
 ensure_icu
@@ -254,6 +281,7 @@ if systemctl is-active --quiet $unit.service; then systemctl stop $unit.service;
 next="$base/.current-$$"
 runuser -u $account -- ln -s -- "releases/$version" "$next"
 runuser -u $account -- mv -Tf -- "$next" "$base/current"
+provision_write_roots
 systemctl daemon-reload
 systemctl enable $unit.service
 if [[ -f $state/identity/agent-identity.json ]]; then

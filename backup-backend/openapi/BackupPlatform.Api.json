@@ -18335,6 +18335,9 @@
               "null",
               "string"
             ]
+          },
+          "canWrite": {
+            "type": "boolean"
           }
         }
       },
@@ -22487,6 +22490,12 @@
           "canVerify": {
             "type": "boolean",
             "default": false
+          },
+          "platform": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

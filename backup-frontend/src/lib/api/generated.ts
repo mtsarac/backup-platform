@@ -15309,6 +15309,7 @@ export interface components {
             /** Format: int64 */
             sizeBytes?: null | number;
             fullPath?: null | string;
+            canWrite?: boolean;
         };
         FileBrowseStatus: {
             /** Format: uuid */
@@ -16439,6 +16440,7 @@ export interface components {
             rejectionMessage: null | string;
             /** @default false */
             canVerify: boolean;
+            platform?: null | string;
         };
         RestoreTargetJob: {
             /** Format: uuid */

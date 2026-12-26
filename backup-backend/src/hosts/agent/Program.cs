@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.Agent.Host;
 using BackupPlatform.Agent.Transport;
@@ -7,6 +9,19 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 AgentMtlsPasswordFile.Install();
+if (args.Length >= 2 && args[0] == "--exec-unprivileged")
+{
+    if (!OperatingSystem.IsWindows() && !ClearAmbientCapabilities()) Environment.ExitCode = 1;
+    else
+    {
+        var childStart = new ProcessStartInfo(args[1]) { UseShellExecute = false };
+        foreach (var argument in args.Skip(2)) childStart.ArgumentList.Add(argument);
+        using var child = Process.Start(childStart) ?? throw new InvalidOperationException("The child process did not start.");
+        await child.WaitForExitAsync().ConfigureAwait(false);
+        Environment.ExitCode = child.ExitCode;
+    }
+    return;
+}
 if (await AgentUpdateCommands.TryRunAsync(args)) return;
 
 if (args.FirstOrDefault() == "enroll")
@@ -77,3 +92,17 @@ builder.Services.AddHostedService(provider => provider.GetRequiredService<AgentL
 builder.Services.AddAgentPlatformHosting(builder.Configuration["Agent:Instance"]);
 using var host = builder.Build();
 await host.RunAsync();
+[DllImport("libc", SetLastError = true)]
+static extern int prctl(int option, ulong arg2, ulong arg3, ulong arg4, ulong arg5);
+
+[DllImport("libc", SetLastError = true)]
+static extern int capset(byte[] header, ulong[] data);
+
+static bool ClearAmbientCapabilities()
+{
+    const int prCapAmbient = 47;
+    const int prCapAmbientClearAll = 4;
+    const uint linuxCapabilityVersion3 = 0x20080522;
+    var header = BitConverter.GetBytes(linuxCapabilityVersion3).Concat(BitConverter.GetBytes(0)).ToArray();
+    return capset(header, new ulong[6]) == 0 && prctl(prCapAmbient, prCapAmbientClearAll, 0, 0, 0) == 0;
+}
