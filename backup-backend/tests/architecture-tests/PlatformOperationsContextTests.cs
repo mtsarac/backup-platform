@@ -182,6 +182,19 @@ public sealed class PlatformOperationsContextTests
         Assert.Equal([SettingsFile, FactoryFile], users);
     }
 
+    [Fact]
+    public void OnlyTheContextAndTheFactoryUseThePlatformMigrationContext()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src"));
+        Assert.True(Directory.Exists(root), $"Source directory not found: {root}");
+        var users = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                && Regex.IsMatch(File.ReadAllText(file), @"\b(ForPlatformOperations|CreateMigrationContext|MigrationOptions)\b"))
+            .Select(file => Path.GetRelativePath(root, file).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(["core/infrastructure/Persistence/PlatformDbContext.cs", FactoryFile], users);
+    }
+
     [Theory]
     [InlineData("SELECT set_config('app.platform_operation', 'on', true)")]
     [InlineData("SET LOCAL app.platform_operation = 'on'")]

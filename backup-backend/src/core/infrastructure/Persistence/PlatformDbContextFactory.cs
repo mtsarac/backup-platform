@@ -17,10 +17,10 @@ public sealed class PlatformDbContextFactory : IDesignTimeDbContextFactory<Platf
         return CreateMigrationContext(connectionString);
     }
 
-    public static PlatformDbContext CreateMigrationContext(string connectionString) =>
+    internal static PlatformDbContext CreateMigrationContext(string connectionString) =>
         PlatformDbContext.ForPlatformOperations(MigrationOptions(connectionString));
 
-    public static DbContextOptions<PlatformDbContext> MigrationOptions(string connectionString)
+    internal static DbContextOptions<PlatformDbContext> MigrationOptions(string connectionString)
     {
         var builder = new NpgsqlConnectionStringBuilder(PlatformConnectionString.WithPlatformDefaults(connectionString));
         builder.Options = string.IsNullOrWhiteSpace(builder.Options)
