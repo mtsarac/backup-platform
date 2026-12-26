@@ -68,6 +68,7 @@ const messages: Record<string, string> = {
   get ScheduleGraceExpired() { return tx("Zamanlanan backup için tolerans süresi doldu.") },
   get storage_not_configured() { return tx("Storage yapılandırılmamış.") },
   get StorageUnavailable() { return tx("Storage geçici olarak kullanılamıyor.") },
+  get StorageScopeNotConfigured() { return tx("Merkezi depolama kapsamı tanımlı değil. Platform yöneticisi ayarlamalı.") },
   get NetworkDenied() { return tx('Bu depolama hedefi ağ güvenlik politikası tarafından engellendi. Hedef adresi ve depolama ayarlarını kontrol edin.') },
   get StorageWriteFailed() { return tx("Backup storage alanına yazılamadı.") },
   get QuotaExceeded() { return tx("Gerçek backup boyutu kesin depolama kotasında kullanılabilir alanı aşıyor; hedefe yükleme reddedildi.") },
@@ -429,6 +430,7 @@ const guidance: Record<string, { dataImpact?: () => string; action?: () => strin
   subscription_not_open: { action: () => tx("Yeni bir plan atayın.") },
   subscription_expired: { action: () => tx("Yeni bir plan atayın.") },
   subscription_not_found: { action: () => tx("Önce bir plan atayın.") },
+  StorageScopeNotConfigured: { action: () => tx("Platform yöneticisinden merkezi depolama ayarını düzeltmesini isteyin.") },
 }
 const guided = (key: string) => Object.hasOwn(guidance, key) ? { dataImpact: guidance[key]!.dataImpact?.(), action: guidance[key]!.action?.() } : undefined
 const nextStep = (kind: FailureAction | undefined) => kind && kind !== 'retry' ? actionSentence(kind) : undefined

@@ -71,7 +71,7 @@ public sealed class StorageAreaWorkspaceResolverTests : IDisposable
         var tenant = Guid.NewGuid();
         var catalog = new FakeCatalog();
         catalog.Add(Entry(Area("no-scope")), tenant, available: true);
-        var resolver = new StorageAreaWorkspaceResolver(catalog, new BackupStorageOptions());
+        var resolver = new StorageAreaWorkspaceResolver(catalog, new BackupStorageOptions { Central = new BackupCentralStorageSettings { AllTenants = false } });
 
         Assert.Null(resolver.Resolve(new TenantId(tenant)));
     }

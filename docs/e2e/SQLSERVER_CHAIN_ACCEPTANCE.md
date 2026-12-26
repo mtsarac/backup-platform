@@ -43,8 +43,6 @@ services:
     ports: !override ["127.0.0.1:5512:5432"]
   api:
     container_name: bpchain-api
-    environment:
-      Backups__Storage__Central__AllTenants: "true"
   frontend:
     container_name: bpchain-frontend
     ports: !override ["127.0.0.1:5912:443", "127.0.0.1:5913:80"]

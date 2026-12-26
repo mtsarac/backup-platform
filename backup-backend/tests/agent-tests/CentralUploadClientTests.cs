@@ -179,6 +179,7 @@ public sealed class CentralUploadClientTests
     [InlineData(HttpStatusCode.Unauthorized, null, StorageFailureKind.AccessDenied)]
     [InlineData(HttpStatusCode.UnprocessableEntity, "integrity_mismatch", StorageFailureKind.IntegrityMismatch)]
     [InlineData(HttpStatusCode.UnprocessableEntity, "unusable_storage_name", StorageFailureKind.InvalidConfiguration)]
+    [InlineData(HttpStatusCode.UnprocessableEntity, "storage_scope_not_configured", StorageFailureKind.ScopeNotConfigured)]
     [InlineData(HttpStatusCode.Conflict, "upload_in_progress", StorageFailureKind.NetworkUnavailable)]
     [InlineData(HttpStatusCode.ServiceUnavailable, "storage_unavailable", StorageFailureKind.NetworkUnavailable)]
     [InlineData(HttpStatusCode.InternalServerError, null, StorageFailureKind.NetworkUnavailable)]

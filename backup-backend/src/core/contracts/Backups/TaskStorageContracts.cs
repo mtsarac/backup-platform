@@ -41,6 +41,7 @@ public static class CentralUploadErrors
     public const string Incomplete = "upload_incomplete";
     public const string OffsetMismatch = "offset_mismatch";
     public const string UnusableName = "unusable_storage_name";
+    public const string ScopeNotConfigured = "storage_scope_not_configured";
 }
 
 public sealed record TaskStorageAccessResponse

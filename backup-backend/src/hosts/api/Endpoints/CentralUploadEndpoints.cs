@@ -8,6 +8,7 @@ using BackupPlatform.Application.Storage;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Infrastructure.ManagedService;
+using BackupPlatform.Domain.Identity;
 using BackupPlatform.StorageProviders.Abstractions;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
@@ -24,6 +25,8 @@ public static class CentralUploadEndpoints
     private static readonly TimeSpan SessionLease = TimeSpan.FromMinutes(5);
     private const long ProgressBytes = 8 * 1024 * 1024;
     private const long SpaceCheckBytes = 1024 * 1024;
+
+    internal const string ScopeNotConfiguredMessage = "Central storage has no folder scope configured for this tenant. The platform administrator must fix the central storage setting.";
 
     public static IEndpointRouteBuilder MapCentralUploadEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -42,8 +45,13 @@ public static class CentralUploadEndpoints
         return Results.Json(new AgentApiError { Error = error, Message = message }, statusCode: status);
     }
 
+    private static IResult RefuseNoStorage(PlatformMetrics metrics, BackupStorageOptions storageOptions, TenantId tenant) =>
+        storageOptions.Central?.ScopeFor(tenant.Value) is null
+            ? Refuse(metrics, CentralUploadErrors.ScopeNotConfigured, ScopeNotConfiguredMessage, StatusCodes.Status422UnprocessableEntity)
+            : Refuse(metrics, CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
+
     private static async Task<IResult> GetStatusAsync(Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore runs,
-        IBackupStorageResolver storages, CentralUploadSessionStore sessions, BackupRetentionOptions retention, PlatformMetrics metrics,
+        IBackupStorageResolver storages, BackupStorageOptions storageOptions, CentralUploadSessionStore sessions, BackupRetentionOptions retention, PlatformMetrics metrics,
         IWorkspaceOperationGate gate, CancellationToken cancellationToken)
     {
         if (agent.Identity is null) return Results.Unauthorized();
@@ -58,7 +66,7 @@ public static class CentralUploadEndpoints
         await using var operation = await gate.TryEnterAsync(tenant, cancellationToken);
         if (operation is null) return Refuse(metrics, WorkspaceFenceRefusal.StorageMoving, WorkspaceFenceRefusal.StorageMovingMessage);
         var storage = storages.Resolve(tenant, "central", "central");
-        if (storage is null) return Refuse(metrics, CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
+        if (storage is null) return RefuseNoStorage(metrics, storageOptions, tenant);
         var command = new BackupLeaseCommand(tenant, agent.Identity.AgentId, attemptId, lease, now);
         var status = await sessions.GetStatusAsync(command, key!.Value, retention.PartialUploadMinimumAge, cancellationToken);
         if (status.StaleTemporaryKey is { } stale)
@@ -79,7 +87,7 @@ public static class CentralUploadEndpoints
     }
 
     private static async Task<IResult> UploadAsync(Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore runs,
-        IBackupStorageResolver storages, CentralStorageCapacityClient capacity, CentralUploadSessionStore sessions, CentralUploadFaults faults, BackupRetentionOptions retention,
+        IBackupStorageResolver storages, BackupStorageOptions storageOptions, CentralStorageCapacityClient capacity, CentralUploadSessionStore sessions, CentralUploadFaults faults, BackupRetentionOptions retention,
         PlatformMetrics metrics, IWorkspaceOperationGate gate, CancellationToken cancellationToken)
     {
         if (agent.Identity is null) return Results.Unauthorized();
@@ -114,7 +122,7 @@ public static class CentralUploadEndpoints
         await using var operation = await gate.TryEnterAsync(tenant, cancellationToken);
         if (operation is null) return Refuse(metrics, WorkspaceFenceRefusal.StorageMoving, WorkspaceFenceRefusal.StorageMovingMessage);
         var storage = storages.Resolve(tenant, "central", "central");
-        if (storage is null) return Refuse(metrics, CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
+        if (storage is null) return RefuseNoStorage(metrics, storageOptions, tenant);
 
         var space = capacity.TryReserveUpload(storage, chunkLength, out var spaceLease);
         if (space != CentralSpaceDecision.Accepted)

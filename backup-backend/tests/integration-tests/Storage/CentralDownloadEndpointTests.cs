@@ -62,11 +62,11 @@ public sealed class CentralDownloadEndpointTests(PostgreSqlFixture fixture) : IC
 
     private static byte[] Content(int length) => Enumerable.Range(0, length).Select(i => (byte)(i * 31 + 7)).ToArray();
 
-    private async Task<Arrangement> ArrangeAsync(bool kestrel = false, bool agentLocal = false, bool bound = true)
+    private async Task<Arrangement> ArrangeAsync(bool kestrel = false, bool agentLocal = false, bool bound = true, IReadOnlyDictionary<string, string?>? configuration = null)
     {
         var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "central-read-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
-        var scenario = await RestoreApiScenario.CreateAsync(fixture, kestrel: kestrel, configureServices: services =>
+        var scenario = await RestoreApiScenario.CreateAsync(fixture, configuration: configuration, kestrel: kestrel, configureServices: services =>
         {
             services.RemoveAll<IBackupStorageResolver>();
             services.AddSingleton<IBackupStorageResolver>(bound ? new TenantCentral(root) : new UnboundStorage());
@@ -256,6 +256,17 @@ public sealed class CentralDownloadEndpointTests(PostgreSqlFixture fixture) : IC
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Equal("storage_unavailable", ErrorOf(response));
+    }
+
+    [Fact]
+    public async Task A_tenant_without_a_central_scope_is_refused_with_scope_not_configured()
+    {
+        await using var a = await ArrangeAsync(bound: false, configuration: new Dictionary<string, string?> { ["Backups:Storage:Central:AllTenants"] = "false" });
+
+        using var response = await a.Scenario.World.Anonymous.SendAsync(Get(a, "metadata"));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("storage_scope_not_configured", ErrorOf(response));
     }
 
     [Fact]

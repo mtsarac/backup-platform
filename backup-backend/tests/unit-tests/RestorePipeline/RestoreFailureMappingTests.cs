@@ -72,6 +72,7 @@ public sealed class RestoreFailureMappingTests
     [InlineData(StorageFailureKind.NotSupported, "UnsupportedCapability")]
     [InlineData(StorageFailureKind.InvalidConfiguration, "InvalidConfiguration")]
     [InlineData(StorageFailureKind.HostKeyMismatch, "StorageHostKeyMismatch")]
+    [InlineData(StorageFailureKind.ScopeNotConfigured, "InvalidConfiguration")]
     [InlineData(StorageFailureKind.AccessDenied, "StorageUnavailable")]
     [InlineData(StorageFailureKind.Io, "StorageUnavailable")]
     [InlineData(StorageFailureKind.AlreadyExists, "StorageUnavailable")]

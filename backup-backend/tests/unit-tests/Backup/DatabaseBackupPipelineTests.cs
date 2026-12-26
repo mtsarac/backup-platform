@@ -378,6 +378,7 @@ public sealed class DatabaseBackupPipelineTests : IDisposable
     [InlineData(StorageFailureKind.Unexpected, BackupPipelineReasons.StorageUnexpected, BackupFailureCause.StorageUnavailable)]
     [InlineData(StorageFailureKind.NotFound, BackupPipelineReasons.StorageUnexpected, BackupFailureCause.StorageUnavailable)]
     [InlineData(StorageFailureKind.InvalidConfiguration, BackupPipelineReasons.StorageInvalidConfiguration, BackupFailureCause.InvalidConfiguration)]
+    [InlineData(StorageFailureKind.ScopeNotConfigured, BackupPipelineReasons.StorageScopeNotConfigured, BackupFailureCause.StorageScopeNotConfigured)]
     [InlineData(StorageFailureKind.NotSupported, BackupPipelineReasons.StorageNotSupported, BackupFailureCause.Unsupported)]
     public async Task StorageFailuresAreClassifiedByKindWithAnEngineIndependentCauseAndTheStagingFileIsCleaned(StorageFailureKind kind, string reason, BackupFailureCause cause)
     {

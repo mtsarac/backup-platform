@@ -5,7 +5,7 @@ namespace BackupPlatform.Api.Backups;
 
 public sealed class BackupStorageOptions
 {
-    public BackupCentralStorageSettings? Central { get; set; }
+    public BackupCentralStorageSettings? Central { get; set; } = new();
 
     public BackupLocalStorageSettings? Local { get; set; }
 
@@ -55,7 +55,7 @@ public sealed class BackupCentralStorageSettings
 {
     public Dictionary<string, string> TenantScopes { get; set; } = new();
 
-    public bool AllTenants { get; set; }
+    public bool AllTenants { get; set; } = true;
 
     public string? ScopeFor(Guid tenant) =>
         TenantScopes.FirstOrDefault(entry => Guid.TryParse(entry.Key, out var key) && key == tenant).Value

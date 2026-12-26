@@ -22,7 +22,7 @@ public sealed class MetricsEndpointIntegrationTests(PostgreSqlFixture fixture) :
     [
         "central_upload_refused", "invalid_request", "lease_conflict", "upload_cancelled", "upload_state_conflict",
         CentralUploadErrors.Incomplete, CentralUploadErrors.InsufficientSpace, CentralUploadErrors.IntegrityMismatch,
-        CentralUploadErrors.OffsetMismatch, CentralUploadErrors.QuotaExceeded, CentralUploadErrors.Unavailable,
+        CentralUploadErrors.OffsetMismatch, CentralUploadErrors.QuotaExceeded, CentralUploadErrors.ScopeNotConfigured, CentralUploadErrors.Unavailable,
         CentralUploadErrors.UploadInProgress, BackupPlatform.Application.Storage.WorkspaceFenceRefusal.StorageMoving
     ];
 

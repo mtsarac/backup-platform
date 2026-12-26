@@ -180,6 +180,7 @@ public static class NotificationMessageFormatter
         "insufficient_space" or "disk_full" => tr ? "depolamada yeterli boş alan yok" : "there is not enough free space in storage",
         "QuotaExceeded" => tr ? "depolama kotası aşıldı" : "the storage quota was exceeded",
         "invalid_configuration" => tr ? "bağlantı ayarı geçersiz" : "the connection setting is invalid",
+        "StorageScopeNotConfigured" or "storage_scope_not_configured" => tr ? "merkezi depolama kapsamı tanımlı değil, platform yöneticisinin ayarlaması gerekiyor" : "the central storage scope is not configured and the platform administrator must fix it",
         "admission_denied" => tr ? "yeni yedekleme başlatılamadı" : "a new backup could not be started",
         _ => tr ? "ayrıntılar için web konsoluna bakın" : "see the web console for details"
     };

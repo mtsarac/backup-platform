@@ -34,6 +34,7 @@ public static class BackupPipelineReasons
     public const string DestinationTimeout = "destination-timeout";
     public const string UploadPolicyUnavailable = "upload-policy-unavailable";
     public const string QuotaExceeded = "quota-exceeded";
+    public const string StorageScopeNotConfigured = "storage-scope-not-configured";
     public const string Cancelled = "cancelled";
     public const string Unexpected = "unexpected";
 }

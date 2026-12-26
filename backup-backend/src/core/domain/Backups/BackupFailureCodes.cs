@@ -28,6 +28,7 @@ public static class BackupFailureCodes
     public const string ServerCertificateUntrusted = "ServerCertificateUntrusted";
     public const string ServerTlsUnavailable = "ServerTlsUnavailable";
     public const string NetworkDenied = "NetworkDenied";
+    public const string StorageScopeNotConfigured = "StorageScopeNotConfigured";
 
     public const string AgentNotConfigured = "AgentNotConfigured";
     public const string WalSegmentRemoved = "WalSegmentRemoved";
@@ -68,6 +69,7 @@ public static class BackupFailureCodes
         [NetworkDenied] = false,
         [AgentNotConfigured] = false,
         [WalSegmentRemoved] = true,
+        [StorageScopeNotConfigured] = false,
         [StagingInvalid] = false,
         [SnapshotFailed] = true,
         [ResultRefused] = false,

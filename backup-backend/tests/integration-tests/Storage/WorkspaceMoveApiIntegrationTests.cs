@@ -45,7 +45,6 @@ public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) 
 
     private static Dictionary<string, string?> Configuration(bool workerEnabled) => new()
     {
-        ["Backups:Storage:Central:AllTenants"] = "true",
         ["Storage:Move:WorkerEnabled"] = workerEnabled ? "true" : "false",
         ["Storage:Move:PollSeconds"] = "1",
         ["Storage:Areas:CatalogRefreshSeconds"] = "1"
