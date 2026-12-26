@@ -94,8 +94,9 @@ export async function dropDatabase(engine: 'postgresql' | 'mssql', credential: D
 
 async function openCredentialForm(page: Page) {
   const userField = page.getByLabel('Veritabanı kullanıcı adı')
-  if (await userField.isVisible()) return
-  await page.getByText('Giriş bilgilerini değiştir', { exact: true }).click()
+  const summary = page.getByText('Giriş bilgilerini değiştir', { exact: true })
+  await expect(userField.or(summary).first()).toBeVisible({ timeout: 60_000 })
+  if (await summary.isVisible() && !(await userField.isVisible())) await summary.click()
   await expect(userField).toBeVisible()
 }
 
@@ -154,7 +155,8 @@ export async function discoverConfigureAndRun(page: Page, active: Active, engine
   else await encrypt.check()
   await page.getByRole('button', { name: 'Kaydet ve doğrula' }).click()
   await expect(page.getByText('Kimlik doğrulandı')).toBeVisible({ timeout: 60_000 })
-  const dbCheckbox = page.getByRole('checkbox', { name: `${database} seç` })
+  await page.getByRole('searchbox', { name: 'Veritabanı ara' }).fill(database)
+  const dbCheckbox = page.getByRole('row', { name: new RegExp(`^${database}\\b`) }).getByRole('checkbox')
   await expect(dbCheckbox).toBeVisible({ timeout: 60_000 })
   await dbCheckbox.check()
   await page.getByRole('button', { name: /Yedekleme işi oluştur/ }).click()
@@ -181,7 +183,7 @@ export async function createFileJobViaWizard(page: Page, active: Active, name: s
   await page.getByRole('combobox', { name: 'Yedekleme bilgisayarı' }).click()
   await page.getByRole('option', { name: new RegExp(active.name) }).click()
   await page.getByRole('combobox', { name: 'Kaynak klasörü' }).click()
-  await page.getByRole('option', { name: 's4-source', exact: true }).click()
+  await page.getByRole('option', { name: 's4-source', exact: true }).first().click()
   await page.getByRole('button', { name: 'Aç: s4-source klasörü' }).click()
   await page.getByRole('tree', { name: 'Dosya ve klasörler' }).getByRole('checkbox', { name: file, exact: true }).check({ timeout: 60_000 })
   for (let i = 0; i < 4 && !(await page.getByRole('heading', { name: /Adım 4 \/ 4/ }).isVisible()); i++) {
