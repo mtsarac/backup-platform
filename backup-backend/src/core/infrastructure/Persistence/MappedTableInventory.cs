@@ -44,7 +44,7 @@ public static class MappedTableInventory
         "platform_alert_conditions", "platform_alert_deliveries", "platform_alert_settings",
         "platform_failed_run_digest_state",
         "platform_audit_retention_settings", "platform_secrets", "quota_policies", "recovery_codes",
-        "storage_areas", "totp_credentials", "transfer_schedule_windows", "user_sessions", "users"
+        "storage_areas", "totp_credentials", "user_sessions", "users"
     ];
 
     private static readonly MappedTable[] SpecialCases =
@@ -78,6 +78,9 @@ public static class MappedTableInventory
         new("tenants", MappedTableAccess.TenantSensitiveSpecialCase,
             "read: Id equals the session tenant, a tenant of the signed-in user's membership, or a platform operation; write: Id equals the session tenant, or a platform operation",
             "the tenant record itself; the bootstrap list reads the tenants of the signed-in user's own memberships, and a tenant may only address its own row"),
+        new("transfer_schedule_windows", MappedTableAccess.TenantSensitiveSpecialCase,
+            "read and write: the bandwidth profile of the row is visible to the session tenant, or a platform operation",
+            "a schedule window has no tenant column; it inherits the tenant of its bandwidth profile"),
         new("user_notifications", MappedTableAccess.TenantSensitiveSpecialCase,
             "read: UserId is the signed-in user, the notification event belongs to the session tenant, or a platform operation; write: the notification event belongs to the session tenant, or a platform operation; update: UserId is the signed-in user",
             "a user notification has no tenant column; its event carries the tenant, the recipient reads and acknowledges only own rows, and server side routing writes rows inside the tenant transaction"),

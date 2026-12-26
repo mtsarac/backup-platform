@@ -23,7 +23,6 @@ internal static class BackupMapping
         builder.Property(entity => entity.TenantId).HasConversion<TenantIdConverter>().IsRequired().IsConcurrencyToken();
         builder.HasAlternateKey("Id", "TenantId");
         builder.HasOne<Tenant>().WithMany().HasForeignKey(entity => entity.TenantId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasIndex(entity => entity.TenantId);
         builder.Property<uint>("xmin").IsRowVersion();
     }
     internal static void Configuration<T>(EntityTypeBuilder<T> builder) where T : class =>
@@ -131,6 +130,7 @@ internal sealed class BackupRunConfiguration : IEntityTypeConfiguration<BackupRu
             table.HasCheckConstraint("ck_backup_runs_retry_schedule", "(\"Status\" = 8) = (\"NextAttemptAt\" IS NOT NULL)");
             table.HasCheckConstraint("ck_backup_runs_retry_state", "\"RetryState\" BETWEEN 0 AND 3 AND ((\"Status\" = 8) = (\"RetryState\" = 1))");
             table.HasCheckConstraint("ck_backup_runs_overlap", "\"OverlapPolicy\" IN ('Skip','Queue')");
+            table.HasCheckConstraint("ck_backup_runs_size_anomaly_status", "\"SizeAnomalyStatus\" IS NULL OR \"SizeAnomalyStatus\" IN ('BaselinePending','Normal','SizeAnomalyWarning')");
         });
         builder.Property(run => run.IdempotencyKey).HasMaxLength(128).IsRequired();
         builder.Property(run => run.TriggerType).HasMaxLength(16).IsRequired();
@@ -164,6 +164,7 @@ internal sealed class BackupRunConfiguration : IEntityTypeConfiguration<BackupRu
         builder.HasIndex(run => new { run.TenantId, run.JobId, run.BackupType, run.ScheduledOccurrence }).IsUnique().HasFilter("\"ScheduledOccurrence\" IS NOT NULL");
         builder.HasIndex(run => new { run.ClaimDeadline, run.Id }).HasFilter("\"Status\" = 1 AND \"ClaimDeadline\" IS NOT NULL");
         builder.HasIndex(run => new { run.TenantId, run.SizeAnomalyStatus, run.CompletedAt });
+        builder.HasIndex(run => new { run.TenantId, run.JobId, run.CompletedAt }).HasDatabaseName("ix_backup_runs_last_success").HasFilter("\"Status\" = 4");
     }
 }
 
@@ -391,6 +392,7 @@ internal sealed class BackupDestinationOutcomeConfiguration : IEntityTypeConfigu
                 "AND (\"State\" = 'Verified' OR (\"FailureCode\" IS NOT NULL AND \"Verification\" <> 'Verified')) " +
                 "AND (NOT \"ObjectMayRemain\" OR (\"State\" <> 'Verified' AND \"Key\" IS NOT NULL AND \"Upload\" = 'Succeeded'))");
             table.HasCheckConstraint("ck_backup_destination_outcome_times", "\"CompletedAt\" >= \"StartedAt\"");
+            table.HasCheckConstraint("ck_backup_destination_outcomes_execution_location", "\"ExecutionLocation\" IN ('Backend','Agent')");
         });
         builder.Property(outcome => outcome.StorageProvider).HasMaxLength(128).IsRequired();
         builder.Property(outcome => outcome.ExecutionLocation).HasConversion<string>().HasMaxLength(16).IsRequired();
@@ -478,6 +480,7 @@ internal sealed class ReplicaRepairOperationConfiguration : IEntityTypeConfigura
             .HasDatabaseName("ux_replica_repair_active")
             .IsUnique()
             .HasFilter("\"Status\" IN ('Pending', 'InProgress')");
+        builder.HasIndex(repair => repair.TenantId);
 
         builder.HasIndex(repair => repair.SourceReplicaId)
             .HasDatabaseName("ix_replica_repair_active_source")

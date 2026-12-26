@@ -9,8 +9,12 @@ internal sealed class UploadBandwidthLimitConfiguration : IEntityTypeConfigurati
 {
     public void Configure(EntityTypeBuilder<UploadBandwidthLimit> builder)
     {
-        builder.ToTable("upload_bandwidth_limits", table => table.HasCheckConstraint("ck_upload_bandwidth_limits_range",
-            $"\"BytesPerSecond\" BETWEEN {UploadBandwidth.MinimumBytesPerSecond} AND {UploadBandwidth.MaximumBytesPerSecond}"));
+        builder.ToTable("upload_bandwidth_limits", table =>
+        {
+            table.HasCheckConstraint("ck_upload_bandwidth_limits_range",
+                $"\"BytesPerSecond\" BETWEEN {UploadBandwidth.MinimumBytesPerSecond} AND {UploadBandwidth.MaximumBytesPerSecond}");
+            table.HasCheckConstraint("ck_upload_bandwidth_limits_scope", "\"Scope\" IN ('Tenant','Agent','Job')");
+        });
         builder.Property(limit => limit.TenantId).HasConversion<TenantIdConverter>().IsRequired();
         builder.Property(limit => limit.Scope).HasConversion<string>().HasMaxLength(16).IsRequired();
         builder.HasKey(limit => new { limit.TenantId, limit.Scope, limit.ScopeId });
@@ -38,6 +42,7 @@ internal sealed class BandwidthProfileConfiguration : IEntityTypeConfiguration<B
         builder.Property(profile => profile.Name).HasMaxLength(200).IsRequired();
         builder.Property(profile => profile.TimeZoneId).HasMaxLength(64).IsRequired();
         builder.HasIndex(profile => new { profile.TenantId, profile.Name }).IsUnique();
+        builder.HasAlternateKey(profile => new { profile.Id, profile.TenantId });
         builder.HasMany(profile => profile.Windows).WithOne().HasForeignKey(window => window.ProfileId).OnDelete(DeleteBehavior.Cascade);
     }
 }
@@ -61,10 +66,14 @@ internal sealed class BandwidthProfileAssignmentConfiguration : IEntityTypeConfi
 {
     public void Configure(EntityTypeBuilder<BandwidthProfileAssignment> builder)
     {
-        builder.ToTable("bandwidth_profile_assignments");
+        builder.ToTable("bandwidth_profile_assignments", table => table.HasCheckConstraint("ck_bandwidth_profile_assignments_scope",
+            "\"Scope\" IN ('Tenant','Agent','Job')"));
         builder.Property(assignment => assignment.TenantId).HasConversion<TenantIdConverter>().IsRequired();
         builder.Property(assignment => assignment.Scope).HasConversion<string>().HasMaxLength(16).IsRequired();
         builder.HasKey(assignment => new { assignment.TenantId, assignment.Scope, assignment.ScopeId });
         builder.HasIndex(assignment => assignment.ProfileId);
+        builder.HasOne<BandwidthProfile>().WithMany()
+            .HasForeignKey(assignment => new { assignment.ProfileId, assignment.TenantId })
+            .HasPrincipalKey(profile => new { profile.Id, profile.TenantId }).OnDelete(DeleteBehavior.Cascade);
     }
 }

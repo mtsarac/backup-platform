@@ -20,6 +20,8 @@ public static class TenantPolicyConvention
         "notification_events" => $"(\"TenantId\" = {DatabaseSessionSettings.TenantIdSql} OR {DatabaseSessionSettings.PlatformOperationSql} OR {OwnUserNotificationOfEventSql})",
         "backup_plan_entries" =>
             $"EXISTS (SELECT 1 FROM public.\"backup_jobs\" AS plan_entry_job WHERE plan_entry_job.\"Id\" = \"JobId\" AND (plan_entry_job.\"TenantId\" = {DatabaseSessionSettings.TenantIdSql} OR {DatabaseSessionSettings.PlatformOperationSql}))",
+        "transfer_schedule_windows" =>
+            $"EXISTS (SELECT 1 FROM public.\"bandwidth_profiles\" AS window_profile WHERE window_profile.\"Id\" = \"ProfileId\" AND (window_profile.\"TenantId\" = {DatabaseSessionSettings.TenantIdSql} OR {DatabaseSessionSettings.PlatformOperationSql}))",
         "workspace_fences" or "workspace_mount_access" =>
             $"(\"WorkspaceId\" = {DatabaseSessionSettings.TenantIdSql} OR {DatabaseSessionSettings.PlatformOperationSql})",
         "backup_capacity_counters" =>

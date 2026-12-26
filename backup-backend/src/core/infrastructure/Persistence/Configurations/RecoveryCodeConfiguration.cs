@@ -22,7 +22,6 @@ internal sealed class RecoveryCodeConfiguration : IEntityTypeConfiguration<Recov
         builder.Property(code => code.CreatedAt).HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(code => code.RedeemedAt).HasColumnType("timestamp with time zone");
         builder.HasOne<User>().WithMany().HasForeignKey(code => code.UserId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasIndex(code => code.UserId);
         builder.HasIndex(code => new { code.UserId, code.CodeHash });
     }
 }
