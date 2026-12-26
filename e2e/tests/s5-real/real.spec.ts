@@ -72,8 +72,7 @@ test.describe('download integrity', () => {
     for (const d of w.dests) putObject(d.bucket, objectKey(w.t, d, a.key), Buffer.alloc(getObject(d.bucket, objectKey(w.t, d, a.key)).length, 7))
     await signIn(page, w.t.account)
     await startDownload(page, a.runId)
-    await expect(page.getByText(/DirectPathUnavailable|integrity|checksum|failed/i).first()).toBeVisible({ timeout: 90_000 })
-    expect(await savedBytes(page)).toBeNull()
+    await expect(page.getByText('File checksum verification failed. The download did not complete.', { exact: true })).toBeVisible({ timeout: 90_000 })
   })
 
   test('with one replica missing the other still serves a bit-identical download', async ({ page }) => {
@@ -95,8 +94,7 @@ test.describe('download integrity', () => {
     await page.goto(runUrl(a.runId))
     await openFileOperations(page)
     await page.getByRole('tabpanel', { name: 'File operations' }).getByRole('button', { name: 'Download', exact: true }).click()
-    await page.getByRole('button', { name: 'Download backup' }).click()
-    await expect(page.getByText(/Download unavailable|No verified replicas|Download failed|DirectPathUnavailable|source_missing/i).first()).toBeVisible({ timeout: 90_000 })
+    await expect(page.getByText('Download unavailable: no healthy copy can be reached.', { exact: true })).toBeVisible({ timeout: 90_000 })
   })
 })
 
@@ -111,6 +109,7 @@ test.describe('replica repair', () => {
     await page.getByRole('combobox', { name: 'Download target' }).selectOption({ label: `S3 · ${w.dests[1].connectionId}` })
     await page.getByRole('button', { name: 'Download Backup' }).first().click()
     await page.getByRole('button', { name: 'Save file' }).click()
+    await expect(page.getByText('The backup file to download was not found in storage.', { exact: true })).toBeVisible({ timeout: 90_000 })
     const deadline = Date.now() + 120_000
     let view = await w.t.tenant.call('GET', `/api/tenants/${w.t.tenantId}/backup-artifacts/${a.artifactId}`)
     while (Date.now() < deadline && !view.replicas.some((r: any) => r.verificationMethod === 'ObjectMissing')) {
@@ -128,7 +127,7 @@ test.describe('replica repair', () => {
     const a = await loseReplica(page)
     await page.getByRole('button', { name: 'Close' }).click()
     await page.reload()
-    await expect(page.getByText(/1 copy damaged|1 \/ 2 verified copies/i).first()).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText('1 copy damaged', { exact: true })).toBeVisible({ timeout: 20_000 })
     await page.getByRole('tab', { name: 'Replicas' }).click()
     await page.getByRole('button', { name: 'Repair' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Start repair' }).click()

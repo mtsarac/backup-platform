@@ -21,7 +21,8 @@ for _ in $(seq 1 50); do
 done
 if [ -n "${E2E_NETNS_ROUTE:-}" ]; then
   host_addr="$(ip -4 route get 1.1.1.1 | awk '/src/{print $NF; exit}')"
-  nsenter --preserve-credentials -U -n -t "$pid" ip route add "$E2E_NETNS_ROUTE" via "$host_addr" dev eno2
+  host_dev="$(ip -4 route get 1.1.1.1 | awk '/dev/{print $2; exit}')"
+  nsenter --preserve-credentials -U -n -t "$pid" ip route add "$E2E_NETNS_ROUTE" via "$host_addr" dev "$host_dev"
 fi
 kill -CONT "$pid"
 wait "$pid"; rc=$?
