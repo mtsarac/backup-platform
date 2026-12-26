@@ -34,6 +34,7 @@ public sealed class BackupPlanTests
             BackupPlan.EnsureValid([Entry(BackupTypes.Full, enabled: false), Entry(BackupTypes.TransactionLog)]));
         BackupPlan.EnsureValid([Entry(BackupTypes.Full, enabled: false)]);
         BackupPlan.EnsureValid([Entry(BackupTypes.Full), Entry(BackupTypes.Differential), Entry(BackupTypes.TransactionLog, enabled: false)]);
+        BackupPlan.EnsureValid([Entry(BackupTypes.Full, enabled: false), Entry(BackupTypes.Differential, enabled: false)]);
     }
 
     [Fact]
