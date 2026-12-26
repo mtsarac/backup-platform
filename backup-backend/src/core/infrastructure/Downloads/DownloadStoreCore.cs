@@ -103,7 +103,7 @@ internal sealed class DownloadStoreCore(Func<TenantId?, PlatformDbContext> open,
             await transaction.CommitAsync(cancellationToken);
             return null;
         }
-        var download = new DownloadSession(downloadId, artifact, replica, command.UserId, command.Filename, command.Now, command.Lifetime, command.Decrypted, command.DirectAgentId, command.ShareId, command.SizeBytesOverride);
+        var download = new DownloadSession(downloadId, artifact, replica, command.UserId, command.Filename, command.Now, command.Lifetime, command.Decrypted, command.DirectAgentId, command.ShareId);
         context.DownloadSessions.Add(download);
         AddAudit(context, download, command.Now, "download.requested", command.SelectionDetails);
         await context.SaveChangesAsync(cancellationToken);

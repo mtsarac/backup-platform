@@ -1,38 +1,34 @@
-using System.IO.Compression;
 using System.Security.Cryptography;
 
 namespace BackupPlatform.Api.Downloads;
 
 public sealed class BackupArchiveReader : IAsyncDisposable
 {
-    private const string ContentPrefix = "content/";
     private readonly Stream _plain;
-    private readonly ZipArchive _zip;
     private bool _disposed;
 
-    internal BackupArchiveReader(Stream plain, ZipArchive zip, BackupArchiveIndex index)
+    internal BackupArchiveReader(Stream plain, BackupArchiveIndex index)
     {
         _plain = plain;
-        _zip = zip;
         Index = index;
     }
 
     public BackupArchiveIndex Index { get; }
 
-    public Task<Stream> OpenFileAsync(string path, CancellationToken cancellationToken = default)
+    public async Task<Stream> OpenFileAsync(string path, CancellationToken cancellationToken = default)
     {
         var normalized = BackupArchiveIndex.ValidatePath(path);
         var file = Index.GetFile(normalized) ?? throw new BackupArchiveException("path_not_found");
-        var entry = _zip.GetEntry(ContentPrefix + normalized) ?? throw new BackupArchiveException("archive_damaged");
-        if (entry.Length != file.SizeBytes) throw new BackupArchiveException("archive_damaged");
-        return Task.FromResult<Stream>(new VerifiedContentStream(entry.Open(), file.SizeBytes, file.Sha256));
+        var record = Index.GetZipRecord(normalized);
+        if (record.UncompressedSize != file.SizeBytes) throw new BackupArchiveException("archive_damaged");
+        var content = await ZipDirectory.OpenContentAsync(_plain, record, cancellationToken).ConfigureAwait(false);
+        return new VerifiedContentStream(content, file.SizeBytes, file.Sha256);
     }
 
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;
         _disposed = true;
-        _zip.Dispose();
         await _plain.DisposeAsync().ConfigureAwait(false);
     }
 }

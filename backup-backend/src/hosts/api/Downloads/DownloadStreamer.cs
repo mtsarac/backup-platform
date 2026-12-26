@@ -75,7 +75,9 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
                 }.ToString();
                 if (selected is not null)
                 {
-                    await StreamSelectionAsync(context, session, selected, source, bytes => Interlocked.Add(ref transferred, bytes), transfer.Token).ConfigureAwait(false);
+                    await StreamSelectionAsync(context, session, selected, source,
+                        bytes => Interlocked.Exchange(ref transferred, Math.Min(session.SizeBytes, Interlocked.Read(ref transferred) + bytes)), transfer.Token).ConfigureAwait(false);
+                    Interlocked.Exchange(ref transferred, session.SizeBytes);
                 }
                 else if (session.Decrypted)
                 {

@@ -15,7 +15,7 @@ public sealed record ReplicaDownloadAvailability(Guid ReplicaId, string StorageP
 public sealed record DownloadAvailability(bool Available, string? Reason, IReadOnlyList<ReplicaDownloadAvailability> Replicas, string Checksum, long SizeBytes, string? Engine = DatabaseEngines.MsSql,
     string Format = BackupArtifact.PlainFormat);
 public sealed record PrepareDownloadRequest(Guid? ReplicaId = null, bool Decrypt = false, Guid? ShareId = null,
-    IReadOnlyList<string>? Paths = null, string? Filename = null, long? SizeBytesOverride = null,
+    IReadOnlyList<string>? Paths = null, string? Filename = null,
     IReadOnlyDictionary<string, object?>? SelectionDetails = null);
 public sealed record PreparedDownload(Guid SessionId, string DownloadUrl, string Filename, string Checksum, long SizeBytes, bool Decrypted = false, bool Direct = false, int? FileCount = null);
 public sealed record DownloadStatus(Guid SessionId, string State, string? FailureCode, long TransferredBytes);
@@ -89,11 +89,11 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
         var extension = availability.Engine switch { DatabaseEngines.PostgreSql => "dump", DatabaseEngines.MsSql => "bak", DatabaseEngines.FileSystem => "zip", _ => "bin" };
         var filename = request.Filename ?? $"backup-{artifactId:N}.{extension}" + (availability.Format == BackupArtifact.BpeFormat && !decrypt ? ".bpe" : string.Empty);
         var session = await store.CreateAsync(new DownloadCreateCommand(tenantId, artifactId, selected.ReplicaId, userId, filename, time.GetUtcNow(), SessionLifetime,
-            decrypt, directAgent, auth is not null ? auth.AuthorizedShareId : request.ShareId, request.SizeBytesOverride, request.SelectionDetails), cancellationToken);
+            decrypt, directAgent, auth is not null ? auth.AuthorizedShareId : request.ShareId, request.SelectionDetails), cancellationToken);
         if (session is null) throw new DownloadUnavailableException("replica_unavailable");
         var url = $"/api/tenants/{tenantId.Value}/backup-artifacts/{artifactId}/downloads/{session.Id}/content";
         return new PreparedDownload(session.Id, url, filename, decrypt && request.Paths is null ? artifact.SourceChecksum : session.Checksum,
-            request.Paths is not null ? request.SizeBytesOverride ?? session.SizeBytes : session.SizeBytes, decrypt, session.AgentId is not null,
+            session.SizeBytes, decrypt, session.AgentId is not null,
             request.Paths is not null ? request.SelectionDetails?["selectedFileCount"] as int? : null);
     }
 
