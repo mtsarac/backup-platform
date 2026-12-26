@@ -1,9 +1,9 @@
-import { execFile } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { promisify } from 'node:util'
 import { expect, test } from '@playwright/test'
 import { Api, enableAgentEnrollment, ensureTenant, ensureTenantUser, ensureUnlimitedPlan } from '../../api'
 import { state } from '../../state'
-import { clearAgentLogs, configureFileSource } from './support'
+import { clearAgentLogs, configureFileSource, windows } from './support'
 
 const run = promisify(execFile)
 const suffix = `${Date.now()}`
@@ -29,37 +29,6 @@ test('signed-out login has no console errors', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-test('backup source wizard validates Windows file and database fields', async ({ page }) => {
-  await page.goto('/login')
-  await page.locator('input[autocomplete="username"], input[type="text"]').first().fill(account.login)
-  await page.locator('input[type="password"]').fill(account.password)
-  await page.locator('button[type="submit"]').click()
-  await page.waitForURL(new RegExp(`/tenants/${tenantId}`))
-  await page.goto(`/tenants/${tenantId}/backup-jobs/new`)
-  await page.getByRole('button', { name: 'Elle yapılandır' }).click()
-  await page.getByRole('radio', { name: 'Dosya / Klasör' }).check()
-  await page.getByRole('button', { name: 'İleri' }).click()
-  await expect(page.getByText('Geçerli bir dosya kaynağı referansı girin.')).toBeVisible()
-  await page.getByRole('radio', { name: 'PostgreSQL' }).check()
-  await page.getByRole('button', { name: 'İleri' }).click()
-  await expect(page.getByText('Veritabanı sunucusunun ana bilgisayar adını girin.')).toBeVisible()
-  await page.getByRole('radio', { name: 'Microsoft SQL Server' }).check()
-  await page.getByRole('button', { name: 'İleri' }).click()
-  await expect(page.getByText('Veritabanı adını girin.')).toBeVisible()
-})
-
-test('file backup wizard explains snapshot sources when VSS is enabled', async ({ page }) => {
-  await page.goto('/login')
-  await page.locator('input[autocomplete="username"], input[type="text"]').first().fill(account.login)
-  await page.locator('input[type="password"]').fill(account.password)
-  await page.locator('button[type="submit"]').click()
-  await page.waitForURL(new RegExp(`/tenants/${tenantId}`))
-  await page.goto(`/tenants/${tenantId}/backup-jobs/new`)
-  await page.getByRole('button', { name: 'Elle yapılandır' }).click()
-  await page.getByRole('radio', { name: 'Dosya / Klasör' }).check()
-  await expect(page.getByText(/Noktasal görünüm için yapılandırılmış anlık görüntü kaynağı kullanın/)).toBeVisible()
-})
-
 test('Windows enrollment command connects the service', async ({ page }) => {
   test.setTimeout(240_000)
   const errors: string[] = []
@@ -82,7 +51,12 @@ test('Windows enrollment command connects the service', async ({ page }) => {
   await dialog.getByRole('button', { name: /Kayıt anahtarı oluştur|Create enrollment key/ }).click()
   const command = await dialog.getByLabel(/Tek kullanımlık kurulum komutu|One-time installation command/).inputValue()
   expect(command).toContain('/api/agent-dist/install.ps1')
-  // The shared stack is rebuilt between runs, so the VM keeps an agent identity the new stack does not know; -ReplaceExisting re-enrolls it.
+  // Each rebuilt stack generates a new self-signed certificate; trust it on the VM before the installer downloads the package.
+  const server = new URL(command.match(/https:\/\/\S+/)![0])
+  const clientCert = execFileSync('openssl', ['s_client', '-connect', `${server.hostname}:${server.port || '443'}`, '-servername', server.hostname], { input: '', encoding: 'utf8' })
+  const pem = clientCert.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/)![0]
+  const b64 = Buffer.from(pem, 'utf8').toString('base64')
+  await windows(`$pem=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}')); [IO.File]::WriteAllText('C:\\Windows\\Temp\\bp-e2e-cert.cer',$pem); Import-Certificate -FilePath 'C:\\Windows\\Temp\\bp-e2e-cert.cer' -CertStoreLocation Cert:\\LocalMachine\\Root | Out-Null`)
   await clearAgentLogs()
   const encoded = Buffer.from(`${command} -ReplaceExisting`, 'utf16le').toString('base64')
   try {
@@ -112,4 +86,33 @@ test('Windows enrollment command connects the service', async ({ page }) => {
   await expect(page.getByRole('main')).toBeVisible()
   expect(service.stdout.trim()).toBe('Running')
   expect(errors).toEqual([])
+})
+
+test('backup source wizard validates Windows file and database fields', async ({ page }) => {
+  await page.goto('/login')
+  await page.locator('input[autocomplete="username"], input[type="text"]').first().fill(account.login)
+  await page.locator('input[type="password"]').fill(account.password)
+  await page.locator('button[type="submit"]').click()
+  await page.waitForURL(new RegExp(`/tenants/${tenantId}`))
+  await page.goto(`/tenants/${tenantId}/backup-jobs/new`)
+  await page.getByRole('radio', { name: /Dosya ve klasörler/ }).check()
+  await page.getByRole('button', { name: 'İleri' }).click()
+  await expect(page.getByText('Geçerli bir dosya kaynağı referansı girin.')).toBeVisible()
+  await page.getByRole('radio', { name: 'PostgreSQL' }).check()
+  await page.getByRole('button', { name: 'İleri' }).click()
+  await expect(page.getByText('Veritabanı sunucusunun ana bilgisayar adını girin.')).toBeVisible()
+  await page.getByRole('radio', { name: 'Microsoft SQL Server' }).check()
+  await page.getByRole('button', { name: 'İleri' }).click()
+  await expect(page.getByText('Veritabanı adını girin.')).toBeVisible()
+})
+
+test('file backup wizard explains snapshot sources when VSS is enabled', async ({ page }) => {
+  await page.goto('/login')
+  await page.locator('input[autocomplete="username"], input[type="text"]').first().fill(account.login)
+  await page.locator('input[type="password"]').fill(account.password)
+  await page.locator('button[type="submit"]').click()
+  await page.waitForURL(new RegExp(`/tenants/${tenantId}`))
+  await page.goto(`/tenants/${tenantId}/backup-jobs/new`)
+  await page.getByRole('radio', { name: /Dosya ve klasörler/ }).check()
+  await expect(page.getByText(/Noktasal görünüm için yapılandırılmış anlık görüntü kaynağı kullanın/)).toBeVisible()
 })
