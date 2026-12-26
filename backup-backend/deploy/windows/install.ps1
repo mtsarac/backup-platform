@@ -277,7 +277,8 @@ function Remove-ExistingAgent([string] $InstallPath, [string] $StorePath) {
         $service.Dispose()
         & sc.exe delete $ServiceName | Out-Null
         if ($LASTEXITCODE -ne 0) { Fail 'Windows Service removal failed.' 'Windows hizmeti kaldirilamadi.' }
-        try { [BackupAgentAccountRights]::Revoke((New-Object Security.Principal.NTAccount "NT SERVICE\$ServiceName").Translate([Security.Principal.SecurityIdentifier]).Value, 'SeBackupPrivilege') } catch { }
+        try { [BackupAgentAccountRights]::Revoke((New-Object Security.Principal.NTAccount "NT SERVICE\$ServiceName").Translate([Security.Principal.SecurityIdentifier]).Value, 'SeBackupPrivilege') }
+        catch { Write-Warning "The SeBackupPrivilege right of NT SERVICE\$ServiceName could not be removed; check local security policy." }
     }
     if ([Diagnostics.EventLog]::SourceExists($ServiceName)) { Remove-EventLog -Source $ServiceName }
     foreach ($store in $stores) { if (Test-Path -LiteralPath $store) { Remove-Item -LiteralPath $store -Recurse -Force } }

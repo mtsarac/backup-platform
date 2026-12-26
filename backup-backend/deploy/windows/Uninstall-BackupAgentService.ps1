@@ -121,6 +121,7 @@ if ($service) {
         Stop-Service -Name $ServiceName -Force
         $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60))
     }
+    $service.Dispose()
     $account = "NT SERVICE\$ServiceName"
     try {
         $sid = (New-Object Security.Principal.NTAccount $account).Translate([Security.Principal.SecurityIdentifier])

@@ -31,7 +31,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     private const string InternalWriteCheckPrefix = ".bp-write-check-";
     private const string InternalRestorePrefix = ".bp-restore-";
     private const int MaximumRestoreFoldersToCheck = 1000;
-    private readonly IBackupFileReader reader = fileReader ?? BclBackupFileReader.Instance;
+    private readonly IBackupFileReader reader = fileReader ?? new BclBackupFileReader();
     private static StringComparer Paths => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private static StringComparison PathComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
     private const UnixFileMode SafeModes = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
@@ -489,17 +489,18 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                 {
                     if (entry.IsDirectory) Directory.CreateSymbolicLink(target, entry.SymlinkTarget!);
                     else File.CreateSymbolicLink(target, entry.SymlinkTarget!);
+                    applied[^1] = (target, backup, true);
                 }
                 else
                 {
                     File.Move(Path.Combine(StagingFor(target), "file-" + fileIndex++), target);
+                    applied[^1] = (target, backup, true);
                     if (OperatingSystem.IsWindows())
                     {
                         File.SetLastWriteTimeUtc(target, entry.LastWriteTimeUtc.UtcDateTime);
                         ApplyPermissions(target, entry);
                     }
                 }
-                applied[^1] = (target, backup, true);
             }
             foreach (var entry in entries.Where(entry => entry.IsDirectory && !entry.IsSymlink).OrderByDescending(entry => entry.RelativePath.Length))
             {

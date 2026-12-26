@@ -66,8 +66,8 @@ Windows VSS snapshots (optional, off by default)
     - NT SERVICE\BackupAgent in the local Backup Operators group (install with -EnableVss).
   -EnableVss keeps Backup Operators because the Volume Shadow Copy Service COM server grants DCOM Local Activation to that group
   (without it CreateVssBackupComponents cannot initialize the requester), and the group carries SeBackupPrivilege and
-  SeRestorePrivilege for VSS shadow-copy reads and VSS restores. The agent still uses only SeBackupPrivilege for normal source reads
-  and normal rights for restores; it never enables SeRestorePrivilege. The account is NOT made a local administrator.
+  SeRestorePrivilege that VSS snapshot operations require. The agent still uses only SeBackupPrivilege for normal source reads
+  and normal rights for file restores; it never enables SeRestorePrivilege. The account is NOT made a local administrator.
   The installer prints a warning first and marks the group membership in the service registry key. Uninstall removes the membership
   again only if this installer added it. Without -EnableVss a VSS source fails with "PermissionDenied" instead of a generic staging error.
   The shadow copy is created for the backup, owned by the agent process and released when the backup ends; if the agent is killed

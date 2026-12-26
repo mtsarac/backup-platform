@@ -9,7 +9,7 @@ public sealed record FileSourceListing(string Reference, string RelativePath, IR
 public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot> roots, IBackupFileReader? reader = null)
 {
     public const int MaximumEntriesPerDirectory = 1000;
-    private readonly IBackupFileReader reader = reader ?? BclBackupFileReader.Instance;
+    private readonly IBackupFileReader reader = reader ?? new BclBackupFileReader();
 
     private static StringComparison NameComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 

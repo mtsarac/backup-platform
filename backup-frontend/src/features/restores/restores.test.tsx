@@ -1342,11 +1342,12 @@ describe('file archive restore', () => {
       ...sampleTargets, engine: 'file-system',
       agents: sampleTargets.agents.map(agent => ({ ...agent, platform: agent.agentId === 'agent-1' ? 'Windows' : 'Linux' })),
     })
-    renderWithClient(fileWizard, wizardUrl)
+    const { container } = renderWithClient(fileWizard, wizardUrl)
     await screen.findByRole('radio', { name: 'Tüm dosya ve klasörler' })
     next()
     expect(screen.getByText(/C:\\ProgramData\\BackupAgentData\\restored klasörüne konur/)).toBeInTheDocument()
     expect(screen.getByText(/Yönetici dosyaları buradan taşır/)).toBeInTheDocument()
+    expect(await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }).then((result) => result.violations)).toEqual([])
     next()
     await screen.findByRole('button', { name: 'Dosyaları geri yükle' })
     expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledWith('tenant-a', 'artifact-1', expect.objectContaining({

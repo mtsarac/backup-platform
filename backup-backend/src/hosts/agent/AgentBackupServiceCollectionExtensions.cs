@@ -49,11 +49,12 @@ public static class AgentBackupServiceCollectionExtensions
         services.TryAddSingleton<StagingUsageRegistry>();
         services.AddSingleton<BackupPlatform.SnapshotProviders.Abstractions.ISnapshotCommandRunner, BackupPlatform.SnapshotProviders.Abstractions.SnapshotCommandRunner>();
 #if AGENT_PLATFORM_WINDOWS
+        services.AddSingleton<BackupPlatform.SnapshotProviders.Abstractions.ISnapshotProvider, BackupPlatform.Agent.Platform.Windows.Vss.WindowsVssSnapshotProvider>();
         services.AddSingleton<BackupPlatform.BackupProviders.FileSystem.IBackupFileReader,
             BackupPlatform.Agent.Platform.Windows.FileSystem.WindowsBackupFileReader>();
         services.AddSingleton<BackupPlatform.BackupProviders.Abstractions.IWindowsFilePermissions, BackupPlatform.Agent.Platform.Windows.WindowsFilePermissions>();
 #else
-        services.AddSingleton<BackupPlatform.BackupProviders.FileSystem.IBackupFileReader>(BackupPlatform.BackupProviders.FileSystem.BclBackupFileReader.Instance);
+        services.AddSingleton<BackupPlatform.BackupProviders.FileSystem.IBackupFileReader>(new BackupPlatform.BackupProviders.FileSystem.BclBackupFileReader());
 #endif
         foreach (var kind in Enum.GetValues<BackupPlatform.SnapshotProviders.Abstractions.SnapshotKind>())
         {
