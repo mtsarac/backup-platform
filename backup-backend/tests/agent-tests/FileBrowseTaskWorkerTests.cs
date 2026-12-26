@@ -1,6 +1,8 @@
 using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.Agent.Core.Tasks;
+using BackupPlatform.Agent.Host;
+using BackupPlatform.BackupProviders.FileSystem;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Files;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -76,5 +78,43 @@ public sealed class FileBrowseTaskWorkerTests
         Assert.Equal(taskId, reportedId);
         Assert.True(reported.Succeeded);
         Assert.Equal("docs", Assert.Single(reported.Entries).RelativePath);
+    }
+
+    private static FileBrowseTaskRequest CreateRequest(string reference, string relativePath, string name) => new()
+    {
+        TaskId = Guid.NewGuid(), TenantId = Guid.NewGuid(), AgentId = Guid.NewGuid(),
+        Kind = FileBrowseKinds.CreateDirectory, Reference = reference, RelativePath = relativePath, DirectoryName = name
+    };
+
+    [Fact]
+    public async Task Create_directory_maps_missing_source_parent_and_duplicates()
+    {
+        var root = Directory.CreateTempSubdirectory("bp-agent-browse-").FullName;
+        try
+        {
+            var handler = new AgentFileBrowseHandler(new FileSourceBrowser(
+                new Dictionary<string, FileSystemRoot> { ["files"] = new(root) }));
+
+            var unknown = await handler.HandleAsync(CreateRequest("gone", "", "folder"), default);
+            Assert.False(unknown.Succeeded);
+            Assert.Equal(FileBrowseFailureCodes.SourceGone, unknown.ErrorCode);
+
+            var parentGone = await handler.HandleAsync(CreateRequest("files", "missing", "folder"), default);
+            Assert.False(parentGone.Succeeded);
+            Assert.Equal(FileBrowseFailureCodes.FolderGone, parentGone.ErrorCode);
+
+            var invalidName = await handler.HandleAsync(CreateRequest("files", "", "a/b"), default);
+            Assert.False(invalidName.Succeeded);
+            Assert.Equal(FileBrowseFailureCodes.InvalidPath, invalidName.ErrorCode);
+
+            var created = await handler.HandleAsync(CreateRequest("files", "", "folder"), default);
+            Assert.True(created.Succeeded);
+            Assert.Equal("folder", Assert.Single(created.Entries).RelativePath);
+
+            var duplicate = await handler.HandleAsync(CreateRequest("files", "", "folder"), default);
+            Assert.False(duplicate.Succeeded);
+            Assert.Equal(FileBrowseFailureCodes.AlreadyExists, duplicate.ErrorCode);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 }

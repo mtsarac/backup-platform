@@ -115,6 +115,7 @@ public static class AuditActions
     public const string StorageAreaDisabled = "storage_area.disabled";
     public const string StorageAreaEnabled = "storage_area.enabled";
     public const string StorageAreaDeleted = "storage_area.deleted";
+    public const string FileBrowseDirectoryCreated = "file_browse.directory_created";
 
     public const string StorageMoveRequested = "storage_move.requested";
     public const string StorageMoveStarted = "storage_move.started";

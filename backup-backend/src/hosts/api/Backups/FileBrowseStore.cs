@@ -5,6 +5,7 @@ namespace BackupPlatform.Api.Backups;
 public sealed class FileBrowseStore(TimeProvider time)
 {
     public static readonly TimeSpan PendingLifetime = TimeSpan.FromSeconds(120);
+    public static readonly TimeSpan CreateDirectoryPendingLifetime = TimeSpan.FromSeconds(45);
     public static readonly TimeSpan CacheLifetime = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan CompletedLifetime = TimeSpan.FromMinutes(5);
 
@@ -16,6 +17,7 @@ public sealed class FileBrowseStore(TimeProvider time)
         public required string Kind;
         public string? Reference;
         public required string RelativePath;
+        public string? DirectoryName;
         public required DateTimeOffset CreatedAt;
         public DateTimeOffset? ClaimedAt;
         public DateTimeOffset? CompletedAt;
@@ -48,6 +50,27 @@ public sealed class FileBrowseStore(TimeProvider time)
         }
     }
 
+    public FileBrowseStatus CreateDirectory(Guid tenantId, Guid agentId, string reference, string relativePath, string directoryName)
+    {
+        var normalized = FileBrowsePaths.Normalize(relativePath);
+        lock (_gate)
+        {
+            PurgeExpired();
+            var existing = _records.Values.FirstOrDefault(r => r.TenantId == tenantId && r.AgentId == agentId
+                && r.Kind == FileBrowseKinds.CreateDirectory && r.Reference == reference
+                && r.RelativePath == normalized && r.DirectoryName == directoryName
+                && r.Status is "pending" or "claimed");
+            if (existing is not null) return View(existing, cached: false);
+            var record = new Record
+            {
+                Id = Guid.NewGuid(), TenantId = tenantId, AgentId = agentId, Kind = FileBrowseKinds.CreateDirectory,
+                Reference = reference, RelativePath = normalized, DirectoryName = directoryName, CreatedAt = time.GetUtcNow()
+            };
+            _records.Add(record.Id, record);
+            return View(record, cached: false);
+        }
+    }
+
     public FileBrowseTaskRequest? Claim(Guid tenantId, Guid agentId)
     {
         lock (_gate)
@@ -62,7 +85,8 @@ public sealed class FileBrowseStore(TimeProvider time)
             return new FileBrowseTaskRequest
             {
                 TaskId = next.Id, TenantId = tenantId, AgentId = agentId,
-                Kind = next.Kind, Reference = next.Reference, RelativePath = next.RelativePath
+                Kind = next.Kind, Reference = next.Reference, RelativePath = next.RelativePath,
+                DirectoryName = next.DirectoryName
             };
         }
     }
@@ -90,6 +114,10 @@ public sealed class FileBrowseStore(TimeProvider time)
             record.Status = "completed";
             record.Entries = completion.Entries.ToArray();
             record.Truncated = completion.Truncated;
+            if (record.Kind == FileBrowseKinds.CreateDirectory)
+            {
+                InvalidateCachedListing(tenantId, agentId, record.Reference, record.RelativePath);
+            }
             return true;
         }
     }
@@ -106,10 +134,16 @@ public sealed class FileBrowseStore(TimeProvider time)
     private static bool EntriesValid(Record record, IReadOnlyList<FileBrowseEntry> entries)
     {
         if (entries.Count > FileBrowseProtocol.MaximumEntries) return false;
+        if (record.Kind == FileBrowseKinds.CreateDirectory)
+        {
+            var expectedRelative = record.RelativePath.Length == 0 ? record.DirectoryName : record.RelativePath + "/" + record.DirectoryName;
+            if (entries.Count != 1 || !entries[0].IsDirectory || entries[0].Name != record.DirectoryName
+                || entries[0].RelativePath != expectedRelative) return false;
+        }
         foreach (var entry in entries)
         {
             if (entry.Name.Length == 0 || entry.Name.Contains('/') || entry.Name.Contains('\\') || entry.Name.Any(char.IsControl)) return false;
-            if (entry.SizeBytes is < 0) return false;
+            if (entry.SizeBytes is < 0 || entry.TotalBytes is < 0 || entry.FreeBytes is < 0) return false;
             if (record.Kind == FileBrowseKinds.Roots)
             {
                 if (!FileBrowsePaths.IsValidReference(entry.RelativePath)) return false;
@@ -119,13 +153,27 @@ public sealed class FileBrowseStore(TimeProvider time)
         return true;
     }
 
+    private void InvalidateCachedListing(Guid tenantId, Guid agentId, string? reference, string relativePath)
+    {
+        foreach (var pair in _records.ToArray())
+        {
+            var item = pair.Value;
+            if (item.TenantId == tenantId && item.AgentId == agentId && item.Kind == FileBrowseKinds.Entries
+                && item.Reference == reference && item.RelativePath == relativePath && item.Status == "completed")
+            {
+                _records.Remove(pair.Key);
+            }
+        }
+    }
+
     private void PurgeExpired()
     {
         var now = time.GetUtcNow();
         foreach (var pair in _records.ToArray())
         {
             var record = pair.Value;
-            if (record.Status is "pending" or "claimed" && now - record.CreatedAt > PendingLifetime)
+            var lifetime = record.Kind == FileBrowseKinds.CreateDirectory ? CreateDirectoryPendingLifetime : PendingLifetime;
+            if (record.Status is "pending" or "claimed" && now - record.CreatedAt > lifetime)
             {
                 record.Status = "failed";
                 record.ErrorCode = FileBrowseFailureCodes.Timeout;

@@ -20,9 +20,38 @@ internal sealed class AgentFileBrowseHandler(BackupPlatform.BackupProviders.File
                 FileBrowseEntry[] entries = browser.Roots.Where(root => root.IsAvailable)
                     .Select(root => new FileBrowseEntry
                     {
-                        Name = root.DisplayName, RelativePath = root.Reference, IsDirectory = true, FullPath = root.FullPath
+                        Name = root.DisplayName,
+                        RelativePath = root.Reference,
+                        IsDirectory = true,
+                        FullPath = root.FullPath,
+                        TotalBytes = root.TotalBytes,
+                        FreeBytes = root.FreeBytes
                     }).ToArray();
                 return Task.FromResult(new FileBrowseCompletion { Succeeded = true, Entries = entries });
+            }
+            if (request.Kind == FileBrowseKinds.CreateDirectory)
+            {
+                BackupPlatform.BackupProviders.FileSystem.FileSourceEntryInfo created;
+                try
+                {
+                    created = browser.CreateDirectory(request.Reference!, request.RelativePath, request.DirectoryName ?? "", cancellationToken);
+                }
+                catch (InvalidOperationException)
+                {
+                    return Task.FromResult(new FileBrowseCompletion { ErrorCode = FileBrowseFailureCodes.AlreadyExists });
+                }
+                FileBrowseEntry[] createdEntries =
+                [
+                    new FileBrowseEntry
+                    {
+                        Name = created.Name,
+                        RelativePath = created.RelativePath,
+                        IsDirectory = created.IsDirectory,
+                        IsSymbolicLink = created.IsSymbolicLink,
+                        SizeBytes = created.SizeBytes
+                    }
+                ];
+                return Task.FromResult(new FileBrowseCompletion { Succeeded = true, Entries = createdEntries });
             }
             var listing = browser.List(request.Reference!, request.RelativePath, cancellationToken);
             FileBrowseEntry[] mapped = listing.Entries.Select(entry => new FileBrowseEntry
@@ -32,11 +61,26 @@ internal sealed class AgentFileBrowseHandler(BackupPlatform.BackupProviders.File
             }).ToArray();
             return Task.FromResult(new FileBrowseCompletion { Succeeded = true, Entries = mapped, Truncated = listing.Truncated });
         }
-        catch (ArgumentException)
+        catch (ArgumentException exception)
         {
-            return Task.FromResult(new FileBrowseCompletion { ErrorCode = FileBrowseFailureCodes.InvalidPath });
+            var code = exception.Data[BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser.FailureCodeDataKey] is string mapped
+                ? mapped
+                : FileBrowseFailureCodes.InvalidPath;
+            return Task.FromResult(new FileBrowseCompletion { ErrorCode = code });
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (UnauthorizedAccessException)
+        {
+            return Task.FromResult(new FileBrowseCompletion { ErrorCode = FileBrowseFailureCodes.PermissionDenied });
+        }
+        catch (FileNotFoundException)
+        {
+            return Task.FromResult(new FileBrowseCompletion { ErrorCode = FileBrowseFailureCodes.SourceGone });
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return Task.FromResult(new FileBrowseCompletion { ErrorCode = FileBrowseFailureCodes.FolderGone });
+        }
+        catch (IOException)
         {
             return Task.FromResult(new FileBrowseCompletion { ErrorCode = FileBrowseFailureCodes.Unavailable });
         }

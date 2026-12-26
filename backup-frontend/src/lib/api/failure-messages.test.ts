@@ -324,3 +324,21 @@ describe('delivery failure scope', () => {
     expect(failureMessage('hourly_cap')).toBe('Saatlik bildirim sınırı aşıldığı için bu bildirim gönderilmedi.')
   })
 })
+
+describe('fileBrowse failure scope', () => {
+  it.each([
+    ['already_exists', 'Bu adda bir klasör zaten var.', 'A folder with this name already exists.'],
+    ['invalid_path', 'Yalnızca klasör adı girin; yol ayırıcı karakter kullanılamaz.', 'Enter only a folder name; path separators are not allowed.'],
+    ['permission_denied', 'Bu konumda klasör oluşturma izni yok.', 'No permission to create a folder in this location.'],
+    ['timeout', 'Klasör oluşturulamadı. Bilgisayarın çevrimiçi olduğundan emin olun.', 'Could not create the folder. Make sure the computer is online.'],
+    ['unavailable', 'Klasör oluşturulamadı. Bilgisayarın çevrimiçi olduğundan emin olun.', 'Could not create the folder. Make sure the computer is online.'],
+    ['source_gone', 'Disk veya kaynak artık yok. Bilgisayarı kontrol edin.', 'The disk or source is gone. Check the computer.'],
+    ['folder_gone', 'Klasör artık yok. Bilgisayardaki klasörü kontrol edin.', 'The folder is gone. Check the folder on the computer.'],
+    ['invalid_name', 'Klasör adı en fazla 255 bayt olabilir; yol ayırıcı, kontrol karakteri veya sondaki nokta/boşluk kullanılamaz.', 'Folder name must be at most 255 bytes, with no path separators, control characters, or trailing dot/space.'],
+    ['capability_missing', 'Bu bilgisayardaki yedekleme programı klasör oluşturmayı desteklemiyor. Programı güncelleyin.', 'The backup program on this computer does not support creating folders. Update it.'],
+  ])('maps %s to a plain Turkish and English sentence', async (code, turkish, english) => {
+    expect(failureMessage(code, 'fileBrowse')).toBe(turkish)
+    await changeLanguage('en')
+    try { expect(failureMessage(code, 'fileBrowse')).toBe(english) } finally { changeLanguage('tr') }
+  })
+})

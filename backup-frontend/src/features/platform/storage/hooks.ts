@@ -4,7 +4,7 @@ import type { CreateQuotaPolicyInput, QuotaPolicyInput, StorageUsageFilters } fr
 import { useVisibleTab } from '@/hooks/use-visible-tab'
 import { platformKeys } from '../hooks'
 import {
-  createQuotaPolicy, createStorageArea, deleteStorageArea, getAreaWorkspaces, getPlatformTenantQuota, getQuotaPolicies, getStorageAreas, getStorageUsage, getWorkspaceMove,
+  createQuotaPolicy, createStorageArea, deleteStorageArea, getAreaWorkspaces, getMountedStorageFolders, getPlatformTenantQuota, getQuotaPolicies, getStorageAreas, getStorageUsage, getWorkspaceMove,
   rebuildUsage, reconcileUsage, requestWorkspaceMove, retryWorkspaceMoveCleanup, updateQuotaPolicy, updateStorageArea,
 } from './api'
 import type { components } from '@/lib/api/generated'
@@ -93,6 +93,10 @@ export function useStorageAreas() {
   return useQuery({ queryKey: platformKeys.storageAreas, queryFn: ({ signal }) => getStorageAreas(signal), staleTime: 0, refetchOnMount: 'always' })
 }
 
+export function useMountedStorageFolders(enabled = true) {
+  return useQuery({ queryKey: platformKeys.mountedStorageFolders, queryFn: ({ signal }) => getMountedStorageFolders(signal), enabled, staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: false })
+}
+
 export function useAreaWorkspaces(areaId: string) {
   return useQuery({
     queryKey: platformKeys.areaWorkspaces(areaId),
@@ -106,6 +110,7 @@ export function useAreaWorkspaces(areaId: string) {
 function refreshAreas(client: Client) {
   return Promise.all([
     client.invalidateQueries({ queryKey: platformKeys.storageAreas }),
+    client.invalidateQueries({ queryKey: platformKeys.mountedStorageFolders }),
     client.invalidateQueries({ queryKey: platformKeys.audit }),
   ])
 }

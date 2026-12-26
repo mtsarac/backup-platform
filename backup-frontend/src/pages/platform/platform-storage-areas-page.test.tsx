@@ -45,6 +45,11 @@ beforeEach(() => {
   vi.resetAllMocks()
   changeLanguage('tr')
   vi.mocked(storageApi.getStorageAreas).mockResolvedValue({ items: areas })
+  vi.mocked(storageApi.getMountedStorageFolders).mockResolvedValue({
+    items: [
+      { path: '/srv/yeni', mountSource: '/dev/sdb1', totalBytes: 2_000_000_000, freeBytes: 1_500_000_000, usable: true, unusableReason: null, usedByAreaId: null },
+    ],
+  })
   vi.mocked(storageApi.getAreaWorkspaces).mockImplementation(async (areaId) => ({
     items: areaId === healthy.id ? [{ id: 'tenant-a', name: 'Acme A.Ş.' }, { id: 'tenant-b', name: 'Beta Ltd.' }] : [],
   }))
@@ -153,7 +158,8 @@ describe('platform storage areas list', () => {
     await screen.findByText('Kaynak Alan')
     await user.click(screen.getByRole('button', { name: 'Alan ekle' }))
     await user.type(await screen.findByRole('textbox', { name: /Alan adı/ }), 'Yeni Alan')
-    await user.type(screen.getByRole('textbox', { name: /Kök klasör/ }), '/srv/yeni')
+    await user.click(screen.getByRole('combobox', { name: 'Klasör' }))
+    await user.click(await screen.findByRole('option', { name: /\/srv\/yeni/ }))
     await user.click(screen.getByRole('button', { name: 'Alanı ekle' }))
     expect(await screen.findByText('Yeni Alan')).toBeInTheDocument()
     expect(storageApi.createStorageArea).toHaveBeenCalledWith(expect.objectContaining({ name: 'Yeni Alan', rootDirectory: '/srv/yeni' }))
@@ -207,10 +213,8 @@ describe('platform storage areas list', () => {
     await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Yeni Kaynak') }))
     await user.click(await screen.findByRole('menuitem', { name: 'Düzenle' }))
     const edit = await screen.findByRole('dialog', { name: 'Depolama alanını düzenle' })
-    await user.clear(within(edit).getByRole('textbox', { name: /Kök klasör/ }))
-    await user.type(within(edit).getByRole('textbox', { name: /Kök klasör/ }), '/srv/baska')
-    await user.click(within(edit).getByRole('button', { name: 'Değişiklikleri kaydet' }))
-    expect(screen.getAllByRole('alert').map(item => item.textContent).join(' ')).toContain('çalışma alanı var')
+    expect(within(edit).queryByRole('combobox', { name: 'Klasör' })).not.toBeInTheDocument()
+    expect(within(edit).getByText(/kök klasör değiştirilemez/)).toBeInTheDocument()
     expect(storageApi.updateStorageArea).toHaveBeenCalledTimes(1)
   })
 

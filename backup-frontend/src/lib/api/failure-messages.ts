@@ -232,7 +232,7 @@ const messages: Record<string, string> = {
   get not_rsa() { return tx("Yalnızca RSA genel anahtarları desteklenir.") },
   get too_weak() { return tx("RSA anahtarı en az 4096 bit olmalıdır.") },
 }
-export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'repairRefusal' | 'storageArea' | 'delivery'
+export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'repairRefusal' | 'storageArea' | 'fileBrowse' | 'delivery'
 const scopedMessages: Record<ErrorScope, Record<string, string>> = {
   delivery: {
     get timeout() { return tx('Bildirim gönderimi zaman aşımına uğradı. Biraz sonra yeniden deneyin.') },
@@ -304,6 +304,7 @@ const scopedMessages: Record<ErrorScope, Record<string, string>> = {
   },
   storageArea: {
     get invalid_path() { return tx("Kök klasör yok veya okunamıyor. API konteynerinde görünen mutlak bir klasör girin.") },
+    get path_not_allowed() { return tx('Depolama alanı olarak kullanılamaz.') },
     get path_not_directory() { return tx("Girilen yol bir dosya. Klasör yolu girin.") },
     get path_not_writable() { return tx("Kök klasör yazılabilir değil. Yazma izni verin veya başka klasör seçin.") },
     get root_taken() { return tx("Bu kök zaten kayıtlı. Farklı bir klasör seçin.") },
@@ -314,6 +315,17 @@ const scopedMessages: Record<ErrorScope, Record<string, string>> = {
     get required() { return tx("Mount kontrolü açıkken kaynak gerekir. Kaynağı girin veya kontrolü kapatın.") },
     get unexpected() { return tx("Kontrol kapalıyken mount kaynağı girilemez. Kaynağı temizleyin veya kontrolü açın.") },
     get invalid_request() { return tx("Alan bilgileri geçersiz. Ad, kök klasör ve rezerv değerlerini kontrol edip yeniden deneyin.") },
+  },
+  fileBrowse: {
+    get already_exists() { return tx('Bu adda bir klasör zaten var.') },
+    get permission_denied() { return tx('Bu konumda klasör oluşturma izni yok.') },
+    get invalid_path() { return tx('Yalnızca klasör adı girin; yol ayırıcı karakter kullanılamaz.') },
+    get timeout() { return tx('Klasör oluşturulamadı. Bilgisayarın çevrimiçi olduğundan emin olun.') },
+    get unavailable() { return tx('Klasör oluşturulamadı. Bilgisayarın çevrimiçi olduğundan emin olun.') },
+    get source_gone() { return tx('Disk veya kaynak artık yok. Bilgisayarı kontrol edin.') },
+    get folder_gone() { return tx('Klasör artık yok. Bilgisayardaki klasörü kontrol edin.') },
+    get invalid_name() { return tx('Klasör adı en fazla 255 bayt olabilir; yol ayırıcı, kontrol karakteri veya sondaki nokta/boşluk kullanılamaz.') },
+    get capability_missing() { return tx('Bu bilgisayardaki yedekleme programı klasör oluşturmayı desteklemiyor. Programı güncelleyin.') },
   },
   delete: {
     get unexpected() { return tx('Silme beklenmeyen bir nedenle tamamlanamadı.') },

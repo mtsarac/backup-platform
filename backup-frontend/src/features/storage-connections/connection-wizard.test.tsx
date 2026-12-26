@@ -142,7 +142,8 @@ describe('Storage connection wizard: providers and steps', () => {
     expect(await screen.findByText('Bilgisayar listesi yükleniyor…')).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Bilgisayar' })).toBeDisabled()
     resolve([])
-    expect(await screen.findByText('Bu tenant için yedekleme bilgisayarı yok.')).toBeInTheDocument()
+    expect(await screen.findByText('Bu çalışma alanında yedekleme bilgisayarı yok.')).toBeInTheDocument()
+    expect(screen.queryByText('Bu tenant için yedekleme bilgisayarı yok.')).not.toBeInTheDocument()
   })
 
   it('shows an error with retry and marks the computer picker invalid when the list fails', async () => {
@@ -188,7 +189,7 @@ describe('Storage connection wizard: details', () => {
     expect(screen.queryByLabelText(/Domain|Alan adı/)).not.toBeInTheDocument()
   })
 
-  const computer = (capabilities: string[]) => ({ agentId: 'agent-a', hostName: 'ofis-pc', platform: 'linux', capabilities: capabilities.map(identifier => ({ identifier, support: 'Supported' })) }) as unknown as Agent
+  const computer = (capabilities: string[]) => ({ agentId: 'agent-a', hostName: 'ofis-pc', platform: 'linux', connectivity: 'online', capabilities: capabilities.map(identifier => ({ identifier, support: 'Supported' })) }) as unknown as Agent
 
   async function pickComputer(user: UserEvent) {
     await user.click(await screen.findByRole('radio', { name: /Yerel disk/ }))
@@ -210,8 +211,8 @@ describe('Storage connection wizard: details', () => {
     await pickComputer(user)
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'İleri' })).toBeDisabled()
-    await user.click(screen.getByRole('combobox', { name: 'Klasörün bulunduğu kaynak' }))
-    await user.click(await screen.findByRole('option', { name: 'Bilgisayar' }))
+    await user.click(screen.getByRole('combobox', { name: 'Disk' }))
+    await user.click(await screen.findByRole('option', { name: /Bilgisayar/ }))
     await user.click(screen.getByRole('button', { name: 'Aç: Bilgisayar klasörü' }))
     await user.click(await screen.findByRole('button', { name: 'srv' }))
     await user.click(screen.getByRole('button', { name: 'Bu klasörü seç' }))
@@ -236,13 +237,24 @@ describe('Storage connection wizard: details', () => {
     await waitFor(() => expect(createFileBrowse).toHaveBeenCalledTimes(2))
   })
 
-  it('takes a typed disk name only for a computer that cannot list its folders', async () => {
+  it('explains why a computer with an older program cannot list folders and never falls back to a typed path', async () => {
     const user = userEvent.setup()
     vi.mocked(getAgents).mockResolvedValue([computer([])])
     mount()
     await pickComputer(user)
-    await user.type(screen.getByLabelText('Disk adı veya klasör yolu'), 'D')
-    expect(screen.getByRole('button', { name: 'İleri' })).toBeEnabled()
+    expect(await screen.findByText(/programı güncelleyin/i)).toBeVisible()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'İleri' })).toBeDisabled()
+  })
+
+  it('explains why an offline computer cannot list folders and never falls back to a typed path', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getAgents).mockResolvedValue([{ ...computer(['file-system.browse']), connectivity: 'offline' as const }])
+    mount()
+    await pickComputer(user)
+    expect(await screen.findByText(/çevrimdışı/i)).toBeVisible()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'İleri' })).toBeDisabled()
   })
 })
 
