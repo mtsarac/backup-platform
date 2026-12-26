@@ -135,17 +135,30 @@ public sealed class PostgreSqlBackupSchedulePlatformStore(DbContextOptions<Platf
     public async Task<IReadOnlyList<ScheduledJobReference>> FindDueJobsAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        var candidates = await context.BackupJobs.AsNoTracking().Where(job => job.Enabled && job.Plan.Any(entry => entry.Schedule.Enabled)
+        var entries = await context.BackupJobs.AsNoTracking()
+            .Where(job => job.Enabled
                 && !context.Tenants.Any(tenant => tenant.Id == job.TenantId && tenant.DeletionRequestedAt != null))
-            .Select(job => new { job.TenantId, job.AgentId, job.Id, Plan = job.Plan }).ToListAsync(cancellationToken);
-        var jobIds = candidates.Select(candidate => candidate.Id).ToArray();
-        var lasts = await context.BackupScheduleOccurrences.AsNoTracking().Where(occurrence => jobIds.Contains(occurrence.JobId))
-            .GroupBy(occurrence => new { occurrence.JobId, occurrence.BackupType })
-            .Select(group => new { group.Key.JobId, group.Key.BackupType, Last = group.Max(occurrence => (DateTimeOffset?)occurrence.ScheduledAt) })
+            .SelectMany(job => job.Plan
+                .Where(entry => entry.Schedule.Enabled)
+                .Select(entry => new
+                {
+                    job.TenantId,
+                    job.AgentId,
+                    job.Id,
+                    entry.Schedule,
+                    Last = context.BackupScheduleOccurrences
+                        .Where(occurrence => occurrence.TenantId == job.TenantId
+                            && occurrence.JobId == job.Id
+                            && occurrence.BackupType == entry.BackupType)
+                        .OrderByDescending(occurrence => occurrence.ScheduledAt)
+                        .Select(occurrence => (DateTimeOffset?)occurrence.ScheduledAt)
+                        .FirstOrDefault()
+                }))
             .ToListAsync(cancellationToken);
-        var lastLookup = lasts.ToDictionary(item => (item.JobId, item.BackupType), item => item.Last);
-        var due = candidates.Where(candidate => candidate.Plan.Any(entry => entry.Schedule.Enabled
-            && BackupScheduleEvaluator.HasDueOccurrence(entry.Schedule, lastLookup.GetValueOrDefault((candidate.Id, entry.BackupType)), now))).ToArray();
+        var due = entries
+            .Where(entry => BackupScheduleEvaluator.HasDueOccurrence(entry.Schedule, entry.Last, now))
+            .DistinctBy(entry => entry.Id)
+            .ToArray();
         var startable = new HashSet<Guid>();
         foreach (var candidate in due)
             if (await AgentAvailableAsync(context, candidate.TenantId, candidate.AgentId, now, cancellationToken)) startable.Add(candidate.Id);
