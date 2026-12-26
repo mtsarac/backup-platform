@@ -15990,8 +15990,6 @@ export interface components {
             /** Format: uuid */
             shareId?: null | string;
             paths?: null | string[];
-            filename?: null | string;
-            selectionDetails?: null | Record<string, never>;
         };
         /** @enum {unknown} */
         PublicKeyCredentialType: "public-key" | "invalid" | null;

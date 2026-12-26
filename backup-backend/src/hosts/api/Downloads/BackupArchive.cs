@@ -19,7 +19,7 @@ public static class BackupArchiveLimits
     public const int MaxManifestBytes = 64 * 1024 * 1024;
     public const int MaxPageSize = 200;
     public const int MaxSearchLength = 200;
-    public const long MaxFileSizeBytes = (4L << 30) - (64L << 20);
+    public const long MaxFileSizeBytes = 100L * 1024 * 1024 * 1024;
     public const long MaxTotalDeclaredBytes = (4L << 30) - (64L << 20);
     public const long CacheBytes = 64L * 1024 * 1024;
     public static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(15);
@@ -44,9 +44,16 @@ public static class BackupArchive
     public static async Task<BackupArchiveIndex> LoadIndexAsync(Stream ciphertext, bool encrypted,
         Func<IReadOnlyList<BpeRecipientEntry>, CancellationToken, Task<byte[]>>? unwrapDek, CancellationToken cancellationToken = default)
     {
-        await using var plain = encrypted ? await BpeSeekableStream.OpenAsync(ciphertext, unwrapDek!, cancellationToken).ConfigureAwait(false) : ciphertext;
-        var directory = ZipDirectory.Read(plain, BackupArchiveLimits.MaxEntries);
-        return await BuildIndex(plain, directory, BackupArchiveLimits.MaxEntries, BackupArchiveLimits.CacheBytes, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using var plain = encrypted ? await BpeSeekableStream.OpenAsync(ciphertext, unwrapDek!, cancellationToken).ConfigureAwait(false) : ciphertext;
+            var directory = ZipDirectory.Read(plain, BackupArchiveLimits.MaxEntries);
+            return await BuildIndex(plain, directory, BackupArchiveLimits.MaxEntries, BackupArchiveLimits.CacheBytes, cancellationToken).ConfigureAwait(false);
+        }
+        catch (BpeFormatException)
+        {
+            throw new BackupArchiveException("integrity_mismatch");
+        }
     }
 
     public static Task<BackupArchiveReader> OpenAsync(Stream ciphertext, bool encrypted,
@@ -319,9 +326,18 @@ public sealed class BackupArchiveIndex
                 AddFile(_records[_byPath[path]]);
                 continue;
             }
-            var prefix = path + "/";
-            foreach (var record in _records)
-                if (record.Path.StartsWith(prefix, StringComparison.Ordinal) && !record.IsDirectory) AddFile(record);
+            var stack = new Stack<string>();
+            stack.Push(path);
+            while (stack.TryPop(out var folder))
+            {
+                if (!_children.TryGetValue(folder, out var childIndices)) continue;
+                foreach (var index in childIndices)
+                {
+                    var record = _records[index];
+                    if (record.IsDirectory) stack.Push(record.Path);
+                    else AddFile(record);
+                }
+            }
         }
         normalized.Sort(ComparePaths);
         files.Sort((left, right) => ComparePaths(left.Path, right.Path));

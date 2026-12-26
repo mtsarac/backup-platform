@@ -15,6 +15,7 @@ public sealed class AgentRateLimitOptions
     public int HeartbeatPerAgent { get; init; } = 12;
     public int PollPerAgent { get; init; } = 20;
     public int DiscoveryPerAgent { get; init; } = 8;
+    public int BrowsePerUser { get; init; } = 60;
     public int ConnectPerAgent { get; init; } = 20;
     public int PasskeyLoginOptionsPerClient { get; init; } = 30;
     public int DemoRequestsPerClient { get; init; } = 5;
@@ -26,6 +27,7 @@ public sealed class AgentRateLimitOptions
         public const string Heartbeat = "agent-heartbeat";
         public const string Poll = "agent-poll";
         public const string Discovery = "agent-discovery";
+        public const string Browse = "tenant-file-browse";
         public const string Connect = "agent-connect";
         public const string PasskeyLoginOptions = "passkey-login-options";
         public const string DemoRequests = "demo-requests";
@@ -131,6 +133,14 @@ public static class AgentRateLimiting
             AddPerAgentPolicy(options, AgentRateLimitOptions.Policies.Heartbeat, limits => limits.HeartbeatPerAgent);
             AddPerAgentPolicy(options, AgentRateLimitOptions.Policies.Poll, limits => limits.PollPerAgent);
             AddPerAgentPolicy(options, AgentRateLimitOptions.Policies.Discovery, limits => limits.DiscoveryPerAgent);
+            options.AddPolicy(AgentRateLimitOptions.Policies.Browse, context =>
+            {
+                var limits = context.RequestServices.GetRequiredService<AgentRateLimitOptions>();
+                var tenant = context.Request.RouteValues["tenantId"]?.ToString() ?? string.Empty;
+                var user = context.User.Identity?.IsAuthenticated == true ? context.User.Claims.FirstOrDefault(c => c.Type == System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "anon" : "anon";
+                return RateLimitPartition.GetSlidingWindowLimiter($"browse:{tenant}:{user}",
+                    _ => Window(limits, limits.BrowsePerUser));
+            });
             AddPerAgentPolicy(options, AgentRateLimitOptions.Policies.Connect, limits => limits.ConnectPerAgent);
             options.AddPolicy(AgentRateLimitOptions.Policies.PasskeyLoginOptions, context =>
             {

@@ -63,12 +63,17 @@ internal static class ZipDirectory
             if (position + 46 > buffer.Length || BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(position)) != ZipSignatures.Central)
                 throw new BackupArchiveException("archive_damaged");
             var method = BinaryPrimitives.ReadUInt16LittleEndian(buffer.AsSpan(position + 10));
-            var compressed = BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(position + 20));
-            var uncompressed = BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(position + 24));
+            var compressed = (long)BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(position + 20));
+            var uncompressed = (long)BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(position + 24));
             var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(buffer.AsSpan(position + 28));
             var extraLength = BinaryPrimitives.ReadUInt16LittleEndian(buffer.AsSpan(position + 30));
             var commentLength = BinaryPrimitives.ReadUInt16LittleEndian(buffer.AsSpan(position + 32));
-            var localOffset = BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(position + 42));
+            var localOffset = (long)BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(position + 42));
+            if (uncompressed == 0xFFFFFFFF || compressed == 0xFFFFFFFF || localOffset == 0xFFFFFFFF)
+            {
+                ReadZip64Extra(buffer.AsSpan(position + 46 + nameLength, extraLength), ref compressed, ref uncompressed, ref localOffset);
+            }
+            if (compressed < 0 || uncompressed < 0 || localOffset < 0) throw new BackupArchiveException("archive_damaged");
             var total = 46 + nameLength + extraLength + commentLength;
             if (position + total > buffer.Length || method is not (0 or 8)) throw new BackupArchiveException("archive_damaged");
             var name = Encoding.UTF8.GetString(buffer, position + 46, nameLength);
@@ -80,6 +85,40 @@ internal static class ZipDirectory
         return records;
     }
 
+    private static void ReadZip64Extra(ReadOnlySpan<byte> extra, ref long compressed, ref long uncompressed, ref long localOffset)
+    {
+        var position = 0;
+        while (position + 4 <= extra.Length)
+        {
+            var id = BinaryPrimitives.ReadUInt16LittleEndian(extra.Slice(position));
+            var size = BinaryPrimitives.ReadUInt16LittleEndian(extra.Slice(position + 2));
+            position += 4;
+            if (position + size > extra.Length) throw new BackupArchiveException("archive_damaged");
+            var data = extra.Slice(position, size);
+            position += size;
+            if (id != 0x0001) continue;
+            var offset = 0;
+            if (uncompressed == 0xFFFFFFFF)
+            {
+                if (offset + 8 > data.Length) throw new BackupArchiveException("archive_damaged");
+                uncompressed = BinaryPrimitives.ReadInt64LittleEndian(data.Slice(offset));
+                offset += 8;
+            }
+            if (compressed == 0xFFFFFFFF)
+            {
+                if (offset + 8 > data.Length) throw new BackupArchiveException("archive_damaged");
+                compressed = BinaryPrimitives.ReadInt64LittleEndian(data.Slice(offset));
+                offset += 8;
+            }
+            if (localOffset == 0xFFFFFFFF)
+            {
+                if (offset + 8 > data.Length) throw new BackupArchiveException("archive_damaged");
+                localOffset = BinaryPrimitives.ReadInt64LittleEndian(data.Slice(offset));
+            }
+            return;
+        }
+        throw new BackupArchiveException("archive_damaged");
+    }
     public static async Task<Stream> OpenContentAsync(Stream plain, ZipRecord record, CancellationToken cancellationToken)
     {
         var header = new byte[30];

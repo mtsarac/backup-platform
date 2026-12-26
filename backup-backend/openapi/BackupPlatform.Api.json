@@ -20671,18 +20671,6 @@
             "items": {
               "type": "string"
             }
-          },
-          "filename": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "selectionDetails": {
-            "type": [
-              "null",
-              "object"
-            ]
           }
         }
       },

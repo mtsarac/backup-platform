@@ -133,6 +133,7 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
             {
                 DownloadUnavailableException unavailable => unavailable.Code,
                 BackupArchiveException archive => archive.Code,
+                BpeFormatException => "integrity_mismatch",
                 TenantWrapKeyUnavailableException => "key_unavailable",
                 StorageException { Kind: StorageFailureKind.IntegrityMismatch } => "integrity_mismatch",
                 StorageException { Kind: StorageFailureKind.NotFound } => "replica_unavailable",

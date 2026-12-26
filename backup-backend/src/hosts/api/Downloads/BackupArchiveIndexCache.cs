@@ -37,7 +37,8 @@ public sealed class BackupArchiveIndexCache(long maxBytes = BackupArchiveLimits.
         }
         catch
         {
-            _entries.TryRemove(key, out _);
+            if (task.Load.IsValueCreated && (task.Load.Value.IsFaulted || task.Load.Value.IsCanceled))
+                _entries.TryRemove(new KeyValuePair<string, Entry>(key, task));
             throw;
         }
     }

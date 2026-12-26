@@ -19,13 +19,14 @@ public static class BackupFileBrowseEndpoints
             .RequireAuthorization(AuthorizationPolicies.ArtifactContentAccess);
         group.MapPost("/files/list", ListAsync)
             .WithMetadata(new RequestSizeLimitAttribute(64 * 1024))
+            .RequireRateLimiting(AgentRateLimitOptions.Policies.Browse)
             .Produces<BackupFileListResult>();
         return endpoints;
     }
 
     private static async Task<IResult> ListAsync(Guid artifactId, BackupFileListRequest request, HttpContext http, ITenantContext tenant, ICurrentUser user,
         ICentralAuthorizationService centralAuth, IDownloadStore store, IBackupStorageResolver storage, ITenantWrapKeyStore? keys,
-        BackupArchiveIndexCache cache, IWorkspaceOperationGate gate, ILogger<BackupArchiveReader> logger, CancellationToken cancellationToken)
+        BackupArchiveIndexCache cache, BackupArchiveLoadGate loadGate, IServiceScopeFactory scopes, IWorkspaceOperationGate gate, ILogger<BackupArchiveReader> logger, CancellationToken cancellationToken)
     {
         var tenantId = tenant.TenantId!;
         var userId = user.UserId!.Value;
@@ -40,10 +41,10 @@ public static class BackupFileBrowseEndpoints
         {
             try
             {
-                var (artifact, replica, provider, encrypted) = await BackupArchiveAccess.ResolveAsync(
+                var (artifact, replica, _, encrypted) = await BackupArchiveAccess.ResolveAsync(
                     tenantId, artifactId, store, storage, keys, cancellationToken).ConfigureAwait(false);
                 var index = await BackupArchiveAccess.LoadIndexAsync(
-                    tenantId, artifact, replica, provider, encrypted, cache, keys, cancellationToken).ConfigureAwait(false);
+                    tenantId, artifact, replica, encrypted, cache, loadGate, scopes, cancellationToken).ConfigureAwait(false);
                 return Results.Ok(index.List(request));
             }
             catch (BackupArchiveException exception)
