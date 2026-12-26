@@ -195,6 +195,13 @@ S2 sink address overrides (defaults work on the compose network; CI sets `S2_SIN
 | `S2_MINIO_HOST`, `S2_MAILPIT_HOST`, `S2_WEBHOOK_HOST` | `bps2-minio`, `bps2-mailpit`, `bps2-webhook` | Compose DNS names in `s2-sinks.spec.ts` |
 | `E2E_MAILPIT_URL`, `E2E_WEBHOOK_URL` | `http://127.0.0.1:8027`, `http://127.0.0.1:8028` | Host-side Mailpit and webhook control APIs |
 
+S5 real-agent browser route (required for `tests/s5-real` WebRTC direct downloads from the agent container):
+
+| Variable | Default | Used for |
+|---|---|---|
+| `E2E_NETNS_ROUTE` | unset | CIDR added inside the Chromium `pasta` namespace to reach the compose bridge (set to the S5 `S5_NETWORK_PREFIX.0/24`, e.g. `10.97.0.0/24`); no mDNS flag needed |
+| `AGENT_CENTRAL_SCOPE` | tenant id from `realWorld()` | `Agent:Backup:CentralStorage:TenantScope` of the enrolled `s5-agent` container |
+
 ## `/tmp` policy
 
 `/tmp` is only for disposable runtime output:

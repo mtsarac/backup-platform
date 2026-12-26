@@ -33,6 +33,14 @@ export function world(): Promise<World> {
     const remove = await runOnce(populated, agent, jobId, { bytes: 1_048_576 })
     const share = await runOnce(populated, agent, jobId, { bytes: 524_288 })
     const failed = await runOnce(populated, agent, jobId, { failureCode: 'InvalidConfiguration' })
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const agents = await populated.tenant.call('GET', `/api/tenants/${populated.tenantId}/agents`)
+      const list = Array.isArray(agents) ? agents : agents.items ?? []
+      if (list.some((item: any) => item.agentId === agent.agentId && item.connectivity === 'online')) break
+      const { promise, resolve } = Promise.withResolvers<void>()
+      setTimeout(resolve, 500)
+      await promise
+    }
     const list = await populated.tenant.call('GET', `/api/tenants/${populated.tenantId}/backup-artifacts?pageSize=50`)
     const byRun = (run: string) => list.items.find((a: any) => a.runId === run).id as string
     return { rand, populated, empty, agent, jobId, jobName, hostName, artifacts: { view: byRun(view), remove: byRun(remove), share: byRun(share) }, runs: { view, remove, share, failed } }

@@ -4,18 +4,21 @@ services:
     ports: !override
       - "127.0.0.1:${POSTGRES_PORT}:5432"
   api:
+    image: ${COMPOSE_PROJECT_NAME}-api
     container_name: ${COMPOSE_PROJECT_NAME}-api
     environment:
       Authentication__TrustedProxies: ${S5_NETWORK_PREFIX}.10
       SSL_CERT_FILE: /etc/ssl/s5-minio.crt
       Backups__S3__AllowedPrivateNetworks__0: ${S5_NETWORK_PREFIX}.0/24
-      Features__replicaRepair: "true"
+      Features__smb: "true"
     volumes:
       - api_dp_keys:/app/dp-keys
       - api_gdrive_staging:/app/gdrive-staging
       - ./e2e/.s5-certs/public.crt:/etc/ssl/s5-minio.crt:ro
   frontend:
     container_name: ${COMPOSE_PROJECT_NAME}-frontend
+    environment:
+      EXTRA_SANS: "DNS:frontend,DNS:api,DNS:s5-agent"
     ports: !override
       - "127.0.0.1:${FRONTEND_PORT}:443"
       - "127.0.0.1:${FRONTEND_HTTP_PORT}:80"
@@ -33,6 +36,42 @@ services:
       MINIO_ROOT_PASSWORD: S5-minio-pass-1
     volumes:
       - ./e2e/.s5-certs:/certs:ro
+  s5-agent:
+    image: ${COMPOSE_PROJECT_NAME}-api
+    container_name: ${COMPOSE_PROJECT_NAME}-s5-agent
+    profiles: ["agent"]
+    user: root
+    entrypoint: ["/bin/bash", "/app/e2e/s5-agent-entrypoint.sh"]
+    environment:
+      S5_AGENT_TOKEN: ${S5_AGENT_TOKEN:-}
+      S5_AGENT_NAME: ${S5_AGENT_NAME:-s5-real-agent}
+      Agent__Backup__LocalStorage__RootDirectory: /tmp/s5-agent/data
+      Agent__Backup__Staging__AgentDirectory: /tmp/s5-agent/staging
+      Agent__Backup__Staging__Mapping: SameHost
+      Agent__Backup__FileSources__s5__RootDirectory: /tmp/s5-agent/data
+      Agent__Backup__LocalStorage__Volumes__s5: /tmp/s5-agent/data
+      Agent__Backup__CentralStorage__RootDirectory: /app/e2e-storage
+      Agent__Backup__CentralStorage__TenantScope: ${AGENT_CENTRAL_SCOPE:-e2e}
+    volumes:
+      - frontend_certs:/etc/nginx/certs:ro
+      - ./e2e/.s5-certs/public.crt:/etc/ssl/s5-minio.crt:ro
+      - ./e2e/s5-agent-entrypoint.sh:/app/e2e/s5-agent-entrypoint.sh:ro
+      - e2e_storage:/app/e2e-storage
+    depends_on:
+      - frontend
+      - api
+      - minio
+  sftp-proof:
+    image: atmoz/sftp:alpine
+    container_name: ${COMPOSE_PROJECT_NAME}-sftp
+    command: ["s5ftp:s5ftp-pass:1001"]
+  samba-proof:
+    image: dockurr/samba:latest
+    container_name: ${COMPOSE_PROJECT_NAME}-samba
+    environment:
+      NAME: Data
+      USER: s5smb
+      PASS: S5-smb-pass-1
 networks:
   default:
     ipam: !override

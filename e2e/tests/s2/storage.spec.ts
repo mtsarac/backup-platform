@@ -131,7 +131,7 @@ test.describe('storage wizard validation & feature flags', () => {
     await page.goto(`${base}/connections/new?provider=s3`)
     await expect(page.getByLabel('HTTPS uç noktası')).toBeVisible()
     await page.goto(`${base}/connections/new?provider=local`)
-    await expect(page.getByLabel('Disk adı')).toBeVisible()
+    await expect(page.getByLabel('Disk adı veya klasör yolu')).toBeVisible()
   })
 })
 
@@ -144,7 +144,7 @@ test.describe('Local provider lifecycle', () => {
     const problems = watch(page)
 
     await startWizard(page, /^Yerel disk/)
-    await page.getByLabel('Disk adı').fill('backup-vol-1')
+    await page.getByLabel('Disk adı veya klasör yolu').fill('backup-vol-1')
     await page.getByRole('button', { name: 'İleri' }).click()
     await rename(page, name)
     await page.getByRole('button', { name: 'Bağlantıyı oluştur ve test et' }).click()
