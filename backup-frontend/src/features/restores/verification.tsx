@@ -36,7 +36,7 @@ export function ArtifactVerificationSection({ tenantId, artifact, readOnly = fal
         sort={sortProps(state)}
         toolbar={{ search: { value: state.search, onChange: state.setSearch, label: tx('Restore testi ara'), placeholder: tx('Agent veya durum') }, facets: [{ key: 'status', label: tx('Durum'), value: state.filters.status, options: [{ value: '', label: tx('Tüm durumlar') }, ...restoreStatuses.map(value => ({ value, label: statusLabel('general', value) }))], onChange: value => state.setFilter('status', value) }], active: state.filtering, onClear: state.clear }}
         filtering={state.filtering}
-        onClearFilters={state.clear}
+        onClearFilters={state.filtering ? state.clear : undefined}
         pagination={{ page: state.page, pageSize: state.pageSize, totalCount: history.data?.totalCount ?? 0, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, label: tx('Restore testi sayfaları') }}
         columns={[
         { key: 'status', header: tx('Sonuç'), card: 'status', sortable: true, render: row => <>{row.verificationOutcome ? <StatusBadge domain="verification" status={row.verificationOutcome} /> : <StatusBadge status={row.status} />}{row.cleanup && row.cleanup.state !== 'Completed' && <p className="mt-1 text-xs text-muted-foreground">{verificationCleanupText(row.cleanup)}</p>}</> },
