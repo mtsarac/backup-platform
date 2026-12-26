@@ -10,11 +10,15 @@ unshare -Urn sh -c 'kill -STOP $$; exec "$@"' sh "$chromium" "${args[@]}" &
 pid=$!
 trap 'kill -TERM $pid 2>/dev/null' TERM INT
 while ! grep -q '^State:.*T' /proc/$pid/status 2>/dev/null; do sleep 0.01; done
-pasta --config-net -q "$pid" || { kill -KILL "$pid"; exit 1; }
+pasta -4 --config-net -q "$pid" || { kill -KILL "$pid"; exit 1; }
 if [ -n "$nl" ]; then
   nsenter --preserve-credentials -U -n -t "$pid" ip -ts monitor link address route > "$nl.ns.log" 2>&1 &
   mon=$!
 fi
+for _ in $(seq 1 50); do
+  nsenter --preserve-credentials -U -n -t "$pid" ip -6 addr show scope link | grep -q inet6 || break
+  sleep 0.1
+done
 kill -CONT "$pid"
 wait "$pid"; rc=$?
 [ -n "$mon" ] && kill "$mon" 2>/dev/null
