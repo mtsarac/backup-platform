@@ -253,7 +253,7 @@ function ConnectionWizardForm() {
               {failure}
             </div>}
             {showResult && <WizardResult created={created} google={Boolean(google)} ops={ops} googleOutcome={googleOutcome} googleError={googleConnect.error} googlePending={googleConnect.isPending}
-              onGoogle={() => { ops.test.reset(); authorizeGoogle(created) }} onFix={() => setStep('details')} storage={storage} />}
+              onGoogle={() => { ops.test.reset(); authorizeGoogle(created, setCreated) }} onFix={() => setStep('details')} storage={storage} />}
           </QueryState>
           <WizardFooter className="border-t border-border pt-4"
             back={stepIndex > 0 && <Button type="button" variant="outline" disabled={saving} onClick={() => setStep(created && step === 'details' ? 'review' : stepKeys[stepIndex - 1]!)}><ArrowLeft aria-hidden="true" className="size-4" />{tx("Geri")}</Button>}

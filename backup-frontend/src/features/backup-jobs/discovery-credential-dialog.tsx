@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { tx, useLanguage } from '@/lib/i18n'
-import { useId, useState } from 'react'
+import { CertificateTrustField } from '@/features/backup-jobs/certificate-trust-field'
 import { CheckField } from '@/components/ui/check-field'
 import { FormDialog } from '@/components/ui/form-dialog'
 import { useSaveCredential, useVerifyInstance } from '@/features/discovery/hooks'
@@ -11,7 +12,6 @@ import { runDesktopAction } from '@/lib/desktop-only'
 
 export function DiscoveryCredentialDialog({ instance, onClose, finalFocus }: { instance: DiscoveryInstanceDetail; onClose: () => void; finalFocus?: () => HTMLElement | null | undefined }) {
   useLanguage()
-  const warningId = useId()
   const save = useSaveCredential(instance.id)
   const verify = useVerifyInstance()
   const isMssql = instance.engine === 'mssql'
@@ -54,9 +54,6 @@ export function DiscoveryCredentialDialog({ instance, onClose, finalFocus }: { i
     {usesPassword && <DatabaseLoginFields idPrefix="wizard-credential" login={login} hasStored={hasStored} errors={errors} onChange={setLogin} />}
     {isMssql && <CheckField label={tx("Windows hesabıyla giriş yap")} checked={integrated} onChange={event => setIntegrated(event.target.checked)} />}
     <CheckField label={tx("Bağlantıyı şifrele")} checked={encrypt} onChange={event => { const next = event.target.checked; setEncrypt(next); if (!next) setTrust(false) }} />
-    <div>
-      <CheckField label={tx("Bu sunucunun sertifikasına yine de güven")} checked={encrypt && trust} disabled={!encrypt} aria-describedby={warningId} onChange={event => setTrust(event.target.checked)} />
-      <p id={warningId} className="text-sm text-muted-foreground">{tx("Bu sunucunun kimliği doğrulanamaz; yalnızca kendi sunucunuz olduğundan eminseniz açın.")}</p>
-    </div>
+    <CertificateTrustField checked={trust} encrypt={encrypt} onChange={setTrust} />
   </FormDialog>
 }
