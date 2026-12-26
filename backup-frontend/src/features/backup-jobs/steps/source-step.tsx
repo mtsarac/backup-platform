@@ -63,6 +63,7 @@ export function DatabaseSourceGroup({ configuration, errors, onChange, portDraft
       onChange={databaseLogin => onChange({ ...configuration, databaseLogin })} />}
     <div className="md:col-span-2">
       {check('Bağlantıyı şifrele', configuration.encrypt, encrypt => onChange({ ...configuration, encrypt, ...(!encrypt ? { trustServerCertificate: false } : {}) }))}
+      {!configuration.encrypt && <p className="text-sm text-muted-foreground">{tx('Kapatırsanız parola ağda korunmadan gidebilir; yalnızca TLS desteklemeyen sunucular için kapatın.')}</p>}
       <CertificateTrustField checked={configuration.trustServerCertificate} encrypt={configuration.encrypt} onChange={trust => onChange({ ...configuration, trustServerCertificate: trust })} />
     </div>
     <p className="text-sm text-muted-foreground md:col-span-2">{isPg ? tx("Parola şifrelenerek saklanır ve bir daha gösterilmez. Bu iş yalnızca burada girilen kullanıcıyla bağlanır.") : tx("Parola şifrelenerek saklanır ve bir daha gösterilmez. Bu iş yalnızca burada girilen kullanıcıyla bağlanır; aynı makinedeki diğer SQL Server sürümlerinin ve kullanıcıların girişleri birbirine karışmaz.")}</p>

@@ -542,20 +542,21 @@ describe('adım adım sihirbaz', () => {
     expect(screen.queryByRole('radio', { name: 'PostgreSQL' })).not.toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Elle yapılandır' })).toBeInTheDocument()
   })
-  it('offers no certificate or job switch, but the transport and SQL sign-in choices, on the manual source', async () => {
+  it('offers the certificate trust choice and SQL sign-in, but no job switch, on the manual source', async () => {
     renderPage()
     await startManual()
     for (const engine of ['Microsoft SQL Server', 'PostgreSQL']) {
       fireEvent.click(screen.getByRole('radio', { name: engine }))
-      for (const label of [/sertifika/i, 'İş etkin']) expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
+      expect(screen.getByLabelText(/sertifika/i)).toBeInTheDocument()
+      expect(screen.queryByLabelText('İş etkin')).not.toBeInTheDocument()
       expect(screen.getByLabelText(/Bağlantıyı şifrele/)).toBeChecked()
     }
   })
-  it('shows the pinned settings nowhere in the wizard, and never the server-certificate checkbox', async () => {
+  it('shows the pinned settings nowhere in the wizard, with the manual source certificate choice only', async () => {
     renderPage()
     await reach(0)
     for (let step = 0; step < 7 && !screen.queryByRole('button', { name: 'Kaydet' }); step++) {
-      for (const label of [/sertifika/i, 'Cron ifadesi', /saniye\)/, /CHECKSUM/, /Kopya yedek/, /Sıkıştırma/, 'Geçici alan referansı', 'Hedef öneki (göreli anahtar)', /jitter|Rastgele gecikme/]) expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
+      for (const label of ['Cron ifadesi', /saniye\)/, /CHECKSUM/, /Kopya yedek/, /Sıkıştırma/, 'Geçici alan referansı', 'Hedef öneki (göreli anahtar)', /jitter|Rastgele gecikme/]) expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
       expect(screen.queryByText('Teknik ayrıntılar')).not.toBeInTheDocument()
       next()
     }
