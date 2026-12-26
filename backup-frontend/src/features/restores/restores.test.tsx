@@ -1802,4 +1802,31 @@ describe('restore detail chain and parts', () => {
     expect(screen.getByText(/Son iletişim:/)).toBeInTheDocument()
     expect(await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }).then((result) => result.violations)).toEqual([])
   })
+
+  it('shows file target write permission check and failure wording for file restores', async () => {
+    const filePrecheckRestore: RestoreView = {
+      ...sampleRestore,
+      status: 'Failed',
+      failureCode: 'FileTargetNotWritable',
+      result: {
+        checksumVerified: true,
+        backupVerified: true,
+        databaseState: null,
+        targetStateNote: null,
+        preCheck: [{ checkId: 'file-system.target-writable', status: 'Failed', reasonCode: 'file-target-not-writable', message: 'Access denied' }],
+        warnings: [],
+        sourceBackup: null,
+        targetServer: null,
+        fileMappings: [],
+        startedAt: null,
+        finishedAt: null,
+        restoreStartedAt: null,
+        restoreFinishedAt: null,
+      },
+    }
+    const { container } = renderWithClient(<PrecheckResults data={filePrecheckRestore} failed passed={false} onRecheck={vi.fn()} recheckDisabled={false} fileArchive />)
+    expect(screen.getByText('Hedef klasör yazma izni')).toBeInTheDocument()
+    expect(screen.getAllByText('Hedef klasöre veya dosyalara yazma izni yok.').length).toBeGreaterThan(0)
+    expect(await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }).then((result) => result.violations)).toEqual([])
+  })
 })

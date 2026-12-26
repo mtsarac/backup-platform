@@ -41,7 +41,16 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
                         $"The staging directory has {free} bytes free but the backup needs at least {needed:0} bytes ({stagingSpaceMultiplier}x the {size} byte selection). No backup was started.",
                         BackupFailureCause.StagingInvalid) { StagingNeededBytes = needed >= long.MaxValue ? long.MaxValue : (long)needed, StagingAvailableBytes = free });
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or System.IO.InvalidDataException or OverflowException)
+            catch (Exception error) when (error is FileAccessFailureException or UnauthorizedAccessException or IOException && error is not (FileNotFoundException or DirectoryNotFoundException or System.IO.InvalidDataException))
+            {
+                var (reason, cause) = FailureOf(error);
+                items.Add(new(BackupPreCheckIds.StagingDiskSpace, BackupPreCheckStatus.Failed, reason,
+                    "The selected files could not be inspected before backup.", cause)
+                {
+                    FailureDetail = FileErrorClassification.SanitizeRelativePath((error as FileAccessFailureException)?.RelativePath)
+                });
+            }
+            catch (Exception error) when (error is IOException or ArgumentException or System.IO.InvalidDataException or OverflowException)
             {
                 items.Add(new(BackupPreCheckIds.StagingDiskSpace, BackupPreCheckStatus.Failed, "file-source-unavailable",
                     "The selected files could not be inspected before backup.", BackupFailureCause.InvalidConfiguration));
@@ -95,7 +104,10 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             var cleanup = Cleanup(archivePath, cancelled || request.OnFailure == StagingFailurePolicy.Delete);
             var (reason, cause) = FailureOf(error);
             var failure = new BackupFailure(cancelled ? BackupFailureKind.Cancelled : BackupFailureKind.VerificationFailed,
-                BackupExecutionStage.BackingUp, cancelled ? "cancelled" : reason, "The file backup did not complete; original source files were not changed.", cause);
+                BackupExecutionStage.BackingUp, cancelled ? "cancelled" : reason, "The file backup did not complete; original source files were not changed.", cause)
+            {
+                FailureDetail = cancelled ? null : FileErrorClassification.SanitizeRelativePath((error as FileAccessFailureException)?.RelativePath)
+            };
             return new(cancelled ? FullBackupStatus.Cancelled : FullBackupStatus.Failed, failure, null, null, started, clock.GetUtcNow(), started, null, null, BackupVerification.NotRun, [], cleanup);
         }
     }
@@ -103,8 +115,22 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
     public Task<BackupPreCheckReport> PreCheckRestoreAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, RestorePreCheckRequest request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(request.Mode == DatabaseRestoreMode.IsolatedVerification
-            ? Failed("unsupported", "File archives are verified by their manifest; database verification mode does not apply.") : CheckSource(connection, credential, request.DatabaseName));
+        if (request.Mode == DatabaseRestoreMode.IsolatedVerification)
+            return Task.FromResult(Failed("unsupported", "File archives are verified by their manifest; database verification mode does not apply."));
+        var report = CheckSource(connection, credential, request.DatabaseName);
+        if (!report.CanProceed) return Task.FromResult(report);
+        var items = report.Items.ToList();
+        try
+        {
+            archives.CheckTargetWritable(roots[request.DatabaseName].RootDirectory, request.Files?.RelativeDirectory ?? "");
+            items.Add(new("file-system.target-writable", BackupPreCheckStatus.Passed, "target-writable", "The restore target folder is writable."));
+        }
+        catch (Exception error) when (error is FileAccessFailureException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            var (reasonCode, message) = RestorePreCheckFailureOf(error);
+            items.Add(new("file-system.target-writable", BackupPreCheckStatus.Failed, reasonCode, message));
+        }
+        return Task.FromResult(new BackupPreCheckReport(items));
     }
 
     public async Task<RestoreInspectionResult> InspectBackupAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, RestoreInspectionRequest request, CancellationToken cancellationToken)
@@ -157,9 +183,12 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or OperationCanceledException or AggregateException or System.Text.Json.JsonException)
         {
             var cancelled = error is OperationCanceledException && cancellationToken.IsCancellationRequested;
+            var rootError = error is AggregateException aggregate ? aggregate.InnerExceptions.FirstOrDefault() ?? error : error;
+            var (kind, reason, cause) = cancelled
+                ? (RestoreFailureKind.Cancelled, "cancelled", BackupFailureCause.Unclassified)
+                : RestoreFailureOf(rootError);
             return new(cancelled ? DatabaseRestoreStatus.Cancelled : DatabaseRestoreStatus.Failed,
-                new(cancelled ? RestoreFailureKind.Cancelled : RestoreFailureKind.SqlRestoreFailed, RestoreExecutionStage.Restoring,
-                    cancelled ? "cancelled" : "file-restore-failed", "File restore did not complete; inspect retained rollback data if rollback was incomplete."),
+                new(kind, RestoreExecutionStage.Restoring, reason, "File restore did not complete; inspect retained rollback data if rollback was incomplete.", cause),
                 error is AggregateException ? DatabaseRestoreTargetState.Unknown : DatabaseRestoreTargetState.NotModified, null, started, clock.GetUtcNow(), started, null, [], []);
         }
     }
@@ -192,9 +221,37 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         SnapshotException { Kind: SnapshotFailureKind.AccessDenied } => ("snapshot-access-denied", BackupFailureCause.PermissionDenied),
         SnapshotException { Kind: SnapshotFailureKind.InvalidConfiguration } => ("snapshot-invalid-configuration", BackupFailureCause.InvalidConfiguration),
         SnapshotException => ("snapshot-failed", BackupFailureCause.SnapshotFailed),
+        FileAccessFailureException { Kind: FileFailureKind.AccessDenied } => ("file-access-denied", BackupFailureCause.FileAccessDenied),
+        FileAccessFailureException { Kind: FileFailureKind.Locked } => ("file-locked", BackupFailureCause.FileLocked),
+        FileAccessFailureException => ("file-backup-failed", BackupFailureCause.FileBackupFailed),
+        Exception e when FileErrorClassification.IsAccessDenied(e) => ("file-access-denied", BackupFailureCause.FileAccessDenied),
+        Exception e when FileErrorClassification.IsFileLocked(e) => ("file-locked", BackupFailureCause.FileLocked),
         ArgumentException or FileNotFoundException or DirectoryNotFoundException or System.IO.InvalidDataException => ("file-backup-failed", BackupFailureCause.InvalidConfiguration),
         OperationCanceledException => ("file-backup-failed", BackupFailureCause.Timeout),
-        _ => ("file-backup-failed", BackupFailureCause.StagingInvalid)
+        _ => ("file-backup-failed", BackupFailureCause.FileBackupFailed)
+    };
+
+    private static (RestoreFailureKind Kind, string Reason, BackupFailureCause Cause) RestoreFailureOf(Exception error)
+    {
+        if (error is OperationCanceledException)
+            return (RestoreFailureKind.FileRestoreFailed, "timeout", BackupFailureCause.Timeout);
+        return FileErrorClassification.Classify(error) switch
+        {
+            FileFailureKind.AccessDenied => (RestoreFailureKind.FileRestoreFailed, RestoreReasonCodes.FileTargetNotWritable, BackupFailureCause.Unclassified),
+            FileFailureKind.Locked => (RestoreFailureKind.FileRestoreFailed, RestoreReasonCodes.FileLocked, BackupFailureCause.Unclassified),
+            FileFailureKind.DiskFull => (RestoreFailureKind.FileRestoreFailed, RestoreReasonCodes.FileDiskFull, BackupFailureCause.Unclassified),
+            FileFailureKind.TargetExists => (RestoreFailureKind.FileRestoreFailed, RestoreReasonCodes.FileTargetExists, BackupFailureCause.Unclassified),
+            _ => (RestoreFailureKind.FileRestoreFailed, RestoreReasonCodes.FileRestoreFailed, BackupFailureCause.Unclassified)
+        };
+    }
+
+    private static (string ReasonCode, string Message) RestorePreCheckFailureOf(Exception error) => FileErrorClassification.Classify(error) switch
+    {
+        FileFailureKind.AccessDenied => (RestoreReasonCodes.FileTargetNotWritable, "The restore target folder is not writable."),
+        FileFailureKind.Locked => (RestoreReasonCodes.FileLocked, "The restore target is locked by another program."),
+        FileFailureKind.DiskFull => (RestoreReasonCodes.FileDiskFull, "There is not enough free disk space on the restore target."),
+        FileFailureKind.TargetExists => (RestoreReasonCodes.FileTargetExists, "A file already exists at the restore target path."),
+        _ => (RestoreReasonCodes.FileRestoreFailed, "The restore target could not be verified.")
     };
 
     private static StagingCleanup Cleanup(string? path, bool delete)

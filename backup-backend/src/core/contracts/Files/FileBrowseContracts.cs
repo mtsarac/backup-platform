@@ -17,6 +17,7 @@ public static class FileBrowseKinds
 public static class FileBrowseFailureCodes
 {
     public const string Unavailable = "unavailable";
+    public const string AccessDenied = "access_denied";
     public const string InvalidPath = "invalid_path";
     public const string Timeout = "timeout";
 }

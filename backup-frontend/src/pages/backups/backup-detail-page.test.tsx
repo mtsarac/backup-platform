@@ -390,6 +390,25 @@ describe('run detail controls and attention', () => {
     const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
     expect(result.violations).toEqual([])
   })
+
+  it('shows file permission wording and the unreadable relative path for a failed file backup', async () => {
+    const base = makeRun()
+    state.query.data = makeRun({
+      status: 'Failed',
+      reasonCode: 'FileAccessDenied',
+      failureDetail: 'secret.txt',
+      configuration: { ...base.configuration, engine: 'file-system', database: 'Belgeler' },
+      attempts: [{ ...base.attempts[0]!, status: 'Failed', reasonCode: 'FileAccessDenied', failureDetail: 'secret.txt' }],
+    })
+    const { container } = renderDetail()
+    const alert = within(screen.getByRole('alert'))
+    expect(alert.getByText(/Yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı\./)).toBeInTheDocument()
+    expect(alert.getByText('Okunamayan dosya: secret.txt')).toBeInTheDocument()
+    expect(screen.queryByText(/SQL Server/i)).not.toBeInTheDocument()
+    expect(await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }).then((result) => result.violations)).toEqual([])
+    fireEvent.click(screen.getByRole('tab', { name: /^Denemeler/ }))
+    expect(screen.getByText('Okunamayan dosya: secret.txt')).toBeInTheDocument()
+  })
 })
 
 it('shows the run in the content header breadcrumb with the history list as its ancestor', () => {

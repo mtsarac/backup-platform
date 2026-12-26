@@ -619,6 +619,6 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             outcomes.Add(new BackupDestinationOutcome(Guid.NewGuid(), command.TenantId, run.Id, command.AttemptId, destination.StorageProvider, connection, destination.IsPrimary,
                 destination.StorageExecutionLocation, report.State, report.Upload, report.Verification, report.FailureCode, report.Key, report.ObjectMayRemain, report.StartedAt, report.CompletedAt, replicaId));
         }
-        return new DomainCompletion(status, result.ReasonCode, artifact, outcomes, result.StagingNeededBytes, result.StagingAvailableBytes);
+        return new DomainCompletion(status, result.ReasonCode, artifact, outcomes, result.StagingNeededBytes, result.StagingAvailableBytes, result.FailureDetail);
     }
 }

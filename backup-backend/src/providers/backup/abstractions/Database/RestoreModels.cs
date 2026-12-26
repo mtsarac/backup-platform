@@ -138,7 +138,8 @@ public enum RestoreFailureKind
     PreCheckFailed = 1,
     BackupInvalid,
     SqlRestoreFailed,
-    Cancelled
+    Cancelled,
+    FileRestoreFailed
 }
 
 public sealed record RestoreFailure
@@ -219,6 +220,7 @@ public sealed record RestorePreCheckRequest
     public bool TerminateActiveConnections { get; }
 
     public long? BackupSizeBytes { get; }
+    public FileRestoreSelection? Files { get; init; }
 }
 
 public sealed record RestoreInspectionRequest
@@ -270,7 +272,10 @@ public sealed record RestoreInspectionResult
     public IReadOnlyList<BackupWarning> Warnings { get; }
 }
 
-public sealed record RestorePlanRequest(string DatabaseName, DatabaseRestoreMode Mode, bool TerminateActiveConnections, RestoreBackupInspection Inspection);
+public sealed record RestorePlanRequest(string DatabaseName, DatabaseRestoreMode Mode, bool TerminateActiveConnections, RestoreBackupInspection Inspection)
+{
+    public FileRestoreSelection? Files { get; init; }
+}
 
 public sealed record RestorePlanResult
 {
@@ -450,4 +455,14 @@ public static class RestoreReasonCodes
     public const string InsufficientDiskSpace = "disk-space-insufficient";
 
     public const string FileMappingFailed = "file-mapping-failed";
+
+    public const string FileTargetNotWritable = "file-target-not-writable";
+
+    public const string FileLocked = "file-locked";
+
+    public const string FileDiskFull = "file-disk-full";
+
+    public const string FileTargetExists = "file-target-exists";
+
+    public const string FileRestoreFailed = "file-restore-failed";
 }

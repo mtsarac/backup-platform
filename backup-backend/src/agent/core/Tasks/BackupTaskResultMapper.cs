@@ -37,7 +37,10 @@ public enum BackupTaskFailureCode
     WalSegmentRemoved,
     ResultRefused,
     ResultNotAccepted,
-    StorageScopeNotConfigured
+    StorageScopeNotConfigured,
+    FileAccessDenied,
+    FileLocked,
+    FileBackupFailed
 }
 
 internal static class BackupTaskResultMapper
@@ -56,6 +59,7 @@ internal static class BackupTaskResultMapper
             LeaseToken = task.LeaseToken,
             Status = result.Status.ToString(),
             FailureCode = result.Status == DatabaseBackupStatus.Succeeded ? null : MapFailure(result.Failure).ToString(),
+            FailureDetail = result.Status == DatabaseBackupStatus.Succeeded ? null : result.Failure?.FailureDetail,
             StagingNeededBytes = result.Failure?.StagingNeededBytes,
             StagingAvailableBytes = result.Failure?.StagingAvailableBytes,
             Artifact = artifact,
@@ -121,6 +125,9 @@ internal static class BackupTaskResultMapper
             BackupFailureCause.ServerTlsUnavailable => BackupTaskFailureCode.ServerTlsUnavailable,
             BackupFailureCause.AgentNotConfigured => BackupTaskFailureCode.AgentNotConfigured,
             BackupFailureCause.WalSegmentRemoved => BackupTaskFailureCode.WalSegmentRemoved,
+            BackupFailureCause.FileAccessDenied => BackupTaskFailureCode.FileAccessDenied,
+            BackupFailureCause.FileLocked => BackupTaskFailureCode.FileLocked,
+            BackupFailureCause.FileBackupFailed => BackupTaskFailureCode.FileBackupFailed,
             _ => MapKind(failure?.Kind)
         };
 

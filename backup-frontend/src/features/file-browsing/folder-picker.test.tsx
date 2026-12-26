@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { render } from '@/test/render'
+import { axeViolations } from '@/test/axe'
 import { FolderPicker } from './folder-picker'
 import { useFileBrowse } from './hooks'
 
@@ -56,4 +57,26 @@ it('never shows a symbolic link and explains a root without an absolute path', a
   await userEvent.click(await screen.findByRole('option', { name: 'Data' }))
   expect(await screen.findByText('Bu kaynağın tam yolu bilinmiyor; disk için bu klasör seçilemez.')).toBeVisible()
   expect(screen.queryByRole('tree')).not.toBeInTheDocument()
+})
+
+it('shows a permission message when opening a folder is denied and the offline message on unavailable', async () => {
+  vi.mocked(useFileBrowse).mockImplementation((_agentId, input) => input.roots
+    ? browse({ data: { status: 'completed', entries: [{ name: 'Computer', relativePath: 'computer', fullPath: '/', isDirectory: true }] } })
+    : browse({ data: { status: 'failed', errorCode: 'access_denied', entries: [] } }))
+  const { container, unmount } = mount(vi.fn())
+  await userEvent.click(screen.getByRole('combobox', { name: 'Klasörün bulunduğu kaynak' }))
+  await userEvent.click(await screen.findByRole('option', { name: 'Bilgisayar' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Aç: Bilgisayar klasörü' }))
+  expect(await screen.findByText('Bu klasörü açma izni yok.')).toBeVisible()
+  expect(await axeViolations(container)).toEqual([])
+  unmount()
+
+  vi.mocked(useFileBrowse).mockImplementation((_agentId, input) => input.roots
+    ? browse({ data: { status: 'completed', entries: [{ name: 'Computer', relativePath: 'computer', fullPath: '/', isDirectory: true }] } })
+    : browse({ data: { status: 'failed', errorCode: 'unavailable', entries: [] } }))
+  mount(vi.fn())
+  await userEvent.click(screen.getByRole('combobox', { name: 'Klasörün bulunduğu kaynak' }))
+  await userEvent.click(await screen.findByRole('option', { name: 'Bilgisayar' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Aç: Bilgisayar klasörü' }))
+  expect(await screen.findByText('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')).toBeVisible()
 })

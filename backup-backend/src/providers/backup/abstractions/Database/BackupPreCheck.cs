@@ -71,6 +71,7 @@ public sealed record BackupPreCheckItem
     public BackupFailureCause Cause { get; }
     public long? StagingNeededBytes { get; init; }
     public long? StagingAvailableBytes { get; init; }
+    public string? FailureDetail { get; init; }
 }
 
 public sealed class BackupPreCheckReport

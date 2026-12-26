@@ -42,6 +42,7 @@ public sealed class BackupRunAttempt : ITenantOwned
     public double? ProgressPercent { get; private set; }
     public DateTimeOffset? ProgressAt { get; private set; }
     public string? TerminalReason { get; private set; }
+    public string? FailureDetail { get; private set; }
     public long? StagingNeededBytes { get; private set; }
     public long? StagingAvailableBytes { get; private set; }
     public bool PauseRequested { get; private set; }
@@ -183,6 +184,7 @@ public sealed class BackupRunAttempt : ITenantOwned
         }
         StagingNeededBytes = completion.StagingNeededBytes;
         StagingAvailableBytes = completion.StagingAvailableBytes;
+        FailureDetail = completion.FailureDetail;
         Finish(completion.Status, completion.FailureCode, now);
         return true;
     }
@@ -213,6 +215,7 @@ public sealed class BackupRunAttempt : ITenantOwned
         return true;
     }
     private bool Matches(BackupCompletion completion) => Status == completion.Status && TerminalReason == completion.FailureCode &&
+        FailureDetail == completion.FailureDetail &&
         StagingNeededBytes == completion.StagingNeededBytes && StagingAvailableBytes == completion.StagingAvailableBytes &&
         (completion.Artifact is null ? _artifacts.Count == 0 : _artifacts.Count == 1 && _artifacts[0].SameResult(completion.Artifact)) &&
         _outcomes.Count == (completion.Outcomes?.Count ?? 0) && (completion.Outcomes ?? []).All(incoming => _outcomes.Any(stored => stored.SameResult(incoming)));

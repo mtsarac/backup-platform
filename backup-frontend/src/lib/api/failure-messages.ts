@@ -78,6 +78,9 @@ const messages: Record<string, string> = {
   get VerificationFailed() { return tx("Backup doğrulaması başarısız oldu.") },
   get HashFailed() { return tx("Checksum hesaplanamadı.") },
   get SqlBackupFailed() { return tx("SQL Server backup işlemi başarısız oldu.") },
+  get FileAccessDenied() { return tx("Yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı.") },
+  get FileLocked() { return tx("Yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı.") },
+  get FileBackupFailed() { return tx("Dosya yedekleme işlemi tamamlanamadı.") },
   get PreCheckFailed() { return tx("Backup ön kontrolleri başarısız oldu.") },
   get InvalidConfiguration() { return tx("Backup yapılandırması geçersiz.") },
   get UnsupportedCapability() { return tx("Agent veya SQL Server istenen özelliği desteklemiyor.") },
@@ -285,6 +288,11 @@ const scopedMessages: Record<ErrorScope, Record<string, string>> = {
   get TargetDatabaseExists() { return tx("Hedef Database zaten var. Yeni Database modu üzerine yazmaz.") }, get TargetDatabaseNotFound() { return tx("Üzerine yazılacak hedef Database bulunamadı.") },
   get TargetInUse() { return tx("Hedef Database kullanımda.") }, get TargetProtected() { return tx("Korunan hedef Database değiştirilemez.") },
   get InsufficientDiskSpace() { return tx("Hedefte yeterli disk alanı yok.") }, get SqlRestoreFailed() { return tx("Database geri yükleme işlemi tamamlanamadı.") },
+  get FileTargetNotWritable() { return tx("Hedef klasöre veya dosyalara yazma izni yok.") },
+  get FileLocked() { return tx("Hedef dosya başka bir program tarafından kullanıldığı için yazılamadı.") },
+  get FileDiskFull() { return tx("Hedef diskte dosya geri yükleme için yeterli boş alan yok.") },
+  get FileTargetExists() { return tx("Hedefte aynı adda dosya zaten var; mevcut dosyaların üzerine yazma kapalı.") },
+  get FileRestoreFailed() { return tx("Dosya geri yükleme işlemi tamamlanamadı.") },
   get VerificationFailed() { return tx("Backup geri yüklendi ancak geri yüklenen Database bütünlük veya veri okuma kontrollerinden geçemedi.") },
   get ProtocolVersionUnsupported() { return tx("Yedekleme bilgisayarındaki programın sürümü bu geri yüklemeyle uyumlu değil. Programı güncelleyip geri yüklemeyi yeniden başlatın.") },
   get UnsupportedLayout() { return tx("Yedek zincirindeki veritabanı dosyaları tam yedekle uyuşmuyor, zincir geri yüklenemiyor. Daha eski bir nokta seçin ya da yeni bir tam yedek alın.") },
@@ -343,6 +351,11 @@ const restoreCodeAliases: Record<string, string> = {
   'authentication-failed': 'AuthenticationFailed',
   'restore-permission-denied': 'PermissionDenied',
   'replica-unavailable': 'ReplicaUnavailable',
+  'file-target-not-writable': 'FileTargetNotWritable',
+  'file-locked': 'FileLocked',
+  'file-disk-full': 'FileDiskFull',
+  'file-target-exists': 'FileTargetExists',
+  'file-restore-failed': 'FileRestoreFailed',
 }
 const canonicalCode = (code: string, scope?: ErrorScope) => scope === 'restore' && Object.hasOwn(restoreCodeAliases, code) ? restoreCodeAliases[code]! : code
 const knownMessage = (raw: string, scope?: ErrorScope) => {

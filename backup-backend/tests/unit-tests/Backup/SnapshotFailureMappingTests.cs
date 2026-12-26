@@ -28,10 +28,11 @@ public sealed class SnapshotFailureMappingTests
         Assert.Equal((reason, cause), FileSystemBackupEngine.FailureOf(new SnapshotException(kind, "x")));
 
     [Fact]
-    public void A_plain_IO_failure_is_still_blamed_on_staging()
+    public void File_IO_failures_are_never_blamed_on_staging()
     {
-        Assert.Equal(BackupFailureCause.StagingInvalid, FileSystemBackupEngine.FailureOf(new IOException("disk")).Cause);
-        Assert.Equal(BackupFailureCause.StagingInvalid, FileSystemBackupEngine.FailureOf(new UnauthorizedAccessException()).Cause);
+        Assert.Equal(BackupFailureCause.FileBackupFailed, FileSystemBackupEngine.FailureOf(new IOException("disk")).Cause);
+        Assert.Equal(BackupFailureCause.FileAccessDenied, FileSystemBackupEngine.FailureOf(new UnauthorizedAccessException()).Cause);
+        Assert.Equal(BackupFailureCause.FileLocked, FileSystemBackupEngine.FailureOf(new IOException("locked", unchecked((int)0x80070020))).Cause);
     }
 
     [Fact]

@@ -14009,6 +14009,7 @@ export interface components {
             stagingNeededBytes?: null | number;
             /** Format: int64 */
             stagingAvailableBytes?: null | number;
+            failureDetail?: null | string;
         };
         BackupCapacityRisk: {
             /** Format: uuid */
@@ -14514,6 +14515,7 @@ export interface components {
             /** Format: int64 */
             sizeAnomalyBaselineBytes?: null | number;
             chain?: null | components["schemas"]["BackupRunChainView"];
+            failureDetail?: null | string;
             isSizeAnomaly?: boolean;
             pauseReason?: null | components["schemas"]["BackupPauseReasonView"];
             pauseRequested?: boolean;
@@ -14603,6 +14605,7 @@ export interface components {
             leaseToken?: string;
             status?: string;
             failureCode?: null | string;
+            failureDetail?: null | string;
             /** Format: int64 */
             stagingNeededBytes?: null | number;
             /** Format: int64 */

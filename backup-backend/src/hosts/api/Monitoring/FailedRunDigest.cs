@@ -132,6 +132,9 @@ public static class FailedRunDigest
         BackupFailureCodes.ScheduleGraceExpired => tr ? "zamanlanan yedekleme süresi içinde başlayamadı" : "the scheduled backup could not start in time",
         BackupFailureCodes.ChainAnchorMissing => tr ? "temel alınan tam yedek artık yok, yeni bir tam yedek alınmalı" : "the full backup it builds on is gone, take a new full backup",
         BackupFailureCodes.ChainBroken => tr ? "yedek zinciri bozuldu, yeni bir tam yedek alınmalı" : "the backup chain is broken, take a new full backup",
+        BackupFailureCodes.FileAccessDenied => tr ? "yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı" : "a file or folder to back up could not be read because of missing permissions",
+        BackupFailureCodes.FileLocked => tr ? "yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı" : "a file to back up could not be read because another program is using it",
+        BackupFailureCodes.FileBackupFailed => tr ? "dosya yedekleme işlemi tamamlanamadı" : "the file backup could not be completed",
         _ => null
     };
 

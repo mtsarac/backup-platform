@@ -118,6 +118,13 @@ public static class BackupInputValidation
             if (request.Status != "Failed" || request.FailureCode != BackupFailureCodes.StagingInvalid ||
                 request.StagingNeededBytes is null or < 0 || request.StagingAvailableBytes is null or < 0 ||
                 request.StagingNeededBytes <= request.StagingAvailableBytes) return false;
+        if (request.FailureDetail is not null)
+        {
+            if (request.Status != "Failed" || request.FailureDetail.Length > 256 || request.FailureDetail.Any(char.IsControl)
+                || request.FailureDetail.StartsWith('/') || request.FailureDetail.StartsWith('\\')
+                || request.FailureDetail.Replace('\\', '/').Split('/').Any(segment => segment == ".."))
+                return false;
+        }
         if (request.Status == "Paused") return request.Artifact is null && request.Destinations.Count == 0 &&
             request.FailureCode is "Operator" or "TimeRule" or "PausedByNetworkError";
         var snapshot = configuration.Destinations;

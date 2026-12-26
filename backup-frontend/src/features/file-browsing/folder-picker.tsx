@@ -6,6 +6,7 @@ import { Notice } from '@/components/ui/notice'
 import { SearchablePicker } from '@/components/ui/searchable-picker'
 import { QueryState } from '@/components/data/query-state'
 import { cn } from '@/lib/utils'
+import { browseFailureMessage } from './browse-error'
 import { joinAbsolutePath } from './folder-path'
 import { useFileBrowse } from './hooks'
 import type { FileBrowseEntry } from './types'
@@ -30,7 +31,7 @@ export function FolderPicker({ agentId, isWindows, initial, onPick }: {
       options={rootEntries.map(entry => ({ value: entry.relativePath ?? '', label: rootLabel(entry) }))}
       value={reference} onChange={value => { setReference(value); setSelected(null); onPick(null) }} />
     {roots.isPending && <p role="status" className="text-sm text-muted-foreground">{tx('Kaynaklar yükleniyor…')}</p>}
-    {(roots.error || roots.data?.status === 'failed') && <Notice tone="warning" action={<Button type="button" variant="outline" size="sm" onClick={() => void roots.refetch()}>{tx('Yeniden dene')}</Button>}>{tx('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')}</Notice>}
+    {(roots.error || roots.data?.status === 'failed') && <Notice tone="warning" action={<Button type="button" variant="outline" size="sm" onClick={() => void roots.refetch()}>{tx('Yeniden dene')}</Button>}>{browseFailureMessage(roots.data?.errorCode)}</Notice>}
     {root && !rootPath && <Notice tone="warning">{tx('Bu kaynağın tam yolu bilinmiyor; disk için bu klasör seçilemez.')}</Notice>}
     {root && rootPath && <div role="tree" aria-label={tx('Klasörler')} className="max-h-80 overflow-y-auto rounded-lg border border-border p-1">
       <TreeFolder agentId={agentId} isWindows={isWindows} rootPath={rootPath} reference={root.relativePath ?? ''} relativePath="" name={rootLabel(root)} depth={0} selected={selected} onSelect={path => { setSelected(path); onPick(path) }} />
@@ -73,7 +74,7 @@ function TreeFolder({ agentId, isWindows, rootPath, reference, relativePath, nam
     {expanded && <div role="group" className="space-y-0.5">
       <QueryState isPending={listing.isPending} error={listing.error} onRetry={() => void listing.refetch()}>
         {listing.data?.status === 'failed'
-          ? <Notice tone="warning">{tx('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')}</Notice>
+          ? <Notice tone="warning">{browseFailureMessage(listing.data?.errorCode)}</Notice>
           : folders.length === 0
             ? <p className="py-1 text-sm text-muted-foreground" style={{ paddingLeft: (depth + 1) * 16 }}>{tx('Bu klasörde alt klasör yok.')}</p>
             : folders.map(folder => <TreeFolder key={folder.relativePath} agentId={agentId} isWindows={isWindows} rootPath={rootPath} reference={reference}

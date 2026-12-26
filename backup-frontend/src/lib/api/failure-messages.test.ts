@@ -324,3 +324,40 @@ describe('delivery failure scope', () => {
     expect(failureMessage('hourly_cap')).toBe('Saatlik bildirim sınırı aşıldığı için bu bildirim gönderilmedi.')
   })
 })
+
+describe('file backup and restore failure messages', () => {
+  it.each([
+    ['FileAccessDenied', 'Yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı.', 'A file or folder to back up could not be read because of missing permissions.'],
+    ['FileLocked', 'Yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı.', 'A file to back up could not be read because another program is using it.'],
+    ['FileBackupFailed', 'Dosya yedekleme işlemi tamamlanamadı.', 'The file backup could not be completed.'],
+  ])('maps backup code %s in Turkish and English', (code, expectedTr, expectedEn) => {
+    expect(failureMessage(code)).toBe(expectedTr)
+    changeLanguage('en')
+    try {
+      expect(failureMessage(code)).toBe(expectedEn)
+    } finally {
+      changeLanguage('tr')
+    }
+  })
+
+  it.each([
+    ['FileTargetNotWritable', 'Hedef klasöre veya dosyalara yazma izni yok.', 'There is no permission to write to the target folder or files.'],
+    ['file-target-not-writable', 'Hedef klasöre veya dosyalara yazma izni yok.', 'There is no permission to write to the target folder or files.'],
+    ['FileLocked', 'Hedef dosya başka bir program tarafından kullanıldığı için yazılamadı.', 'The target file could not be written because another program is using it.'],
+    ['file-locked', 'Hedef dosya başka bir program tarafından kullanıldığı için yazılamadı.', 'The target file could not be written because another program is using it.'],
+    ['FileDiskFull', 'Hedef diskte dosya geri yükleme için yeterli boş alan yok.', 'There is not enough free disk space on the target drive to restore the files.'],
+    ['file-disk-full', 'Hedef diskte dosya geri yükleme için yeterli boş alan yok.', 'There is not enough free disk space on the target drive to restore the files.'],
+    ['FileTargetExists', 'Hedefte aynı adda dosya zaten var; mevcut dosyaların üzerine yazma kapalı.', 'A file with the same name already exists at the target, and overwriting existing files is turned off.'],
+    ['file-target-exists', 'Hedefte aynı adda dosya zaten var; mevcut dosyaların üzerine yazma kapalı.', 'A file with the same name already exists at the target, and overwriting existing files is turned off.'],
+    ['FileRestoreFailed', 'Dosya geri yükleme işlemi tamamlanamadı.', 'The file restore could not be completed.'],
+    ['file-restore-failed', 'Dosya geri yükleme işlemi tamamlanamadı.', 'The file restore could not be completed.'],
+  ])('maps restore code %s in Turkish and English', (code, expectedTr, expectedEn) => {
+    expect(failureMessage(code, 'restore')).toBe(expectedTr)
+    changeLanguage('en')
+    try {
+      expect(failureMessage(code, 'restore')).toBe(expectedEn)
+    } finally {
+      changeLanguage('tr')
+    }
+  })
+})

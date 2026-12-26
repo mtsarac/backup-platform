@@ -127,7 +127,7 @@ function AttemptsTable({ attempts, onSummary }: { attempts: readonly BackupAttem
   }
   const columns: Column<BackupAttempt>[] = [
     { key: 'number', header: tx('Deneme'), sortable: true, numeric: true, render: (attempt) => tx('{0}. deneme', { '0': attempt.number }) },
-    { key: 'status', header: tx('Durum'), sortable: true, render: (attempt) => <div className="space-y-1"><div className="flex flex-wrap items-center gap-1"><StatusBadge status={attempt.status} className="whitespace-nowrap" /><ReplicationBadge replication={attempt.replication} /></div>{attempt.reasonCode ? <ErrorNotice failureCode={attempt.reasonCode} /> : <StagingSpaceFailure attempt={attempt} />}</div> },
+    { key: 'status', header: tx('Durum'), sortable: true, render: (attempt) => <div className="space-y-1"><div className="flex flex-wrap items-center gap-1"><StatusBadge status={attempt.status} className="whitespace-nowrap" /><ReplicationBadge replication={attempt.replication} /></div>{attempt.reasonCode ? <ErrorNotice failureCode={attempt.reasonCode}>{attempt.failureDetail && <p className="break-words text-sm text-foreground">{tx('Okunamayan dosya: {0}', { '0': attempt.failureDetail })}</p>}</ErrorNotice> : <StagingSpaceFailure attempt={attempt} />}</div> },
     { key: 'startedAt', header: tx('Başlangıç'), sortable: true, wrap: true, render: (attempt) => formatDateTime(attempt.startedAt) },
     { key: 'duration', header: tx('Süre'), sortable: true, render: (attempt) => formatDuration(attempt.startedAt, attempt.completedAt) },
     { key: 'progress', header: tx('İlerleme'), sortable: true, numeric: true, render: (attempt) => attempt.progressPercent == null ? tx('Yüzde bildirilmedi') : formatPercent(attempt.progressPercent) },
@@ -256,6 +256,7 @@ function BackupDetail({ id }: { id: string }) {
   ]
   const latest = run?.attempts.at(-1)
   const failureCode = run && (run.reasonCode ?? run.retry.lastFailureCode ?? (run.status === 'AgentLost' ? 'AgentLost' : null))
+  const failureDetail = run?.failureDetail ?? latest?.failureDetail ?? null
   const shownRetention = artifact ? retentionFact(artifact) : { label: tx("Saklama"), value: '-' }
   const failure = describeFailure(failureCode)
   const chainBroken = failureCode === 'ChainBroken'
@@ -316,8 +317,8 @@ function BackupDetail({ id }: { id: string }) {
               {isFeatureEnabled('sizeAnomaly') && run.sizeAnomalyStatus === 'BaselinePending' && <p className="text-sm text-muted-foreground">{tx("Karşılaştırma için en az 3 önceki başarılı yedek gerekir.")}</p>}
               <SizeAnomalyComparison run={run} />
               {(run.status === 'Failed' || run.status === 'AgentLost') && (failure.certificateUntrusted && large
-                ? <TrustJobCertificate jobId={run.jobId}>{trust => <ErrorNotice {...failureNotice(run)} trust={trust} />}</TrustJobCertificate>
-                : <ErrorNotice {...failureNotice(run)} />)}
+                ? <TrustJobCertificate jobId={run.jobId}>{trust => <ErrorNotice {...failureNotice(run)} trust={trust}>{failureDetail && <p className="break-words text-sm text-foreground">{tx('Okunamayan dosya: {0}', { '0': failureDetail })}</p>}</ErrorNotice>}</TrustJobCertificate>
+                : <ErrorNotice {...failureNotice(run)}>{failureDetail && <p className="break-words text-sm text-foreground">{tx('Okunamayan dosya: {0}', { '0': failureDetail })}</p>}</ErrorNotice>)}
               <StagingSpaceFailure attempt={latest} />
               {run.status === 'RetryPending' && <Notice tone="warning">{tx("Otomatik yeniden deneme bekleniyor. Sonraki deneme:")}{' '}{formatDateTime(run.retry.nextAttemptAt)}. {describeFailure(run.retry.lastFailureCode).what}</Notice>}
               {run.status === 'CancellationRequested' && <Notice tone="warning">{tx("İptal istendi; yedekleme denemesi henüz iptal edilmiş değildir. Yedekleme bilgisayarı sonucu bildirdiğinde durum güncellenir.")}</Notice>}

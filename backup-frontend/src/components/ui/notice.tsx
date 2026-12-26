@@ -36,6 +36,7 @@ export function DesktopNotice({ className, role = 'status' }: { className?: stri
 
 type ErrorNoticeProps = {
   title?: ReactNode
+  children?: ReactNode
   onRetry?: () => void
   onAction?: () => void
   control?: ReactNode
@@ -62,6 +63,7 @@ export function ErrorNotice(props: ErrorNoticeProps) {
     <div className="min-w-0 flex-1 space-y-2">
       {props.title && <div className={cn('font-medium', text)}>{props.title}</div>}
       <p className="text-sm text-foreground">{[what, dataImpact, props.trust && certificateUntrusted ? undefined : action].filter(Boolean).join(' ')}</p>
+      {props.children}
       {props.trust && certificateUntrusted && <>
         <p className="text-sm text-foreground">{tx("Bu sunucunun kimliği doğrulanamaz; yalnızca kendi sunucunuz olduğundan eminseniz açın.")}</p>
         <Disclosure title={tx("Bu sunucunun sertifikasına yine de güven")}>

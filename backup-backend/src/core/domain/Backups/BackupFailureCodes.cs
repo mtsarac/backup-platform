@@ -29,6 +29,9 @@ public static class BackupFailureCodes
     public const string ServerTlsUnavailable = "ServerTlsUnavailable";
     public const string NetworkDenied = "NetworkDenied";
     public const string StorageScopeNotConfigured = "StorageScopeNotConfigured";
+    public const string FileAccessDenied = "FileAccessDenied";
+    public const string FileLocked = "FileLocked";
+    public const string FileBackupFailed = "FileBackupFailed";
 
     public const string AgentNotConfigured = "AgentNotConfigured";
     public const string WalSegmentRemoved = "WalSegmentRemoved";
@@ -73,7 +76,10 @@ public static class BackupFailureCodes
         [StagingInvalid] = false,
         [SnapshotFailed] = true,
         [ResultRefused] = false,
-        [ResultNotAccepted] = false
+        [ResultNotAccepted] = false,
+        [FileAccessDenied] = false,
+        [FileLocked] = false,
+        [FileBackupFailed] = false
     };
 
     public static IReadOnlyCollection<string> AgentReportable => AgentReported.Keys;
