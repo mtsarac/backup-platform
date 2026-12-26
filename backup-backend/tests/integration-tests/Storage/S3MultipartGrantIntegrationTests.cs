@@ -163,6 +163,13 @@ public sealed class S3MultipartGrantIntegrationTests(PostgreSqlFixture fixture) 
                 using var refusedResponse = await http.SendAsync(refusedRequest);
                 Assert.Equal(HttpStatusCode.BadRequest, refusedResponse.StatusCode);
             }
+            using (var badDigest = AgentRequest(HttpMethod.Post, $"/api/agent/tasks/{claim.AttemptId}/storage/multipart/parts", scenario, claim, connectionId, key))
+            {
+                badDigest.Content = JsonContent.Create(new TaskStoragePartGrantRequest(first.UploadId, [1],
+                    [new TaskStoragePartDigest(1, Convert.ToBase64String(new byte[15]))]));
+                using var badDigestResponse = await http.SendAsync(badDigest);
+                Assert.Equal(HttpStatusCode.BadRequest, badDigestResponse.StatusCode);
+            }
 
             var granted = await GrantPartsAsync(http, scenario, claim, connectionId, key, first.UploadId, [1]);
             var renewed = await GrantPartsAsync(http, scenario, claim, connectionId, key, first.UploadId, [1]);
@@ -179,8 +186,21 @@ public sealed class S3MultipartGrantIntegrationTests(PostgreSqlFixture fixture) 
                 Assert.Equal(HttpStatusCode.Forbidden, wrongKey.StatusCode);
             using (var wrongPart = await s3Http.PutAsync(new Uri(renewed.Url.Replace("partNumber=1", "partNumber=3", StringComparison.Ordinal)), new ByteArrayContent([1])))
                 Assert.Equal(HttpStatusCode.Forbidden, wrongPart.StatusCode);
-
             var firstPartBytes = payload.AsMemory(0, (int)first.PartSizeBytes).ToArray();
+            using (var wrongDigest = AgentRequest(HttpMethod.Post, $"/api/agent/tasks/{claim.AttemptId}/storage/multipart/parts", scenario, claim, connectionId, key))
+            {
+                var wrongMd5 = MD5.HashData(new byte[] { 1, 2, 3 });
+                wrongDigest.Content = JsonContent.Create(new TaskStoragePartGrantRequest(first.UploadId, [1],
+                    [new TaskStoragePartDigest(1, Convert.ToBase64String(wrongMd5))]));
+                using var wrongDigestGrant = await http.SendAsync(wrongDigest);
+                Assert.Equal(HttpStatusCode.OK, wrongDigestGrant.StatusCode);
+                var signed = Assert.Single((await wrongDigestGrant.Content.ReadFromJsonAsync<TaskStoragePartGrantResponse>())!.Parts);
+                using var wrongContent = new HttpRequestMessage(HttpMethod.Put, signed.Url) { Content = new ByteArrayContent(firstPartBytes) };
+                wrongContent.Content.Headers.ContentMD5 = wrongMd5;
+                using var wrongContentResponse = await s3Http.SendAsync(wrongContent);
+                Assert.True(wrongContentResponse.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Forbidden);
+            }
+
             using (var partResponse = await s3Http.PutAsync(new Uri(renewed.Url), new ByteArrayContent(firstPartBytes)))
                 Assert.True(partResponse.IsSuccessStatusCode, $"The S3 target refused a granted part: {(int)partResponse.StatusCode} {await partResponse.Content.ReadAsStringAsync()}");
 
@@ -250,6 +270,7 @@ public sealed class S3MultipartGrantIntegrationTests(PostgreSqlFixture fixture) 
 
             var verified = await resumedProvider.VerifyAsync(key, new StorageVerificationExpectation(payload.Length, checksum), CancellationToken.None);
             Assert.Equal(StorageVerificationStatus.Verified, verified.Status);
+            Assert.Equal(StorageVerificationMethod.ServerSideChecksum, verified.Method);
             var readUrl = S3Presigner.Presign(objectOptions, s3Credential, HttpMethod.Get, key, null, DateTimeOffset.UtcNow.AddMinutes(5), DateTimeOffset.UtcNow);
             using (var readResponse = await s3Http.GetAsync(readUrl))
             {
@@ -257,6 +278,21 @@ public sealed class S3MultipartGrantIntegrationTests(PostgreSqlFixture fixture) 
                 await using var read = await readResponse.Content.ReadAsStreamAsync();
                 Assert.Equal(checksum.Hex, Convert.ToHexStringLower(await SHA256.HashDataAsync(read)));
             }
+            var readBackProvider = factory.CreateBackup(taskSnapshot, destination);
+            var readBack = await readBackProvider.VerifyAsync(key, new StorageVerificationExpectation(payload.Length, checksum), CancellationToken.None);
+            Assert.Equal(StorageVerificationStatus.Verified, readBack.Status);
+            Assert.Equal(StorageVerificationMethod.ReadBack, readBack.Method);
+            Assert.Contains(readBack.Method.ToString(), BackupVerificationMethods.ContentChecked);
+            Assert.Contains(verified.Method.ToString(), BackupVerificationMethods.ContentChecked);
+
+            var changed = payload.ToArray();
+            changed[0] ^= 0xff;
+            var changeUrl = S3Presigner.Presign(objectOptions, s3Credential, HttpMethod.Put, key, null, DateTimeOffset.UtcNow.AddMinutes(5), DateTimeOffset.UtcNow);
+            using (var changeResponse = await s3Http.PutAsync(changeUrl, new ByteArrayContent(changed)))
+                Assert.True(changeResponse.IsSuccessStatusCode);
+            var tampered = await readBackProvider.VerifyAsync(key, new StorageVerificationExpectation(payload.Length, checksum), CancellationToken.None);
+            Assert.Equal(StorageVerificationStatus.ChecksumMismatch, tampered.Status);
+            Assert.Equal(StorageVerificationMethod.ReadBack, tampered.Method);
 
             var completed = await IntentAsync(http, scenario, claim, connectionId, key, payload.Length, checksum.Hex);
             Assert.True(completed.Completed);

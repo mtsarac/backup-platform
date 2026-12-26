@@ -11943,6 +11943,29 @@
         }
       }
     },
+    "/api/agent/tasks/{attemptId}/storage/object/read": {
+      "post": {
+        "tags": [
+          "S3MultipartGrantEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "attemptId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/agent/restore-tasks/{attemptId}/storage/content": {
       "get": {
         "tags": [
@@ -25115,6 +25138,22 @@
           }
         }
       },
+      "TaskStoragePartDigest": {
+        "required": [
+          "partNumber",
+          "contentMd5Base64"
+        ],
+        "type": "object",
+        "properties": {
+          "partNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "contentMd5Base64": {
+            "type": "string"
+          }
+        }
+      },
       "TaskStoragePartGrantRequest": {
         "required": [
           "uploadId",
@@ -25130,6 +25169,15 @@
             "items": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          "partDigests": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TaskStoragePartDigest"
             }
           }
         }

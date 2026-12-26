@@ -92,9 +92,12 @@ public sealed record TaskStorageMultipartStartResponse(
     string? ETag = null,
     DateTimeOffset LastModifiedUtc = default);
 
+public sealed record TaskStoragePartDigest(int PartNumber, string ContentMd5Base64);
+
 public sealed record TaskStoragePartGrantRequest(
     string UploadId,
-    IReadOnlyList<int> PartNumbers);
+    IReadOnlyList<int> PartNumbers,
+    IReadOnlyList<TaskStoragePartDigest>? PartDigests = null);
 
 public sealed record TaskStoragePartGrant(
     int PartNumber,
@@ -125,3 +128,11 @@ public sealed record TaskStorageObjectHeadResponse(
     long SizeBytes,
     string? ETag,
     DateTimeOffset LastModifiedUtc);
+public sealed record TaskStorageObjectReadGrantResponse(string Url, DateTimeOffset ExpiresAt);
+
+public static class BackupVerificationMethods
+{
+    public const string ReadBack = "ReadBack";
+    public const string ServerSideChecksum = "ServerSideChecksum";
+    public static readonly string[] ContentChecked = [ReadBack, ServerSideChecksum];
+}

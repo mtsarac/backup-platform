@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Contracts.Backups;
+using BackupPlatform.Domain.Backups;
 
 namespace BackupPlatform.UnitTests.Backups;
 
@@ -41,5 +42,50 @@ public sealed class BackupInputValidationTests
 
         var error = Assert.Throws<InvalidBackupJobException>(() => BackupInputValidation.Validate(request));
         Assert.Equal(item.Field, error.Field);
+    }
+
+    [Theory]
+    [InlineData(BackupVerificationMethods.ReadBack, true)]
+    [InlineData(BackupVerificationMethods.ServerSideChecksum, true)]
+    [InlineData("SizeOnly", false)]
+    public void Completion_accepts_only_content_checked_verification_methods(string method, bool accepted)
+    {
+        var connectionId = Guid.NewGuid();
+        var startedAt = new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
+        var finishedAt = startedAt.AddSeconds(2);
+        var checksum = new string('a', 64);
+        var configuration = new BackupConfiguration("file-system", "s5", "localhost", null, true, null, false, false,
+            "default", "", true, "Required", "Preferred")
+        {
+            Destinations = [new BackupDestination("s3", connectionId, true)]
+        };
+        var request = new BackupTaskCompletionRequest
+        {
+            LeaseToken = Guid.NewGuid(),
+            Status = "Succeeded",
+            Artifact = new BackupTaskArtifact
+            {
+                SizeBytes = 4096,
+                SourceChecksum = checksum,
+                ArtifactChecksum = checksum,
+                CreatedAt = finishedAt,
+                SourceMetadataJson = """{"engine":"file-system","databaseName":"s5","backupType":"Full","backupStartedAt":"2026-12-26T12:00:00+00:00","backupFinishedAt":"2026-12-26T12:00:02+00:00","backupVerification":{"state":"Passed","method":"manifest-sha256-readback"}}""",
+                AppliedOptionsJson = """{"copyOnly":true,"checksum":true,"compression":false}""",
+                Replicas = [new BackupTaskReplica
+                {
+                    StorageProvider = "s3", StorageTarget = connectionId.ToString("D"), StorageConnectionId = connectionId,
+                    Key = "tenant/attempt/full.bak", SizeBytes = 4096, Checksum = checksum,
+                    VerificationState = "Verified", VerificationMethod = method,
+                    CreatedAt = finishedAt, VerifiedAt = finishedAt.AddSeconds(1)
+                }]
+            },
+            Destinations = [new BackupTaskDestinationResult
+            {
+                StorageProvider = "s3", StorageConnectionId = connectionId, State = "Verified",
+                Upload = "Succeeded", Verification = "Verified", Key = "tenant/attempt/full.bak",
+                StartedAt = startedAt, CompletedAt = finishedAt.AddSeconds(1)
+            }]
+        };
+        Assert.Equal(accepted, BackupInputValidation.IsValidCompletion(request, configuration, "Full"));
     }
 }

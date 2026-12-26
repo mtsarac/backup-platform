@@ -105,13 +105,14 @@ internal sealed class S3MultipartGrantClient(IHttpClientFactory clients)
         }
     }
 
-    public Uri Presign(StorageConnection connection, S3Credential credential, HttpMethod method, StorageObjectKey key,
-        IReadOnlyDictionary<string, string>? query, DateTimeOffset expiresAt)
+    public Uri Presign(StorageConnection connection, S3Credential credential, HttpMethod method, StorageObjectKey? key,
+        IReadOnlyDictionary<string, string>? query, DateTimeOffset expiresAt,
+        IReadOnlyDictionary<string, string>? signedHeaders = null)
     {
         var now = DateTimeOffset.UtcNow;
         if (expiresAt <= now)
             throw new StorageException(StorageFailureKind.AccessDenied, "The storage grant has expired.");
-        return S3Presigner.Presign(Options(connection), credential, method, key, query, expiresAt, now);
+        return S3Presigner.Presign(Options(connection), credential, method, key, query, expiresAt, now, signedHeaders);
     }
 
     private static S3StorageOptions Options(StorageConnection connection)
