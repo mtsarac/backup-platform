@@ -32,7 +32,7 @@ Expand-and-contract, meaning add the new shape, backfill in batches, dual write,
 
 ### Row level security and data migrations
 
-Tenant-owned tables are forced into row level security, and the owning role is subject to it too. The migration connection starts with `-c app.platform_operation=on` (#1224), so migrations see all rows; a statement that runs without that scope sees no rows and changes nothing, so a migration that ignores its row count can report success silently. A tenant-scoped data migration still sets `SELECT set_config('app.tenant_id', '<tenant>', true)` and checks the number of changed rows against the number it expected.
+Tenant-owned tables are forced into row level security, and the owning role is subject to it too. The migration connection starts with `-c app.platform_operation=on` (#1224), so migrations see all rows; a statement that runs without that scope sees no rows and changes nothing, so a migration that ignores its row count can report success silently. A tenant-scoped data migration clears the platform scope with `SELECT set_config('app.platform_operation', '', true)` and sets `SELECT set_config('app.tenant_id', '<tenant>', true)`, then checks the number of changed rows against the number it expected. When applying `sql/migrations.sql` directly with `psql` from a release archive, start `psql` with `PGOPTIONS='-c app.platform_operation=on'`.
 
 Stop the API before running a migration: a migration takes table locks, and a concurrent backup or upload completion can hold a lock on the same tables and deadlock with it.
 

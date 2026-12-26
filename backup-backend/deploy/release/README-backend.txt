@@ -12,6 +12,8 @@ Contents
 Deploy
   1. Create a PostgreSQL database, an owning login that runs the schema, and a separate runtime login for the API.
   2. Apply the schema as the owning login:  psql "<owner connection>" -f sql/migrations.sql   (safe to re-run)
+     For future data migrations against a populated database, set PGOPTIONS='-c app.platform_operation=on' so forced row level security lets the owning login see every tenant's rows.
+     An install from before v0.5 cannot be updated; the baseline fails with relation "audit_events" already exists. Remove the old database and install from scratch.
   3. Provide both connection strings through the environment, never a file in this archive:
        BACKUP_PLATFORM_MIGRATION_CONNECTION_STRING='Host=...;Database=...;Username=<owner>;Password=...'
        BACKUP_PLATFORM_CONNECTION_STRING='Host=...;Database=...;Username=<runtime>;Password=...'

@@ -31,7 +31,6 @@ CREATE TABLE public.agent_logs (
 );
 
 
-ALTER TABLE public.agent_logs OWNER TO backup_platform_owner;
 
 CREATE TABLE public.central_upload_sessions (
     "Id" uuid NOT NULL,
@@ -53,7 +52,6 @@ CREATE TABLE public.central_upload_sessions (
 );
 
 
-ALTER TABLE public.central_upload_sessions OWNER TO backup_platform_owner;
 
 
 
@@ -170,7 +168,6 @@ END
 $$;
 
 
-ALTER FUNCTION public.backup_attempt_capacity() OWNER TO backup_platform_owner;
 
 
 CREATE FUNCTION public.backup_attempt_terminal_guard() RETURNS trigger
@@ -186,7 +183,6 @@ BEGIN
 END $$;
 
 
-ALTER FUNCTION public.backup_attempt_terminal_guard() OWNER TO backup_platform_owner;
 
 
 CREATE FUNCTION public.backup_capacity_reservation_account() RETURNS trigger
@@ -222,7 +218,6 @@ END
 $$;
 
 
-ALTER FUNCTION public.backup_capacity_reservation_account() OWNER TO backup_platform_owner;
 
 
 CREATE FUNCTION public.backup_occurrence_immutable() RETURNS trigger
@@ -233,7 +228,6 @@ BEGIN
 END $$;
 
 
-ALTER FUNCTION public.backup_occurrence_immutable() OWNER TO backup_platform_owner;
 
 
 CREATE FUNCTION public.backup_replica_pin_guard() RETURNS trigger
@@ -253,7 +247,6 @@ END;
 $$;
 
 
-ALTER FUNCTION public.backup_replica_pin_guard() OWNER TO backup_platform_owner;
 
 
 CREATE FUNCTION public.backup_run_terminal_guard() RETURNS trigger
@@ -267,7 +260,6 @@ BEGIN
 END $$;
 
 
-ALTER FUNCTION public.backup_run_terminal_guard() OWNER TO backup_platform_owner;
 
 
 CREATE FUNCTION public.download_lifecycle_guard() RETURNS trigger
@@ -293,7 +285,6 @@ BEGIN
 END $$;
 
 
-ALTER FUNCTION public.download_lifecycle_guard() OWNER TO backup_platform_owner;
 
 
 CREATE FUNCTION public.download_replica_guard() RETURNS trigger
@@ -322,7 +313,6 @@ BEGIN
 END $$;
 
 
-ALTER FUNCTION public.download_replica_guard() OWNER TO backup_platform_owner;
 
 
 CREATE FUNCTION public.restore_attempt_terminal_guard() RETURNS trigger
@@ -339,7 +329,6 @@ BEGIN
 END $$;
 
 
-ALTER FUNCTION public.restore_attempt_terminal_guard() OWNER TO backup_platform_owner;
 
 
 CREATE FUNCTION public.restore_fallback_operation_guard() RETURNS trigger
@@ -354,7 +343,6 @@ BEGIN
 END $$;
 
 
-ALTER FUNCTION public.restore_fallback_operation_guard() OWNER TO backup_platform_owner;
 
 
 CREATE FUNCTION public.restore_fallback_pin_guard() RETURNS trigger
@@ -385,7 +373,6 @@ BEGIN
 END $$;
 
 
-ALTER FUNCTION public.restore_fallback_pin_guard() OWNER TO backup_platform_owner;
 
 
 CREATE FUNCTION public.restore_operation_terminal_guard() RETURNS trigger
@@ -403,7 +390,6 @@ BEGIN
 END $$;
 
 
-ALTER FUNCTION public.restore_operation_terminal_guard() OWNER TO backup_platform_owner;
 
 
 CREATE FUNCTION public.restore_pin_release_guard() RETURNS trigger
@@ -417,7 +403,6 @@ BEGIN
 END $$;
 
 
-ALTER FUNCTION public.restore_pin_release_guard() OWNER TO backup_platform_owner;
 
 
 CREATE FUNCTION public.restore_pin_replica_guard() RETURNS trigger
@@ -437,7 +422,6 @@ BEGIN
 END $$;
 
 
-ALTER FUNCTION public.restore_pin_replica_guard() OWNER TO backup_platform_owner;
 
 
 CREATE FUNCTION public.tenant_membership_user_guard() RETURNS trigger
@@ -451,7 +435,6 @@ BEGIN
 END $$;
 
 
-ALTER FUNCTION public.tenant_membership_user_guard() OWNER TO backup_platform_owner;
 
 
 CREATE FUNCTION public.user_role_membership_guard() RETURNS trigger
@@ -465,7 +448,6 @@ BEGIN
 END $$;
 
 
-ALTER FUNCTION public.user_role_membership_guard() OWNER TO backup_platform_owner;
 
 
 
@@ -772,12 +754,12 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE quartz.qrtz_simprop_triggers TO backu
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE quartz.qrtz_triggers TO backup_platform_runtime;
 
-ALTER DEFAULT PRIVILEGES FOR ROLE backup_platform_owner IN SCHEMA public GRANT ALL ON FUNCTIONS TO backup_platform_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO backup_platform_runtime;
 
-ALTER DEFAULT PRIVILEGES FOR ROLE backup_platform_owner IN SCHEMA public GRANT SELECT,USAGE ON SEQUENCES TO backup_platform_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT,USAGE ON SEQUENCES TO backup_platform_runtime;
 
-ALTER DEFAULT PRIVILEGES FOR ROLE backup_platform_owner IN SCHEMA public GRANT SELECT,INSERT,DELETE,UPDATE ON TABLES TO backup_platform_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT,INSERT,DELETE,UPDATE ON TABLES TO backup_platform_runtime;
 
-ALTER DEFAULT PRIVILEGES FOR ROLE backup_platform_owner IN SCHEMA quartz GRANT SELECT,USAGE ON SEQUENCES TO backup_platform_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA quartz GRANT SELECT,USAGE ON SEQUENCES TO backup_platform_runtime;
 
-ALTER DEFAULT PRIVILEGES FOR ROLE backup_platform_owner IN SCHEMA quartz GRANT SELECT,INSERT,DELETE,UPDATE ON TABLES TO backup_platform_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA quartz GRANT SELECT,INSERT,DELETE,UPDATE ON TABLES TO backup_platform_runtime;

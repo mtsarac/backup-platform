@@ -137,12 +137,13 @@ public sealed class PlatformOperationsContextTests
     }
 
     private const string SettingsFile = "core/infrastructure/Persistence/DatabaseSessionSettings.cs";
+    private const string FactoryFile = "core/infrastructure/Persistence/PlatformDbContextFactory.cs";
 
     private static bool TouchesSessionSettings(string source) =>
         source.Contains("set_config", StringComparison.OrdinalIgnoreCase) && source.Contains("app.", StringComparison.Ordinal)
         || source.Contains("app.tenant_id", StringComparison.OrdinalIgnoreCase)
         || source.Contains("app.platform_operation", StringComparison.OrdinalIgnoreCase)
-        || Regex.IsMatch(source, @"DatabaseSessionSettings\.(TenantId|PlatformOperation)\b");
+        || Regex.IsMatch(source, @"DatabaseSessionSettings\.(TenantId|PlatformOperation|MigrationConnectionOptions)\b");
 
     private static bool DeclaresAContext(string source) =>
         Regex.IsMatch(source, @"\bclass\s+\w+[^{;]*:\s*PlatformDbContext\b");
@@ -178,7 +179,7 @@ public sealed class PlatformOperationsContextTests
             .Select(file => Path.GetRelativePath(root, file).Replace('\\', '/'))
             .ToArray();
 
-        Assert.Equal([SettingsFile], users);
+        Assert.Equal([SettingsFile, FactoryFile], users);
     }
 
     [Theory]

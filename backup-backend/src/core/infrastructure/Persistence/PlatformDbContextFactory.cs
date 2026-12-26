@@ -1,5 +1,3 @@
-using BackupPlatform.Application.Tenancy;
-using BackupPlatform.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Npgsql;
@@ -16,16 +14,18 @@ public sealed class PlatformDbContextFactory : IDesignTimeDbContextFactory<Platf
         {
             throw new InvalidOperationException($"Set {PlatformConnectionString.MigrationVariable} (the owning role) or {PlatformConnectionString.RuntimeVariable} externally before running EF tooling.");
         }
-        var builder = new NpgsqlConnectionStringBuilder(PlatformConnectionString.WithPlatformDefaults(connectionString))
-        {
-            Options = DatabaseSessionSettings.MigrationConnectionOptions
-        };
-        var options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(builder.ConnectionString).Options;
-        return new PlatformDbContext(options, new DesignTimeTenantContext());
+        return CreateMigrationContext(connectionString);
     }
 
-    private sealed class DesignTimeTenantContext : ITenantContext
+    public static PlatformDbContext CreateMigrationContext(string connectionString) =>
+        PlatformDbContext.ForPlatformOperations(MigrationOptions(connectionString));
+
+    public static DbContextOptions<PlatformDbContext> MigrationOptions(string connectionString)
     {
-        public TenantId? TenantId => null;
+        var builder = new NpgsqlConnectionStringBuilder(PlatformConnectionString.WithPlatformDefaults(connectionString));
+        builder.Options = string.IsNullOrWhiteSpace(builder.Options)
+            ? DatabaseSessionSettings.MigrationConnectionOptions
+            : $"{builder.Options.TrimEnd()} {DatabaseSessionSettings.MigrationConnectionOptions}";
+        return new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(builder.ConnectionString).Options;
     }
 }

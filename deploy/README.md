@@ -126,6 +126,9 @@ Both proxies route exactly `/health/ready` to the API, never to the web app. Rem
 
 ## Update
 
+An install from before v0.5 cannot be updated. The API entrypoint applies the single baseline and fails with `relation "audit_events" already exists`, retries 30 times (~60 seconds) and then refuses to start; if the API binary is started without the entrypoint, `/health/ready` stays 503 with `migrations: fail`. Remove the old database and volumes and install from scratch.
+
+
 Never build images on a small deploy host. The [Images workflow](../.github/workflows/images.yml) builds `linux/arm64` on native arm runners and pushes `ghcr.io/mtsarac/backup-platform-api` and `ghcr.io/mtsarac/backup-platform-frontend` tagged with the commit SHA. Run it for a branch or PR with `gh workflow run images.yml --ref main -f ref=<branch>` (or `-f ref=refs/pull/<n>/head`). For private packages, run `docker login ghcr.io` with a token that has only `read:packages`. Set `IMAGE_TAG` to the new SHA and run `$DC up -d`; migrations are applied by the API entrypoint before serving.
 
 Signed agent updates use ECDSA P-256 release keys. Put the trusted signing public key (PEM with newlines escaped as `\n` in a double-quoted value) in `AGENT_UPDATE_PUBLIC_KEY` and store packages under `DATA_DIR/agent-updates`; without a trusted key updates cannot be published. Publish and retire packages with `scripts/agent-update.py` or the platform routes. A retired update is hidden from new manifest and package requests without deleting its files; requests and downloads already in flight are not revoked. Retirement changes are audited, but the filesystem change and audit write are not atomic, so verify the release state after an API failure.
@@ -133,6 +136,7 @@ Signed agent updates use ECDSA P-256 release keys. Put the trusted signing publi
 ## Problems
 
 * Bootstrap container left behind: see the `docker rm -f` commands in [Start](#start).
+* `migrations` fails with `relation "audit_events" already exists`: the database is a pre-v0.5 test install. There is no upgrade path; remove the old database and volumes and install from scratch.
 * Readiness fails: query `/health/ready` for the stable check code. `database` means PostgreSQL is unreachable, `migrations` means the entrypoint was skipped or failed, and `storage` means no enabled area is usable. An administrator sees the per-area reason in System status.
 * A storage area reports missing, not a mount, not writable or out of space: fix the host mount or permissions, then retry. A lost mount must never be replaced by an empty directory on the host disk. If the API container was created before the mount was remounted, recreate only the API container: `docker compose up -d --no-deps --force-recreate api`.
 * A move is refused: check `workspace_busy` (active streams did not drain within `Storage__Move:DrainTimeoutSeconds`), `mount_access_active` (disable direct mount access for that workspace), or `insufficient_space` (target volume plus reserve). A `cleanup_failed` move serves from the target and its cleanup can be retried in the UI.
