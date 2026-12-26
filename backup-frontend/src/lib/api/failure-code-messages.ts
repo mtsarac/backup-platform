@@ -151,4 +151,10 @@ export const codeMessages: Record<string, string> = {
   get agent_cannot_restore() { return tx("Bu yedekleme bilgisayarı geri yükleme yapamıyor.") },
   get invalid_lifetime() { return tx("Geçerlilik süresi geçersiz.") },
   get invalid_server_url() { return tx("Sunucu adresi geçersiz.") },
+  get path_not_found() { return tx("Bu klasör veya dosya yedekte bulunamadı. Bir üst klasöre dönüp listeyi yenileyin.") },
+  get invalid_path() { return tx("İstenen dosya veya klasör yolu geçersiz. Listeden başka bir öğe seçin.") },
+  get selection_too_large() { return tx("Seçilen dosyalar tek indirme sınırını aşıyor. Daha az dosya seçip ayrı ayrı indirin.") },
+  get archive_damaged() { return tx("Yedek arşivi okunamıyor veya hasar görmüş. Yeni bir yedek alın ya da başka bir yedeği deneyin.") },
+  get backup_too_large_to_browse() { return tx("Bu yedek tek tek dosya listelemek için çok büyük. Tüm yedeği indirerek dosyalarınıza ulaşabilirsiniz.") },
+  get not_a_file_backup() { return tx("Bu yedek bir dosya yedeği değil. Yalnızca dosya yedeklerinin içeriği burada listelenebilir.") },
 }

@@ -13,19 +13,26 @@ import { formatBytes } from '@/lib/format'
 import { storageProviderLabel } from '@/features/storage-connections/labels'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 
-export function ArtifactDownload({ tenantId, artifactId, eligible, hidden }: { tenantId: string; artifactId: string; eligible: boolean; hidden?: boolean }) {
+export function ArtifactDownload({ tenantId, artifactId, eligible, hidden, defaultDecrypt }: { tenantId: string; artifactId: string; eligible: boolean; hidden?: boolean; defaultDecrypt?: boolean }) {
   useLanguage()
-  return <DownloadController key={`${tenantId}:${artifactId}:${eligible}`} tenantId={tenantId} artifactId={artifactId} eligible={eligible} hidden={hidden} />
+  return <DownloadController key={`${tenantId}:${artifactId}:${eligible}:${Boolean(defaultDecrypt)}`} tenantId={tenantId} artifactId={artifactId} eligible={eligible} hidden={hidden} defaultDecrypt={defaultDecrypt} />
 }
-function DownloadController({ tenantId, artifactId, eligible, hidden }: { tenantId: string; artifactId: string; eligible: boolean; hidden?: boolean }) {
+function DownloadController({ tenantId, artifactId, eligible, hidden, defaultDecrypt }: { tenantId: string; artifactId: string; eligible: boolean; hidden?: boolean; defaultDecrypt?: boolean }) {
   useLanguage()
   const large = useLargeScreen()
-  const [decrypt, setDecrypt] = useState(false)
+  const [decryptChoice, setDecryptChoice] = useState<boolean | null>(null)
+  const [detectedEngine, setDetectedEngine] = useState<string | null>(null)
   const [copyNotice, setCopyNotice] = useState('')
+  const preferDecrypted = Boolean(defaultDecrypt) || detectedEngine === 'file-system'
+  const decrypt = decryptChoice ?? preferDecrypted
   const { availability, flow, replicaId, setReplicaId, selected } = useArtifactDownload({
     enabled: eligible,
     availabilityKey: ['tenant', tenantId, 'backup-artifacts', 'download-availability', artifactId],
-    fetchAvailability: signal => getDownloadAvailability(tenantId, artifactId, signal),
+    fetchAvailability: async signal => {
+      const result = await getDownloadAvailability(tenantId, artifactId, signal)
+      setDetectedEngine(result.engine ?? null)
+      return result
+    },
     refetchInterval: hidden ? false : 10_000,
     prepare: replica => decrypt ? prepareDownload(tenantId, artifactId, replica, true) : prepareDownload(tenantId, artifactId, replica),
     fetchStatus: (sessionId, signal) => getDownloadStatus(tenantId, artifactId, sessionId, signal),
@@ -62,8 +69,8 @@ function DownloadController({ tenantId, artifactId, eligible, hidden }: { tenant
         )}
         {availability.data.format === 'v2-bpe' && <fieldset className="space-y-2" disabled={busy}>
           <legend className="text-sm font-medium text-foreground">{tx("İndirilecek dosya")}</legend>
-          <RadioField label={<span><span className="block font-medium">{tx("Şifreli dosya (.bpe) · varsayılan")}</span><span className="block text-muted-foreground">{tx("Depolanan dosya olduğu gibi iner ve anahtar olmadan okunamaz. Çevrimdışı çözmek için bp-decrypt kullanılır.")}</span></span>} className="items-start rounded-lg bg-muted p-3" name="download-form" checked={!decrypt} onChange={() => setDecrypt(false)} />
-          <RadioField label={<span><span className="block font-medium">{tx("Çözülmüş dosya")}</span><span className="block text-muted-foreground">{tx("Harici depolamada Agent dosyanın tamamını özel geçici alanda çözer; şifreli ve düz veri checksum doğrulanmadan düz veri gönderilmez. Yetkili anahtar erişimi audit kaydına yazılır. İndirilen dosya şifresizdir, güvenle saklayın.")}</span></span>} className="items-start rounded-lg bg-muted p-3" name="download-form" checked={decrypt} onChange={() => setDecrypt(true)} />
+          <RadioField label={<span><span className="block font-medium">{preferDecrypted ? tx("Şifreli dosya (.bpe)") : tx("Şifreli dosya (.bpe) · varsayılan")}</span><span className="block text-muted-foreground">{tx("Depolanan dosya olduğu gibi iner ve anahtar olmadan okunamaz. Çevrimdışı çözmek için bp-decrypt kullanılır.")}</span></span>} className="items-start rounded-lg bg-muted p-3" name="download-form" checked={!decrypt} onChange={() => setDecryptChoice(false)} />
+          <RadioField label={<span><span className="block font-medium">{preferDecrypted ? tx("Çözülmüş dosya · varsayılan") : tx("Çözülmüş dosya")}</span><span className="block text-muted-foreground">{tx("Harici depolamada Agent dosyanın tamamını özel geçici alanda çözer; şifreli ve düz veri checksum doğrulanmadan düz veri gönderilmez. Yetkili anahtar erişimi audit kaydına yazılır. İndirilen dosya şifresizdir, güvenle saklayın.")}</span></span>} className="items-start rounded-lg bg-muted p-3" name="download-form" checked={decrypt} onChange={() => setDecryptChoice(true)} />
         </fieldset>}
         {!availability.data.available && <Notice tone="warning">{tx("İndirme kullanılamıyor: hiçbir sağlam kopyaya erişilemiyor.")}{' '}{failureMessage(availability.data.reason)}</Notice>}
         {large ? <Button disabled={busy || !availability.data.available || Boolean(selected && !selected.available)} onClick={() => void flow.start()}>{flow.pending || flow.state === 'Preparing' ? tx('İndirme hazırlanıyor…') : availability.data.format === 'v2-bpe' && decrypt ? tx('Çözülmüş dosyayı indir') : tx('Download Backup')}</Button> : <DesktopNotice />}

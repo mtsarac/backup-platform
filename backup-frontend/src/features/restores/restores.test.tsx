@@ -46,6 +46,9 @@ vi.mock('@/features/backups/api', async (importOriginal) => ({ ...await importOr
 vi.mock('@/features/artifacts/api', () => ({
   getArtifact: vi.fn(),
   listArtifacts: vi.fn(),
+  listBackupFiles: vi.fn(),
+  prepareSelectionDownload: vi.fn(),
+  getDownloadStatus: vi.fn(),
 }))
 vi.mock('@/features/backup-jobs/api', () => ({
   getBackupJob: vi.fn(),
@@ -1276,7 +1279,6 @@ describe('file archive restore', () => {
 
   const fileWizard = <Routes><Route path="/tenants/:tenantId/backup-runs/:id/restore" element={<RestoreWizardPage />} /><Route path="/tenants/:tenantId/restores/:id" element={<p>File restore started</p>} /></Routes>
   const next = () => fireEvent.click(screen.getByRole('button', { name: /Devam et/ }))
-  const field = (name: string) => screen.getByLabelText(name)
   async function reachFileConfirmStep(overwrite = false) {
     fireEvent.click(await screen.findByRole('button', { name: /Devam et/ }))
     if (overwrite) fireEvent.click(screen.getByRole('checkbox', { name: 'Mevcut dosyaların üzerine yazmaya izin ver' }))
@@ -1386,10 +1388,22 @@ describe('file archive restore', () => {
   })
 
   it('restores only selected paths under the alternate folder and discards a check that no longer matches the settings', async () => {
+    vi.mocked(ArtifactApi.listBackupFiles).mockResolvedValue({
+      path: '',
+      items: [
+        { name: 'reports', path: 'reports', isFolder: true, sizeBytes: 4096, modifiedUtc: '2026-10-08T12:00:00Z' },
+        { name: 'notes.txt', path: 'notes.txt', isFolder: false, sizeBytes: 512, modifiedUtc: '2026-10-08T12:00:00Z' },
+        { name: 'other.txt', path: 'other.txt', isFolder: false, sizeBytes: 256, modifiedUtc: '2026-10-08T12:00:00Z' },
+      ],
+      page: 1,
+      pageSize: 100,
+      totalCount: 3,
+    })
     renderWithClient(fileWizard, wizardUrl)
     fireEvent.click(await screen.findByRole('radio', { name: 'Seçili dosya ve klasörler' }))
     expect(screen.getByRole('button', { name: /Devam et/ })).toBeDisabled()
-    fireEvent.change(field('Geri yüklenecek göreli yollar'), { target: { value: 'reports\nnotes.txt' } })
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'reports klasörünü seç' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'notes.txt dosyasını seç' }))
     next()
     next()
     await screen.findByRole('button', { name: 'Dosyaları geri yükle' })
@@ -1399,7 +1413,8 @@ describe('file archive restore', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^← Geri/ }))
     fireEvent.click(screen.getByRole('button', { name: /^← Geri/ }))
-    fireEvent.change(field('Geri yüklenecek göreli yollar'), { target: { value: 'other.txt' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Seçimi temizle' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'other.txt dosyasını seç' }))
     next()
     next()
     await waitFor(() => expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledTimes(2))
@@ -1423,6 +1438,13 @@ describe('file archive restore', () => {
   })
 
   it('uses a new precheck key after the settings changed', async () => {
+    vi.mocked(ArtifactApi.listBackupFiles).mockResolvedValue({
+      path: '',
+      items: [{ name: 'notes.txt', path: 'notes.txt', isFolder: false, sizeBytes: 512, modifiedUtc: '2026-10-08T12:00:00Z' }],
+      page: 1,
+      pageSize: 100,
+      totalCount: 1,
+    })
     vi.mocked(RestoreApi.startRestorePrecheck).mockRejectedValueOnce(new Error('timeout')).mockResolvedValue(passed)
     renderWithClient(fileWizard, wizardUrl)
     fireEvent.click(await screen.findByRole('button', { name: /Devam et/ }))
@@ -1431,7 +1453,7 @@ describe('file archive restore', () => {
     await screen.findByRole('button', { name: /Tekrar dene/ })
     fireEvent.click(screen.getByRole('button', { name: /^← Geri/ }))
     fireEvent.click(screen.getByRole('radio', { name: 'Seçili dosya ve klasörler' }))
-    fireEvent.change(field('Geri yüklenecek göreli yollar'), { target: { value: 'notes.txt' } })
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'notes.txt dosyasını seç' }))
     next()
     next()
     await waitFor(() => expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledTimes(2))

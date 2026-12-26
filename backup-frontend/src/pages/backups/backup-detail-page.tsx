@@ -1,6 +1,6 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { statusLabel } from '@/lib/status'
-import { useState, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
 import { ArrowLeft, History } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { QueryState } from '@/components/data/query-state'
@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Card } from '@/components/ui/card'
+import { Dialog, DialogBody, DialogFooter, DialogPopup } from '@/components/ui/dialog-parts'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Fact, Facts, Section } from '@/components/ui/section'
@@ -29,10 +30,13 @@ import { ReplicaRepair } from '@/features/backups/replica-repair'
 import { SizeAnomalyComparison } from '@/features/backups/size-anomaly'
 import type { BackupAttempt, BackupRun } from '@/features/backups/types'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
+import { AuthContext } from '@/features/auth/auth-context'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { describeFailure } from '@/lib/api/failure-messages'
 import { formatBytes, formatDateTime, formatDuration, formatNumber, formatPercent, formatSeconds } from '@/lib/format'
 import { ArtifactActions } from '@/features/artifacts/artifact-actions'
+import { ArtifactDownload } from '@/features/artifacts/artifact-download'
+import { BackupFileBrowser } from '@/features/artifacts/backup-file-browser'
 import { ArtifactRetention, ArtifactSummary } from '@/features/artifacts/artifact-details'
 import { ArtifactTechnical } from '@/features/artifacts/artifact-technical'
 import { ArtifactVerificationSection } from '@/features/restores/verification'
@@ -51,7 +55,7 @@ function StagingSpaceFailure({ attempt }: { attempt: BackupAttempt | undefined }
   })}</Notice>
 }
 
-type Tab = 'summary' | 'attempts' | 'chain' | 'replication' | 'files' | 'restoreTest' | 'technical'
+type Tab = 'summary' | 'browse' | 'attempts' | 'chain' | 'replication' | 'files' | 'restoreTest' | 'technical'
 
 function runTechnicalItems(run: BackupRun): TechnicalItem[] {
   const { retry, retention } = run
@@ -208,6 +212,7 @@ function BackupDetail({ id }: { id: string }) {
   useLanguage()
   const large = useLargeScreen()
   const { tenantId } = useTenant()
+  const auth = useContext(AuthContext)
   const navigate = useNavigate()
   const { search } = useLocation()
   const query = useBackup(id)
@@ -215,6 +220,8 @@ function BackupDetail({ id }: { id: string }) {
   const [notice, setNotice] = useState('')
   const [tab, setTab] = useState<Tab>('summary')
   const [confirmCancel, setConfirmCancel] = useState(false)
+  const [showWholeDownload, setShowWholeDownload] = useState(false)
+  const [wholeDownloadOpened, setWholeDownloadOpened] = useState(false)
   const run = query.data
   const artifact = run?.attempts.flatMap(attempt => attempt.artifacts).at(-1)
   const replication = run?.replication ?? artifact?.replication
@@ -245,8 +252,10 @@ function BackupDetail({ id }: { id: string }) {
     }
   }
 
+  const isFileBackup = run?.configuration.engine === 'file-system'
   const tabs: { value: Tab; label: string }[] = [
     { value: 'summary', label: tx('Özet') },
+    ...(isFileBackup ? [{ value: 'browse' as const, label: tx('Dosyalar') }] : []),
     { value: 'attempts', label: run ? tx('Denemeler ({0})', { '0': run.attempts.length }) : tx('Denemeler') },
     ...(run?.chain ? [{ value: 'chain' as const, label: tx('Zincir') }] : []),
     { value: 'replication', label: tx('Kopyalar') },
@@ -337,6 +346,31 @@ function BackupDetail({ id }: { id: string }) {
                 </Facts>
               </Section>
             </>}
+            {tab === 'browse' && isFileBackup && (auth?.user?.role === 'PlatformAdmin'
+              ? <Notice tone="info">{tx('Platform yöneticileri yedek içeriğini görüntüleyemez veya indiremez.')}</Notice>
+              : artifact
+                ? <>
+                  <BackupFileBrowser
+                    tenantId={tenantId}
+                    artifact={artifact}
+                    mode="download"
+                    onDownloadWholeBackup={artifact.state === 'Available' ? () => { setWholeDownloadOpened(true); setShowWholeDownload(true) } : undefined}
+                  />
+                  {wholeDownloadOpened && artifact.state === 'Available' && (
+                    <Dialog.Root open={showWholeDownload} onOpenChange={next => { if (!next) setShowWholeDownload(false) }} disablePointerDismissal>
+                      <Dialog.Portal keepMounted>
+                        <Dialog.Backdrop className="fixed inset-0 z-40 bg-scrim" />
+                        <DialogPopup aria-label={tx('Tüm yedeği indir')} className="max-w-5xl">
+                          <DialogBody className="py-6 **:data-[slot=card]:max-w-none **:data-[slot=card]:border-0 **:data-[slot=card]:bg-transparent **:data-[slot=card]:p-0">
+                            <ArtifactDownload tenantId={tenantId} artifactId={artifact.id} eligible={artifact.state === 'Available'} hidden={!showWholeDownload} defaultDecrypt />
+                          </DialogBody>
+                          <DialogFooter><Dialog.Close render={<Button type="button" variant="outline" />}>{tx('Kapat')}</Dialog.Close></DialogFooter>
+                        </DialogPopup>
+                      </Dialog.Portal>
+                    </Dialog.Root>
+                  )}
+                </>
+                : <Card padding="none"><EmptyState icon={History} message={tx("Bu denemede kayıtlı yedek dosyası yok.")} /></Card>)}
             {tab === 'attempts' && <AttemptsTable attempts={run.attempts} onSummary={() => setTab('summary')} />}
             {tab === 'chain' && run.chain && <>
               <p className="text-sm text-muted-foreground">{tx("Zincir, tam, fark ve işlem günlüğü yedeklerinin birlikte geri yüklendiği dizidir.")}{run.chain.admissionState === 'Closed' && <> {tx("Yeni bir tam yedek sonraki zinciri başlattı; bu zincir kapandı.")}</>}</p>

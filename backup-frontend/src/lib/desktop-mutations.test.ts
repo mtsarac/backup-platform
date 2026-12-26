@@ -10,6 +10,8 @@ const mutationWrappers: Record<string, number> = { useChannelMutation: 0, useDel
 
 const directCallExceptions: Record<string, Record<string, string>> = {
   prepareDownload: { 'src/features/shares/share-download.tsx': 'the download control is hidden below 1024 px', 'src/features/artifacts/artifact-download.tsx': 'the download control is hidden below 1024 px' },
+  listBackupFiles: { 'src/features/artifacts/backup-file-browser.tsx': 'read-only folder listing sent via POST to keep paths out of URLs and logs; allowed on phone (#1248)' },
+  prepareSelectionDownload: { 'src/features/artifacts/backup-file-browser.tsx': 'single-file download from a file backup is allowed on phone (#1248); multi-select is hidden below 1024 px' },
   createEnrollmentToken: { 'src/features/first-backup/computer-step.tsx': 'the first backup page is hidden below 1024 px', 'src/features/agents/add-agent-dialog.tsx': 'the dialog checks isLargeScreen before the call' },
   revokeEnrollmentToken: { 'src/features/agents/add-agent-dialog.tsx': 'the dialog checks isLargeScreen before the call' },
   createFileBrowse: { 'src/features/file-browsing/hooks.ts': 'runs inside the file browse mutation' },

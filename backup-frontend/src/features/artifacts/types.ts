@@ -18,5 +18,8 @@ export type DownloadAvailability = Schemas['DownloadAvailability']
 export type PreparedDownload = Schemas['PreparedDownload']
 export type DownloadStatus = Schemas['DownloadStatus']
 export type DownloadSignal = Schemas['DownloadSignal']
+export type BackupFileEntry = Schemas['BackupFileEntry']
+export type BackupFileListRequest = Schemas['BackupFileListRequest']
+export type BackupFileListResult = Schemas['BackupFileListResult']
 
 export type ArtifactFilters = ListQueryParams & { page: number; pageSize: number; state?: ArtifactState | ''; from?: string; to?: string }

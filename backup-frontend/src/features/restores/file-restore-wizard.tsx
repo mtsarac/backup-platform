@@ -132,7 +132,7 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
     />}
 
     {shownStep === 'what' && <FileRestoreWhatStep
-      instancePrefix={id} scope={scope} paths={paths} pathsValid={pathsValid}
+      instancePrefix={id} tenantId={tenantId} artifact={artifact} scope={scope} paths={paths} pathsValid={pathsValid}
       onScopeChange={setScope} onPathsChange={setPaths} onBack={skipSource ? undefined : () => setStep('source')} onContinue={() => setStep('where')}
     />}
 
