@@ -7,6 +7,7 @@ import { isUncertainError, useIdempotencyKey } from '@/lib/idempotency-key'
 import { Stepper } from '@/components/ui/stepper'
 import { validFilePaths } from '@/features/backup-jobs/file-path-validation'
 import type { BackupArtifact } from '@/features/artifacts/types'
+import { hasCentralBackupReplica } from '@/features/artifacts/backup-files'
 import { useRestore, useStartRestore, useStartRestorePrecheck } from './hooks'
 import { FileRestoreConfirmStep } from './file-restore-confirm-step'
 import { FileRestoreSourceStep } from './file-restore-source-step'
@@ -20,10 +21,9 @@ import type { RestoreTargetsResponse, RestoreView } from './types'
 const alternateDirectory = 'restored'
 
 const localTarget = { host: 'localhost', port: null, integratedSecurity: true, databaseCredentialReference: null, encrypt: true, trustServerCertificate: false }
-
 interface Failure { fingerprint: string; error: unknown }
 
-export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: string; artifact: BackupArtifact; targets: RestoreTargetsResponse }) {
+export function FileRestoreWizard({ tenantId, artifact, targets, sourcePaths = [], sourceReference = '', sourceAgentId = '' }: { tenantId: string; artifact: BackupArtifact; targets: RestoreTargetsResponse; sourcePaths?: readonly string[]; sourceReference?: string; sourceAgentId?: string }) {
   useLanguage()
   const id = useId()
   const navigate = useNavigate()
@@ -31,6 +31,7 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
   const originalAgent = targets.agents.find(agent => agent.agentId === originalTarget?.agentId && agent.canRestore && agent.canPrecheck && agent.sourceEligible)
   const eligibleAgents = targets.agents.filter(agent => agent.canRestore && agent.canPrecheck && agent.sourceEligible)
   const skipSource = eligibleAgents.length === 1
+  const [browseFailed, setBrowseFailed] = useState(false)
   const [step, setStep] = useState<'source' | 'what' | 'where'>(skipSource ? 'what' : 'source')
   const [confirmFor, setConfirmFor] = useState<string | null>(null)
   const [agentId, setAgentId] = useState(() => eligibleAgents[0]?.agentId ?? '')
@@ -51,6 +52,8 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
 
   const original = location === 'original'
   const targetReference = targets.sourceDatabase
+  const fallback = !(artifact.state === 'Available' && hasCentralBackupReplica(artifact)) || browseFailed
+  const outOfScope = fallback && paths.some(item => !sourcePaths.some(root => root === '.' || item === root || item.startsWith(`${root}/`)))
   const relativeDirectory = original ? '' : alternateDirectory
   const request = {
     agentId, target: localTarget, databaseName: targetReference,
@@ -68,7 +71,7 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
   const passed = result?.purpose === 'Precheck' && result.status === 'Succeeded' && !failed
   const agent = targets.agents.find(item => item.agentId === agentId)
   const eligible = Boolean(artifact.state === 'Available' && agent?.canRestore && agent.canPrecheck && agent.sourceEligible && (!original || agent.agentId === originalAgent?.agentId))
-  const pathsValid = scope === 'all' || validFilePaths(paths)
+  const pathsValid = scope === 'all' || (validFilePaths(paths) && !outOfScope)
   const valid = eligible && pathsValid
   const confirming = confirmFor === fingerprint
 
@@ -133,7 +136,8 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
 
     {shownStep === 'what' && <FileRestoreWhatStep
       instancePrefix={id} tenantId={tenantId} artifact={artifact} scope={scope} paths={paths} pathsValid={pathsValid}
-      onScopeChange={setScope} onPathsChange={setPaths} onBack={skipSource ? undefined : () => setStep('source')} onContinue={() => setStep('where')}
+      fallback={fallback} outOfScope={outOfScope} sourcePaths={sourcePaths} sourceReference={sourceReference} sourceAgentId={sourceAgentId}
+      onBrowseUnavailable={setBrowseFailed} onScopeChange={setScope} onPathsChange={setPaths} onBack={skipSource ? undefined : () => setStep('source')} onContinue={() => setStep('where')}
     />}
 
     {shownStep === 'where' && <FileRestoreTargetStep

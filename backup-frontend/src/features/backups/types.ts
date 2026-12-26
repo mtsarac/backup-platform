@@ -10,7 +10,7 @@ export type BackupAttempt = Omit<components['schemas']['BackupAttemptView'], 'ar
   replication?: ReplicationHealth | null
 }
 export type BackupRun = Omit<components['schemas']['BackupRunView'], 'configuration' | 'attempts' | 'replication'> & {
-  configuration: Pick<BackupConfiguration, 'database' | 'engine' | 'host' | 'port' | 'destinations'>
+  configuration: Pick<BackupConfiguration, 'database' | 'engine' | 'host' | 'port' | 'destinations'> & { files?: BackupConfiguration['files'] }
   attempts: BackupAttempt[]
   replication?: ReplicationHealth | null
 }

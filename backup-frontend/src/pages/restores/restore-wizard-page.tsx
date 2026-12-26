@@ -30,7 +30,8 @@ export function RestoreWizardPage() {
       {!large && <DesktopNotice />}
       {available && <div hidden={!large}><QueryState isPending={runQuery.isPending || (Boolean(artifact) && targetsQuery.isPending)} error={runQuery.error || targetsQuery.error} notFound={{ backTo: `/tenants/${tenantId}/backup-runs`, backLabel: tx('Yedekleme denemeleri') }} empty={!runQuery.isPending && !artifact} emptyState={<p>{tx("Bu denemede kayıtlı yedek dosyası yok.")}</p>}>
         {artifact && targetsQuery.data && (
-          targetsQuery.data.engine === 'file-system' ? <FileRestoreWizard key={`${tenantId}:${id}`} tenantId={tenantId} artifact={artifact} targets={targetsQuery.data} /> : <RestoreWizard
+          targetsQuery.data.engine === 'file-system' ? <FileRestoreWizard key={`${tenantId}:${id}`} tenantId={tenantId} artifact={artifact} targets={targetsQuery.data}
+            sourcePaths={runQuery.data?.configuration.files?.paths ?? []} sourceReference={runQuery.data?.configuration.database ?? ''} sourceAgentId={runQuery.data?.agentId ?? ''} /> : <RestoreWizard
             key={`${tenantId}:${id}`}
             tenantId={tenantId}
             artifact={artifact}
