@@ -56,10 +56,10 @@ export function buildRow({ job, health = noHealth, days, hasSucceeded, lastSucce
   const firstFailed = !hasSucceeded && failedRecently
   const topic: Topic | null = baseStatus !== 'attention' ? null
     : firstFailed ? 'firstFailed'
-    : !scheduled && job.lastRun != null && canRetryRun(job.lastRun.status) ? 'lastFailed'
     : scheduled && (reasons.includes('backup_stale') || reasons.includes('backup_missing')) ? 'stale'
     : offline ? 'offline'
     : reasons.includes('chain_broken') ? 'chainBroken'
+    : !scheduled && job.lastRun != null && canRetryRun(job.lastRun.status) ? 'lastFailed'
     : reasons.includes('capacity_critical') ? 'capacity'
     : reasons.includes('no_verified_replica') || reasons.includes('replicas_missing') ? 'replica'
     : reasons.includes('restore_failed') ? 'restoreFailed' : null
@@ -102,7 +102,7 @@ function bandText(row: ProtectionRow, topic: Topic): string {
 
 function bandAction(row: ProtectionRow, topic: Topic): BandAction {
   switch (topic) {
-    case 'firstFailed': case 'stale': case 'lastFailed': case 'chainBroken': return row.offline ? 'checkComputer' : 'runNow'
+    case 'firstFailed': case 'stale': case 'lastFailed': case 'chainBroken': return !row.job.enabled ? null : row.offline ? 'checkComputer' : 'runNow'
     case 'offline': return 'checkComputer'
     case 'capacity': return 'manageStorage'
     case 'replica': return null

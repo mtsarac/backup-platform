@@ -276,6 +276,10 @@ export function statusMeta(domain: StatusDomain, status: string): StatusMeta {
   return Object.hasOwn(entries, status) ? entries[status]! : { level: 'neutral', label: tx('Bilinmiyor') }
 }
 
+export function hasStatusLabel(domain: StatusDomain, status: string): boolean {
+  return Object.hasOwn(dictionary[domain] as object, status)
+}
+
 export function statusLabel(domain: StatusDomain, status: string): string {
   return statusMeta(domain, status).label
 }

@@ -62,7 +62,7 @@ export function statusFacet(scope: readonly ProtectionRow[], status: string, onC
 export function jobColumns({ base, listSearch, includeAgent }: { base: string; listSearch?: string; includeAgent: boolean }): Column<ProtectionRow>[] {
   return [
     { key: 'name', header: tx('Ad'), sortable: true, card: 'title', wrap: true, render: row => <Link className={`font-medium ${linkClass}`} state={{ listSearch }} to={`${base}/backup-jobs/${encodeURIComponent(row.job.id)}`}>{row.job.name}</Link> },
-    { key: 'status', header: tx('Durum'), card: 'status', width: 'w-44', render: row => <StatusBadge variant={statusVariant[row.status]}>{jobStatusLabel(row.status, row.percent)}</StatusBadge> },
+    { key: 'status', header: tx('Durum'), card: 'status', width: 'w-64', render: row => <StatusBadge variant={statusVariant[row.status]}>{jobStatusLabel(row.status, row.percent)}</StatusBadge> },
     ...(includeAgent ? [{ key: 'agent', header: tx('Bilgisayar'), sortable: true, render: (row: ProtectionRow) => muted(row, row.job.agentName ?? tx('Adsız bilgisayar')) }] : []),
     { key: 'database', header: tx('Veritabanı'), render: row => muted(row, row.job.configuration.database || '-') },
     { key: 'last', header: tx('Son yedek'), sortable: true, render: row => muted(row, <RelativeTime value={row.lastSuccessAt} />) },

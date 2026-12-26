@@ -3792,7 +3792,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Aralık": {"tr":"Aralık","en":"Interval"},
   "Her saat": {"tr":"Her saat","en":"Every hour"},
   "Her {0} saat": {"tr":"Her {0} saat","en":"Every {0} hours"},
-  "Sonraki çalışma: {0} ({1})": {"tr":"Sonraki çalışma: {0} ({1})","en":"Next run: {0} ({1})"},
+  "Sonraki çalışma: {0}": {"tr":"Sonraki çalışma: {0}","en":"Next run: {0}"},
   "Sonraki çalışma kaydedilmiş zamanlamadan okunur.": {"tr":"Sonraki çalışma kaydedilmiş zamanlamadan okunur.","en":"The next run is read from the saved schedule."},
   "{0} zamanlaması etkin": {"tr":"{0} zamanlaması etkin","en":"{0} schedule enabled"},
   "Yedeklerin ne zaman alınacağını belirleyin.": {"tr":"Yedeklerin ne zaman alınacağını belirleyin.","en":"Choose when your backups are taken."},

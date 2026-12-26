@@ -177,6 +177,21 @@ describe('wizard backup types and schedules', () => {
       plan: [{ ...base.plan[0]!, schedule: { ...base.plan[0]!.schedule, enabled: false } },
         { backupType: 'Differential', schedule: { ...base.plan[0]!.schedule, enabled: true }, draft: null }] }).plan).toBe('Tam yedek zamanlaması zincir için zorunlu.')
   })
+  it('renders the plan validation error in the DOM for a legacy chain draft with Full disabled', async () => {
+    const base = initialValues()
+    mount(undefined, {
+      values: {
+        ...base, name: 'ERP', agentId: 'agent-a', configuration: { ...base.configuration, engine: 'mssql', database: 'ERP', host: 'localhost', copyOnly: false },
+        plan: [{ ...base.plan[0]!, schedule: { ...base.plan[0]!.schedule, enabled: false } },
+          { backupType: 'Differential', schedule: { ...base.plan[0]!.schedule, enabled: true }, draft: null }],
+      },
+      discovered: null, step: 'schedule-protection',
+    })
+    await screen.findByRole('button', { name: 'İleri' })
+    next(3)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Tam yedek zamanlaması zincir için zorunlu.')
+    expect(saveBackupJob).not.toHaveBeenCalled()
+  })
 
   it('requires the same confirmation when turning on a saved disabled differential entry in a copy-only plan', async () => {
     const job = { ...beforeFixture, id: 'job-1', plan: { entries: [...beforeFixture.plan.entries, { backupType: 'Differential', schedule: { enabled: false, cronExpression: '0 */6 * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800 } }] } } as unknown as BackupJob
@@ -205,7 +220,7 @@ describe('wizard backup types and schedules', () => {
     expect(screen.getByLabelText('Saat dilimi')).toHaveValue(Intl.DateTimeFormat().resolvedOptions().timeZone)
     expect(screen.getByLabelText('Gecikme payı (dakika)')).toHaveValue(30)
     expect(screen.getByText('Bilgisayar o saatte kapalıysa ve bu süre içinde açılırsa yedek yine alınır.')).toBeInTheDocument()
-    expect(screen.getByText(/Sonraki çalışma: .* \(.+\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Sonraki çalışma: .*/)).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Her 6 saat' }).length).toBeGreaterThan(0)
     fireEvent.change(screen.getByLabelText('Gecikme payı (dakika)'), { target: { value: '12' } })
     fireEvent.change(screen.getByLabelText('Saat dilimi'), { target: { value: 'Europe/Istanbul' } })

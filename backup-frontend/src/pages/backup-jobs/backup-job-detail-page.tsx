@@ -99,7 +99,7 @@ function JobDetail({ job }: { job: BackupJob }) {
     if (wasActive.current && !active) void Promise.all(['backup-jobs', 'backup-runs', 'dashboard'].map(key => client.invalidateQueries({ queryKey: ['tenant', tenantId, key] })))
     wasActive.current = active
   }, [active, client, tenantId])
-  const next = job.enabled && !job.agentRevoked ? job.plan?.entries.filter(entry => entry.schedule.enabled && entry.schedule.nextOccurrenceAt).map(entry => entry.schedule.nextOccurrenceAt!).sort()[0] : undefined
+  const next = job.enabled && !job.agentRevoked ? job.plan?.entries.filter(entry => entry.schedule.enabled && entry.schedule.nextOccurrenceAt).map(entry => Date.parse(entry.schedule.nextOccurrenceAt!)).sort((a, b) => a - b)[0] : undefined
   const lastSuccess = successes.data?.items?.[0]
   const wasSettingOpen = useRef(settingOpen)
   useEffect(() => {
@@ -127,7 +127,7 @@ function JobDetail({ job }: { job: BackupJob }) {
     <div role="tabpanel" id={`job-panel-${tab}`} aria-labelledby={`job-tab-${tab}`} className="space-y-4">
     <PlanAccessNotice access={access} />
     {detail.data?.restoreOnlyByDownload && <Notice tone="warning">{tx('Bu yedeklerin türü veya saklandığı yer doğrudan geri yüklemeye izin vermiyor; yedek dosyalarını indirebilirsiniz.')}</Notice>}
-    {(health.isError || timeline.isError || agents.isError || successes.isError) && <ErrorNotice title={tx('Sağlık bilgisi alınamadı.')} error={health.error ?? timeline.error ?? agents.error ?? successes.error} />}
+    {(detail.isError || health.isError || timeline.isError || agents.isError || successes.isError) && <ErrorNotice title={tx('Sağlık bilgisi alınamadı.')} error={detail.error ?? health.error ?? timeline.error ?? agents.error ?? successes.error} />}
     {actionError !== null && (overlap
       ? <Notice title={tx('Zaten sürüyor')} action={<Link className={linkClass} to={`${base}/backup-runs/${overlap}`}>{tx('Süren denemeyi aç')}</Link>}>{tx('Başka bir yedekleme denemesi sürdüğü için yenisi başlatılmadı.')}</Notice>
       : <ErrorNotice title={tx('İşlem tamamlanamadı')} error={actionError} />)}
@@ -140,14 +140,13 @@ function JobDetail({ job }: { job: BackupJob }) {
       </p>}
       {detail.data?.olderBackupsKept && <p className="text-sm text-muted-foreground">{tx('Bazı eski yedekler, daha yeni yedekleri veya saklamayı seçtiğiniz yedekleri geri yükleyebilmek için hâlâ duruyor.')}</p>}
       {(next || lastSuccess) && <p className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">
-        {next && <span>{tx('Sıradaki')}: {formatDateTime(next)}</span>}
+        {next && <span>{tx('Sıradaki')}: {formatDateTime(new Date(next))}</span>}
         {lastSuccess && <span>{tx('Son başarılı yedek')}: <Link className={linkClass} to={`${base}/backup-runs/${lastSuccess.id}`}>{formatDateTime(lastSuccess.completedAt ?? lastSuccess.createdAt)}</Link></span>}
       </p>}
     </JobSections>}
     {tab === 'chain' && <div className="space-y-2">
-      <QueryState isPending={restorePoints.isPending} error={restorePoints.error} onRetry={() => void restorePoints.refetch()}>
+      <QueryState isPending={detail.isPending || restorePoints.isPending} error={detail.error ?? restorePoints.error} onRetry={() => void Promise.all([detail.refetch(), restorePoints.refetch()])}>
         <ChainCard job={detailed} resolution={restorePoints.data} />
-      </QueryState>
       <Card padding="none" className="px-6 py-3">
         <p className="mb-1 text-sm font-semibold text-foreground">{tx('Yedeklemeyi başlat')}</p>
         <SettingRows>
@@ -173,6 +172,7 @@ function JobDetail({ job }: { job: BackupJob }) {
           })}
         </SettingRows>
       </Card>
+      </QueryState>
     </div>}
     {tab === 'history' && <JobHistory jobId={job.id} />}
     {tab === 'logs' && <AgentLogs tenantId={tenantId} jobId={job.id} />}

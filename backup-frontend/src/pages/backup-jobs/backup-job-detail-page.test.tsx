@@ -382,12 +382,13 @@ it('disables differential and log runs on a broken chain with the reason to take
   const broken = { ...job, plan: { entries: [...job.plan!.entries, differential] }, chain: { id: 'chain-1', admissionState: 'Broken', anchorArtifactId: 'a1', databaseName: 'ERP', databaseFamilyId: 'f1', createdAt: '2026-10-01T00:00:00Z', closedAt: null, lastMemberAt: '2026-10-01T03:00:00Z', brokenReason: 'log-coverage' }, restorableWindow: { earliestAt: '2026-10-01T02:00:00Z', latestAt: '2026-10-01T03:00:00Z', latestIsConservative: false, pathCount: 1, brokenReason: 'log-coverage', exceedsKeepFor: false } }
   vi.mocked(getBackupJobs).mockResolvedValue([{ ...broken, chain: null, restorableWindow: null }, other])
   vi.mocked(getBackupJob).mockResolvedValue(broken)
-  mount()
+  const { container } = mount()
   fireEvent.click(await screen.findByRole('tab', { name: 'Zincir' }))
   expect(await screen.findByText(/Zinciri yeniden kurmak için yeni bir tam yedek alın/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Yedekle - Tam yedek' })).toBeEnabled()
   expect(screen.getByRole('button', { name: 'Yedekle - Fark yedeği' })).toBeDisabled()
   expect(screen.getByText('Zincir koptu; önce yeni bir tam yedek alın.')).toBeInTheDocument()
+  expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
 })
 
 it('reads the chain from the job detail answer when the list answer has no chain', async () => {
@@ -416,10 +417,11 @@ it('reads the chain from the job detail answer when the list answer has no chain
 
 it('says the chain is broken and a new full backup is needed when health reports a broken chain', async () => {
   vi.mocked(getBackupJobHealth).mockResolvedValue(withReasons('Degraded', 'chain_broken'))
-  mount()
+  const { container } = mount()
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Dikkat gerekiyor'))
   expect(screen.getByText('Zincir koptu; yeni bir tam yedek alın.')).toBeVisible()
   expect(screen.queryByText('Güncel')).not.toBeInTheDocument()
+  expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
 })
 
 it('shows the soonest next run of all enabled types on the overview', async () => {
@@ -442,4 +444,12 @@ it('keeps the Full run manual when no schedule exists and prefixes planned times
   expect(await screen.findByText('Zamanlanmadı; elle başlatılabilir.')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Yedekle - Tam yedek' })).toBeEnabled()
   expect(screen.getByRole('button', { name: 'Yedekle - Fark yedeği' })).toBeDisabled()
+})
+it('shows a retry on the chain tab when the job detail fails and does not flash an empty chain', async () => {
+  vi.mocked(getBackupJob).mockRejectedValue(new ApiError(503, { error: 'storage_unavailable' }))
+  const { container } = mount()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Zincir' }))
+  expect(await screen.findByRole('button', { name: 'Yeniden dene' })).toBeInTheDocument()
+  expect(screen.queryByText('Henüz tam yedek yok')).not.toBeInTheDocument()
+  expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
 })

@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { render } from '@/test/render'
+import axe from 'axe-core'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -18,6 +19,7 @@ import { setViewport } from '@/test/viewport'
 import { getTenantStorageQuota } from '@/features/storage/api'
 import { makeTenantQuota } from '@/features/storage/test-data'
 import { axeViolations } from '@/test/axe'
+import { formatDateTime } from '@/lib/format'
 
 import { ApiError } from '@/lib/api/client'
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
@@ -211,6 +213,21 @@ describe('editing a section in place', () => {
     expect(saveBackupJob).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByRole('form')).not.toBeInTheDocument())
   })
+  it('warns on beforeunload only while the inline edit is dirty', async () => {
+    const unload = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    mount()
+    await change('Zamanlama')
+    expect(unload()).toBe(false)
+    fireEvent.change(screen.getByLabelText('Saat'), { target: { value: '08:00' } })
+    expect(unload()).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
+    await waitFor(() => expect(changeBackupPlan).toHaveBeenCalledTimes(1))
+    expect(unload()).toBe(false)
+  })
 
   it('sends the job\'s own time zone, not the browser\'s, when the schedule changes', async () => {
     mount()
@@ -221,10 +238,10 @@ describe('editing a section in place', () => {
     expect(sentPlan().entries[0]?.schedule).toMatchObject({ cronExpression: '0 8 * * *', timeZone: 'Europe/Berlin' })
   })
 
-  it('shows the next saved run in the schedule\'s own zone', async () => {
+  it('shows the next saved run in local time like the rest of the app', async () => {
     mount([withConfiguration({}, { plan: withPlan({ nextOccurrenceAt: '2026-12-16T23:00:00Z' }) })])
     await change('Zamanlama')
-    expect(screen.getByText(/17 Ara 2026 00:00 \(Europe\/Berlin\)/)).toBeInTheDocument()
+    expect(screen.getByText(`Sonraki: ${formatDateTime('2026-12-16T23:00:00Z')}`)).toBeInTheDocument()
   })
 
   it('keeps a non-Istanbul custom cron and its zone when saved untouched', async () => {
@@ -272,15 +289,18 @@ describe('editing a section in place', () => {
     const description = (label: string, expected: string, typeDescription?: string) => {
       const opener = screen.queryByRole('button', { name: `Değiştir - ${label}` })
       if (opener) fireEvent.click(opener)
-      const row = screen.getByRole('switch', { name: `${label} zamanlaması etkin` }).closest('div.flex') as HTMLElement
-      expect(within(row).getByText(/Kapalıysa/)).toHaveTextContent(expected)
+      const sw = screen.getByRole('switch', { name: `${label} zamanlaması etkin` })
+      const describedId = sw.getAttribute('aria-describedby')
+      expect(describedId ? document.getElementById(describedId)?.textContent : sw.closest('div.flex')?.textContent).toContain(expected)
       if (typeDescription) expect(screen.getByText(typeDescription)).toBeInTheDocument()
       const closer = screen.queryByRole('button', { name: `Tamam - ${label}` })
       if (closer) fireEvent.click(closer)
     }
-    description('Tam yedek', 'yalnızca elle başlatılır', 'Veritabanının tamamını alır; diğer yedeklerin temelidir.')
+    description('Tam yedek', 'Tam yedek zamanlaması zincir için zorunlu.', 'Veritabanının tamamını alır; diğer yedeklerin temelidir.')
     description('Fark yedeği', 'Kapalıysa bu yedek türü alınmaz.', 'Son tam yedekten sonra değişen verileri alır; tam yedekten küçüktür ve daha hızlı alınır.')
     description('İşlem günlüğü yedeği', 'Kapalıysa bu yedek türü alınmaz.', 'İşlem günlüğündeki değişiklikleri alır; kesintisiz geri yüklemeyi sağlar.')
+    const result = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
+    expect(result.violations).toEqual([])
   })
 
   it('shows the inline error and blocks the save when selected days has no day', async () => {

@@ -11,7 +11,7 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 import { failureMessage } from '@/lib/api/failure-messages'
 import { formatBytes, formatDateTime } from '@/lib/format'
 import { tx, useLanguage } from '@/lib/i18n'
-import { statusLabel } from '@/lib/status'
+import { hasStatusLabel, statusLabel } from '@/lib/status'
 import { useJobHistory } from './hooks'
 import { backupTypeOrder } from './types'
 
@@ -46,7 +46,9 @@ export function JobHistory({ jobId }: { jobId: string }) {
     </span> },
     { key: 'size', sortable: false, numeric: true, header: tx('Boyut'), render: row => formatBytes(row.sizeBytes) },
     { key: 'description', sortable: false, wrap: true, width: '44%', header: tx('Açıklama'), render: row => row.reasonCode
-      ? row.reasonCode === 'agent_unavailable' && !row.isRun ? statusLabel('occurrenceReason', row.reasonCode) : failureMessage(row.reasonCode)
+      ? !row.isRun && hasStatusLabel('occurrenceReason', row.reasonCode)
+        ? statusLabel('occurrenceReason', row.reasonCode)
+        : failureMessage(row.reasonCode)
       : '-' },
   ]
   return <Section flush title={tx('Yedekleme geçmişi')}>

@@ -32,7 +32,7 @@ export function chainRanges(path?: Path): ChainRange[] {
     if (gap.toAt > start) start = gap.toAt
     if (start >= path.latestAt) return ranges
   }
-  if (start < path.latestAt) ranges.push({ earliestAt: start, latestAt: path.latestAt })
+  if (start <= path.latestAt) ranges.push({ earliestAt: start, latestAt: path.latestAt })
   return ranges
 }
 

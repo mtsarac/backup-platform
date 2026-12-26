@@ -23,14 +23,14 @@ describe('typed job history', () => {
     expect(screen.getByText('Atlanan zamanlama')).toBeInTheDocument()
     expect(screen.getAllByText('Yedekleme').length).toBeGreaterThan(0)
     expect(screen.getByText(/MB/)).toBeInTheDocument()
-    expect(screen.getByText('Bu iş için zaten süren bir yedekleme vardı, bu yüzden atlandı.')).toBeInTheDocument()
+    expect(screen.getByText('Önceki yedekleme denemesi sürüyordu ve iş çakışmaları atlıyor.')).toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('button', { name: 'Tür' })[0]!)
     fireEvent.click(await screen.findByRole('button', { name: 'Fark yedeği' }))
     expect(getHistory).toHaveBeenLastCalledWith('tenant-a', 'job-a', { page: 1, pageSize: 4, type: 'Differential' }, expect.anything())
   })
 
   it('describes a skipped occurrence from an unavailable computer in the past tense', async () => {
-    getHistory.mockResolvedValue({ items: [{ ...items[0]!, reasonCode: 'agent_unavailable' }], totalCount: 1, page: 1, pageSize: 4 })
+    getHistory.mockResolvedValue({ items: [{ ...items[0]!, result: 'MissedGraceExpired', reasonCode: 'agent_unavailable' }], totalCount: 1, page: 1, pageSize: 4 })
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><JobHistory jobId="job-a" /></MemoryRouter></QueryClientProvider>)
     expect(await screen.findByText('Yedekleme bilgisayarı yanıt vermiyordu.')).toBeInTheDocument()
     expect(screen.queryByText(/bekleniyor/)).not.toBeInTheDocument()

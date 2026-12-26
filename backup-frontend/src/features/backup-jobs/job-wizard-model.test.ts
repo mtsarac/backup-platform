@@ -169,7 +169,7 @@ describe('editing an existing job', () => {
     ['a standard chain plan', { configuration: { ...standard, copyOnly: false }, plan: { entries: [
       job.plan!.entries[0]!,
       { backupType: 'Differential' as const, schedule: { ...job.plan!.entries[0]!.schedule, missedRunGraceSeconds: 1800 } },
-      { backupType: 'TransactionLog' as const, schedule: { ...job.plan!.entries[0]!.schedule, missedRunGraceSeconds: 1800 } },
+      { backupType: 'TransactionLog' as const, schedule: { ...job.plan!.entries[0]!.schedule, missedRunGraceSeconds: 900 } },
     ] } }, false],
     ['a typed missed-run tolerance', { plan: { entries: [
       job.plan!.entries[0]!,
