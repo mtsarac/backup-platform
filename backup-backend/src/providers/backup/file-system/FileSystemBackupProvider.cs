@@ -39,13 +39,13 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
     public long EstimateSize(string sourceDirectory, BackupPlatform.BackupProviders.Abstractions.Database.FileBackupSelection selection, CancellationToken cancellationToken)
     {
-        var root = ExistingRoot(sourceDirectory);
         var includes = CompileGlobs(selection.Includes.Count == 0 ? ["**"] : selection.Includes);
         var excludes = CompileGlobs(selection.Excludes);
         var selected = (selection.Paths.Count > 0 ? selection.Paths : ["."]).Select(path => Normalize(path, allowRoot: true)).Distinct(Paths).ToArray();
-        CheckSelectedPaths(root, selected);
         return reader.WithBackupPrivilegeAsync(() =>
         {
+            var root = ExistingRoot(sourceDirectory);
+            CheckSelectedPaths(root, selected);
             var queue = new Queue<string>();
             queue.Enqueue("");
             long bytes = 0;
@@ -85,14 +85,18 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     {
         ArgumentNullException.ThrowIfNull(source);
         RequirePlatformPermissions();
-        var root = ExistingRoot(source.RootDirectory);
         var staging = ExistingRoot(stagingDirectory);
-        if (IsWithin(root, staging) || Paths.Equals(root, staging)) throw new ArgumentException("Staging must be outside the backup source.");
         if (!Enum.IsDefined(source.SymlinkPolicy)) throw new ArgumentException("Unknown symbolic link policy.");
         var includes = CompileGlobs(source.Includes.Count == 0 ? ["**"] : source.Includes);
         var excludes = CompileGlobs(source.Excludes);
         var selected = (source.SelectedPaths is { Count: > 0 } ? source.SelectedPaths : ["."]).Select(path => Normalize(path, allowRoot: true)).Distinct(Paths).ToArray();
-        CheckSelectedPaths(root, selected);
+        var root = reader.WithBackupPrivilegeAsync(() =>
+        {
+            var sourceRoot = ExistingRoot(source.RootDirectory);
+            CheckSelectedPaths(sourceRoot, selected);
+            return Task.FromResult(sourceRoot);
+        }).GetAwaiter().GetResult();
+        if (IsWithin(root, staging) || Paths.Equals(root, staging)) throw new ArgumentException("Staging must be outside the backup source.");
         SnapshotLease? lease = null;
         var archivePath = Path.Combine(staging, "files_" + Guid.NewGuid().ToString("N") + ".zip");
         var succeeded = false;
@@ -459,7 +463,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                     to.Flush(flushToDisk: true);
                     await to.DisposeAsync().ConfigureAwait(false);
                     File.SetLastWriteTimeUtc(staged, entry.LastWriteTimeUtc.UtcDateTime);
-                    ApplyPermissions(staged, entry);
+                    if (!OperatingSystem.IsWindows()) ApplyPermissions(staged, entry);
                 }
             }
             finally { ArrayPool<byte>.Shared.Return(buffer); }
@@ -486,7 +490,15 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                     if (entry.IsDirectory) Directory.CreateSymbolicLink(target, entry.SymlinkTarget!);
                     else File.CreateSymbolicLink(target, entry.SymlinkTarget!);
                 }
-                else File.Move(Path.Combine(StagingFor(target), "file-" + fileIndex++), target);
+                else
+                {
+                    File.Move(Path.Combine(StagingFor(target), "file-" + fileIndex++), target);
+                    if (OperatingSystem.IsWindows())
+                    {
+                        File.SetLastWriteTimeUtc(target, entry.LastWriteTimeUtc.UtcDateTime);
+                        ApplyPermissions(target, entry);
+                    }
+                }
                 applied[^1] = (target, backup, true);
             }
             foreach (var entry in entries.Where(entry => entry.IsDirectory && !entry.IsSymlink).OrderByDescending(entry => entry.RelativePath.Length))

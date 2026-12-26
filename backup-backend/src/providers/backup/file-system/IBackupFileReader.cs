@@ -44,8 +44,9 @@ public static class WindowsBackupPaths
     public static void RequireWithin(string finalPath, string allowedRoot)
     {
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(allowedRoot));
+        var prefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (!finalPath.Equals(root, comparison) && !finalPath.StartsWith(root + Path.DirectorySeparatorChar, comparison))
+        if (!finalPath.Equals(root, comparison) && !finalPath.StartsWith(prefix, comparison))
             throw new IOException("An opened source handle resolves outside the chosen source.");
     }
 

@@ -24,9 +24,9 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
             throw new ArgumentException("Unknown or unavailable file source.", nameof(reference));
         var normalized = Normalize(relativePath);
         var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root.RootDirectory));
-        var directory = CheckedDirectory(fullRoot, normalized, root.ExcludedPaths);
         return reader.WithBackupPrivilegeAsync(() =>
         {
+            var directory = CheckedDirectory(fullRoot, normalized, root.ExcludedPaths);
             var entries = new List<FileSourceEntryInfo>();
             var truncated = false;
             foreach (var item in reader.ListDirectory(directory))
