@@ -8,12 +8,12 @@ This is the single deployment and configuration guide. Run commands from the rep
 * Self-hosted on premises or with another hosting provider. Central storage uses local disks and folders, never a cloud object store.
 * Upload and move reservations and the in-memory area catalog are per process and are lost on a restart. The area catalog rows, workspace bindings, move fences, move progress, alert conditions and delivery records are durable in PostgreSQL. A second replica would need shared reservations, shared catalog invalidation and shared fencing; none of those exist.
 * One API container and one PostgreSQL container. There is no Prometheus, Grafana or collector container.
-* Not measured: load at 100 customers, 1,000 computers and 50 TB; first-backup timing; accessibility measurements on a deployed host; Linux arm64 agent updates; S3 and SMB capacity. SMB was exercised only against an encrypted share on a Windows 11 lab VM with a linux-x64 agent and synthetic files of up to 96 MiB, not against a NAS, a Windows Server share or a Windows agent ([record](../docs/e2e/results/smb-windows-vm-share.md)). SMB fencing covers only the issuance of new credentials; a credential already issued keeps working until the account is changed on the SMB server, and the stated expiry is advice to the agent that the server does not enforce ([access record](../docs/e2e/results/smb-windows-vm-share-access.md)). ZFS snapshots were exercised only on one Fedora 44 VM with an OpenZFS pool on a disposable disk and central storage ([record](../docs/e2e/results/zfs-snapshot-backup.md)).
+* Not measured: load at 100 customers, 1,000 computers and 50 TB; first-backup timing; accessibility measurements on a deployed host; S3 and SMB capacity. SMB was exercised only against an encrypted share on a Windows 11 lab VM with a linux-x64 agent and synthetic files of up to 96 MiB, not against a NAS, a Windows Server share or a Windows agent ([record](../docs/e2e/results/smb-windows-vm-share.md)). SMB fencing covers only the issuance of new credentials; a credential already issued keeps working until the account is changed on the SMB server, and the stated expiry is advice to the agent that the server does not enforce ([access record](../docs/e2e/results/smb-windows-vm-share-access.md)). ZFS snapshots were exercised only on one Fedora 44 VM with an OpenZFS pool on a disposable disk and central storage ([record](../docs/e2e/results/zfs-snapshot-backup.md)). Linux arm64 agent self-update was exercised on nexus-pi with signed test versions ([record](../docs/e2e/results/linux-arm64-agent-update.md), [scenario](../docs/e2e/PLAN.md#linux-arm64-agent-self-update-on-nexus-pi-d-19)).
 
 ## Prepare the host
 
-1. Install Docker Engine and the Compose plugin. Open the HTTPS port (443 in production), the HTTP redirect port if used, and the PostgreSQL port only on the trusted management network. Plan the proxy trust: the API honours `X-Forwarded-Proto` only from `Authentication__TrustedProxies`.
-2. Create the host directories before the first start. The API image runs as the non-root `app` user (UID 1654) and PostgreSQL as `postgres` (UID 70 in `postgres:18-alpine`). For the Traefik compose, set `DATA_DIR` and create its subdirectories:
+1. Install Docker Engine and the Compose plugin. On Linux hosts, install the ICU runtime package needed by the self-contained .NET agent (for example `libicu76` on Debian 13): without it `install-agent.sh` downloads the package but enrollment aborts with a missing ICU error. Open the HTTPS port (443 in production), the HTTP redirect port if used, and the PostgreSQL port only on the trusted management network. Plan the proxy trust: `Authentication__TrustedProxies` controls which proxy the API trusts for `X-Forwarded-For` and `X-Forwarded-Proto`, so the session list records the real client address; see step 5 for the value to set with Traefik.
+2. Create the host directories before the first start. The API image runs as the non-root `app` user (UID 1654) and PostgreSQL as `postgres` (UID 70 in `postgres:18-alpine`). Steps that write under `/srv` need root (`sudo`). For the Traefik compose, set `DATA_DIR` and create its subdirectories:
 
 ```bash
 umask 077
@@ -22,7 +22,7 @@ install -d -m 0700 -o 1654 -g 1654 "$DATA_DIR"/dp-keys "$DATA_DIR"/gdrive-stagin
 install -d -m 0755 -o 70 -g 70 "$DATA_DIR"/postgres
 ```
 
-3. Provision every central storage area directory on the API host now, before the API is asked to use it. Mount each disk or folder at a stable absolute path, give UID 1654 write access (`chown 1654:1654 /srv/backup-area-1`, `chmod 0750 /srv/backup-area-1`), and keep the mount point directory root-owned, mode 755 or stricter, and empty when the mount guard is used. The area itself is registered later in the UI; see [Register the storage area](#register-the-storage-area).
+3. Provision every central storage area directory on the API host now, before the API is asked to use it. Mount each disk or folder at a stable absolute path, give UID 1654 write access (`chown 1654:1654 /srv/backup-area-1`, `chmod 0750 /srv/backup-area-1`), and keep the mount point directory root-owned, mode 755 or stricter, and empty when the mount guard is used. Add a matching bind mount to the `api` service volumes in `deploy/docker-compose.traefik.yml` (or `deploy/docker-compose.prod.yml`), for example `- /srv/backup-area-1:/srv/backup-area-1`; otherwise the API rejects the root with `invalid_path`. Recreate only the API container after changing its mounts: `$DC up -d --no-deps --force-recreate api`. The area itself is registered later in the UI; see [Register the storage area](#register-the-storage-area).
 4. Prepare TLS certificates. For the Traefik compose, create the agent mTLS issuer and Data Protection PKCS#12 files under `DATA_DIR`:
 
 ```bash
@@ -38,13 +38,25 @@ chmod 0600 "$DATA_DIR"/issuer.pfx "$DATA_DIR"/data-protection.pfx
 
 The public HTTPS certificate for clients belongs to nginx or Traefik, not to the API. The API only observes the certificate the proxy presents when `Monitoring__PublicHttps__Endpoint` is set.
 
-5. Create a private environment file. For nginx, `deploy/docker-compose.prod.yml` with `.env.prod` needs `IMAGE_TAG`, `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_RUNTIME_PASSWORD`, `PUBLIC_HOST`, `TLS_CERT_FILE`, `TLS_KEY_FILE`, `DATA_PROTECTION_CERT_FILE`, `DATA_PROTECTION_CERT_PASSWORD`, `BOOTSTRAP_ADMIN_LOGIN` and `BOOTSTRAP_ADMIN_PASSWORD`. For Traefik, `deploy/docker-compose.traefik.yml` with `.env` needs `IMAGE_TAG`, `DATA_DIR`, `PUBLIC_HOST`, `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_RUNTIME_PASSWORD`, `TRUSTED_PROXIES`, `AGENT_MTLS_ISSUER_PASSWORD`, `DATA_PROTECTION_CERT_PASSWORD`, `BOOTSTRAP_ADMIN_LOGIN` and `BOOTSTRAP_ADMIN_PASSWORD` (optional `BOOTSTRAP_ADMIN_NAME`, `BOOTSTRAP_ADMIN_EMAIL`). Traefik must join an existing `traefik-net` network and define the `backup-mtls` TLS options. Google Drive OAuth uses `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI`. Passkey relying-party ID and origin come from `PUBLIC_HOST`.
+5. Create a private environment file. For nginx, `deploy/docker-compose.prod.yml` with `.env.prod` needs `IMAGE_TAG`, `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_RUNTIME_PASSWORD`, `PUBLIC_HOST`, `TLS_CERT_FILE`, `TLS_KEY_FILE`, `DATA_PROTECTION_CERT_FILE`, `DATA_PROTECTION_CERT_PASSWORD`, `BOOTSTRAP_ADMIN_LOGIN`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` and `BOOTSTRAP_ADMIN_EMAIL`. For Traefik, `deploy/docker-compose.traefik.yml` with `.env` needs `IMAGE_TAG`, `DATA_DIR`, `PUBLIC_HOST`, `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_RUNTIME_PASSWORD`, `TRUSTED_PROXIES`, `AGENT_MTLS_ISSUER_PASSWORD`, `DATA_PROTECTION_CERT_PASSWORD`, `BOOTSTRAP_ADMIN_LOGIN`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` and `BOOTSTRAP_ADMIN_EMAIL`. `BOOTSTRAP_ADMIN_NAME` and `BOOTSTRAP_ADMIN_EMAIL` are listed as optional in the compose file but the explicit bootstrap command requires all four `BACKUP_PLATFORM_BOOTSTRAP_*` values; omitting either name or email fails bootstrap. Traefik must join an existing `traefik-net` network. Add a dynamic file under Traefik's watched dynamic directory (on the Pi, `/srv/traefik/dynamic/backup-platform.yml`) defining the TLS option for Traefik v3:
+
+```yaml
+tls:
+  options:
+    backup-mtls:
+      clientAuth:
+        clientAuthType: RequestClientCert
+```
+
+Traefik watches the dynamic directory and loads that file without a restart. Set `TRUSTED_PROXIES` to the Traefik container address on `traefik-net` (read it with `docker inspect traefik --format '{{range $k,$v := .NetworkSettings.Networks}}{{if eq $k "traefik-net"}}{{$v.IPAddress}}{{end}}{{end}}'`). Google Drive OAuth uses `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI`. Passkey relying-party ID and origin come from `PUBLIC_HOST`.
 6. PostgreSQL starts with `POSTGRES_PASSWORD` and `deploy/postgres/init-roles.sh` creates `backup_platform_owner` (migrations) and `backup_platform_runtime` (API, no superuser, BYPASSRLS or DDL rights) on an empty data directory. The API refuses to start if the runtime role's posture is wrong. On an existing data volume, create the two roles and grant their passwords once by hand before switching.
 7. The retired central root settings have no effect and must not be set on the API: `Backups__Storage__Central__RootDirectory`, `Backups__Storage__Central__ReservedFreeBytes`, `Backups__Storage__Central__RequireMount`, `Backups__Storage__Central__HostMountInfoPath` and `Backups__Storage__Central__HostMountPoint`. `Backups__Storage__Central__AllTenants` and `Backups__Storage__Central__TenantScopes` remain for folder naming only.
 
 Test installs from before v0.5 have no upgrade path. Remove the old database and volumes and install from scratch with a fresh bootstrap; the single baseline migration creates the schema on an empty database.
 
 ## Start
+
+The compose files assume a checkout-like layout on the deploy host: `deploy/docker-compose.traefik.yml` resolves `./postgres/init-roles.sh` and `../backup-frontend/nginx.traefik.conf` relative to the compose file. Copy those three files in the same relative paths before starting; do not place them in another stack's directory.
 
 Development (`docker-compose.yml`) exposes PostgreSQL, uses a self-signed certificate and plaintext HTTP on port 5174. Do not expose it publicly. Replace `POSTGRES_PASSWORD`, `BOOTSTRAP_ADMIN_PASSWORD` and `PUBLIC_HOST` in `.env`, then run:
 
@@ -71,6 +83,8 @@ $DC run --rm bootstrap
 $DC up -d
 ```
 
+Traefik can answer `421 Misdirected Request` briefly while it reloads routes after `$DC up -d` or `$DC restart`; retry `/health/ready` after a few seconds.
+
 If the bootstrap one-off fails, it can remain as an unhealthy container named `backup-platform-bootstrap-run-<id>`:
 
 ```bash
@@ -79,7 +93,7 @@ docker logs backup-platform-bootstrap-run-<id>
 docker rm -f backup-platform-bootstrap-run-<id>
 ```
 
-The bootstrap step creates the first PlatformAdmin, the agent mTLS issuer CA in the `agent_ca` volume and the platform recovery key in the `recovery_kit` volume. Back up `agent_ca` with the server data; losing it means every enrolled agent must re-enroll. Copy the recovery shares out and delete them from the server:
+The bootstrap step creates the first PlatformAdmin and the platform recovery key in the `recovery_kit` volume. For the nginx compose it also creates the agent mTLS issuer CA in `agent_ca`; for the Traefik compose the issuer CA is the `issuer.pfx` created in step 4 under `DATA_DIR` and there is no `agent_ca` volume. Back up the issuer CA with the server data; losing it means every enrolled agent must re-enroll. Copy the recovery shares out and delete them from the server:
 
 ```bash
 $DC cp api:/app/recovery-kit ./recovery-kit
@@ -93,7 +107,8 @@ After the stack is up, `https://<PUBLIC_HOST>/health/ready` answers 200 with `no
 
 ## Register the storage area
 
-Host directories and mounts must already exist before this step. Sign in as PlatformAdmin and open the Storage menu (Depolama), Areas tab (Alanlar). Add an area with a display name, an absolute root directory exposed to the API container, an optional reserve (default 5 percent of the volume), an optional mount check (required plus expected mount source), and an enabled flag. The API rejects paths that do not exist, are not directories or writable by UID 1654, overlap another area, or fail the mount check. A fresh installation starts with zero areas; platform administration works with zero areas, while workspace creation refuses with `storage_area_unavailable` until one is healthy and enabled. Deleted areas do not reappear after a restart.
+Host directories and mounts must already exist before this step. Sign in as PlatformAdmin and open the Storage menu (Depolama), Areas tab (Alanlar). Add an area with a display name, an absolute root directory exposed to the API container, an optional reserve (default 5 percent of the volume), an optional mount check (required plus expected mount source), and an enabled flag. With zero areas the empty state currently shows `Clear filters` instead of `Add area` (the table passes `onClearFilters` even when no filter is active), so register the first area with `POST /api/platform/storage/areas` using JSON `{"name":"...","rootDirectory":"..."}` until that UI bug is fixed. The API rejects paths that do not exist, are not directories or writable by UID 1654, overlap another area, or fail the mount check. A fresh installation starts with zero areas; platform administration works with zero areas, while workspace creation refuses with `storage_area_unavailable` until one is healthy and enabled. Deleted areas do not reappear after a restart.
+File restore through the Linux agent writes into a directory under the configured browse root (the default root is `/`, so alternate-location restore writes under `/restored`). The agent systemd unit uses `ProtectSystem=strict` with `ReadWritePaths` limited to its own directories, so add the restore target to a systemd drop-in (`ReadWritePaths=` first to reset the list, then repeat the baseline paths plus the target) and give the `backup-agent` account write access to that directory, or configure narrow `Agent__Backup__BrowseRoots` under a path the agent can write.
 
 Areas live only in the database. A new workspace is placed on the healthy enabled area with the most allocatable bytes, then by name, then by identifier. Areas on the same physical volume share one allocatable budget. A tenant never sees or chooses an area. `Backups__Storage__Central__AllTenants` is true by default and gives each tenant its own scope under its assigned area; `Backups__Storage__Central__TenantScopes__<tenant-id-without-hyphens>` pins a specific scope and overrides the derived one. With AllTenants false, a tenant without a pinned scope has no central folder and its uploads fail until the platform administrator fixes the setting. The tenant ID in the environment variable omits hyphens.
 
@@ -130,7 +145,7 @@ An install from before v0.5 cannot be updated. The API entrypoint applies the si
 
 Never build images on a small deploy host. The [Images workflow](../.github/workflows/images.yml) builds `linux/arm64` on native arm runners and pushes `ghcr.io/mtsarac/backup-platform-api` and `ghcr.io/mtsarac/backup-platform-frontend` tagged with the commit SHA. Run it for a branch or PR with `gh workflow run images.yml --ref main -f ref=<branch>` (or `-f ref=refs/pull/<n>/head`). For private packages, run `docker login ghcr.io` with a token that has only `read:packages`. Set `IMAGE_TAG` to the new SHA and run `$DC up -d`; migrations are applied by the API entrypoint before serving.
 
-Signed agent updates use ECDSA P-256 release keys. Put the trusted signing public key (PEM with newlines escaped as `\n` in a double-quoted value) in `AGENT_UPDATE_PUBLIC_KEY` and store packages under `DATA_DIR/agent-updates`; without a trusted key updates cannot be published. Publish and retire packages with `scripts/agent-update.py` or the platform routes. A retired update is hidden from new manifest and package requests without deleting its files; requests and downloads already in flight are not revoked. Retirement changes are audited, but the filesystem change and audit write are not atomic, so verify the release state after an API failure.
+Signed agent updates use ECDSA P-256 release keys. Put the trusted signing public key in `AGENT_UPDATE_PUBLIC_KEY` as a double-quoted `.env` value with newlines escaped as `\n` (Docker Compose unescapes them; unquoted literal `\n` fails `ImportFromPem` with `503 The configured update verification key is invalid`). The key id in compose (`AgentUpdates__TrustedKeys__release`) must match the key id in the agent's `update-settings.json` and in `scripts/agent-update.py --key-id`. Store packages under `DATA_DIR/agent-updates`; without a trusted key updates cannot be published. Build `linux-arm64` self-update archives with `.github/scripts/package-release.sh agent-update-linux-arm64 <version> <output-dir>` on GitHub or a workstation, never on the deploy host; that flat-root archive is distinct from the `agent-linux-arm64` distribution package installed by `install-agent.sh`. Publish and retire packages with `scripts/agent-update.py` or the platform routes. A retired update is hidden from new manifest and package requests without deleting its files; requests and downloads already in flight are not revoked. Retirement changes are audited, but the filesystem change and audit write are not atomic, so verify the release state after an API failure.
 
 ## Problems
 

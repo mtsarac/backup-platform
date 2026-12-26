@@ -206,6 +206,28 @@ Manual SMB, ZFS and arm64 lab scenarios publish their criteria before running an
 python3 scripts/e2e/lab_record.py validate docs/e2e/results/<record>.md
 ```
 
+### Linux arm64 agent self-update on nexus-pi (D-19)
+
+This scenario separates arm64 distribution packages from arm64 self-update artifacts and gates the device run on the artifact, the signed manifest and the host being available.
+
+**Artifact source (distinct from distribution):** `.github/scripts/package-release.sh agent-linux-arm64 <version> <out>` builds `backup-agent-linux-arm64-<version>.tar.gz` with `<name>/bin`, `<name>/install` and `<name>/config`; that layout is served by `/api/agent-dist/packages/linux-arm64` and installed by `install-agent.sh`, and the self-update extractor rejects it. The runnable self-update package is `backup-agent-update-linux-arm64-<version>.tar.gz`, built on GitHub or a workstation (never on nexus-pi) by `.github/scripts/package-release.sh agent-update-linux-arm64 <version> <out>` with `AGENT_UPDATE_TRUST_FILE` from `.github/scripts/prepare-agent-update-trust.py`. It publishes with RID `linux-arm64`, runs `check-assembly-version.cs` and `archive-agent-update.py`, and produces a flat root containing `BackupPlatform.Agent.Host` with no `config` or `identity` entries. Validate it with `.github/scripts/validate-agent-update.py` before publication.
+
+**Manifest publication:** put the public half of the ECDSA P-256 lab signing key in `AGENT_UPDATE_PUBLIC_KEY` as a double-quoted `.env` value with `\n` escaped newlines under key id `release`, matching the key id in the agent's `update-settings.json`. Publish each test version with `python3 scripts/agent-update.py publish --server <server> --username <PlatformAdmin> --package <artifact> --platform linux-arm64 --version <version> --key <signing key> --key-id release`, which signs `platform:version:sha256:size:downloadUrl:unixSeconds` and posts the package with `X-Agent-Update-Manifest`. Test versions are plain numeric versions with no tags and no GitHub releases. The bad-signature candidate is signed with a different ECDSA P-256 key and published through the same script so the API returns `invalid_manifest_signature`.
+
+**Gate:** check that the arm64 self-update artifact exists and validates, that the signed manifest is published, and that nexus-pi is reachable with the agent Online. If any is missing, print one `BLOCKED` line per criterion with the reason and record BLOCKED; never pass a gated-out run.
+
+Criteria (one PASS, FAIL or BLOCKED line per criterion, from the running service):
+
+| ID | Criterion |
+|----|-----------|
+| C1 | The arm64 self-update artifact is built from the release pipeline's arm64 output on a workstation, validated, and distinct from the arm64 distribution package. |
+| C2 | The installed version N is verified from the running agent service before the update. |
+| C3 | A signed newer arm64 version N+1 is published to the test update store, the agent updates and restarts, and N+1 is verified from the running service and the UI. |
+| C4 | A distinct newer version with a bad signature is refused, and the exact pre-attempt running version N+1 keeps running. |
+| C5 | Activation and rejection are verified from the running service, not from file presence. |
+
+The sanitized result record is `results/linux-arm64-agent-update.md`; raw packages, logs and signature values stay local.
+
 ## Manual UI acceptance flows
 
 - [SQL Server backup chains](SQLSERVER_CHAIN_ACCEPTANCE.md)
