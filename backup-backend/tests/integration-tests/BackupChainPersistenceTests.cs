@@ -91,6 +91,86 @@ public sealed class BackupChainPersistenceTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal(BackupHealthState.Healthy, (await HealthAsync(agent.TenantId, job.Id, T0.AddMinutes(21))).State);
     }
 
+    [Fact]
+    public async Task A_case_different_database_name_still_finds_the_active_chain()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent, "database");
+        await CompleteFullAsync(harness, store, agent, job, "case-anchor", T0);
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            var chain = await context.BackupChains.SingleAsync(item => item.TenantId == agent.TenantId);
+            Assert.Equal("Database", chain.DatabaseName);
+            chain.Break(BackupChainBreakReason.LogCoverage, T0.AddHours(1));
+            await context.SaveChangesAsync();
+        }
+
+        var health = await HealthAsync(agent.TenantId, job.Id, T0.AddHours(1));
+        Assert.Equal(BackupHealthState.Degraded, health.State);
+        Assert.Equal("chain_broken", health.Factors.Freshness.Reason);
+    }
+
+    [Fact]
+    public async Task An_external_full_refuses_only_the_differential_and_keeps_the_chain_active()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        await CompleteFullAsync(harness, store, agent, job, "external-anchor", T0);
+        var at = T0.AddHours(1);
+        var foreign = Chain(at.AddMinutes(1), type: BackupTypes.Differential) with { DifferentialBaseLsn = ExactLsn - 99 };
+        var differential = await StartDifferentialAsync(store, agent, job, "external-diff", at);
+        await BackupStoreHarness.CompleteAsync(store, differential, Success(at.AddMinutes(1), foreign), at.AddMinutes(1));
+        Assert.Equal(BackupFailureCodes.ChainAnchorMissing, (await store.GetRunAsync(job.TenantId, differential.Run.Id, default))!.TerminalReason);
+        await CompleteLogAsync(harness, store, agent, job, "external-log", at.AddMinutes(2),
+            Chain(at.AddMinutes(3), type: BackupTypes.TransactionLog, first: ExactLsn + 10, last: ExactLsn + 20));
+
+        await using var context = fixture.CreatePlatformContext();
+        var chain = await context.BackupChains.SingleAsync(item => item.TenantId == agent.TenantId);
+        Assert.Equal(BackupChainAdmissionState.Active, chain.AdmissionState);
+        Assert.Null(chain.BrokenReason);
+        Assert.Equal(2, await context.BackupArtifacts.CountAsync(item => item.TenantId == agent.TenantId && item.ChainId == chain.Id));
+    }
+
+    [Fact]
+    public async Task Completing_physical_deletion_of_the_last_anchor_replica_breaks_the_active_chain()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        await CompleteFullAsync(harness, store, agent, job, "deleted-anchor", T0);
+        await CompleteLogAsync(harness, store, agent, job, "deleted-log", T0.AddMinutes(10),
+            Chain(T0.AddMinutes(11), type: BackupTypes.TransactionLog, first: ExactLsn + 10, last: ExactLsn + 20));
+        var due = T0.AddHours(2);
+        Guid replicaId;
+        var token = Guid.NewGuid();
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            var chain = await context.BackupChains.SingleAsync(item => item.JobId == job.Id);
+            replicaId = await context.BackupReplicas.Where(item => item.ArtifactId == chain.AnchorArtifactId)
+                .Select(item => item.Id).SingleAsync();
+            var replica = await context.BackupReplicas.SingleAsync(item => item.Id == replicaId);
+            replica.RequestDelete(due, BackupDeleteReason.Manual, TimeSpan.Zero, null);
+            Assert.True(replica.BeginDelete(token, "test", due, TimeSpan.FromMinutes(10)));
+            await context.SaveChangesAsync();
+        }
+
+        var retention = new PostgreSqlBackupRetentionPlatformStore(fixture.Options, DelegateProbe.AllStored, clock: CallerRetentionClock.Instance);
+        Assert.True(await retention.CompleteDeletionAsync(replicaId, token, due, default));
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            var chain = await context.BackupChains.SingleAsync(item => item.JobId == job.Id);
+            Assert.Equal(BackupChainAdmissionState.Broken, chain.AdmissionState);
+        }
+
+        var health = await HealthAsync(agent.TenantId, job.Id, due);
+        Assert.Equal(BackupHealthState.Degraded, health.State);
+        Assert.Equal("chain_broken", health.Factors.Freshness.Reason);
+    }
     private async Task<BackupJobHealth> HealthAsync(TenantId tenantId, Guid jobId, DateTimeOffset now)
     {
         var store = new PostgreSqlBackupHealthStore(fixture.Options, new MutableTenantContext(tenantId), new AgentConnectivityOptions());
@@ -834,10 +914,10 @@ public sealed class BackupChainPersistenceTests(PostgreSqlFixture fixture) : ICl
         return claim;
     }
 
-    private async Task<BackupJob> AddChainJobAsync(BackupStoreHarness harness, StoreAgent agent)
+    private async Task<BackupJob> AddChainJobAsync(BackupStoreHarness harness, StoreAgent agent, string database = "Database")
     {
         var connection = await BackupStoreHarness.EnsureConnectionAsync(fixture, agent.TenantId, "local");
-        var configuration = new BackupConfiguration(DatabaseEngines.MsSql, "Database", "localhost", null, true, null,
+        var configuration = new BackupConfiguration(DatabaseEngines.MsSql, database, "localhost", null, true, null,
             true, false, "default", "", false, "Preferred", "Preferred")
         { Destinations = [new BackupDestination("local", connection.Id, true) { StorageExecutionLocation = BackupStorageExecutionLocation.Backend }] };
         BackupSchedule Schedule() => BackupSchedule.Create(true, "0 * * * *", "UTC", null, T0);

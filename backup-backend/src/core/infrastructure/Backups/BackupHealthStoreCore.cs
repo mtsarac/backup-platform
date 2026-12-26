@@ -41,7 +41,7 @@ internal sealed class BackupHealthStoreCore(Func<TenantId?, PlatformDbContext> o
                     select new { restore.Status, restore.CompletedAt }).FirstOrDefault(),
                 ChainState = CurrentChainQuery.AppliesTo(job)
                     ? db.BackupChains.AsNoTracking().Where(chain => chain.TenantId == tenantId && chain.JobId == job.Id
-                        && chain.DatabaseName == job.Configuration.Database)
+                        && chain.DatabaseName.ToLower() == job.Configuration.Database.ToLower())
                         .OrderByDescending(CurrentChainQuery.IsActive).ThenByDescending(chain => chain.CreatedAt).ThenByDescending(chain => chain.Id)
                         .Select(chain => (BackupChainAdmissionState?)chain.AdmissionState).FirstOrDefault()
                     : (BackupChainAdmissionState?)null
