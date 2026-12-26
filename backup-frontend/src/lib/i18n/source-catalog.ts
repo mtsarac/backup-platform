@@ -1643,6 +1643,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Geri çekilme": {"tr":"Geri çekilme","en":"Backoff"},
   "Otomatik silme kapalı": {"tr":"Otomatik silme kapalı","en":"Automatic deletion disabled"},
   "Silme bekleme süresi": {"tr":"Silme bekleme süresi","en":"Deletion grace period"},
+  "{0} (yedekleme sırasındaki ayar)": {"tr":"{0} (yedekleme sırasındaki ayar)","en":"{0} (setting at backup time)"},
   "İş": {"tr":"İş","en":"Job"},
   "Deneme": {"tr":"Deneme","en":"Attempt"},
   "Yedekleme geçmişi": {"tr":"Yedekleme geçmişi","en":"Backup history"},

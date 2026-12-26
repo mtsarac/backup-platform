@@ -1,3 +1,5 @@
+using BackupPlatform.Application.Backups;
+
 using BackupPlatform.Domain.Backups;
 
 namespace BackupPlatform.UnitTests;
@@ -132,7 +134,7 @@ public sealed class RetentionArtifactDomainTests
         var token = Guid.NewGuid();
         var cancelledAt = running.DeleteAfter!.Value;
         Assert.True(running.BeginDelete(token, "node-a", cancelledAt, Lease));
-        Assert.Equal(2, artifact.CancelDelete(cancelledAt, null));
+        Assert.Equal(2, artifact.CancelDelete(cancelledAt, Policy));
         Assert.Null(artifact.RetentionPinnedAt);
 
         Assert.Equal(2, Apply(artifact, Expiry));
@@ -196,7 +198,7 @@ public sealed class RetentionArtifactDomainTests
         var artifact = Artifact(replicas: 2);
         artifact.RequestDelete(Expiry.AddDays(-5), Guid.NewGuid());
 
-        Assert.Equal(2, artifact.CancelDelete(Expiry.AddDays(-4), null));
+        Assert.Equal(2, artifact.CancelDelete(Expiry.AddDays(-4), Policy));
 
         Assert.Null(artifact.RetentionPinnedAt);
         Assert.All(artifact.Replicas, replica =>
@@ -337,4 +339,44 @@ public sealed class RetentionArtifactDomainTests
 
     private static int Apply(BackupArtifact artifact, DateTimeOffset now) =>
         artifact.ApplyRetention(now, artifact.Replicas.Select(replica => replica.Id).ToHashSet());
+
+    [Fact]
+    public void RunViewArtifactDateUsesTheCurrentPolicy()
+    {
+        var run = RetentionDomain.NewRun(Policy, RetentionDomain.Accepted.AddMinutes(-5));
+        RetentionDomain.Complete(run, RetentionDomain.Accepted, RetentionDomain.Accepted.AddMinutes(-5));
+        var view = BackupOrchestrator.ToView(run, RetentionDomain.Policy(TimeSpan.FromDays(3), Grace));
+        Assert.Equal(RetentionDomain.Accepted.AddDays(3), Assert.Single(Assert.Single(view.Attempts).Artifacts).RetentionExpiresAt);
+    }
+
+    [Fact]
+    public void ViewDateIsOmittedForPinnedUnsuccessfulAndDeletedBackups()
+    {
+        var available = Artifact();
+        Assert.Equal(Expiry, BackupOrchestrator.ToView(available, Policy).RetentionExpiresAt);
+
+        available.RequestDelete(Expiry.AddDays(1), null, BackupDeleteReason.Manual);
+        available.CancelDelete(Expiry.AddDays(1), Policy);
+        Assert.NotNull(available.RetentionPinnedAt);
+        Assert.Null(BackupOrchestrator.ToView(available, Policy).RetentionExpiresAt);
+
+        var deleted = Artifact();
+        deleted.RequestDelete(Expiry.AddDays(1), null, BackupDeleteReason.Manual);
+        var replica = deleted.Replicas[0];
+        var token = Claim(replica);
+        Assert.True(replica.CompleteDelete(token, Expiry.AddDays(1)));
+        Assert.Equal(BackupArtifactState.Deleted, deleted.State);
+        Assert.Null(BackupOrchestrator.ToView(deleted, Policy).RetentionExpiresAt);
+
+        var run = RetentionDomain.NewRun(Policy, RetentionDomain.Accepted.AddMinutes(-1));
+        var lease = BackupRunTestSupport.Begin(run, RetentionDomain.Accepted.AddMinutes(-1));
+        var unsuccessful = new BackupArtifact(Guid.NewGuid(), run.TenantId, run.CurrentAttempt.Id, 100,
+            new string('a', 64), new string('b', 64), "sha256", RetentionDomain.Accepted.AddMinutes(-1), "{}", "{}");
+        unsuccessful.AddReplica(new BackupReplica(Guid.NewGuid(), unsuccessful.TenantId, unsuccessful.Id, "local", "default", "orphan", 100,
+            new string('b', 64), "sha256", "Unverified", "None", RetentionDomain.Accepted.AddMinutes(-1), null,
+            executionLocation: BackupStorageExecutionLocation.Backend));
+        run.Complete(lease, RetentionDomain.Accepted, new BackupPlatform.Domain.Backups.BackupCompletion(BackupStatus.Failed, "StorageUnavailable", unsuccessful));
+        Assert.Null(BackupOrchestrator.ToView(unsuccessful, Policy).RetentionExpiresAt);
+    }
 }
+

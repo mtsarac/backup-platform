@@ -7,7 +7,7 @@ using BackupPlatform.Domain.Identity;
 namespace BackupPlatform.Application.Backups;
 
 public sealed record BackupArtifactRecord(BackupArtifact Artifact, Guid RunId, Guid JobId,
-    string? JobName = null, string? DatabaseName = null, string? AgentName = null, Guid? AgentId = null, BackupConfiguration? Snapshot = null, BackupRetentionPolicy? RetentionPolicy = null);
+    string? JobName, string? DatabaseName, string? AgentName, Guid? AgentId, BackupConfiguration? Snapshot, BackupRetentionPolicy? RetentionPolicy);
 
 public sealed record BackupArtifactQuery(ListQuery List, Guid? JobId = null, Guid? AgentId = null, string? State = null,
     DateTimeOffset? From = null, DateTimeOffset? To = null);

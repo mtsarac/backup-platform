@@ -352,7 +352,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
     {
         var waiting = artifact.Replicas.Where(r => r.DeleteAfter is not null && r.Status is BackupReplicaStatus.DeletePending or BackupReplicaStatus.DeleteFailed or BackupReplicaStatus.Deleting).ToArray();
         return new(artifact.Id, artifact.SizeBytes, artifact.SourceChecksum, artifact.ArtifactChecksum, artifact.ChecksumAlgorithm, artifact.CreatedAt,
-            artifact.Replicas.Select(ToView).ToArray(), artifact.State.ToString(), artifact.AcceptedAt, retention?.ExpiresAt(artifact.FinishedAt), artifact.RetentionPinnedAt,
+            artifact.Replicas.Select(ToView).ToArray(), artifact.State.ToString(), artifact.AcceptedAt, artifact.RetentionExpiresAt(retention), artifact.RetentionPinnedAt,
             waiting.Length == 0 ? null : waiting.Min(r => r.DeleteAfter), waiting.OrderBy(r => r.DeleteAfter).FirstOrDefault()?.DeleteReason?.ToString(),
             runId, jobId, artifact.AttemptId, CancelDeleteAllowed: artifact.Replicas.Any(replica => replica.Status == BackupReplicaStatus.DeletePending && replica.VerificationState == "Verified"), BackupType: artifact.BackupType,
             BackupMetadata: BackupMetadataProjection.Read(artifact.SourceMetadataJson, artifact.AppliedOptionsJson),
@@ -381,7 +381,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
     private static BackupOverlapPolicy ResolveOverlap(CreateBackupJobRequest request) =>
         request.OverlapPolicy is null ? BackupOverlapPolicy.Skip : ToDomain(request.OverlapPolicy);
 
-    public static BackupRunView ToView(BackupRun run, BackupRetentionPolicy? retention = null)
+    public static BackupRunView ToView(BackupRun run, BackupRetentionPolicy? retention)
     {
         var lastFailure = run.Attempts.Where(a => a.Status is BackupStatus.Failed or BackupStatus.AgentLost).OrderBy(a => a.Number).LastOrDefault();
         var retry = new BackupRetryView(run.RetryPolicy.MaxAttempts, run.CurrentAttemptNumber, run.RetryState.ToString(), run.NextAttemptAt,

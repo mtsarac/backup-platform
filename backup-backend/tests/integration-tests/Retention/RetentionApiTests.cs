@@ -323,6 +323,39 @@ public sealed class RetentionApiTests(PostgreSqlFixture fixture) : IClassFixture
         Assert.Equal(HttpStatusCode.NotFound, unknownDelete.StatusCode);
     }
 
+    [Fact]
+    public async Task StartAnswerReplayCarriesTheCurrentRetentionDate()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        await using var scenario = await CreateAsync(fixture, WorkerConfiguration(root));
+        var jobId = await CreateJobAsync(scenario, Policy(true, 7 * 86400d, 3600));
+        const string key = "start-replay-retention-date";
+        using var started = await scenario.StartRawAsync(jobId, key);
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+        var runId = AgentWorld.ReadJson(started).GetProperty("id").GetGuid();
+        var claim = await scenario.ClaimAsync();
+        Assert.Equal(runId, claim.RunId);
+        await scenario.StartAttemptAsync(claim);
+        var objectKey = ManagedKey(scenario, jobId, claim);
+        var path = Path.Combine(root, objectKey.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, new string('b', 1024));
+        var request = scenario.SuccessRequest(claim);
+        using var completed = await scenario.CompleteRawAsync(claim, request with
+        {
+            Artifact = request.Artifact! with { Replicas = [request.Artifact!.Replicas[0] with { Key = objectKey }] }
+        });
+        Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
+        var acceptedAt = ArtifactOf(await scenario.RunAsync(runId)).GetProperty("acceptedAt").GetDateTimeOffset();
+
+        using var changed = await PutRetentionAsync(scenario, jobId, Policy(true, 3 * 86400d, 3600));
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+
+        using var replayed = await scenario.StartRawAsync(jobId, key);
+        Assert.Equal(HttpStatusCode.OK, replayed.StatusCode);
+        Assert.Equal(acceptedAt.AddDays(3), ArtifactOf(AgentWorld.ReadJson(replayed)).GetProperty("retentionExpiresAt").GetDateTimeOffset());
+    }
+
     private static (bool Enabled, double Keep, double Grace) Read(JsonElement view)
     {
         var retention = view.GetProperty("retention");

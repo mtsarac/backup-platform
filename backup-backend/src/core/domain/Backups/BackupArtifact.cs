@@ -206,6 +206,9 @@ public sealed class BackupArtifact : ITenantOwned
 
     public bool HasExpired(DateTimeOffset now, BackupRetentionPolicy retention) =>
         retention.ExpiresAt(FinishedAt) is { } expires && expires < now;
+    public DateTimeOffset? RetentionExpiresAt(BackupRetentionPolicy? retention) =>
+        retention is not null && RetentionPinnedAt is null && State is not (BackupArtifactState.Deleted or BackupArtifactState.Unverified)
+            && Replicas.Any(replica => replica.VerificationState == "Verified") ? retention.ExpiresAt(FinishedAt) : null;
 
     public BackupArtifactState State =>
         _replicas.Any(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified") ? BackupArtifactState.Available

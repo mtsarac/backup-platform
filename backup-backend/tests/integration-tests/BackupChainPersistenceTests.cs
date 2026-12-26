@@ -757,7 +757,7 @@ public sealed class BackupChainPersistenceTests(PostgreSqlFixture fixture) : ICl
         var run = await store.GetRunAsync(job.TenantId, claim.Run.Id, default);
         Assert.Equal(BackupStatus.Failed, run!.Status);
         Assert.Equal(BackupFailureCodes.ChainAnchorMissing, run.TerminalReason);
-        Assert.StartsWith("The full backup this one builds on", BackupOrchestrator.ToView(run).Reason);
+        Assert.StartsWith("The full backup this one builds on", BackupOrchestrator.ToView(run, null).Reason);
         await using var audit = fixture.CreatePlatformContext();
         var completed = await audit.AuditEvents.SingleAsync(item => item.Action == AuditActions.BackupRunCompleted && item.TargetId == run.Id.ToString("D"));
         Assert.Contains(BackupFailureCodes.ChainAnchorMissing, completed.DetailsJson);
