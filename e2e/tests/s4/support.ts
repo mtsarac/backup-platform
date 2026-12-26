@@ -181,7 +181,6 @@ export async function createFileJobViaWizard(page: Page, active: Active, name: s
   await page.getByRole('combobox', { name: 'Yedekleme bilgisayarı' }).click()
   await page.getByRole('option', { name: new RegExp(active.name) }).click()
   await page.getByRole('combobox', { name: 'Kaynak klasörü' }).click()
-  if (process.env.S4_ROOT_SCREENSHOT) await page.screenshot({ path: process.env.S4_ROOT_SCREENSHOT })
   const rootOptions = page.getByRole('option', { name: /s4-source/ })
   await (await rootOptions.count() > 1 ? rootOptions.filter({ hasText: reference }).first() : rootOptions.first()).click()
   await page.getByRole('button', { name: 'Aç: s4-source klasörü' }).click()
