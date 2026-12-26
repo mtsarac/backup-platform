@@ -19,8 +19,8 @@ for (const engine of engines) {
       const name = `e2e-s4-${database}`
       await discoverConfigureAndRun(page, active, engine, credential, database, name)
       await page.goto(`/tenants/${active.tenantId}/backup-runs`)
-      await expect(page.getByRole('link', { name })).toBeVisible()
-      await page.getByRole('link', { name }).click()
+      await expect(page.getByRole('button', { name })).toBeVisible()
+      await page.getByRole('button', { name }).click()
       await page.getByRole('link', { name: 'Geri yükle', exact: true }).click()
       await page.getByLabel('Yeni veritabanı adı').fill(restored)
       await page.getByRole('button', { name: 'Devam et →' }).click()
@@ -56,7 +56,7 @@ for (const engine of engines) {
       await page.getByRole('checkbox', { name: 'Bağlantıyı şifrele' }).uncheck()
       await page.getByLabel('Veritabanı kullanıcı adı').fill(credential.user, { timeout: 5_000 })
       await page.getByLabel('Veritabanı parolası').fill(credential.password)
-      for (let i = 0; i < 4 && !(await page.getByRole('heading', { name: /Adım 4 \/ 4/ }).isVisible()); i++) {
+      for (let i = 0; i < 8 && !(await page.getByRole('heading', { name: /Adım 4 \/ 4/ }).isVisible()); i++) {
         await page.getByRole('button', { name: 'İleri' }).click()
       }
       await expect(page.getByRole('heading', { name: /Adım 4 \/ 4/ })).toBeVisible({ timeout: 30_000 })
