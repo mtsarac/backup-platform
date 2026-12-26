@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { type Api } from '../../api'
+import { Api } from '../../api'
 import { state } from '../../state'
-import { ensureAgent, seedJob, seedS3, triggerAndWaitRun } from './fixture'
+import { account, ensureAgent, seedJob, seedS3, triggerAndWaitRun } from './fixture'
 import { FILE_SOURCE, seedFileSource } from './files'
 import { signIn, tenantPath, watch } from './ui'
 
@@ -126,9 +126,16 @@ test('UserAdmin creates, extends, and revokes a BackupShare; PlatformAdmin sees 
   await page.goto(tenantPath(tenantId, 'backup-shares'))
   const tenantRow = page.getByRole('row', { name: new RegExp(shareReason) })
   await expect(tenantRow).toContainText('Aktif')
+  const shareApi = await Api.signIn(account)
+  const sharesBefore: any[] = await shareApi.call('GET', `/api/tenants/${tenantId}/backup-shares`)
+  const expiryBefore = Date.parse(sharesBefore.find((s: any) => s.reason === shareReason).expiresAtUtc)
   await tenantRow.getByRole('button', { name: /^İşlemler/ }).click()
   await page.getByRole('menuitem', { name: 'Süreyi uzat' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Süreyi uzat' }).click()
+  await expect(page.getByText('Paylaşım başarıyla uzatıldı.')).toBeVisible()
+  const sharesAfter: any[] = await shareApi.call('GET', `/api/tenants/${tenantId}/backup-shares`)
+  expect(Date.parse(sharesAfter.find((s: any) => s.reason === shareReason).expiresAtUtc)).toBeGreaterThan(expiryBefore)
+  await shareApi.dispose()
 
   // PlatformAdmin sees the share on /platform/shares and initiates a download attempt
   const adminCtx = await browser.newContext({ ignoreHTTPSErrors: true })
