@@ -61,15 +61,26 @@ internal sealed class AgentFileBrowseHandler(BackupPlatform.BackupProviders.File
             }).ToArray();
             return Task.FromResult(new FileBrowseCompletion { Succeeded = true, Entries = mapped, Truncated = listing.Truncated });
         }
-        catch (ArgumentException)
+        catch (ArgumentException exception)
         {
-            return Task.FromResult(new FileBrowseCompletion { ErrorCode = FileBrowseFailureCodes.InvalidPath });
+            var code = exception.Data[BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser.FailureCodeDataKey] is string mapped
+                ? mapped
+                : FileBrowseFailureCodes.InvalidPath;
+            return Task.FromResult(new FileBrowseCompletion { ErrorCode = code });
         }
         catch (Exception error) when (BackupPlatform.BackupProviders.FileSystem.FileErrorClassification.IsAccessDenied(error))
         {
             return Task.FromResult(new FileBrowseCompletion { ErrorCode = FileBrowseFailureCodes.AccessDenied });
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (FileNotFoundException)
+        {
+            return Task.FromResult(new FileBrowseCompletion { ErrorCode = FileBrowseFailureCodes.SourceGone });
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return Task.FromResult(new FileBrowseCompletion { ErrorCode = FileBrowseFailureCodes.FolderGone });
+        }
+        catch (IOException)
         {
             return Task.FromResult(new FileBrowseCompletion { ErrorCode = FileBrowseFailureCodes.Unavailable });
         }

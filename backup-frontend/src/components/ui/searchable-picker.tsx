@@ -12,9 +12,9 @@ export interface PickerOption {
   description?: string
 }
 
-export function SearchablePicker({ label, options, value, onChange, selectedLabel, placeholder, disabled, onSearchChange, error }: {
+export function SearchablePicker({ label, options, value, onChange, selectedLabel, placeholder, disabled, required, onSearchChange, error }: {
   label: string; options: readonly PickerOption[]; value: string; onChange: (value: string) => void
-  selectedLabel?: string; placeholder?: string; disabled?: boolean; onSearchChange?: (query: string) => void; error?: string
+  selectedLabel?: string; placeholder?: string; disabled?: boolean; required?: boolean; onSearchChange?: (query: string) => void; error?: string
 }) {
   useLanguage()
   const id = useId()
@@ -48,7 +48,7 @@ export function SearchablePicker({ label, options, value, onChange, selectedLabe
   }
 
   return <div className="relative block min-w-0 space-y-1 text-sm font-medium text-foreground">
-    <label id={`${id}-label`} htmlFor={id}>{tx(label)}</label>
+    <label id={`${id}-label`} htmlFor={id} className={cn(required && 'required-mark')}>{tx(label)}</label>
     <div className="relative">
       <input ref={input} id={id} role="combobox" aria-expanded={listed} aria-controls={listed ? `${id}-list` : undefined} aria-autocomplete="list" autoComplete="off"
         aria-activedescendant={activeId} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined}

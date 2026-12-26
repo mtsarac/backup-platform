@@ -130,4 +130,64 @@ public sealed class FileBrowseStoreTests
         Assert.Equal("pending", after.Status);
         Assert.False(after.Cached);
     }
+    [Fact]
+    public void Duplicate_open_create_directory_returns_the_existing_record()
+    {
+        var store = new FileBrowseStore(new FakeTimeProvider());
+        var first = store.CreateDirectory(Tenant, Agent, "files", "docs", "new-folder");
+        Assert.Equal(first.Id, store.CreateDirectory(Tenant, Agent, "files", "docs", "new-folder").Id);
+        var claim = store.Claim(Tenant, Agent);
+        Assert.NotNull(claim);
+        Assert.Equal(first.Id, claim.TaskId);
+        Assert.Equal(first.Id, store.CreateDirectory(Tenant, Agent, "files", "docs", "new-folder").Id);
+        Assert.NotEqual(first.Id, store.CreateDirectory(Tenant, Agent, "files", "docs", "other-folder").Id);
+    }
+
+    [Fact]
+    public void Create_directory_completion_must_match_the_requested_name_and_path()
+    {
+        var store = new FileBrowseStore(new FakeTimeProvider());
+        var nested = store.CreateDirectory(Tenant, Agent, "files", "docs", "child");
+        _ = store.Claim(Tenant, Agent);
+        Assert.True(store.Complete(Tenant, Agent, nested.Id,
+            new FileBrowseCompletion
+            {
+                Succeeded = true,
+                Entries = [new FileBrowseEntry { Name = "child", RelativePath = "docs/child", IsDirectory = true }]
+            }));
+        Assert.Equal("completed", store.Get(Tenant, nested.Id)!.Status);
+
+        FileBrowseEntry[] mismatches =
+        [
+            new() { Name = "other", RelativePath = "docs/other", IsDirectory = true },
+            new() { Name = "child", RelativePath = "child", IsDirectory = true },
+            new() { Name = "child", RelativePath = "docs/child", IsDirectory = false }
+        ];
+        foreach (var entry in mismatches)
+        {
+            var create = store.CreateDirectory(Tenant, Agent, "files", "docs", "child");
+            _ = store.Claim(Tenant, Agent);
+            Assert.True(store.Complete(Tenant, Agent, create.Id,
+                new FileBrowseCompletion { Succeeded = true, Entries = [entry] }));
+            var failed = store.Get(Tenant, create.Id)!;
+            Assert.Equal("failed", failed.Status);
+            Assert.Equal(FileBrowseFailureCodes.InvalidPath, failed.ErrorCode);
+        }
+    }
+
+    [Fact]
+    public void Create_directory_expires_before_the_frontend_gives_up()
+    {
+        Assert.True(FileBrowseStore.CreateDirectoryPendingLifetime <= TimeSpan.FromSeconds(60));
+        var time = new FakeTimeProvider();
+        var store = new FileBrowseStore(time);
+        var browse = store.Create(Tenant, Agent, FileBrowseKinds.Entries, "files", "");
+        var create = store.CreateDirectory(Tenant, Agent, "files", "", "folder");
+        time.Advance(FileBrowseStore.CreateDirectoryPendingLifetime + TimeSpan.FromSeconds(1));
+        var expired = store.Get(Tenant, create.Id)!;
+        Assert.Equal("failed", expired.Status);
+        Assert.Equal(FileBrowseFailureCodes.Timeout, expired.ErrorCode);
+        Assert.Equal("pending", store.Get(Tenant, browse.Id)!.Status);
+        Assert.Equal(browse.Id, store.Claim(Tenant, Agent)!.TaskId);
+    }
 }

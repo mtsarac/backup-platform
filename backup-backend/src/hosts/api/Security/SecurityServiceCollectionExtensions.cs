@@ -378,6 +378,7 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<BackupPlatform.Api.Storage.WorkspaceMoveEngine>();
         services.AddHostedService<BackupPlatform.Api.Storage.WorkspaceMoveWorker>();
         services.AddScoped<BackupPlatform.Api.Storage.StorageAreaAdministrationService>();
+        services.TryAddSingleton<BackupPlatform.Api.Storage.StorageAreaFolderPolicy>();
         services.TryAddSingleton<BackupPlatform.Api.Storage.StorageAreaMountedFolderDiscovery>();
         services.TryAddSingleton(provider =>
         {

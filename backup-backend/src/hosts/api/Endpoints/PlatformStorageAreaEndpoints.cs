@@ -49,8 +49,18 @@ public static class PlatformStorageAreaEndpoints
     private static async Task<IResult> ListAsync(StorageAreaAdministrationService service, CancellationToken cancellationToken) =>
         Results.Ok(new StorageAreaListResponse(await service.ListAsync(cancellationToken)));
 
-    private static IResult MountedFolders(StorageAreaMountedFolderDiscovery discovery) =>
-        Results.Ok(new StorageAreaMountedFolderListResponse(discovery.List()));
+    private static async Task<IResult> MountedFolders(StorageAreaMountedFolderDiscovery discovery, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Results.Ok(new StorageAreaMountedFolderListResponse(await discovery.ListAsync(cancellationToken)));
+        }
+        catch (StorageAreaMountInfoException) { return MountInfoUnavailable(); }
+    }
+
+    private static IResult MountInfoUnavailable() =>
+        Results.Json(new { error = "mount_info_unavailable", message = "Could not read the container mount table." },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
 
     private static async Task<IResult> GetAsync(Guid areaId, StorageAreaAdministrationService service, CancellationToken cancellationToken)
     {
@@ -62,9 +72,14 @@ public static class PlatformStorageAreaEndpoints
         StorageAreaRequest? request, ICurrentUser user, StorageAreaAdministrationService service, CancellationToken cancellationToken)
     {
         if (user.UserId is not { } actor) return Results.Unauthorized();
-        var creation = await service.CreateAsync(
-            request?.Name, request?.RootDirectory, request?.ReservedFreeBytes, request?.Enabled,
-            request?.MountCheck?.Required, request?.MountCheck?.Source, actor, cancellationToken);
+        StorageAreaCreation creation;
+        try
+        {
+            creation = await service.CreateAsync(
+                request?.Name, request?.RootDirectory, request?.ReservedFreeBytes, request?.Enabled,
+                request?.MountCheck?.Required, request?.MountCheck?.Source, actor, cancellationToken);
+        }
+        catch (StorageAreaMountInfoException) { return MountInfoUnavailable(); }
         return creation is { Outcome: StorageAreaOutcome.Created, Area: { } area }
             ? Results.Json(await service.ViewAsync(area, cancellationToken), statusCode: StatusCodes.Status201Created)
             : Failure(creation);
@@ -78,7 +93,12 @@ public static class PlatformStorageAreaEndpoints
             request?.Name, request?.RootDirectory, request?.ReservedFreeBytes, request?.Enabled,
             request?.ClearReservedFreeBytes == true,
             request?.MountCheck is not null, request?.MountCheck?.Required, request?.MountCheck?.Source);
-        var update = await service.UpdateAsync(areaId, edit, actor, cancellationToken);
+        StorageAreaCreation update;
+        try
+        {
+            update = await service.UpdateAsync(areaId, edit, actor, cancellationToken);
+        }
+        catch (StorageAreaMountInfoException) { return MountInfoUnavailable(); }
         return update is { Outcome: StorageAreaOutcome.Updated, Area: { } area }
             ? Results.Ok(await service.ViewAsync(area, cancellationToken))
             : Failure(update);
@@ -133,6 +153,7 @@ public static class PlatformStorageAreaEndpoints
         if (change.Outcome == StorageAreaOutcome.AreaNotFound) return NotFound();
         var error = change.Outcome switch
         {
+            StorageAreaOutcome.PathNotAllowed => "path_not_allowed",
             StorageAreaOutcome.InvalidPath => "invalid_path",
             StorageAreaOutcome.PathNotDirectory => "path_not_directory",
             StorageAreaOutcome.PathNotWritable => "path_not_writable",

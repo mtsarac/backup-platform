@@ -1,4 +1,5 @@
 using BackupPlatform.BackupProviders.FileSystem;
+using BackupPlatform.Contracts.Files;
 
 namespace BackupPlatform.UnitTests.Backup;
 
@@ -192,6 +193,55 @@ public sealed class FileSourceBrowserTests
             Assert.Throws<ArgumentException>(() => browser.CreateDirectory("files", "docs", "a/b", default));
             Assert.Throws<ArgumentException>(() => browser.CreateDirectory("files", "docs", "..", default));
             Assert.Throws<ArgumentException>(() => browser.CreateDirectory("files", "../outside", "x", default));
+        }
+        finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
+    }
+
+    [Fact]
+    public void Create_directory_flags_unknown_source_and_missing_parent()
+    {
+        var root = NewRoot(out var outside);
+        try
+        {
+            var browser = Browser(root);
+            var unknown = Assert.Throws<ArgumentException>(() => browser.CreateDirectory("gone", "", "folder", default));
+            Assert.Equal(FileBrowseFailureCodes.SourceGone, unknown.Data[FileSourceBrowser.FailureCodeDataKey]);
+            var missingParent = Assert.Throws<ArgumentException>(() => browser.CreateDirectory("files", "missing", "folder", default));
+            Assert.Equal(FileBrowseFailureCodes.FolderGone, missingParent.Data[FileSourceBrowser.FailureCodeDataKey]);
+        }
+        finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
+    }
+
+    [LinuxFact]
+    public void Create_directory_enforces_255_bytes_and_allows_reserved_windows_names_on_linux()
+    {
+        var root = NewRoot(out var outside);
+        try
+        {
+            var browser = Browser(root);
+            var turkish = new string('ç', 130);
+            Assert.Equal(260, System.Text.Encoding.UTF8.GetByteCount(turkish));
+            Assert.Throws<ArgumentException>(() => browser.CreateDirectory("files", "", turkish, default));
+            var created = browser.CreateDirectory("files", "", "Con", default);
+            Assert.Equal("Con", created.Name);
+            Assert.True(Directory.Exists(Path.Combine(root, "Con")));
+        }
+        finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
+    }
+
+    [Fact]
+    public void Drive_space_matches_the_path_before_checking_any_drive()
+    {
+        var root = NewRoot(out var outside);
+        try
+        {
+            var unavailable = new DriveInfo("/bp-no-such-drive-" + Guid.NewGuid().ToString("N"));
+            var match = FileSourceBrowser.MatchDrive(root, [unavailable, new DriveInfo("/")]);
+            Assert.Equal("/", match?.RootDirectory.FullName);
+            var (total, free) = FileSourceBrowser.DriveSpaceOf(root, [unavailable, new DriveInfo("/")]);
+            Assert.NotNull(total);
+            Assert.NotNull(free);
+            Assert.True(total > 0);
         }
         finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
     }

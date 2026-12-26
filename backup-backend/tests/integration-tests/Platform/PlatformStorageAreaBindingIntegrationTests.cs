@@ -17,8 +17,13 @@ public sealed class PlatformStorageAreaBindingIntegrationTests(PostgreSqlFixture
 
     private static string CreateRoot()
     {
-        var root = Path.Combine(Path.GetTempPath(), "bp-bindings-" + Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "bp-tests", "bp-bindings-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
+        File.WriteAllLines(Path.Combine(root, "test-mountinfo"),
+        [
+            "21 1 0:21 / / rw,relatime - overlay overlay rw",
+            $"33 21 8:16 / {root} rw,relatime - ext4 /dev/sdb1 rw"
+        ]);
         return root;
     }
 
@@ -36,7 +41,7 @@ public sealed class PlatformStorageAreaBindingIntegrationTests(PostgreSqlFixture
 
     private static string UniqueName(string prefix = "Area") => $"{prefix} {Guid.NewGuid():N}";
 
-    private static async Task<(AgentWorld World, BrowserSession Admin, Account Account)> StartAsync(PostgreSqlFixture fixture)
+    private async Task<(AgentWorld World, BrowserSession Admin, Account Account)> StartAsync(PostgreSqlFixture fixture)
     {
         await using (var context = fixture.CreatePlatformContext())
         {
@@ -45,7 +50,8 @@ public sealed class PlatformStorageAreaBindingIntegrationTests(PostgreSqlFixture
         }
         var world = await AgentWorld.CreateAsync(fixture, configuration: new Dictionary<string, string?>
         {
-            ["Storage:Areas:CatalogRefreshSeconds"] = "1"
+            ["Storage:Areas:CatalogRefreshSeconds"] = "1",
+            ["Storage:Areas:MountInfoPath"] = Path.Combine(_root, "test-mountinfo")
         });
         var account = await world.SeedUserAsync(platformAdmin: true);
         return (world, await world.SignInAsync(account), account);
