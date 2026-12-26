@@ -23,7 +23,7 @@ function subscribe(listener: () => void) {
 }
 
 function getBucketedNowMs() {
-  return Math.floor(Date.now() / TICK_INTERVAL_MS) * TICK_INTERVAL_MS
+  return Math.ceil(Date.now() / TICK_INTERVAL_MS) * TICK_INTERVAL_MS
 }
 
 export function RelativeTime({ value }: { value: string | null | undefined }) {
