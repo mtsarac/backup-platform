@@ -134,7 +134,7 @@ public sealed class S3MultipartGrantIntegrationTests(PostgreSqlFixture fixture) 
                 }
             };
 
-            var payload = new byte[9 * 1024 * 1024];
+            var payload = new byte[16 * 1024 * 1024];
             Random.Shared.NextBytes(payload);
             var checksum = ContentChecksum.Sha256(SHA256.HashData(payload));
             var key = new StorageObjectKey(ManagedBackupLayout.AttemptScope(scenario.Setup.Tenant.Id.Value, jobId, runId, claim.AttemptId)
