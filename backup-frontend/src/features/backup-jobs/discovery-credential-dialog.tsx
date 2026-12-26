@@ -1,5 +1,5 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { CheckField } from '@/components/ui/check-field'
 import { FormDialog } from '@/components/ui/form-dialog'
 import { useSaveCredential, useVerifyInstance } from '@/features/discovery/hooks'
@@ -9,8 +9,9 @@ import { loginErrors } from './database-login-validation'
 import type { DatabaseLogin } from './types'
 import { runDesktopAction } from '@/lib/desktop-only'
 
-export function DiscoveryCredentialDialog({ instance, onClose }: { instance: DiscoveryInstanceDetail; onClose: () => void }) {
+export function DiscoveryCredentialDialog({ instance, onClose, finalFocus }: { instance: DiscoveryInstanceDetail; onClose: () => void; finalFocus?: () => boolean }) {
   useLanguage()
+  const warningId = useId()
   const save = useSaveCredential(instance.id)
   const verify = useVerifyInstance()
   const isMssql = instance.engine === 'mssql'
@@ -48,13 +49,14 @@ export function DiscoveryCredentialDialog({ instance, onClose }: { instance: Dis
     pending={pending}
     error={save.error ?? verify.error}
     onSubmit={submit}
-    onClose={onClose}>
+    onClose={onClose}
+    finalFocus={finalFocus}>
     {usesPassword && <DatabaseLoginFields idPrefix="wizard-credential" login={login} hasStored={hasStored} errors={errors} onChange={setLogin} />}
     {isMssql && <CheckField label={tx("Windows hesabıyla giriş yap")} checked={integrated} onChange={event => setIntegrated(event.target.checked)} />}
-    <CheckField label={tx("Bağlantıyı şifrele")} checked={encrypt} onChange={event => setEncrypt(event.target.checked)} />
+    <CheckField label={tx("Bağlantıyı şifrele")} checked={encrypt} onChange={event => { const next = event.target.checked; setEncrypt(next); if (!next) setTrust(false) }} />
     <div>
-      <CheckField label={tx("Bu sunucunun sertifikasına yine de güven")} checked={trust} onChange={event => setTrust(event.target.checked)} />
-      <p className="text-sm text-muted-foreground">{tx("Bu sunucunun kimliği doğrulanamaz; yalnızca kendi sunucunuz olduğundan eminseniz açın.")}</p>
+      <CheckField label={tx("Bu sunucunun sertifikasına yine de güven")} checked={trust} aria-describedby={warningId} onChange={event => setTrust(event.target.checked)} />
+      <p id={warningId} className="text-sm text-muted-foreground">{tx("Bu sunucunun kimliği doğrulanamaz; yalnızca kendi sunucunuz olduğundan eminseniz açın.")}</p>
     </div>
   </FormDialog>
 }

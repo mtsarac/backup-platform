@@ -48,9 +48,8 @@ describe('manual database source', () => {
     expect(setConfiguration).toHaveBeenCalledWith(expect.objectContaining({ encrypt: false }))
   })
 
-  it('resets certificate trust when the host or port changes and offers the choice there', () => {
+  it('resets certificate trust when the host or port changes', () => {
     const setConfiguration = manual({ engine: 'mssql', integratedSecurity: true, encrypt: true, trustServerCertificate: true, host: 'sql01', port: 1433 })
-    expect(screen.getByRole('checkbox', { name: 'Bu sunucunun sertifikasına yine de güven' })).toBeChecked()
     fireEvent.change(screen.getByLabelText(/^SQL Server ana/), { target: { value: 'sql02' } })
     expect(setConfiguration).toHaveBeenLastCalledWith(expect.objectContaining({ host: 'sql02', trustServerCertificate: false }))
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Bağlantı noktası' }), { target: { value: '1434' } })

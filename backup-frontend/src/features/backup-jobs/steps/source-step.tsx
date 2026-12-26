@@ -63,7 +63,6 @@ export function DatabaseSourceGroup({ configuration, errors, onChange }: GroupPr
     <div className="md:col-span-2">
       {check('Bağlantıyı şifrele', configuration.encrypt, encrypt => onChange({ ...configuration, encrypt, ...(!encrypt ? { trustServerCertificate: false } : {}) }))}
       {!configuration.encrypt && <p className="text-sm text-muted-foreground">{tx('Kapatırsanız parola ağda korunmadan gidebilir; yalnızca TLS desteklemeyen sunucular için kapatın.')}</p>}
-      {check('Bu sunucunun sertifikasına yine de güven', configuration.trustServerCertificate, trustServerCertificate => onChange({ ...configuration, trustServerCertificate }), !configuration.encrypt)}
     </div>
     <p className="text-sm text-muted-foreground md:col-span-2">{isPg ? tx("Parola şifrelenerek saklanır ve bir daha gösterilmez. Bu iş yalnızca burada girilen kullanıcıyla bağlanır.") : tx("Parola şifrelenerek saklanır ve bir daha gösterilmez. Bu iş yalnızca burada girilen kullanıcıyla bağlanır; aynı makinedeki diğer SQL Server sürümlerinin ve kullanıcıların girişleri birbirine karışmaz.")}</p>
     {isPg && <p className="text-sm text-muted-foreground md:col-span-2">{tx("Full Backup, pg_dump custom-format mantıksal arşividir; WAL/PITR veya fiziksel küme yedeği değildir. Database adı en fazla 63 UTF-8 byte olabilir. PostgreSQL kullanıcı adı ve parolası gerekir.")}</p>}

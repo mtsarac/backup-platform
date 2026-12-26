@@ -208,14 +208,20 @@ function ConnectionWizardForm() {
   const crumbs = [{ label: tx('Depolama'), to: storage }, { label: tx('Bağlantı ekle') }]
   const showResult = step === 'review' && created !== null
   const title = step === 'provider' ? tx("Yedekler nerede saklansın?") : step === 'details' ? (google ? tx("Google hesabınızı bağlayın") : tx("Depolamaya nasıl ulaşalım?")) : showResult ? tx("Bağlantı testi") : tx("Bağlantı oluşturulsun mu?")
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const mounted = useRef(false)
+  useEffect(() => {
+    if (mounted.current) headingRef.current?.focus()
+    else mounted.current = true
+  }, [step, showResult])
   const nameRow = <NameRow name={name} editing={renaming} invalid={errorField(createError) === 'name'} onEdit={() => { setCustomName(name); setRenaming(true) }} onChange={setCustomName} />
   const failure = Boolean(createError) && <ErrorNotice title={tx("Bağlantı oluşturulamadı")} {...describeError(createError, 'storageConnection')} {...(needsCredentials ? { action: tx('Güvenlik nedeniyle giriş bilgileri temizlendi; Bilgiler adımında yeniden girin.') } : {})} />
 
-  return <>
+  return <div className="space-y-6">
     <PageHeader title={tx("Bağlantı ekle")} description={created ? [connectionDisplayName(created), connectionProviderLabel(created)].filter(Boolean).join(' · ') : undefined} crumbs={crumbs} />
-    <Stepper steps={stepLabels(Boolean(google))} current={stepIndex} />
-    <form onSubmit={submit} noValidate>
-      <Section title={title}>
+    <form onSubmit={submit} noValidate className="space-y-5">
+      <Stepper steps={stepLabels(Boolean(google))} current={stepIndex} />
+      <Section title={title} headingRef={headingRef}>
         <div className="max-w-2xl space-y-5">
           <QueryState isPending={providers.isPending || connections.isPending} error={providers.error ?? connections.error}>
             {step === 'provider' && <ProviderStep providers={creatable} connections={connections.data?.items ?? []} value={chosen} onChange={choose} />}
@@ -262,5 +268,5 @@ function ConnectionWizardForm() {
       </Section>
     </form>
     <p className="sr-only" aria-live="polite">{stepLabels(Boolean(google))[stepIndex]}{' '}{tx("adımı")}</p>
-  </>
+  </div>
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { DesktopRequiredError, runDesktopAction } from '@/lib/desktop-only'
 import { tx, useLanguage } from '@/lib/i18n'
 import { FormDialog } from '@/components/ui/form-dialog'
-import { Notice } from '@/components/ui/notice'
+import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { activeSecretFields, buildConfiguration, buildSecretValues, configurationComplete, hasSecretInput, initialFieldValues, providerPayload, secretsComplete } from '@/features/storage-connections/descriptor-values'
 import type { FieldValues } from '@/features/storage-connections/descriptor-values'
 import { GoogleOAuthNotice } from '@/features/storage-connections/google-oauth-flow'
@@ -107,7 +107,8 @@ export function StorageConnectionDialog({ providerType, onClose, onCreated }: {
     onSubmit={submit}
     onClose={onClose}>
     {providers.isPending && <p role="status" className="text-sm text-muted-foreground">{tx('Sağlayıcılar yükleniyor…')}</p>}
-    {!providers.isPending && !provider && <Notice tone="warning">{tx('Bu depolama sağlayıcısı şu anda kullanılamıyor.')}</Notice>}
+    {providers.error && <ErrorNotice title={tx('Sağlayıcılar alınamadı')} error={providers.error} onRetry={() => void providers.refetch()} />}
+    {!providers.isPending && !providers.error && !provider && <Notice tone="warning">{tx('Bu depolama sağlayıcısı şu anda kullanılamıyor.')}</Notice>}
     {provider && (google
       ? <div className="space-y-3">
         <p className="text-sm text-muted-foreground">{tx('Yedekler Google hesabınızdaki bir klasörde saklanır. Düğmeye bastığınızda bağlantı kaydedilir ve Google penceresi açılır. Google parolanızı burada girmeyin.')}</p>

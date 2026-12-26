@@ -9,8 +9,8 @@ import { useFileBrowse } from './hooks'
 vi.mock('./hooks', () => ({ useFileBrowse: vi.fn() }))
 
 const browse = (patch: Record<string, unknown>) => ({ isPending: false, error: null, refetch: vi.fn(), ...patch }) as never
-const mount = (onPick: (path: string | null) => void) =>
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><FolderPicker agentId="agent-a" isWindows={false} onPick={onPick} /></QueryClientProvider>)
+const mount = (onPick: (path: string | null) => void, initial?: string) =>
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><FolderPicker agentId="agent-a" isWindows={false} initial={initial} onPick={onPick} /></QueryClientProvider>)
 
 beforeEach(() => {
   vi.mocked(useFileBrowse).mockImplementation((_agentId, input) => {
@@ -32,6 +32,18 @@ it('walks the source tree lazily and reports the absolute folder path', async ()
   await userEvent.click(await screen.findByRole('button', { name: 'Aç: srv' }))
   await userEvent.click(await screen.findByRole('button', { name: 'backups' }))
   await userEvent.click(screen.getByRole('button', { name: 'Bu klasörü seç' }))
+  expect(picked).toHaveBeenLastCalledWith('/srv/backups')
+})
+
+it('clears the selected folder on source change and commits a clicked folder', async () => {
+  const picked = vi.fn()
+  mount(picked, '/srv/backups')
+  await userEvent.click(screen.getByRole('combobox', { name: 'Klasörün bulunduğu kaynak' }))
+  await userEvent.click(await screen.findByRole('option', { name: 'Bilgisayar' }))
+  expect(picked).toHaveBeenLastCalledWith(null)
+  await userEvent.click(screen.getByRole('button', { name: 'Aç: Bilgisayar klasörü' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Aç: srv' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'backups' }))
   expect(picked).toHaveBeenLastCalledWith('/srv/backups')
 })
 

@@ -1,6 +1,8 @@
 import { tx, useLanguage } from '@/lib/i18n'
+import { useId } from 'react'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { CheckField } from '@/components/ui/check-field'
 import { Button } from '@/components/ui/button'
 import { DesktopNotice, ErrorNotice } from '@/components/ui/notice'
 import { Fact, Facts, Section, SettingRow, SettingRows } from '@/components/ui/section'
@@ -33,6 +35,7 @@ function sectionTitle(section: EditSection) {
 
 function SourceFields({ form }: { form: JobFormState }) {
   useLanguage()
+  const warningId = useId()
   const { values, errors, set, setConfiguration, agent, job } = form
   const { configuration } = values
   const { text } = fieldKit(errors)
@@ -46,6 +49,11 @@ function SourceFields({ form }: { form: JobFormState }) {
       <Fact label={tx('Veri türü')}>{configuration.engine === 'file-system' ? tx('Dosya / Klasör') : configuration.engine === 'mssql' ? 'Microsoft SQL Server' : 'PostgreSQL'}</Fact>
     </Facts>
     {configuration.engine === 'file-system' ? <FileSourceGroup {...group} /> : <DatabaseSourceGroup {...group} />}
+    {configuration.engine !== 'file-system' && <div className="space-y-1">
+      <CheckField label={tx('Bu sunucunun sertifikasına yine de güven')} checked={configuration.trustServerCertificate} disabled={!configuration.encrypt} aria-describedby={warningId}
+        onChange={event => setConfiguration({ ...configuration, trustServerCertificate: event.target.checked })} />
+      <p id={warningId} className="text-sm text-muted-foreground">{tx('Bu sunucunun kimliği doğrulanamaz; yalnızca kendi sunucunuz olduğundan eminseniz açın.')}</p>
+    </div>}
   </div>
 }
 

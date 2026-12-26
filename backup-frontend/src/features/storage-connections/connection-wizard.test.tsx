@@ -10,6 +10,7 @@ import { createFileBrowse } from '@/features/file-browsing/api'
 import type { Agent } from '@/features/agents/types'
 import { makeConnection, makeProvider, tenantAdminPermissions } from './test-fixtures'
 import { ConnectionWizard } from './connection-wizard'
+import { axeViolations } from '@/test/axe'
 import type { ConnectionTestResponse, ConnectionView, ProviderDescriptor } from './types'
 
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
@@ -108,6 +109,49 @@ describe('Storage connection wizard: providers and steps', () => {
     const steps = within(screen.getByRole('navigation', { name: 'Adımlar' })).getAllByRole('listitem')
     expect(steps).toHaveLength(3)
     expect(steps[1]).toHaveTextContent('Google ile bağlan')
+  })
+
+  it('passes axe on the provider and details steps and moves focus to the heading on step change', async () => {
+    const user = userEvent.setup()
+    mount()
+    await screen.findByRole('radio', { name: /SFTP/ })
+    expect(await axeViolations(document.body)).toEqual([])
+    await user.click(screen.getByRole('radio', { name: /SFTP/ }))
+    await next()
+    expect(await screen.findByLabelText('Sunucu adresi')).toBeInTheDocument()
+    expect(document.activeElement).toHaveTextContent('Depolamaya nasıl ulaşalım?')
+    expect(await axeViolations(document.body)).toEqual([])
+  })
+
+  it('keeps focus off the body when a result replaces the footer', async () => {
+    const user = userEvent.setup()
+    const connection = saved()
+    vi.mocked(api.createTenantConnection).mockResolvedValue(connection)
+    vi.mocked(api.testTenantConnection).mockResolvedValue(tested(connection, 'Succeeded'))
+    mount()
+    await fillSftp(user)
+    await create()
+    expect(await screen.findByText('Bağlantı çalışıyor')).toBeInTheDocument()
+    expect(document.activeElement).not.toBe(document.body)
+  })
+
+  it('shows loading and an empty notice when listing computers for a local destination', async () => {
+    const { promise: pendingAgents, resolve } = Promise.withResolvers<Agent[]>()
+    vi.mocked(getAgents).mockReturnValueOnce(pendingAgents).mockResolvedValue([])
+    mount('/storage/connections/new?provider=local')
+    expect(await screen.findByText('Bilgisayar listesi yükleniyor…')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Bilgisayar' })).toBeDisabled()
+    resolve([])
+    expect(await screen.findByText('Bu tenant için yedekleme bilgisayarı yok.')).toBeInTheDocument()
+  })
+
+  it('shows an error with retry and marks the computer picker invalid when the list fails', async () => {
+    vi.mocked(getAgents).mockRejectedValue(new Error('computers down'))
+    mount('/storage/connections/new?provider=local')
+    expect(await screen.findByText('Bilgisayar listesi alınamadı')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Bilgisayar' })).toHaveAttribute('aria-invalid', 'true')
+    await userEvent.click(screen.getByRole('button', { name: 'Yeniden dene' }))
+    await waitFor(() => expect(getAgents).toHaveBeenCalledTimes(2))
   })
 })
 

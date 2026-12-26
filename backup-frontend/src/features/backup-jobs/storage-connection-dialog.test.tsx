@@ -169,6 +169,14 @@ describe('StorageConnectionDialog', () => {
     expect(api.createTenantConnection).not.toHaveBeenCalled()
   })
 
+  it('offers a retry when the provider catalog cannot be loaded', async () => {
+    vi.mocked(api.getTenantProviders).mockRejectedValueOnce(new Error('catalog down'))
+    mount('sftp')
+    expect(await screen.findByText('Sağlayıcılar alınamadı')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Yeniden dene' })).toBeInTheDocument()
+    expect(screen.queryByText('Bu depolama sağlayıcısı şu anda kullanılamıyor.')).not.toBeInTheDocument()
+  })
+
   const drive = makeConnection({ id: 'conn-drive', providerType: 'google-drive', hasSecret: false, secretUpdatedAt: null })
   const popup = (closed: boolean) => vi.spyOn(window, 'open').mockReturnValue({ closed, close: vi.fn() } as unknown as Window)
 

@@ -83,7 +83,7 @@ export function useJobForm({ job, prefill, onSaved }: { job?: BackupJob; prefill
   function chooseAgent(agentId: string) {
     if (agentId === values.agentId) return
     setDiscovered(null)
-    set({ agentId, selected: [], configuration: resetSource(configuration) })
+    set({ agentId, selected: [], configuration: values.agentId ? resetSource(configuration) : { ...configuration, encrypt: true, trustServerCertificate: false } })
     setResults({})
   }
   function applyDiscovery(instance: DiscoveryInstanceDetail, databases: string[]) {

@@ -28,12 +28,12 @@ export function FolderPicker({ agentId, isWindows, initial, onPick }: {
   return <div className="space-y-3">
     <SearchablePicker label={tx('Klasörün bulunduğu kaynak')} placeholder={tx('Kaynak seçin')} disabled={roots.isPending}
       options={rootEntries.map(entry => ({ value: entry.relativePath ?? '', label: rootLabel(entry) }))}
-      value={reference} onChange={value => { setReference(value); setSelected(null) }} />
+      value={reference} onChange={value => { setReference(value); setSelected(null); onPick(null) }} />
     {roots.isPending && <p role="status" className="text-sm text-muted-foreground">{tx('Kaynaklar yükleniyor…')}</p>}
     {(roots.error || roots.data?.status === 'failed') && <Notice tone="warning" action={<Button type="button" variant="outline" size="sm" onClick={() => void roots.refetch()}>{tx('Yeniden dene')}</Button>}>{tx('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')}</Notice>}
     {root && !rootPath && <Notice tone="warning">{tx('Bu kaynağın tam yolu bilinmiyor; disk için bu klasör seçilemez.')}</Notice>}
     {root && rootPath && <div role="tree" aria-label={tx('Klasörler')} className="max-h-80 overflow-y-auto rounded-lg border border-border p-1">
-      <TreeFolder agentId={agentId} isWindows={isWindows} rootPath={rootPath} reference={root.relativePath ?? ''} relativePath="" name={rootLabel(root)} depth={0} selected={selected} onSelect={setSelected} />
+      <TreeFolder agentId={agentId} isWindows={isWindows} rootPath={rootPath} reference={root.relativePath ?? ''} relativePath="" name={rootLabel(root)} depth={0} selected={selected} onSelect={path => { setSelected(path); onPick(path) }} />
     </div>}
     <div className="flex flex-wrap items-center gap-3">
       <Button type="button" variant="outline" disabled={!selected} onClick={() => onPick(selected)}>{tx('Bu klasörü seç')}</Button>

@@ -6,16 +6,16 @@ import { DialogBody, DialogFooter, DialogHeader, DialogPopup } from '@/component
 import { ErrorNotice } from '@/components/ui/notice'
 import type { ErrorScope } from '@/lib/api/failure-messages'
 
-export function FormDialog({ title, description, submitLabel, pendingLabel, pending, error, errorScope, disabled, destructive, size = 'lg', onSubmit, onClose, children }: {
+export function FormDialog({ title, description, submitLabel, pendingLabel, pending, error, errorScope, disabled, destructive, size = 'lg', finalFocus, onSubmit, onClose, children }: {
   title: string; description?: ReactNode; submitLabel: string; pendingLabel: string; pending: boolean; error?: unknown; errorScope?: ErrorScope
-  disabled?: boolean; destructive?: boolean; size?: 'lg' | 'xl'; onSubmit: () => void; onClose: () => void; children: ReactNode
+  disabled?: boolean; destructive?: boolean; size?: 'lg' | 'xl'; finalFocus?: () => boolean; onSubmit: () => void; onClose: () => void; children: ReactNode
 }) {
   useLanguage()
   function submit(event: FormEvent) { event.preventDefault(); event.stopPropagation(); if (!pending && !disabled) onSubmit() }
   return <Dialog.Root open onOpenChange={(next, details) => { if (!next && !pending && (details.reason === 'close-press' || details.reason === 'escape-key')) onClose() }} disablePointerDismissal>
     <Dialog.Portal>
       <Dialog.Backdrop className="fixed inset-0 z-40 bg-scrim" />
-      <DialogPopup size={size}>
+      <DialogPopup size={size} finalFocus={finalFocus}>
         <DialogHeader title={title} description={description} />
         <form onSubmit={submit} className="contents">
           <DialogBody>
