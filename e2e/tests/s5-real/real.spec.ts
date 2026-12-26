@@ -72,7 +72,7 @@ test.describe('download integrity', () => {
     for (const d of w.dests) putObject(d.bucket, objectKey(w.t, d, a.key), Buffer.alloc(getObject(d.bucket, objectKey(w.t, d, a.key)).length, 7))
     await signIn(page, w.t.account)
     await startDownload(page, a.runId)
-    await expect(page.getByText('File checksum verification failed. The download did not complete.', { exact: true })).toBeVisible({ timeout: 90_000 })
+    await expect(page.getByText('The backup file could not be verified; the download did not complete.', { exact: true })).toBeVisible({ timeout: 90_000 })
   })
 
   test('with one replica missing the other still serves a bit-identical download', async ({ page }) => {
@@ -94,6 +94,7 @@ test.describe('download integrity', () => {
     await page.goto(runUrl(a.runId))
     await openFileOperations(page)
     await page.getByRole('tabpanel', { name: 'File operations' }).getByRole('button', { name: 'Download', exact: true }).click()
+    await page.getByRole('button', { name: 'Download backup' }).click()
     await expect(page.getByText('Download unavailable: no healthy copy can be reached.', { exact: true })).toBeVisible({ timeout: 90_000 })
   })
 })
