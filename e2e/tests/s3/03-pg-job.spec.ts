@@ -12,6 +12,7 @@ let sourceFingerprint: string
 const sourceDb = `e2e_s3_src_${suffix}`
 const firstDb = `e2e_s3_first_${suffix}`
 const jobName = `e2e-s3-pg-${suffix}`
+const firstJobName = `e2e-s3-first-guide-${suffix}`
 const restoredDb = `e2e_s3_restored_${suffix}`
 
 test.describe.configure({ mode: 'serial', timeout: 180_000 })
@@ -109,9 +110,9 @@ test('small PostgreSQL backup artifact displays non-zero size instead of 0 MB (#
 
 async function startRestore(page: Page, database: string) {
   await page.goto(tenantPath(tenantId, 'backup-runs'))
-  await page.getByRole('link', { name: jobName }).first().click()
+  await page.getByRole('button', { name: jobName }).first().click()
   await page.getByRole('link', { name: 'Geri yükle', exact: true }).click()
-  await page.getByLabel('Yeni Veritabanı Adı').fill(database)
+  await page.getByLabel('Yeni veritabanı adı').fill(database)
   await page.getByRole('button', { name: 'Devam et →' }).click()
 }
 
@@ -151,7 +152,7 @@ test('Restore wizard replaces an existing database and keeps the bp_old_* rollba
   const w = watch(page)
   await signIn(page); w.reset()
   await page.goto(tenantPath(tenantId, 'backup-runs'))
-  await page.getByRole('link', { name: jobName }).first().click()
+  await page.getByRole('button', { name: jobName }).first().click()
   await page.getByRole('link', { name: 'Geri yükle', exact: true }).click()
 
   await page.getByRole('button', { name: /Yerine geç/ }).click()
@@ -168,7 +169,7 @@ test('Restore wizard replaces an existing database and keeps the bp_old_* rollba
   await page.getByRole('button', { name: 'Devam et →' }).click()
   await page.getByRole('button', { name: 'Geri yüklemeyi başlat' }).click({ timeout: 60_000 })
 
-  const replaceDialog = page.getByRole('dialog')
+  const replaceDialog = page.getByRole('alertdialog')
   await expect(replaceDialog).toContainText('Mevcut veritabanı değiştirilsin mi?')
   const confirmBtn = replaceDialog.getByRole('button', { name: 'Üzerine yaz ve geri yükle' })
   await expect(confirmBtn).toBeDisabled()
@@ -198,7 +199,8 @@ test('Isolated restore verification proves the PostgreSQL backup is restorable',
   const w = watch(page)
   await signIn(page); w.reset()
   await page.goto(tenantPath(tenantId, 'backup-runs'))
-  await page.getByRole('link', { name: jobName }).first().click()
+  await page.getByRole('button', { name: jobName }).first().click()
+  await page.getByRole('tab', { name: 'Geri yükleme testi' }).click()
   await page.getByRole('button', { name: 'Geri yükleme testi başlat' }).click()
   await expect(page).toHaveURL(/\/restores\/[0-9a-f-]+$/)
   await expect(page.getByText('Tamamlandı · %100')).toBeVisible({ timeout: 90_000 })
@@ -211,10 +213,17 @@ test('First-backup guide (/first-backup) creates and runs a PostgreSQL backup fr
   await signIn(page); w.reset()
   await page.goto(tenantPath(tenantId, 'first-backup'))
   await expect(page.getByRole('heading', { name: 'İlk yedeğinizi alın' })).toBeVisible()
-  await expect(page.getByRole('checkbox', { name: new RegExp(firstDb) })).toBeVisible({ timeout: 60_000 })
-  await page.getByRole('checkbox', { name: new RegExp(firstDb) }).check()
-  await page.getByRole('button', { name: 'İleri' }).click()
-  await expect(page.getByRole('heading', { name: 'Özet ve başla' })).toBeVisible()
+  await page.getByRole('radio', { name: /Veritabanı/ }).check()
+  await page.getByRole('combobox', { name: 'Veritabanı sunucusu' }).click({ timeout: 60_000 })
+  await page.getByRole('option', { name: /postgres/i }).first().click()
+  await page.getByRole('searchbox', { name: 'Veritabanı ara' }).fill(firstDb)
+  await page.getByRole('row', { name: new RegExp(`^${firstDb}\\b`) }).getByRole('checkbox').check({ timeout: 60_000 })
+  await page.getByRole('button', { name: /Seçimi uygula/ }).click()
+  await page.getByLabel('İş adı').fill(firstJobName)
+  for (let i = 0; i < 4 && !(await page.getByRole('heading', { name: /Adım 4 \/ 4/ }).isVisible()); i++) {
+    await page.getByRole('button', { name: 'İleri' }).click()
+  }
+  await expect(page.getByRole('heading', { name: /Adım 4 \/ 4/ })).toBeVisible({ timeout: 30_000 })
   await page.getByRole('button', { name: 'Yedeklemeyi oluştur ve ilk yedeği başlat' }).click()
   await expect(page.getByText('İlk yedeğiniz alındı ve doğrulandı')).toBeVisible({ timeout: 90_000 })
   w.expectClean([/rescan/])

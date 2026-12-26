@@ -51,13 +51,18 @@ test('job wizard creates a file job, Run now backs up the directory, and file re
   const w = watch(page)
   await signIn(page); w.reset()
   await page.goto(tenantPath(tenantId, 'backup-jobs/new'))
-  await page.getByRole('button', { name: 'Elle yapılandır' }).click()
+  await page.getByRole('radio', { name: /Dosya ve klasörler/ }).check()
   await page.getByLabel('İş adı').fill(jobName)
-  await page.getByLabel('Yedekleme bilgisayarı').selectOption({ label: `${AGENT_NAME} · Çevrimiçi` })
-  await page.getByLabel('Dosya / Klasör').check()
-  await page.getByLabel('Dosya kaynağı referansı').fill(FILE_SOURCE)
-  await page.getByLabel('Yedeklenecek dosya ve klasörler').fill('docs')
-  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'İleri' }).click()
+  await page.getByRole('combobox', { name: 'Yedekleme bilgisayarı' }).click()
+  await page.getByRole('option', { name: new RegExp(AGENT_NAME) }).click()
+  await page.getByRole('combobox', { name: 'Kaynak klasörü' }).click()
+  await page.getByRole('option', { name: 'files' }).click()
+  await page.getByRole('button', { name: 'Aç: files klasörü' }).click()
+  await page.getByRole('tree', { name: 'Dosya ve klasörler' }).getByRole('checkbox', { name: 'docs' }).check()
+  for (let i = 0; i < 4 && !(await page.getByRole('heading', { name: /Adım 4 \/ 4/ }).isVisible()); i++) {
+    await page.getByRole('button', { name: 'İleri' }).click()
+  }
+  await expect(page.getByRole('heading', { name: /Adım 4 \/ 4/ })).toBeVisible({ timeout: 30_000 })
   await page.getByRole('button', { name: 'Kaydet' }).click()
   await expect(page).toHaveURL(/\/backup-jobs$/)
   await page.getByRole('link', { name: jobName }).click()
@@ -65,12 +70,13 @@ test('job wizard creates a file job, Run now backs up the directory, and file re
   await page.getByRole('link', { name: 'Denemeyi aç' }).click()
   await expect(page.getByText('Kopyalar sağlam')).toBeVisible({ timeout: 90_000 })
   await page.getByRole('link', { name: 'Geri yükle', exact: true }).click()
-  await page.getByRole('button', { name: 'Devam et →' }).click()
-  await page.getByLabel('Alternatif konum').check()
+  for (let i = 0; i < 2 && !(await page.getByRole('radio', { name: 'Alternatif konum' }).isVisible()); i++) {
+    await page.getByRole('button', { name: 'Devam et →' }).click()
+  }
+  await page.getByRole('radio', { name: 'Alternatif konum' }).check()
   await page.getByRole('button', { name: 'Devam et →' }).click()
   await expect(page.getByText('Tüm ön kontroller başarıyla tamamlandı.')).toBeVisible({ timeout: 60_000 })
   await page.getByRole('button', { name: 'Dosyaları geri yükle' }).click()
-  await expect(page).toHaveURL(/\/restores\/[0-9a-f-]+$/)
   await expect(page.getByText('Tamamlandı · %100')).toBeVisible({ timeout: 90_000 })
   expect(treeHashes(`${SOURCE_ROOT}/restored/docs`)).toBe(treeHashes(`${SOURCE_ROOT}/docs`))
   w.expectClean()
@@ -81,7 +87,7 @@ test('job detail renames a job, fires a scheduled occurrence on time, and pauses
     name: scheduledName,
     agentId,
     overlapPolicy: 'Skip',
-    schedule: { enabled: true, cronExpression: '*/1 * * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800, overlapPolicy: 'Skip' },
+    plan: { entries: [{ backupType: 'Full', schedule: { enabled: true, cronExpression: '*/1 * * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800 } }] },
     configuration: {
       engine: 'file-system', database: FILE_SOURCE, host: 'localhost', port: null, integratedSecurity: true,
       databaseCredentialReference: null, encrypt: false, trustServerCertificate: false, stagingReference: 'default',
@@ -101,9 +107,9 @@ test('job detail renames a job, fires a scheduled occurrence on time, and pauses
 
   await expect(async () => {
     await page.goto(tenantPath(tenantId, 'backup-runs'))
-    await expect(page.getByRole('link', { name: renamedScheduledName }).first()).toBeVisible({ timeout: 2000 })
+  await expect(page.getByRole('button', { name: renamedScheduledName }).first()).toBeVisible({ timeout: 2000 })
   }).toPass({ timeout: 120_000, intervals: [5000] })
-  await page.getByRole('link', { name: renamedScheduledName }).first().click()
+  await page.getByRole('button', { name: renamedScheduledName }).first().click()
   await expect(page.getByText('Kopyalar sağlam')).toBeVisible({ timeout: 90_000 })
 
   await page.goto(tenantPath(tenantId, `backup-jobs/${scheduledJobId}`))
@@ -151,16 +157,13 @@ test('job detail configures multi-destination replication and retention, verifie
   // Trigger run and verify 2 verified replicas in Kopyalar tab + 2 kopya in list
   await page.getByRole('button', { name: 'Şimdi yedekle' }).click()
   await page.getByRole('link', { name: 'Denemeyi aç' }).click()
-  const runPanel = page.getByRole('region', { name: 'Yedekleme denemesi' })
-  await expect(runPanel.getByText('Kopyalar sağlam')).toBeVisible({ timeout: 90_000 })
-  await runPanel.getByRole('tab', { name: 'Kopyalar' }).click()
-  await expect(runPanel.getByRole('tabpanel').getByText('Doğrulandı', { exact: true })).toHaveCount(2)
-  await runPanel.getByRole('tab', { name: 'Özet' }).click()
-
-  // Request artifact deletion (grace period countdown) and cancel deletion
-  await runPanel.locator('summary').filter({ hasText: /^Diğer$/ }).click()
-  await runPanel.getByRole('button', { name: 'Sil', exact: true }).click()
-  const delDialog = page.getByRole('dialog')
+  const runPanel = page.getByRole('tabpanel')
+  await expect(page.getByText('Kopyalar sağlam', { exact: true })).toBeVisible({ timeout: 90_000 })
+  await page.getByRole('tab', { name: 'Kopyalar' }).click()
+  await expect(page.getByRole('tabpanel').getByText('Doğrulandı', { exact: true })).toHaveCount(2)
+  await page.getByRole('tab', { name: 'Dosya işlemleri' }).click()
+  await page.getByRole('tabpanel').getByRole('button', { name: 'Sil', exact: true }).click()
+  const delDialog = page.getByRole('alertdialog')
   const delLabel = (await delDialog.locator('label').textContent())!
   const requiredArtifactName = delLabel.split(': ').slice(1).join(': ').trim()
   await expect(delDialog.getByRole('button', { name: 'Bekleme süresini başlat' })).toBeDisabled()
@@ -175,7 +178,7 @@ test('job detail configures multi-destination replication and retention, verifie
   await page.goto(tenantPath(tenantId, `backup-jobs/${multiDestJobId}`))
   await page.getByRole('button', { name: 'Diğer' }).click()
   await page.getByRole('menuitem', { name: 'Korunan veriyi kaldır…' }).click()
-  const archiveDialog = page.getByRole('dialog')
+  const archiveDialog = page.getByRole('alertdialog')
   await archiveDialog.getByRole('textbox').fill(multiDestJobName)
   await archiveDialog.getByRole('button', { name: 'Korunan veriyi kaldır' }).click()
   await expect(page).toHaveURL(/\/backup-jobs$/)

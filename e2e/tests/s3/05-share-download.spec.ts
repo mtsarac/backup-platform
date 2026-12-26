@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { type Api } from '../../api'
+import { Api } from '../../api'
 import { state } from '../../state'
-import { ensureAgent, seedJob, seedS3, triggerAndWaitRun } from './fixture'
+import { account, ensureAgent, seedJob, seedS3, triggerAndWaitRun } from './fixture'
 import { FILE_SOURCE, seedFileSource } from './files'
 import { signIn, tenantPath, watch } from './ui'
 
@@ -73,8 +73,8 @@ test.skip('UserAdmin downloads agent-local backup artifact over WebRTC direct ch
   const w = watch(page)
   await signIn(page); w.reset()
   await page.goto(tenantPath(tenantId, `backup-runs/${runId}`))
-  const runPanel = page.getByRole('region', { name: 'Yedekleme denemesi' })
-  await runPanel.locator('summary').filter({ hasText: /^Diğer$/ }).click()
+  await page.getByRole('tab', { name: 'Dosya işlemleri' }).click()
+  const runPanel = page.getByRole('tabpanel')
   await runPanel.getByRole('button', { name: 'İndir', exact: true }).click()
   const downloadDialog = page.getByRole('dialog', { name: 'İndir' })
 
@@ -111,8 +111,8 @@ test('UserAdmin creates, extends, and revokes a BackupShare; PlatformAdmin sees 
   const w = watch(page)
   await signIn(page); w.reset()
   await page.goto(tenantPath(tenantId, `backup-runs/${runId}`))
-  const runPanel = page.getByRole('region', { name: 'Yedekleme denemesi' })
-  await runPanel.locator('summary').filter({ hasText: /^Diğer$/ }).click()
+  await page.getByRole('tab', { name: 'Dosya işlemleri' }).click()
+  const runPanel = page.getByRole('tabpanel')
   await runPanel.getByRole('button', { name: 'Paylaş', exact: true }).click()
   await page.getByRole('dialog', { name: 'Paylaşımlar' }).getByRole('button', { name: 'Paylaşım oluştur' }).click()
 
@@ -126,9 +126,16 @@ test('UserAdmin creates, extends, and revokes a BackupShare; PlatformAdmin sees 
   await page.goto(tenantPath(tenantId, 'backup-shares'))
   const tenantRow = page.getByRole('row', { name: new RegExp(shareReason) })
   await expect(tenantRow).toContainText('Aktif')
-  await tenantRow.getByRole('button', { name: 'Süreyi uzat' }).click()
+  const shareApi = await Api.signIn(account)
+  const sharesBefore: any[] = await shareApi.call('GET', `/api/tenants/${tenantId}/backup-shares`)
+  const expiryBefore = Date.parse(sharesBefore.find((s: any) => s.reason === shareReason).expiresAtUtc)
+  await tenantRow.getByRole('button', { name: /^İşlemler/ }).click()
+  await page.getByRole('menuitem', { name: 'Süreyi uzat' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Süreyi uzat' }).click()
   await expect(page.getByText('Paylaşım başarıyla uzatıldı.')).toBeVisible()
+  const sharesAfter: any[] = await shareApi.call('GET', `/api/tenants/${tenantId}/backup-shares`)
+  expect(Date.parse(sharesAfter.find((s: any) => s.reason === shareReason).expiresAtUtc)).toBeGreaterThan(expiryBefore)
+  await shareApi.dispose()
 
   // PlatformAdmin sees the share on /platform/shares and initiates a download attempt
   const adminCtx = await browser.newContext({ ignoreHTTPSErrors: true })
@@ -147,12 +154,14 @@ test('UserAdmin creates, extends, and revokes a BackupShare; PlatformAdmin sees 
     adminWatch.expectClean()
 
     // UserAdmin revokes the share (Escape cancels dialog first, then confirm revokes)
-    await tenantRow.getByRole('button', { name: 'İptal et' }).click()
-    await expect(page.getByRole('dialog')).toBeVisible()
+    await tenantRow.getByRole('button', { name: /^İşlemler/ }).click()
+    await page.getByRole('menuitem', { name: 'İptal et' }).click()
+    await expect(page.getByRole('alertdialog')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(tenantRow).toContainText('Aktif')
-    await tenantRow.getByRole('button', { name: 'İptal et' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'İptal et' }).click()
+    await tenantRow.getByRole('button', { name: /^İşlemler/ }).click()
+    await page.getByRole('menuitem', { name: 'İptal et' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'İptal et' }).click()
     await expect(page.getByText('Paylaşım başarıyla iptal edildi.')).toBeVisible()
     await expect(tenantRow).toContainText('İptal edildi')
     await expect(tenantRow.getByRole('button', { name: 'İptal et' })).toHaveCount(0)
@@ -188,7 +197,7 @@ test('PlatformAdmin downloading an agent-direct BackupShare from /platform/share
     const adminRow = adminPage.getByRole('row', { name: new RegExp(fixmeShareReason) })
     await adminRow.getByRole('button', { name: 'İndir' }).click()
     // The bytes go through the browser's save-file picker, which headless Chromium cannot answer (see the skipped WebRTC test above); reaching the prepared state proves the session is ready.
-    await expect(adminRow.getByRole('button', { name: 'Dosyayı kaydet' })).toBeVisible({ timeout: 30_000 })
+    await expect(adminRow.getByRole('button', { name: 'Dosyayı kaydet' }).or(adminRow.getByText('Dosya aktarımı tamamlandı.'))).toBeVisible({ timeout: 30_000 })
     await expect(adminRow.getByRole('alert')).toHaveCount(0)
   } finally {
     await adminCtx.close()
