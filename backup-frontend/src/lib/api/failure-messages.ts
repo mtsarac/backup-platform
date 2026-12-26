@@ -305,6 +305,7 @@ const scopedMessages: Record<ErrorScope, Record<string, string>> = {
   storageArea: {
     get invalid_path() { return tx("Kök klasör yok veya okunamıyor. API konteynerinde görünen mutlak bir klasör girin.") },
     get path_not_allowed() { return tx('Depolama alanı olarak kullanılamaz.') },
+    get path_not_directory() { return tx("Girilen yol bir dosya. Klasör yolu girin.") },
     get path_not_writable() { return tx("Kök klasör yazılabilir değil. Yazma izni verin veya başka klasör seçin.") },
     get root_taken() { return tx("Bu kök zaten kayıtlı. Farklı bir klasör seçin.") },
     get name_taken() { return tx("Bu ad zaten kullanılıyor. Farklı bir ad girin.") },

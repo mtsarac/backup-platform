@@ -4351,6 +4351,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Bağlı bir klasör seçin.": { tr: "Bağlı bir klasör seçin.", en: "Select a mounted folder." },
   "Bu yedekleme bilgisayarı çevrimdışı. Disk ve klasör seçmek için bilgisayarı çevrimiçi yapın.": { tr: "Bu yedekleme bilgisayarı çevrimdışı. Disk ve klasör seçmek için bilgisayarı çevrimiçi yapın.", en: "This backup computer is offline. Bring it online to pick a disk and folder." },
   "Bu bilgisayardaki yedekleme programı klasör seçmek için çok eski. Programı güncelleyin.": { tr: "Bu bilgisayardaki yedekleme programı klasör seçmek için çok eski. Programı güncelleyin.", en: "The backup program on this computer is too old to browse folders. Update it." },
+  "Girilen yol bir dosya. Klasör yolu girin.": { tr: "Girilen yol bir dosya. Klasör yolu girin.", en: "The path is a file. Enter a directory." },
+  "Bilgisayarda klasör oluşturuldu": { tr: "Bilgisayarda klasör oluşturuldu", en: "Folder created on the computer" },
   "Yanıt vermiyor": { tr: "Yanıt vermiyor", en: "Not responding" },
   "Kullanılamayan {0} klasör": { tr: "Kullanılamayan {0} klasör", en: "{0} unusable folders" },
   "Bağlı klasörler okunamadı. API konteynerinin bağlı disk bilgisine erişilemiyor.": { tr: "Bağlı klasörler okunamadı. API konteynerinin bağlı disk bilgisine erişilemiyor.", en: "Could not read mounted folders. The API container cannot access mount information." },
