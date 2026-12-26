@@ -87,6 +87,23 @@ public sealed class RestoreApiTests(PostgreSqlFixture fixture) : IClassFixture<P
     }
 
     [Fact]
+    public async Task TheSourceBackupTimesOfARestoreCarryTheirOffset()
+    {
+        await using var scenario = await CreateAsync(fixture);
+        var backup = await scenario.AcceptBackupAsync();
+        await scenario.StartAsync(backup.ArtifactId, scenario.Body("Sales_Restored"));
+        var sourceBackup = new { databaseName = "master", backupType = "Database", position = 1, backupStartedAt = "2001-02-03T15:42:00", backupFinishedAt = "2001-02-03T15:43:00" };
+
+        var task = await scenario.RunToCompletionAsync(result: new { sourceBackup });
+
+        var times = Property(await scenario.RestoreAsync(task.OperationId), "result", "sourceBackup");
+        Assert.EndsWith("+00:00", times.GetProperty("backupStartedAt").GetString());
+        Assert.EndsWith("+00:00", times.GetProperty("backupFinishedAt").GetString());
+        Assert.Equal(backup.AcceptedAt.AddSeconds(-10), times.GetProperty("backupStartedAt").GetDateTimeOffset(), TimeSpan.FromMilliseconds(1));
+        Assert.Equal(backup.AcceptedAt.AddSeconds(-5), times.GetProperty("backupFinishedAt").GetDateTimeOffset(), TimeSpan.FromMilliseconds(1));
+    }
+
+    [Fact]
     public async Task ARestoreOfAnAgentLocalBackupIsReadFromTheAgentsOwnDisk()
     {
         await using var scenario = await CreateAsync(fixture);

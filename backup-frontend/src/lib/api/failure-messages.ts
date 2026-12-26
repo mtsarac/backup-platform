@@ -268,6 +268,13 @@ const scopedMessages: Record<ErrorScope, Record<string, string>> = {
     get artifact_not_found() { return tx("yedek bulunamadı") },
   },
   restore: {
+    get 'metadata-unavailable'() { return tx("Hedef sunucunun veritabanı bilgisi okunamadı.") },
+    get 'database-name-invalid'() { return tx("Veritabanı adı geçersiz. Ad 1 ile 128 karakter arasında olmalı ve denetim karakteri içermemeli.") },
+    get 'database-recovering'() { return tx("Hedef veritabanı şu anda kurtarılıyor; işlem bitince yeniden deneyin.") },
+    get 'database-state-unknown'() { return tx("Hedef veritabanının durumu okunamadı.") },
+    get 'backup-encrypted-unsupported'() { return tx("Bu yedek şifreli ve hedef sunucu onu geri yükleyemiyor.") },
+    get 'database-not-found'() { return tx("Veritabanı sunucuda bulunamadı.") },
+    get 'database-not-connectable'() { return tx("Veritabanına bağlanılamıyor; veritabanı çevrimdışı olabilir veya girişin erişimi olmayabilir.") },
   get ReplicaUnavailable() { return tx("Replica geri yükleme için kullanılamıyor.") }, get ArtifactTransferFailed() { return tx("Artifact aktarımı tamamlanamadı.") },
   get ArtifactKeyUnavailable() { return tx("Yedek şifreli ve şifreleme anahtarı kullanılamıyor (anahtar emekli edilmiş olabilir); yedek çözülemedi, geri yükleme başlatılmadı.") },
   get ChecksumMismatch() { return tx("Artifact checksum değeri eşleşmedi.") }, get BackupInvalid() { return tx("Backup doğrulaması başarısız oldu.") },
@@ -322,7 +329,24 @@ const httpFailureMessage = (code: string) => {
   if (status >= 300) return tx('Bildirim sunucusu isteği reddetti. Bildirim ayarlarını kontrol edin.')
   return undefined
 }
-const knownMessage = (code: string, scope?: ErrorScope) => (scope && lookup(scopedMessages[scope], code)) ?? lookup(messages, code) ?? lookup(codeMessages, code) ?? httpFailureMessage(code)
+const restoreCodeAliases: Record<string, string> = {
+  'target-database-exists': 'TargetDatabaseExists',
+  'target-database-missing': 'TargetDatabaseNotFound',
+  'target-database-protected': 'TargetProtected',
+  'target-database-in-use': 'TargetInUse',
+  'file-mapping-failed': 'FileMappingFailed',
+  'disk-space-insufficient': 'InsufficientDiskSpace',
+  'backup-type-unsupported': 'BackupTypeUnsupported',
+  'target-version-too-old': 'IncompatibleVersion',
+  'authentication-failed': 'AuthenticationFailed',
+  'restore-permission-denied': 'PermissionDenied',
+  'replica-unavailable': 'ReplicaUnavailable',
+}
+const canonicalCode = (code: string, scope?: ErrorScope) => scope === 'restore' && Object.hasOwn(restoreCodeAliases, code) ? restoreCodeAliases[code]! : code
+const knownMessage = (raw: string, scope?: ErrorScope) => {
+  const code = canonicalCode(raw, scope)
+  return (scope && lookup(scopedMessages[scope], code)) ?? lookup(messages, code) ?? lookup(codeMessages, code) ?? httpFailureMessage(code)
+}
 const isPlainCode = (code: string) => /^[A-Za-z0-9_.-]{1,80}$/.test(code)
 
 const unknownFailure = () => tx('Beklenmeyen bir sorun oluştu. Biraz sonra yeniden deneyin; sürerse aşağıdaki kodu destek ekibine iletin.')

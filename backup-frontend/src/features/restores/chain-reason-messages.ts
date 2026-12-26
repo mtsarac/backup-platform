@@ -6,6 +6,7 @@ const messages: Record<string, string> = {
   get 'future'() { return tx('Seçilen zaman gelecekte; geri yüklenecek bir yedek yok.') },
   get 'before-coverage'() { return tx('Seçilen zaman yedeklerin kapsadığı aralıktan önce.') },
   get 'after-coverage'() { return tx('Seçilen zaman yedeklerin kapsadığı aralıktan sonra.') },
+  get 'between-coverage'() { return tx('Seçilen zaman iki yedek aralığının arasında kalıyor; bu saatte geri yüklenebilir bir an yok.') },
   get 'no-restorable-path'() { return tx('Bu iş için geri yüklenebilir bir yedek zinciri yok.') },
   get 'missing-part'() { return tx('Geri yükleme için gereken yedek dosyalarından biri bulunamadı.') },
   get 'unverified-part'() { return tx('Geri yükleme için gereken yedek dosyalarından biri doğrulanmamış.') },

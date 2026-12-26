@@ -177,6 +177,22 @@ public sealed class RestorePointResolverTests
     }
 
     [Fact]
+    public void A_target_in_a_gap_with_later_coverage_says_it_is_between_and_names_both_sides()
+    {
+        var first = Full(T0);
+        var log = Log(T0.AddMinutes(15), 200m, 300m, lastValid: T0.AddMinutes(15));
+        var later = Full(T0.AddHours(2), first: 500m, last: 600m);
+
+        var resolution = RestorePointResolver.Resolve([first, log, later], T0.AddHours(1), Now);
+
+        Assert.Equal(RestorePointTargetOutcome.Uncovered, resolution.Target!.Outcome);
+        Assert.Equal("between-coverage", resolution.Target.Reason);
+        Assert.Equal(T0, resolution.Target.NearestBefore!.EarliestAt);
+        Assert.Equal(T0.AddMinutes(15), resolution.Target.NearestBefore.LatestAt);
+        Assert.Equal(T0.AddHours(2), resolution.Target.NearestAfter!.EarliestAt);
+    }
+
+    [Fact]
     public void A_target_in_the_future_is_uncovered_with_no_nearest_after()
     {
         var full = Full(T0);
