@@ -11,7 +11,8 @@ public sealed class RestoreCompletionTests
         "ReplicaUnavailable", "ArtifactTransferFailed", "ArtifactKeyUnavailable", "ChecksumMismatch", "StorageUnavailable", "StorageHostKeyMismatch",
         "BackupInvalid", "BackupTypeUnsupported", "IncompatibleVersion", "FileMappingFailed",
         "PreCheckFailed", "TargetDatabaseExists", "TargetDatabaseNotFound", "TargetInUse", "TargetProtected", "InsufficientDiskSpace",
-        "SqlRestoreFailed", "DatabaseUnavailable", "OperationTimedOut", "AuthenticationFailed", "PermissionDenied",
+        "SqlRestoreFailed", "FileTargetNotWritable", "FileLocked", "FileDiskFull", "FileTargetExists", "FileRestoreFailed",
+        "DatabaseUnavailable", "OperationTimedOut", "AuthenticationFailed", "PermissionDenied",
         "InvalidConfiguration", "UnsupportedCapability", "StagingInvalid", "InternalError", "VerificationFailed", "ServerCertificateUntrusted", "AgentNotConfigured",
         "ProtocolVersionUnsupported", "UnsupportedLayout", "ServerTlsUnavailable", "ResultRefused", "ResultNotAccepted", "NetworkDenied"
     ];
