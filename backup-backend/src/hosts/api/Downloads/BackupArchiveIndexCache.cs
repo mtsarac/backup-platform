@@ -16,7 +16,7 @@ public sealed class BackupArchiveIndexCache(long maxBytes = BackupArchiveLimits.
         ArgumentNullException.ThrowIfNull(loader);
         var now = DateTimeOffset.UtcNow;
         EvictExpired(now);
-        var task = _entries.GetOrAdd(key, _ => new Entry(new Lazy<Task<BackupArchiveIndex>>(() => loader(cancellationToken)), now, 0));
+        var task = _entries.GetOrAdd(key, _ => new Entry(new Lazy<Task<BackupArchiveIndex>>(() => loader(CancellationToken.None)), now, 0));
         try
         {
             var index = await task.Load.Value.WaitAsync(cancellationToken).ConfigureAwait(false);

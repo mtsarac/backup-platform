@@ -225,4 +225,14 @@ public sealed class BackupArchiveTests
         var second = await cache.GetOrLoadAsync("k", Load, CancellationToken.None);
         Assert.Equal(1, calls);
     }
+    [Fact]
+    public async Task EmptyFileWithWrongChecksumFails()
+    {
+        var bytes = await BuildZipAsync([new("empty.txt", [], DateTimeOffset.UtcNow)],
+            manifestOverride: "{\"Version\":1,\"Files\":[{\"RelativePath\":\"empty.txt\",\"SizeBytes\":0,\"Sha256Checksum\":\"" + new string('0', 64) + "\",\"LastWriteTimeUtc\":\"2026-12-01T09:00:00Z\",\"IsDirectory\":false,\"IsSymlink\":false}]}");
+        await using var reader = await BackupArchive.OpenAsync(new MemoryStream(bytes), false, null);
+        await using var stream = await reader.OpenFileAsync("empty.txt");
+        var exception = await Assert.ThrowsAsync<BackupArchiveException>(async () => await stream.ReadExactlyAsync(new byte[1]));
+        Assert.Equal("integrity_mismatch", exception.Code);
+    }
 }

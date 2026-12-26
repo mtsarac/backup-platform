@@ -4,14 +4,21 @@ using System.Text;
 
 namespace BackupPlatform.Api.Downloads;
 
+internal static class ZipSignatures
+{
+    public const uint Local = 0x04034B50;
+    public const uint Central = 0x02014B50;
+    public const uint End = 0x06054B50;
+    public const uint Zip64End = 0x06064B50;
+    public const uint Zip64Locator = 0x07064B50;
+    public const uint DataDescriptor = 0x08074B50;
+}
+
 internal sealed record ZipRecord(long LocalOffset, long CompressedSize, long UncompressedSize, ushort Method);
 
 internal static class ZipDirectory
 {
-    private const uint EndSignature = 0x06054B50;
-    private const uint CentralSignature = 0x02014B50;
-    private const uint LocalSignature = 0x04034B50;
-    private const int MaxDirectoryBytes = 64 * 1024 * 1024;
+        private const int MaxDirectoryBytes = 64 * 1024 * 1024;
 
     public static Dictionary<string, ZipRecord> Read(Stream plain, int maxEntries)
     {
@@ -23,7 +30,7 @@ internal static class ZipDirectory
         var end = -1;
         for (var i = tailLength - 22; i >= 0; i--)
         {
-            if (BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(i)) == EndSignature) { end = i; break; }
+            if (BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(i)) == ZipSignatures.End) { end = i; break; }
         }
         if (end < 0) throw new BackupArchiveException("archive_damaged");
         long entries = BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(end + 10));
@@ -31,12 +38,12 @@ internal static class ZipDirectory
         long directoryOffset = BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(end + 16));
         if (entries == 0xFFFF || directorySize == 0xFFFFFFFF || directoryOffset == 0xFFFFFFFF)
         {
-            if (end < 20 || BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(end - 20)) != 0x07064B50)
+            if (end < 20 || BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(end - 20)) != ZipSignatures.Zip64Locator)
                 throw new BackupArchiveException("archive_damaged");
             var zip64Offset = BinaryPrimitives.ReadInt64LittleEndian(tail.AsSpan(end - 12));
             var zip64 = new byte[56];
             plain.Position = zip64Offset;
-            if (ReadFull(plain, zip64) != 56 || BinaryPrimitives.ReadUInt32LittleEndian(zip64.AsSpan(0)) != 0x06064B50)
+            if (ReadFull(plain, zip64) != 56 || BinaryPrimitives.ReadUInt32LittleEndian(zip64.AsSpan(0)) != ZipSignatures.Zip64End)
                 throw new BackupArchiveException("archive_damaged");
             entries = BinaryPrimitives.ReadInt64LittleEndian(zip64.AsSpan(32));
             directorySize = BinaryPrimitives.ReadInt64LittleEndian(zip64.AsSpan(40));
@@ -53,7 +60,7 @@ internal static class ZipDirectory
         var position = 0;
         for (var i = 0; i < (int)entries; i++)
         {
-            if (position + 46 > buffer.Length || BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(position)) != CentralSignature)
+            if (position + 46 > buffer.Length || BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(position)) != ZipSignatures.Central)
                 throw new BackupArchiveException("archive_damaged");
             var method = BinaryPrimitives.ReadUInt16LittleEndian(buffer.AsSpan(position + 10));
             var compressed = BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(position + 20));
@@ -78,7 +85,7 @@ internal static class ZipDirectory
         var header = new byte[30];
         plain.Position = record.LocalOffset;
         if (await ReadFullAsync(plain, header, cancellationToken).ConfigureAwait(false) != 30
-            || BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(0)) != LocalSignature)
+            || BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(0)) != ZipSignatures.Local)
         {
             throw new BackupArchiveException("archive_damaged");
         }

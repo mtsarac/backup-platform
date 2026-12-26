@@ -5,10 +5,6 @@ namespace BackupPlatform.Api.Downloads;
 
 public sealed class BackupSelectionZipWriter(Stream output, CancellationToken cancellationToken)
 {
-    private const uint LocalHeaderSignature = 0x04034B50;
-    private const uint CentralHeaderSignature = 0x02014B50;
-    private const uint DataDescriptorSignature = 0x08074B50;
-    private const uint EndOfCentralDirectorySignature = 0x06054B50;
     private const ushort VersionNeeded = 20;
     private const ushort DataDescriptorFlag = 0x0008;
     private const ushort Utf8Flag = 0x0800;
@@ -60,7 +56,7 @@ public sealed class BackupSelectionZipWriter(Stream output, CancellationToken ca
         }
         var checksum = crc.Value;
         var descriptor = new byte[16];
-        BinaryPrimitives.WriteUInt32LittleEndian(descriptor.AsSpan(0), DataDescriptorSignature);
+        BinaryPrimitives.WriteUInt32LittleEndian(descriptor.AsSpan(0), ZipSignatures.DataDescriptor);
         BinaryPrimitives.WriteUInt32LittleEndian(descriptor.AsSpan(4), checksum);
         BinaryPrimitives.WriteUInt32LittleEndian(descriptor.AsSpan(8), (uint)size);
         BinaryPrimitives.WriteUInt32LittleEndian(descriptor.AsSpan(12), (uint)size);
@@ -75,7 +71,7 @@ public sealed class BackupSelectionZipWriter(Stream output, CancellationToken ca
         foreach (var record in _records)
         {
             var header = new byte[46];
-            BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(0), CentralHeaderSignature);
+            BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(0), ZipSignatures.Central);
             BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(4), VersionNeeded);
             BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(6), VersionNeeded);
             BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(8), record.Flags);
@@ -98,7 +94,7 @@ public sealed class BackupSelectionZipWriter(Stream output, CancellationToken ca
         }
         var centralSize = _offset - centralOffset;
         var end = new byte[22];
-        BinaryPrimitives.WriteUInt32LittleEndian(end.AsSpan(0), EndOfCentralDirectorySignature);
+        BinaryPrimitives.WriteUInt32LittleEndian(end.AsSpan(0), ZipSignatures.End);
         BinaryPrimitives.WriteUInt16LittleEndian(end.AsSpan(4), 0);
         BinaryPrimitives.WriteUInt16LittleEndian(end.AsSpan(6), 0);
         BinaryPrimitives.WriteUInt16LittleEndian(end.AsSpan(8), (ushort)_records.Count);
@@ -111,7 +107,7 @@ public sealed class BackupSelectionZipWriter(Stream output, CancellationToken ca
 
     private static void WriteHeader(Span<byte> header, int nameLength, ushort flags, uint crc, long size)
     {
-        BinaryPrimitives.WriteUInt32LittleEndian(header, LocalHeaderSignature);
+        BinaryPrimitives.WriteUInt32LittleEndian(header, ZipSignatures.Local);
         BinaryPrimitives.WriteUInt16LittleEndian(header[4..], VersionNeeded);
         BinaryPrimitives.WriteUInt16LittleEndian(header[6..], flags);
         BinaryPrimitives.WriteUInt16LittleEndian(header[8..], 0);

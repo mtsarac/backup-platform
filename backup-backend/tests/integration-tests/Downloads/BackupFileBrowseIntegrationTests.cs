@@ -179,6 +179,25 @@ public sealed class BackupFileBrowseIntegrationTests(PostgreSqlFixture fixture) 
         Assert.Contains("Muhasebe/rapor-ozel.txt", audit.DetailsJson);
         Assert.True(audit.DetailsJson.Contains("\"selectedFileCount\": 1"), audit.DetailsJson);
     }
+    [Fact]
+    public async Task MissingSelectionRegistryEntryFailsClosedInsteadOfSendingWholeBackup()
+    {
+        await using var scenario = await FileBackupScenario.CreateAsync(fixture, true, 128);
+        using var prepared = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads",
+            new { paths = new[] { "Muhasebe/rapor.txt" } });
+        Assert.Equal(HttpStatusCode.OK, prepared.StatusCode);
+        var session = AgentWorld.ReadJson(prepared);
+        var sessionId = session.GetProperty("sessionId").GetGuid();
+        using var scope = scenario.World.Factory.Services.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<BackupPlatform.Api.Downloads.BackupSelectionRegistry>();
+        registry.Remove(sessionId);
+        using var content = await scenario.Admin.GetAsync(session.GetProperty("downloadUrl").GetString()!);
+        Assert.Equal(HttpStatusCode.Conflict, content.StatusCode);
+        Assert.Equal("selection_unavailable", AgentWorld.ReadJson(content).GetProperty("error").GetString());
+        var stored = (await scenario.Store().GetAsync(scenario.TenantId, sessionId, default))!;
+        Assert.Equal(DownloadState.Failed, stored.State);
+        Assert.Equal("selection_unavailable", stored.FailureCode);
+    }
     private static byte[] CorruptChecksum(byte[] zipBytes, string hex)
     {
         using var input = new ZipArchive(new MemoryStream(zipBytes));

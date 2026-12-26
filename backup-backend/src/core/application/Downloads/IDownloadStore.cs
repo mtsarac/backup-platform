@@ -9,7 +9,7 @@ public sealed record DownloadCreateCommand(TenantId TenantId, Guid ArtifactId, G
     IReadOnlyDictionary<string, object?>? SelectionDetails = null);
 public sealed record DownloadRefusalCommand(TenantId TenantId, Guid ArtifactId, Guid UserId, Guid? ShareId, string Reason, DateTimeOffset Now, bool IsPlatformAdmin = false, Guid? SessionId = null);
 public sealed record DownloadTransition(DownloadState ExpectedState, DownloadState State, string? ExpectedOwner, string? Owner,
-    DateTimeOffset Now, TimeSpan? LeaseDuration = null, long Bytes = 0, string? FailureCode = null);
+    DateTimeOffset Now, TimeSpan? LeaseDuration = null, long Bytes = 0, string? FailureCode = null, long? SentBytes = null);
 
 public interface IDownloadStore
 {
@@ -21,6 +21,7 @@ public interface IDownloadStore
     Task<DownloadSession?> SwitchReplicaAsync(Guid sessionId, Guid currentReplicaId, string? expectedOwner, BackupReplica newReplica, CancellationToken cancellationToken);
     Task RecordRefusalAsync(DownloadRefusalCommand command, CancellationToken cancellationToken);
     Task<bool> IsShareRevokedAsync(TenantId tenantId, Guid shareId, CancellationToken cancellationToken);
+    Task<bool> IsSelectionSessionAsync(Guid sessionId, CancellationToken cancellationToken);
     Task<string?> GetJobNameAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken);
 }
 

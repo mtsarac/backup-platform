@@ -127,7 +127,7 @@ internal sealed class DownloadApiScenario : IAsyncDisposable
         await context.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE backup_artifacts SET "Format" = {(encrypted ? "v2-bpe" : "v1-plain")}, "EncryptionKeyId" = {keyId}, "EncryptionKeyVersion" = {keyVersion},
                 "EncryptionWrappedDekBase64" = {wrapped}, "SourceChecksum" = {sourceChecksum ?? Convert.ToHexStringLower(SHA256.HashData(plain))}, "ArtifactChecksum" = {checksum}, "SizeBytes" = {stored.LongLength},
-                "SourceMetadataJson" = CASE WHEN {engine} IS NOT NULL THEN ("SourceMetadataJson"::jsonb || jsonb_build_object('engine', {engine}))::text ELSE "SourceMetadataJson" END
+                "SourceMetadataJson" = CASE WHEN {engine}::text IS NOT NULL THEN ("SourceMetadataJson"::jsonb || jsonb_build_object('engine', {engine}::text))::text ELSE "SourceMetadataJson" END
             WHERE "TenantId" = {tenant} AND "Id" = {Accepted.ArtifactId}
             """);
         foreach (var r in replicas)

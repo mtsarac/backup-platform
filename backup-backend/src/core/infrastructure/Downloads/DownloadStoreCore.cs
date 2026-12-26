@@ -200,8 +200,8 @@ internal sealed class DownloadStoreCore(Func<TenantId?, PlatformDbContext> open,
         var previous = session.State;
         if (!session.Transition(transition.ExpectedState, transition.ExpectedOwner, transition.State, transition.Owner,
             transition.Now, transition.LeaseDuration, transition.Bytes, transition.FailureCode)) return null;
-        if (previous != session.State || (transition.ExpectedOwner is null && session.LeaseOwner is not null))
-            AddAudit(context, session, transition.Now, $"download.{session.State.ToString().ToLowerInvariant()}");
+            AddAudit(context, session, transition.Now, $"download.{session.State.ToString().ToLowerInvariant()}",
+                transition.SentBytes is { } sent ? new Dictionary<string, object?> { ["sentBytes"] = sent } : null);
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return session;
@@ -371,6 +371,17 @@ internal sealed class DownloadStoreCore(Func<TenantId?, PlatformDbContext> open,
                       join job in context.BackupJobs.AsNoTracking() on run.JobId equals job.Id
                       where artifact.TenantId == tenantId && artifact.Id == artifactId
                       select job.Name).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    internal async Task<bool> IsSelectionSessionAsync(Guid sessionId, CancellationToken cancellationToken)
+    {
+        await using var context = open(null);
+        var id = sessionId.ToString("D");
+        var details = await context.Database.SqlQuery<string>($"""
+            SELECT "DetailsJson"::text FROM audit_events
+            WHERE "TargetType" = 'download' AND "TargetId" = {id} AND "Action" = 'download.requested'
+            """).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return details.Any(item => item.Contains("\"selectedPaths\"", StringComparison.Ordinal));
     }
 
     internal async Task RecordRefusalAsync(DownloadRefusalCommand command, CancellationToken cancellationToken)

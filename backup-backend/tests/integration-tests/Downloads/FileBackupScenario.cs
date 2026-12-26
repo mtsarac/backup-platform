@@ -26,6 +26,8 @@ internal sealed class FileBackupScenario : IAsyncDisposable
     }
 
     public BackupPlatform.Domain.Identity.TenantId TenantId { get; }
+    public DownloadApiScenario Backup => _download;
+    public AgentWorld World => _download.World;
     public BrowserSession Admin => _download.Admin;
     public BrowserSession PlatformAdmin { get; private set; } = null!;
     public BrowserSession OtherTenantAdmin { get; private set; } = null!;

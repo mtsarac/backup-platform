@@ -43,6 +43,8 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
             return;
         }
         BackupSelection? selected = null;
+        BackupArchiveIndex? selectedIndex = null;
+        long selectionSent = 0;
         long transferred = 0;
         IWorkspaceOperationLease? workspaceLease = null;
         using var renewStop = new CancellationTokenSource();
@@ -51,7 +53,9 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
         try
         {
             transfer.Token.ThrowIfCancellationRequested();
-            selections?.TryGet(session.Id, out selected);
+            selections?.TryGet(session.Id, out selected, out selectedIndex);
+            if (selected is null && await store.IsSelectionSessionAsync(session.Id, transfer.Token).ConfigureAwait(false))
+                throw new DownloadUnavailableException("selection_unavailable");
             if (selected is not null && gate is not null)
             {
                 workspaceLease = await gate.TryEnterAsync(session.TenantId, transfer.Token).ConfigureAwait(false);
@@ -75,8 +79,8 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
                 }.ToString();
                 if (selected is not null)
                 {
-                    await StreamSelectionAsync(context, session, selected, source,
-                        bytes => Interlocked.Exchange(ref transferred, Math.Min(session.SizeBytes, Interlocked.Read(ref transferred) + bytes)), transfer.Token).ConfigureAwait(false);
+                    await StreamSelectionAsync(context, session, selected, selectedIndex, source,
+                        bytes => Interlocked.Add(ref selectionSent, bytes), transfer.Token).ConfigureAwait(false);
                     Interlocked.Exchange(ref transferred, session.SizeBytes);
                 }
                 else if (session.Decrypted)
@@ -115,7 +119,7 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
                 await context.Response.Body.FlushAsync(transfer.Token);
                 await StopRenewalAsync(renewStop, renewal);
                 var completed = await store.TransitionAsync(session.Id, new DownloadTransition(DownloadState.Streaming, DownloadState.Completed, owner, null,
-                    time.GetUtcNow(), Bytes: transferred), transfer.Token);
+                    time.GetUtcNow(), Bytes: transferred, SentBytes: selected is not null ? selectionSent : (long?)null), transfer.Token);
                 if (completed is null) throw new DownloadUnavailableException("download_interrupted");
             }
         }
@@ -139,7 +143,7 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
             try
             {
                 await store.TransitionAsync(session.Id, new DownloadTransition(DownloadState.Streaming, cancelled ? DownloadState.Cancelled : DownloadState.Failed,
-                    owner, null, time.GetUtcNow(), Bytes: transferred, FailureCode: code), CancellationToken.None);
+                    owner, null, time.GetUtcNow(), Bytes: transferred, FailureCode: code, SentBytes: selected is not null ? selectionSent : (long?)null), CancellationToken.None);
             }
             catch (Exception auditException)
             {
@@ -156,13 +160,14 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
         finally
         {
             renewStop.Cancel();
+            selections?.Remove(session.Id);
             if (workspaceLease is not null) await workspaceLease.DisposeAsync().ConfigureAwait(false);
             try { await service.ReleaseAsync(releaseSession, CancellationToken.None); }
             catch (Exception exception) { logger.LogError("Download {SessionId} temporary stream cleanup failed with {ExceptionType}", session.Id, exception.GetType().Name); }
         }
     }
 
-    private async Task StreamSelectionAsync(HttpContext context, DownloadSession session, BackupSelection selection, Stream source,
+    private async Task StreamSelectionAsync(HttpContext context, DownloadSession session, BackupSelection selection, BackupArchiveIndex? cachedIndex, Stream source,
         Action<int> onBytesWritten, CancellationToken cancellationToken)
     {
         var artifact = await store.GetArtifactAsync(session.TenantId, session.ArtifactId, cancellationToken) ?? throw new DownloadUnavailableException("artifact_not_found");

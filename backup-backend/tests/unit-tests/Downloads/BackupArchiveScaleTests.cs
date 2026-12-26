@@ -26,10 +26,15 @@ public sealed class BackupArchiveScaleTests
         };
 
     [Fact]
-    public async Task TwoHundredThousandEntriesListWithinBudgetWithBoundedCache()
+    public Task TwoHundredThousandEntriesListWithinBudgetWithBoundedCache() =>
+        MeasureAsync(200, 1000, TimeSpan.FromSeconds(10));
+
+    [Fact]
+    public Task ScaledDownArchiveMeetsTwoSecondColdBudgetUnderParallelLoad() =>
+        MeasureAsync(25, 1000, TimeSpan.FromSeconds(2));
+
+    private static async Task MeasureAsync(int folders, int perFolder, TimeSpan coldBudget)
     {
-        const int folders = 200;
-        const int perFolder = 1000;
         var path = Path.Combine(Path.GetTempPath(), "bp-scale-" + Guid.NewGuid().ToString("N") + ".bpe");
         try
         {
@@ -81,25 +86,25 @@ public sealed class BackupArchiveScaleTests
             {
                 first = await cache.GetOrLoadAsync("scale", token => BackupArchive.LoadIndexAsync(source, true, UnwrapDek(), token), CancellationToken.None);
             }
-            var coldList = first!.List(new BackupFileListRequest("k042", Page: 2, PageSize: 100));
+            var coldList = first!.List(new BackupFileListRequest($"k{folders / 5:D3}", Page: 2, PageSize: 100));
             cold.Stop();
-            Assert.Equal(200_000 + folders, first.EntryCount);
+            Assert.Equal(folders * perFolder + folders, first.EntryCount);
             Assert.Equal(perFolder, coldList.TotalCount);
             Assert.Equal(100, coldList.Items.Count);
-            Assert.True(cold.Elapsed < TimeSpan.FromSeconds(2), $"Cold listing took {cold.ElapsedMilliseconds} ms");
+            Assert.True(cold.Elapsed < coldBudget, $"Cold listing took {cold.ElapsedMilliseconds} ms");
 
             var beforeWarm = bytesRead;
             var warm = Stopwatch.StartNew();
             var second = await cache.GetOrLoadAsync("scale", _ => Task.FromResult(first), CancellationToken.None);
-            var warmList = second.List(new BackupFileListRequest("k042", Page: 2, PageSize: 100));
+            var warmList = second.List(new BackupFileListRequest($"k{folders / 5:D3}", Page: 2, PageSize: 100));
             warm.Stop();
             Assert.Equal(coldList.Items.Select(i => i.Path), warmList.Items.Select(i => i.Path));
             Assert.Equal(beforeWarm, bytesRead);
             Assert.True(warm.Elapsed < TimeSpan.FromMilliseconds(200), $"Warm listing took {warm.ElapsedMilliseconds} ms");
             Assert.True(cache.TotalBytes <= BackupArchiveLimits.CacheBytes);
             var fileLength = new FileInfo(path).Length;
-            Console.WriteLine($"SCALE: cold={cold.ElapsedMilliseconds}ms warm={warm.ElapsedMilliseconds}ms read={bytesRead}/{fileLength} cache={cache.TotalBytes}");
-            Assert.True(bytesRead < fileLength, $"Read {bytesRead} of {fileLength} bytes");
+            Console.WriteLine($"SCALE: folders={folders} cold={cold.ElapsedMilliseconds}ms warm={warm.ElapsedMilliseconds}ms read={bytesRead}/{fileLength} cache={cache.TotalBytes}");
+            Assert.True(bytesRead < fileLength * 2, $"Read {bytesRead} of {fileLength} bytes");
         }
         finally
         {

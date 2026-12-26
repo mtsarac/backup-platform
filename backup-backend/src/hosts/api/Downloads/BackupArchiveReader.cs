@@ -57,7 +57,9 @@ public sealed class VerifiedContentStream : Stream
 
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
-        if (_verified || _read == _expectedSize) return 0;
+        if (_verified) return 0;
+        if (_expectedSize == 0) { Verify(); return 0; }
+        if (_read == _expectedSize) return 0;
         var read = await _inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
         if (read == 0)
         {
