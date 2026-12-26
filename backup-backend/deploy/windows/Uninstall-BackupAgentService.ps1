@@ -51,6 +51,55 @@ function Assert-PurgeInstall {
     }
     return $full
 }
+if (-not ('BackupAgentAccountRightsRevoke' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class BackupAgentAccountRightsRevoke
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LsaUnicodeString { public ushort Length; public ushort MaximumLength; public IntPtr Buffer; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LsaObjectAttributes { public uint Length; public IntPtr RootDirectory; public IntPtr ObjectName; public uint Attributes; public IntPtr SecurityDescriptor; public IntPtr SecurityQualityOfService; }
+
+    [DllImport("advapi32.dll")] private static extern uint LsaOpenPolicy(ref LsaUnicodeString systemName, ref LsaObjectAttributes attributes, uint desiredAccess, out IntPtr policy);
+    [DllImport("advapi32.dll")] private static extern uint LsaClose(IntPtr policy);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] private static extern uint LsaRemoveAccountRights(IntPtr policy, IntPtr sid, bool allRights, LsaUnicodeString[] rights, uint count);
+    [DllImport("advapi32.dll")] private static extern bool ConvertStringSidToSid(string sid, out IntPtr result);
+    [DllImport("kernel32.dll")] private static extern IntPtr LocalFree(IntPtr handle);
+
+    public static void Revoke(string sidString, string right)
+    {
+        IntPtr sid;
+        if (!ConvertStringSidToSid(sidString, out sid)) return;
+        var system = new LsaUnicodeString();
+        var attributes = new LsaObjectAttributes();
+        IntPtr policy;
+        uint status = LsaOpenPolicy(ref system, ref attributes, 0x0811, out policy);
+        if (status != 0) { LocalFree(sid); throw new Win32Exception((int)status, "LsaOpenPolicy failed."); }
+        var bytes = Encoding.Unicode.GetBytes(right);
+        var buffer = Marshal.AllocHGlobal(bytes.Length + 2);
+        Marshal.Copy(bytes, 0, buffer, bytes.Length);
+        Marshal.WriteInt16(buffer, bytes.Length, 0);
+        var value = new LsaUnicodeString { Length = (ushort)bytes.Length, MaximumLength = (ushort)(bytes.Length + 2), Buffer = buffer };
+        try
+        {
+            status = LsaRemoveAccountRights(policy, sid, false, new[] { value }, 1);
+            if (status != 0 && status != 0xC0000034) throw new Win32Exception((int)status, "LsaRemoveAccountRights failed.");
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+            LsaClose(policy);
+            LocalFree(sid);
+        }
+    }
+}
+'@
+}
 
 if ($RemoveIdentity) {
     $StoreDirectory = Assert-PurgeStore $StoreDirectory
@@ -72,7 +121,12 @@ if ($service) {
         Stop-Service -Name $ServiceName -Force
         $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60))
     }
-    $service.Dispose()
+    $account = "NT SERVICE\$ServiceName"
+    try {
+        $sid = (New-Object Security.Principal.NTAccount $account).Translate([Security.Principal.SecurityIdentifier])
+        [BackupAgentAccountRightsRevoke]::Revoke($sid.Value, 'SeBackupPrivilege')
+    }
+    catch { Write-Warning "The SeBackupPrivilege right of $account could not be removed; check local security policy." }
     & sc.exe delete $ServiceName | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Windows Service removal failed.' }
 }

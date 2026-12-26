@@ -16369,6 +16369,7 @@ export interface components {
             rejectionMessage: null | string;
             /** @default false */
             canVerify: boolean;
+            platform?: null | string;
         };
         RestoreTargetJob: {
             /** Format: uuid */

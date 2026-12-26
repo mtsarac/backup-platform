@@ -6,9 +6,10 @@ public sealed record FileSourceEntryInfo(string Name, string RelativePath, bool 
 
 public sealed record FileSourceListing(string Reference, string RelativePath, IReadOnlyList<FileSourceEntryInfo> Entries, bool Truncated);
 
-public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot> roots)
+public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot> roots, IBackupFileReader? reader = null)
 {
     public const int MaximumEntriesPerDirectory = 1000;
+    private readonly IBackupFileReader reader = reader ?? BclBackupFileReader.Instance;
 
     private static StringComparison NameComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
@@ -24,30 +25,33 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
         var normalized = Normalize(relativePath);
         var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root.RootDirectory));
         var directory = CheckedDirectory(fullRoot, normalized, root.ExcludedPaths);
-        var entries = new List<FileSourceEntryInfo>();
-        var truncated = false;
-        foreach (var item in new DirectoryInfo(directory).EnumerateFileSystemInfos())
+        return reader.WithBackupPrivilegeAsync(() =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (entries.Count >= MaximumEntriesPerDirectory) { truncated = true; break; }
-            if (IsExcluded(root.ExcludedPaths, item.FullName)) continue;
-            var relative = normalized.Length == 0 ? item.Name : normalized + "/" + item.Name;
-            var isDirectory = (item.Attributes & FileAttributes.Directory) != 0;
-            var isLink = (item.Attributes & FileAttributes.ReparsePoint) != 0;
-            long? size = null;
-            if (!isDirectory && !isLink)
+            var entries = new List<FileSourceEntryInfo>();
+            var truncated = false;
+            foreach (var item in reader.ListDirectory(directory))
             {
-                try { size = new FileInfo(item.FullName).Length; }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { size = null; }
+                cancellationToken.ThrowIfCancellationRequested();
+                if (entries.Count >= MaximumEntriesPerDirectory) { truncated = true; break; }
+                if (IsExcluded(root.ExcludedPaths, item.FullName)) continue;
+                var relative = normalized.Length == 0 ? item.Name : normalized + "/" + item.Name;
+                var isDirectory = (item.Attributes & FileAttributes.Directory) != 0;
+                var isLink = (item.Attributes & FileAttributes.ReparsePoint) != 0;
+                long? size = null;
+                if (!isDirectory && !isLink)
+                {
+                    try { size = new FileInfo(item.FullName).Length; }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException) { size = null; }
+                }
+                entries.Add(new(item.Name, relative, isDirectory, isLink, size));
             }
-            entries.Add(new(item.Name, relative, isDirectory, isLink, size));
-        }
-        entries.Sort((a, b) =>
-        {
-            var byKind = b.IsDirectory.CompareTo(a.IsDirectory);
-            return byKind != 0 ? byKind : string.Compare(a.Name, b.Name, NameComparison);
-        });
-        return new(reference, normalized, entries, truncated);
+            entries.Sort((a, b) =>
+            {
+                var byKind = b.IsDirectory.CompareTo(a.IsDirectory);
+                return byKind != 0 ? byKind : string.Compare(a.Name, b.Name, NameComparison);
+            });
+            return Task.FromResult(new FileSourceListing(reference, normalized, entries, truncated));
+        }).GetAwaiter().GetResult();
     }
 
     private static string DisplayNameOf(string? rootDirectory)

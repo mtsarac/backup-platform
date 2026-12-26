@@ -49,7 +49,11 @@ public static class AgentBackupServiceCollectionExtensions
         services.TryAddSingleton<StagingUsageRegistry>();
         services.AddSingleton<BackupPlatform.SnapshotProviders.Abstractions.ISnapshotCommandRunner, BackupPlatform.SnapshotProviders.Abstractions.SnapshotCommandRunner>();
 #if AGENT_PLATFORM_WINDOWS
-        services.AddSingleton<BackupPlatform.SnapshotProviders.Abstractions.ISnapshotProvider, BackupPlatform.Agent.Platform.Windows.Vss.WindowsVssSnapshotProvider>();
+        services.AddSingleton<BackupPlatform.BackupProviders.FileSystem.IBackupFileReader,
+            BackupPlatform.Agent.Platform.Windows.FileSystem.WindowsBackupFileReader>();
+        services.AddSingleton<BackupPlatform.BackupProviders.Abstractions.IWindowsFilePermissions, BackupPlatform.Agent.Platform.Windows.WindowsFilePermissions>();
+#else
+        services.AddSingleton<BackupPlatform.BackupProviders.FileSystem.IBackupFileReader>(BackupPlatform.BackupProviders.FileSystem.BclBackupFileReader.Instance);
 #endif
         foreach (var kind in Enum.GetValues<BackupPlatform.SnapshotProviders.Abstractions.SnapshotKind>())
         {
@@ -73,16 +77,15 @@ public static class AgentBackupServiceCollectionExtensions
             {
                 logger.LogWarning("Skipping an invalid file source: {Problem}", problem);
             }
-            return new BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser(fileSources);
+            return new BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser(fileSources,
+                provider.GetRequiredService<BackupPlatform.BackupProviders.FileSystem.IBackupFileReader>());
         });
         if (fileSources.Count > 0)
         {
-#if AGENT_PLATFORM_WINDOWS
-            services.AddSingleton<BackupPlatform.BackupProviders.Abstractions.IWindowsFilePermissions, BackupPlatform.Agent.Platform.Windows.WindowsFilePermissions>();
-#endif
             services.AddSingleton(provider => new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupProvider(
                 provider.GetServices<BackupPlatform.SnapshotProviders.Abstractions.ISnapshotProvider>(),
-                provider.GetService<BackupPlatform.BackupProviders.Abstractions.IWindowsFilePermissions>()));
+                provider.GetService<BackupPlatform.BackupProviders.Abstractions.IWindowsFilePermissions>(),
+                provider.GetRequiredService<BackupPlatform.BackupProviders.FileSystem.IBackupFileReader>()));
             services.AddSingleton(provider => new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupEngine(fileSources,
                 provider.GetRequiredService<BackupPlatform.BackupProviders.FileSystem.FileSystemBackupProvider>(), provider.GetRequiredService<TimeProvider>(),
                 configuration.GetValue("Agent:Backup:FileStagingSpaceMultiplier", 2.0)));

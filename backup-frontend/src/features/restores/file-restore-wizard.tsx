@@ -17,7 +17,6 @@ import { Section } from '@/components/ui/section'
 import { RestoreSourceSummary } from './restore-source-summary'
 import type { RestoreTargetsResponse, RestoreView } from './types'
 
-const alternateDirectory = 'restored'
 
 const localTarget = { host: 'localhost', port: null, integratedSecurity: true, databaseCredentialReference: null, encrypt: true, trustServerCertificate: false }
 
@@ -49,9 +48,11 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
   const startRestore = useStartRestore()
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
 
+  const agent = targets.agents.find(item => item.agentId === agentId)
+  const isWindows = agent?.platform === 'Windows'
   const original = location === 'original'
   const targetReference = targets.sourceDatabase
-  const relativeDirectory = original ? '' : alternateDirectory
+  const relativeDirectory = original ? '' : isWindows ? 'ProgramData/BackupAgentData/restored' : 'restored'
   const request = {
     agentId, target: localTarget, databaseName: targetReference,
     mode: overwrite ? 'ReplaceExistingDatabase' as const : 'NewDatabase' as const,
@@ -66,7 +67,6 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
   const result = current && precheck ? query.data ?? precheck.data : undefined
   const failed = result?.status === 'Failed' || result?.result?.preCheck?.some(item => item.status === 'Failed') === true
   const passed = result?.purpose === 'Precheck' && result.status === 'Succeeded' && !failed
-  const agent = targets.agents.find(item => item.agentId === agentId)
   const eligible = Boolean(artifact.state === 'Available' && agent?.canRestore && agent.canPrecheck && agent.sourceEligible && (!original || agent.agentId === originalAgent?.agentId))
   const pathsValid = scope === 'all' || validFilePaths(paths)
   const valid = eligible && pathsValid
@@ -137,7 +137,7 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
     />}
 
     {shownStep === 'where' && <FileRestoreTargetStep
-      instancePrefix={id} originalAgent={originalAgent} original={original} overwrite={overwrite}
+      instancePrefix={id} originalAgent={originalAgent} isWindows={isWindows} original={original} overwrite={overwrite}
       precheckError={precheckError} precheckRetryable={isUncertainError(precheckError)} precheckStarting={startPrecheck.isPending} restoreStarting={startRestore.isPending}
       canCheck={valid && !checking} checkPanel={checkPanel} precheckBlocked={Boolean(checking && failed)}
       onLocationChange={(next) => {

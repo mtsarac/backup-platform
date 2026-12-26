@@ -107,7 +107,7 @@
         "type": "Project",
         "dependencies": {
           "BackupPlatform.Agent.Core": "[1.0.0, )",
-          "BackupPlatform.BackupProviders.Abstractions": "[1.0.0, )",
+          "BackupPlatform.BackupProviders.FileSystem": "[1.0.0, )",
           "BackupPlatform.SnapshotProviders.Abstractions": "[1.0.0, )",
           "BackupPlatform.StorageProviders.Abstractions": "[1.0.0, )",
           "System.Security.Cryptography.ProtectedData": "[10.0.16, )"

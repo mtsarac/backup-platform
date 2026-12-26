@@ -22441,6 +22441,12 @@
           "canVerify": {
             "type": "boolean",
             "default": false
+          },
+          "platform": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

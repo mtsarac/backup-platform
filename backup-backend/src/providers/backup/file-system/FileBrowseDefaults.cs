@@ -62,18 +62,22 @@ public static class FileBrowseDefaults
     {
         if (!OperatingSystem.IsWindows()) return LinuxExcluded;
         var drive = Path.GetPathRoot(root) ?? root;
+        var programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         return new string[]
         {
             Environment.GetFolderPath(Environment.SpecialFolder.Windows),
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
             Path.Combine(drive, "$Recycle.Bin"),
             Path.Combine(drive, "System Volume Information"),
             Path.Combine(drive, "Recovery"),
             Path.Combine(drive, "pagefile.sys"),
             Path.Combine(drive, "hiberfil.sys"),
-            Path.Combine(drive, "swapfile.sys")
+            Path.Combine(drive, "swapfile.sys"),
+            Path.Combine(programData, "BackupAgent"),
+            Path.Combine(programData, "BackupAgent.updates"),
+            Path.Combine(programData, "BackupAgentData", "staging"),
+            Path.Combine(programData, "BackupAgentData", ".bp-vss"),
+            Path.Combine(programFiles, "BackupAgent")
         }.Where(path => !string.IsNullOrWhiteSpace(path)).ToArray();
     }
 }

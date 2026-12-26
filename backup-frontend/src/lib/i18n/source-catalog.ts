@@ -1788,6 +1788,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Başlatmadan önce adı yazarak onaylamanız istenecek.": {"tr":"Başlatmadan önce adı yazarak onaylamanız istenecek.","en":"You will be asked to type the name to confirm before it starts."},
   "Hedefteki çakışan dosyalar yedekteki sürümleriyle değiştirilir.": {"tr":"Hedefteki çakışan dosyalar yedekteki sürümleriyle değiştirilir.","en":"Conflicting files at the destination are replaced with their backed-up versions."},
   "Dosyalar ayrı bir klasöre (restored) konur; yedeklendikleri yerdeki dosyalara dokunulmaz.": {"tr":"Dosyalar ayrı bir klasöre (restored) konur; yedeklendikleri yerdeki dosyalara dokunulmaz.","en":"Files go into a separate folder (restored); the files where they were backed up are left untouched."},
+  "Dosyalar C:\\ProgramData\\BackupAgentData\\restored klasörüne konur; yedeklendikleri yerdeki dosyalara dokunulmaz. Yönetici dosyaları buradan taşır.": {"tr":"Dosyalar C:\\ProgramData\\BackupAgentData\\restored klasörüne konur; yedeklendikleri yerdeki dosyalara dokunulmaz. Yönetici dosyaları buradan taşır.","en":"Files go into C:\\ProgramData\\BackupAgentData\\restored; files where they were backed up are left untouched. An administrator moves the files from there."},
   "Kaynak": {"tr":"Kaynak","en":"Source"},
   "Adres": {"tr":"Adres","en":"Address"},
   "Edition": {"tr":"Dağıtım","en":"Edition"},

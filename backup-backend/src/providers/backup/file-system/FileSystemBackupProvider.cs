@@ -23,7 +23,7 @@ public sealed record FileManifestEntry(string RelativePath, long SizeBytes, stri
 
 public sealed record FileBackupManifest(int Version, DateTimeOffset CreatedAt, string SourceReference, IReadOnlyList<FileManifestEntry> Files);
 
-public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snapshots, IWindowsFilePermissions? windowsPermissions)
+public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snapshots, IWindowsFilePermissions? windowsPermissions, IBackupFileReader? fileReader = null)
 {
     private const string ManifestName = "manifest.json";
     private const string ContentPrefix = "content/";
@@ -31,6 +31,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     private const string InternalWriteCheckPrefix = ".bp-write-check-";
     private const string InternalRestorePrefix = ".bp-restore-";
     private const int MaximumRestoreFoldersToCheck = 1000;
+    private readonly IBackupFileReader reader = fileReader ?? BclBackupFileReader.Instance;
     private static StringComparer Paths => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private static StringComparison PathComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
     private const UnixFileMode SafeModes = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
@@ -43,36 +44,39 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         var excludes = CompileGlobs(selection.Excludes);
         var selected = (selection.Paths.Count > 0 ? selection.Paths : ["."]).Select(path => Normalize(path, allowRoot: true)).Distinct(Paths).ToArray();
         CheckSelectedPaths(root, selected);
-        var queue = new Queue<string>();
-        queue.Enqueue("");
-        long bytes = 0;
-        while (queue.TryDequeue(out var directory))
+        return reader.WithBackupPrivilegeAsync(() =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var directoryPath = CheckedPath(root, directory);
-            foreach (var item in EnumerateDirectory(directoryPath, directory))
+            var queue = new Queue<string>();
+            queue.Enqueue("");
+            long bytes = 0;
+            while (queue.TryDequeue(out var directory))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var relative = directory.Length == 0 ? item.Name : directory + "/" + item.Name;
-                _ = Normalize(relative);
-                if (IsInternalTemp(relative)) continue;
-                var isDirectory = (item.Attributes & FileAttributes.Directory) != 0;
-                if ((item.Attributes & FileAttributes.ReparsePoint) != 0 || Excluded(relative, excludes) ||
-                    !selected.Any(path => Covers(path, relative) || isDirectory && Covers(relative, path))) continue;
-                try
+                var directoryPath = CheckedPath(root, directory);
+                foreach (var item in EnumerateDirectory(directoryPath, directory))
                 {
-                    var path = CheckedPath(root, relative);
-                    if (isDirectory) queue.Enqueue(relative);
-                    else if (Included(relative, includes) && selected.Any(selectionPath => Covers(selectionPath, relative)))
-                        bytes = checked(bytes + new FileInfo(path).Length);
-                }
-                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
-                {
-                    throw WrapFileAccessFailure(ex, relative, "A source file could not be read.");
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var relative = directory.Length == 0 ? item.Name : directory + "/" + item.Name;
+                    _ = Normalize(relative);
+                    if (IsInternalTemp(relative)) continue;
+                    var isDirectory = (item.Attributes & FileAttributes.Directory) != 0;
+                    if ((item.Attributes & FileAttributes.ReparsePoint) != 0 || Excluded(relative, excludes) ||
+                        !selected.Any(path => Covers(path, relative) || isDirectory && Covers(relative, path))) continue;
+                    try
+                    {
+                        var path = CheckedPath(root, relative);
+                        if (isDirectory) queue.Enqueue(relative);
+                        else if (Included(relative, includes) && selected.Any(selectionPath => Covers(selectionPath, relative)))
+                            bytes = checked(bytes + new FileInfo(path).Length);
+                    }
+                    catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
+                    {
+                        throw WrapFileAccessFailure(ex, relative, "A source file could not be read.");
+                    }
                 }
             }
-        }
-        return bytes;
+            return Task.FromResult(bytes);
+        }).GetAwaiter().GetResult();
     }
 
 
@@ -110,122 +114,126 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                 await using var output = new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous);
                 if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(archivePath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                 await using var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
-                var queue = new Queue<string>();
-                queue.Enqueue("");
-                while (queue.TryDequeue(out var directory))
+                await reader.WithBackupPrivilegeAsync(async () =>
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var directoryPath = CheckedPath(root, directory);
-                    foreach (var item in EnumerateDirectory(directoryPath, directory))
+                    var queue = new Queue<string>();
+                    queue.Enqueue("");
+                    while (queue.TryDequeue(out var directory))
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        var relative = directory.Length == 0 ? item.Name : directory + "/" + item.Name;
-                        _ = Normalize(relative);
-                        if (IsInternalTemp(relative)) continue;
-                        var isDirectory = (item.Attributes & FileAttributes.Directory) != 0;
-                        if (Excluded(relative, excludes) || !selected.Any(path => Covers(path, relative) || isDirectory && Covers(relative, path))) continue;
-                        var isLink = (item.Attributes & FileAttributes.ReparsePoint) != 0;
-                        if (isLink)
+                        var directoryPath = CheckedPath(root, directory);
+                        foreach (var item in EnumerateDirectory(directoryPath, directory))
                         {
-                            if (source.SymlinkPolicy == FileSymlinkPolicy.Skip || !Included(relative, includes)) continue;
-                            var target = item.LinkTarget ?? throw new IOException("An unsupported reparse point was encountered.");
-                            ValidateLink(root, relative, target);
-                            entries.Add(new(relative, 0, "", item.LastWriteTimeUtc, null, true, target, isDirectory));
-                            continue;
-                        }
-                        string path;
-                        try
-                        {
-                            path = CheckedPath(root, relative);
-                            if (isDirectory)
+                            cancellationToken.ThrowIfCancellationRequested();
+                            var relative = directory.Length == 0 ? item.Name : directory + "/" + item.Name;
+                            _ = Normalize(relative);
+                            if (IsInternalTemp(relative)) continue;
+                            var isDirectory = (item.Attributes & FileAttributes.Directory) != 0;
+                            if (Excluded(relative, excludes) || !selected.Any(path => Covers(path, relative) || isDirectory && Covers(relative, path))) continue;
+                            var isLink = (item.Attributes & FileAttributes.ReparsePoint) != 0;
+                            if (isLink)
                             {
-                                queue.Enqueue(relative);
-                                entries.Add(new(relative, 0, "", item.LastWriteTimeUtc, Mode(path), IsDirectory: true,
-                                    WindowsAccessControl: windowsPermissions?.CaptureAccessControl(path, isDirectory: true)));
+                                if (source.SymlinkPolicy == FileSymlinkPolicy.Skip || !Included(relative, includes)) continue;
+                                var target = item.LinkTarget ?? throw new IOException("An unsupported reparse point was encountered.");
+                                ValidateLink(root, relative, target);
+                                entries.Add(new(relative, 0, "", item.LastWriteTimeUtc, null, true, target, isDirectory));
                                 continue;
                             }
-                        }
-                        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
-                        {
-                            throw WrapFileAccessFailure(ex, relative, "A source file could not be read.");
-                        }
-                        if (!Included(relative, includes) || !selected.Any(selection => Covers(selection, relative))) continue;
-                        FileInfo before;
-                        long length;
-                        DateTime modified;
-                        FileStream input;
-                        try
-                        {
-                            before = new FileInfo(path);
-                            length = before.Length;
-                            modified = before.LastWriteTimeUtc;
-                            input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-                        }
-                        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
-                        {
-                            throw WrapFileAccessFailure(ex, relative, "A source file could not be read.");
-                        }
-                        var entry = archive.CreateEntry(ContentPrefix + relative, source.Compress ? CompressionLevel.Optimal : CompressionLevel.NoCompression);
-                        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                        await using (input.ConfigureAwait(false))
-                        {
-                            await using var compressed = entry.Open();
-                            long copied = 0;
-                            while (true)
+                            string path;
+                            try
                             {
-                                int count;
+                                path = CheckedPath(root, relative);
+                                if (isDirectory)
+                                {
+                                    queue.Enqueue(relative);
+                                    entries.Add(new(relative, 0, "", item.LastWriteTimeUtc, Mode(path), IsDirectory: true,
+                                        WindowsAccessControl: windowsPermissions?.CaptureAccessControl(path, isDirectory: true)));
+                                    continue;
+                                }
+                            }
+                            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
+                            {
+                                throw WrapFileAccessFailure(ex, relative, "A source file could not be read.");
+                            }
+                            if (!Included(relative, includes) || !selected.Any(selection => Covers(selection, relative))) continue;
+                            FileInfo before;
+                            long length;
+                            DateTime modified;
+                            FileStream input;
+                            try
+                            {
+                                before = new FileInfo(path);
+                                length = before.Length;
+                                modified = before.LastWriteTimeUtc;
+                                input = reader.OpenForRead(path, root);
+                            }
+                            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
+                            {
+                                throw WrapFileAccessFailure(ex, relative, "A source file could not be read.");
+                            }
+                            var entry = archive.CreateEntry(ContentPrefix + relative, source.Compress ? CompressionLevel.Optimal : CompressionLevel.NoCompression);
+                            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                            await using (input.ConfigureAwait(false))
+                            {
+                                await using var compressed = entry.Open();
+                                long copied = 0;
+                                while (true)
+                                {
+                                    int count;
+                                    try
+                                    {
+                                        count = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+                                    }
+                                    catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
+                                    {
+                                        throw WrapFileAccessFailure(ex, relative, "A source file could not be read.");
+                                    }
+                                    if (count == 0) break;
+                                    try
+                                    {
+                                        await compressed.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                                    }
+                                    catch (IOException ex) when (FileErrorClassification.IsDiskFull(ex))
+                                    {
+                                        throw new FileAccessFailureException(FileFailureKind.DiskFull, null, "Not enough free space to write the backup archive.", ex);
+                                    }
+                                    hash.AppendData(buffer, 0, count);
+                                    copied += count;
+                                    transferred += count;
+                                    progress?.Report(transferred);
+                                }
+                                long afterLength;
+                                DateTime afterModified;
                                 try
                                 {
-                                    count = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+                                    before.Refresh();
+                                    afterLength = before.Length;
+                                    afterModified = before.LastWriteTimeUtc;
                                 }
                                 catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
                                 {
                                     throw WrapFileAccessFailure(ex, relative, "A source file could not be read.");
                                 }
-                                if (count == 0) break;
+                                if (copied != length || afterLength != length || afterModified != modified)
+                                    throw new IOException("A source file changed while it was being backed up; use a snapshot for a consistent view.");
+                                UnixFileMode? mode;
+                                string? accessControl;
                                 try
                                 {
-                                    await compressed.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                                    mode = Mode(path);
+                                    accessControl = windowsPermissions?.CaptureAccessControl(path, isDirectory: false);
                                 }
-                                catch (IOException ex) when (FileErrorClassification.IsDiskFull(ex))
+                                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
                                 {
-                                    throw new FileAccessFailureException(FileFailureKind.DiskFull, null, "Not enough free space to write the backup archive.", ex);
+                                    throw WrapFileAccessFailure(ex, relative, "A source file could not be read.");
                                 }
-                                hash.AppendData(buffer, 0, count);
-                                copied += count;
-                                transferred += count;
-                                progress?.Report(transferred);
+                                entries.Add(new(relative, copied, Convert.ToHexStringLower(hash.GetHashAndReset()), modified, mode,
+                                    WindowsAccessControl: accessControl));
                             }
-                            long afterLength;
-                            DateTime afterModified;
-                            try
-                            {
-                                before.Refresh();
-                                afterLength = before.Length;
-                                afterModified = before.LastWriteTimeUtc;
-                            }
-                            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
-                            {
-                                throw WrapFileAccessFailure(ex, relative, "A source file could not be read.");
-                            }
-                            if (copied != length || afterLength != length || afterModified != modified)
-                                throw new IOException("A source file changed while it was being backed up; use a snapshot for a consistent view.");
-                            UnixFileMode? mode;
-                            string? accessControl;
-                            try
-                            {
-                                mode = Mode(path);
-                                accessControl = windowsPermissions?.CaptureAccessControl(path, isDirectory: false);
-                            }
-                            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
-                            {
-                                throw WrapFileAccessFailure(ex, relative, "A source file could not be read.");
-                            }
-                            entries.Add(new(relative, copied, Convert.ToHexStringLower(hash.GetHashAndReset()), modified, mode,
-                                WindowsAccessControl: accessControl));
                         }
                     }
-                }
+                    return entries;
+                }).ConfigureAwait(false);
                 foreach (var selection in selected)
                     if (selection.Length != 0 && !entries.Any(entry => Covers(selection, entry.RelativePath)))
                         throw new FileNotFoundException("A selected source does not exist or matches no included entries.");
@@ -762,33 +770,12 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         }
     }
 
-    private static IEnumerable<FileSystemInfo> EnumerateDirectory(string directoryPath, string relativeDirectory)
+    private IReadOnlyList<FileSystemInfo> EnumerateDirectory(string directoryPath, string relativeDirectory)
     {
-        IEnumerator<FileSystemInfo> enumerator;
-        try
-        {
-            enumerator = new DirectoryInfo(directoryPath).EnumerateFileSystemInfos().GetEnumerator();
-        }
+        try { return reader.ListDirectory(directoryPath); }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
         {
             throw WrapFileAccessFailure(ex, relativeDirectory.Length == 0 ? null : relativeDirectory, "A source folder could not be read.");
-        }
-        using (enumerator)
-        {
-            while (true)
-            {
-                bool moved;
-                try
-                {
-                    moved = enumerator.MoveNext();
-                }
-                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
-                {
-                    throw WrapFileAccessFailure(ex, relativeDirectory.Length == 0 ? null : relativeDirectory, "A source folder could not be read.");
-                }
-                if (!moved) yield break;
-                yield return enumerator.Current;
-            }
         }
     }
 

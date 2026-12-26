@@ -44,15 +44,32 @@ A second agent on the same computer
   agent keeps its names and is never touched. Pass the same -Instance to reruns and to Uninstall-BackupAgentService.ps1. With
   -BinaryDirectory, each instance needs its own extracted copy; a copy used by another instance is refused.
 
+Windows agent file access
+  The service account NT SERVICE\BackupAgent is a normal non-administrator virtual account. The installer grants it exactly one LSA
+  account right, SeBackupPrivilege ("Back up files and directories"), and never adds it to Backup Operators or grants SeRestorePrivilege.
+  The agent enables SeBackupPrivilege only on a duplicated thread token around reading source files and listing folders for the picker;
+  the process token keeps it disabled, so programs the agent starts (pg_dump, sqlcmd and others) never inherit it. Source files are
+  opened read-only with FILE_FLAG_BACKUP_SEMANTICS and the final path of every opened handle is checked: symbolic links and junctions
+  cannot lead outside the chosen source. ACLs are kept in the backup as before; a restore does not promise to set an ACL the account
+  cannot set with its normal rights.
+  Uninstall removes the SeBackupPrivilege account right again and leaves restored files.
+  Narrow readable folders with -FileRoots DIR (repeatable, existing absolute directories); without it the picker offers every drive
+  except Windows, System Volume Information, $Recycle.Bin, Recovery, pagefile/hiberfil/swapfile and the agent's own keys and staging.
+  Restore writes with normal rights to the ready folder C:\ProgramData\BackupAgentData\restored (created by the installer with an ACL
+  for the service account); an administrator moves the restored files from there. The ready folder for local disks is
+  C:\ProgramData\BackupAgentData\storage. Grant write access to additional folders with -WriteRoots DIR (repeatable, existing absolute
+  non-link directories); the installer grants the service account Modify on exactly those folders. SeRestorePrivilege is never used.
+
 Windows VSS snapshots (optional, off by default)
   A file source with SnapshotKind "Vss" reads a point-in-time shadow copy through the native VSS requester API. That needs two things:
     - Features__windowsVss=true in the service environment, and
-    - NT SERVICE\BackupAgent in the local Backup Operators group. The agent never runs as an administrator.
-  Install with the group membership:  .\install.ps1 -BinaryDirectory .\bin -EnableVss
-  The installer prints a warning first: Backup Operators carries SeBackupPrivilege and SeRestorePrivilege (any file can be read or
-  written once they are enabled; the agent leaves them disabled). Without -EnableVss the group is never touched, and the first
-  VSS backup fails with the cause "PermissionDenied" instead of a generic staging error.
-  Uninstall-BackupAgentService.ps1 removes the membership again only if the installer added it. A membership you added by hand stays.
+    - NT SERVICE\BackupAgent in the local Backup Operators group (install with -EnableVss).
+  -EnableVss keeps Backup Operators because the Volume Shadow Copy Service COM server grants DCOM Local Activation to that group
+  (without it CreateVssBackupComponents cannot initialize the requester), and the group carries SeBackupPrivilege and
+  SeRestorePrivilege for VSS shadow-copy reads and VSS restores. The agent still uses only SeBackupPrivilege for normal source reads
+  and normal rights for restores; it never enables SeRestorePrivilege. The account is NOT made a local administrator.
+  The installer prints a warning first and marks the group membership in the service registry key. Uninstall removes the membership
+  again only if this installer added it. Without -EnableVss a VSS source fails with "PermissionDenied" instead of a generic staging error.
   The shadow copy is created for the backup, owned by the agent process and released when the backup ends; if the agent is killed
   Windows removes it. No other shadow copy on the machine is ever touched.
   Verified on Windows 11. Windows Server has not been verified.

@@ -12,6 +12,7 @@ import type { RestoreTargetAgent } from './types'
 interface FileRestoreTargetStepProps {
   instancePrefix: string
   originalAgent: RestoreTargetAgent | undefined
+  isWindows: boolean
   original: boolean
   overwrite: boolean
   precheckError: unknown
@@ -27,7 +28,7 @@ interface FileRestoreTargetStepProps {
   onContinue: () => void
 }
 
-export function FileRestoreTargetStep({ instancePrefix, originalAgent, original, overwrite, precheckError, precheckRetryable, precheckStarting, restoreStarting, canCheck, checkPanel, precheckBlocked, onLocationChange, onOverwriteChange, onBack, onContinue }: FileRestoreTargetStepProps) {
+export function FileRestoreTargetStep({ instancePrefix, originalAgent, isWindows, original, overwrite, precheckError, precheckRetryable, precheckStarting, restoreStarting, canCheck, checkPanel, precheckBlocked, onLocationChange, onOverwriteChange, onBack, onContinue }: FileRestoreTargetStepProps) {
   useLanguage()
   return (
     <div className="space-y-4">
@@ -43,7 +44,7 @@ export function FileRestoreTargetStep({ instancePrefix, originalAgent, original,
             </div>
             <div>
               <RadioField label={tx("Alternatif konum")} name={`${instancePrefix}-location`} aria-describedby={`${instancePrefix}-alternate-hint`} checked={!original} onChange={() => onLocationChange('alternate')} />
-              <p id={`${instancePrefix}-alternate-hint`} className="ml-6 text-sm text-muted-foreground">{tx('Dosyalar ayrı bir klasöre (restored) konur; yedeklendikleri yerdeki dosyalara dokunulmaz.')}</p>
+              <p id={`${instancePrefix}-alternate-hint`} className="ml-6 text-sm text-muted-foreground">{tx(isWindows ? 'Dosyalar C:\\ProgramData\\BackupAgentData\\restored klasörüne konur; yedeklendikleri yerdeki dosyalara dokunulmaz. Yönetici dosyaları buradan taşır.' : 'Dosyalar ayrı bir klasöre (restored) konur; yedeklendikleri yerdeki dosyalara dokunulmaz.')}</p>
             </div>
           </fieldset>
           {!originalAgent && <p className="text-sm text-muted-foreground">{tx("Özgün konum için kaynak işin Agent eşlemesi ve uygun bir Agent gerekir. Alternatif konum kullanabilirsiniz.")}</p>}

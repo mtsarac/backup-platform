@@ -22,7 +22,7 @@
         "type": "Project",
         "dependencies": {
           "BackupPlatform.Agent.Core": "[1.0.0, )",
-          "BackupPlatform.BackupProviders.Abstractions": "[1.0.0, )",
+          "BackupPlatform.BackupProviders.FileSystem": "[1.0.0, )",
           "BackupPlatform.SnapshotProviders.Abstractions": "[1.0.0, )",
           "BackupPlatform.StorageProviders.Abstractions": "[1.0.0, )",
           "System.Security.Cryptography.ProtectedData": "[10.0.16, )"
@@ -30,6 +30,14 @@
       },
       "backupplatform.backupproviders.abstractions": {
         "type": "Project"
+      },
+      "backupplatform.backupproviders.filesystem": {
+        "type": "Project",
+        "dependencies": {
+          "BackupPlatform.BackupProviders.Abstractions": "[1.0.0, )",
+          "BackupPlatform.SnapshotProviders.Abstractions": "[1.0.0, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )"
+        }
       },
       "backupplatform.contracts": {
         "type": "Project"

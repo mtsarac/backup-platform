@@ -18,7 +18,8 @@ param(
     [ValidateSet('tr', 'en')] [string] $Language = 'en',
     [string] $Sha256,
     [string] $Instance,
-    [string[]] $FileRoots = @()
+    [string[]] $FileRoots = @(),
+    [string[]] $WriteRoots = @()
 )
 $ErrorActionPreference = 'Stop'
 function Text([string] $English, [string] $Turkish) {
@@ -26,6 +27,121 @@ function Text([string] $English, [string] $Turkish) {
     return $English
 }
 function Fail([string] $English, [string] $Turkish) { throw (Text $English $Turkish) }
+if (-not ('BackupAgentAccountRights' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class BackupAgentAccountRights
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LsaUnicodeString
+    {
+        public ushort Length;
+        public ushort MaximumLength;
+        public IntPtr Buffer;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LsaObjectAttributes
+    {
+        public uint Length;
+        public IntPtr RootDirectory;
+        public IntPtr ObjectName;
+        public uint Attributes;
+        public IntPtr SecurityDescriptor;
+        public IntPtr SecurityQualityOfService;
+    }
+
+    [DllImport("advapi32.dll")]
+    private static extern uint LsaOpenPolicy(ref LsaUnicodeString systemName, ref LsaObjectAttributes attributes, uint desiredAccess, out IntPtr policy);
+
+    [DllImport("advapi32.dll")]
+    private static extern uint LsaClose(IntPtr policy);
+
+    [DllImport("advapi32.dll")]
+    private static extern uint LsaFreeMemory(IntPtr buffer);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint LsaAddAccountRights(IntPtr policy, IntPtr sid, LsaUnicodeString[] rights, uint count);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint LsaRemoveAccountRights(IntPtr policy, IntPtr sid, bool allRights, LsaUnicodeString[] rights, uint count);
+
+    [DllImport("advapi32.dll")]
+    private static extern bool ConvertStringSidToSid(string sid, out IntPtr result);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr LocalFree(IntPtr handle);
+
+    private const uint PolicyRights = 0x0811;
+
+    private static IntPtr OpenPolicy()
+    {
+        var system = new LsaUnicodeString();
+        var attributes = new LsaObjectAttributes();
+        IntPtr policy;
+        uint status = LsaOpenPolicy(ref system, ref attributes, PolicyRights, out policy);
+        if (status != 0) throw new Win32Exception((int)status, "LsaOpenPolicy failed.");
+        return policy;
+    }
+
+    private static LsaUnicodeString ToUnicodeString(string value)
+    {
+        var bytes = Encoding.Unicode.GetBytes(value);
+        var buffer = Marshal.AllocHGlobal(bytes.Length + 2);
+        Marshal.Copy(bytes, 0, buffer, bytes.Length);
+        Marshal.WriteInt16(buffer, bytes.Length, 0);
+        return new LsaUnicodeString { Length = (ushort)bytes.Length, MaximumLength = (ushort)(bytes.Length + 2), Buffer = buffer };
+    }
+
+    private static void Release(LsaUnicodeString value)
+    {
+        if (value.Buffer != IntPtr.Zero) Marshal.FreeHGlobal(value.Buffer);
+    }
+
+    public static void Grant(string sidString, string right)
+    {
+        IntPtr sid;
+        if (!ConvertStringSidToSid(sidString, out sid)) throw new Win32Exception(Marshal.GetLastWin32Error(), "ConvertStringSidToSid failed.");
+        var policy = OpenPolicy();
+        var rightValue = ToUnicodeString(right);
+        try
+        {
+            uint status = LsaAddAccountRights(policy, sid, new[] { rightValue }, 1);
+            if (status != 0) throw new Win32Exception((int)status, "LsaAddAccountRights failed.");
+        }
+        finally
+        {
+            Release(rightValue);
+            LsaClose(policy);
+            LocalFree(sid);
+        }
+    }
+
+    public static void Revoke(string sidString, string right)
+    {
+        IntPtr sid;
+        if (!ConvertStringSidToSid(sidString, out sid)) return;
+        var policy = OpenPolicy();
+        var rightValue = ToUnicodeString(right);
+        try
+        {
+            uint status = LsaRemoveAccountRights(policy, sid, false, new[] { rightValue }, 1);
+            if (status != 0 && status != 0xC0000034) throw new Win32Exception((int)status, "LsaRemoveAccountRights failed.");
+        }
+        finally
+        {
+            Release(rightValue);
+            LsaClose(policy);
+            LocalFree(sid);
+        }
+    }
+}
+'@
+}
 function Assert-SafePath([string] $Path) {
     $full = [IO.Path]::GetFullPath($Path)
     if (-not [IO.Path]::IsPathRooted($Path) -or $full.StartsWith('\\')) { Fail 'Use an absolute local installation path.' 'Mutlak ve yerel bir kurulum yolu kullanin.' }
@@ -34,6 +150,16 @@ function Assert-SafePath([string] $Path) {
             Fail 'Installation paths must not contain reparse points.' 'Kurulum yollari yeniden ayristirma noktasi icermemelidir.'
         }
     }
+    return $full
+}
+function Assert-WriteRoot([string] $Path) {
+    $full = Assert-SafePath $Path
+    $forbidden = @(
+        [IO.Path]::GetPathRoot($full).TrimEnd('\'), $env:WINDIR, $env:ProgramFiles, ${env:ProgramFiles(x86)},
+        [Environment]::GetFolderPath('CommonApplicationData')
+    ) | Where-Object { $_ } | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd('\') }
+    if ($forbidden -contains $full.TrimEnd('\')) { Fail 'Use a specific folder for -WriteRoots, not a drive or system root.' '-WriteRoots icin bir disk veya sistem koku degil, belirli bir klasor verin.' }
+    if (-not (Test-Path -LiteralPath $full -PathType Container)) { Fail 'Every -WriteRoots value must be an existing directory.' '-WriteRoots degerlerinin her biri var olan bir dizin olmalidir.' }
     return $full
 }
 function New-ProtectedDirectory([string] $Path) {
@@ -151,6 +277,7 @@ function Remove-ExistingAgent([string] $InstallPath, [string] $StorePath) {
         $service.Dispose()
         & sc.exe delete $ServiceName | Out-Null
         if ($LASTEXITCODE -ne 0) { Fail 'Windows Service removal failed.' 'Windows hizmeti kaldirilamadi.' }
+        try { [BackupAgentAccountRights]::Revoke((New-Object Security.Principal.NTAccount "NT SERVICE\$ServiceName").Translate([Security.Principal.SecurityIdentifier]).Value, 'SeBackupPrivilege') } catch { }
     }
     if ([Diagnostics.EventLog]::SourceExists($ServiceName)) { Remove-EventLog -Source $ServiceName }
     foreach ($store in $stores) { if (Test-Path -LiteralPath $store) { Remove-Item -LiteralPath $store -Recurse -Force } }
@@ -159,9 +286,9 @@ function Remove-ExistingAgent([string] $InstallPath, [string] $StorePath) {
 }
 function Install-AgentService {
     param([string] $BinaryDirectory, [string] $BackendUri, [string] $EnrollmentToken, [string] $AgentName,
-        [string] $StoreDirectory, [hashtable] $TrustedUpdateKeys, [hashtable] $PackagedUpdateKeys, [switch] $EnableVss, [string] $DataDirectory)
+        [string] $StoreDirectory, [hashtable] $TrustedUpdateKeys, [hashtable] $PackagedUpdateKeys, [switch] $EnableVss, [string] $DataDirectory, [string[]] $WriteRoots = @())
     & {
-        param($BinaryDirectory, $BackendUri, $EnrollmentToken, $AgentName, $StoreDirectory, $TrustedUpdateKeys, $PackagedUpdateKeys, $EnableVss, $DataDirectory)
+        param($BinaryDirectory, $BackendUri, $EnrollmentToken, $AgentName, $StoreDirectory, $TrustedUpdateKeys, $PackagedUpdateKeys, $EnableVss, $DataDirectory, $WriteRoots)
 $ErrorActionPreference = 'Stop'
 $script:PreviousService = $null
 $account = "NT SERVICE\$ServiceName"
@@ -224,6 +351,7 @@ foreach ($root in $FileRoots) {
     $null = Assert-SafePath $root
     if (-not (Test-Path -LiteralPath $root -PathType Container)) { throw 'Every Roots value must be an existing directory.' }
 }
+$validatedWriteRoots = @($WriteRoots | ForEach-Object { Assert-WriteRoot $_ } | Select-Object -Unique)
 $executable = Join-Path $binary 'BackupPlatform.Agent.Host.exe'
 if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) { throw 'BackupPlatform.Agent.Host.exe was not found in BinaryDirectory.' }
 $null = Assert-SafePath $executable
@@ -310,12 +438,16 @@ else {
 $serviceSid = (New-Object Security.Principal.NTAccount $account).Translate([Security.Principal.SecurityIdentifier])
 $stage = "$store.enrollment-$([Guid]::NewGuid().ToString('N'))"
 $registered = $true
+$addedBackupRight = $false
 $addedBackupOperators = $false
 $completed = $false
 try {
+[BackupAgentAccountRights]::Grant($serviceSid.Value, 'SeBackupPrivilege')
+$addedBackupRight = $true
 if ($EnableVss) {
-    Write-Warning ("-EnableVss: adding $account to the local Backup Operators group. Its token will then carry SeBackupPrivilege and SeRestorePrivilege (the agent does not enable them, " +
-        "but the group can read and write any file once they are enabled). The account is NOT made a local administrator. Uninstall removes the membership again only if this installer added it.")
+    Write-Warning ("-EnableVss: adding $account to the local Backup Operators group. VSS requester activation of the Volume Shadow Copy Service COM server is granted to Backup Operators, " +
+        "and the group carries SeBackupPrivilege and SeRestorePrivilege for VSS shadow-copy reads and restores. Normal file reads use only SeBackupPrivilege, and file restores use normal rights. " +
+        "The account is NOT made a local administrator. Uninstall removes the membership again only if this installer added it.")
     $backupOperators = (New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-551').Translate([Security.Principal.NTAccount]).Value.Split('\')[1]
     $already = @(Get-LocalGroupMember -Group $backupOperators -ErrorAction SilentlyContinue | Where-Object { $_.SID -eq $serviceSid })
     if ($already.Count -eq 0) {
@@ -335,6 +467,16 @@ if ($EnableVss) {
     foreach ($directory in @($data, $stagingDirectory)) {
         $null = Assert-SafePath $directory
         if (-not (Test-Path -LiteralPath $directory)) { New-ProtectedDirectory $directory $serviceSid }
+    }
+    $restoredDirectory = Join-Path $data 'restored'
+    $storageDirectory = Join-Path $data 'storage'
+    foreach ($directory in @($restoredDirectory, $storageDirectory)) {
+        $null = Assert-SafePath $directory
+        if (-not (Test-Path -LiteralPath $directory)) { New-ProtectedDirectory $directory $serviceSid }
+    }
+    foreach ($directory in $validatedWriteRoots) {
+        & icacls.exe $directory /grant "${account}:(OI)(CI)M" /Q | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "The service could not be granted write access to $directory." }
     }
     $sqlAccounts = @(Get-SqlServerServiceSid)
     foreach ($sid in $sqlAccounts) {
@@ -423,6 +565,9 @@ if ($EnableVss) {
     Write-Host "$ServiceName identity verified and service started as $account. The backend will show Online after heartbeat and capability sync."
 }
 finally {
+    if ($addedBackupRight -and -not $completed) {
+        [BackupAgentAccountRights]::Revoke($serviceSid.Value, 'SeBackupPrivilege')
+    }
     if ($addedBackupOperators -and -not $completed) {
         & net.exe localgroup $backupOperators $account /delete | Out-Null
         if ($LASTEXITCODE -ne 0) {
@@ -444,7 +589,7 @@ finally {
     }
     if (-not $completed -and $script:PreviousService) { Restore-ServiceState $script:PreviousService }
 }
-    } $BinaryDirectory $BackendUri $EnrollmentToken $AgentName $StoreDirectory $TrustedUpdateKeys $PackagedUpdateKeys $EnableVss $DataDirectory
+    } $BinaryDirectory $BackendUri $EnrollmentToken $AgentName $StoreDirectory $TrustedUpdateKeys $PackagedUpdateKeys $EnableVss $DataDirectory $WriteRoots
 }
 $names = Get-AgentNames $Instance ([Environment]::GetFolderPath('ProgramFiles')) ([Environment]::GetFolderPath('CommonApplicationData'))
 $ServiceName = $names.Service
@@ -455,7 +600,7 @@ if ($BinaryDirectory) {
     $current = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal $current
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Run PowerShell as Administrator.' }
-    try { Install-AgentService -BinaryDirectory $BinaryDirectory -BackendUri $BackendUri -EnrollmentToken $EnrollmentToken -AgentName $AgentName -StoreDirectory $StoreDirectory -TrustedUpdateKeys $TrustedUpdateKeys -PackagedUpdateKeys $PackagedUpdateKeys -EnableVss:$EnableVss -DataDirectory $DataDirectory }
+    try { Install-AgentService -BinaryDirectory $BinaryDirectory -BackendUri $BackendUri -EnrollmentToken $EnrollmentToken -AgentName $AgentName -StoreDirectory $StoreDirectory -TrustedUpdateKeys $TrustedUpdateKeys -PackagedUpdateKeys $PackagedUpdateKeys -EnableVss:$EnableVss -DataDirectory $DataDirectory -WriteRoots $WriteRoots }
     catch { Start-PreviousService $script:PreviousService; throw }
     return
 }
@@ -586,7 +731,7 @@ try {
     }
     try {
         [IO.Directory]::Move($package, $installPath)
-        Install-AgentService -BinaryDirectory (Join-Path $installPath 'bin') -BackendUri $Server -EnrollmentToken $Token -AgentName $AgentName -StoreDirectory $storePath -TrustedUpdateKeys $TrustedUpdateKeys -PackagedUpdateKeys $PackagedUpdateKeys -DataDirectory $DataDirectory *> $null
+        Install-AgentService -BinaryDirectory (Join-Path $installPath 'bin') -BackendUri $Server -EnrollmentToken $Token -AgentName $AgentName -StoreDirectory $storePath -TrustedUpdateKeys $TrustedUpdateKeys -PackagedUpdateKeys $PackagedUpdateKeys -EnableVss:$EnableVss -WriteRoots $WriteRoots -DataDirectory $DataDirectory *> $null
         $service = Get-Service -Name $ServiceName
         try { $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(30)); $service.Refresh(); if ($service.Status -ne 'Running') { throw 'Service is not running.' } }
         finally { $service.Dispose() }
