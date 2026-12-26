@@ -32,7 +32,9 @@ internal sealed partial class DatabaseBackupExecution
             var first = _preCheck.Items.First(item => item.Status == BackupPreCheckStatus.Failed);
             throw new StageFailedException(Classify(stage, first.ReasonCode, first.Message, null, BackupFailureKind.PreCheckFailed, first.Cause) with
             {
-                StagingNeededBytes = first.StagingNeededBytes, StagingAvailableBytes = first.StagingAvailableBytes
+                StagingNeededBytes = first.StagingNeededBytes,
+                StagingAvailableBytes = first.StagingAvailableBytes,
+                FailureDetail = first.FailureDetail
             });
         }
     }

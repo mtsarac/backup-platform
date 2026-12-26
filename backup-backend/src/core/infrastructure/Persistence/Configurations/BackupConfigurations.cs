@@ -189,6 +189,7 @@ internal sealed class BackupAttemptConfiguration : IEntityTypeConfiguration<Back
         builder.Property(attempt => attempt.Platform).HasMaxLength(32);
         builder.Property(attempt => attempt.ProgressStage).HasMaxLength(64);
         builder.Property(attempt => attempt.TerminalReason).HasMaxLength(128);
+        builder.Property(attempt => attempt.FailureDetail).HasMaxLength(256);
         builder.HasOne<Agent>().WithMany().HasForeignKey(attempt => new { attempt.AgentId, attempt.TenantId })
             .HasPrincipalKey(agent => new { agent.Id, agent.TenantId }).OnDelete(DeleteBehavior.Restrict);
         builder.HasMany(attempt => attempt.Artifacts).WithOne().HasForeignKey(artifact => new { artifact.AttemptId, artifact.TenantId })

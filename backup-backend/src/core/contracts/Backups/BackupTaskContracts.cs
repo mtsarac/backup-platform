@@ -126,6 +126,7 @@ public sealed record BackupTaskCompletionRequest
     public Guid LeaseToken { get; init; }
     public string Status { get; init; } = string.Empty;
     public string? FailureCode { get; init; }
+    public string? FailureDetail { get; init; }
     public long? StagingNeededBytes { get; init; }
     public long? StagingAvailableBytes { get; init; }
     public BackupTaskArtifact? Artifact { get; init; }

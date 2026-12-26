@@ -20,7 +20,10 @@ export function RestoreWizardPage() {
   const runQuery = useBackup(id)
   const latest = runQuery.data?.attempts.flatMap(attempt => attempt.artifacts).at(-1)
   const targetsQuery = useRestoreTargets(latest?.id ?? '')
-  const artifact = latest && (targetsQuery.data?.engine === 'file-system' ? latest : { ...latest, databaseName: latest.databaseName ?? runQuery.data?.configuration.database })
+  const fileDisplayName = latest?.jobName ?? runQuery.data?.jobName ?? latest?.databaseName ?? runQuery.data?.configuration.database ?? targetsQuery.data?.sourceDatabase
+  const artifact = latest && (targetsQuery.data?.engine === 'file-system'
+    ? { ...latest, jobName: latest.jobName ?? runQuery.data?.jobName, databaseName: fileDisplayName }
+    : { ...latest, databaseName: latest.databaseName ?? runQuery.data?.configuration.database })
   const title = targetsQuery.data?.engine === 'file-system' ? tx('Dosyaları geri yükle') : targetsQuery.data ? tx('Veritabanını geri yükle') : tx('Yedek dosyasını geri yükle')
   return (
     <div className="space-y-6">

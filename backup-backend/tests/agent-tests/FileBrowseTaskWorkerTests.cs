@@ -77,4 +77,33 @@ public sealed class FileBrowseTaskWorkerTests
         Assert.True(reported.Succeeded);
         Assert.Equal("docs", Assert.Single(reported.Entries).RelativePath);
     }
+
+    [Fact]
+    public async Task File_browse_handler_returns_access_denied_for_unreadable_directory()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        var root = Path.Combine(Path.GetTempPath(), "bp-browse-denied-" + Guid.NewGuid().ToString("N"));
+        var denied = Path.Combine(root, "restricted");
+        Directory.CreateDirectory(denied);
+        File.SetUnixFileMode(denied, UnixFileMode.None);
+        try
+        {
+            var browser = new BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser(
+                new Dictionary<string, BackupPlatform.BackupProviders.FileSystem.FileSystemRoot> { ["files"] = new(root) });
+            var handler = new BackupPlatform.Agent.Host.AgentFileBrowseHandler(browser);
+            var completion = await handler.HandleAsync(new FileBrowseTaskRequest
+            {
+                TaskId = Guid.NewGuid(), TenantId = Guid.NewGuid(), AgentId = Guid.NewGuid(),
+                Kind = FileBrowseKinds.Entries, Reference = "files", RelativePath = "restricted"
+            }, default);
+
+            Assert.False(completion.Succeeded);
+            Assert.Equal(FileBrowseFailureCodes.AccessDenied, completion.ErrorCode);
+        }
+        finally
+        {
+            File.SetUnixFileMode(denied, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }

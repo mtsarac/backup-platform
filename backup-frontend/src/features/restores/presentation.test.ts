@@ -17,9 +17,10 @@ describe('restore presentation', () => {
   })
 
   it('maps the check ids the PostgreSQL provider and the agent report', () => {
-    for (const id of ['postgres.tools', 'postgres.restore', 'postgres.restore-plan', 'postgres.restore-permission', 'postgres.target', 'postgres.archive-compatibility', 'postgres.verification-scope', 'postgres.archive-trust', 'postgres.roles', 'source.key', 'source.storage', 'source.replica', 'file-system.source']) {
+    for (const id of ['postgres.tools', 'postgres.restore', 'postgres.restore-plan', 'postgres.restore-permission', 'postgres.target', 'postgres.archive-compatibility', 'postgres.verification-scope', 'postgres.archive-trust', 'postgres.roles', 'source.key', 'source.storage', 'source.replica', 'file-system.source', 'file-system.target-writable']) {
       expect(precheckLabel(id), id).not.toMatch(/^Diğer kontrol/)
     }
+    expect(precheckLabel('file-system.target-writable')).toBe('Hedef klasör yazma izni')
     expect(precheckLabel('unknown.check')).toBe('Diğer kontrol (unknown.check)')
   })
 

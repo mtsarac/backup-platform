@@ -13648,6 +13648,12 @@
               "integer"
             ],
             "format": "int64"
+          },
+          "failureDetail": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -15568,6 +15574,12 @@
               }
             ]
           },
+          "failureDetail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "isSizeAnomaly": {
             "type": "boolean"
           },
@@ -15902,6 +15914,12 @@
             "type": "string"
           },
           "failureCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "failureDetail": {
             "type": [
               "null",
               "string"

@@ -146,8 +146,20 @@ it('warns when a level cannot be listed', async () => {
   const user = userEvent.setup()
   vi.mocked(useFileBrowse).mockImplementation((_agentId, input) => input.roots
     ? browse({ data: { status: 'completed', entries: [{ name: 'Computer', relativePath: 'computer', isDirectory: true }] } })
-    : browse({ data: { status: 'failed', entries: [] } }))
+    : browse({ data: { status: 'failed', errorCode: 'timeout', entries: [] } }))
   mount([], vi.fn())
   await user.click(await screen.findByRole('button', { name: 'Aç: Bilgisayar klasörü' }))
   expect(await screen.findByText('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')).toBeInTheDocument()
+})
+
+it('shows a permission message instead of an offline message when access is denied', async () => {
+  const user = userEvent.setup()
+  vi.mocked(useFileBrowse).mockImplementation((_agentId, input) => input.roots
+    ? browse({ data: { status: 'completed', entries: [{ name: 'Computer', relativePath: 'computer', isDirectory: true }] } })
+    : browse({ data: { status: 'failed', errorCode: 'access_denied', entries: [] } }))
+  const { container } = mount([], vi.fn())
+  await user.click(await screen.findByRole('button', { name: 'Aç: Bilgisayar klasörü' }))
+  expect(await screen.findByText('Bu klasörü açma izni yok.')).toBeInTheDocument()
+  expect(screen.queryByText(/Bilgisayarın çevrimiçi olduğundan emin olun/)).not.toBeInTheDocument()
+  expect(await axeViolations(container)).toEqual([])
 })

@@ -105,7 +105,15 @@ public enum BackupFailureCause
 
     NetworkDenied,
 
-    StorageScopeNotConfigured
+    StorageScopeNotConfigured,
+
+    FileAccessDenied,
+
+    FileLocked,
+
+    FileBackupFailed,
+
+    StagingDiskFull
 }
 
 public sealed record BackupFailure
@@ -146,6 +154,7 @@ public sealed record BackupFailure
     public BackupFailureCause Cause { get; }
     public long? StagingNeededBytes { get; init; }
     public long? StagingAvailableBytes { get; init; }
+    public string? FailureDetail { get; init; }
 }
 
 public sealed record BackupWarning

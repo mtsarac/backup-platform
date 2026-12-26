@@ -57,6 +57,7 @@ const messages: Record<string, string> = {
   get WalSegmentRemoved() { return tx('PostgreSQL sunucusu, fiziksel yedeğin hâlâ ihtiyaç duyduğu WAL dosyalarını sildi. Yedekleme bilgisayarında PostgreSQL yedekleme modunu "Streaming" yapın ya da sunucuda wal_keep_size değerini artırın.') },
   get SnapshotFailed() { return tx("Kaynağın anlık görüntüsü (snapshot) alınamadı.") },
   get StagingInvalid() { return tx("Staging dizini veya SQL Server dosya eşlemesi geçersiz.") },
+  get StagingDiskFull() { return tx("Yedekleme bilgisayarının geçici klasöründe yer kalmadı.") },
   get ResultRefused() { return tx("Sunucu sonucu kabul etmedi: yedekleme bilgisayarındaki program bu sunucuyla uyuşmuyor. Yedekleme programını güncelleyip işlemi yeniden başlatın.") },
   get download_result_refused() { return tx("Sunucu sonucu kabul etmedi: yedekleme bilgisayarındaki program bu sunucuyla uyuşmuyor. Yedekleme programını güncelleyip işlemi yeniden başlatın.") },
   get result_refused() { return tx("Sunucu sonucu kabul etmedi: yedekleme bilgisayarındaki program bu sunucuyla uyuşmuyor. Yedekleme programını güncelleyip işlemi yeniden başlatın.") },
@@ -78,6 +79,9 @@ const messages: Record<string, string> = {
   get VerificationFailed() { return tx("Backup doğrulaması başarısız oldu.") },
   get HashFailed() { return tx("Checksum hesaplanamadı.") },
   get SqlBackupFailed() { return tx("SQL Server backup işlemi başarısız oldu.") },
+  get FileAccessDenied() { return tx("Yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı.") },
+  get FileLocked() { return tx("Yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı.") },
+  get FileBackupFailed() { return tx("Dosya yedekleme işlemi tamamlanamadı.") },
   get PreCheckFailed() { return tx("Backup ön kontrolleri başarısız oldu.") },
   get InvalidConfiguration() { return tx("Backup yapılandırması geçersiz.") },
   get UnsupportedCapability() { return tx("Agent veya SQL Server istenen özelliği desteklemiyor.") },
@@ -232,8 +236,11 @@ const messages: Record<string, string> = {
   get not_rsa() { return tx("Yalnızca RSA genel anahtarları desteklenir.") },
   get too_weak() { return tx("RSA anahtarı en az 4096 bit olmalıdır.") },
 }
-export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'repairRefusal' | 'storageArea' | 'delivery'
+export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'repairRefusal' | 'storageArea' | 'delivery' | 'fileBackup'
 const scopedMessages: Record<ErrorScope, Record<string, string>> = {
+  fileBackup: {
+    get StagingInvalid() { return tx("Yedekleme programının geçici klasörüne yazılamadı.") },
+  },
   delivery: {
     get timeout() { return tx('Bildirim gönderimi zaman aşımına uğradı. Biraz sonra yeniden deneyin.') },
     get network_denied() { return tx('Sunucuya erişim ağ güvenlik politikası tarafından engellendi. Platform yöneticisine başvurun.') },
@@ -285,6 +292,11 @@ const scopedMessages: Record<ErrorScope, Record<string, string>> = {
   get TargetDatabaseExists() { return tx("Hedef Database zaten var. Yeni Database modu üzerine yazmaz.") }, get TargetDatabaseNotFound() { return tx("Üzerine yazılacak hedef Database bulunamadı.") },
   get TargetInUse() { return tx("Hedef Database kullanımda.") }, get TargetProtected() { return tx("Korunan hedef Database değiştirilemez.") },
   get InsufficientDiskSpace() { return tx("Hedefte yeterli disk alanı yok.") }, get SqlRestoreFailed() { return tx("Database geri yükleme işlemi tamamlanamadı.") },
+  get FileTargetNotWritable() { return tx("Hedef klasöre veya dosyalara yazma izni yok.") },
+  get FileLocked() { return tx("Hedef dosya başka bir program tarafından kullanıldığı için yazılamadı.") },
+  get FileDiskFull() { return tx("Hedef diskte dosya geri yükleme için yeterli boş alan yok.") },
+  get FileTargetExists() { return tx("Hedefte aynı adda dosya zaten var; mevcut dosyaların üzerine yazma kapalı.") },
+  get FileRestoreFailed() { return tx("Dosya geri yükleme işlemi tamamlanamadı.") },
   get VerificationFailed() { return tx("Backup geri yüklendi ancak geri yüklenen Database bütünlük veya veri okuma kontrollerinden geçemedi.") },
   get ProtocolVersionUnsupported() { return tx("Yedekleme bilgisayarındaki programın sürümü bu geri yüklemeyle uyumlu değil. Programı güncelleyip geri yüklemeyi yeniden başlatın.") },
   get UnsupportedLayout() { return tx("Yedek zincirindeki veritabanı dosyaları tam yedekle uyuşmuyor, zincir geri yüklenemiyor. Daha eski bir nokta seçin ya da yeni bir tam yedek alın.") },
@@ -343,6 +355,11 @@ const restoreCodeAliases: Record<string, string> = {
   'authentication-failed': 'AuthenticationFailed',
   'restore-permission-denied': 'PermissionDenied',
   'replica-unavailable': 'ReplicaUnavailable',
+  'file-target-not-writable': 'FileTargetNotWritable',
+  'file-locked': 'FileLocked',
+  'file-disk-full': 'FileDiskFull',
+  'file-target-exists': 'FileTargetExists',
+  'file-restore-failed': 'FileRestoreFailed',
 }
 const canonicalCode = (code: string, scope?: ErrorScope) => scope === 'restore' && Object.hasOwn(restoreCodeAliases, code) ? restoreCodeAliases[code]! : code
 const knownMessage = (raw: string, scope?: ErrorScope) => {
@@ -432,6 +449,8 @@ const guidance: Record<string, { dataImpact?: () => string; action?: () => strin
   subscription_expired: { action: () => tx("Yeni bir plan atayın.") },
   subscription_not_found: { action: () => tx("Önce bir plan atayın.") },
   StorageScopeNotConfigured: { action: () => tx("Platform yöneticisinden merkezi depolama ayarını düzeltmesini isteyin.") },
+  FileAccessDenied: { action: () => tx('Yedekleme bilgisayarında bu dosya veya klasörün okuma izinlerini kontrol edin.') },
+  FileTargetNotWritable: { action: () => tx('Yedekleme bilgisayarında hedef klasörün yazma izinlerini kontrol edin veya farklı bir konum seçin.') },
 }
 const guided = (key: string) => Object.hasOwn(guidance, key) ? { dataImpact: guidance[key]!.dataImpact?.(), action: guidance[key]!.action?.() } : undefined
 const nextStep = (kind: FailureAction | undefined) => kind && kind !== 'retry' ? actionSentence(kind) : undefined
@@ -459,7 +478,8 @@ function describeCode(code: string | null | undefined, scope?: ErrorScope): Erro
   const key = code ?? ''
   if (key && !knownMessage(key, scope)) return { what, actionKind: 'retry', technical, banner: true }
   const actionKind = isCertificateCode(key) ? undefined : classOfCode.get(key) ?? (scope === 'restore' ? 'retry' : undefined)
-  return { what, ...(guided(key) ?? { action: nextStep(actionKind) }), actionKind, technical, banner: true }
+  const resolvedKey = canonicalCode(key, scope)
+  return { what, ...(guided(key) ?? guided(resolvedKey) ?? { action: nextStep(actionKind) }), actionKind, technical, banner: true }
 }
 
 export function accessDenied(what: string): ErrorDescription {

@@ -439,6 +439,37 @@ public sealed class FileSystemBackupProviderTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Fact]
+    public async Task Backup_and_estimate_exclude_internal_temp_files_and_directories()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "bp-internal-temp-" + Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(root, "source");
+        var staging = Path.Combine(root, "staging");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(staging);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(source, "keep.txt"), "12345");
+            await File.WriteAllTextAsync(Path.Combine(source, ".bp-write-check-abc"), "probe");
+            var restoreTemp = Path.Combine(source, ".bp-restore-xyz");
+            Directory.CreateDirectory(restoreTemp);
+            await File.WriteAllTextAsync(Path.Combine(restoreTemp, "staged.bin"), "ignored");
+            var probeDir = Path.Combine(source, ".bp-write-check-dir-123");
+            Directory.CreateDirectory(probeDir);
+
+            var provider = new FileSystemBackupProvider([], OperatingSystem.IsWindows() ? new RecordingWindowsPermissions() : null);
+            var estimated = provider.EstimateSize(source, new FileBackupSelection([], ["**"], [], "Skip"), default);
+            Assert.Equal(5, estimated);
+
+            var (manifest, archivePath) = await provider.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default);
+            var entry = Assert.Single(manifest.Files);
+            Assert.Equal("keep.txt", entry.RelativePath);
+            using var archive = ZipFile.OpenRead(archivePath);
+            Assert.Equal(["content/keep.txt", "manifest.json"], archive.Entries.Select(e => e.FullName).Order().ToArray());
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     private static void AddManifestLinks(string archivePath, params FileManifestEntry[] links)
     {
         using var archive = ZipFile.Open(archivePath, ZipArchiveMode.Update);

@@ -68,6 +68,7 @@ internal static class RestoreFailureMapping
             RestoreFailureKind.PreCheckFailed => RestoreAgentFailureCodes.PreCheckFailed,
             RestoreFailureKind.BackupInvalid => RestoreAgentFailureCodes.BackupInvalid,
             RestoreFailureKind.SqlRestoreFailed => RestoreAgentFailureCodes.SqlRestoreFailed,
+            RestoreFailureKind.FileRestoreFailed => RestoreAgentFailureCodes.FileRestoreFailed,
             _ => RestoreAgentFailureCodes.InternalError
         };
     }
@@ -82,6 +83,11 @@ internal static class RestoreFailureMapping
         RestoreReasonCodes.TargetVersionTooOld => RestoreAgentFailureCodes.IncompatibleVersion,
         RestoreReasonCodes.InsufficientDiskSpace => RestoreAgentFailureCodes.InsufficientDiskSpace,
         RestoreReasonCodes.FileMappingFailed => RestoreAgentFailureCodes.FileMappingFailed,
+        RestoreReasonCodes.FileTargetNotWritable => RestoreAgentFailureCodes.FileTargetNotWritable,
+        RestoreReasonCodes.FileLocked => RestoreAgentFailureCodes.FileLocked,
+        RestoreReasonCodes.FileDiskFull => RestoreAgentFailureCodes.FileDiskFull,
+        RestoreReasonCodes.FileTargetExists => RestoreAgentFailureCodes.FileTargetExists,
+        RestoreReasonCodes.FileRestoreFailed => RestoreAgentFailureCodes.FileRestoreFailed,
         _ => null
     };
 

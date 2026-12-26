@@ -10,10 +10,13 @@ import { statusLabel } from '@/lib/status'
 export function RestoreSourceSummary({ artifact, isPg, fileArchive = false }: { artifact: BackupArtifact; isPg: boolean; fileArchive?: boolean }) {
   useLanguage()
   const verified = artifact.replicas.filter((replica) => replica.verificationState === 'Verified' && replica.usable).length
+  const sourceLabel = fileArchive
+    ? (artifact.jobName || artifact.databaseName || tx('Bilinmeyen dosya kaynağı'))
+    : (artifact.databaseName ?? tx('Bilinmeyen veritabanı'))
   return <>
     <Card as="section" tone="subtle" aria-label={tx("Yedek dosyası bilgisi")} className="space-y-1 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2 font-medium">
-        <span className="min-w-0 break-words">{tx("Yedek dosyası:")}{' '}{artifact.databaseName ?? (fileArchive ? tx('Bilinmeyen dosya kaynağı') : tx('Bilinmeyen veritabanı'))} · {formatBytes(artifact.sizeBytes)} · {formatDateTime(artifact.createdAt)}</span>
+        <span className="min-w-0 break-words">{tx("Yedek dosyası:")}{' '}{sourceLabel} · {formatBytes(artifact.sizeBytes)} · {formatDateTime(artifact.createdAt)}</span>
         <StatusBadge status={artifact.state} />
       </div>
       <div className="flex flex-wrap items-start justify-between gap-x-6">

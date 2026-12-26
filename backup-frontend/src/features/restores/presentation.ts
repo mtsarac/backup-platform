@@ -75,6 +75,7 @@ export function precheckLabel(checkId: string): string {
     'staging.server-writable': tx('Sunucunun geçici klasöre yazması'), 'staging.mapping': tx('Geçici klasörün sunucuyla paylaşımı'),
     'source.key': tx('Yedek anahtarı'), 'source.storage': tx('Yedeğin depolaması'), 'source.replica': tx('Yedek kopyası'),
     'file-system.source': tx('Dosya kaynağı'),
+    'file-system.target-writable': tx('Hedef klasör yazma izni'),
     'postgres.tools': tx('pg_restore aracı'), 'postgres.restore': tx('PostgreSQL geri yükleme ön kontrolü'), 'postgres.restore-plan': tx('Geri yükleme planı'),
     'postgres.restore-permission': tx('Geri yükleme izni'), 'postgres.target': tx('Hedef veritabanı ve mod'), 'postgres.archive-compatibility': tx('Yedek arşivi uyumu'),
     'postgres.verification-scope': tx('Doğrulama kapsamı'), 'postgres.archive-trust': tx('Yedek arşivinin güvenilirliği'), 'postgres.roles': tx('Rol tanımları'),

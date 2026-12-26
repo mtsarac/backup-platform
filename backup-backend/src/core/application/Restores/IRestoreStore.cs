@@ -54,7 +54,7 @@ public sealed record RestorePartReplica(int Ordinal, BackupReplica Replica, Rest
     DateTimeOffset? LogEndsAt = null, int? SourceUtcOffsetMinutes = null);
 
 public sealed record RestoreClaim(RestoreOperation Operation, RestoreAttempt Attempt, BackupReplica Replica, string Engine = DatabaseEngines.MsSql, string ArtifactFormat = BackupArtifact.PlainFormat, string SourceChecksum = "",
-    IReadOnlyList<RestorePartReplica>? PartReplicas = null);
+    IReadOnlyList<RestorePartReplica>? PartReplicas = null, IReadOnlyList<string>? SourcePaths = null);
 
 public sealed record RestoreLeaseCommand(TenantId TenantId, AgentId AgentId, Guid AttemptId, Guid LeaseToken, DateTimeOffset Now)
 {

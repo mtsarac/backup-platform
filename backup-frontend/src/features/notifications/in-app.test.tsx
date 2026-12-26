@@ -9,6 +9,7 @@ import * as clientModule from '@/lib/api/client'
 import { InAppNotifications } from './in-app'
 import { axeViolations } from '@/test/axe'
 import { formatDateTime } from '@/lib/format'
+import { changeLanguage } from '@/lib/i18n/runtime'
 import type { InAppNotification } from './types'
 import { setViewportWidth } from '@/test/viewport'
 
@@ -460,5 +461,34 @@ describe('in-app notifications', () => {
     expect(within(row).getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual([expect.stringMatching(/^Sunucu A/), 'Okundu olarak işaretle: Sunucu A'])
     await user.click(within(row).getByText('Yedekleme başarısız'))
     expect(await screen.findByRole('dialog', { name: 'Yedekleme başarısız' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['FileAccessDenied', 'yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı', 'a file or folder to back up could not be read because of missing permissions'],
+    ['FileLocked', 'yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı', 'a file to back up could not be read because another program is using it'],
+    ['FileBackupFailed', 'dosya yedekleme işlemi tamamlanamadı', 'the file backup could not be completed'],
+    ['StagingInvalid', 'yedekleme programının geçici klasörüne yazılamadı', "could not write to the backup program's temporary folder"],
+    ['StagingDiskFull', 'yedekleme bilgisayarının geçici klasöründe yer kalmadı', "there is no space left in the backup computer's temporary folder"],
+  ])('renders file backup failure reason %s in Turkish and English', async (code, expectedTr, expectedEn) => {
+    const user = userEvent.setup()
+    records = [{ ...first, id: `file-${code}`, facts: { code, agentName: 'prod-pc', runId: 'run-9' } }]
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Bildirimler/ }))
+    await user.click(await screen.findByRole('button', { name: /^Sunucu A/ }))
+    const sheetTr = await screen.findByRole('dialog', { name: 'Yedekleme başarısız' })
+    expect(within(sheetTr).getByText(expectedTr)).toBeInTheDocument()
+    expect(await axeViolations(sheetTr)).toEqual([])
+    unmountAll()
+
+    changeLanguage('en')
+    try {
+      mount()
+      await user.click(await screen.findByRole('button', { name: /Notifications/ }))
+      await user.click(await screen.findByRole('button', { name: /^Sunucu A/ }))
+      const sheetEn = await screen.findByRole('dialog', { name: 'Backup failed' })
+      expect(within(sheetEn).getByText(expectedEn)).toBeInTheDocument()
+    } finally {
+      changeLanguage('tr')
+    }
   })
 })

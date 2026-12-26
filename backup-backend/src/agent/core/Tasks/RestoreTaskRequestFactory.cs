@@ -93,7 +93,7 @@ public sealed class RestoreTaskRequestFactory(
                 },
                 stopAt: task.StopAt)
             {
-                Files = task.Options.Files is { } files ? new FileRestoreSelection(files.Paths, files.RelativeDirectory) : null,
+                Files = task.Options.Files is { } files ? new FileRestoreSelection(files.Paths, files.RelativeDirectory, task.Options.SourcePaths) : null,
                 EndOfLogAfterClockChange = task.EndOfLogAfterClockChange,
                 ClockChangeMinutes = task.ClockChangeMinutes
             };

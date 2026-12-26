@@ -93,6 +93,7 @@ public sealed record RestoreTaskOptions
     public bool VerifyChecksum { get; init; } = true;
     public bool VerifyBackup { get; init; } = true;
     public RestoreFileSelection? Files { get; init; }
+    public IReadOnlyList<string>? SourcePaths { get; init; }
 }
 
 public sealed record RestoreFileSelection(IReadOnlyList<string>? Paths = null, string RelativeDirectory = "");

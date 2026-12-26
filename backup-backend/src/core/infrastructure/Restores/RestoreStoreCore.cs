@@ -487,7 +487,8 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
                         continue;
                     }
                     next.Claim(token, now, leaseDuration);
-                    var claim = new RestoreClaim(next, next.CurrentAttempt, chosenCandidate, engine, artifact.Format, artifact.SourceChecksum, partReplicas);
+                    var claim = new RestoreClaim(next, next.CurrentAttempt, chosenCandidate, engine, artifact.Format, artifact.SourceChecksum, partReplicas,
+                        await SourcePathsAsync(context, artifact.Id, next.TenantId, engine, cancellationToken));
                     AddTerminalAudits(context);
                     await context.SaveChangesAsync(cancellationToken);
                     await transaction.CommitAsync(cancellationToken);
@@ -592,7 +593,8 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         var (partReplicas, unusable) = await ResolvePartReplicasAsync(context, op, agentId, now, direct, cancellationToken);
         if (op.PinsAreActive && lockedReplica.Status is BackupReplicaStatus.Available or BackupReplicaStatus.DeletePending && unusable is null)
         {
-            var claim = new RestoreClaim(op, op.CurrentAttempt, lockedReplica, engine, artifact.Format, artifact.SourceChecksum, partReplicas);
+            var claim = new RestoreClaim(op, op.CurrentAttempt, lockedReplica, engine, artifact.Format, artifact.SourceChecksum, partReplicas,
+                await SourcePathsAsync(context, artifact.Id, op.TenantId, engine, cancellationToken));
             AddTerminalAudits(context);
             await context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -1018,5 +1020,16 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         var locked = await context.Database.SqlQuery<Guid>(
             $"SELECT \"Id\" AS \"Value\" FROM backup_replicas WHERE \"Id\" = {replicaId} AND \"ArtifactId\" = {artifactId} AND \"TenantId\" = {tenantId.Value} FOR UPDATE").ToListAsync(cancellationToken);
         return locked.Count > 0;
+    }
+
+    private static async Task<IReadOnlyList<string>?> SourcePathsAsync(PlatformDbContext context, Guid artifactId, TenantId tenantId, string engine, CancellationToken cancellationToken)
+    {
+        if (engine != DatabaseEngines.FileSystem) return null;
+        var configuration = await (from artifact in context.BackupArtifacts.AsNoTracking()
+                                   join attempt in context.BackupRunAttempts.AsNoTracking() on artifact.AttemptId equals attempt.Id
+                                   join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
+                                   where artifact.Id == artifactId && artifact.TenantId == tenantId && run.TenantId == tenantId
+                                   select run.Configuration).FirstOrDefaultAsync(cancellationToken);
+        return configuration?.Files?.Paths;
     }
 }

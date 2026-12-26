@@ -36,6 +36,10 @@ internal sealed class AgentFileBrowseHandler(BackupPlatform.BackupProviders.File
         {
             return Task.FromResult(new FileBrowseCompletion { ErrorCode = FileBrowseFailureCodes.InvalidPath });
         }
+        catch (Exception error) when (BackupPlatform.BackupProviders.FileSystem.FileErrorClassification.IsAccessDenied(error))
+        {
+            return Task.FromResult(new FileBrowseCompletion { ErrorCode = FileBrowseFailureCodes.AccessDenied });
+        }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             return Task.FromResult(new FileBrowseCompletion { ErrorCode = FileBrowseFailureCodes.Unavailable });

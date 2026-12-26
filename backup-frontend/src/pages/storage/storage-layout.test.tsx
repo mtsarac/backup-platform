@@ -122,7 +122,7 @@ describe('Depolama', () => {
       mount()
       fireEvent.click(await screen.findByRole('button', { name: 'Boyut' }))
       await waitFor(() => expect(lastQuery()).toMatchObject({ sort: 'size', dir: 'desc' }))
-      fireEvent.click(screen.getByRole('button', { name: 'Veritabanı' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Kaynak' }))
       await waitFor(() => expect(lastQuery()).toMatchObject({ sort: 'databaseName', dir: 'asc' }))
       fireEvent.click(within(screen.getByRole('navigation', { name: 'Silinemeyen yedek dosyası sayfaları' })).getByRole('button', { name: 'Sonraki' }))
       await waitFor(() => expect(lastQuery()).toMatchObject({ sort: 'databaseName', dir: 'asc', page: 2 }))

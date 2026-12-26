@@ -50,7 +50,10 @@ internal sealed class DatabaseRestorePreparation(DatabaseRestoreContext context)
                 _context.Request.Connection,
                 _context.Request.Credential,
                 new RestorePreCheckRequest(_context.Request.DatabaseName, _context.Request.Mode, _context.Request.TerminateActiveConnections,
-                    _context.Parts.Sum(part => part.Part.ExpectedSizeBytes)),
+                    _context.Parts.Sum(part => part.Part.ExpectedSizeBytes))
+                {
+                    Files = _context.Request.Files
+                },
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException and not RestoreStageFailedException)

@@ -42,6 +42,27 @@ public sealed class NotificationMessageFormatterTests
         Assert.DoesNotContain("1500000000", text);
     }
 
+    [Theory]
+    [InlineData(BackupPlatform.Domain.Backups.BackupFailureCodes.FileAccessDenied, NotificationLanguage.Turkish, "yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı")]
+    [InlineData(BackupPlatform.Domain.Backups.BackupFailureCodes.FileAccessDenied, NotificationLanguage.English, "a file or folder to back up could not be read because of missing permissions")]
+    [InlineData(BackupPlatform.Domain.Backups.BackupFailureCodes.FileLocked, NotificationLanguage.Turkish, "yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı")]
+    [InlineData(BackupPlatform.Domain.Backups.BackupFailureCodes.FileLocked, NotificationLanguage.English, "a file to back up could not be read because another program is using it")]
+    [InlineData(BackupPlatform.Domain.Backups.BackupFailureCodes.FileBackupFailed, NotificationLanguage.Turkish, "dosya yedekleme işlemi tamamlanamadı")]
+    [InlineData(BackupPlatform.Domain.Backups.BackupFailureCodes.FileBackupFailed, NotificationLanguage.English, "the file backup could not be completed")]
+    [InlineData(BackupPlatform.Domain.Backups.BackupFailureCodes.StagingDiskFull, NotificationLanguage.Turkish, "yedekleme bilgisayarının geçici klasöründe yer kalmadı")]
+    [InlineData(BackupPlatform.Domain.Backups.BackupFailureCodes.StagingDiskFull, NotificationLanguage.English, "there is no space left in the backup computer's temporary folder")]
+    [InlineData(BackupPlatform.Domain.Backups.BackupFailureCodes.StagingInvalid, NotificationLanguage.Turkish, "yedekleme programının geçici klasörüne yazılamadı")]
+    [InlineData(BackupPlatform.Domain.Backups.BackupFailureCodes.StagingInvalid, NotificationLanguage.English, "could not write to the backup program's temporary folder")]
+    public void File_backup_failure_codes_render_consistent_texts(string code, NotificationLanguage language, string expected)
+    {
+        var work = Work(NotificationChannelKind.Email, "a@example.com", type: NotificationEventTypes.BackupFailed,
+            facts: new Dictionary<string, string> { ["code"] = code });
+
+        var text = NotificationMessageFormatter.Render(work.Event, language).Text;
+
+        Assert.Contains(expected, text);
+    }
+
     private static bool IsWellFormed(string text)
     {
         for (var index = 0; index < text.Length; index++)

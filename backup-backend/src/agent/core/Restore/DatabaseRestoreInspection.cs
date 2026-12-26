@@ -97,7 +97,7 @@ internal sealed class DatabaseRestoreInspection(DatabaseRestoreContext context)
             result = await provider.PlanRestoreAsync(
                 _context.Request.Connection,
                 _context.Request.Credential,
-                new RestorePlanRequest(_context.Request.DatabaseName, _context.Request.Mode, _context.Request.TerminateActiveConnections, _context.Parts[0].Inspection!),
+                new RestorePlanRequest(_context.Request.DatabaseName, _context.Request.Mode, _context.Request.TerminateActiveConnections, _context.Parts[0].Inspection!, _context.Request.Files),
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException and not RestoreStageFailedException)

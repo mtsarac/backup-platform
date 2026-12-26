@@ -7,6 +7,7 @@ import { Notice } from '@/components/ui/notice'
 import { SearchablePicker } from '@/components/ui/searchable-picker'
 import { QueryState } from '@/components/data/query-state'
 import { cn } from '@/lib/utils'
+import { browseFailureMessage } from './browse-error'
 import { useFileBrowse } from './hooks'
 import type { FileBrowseEntry } from './types'
 
@@ -39,7 +40,7 @@ export function FileTreePicker({ agentId, reference, onReferenceChange, selected
       value={reference} onChange={onReferenceChange} />
     {error && <p role="alert" className="text-sm text-error">{error}</p>}
     {roots.isPending && <p role="status" className="text-sm text-muted-foreground">{tx('Kaynaklar yükleniyor…')}</p>}
-    {roots.data?.status === 'failed' && <Notice tone="warning">{tx('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')}</Notice>}
+    {roots.data?.status === 'failed' && <Notice tone="warning">{browseFailureMessage(roots.data?.errorCode)}</Notice>}
     {root && <>
       <CheckField label={tx('Klasörün tamamı')} checked={selectedPaths.includes('.')} onChange={() => toggle('.')} />
       <div role="tree" aria-label={tx('Dosya ve klasörler')} className="max-h-96 overflow-y-auto rounded-lg border border-border p-1">
@@ -87,7 +88,7 @@ function TreeEntry({ agentId, reference, relativePath, name, depth, selected, on
     {expanded && <div role="group" className="space-y-0.5">
       <QueryState isPending={listing.isPending} error={listing.error} onRetry={() => void listing.refetch()}>
         {listing.data?.status === 'failed'
-          ? <Notice tone="warning">{tx('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')}</Notice>
+          ? <Notice tone="warning">{browseFailureMessage(listing.data?.errorCode)}</Notice>
           : (listing.data?.entries ?? []).length === 0
             ? <p className="py-1 text-sm text-muted-foreground" style={{ paddingLeft: (depth + 1) * 16 }}>{tx('Bu klasör boş.')}</p>
             : <>
