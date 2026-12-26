@@ -22,6 +22,24 @@ beforeEach(() => {
     return browse({ data: { status: 'completed', entries: [{ name: 'srv', relativePath: 'srv', isDirectory: true }] } })
   })
 })
+it('distinguishes roots with the same label by their reference', async () => {
+  const user = userEvent.setup()
+  vi.mocked(useFileBrowse).mockImplementation((_agentId, input) => input.roots
+    ? browse({ data: { status: 'completed', entries: [{ name: 'Data', relativePath: 'd-drive', isDirectory: true }, { name: 'Data', relativePath: 'e-drive', isDirectory: true }] } })
+    : browse({ data: { status: 'completed', entries: [] } }))
+  mount([], vi.fn())
+  await user.click(screen.getByRole('combobox', { name: 'Kaynak klasörü' }))
+  expect(await screen.findByRole('option', { name: /Data\s*d-drive/ })).toBeVisible()
+  expect(screen.getByRole('option', { name: /Data\s*e-drive/ })).toBeVisible()
+})
+
+it('keeps unique root labels without a reference suffix', async () => {
+  const user = userEvent.setup()
+  mount([], vi.fn())
+  await user.click(screen.getByRole('combobox', { name: 'Kaynak klasörü' }))
+  expect(await screen.findByRole('option', { name: /^Bilgisayar$/ })).toBeVisible()
+})
+
 
 it('picks folders and files from the tree and removes a pick again', async () => {
   const user = userEvent.setup()

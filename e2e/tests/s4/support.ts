@@ -20,7 +20,6 @@ export async function windows(script: string): Promise<string> {
     return stdout
   } catch { throw new Error('Windows VM command failed; inspect the VM without exposing credentials') }
 }
-
 /** The newest enrolled, online S4 Windows agent and the tenant user the enrollment spec created for it. */
 export async function activeAgent(): Promise<Active> {
   const platform = await Api.signIn(state().accounts.platformAdmin)
@@ -175,7 +174,6 @@ export async function discoverConfigureAndRun(page: Page, active: Active, engine
   await expect(page.getByRole('link', { name: 'Geri yükle', exact: true })).toBeVisible({ timeout: 120_000 })
 }
 
-/** Creates a manual file job through the current wizard (source: kind radios -> file tree picker). */
 export async function createFileJobViaWizard(page: Page, active: Active, name: string, reference: 's4files' | 's4vss', file: string) {
   await page.goto(`/tenants/${active.tenantId}/backup-jobs/new`)
   await page.getByRole('radio', { name: /Dosya ve klasörler/ }).check()
@@ -183,8 +181,9 @@ export async function createFileJobViaWizard(page: Page, active: Active, name: s
   await page.getByRole('combobox', { name: 'Yedekleme bilgisayarı' }).click()
   await page.getByRole('option', { name: new RegExp(active.name) }).click()
   await page.getByRole('combobox', { name: 'Kaynak klasörü' }).click()
-  const rootOption = page.getByRole('option', { name: 's4-source', exact: true })
-  await (reference === 's4vss' ? rootOption.last() : rootOption.first()).click()
+  if (process.env.S4_ROOT_SCREENSHOT) await page.screenshot({ path: process.env.S4_ROOT_SCREENSHOT })
+  const rootOptions = page.getByRole('option', { name: /s4-source/ })
+  await (await rootOptions.count() > 1 ? rootOptions.filter({ hasText: reference }).first() : rootOptions.first()).click()
   await page.getByRole('button', { name: 'Aç: s4-source klasörü' }).click()
   await page.getByRole('tree', { name: 'Dosya ve klasörler' }).getByRole('checkbox', { name: file, exact: true }).check({ timeout: 60_000 })
   for (let i = 0; i < 8 && !(await page.getByRole('heading', { name: /Adım 4 \/ 4/ }).isVisible()); i++) {

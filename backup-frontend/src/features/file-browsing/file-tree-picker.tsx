@@ -23,12 +23,19 @@ export function FileTreePicker({ agentId, reference, onReferenceChange, selected
   useLanguage()
   const roots = useFileBrowse(agentId, { roots: true }, Boolean(agentId))
   const rootEntries = roots.data?.status === 'completed' ? roots.data.entries ?? [] : []
+  const labels = rootEntries.map(rootLabel)
+  const duplicateLabels = new Set(labels.filter((label, index) => labels.indexOf(label) !== index))
+  const options = rootEntries.map((entry, index) => ({
+    value: entry.relativePath ?? '',
+    label: labels[index]!,
+    ...(duplicateLabels.has(labels[index]!) ? { description: entry.relativePath ?? undefined } : {}),
+  }))
   const root = rootEntries.find(entry => entry.relativePath === reference)
   const toggle = (path: string) =>
     onSelectedChange(selectedPaths.includes(path) ? selectedPaths.filter(item => item !== path) : [...selectedPaths, path])
   return <div className="space-y-3 md:col-span-2">
     <SearchablePicker label={tx('Kaynak klasörü')} placeholder={tx('Kaynak seçin')} disabled={roots.isPending}
-      options={rootEntries.map(entry => ({ value: entry.relativePath ?? '', label: rootLabel(entry) }))}
+      options={options}
       value={reference} onChange={onReferenceChange} />
     {error && <p role="alert" className="text-sm text-error">{error}</p>}
     {roots.isPending && <p role="status" className="text-sm text-muted-foreground">{tx('Kaynaklar yükleniyor…')}</p>}

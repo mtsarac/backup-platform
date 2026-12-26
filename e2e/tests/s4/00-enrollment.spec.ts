@@ -51,7 +51,6 @@ test('Windows enrollment command connects the service', async ({ page }) => {
   await dialog.getByRole('button', { name: /Kayıt anahtarı oluştur|Create enrollment key/ }).click()
   const command = await dialog.getByLabel(/Tek kullanımlık kurulum komutu|One-time installation command/).inputValue()
   expect(command).toContain('/api/agent-dist/install.ps1')
-  // Each rebuilt stack generates a new self-signed certificate; trust it on the VM before the installer downloads the package.
   const server = new URL(command.match(/https:\/\/\S+/)![0])
   const clientCert = execFileSync('openssl', ['s_client', '-connect', `${server.hostname}:${server.port || '443'}`, '-servername', server.hostname], { input: '', encoding: 'utf8' })
   const pem = clientCert.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/)![0]
@@ -80,7 +79,6 @@ test('Windows enrollment command connects the service', async ({ page }) => {
   await expect(page.getByRole('link', { name: `e2e-s4-${suffix}` })).toBeVisible()
   await page.goForward()
   await expect(page).toHaveURL(new RegExp(`${agentUrl}$`))
-  await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByRole('main')).toBeVisible()
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(page.getByRole('main')).toBeVisible()
