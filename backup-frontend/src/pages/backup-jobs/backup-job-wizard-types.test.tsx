@@ -14,6 +14,7 @@ import { makeDetail, makeInstance, makeStatus } from '@/features/discovery/test-
 import { getTenantConnections, getTenantProviders } from '@/features/storage-connections/api'
 import { catalog, makeConnection, makeManaged } from '@/features/storage-connections/test-fixtures'
 import { getTenantStorageQuota } from '@/features/storage/api'
+import { ApiError } from '@/lib/api/client'
 import { makeTenantQuota } from '@/features/storage/test-data'
 import { validateStep } from '@/features/backup-jobs/job-wizard-model'
 import { initialValues, typedDefaults } from '@/features/backup-jobs/job-form-values'
@@ -162,35 +163,28 @@ describe('wizard backup types and schedules', () => {
     })
   })
 
-  it('keeps the full schedule enabled when a typed backup is turned on', async () => {
-    const base = initialValues()
-    mount(undefined, {
-      values: { ...base, name: 'ERP', agentId: 'agent-a', configuration: { ...base.configuration, copyOnly: false, database: 'ERP', host: 'localhost' },
-        plan: [{ ...base.plan[0]!, schedule: { ...base.plan[0]!.schedule, enabled: false } }] },
-      discovered: null, step: 'schedule-protection',
-    })
-    await screen.findByRole('switch', { name: 'Fark yedeği' })
+  it('keeps the full schedule enabled and locked when a typed backup is turned on', async () => {
+    mount()
+    await scheduleStep()
     fireEvent.click(screen.getByRole('switch', { name: 'Fark yedeği' }))
+    await confirmCopyOnly()
     fireEvent.click(tab('Zamanlamalar'))
-    expect(screen.getByRole('switch', { name: 'Tam yedek zamanlaması etkin' })).toBeChecked()
+    const fullSwitch = screen.getByRole('switch', { name: 'Tam yedek zamanlaması etkin' })
+    expect(fullSwitch).toBeChecked()
+    expect(fullSwitch).toBeDisabled()
+    const base = initialValues()
     expect(validateStep('schedule', { ...base, configuration: { ...base.configuration, copyOnly: false },
       plan: [{ ...base.plan[0]!, schedule: { ...base.plan[0]!.schedule, enabled: false } },
         { backupType: 'Differential', schedule: { ...base.plan[0]!.schedule, enabled: true }, draft: null }] }).plan).toBe('Tam yedek zamanlaması zincir için zorunlu.')
   })
-  it('renders the plan validation error in the DOM for a legacy chain draft with Full disabled', async () => {
-    const base = initialValues()
-    mount(undefined, {
-      values: {
-        ...base, name: 'ERP', agentId: 'agent-a', configuration: { ...base.configuration, engine: 'mssql', database: 'ERP', host: 'localhost', copyOnly: false },
-        plan: [{ ...base.plan[0]!, schedule: { ...base.plan[0]!.schedule, enabled: false } },
-          { backupType: 'Differential', schedule: { ...base.plan[0]!.schedule, enabled: true }, draft: null }],
-      },
-      discovered: null, step: 'schedule-protection',
-    })
-    await screen.findByRole('button', { name: 'İleri' })
-    next(3)
-    expect(await screen.findByRole('alert')).toHaveTextContent('Tam yedek zamanlaması zincir için zorunlu.')
-    expect(saveBackupJob).not.toHaveBeenCalled()
+
+  it('renders a server plan validation error in the DOM', async () => {
+    vi.mocked(saveBackupJob).mockRejectedValueOnce(new ApiError(400, { field: 'plan', code: 'full_schedule_required' }))
+    mount()
+    await scheduleStep()
+    finishParts()
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Fark veya işlem günlüğü yedekleri için tam yedek zamanlaması açık olmalı.')
   })
 
   it('requires the same confirmation when turning on a saved disabled differential entry in a copy-only plan', async () => {
