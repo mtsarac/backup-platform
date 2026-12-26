@@ -521,12 +521,12 @@ public sealed class HttpTaskStorageProviderFactory(
                 {
                     var basePath = scopedAccessPath.EndsWith("/access", StringComparison.Ordinal)
                         ? scopedAccessPath[..^"/access".Length] : scopedAccessPath;
-                    _targetProvider = new PresignedS3StorageProvider(http, endpoint, identities, basePath, lease, connectionId, ownsUploadCleanup: true, remoteHttp: storageHttp);
+                    _targetProvider = new PresignedS3StorageProvider(http, endpoint, identities, basePath, lease, connectionId, ownsUploadCleanup: true, remoteHttp: storageHttp, stagingDirectory: stagingDirectory);
                     return _targetProvider;
                 }
                 if (access.ProviderType == AgentStorageProviders.S3 && restoreRead is null && scopedAccessPath is null)
                 {
-                    _targetProvider = new PresignedS3StorageProvider(http, endpoint, identities, $"api/agent/tasks/{attemptId:D}/storage", lease, connectionId, ownsUploadCleanup: false, remoteHttp: storageHttp);
+                    _targetProvider = new PresignedS3StorageProvider(http, endpoint, identities, $"api/agent/tasks/{attemptId:D}/storage", lease, connectionId, ownsUploadCleanup: false, remoteHttp: storageHttp, stagingDirectory: stagingDirectory);
                     return _targetProvider;
                 }
                 if (access.ProviderType == AgentStorageProviders.Smb)

@@ -21,11 +21,13 @@ internal sealed class PresignedS3StorageProvider(
     string storageBasePath,
     Guid lease,
     Guid? destinationId,
-    bool ownsUploadCleanup, HttpClient? remoteHttp = null) : IStorageProvider
+    bool ownsUploadCleanup, HttpClient? remoteHttp = null, string? stagingDirectory = null) : IStorageProvider
 {
     private const int PartBatchSize = 10;
+    private const long MaxBatchBytes = 64L * 1024 * 1024;
     private static readonly JsonSerializerOptions StateJson = new(JsonSerializerDefaults.Web) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private readonly HttpClient _remote = remoteHttp ?? http;
+    private readonly string _stagingDirectory = stagingDirectory ?? Path.GetTempPath();
 
     private string? _uploadId;
     private StorageObjectKey? _key;
@@ -87,7 +89,7 @@ internal sealed class PresignedS3StorageProvider(
                     var prepared = await PreparePartAsync(number, content, hash, buffer, length, cancellationToken);
                     pending.Add(prepared);
                     total += length;
-                    if (pending.Count == PartBatchSize || total == _expectedLength)
+                    if (pending.Count == PartBatchSize || pending.Sum(item => item.Length) >= MaxBatchBytes || total == _expectedLength)
                     {
                         await UploadBatchAsync(pending, parts, cancellationToken);
                         foreach (var item in pending) File.Delete(item.Path);
@@ -200,7 +202,8 @@ internal sealed class PresignedS3StorageProvider(
     private async Task<PreparedPart> PreparePartAsync(int number, Stream content, IncrementalHash hash, byte[] buffer, long length,
         CancellationToken cancellationToken)
     {
-        var temporary = Path.Combine(Path.GetTempPath(), $"bp-s3-{Guid.NewGuid():N}.part");
+        Directory.CreateDirectory(_stagingDirectory);
+        var temporary = Path.Combine(_stagingDirectory, $"bp-s3-{Guid.NewGuid():N}.part");
         var fileOptions = new FileStreamOptions
         {
             Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Share = FileShare.None,

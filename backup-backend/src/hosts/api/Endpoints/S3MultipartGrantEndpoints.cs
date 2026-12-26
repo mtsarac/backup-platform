@@ -178,6 +178,7 @@ public static class S3MultipartGrantEndpoints
             || numbers.Distinct().Count() != numbers.Count || numbers.Any(number => number < 1 || number > state.PartCount))
             return Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "The requested part numbers are outside the granted range." });
         if (body.PartDigests is not { Count: > 0 } supplied || supplied.Count != numbers.Count
+            || supplied.Select(digest => digest?.PartNumber).Distinct().Count() != numbers.Count
             || supplied.Any(digest => digest is null || !numbers.Contains(digest.PartNumber) || !IsMd5Digest(digest.ContentMd5Base64)))
             return Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "Every granted part needs a valid MD5 digest." });
         var digests = supplied.ToDictionary(digest => digest.PartNumber, digest => digest.ContentMd5Base64);

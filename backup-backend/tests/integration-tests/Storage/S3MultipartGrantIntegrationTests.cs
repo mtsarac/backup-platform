@@ -175,6 +175,9 @@ public sealed class S3MultipartGrantIntegrationTests(PostgreSqlFixture fixture) 
             using (var duplicateDigests = await GrantPartsRawAsync(http, scenario, claim, connectionId, key, first.UploadId, [1],
                 [new TaskStoragePartDigest(1, Convert.ToBase64String(new byte[16])), new TaskStoragePartDigest(1, Convert.ToBase64String(new byte[16]))]))
                 Assert.Equal(HttpStatusCode.BadRequest, duplicateDigests.StatusCode);
+            using (var duplicateNumbers = await GrantPartsRawAsync(http, scenario, claim, connectionId, key, first.UploadId, [1, 2],
+                [new TaskStoragePartDigest(1, Convert.ToBase64String(new byte[16])), new TaskStoragePartDigest(1, Convert.ToBase64String(new byte[16]))]))
+                Assert.Equal(HttpStatusCode.BadRequest, duplicateNumbers.StatusCode);
 
             var firstPartBytes = payload.AsMemory(0, (int)first.PartSizeBytes).ToArray();
             var firstPartMd5 = Convert.ToBase64String(MD5.HashData(firstPartBytes));
