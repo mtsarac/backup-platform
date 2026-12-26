@@ -103,13 +103,12 @@ public sealed class RetentionApiTests(PostgreSqlFixture fixture) : IClassFixture
     }
 
     [Fact]
-    public async Task ChangingTheJobPolicyNeverRewritesAnExistingRunOrBackupButANewRunSnapshotsTheNewPolicy()
+    public async Task ChangingTheJobPolicyNeverRewritesAnExistingRunSnapshotButMovesTheExpiryOfEveryExistingBackup()
     {
         var clock = new MutableClock(new DateTimeOffset(2026, 10, 5, 8, 30, 0, TimeSpan.Zero));
         await using var scenario = await CreateAsync(fixture, clock: clock);
         var jobId = await CreateJobAsync(scenario, Policy(true, 7200, 3600));
         var first = await AcceptBackupAsync(scenario, jobId);
-        var expiresAt = first.AcceptedAt + TimeSpan.FromHours(2);
 
         using var change = await PutRetentionAsync(scenario, jobId, Policy(keepForSeconds: 36000, deleteGracePeriodSeconds: 7200));
         Assert.Equal(HttpStatusCode.OK, change.StatusCode);
@@ -118,8 +117,7 @@ public sealed class RetentionApiTests(PostgreSqlFixture fixture) : IClassFixture
 
         var firstRun = await scenario.RunAsync(first.RunId);
         Assert.Equal((true, 7200d, 3600d), Read(firstRun));
-        var firstArtifact = ArtifactOf(firstRun);
-        Assert.Equal(expiresAt, firstArtifact.GetProperty("retentionExpiresAt").GetDateTimeOffset());
+        Assert.Equal(first.AcceptedAt + TimeSpan.FromHours(10), ArtifactOf(firstRun).GetProperty("retentionExpiresAt").GetDateTimeOffset());
         var secondRun = await scenario.RunAsync(second.RunId);
         Assert.Equal((true, 36000d, 7200d), Read(secondRun));
         Assert.Equal(second.AcceptedAt + TimeSpan.FromHours(10), ArtifactOf(secondRun).GetProperty("retentionExpiresAt").GetDateTimeOffset());

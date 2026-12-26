@@ -345,7 +345,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
             Assert.Equal(BackupReplicaStatus.DeletePending, replica.Status);
             Assert.Equal(T0, replica.DeleteAfter);
         });
-        Assert.Equal(0, artifact.CancelDelete(T0));
+        Assert.Equal(0, artifact.CancelDelete(T0, null));
         Assert.Equal("Unavailable", BackupOrchestrator.ToView(run).Replication!.Status);
         await World.AssertUsedAsync(multi.Agent.TenantId, 200);
         await World.AssertNoDriftAsync(multi.Agent.TenantId);

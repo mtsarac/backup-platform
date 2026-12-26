@@ -369,7 +369,7 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
         if (artifacts.Count == 0) return 0;
         var policy = await TenantUsageEngine.ResolvePolicyAsync(context, tenantId, cancellationToken);
         if (limit is not { IsUnlimited: false, Bytes: { } cap } || policy.EnforcementMode != QuotaEnforcementMode.BlockNewBackups)
-            return artifacts.Count(a => a.CancelDelete(now, BackupDeleteReason.PlanExpired) > 0);
+            return artifacts.Count(a => a.CancelDelete(now, null, BackupDeleteReason.PlanExpired) > 0);
         var connections = await TenantUsageEngine.LoadConnectionFactsAsync(context, tenantId, cancellationToken);
         var used = QuotaStateResolver.Committed(
             await TenantUsageEngine.ComputeUsedAsync(context, tenantId, policy, cancellationToken),
@@ -384,7 +384,7 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
                 - QuotaAccounting.Contribution(policy, artifact.Replicas.Select(replica => Fact(replica, false)));
             if (added > 0 && (used > cap || added > cap - used)) break;
             used += added;
-            if (artifact.CancelDelete(now, BackupDeleteReason.PlanExpired) > 0) restored++;
+            if (artifact.CancelDelete(now, null, BackupDeleteReason.PlanExpired) > 0) restored++;
         }
         return restored;
     }

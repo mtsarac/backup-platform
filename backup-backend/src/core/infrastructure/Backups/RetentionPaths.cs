@@ -1,4 +1,5 @@
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Backups;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,6 +12,13 @@ internal static class RetentionPaths
                join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
                where attempt.TenantId == tenantId && attempt.Id == attemptId
                select (Guid?)run.JobId).SingleOrDefaultAsync(cancellationToken);
+
+    internal static async Task<BackupRetentionPolicy?> PolicyAsync(PlatformDbContext context, TenantId tenantId, Guid attemptId, CancellationToken cancellationToken) =>
+        await (from attempt in context.BackupRunAttempts.AsNoTracking()
+               join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
+               join job in context.BackupJobs.AsNoTracking() on new { run.JobId, run.TenantId } equals new { JobId = job.Id, job.TenantId }
+               where attempt.TenantId == tenantId && attempt.Id == attemptId
+               select (BackupRetentionPolicy?)job.RetentionPolicy).SingleOrDefaultAsync(cancellationToken);
 
     internal static async Task<IReadOnlySet<Guid>> PinnedReplicaIdsAsync(PlatformDbContext context, TenantId tenantId, CancellationToken cancellationToken) =>
         (await context.Database.SqlQuery<Guid>($"""

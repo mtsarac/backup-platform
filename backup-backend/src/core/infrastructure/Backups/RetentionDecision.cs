@@ -69,7 +69,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
         var backups = rows.Select(row =>
         {
             var family = row.Artifact.IsCopyOnly == true ? null : row.Artifact.DatabaseFamilyId;
-            var finished = (family is null ? null : row.Artifact.BackupFinishedAt) ?? row.Artifact.AcceptedAt ?? row.Artifact.CreatedAt;
+            var finished = row.Artifact.FinishedAt;
             var proven = family is not null && row.Artifact.LastValidRestoreTime is { } valid && valid < finished ? valid : finished;
             return new RetentionBackup(row.Artifact.Id, row.Configuration.Database, family, row.Artifact.BackupType, finished, proven,
                 row.Status == BackupStatus.Succeeded,

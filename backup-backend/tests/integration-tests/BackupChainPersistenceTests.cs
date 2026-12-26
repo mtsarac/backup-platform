@@ -786,7 +786,7 @@ public sealed class BackupChainPersistenceTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal(ExactLsn + 20, log.LastLsn);
         Assert.Equal(at.AddMinutes(1), log.LastValidRestoreTime);
         Assert.False(log.HasBulkLoggedData);
-        var view = BackupOrchestrator.ToView(log);
+        var view = BackupOrchestrator.ToView(log, null);
         Assert.Equal(at.AddMinutes(1), view.LastValidRestoreTime);
         Assert.False(view.HasBulkLoggedData);
     }

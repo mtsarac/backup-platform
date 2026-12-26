@@ -102,21 +102,24 @@ public sealed class RetentionPolicyDomainTests
     }
 
     [Fact]
-    public void ExpirationIsTheBackendAcceptanceTimePlusKeepForNotTheRunCreationTheAttemptStartOrTheAgentReportedTime()
+    public void ExpirationIsTheCurrentPolicyAppliedToTheBackendAcceptanceTime()
     {
         var keepFor = TimeSpan.FromDays(7);
         var runCreated = RetentionDomain.Accepted.AddDays(-3);
         var agentReported = RetentionDomain.Accepted.AddDays(-400);
-        var run = RetentionDomain.NewRun(RetentionDomain.Policy(keepFor, TimeSpan.FromHours(6)), runCreated);
+        var policy = RetentionDomain.Policy(keepFor, TimeSpan.FromHours(6));
+        var run = RetentionDomain.NewRun(policy, runCreated);
 
         var artifact = RetentionDomain.Complete(run, RetentionDomain.Accepted, agentReported);
 
         var attemptStartedAt = run.CurrentAttempt.StartedAt!.Value;
+        var expires = policy.ExpiresAt(artifact.FinishedAt);
         Assert.Equal(RetentionDomain.Accepted, artifact.AcceptedAt);
-        Assert.Equal(RetentionDomain.Accepted + keepFor, artifact.RetentionExpiresAt);
-        Assert.NotEqual(runCreated + keepFor, artifact.RetentionExpiresAt);
-        Assert.NotEqual(attemptStartedAt + keepFor, artifact.RetentionExpiresAt);
-        Assert.NotEqual(agentReported + keepFor, artifact.RetentionExpiresAt);
+        Assert.Equal(RetentionDomain.Accepted, artifact.FinishedAt);
+        Assert.Equal(RetentionDomain.Accepted + keepFor, expires);
+        Assert.NotEqual(runCreated + keepFor, expires);
+        Assert.NotEqual(attemptStartedAt + keepFor, expires);
+        Assert.NotEqual(agentReported + keepFor, expires);
         Assert.Equal(TimeSpan.FromHours(6), artifact.RetentionGracePeriod);
     }
 
@@ -125,34 +128,37 @@ public sealed class RetentionPolicyDomainTests
     {
         var accepted = RetentionDomain.Accepted.AddTicks(7);
         var artifact = RetentionDomain.Artifact(acceptedAt: accepted);
+        var policy = RetentionDomain.Policy();
 
         Assert.Equal(RetentionDomain.Accepted, artifact.AcceptedAt);
-        Assert.Equal(RetentionDomain.Accepted + TimeSpan.FromDays(30), artifact.RetentionExpiresAt);
+        Assert.Equal(RetentionDomain.Accepted + TimeSpan.FromDays(30), policy.ExpiresAt(artifact.FinishedAt));
     }
 
     [Fact]
     public void DisabledRetentionNeverExpiresAnArtifact()
     {
-        var artifact = RetentionDomain.Artifact(RetentionDomain.Policy(enabled: false), replicas: 2);
+        var policy = RetentionDomain.Policy(enabled: false);
+        var artifact = RetentionDomain.Artifact(policy, replicas: 2);
 
-        Assert.Null(artifact.RetentionExpiresAt);
+        Assert.Null(policy.ExpiresAt(artifact.FinishedAt));
         Assert.NotNull(artifact.AcceptedAt);
-        Assert.False(artifact.HasExpired(DateTimeOffset.MaxValue));
+        Assert.False(artifact.HasExpired(DateTimeOffset.MaxValue, policy));
     }
 
     [Fact]
-    public void ExpirationBoundaryIsInclusiveToTheTick()
+    public void ABackupExactlyAtTheLimitIsKept()
     {
+        var policy = RetentionDomain.Policy();
         var artifact = RetentionDomain.Artifact();
-        var expires = artifact.RetentionExpiresAt!.Value;
+        var expires = policy.ExpiresAt(artifact.FinishedAt)!.Value;
 
-        Assert.False(artifact.HasExpired(expires - TimeSpan.FromTicks(1)));
-        Assert.True(artifact.HasExpired(expires));
-        Assert.True(artifact.HasExpired(expires + TimeSpan.FromTicks(1)));
+        Assert.False(artifact.HasExpired(expires - TimeSpan.FromTicks(1), policy));
+        Assert.False(artifact.HasExpired(expires, policy));
+        Assert.True(artifact.HasExpired(expires + TimeSpan.FromTicks(1), policy));
     }
 
     [Fact]
-    public void ChangingTheJobPolicyNeverRewritesAnExistingRunSnapshotOrArtifactButANewRunSnapshotsTheNewPolicy()
+    public void ChangingTheJobPolicyNeverRewritesAnExistingRunSnapshotOrGraceButGivesExistingArtifactsTheNewExpiry()
     {
         var original = RetentionDomain.Policy(TimeSpan.FromDays(30), TimeSpan.FromHours(24));
         var job = new BackupJob(Guid.NewGuid(), TenantId.New(), "Database", AgentId.New(),
@@ -160,18 +166,21 @@ public sealed class RetentionPolicyDomainTests
         var firstRun = new BackupRun(Guid.NewGuid(), job.TenantId, job.Id, job.AgentId, job.Configuration, "first", Now, retentionPolicy: job.RetentionPolicy);
         firstRun.QueueFirstAttempt(Guid.NewGuid(), Now);
         var firstArtifact = RetentionDomain.Complete(firstRun, RetentionDomain.Accepted, Now);
-        var expiresBeforeEdit = firstArtifact.RetentionExpiresAt;
 
         job.ChangeRetention(RetentionDomain.Policy(TimeSpan.FromDays(1), TimeSpan.FromMinutes(5)));
-        var secondRun = new BackupRun(Guid.NewGuid(), job.TenantId, job.Id, job.AgentId, job.Configuration, "second", Now, retentionPolicy: job.RetentionPolicy);
+        var updated = job.RetentionPolicy;
+        var secondRun = new BackupRun(Guid.NewGuid(), job.TenantId, job.Id, job.AgentId, job.Configuration, "second", Now, retentionPolicy: updated);
         secondRun.QueueFirstAttempt(Guid.NewGuid(), Now);
         var secondArtifact = RetentionDomain.Complete(secondRun, RetentionDomain.Accepted, Now);
 
         Assert.Equal(original, firstRun.RetentionPolicy);
-        Assert.Equal(expiresBeforeEdit, firstArtifact.RetentionExpiresAt);
         Assert.Equal(TimeSpan.FromHours(24), firstArtifact.RetentionGracePeriod);
+        Assert.False(firstArtifact.HasExpired(RetentionDomain.Accepted + TimeSpan.FromDays(1), original));
+        Assert.False(firstArtifact.HasExpired(RetentionDomain.Accepted + TimeSpan.FromDays(1), updated));
+        Assert.True(firstArtifact.HasExpired(RetentionDomain.Accepted + TimeSpan.FromDays(1).Add(TimeSpan.FromTicks(1)), updated));
         Assert.Equal(TimeSpan.FromDays(1), secondRun.RetentionPolicy.KeepFor);
-        Assert.Equal(RetentionDomain.Accepted + TimeSpan.FromDays(1), secondArtifact.RetentionExpiresAt);
+        Assert.False(secondArtifact.HasExpired(RetentionDomain.Accepted + TimeSpan.FromDays(1), updated));
+        Assert.True(secondArtifact.HasExpired(RetentionDomain.Accepted + TimeSpan.FromDays(1).Add(TimeSpan.FromTicks(1)), updated));
         Assert.Equal(TimeSpan.FromMinutes(5), secondArtifact.RetentionGracePeriod);
     }
 

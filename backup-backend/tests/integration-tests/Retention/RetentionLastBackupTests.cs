@@ -21,7 +21,6 @@ public sealed class RetentionLastBackupTests
             await store.ApplyExpiredRetentionAsync(now, 100, default);
             Assert.Equal(BackupReplicaStatus.DeletePending, (await world.ReplicaAsync(first.ReplicaId)).Status);
             Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(second.ReplicaId)).Status);
-            Assert.Null((await world.ArtifactAsync(second.ArtifactId)).RetentionAppliedAt);
             var third = await RetentionKit.SeedAsync(harness, agent, job, now.AddHours(1));
             await store.ApplyExpiredRetentionAsync(now.AddDays(1), 100, default);
             Assert.Equal(BackupReplicaStatus.DeletePending, (await world.ReplicaAsync(second.ReplicaId)).Status);

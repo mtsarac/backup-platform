@@ -285,7 +285,7 @@ public static class BackupEndpoints
     }
 
     private static async Task<IResult> StartRunAsync(Guid jobId, string? backupType, HttpContext context, ITenantContext tenant, BackupOrchestrator service,
-        IAgentPushDispatcher push, ILogger<BackupOrchestrator> logger, ICurrentUser currentUser, CancellationToken cancellationToken)
+        IBackupRunStore store, IAgentPushDispatcher push, ILogger<BackupOrchestrator> logger, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
         var keys = context.Request.Headers["Idempotency-Key"];
         if (keys.Count != 1 || !BackupInputValidation.IsValidKey(keys[0])) return Invalid("A valid Idempotency-Key is required (1-128 printable ASCII characters).");
@@ -301,7 +301,7 @@ public static class BackupEndpoints
                 return Results.Conflict(new { error = "admission_denied", code = result.DenialCode, message = BackupOrchestrator.AdmissionMessage(result.DenialCode) });
             default:
                 await HintAsync(push, result.Run!.AgentId, "WorkAvailable", logger);
-                return Results.Ok(BackupOrchestrator.ToView(result.Run));
+                return Results.Ok(BackupOrchestrator.ToView(result.Run, (await store.GetJobAsync(tenant.TenantId!, jobId, cancellationToken))?.RetentionPolicy));
         }
     }
 
@@ -369,16 +369,16 @@ public static class BackupEndpoints
     }
 
     private static async Task<IResult> CancelAsync(Guid runId, ITenantContext tenant, BackupOrchestrator service,
-        IAgentPushDispatcher push, ILogger<BackupOrchestrator> logger, ICurrentUser currentUser, CancellationToken cancellationToken)
+        IBackupRunStore store, IAgentPushDispatcher push, ILogger<BackupOrchestrator> logger, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
         var run = await service.CancelAsync(tenant.TenantId!, runId, cancellationToken, currentUser.UserId!);
         if (run is null) return Results.NotFound();
         await HintAsync(push, run.AgentId, "CancellationRequested", logger);
-        return Results.Ok(BackupOrchestrator.ToView(run));
+        return Results.Ok(BackupOrchestrator.ToView(run, (await store.GetJobAsync(tenant.TenantId!, run.JobId, cancellationToken))?.RetentionPolicy));
     }
 
     private static async Task<IResult> RetryAsync(Guid runId, ITenantContext tenant, BackupOrchestrator service,
-        IAgentPushDispatcher push, ILogger<BackupOrchestrator> logger, ICurrentUser currentUser, CancellationToken cancellationToken)
+        IBackupRunStore store, IAgentPushDispatcher push, ILogger<BackupOrchestrator> logger, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
         var result = await service.RetryAsync(tenant.TenantId!, runId, cancellationToken, currentUser.UserId!);
         switch (result.Outcome)
@@ -391,7 +391,7 @@ public static class BackupEndpoints
                 return Results.Conflict(new { error = "retry_not_allowed", reason = "job_disabled", message = "The backup job is disabled." });
             case BackupRetryOutcome.Started:
                 await HintAsync(push, result.Run!.AgentId, "WorkAvailable", logger);
-                return Results.Ok(BackupOrchestrator.ToView(result.Run));
+                return Results.Ok(BackupOrchestrator.ToView(result.Run, (await store.GetJobAsync(tenant.TenantId!, result.Run!.JobId, cancellationToken))?.RetentionPolicy));
             default:
                 var (reason, message) = result.Outcome switch
                 {

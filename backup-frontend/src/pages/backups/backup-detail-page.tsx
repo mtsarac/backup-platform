@@ -332,7 +332,7 @@ function BackupDetail({ id }: { id: string }) {
                   <Fact label={tx("Boyut")}>{artifact ? formatBytes(artifact.sizeBytes) : '-'}</Fact>
                   <Fact label={tx("Yedek türü")}>{statusLabel('backupType', run.backupType)}</Fact>
                   <Fact label={tx("Zincir")}>{run.chain ? <span className="flex flex-wrap items-center gap-2"><StatusBadge status={run.chain.admissionState} domain="chainState" /><Button variant="ghost" size="sm" onClick={() => setTab('chain')}>{tx("Zinciri göster")}</Button></span> : tx("Zincire ait değil")}</Fact>
-                  <Fact label={tx("Saklama")}>{artifact?.retentionExpiresAt ? formatDateTime(artifact.retentionExpiresAt) : run.retention?.enabled ? formatSeconds(run.retention.keepForSeconds) : tx('Otomatik silme kapalı')}</Fact>
+                  <Fact label={artifact?.retentionExpiresAt ? tx("Saklama süresi sonu") : tx("Saklama")}>{artifact?.retentionExpiresAt ? formatDateTime(artifact.retentionExpiresAt) : run.retention?.enabled ? formatSeconds(run.retention.keepForSeconds) : tx('Otomatik silme kapalı')}</Fact>
                 </Facts>
               </Section>
             </>}

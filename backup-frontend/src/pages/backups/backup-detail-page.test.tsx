@@ -521,3 +521,21 @@ describe('run detail backup type and chain', () => {
     expect(result.violations).toEqual([])
   })
 })
+
+it('labels the artifact expiry date as the earliest automatic deletion', async () => {
+  const base = makeRun()
+  const artifact: BackupArtifact = {
+    id: 'artifact-1', backupType: 'Full', state: 'Available', sizeBytes: 1024,
+    sourceChecksum: 'sha256-test', artifactChecksum: 'sha256-test', checksumAlgorithm: 'sha256',
+    createdAt: '2026-10-05T10:00:00Z', acceptedAt: '2026-10-05T10:02:00Z',
+    retentionExpiresAt: '2026-11-05T10:02:00Z', retentionPinnedAt: null, deleteAfter: null, deleteReason: null,
+    runId: 'run-id', jobId: 'job-id', attemptId: 'attempt-id', cancelDeleteAllowed: false,
+    replicas: [],
+  }
+  state.query.data = makeRun({ status: 'Succeeded', attempts: [{ ...base.attempts[0]!, status: 'Succeeded', artifacts: [artifact] }] })
+  const { container } = renderDetail()
+  expect(screen.getByText('En erken otomatik silinme')).toBeInTheDocument()
+  expect(screen.getByText(formatDateTime('2026-11-05T10:02:00Z'))).toBeInTheDocument()
+  const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
+  expect(result.violations).toEqual([])
+})

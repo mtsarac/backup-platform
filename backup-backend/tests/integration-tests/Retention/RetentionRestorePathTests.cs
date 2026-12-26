@@ -828,6 +828,31 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
             && audit.Action.Contains("repair")));
     }
 
+    [Fact]
+    public async Task ExtendingThePeriodAllowsRepairOfABackupExpiredOnlyUnderTheOldPeriod()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await new Quota.QuotaWorld(fixture).AgentAsync();
+        var job = await AddChainJobAsync(harness, agent, Keep(10), missingProvider: "sftp");
+        var old = await CompleteFullAsync(harness, store, agent, job, "retired-full", T0, Chain(T0.AddMinutes(1), first: ExactLsn, last: ExactLsn + 10));
+        await CompleteFullAsync(harness, store, agent, job, "needed-full", T0.AddDays(1),
+            Chain(T0.AddDays(1).AddMinutes(1), first: ExactLsn + 100, last: ExactLsn + 110));
+        await CompleteLogAsync(store, agent, job, "newer-log", T0.AddDays(20),
+            Chain(T0.AddDays(20).AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + 110, last: ExactLsn + 120));
+        var oldId = await ArtifactIdAsync(harness, old.Id);
+        var sftp = job.Configuration.Destinations.Single(destination => destination.StorageProvider == "sftp").StorageConnectionId!.Value;
+        var repair = new ReplicaRepairStoreFacade(fixture.Options);
+        var now = T0.AddDays(25);
+
+        Assert.Equal(ReplicaRepairFailureCodes.ArtifactExpired, (await repair.AdmitRepairAsync(agent.TenantId, oldId, sftp, null, now, default)).DenialCode);
+
+        await ChangeRetentionAsync(job.Id, Keep(365));
+
+        var admitted = await repair.AdmitRepairAsync(agent.TenantId, oldId, sftp, null, now, default);
+        Assert.True(admitted.Allowed, admitted.DenialCode);
+    }
+
     private sealed class DecisionCounter : DbCommandInterceptor
     {
         public int Count;

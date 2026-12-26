@@ -27,8 +27,6 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
         await store.ApplyExpiredRetentionAsync(RetentionWorld.Accepted.AddYears(200), 1000, default);
 
         var artifact = await _world.ArtifactAsync(backup.ArtifactId);
-        Assert.Null(artifact.RetentionExpiresAt);
-        Assert.Null(artifact.RetentionAppliedAt);
         Assert.Equal(BackupReplicaStatus.Available, Assert.Single(artifact.Replicas).Status);
     }
 
@@ -40,11 +38,10 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
         var artifact = await _world.ArtifactAsync(backup.ArtifactId);
 
         Assert.Equal(RetentionWorld.Accepted, artifact.AcceptedAt);
-        Assert.Equal(Expiry, artifact.RetentionExpiresAt);
+        Assert.Equal(RetentionWorld.Accepted, artifact.FinishedAt);
 
         await store.ApplyExpiredRetentionAsync(Expiry - Step, 1000, default);
         Assert.Equal(BackupReplicaStatus.Available, (await _world.ReplicaAsync(backup.ReplicaId)).Status);
-        Assert.Null((await _world.ArtifactAsync(backup.ArtifactId)).RetentionAppliedAt);
 
         await store.ApplyExpiredRetentionAsync(Expiry, 1000, default);
         Assert.Equal(BackupReplicaStatus.Available, (await _world.ReplicaAsync(backup.ReplicaId)).Status);
@@ -73,7 +70,6 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
         Assert.Equal(scanAt + Grace, replica.DeleteAfter);
         Assert.True(replica.IsUsable);
         Assert.Equal(0, replica.DeleteAttempts);
-        Assert.Equal(scanAt, (await _world.ArtifactAsync(backup.ArtifactId)).RetentionAppliedAt);
         Assert.Equal(backup.Key, replica.Key);
         Assert.Equal(BackupStoreHarness.ArtifactHash, replica.Checksum);
 
@@ -392,7 +388,6 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
         Assert.Equal(0, replica.DeleteAttempts);
         Assert.Null(replica.DeleteLeaseToken);
         Assert.True(replica.IsUsable);
-        Assert.Null((await _world.ArtifactAsync(backup.ArtifactId)).RetentionAppliedAt);
     }
 
     [Fact]

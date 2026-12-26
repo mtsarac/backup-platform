@@ -47,7 +47,7 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
         BackupDeleteWarning? seenWarning = null)
     {
         BackupDeletionCheck? unseen = null;
-        var result = await MutateArtifactAsync(tenantId, artifactId, artifact => artifact.RequestDelete(now, requestedByUserId), cancellationToken,
+        var result = await MutateArtifactAsync(tenantId, artifactId, (_, artifact, _) => Task.FromResult(artifact.RequestDelete(now, requestedByUserId)), cancellationToken,
             (context, artifact, outcome) =>
             {
                 if (outcome != BackupArtifactDeleteOutcome.Requested) return;
@@ -95,7 +95,8 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
 
     public async Task<BackupArtifactCancelResult> CancelDeleteAsync(TenantId tenantId, Guid artifactId, DateTimeOffset now, CancellationToken cancellationToken, Guid? requestedByUserId = null)
     {
-        var result = await MutateArtifactAsync(tenantId, artifactId, artifact => artifact.CancelDelete(now), cancellationToken,
+        var result = await MutateArtifactAsync(tenantId, artifactId,
+            async (context, artifact, token) => artifact.CancelDelete(now, retention: await RetentionPaths.PolicyAsync(context, tenantId, artifact.AttemptId, token)), cancellationToken,
             admit: (context, restored) => restored == 0 ? Task.FromResult(true) : PostgreSqlBackupAdmissionPolicy.FitsHardLimitAsync(context, tenantId, now, cancellationToken),
             onCommit: (context, artifact, restored) =>
             {
@@ -115,9 +116,9 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
     public async Task<BackupReplicaAbandonResult> AbandonDeleteAsync(TenantId tenantId, Guid artifactId, Guid replicaId, Guid requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var result = await MutateArtifactAsync(tenantId, artifactId,
-            artifact => artifact.Replicas.SingleOrDefault(replica => replica.Id == replicaId) is { } replica
+            (_, artifact, _) => Task.FromResult(artifact.Replicas.SingleOrDefault(replica => replica.Id == replicaId) is { } replica
                 ? replica.AbandonDelete(now) ? BackupReplicaAbandonKind.Abandoned : BackupReplicaAbandonKind.NotEligible
-                : BackupReplicaAbandonKind.NotFound,
+                : BackupReplicaAbandonKind.NotFound),
             cancellationToken,
             (context, artifact, outcome) =>
             {
@@ -135,9 +136,9 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
     public async Task<BackupReplicaRetryResult> RetryDeleteAsync(TenantId tenantId, Guid artifactId, Guid replicaId, Guid requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var result = await MutateArtifactAsync(tenantId, artifactId,
-            artifact => artifact.Replicas.SingleOrDefault(replica => replica.Id == replicaId) is { } replica
+            (_, artifact, _) => Task.FromResult(artifact.Replicas.SingleOrDefault(replica => replica.Id == replicaId) is { } replica
                 ? replica.RetryDelete(now) ? BackupReplicaRetryKind.Retried : BackupReplicaRetryKind.NotEligible
-                : BackupReplicaRetryKind.NotFound,
+                : BackupReplicaRetryKind.NotFound),
             cancellationToken,
             (context, artifact, outcome) =>
             {
@@ -233,7 +234,7 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
 
     private sealed record Mutation<TOutcome>(TOutcome Outcome, BackupArtifactRecord? Record, bool Refused = false, string? Refusal = null);
 
-    private async Task<Mutation<TOutcome>?> MutateArtifactAsync<TOutcome>(TenantId tenantId, Guid artifactId, Func<BackupArtifact, TOutcome> mutate, CancellationToken cancellationToken, Action<PlatformDbContext, BackupArtifact, TOutcome>? onCommit = null,
+    private async Task<Mutation<TOutcome>?> MutateArtifactAsync<TOutcome>(TenantId tenantId, Guid artifactId, Func<PlatformDbContext, BackupArtifact, CancellationToken, Task<TOutcome>> mutate, CancellationToken cancellationToken, Action<PlatformDbContext, BackupArtifact, TOutcome>? onCommit = null,
         Func<PlatformDbContext, TOutcome, Task<bool>>? admit = null, Func<PlatformDbContext, BackupArtifact, CancellationToken, Task<string?>>? refuse = null)
     {
         for (var attempt = 1; ; attempt++)
@@ -250,7 +251,7 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
                 await transaction.RollbackAsync(cancellationToken);
                 return new Mutation<TOutcome>(default!, null, Refusal: refusal);
             }
-            var outcome = mutate(artifact);
+            var outcome = await mutate(context, artifact, cancellationToken);
             onCommit?.Invoke(context, artifact, outcome);
             try
             {

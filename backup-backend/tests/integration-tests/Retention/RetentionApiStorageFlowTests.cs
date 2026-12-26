@@ -197,4 +197,97 @@ public sealed class RetentionApiStorageFlowTests(PostgreSqlFixture fixture) : IC
         Assert.Equal("DeleteFailed", retried.GetProperty("status").GetString());
         Assert.True(retried.GetProperty("deleteNextAttemptAt").GetDateTimeOffset() - scenario.Clock.GetUtcNow() >= next - failedAt);
     }
+
+    [Fact]
+    public async Task ShorteningThePeriodFrom365DaysTo7DaysMovesTheApiDateAndMarksTheOldBackup()
+    {
+        var scenario = await BackupApiScenario.CreateAsync(fixture, WorkerConfiguration(_root), new MutableClock(Start));
+        await using var _ = scenario;
+        var jobId = await CreateJobAsync(scenario, Policy(true, 365 * 86400d, 2));
+        var old = await AcceptBackupAsync(scenario, jobId, claim => ManagedKey(scenario, jobId, claim), key => Stage(key));
+
+        Assert.Equal(old.AcceptedAt + TimeSpan.FromDays(365), (await ArtifactAsync(scenario, old.ArtifactId)).GetProperty("retentionExpiresAt").GetDateTimeOffset());
+
+        using (var change = await PutRetentionAsync(scenario, jobId, Policy(keepForSeconds: 7 * 86400d)))
+            Assert.Equal(HttpStatusCode.OK, change.StatusCode);
+        Assert.Equal(old.AcceptedAt + TimeSpan.FromDays(7), (await ArtifactAsync(scenario, old.ArtifactId)).GetProperty("retentionExpiresAt").GetDateTimeOffset());
+
+        scenario.Clock.Advance(TimeSpan.FromDays(8));
+        using (var login = await scenario.Admin.SendAsync(HttpMethod.Post, "/api/auth/login",
+            new { loginIdentifier = scenario.Setup.Account.Identifier, password = scenario.Setup.Account.Password }))
+            Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+        await AcceptBackupAsync(scenario, jobId, claim => ManagedKey(scenario, jobId, claim), key => Stage(key));
+        await RunRetentionAsync(scenario);
+
+        var marked = await ArtifactAsync(scenario, old.ArtifactId);
+        Assert.Equal("DeletePending", marked.GetProperty("state").GetString());
+        Assert.Equal("RetentionExpired", marked.GetProperty("deleteReason").GetString());
+    }
+
+    [Fact]
+    public async Task LengtheningThePeriodMovesEveryApiDateAndKeepsTheOldBackup()
+    {
+        var scenario = await BackupApiScenario.CreateAsync(fixture, WorkerConfiguration(_root), new MutableClock(Start));
+        await using var _ = scenario;
+        var jobId = await CreateJobAsync(scenario, Policy(true, 2, 2));
+        var older = await AcceptBackupAsync(scenario, jobId, claim => ManagedKey(scenario, jobId, claim), key => Stage(key));
+        scenario.Clock.Advance(One);
+        var newer = await AcceptBackupAsync(scenario, jobId, claim => ManagedKey(scenario, jobId, claim), key => Stage(key));
+
+        using (var change = await PutRetentionAsync(scenario, jobId, Policy(keepForSeconds: 30 * 86400d)))
+            Assert.Equal(HttpStatusCode.OK, change.StatusCode);
+        Assert.Equal(older.AcceptedAt + TimeSpan.FromDays(30), (await ArtifactAsync(scenario, older.ArtifactId)).GetProperty("retentionExpiresAt").GetDateTimeOffset());
+        Assert.Equal(newer.AcceptedAt + TimeSpan.FromDays(30), (await ArtifactAsync(scenario, newer.ArtifactId)).GetProperty("retentionExpiresAt").GetDateTimeOffset());
+
+        scenario.Clock.Advance(TimeSpan.FromDays(10));
+        await RunRetentionAsync(scenario);
+
+        Assert.Equal("Available", (await ArtifactAsync(scenario, older.ArtifactId)).GetProperty("state").GetString());
+        Assert.Equal("Available", (await ArtifactAsync(scenario, newer.ArtifactId)).GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task TurningRetentionOffRemovesTheApiDateAndKeepsTheBackup()
+    {
+        var scenario = await BackupApiScenario.CreateAsync(fixture, WorkerConfiguration(_root), new MutableClock(Start));
+        await using var _ = scenario;
+        var jobId = await CreateJobAsync(scenario, Policy(true, 2, 2));
+        var backup = await AcceptBackupAsync(scenario, jobId, claim => ManagedKey(scenario, jobId, claim), key => Stage(key));
+
+        using (var change = await PutRetentionAsync(scenario, jobId, Policy(enabled: false)))
+            Assert.Equal(HttpStatusCode.OK, change.StatusCode);
+        Assert.True(IsNull(await ArtifactAsync(scenario, backup.ArtifactId), "retentionExpiresAt"));
+
+        scenario.Clock.Advance(TimeSpan.FromDays(3650));
+        await RunRetentionAsync(scenario);
+
+        Assert.Equal("Available", (await ArtifactAsync(scenario, backup.ArtifactId)).GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task CancellingAManualDeletePastTheCurrentLimitPinsTheBackupAgainstRetention()
+    {
+        var scenario = await BackupApiScenario.CreateAsync(fixture, WorkerConfiguration(_root), new MutableClock(Start));
+        await using var _ = scenario;
+        var jobId = await CreateJobAsync(scenario, Policy(true, 365 * 86400d, 2));
+        var old = await AcceptBackupAsync(scenario, jobId, claim => ManagedKey(scenario, jobId, claim), key => Stage(key));
+
+        using (var change = await PutRetentionAsync(scenario, jobId, Policy(keepForSeconds: 7 * 86400d)))
+            Assert.Equal(HttpStatusCode.OK, change.StatusCode);
+        scenario.Clock.Advance(TimeSpan.FromDays(8));
+        using (var login = await scenario.Admin.SendAsync(HttpMethod.Post, "/api/auth/login",
+            new { loginIdentifier = scenario.Setup.Account.Identifier, password = scenario.Setup.Account.Password }))
+            Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+        await AcceptBackupAsync(scenario, jobId, claim => ManagedKey(scenario, jobId, claim), key => Stage(key));
+
+        using var delete = await DeleteArtifactAsync(scenario, old.ArtifactId);
+        Assert.True(delete.IsSuccessStatusCode);
+        using var cancel = await CancelDeleteAsync(scenario, old.ArtifactId);
+        Assert.Equal(HttpStatusCode.OK, cancel.StatusCode);
+        Assert.False(IsNull(await ArtifactAsync(scenario, old.ArtifactId), "retentionPinnedAt"));
+
+        await RunRetentionAsync(scenario);
+
+        Assert.Equal("Available", (await ArtifactAsync(scenario, old.ArtifactId)).GetProperty("state").GetString());
+    }
 }

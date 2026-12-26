@@ -26,7 +26,7 @@ test.describe('artifact detail (inside the run detail)', () => {
     await expect(main.getByRole('link', { name: 'Restore', exact: true })).toHaveAttribute('href', `${runUrl(w.runs.view)}/restore`)
     await openFileOperations(page)
     const retention = page.getByRole('region', { name: 'Retention and deletion' })
-    await expect(retention.getByText('Retention expiry')).toBeVisible()
+    await expect(retention.getByText('Earliest automatic deletion')).toBeVisible()
     await expect(page.getByText(/undefined|NaN|\[object/)).toHaveCount(0)
     health.expectClean()
   })

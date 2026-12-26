@@ -348,11 +348,11 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
     private static TimeSpan RetentionSeconds(double value) =>
         double.IsFinite(value) && value > 0 && value <= BackupRetentionPolicy.MaximumKeepForLimit.TotalSeconds ? TimeSpan.FromSeconds(value) : throw new ArgumentException("A retention duration is out of range.");
 
-    public static BackupArtifactView ToView(BackupArtifact artifact, Guid? runId = null, Guid? jobId = null, BackupConfiguration? snapshot = null)
+    public static BackupArtifactView ToView(BackupArtifact artifact, BackupRetentionPolicy? retention, Guid? runId = null, Guid? jobId = null, BackupConfiguration? snapshot = null)
     {
         var waiting = artifact.Replicas.Where(r => r.DeleteAfter is not null && r.Status is BackupReplicaStatus.DeletePending or BackupReplicaStatus.DeleteFailed or BackupReplicaStatus.Deleting).ToArray();
         return new(artifact.Id, artifact.SizeBytes, artifact.SourceChecksum, artifact.ArtifactChecksum, artifact.ChecksumAlgorithm, artifact.CreatedAt,
-            artifact.Replicas.Select(ToView).ToArray(), artifact.State.ToString(), artifact.AcceptedAt, artifact.RetentionExpiresAt, artifact.RetentionPinnedAt,
+            artifact.Replicas.Select(ToView).ToArray(), artifact.State.ToString(), artifact.AcceptedAt, retention?.ExpiresAt(artifact.FinishedAt), artifact.RetentionPinnedAt,
             waiting.Length == 0 ? null : waiting.Min(r => r.DeleteAfter), waiting.OrderBy(r => r.DeleteAfter).FirstOrDefault()?.DeleteReason?.ToString(),
             runId, jobId, artifact.AttemptId, CancelDeleteAllowed: artifact.Replicas.Any(replica => replica.Status == BackupReplicaStatus.DeletePending && replica.VerificationState == "Verified"), BackupType: artifact.BackupType,
             BackupMetadata: BackupMetadataProjection.Read(artifact.SourceMetadataJson, artifact.AppliedOptionsJson),
@@ -381,7 +381,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
     private static BackupOverlapPolicy ResolveOverlap(CreateBackupJobRequest request) =>
         request.OverlapPolicy is null ? BackupOverlapPolicy.Skip : ToDomain(request.OverlapPolicy);
 
-    public static BackupRunView ToView(BackupRun run)
+    public static BackupRunView ToView(BackupRun run, BackupRetentionPolicy? retention = null)
     {
         var lastFailure = run.Attempts.Where(a => a.Status is BackupStatus.Failed or BackupStatus.AgentLost).OrderBy(a => a.Number).LastOrDefault();
         var retry = new BackupRetryView(run.RetryPolicy.MaxAttempts, run.CurrentAttemptNumber, run.RetryState.ToString(), run.NextAttemptAt,
@@ -392,7 +392,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
             run.TerminalReason, Reason(run.TerminalReason), retry, run.Attempts.OrderBy(a => a.Number).Select(a => new BackupAttemptView(a.Id, a.Number,
                 RunStatus(a.Status, null), a.CreatedAt, a.StartedAt, a.CompletedAt, a.TerminalReason, Reason(a.TerminalReason),
                 a.Status is BackupStatus.Failed or BackupStatus.AgentLost ? BackupFailureCodes.IsRetryable(a.TerminalReason) : null, a.ProgressStage, a.ProgressPercent,
-                a.ProgressAt, a.Artifacts.Select(artifact => ToView(artifact, run.Id, run.JobId, run.Configuration)).ToArray(),
+                a.ProgressAt, a.Artifacts.Select(artifact => ToView(artifact, retention, run.Id, run.JobId, run.Configuration)).ToArray(),
                 AttemptTrigger(run, a), ToView(BackupReplicationEvaluator.ForAttempt(run.Configuration, a)), a.StagingNeededBytes, a.StagingAvailableBytes)).ToArray(),
             run.ScheduledOccurrence, run.ScheduledOccurrence is { } scheduledFor ? Math.Max(0, (run.CreatedAt - scheduledFor).TotalSeconds) : null, run.ClaimDeadline, ToView(run.RetentionPolicy),
             Replication: ToView(EffectiveReplication(run)), SizeAnomalyStatus: run.SizeAnomalyStatus is null ? null : Enum.Parse<BackupSizeAnomalyView>(run.SizeAnomalyStatus),

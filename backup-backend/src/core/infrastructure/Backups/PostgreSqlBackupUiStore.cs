@@ -294,8 +294,8 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
         if (runs.Count == 0) return [];
         var jobIds = runs.Select(run => run.JobId).Distinct().ToArray();
         var agentIds = runs.Select(run => run.AgentId).Distinct().ToArray();
-        var jobs = await context.BackupJobs.AsNoTracking().Where(job => job.TenantId == tenantId && jobIds.Contains(job.Id)).ToDictionaryAsync(job => job.Id, job => job.Name, cancellationToken);
+        var jobs = await context.BackupJobs.AsNoTracking().Where(job => job.TenantId == tenantId && jobIds.Contains(job.Id)).ToDictionaryAsync(job => job.Id, job => new { job.Name, job.RetentionPolicy }, cancellationToken);
         var agents = await context.Agents.AsNoTracking().Where(agent => agent.TenantId == tenantId && agentIds.Contains(agent.Id)).ToDictionaryAsync(agent => agent.Id, agent => agent.HostName, cancellationToken);
-        return runs.Select(run => BackupOrchestrator.ToView(run) with { JobName = jobs.GetValueOrDefault(run.JobId), AgentName = agents.GetValueOrDefault(run.AgentId) }).ToArray();
+        return runs.Select(run => BackupOrchestrator.ToView(run, jobs.GetValueOrDefault(run.JobId)?.RetentionPolicy) with { JobName = jobs.GetValueOrDefault(run.JobId)?.Name, AgentName = agents.GetValueOrDefault(run.AgentId) }).ToArray();
     }
 }

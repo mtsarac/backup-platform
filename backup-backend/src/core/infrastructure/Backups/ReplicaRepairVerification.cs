@@ -81,7 +81,13 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
         if (run is null)
             return new(false, "run_not_found", "Backup run not found.");
 
-        if (NeedsRetentionDecision(artifact, now)
+        var job = await context.BackupJobs.AsNoTracking()
+            .SingleOrDefaultAsync(j => j.TenantId == tenantId && j.Id == run.JobId, cancellationToken);
+
+        if (job is null)
+            return new(false, "job_not_found", "Backup job not found.");
+
+        if (NeedsRetentionDecision(artifact, now, job.RetentionPolicy)
             && !(keptArtifacts ?? await RetentionDecision.KeptByRecordedCopiesAsync(context, tenantId, run.JobId, [artifact.Id], now, cancellationToken))
                 .Contains(artifact.Id))
             return new(false, ReplicaRepairFailureCodes.ArtifactExpired, "Artifact has expired and cannot be repaired.");
@@ -194,13 +200,14 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
         return new(true, null, null, artifact, targetDestination, selectedSource, candidateSources);
     }
 
-    private static bool NeedsRetentionDecision(BackupArtifact artifact, DateTimeOffset now) =>
-        artifact.HasExpired(now) && artifact.RetentionPinnedAt is null;
+    private static bool NeedsRetentionDecision(BackupArtifact artifact, DateTimeOffset now, BackupRetentionPolicy retention) =>
+        artifact.HasExpired(now, retention) && artifact.RetentionPinnedAt is null;
 
     private async Task<IReadOnlySet<Guid>> KeptAmongExpiredAsync(PlatformDbContext context, IReadOnlyCollection<BackupArtifact> candidates,
-        DateTimeOffset now, CancellationToken cancellationToken)
+        IReadOnlyDictionary<Guid, BackupRetentionPolicy> policies, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var expiredIds = candidates.Where(candidate => NeedsRetentionDecision(candidate, now)).Select(candidate => candidate.Id).ToArray();
+        var artifacts = candidates.ToDictionary(candidate => candidate.Id);
+        var expiredIds = artifacts.Keys.Where(id => policies.TryGetValue(id, out var policy) && NeedsRetentionDecision(artifacts[id], now, policy)).ToArray();
         var kept = new HashSet<Guid>();
         if (expiredIds.Length == 0) return kept;
         var owners = await (from artifact in context.BackupArtifacts.AsNoTracking()
@@ -460,7 +467,13 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
                     .Where(r => candidateIds.Contains(r.ArtifactId)).ToListAsync(cancellationToken);
             var refusalsByDestination = refusalRows.ToDictionary(r => (r.ArtifactId, r.StorageConnectionId, r.StorageProvider));
 
-            var kept = await KeptAmongExpiredAsync(context, candidates, now, cancellationToken);
+            var policies = await (from artifact in context.BackupArtifacts.AsNoTracking()
+                                  join attempt in context.BackupRunAttempts.AsNoTracking() on new { artifact.AttemptId, artifact.TenantId } equals new { AttemptId = attempt.Id, attempt.TenantId }
+                                  join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
+                                  join job in context.BackupJobs.AsNoTracking() on new { run.JobId, run.TenantId } equals new { JobId = job.Id, job.TenantId }
+                                  where candidateIds.Contains(artifact.Id)
+                                  select new { artifact.Id, job.RetentionPolicy }).ToDictionaryAsync(row => row.Id, row => row.RetentionPolicy, cancellationToken);
+            var kept = await KeptAmongExpiredAsync(context, candidates, policies, now, cancellationToken);
 
             var created = new List<ReplicaRepairOperation>();
             var examined = 0;
@@ -470,7 +483,7 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
                 progress.CreatedAt = candidate.CreatedAt;
                 progress.Id = candidate.Id;
                 examined++;
-                if (NeedsRetentionDecision(candidate, now) && !kept.Contains(candidate.Id)) continue;
+                if (policies.TryGetValue(candidate.Id, out var policy) && NeedsRetentionDecision(candidate, now, policy) && !kept.Contains(candidate.Id)) continue;
                 await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
                 var locked = await context.Database.SqlQuery<Guid>($"""
                     SELECT "Id" AS "Value" FROM backup_artifacts
