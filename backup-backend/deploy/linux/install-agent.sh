@@ -5,6 +5,34 @@ SERVER='' TOKEN='' AGENT_NAME='' LANGUAGE=en WORK='' PIN='' INSTANCE='' ROOTS=()
 text() { if [[ "$LANGUAGE" == tr ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 fail() { text "$1" "${2:-$1}" >&2; printf '\n' >&2; exit 1; }
 cleanup() { unset TOKEN BACKUP_AGENT_ENROLLMENT_TOKEN; [[ -z "$WORK" ]] || rm -rf -- "$WORK"; }
+ensure_icu() {
+  if command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -Eq 'libicuuc\.so\.'; then
+    return 0
+  fi
+  local package=''
+  if command -v apt-get >/dev/null 2>&1; then
+    package=$(apt-cache search --names-only '^libicu[0-9]+$' 2>/dev/null | awk '{print $1}' | sort -V | tail -1)
+    if [[ -z "$package" ]]; then
+      apt-get update -qq >/dev/null 2>&1 || true
+      package=$(apt-cache search --names-only '^libicu[0-9]+$' 2>/dev/null | awk '{print $1}' | sort -V | tail -1)
+    fi
+    if [[ -n "$package" ]] && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$package" >/dev/null 2>&1; then
+      return 0
+    fi
+  elif command -v dnf >/dev/null 2>&1; then
+    package=libicu
+    if dnf install -y "$package" >/dev/null 2>&1; then return 0; fi
+  elif command -v zypper >/dev/null 2>&1; then
+    package=libicu
+    if zypper --non-interactive install "$package" >/dev/null 2>&1; then return 0; fi
+  fi
+  package=${package:-libicu}
+  printf 'ICU library is required by the agent but is missing and installing %s failed. Install %s and rerun the command.\n' "$package" "$package" >&2
+  printf 'Ajan için ICU kitaplığı gerekli ancak eksik ve %s kurulamadı. %s paketini kurup komutu yeniden çalıştırın.\n' "$package" "$package" >&2
+  printf '\n' >&2
+  exit 1
+}
+ensure_icu
 trap cleanup EXIT
 set_names() {
   [[ -z "$INSTANCE" || "$INSTANCE" =~ ^[a-z0-9][a-z0-9-]{0,15}$ ]] || fail 'Instance must be 1-16 lowercase letters, digits or hyphens and start with a letter or digit.' 'Ornek adi 1-16 kucuk harf, rakam veya tire olmali ve harf ya da rakamla baslamalidir.'

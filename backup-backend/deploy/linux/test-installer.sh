@@ -79,6 +79,46 @@ SH
   printf 'Checksum acceptance passed: tampered package, unlisted package and wrong pin are refused before any installation.\n'
   exit 0
 fi
+if [[ ${1:-} == --icu && $# -eq 2 ]]; then
+  server=$2
+  unused=11111111111111111111111111111111.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+  marker=$(mktemp -d)
+  trap 'rm -rf -- "$marker"' EXIT
+  cat > "$marker/ldconfig" <<'SH'
+#!/usr/bin/env bash
+printf 'libz.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libz.so.1\n'
+SH
+  cat > "$marker/apt-cache" <<'SH'
+#!/usr/bin/env bash
+printf 'libicu76 - International Components for Unicode\n'
+SH
+  cat > "$marker/apt-get" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$ICU_TEST_APT_LOG"
+[[ ${ICU_TEST_APT_FAIL:-} == 1 ]] && exit 1
+SH
+  cat > "$marker/curl" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$ICU_TEST_CURL_LOG"
+exit 22
+SH
+  chmod +x "$marker"/*
+  : > "$marker/apt.log"
+  : > "$marker/curl.log"
+  export ICU_TEST_APT_LOG="$marker/apt.log" ICU_TEST_CURL_LOG="$marker/curl.log"
+  output=$(SCENARIO=install PATH="$marker:$PATH" bash "$script_dir/install-agent.sh" --server "$server" --token "$unused" 2>&1 || true)
+  grep -q 'install .*libicu76' "$marker/apt.log" || { printf 'ICU package was not installed: %s\n%s\n' "$(cat "$marker/apt.log")" "$output" >&2; exit 1; }
+  [[ ! -s "$marker/curl.log" ]] || { printf 'Package download ran before ICU provisioning.\n' >&2; exit 1; }
+  : > "$marker/apt.log"
+  if output=$(SCENARIO=fail ICU_TEST_APT_FAIL=1 PATH="$marker:$PATH" bash "$script_dir/install-agent.sh" --server "$server" --token "$unused" 2>&1); then
+    printf 'Installer accepted a failed ICU installation.\n' >&2; exit 1
+  fi
+  [[ $output == *'libicu76'* ]] || { printf 'ICU failure did not name the package: %s\n' "$output" >&2; exit 1; }
+  [[ $output == *'ICU library is required'* && $output == *'ICU kitaplığı gerekli'* ]] || { printf 'ICU failure did not explain in both languages: %s\n' "$output" >&2; exit 1; }
+  [[ ! -s "$marker/curl.log" ]] || { printf 'Package download ran after ICU installation failed.\n' >&2; exit 1; }
+  printf 'ICU acceptance passed: installs the offered libicu package before download, and a failed install stops in both languages without using the enrollment key.\n'
+  exit 0
+fi
 [[ $# -eq 1 ]] || { printf 'Usage: test-installer.sh /absolute/publish | --online https://server token | --checksums https://server\n' >&2; exit 1; }
 bash "$script_dir/install-agent.sh" "$1" 0.0.1
 [[ $(readlink /opt/backup-platform-agent/current) = releases/0.0.1 ]]
