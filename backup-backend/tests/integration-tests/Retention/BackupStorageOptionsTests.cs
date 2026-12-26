@@ -134,6 +134,10 @@ public sealed class BackupStorageOptionsTests
         Assert.Empty(own.Validate());
         Assert.Equal(TenantA.ToString("N"), own.Central.ScopeFor(TenantA));
         Assert.Equal(TenantB.ToString("N"), own.Central.ScopeFor(TenantB));
-        Assert.Null(Central().Central!.ScopeFor(TenantB));
+        Assert.Equal(TenantB.ToString("N"), Central().Central!.ScopeFor(TenantB));
+
+        var none = Central();
+        none.Central!.AllTenants = false;
+        Assert.Null(none.Central.ScopeFor(TenantB));
     }
 }

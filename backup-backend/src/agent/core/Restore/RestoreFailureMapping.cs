@@ -111,6 +111,7 @@ internal static class RestoreFailureMapping
         StorageFailureKind.IntegrityMismatch => RestoreAgentFailureCodes.ChecksumMismatch,
         StorageFailureKind.NotSupported => RestoreAgentFailureCodes.UnsupportedCapability,
         StorageFailureKind.InvalidConfiguration => RestoreAgentFailureCodes.InvalidConfiguration,
+        StorageFailureKind.ScopeNotConfigured => RestoreAgentFailureCodes.InvalidConfiguration,
         StorageFailureKind.HostKeyMismatch => RestoreAgentFailureCodes.StorageHostKeyMismatch,
         StorageFailureKind.NetworkDenied => RestoreAgentFailureCodes.NetworkDenied,
         _ => RestoreAgentFailureCodes.StorageUnavailable

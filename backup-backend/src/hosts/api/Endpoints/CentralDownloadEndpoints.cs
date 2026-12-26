@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Security.Cryptography;
+using BackupPlatform.Api.Backups;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Api.Storage;
 using BackupPlatform.Application.Agents;
@@ -33,7 +34,7 @@ public static class CentralDownloadEndpoints
 
     private static async Task<(IResult? Refusal, BackupReplica? Replica, IStorageProvider? Storage, IWorkspaceOperationLease? Operation)> FenceAsync(
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IRestorePlatformStore restores, IDownloadPlatformStore downloads,
-        IBackupStorageResolver storages, IWorkspaceOperationGate gate, IAccessGrantAuditor auditor, CancellationToken cancellationToken)
+        IBackupStorageResolver storages, BackupStorageOptions storageOptions, IWorkspaceOperationGate gate, IAccessGrantAuditor auditor, CancellationToken cancellationToken)
     {
         var read = await RestoreReadFence.OpenAsync(attemptId, request, agent, restores, downloads, auditor, cancellationToken);
         if (read.Refusal is not null) return (read.Refusal, null, null, null);
@@ -48,15 +49,17 @@ public static class CentralDownloadEndpoints
         if (storage is null)
         {
             await workspaceOperation.DisposeAsync();
-            return (Refuse(CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable), null, null, null);
+            return (storageOptions.Central?.ScopeFor(tenant.Value) is null
+                ? Refuse(CentralUploadErrors.ScopeNotConfigured, CentralUploadEndpoints.ScopeNotConfiguredMessage, StatusCodes.Status422UnprocessableEntity)
+                : Refuse(CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable), null, null, null);
         }
         return (null, replica, storage, workspaceOperation);
     }
 
     private static async Task<IResult> MetadataAsync(Guid attemptId, HttpRequest request, ICurrentAgent agent, IRestorePlatformStore restores,
-        IDownloadPlatformStore downloads, IBackupStorageResolver storages, IWorkspaceOperationGate gate, IAccessGrantAuditor auditor, CancellationToken cancellationToken)
+        IDownloadPlatformStore downloads, IBackupStorageResolver storages, BackupStorageOptions storageOptions, IWorkspaceOperationGate gate, IAccessGrantAuditor auditor, CancellationToken cancellationToken)
     {
-        var (refusal, replica, storage, operation) = await FenceAsync(attemptId, request, agent, restores, downloads, storages, gate, auditor, cancellationToken);
+        var (refusal, replica, storage, operation) = await FenceAsync(attemptId, request, agent, restores, downloads, storages, storageOptions, gate, auditor, cancellationToken);
         await using var workspaceOperation = operation;
         if (refusal is not null) return refusal;
         var stored = await storage!.GetMetadataAsync(new StorageObjectKey(replica!.Key), cancellationToken);
@@ -67,9 +70,9 @@ public static class CentralDownloadEndpoints
     }
 
     private static async Task<IResult> ContentAsync(Guid attemptId, HttpRequest request, HttpResponse response, ICurrentAgent agent, IRestorePlatformStore restores,
-        IDownloadPlatformStore downloads, IBackupStorageResolver storages, IWorkspaceOperationGate gate, IAccessGrantAuditor auditor, CancellationToken cancellationToken)
+        IDownloadPlatformStore downloads, IBackupStorageResolver storages, BackupStorageOptions storageOptions, IWorkspaceOperationGate gate, IAccessGrantAuditor auditor, CancellationToken cancellationToken)
     {
-        var (refusal, replica, storage, operation) = await FenceAsync(attemptId, request, agent, restores, downloads, storages, gate, auditor, cancellationToken);
+        var (refusal, replica, storage, operation) = await FenceAsync(attemptId, request, agent, restores, downloads, storages, storageOptions, gate, auditor, cancellationToken);
         await using var workspaceOperation = operation;
         if (refusal is not null) return refusal;
         var key = new StorageObjectKey(replica!.Key);

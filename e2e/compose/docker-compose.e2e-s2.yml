@@ -20,7 +20,6 @@ services:
       - GoogleDrive__StagingDirectory=/app/gdrive-staging
       - Authentication__TrustedProxies=172.36.0.10
       - SSL_CERT_FILE=/etc/ssl/s2-ca.crt
-      - Backups__Storage__Central__AllTenants=true
       - Backups__S3__AllowedPrivateNetworks__1=${S2_SINK_HOST:-172.36.0.1}/32
       - Backups__Sftp__AllowedPrivateNetworks__0=172.36.0.0/24
       - Backups__Sftp__AllowedPrivateNetworks__1=${S2_SINK_HOST:-172.36.0.1}/32

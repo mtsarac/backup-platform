@@ -469,6 +469,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         BackupFailureCodes.DatabaseUnavailable => "The database server could not be reached.",
         BackupFailureCodes.OperationTimedOut => "A backup operation timed out.",
         BackupFailureCodes.StorageUnavailable => "The backup storage was temporarily unavailable.",
+        BackupFailureCodes.StorageScopeNotConfigured => "Central storage has no folder scope configured for this tenant; the platform administrator must fix the central storage setting.",
         BackupFailureCodes.DatabaseNotFound => "The database does not exist on the server.",
         BackupFailureCodes.InvalidConfiguration => "The backup configuration is invalid.",
         BackupFailureCodes.UnsupportedCapability => "The database does not support a requested backup capability.",

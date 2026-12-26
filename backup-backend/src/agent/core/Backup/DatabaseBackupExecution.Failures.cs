@@ -48,6 +48,7 @@ internal sealed partial class DatabaseBackupExecution
         StorageFailureKind.NotSupported => BackupFailureCause.Unsupported,
         StorageFailureKind.InsufficientSpace or StorageFailureKind.AlreadyExists or StorageFailureKind.QuotaExceeded => BackupFailureCause.Unclassified,
         StorageFailureKind.NetworkDenied => BackupFailureCause.NetworkDenied,
+        StorageFailureKind.ScopeNotConfigured => BackupFailureCause.StorageScopeNotConfigured,
         _ => BackupFailureCause.StorageUnavailable
     };
 
@@ -62,6 +63,7 @@ internal sealed partial class DatabaseBackupExecution
         StorageFailureKind.HostKeyMismatch => BackupPipelineReasons.StorageHostKeyMismatch,
         StorageFailureKind.NotSupported => BackupPipelineReasons.StorageNotSupported,
         StorageFailureKind.InvalidConfiguration => BackupPipelineReasons.StorageInvalidConfiguration,
+        StorageFailureKind.ScopeNotConfigured => BackupPipelineReasons.StorageScopeNotConfigured,
         StorageFailureKind.Io => BackupPipelineReasons.StorageIoError,
         _ => BackupPipelineReasons.StorageUnexpected
     };

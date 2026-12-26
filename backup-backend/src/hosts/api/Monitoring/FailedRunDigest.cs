@@ -113,6 +113,7 @@ public static class FailedRunDigest
         BackupFailureCodes.PermissionDenied => tr ? "gerekli bir yetki eksik" : "a required permission is missing",
         BackupFailureCodes.QuotaExceeded => tr ? "depolama kotası aşıldı" : "the storage quota was exceeded",
         BackupFailureCodes.StorageInsufficientSpace => tr ? "depolamada yeterli boş alan yok" : "the backup storage has too little free space",
+        BackupFailureCodes.StorageScopeNotConfigured => tr ? "merkezi depolama kapsamı tanımlı değil, platform yöneticisinin ayarlaması gerekiyor" : "the central storage scope is not configured and the platform administrator must fix it",
         BackupFailureCodes.StorageAuthenticationFailed => tr ? "depolama kayıtlı kimlik bilgilerini reddetti" : "the backup storage rejected the stored credentials",
         BackupFailureCodes.StorageHostKeyMismatch => tr ? "depolama sunucusunun kimliği kayıtlı olanla eşleşmiyor" : "the storage server identity does not match the saved one",
         BackupFailureCodes.EncryptionRequired => tr ? "iş şifreleme istiyor ama yedek şifrelenmedi" : "the job requires encryption but the backup was not encrypted",

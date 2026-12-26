@@ -5,7 +5,6 @@ ENV_FILE="${E2E_ENV_FILE:-.env.e2e}"
 [ -f "$ENV_FILE" ] || { cp .env.example "$ENV_FILE"; sed -i 's/^POSTGRES_PORT=.*/POSTGRES_PORT=5433/' "$ENV_FILE"; }
 while IFS="=" read -r k v; do [[ "$k" =~ ^[A-Z_]+$ ]] && export "$k=$v"; done < "$ENV_FILE"
 export E2E_FEATURE_WINDOWSVSS=true
-export Backups__Storage__Central__AllTenants=true
 DC="docker compose -p bpe2e --env-file $ENV_FILE -f docker-compose.yml -f e2e/compose/docker-compose.e2e-storage.yml"
 $DC up -d --build ${BUILD_FLAGS:-}
 

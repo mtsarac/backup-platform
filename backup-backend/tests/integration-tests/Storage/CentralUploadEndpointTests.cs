@@ -90,11 +90,11 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
 
     private static byte[] Content(int length) => Enumerable.Range(0, length).Select(i => (byte)(i * 31 + 7)).ToArray();
 
-    private async Task<Arrangement> ArrangeAsync(long? limit = null, long? reservation = null, QuotaEnforcementMode? enforcement = null, bool kestrel = false, bool firstBackup = false, MutableClock? clock = null, bool bound = true)
+    private async Task<Arrangement> ArrangeAsync(long? limit = null, long? reservation = null, QuotaEnforcementMode? enforcement = null, bool kestrel = false, bool firstBackup = false, MutableClock? clock = null, bool bound = true, IReadOnlyDictionary<string, string?>? configuration = null)
     {
         var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "central-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
-        var scenario = await BackupApiScenario.CreateAsync(fixture, kestrel: kestrel, clock: clock, configureServices: services =>
+        var scenario = await BackupApiScenario.CreateAsync(fixture, configuration, kestrel: kestrel, clock: clock, configureServices: services =>
         {
             services.RemoveAll<IBackupStorageResolver>();
             services.AddSingleton<IBackupStorageResolver>(bound ? new TenantCentral(root) : new UnboundStorage());
@@ -957,5 +957,16 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Equal("storage_unavailable", AgentWorld.ReadJson(response).GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task A_tenant_without_a_central_scope_is_refused_with_scope_not_configured()
+    {
+        await using var a = await ArrangeAsync(bound: false, configuration: new Dictionary<string, string?> { ["Backups:Storage:Central:AllTenants"] = "false" });
+
+        using var response = await PutAsync(a, new ByteArrayContent(Content(1024)), a.NewKey());
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("storage_scope_not_configured", ErrorOf(response));
     }
 }

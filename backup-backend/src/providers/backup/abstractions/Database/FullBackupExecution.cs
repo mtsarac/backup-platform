@@ -103,7 +103,9 @@ public enum BackupFailureCause
 
     WalSegmentRemoved,
 
-    NetworkDenied
+    NetworkDenied,
+
+    StorageScopeNotConfigured
 }
 
 public sealed record BackupFailure

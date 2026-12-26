@@ -23,7 +23,6 @@ public sealed class CentralLifecycleIntegrationTests(PostgreSqlFixture fixture) 
         var root = Path.Combine(Path.GetTempPath(), "central-lifecycle-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var configuration = RetentionApiSupport.WorkerConfiguration();
-        configuration["Backups:Storage:Central:AllTenants"] = "true";
         await using var scenario = await BackupApiScenario.CreateAsync(fixture, configuration);
         try
         {

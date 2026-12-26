@@ -12,7 +12,7 @@ label recorded once):
 
 | Meter | Series | What |
 |-------|--------|------|
-| `BackupPlatform` | 23 | heartbeat maximum and five buckets (6), the four backup run outcomes (4), the thirteen central upload refusal reasons (13) |
+| `BackupPlatform` | 24 | heartbeat maximum and five buckets (6), the four backup run outcomes (4), the fourteen central upload refusal reasons (14) |
 | `Microsoft.AspNetCore.Authentication` | 53 | authenticate histogram, challenges and sign ins |
 | `Microsoft.AspNetCore.Authorization` | 2 | authorization attempts |
 | `Microsoft.AspNetCore.RateLimiting` | 38 | request lease histogram, active leases and requests |
@@ -21,7 +21,7 @@ label recorded once):
 | `System.Net.Http` | 53 | one outgoing GET over http returning 200: request duration, time in queue and connection duration histograms (17 each), active requests and open connections (1 each) |
 | `System.Runtime` | 29 | runtime instruments, without `dotnet_exceptions_total` |
 | Prometheus exporter | 1 | `target_info` |
-| **Total** | **365** | |
+| **Total** | **366** | |
 
 ## Labels
 

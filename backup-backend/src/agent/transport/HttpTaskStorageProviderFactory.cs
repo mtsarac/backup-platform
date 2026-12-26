@@ -265,6 +265,7 @@ public sealed class HttpTaskStorageProviderFactory(
                 CentralUploadErrors.InsufficientSpace => new(StorageFailureKind.InsufficientSpace, "The platform central storage does not have enough free space for this backup."),
                 CentralUploadErrors.IntegrityMismatch => new(StorageFailureKind.IntegrityMismatch, "The platform received different content than was sent."),
                 CentralUploadErrors.UnusableName => new(StorageFailureKind.InvalidConfiguration, "Central storage cannot use the name of this backup, so it can never be uploaded."),
+                CentralUploadErrors.ScopeNotConfigured => new(StorageFailureKind.ScopeNotConfigured, "Central storage has no folder scope configured for this tenant. The platform administrator must fix the central storage setting."),
                 CentralUploadErrors.UploadInProgress or CentralUploadErrors.Unavailable or CentralUploadErrors.Incomplete or CentralUploadErrors.OffsetMismatch => new(StorageFailureKind.NetworkUnavailable, "The platform cannot take the upload right now."),
                 _ when response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.Conflict =>
                     new(StorageFailureKind.AccessDenied, "The platform refused the upload."),

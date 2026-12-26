@@ -36,7 +36,8 @@ public enum BackupTaskFailureCode
     AgentNotConfigured,
     WalSegmentRemoved,
     ResultRefused,
-    ResultNotAccepted
+    ResultNotAccepted,
+    StorageScopeNotConfigured
 }
 
 internal static class BackupTaskResultMapper
@@ -111,6 +112,7 @@ internal static class BackupTaskResultMapper
             BackupFailureCause.PermissionDenied => BackupTaskFailureCode.PermissionDenied,
             BackupFailureCause.StagingInvalid => BackupTaskFailureCode.StagingInvalid,
             BackupFailureCause.NetworkDenied => BackupTaskFailureCode.NetworkDenied,
+            BackupFailureCause.StorageScopeNotConfigured => BackupTaskFailureCode.StorageScopeNotConfigured,
             BackupFailureCause.StorageUnavailable => BackupTaskFailureCode.StorageUnavailable,
             BackupFailureCause.SnapshotFailed => BackupTaskFailureCode.SnapshotFailed,
             BackupFailureCause.StorageAuthenticationFailed => BackupTaskFailureCode.StorageAuthenticationFailed,

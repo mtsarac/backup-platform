@@ -34,7 +34,6 @@ public sealed class WorkspaceMoveIntegrationTests(PostgreSqlFixture fixture) : I
 
     private static Dictionary<string, string?> Configuration() => new()
     {
-        ["Backups:Storage:Central:AllTenants"] = "true",
         ["Storage:Move:WorkerEnabled"] = "false",
         ["Storage:Areas:CatalogRefreshSeconds"] = "1"
     };

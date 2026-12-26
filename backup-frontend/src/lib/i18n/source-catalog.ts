@@ -427,6 +427,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Bu backup dosyalarının tüm replikaları zaten silindi.": {"tr":"Bu yedek dosyalarının tüm kopyaları zaten silindi.","en":"All replicas of these backup files have already been deleted."},
   "Agent kullanılamıyor. Agent'ın tekrar bağlanması bekleniyor.": {"tr":"Yedekleme bilgisayarı kullanılamıyor. Yedekleme bilgisayarının tekrar bağlanması bekleniyor.","en":"The backup computer is unavailable. Waiting for the backup computer to reconnect."},
   "Storage geçici olarak kullanılamıyor.": {"tr":"Depolama geçici olarak kullanılamıyor.","en":"Storage is temporarily unavailable."},
+  "Merkezi depolama kapsamı tanımlı değil. Platform yöneticisi ayarlamalı.": {"tr":"Merkezi depolama kapsamı tanımlı değil. Platform yöneticisi ayarlamalı.","en":"Central storage scope is not configured. The platform administrator must fix it."},
+  "Platform yöneticisinden merkezi depolama ayarını düzeltmesini isteyin.": {"tr":"Platform yöneticisinden merkezi depolama ayarını düzeltmesini isteyin.","en":"Ask the platform administrator to fix the central storage setting."},
   "Depolama alanı kullanılamıyor. Platform yöneticisi bir depolama alanı eklemeli.": {"tr":"Depolama alanı kullanılamıyor. Platform yöneticisi bir depolama alanı eklemeli.","en":"Storage area unavailable. A platform administrator must add a storage area."},
   "Seçilen depolama alanı devre dışı. Etkin bir alan seçin.": {"tr":"Seçilen depolama alanı devre dışı. Etkin bir alan seçin.","en":"The selected storage area is disabled. Choose an enabled area."},
   "Storage erişim izni reddedildi.": {"tr":"Depolama erişim izni reddedildi.","en":"Storage access was denied."},

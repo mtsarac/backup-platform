@@ -2,7 +2,7 @@ namespace BackupPlatform.Api.Observability;
 
 public static class MetricsSeriesBound
 {
-    public const int PlatformMeter = 23;
+    public const int PlatformMeter = 24;
     public const int AspNetCoreMeters = 259;
     public const int RuntimeMeter = 29;
     public const int Exporter = 1;
