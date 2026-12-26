@@ -21,10 +21,10 @@ export function StorageBlockedNotice({ onFix }: { onFix?: () => void }) {
   return <Notice tone="warning" title={tx("Depolama hedefi kaydedilemiyor")} action={onFix && <Button type="button" variant="outline" size="sm" aria-label={tx("Adıma git: Depolama (hedef sorunu)")} onClick={onFix}>{tx("Adıma git")}</Button>}>{onFix ? tx("Hedef depolama bağlantısı doğrulanamadı veya kullanılamıyor. Depolama adımında hedefi düzeltin.") : tx("Hedef depolama bağlantısı doğrulanamadı veya kullanılamıyor. Depolama bölümünde hedefi düzeltin.")}</Notice>
 }
 
-export function ReviewStep({ form, onGo, onAddStorage }: { form: JobFormState; onGo: (step: EditSection) => void; onAddStorage?: () => void }) {
+export function ReviewStep({ form, onGo }: { form: JobFormState; onGo: (step: EditSection) => void }) {
   const { values } = form
   return <>
-    <JobSummary {...summaryInput(form)} onGo={onGo} onAddStorage={onAddStorage} />
+    <JobSummary {...summaryInput(form)} onGo={onGo} />
     {values.selected.length > 1 && <CreatedJobsGroup name={values.name} selected={values.selected} results={form.results} />}
     {form.cannotSave && <StorageBlockedNotice onFix={() => onGo('storage')} />}
   </>

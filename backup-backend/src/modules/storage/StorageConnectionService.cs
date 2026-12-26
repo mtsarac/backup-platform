@@ -32,13 +32,20 @@ public static class StorageRejections
 
 public sealed class StorageConnectionService(
     IStorageConnectionStore tenantStore, IStorageConnectionPlatformStore platformStore, IStorageProviderCatalog catalog, ISecretStore secrets, IEnumerable<IStorageConnectionTester> testers, TimeProvider time,
-    ILogger<StorageConnectionService> logger)
+    ILogger<StorageConnectionService> logger, ILocalAgentOwnership agents)
 {
     private readonly Dictionary<string, IStorageConnectionTester> _testers = testers.ToDictionary(tester => tester.ProviderType, StringComparer.Ordinal);
 
     public IReadOnlyList<StorageProviderDescriptor> Providers => catalog.Descriptors;
 
     private IStorageConnectionOperations Store(StorageScope scope) => scope.IsPlatform ? platformStore : tenantStore;
+    private async Task VerifyLocalAgentAsync(TenantId tenantId, string providerType, IReadOnlyDictionary<string, string>? configuration, CancellationToken cancellationToken)
+    {
+        if (providerType != StorageProviderTypes.Local) return;
+        var raw = configuration is not null && configuration.TryGetValue("agentId", out var value) ? value : null;
+        if (raw is null || !Guid.TryParse(raw, out var agentId) || !await agents.BelongsToTenantAsync(tenantId, agentId, cancellationToken))
+            throw new InvalidStorageConnectionException("configuration.agentId", "invalid_value");
+    }
 
     public async Task<IReadOnlyList<StorageConnectionView>?> ListAsync(StorageScope scope, TenantId tenantId, CancellationToken cancellationToken)
     {
@@ -84,6 +91,7 @@ public sealed class StorageConnectionService(
             quotaScope = ValidateQuotaScope(command.QuotaScope);
         }
         var configuration = ValidateConfiguration(descriptor, command.Configuration);
+        await VerifyLocalAgentAsync(tenantId, descriptor.ProviderType, configuration, cancellationToken);
         var secret = command.Secret is { Count: > 0 } || descriptor.ProviderType == StorageProviderTypes.Sftp
             ? ValidateSecret(descriptor, command.Secret, configuration) : null;
         if (secret is null && descriptor.SecretFields.Any(field => field.Required))
@@ -158,6 +166,8 @@ public sealed class StorageConnectionService(
         {
             throw new InvalidStorageConnectionException("configuration", "unknown_field");
         }
+        if (newConfiguration is not null)
+            await VerifyLocalAgentAsync(record.Connection.TenantId, record.Connection.ProviderType, newConfiguration, cancellationToken);
         var expectedConfiguration = record.Connection.Configuration;
         var expectedSecret = record.Connection.SecretReference;
         StorageTestResult? updateTest = null;

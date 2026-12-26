@@ -5,12 +5,18 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from './api'
+import { getAgents } from '@/features/agents/api'
+import { createFileBrowse } from '@/features/file-browsing/api'
+import type { Agent } from '@/features/agents/types'
 import { makeConnection, makeProvider, tenantAdminPermissions } from './test-fixtures'
 import { ConnectionWizard } from './connection-wizard'
+import { axeViolations } from '@/test/axe'
 import type { ConnectionTestResponse, ConnectionView, ProviderDescriptor } from './types'
 
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
 vi.mock('./api')
+vi.mock('@/features/agents/api')
+vi.mock('@/features/file-browsing/api')
 
 const site = { name: 'site', label: 'Physical site / failure domain', kind: 'Text' as const, required: false, maxLength: 64 }
 const mediaClass = { name: 'mediaClass', label: 'Media class (disk, object-storage, tape)', kind: 'Text' as const, required: false, maxLength: 32 }
@@ -24,7 +30,7 @@ const providers: ProviderDescriptor[] = [
     configFields: [text('host', 'Host'), { name: 'port', label: 'Port', kind: 'Number', required: false, maxLength: 5 }, text('username', 'Username'), text('authenticationType', 'Authentication type'), text('remoteBaseDirectory', 'Remote base directory'), text('hostKeyFingerprint', 'SSH host key fingerprint (SHA256)'), site, mediaClass],
     secretFields: [{ name: 'password', label: 'Password', required: false }, { name: 'privateKey', label: 'SSH private key', required: false }, { name: 'passphrase', label: 'Private key passphrase', required: false }],
   }),
-  makeProvider({ ...creatable, providerType: 'local', displayName: 'Local (Agent diski)', maxConnectionsPerTenant: 1, configFields: [text('volume', "Disk adı (agent'ta tanımlı)"), site, mediaClass] }),
+  makeProvider({ ...creatable, providerType: 'local', displayName: 'Local (Agent diski)', maxConnectionsPerTenant: 1, configFields: [text('agentId', 'Bilgisayar', false), text('volume', "Disk adı (agent'ta tanımlı)"), site, mediaClass] }),
   makeProvider({
     ...creatable, providerType: 's3', displayName: 'S3', topology: 'BackendRelayed', executionLocation: 'Backend', testMode: 'BackendReadAccess',
     configFields: [text('endpoint', 'HTTPS endpoint'), text('bucket', 'Bucket'), text('region', 'Signing region'), text('objectLockMode', 'Object Lock (COMPLIANCE or GOVERNANCE)', false), { name: 'retentionDays', label: 'WORM retention days', kind: 'Number', required: false, maxLength: 5 }, site, mediaClass],
@@ -104,6 +110,49 @@ describe('Storage connection wizard: providers and steps', () => {
     expect(steps).toHaveLength(3)
     expect(steps[1]).toHaveTextContent('Google ile bağlan')
   })
+
+  it('passes axe on the provider and details steps and moves focus to the heading on step change', async () => {
+    const user = userEvent.setup()
+    mount()
+    await screen.findByRole('radio', { name: /SFTP/ })
+    expect(await axeViolations(document.body)).toEqual([])
+    await user.click(screen.getByRole('radio', { name: /SFTP/ }))
+    await next()
+    expect(await screen.findByLabelText('Sunucu adresi')).toBeInTheDocument()
+    expect(document.activeElement).toHaveTextContent('Depolamaya nasıl ulaşalım?')
+    expect(await axeViolations(document.body)).toEqual([])
+  })
+
+  it('keeps focus off the body when a result replaces the footer', async () => {
+    const user = userEvent.setup()
+    const connection = saved()
+    vi.mocked(api.createTenantConnection).mockResolvedValue(connection)
+    vi.mocked(api.testTenantConnection).mockResolvedValue(tested(connection, 'Succeeded'))
+    mount()
+    await fillSftp(user)
+    await create()
+    expect(await screen.findByText('Bağlantı çalışıyor')).toBeInTheDocument()
+    expect(document.activeElement).not.toBe(document.body)
+  })
+
+  it('shows loading and an empty notice when listing computers for a local destination', async () => {
+    const { promise: pendingAgents, resolve } = Promise.withResolvers<Agent[]>()
+    vi.mocked(getAgents).mockReturnValueOnce(pendingAgents).mockResolvedValue([])
+    mount('/storage/connections/new?provider=local')
+    expect(await screen.findByText('Bilgisayar listesi yükleniyor…')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Bilgisayar' })).toBeDisabled()
+    resolve([])
+    expect(await screen.findByText('Bu tenant için yedekleme bilgisayarı yok.')).toBeInTheDocument()
+  })
+
+  it('shows an error with retry and marks the computer picker invalid when the list fails', async () => {
+    vi.mocked(getAgents).mockRejectedValue(new Error('computers down'))
+    mount('/storage/connections/new?provider=local')
+    expect(await screen.findByText('Bilgisayar listesi alınamadı')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Bilgisayar' })).toHaveAttribute('aria-invalid', 'true')
+    await userEvent.click(screen.getByRole('button', { name: 'Yeniden dene' }))
+    await waitFor(() => expect(getAgents).toHaveBeenCalledTimes(2))
+  })
 })
 
 describe('Storage connection wizard: details', () => {
@@ -139,20 +188,67 @@ describe('Storage connection wizard: details', () => {
     expect(screen.queryByLabelText(/Domain|Alan adı/)).not.toBeInTheDocument()
   })
 
-  it('takes a free-text "Disk adı veya klasör yolu" for Yerel disk', async () => {
-    const user = userEvent.setup()
-    mount()
+  const computer = (capabilities: string[]) => ({ agentId: 'agent-a', hostName: 'ofis-pc', platform: 'linux', capabilities: capabilities.map(identifier => ({ identifier, support: 'Supported' })) }) as unknown as Agent
+
+  async function pickComputer(user: UserEvent) {
     await user.click(await screen.findByRole('radio', { name: /Yerel disk/ }))
     await next()
-    expect(screen.getByLabelText('Disk adı veya klasör yolu')).toHaveAttribute('type', 'text')
-    expect(screen.getByText('Yedekleme bilgisayarında tanımlı disk adı')).toBeInTheDocument()
+    await user.click(screen.getByRole('combobox', { name: 'Bilgisayar' }))
+    await user.click(await screen.findByRole('option', { name: 'ofis-pc' }))
+  }
+
+  it('adds a local disk by picking the computer and a folder, with no typed path', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getAgents).mockResolvedValue([computer(['file-system.browse'])])
+    vi.mocked(createFileBrowse).mockImplementation(async (_tenant, _agent, input) => ({ id: 'b', status: 'completed', entries: input.roots
+      ? [{ name: 'Computer', relativePath: 'computer', fullPath: '/', isDirectory: true }]
+      : [{ name: 'srv', relativePath: 'srv', isDirectory: true }] }) as never)
+    const connection = saved({ providerType: 'local', name: 'Yerel disk (/srv)' })
+    vi.mocked(api.createTenantConnection).mockResolvedValue(connection)
+    vi.mocked(api.testTenantConnection).mockResolvedValue(tested(connection, 'NotTestable'))
+    mount()
+    await pickComputer(user)
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'İleri' })).toBeDisabled()
+    await user.click(screen.getByRole('combobox', { name: 'Klasörün bulunduğu kaynak' }))
+    await user.click(await screen.findByRole('option', { name: 'Bilgisayar' }))
+    await user.click(screen.getByRole('button', { name: 'Aç: Bilgisayar klasörü' }))
+    await user.click(await screen.findByRole('button', { name: 'srv' }))
+    await user.click(screen.getByRole('button', { name: 'Bu klasörü seç' }))
+    await next()
+    await create()
+    await waitFor(() => expect(api.createTenantConnection).toHaveBeenCalledWith('tenant-a', expect.objectContaining({
+      providerType: 'local', configuration: { agentId: 'agent-a', volume: '/srv' },
+    })))
+    expect(await screen.findByText('Yedekleme bilgisayarı ilk yedekte denetler; sorun olursa orada görürsünüz.')).toBeInTheDocument()
+  })
+
+  it('says why an offline computer cannot list folders and lets the user retry', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getAgents).mockResolvedValue([computer(['file-system.browse'])])
+    vi.mocked(createFileBrowse).mockRejectedValue(new Error('offline'))
+    mount()
+    await pickComputer(user)
+    expect(await screen.findByRole('button', { name: 'Yeniden dene' })).toBeVisible()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'İleri' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Yeniden dene' }))
+    await waitFor(() => expect(createFileBrowse).toHaveBeenCalledTimes(2))
+  })
+
+  it('takes a typed disk name only for a computer that cannot list its folders', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getAgents).mockResolvedValue([computer([])])
+    mount()
+    await pickComputer(user)
+    await user.type(screen.getByLabelText('Disk adı veya klasör yolu'), 'D')
+    expect(screen.getByRole('button', { name: 'İleri' })).toBeEnabled()
   })
 })
 
 describe('Storage connection wizard: generated name', () => {
   it.each([
     ['sftp', /SFTP/, 'Sunucu adresi', 'sunucu', 'SFTP (sunucu)'],
-    ['local', /Yerel disk/, 'Disk adı veya klasör yolu', 'D', 'Yerel disk (D)'],
     ['smb', /SMB/, 'Paylaşım adı', 'paylaşım', 'NAS (paylaşım)'],
     ['s3', /S3/, 'Kova', 'bucket', 'S3 (bucket)'],
   ])('names %s from its identifying field and lets it be changed on the summary', async (type, radio, label, value, expected) => {
@@ -253,7 +349,7 @@ describe('Storage connection wizard: result', () => {
     expect(api.setTenantConnectionSecret).toHaveBeenCalledWith('tenant-a', 'new', { password: 'new-secret-value' })
   })
 
-  it.each([['local', /Yerel disk/, 'Disk adı veya klasör yolu'], ['smb', /SMB/, 'NAS adı']])('does not present %s as a success but as a neutral note', async (type, radio, label) => {
+  it.each([['smb', /SMB/, 'NAS adı']])('does not present %s as a success but as a neutral note', async (type, radio, label) => {
     const user = userEvent.setup()
     const connection = saved({ providerType: type, name: 'x' })
     vi.mocked(api.createTenantConnection).mockResolvedValue(connection)
@@ -268,27 +364,6 @@ describe('Storage connection wizard: result', () => {
     await create()
     expect(await screen.findByText('Yedekleme bilgisayarı ilk yedekte denetler; sorun olursa orada görürsünüz.')).toBeInTheDocument()
     expect(screen.queryByText('Bağlantı çalışıyor')).not.toBeInTheDocument()
-  })
-
-  it('offers "Bu depolamayı kullan" when the wizard was opened from a job draft and hands the new connection back through route state', async () => {
-    const user = userEvent.setup()
-    const connection = saved()
-    vi.mocked(api.createTenantConnection).mockResolvedValue(connection)
-    vi.mocked(api.testTenantConnection).mockResolvedValue(tested(connection, 'Succeeded'))
-    mount({ pathname: '/storage/connections/new', state: { returnTo: '/jobs/new', returnState: { draft: 1 } } })
-    await fillSftp(user)
-    await create()
-    await user.click(await screen.findByRole('button', { name: 'Bu depolamayı kullan' }))
-    expect(screen.queryByRole('link', { name: 'Depolamaya dön' })).not.toBeInTheDocument()
-    expect(screen.getByTestId('where')).toHaveTextContent('/jobs/new {"returnState":{"draft":1},"storageConnectionId":"new"}')
-  })
-
-  it('returns to the draft without a connection when cancelled from the first step', async () => {
-    const user = userEvent.setup()
-    mount({ pathname: '/storage/connections/new', state: { returnTo: '/jobs/new', returnState: { draft: 1 } } })
-    await screen.findByRole('radio', { name: /SFTP/ })
-    await user.click(screen.getByRole('link', { name: 'Vazgeç' }))
-    expect(screen.getByTestId('where')).toHaveTextContent('/jobs/new {"returnState":{"draft":1}}')
   })
 
   it('returns to the storage list when cancelled from the Depolama page', async () => {
@@ -342,4 +417,30 @@ describe('Storage connection wizard: Google Drive', () => {
     expect(screen.queryByText('Bağlantı çalışıyor')).not.toBeInTheDocument()
     expect(api.testTenantConnection).not.toHaveBeenCalled()
   }, 10_000)
+
+  it('waits for a new Google authorization after a failed test and updates the current account', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue({ close: vi.fn(), closed: false } as unknown as Window)
+    const initial = drive()
+    const firstAuth = { ...initial, hasSecret: true, secretUpdatedAt: '2026-10-30T10:00:00Z' }
+    const secondAuth = { ...initial, hasSecret: true, secretUpdatedAt: '2026-10-30T11:00:00Z' }
+    vi.mocked(api.createTenantConnection).mockResolvedValue(initial)
+    vi.mocked(api.getTenantConnections).mockResolvedValue({ items: [firstAuth] })
+    vi.mocked(api.testTenantConnection).mockResolvedValueOnce(tested(firstAuth, 'Failed')).mockResolvedValue(tested(secondAuth, 'Succeeded'))
+    await start({ close: vi.fn(), closed: false })
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { type: 'GOOGLE_DRIVE_OAUTH_COMPLETED' }, origin: 'http://localhost:5173', source: open.mock.results[0]?.value })))
+    expect(await screen.findByText('Test başarısız', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(api.testTenantConnection).toHaveBeenCalledTimes(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Google ile bağlan' }))
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(2), { timeout: 4000 })
+    expect(screen.queryByText('Test başarısız')).not.toBeInTheDocument()
+    const { promise: waitPoll, resolve: endPoll } = Promise.withResolvers<void>()
+    setTimeout(endPoll, 2300)
+    await waitPoll
+    expect(api.testTenantConnection).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Google hesabı henüz bağlanmadı')).not.toBeInTheDocument()
+    vi.mocked(api.getTenantConnections).mockResolvedValue({ items: [secondAuth] })
+    expect(await screen.findByText('Bağlantı çalışıyor', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(api.testTenantConnection).toHaveBeenCalledTimes(2)
+    expect(api.testTenantConnection).toHaveBeenLastCalledWith('tenant-a', 'drive-new')
+  }, 15_000)
 })

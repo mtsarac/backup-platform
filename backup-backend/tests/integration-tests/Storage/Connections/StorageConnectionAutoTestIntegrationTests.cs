@@ -61,7 +61,7 @@ public sealed class StorageConnectionAutoTestIntegrationTests(PostgreSqlFixture 
         var store = _world.Store();
         return new StorageConnectionService(
             store, store, VaultProvider.Catalog(), _world.Secrets(), [new CentralConnectionTester(resolver)], _clock,
-            NullLogger<StorageConnectionService>.Instance);
+            NullLogger<StorageConnectionService>.Instance, new AllowAllLocalAgents());
     }
 
     [Fact]

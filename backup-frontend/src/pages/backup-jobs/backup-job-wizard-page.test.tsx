@@ -1,13 +1,14 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { render } from '@/test/render'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryRouter, createRoutesFromElements, Link, Outlet, Route, RouterProvider, useLocation, useNavigate } from 'react-router-dom'
+import { createMemoryRouter, createRoutesFromElements, Link, Outlet, Route, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { BackupJobWizardPage } from './backup-job-wizard-page'
 import { saveBackupJob } from '@/features/backup-jobs/api'
 import { ApiError } from '@/lib/api/client'
-import { getTenantConnections, getTenantProviders } from '@/features/storage-connections/api'
+import { createTenantConnection, getTenantConnections, getTenantProviders, testTenantConnection } from '@/features/storage-connections/api'
+import { dialogCatalog, dialogConnection, passedTest } from '@/test/wizard-dialog-fixtures'
 import { catalog, makeConnection, makeManaged } from '@/features/storage-connections/test-fixtures'
 import { getAgents } from '@/features/agents/api'
 import { axeViolations } from '@/test/axe'
@@ -29,16 +30,10 @@ vi.mock('@/features/file-browsing/file-tree-picker', () => ({
       <textarea aria-label="Seçilen dosya ve klasörler" value={selectedPaths.join('\n')} onChange={event => onSelectedChange(event.target.value.split('\n').filter(Boolean))} />
     </div>,
 }))
-function StorageWizardStub() {
-  const navigate = useNavigate()
-  const { returnTo, returnState } = useLocation().state as { returnTo: string; returnState: unknown }
-  return <><button onClick={() => void navigate(returnTo, { state: { returnState, storageConnectionId: 'conn-central' } })}>Bu depolamayı kullan</button><button onClick={() => void navigate(returnTo, { state: { returnState } })}>Vazgeç</button></>
-}
 function makeRouter(route = '/tenants/tenant-a/backup-jobs/new', initialEntries = [route]) {
   return createMemoryRouter(createRoutesFromElements(<Route element={<><nav><Link to="/tenants/tenant-a/agents">Computers</Link></nav><Outlet /></>}>
     <Route path="/tenants/:tenantId/backup-jobs/new" element={<BackupJobWizardPage />} />
     <Route path="/tenants/:tenantId/backup-jobs" element={<p>Job listesi</p>} />
-    <Route path="/tenants/:tenantId/storage/connections/new" element={<StorageWizardStub />} />
     <Route path="/tenants/:tenantId/agents" element={<p>Computer list</p>} />
   </Route>), { initialEntries })
 }
@@ -205,6 +200,7 @@ describe('iş formu', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Dosya ve klasörler/ }))
     fireEvent.change(screen.getByLabelText('Dosya kaynağı referansı'), { target: { value: 'documents' } })
     fireEvent.click(screen.getByRole('radio', { name: /Veritabanı/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
     expect(screen.getByLabelText('SQL Server ana bilgisayarı / veritabanı sunucusu')).toHaveValue('sql')
     expect(screen.getByLabelText('Veritabanı')).toHaveValue('ERP')
     next(2)
@@ -424,15 +420,17 @@ describe('iş formu', () => {
     expect(screen.getByRole('heading', { name: 'Yeni yedekleme işi' })).toBeInTheDocument()
     expect(saveBackupJob).toHaveBeenCalledTimes(1)
   })
-  it.each([['Bu depolamayı kullan', 'Merkezi depolama'], ['Vazgeç', 'Merkezi depolama']])('"Yeni depolama ekle" opens the storage wizard and "%s" returns to the review with the draft kept', async (button, target) => {
+  it('keeps everything entered when a new destination modal is closed by mistake, without leaving the wizard', async () => {
     const { router } = renderPageWithRouter()
-    await reach(3)
-    fireEvent.click(screen.getByRole('button', { name: 'Yeni depolama ekle' }))
-    fireEvent.click(await screen.findByRole('button', { name: button }))
-    expect(await screen.findByText('ERP backup')).toBeInTheDocument()
-    expect(await screen.findByText(target)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Kaydet' })).toBeInTheDocument()
-    expect(router.state.location.search).toBe('')
+    await reach(1)
+    fireEvent.click(screen.getByRole('button', { name: 'SFTP ekle' }))
+    fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(router.state.location.pathname).toBe('/tenants/tenant-a/backup-jobs/new')
+    next(2)
+    finishParts()
+    expect(screen.getByText('ERP backup')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Yeni depolama ekle' })).not.toBeInTheDocument()
     expect(sessionStorage.length + localStorage.length).toBe(0)
   })
   it('liste isteği başarısızsa varsayılan sahte başarıya dönüşmez ve tekrar yüklenebilir', async () => {
@@ -544,20 +542,21 @@ describe('adım adım sihirbaz', () => {
     expect(screen.queryByRole('radio', { name: 'PostgreSQL' })).not.toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Elle yapılandır' })).toBeInTheDocument()
   })
-  it('offers no port, certificate or job switch, but the transport and SQL sign-in choices, on the manual source', async () => {
+  it('offers the certificate trust choice and SQL sign-in, but no job switch, on the manual source', async () => {
     renderPage()
     await startManual()
     for (const engine of ['Microsoft SQL Server', 'PostgreSQL']) {
       fireEvent.click(screen.getByRole('radio', { name: engine }))
-      for (const label of [/Bağlantı noktası/, /sertifika/i, 'İş etkin']) expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
+      expect(screen.getByLabelText(/sertifika/i)).toBeInTheDocument()
+      expect(screen.queryByLabelText('İş etkin')).not.toBeInTheDocument()
       expect(screen.getByLabelText(/Bağlantıyı şifrele/)).toBeChecked()
     }
   })
-  it('shows the pinned settings nowhere in the wizard, and never the server-certificate checkbox', async () => {
+  it('shows the pinned settings nowhere in the wizard, with the manual source certificate choice only', async () => {
     renderPage()
     await reach(0)
     for (let step = 0; step < 7 && !screen.queryByRole('button', { name: 'Kaydet' }); step++) {
-      for (const label of [/sertifika/i, /Bağlantı noktası/, 'Cron ifadesi', /saniye\)/, /CHECKSUM/, /Kopya yedek/, /Sıkıştırma/, 'Geçici alan referansı', 'Hedef öneki (göreli anahtar)', /jitter|Rastgele gecikme/]) expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
+      for (const label of ['Cron ifadesi', /saniye\)/, /CHECKSUM/, /Kopya yedek/, /Sıkıştırma/, 'Geçici alan referansı', 'Hedef öneki (göreli anahtar)', /jitter|Rastgele gecikme/]) expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
       expect(screen.queryByText('Teknik ayrıntılar')).not.toBeInTheDocument()
       next()
     }
@@ -685,6 +684,8 @@ describe('adım adım sihirbaz', () => {
     fireEvent.click(tab('Saklama ve koruma'))
     const choice = screen.getByRole('switch', { name: 'Şifreleme: Açık' })
     expect(choice).toBeChecked()
+    expect(screen.getByRole('link', { name: 'Kurtarma anahtarı' })).toHaveAttribute('target', '_blank')
+    expect(screen.getByRole('link', { name: 'Kurtarma anahtarı' })).toHaveAttribute('rel', 'noopener noreferrer')
     expect(screen.getByRole('link', { name: 'Kurtarma anahtarı' })).toHaveAttribute('href', '/tenants/tenant-a/settings/recovery-key')
     fireEvent.click(choice)
     expect(screen.getByRole('switch', { name: 'Şifreleme: Kapalı' })).not.toBeChecked()
@@ -939,5 +940,63 @@ describe('plan access', () => {
     renderPage()
     expect(await screen.findByText('Plan bilgisi alınamadı')).toBeVisible()
     expect(screen.queryByText('Bu çalışma alanına plan atanmadı')).not.toBeInTheDocument()
+  })
+})
+
+describe('destination creation through the real dialog', () => {
+  it('creates an SFTP destination inside the wizard and saves the job with it selected', async () => {
+    const user = userEvent.setup()
+    const connection = dialogConnection('sftp')
+    vi.mocked(getTenantProviders).mockResolvedValue({ items: dialogCatalog })
+    vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection(), makeManaged(), connection] })
+    vi.mocked(createTenantConnection).mockResolvedValue(connection)
+    vi.mocked(testTenantConnection).mockResolvedValue(passedTest(connection))
+    vi.mocked(saveBackupJob).mockResolvedValue({ id: 'job-1' } as never)
+    renderPage()
+    await reach(1)
+    fireEvent.click(screen.getByRole('button', { name: 'SFTP ekle' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Sunucu adresi'), 'sftp.example.com')
+    await user.type(within(dialog).getByLabelText('Kullanıcı adı'), 'backup')
+    await user.type(within(dialog).getByLabelText('Yedeklerin saklanacağı klasör'), '/backups')
+    await user.type(within(dialog).getByLabelText('Sunucunun güvenlik parmak izi (SHA256)'), 'SHA256:trusted')
+    await user.type(within(dialog).getByLabelText('Parola'), 'secret')
+    await user.click(within(dialog).getByRole('button', { name: 'Bağlantıyı ekle' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(createTenantConnection).toHaveBeenCalledWith('tenant-a', expect.objectContaining({ providerType: 'sftp', configuration: expect.objectContaining({ host: 'sftp.example.com' }) }))
+    expect(testTenantConnection).toHaveBeenCalledWith('tenant-a', 'conn-sftp')
+    next(2)
+    finishParts()
+    await submit()
+    await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1].configuration.destinations).toEqual(expect.arrayContaining([expect.objectContaining({ storageProvider: 'sftp', storageConnectionId: 'conn-sftp', isPrimary: true })]))
+  })
+
+  it('creates an S3 destination inside the wizard and saves the job with it selected', async () => {
+    const user = userEvent.setup()
+    const connection = dialogConnection('s3')
+    vi.mocked(getTenantProviders).mockResolvedValue({ items: dialogCatalog })
+    vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection(), makeManaged(), connection] })
+    vi.mocked(createTenantConnection).mockResolvedValue(connection)
+    vi.mocked(testTenantConnection).mockResolvedValue(passedTest(connection))
+    vi.mocked(saveBackupJob).mockResolvedValue({ id: 'job-1' } as never)
+    renderPage()
+    await reach(1)
+    fireEvent.click(screen.getByRole('button', { name: 'S3 ekle' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('HTTPS uç noktası'), 'https://s3.example.com')
+    await user.type(within(dialog).getByLabelText('Kova'), 'backups')
+    await user.type(within(dialog).getByLabelText('İmzalama bölgesi'), 'eu-west-1')
+    await user.type(within(dialog).getByLabelText('Erişim anahtarı'), 'key')
+    await user.type(within(dialog).getByLabelText('Gizli anahtar'), 'secret')
+    await user.click(within(dialog).getByRole('button', { name: 'Bağlantıyı ekle' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(createTenantConnection).toHaveBeenCalledWith('tenant-a', expect.objectContaining({ providerType: 's3', configuration: expect.objectContaining({ bucket: 'backups' }) }))
+    expect(testTenantConnection).toHaveBeenCalledWith('tenant-a', 'conn-s3')
+    next(2)
+    finishParts()
+    await submit()
+    await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1].configuration.destinations).toEqual(expect.arrayContaining([expect.objectContaining({ storageProvider: 's3', storageConnectionId: 'conn-s3', isPrimary: true })]))
   })
 })

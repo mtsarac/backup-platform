@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import axe from 'axe-core'
 import { render } from '@/test/render'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -10,6 +10,7 @@ import { getDiscoveryAgents, getDiscoveryInstance, getDiscoveryInstances, rescan
 import { makeDetail, makeInstance, makeStatus, supportedAgent } from '@/features/discovery/test-fixtures'
 import { getTenantConnections, getTenantProviders } from '@/features/storage-connections/api'
 import { catalog, makeConnection, makeManaged } from '@/features/storage-connections/test-fixtures'
+import type { ConnectionView } from '@/features/storage-connections/types'
 import { getTenantStorageQuota } from '@/features/storage/api'
 import { makeTenantQuota } from '@/features/storage/test-data'
 import { ApiError } from '@/lib/api/client'
@@ -24,10 +25,12 @@ vi.mock('@/features/discovery/api')
 vi.mock('@/features/backup-jobs/api', () => ({ saveBackupJob: vi.fn(), getBackupJob: vi.fn(), getBackupJobHealth: vi.fn(), getBackupJobs: vi.fn(), getOccurrences: vi.fn(), startJobRun: vi.fn(), setJobEnabled: vi.fn() }))
 
 function mount(route = '/tenants/tenant-a/backup-jobs/new') {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const router = createMemoryRouter(createRoutesFromElements(<>
     <Route path="/tenants/:tenantId/backup-jobs/new" element={<BackupJobWizardPage />} /><Route path="/tenants/:tenantId/backup-jobs" element={<p>Job listesi</p>} />
   </>), { initialEntries: [route] })
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
+  return client
 }
 const next = (times = 1) => { for (let i = 0; i < times; i++) fireEvent.click(screen.getByRole('button', { name: 'İleri' })) }
 async function pickServer(match: RegExp) {
@@ -114,6 +117,33 @@ describe('wizard with discovered databases', () => {
     expect(calls[2]![1]).toEqual(calls[1]![1])
     expect(calls[2]![3]).toBe(calls[1]![3])
   })
+  it.each([['Microsoft SQL Server', ''], ['PostgreSQL', '5432']])('has a port field for a manual %s source', async (engine, initial) => {
+    mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
+    fireEvent.click(await screen.findByRole('radio', { name: engine }))
+    const port = screen.getByRole('textbox', { name: 'Bağlantı noktası' })
+    expect(port).toHaveValue(initial)
+    fireEvent.change(port, { target: { value: '70000' } })
+    next()
+    expect(screen.getByRole('textbox', { name: 'Bağlantı noktası' })).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('keeps malformed port text visible and blocks the step after other fields are edited', async () => {
+    mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+    fireEvent.change(await screen.findByLabelText('İş adı'), { target: { value: 'Port' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
+    fireEvent.change(await screen.findByLabelText(/^SQL Server ana/), { target: { value: 'sql01' } })
+    fireEvent.change(screen.getByLabelText('Veritabanı'), { target: { value: 'ERP' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Bağlantı noktası' }), { target: { value: '1433e' } })
+    fireEvent.click(screen.getByRole('radio', { name: /SQL Server oturumu/ }))
+    fireEvent.change(screen.getByLabelText('Veritabanı kullanıcı adı'), { target: { value: 'sa' } })
+    fireEvent.change(screen.getByLabelText('Veritabanı parolası'), { target: { value: 'secret' } })
+    next()
+    expect(screen.getByRole('textbox', { name: 'Bağlantı noktası' })).toHaveValue('1433e')
+    expect(screen.getByText('Bağlantı noktası 1 ile 65535 arasında bir tam sayı olmalı.')).toBeInTheDocument()
+  })
   it('keeps manual entry reachable from the start, with its own computer question and validation', async () => {
     mount()
     fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
@@ -124,6 +154,63 @@ describe('wizard with discovered databases', () => {
     expect(screen.getByRole('combobox', { name: 'Yedekleme bilgisayarı' })).toHaveValue('SQL Agent')
     expect(screen.getByLabelText('Veritabanı')).toBeEnabled()
     expect(screen.queryByRole('button', { name: /Seçimi uygula/ })).not.toBeInTheDocument()
+  })
+
+  it('does not carry certificate trust across a source kind switch', async () => {
+    mount('/tenants/tenant-a/backup-jobs/new?discoveryInstance=inst-1&database=ERP')
+    await screen.findByRole('heading', { name: 'Seçilen kaynak' })
+    fireEvent.click(await screen.findByRole('radio', { name: /^Dosya ve klasörler/ }))
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+    expect(await screen.findByRole('combobox', { name: 'Veritabanı sunucusu' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Elle yapılandır' }))
+    fireEvent.change(await screen.findByLabelText(/^SQL Server ana/), { target: { value: 'sql02' } })
+    fireEvent.change(screen.getByLabelText('Veritabanı'), { target: { value: 'ERP' } })
+    fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'ERP' } })
+    next(3)
+    finishParts()
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
+    await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1].configuration).toMatchObject({ encrypt: true, trustServerCertificate: false })
+  })
+
+  it('keeps a chosen destination when managed storage appears on a later refresh', async () => {
+    vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection({ isDefault: false })] })
+    const client = mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
+    fireEvent.change(await screen.findByLabelText('İş adı'), { target: { value: 'ERP' } })
+    fireEvent.change(screen.getByLabelText(/^SQL Server ana/), { target: { value: 'sql01' } })
+    fireEvent.change(screen.getByLabelText('Veritabanı'), { target: { value: 'ERP' } })
+    next()
+    const connection = screen.getByRole('combobox', { name: 'Depolama bağlantısı' })
+    fireEvent.click(connection)
+    fireEvent.click(within(screen.getByRole('listbox', { name: 'Depolama bağlantısı' })).getByRole('option', { name: /^Local/ }))
+    expect(connection).toHaveValue('Local')
+    vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection({ isDefault: false }), makeManaged()] })
+    await act(async () => { await client.invalidateQueries() })
+    expect(connection).toHaveValue('Local')
+  })
+
+  it('adopts managed storage when the agents respond before the storage queries', async () => {
+    const connectionsGate = Promise.withResolvers<{ items: ConnectionView[] }>()
+    const providersGate = Promise.withResolvers<{ items: typeof catalog }>()
+    vi.mocked(getTenantConnections).mockReturnValue(connectionsGate.promise as never)
+    vi.mocked(getTenantProviders).mockReturnValue(providersGate.promise as never)
+    mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Yedekleme bilgisayarı' }))
+    fireEvent.click(await screen.findByRole('option', { name: /SQL Agent/ }))
+    await act(async () => {
+      connectionsGate.resolve({ items: [makeConnection({ isDefault: false }), makeManaged()] })
+      providersGate.resolve({ items: catalog })
+    })
+    fireEvent.change(await screen.findByLabelText('İş adı'), { target: { value: 'ERP' } })
+    await screen.findByRole('button', { name: 'Elle yapılandır' })
+    fireEvent.click(screen.getByRole('button', { name: 'Elle yapılandır' }))
+    fireEvent.change(await screen.findByLabelText(/^SQL Server ana/), { target: { value: 'sql01' } })
+    fireEvent.change(screen.getByLabelText('Veritabanı'), { target: { value: 'ERP' } })
+    next()
+    expect(screen.getByRole('combobox', { name: 'Depolama bağlantısı' })).toHaveValue('Merkezi depolama')
   })
 })
 
@@ -187,13 +274,20 @@ describe('discovery-first source step', () => {
     expect(screen.queryByText('Otomatik taramadan bir veritabanı seçin veya kaynağı elle yapılandırın.')).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
-  it('points to the discovery page when the computer has no usable server', async () => {
+  it('offers the scan again and the manual connection in place when no server is found', async () => {
     vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [] })
     mount()
     fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
     expect(await screen.findByText('Bu bilgisayarda kullanılabilir veritabanı sunucusu yok.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Bulunan veritabanları sayfasına gidin' })).toHaveAttribute('href', '/tenants/tenant-a/agents/databases')
-    expect(screen.getByRole('button', { name: 'Elle yapılandır' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Bulunan veritabanları/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Elle yapılandır' })).toHaveLength(1)
+    await waitFor(() => expect(rescanDiscoveryAgent).toHaveBeenCalled())
+    const scans = vi.mocked(rescanDiscoveryAgent).mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: 'Yeniden tara' }))
+    await waitFor(() => expect(rescanDiscoveryAgent).toHaveBeenCalledTimes(scans + 1))
+    fireEvent.click(screen.getByRole('button', { name: 'Elle yapılandır' }))
+    expect(await screen.findByLabelText('Veritabanı')).toBeEnabled()
+    expect(screen.queryByText(/Dosya \/ klasör yedekleri/)).not.toBeInTheDocument()
   })
   it('offers a discovered named SQL Server instance without a port and prefills host\\instance', async () => {
     const named = makeInstance({ instanceName: 'MSSQLSERVER25', port: null, displayName: 'SQL Server (MSSQLSERVER25)' })
@@ -304,8 +398,12 @@ describe('discovery-first source step', () => {
     await pickServer(/SQL Server \(default\)/)
     fireEvent.change(await screen.findByLabelText('Veritabanı kullanıcı adı'), { target: { value: 'sa' } })
     fireEvent.change(await screen.findByLabelText('Veritabanı parolası'), { target: { value: 'very-secret' } })
+    const trust = screen.getByRole('checkbox', { name: 'Bu sunucunun sertifikasına yine de güven' })
+    expect(trust).not.toBeChecked()
+    expect(screen.getByText('Bu sunucunun kimliği doğrulanamaz; yalnızca kendi sunucunuz olduğundan eminseniz açın.')).toBeVisible()
+    fireEvent.click(trust)
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet ve doğrula' }))
-    await waitFor(() => expect(saveDiscoveryCredential).toHaveBeenCalledWith('tenant-a', 'inst-1', expect.objectContaining({ databaseLogin: { userName: 'sa', password: 'very-secret' }, integratedSecurity: false })))
+    await waitFor(() => expect(saveDiscoveryCredential).toHaveBeenCalledWith('tenant-a', 'inst-1', expect.objectContaining({ databaseLogin: { userName: 'sa', password: 'very-secret' }, integratedSecurity: false, trustServerCertificate: true })))
     await waitFor(() => expect(verifyDiscoveryInstance).toHaveBeenCalledWith('tenant-a', 'inst-1'))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Kaydet ve doğrula' })).not.toBeInTheDocument())
     expect(screen.getByLabelText('İş adı')).toHaveValue('Kept name')
@@ -314,6 +412,67 @@ describe('discovery-first source step', () => {
     fireEvent.click(await screen.findByLabelText('ERP seç'))
     fireEvent.click(screen.getByRole('button', { name: 'Seçimi uygula (1)' }))
     expect(await screen.findByRole('heading', { name: 'Seçilen kaynak' })).toBeInTheDocument()
+  })
+
+  it('describes the certificate warning and clears trust when encryption is turned off', async () => {
+    const needsLogin = makeDetail({ access: 'CredentialsRequired', accessReasonCode: 'credentials_required', credential: { bound: false, credentialReference: null, integratedSecurity: false, encrypt: true, trustServerCertificate: false } })
+    vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [makeInstance({ access: 'CredentialsRequired', accessReasonCode: 'credentials_required' })] })
+    vi.mocked(getDiscoveryInstance).mockResolvedValue(needsLogin)
+    mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+    await pickServer(/SQL Server \(default\)/)
+    const warning = await screen.findByText('Bu sunucunun kimliği doğrulanamaz; yalnızca kendi sunucunuz olduğundan eminseniz açın.')
+    const trust = screen.getByRole('checkbox', { name: 'Bu sunucunun sertifikasına yine de güven' })
+    expect(trust).toHaveAttribute('aria-describedby', warning.id)
+    fireEvent.click(trust)
+    expect(trust).toBeChecked()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Bağlantıyı şifrele' }))
+    expect(trust).not.toBeChecked()
+    expect(trust).toBeDisabled()
+  })
+
+  it('returns focus inside the wizard after saving credentials closes the dialog', async () => {
+    const needsLogin = makeDetail({ access: 'CredentialsRequired', accessReasonCode: 'credentials_required', credential: { bound: false, credentialReference: null, integratedSecurity: false, encrypt: true, trustServerCertificate: false } })
+    vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [makeInstance({ access: 'CredentialsRequired', accessReasonCode: 'credentials_required' })] })
+    vi.mocked(getDiscoveryInstance).mockResolvedValueOnce(needsLogin).mockResolvedValue(makeDetail())
+    mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+    await pickServer(/SQL Server \(default\)/)
+    fireEvent.change(await screen.findByLabelText('Veritabanı kullanıcı adı'), { target: { value: 'sa' } })
+    fireEvent.change(screen.getByLabelText('Veritabanı parolası'), { target: { value: 'very-secret' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet ve doğrula' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Kaydet ve doğrula' })).not.toBeInTheDocument())
+    expect(document.activeElement).not.toBe(document.body)
+  })
+
+  it('returns focus inside the wizard when the opener disappears after saving credentials', async () => {
+    const needsLogin = makeDetail({ access: 'CredentialsRequired', accessReasonCode: 'credentials_required', credential: { bound: false, credentialReference: null, integratedSecurity: false, encrypt: true, trustServerCertificate: false } })
+    vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [makeInstance({ access: 'CredentialsRequired', accessReasonCode: 'credentials_required' })] })
+    vi.mocked(getDiscoveryInstance).mockResolvedValueOnce(needsLogin).mockResolvedValue(makeDetail({ access: 'Authenticated' }))
+    mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+    const opener = await screen.findByRole('button', { name: 'Bağlantı bilgilerini gir - SQL Server (default)' })
+    fireEvent.click(opener)
+    fireEvent.change(await screen.findByLabelText('Veritabanı kullanıcı adı'), { target: { value: 'sa' } })
+    fireEvent.change(screen.getByLabelText('Veritabanı parolası'), { target: { value: 'very-secret' } })
+    vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [makeInstance({ access: 'Authenticated' })] })
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet ve doğrula' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Kaydet ve doğrula' })).not.toBeInTheDocument())
+    expect(opener.isConnected).toBe(false)
+    expect(document.activeElement).not.toBe(document.body)
+  })
+
+  it('names an unusable server action after its server and styles Seçimi uygula as outline', async () => {
+    vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [makeInstance({ access: 'CredentialsRequired', accessReasonCode: 'credentials_required' })] })
+    mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+    expect(await screen.findByRole('button', { name: 'Bağlantı bilgilerini gir - SQL Server (default)' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Bağlantı bilgilerini gir - SQL Server (default)' }))
+    await screen.findByRole('button', { name: 'Kaydet ve doğrula' })
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
+    const apply = screen.getByRole('button', { name: 'Seçimi uygula' })
+    expect(apply).toHaveClass('border-border')
+    expect(apply).not.toHaveClass('bg-primary')
   })
   it('keeps the wizard untouched when the credentials dialog is cancelled', async () => {
     const needsLogin = makeDetail({ access: 'CredentialsRequired', accessReasonCode: 'credentials_required', credential: { bound: false, credentialReference: null, integratedSecurity: false, encrypt: true, trustServerCertificate: false } })

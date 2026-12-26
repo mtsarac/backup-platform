@@ -6,7 +6,7 @@ import type { BackupConfiguration, BackupJob } from './types'
 
 export type SectionEdit = { section: EditSection; base: JobValues; values: JobValues }
 
-const sourceKeys = ['database', 'host', 'port', 'integratedSecurity', 'databaseCredentialReference', 'databaseLogin', 'files', 'encrypt'] as const
+const sourceKeys = ['database', 'host', 'port', 'integratedSecurity', 'databaseCredentialReference', 'databaseLogin', 'files', 'encrypt', 'trustServerCertificate'] as const
 const storageKeys = ['destinations', 'requiredVerifiedReplicaCount', 'sourceSite', 'enforceThreeTwoOne'] as const
 
 const pick = <K extends keyof BackupConfiguration>(configuration: BackupConfiguration, keys: readonly K[]) =>

@@ -1,12 +1,11 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ErrorNotice } from '@/components/ui/notice'
 import { Stepper } from '@/components/ui/stepper'
 import { WizardFooter } from '@/components/ui/wizard-footer'
 import { DiscardChangesLink } from '@/features/backup-jobs/discard-changes-link'
-import { draftValues, type JobDraft, type JobPrefill } from '@/features/backup-jobs/job-form-values'
+import { type JobPrefill } from '@/features/backup-jobs/job-form-values'
 import { jobSteps, stepLabel, validateJob, validateStep, wizardStepOf, type JobStep, type StepErrors } from '@/features/backup-jobs/job-wizard-model'
 import { SourceStep } from '@/features/backup-jobs/steps/source-step'
 import { StorageStep } from '@/features/backup-jobs/steps/storage-step'
@@ -17,16 +16,15 @@ import { useJobForm, type CreatedJob } from '@/features/backup-jobs/use-job-form
 import { oneOf, useUrlParams } from '@/features/lists/url-params'
 import { actionName } from '@/lib/accessible-name'
 
-export function JobWizard({ prefill, draft, storageConnectionId, firstBackup = false, showStepper = true, stepIndex, onStepIndexChange, onSaved }: {
-  prefill?: JobPrefill; draft?: JobDraft; storageConnectionId?: string
+export function JobWizard({ prefill, firstBackup = false, showStepper = true, stepIndex, onStepIndexChange, onSaved }: {
+  prefill?: JobPrefill
   firstBackup?: boolean; showStepper?: boolean; stepIndex?: number; onStepIndexChange?: (index: number) => void
   onSaved?: (created: readonly CreatedJob[]) => void
 }) {
   useLanguage()
-  const navigate = useNavigate()
-  const form = useJobForm({ prefill, draft, storageConnectionId, onSaved })
+  const form = useJobForm({ prefill, onSaved })
   const { values, save, saveError, errorSteps, setClientErrors } = form
-  const [internalIndex, setIndex] = useState(draft ? jobSteps.indexOf(draft.step) : 0)
+  const [internalIndex, setIndex] = useState(0)
   const index = stepIndex ?? internalIndex
   const step = jobSteps[index]!
   function goToIndex(next: number) { setIndex(next); onStepIndexChange?.(next) }
@@ -64,12 +62,6 @@ export function JobWizard({ prefill, draft, storageConnectionId, firstBackup = f
     if (last) { go('schedule-protection'); setPart(allowedParts.at(-1)!); return }
     go(jobSteps[index - 1]!)
   }
-  const [addingStorage, setAddingStorage] = useState<string | null>(null)
-  useEffect(() => {
-    if (addingStorage === null) return
-    const returnState: { draft: JobDraft } = { draft: { values: draftValues(values), discovered: form.discovered, step } }
-    void navigate(`/tenants/${form.tenantId}/storage/connections/new${addingStorage ? `?provider=${addingStorage}` : ''}`, { state: { returnTo: `/tenants/${form.tenantId}/backup-jobs/new`, returnState } })
-  }, [addingStorage]) // oxlint-disable-line react-hooks/exhaustive-deps -- runs once per click, with the values of that render
   function advance() {
     if (step === 'schedule-protection') {
       const position = allowedParts.indexOf(part)
@@ -115,12 +107,12 @@ export function JobWizard({ prefill, draft, storageConnectionId, firstBackup = f
         {step === 'source' && <SourceStep form={form} />}
         {step === 'storage' && <StorageStep form={form} />}
         {step === 'schedule-protection' && <ScheduleStep form={form} headingLevel={3} part={part} onPartChange={setPart} />}
-        {last && <ReviewStep form={form} onGo={section => go(wizardStepOf(section))} onAddStorage={() => setAddingStorage('')} />}
+        {last && <ReviewStep form={form} onGo={section => go(wizardStepOf(section))} />}
         {saveError && <ErrorNotice title={tx("İş kaydedilemedi")} error={saveError}
           control={errorSteps.length > 0 ? <div className="flex flex-wrap gap-2">{[...new Set(errorSteps.map(wizardStepOf))].map(item => <Button key={item} type="button" variant="outline" size="sm" aria-label={actionName(tx("Adıma git"), stepLabel(item))} onClick={() => go(item)}>{tx("Adıma git")}</Button>)}</div> : undefined} />}
         <WizardFooter
           back={index > 0 && <Button type="button" variant="outline" disabled={save.isPending} onClick={back}>{tx("Geri")}</Button>}
-          cancel={<DiscardChangesLink to={form.listPath} dirty={form.dirty && addingStorage === null} />}>
+          cancel={<DiscardChangesLink to={form.listPath} dirty={form.dirty} />}>
           {last ? <Button key="save" type="submit" size="lg" disabled={save.isPending || form.cannotSave}>{save.isPending ? tx('Kaydediliyor…') : form.failedCount > 0 ? tx('Başarısızları yeniden dene') : firstBackup ? tx('Yedeklemeyi oluştur ve ilk yedeği başlat') : tx('Kaydet')}</Button> : <Button key="next" type="submit">{tx("İleri")}</Button>}
         </WizardFooter>
       </div>

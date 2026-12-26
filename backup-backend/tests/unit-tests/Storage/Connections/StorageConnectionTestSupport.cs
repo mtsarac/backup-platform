@@ -236,6 +236,10 @@ internal static class TestProviders
     public static StorageProviderCatalog Catalog() => new([FakeDescriptor, PlatformOnlyDescriptor, PlannedDescriptor, PlainDescriptor, BuiltInStorageProviders.Central]);
 }
 
+internal sealed class AllowAllLocalAgents : ILocalAgentOwnership
+{
+    public Task<bool> BelongsToTenantAsync(TenantId tenantId, Guid agentId, CancellationToken cancellationToken) => Task.FromResult(true);
+}
 internal sealed class ServiceHarness
 {
     public static readonly DateTimeOffset Start = new(2026, 10, 9, 12, 0, 0, TimeSpan.Zero);
@@ -246,7 +250,7 @@ internal sealed class ServiceHarness
         Secrets = new InMemorySecretStore(Log);
         Clock = new FakeClock(Start);
         Service = new StorageConnectionService(
-            Store, Store, TestProviders.Catalog(), Secrets, testers, Clock, Logger);
+            Store, Store, TestProviders.Catalog(), Secrets, testers, Clock, Logger, new AllowAllLocalAgents());
     }
 
     public EventLog Log { get; } = new();

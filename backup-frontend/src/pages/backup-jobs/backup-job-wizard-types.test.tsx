@@ -1,6 +1,9 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router-dom'
+import { createMemoryRouter, createRoutesFromElements, MemoryRouter, Route, RouterProvider } from 'react-router-dom'
+import { BackupTypesQuestion } from '@/features/backup-jobs/steps/schedule-step'
+import { useJobForm } from '@/features/backup-jobs/use-job-form'
+import type { BackupJob } from '@/features/backup-jobs/types'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@/test/render'
 import { axeViolations } from '@/test/axe'
@@ -40,11 +43,11 @@ const beforeFixture = {
   },
 }
 
-function mount(route = '/tenants/tenant-a/backup-jobs/new?discoveryInstance=inst-1&database=ERP', draft?: unknown) {
+function mount(route = '/tenants/tenant-a/backup-jobs/new?discoveryInstance=inst-1&database=ERP') {
   const router = createMemoryRouter(createRoutesFromElements(<>
     <Route path="/tenants/:tenantId/backup-jobs/new" element={<BackupJobWizardPage />} />
     <Route path="/tenants/:tenantId/backup-jobs" element={<p>Job listesi</p>} />
-  </>), { initialEntries: [draft ? { pathname: '/tenants/tenant-a/backup-jobs/new', state: { returnState: { draft } } } : route] })
+  </>), { initialEntries: [route] })
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>)
 }
 const next = (times = 1) => { for (let i = 0; i < times; i++) fireEvent.click(screen.getByRole('button', { name: 'İleri' })) }
@@ -160,15 +163,11 @@ describe('wizard backup types and schedules', () => {
   })
 
   it('requires the same confirmation when turning on a saved disabled differential entry in a copy-only plan', async () => {
-    const base = initialValues()
-    mount(undefined, {
-      values: {
-        ...base, name: 'ERP', agentId: 'agent-a', configuration: { ...base.configuration, engine: 'mssql', database: 'ERP', host: 'localhost', copyOnly: true },
-        plan: [...base.plan, { backupType: 'Differential', schedule: { enabled: false, cronExpression: '0 */6 * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800 }, draft: null }],
-      },
-      discovered: null, step: 'schedule-protection',
-    })
-    await screen.findByRole('switch', { name: 'Fark yedeği' })
+    const job = { ...beforeFixture, id: 'job-1', plan: { entries: [...beforeFixture.plan.entries, { backupType: 'Differential', schedule: { enabled: false, cronExpression: '0 */6 * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800 } }] } } as unknown as BackupJob
+    function SavedJobTypes() {
+      return <BackupTypesQuestion form={useJobForm({ job })} />
+    }
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><SavedJobTypes /></MemoryRouter></QueryClientProvider>)
     fireEvent.click(screen.getByRole('switch', { name: 'Fark yedeği' }))
     expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
     await confirmCopyOnly()

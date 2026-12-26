@@ -1,3 +1,4 @@
+using System.Globalization;
 using BackupPlatform.Domain.Storage;
 using System.Text.Json;
 using BackupPlatform.Contracts.Backups;
@@ -45,8 +46,13 @@ public static class BackupInputValidation
             catch (ArgumentException) { throw new InvalidBackupJobException("configuration.files"); }
         }
         else Check(c.Files is null, "configuration.files");
-        Check(Text(c.Host, 253) && c.Host.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '-' or '_' or '\\' or ':'), "configuration.host");
+        var isPostgres = c.Engine == "postgres";
+        Check(Text(c.Host, 253) && c.Host.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '-' or '_' or ':' || (!isPostgres && ch == '\\')), "configuration.host");
         Check(c.Port is null or >= 1 and <= 65535, "configuration.port");
+        var firstColon = c.Host.IndexOf(':');
+        var singleColon = firstColon >= 0 && firstColon == c.Host.LastIndexOf(':');
+        Check(!singleColon || isPostgres && c.Port is null && EmbeddedPortValid(c.Host, firstColon), "configuration.host");
+        Check(!c.Host.Contains('\\') || c.Port is null, "configuration.port");
         Check(c.StagingReference == "default", "configuration.stagingReference");
         Check(c.StoragePrefix is { Length: <= 512 } && SafeKey(c.StoragePrefix), "configuration.storagePrefix");
         Check(c.ChecksumPolicy is "Required" or "Preferred" or "Disabled", "configuration.checksumPolicy");
@@ -89,6 +95,13 @@ public static class BackupInputValidation
     private static void Check(bool valid, string field, string code = "invalid_value")
     {
         if (!valid) throw new InvalidBackupJobException(field, code);
+    }
+
+    private static bool EmbeddedPortValid(string host, int colon)
+    {
+        if (colon == 0) return false;
+        var digits = host.AsSpan(colon + 1);
+        return !digits.IsEmpty && digits.IndexOfAnyExceptInRange('0', '9') < 0 && int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var port) && port is >= 1 and <= 65535;
     }
 
     public static bool IsValidProgress(BackupTaskProgressRequest request) => request.LeaseToken != Guid.Empty && Stages.Contains(request.Stage) &&

@@ -586,6 +586,7 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<AgentCapabilityService>();
         services.AddScoped<AgentConnectivityService>();
         services.AddScoped<AgentConnectivityQueryService>();
+        services.AddScoped<ILocalAgentOwnership>(provider => provider.GetRequiredService<AgentConnectivityQueryService>());
         services.AddAgentRateLimiting();
         services.AddSingleton<AgentConnectionRegistry>();
         services.AddSingleton<IAgentPushDispatcher, SignalRAgentPushDispatcher>();

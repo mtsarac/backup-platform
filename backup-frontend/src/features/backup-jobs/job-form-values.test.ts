@@ -1,18 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { draftValues, initialValues, switchEngine } from './job-form-values'
+import { initialValues, resetSource, switchEngine } from './job-form-values'
 import type { BackupJob } from './types'
-
-describe('wizard draft', () => {
-  it('never carries a typed database password', () => {
-    const values = initialValues()
-    values.configuration = { ...values.configuration, databaseLogin: { userName: 'sa', password: 'very-secret' } }
-    const draft = draftValues(values)
-    expect(JSON.stringify(draft)).not.toContain('very-secret')
-    expect(draft.configuration.databaseLogin).toBeNull()
-    expect(draft.name).toBe(values.name)
-    expect(draft.configuration.host).toBe(values.configuration.host)
-  })
-})
 
 describe('file source start', () => {
   it('starts a new file source with nothing selected', () => {
@@ -30,5 +18,19 @@ describe('file source start', () => {
       plan: { entries: [{ backupType: 'Full', schedule: values.plan[0]!.schedule }] },
     } as unknown as BackupJob
     expect(initialValues(job).configuration.files?.paths).toEqual(['.'])
+  })
+})
+
+describe('certificate trust on source changes', () => {
+  it('resets encryption and certificate trust when the engine changes', () => {
+    const start = { ...initialValues().configuration, encrypt: false, trustServerCertificate: true }
+    const { configuration } = switchEngine(start, {}, 'postgres')
+    expect(configuration.encrypt).toBe(true)
+    expect(configuration.trustServerCertificate).toBe(false)
+  })
+
+  it('resets encryption and certificate trust when the source resets', () => {
+    const start = { ...initialValues().configuration, encrypt: false, trustServerCertificate: true }
+    expect(resetSource(start)).toMatchObject({ encrypt: true, trustServerCertificate: false })
   })
 })

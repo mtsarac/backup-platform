@@ -1,19 +1,17 @@
 import { discoveredConfiguration } from '@/features/discovery/job-prefill'
 import type { DiscoveryInstanceDetail } from '@/features/discovery/types'
-import type { JobStep } from '@/features/backup-jobs/job-wizard-model'
 import type { BackupConfiguration, BackupJob, BackupType, FileBackupPolicy, RetentionPolicy, RetryPolicy, Schedule } from '@/features/backup-jobs/types'
 import type { ScheduleModel } from '@/features/backup-jobs/schedule-model'
 
 export interface PlanEntryValues { backupType: BackupType; schedule: Schedule; draft: ScheduleModel | null }
 export interface JobValues {
-  name: string; agentId: string; enabled: boolean; configuration: BackupConfiguration
+  name: string; agentId: string; enabled: boolean; configuration: BackupConfiguration; portDraft?: string
   plan: PlanEntryValues[]; overlap: 'Skip' | 'Queue'; retry: RetryPolicy; retention: RetentionPolicy
   selected: string[]
   sourceMode: 'discovery' | 'manual'
   sourceKind: 'database' | 'files' | null
   confirmAnchor: boolean
 }
-export interface JobDraft { values: JobValues; discovered: DiscoveryInstanceDetail | null; step: JobStep }
 export interface JobPrefill { instance: DiscoveryInstanceDetail; databases: string[] }
 
 export type Engine = BackupConfiguration['engine']
@@ -83,11 +81,8 @@ const engineDefaults: Record<Engine, SourceFields> = {
 
 export function switchEngine(configuration: BackupConfiguration, memory: EngineMemory, engine: Engine) {
   const remembered: EngineMemory = { ...memory, [configuration.engine]: Object.fromEntries(sourceKeys.map(key => [key, configuration[key] ?? null])) as SourceFields }
-  return { memory: remembered, configuration: { ...configuration, ...(remembered[engine] ?? engineDefaults[engine]), engine } }
+  return { memory: remembered, configuration: { ...configuration, ...(remembered[engine] ?? engineDefaults[engine]), engine, encrypt: true, trustServerCertificate: false } }
 }
 
 export const resetSource = (configuration: BackupConfiguration): BackupConfiguration =>
   ({ ...configuration, ...engineDefaults[configuration.engine], encrypt: true, trustServerCertificate: false })
-
-export const draftValues = (values: JobValues): JobValues =>
-  values.configuration.databaseLogin ? { ...values, configuration: { ...values.configuration, databaseLogin: null } } : values

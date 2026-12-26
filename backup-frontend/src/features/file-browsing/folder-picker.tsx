@@ -12,14 +12,15 @@ import type { FileBrowseEntry } from './types'
 
 const rootLabel = (entry: FileBrowseEntry) => entry.name === 'Computer' ? tx('Bilgisayar') : entry.name ?? entry.relativePath ?? ''
 
-export function FolderPicker({ agentId, isWindows, onPick }: {
+export function FolderPicker({ agentId, isWindows, initial, onPick }: {
   agentId: string
   isWindows: boolean
+  initial?: string
   onPick: (path: string | null) => void
 }) {
   useLanguage()
   const [reference, setReference] = useState('')
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(initial ?? null)
   const roots = useFileBrowse(agentId, { roots: true }, Boolean(agentId))
   const rootEntries = roots.data?.status === 'completed' ? roots.data.entries ?? [] : []
   const root = rootEntries.find(entry => entry.relativePath === reference)
@@ -27,12 +28,12 @@ export function FolderPicker({ agentId, isWindows, onPick }: {
   return <div className="space-y-3">
     <SearchablePicker label={tx('Klasörün bulunduğu kaynak')} placeholder={tx('Kaynak seçin')} disabled={roots.isPending}
       options={rootEntries.map(entry => ({ value: entry.relativePath ?? '', label: rootLabel(entry) }))}
-      value={reference} onChange={value => { setReference(value); setSelected(null) }} />
+      value={reference} onChange={value => { setReference(value); setSelected(null); onPick(null) }} />
     {roots.isPending && <p role="status" className="text-sm text-muted-foreground">{tx('Kaynaklar yükleniyor…')}</p>}
-    {roots.data?.status === 'failed' && <Notice tone="warning">{tx('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')}</Notice>}
+    {(roots.error || roots.data?.status === 'failed') && <Notice tone="warning" action={<Button type="button" variant="outline" size="sm" onClick={() => void roots.refetch()}>{tx('Yeniden dene')}</Button>}>{tx('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')}</Notice>}
     {root && !rootPath && <Notice tone="warning">{tx('Bu kaynağın tam yolu bilinmiyor; disk için bu klasör seçilemez.')}</Notice>}
     {root && rootPath && <div role="tree" aria-label={tx('Klasörler')} className="max-h-80 overflow-y-auto rounded-lg border border-border p-1">
-      <TreeFolder agentId={agentId} isWindows={isWindows} rootPath={rootPath} reference={root.relativePath ?? ''} relativePath="" name={rootLabel(root)} depth={0} selected={selected} onSelect={setSelected} />
+      <TreeFolder agentId={agentId} isWindows={isWindows} rootPath={rootPath} reference={root.relativePath ?? ''} relativePath="" name={rootLabel(root)} depth={0} selected={selected} onSelect={path => { setSelected(path); onPick(path) }} />
     </div>}
     <div className="flex flex-wrap items-center gap-3">
       <Button type="button" variant="outline" disabled={!selected} onClick={() => onPick(selected)}>{tx('Bu klasörü seç')}</Button>

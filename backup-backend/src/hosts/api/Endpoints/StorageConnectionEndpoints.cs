@@ -222,7 +222,8 @@ public static class StorageConnectionEndpoints
     }
 
     private static Task<IResult> CreateForTenantAsync(CreateStorageConnectionRequest? request, FeatureFlags flags, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth, StorageConnectionService service, CancellationToken cancellationToken) =>
-        SmbOff(flags, request?.ProviderType) ? Task.FromResult(FeatureDisabled) : GuardAsync(async () => Respond(await service.CreateAsync(await TenantScopeAsync(tenant, user, centralAuth, cancellationToken), tenant.TenantId!, ToCommand(request), user.UserId!, cancellationToken), created: true));
+        SmbOff(flags, request?.ProviderType) ? Task.FromResult(FeatureDisabled) : GuardAsync(async () =>
+            Respond(await service.CreateAsync(await TenantScopeAsync(tenant, user, centralAuth, cancellationToken), tenant.TenantId!, ToCommand(request), user.UserId!, cancellationToken), created: true));
 
     private static Task<IResult> UpdateForTenantAsync(Guid id, UpdateStorageConnectionRequest? request, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth, StorageConnectionService service, CancellationToken cancellationToken) =>
         GuardAsync(async () => Respond(await service.UpdateAsync(await TenantScopeAsync(tenant, user, centralAuth, cancellationToken), id, ToCommand(request), user.UserId!, cancellationToken)));
@@ -264,7 +265,8 @@ public static class StorageConnectionEndpoints
     }
 
     private static Task<IResult> CreateForPlatformAsync(Guid tenantId, CreateStorageConnectionRequest? request, FeatureFlags flags, ICurrentUser user, StorageConnectionService service, CancellationToken cancellationToken) =>
-        SmbOff(flags, request?.ProviderType) ? Task.FromResult(FeatureDisabled) : GuardAsync(async () => Respond(await service.CreateAsync(StorageScope.Platform, new TenantId(tenantId), ToCommand(request), user.UserId!, cancellationToken), created: true));
+        SmbOff(flags, request?.ProviderType) ? Task.FromResult(FeatureDisabled) : GuardAsync(async () =>
+            Respond(await service.CreateAsync(StorageScope.Platform, new TenantId(tenantId), ToCommand(request), user.UserId!, cancellationToken), created: true));
 
     private static async Task<IResult> GetForPlatformAsync(Guid id, StorageConnectionService service, CancellationToken cancellationToken)
     {

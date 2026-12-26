@@ -1,5 +1,6 @@
-import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
+import { tx, useLanguage } from '@/lib/i18n'
+import { CertificateTrustField } from '@/features/backup-jobs/certificate-trust-field'
 import { CheckField } from '@/components/ui/check-field'
 import { FormDialog } from '@/components/ui/form-dialog'
 import { useSaveCredential, useVerifyInstance } from '@/features/discovery/hooks'
@@ -9,7 +10,7 @@ import { loginErrors } from './database-login-validation'
 import type { DatabaseLogin } from './types'
 import { runDesktopAction } from '@/lib/desktop-only'
 
-export function DiscoveryCredentialDialog({ instance, onClose }: { instance: DiscoveryInstanceDetail; onClose: () => void }) {
+export function DiscoveryCredentialDialog({ instance, onClose, finalFocus }: { instance: DiscoveryInstanceDetail; onClose: () => void; finalFocus?: () => HTMLElement | null | undefined }) {
   useLanguage()
   const save = useSaveCredential(instance.id)
   const verify = useVerifyInstance()
@@ -18,6 +19,7 @@ export function DiscoveryCredentialDialog({ instance, onClose }: { instance: Dis
   const [login, setLogin] = useState<DatabaseLogin | null>(null)
   const [integrated, setIntegrated] = useState(instance.credential.integratedSecurity)
   const [encrypt, setEncrypt] = useState(instance.credential.encrypt)
+  const [trust, setTrust] = useState(instance.credential.trustServerCertificate)
   const [submitted, setSubmitted] = useState(false)
   const usesPassword = !(isMssql && integrated)
   const errors = usesPassword && submitted ? loginErrors(login, hasStored) : undefined
@@ -32,7 +34,7 @@ export function DiscoveryCredentialDialog({ instance, onClose }: { instance: Dis
           databaseLogin: usesPassword ? login : null,
           integratedSecurity: isMssql && integrated,
           encrypt,
-          trustServerCertificate: instance.credential.trustServerCertificate,
+          trustServerCertificate: trust,
         })
         await verify.mutateAsync(instance.id)
       })
@@ -47,9 +49,11 @@ export function DiscoveryCredentialDialog({ instance, onClose }: { instance: Dis
     pending={pending}
     error={save.error ?? verify.error}
     onSubmit={submit}
-    onClose={onClose}>
+    onClose={onClose}
+    finalFocus={finalFocus}>
     {usesPassword && <DatabaseLoginFields idPrefix="wizard-credential" login={login} hasStored={hasStored} errors={errors} onChange={setLogin} />}
     {isMssql && <CheckField label={tx("Windows hesabıyla giriş yap")} checked={integrated} onChange={event => setIntegrated(event.target.checked)} />}
-    <CheckField label={tx("Bağlantıyı şifrele")} checked={encrypt} onChange={event => setEncrypt(event.target.checked)} />
+    <CheckField label={tx("Bağlantıyı şifrele")} checked={encrypt} onChange={event => { const next = event.target.checked; setEncrypt(next); if (!next) setTrust(false) }} />
+    <CertificateTrustField checked={trust} encrypt={encrypt} onChange={setTrust} />
   </FormDialog>
 }

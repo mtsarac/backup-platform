@@ -13,8 +13,9 @@ import {
 import { getGoogleDriveAuthorizeUrl, disconnectGoogleDrive } from './api'
 import type {
   ConnectionTestResponse, ConnectionView, PlatformConnectionFilters, PlatformCreateConnectionInput, PlatformUpdateConnectionInput,
-  SecretValues, TenantCreateConnectionInput,
+  SecretValues, TenantCreateConnectionInput, TenantUpdateConnectionInput,
 } from './types'
+import { hasSecretInput } from './descriptor-values'
 
 export const storageConnectionKeys = {
   tenantAll: (tenantId: string) => ['tenant', tenantId, 'storage-connections'] as const,
@@ -139,6 +140,11 @@ export function usePlatformConnectionOps(): ConnectionOps {
     setEnabled: useMutation({ mutationFn: ({ connection, enabled }: EnabledVariables) => setPlatformConnectionEnabled(connection.id, enabled), onSettled }),
     remove: useMutation({ mutationFn: (connection: ConnectionView) => deletePlatformConnection(connection.id), onSettled }),
   }
+}
+
+export async function saveConnectionDetails(ops: ConnectionOps, connection: ConnectionView, input: TenantUpdateConnectionInput, secret: SecretValues) {
+  const updated = await ops.update.mutateAsync({ connection, input })
+  return hasSecretInput(secret) ? ops.setSecret.mutateAsync({ connection: updated, values: secret }) : updated
 }
 
 export function useCreateTenantConnection() {

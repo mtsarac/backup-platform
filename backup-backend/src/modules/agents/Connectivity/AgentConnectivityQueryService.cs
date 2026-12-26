@@ -1,4 +1,5 @@
 using BackupPlatform.Agents.Capabilities;
+using BackupPlatform.Domain.Storage;
 using BackupPlatform.Domain.Agents;
 using BackupPlatform.Domain.Identity;
 
@@ -21,7 +22,7 @@ public sealed record AgentStatusView(
 
 public sealed class AgentConnectivityQueryService(
     IAgentConnectivityStore store, IAgentCapabilityStore capabilityStore, TimeProvider timeProvider, AgentConnectivityOptions options,
-    AgentProtocolGate gate)
+    AgentProtocolGate gate) : ILocalAgentOwnership
 {
     public async Task<IReadOnlyList<AgentStatusView>> ListAsync(
         TenantId tenantId, AgentConnectivityFilter filter, CancellationToken cancellationToken)
@@ -45,6 +46,8 @@ public sealed class AgentConnectivityQueryService(
         var snapshot = await capabilityStore.GetAsync(tenantId, agentId, cancellationToken).ConfigureAwait(false);
         return ToView(item, timeProvider.GetUtcNow(), snapshot);
     }
+    public async Task<bool> BelongsToTenantAsync(TenantId tenantId, Guid agentId, CancellationToken cancellationToken) =>
+        agentId != Guid.Empty && await GetAsync(tenantId, new AgentId(agentId), cancellationToken) is not null;
 
     public Task<AgentConnectivitySummary> SummarizeAsync(TenantId tenantId, CancellationToken cancellationToken)
     {

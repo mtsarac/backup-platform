@@ -3,6 +3,7 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { RadioField } from '@/components/ui/radio-field'
 import { SearchablePicker } from '@/components/ui/searchable-picker'
 import { FormGrid, Question } from '@/features/backup-jobs/job-form-fields'
+import { CertificateTrustField } from '@/features/backup-jobs/certificate-trust-field'
 import { fieldKit, type FieldErrors } from '@/features/backup-jobs/job-field-kit'
 import type { BackupConfiguration } from '@/features/backup-jobs/types'
 import { DatabaseLoginFields } from '@/features/backup-jobs/database-login-fields'
@@ -18,7 +19,7 @@ import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import { errorMessage } from '@/lib/api/failure-messages'
 import { statusLabel } from '@/lib/status'
 
-interface GroupProps { configuration: BackupConfiguration; errors: FieldErrors; onChange: (configuration: BackupConfiguration) => void; agentId?: string; browseSupported?: boolean }
+interface GroupProps { configuration: BackupConfiguration; errors: FieldErrors; onChange: (configuration: BackupConfiguration) => void; agentId?: string; browseSupported?: boolean; portDraft: string | undefined; onPortDraft: (draft?: string) => void }
 const engines: readonly (readonly [Engine, string])[] = [['mssql', 'Microsoft SQL Server'], ['postgres', 'PostgreSQL']]
 
 function EngineGroup({ engine, onEngine }: { engine: Engine; onEngine: (engine: Engine) => void }) {
@@ -45,12 +46,13 @@ export function FileSourceGroup({ configuration, errors, onChange, agentId, brow
   </FormGrid>
 }
 
-export function DatabaseSourceGroup({ configuration, errors, onChange }: GroupProps) {
+export function DatabaseSourceGroup({ configuration, errors, onChange, portDraft, onPortDraft }: GroupProps) {
   useLanguage()
-  const { text, check } = fieldKit(errors)
+  const { text, check, port } = fieldKit(errors)
   const isPg = configuration.engine === 'postgres'
   return <FormGrid>
-    {text('configuration.host', isPg ? tx('PostgreSQL host') : tx('SQL Server host / instance'), configuration.host, host => onChange({ ...configuration, host }), false, true)}
+    {text('configuration.host', isPg ? tx('PostgreSQL host') : tx('SQL Server host / instance'), configuration.host, host => onChange({ ...configuration, host, trustServerCertificate: false }), false, true)}
+    {port('configuration.port', tx('Port'), configuration.port, portDraft, port => onChange({ ...configuration, port, trustServerCertificate: false }), onPortDraft)}
     {text('configuration.database', 'Database', configuration.database, database => onChange({ ...configuration, database }), false, true)}
     {!isPg && <div role="group" aria-label={tx('Giriş yöntemi')} className="flex flex-wrap gap-4 md:col-span-2">
       <RadioField name="configuration-auth" checked={configuration.integratedSecurity} onChange={() => onChange({ ...configuration, integratedSecurity: true })} label={tx('Windows hesabıyla giriş yap')} />
@@ -60,8 +62,9 @@ export function DatabaseSourceGroup({ configuration, errors, onChange }: GroupPr
       errors={{ userName: errors['configuration.databaseLogin.userName'], password: errors['configuration.databaseLogin.password'] }}
       onChange={databaseLogin => onChange({ ...configuration, databaseLogin })} />}
     <div className="md:col-span-2">
-      {check('Bağlantıyı şifrele', configuration.encrypt, encrypt => onChange({ ...configuration, encrypt }))}
+      {check('Bağlantıyı şifrele', configuration.encrypt, encrypt => onChange({ ...configuration, encrypt, ...(!encrypt ? { trustServerCertificate: false } : {}) }))}
       {!configuration.encrypt && <p className="text-sm text-muted-foreground">{tx('Kapatırsanız parola ağda korunmadan gidebilir; yalnızca TLS desteklemeyen sunucular için kapatın.')}</p>}
+      <CertificateTrustField checked={configuration.trustServerCertificate} encrypt={configuration.encrypt} onChange={trust => onChange({ ...configuration, trustServerCertificate: trust })} />
     </div>
     <p className="text-sm text-muted-foreground md:col-span-2">{isPg ? tx("Parola şifrelenerek saklanır ve bir daha gösterilmez. Bu iş yalnızca burada girilen kullanıcıyla bağlanır.") : tx("Parola şifrelenerek saklanır ve bir daha gösterilmez. Bu iş yalnızca burada girilen kullanıcıyla bağlanır; aynı makinedeki diğer SQL Server sürümlerinin ve kullanıcıların girişleri birbirine karışmaz.")}</p>
     {isPg && <p className="text-sm text-muted-foreground md:col-span-2">{tx("Full Backup, pg_dump custom-format mantıksal arşividir; WAL/PITR veya fiziksel küme yedeği değildir. Database adı en fazla 63 UTF-8 byte olabilir. PostgreSQL kullanıcı adı ve parolası gerekir.")}</p>}
@@ -104,25 +107,21 @@ function DiscoverySourceChoice({ form }: { form: JobFormState }) {
         <h3 className="font-medium text-foreground">{tx("Otomatik keşiften seç")} <span className="text-sm font-normal text-muted-foreground">{tx("(önerilen)")}</span></h3>
         <p className="text-sm text-muted-foreground">{tx("Veritabanı sunucusu ve veritabanı, bulunanlar arasından seçilir; bağlantı bilgileri kendiliğinden gelir.")}</p>
       </div>
-      <DiscoverySourcePicker agents={(agents.data ?? []).filter(item => item.agentId === values.agentId)} agentId={values.agentId} instanceId={form.prefillInstanceId} onApply={form.applyDiscovery} />
-    </div>
-    <div className="flex flex-wrap items-center gap-3">
-      <Button type="button" variant="outline" onClick={manual}>{tx("Elle yapılandır")}</Button>
-      <p className="min-w-0 flex-1 text-sm text-muted-foreground">{tx("Dosya / klasör yedekleri veya listede olmayan bir veritabanı için kaynağı kendiniz girersiniz.")}</p>
+      <DiscoverySourcePicker agents={(agents.data ?? []).filter(item => item.agentId === values.agentId)} agentId={values.agentId} instanceId={form.prefillInstanceId} onApply={form.applyDiscovery} onManual={manual} />
     </div>
   </div>
 }
 
 export function SourceStep({ form }: { form: JobFormState }) {
   useLanguage()
-  const { values, errors, agents, set, setConfiguration } = form
+  const { values, errors, agents, set, setConfiguration, chooseAgent } = form
   const { configuration } = values
   const { text } = fieldKit(errors)
   const isFiles = configuration.engine === 'file-system'
   const manual = isFiles || values.sourceMode === 'manual'
   const picked = Boolean(form.discovered) && values.selected.length > 0
   const sourceError = sourceErrorKeys.map(key => errors[key]).find(Boolean)
-  const group = { configuration, errors, onChange: setConfiguration, agentId: values.agentId, browseSupported: (agents.data ?? []).find(item => item.agentId === values.agentId)?.capabilities?.some(item => item.identifier === FILE_BROWSE_CAPABILITY && item.support === 'Supported') ?? false }
+  const group = { configuration, errors, onChange: setConfiguration, agentId: values.agentId, portDraft: values.portDraft, onPortDraft: (draft?: string) => set({ portDraft: draft }), browseSupported: (agents.data ?? []).find(item => item.agentId === values.agentId)?.capabilities?.some(item => item.identifier === FILE_BROWSE_CAPABILITY && item.support === 'Supported') ?? false }
   const kindChosen = values.sourceKind !== null
   const sourceVisible = kindChosen && Boolean(values.agentId)
   const sourceTitle = isFiles ? tx('Hangi dosya ve klasörleri yedekleyeceğiz?') : tx('Hangi veritabanını yedekleyeceğiz?')
@@ -139,8 +138,8 @@ export function SourceStep({ form }: { form: JobFormState }) {
   useEffect(() => {
     if (!kindChosen || values.agentId) return
     const usable = (agents.data ?? []).filter(item => item.operationalStatus === 'Online')
-    if (usable.length === 1) set({ agentId: usable[0]!.agentId })
-  }, [kindChosen, values.agentId, agents.data, set])
+    if (usable.length === 1) chooseAgent(usable[0]!.agentId)
+  }, [kindChosen, values.agentId, agents.data, set, chooseAgent])
   return <>
     <p role="status" className="sr-only">{announcement}</p>
     <Question title={tx('Neyi yedekleyeceğiz?')} why={tx('Seçiminiz sonraki adımları belirler: veritabanı yedeği veya dosya ve klasör yedeği.')}>

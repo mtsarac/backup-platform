@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { hasNonStandardSettings, initialValues, switchEngine, type EngineMemory } from './job-form-values'
 import { jobSteps, schedulePresetLabel, stepOfField, validateEdit, validateJob, validateStep } from './job-wizard-model'
+import hostPortCases from './host-port-cases.json'
 import type { BackupJob } from './types'
 import { summaryRows } from './job-summary-rows'
 import { render, screen } from '@/test/render'
@@ -79,9 +80,9 @@ describe('engine switching', () => {
     expect(back.configuration).toMatchObject({ engine: 'mssql', host: 'sql', database: 'ERP', port: 1450, integratedSecurity: false, copyOnly: false, checksumPolicy: 'Disabled' })
     expect(switchEngine(back.configuration, back.memory, 'postgres').configuration.host).toBe('pg')
   })
-  it('leaves settings owned by other steps alone', () => {
-    const start = { ...initialValues().configuration, compressionPolicy: 'Disabled' as const, encryptionPolicy: 'Required' as const, storagePrefix: 'x', encrypt: false }
-    expect(switchEngine(start, {}, 'file-system').configuration).toMatchObject({ compressionPolicy: 'Disabled', encryptionPolicy: 'Required', storagePrefix: 'x', encrypt: false, host: 'localhost' })
+  it('resets encryption and certificate trust when the engine changes', () => {
+    const start = { ...initialValues().configuration, compressionPolicy: 'Disabled' as const, encryptionPolicy: 'Required' as const, storagePrefix: 'x', encrypt: false, trustServerCertificate: true }
+    expect(switchEngine(start, {}, 'file-system').configuration).toMatchObject({ compressionPolicy: 'Disabled', encryptionPolicy: 'Required', storagePrefix: 'x', encrypt: true, trustServerCertificate: false, host: 'localhost' })
   })
 })
 
@@ -100,6 +101,35 @@ describe('editing an existing job', () => {
     expect(validateEdit('source', named)).toEqual({})
     const kept = { ...named, configuration: { ...named.configuration, databaseLogin: null, databaseCredentialReference: 'cred-1' } }
     expect(validateEdit('source', kept)).toEqual({})
+  })
+  it.each([
+    ['sql01,14330', 'Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.'],
+    ['db.local:1433', 'Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.'],
+    ['sql 01', 'Sunucu adında yalnızca İngilizce harf, rakam, nokta, tire, alt çizgi, ters eğik çizgi ve iki nokta olabilir.'],
+  ])('rejects the server name %s at its own field', (host, message) => {
+    const configuration = { ...values.configuration, host, database: 'ERP' }
+    expect(validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', configuration })).toEqual({ 'configuration.host': message })
+  })
+  it.each(['sql01', 'sql01\\SQLEXPRESS', '::1', 'fe80::1', 'db_1.local'])('accepts the server name %s', host => {
+    const configuration = { ...values.configuration, host, database: 'ERP' }
+    expect(validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', configuration })).toEqual({})
+  })
+  it('accepts a PostgreSQL server name with its port when the Port field is empty', () => {
+    const configuration = { ...values.configuration, engine: 'postgres' as const, host: 'db.local:5433', port: null, database: 'ERP', databaseCredentialReference: 'cred-1', integratedSecurity: false }
+    expect(validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', agentId: 'agent-a', configuration })).toEqual({})
+  })
+
+  it.each(hostPortCases)('applies the shared host and port rule to $engine $host with port $port', ({ engine, host, port, field }) => {
+    const configuration = { ...values.configuration, engine: engine as 'mssql' | 'postgres', database: 'ERP', host, port, integratedSecurity: engine === 'mssql', databaseCredentialReference: engine === 'postgres' ? 'cred-1' : null }
+    const errors = validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', agentId: 'agent-a', configuration })
+    expect(Object.keys(errors)).toEqual(field ? [field] : [])
+  })
+
+  it('gives one PostgreSQL-specific error at the server name when it contains a backslash', () => {
+    const configuration = { ...values.configuration, engine: 'postgres' as const, database: 'ERP', host: 'db.local\\inst', port: 5432, integratedSecurity: false, databaseCredentialReference: 'cred-1' }
+    const errors = validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', agentId: 'agent-a', configuration })
+    expect(Object.keys(errors)).toEqual(['configuration.host'])
+    expect(errors['configuration.host']).not.toContain('ters eğik çizgi')
   })
   it('validates the editable file source reference of an existing file job', () => {
     const files = { ...values.configuration, engine: 'file-system' as const, database: 'bad ref!', files: { paths: ['a'], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' as const } }
@@ -139,6 +169,26 @@ describe('job summary source row', () => {
     render(createElement('div', null, row.value))
     expect(screen.getByText(/Klasörün tamamı/)).toBeInTheDocument()
     expect(screen.queryByText(/^\.$/)).not.toBeInTheDocument()
+  })
+
+  it('shows the port with the server', () => {
+    const values = initialValues()
+    const configuration = { ...values.configuration, host: 'sql01', port: 1433, database: 'ERP' }
+    const row = summaryRows({ values: { ...values, configuration }, agentLabel: 'a', connections: [] }).find(item => item.label === 'Kaynak')!
+    render(createElement('div', null, row.value))
+    expect(screen.getByText(/sql01:1433/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['fe80::1', 1433, '([fe80::1]:1433)'],
+    ['', 5432, '(-)'],
+    ['db.local:5433', 5432, '(db.local:5433)'],
+  ])('formats host %s with port %s as %s', (host, port, expected) => {
+    const values = initialValues()
+    const configuration = { ...values.configuration, host, port, database: 'ERP' }
+    const row = summaryRows({ values: { ...values, configuration }, agentLabel: 'a', connections: [] }).find(item => item.label === 'Kaynak')!
+    render(createElement('div', null, row.value))
+    expect(screen.getByText(new RegExp(expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeInTheDocument()
   })
 })
 
