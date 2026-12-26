@@ -5,7 +5,7 @@ using BackupPlatform.Domain.Identity;
 namespace BackupPlatform.Application.Downloads;
 
 public sealed record DownloadCreateCommand(TenantId TenantId, Guid ArtifactId, Guid ReplicaId, Guid UserId, string Filename, DateTimeOffset Now, TimeSpan Lifetime,
-    bool Decrypted = false, Guid? DirectAgentId = null, Guid? ShareId = null, long? SizeBytesOverride = null,
+    bool Decrypted = false, Guid? DirectAgentId = null, Guid? ShareId = null,
     IReadOnlyDictionary<string, object?>? SelectionDetails = null);
 public sealed record DownloadRefusalCommand(TenantId TenantId, Guid ArtifactId, Guid UserId, Guid? ShareId, string Reason, DateTimeOffset Now, bool IsPlatformAdmin = false, Guid? SessionId = null);
 public sealed record DownloadTransition(DownloadState ExpectedState, DownloadState State, string? ExpectedOwner, string? Owner,

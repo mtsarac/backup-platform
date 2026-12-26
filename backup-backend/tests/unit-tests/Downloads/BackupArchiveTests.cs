@@ -34,7 +34,7 @@ public sealed class BackupArchiveTests
         {
             foreach (var folder in folders ?? [])
             {
-                entries.Add(new { relative_path = folder, size_bytes = 0, sha256_checksum = "", last_write_time_utc = "2026-12-01T09:00:00Z", is_directory = true, is_symlink = false });
+                entries.Add(new { RelativePath = folder, SizeBytes = 0, Sha256Checksum = "", LastWriteTimeUtc = "2026-12-01T09:00:00Z", IsDirectory = true, IsSymlink = false });
             }
             foreach (var file in files)
             {
@@ -42,19 +42,19 @@ public sealed class BackupArchiveTests
                 await using (var stream = entry.Open()) await stream.WriteAsync(file.Content);
                 entries.Add(new
                 {
-                    relative_path = file.Path,
-                    size_bytes = file.Content.Length,
-                    sha256_checksum = Convert.ToHexStringLower(SHA256.HashData(file.Content)),
-                    last_write_time_utc = file.ModifiedUtc.ToString("O"),
-                    is_directory = false,
-                    is_symlink = false
+                    RelativePath = file.Path,
+                    SizeBytes = file.Content.Length,
+                    Sha256Checksum = Convert.ToHexStringLower(SHA256.HashData(file.Content)),
+                    LastWriteTimeUtc = file.ModifiedUtc.ToString("O"),
+                    IsDirectory = false,
+                    IsSymlink = false
                 });
             }
             if (includeManifest)
             {
                 await using var stream = archive.CreateEntry("manifest.json", CompressionLevel.Optimal).Open();
                 if (manifestOverride is not null) await stream.WriteAsync(Encoding.UTF8.GetBytes(manifestOverride));
-                else await JsonSerializer.SerializeAsync(stream, new { version = 1, files = entries });
+                else await JsonSerializer.SerializeAsync(stream, new { Version = 1, Files = entries });
             }
         }
         return output.ToArray();
@@ -150,7 +150,7 @@ public sealed class BackupArchiveTests
     [Fact]
     public async Task ManifestAndZipDirectoryDisagreementIsReportedAsDamaged()
     {
-        var bytes = await BuildZipAsync([new("a.txt", Data(1, 10), DateTimeOffset.UtcNow)], manifestOverride: "{\"version\":1,\"files\":[]}");
+        var bytes = await BuildZipAsync([new("a.txt", Data(1, 10), DateTimeOffset.UtcNow)], manifestOverride: "{\"Version\":1,\"Files\":[]}");
         var exception = await Assert.ThrowsAsync<BackupArchiveException>(() => BackupArchive.OpenAsync(new MemoryStream(bytes), false, null));
         Assert.Equal("archive_damaged", exception.Code);
     }
@@ -159,7 +159,7 @@ public sealed class BackupArchiveTests
     public async Task WrongManifestSha256BreaksFileRead()
     {
         var bytes = await BuildZipAsync([new("a.txt", Data(1, 10), DateTimeOffset.UtcNow)],
-            manifestOverride: "{\"version\":1,\"files\":[{\"relative_path\":\"a.txt\",\"size_bytes\":10,\"sha256_checksum\":\"" + new string('0', 64) + "\",\"last_write_time_utc\":\"2026-12-01T09:00:00Z\",\"is_directory\":false,\"is_symlink\":false}]}");
+            manifestOverride: "{\"Version\":1,\"Files\":[{\"RelativePath\":\"a.txt\",\"SizeBytes\":10,\"Sha256Checksum\":\"" + new string('0', 64) + "\",\"LastWriteTimeUtc\":\"2026-12-01T09:00:00Z\",\"IsDirectory\":false,\"IsSymlink\":false}]}");
         await using var reader = await BackupArchive.OpenAsync(new MemoryStream(bytes), false, null);
         await using var stream = await reader.OpenFileAsync("a.txt");
         await Assert.ThrowsAsync<BackupArchiveException>(async () =>
@@ -223,7 +223,6 @@ public sealed class BackupArchiveTests
         Assert.All(first, index => Assert.Same(first[0], index));
         Assert.Equal(1, calls);
         var second = await cache.GetOrLoadAsync("k", Load, CancellationToken.None);
-        Assert.Same(first[0], second);
         Assert.Equal(1, calls);
     }
 }

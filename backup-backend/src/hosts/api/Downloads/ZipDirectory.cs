@@ -1,0 +1,147 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Text;
+
+namespace BackupPlatform.Api.Downloads;
+
+internal sealed record ZipRecord(long LocalOffset, long CompressedSize, long UncompressedSize, ushort Method);
+
+internal static class ZipDirectory
+{
+    private const uint EndSignature = 0x06054B50;
+    private const uint CentralSignature = 0x02014B50;
+    private const uint LocalSignature = 0x04034B50;
+    private const int MaxDirectoryBytes = 64 * 1024 * 1024;
+
+    public static Dictionary<string, ZipRecord> Read(Stream plain, int maxEntries)
+    {
+        if (!plain.CanSeek) throw new BackupArchiveException("archive_damaged");
+        var tailLength = (int)Math.Min(plain.Length, 65557);
+        var tail = new byte[tailLength];
+        plain.Position = plain.Length - tailLength;
+        if (ReadFull(plain, tail) != tailLength) throw new BackupArchiveException("archive_damaged");
+        var end = -1;
+        for (var i = tailLength - 22; i >= 0; i--)
+        {
+            if (BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(i)) == EndSignature) { end = i; break; }
+        }
+        if (end < 0) throw new BackupArchiveException("archive_damaged");
+        long entries = BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(end + 10));
+        long directorySize = BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(end + 12));
+        long directoryOffset = BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(end + 16));
+        if (entries == 0xFFFF || directorySize == 0xFFFFFFFF || directoryOffset == 0xFFFFFFFF)
+        {
+            if (end < 20 || BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(end - 20)) != 0x07064B50)
+                throw new BackupArchiveException("archive_damaged");
+            var zip64Offset = BinaryPrimitives.ReadInt64LittleEndian(tail.AsSpan(end - 12));
+            var zip64 = new byte[56];
+            plain.Position = zip64Offset;
+            if (ReadFull(plain, zip64) != 56 || BinaryPrimitives.ReadUInt32LittleEndian(zip64.AsSpan(0)) != 0x06064B50)
+                throw new BackupArchiveException("archive_damaged");
+            entries = BinaryPrimitives.ReadInt64LittleEndian(zip64.AsSpan(32));
+            directorySize = BinaryPrimitives.ReadInt64LittleEndian(zip64.AsSpan(40));
+            directoryOffset = BinaryPrimitives.ReadInt64LittleEndian(zip64.AsSpan(48));
+        }
+        if (entries > maxEntries || directorySize > MaxDirectoryBytes || directoryOffset < 0
+            || directoryOffset + directorySize > plain.Length)
+            throw new BackupArchiveException(entries > maxEntries ? "backup_too_large_to_browse" : "archive_damaged");
+
+        var buffer = new byte[(int)directorySize];
+        plain.Position = directoryOffset;
+        if (ReadFull(plain, buffer) != buffer.Length) throw new BackupArchiveException("archive_damaged");
+        var records = new Dictionary<string, ZipRecord>((int)entries, StringComparer.Ordinal);
+        var position = 0;
+        for (var i = 0; i < (int)entries; i++)
+        {
+            if (position + 46 > buffer.Length || BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(position)) != CentralSignature)
+                throw new BackupArchiveException("archive_damaged");
+            var method = BinaryPrimitives.ReadUInt16LittleEndian(buffer.AsSpan(position + 10));
+            var compressed = BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(position + 20));
+            var uncompressed = BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(position + 24));
+            var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(buffer.AsSpan(position + 28));
+            var extraLength = BinaryPrimitives.ReadUInt16LittleEndian(buffer.AsSpan(position + 30));
+            var commentLength = BinaryPrimitives.ReadUInt16LittleEndian(buffer.AsSpan(position + 32));
+            var localOffset = BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(position + 42));
+            var total = 46 + nameLength + extraLength + commentLength;
+            if (position + total > buffer.Length || method is not (0 or 8)) throw new BackupArchiveException("archive_damaged");
+            var name = Encoding.UTF8.GetString(buffer, position + 46, nameLength);
+            if (!records.TryAdd(name, new ZipRecord(localOffset, compressed, uncompressed, method)))
+                throw new BackupArchiveException("archive_damaged");
+            position += total;
+        }
+        if (position != buffer.Length) throw new BackupArchiveException("archive_damaged");
+        return records;
+    }
+
+    public static async Task<Stream> OpenContentAsync(Stream plain, ZipRecord record, CancellationToken cancellationToken)
+    {
+        var header = new byte[30];
+        plain.Position = record.LocalOffset;
+        if (await ReadFullAsync(plain, header, cancellationToken).ConfigureAwait(false) != 30
+            || BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(0)) != LocalSignature)
+        {
+            throw new BackupArchiveException("archive_damaged");
+        }
+        var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(26));
+        var extraLength = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(28));
+        plain.Position = record.LocalOffset + 30 + nameLength + extraLength;
+        var bounded = new BoundedReadStream(plain, record.CompressedSize);
+        return record.Method == 0 ? bounded : new DeflateStream(bounded, CompressionMode.Decompress, leaveOpen: false);
+    }
+
+    private static int ReadFull(Stream stream, byte[] buffer)
+    {
+        var total = 0;
+        while (total < buffer.Length)
+        {
+            var read = stream.Read(buffer, total, buffer.Length - total);
+            if (read == 0) break;
+            total += read;
+        }
+        return total;
+    }
+
+    private static async Task<int> ReadFullAsync(Stream stream, byte[] buffer, CancellationToken cancellationToken)
+    {
+        var total = 0;
+        while (total < buffer.Length)
+        {
+            var read = await stream.ReadAsync(buffer.AsMemory(total), cancellationToken).ConfigureAwait(false);
+            if (read == 0) break;
+            total += read;
+        }
+        return total;
+    }
+
+    private sealed class BoundedReadStream : Stream
+    {
+        private readonly Stream _inner;
+        private readonly long _length;
+        private long _remaining;
+
+        public BoundedReadStream(Stream inner, long length)
+        {
+            _inner = inner;
+            _length = length;
+            _remaining = length;
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => _length;
+        public override long Position { get => _length - _remaining; set => throw new NotSupportedException(); }
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_remaining == 0) return 0;
+            var read = await _inner.ReadAsync(buffer[..(int)Math.Min(buffer.Length, _remaining)], cancellationToken).ConfigureAwait(false);
+            _remaining -= read;
+            return read;
+        }
+        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+}

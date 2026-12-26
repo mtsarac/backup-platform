@@ -68,7 +68,7 @@ public static class DownloadEndpoints
                 ["selectedSizeBytes"] = selection.TotalSizeBytes
             };
             var selectionRequest = new PrepareDownloadRequest(ReplicaId: replica.Id, Decrypt: encrypted, Paths: request.Paths,
-                Filename: selection.Filename, SizeBytesOverride: long.MaxValue, SelectionDetails: details);
+                Filename: selection.Filename, SelectionDetails: details);
             var prepared = await service.PrepareAsync(tenantId, artifactId, userId, selectionRequest, cancellationToken).ConfigureAwait(false);
             if (prepared is null) return Results.NotFound();
             selections.Register(prepared.SessionId, selection);

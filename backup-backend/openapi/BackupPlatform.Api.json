@@ -20614,13 +20614,6 @@
               "string"
             ]
           },
-          "sizeBytesOverride": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int64"
-          },
           "selectionDetails": {
             "type": [
               "null",

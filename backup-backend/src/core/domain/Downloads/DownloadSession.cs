@@ -11,7 +11,7 @@ public sealed class DownloadSession : ITenantOwned
 {
     private DownloadSession() { TenantId = null!; StorageProvider = null!; StorageTarget = null!; Key = null!; Checksum = null!; Filename = null!; }
     public DownloadSession(Guid id, BackupArtifact artifact, BackupReplica replica, Guid userId, string filename, DateTimeOffset now, TimeSpan lifetime,
-        bool decrypted = false, Guid? directAgentId = null, Guid? shareId = null, long? sizeBytesOverride = null)
+        bool decrypted = false, Guid? directAgentId = null, Guid? shareId = null)
     {
         if (decrypted && artifact.Format != BackupArtifact.BpeFormat)
             throw new ArgumentException("Only an encrypted artifact can be downloaded decrypted.");
@@ -25,7 +25,7 @@ public sealed class DownloadSession : ITenantOwned
             throw new ArgumentException("A direct executor is only valid for external storage.");
         AgentId = replica.ExecutionLocation == BackupStorageExecutionLocation.Agent ? replica.OwningAgentId : directAgentId;
         StorageProvider = replica.StorageProvider; StorageTarget = replica.StorageTarget; Key = replica.Key;
-        Checksum = artifact.ArtifactChecksum; SizeBytes = sizeBytesOverride ?? artifact.SizeBytes; Filename = filename;
+        Checksum = artifact.ArtifactChecksum; SizeBytes = artifact.SizeBytes; Filename = filename;
         CreatedAt = now.ToUniversalTime(); ExpiresAt = CreatedAt + lifetime;
         State = AgentId is null ? DownloadState.Ready : DownloadState.Preparing;
     }

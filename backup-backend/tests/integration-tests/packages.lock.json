@@ -781,6 +781,14 @@
       "backupplatform.backupproviders.abstractions": {
         "type": "Project"
       },
+      "backupplatform.backupproviders.filesystem": {
+        "type": "Project",
+        "dependencies": {
+          "BackupPlatform.BackupProviders.Abstractions": "[1.0.0, )",
+          "BackupPlatform.SnapshotProviders.Abstractions": "[1.0.0, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )"
+        }
+      },
       "backupplatform.backupproviders.mssql": {
         "type": "Project",
         "dependencies": {
