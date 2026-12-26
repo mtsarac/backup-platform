@@ -177,7 +177,7 @@ public sealed class PlatformOperationsContextTests
                 && !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
                 && TouchesSessionSettings(File.ReadAllText(file)))
             .Select(file => Path.GetRelativePath(root, file).Replace('\\', '/'))
-            .ToArray();
+            .Order(StringComparer.Ordinal).ToArray();
 
         Assert.Equal([SettingsFile, FactoryFile], users);
     }
