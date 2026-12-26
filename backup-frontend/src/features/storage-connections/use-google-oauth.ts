@@ -35,7 +35,7 @@ export function useGoogleOAuth(ops: ConnectionOps) {
         cancel.current = openGoogleOAuthPopup(authorizationUrl, read, (connected) => {
           if (connected && latest.current) {
             setOutcome({ status: 'connected', account: latest.current })
-            ops.test.mutate(latest.current ?? before)
+            ops.test.mutate(latest.current)
           } else setOutcome({ status: 'incomplete' })
         })
       },

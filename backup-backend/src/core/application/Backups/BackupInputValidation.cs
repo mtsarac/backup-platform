@@ -95,7 +95,6 @@ public static class BackupInputValidation
     private static void Check(bool valid, string field, string code = "invalid_value")
     {
         if (!valid) throw new InvalidBackupJobException(field, code);
-
     }
 
     private static bool EmbeddedPortValid(string host, int colon)

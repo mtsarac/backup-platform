@@ -234,14 +234,16 @@ public static class StorageConnectionEndpoints
 
     private static Task<IResult> CreateForTenantAsync(CreateStorageConnectionRequest? request, FeatureFlags flags, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth, StorageConnectionService service, AgentConnectivityQueryService agents, CancellationToken cancellationToken) =>
         SmbOff(flags, request?.ProviderType) ? Task.FromResult(FeatureDisabled) : GuardAsync(async () => {
-            await VerifyLocalAgentAsync(tenant.TenantId!, ToCommand(request).Configuration, agents, cancellationToken);
-            return Respond(await service.CreateAsync(await TenantScopeAsync(tenant, user, centralAuth, cancellationToken), tenant.TenantId!, ToCommand(request), user.UserId!, cancellationToken), created: true);
+            var command = ToCommand(request);
+            await VerifyLocalAgentAsync(tenant.TenantId!, command.Configuration, agents, cancellationToken);
+            return Respond(await service.CreateAsync(await TenantScopeAsync(tenant, user, centralAuth, cancellationToken), tenant.TenantId!, command, user.UserId!, cancellationToken), created: true);
         });
 
     private static Task<IResult> UpdateForTenantAsync(Guid id, UpdateStorageConnectionRequest? request, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth, StorageConnectionService service, AgentConnectivityQueryService agents, CancellationToken cancellationToken) =>
         GuardAsync(async () => {
-            await VerifyLocalAgentAsync(tenant.TenantId!, ToCommand(request).Configuration, agents, cancellationToken);
-            return Respond(await service.UpdateAsync(await TenantScopeAsync(tenant, user, centralAuth, cancellationToken), id, ToCommand(request), user.UserId!, cancellationToken));
+            var command = ToCommand(request);
+            await VerifyLocalAgentAsync(tenant.TenantId!, command.Configuration, agents, cancellationToken);
+            return Respond(await service.UpdateAsync(await TenantScopeAsync(tenant, user, centralAuth, cancellationToken), id, command, user.UserId!, cancellationToken));
         });
 
     private static Task<IResult> SetSecretForTenantAsync(Guid id, StorageSecretRequest? request, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth, StorageConnectionService service, CancellationToken cancellationToken) =>
@@ -282,8 +284,9 @@ public static class StorageConnectionEndpoints
 
     private static Task<IResult> CreateForPlatformAsync(Guid tenantId, CreateStorageConnectionRequest? request, FeatureFlags flags, ICurrentUser user, StorageConnectionService service, AgentConnectivityQueryService agents, CancellationToken cancellationToken) =>
         SmbOff(flags, request?.ProviderType) ? Task.FromResult(FeatureDisabled) : GuardAsync(async () => {
-            await VerifyLocalAgentAsync(new TenantId(tenantId), ToCommand(request).Configuration, agents, cancellationToken);
-            return Respond(await service.CreateAsync(StorageScope.Platform, new TenantId(tenantId), ToCommand(request), user.UserId!, cancellationToken), created: true);
+            var command = ToCommand(request);
+            await VerifyLocalAgentAsync(new TenantId(tenantId), command.Configuration, agents, cancellationToken);
+            return Respond(await service.CreateAsync(StorageScope.Platform, new TenantId(tenantId), command, user.UserId!, cancellationToken), created: true);
         });
 
     private static async Task<IResult> GetForPlatformAsync(Guid id, StorageConnectionService service, CancellationToken cancellationToken)
