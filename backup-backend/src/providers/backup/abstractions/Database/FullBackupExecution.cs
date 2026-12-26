@@ -111,7 +111,9 @@ public enum BackupFailureCause
 
     FileLocked,
 
-    FileBackupFailed
+    FileBackupFailed,
+
+    StagingDiskFull
 }
 
 public sealed record BackupFailure

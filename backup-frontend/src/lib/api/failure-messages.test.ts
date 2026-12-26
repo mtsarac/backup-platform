@@ -330,11 +330,41 @@ describe('file backup and restore failure messages', () => {
     ['FileAccessDenied', 'Yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı.', 'A file or folder to back up could not be read because of missing permissions.'],
     ['FileLocked', 'Yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı.', 'A file to back up could not be read because another program is using it.'],
     ['FileBackupFailed', 'Dosya yedekleme işlemi tamamlanamadı.', 'The file backup could not be completed.'],
+    ['StagingDiskFull', 'Yedekleme bilgisayarının geçici klasöründe yer kalmadı.', "There is no space left in the backup computer's temporary folder."],
   ])('maps backup code %s in Turkish and English', (code, expectedTr, expectedEn) => {
     expect(failureMessage(code)).toBe(expectedTr)
     changeLanguage('en')
     try {
       expect(failureMessage(code)).toBe(expectedEn)
+    } finally {
+      changeLanguage('tr')
+    }
+  })
+
+  it('uses file-backup wording for StagingInvalid without mentioning SQL Server and keeps database wording unscoped', () => {
+    const fileTr = failureMessage('StagingInvalid', 'fileBackup')
+    expect(fileTr).toBe('Yedekleme programının geçici klasörüne yazılamadı.')
+    expect(fileTr).not.toMatch(/SQL Server/i)
+    expect(failureMessage('StagingInvalid')).toMatch(/SQL Server/i)
+    changeLanguage('en')
+    try {
+      const fileEn = failureMessage('StagingInvalid', 'fileBackup')
+      expect(fileEn).toBe("Could not write to the backup program's temporary folder.")
+      expect(fileEn).not.toMatch(/SQL Server/i)
+    } finally {
+      changeLanguage('tr')
+    }
+  })
+
+  it('provides actionable permission guidance for FileAccessDenied and FileTargetNotWritable in Turkish and English', () => {
+    expect(describeFailure('FileAccessDenied').action).toBe('Yedekleme bilgisayarında bu dosya veya klasörün okuma izinlerini kontrol edin.')
+    expect(describeFailure('FileTargetNotWritable', 'restore').action).toBe('Yedekleme bilgisayarında hedef klasörün yazma izinlerini kontrol edin veya farklı bir konum seçin.')
+    expect(describeFailure('file-target-not-writable', 'restore').action).toBe('Yedekleme bilgisayarında hedef klasörün yazma izinlerini kontrol edin veya farklı bir konum seçin.')
+    changeLanguage('en')
+    try {
+      expect(describeFailure('FileAccessDenied').action).toBe('Check the read permissions of this file or folder on the backup computer.')
+      expect(describeFailure('FileTargetNotWritable', 'restore').action).toBe('Check the write permissions of the target folder on the backup computer or choose another location.')
+      expect(describeFailure('file-target-not-writable', 'restore').action).toBe('Check the write permissions of the target folder on the backup computer or choose another location.')
     } finally {
       changeLanguage('tr')
     }

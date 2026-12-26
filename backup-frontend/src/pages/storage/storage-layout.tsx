@@ -33,7 +33,7 @@ const failedColumns = (base: string): Column<BackupArtifact>[] => [
     const name = artifact.jobName || artifact.databaseName
     return artifact.runId ? <Link className={linkClass} to={`${base}/backup-runs/${artifact.runId}`}>{name || tx('Yedekleme denemesi')}</Link> : name || tx('Yedek dosyası')
   } },
-  { key: 'databaseName', header: tx('Veritabanı'), sortable: true, wrap: true, render: artifact => artifact.databaseName || '-' },
+  { key: 'databaseName', header: tx('Kaynak'), sortable: true, wrap: true, render: artifact => artifact.databaseName || '-' },
   { key: 'size', header: tx('Boyut'), sortable: true, render: artifact => formatBytes(artifact.sizeBytes) },
   { key: 'createdAt', header: tx('Oluşturulma'), sortable: true, render: artifact => formatDateTime(artifact.createdAt) },
 ]

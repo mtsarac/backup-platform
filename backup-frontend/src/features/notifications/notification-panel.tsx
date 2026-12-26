@@ -27,6 +27,8 @@ function reasonText(code: string | undefined): string {
     : code === 'FileAccessDenied' ? tx('yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı')
     : code === 'FileLocked' ? tx('yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı')
     : code === 'FileBackupFailed' ? tx('dosya yedekleme işlemi tamamlanamadı')
+    : code === 'StagingInvalid' ? tx('yedekleme programının geçici klasörüne yazılamadı')
+    : code === 'StagingDiskFull' ? tx('yedekleme bilgisayarının geçici klasöründe yer kalmadı')
     : code === 'invalid_configuration' ? tx('bağlantı ayarı geçersiz')
     : code === 'admission_denied' ? tx('yeni yedekleme başlatılamadı')
     : tx('ayrıntılar için web konsoluna bakın')

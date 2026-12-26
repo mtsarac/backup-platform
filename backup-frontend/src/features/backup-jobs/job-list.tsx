@@ -37,13 +37,16 @@ export const muted = (row: ProtectionRow, node: ReactNode) => row.job.agentRevok
 
 export function jobDetails(row: ProtectionRow) {
   const { job } = row
+  const isFileBackup = job.configuration.engine === 'file-system'
   return [
     { label: tx('İş kimliği'), value: job.id },
     { label: tx('Bilgisayar kimliği'), value: job.agentId },
-    { label: tx('Veritabanı'), value: job.configuration.database || '-' },
-    { label: tx('Veritabanı türü'), value: job.configuration.engine },
-    { label: tx('Sunucu'), value: job.configuration.host },
-    { label: tx('Bağlantı noktası'), value: String(job.configuration.port) },
+    { label: isFileBackup ? tx('Kaynak') : tx('Veritabanı'), value: job.configuration.database || '-' },
+    { label: isFileBackup ? tx('Kaynak türü') : tx('Veritabanı türü'), value: job.configuration.engine },
+    ...(!isFileBackup ? [
+      { label: tx('Sunucu'), value: job.configuration.host },
+      { label: tx('Bağlantı noktası'), value: String(job.configuration.port) },
+    ] : []),
     { label: tx('Zamanlama'), value: job.plan?.entries.find(entry => entry.backupType === 'Full')?.schedule.cronExpression ?? '-' },
     { label: tx('Oluşturulma zamanı'), value: formatDateTime(job.createdAt) },
   ]
@@ -64,7 +67,7 @@ export function jobColumns({ base, listSearch, includeAgent }: { base: string; l
     { key: 'name', header: tx('Ad'), sortable: true, card: 'title', wrap: true, render: row => <Link className={`font-medium ${linkClass}`} state={{ listSearch }} to={`${base}/backup-jobs/${encodeURIComponent(row.job.id)}`}>{row.job.name}</Link> },
     { key: 'status', header: tx('Durum'), card: 'status', width: 'w-64', render: row => <StatusBadge variant={statusVariant[row.status]}>{jobStatusLabel(row.status, row.percent)}</StatusBadge> },
     ...(includeAgent ? [{ key: 'agent', header: tx('Bilgisayar'), sortable: true, render: (row: ProtectionRow) => muted(row, row.job.agentName ?? tx('Adsız bilgisayar')) }] : []),
-    { key: 'database', header: tx('Veritabanı'), render: row => muted(row, row.job.configuration.database || '-') },
+    { key: 'database', header: tx('Kaynak'), render: row => muted(row, row.job.configuration.database || '-') },
     { key: 'last', header: tx('Son yedek'), sortable: true, render: row => muted(row, <RelativeTime value={row.lastSuccessAt} />) },
     { key: 'next', header: tx('Sonraki yedek'), sortable: true, render: row => muted(row, <RelativeTime value={nextAt(row)} />) },
     { key: 'created', header: tx('Oluşturulma'), sortable: true, render: row => muted(row, <RelativeTime value={row.job.createdAt} />) },

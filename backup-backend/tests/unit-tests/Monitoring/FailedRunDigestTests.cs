@@ -177,6 +177,23 @@ public sealed class FailedRunDigestTests
         Assert.StartsWith("1 backup run failed in 1 workspace.", content.Body);
     }
 
+    [Theory]
+    [InlineData("FileAccessDenied", NotificationLanguage.Turkish, "yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı")]
+    [InlineData("FileAccessDenied", NotificationLanguage.English, "a file or folder to back up could not be read because of missing permissions")]
+    [InlineData("FileLocked", NotificationLanguage.Turkish, "yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı")]
+    [InlineData("FileLocked", NotificationLanguage.English, "a file to back up could not be read because another program is using it")]
+    [InlineData("FileBackupFailed", NotificationLanguage.Turkish, "dosya yedekleme işlemi tamamlanamadı")]
+    [InlineData("FileBackupFailed", NotificationLanguage.English, "the file backup could not be completed")]
+    [InlineData("StagingDiskFull", NotificationLanguage.Turkish, "yedekleme bilgisayarının geçici klasöründe yer kalmadı")]
+    [InlineData("StagingDiskFull", NotificationLanguage.English, "there is no space left in the backup computer's temporary folder")]
+    public void File_and_staging_failure_codes_render_turkish_and_english_digest_text(string code, NotificationLanguage language, string expected)
+    {
+        var content = FailedRunDigest.Build([Row(Acme, "Acme", code, 1)], maxRuns: 50, Base, language);
+
+        Assert.NotNull(content);
+        Assert.Contains(expected, content.Body);
+    }
+
     private static int Occurrences(string value, string text)
     {
         var count = 0;

@@ -305,7 +305,7 @@ describe('RestoresPage', () => {
   it('keeps focus on a sorted header button while the sorted restores load', async () => {
     renderWithClient(<RestoresPage />)
     await screen.findByText('RestoredSalesDB')
-    const button = within(screen.getByRole('columnheader', { name: 'Hedef veritabanı' })).getByRole('button')
+    const button = within(screen.getByRole('columnheader', { name: 'Hedef' })).getByRole('button')
     let release: () => void = () => undefined
     vi.mocked(RestoreApi.getRestores).mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(sampleRestorePage) }))
     button.focus()
@@ -314,7 +314,7 @@ describe('RestoresPage', () => {
     expect(button).toBeInTheDocument()
     expect(document.activeElement).toBe(button)
     release()
-    await waitFor(() => expect(screen.getByRole('columnheader', { name: 'Hedef veritabanı' })).toHaveAttribute('aria-sort', 'ascending'))
+    await waitFor(() => expect(screen.getByRole('columnheader', { name: 'Hedef' })).toHaveAttribute('aria-sort', 'ascending'))
     expect(document.activeElement).toBe(button)
   })
 
@@ -431,11 +431,11 @@ describe('RestoresPage search, sorting and paging', () => {
     await mountAt('/')
     expect(lastQuery()).toEqual({ page: 1, pageSize: 25, purpose: 'All' })
     expect(await header('Ne zaman')).toHaveAttribute('aria-sort', 'descending')
-    for (const name of ['Hedef veritabanı', 'Durum', 'Kaynak yedek', 'Yedekleme bilgisayarı']) expect(await header(name)).toHaveAttribute('aria-sort', 'none')
+    for (const name of ['Hedef', 'Durum', 'Kaynak yedek', 'Yedekleme bilgisayarı']) expect(await header(name)).toHaveAttribute('aria-sort', 'none')
   })
 
   it.each([
-    ['Hedef veritabanı', 'target', 'asc'],
+    ['Hedef', 'target', 'asc'],
     ['Durum', 'status', 'asc'],
     ['Kaynak yedek', 'source', 'asc'],
     ['Yedekleme bilgisayarı', 'computer', 'asc'],
@@ -1259,19 +1259,55 @@ describe('file archive restore', () => {
   })
 
   it('shows persisted file selections in restore history and detail instead of database mode labels', async () => {
-    const fileRestore: RestoreView = { ...sampleRestore, options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: ['reports', 'notes.txt'], relativeDirectory: 'recovery' } } }
+    const fileRestore: RestoreView = {
+      ...sampleRestore,
+      status: 'Running',
+      cancellationRequestedAt: '2026-10-08T12:05:00Z',
+      options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: ['reports', 'notes.txt'], relativeDirectory: 'recovery' } },
+      attempts: [{ ...sampleRestore.attempts[0]!, targetState: 'NotModified' }],
+    }
     listRestores({ ...sampleRestorePage, items: [fileRestore] })
     const list = renderWithClient(<RestoresPage />)
     expect(await screen.findByText('Dosya / klasör geri yükleme')).toBeInTheDocument()
     expect(screen.getByText('recovery')).toBeInTheDocument()
     list.unmount()
     vi.mocked(RestoreApi.getRestore).mockResolvedValue(fileRestore)
-    renderWithClient(<Routes><Route path="/tenants/:tenantId/restores/:id" element={<RestoreDetailPage />} /></Routes>, '/tenants/tenant-a/restores/restore-1')
+    const { container, unmount } = renderWithClient(<Routes><Route path="/tenants/:tenantId/restores/:id" element={<RestoreDetailPage />} /></Routes>, '/tenants/tenant-a/restores/restore-1')
     await screen.findByRole('heading', { name: /Geri yükleme · RestoredSalesDB/ })
+    expect(screen.getByText(/hedef dosyaların durumu bekleniyor/)).toBeInTheDocument()
+    expect(screen.queryByText(/veritabanının durumu bekleniyor/)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Seçenekler' }))
     expect(screen.getByText('reports, notes.txt')).toBeInTheDocument()
     expect(screen.getByText('recovery')).toBeInTheDocument()
     expect(screen.queryByText('Etkin bağlantıları sonlandır')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Denemeler' }))
+    expect(screen.getByText('Hedef dosyaların durumu')).toBeInTheDocument()
+    expect(screen.queryByText('Hedef veritabanının durumu')).not.toBeInTheDocument()
+    expect(await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }).then((result) => result.violations)).toEqual([])
+    unmount()
+
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({ ...fileRestore, cancellationRequestedAt: null })
+    renderWithClient(<Routes><Route path="/tenants/:tenantId/restores/:id" element={<RestoreDetailPage />} /></Routes>, '/tenants/tenant-a/restores/restore-1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Geri yüklemeyi iptal et' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText(/Hedef klasördeki dosyalar etkilenir/)).toBeInTheDocument()
+    expect(within(dialog).queryByText(/Hedef veritabanı etkilenir/)).not.toBeInTheDocument()
+  })
+
+  it('shows the job name instead of unknown file source in the restore wizard header and summary', async () => {
+    const unnamedFileArtifact = { ...sampleArtifact, databaseName: null, jobName: null }
+    vi.mocked(BackupApi.getBackup).mockResolvedValue(makeRun({
+      id: 'run-1',
+      jobName: 'Ofis Belgeleri',
+      status: 'Succeeded',
+      configuration: { ...makeRun().configuration, engine: 'file-system', database: 'Belgeler' },
+      attempts: [{ ...makeRun().attempts[0]!, artifacts: [unnamedFileArtifact] }],
+    }))
+    const { container } = renderWithClient(fileWizard, wizardUrl)
+    await screen.findByRole('radio', { name: 'Tüm dosya ve klasörler' })
+    expect(screen.getAllByText(/Ofis Belgeleri/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Bilinmeyen dosya kaynağı/)).not.toBeInTheDocument()
+    expect(await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }).then((result) => result.violations)).toEqual([])
   })
 
   const fileWizard = <Routes><Route path="/tenants/:tenantId/backup-runs/:id/restore" element={<RestoreWizardPage />} /><Route path="/tenants/:tenantId/restores/:id" element={<p>File restore started</p>} /></Routes>

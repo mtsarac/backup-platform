@@ -32,6 +32,7 @@ public static class BackupFailureCodes
     public const string FileAccessDenied = "FileAccessDenied";
     public const string FileLocked = "FileLocked";
     public const string FileBackupFailed = "FileBackupFailed";
+    public const string StagingDiskFull = "StagingDiskFull";
 
     public const string AgentNotConfigured = "AgentNotConfigured";
     public const string WalSegmentRemoved = "WalSegmentRemoved";
@@ -79,7 +80,8 @@ public static class BackupFailureCodes
         [ResultNotAccepted] = false,
         [FileAccessDenied] = false,
         [FileLocked] = false,
-        [FileBackupFailed] = false
+        [FileBackupFailed] = false,
+        [StagingDiskFull] = false
     };
 
     public static IReadOnlyCollection<string> AgentReportable => AgentReported.Keys;

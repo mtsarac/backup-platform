@@ -40,7 +40,7 @@ export function AgentJobs({ agentId }: { agentId: string }) {
   })
   const facets: DataTableFacet[] = [
     statusFacet(scope, status, value => state.setFilter('status', value)),
-    ...(engines.length > 1 ? [{ key: 'engine', label: tx('Veritabanı türü'), value: engine ?? '', onChange: (value: string) => state.setFilter('engine', value), options: [
+    ...(engines.length > 1 ? [{ key: 'engine', label: tx('Kaynak türü'), value: engine ?? '', onChange: (value: string) => state.setFilter('engine', value), options: [
       { value: '', label: tx('Tümü'), count: scope.length },
       ...engines.map(item => ({ value: item, label: engineLabels[item] ?? item, count: scope.filter(row => row.job.configuration.engine === item).length })),
     ] }] : []),

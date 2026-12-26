@@ -54,7 +54,7 @@ export function BackupJobsPage() {
       { value: '', label: tx('Tümü'), count: scope.length },
       ...computers.map(([id, name]) => ({ value: id, label: name, count: scope.filter(row => row.job.agentId === id).length })),
     ] }] : []),
-    ...(engines.length > 1 ? [{ key: 'engine', label: tx('Veritabanı türü'), value: engine ?? '', onChange: (value: string) => state.setFilter('engine', value), options: [
+    ...(engines.length > 1 ? [{ key: 'engine', label: tx('Kaynak türü'), value: engine ?? '', onChange: (value: string) => state.setFilter('engine', value), options: [
       { value: '', label: tx('Tümü'), count: scope.length },
       ...engines.map(item => ({ value: item, label: engineLabels[item] ?? item, count: scope.filter(row => row.job.configuration.engine === item).length })),
     ] }] : []),

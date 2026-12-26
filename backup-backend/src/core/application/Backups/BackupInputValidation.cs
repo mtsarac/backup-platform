@@ -120,8 +120,11 @@ public static class BackupInputValidation
                 request.StagingNeededBytes <= request.StagingAvailableBytes) return false;
         if (request.FailureDetail is not null)
         {
-            if (request.Status != "Failed" || string.IsNullOrWhiteSpace(request.FailureDetail) || request.FailureDetail.Length > 256
-                || request.FailureDetail.Any(char.IsControl) || request.FailureDetail.Contains(':')
+            if (request.Status != "Failed" || request.FailureCode is not (
+                BackupFailureCodes.FileAccessDenied or BackupFailureCodes.FileLocked or BackupFailureCodes.FileBackupFailed)) return false;
+            if (request.FailureDetail.Any(ch => char.IsControl(ch) || char.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.Format)) return false;
+            if (string.IsNullOrWhiteSpace(request.FailureDetail) || request.FailureDetail.Length > 256
+                || request.FailureDetail.Contains(':')
                 || request.FailureDetail.StartsWith('/') || request.FailureDetail.StartsWith('\\')
                 || request.FailureDetail.Replace('\\', '/').Split('/').Any(segment => segment == ".."))
                 return false;

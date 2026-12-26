@@ -43,7 +43,8 @@ public sealed class BackupFailureCodesTests
         BackupFailureCodes.StorageScopeNotConfigured,
         BackupFailureCodes.FileAccessDenied,
         BackupFailureCodes.FileLocked,
-        BackupFailureCodes.FileBackupFailed
+        BackupFailureCodes.FileBackupFailed,
+        BackupFailureCodes.StagingDiskFull
     ];
 
     public static TheoryData<string> RetryableAgentCodes => new(Retryable);
@@ -55,7 +56,7 @@ public sealed class BackupFailureCodesTests
         "DatabaseUnavailable", "OperationTimedOut", "StorageUnavailable", "DatabaseNotFound", "InvalidConfiguration", "UnsupportedCapability",
         "AuthenticationFailed", "PermissionDenied", "StagingInvalid", "QuotaExceeded", "StorageInsufficientSpace", "EncryptionRequired", "SnapshotFailed", "StorageAuthenticationFailed", "StorageHostKeyMismatch",
         "ServerCertificateUntrusted", "ServerTlsUnavailable", "NetworkDenied", "AgentNotConfigured", "WalSegmentRemoved", "ResultRefused", "ResultNotAccepted", "StorageScopeNotConfigured",
-        "FileAccessDenied", "FileLocked", "FileBackupFailed"
+        "FileAccessDenied", "FileLocked", "FileBackupFailed", "StagingDiskFull"
     ];
 
     private static IEnumerable<string> AllDeclaredCodes() => typeof(BackupFailureCodes)

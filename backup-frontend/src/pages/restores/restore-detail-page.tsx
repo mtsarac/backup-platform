@@ -216,7 +216,7 @@ function RestoreDetail({ id }: { id: string }) {
           meta={<><StatusBadge status={restore.status} /><span className="text-sm text-muted-foreground"><RelativeTime value={restore.createdAt} /></span></>}
           actions={mayCancel && <Button variant="destructive" disabled={cancel.isPending} onClick={() => { cancel.reset(); setConfirmOpen(true) }}>{tx("Geri yüklemeyi iptal et")}</Button>} />
         {notice && (isActiveRestore(restore.status) || restore.status === 'Cancelled') && !(restore.cancellationRequestedAt && isActiveRestore(restore.status)) && <Notice>{notice}</Notice>}
-        {restore.cancellationRequestedAt && isActiveRestore(restore.status) && <Notice tone="warning">{tx("İptal istendi; işlem henüz sona ermedi. Yedekleme bilgisayarının sonucu ve veritabanının durumu bekleniyor.")}</Notice>}
+        {restore.cancellationRequestedAt && isActiveRestore(restore.status) && <Notice tone="warning">{fileRestore ? tx("İptal istendi; işlem henüz sona ermedi. Yedekleme bilgisayarının sonucu ve hedef dosyaların durumu bekleniyor.") : tx("İptal istendi; işlem henüz sona ermedi. Yedekleme bilgisayarının sonucu ve veritabanının durumu bekleniyor.")}</Notice>}
         {agentOffline && <Notice tone="warning" title={tx("Yedekleme bilgisayarı çevrimdışı")}>
           {offlineSince
             ? <p>{tx("{0} bilgisayarı çevrimdışı. Son iletişim:", { '0': computer })}{' '}{formatDateTime(offlineSince)} (<RelativeTime value={offlineSince} />)</p>
@@ -272,7 +272,7 @@ function RestoreDetail({ id }: { id: string }) {
                 <Fact label={tx('Yedekleme bilgisayarı aldı')}><RelativeTime value={attempt.leasedAt} /></Fact>
                 <Fact label={tx('Başlangıç')}><RelativeTime value={attempt.startedAt} /></Fact>
                 <Fact label={tx('Bitiş')}><RelativeTime value={attempt.completedAt} /></Fact>
-                <Fact label={tx('Hedef veritabanının durumu')}>{targetStateLabel(attempt.targetState, Boolean(fileRestore))}</Fact>
+                <Fact label={fileRestore ? tx('Hedef dosyaların durumu') : tx('Hedef veritabanının durumu')}>{targetStateLabel(attempt.targetState, Boolean(fileRestore))}</Fact>
               </Facts>
               <RestoreProgress stage={attempt.progressStage} percent={attempt.progressPercent} at={attempt.progressAt} status={attempt.status} label={tx("{0}. deneme ilerlemesi", { "0": attempt.number })} />
               {attempt.failureCode && <ErrorNotice failureCode={attempt.failureCode} scope="restore" control={restore.purpose === 'Execution' ? failureControl(attempt.failureCode) : undefined} />}
@@ -294,7 +294,9 @@ function RestoreDetail({ id }: { id: string }) {
         what: fileRestore
           ? tx('Başarısız veya iptal edilmiş işlemden sonra hedef dosyaları ve varsa korunan geri dönüş verilerini kontrol etmeniz gerekebilir.')
           : tx("İptal isteği yedekleme bilgisayarına iletilir; veritabanı motoru işlemi anında durdurmayabilir. Başlamış bir geri yükleme hedef veritabanını kısmen geri yüklenmiş veya bilinmeyen durumda bırakabilir."),
-        who: tx("Hedef veritabanı etkilenir. İptal, veritabanının sağlıklı olduğunu garanti etmez."),
+        who: fileRestore
+          ? tx("Hedef klasördeki dosyalar etkilenir. İptal, dosyaların tutarlı durumda olduğunu garanti etmez.")
+          : tx("Hedef veritabanı etkilenir. İptal, veritabanının sağlıklı olduğunu garanti etmez."),
         reversible: tx("Hayır. Elle müdahale gerekebilir; geri yüklemeyi yeniden başlatabilirsiniz."),
       }}
       confirmLabel={tx("İptali onayla")} pending={cancel.isPending} error={cancel.error} errorScope="restore" onConfirm={() => void confirmCancel()} />

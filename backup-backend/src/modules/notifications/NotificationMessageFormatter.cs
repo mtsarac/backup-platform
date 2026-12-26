@@ -188,6 +188,8 @@ public static class NotificationMessageFormatter
         BackupFailureCodes.FileAccessDenied => tr ? "yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı" : "a file or folder to back up could not be read because of missing permissions",
         BackupFailureCodes.FileLocked => tr ? "yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı" : "a file to back up could not be read because another program is using it",
         BackupFailureCodes.FileBackupFailed => tr ? "dosya yedekleme işlemi tamamlanamadı" : "the file backup could not be completed",
+        BackupFailureCodes.StagingDiskFull => tr ? "yedekleme bilgisayarının geçici klasöründe yer kalmadı" : "there is no space left in the backup computer's temporary folder",
+        BackupFailureCodes.StagingInvalid => tr ? "yedekleme programının geçici klasörüne yazılamadı" : "could not write to the backup program's temporary folder",
         _ => tr ? "ayrıntılar için web konsoluna bakın" : "see the web console for details"
     };
 

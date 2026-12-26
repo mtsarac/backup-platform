@@ -40,7 +40,8 @@ public enum BackupTaskFailureCode
     StorageScopeNotConfigured,
     FileAccessDenied,
     FileLocked,
-    FileBackupFailed
+    FileBackupFailed,
+    StagingDiskFull
 }
 
 internal static class BackupTaskResultMapper
@@ -128,6 +129,7 @@ internal static class BackupTaskResultMapper
             BackupFailureCause.FileAccessDenied => BackupTaskFailureCode.FileAccessDenied,
             BackupFailureCause.FileLocked => BackupTaskFailureCode.FileLocked,
             BackupFailureCause.FileBackupFailed => BackupTaskFailureCode.FileBackupFailed,
+            BackupFailureCause.StagingDiskFull => BackupTaskFailureCode.StagingDiskFull,
             _ => MapKind(failure?.Kind)
         };
 

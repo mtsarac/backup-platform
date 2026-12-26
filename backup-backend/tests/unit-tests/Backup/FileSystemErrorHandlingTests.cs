@@ -9,6 +9,7 @@ using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.StorageProviders.Abstractions;
+using BackupPlatform.UnitTests.RestorePipeline;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -17,19 +18,21 @@ namespace BackupPlatform.UnitTests.Backup;
 public sealed class FileSystemErrorHandlingTests
 {
     [Fact]
-    public void FailureOf_maps_file_access_locked_and_generic_io_never_to_staging_invalid()
+    public void FailureOf_separates_source_file_failures_from_staging_failures()
     {
         Assert.Equal(("file-access-denied", BackupFailureCause.FileAccessDenied),
             FileSystemBackupEngine.FailureOf(new FileAccessFailureException(FileFailureKind.AccessDenied, "secret/a.txt", "denied")));
-        Assert.Equal(("file-access-denied", BackupFailureCause.FileAccessDenied),
-            FileSystemBackupEngine.FailureOf(new UnauthorizedAccessException("denied")));
-        Assert.Equal(("file-access-denied", BackupFailureCause.FileAccessDenied),
-            FileSystemBackupEngine.FailureOf(new IOException("rofs", 30)));
         Assert.Equal(("file-locked", BackupFailureCause.FileLocked),
             FileSystemBackupEngine.FailureOf(new FileAccessFailureException(FileFailureKind.Locked, "db/lock", "locked")));
-        Assert.Equal(("file-locked", BackupFailureCause.FileLocked),
-            FileSystemBackupEngine.FailureOf(new IOException("sharing", unchecked((int)0x80070020))));
+        Assert.Equal(("staging-disk-full", BackupFailureCause.StagingDiskFull),
+            FileSystemBackupEngine.FailureOf(new FileAccessFailureException(FileFailureKind.DiskFull, null, "full")));
         Assert.Equal(("file-backup-failed", BackupFailureCause.FileBackupFailed),
+            FileSystemBackupEngine.FailureOf(new FileAccessFailureException(FileFailureKind.Other, "a.txt", "other")));
+        Assert.Equal(("staging-disk-full", BackupFailureCause.StagingDiskFull),
+            FileSystemBackupEngine.FailureOf(new IOException("enospc", 28)));
+        Assert.Equal(("file-backup-failed", BackupFailureCause.StagingInvalid),
+            FileSystemBackupEngine.FailureOf(new UnauthorizedAccessException("denied")));
+        Assert.Equal(("file-backup-failed", BackupFailureCause.StagingInvalid),
             FileSystemBackupEngine.FailureOf(new IOException("generic")));
     }
 
@@ -204,6 +207,7 @@ public sealed class FileSystemErrorHandlingTests
     [InlineData("\\windows\\path", false)]
     [InlineData("a/../b", false)]
     [InlineData("bad\nchar", false)]
+    [InlineData("docs/\u202Etxt.exe", false)]
     public void BackupInputValidation_validates_FailureDetail(string? detail, bool expected)
     {
         var config = new BackupConfiguration("file-system", "files", "localhost", null, true, null, true, false, "default", "", true, "Preferred", "Preferred")
@@ -320,5 +324,309 @@ public sealed class FileSystemErrorHandlingTests
             File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             Directory.Delete(temp, recursive: true);
         }
+    }
+
+    [LinuxFact]
+    public async Task Locked_file_during_backup_reports_FileLocked_and_relative_FailureDetail()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var harness = new PipelineHarness();
+        var source = Path.Combine(Path.GetTempPath(), "bp-locked-file-" + Guid.NewGuid().ToString("N"));
+        var sub = Path.Combine(source, "locked");
+        Directory.CreateDirectory(sub);
+        var file = Path.Combine(sub, "data.bin");
+        await File.WriteAllBytesAsync(file, [1, 2, 3, 4]);
+        try
+        {
+            using var holder = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            var archives = new FileSystemBackupProvider([], null);
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(source) }, archives, TimeProvider.System);
+            var request = new FullBackupRequest("files", harness.Staging, "backup.zip", new FullBackupOptions
+            {
+                Files = new FileBackupSelection([], ["**"], [], "Skip")
+            });
+            var result = await engine.ExecuteFullBackupAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance, request, null, default);
+            Assert.Equal(FullBackupStatus.Failed, result.Status);
+            Assert.Equal(BackupFailureCause.FileLocked, result.Failure!.Cause);
+            Assert.Equal("file-locked", result.Failure.ReasonCode);
+            Assert.Equal("locked/data.bin", result.Failure.FailureDetail);
+        }
+        finally
+        {
+            Directory.Delete(source, recursive: true);
+        }
+    }
+
+    [LinuxFact]
+    public async Task Selected_path_below_unreadable_folder_reports_FileAccessDenied_with_selected_FailureDetail()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        using var harness = new PipelineHarness();
+        var source = Path.Combine(Path.GetTempPath(), "bp-selected-denied-" + Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(source, "d");
+        Directory.CreateDirectory(dir);
+        await File.WriteAllTextAsync(Path.Combine(dir, "f"), "secret");
+        File.SetUnixFileMode(dir, UnixFileMode.None);
+        try
+        {
+            var archives = new FileSystemBackupProvider([], null);
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(source) }, archives, TimeProvider.System);
+            var precheck = await engine.PreCheckFullBackupAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new FullBackupPreCheckRequest("files", [], harness.Staging)
+                {
+                    Files = new FileBackupSelection(["d/f"], ["**"], [], "Skip")
+                }, default);
+            Assert.False(precheck.CanProceed);
+            var item = Assert.Single(precheck.Items, entry => entry.Status == BackupPreCheckStatus.Failed);
+            Assert.Equal(BackupFailureCause.FileAccessDenied, item.Cause);
+            Assert.Equal("d/f", item.FailureDetail);
+
+            var result = await engine.ExecuteFullBackupAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new FullBackupRequest("files", harness.Staging, "backup.zip", new FullBackupOptions
+                {
+                    Files = new FileBackupSelection(["d/f"], ["**"], [], "Skip")
+                }), null, default);
+            Assert.Equal(FullBackupStatus.Failed, result.Status);
+            Assert.Equal(BackupFailureCause.FileAccessDenied, result.Failure!.Cause);
+            Assert.Equal("d/f", result.Failure.FailureDetail);
+        }
+        finally
+        {
+            File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(source, recursive: true);
+        }
+    }
+
+    [LinuxFact]
+    public async Task PlanRestoreAsync_fails_with_file_target_not_writable_when_existing_target_subfolder_is_readonly()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        var temp = Path.Combine(Path.GetTempPath(), "bp-plan-ro-sub-" + Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(temp, "source");
+        var staging = Path.Combine(temp, "staging");
+        var target = Path.Combine(temp, "target");
+        Directory.CreateDirectory(Path.Combine(source, "sub"));
+        Directory.CreateDirectory(staging);
+        Directory.CreateDirectory(Path.Combine(target, "sub"));
+        await File.WriteAllTextAsync(Path.Combine(source, "sub", "doc.txt"), "data");
+        File.SetUnixFileMode(Path.Combine(target, "sub"), UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var archives = new FileSystemBackupProvider([], null);
+            var (_, archivePath) = await archives.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default);
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(target) }, archives, TimeProvider.System);
+            var inspection = await engine.InspectBackupAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestoreInspectionRequest(new DatabaseServerPath(archivePath), false, agentFile: new AgentPath(archivePath)), default);
+            var plan = await engine.PlanRestoreAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestorePlanRequest("files", DatabaseRestoreMode.ReplaceExistingDatabase, false, inspection.Inspection!), default);
+
+            Assert.False(plan.Report.CanProceed);
+            var item = Assert.Single(plan.Report.Items, entry => entry.CheckId == "file-system.target-writable");
+            Assert.Equal(BackupPreCheckStatus.Failed, item.Status);
+            Assert.Equal(RestoreReasonCodes.FileTargetNotWritable, item.ReasonCode);
+        }
+        finally
+        {
+            File.SetUnixFileMode(Path.Combine(target, "sub"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [LinuxFact]
+    public void CheckRestoreTargetFoldersWritable_stops_at_max_folders_cap()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        var temp = Path.Combine(Path.GetTempPath(), "bp-folder-cap-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        var dirs = new List<string>(1005);
+        for (var i = 0; i < 1005; i++)
+        {
+            var name = $"d-{i:D4}";
+            Directory.CreateDirectory(Path.Combine(temp, name));
+            dirs.Add(name);
+        }
+        var last = Path.Combine(temp, "d-1004");
+        File.SetUnixFileMode(last, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var archives = new FileSystemBackupProvider([], null);
+            archives.CheckRestoreTargetFoldersWritable(temp, "", dirs, maxFolders: 1000);
+            var ex = Assert.Throws<FileAccessFailureException>(() => archives.CheckRestoreTargetFoldersWritable(temp, "", dirs, maxFolders: 1005));
+            Assert.Equal(FileFailureKind.AccessDenied, ex.Kind);
+        }
+        finally
+        {
+            File.SetUnixFileMode(last, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CheckTargetWritable_probes_both_file_and_directory_and_leaves_no_leftovers()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "bp-probe-clean-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        try
+        {
+            var archives = new FileSystemBackupProvider([], null);
+            archives.CheckTargetWritable(temp);
+            Assert.Empty(Directory.GetFileSystemEntries(temp));
+        }
+        finally
+        {
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(BackupFailureCodes.FileAccessDenied, true)]
+    [InlineData(BackupFailureCodes.FileLocked, true)]
+    [InlineData(BackupFailureCodes.FileBackupFailed, true)]
+    [InlineData(BackupFailureCodes.SqlBackupFailed, false)]
+    [InlineData(BackupFailureCodes.StagingDiskFull, false)]
+    public void BackupInputValidation_rejects_FailureDetail_on_non_file_failure_codes(string failureCode, bool expected)
+    {
+        var config = new BackupConfiguration("file-system", "files", "localhost", null, true, null, true, false, "default", "", true, "Preferred", "Preferred")
+        {
+            Destinations = [new BackupDestination("local", null, true)],
+            Files = new FileBackupPolicy()
+        };
+        var request = new BackupTaskCompletionRequest
+        {
+            LeaseToken = Guid.NewGuid(),
+            Status = "Failed",
+            FailureCode = failureCode,
+            FailureDetail = "sub/file.txt"
+        };
+        Assert.Equal(expected, BackupInputValidation.IsValidCompletion(request, config, BackupTypes.Full));
+    }
+
+    [Theory]
+    [InlineData(BackupFailureCause.FileAccessDenied, nameof(BackupTaskFailureCode.FileAccessDenied), "private/key.pem")]
+    [InlineData(BackupFailureCause.FileLocked, nameof(BackupTaskFailureCode.FileLocked), "db/lock.bin")]
+    [InlineData(BackupFailureCause.FileBackupFailed, nameof(BackupTaskFailureCode.FileBackupFailed), "docs/corrupt.txt")]
+    [InlineData(BackupFailureCause.StagingDiskFull, nameof(BackupTaskFailureCode.StagingDiskFull), null)]
+    public void BackupTaskResultMapper_maps_file_and_staging_disk_full_causes_and_preserves_FailureDetail(
+        BackupFailureCause cause, string expectedCode, string? detail)
+    {
+        var now = new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
+        var task = new BackupTaskSnapshot
+        {
+            RunId = Guid.NewGuid(),
+            JobId = Guid.NewGuid(),
+            TenantId = Guid.NewGuid(),
+            AttemptId = Guid.NewGuid(),
+            AttemptNumber = 1,
+            LeaseToken = Guid.NewGuid(),
+            LeaseExpiresAt = now.AddMinutes(2),
+            Configuration = new BackupExecutionConfiguration { Engine = "file-system", Database = "files" }
+        };
+        var failure = new BackupFailure(BackupFailureKind.VerificationFailed, BackupExecutionStage.BackingUp, "reason", "failed", cause)
+        {
+            FailureDetail = detail
+        };
+        var pipelineResult = new DatabaseBackupPipelineResult
+        {
+            Status = DatabaseBackupStatus.Failed,
+            FinalStage = BackupExecutionStage.BackingUp,
+            Failure = failure,
+            StartedAt = now,
+            FinishedAt = now,
+            BackupStartedAt = now
+        };
+
+        var mapped = BackupTaskResultMapper.Map(task, pipelineResult);
+
+        Assert.Equal("Failed", mapped.Status);
+        Assert.Equal(expectedCode, mapped.FailureCode);
+        Assert.Equal(detail, mapped.FailureDetail);
+    }
+
+    [Fact]
+    public async Task DatabaseBackupExecution_propagates_FailureDetail_from_precheck_item()
+    {
+        using var harness = new PipelineHarness();
+        var provider = new PreCheckFailingProvider("file-access-denied", BackupFailureCause.FileAccessDenied, "secret/report.pdf");
+        var pipeline = new DatabaseBackupPipeline([provider], [harness.Storage], new PassThroughArtifactPreparer(), NullLogger<DatabaseBackupPipeline>.Instance);
+        var request = new DatabaseBackupPipelineRequest(provider.Engine, new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+            "files", harness.Staging, StorageProviderId.Local, new StorageObjectKey("files"), FullBackupOptions.None);
+
+        var result = await pipeline.RunFullBackupAsync(request, null, default);
+
+        Assert.Equal(DatabaseBackupStatus.Failed, result.Status);
+        Assert.Equal(BackupFailureCause.FileAccessDenied, result.Failure!.Cause);
+        Assert.Equal("secret/report.pdf", result.Failure.FailureDetail);
+    }
+
+    [Fact]
+    public async Task DatabaseRestorePreparation_forwards_Files_to_PreCheckRestoreAsync_and_PlanRestoreAsync()
+    {
+        using var harness = new RestorePipelineHarness();
+        var files = new FileRestoreSelection(["docs/a.txt"], "alternate/dir");
+        var request = harness.Request() with { Files = files };
+
+        var result = await harness.RunAsync(request);
+
+        Assert.Equal(DatabaseRestoreStatus.Succeeded, result.Status);
+        Assert.Equal(files, Assert.Single(harness.Provider.PreChecks).Files);
+        Assert.Equal(files, Assert.Single(harness.Provider.Plans).Files);
+    }
+
+    [Theory]
+    [InlineData(typeof(UnauthorizedAccessException), 0, RestoreReasonCodes.FileTargetNotWritable, RestoreAgentFailureCodes.FileTargetNotWritable)]
+    [InlineData(typeof(IOException), unchecked((int)0x80070020), RestoreReasonCodes.FileLocked, RestoreAgentFailureCodes.FileLocked)]
+    [InlineData(typeof(IOException), 28, RestoreReasonCodes.FileDiskFull, RestoreAgentFailureCodes.FileDiskFull)]
+    [InlineData(typeof(IOException), 0, RestoreReasonCodes.FileRestoreFailed, RestoreAgentFailureCodes.FileRestoreFailed)]
+    public async Task ExecuteRestoreAsync_maps_all_file_restore_failure_outcomes(
+        Type exceptionType, int hresult, string expectedReason, string expectedAgentCode)
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "bp-restore-err-" + Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(temp, "source");
+        var staging = Path.Combine(temp, "staging");
+        var target = Path.Combine(temp, "target");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(staging);
+        Directory.CreateDirectory(target);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(source, "doc.txt"), "payload");
+            var archives = new FileSystemBackupProvider([], null);
+            var (_, archivePath) = await archives.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default);
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(target) }, archives, TimeProvider.System);
+            var inspection = await engine.InspectBackupAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestoreInspectionRequest(new DatabaseServerPath(archivePath), false, agentFile: new AgentPath(archivePath)), default);
+            var plan = await engine.PlanRestoreAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestorePlanRequest("files", DatabaseRestoreMode.ReplaceExistingDatabase, false, inspection.Inspection!), default);
+            Exception thrown = exceptionType == typeof(UnauthorizedAccessException)
+                ? new UnauthorizedAccessException("denied")
+                : hresult == 0 ? new IOException("io") : new IOException("io", hresult);
+
+            var result = await engine.ExecuteRestoreAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new DatabaseRestoreRequest("files", [new DatabaseRestoreStep(new DatabaseServerPath(archivePath), inspection.Inspection!, new AgentPath(archivePath))],
+                    DatabaseRestoreMode.ReplaceExistingDatabase, false, plan.Plan!),
+                new ThrowingProgress<RestoreProgress>(thrown), default);
+
+            Assert.Equal(DatabaseRestoreStatus.Failed, result.Status);
+            Assert.Equal(RestoreFailureKind.FileRestoreFailed, result.Failure!.Kind);
+            Assert.Equal(expectedReason, result.Failure.ReasonCode);
+            Assert.Equal(expectedAgentCode, RestoreFailureMapping.Map(result.Failure.ReasonCode, result.Failure.Cause, result.Failure.Kind));
+        }
+        finally { Directory.Delete(temp, recursive: true); }
+    }
+
+    private sealed class PreCheckFailingProvider(string reasonCode, BackupFailureCause cause, string failureDetail) : IDatabaseBackupProvider
+    {
+        public DatabaseEngineId Engine { get; } = new("file-system");
+        public Task<DatabaseInstanceDiscovery> DiscoverAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+        public Task<BackupPreCheckReport> PreCheckFullBackupAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, FullBackupPreCheckRequest request, CancellationToken cancellationToken) =>
+            Task.FromResult(new BackupPreCheckReport([new BackupPreCheckItem("file-system.source", BackupPreCheckStatus.Failed, reasonCode, "failed", cause) { FailureDetail = failureDetail }]));
+        public Task<FullBackupResult> ExecuteFullBackupAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, FullBackupRequest request, IProgress<BackupPlatform.BackupProviders.Abstractions.Database.BackupProgress>? progress, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class ThrowingProgress<T>(Exception error) : IProgress<T>
+    {
+        public void Report(T value) => throw error;
     }
 }

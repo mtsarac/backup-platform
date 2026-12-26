@@ -496,6 +496,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         BackupFailureCodes.FileAccessDenied => "A file or folder to back up could not be read because of missing permissions.",
         BackupFailureCodes.FileLocked => "A file to back up could not be read because another program is using it.",
         BackupFailureCodes.FileBackupFailed => "The file backup could not be completed.",
+        BackupFailureCodes.StagingDiskFull => "There is no space left in the backup computer's temporary folder.",
         _ => "The backup could not complete because of an internal error."
     };
     public static BackupExecutionConfiguration ToWire(BackupConfiguration c) => new()

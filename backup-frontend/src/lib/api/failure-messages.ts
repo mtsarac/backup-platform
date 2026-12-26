@@ -57,6 +57,7 @@ const messages: Record<string, string> = {
   get WalSegmentRemoved() { return tx('PostgreSQL sunucusu, fiziksel yedeğin hâlâ ihtiyaç duyduğu WAL dosyalarını sildi. Yedekleme bilgisayarında PostgreSQL yedekleme modunu "Streaming" yapın ya da sunucuda wal_keep_size değerini artırın.') },
   get SnapshotFailed() { return tx("Kaynağın anlık görüntüsü (snapshot) alınamadı.") },
   get StagingInvalid() { return tx("Staging dizini veya SQL Server dosya eşlemesi geçersiz.") },
+  get StagingDiskFull() { return tx("Yedekleme bilgisayarının geçici klasöründe yer kalmadı.") },
   get ResultRefused() { return tx("Sunucu sonucu kabul etmedi: yedekleme bilgisayarındaki program bu sunucuyla uyuşmuyor. Yedekleme programını güncelleyip işlemi yeniden başlatın.") },
   get download_result_refused() { return tx("Sunucu sonucu kabul etmedi: yedekleme bilgisayarındaki program bu sunucuyla uyuşmuyor. Yedekleme programını güncelleyip işlemi yeniden başlatın.") },
   get result_refused() { return tx("Sunucu sonucu kabul etmedi: yedekleme bilgisayarındaki program bu sunucuyla uyuşmuyor. Yedekleme programını güncelleyip işlemi yeniden başlatın.") },
@@ -235,8 +236,11 @@ const messages: Record<string, string> = {
   get not_rsa() { return tx("Yalnızca RSA genel anahtarları desteklenir.") },
   get too_weak() { return tx("RSA anahtarı en az 4096 bit olmalıdır.") },
 }
-export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'repairRefusal' | 'storageArea' | 'delivery'
+export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'repairRefusal' | 'storageArea' | 'delivery' | 'fileBackup'
 const scopedMessages: Record<ErrorScope, Record<string, string>> = {
+  fileBackup: {
+    get StagingInvalid() { return tx("Yedekleme programının geçici klasörüne yazılamadı.") },
+  },
   delivery: {
     get timeout() { return tx('Bildirim gönderimi zaman aşımına uğradı. Biraz sonra yeniden deneyin.') },
     get network_denied() { return tx('Sunucuya erişim ağ güvenlik politikası tarafından engellendi. Platform yöneticisine başvurun.') },
@@ -445,6 +449,8 @@ const guidance: Record<string, { dataImpact?: () => string; action?: () => strin
   subscription_expired: { action: () => tx("Yeni bir plan atayın.") },
   subscription_not_found: { action: () => tx("Önce bir plan atayın.") },
   StorageScopeNotConfigured: { action: () => tx("Platform yöneticisinden merkezi depolama ayarını düzeltmesini isteyin.") },
+  FileAccessDenied: { action: () => tx('Yedekleme bilgisayarında bu dosya veya klasörün okuma izinlerini kontrol edin.') },
+  FileTargetNotWritable: { action: () => tx('Yedekleme bilgisayarında hedef klasörün yazma izinlerini kontrol edin veya farklı bir konum seçin.') },
 }
 const guided = (key: string) => Object.hasOwn(guidance, key) ? { dataImpact: guidance[key]!.dataImpact?.(), action: guidance[key]!.action?.() } : undefined
 const nextStep = (kind: FailureAction | undefined) => kind && kind !== 'retry' ? actionSentence(kind) : undefined
@@ -472,7 +478,8 @@ function describeCode(code: string | null | undefined, scope?: ErrorScope): Erro
   const key = code ?? ''
   if (key && !knownMessage(key, scope)) return { what, actionKind: 'retry', technical, banner: true }
   const actionKind = isCertificateCode(key) ? undefined : classOfCode.get(key) ?? (scope === 'restore' ? 'retry' : undefined)
-  return { what, ...(guided(key) ?? { action: nextStep(actionKind) }), actionKind, technical, banner: true }
+  const resolvedKey = canonicalCode(key, scope)
+  return { what, ...(guided(key) ?? guided(resolvedKey) ?? { action: nextStep(actionKind) }), actionKind, technical, banner: true }
 }
 
 export function accessDenied(what: string): ErrorDescription {

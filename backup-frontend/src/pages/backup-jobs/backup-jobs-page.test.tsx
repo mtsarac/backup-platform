@@ -81,7 +81,7 @@ it('shows the jobs in a table with name, computer, database, status, last and ne
   succeeded = { 'job-a': '2026-11-19T10:00:00Z' }
   mount()
   await ready()
-  expect(screen.getAllByRole('columnheader').map(item => item.textContent)).toEqual(['Ad', 'Durum', 'Bilgisayar', 'Veritabanı', 'Son yedek', 'Sonraki yedek', 'Oluşturulma', 'İşlemler'])
+  expect(screen.getAllByRole('columnheader').map(item => item.textContent)).toEqual(['Ad', 'Durum', 'Bilgisayar', 'Kaynak', 'Son yedek', 'Sonraki yedek', 'Oluşturulma', 'İşlemler'])
   const row = screen.getByRole('row', { name: /Muhasebe/ })
   const cells = within(row).getAllByRole('cell')
   expect(within(cells[0]!).getByRole('link', { name: 'Muhasebe' })).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs/job-a')
@@ -257,21 +257,36 @@ it('offers the computer filter only with more than one computer, and filters by 
   expect(location()).toHaveTextContent('agent=agent-b')
 })
 
-it('offers the database type filter with the engines that are present', async () => {
+it('offers the source type filter with the engines that are present', async () => {
   vi.mocked(getBackupJobs).mockResolvedValue([makeJob('job-a', 'A', 1), makeJob('job-b', 'B', 2, onDatabase('crm', 'postgres'))])
   mount()
   await ready()
-  await userEvent.click(filter('Veritabanı türü'))
+  await userEvent.click(filter('Kaynak türü'))
   expect((await screen.findAllByRole('button', { name: /^(Tümü|SQL Server|PostgreSQL)/ })).map(option => option.textContent?.replace(/\d+$/, ''))).toEqual(['Tümü', 'SQL Server', 'PostgreSQL'])
   await userEvent.click(await screen.findByRole('button', { name: 'PostgreSQL' }))
   expect(names()).toEqual(['B'])
   expect(location()).toHaveTextContent('engine=postgres')
 })
 
-it('has no database type filter when every job uses the same engine', async () => {
+it('has no source type filter when every job uses the same engine', async () => {
   mount()
   await ready()
-  expect(screen.queryByRole('combobox', { name: 'Veritabanı türü' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('combobox', { name: 'Kaynak türü' })).not.toBeInTheDocument()
+})
+
+it('shows source labels instead of database labels in details for file backup jobs', async () => {
+  vi.mocked(getBackupJobs).mockResolvedValue([makeJob('job-files', 'Belgeler Yedeği', 1, { configuration: { ...savedJob.configuration, engine: 'file-system', database: 'Belgeler' } })])
+  const { container } = mount()
+  await ready()
+  expect(header('Kaynak')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'İşlemler - Belgeler Yedeği' }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
+  expect(screen.getByText('Kaynak türü')).toBeInTheDocument()
+  expect(screen.queryByText('Veritabanı türü')).not.toBeInTheDocument()
+  expect(screen.queryByText('Sunucu')).not.toBeInTheDocument()
+  expect(screen.queryByText('Bağlantı noktası')).not.toBeInTheDocument()
+  const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
+  expect(result.violations.map(violation => violation.id)).toEqual([])
 })
 
 it('ignores a filter value in the URL that the list does not offer', async () => {

@@ -24,6 +24,8 @@ public static class FileErrorClassification
     private const int WinLockViolation = unchecked((int)0x80070021);
     private const int WinDiskFull = unchecked((int)0x80070070);
     private const int WinHandleDiskFull = unchecked((int)0x80070027);
+    private const int WinDiskQuota = unchecked((int)0x8007050F);
+    private const int PosixEwouldblock = 11;
     private const int PosixEperm = 1;
     private const int PosixEacces = 13;
     private const int PosixEbusy = 16;
@@ -46,26 +48,26 @@ public static class FileErrorClassification
         or IOException { HResult: WinAccessDenied or WinWriteProtect or PosixEacces or PosixEperm or PosixErofs };
 
     public static bool IsFileLocked(Exception error) => error is FileAccessFailureException { Kind: FileFailureKind.Locked }
-        or IOException { HResult: WinSharingViolation or WinLockViolation or PosixEtxtbsy or PosixEbusy };
-
+        or IOException { HResult: WinSharingViolation or WinLockViolation or PosixEtxtbsy or PosixEbusy or PosixEwouldblock };
     public static bool IsDiskFull(Exception error) => error is FileAccessFailureException { Kind: FileFailureKind.DiskFull }
-        or IOException { HResult: WinDiskFull or WinHandleDiskFull or PosixEnospc or PosixEdquot };
+        or IOException { HResult: WinDiskFull or WinHandleDiskFull or WinDiskQuota or PosixEnospc or PosixEdquot };
 
     public static string? SanitizeRelativePath(string? relativePath, int maxLength = 256)
     {
         if (string.IsNullOrWhiteSpace(relativePath) || maxLength <= 0) return null;
-        var chars = new char[relativePath.Length];
+        var clipped = relativePath.Length <= maxLength ? relativePath
+            : char.IsHighSurrogate(relativePath[maxLength - 1]) ? relativePath[..(maxLength - 1)] : relativePath[..maxLength];
+        var chars = new char[clipped.Length];
         var length = 0;
-        foreach (var ch in relativePath)
+        foreach (var ch in clipped)
         {
-            if (char.IsControl(ch)) continue;
+            if (char.IsControl(ch) || char.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.Format) continue;
             chars[length++] = ch == '\\' ? '/' : ch;
         }
-        var cleaned = new string(chars, 0, length).TrimStart('/');
+        var cleaned = new string(chars, 0, length).Trim('/');
         if (string.IsNullOrWhiteSpace(cleaned)) return null;
         if (cleaned.Contains(':') || Path.IsPathRooted(cleaned)) return null;
-        if (cleaned.Split('/').Any(segment => segment == "..")) return null;
-        if (cleaned.Length <= maxLength) return cleaned;
-        return char.IsHighSurrogate(cleaned[maxLength - 1]) ? cleaned[..(maxLength - 1)] : cleaned[..maxLength];
+        if (cleaned.Split('/').Any(segment => segment is "." or "..")) return null;
+        return cleaned;
     }
 }

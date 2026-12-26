@@ -467,6 +467,8 @@ describe('in-app notifications', () => {
     ['FileAccessDenied', 'yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı', 'a file or folder to back up could not be read because of missing permissions'],
     ['FileLocked', 'yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı', 'a file to back up could not be read because another program is using it'],
     ['FileBackupFailed', 'dosya yedekleme işlemi tamamlanamadı', 'the file backup could not be completed'],
+    ['StagingInvalid', 'yedekleme programının geçici klasörüne yazılamadı', "could not write to the backup program's temporary folder"],
+    ['StagingDiskFull', 'yedekleme bilgisayarının geçici klasöründe yer kalmadı', "there is no space left in the backup computer's temporary folder"],
   ])('renders file backup failure reason %s in Turkish and English', async (code, expectedTr, expectedEn) => {
     const user = userEvent.setup()
     records = [{ ...first, id: `file-${code}`, facts: { code, agentName: 'prod-pc', runId: 'run-9' } }]

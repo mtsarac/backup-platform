@@ -49,6 +49,10 @@ public sealed class NotificationMessageFormatterTests
     [InlineData(BackupPlatform.Domain.Backups.BackupFailureCodes.FileLocked, NotificationLanguage.English, "a file to back up could not be read because another program is using it")]
     [InlineData(BackupPlatform.Domain.Backups.BackupFailureCodes.FileBackupFailed, NotificationLanguage.Turkish, "dosya yedekleme işlemi tamamlanamadı")]
     [InlineData(BackupPlatform.Domain.Backups.BackupFailureCodes.FileBackupFailed, NotificationLanguage.English, "the file backup could not be completed")]
+    [InlineData(BackupPlatform.Domain.Backups.BackupFailureCodes.StagingDiskFull, NotificationLanguage.Turkish, "yedekleme bilgisayarının geçici klasöründe yer kalmadı")]
+    [InlineData(BackupPlatform.Domain.Backups.BackupFailureCodes.StagingDiskFull, NotificationLanguage.English, "there is no space left in the backup computer's temporary folder")]
+    [InlineData(BackupPlatform.Domain.Backups.BackupFailureCodes.StagingInvalid, NotificationLanguage.Turkish, "yedekleme programının geçici klasörüne yazılamadı")]
+    [InlineData(BackupPlatform.Domain.Backups.BackupFailureCodes.StagingInvalid, NotificationLanguage.English, "could not write to the backup program's temporary folder")]
     public void File_backup_failure_codes_render_consistent_texts(string code, NotificationLanguage language, string expected)
     {
         var work = Work(NotificationChannelKind.Email, "a@example.com", type: NotificationEventTypes.BackupFailed,

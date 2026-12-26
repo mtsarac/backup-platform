@@ -41,19 +41,20 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
                         $"The staging directory has {free} bytes free but the backup needs at least {needed:0} bytes ({stagingSpaceMultiplier}x the {size} byte selection). No backup was started.",
                         BackupFailureCause.StagingInvalid) { StagingNeededBytes = needed >= long.MaxValue ? long.MaxValue : (long)needed, StagingAvailableBytes = free });
             }
-            catch (Exception error) when (error is FileAccessFailureException or UnauthorizedAccessException or IOException && error is not (FileNotFoundException or DirectoryNotFoundException or System.IO.InvalidDataException))
+            catch (FileAccessFailureException error)
             {
                 var (reason, cause) = FailureOf(error);
                 items.Add(new(BackupPreCheckIds.StagingDiskSpace, BackupPreCheckStatus.Failed, reason,
                     "The selected files could not be inspected before backup.", cause)
                 {
-                    FailureDetail = FileErrorClassification.SanitizeRelativePath((error as FileAccessFailureException)?.RelativePath)
+                    FailureDetail = FileErrorClassification.SanitizeRelativePath(error.RelativePath)
                 });
             }
-            catch (Exception error) when (error is IOException or ArgumentException or System.IO.InvalidDataException or OverflowException)
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException or IOException or UnauthorizedAccessException or ArgumentException or System.IO.InvalidDataException or OverflowException)
             {
-                items.Add(new(BackupPreCheckIds.StagingDiskSpace, BackupPreCheckStatus.Failed, "file-source-unavailable",
-                    "The selected files could not be inspected before backup.", BackupFailureCause.InvalidConfiguration));
+                var (reason, cause) = FailureOf(error);
+                items.Add(new(BackupPreCheckIds.StagingDiskSpace, BackupPreCheckStatus.Failed, reason,
+                    "The selected files could not be inspected before backup.", cause));
             }
         }
         foreach (var capability in request.RequestedCapabilities)
@@ -117,20 +118,8 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         cancellationToken.ThrowIfCancellationRequested();
         if (request.Mode == DatabaseRestoreMode.IsolatedVerification)
             return Task.FromResult(Failed("unsupported", "File archives are verified by their manifest; database verification mode does not apply."));
-        var report = CheckSource(connection, credential, request.DatabaseName, forRestore: true);
-        if (!report.CanProceed) return Task.FromResult(report);
-        var items = report.Items.ToList();
-        try
-        {
-            archives.CheckTargetWritable(roots[request.DatabaseName].RootDirectory, request.Files?.RelativeDirectory ?? "");
-            items.Add(new("file-system.target-writable", BackupPreCheckStatus.Passed, "target-writable", "The restore target folder is writable."));
-        }
-        catch (Exception error) when (error is FileAccessFailureException or IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            var (reasonCode, message) = RestorePreCheckFailureOf(error);
-            items.Add(new("file-system.target-writable", BackupPreCheckStatus.Failed, reasonCode, message));
-        }
-        return Task.FromResult(new BackupPreCheckReport(items));
+        return Task.FromResult(CheckRestoreTarget(CheckSource(connection, credential, request.DatabaseName, forRestore: true),
+            roots[request.DatabaseName].RootDirectory, request.Files));
     }
 
     public async Task<RestoreInspectionResult> InspectBackupAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, RestoreInspectionRequest request, CancellationToken cancellationToken)
@@ -159,7 +148,8 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
     {
         cancellationToken.ThrowIfCancellationRequested();
         var report = request.Mode == DatabaseRestoreMode.IsolatedVerification ? Failed("unsupported", "Database verification mode is unavailable for file archives.")
-            : CheckSource(connection, credential, request.DatabaseName, forRestore: true);
+            : CheckRestoreTarget(CheckSource(connection, credential, request.DatabaseName, forRestore: true),
+                roots[request.DatabaseName].RootDirectory, request.Files);
         return Task.FromResult(new RestorePlanResult(report, report.CanProceed ? new([], new(Instance, null, null, false, null)) : null));
     }
 
@@ -193,6 +183,47 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         }
     }
 
+    private BackupPreCheckReport CheckRestoreTarget(BackupPreCheckReport report, string rootDirectory, FileRestoreSelection? files)
+    {
+        if (!report.CanProceed) return report;
+        var items = report.Items.ToList();
+        try
+        {
+            var relativeDirectory = files?.RelativeDirectory ?? "";
+            var folders = files?.Paths is { Count: > 0 } paths ? paths : ExistingSubfolders(rootDirectory);
+            archives.CheckTargetWritable(rootDirectory, relativeDirectory);
+            archives.CheckRestoreTargetFoldersWritable(rootDirectory, relativeDirectory, folders);
+            items.Add(new("file-system.target-writable", BackupPreCheckStatus.Passed, "target-writable", "The restore target folder is writable."));
+        }
+        catch (Exception error) when (error is FileAccessFailureException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            var (reasonCode, message) = RestorePreCheckFailureOf(error);
+            items.Add(new("file-system.target-writable", BackupPreCheckStatus.Failed, reasonCode, message));
+        }
+        return new(items);
+    }
+
+    private static IReadOnlyList<string> ExistingSubfolders(string root, int maxFolders = 1000)
+    {
+        var result = new List<string>();
+        var queue = new Queue<string>();
+        queue.Enqueue("");
+        while (queue.TryDequeue(out var directory) && result.Count < maxFolders)
+        {
+            var path = directory.Length == 0 ? root : Path.Combine(root, directory);
+            foreach (var entry in Directory.EnumerateDirectories(path))
+            {
+                if (result.Count >= maxFolders) break;
+                if ((File.GetAttributes(entry) & FileAttributes.ReparsePoint) != 0) continue;
+                var relative = directory.Length == 0 ? Path.GetFileName(entry) : directory + "/" + Path.GetFileName(entry);
+                result.Add(relative);
+                queue.Enqueue(relative);
+            }
+        }
+        return result;
+    }
+
+
     private BackupPreCheckReport CheckSource(DatabaseConnectionSettings connection, DatabaseCredential credential, string reference, bool forRestore = false)
     {
         try
@@ -211,7 +242,8 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
                 var (reasonCode, message) = RestorePreCheckFailureOf(error);
                 return new([new("file-system.source", BackupPreCheckStatus.Failed, reasonCode, message)]);
             }
-            var (reason, cause) = FailureOf(error);
+            var sourceError = new FileAccessFailureException(FileErrorClassification.Classify(error), null, "The configured file source cannot be accessed.", error);
+            var (reason, cause) = FailureOf(sourceError);
             return new([new("file-system.source", BackupPreCheckStatus.Failed, reason, "The configured file source cannot be accessed.", cause)]);
         }
         catch (ArgumentException)
@@ -231,11 +263,14 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         SnapshotException { Kind: SnapshotFailureKind.AccessDenied } => ("snapshot-access-denied", BackupFailureCause.PermissionDenied),
         SnapshotException { Kind: SnapshotFailureKind.InvalidConfiguration } => ("snapshot-invalid-configuration", BackupFailureCause.InvalidConfiguration),
         SnapshotException => ("snapshot-failed", BackupFailureCause.SnapshotFailed),
-        Exception e when FileErrorClassification.IsAccessDenied(e) => ("file-access-denied", BackupFailureCause.FileAccessDenied),
-        Exception e when FileErrorClassification.IsFileLocked(e) => ("file-locked", BackupFailureCause.FileLocked),
+        FileAccessFailureException { Kind: FileFailureKind.AccessDenied } => ("file-access-denied", BackupFailureCause.FileAccessDenied),
+        FileAccessFailureException { Kind: FileFailureKind.Locked } => ("file-locked", BackupFailureCause.FileLocked),
+        FileAccessFailureException { Kind: FileFailureKind.DiskFull } => ("staging-disk-full", BackupFailureCause.StagingDiskFull),
+        FileAccessFailureException => ("file-backup-failed", BackupFailureCause.FileBackupFailed),
         ArgumentException or FileNotFoundException or DirectoryNotFoundException or System.IO.InvalidDataException => ("file-backup-failed", BackupFailureCause.InvalidConfiguration),
         OperationCanceledException => ("file-backup-failed", BackupFailureCause.Timeout),
-        _ => ("file-backup-failed", BackupFailureCause.FileBackupFailed)
+        IOException e when FileErrorClassification.IsDiskFull(e) => ("staging-disk-full", BackupFailureCause.StagingDiskFull),
+        _ => ("file-backup-failed", BackupFailureCause.StagingInvalid)
     };
 
     private static string RestoreReasonCodeOf(FileFailureKind kind) => kind switch

@@ -34,7 +34,7 @@ export function FileSourceGroup({ configuration, errors, onChange, agentId, brow
   const files = configuration.files ?? defaultFiles
   const snapshotsOn = isFeatureEnabled('windowsVss') || isFeatureEnabled('linuxSnapshots')
   const pathError = (field: string) => Object.entries(errors).find(([key]) => key === field || key.startsWith(`${field}[`) || key.startsWith(`${field}.`))?.[1]
-  const hint = <p className="text-sm text-muted-foreground md:col-span-2">{tx('Klasör ve dosyaları işaretleyerek seçin; seçim bu bilgisayardan alınır. İzinler ve SHA-256 manifesti arşivde korunur. Canlı dosya değişiklikleri yedeği durdurur.')}{snapshotsOn && ' ' + tx('Noktasal görünüm için yapılandırılmış snapshot kaynağı kullanın.')}</p>
+  const hint = <p className="text-sm text-muted-foreground md:col-span-2">{tx('Klasör ve dosyaları işaretleyerek seçin; seçim bu bilgisayardan alınır. Dosya izinleri ve bütünlük bilgisi yedekte korunur. Yedekleme sırasında değişen dosyalar yedeği durdurur.')}{snapshotsOn && ' ' + tx('Noktasal görünüm için yapılandırılmış snapshot kaynağı kullanın.')}</p>
   if (!agentId || !browseSupported) return <FormGrid><Notice tone="info" title={tx('Dosya taraması bu bilgisayarda kullanılamıyor')}>{tx('Dosya ve klasör seçmek için bu bilgisayarın dosya taramasını desteklemesi gerekir. Bilgisayarın yeteneklerini Bilgisayarlar sayfasından kontrol edin.')}</Notice>{hint}</FormGrid>
   return <FormGrid>
     <FileTreePicker agentId={agentId} reference={configuration.database} error={pathError('configuration.database') ?? errors['configuration.database']}

@@ -391,7 +391,7 @@ describe('run detail controls and attention', () => {
     expect(result.violations).toEqual([])
   })
 
-  it('shows file permission wording and the unreadable relative path for a failed file backup', async () => {
+  it('shows file permission wording, guidance, source labels, single retry button, and unreadable path for a failed file backup', async () => {
     const base = makeRun()
     state.query.data = makeRun({
       status: 'Failed',
@@ -403,11 +403,55 @@ describe('run detail controls and attention', () => {
     const { container } = renderDetail()
     const alert = within(screen.getByRole('alert'))
     expect(alert.getByText(/Yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı\./)).toBeInTheDocument()
-    expect(alert.getByText('Okunamayan dosya: secret.txt')).toBeInTheDocument()
+    expect(alert.getByText(/Yedekleme bilgisayarında bu dosya veya klasörün okuma izinlerini kontrol edin\./)).toBeInTheDocument()
+    expect(alert.getByText('Okunamayan dosya veya klasör: secret.txt')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Yeniden dene' })).toHaveLength(1)
+    expect(screen.getByText('Kaynak').closest('div')).toHaveTextContent('Belgeler')
+    expect(screen.queryByText('Veritabanı')).not.toBeInTheDocument()
     expect(screen.queryByText(/SQL Server/i)).not.toBeInTheDocument()
     expect(await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }).then((result) => result.violations)).toEqual([])
     fireEvent.click(screen.getByRole('tab', { name: /^Denemeler/ }))
-    expect(screen.getByText('Okunamayan dosya: secret.txt')).toBeInTheDocument()
+    expect(screen.getByText('Okunamayan dosya veya klasör: secret.txt')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Teknik ayrıntılar' }))
+    const region = screen.getByRole('region', { name: 'Yedekleme denemesi ayrıntıları' })
+    await userEvent.click(within(region).getByRole('button', { name: 'Teknik ayrıntılar' }))
+    const details = within(screen.getByRole('region', { name: 'Teknik ayrıntılar' }))
+    expect(details.getByText('Kaynak türü:')).toBeInTheDocument()
+    expect(details.queryByText('Veritabanı motoru:')).not.toBeInTheDocument()
+  })
+
+  it('uses file-backup staging wording without SQL Server in summary, attempts and retry pending', async () => {
+    const base = makeRun()
+    state.query.data = makeRun({
+      status: 'Failed',
+      reasonCode: 'StagingInvalid',
+      configuration: { ...base.configuration, engine: 'file-system', database: 'Belgeler' },
+      attempts: [{ ...base.attempts[0]!, status: 'Failed', reasonCode: 'StagingInvalid' }],
+    })
+    const { container, unmount } = renderDetail()
+    expect(screen.getByText(/Yedekleme programının geçici klasörüne yazılamadı\./)).toBeInTheDocument()
+    expect(screen.queryByText(/SQL Server/i)).not.toBeInTheDocument()
+    expect(await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }).then((result) => result.violations)).toEqual([])
+    fireEvent.click(screen.getByRole('tab', { name: /^Denemeler/ }))
+    expect(screen.getByText(/Yedekleme programının geçici klasörüne yazılamadı\./)).toBeInTheDocument()
+    expect(screen.queryByText(/SQL Server/i)).not.toBeInTheDocument()
+    unmount()
+
+    state.query.data = makeRun({
+      status: 'RetryPending',
+      configuration: { ...base.configuration, engine: 'file-system', database: 'Belgeler' },
+      retry: { ...base.retry, lastFailureCode: 'StagingInvalid', nextAttemptAt: '2026-10-06T10:30:00Z' },
+    })
+    renderDetail()
+    expect(screen.getByText(/Yedekleme programının geçici klasörüne yazılamadı\./)).toBeInTheDocument()
+    expect(screen.queryByText(/SQL Server/i)).not.toBeInTheDocument()
+  })
+
+  it('renders only one retry button in the header for a failed run even when retryable', () => {
+    state.query.data = makeRun({ status: 'Failed', reasonCode: 'InternalError' })
+    renderDetail()
+    expect(screen.getAllByRole('button', { name: 'Yeniden dene' })).toHaveLength(1)
+    expect(within(screen.getByRole('alert')).queryByRole('button', { name: 'Yeniden dene' })).not.toBeInTheDocument()
   })
 })
 
