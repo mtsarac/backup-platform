@@ -42,7 +42,7 @@ export function FileRestoreWhatStep({ instancePrefix, tenantId, artifact, scope,
               {!pathsValid && <p className="text-sm text-destructive">{tx('En az bir dosya veya klasör seçin.')}</p>}
             </div>
           )}
-          <p className="text-sm text-muted-foreground">{tx("Seçilen klasörlerin altındaki dosyalar da geri yüklenir; arşivdeki göreli dizin yapısı korunur. Arşivde bulunmayan seçimler işlemi durdurur.")}</p>
+          <p className="text-sm text-muted-foreground">{tx("Seçtiğiniz klasörlerin içindeki her şey, klasör düzeniyle birlikte geri yüklenir.")}</p>
         </div>
       </Section>
 

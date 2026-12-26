@@ -282,7 +282,6 @@ export function BackupFileBrowser({
                             <Button
                               type="button"
                               variant="link"
-                              size="sm"
                               className="h-auto min-h-0 max-w-full justify-start px-0 py-0 text-left font-medium text-foreground"
                               onClick={() => navigateTo(entry.path)}
                             >
