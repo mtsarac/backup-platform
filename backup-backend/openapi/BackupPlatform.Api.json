@@ -11270,6 +11270,46 @@
         }
       }
     },
+    "/api/tenants/{tenantId}/backup-artifacts/{artifactId}/files/list": {
+      "post": {
+        "tags": [
+          "BackupFileBrowseEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "artifactId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupFileListRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupFileListResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/platform/tenants/{tenantId}/wrap-keys": {
       "get": {
         "tags": [
@@ -14131,6 +14171,98 @@
           },
           "encryptionPolicy": {
             "type": "string"
+          }
+        }
+      },
+      "BackupFileEntry": {
+        "required": [
+          "name",
+          "path",
+          "isFolder",
+          "sizeBytes",
+          "modifiedUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "isFolder": {
+            "type": "boolean"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "modifiedUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "BackupFileListRequest": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "default": ""
+          },
+          "search": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "default": 100
+          }
+        }
+      },
+      "BackupFileListResult": {
+        "required": [
+          "path",
+          "items",
+          "page",
+          "pageSize",
+          "totalCount"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupFileEntry"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skippedEntries": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -20505,6 +20637,13 @@
           "direct": {
             "type": "boolean",
             "default": false
+          },
+          "fileCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -20528,6 +20667,15 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "paths": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -26555,6 +26703,9 @@
     },
     {
       "name": "DownloadEndpoints"
+    },
+    {
+      "name": "BackupFileBrowseEndpoints"
     },
     {
       "name": "AgentDownloadEndpoints"

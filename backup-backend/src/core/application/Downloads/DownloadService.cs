@@ -14,8 +14,9 @@ namespace BackupPlatform.Application.Downloads;
 public sealed record ReplicaDownloadAvailability(Guid ReplicaId, string StorageProvider, string StorageTarget, bool Available, string? Reason);
 public sealed record DownloadAvailability(bool Available, string? Reason, IReadOnlyList<ReplicaDownloadAvailability> Replicas, string Checksum, long SizeBytes, string? Engine = DatabaseEngines.MsSql,
     string Format = BackupArtifact.PlainFormat);
-public sealed record PrepareDownloadRequest(Guid? ReplicaId = null, bool Decrypt = false, Guid? ShareId = null);
-public sealed record PreparedDownload(Guid SessionId, string DownloadUrl, string Filename, string Checksum, long SizeBytes, bool Decrypted = false, bool Direct = false);
+public sealed record PrepareDownloadRequest(Guid? ReplicaId = null, bool Decrypt = false, Guid? ShareId = null,
+    IReadOnlyList<string>? Paths = null);
+public sealed record PreparedDownload(Guid SessionId, string DownloadUrl, string Filename, string Checksum, long SizeBytes, bool Decrypted = false, bool Direct = false, int? FileCount = null);
 public sealed record DownloadStatus(Guid SessionId, string State, string? FailureCode, long TransferredBytes);
 public sealed class DownloadUnavailableException(string code) : Exception("The backup cannot be downloaded.") { public string Code { get; } = code; }
 
@@ -40,7 +41,8 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
             BackupArtifactEngine.Read(artifact.SourceMetadataJson), artifact.Format);
     }
 
-    public async Task<PreparedDownload?> PrepareAsync(TenantId tenantId, Guid artifactId, Guid userId, PrepareDownloadRequest request, CancellationToken cancellationToken)
+    public async Task<PreparedDownload?> PrepareAsync(TenantId tenantId, Guid artifactId, Guid userId, PrepareDownloadRequest request, CancellationToken cancellationToken,
+        string? filenameOverride = null, IReadOnlyDictionary<string, object?>? selectionDetails = null, int? fileCount = null)
     {
         DownloadAuthorizationResult? auth = null;
         if (centralAuth is not null)
@@ -54,7 +56,8 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
         }
         var availability = await GetAvailabilityAsync(tenantId, artifactId, cancellationToken, reportMissing: true);
         if (availability is null) return null;
-        var decrypt = auth?.IsPlatformAdmin == true ? availability.Format == BackupArtifact.BpeFormat : request.Decrypt;
+        var decrypt = request.Paths is not null ? availability.Format == BackupArtifact.BpeFormat
+            : auth?.IsPlatformAdmin == true ? availability.Format == BackupArtifact.BpeFormat : request.Decrypt;
         BackupArtifact? artifact = null;
         async Task<PreparedDownload?> RefuseAsync(string reason)
         {
@@ -84,12 +87,14 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
         var directAgent = directProvider ? await agentSource.SelectAgentAsync(tenantId, replica, cancellationToken) : null;
         if (directProvider && directAgent is null) return await RefuseAsync("DirectPathUnavailable");
         var extension = availability.Engine switch { DatabaseEngines.PostgreSql => "dump", DatabaseEngines.MsSql => "bak", DatabaseEngines.FileSystem => "zip", _ => "bin" };
-        var filename = $"backup-{artifactId:N}.{extension}" + (availability.Format == BackupArtifact.BpeFormat && !decrypt ? ".bpe" : string.Empty);
+        var filename = filenameOverride ?? $"backup-{artifactId:N}.{extension}" + (availability.Format == BackupArtifact.BpeFormat && !decrypt ? ".bpe" : string.Empty);
         var session = await store.CreateAsync(new DownloadCreateCommand(tenantId, artifactId, selected.ReplicaId, userId, filename, time.GetUtcNow(), SessionLifetime,
-            decrypt, directAgent, auth is not null ? auth.AuthorizedShareId : request.ShareId), cancellationToken);
+            decrypt, directAgent, auth is not null ? auth.AuthorizedShareId : request.ShareId, selectionDetails, request.Paths is not null), cancellationToken);
         if (session is null) throw new DownloadUnavailableException("replica_unavailable");
         var url = $"/api/tenants/{tenantId.Value}/backup-artifacts/{artifactId}/downloads/{session.Id}/content";
-        return new PreparedDownload(session.Id, url, filename, decrypt ? artifact.SourceChecksum : session.Checksum, session.SizeBytes, decrypt, session.AgentId is not null);
+        return new PreparedDownload(session.Id, url, filename, decrypt && request.Paths is null ? artifact.SourceChecksum : session.Checksum,
+            session.SizeBytes, decrypt, session.AgentId is not null,
+            fileCount);
     }
 
     public async Task<DownloadSession?> GetOwnedAsync(TenantId tenantId, Guid artifactId, Guid sessionId, Guid userId, CancellationToken cancellationToken)
@@ -103,7 +108,10 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
         return session;
     }
 
-    public async Task<(Stream Stream, DownloadSession Session)> OpenReadWithFallbackAsync(DownloadSession session, CancellationToken cancellationToken)
+    public Task<(Stream Stream, DownloadSession Session)> OpenReadWithFallbackAsync(DownloadSession session, CancellationToken cancellationToken, bool verifyFull = true, bool centralOnly = false) =>
+        OpenReadWithFallbackCoreAsync(session, cancellationToken, verifyFull, centralOnly);
+
+    private async Task<(Stream Stream, DownloadSession Session)> OpenReadWithFallbackCoreAsync(DownloadSession session, CancellationToken cancellationToken, bool verifyFull, bool centralOnly)
     {
         if (session.AgentId is not null || StorageProviderTypes.AgentExecuted(session.StorageProvider))
             throw new DownloadUnavailableException("DirectPathUnavailable");
@@ -116,7 +124,8 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
                 (replica.Status == BackupReplicaStatus.Available ||
                     replica.Id == session.ReplicaId && replica.Status == BackupReplicaStatus.DeletePending) &&
                 replica.VerificationState == "Verified" && replica.Checksum == session.Checksum && replica.SizeBytes == session.SizeBytes &&
-                (replica.Id == session.ReplicaId || replica.ExecutionLocation == BackupStorageExecutionLocation.Backend))
+                (replica.Id == session.ReplicaId || replica.ExecutionLocation == BackupStorageExecutionLocation.Backend)
+                && (!centralOnly || replica.StorageProvider == "central"))
             .OrderBy(replica => replica.Id == session.ReplicaId ? 0 : 1)
             .ThenBy(replica => ReplicaRepairSourceEvaluator.GetProviderPriority(replica.StorageProvider))
             .ThenByDescending(replica => replica.CreatedAt);
@@ -145,7 +154,7 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
                     if (provider is null || !provider.Capabilities.Supports(StorageCapabilityIds.Read)) continue;
                     stream = await provider.OpenReadAsync(new StorageObjectKey(session.Key), cancellationToken);
                 }
-                if (stream.CanSeek) await VerifyAsync(stream, session, cancellationToken);
+                if (verifyFull && stream.CanSeek) await VerifyAsync(stream, session, cancellationToken);
                 return (stream, session);
             }
             catch (Exception exception) when (exception is StorageException or IOException or UnauthorizedAccessException)

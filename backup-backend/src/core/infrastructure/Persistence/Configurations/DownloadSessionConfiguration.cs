@@ -27,6 +27,7 @@ internal sealed class DownloadSessionConfiguration : IEntityTypeConfiguration<Do
         builder.HasOne<BackupReplica>().WithMany().HasForeignKey(session => new { session.ReplicaId, session.TenantId })
             .HasPrincipalKey(replica => new { replica.Id, replica.TenantId }).OnDelete(DeleteBehavior.Restrict);
         builder.Property(session => session.Decrypted).HasDefaultValue(false);
+        builder.Property(session => session.IsSelection).HasDefaultValue(false);
         builder.HasIndex(session => session.ReplicaId).HasDatabaseName("ix_download_sessions_active").HasFilter("\"ReleasedAt\" IS NULL");
         builder.HasIndex(session => session.ExpiresAt).HasDatabaseName("ix_download_sessions_expiry").HasFilter("\"ReleasedAt\" IS NULL");
         builder.HasIndex(session => new { session.TenantId, session.AgentId, session.State });

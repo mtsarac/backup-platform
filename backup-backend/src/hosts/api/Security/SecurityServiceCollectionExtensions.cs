@@ -194,6 +194,9 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<IDownloadPlatformStore, PostgreSqlDownloadPlatformStore>();
         services.AddScoped<DownloadService>();
         services.AddScoped<DownloadStreamer>();
+        services.TryAddSingleton(_ => new BackupPlatform.Api.Downloads.BackupArchiveIndexCache());
+        services.TryAddSingleton<BackupPlatform.Api.Downloads.BackupArchiveLoadGate>();
+        services.TryAddSingleton(_ => new BackupPlatform.Api.Downloads.BackupSelectionRegistry());
         services.AddHostedService<DownloadExpiryWorker>();
         services.AddSingleton<ShareRevocationCancellationWorker>();
         services.AddHostedService(provider => provider.GetRequiredService<ShareRevocationCancellationWorker>());
