@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { DesktopRequiredError, runDesktopAction } from '@/lib/desktop-only'
 import { tx, useLanguage } from '@/lib/i18n'
 import { FormDialog } from '@/components/ui/form-dialog'
 import { Notice } from '@/components/ui/notice'
@@ -31,6 +32,7 @@ export function StorageConnectionDialog({ providerType, onClose, onCreated }: {
   const [created, setCreated] = useState<ConnectionView | null>(null)
   const [savedNames, setSavedNames] = useState<string[]>([])
   const [customName, setCustomName] = useState<string | null>(null)
+  const [widthError, setWidthError] = useState<unknown>(null)
   const google = providerType === 'google-drive'
   const config = useMemo(() => provider ? { ...initialFieldValues(provider.configFields, {}, provider.providerType), ...edits } : {}, [provider, edits])
   const credentials = provider ? activeSecretFields(provider.providerType, config, provider.secretFields) : []
@@ -43,31 +45,36 @@ export function StorageConnectionDialog({ providerType, onClose, onCreated }: {
   const testing = ops.test.isPending
   const failed = !testing && Boolean(created) && (test?.status === 'Failed' || Boolean(ops.test.error))
   const passed = !testing && Boolean(created) && test !== undefined && test.status !== 'Failed'
-  const saving = create.isPending || ops.update.isPending || ops.setSecret.isPending
+  const saving = create.isPending || ops.update.isPending || ops.setSecret.isPending || connect.isPending
+  const error = create.error ?? ops.update.error ?? ops.setSecret.error ?? connect.error ?? widthError
 
   useEffect(() => {
-    if (passed && created) onCreated(created)
+    if (passed && created) onCreated(outcome.status === 'connected' ? outcome.account : created)
   }, [passed, created, onCreated])
 
   async function fix(connection: ConnectionView) {
     if (!provider) return
     const values = buildSecretValues(credentials, secret)
-    setSecret({})
+    ops.update.reset()
+    ops.setSecret.reset()
     ops.test.reset()
+    setWidthError(null)
     try {
-      const saved = await saveConnectionDetails(ops, connection, { name: name.trim(), configuration: buildConfiguration(provider.configFields, config) }, values)
+      let saved = connection
+      await runDesktopAction(async () => { saved = await saveConnectionDetails(ops, connection, { name: name.trim(), configuration: buildConfiguration(provider.configFields, config) }, values) })
+      setSecret({})
       setCreated(saved)
       if (hasSecretInput(values)) setSavedNames(Object.keys(values))
       ops.test.mutate(saved)
-    } catch {
-      return
+    } catch (failure) {
+      if (failure instanceof DesktopRequiredError) setWidthError(failure)
     }
   }
 
   function submit() {
     if (!provider || !ready || saving || testing) return
     if (created) {
-      if (google) start(created)
+      if (google) { ops.test.reset(); start(outcome.status === 'connected' ? outcome.account : created) }
       else void fix(created)
       return
     }
@@ -94,7 +101,7 @@ export function StorageConnectionDialog({ providerType, onClose, onCreated }: {
     pendingLabel={testing ? tx('Bağlantı test ediliyor…') : tx('Ekleniyor…')}
     pending={saving || testing}
     disabled={!ready}
-    error={create.error ?? ops.update.error ?? ops.setSecret.error ?? connect.error}
+    error={error}
     errorScope="storageConnection"
     size={google ? 'lg' : 'xl'}
     onSubmit={submit}
@@ -107,11 +114,11 @@ export function StorageConnectionDialog({ providerType, onClose, onCreated }: {
         {created && <GoogleOAuthNotice outcome={outcome} />}
       </div>
       : <div className="grid items-start gap-5 sm:grid-cols-2">
-        <ProviderFields provider={provider} config={config} secret={secret} error={create.error} savedNames={savedNames}
+        <ProviderFields provider={provider} config={config} secret={secret} error={error} savedNames={savedNames}
           onConfig={(field, value) => setEdits(current => ({ ...current, [field]: value }))}
           onSecret={(field, value) => setSecret(current => ({ ...current, [field]: value }))} />
       </div>)}
-    {errorField(create.error) === 'name' && <NameRow name={name} editing invalid onEdit={() => setCustomName(name)} onChange={setCustomName} />}
+    {errorField(error) === 'name' && <NameRow name={name} editing invalid onEdit={() => setCustomName(name)} onChange={setCustomName} />}
     {failed && <ConnectionTestFailure test={test} google={google} />}
   </FormDialog>
 }

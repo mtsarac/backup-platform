@@ -32,6 +32,16 @@ describe('FormDialog', () => {
     open({ error: new ApiError(500) })
     expect(screen.getByRole('alert')).toHaveTextContent('Sunucu isteği tamamlayamadı. Daha sonra tekrar deneyin.')
   })
+
+  it('never closes on an outside press while idle', () => {
+    const onClose = vi.fn()
+    render(<FormDialog title="Yeni plan" submitLabel="Oluştur" pendingLabel="Oluşturuluyor…" pending={false} onSubmit={() => {}} onClose={onClose}><input aria-label="Ad" /></FormDialog>)
+    const backdrop = document.querySelector('.bg-scrim')!
+    fireEvent.pointerDown(backdrop)
+    fireEvent.click(backdrop)
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
 })
 
 describe('FormDialog keyboard containment', () => {

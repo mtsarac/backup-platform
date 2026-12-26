@@ -12,7 +12,7 @@ export function FormDialog({ title, description, submitLabel, pendingLabel, pend
 }) {
   useLanguage()
   function submit(event: FormEvent) { event.preventDefault(); event.stopPropagation(); if (!pending && !disabled) onSubmit() }
-  return <Dialog.Root open onOpenChange={(next) => { if (!next && !pending) onClose() }} disablePointerDismissal={pending}>
+  return <Dialog.Root open onOpenChange={(next, details) => { if (!next && !pending && (details.reason === 'close-press' || details.reason === 'escape-key')) onClose() }} disablePointerDismissal>
     <Dialog.Portal>
       <Dialog.Backdrop className="fixed inset-0 z-40 bg-scrim" />
       <DialogPopup size={size}>
