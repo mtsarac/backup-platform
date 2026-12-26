@@ -22,7 +22,8 @@ test('schedule can be configured in the UI and a scheduled Windows file job exec
 
     await page.goto(`/tenants/${active.tenantId}/backup-jobs/${uiJobId}`)
     await page.getByRole('button', { name: 'Değiştir: Zamanlama' }).click()
-    await page.getByLabel('Hazır zamanlamalar').selectOption('0 2 * * *')
+    await page.getByRole('button', { name: 'Değiştir - Tam yedek' }).click()
+    await page.getByRole('switch', { name: 'Tam yedek zamanlaması etkin' }).click()
     await page.getByRole('button', { name: 'Kaydet', exact: true }).click()
     await expect(page.getByText('Her gün 02:00')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Zamanlamayı durdur' })).toBeVisible()

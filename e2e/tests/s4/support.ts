@@ -10,7 +10,7 @@ import { state } from '../../state'
 const run = promisify(execFile)
 export const password = 'E2e-S4-Passw0rd!2026'
 export const quote = (value: string) => `'${value.replaceAll("'", "''")}'`
-export type Active = { tenantId: string; login: string; agentId: string }
+export type Active = { tenantId: string; login: string; agentId: string; name: string }
 export type DbCredential = { user: string; password: string; port: number }
 
 /** Runs PowerShell on the Windows VM; never echoes the script, which may carry credentials. */
@@ -34,7 +34,7 @@ export async function activeAgent(): Promise<Active> {
     const agents = await api.call('GET', `/api/tenants/${tenant.tenantId}/agents`)
     await api.dispose()
     const agent = agents.find((item: { connectivity: string }) => item.connectivity === 'online')
-    if (agent) return { tenantId: tenant.tenantId, login, agentId: agent.agentId }
+    if (agent) return { tenantId: tenant.tenantId, login, agentId: agent.agentId, name: agent.hostName }
   }
   throw new Error('An enrolled, online S4 Windows agent is required')
 }
@@ -164,7 +164,6 @@ export async function discoverConfigureAndRun(page: Page, active: Active, engine
   await page.getByLabel('İş adı').fill(name)
   await page.getByRole('button', { name: 'İleri' }).click()
   await page.getByRole('button', { name: 'İleri' }).click()
-  await page.getByRole('button', { name: 'Elle çalıştır' }).click()
   await page.getByRole('button', { name: 'İleri' }).click()
   await page.getByRole('button', { name: 'Kaydet', exact: true }).click()
   await page.getByRole('link', { name, exact: true }).click()
@@ -173,14 +172,32 @@ export async function discoverConfigureAndRun(page: Page, active: Active, engine
   await expect(page.getByRole('link', { name: 'Geri yükle', exact: true })).toBeVisible({ timeout: 120_000 })
 }
 
+/** Creates a manual file job through the current wizard (source: kind radios -> file tree picker). */
+export async function createFileJobViaWizard(page: Page, active: Active, name: string, reference: 's4files' | 's4vss', file: string) {
+  await page.goto(`/tenants/${active.tenantId}/backup-jobs/new`)
+  await page.getByRole('radio', { name: /Dosya ve klasörler/ }).check()
+  await page.getByLabel('İş adı').fill(name)
+  await page.getByRole('combobox', { name: 'Yedekleme bilgisayarı' }).click()
+  await page.getByRole('option', { name: new RegExp(active.name) }).click()
+  await page.getByRole('combobox', { name: 'Kaynak klasörü' }).click()
+  await page.getByRole('option', { name: reference, exact: true }).click()
+  await page.getByRole('button', { name: `Aç: ${reference} klasörü` }).click()
+  await page.getByRole('tree', { name: 'Dosya ve klasörler' }).getByRole('checkbox', { name: file, exact: true }).check({ timeout: 60_000 })
+  for (let i = 0; i < 4 && !(await page.getByRole('heading', { name: /Adım 4 \/ 4/ }).isVisible()); i++) {
+    await page.getByRole('button', { name: 'İleri' }).click()
+  }
+  await expect(page.getByRole('heading', { name: /Adım 4 \/ 4/ })).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Kaydet', exact: true }).click()
+}
+
 /** Seeds a file job on the S4 file source through the API; `cron` makes it scheduled, otherwise it is manual. */
 export async function seedFileJob(active: Active, name: string, path: string, cron?: string): Promise<string> {
   const api = await Api.signIn({ login: active.login, password })
   try {
     const job = await api.call('POST', `/api/tenants/${active.tenantId}/backup-jobs`, {
       name, agentId: active.agentId, overlapPolicy: 'Skip',
-      ...(cron ? { schedule: { enabled: true, cronExpression: cron, timeZone: 'UTC', missedRunGraceSeconds: 1800, overlapPolicy: 'Skip' } } : {}),
-      configuration: { engine: 'file-system', database: 's4files', host: 'localhost', port: null, integratedSecurity: true, databaseCredentialReference: null, encrypt: false, trustServerCertificate: false, stagingReference: 'default', storagePrefix: '', copyOnly: true, checksumPolicy: 'Required', compressionPolicy: 'Preferred', requiredVerifiedReplicaCount: 1, encryptionPolicy: 'Off', files: { paths: [path], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' }, destinations: [{ storageProvider: 'local', storageConnectionId: null, storageExecutionLocation: 'Agent', isPrimary: true, storageTarget: 'default' }] },
+      ...(cron ? { plan: { entries: [{ backupType: 'Full', schedule: { enabled: true, cronExpression: cron, timeZone: 'UTC', missedRunGraceSeconds: 1800 } }] } } : {}),
+      configuration: { engine: 'file-system', database: 's4files', host: 'localhost', port: null, integratedSecurity: true, databaseCredentialReference: null, encrypt: false, trustServerCertificate: false, stagingReference: 'default', storagePrefix: '', copyOnly: true, checksumPolicy: 'Required', compressionPolicy: 'Preferred', requiredVerifiedReplicaCount: 1, encryptionPolicy: 'Off', files: { paths: [path], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' }, destinations: [{ storageProvider: 'central', storageConnectionId: null, storageExecutionLocation: 'Backend', isPrimary: true }] },
     }, [200, 201], { 'Idempotency-Key': `s4-${name}` })
     return job.id
   } finally { await api.dispose() }
