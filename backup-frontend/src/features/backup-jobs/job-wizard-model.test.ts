@@ -79,9 +79,9 @@ describe('engine switching', () => {
     expect(back.configuration).toMatchObject({ engine: 'mssql', host: 'sql', database: 'ERP', port: 1450, integratedSecurity: false, copyOnly: false, checksumPolicy: 'Disabled' })
     expect(switchEngine(back.configuration, back.memory, 'postgres').configuration.host).toBe('pg')
   })
-  it('leaves settings owned by other steps alone', () => {
-    const start = { ...initialValues().configuration, compressionPolicy: 'Disabled' as const, encryptionPolicy: 'Required' as const, storagePrefix: 'x', encrypt: false }
-    expect(switchEngine(start, {}, 'file-system').configuration).toMatchObject({ compressionPolicy: 'Disabled', encryptionPolicy: 'Required', storagePrefix: 'x', encrypt: false, host: 'localhost' })
+  it('resets encryption and certificate trust when the engine changes', () => {
+    const start = { ...initialValues().configuration, compressionPolicy: 'Disabled' as const, encryptionPolicy: 'Required' as const, storagePrefix: 'x', encrypt: false, trustServerCertificate: true }
+    expect(switchEngine(start, {}, 'file-system').configuration).toMatchObject({ compressionPolicy: 'Disabled', encryptionPolicy: 'Required', storagePrefix: 'x', encrypt: true, trustServerCertificate: false, host: 'localhost' })
   })
 })
 
@@ -155,6 +155,14 @@ describe('job summary source row', () => {
     render(createElement('div', null, row.value))
     expect(screen.getByText(/Klasörün tamamı/)).toBeInTheDocument()
     expect(screen.queryByText(/^\.$/)).not.toBeInTheDocument()
+  })
+
+  it('shows the port with the server', () => {
+    const values = initialValues()
+    const configuration = { ...values.configuration, host: 'sql01', port: 1433, database: 'ERP' }
+    const row = summaryRows({ values: { ...values, configuration }, agentLabel: 'a', connections: [] }).find(item => item.label === 'Kaynak')!
+    render(createElement('div', null, row.value))
+    expect(screen.getByText(/sql01:1433/)).toBeInTheDocument()
   })
 })
 

@@ -35,12 +35,11 @@ function SourceFields({ form }: { form: JobFormState }) {
   useLanguage()
   const { values, errors, set, setConfiguration, agent, job } = form
   const { configuration } = values
-  const { text, number } = fieldKit(errors)
+  const { text } = fieldKit(errors)
   const group = { configuration, errors, onChange: setConfiguration, agentId: values.agentId, browseSupported: agent?.capabilities?.some(item => item.identifier === FILE_BROWSE_CAPABILITY && item.support === 'Supported') ?? false }
   return <div className="space-y-4">
     <FormGrid>
       {text('name', tx('İş adı'), values.name, name => set({ name }), false, true)}
-      {configuration.engine !== 'file-system' && number('configuration.port', tx('Port'), configuration.port, port => setConfiguration({ ...configuration, port }))}
     </FormGrid>
     <Facts>
       <Fact label={tx('Yedekleme bilgisayarı')}>{agent?.hostName ?? job?.agentName ?? tx('Adsız bilgisayar')}</Fact>

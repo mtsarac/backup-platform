@@ -24,7 +24,7 @@ export function summaryRows({ values, agentLabel, connections }: SummaryInput): 
     { label: tx('Bilgisayar'), step: 'source', missing: !values.agentId, value: agentLabel },
     { label: tx('Kaynak'), step: 'source', missing: !c.database, value: c.engine === 'file-system'
       ? <>{tx('Dosya / Klasör')} · {c.database}<span className="block whitespace-pre-line">{(c.files?.paths ?? []).map(path => path === '.' ? tx('Klasörün tamamı') : path).join('\n')}</span></>
-      : `${c.engine === 'mssql' ? 'Microsoft SQL Server' : 'PostgreSQL'} · ${c.database || '-'} (${c.host || '-'})` },
+      : `${c.engine === 'mssql' ? 'Microsoft SQL Server' : 'PostgreSQL'} · ${c.database || '-'} (${c.host || '-'}${c.port != null ? `:${c.port}` : ''})` },
     { label: tx('Depolama'), step: 'storage', value: <>
       <ul className="space-y-1">{c.destinations.map((destination, index) => <li key={index}>{destinationName(destination, connections)}</li>)}</ul>
       {c.destinations.length > 1 && <span className="block text-sm text-muted-foreground">{tx("{0} hedeften en az {1} tanesi doğrulanmalıdır.", { "0": c.destinations.length, "1": c.requiredVerifiedReplicaCount })}</span>}

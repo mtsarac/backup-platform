@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import axe from 'axe-core'
 import { render } from '@/test/render'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -24,10 +24,12 @@ vi.mock('@/features/discovery/api')
 vi.mock('@/features/backup-jobs/api', () => ({ saveBackupJob: vi.fn(), getBackupJob: vi.fn(), getBackupJobHealth: vi.fn(), getBackupJobs: vi.fn(), getOccurrences: vi.fn(), startJobRun: vi.fn(), setJobEnabled: vi.fn() }))
 
 function mount(route = '/tenants/tenant-a/backup-jobs/new') {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const router = createMemoryRouter(createRoutesFromElements(<>
     <Route path="/tenants/:tenantId/backup-jobs/new" element={<BackupJobWizardPage />} /><Route path="/tenants/:tenantId/backup-jobs" element={<p>Job listesi</p>} />
   </>), { initialEntries: [route] })
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
+  return client
 }
 const next = (times = 1) => { for (let i = 0; i < times; i++) fireEvent.click(screen.getByRole('button', { name: 'İleri' })) }
 async function pickServer(match: RegExp) {
@@ -135,6 +137,35 @@ describe('wizard with discovered databases', () => {
     expect(screen.getByRole('combobox', { name: 'Yedekleme bilgisayarı' })).toHaveValue('SQL Agent')
     expect(screen.getByLabelText('Veritabanı')).toBeEnabled()
     expect(screen.queryByRole('button', { name: /Seçimi uygula/ })).not.toBeInTheDocument()
+  })
+
+  it('does not carry certificate trust across a source kind switch', async () => {
+    mount('/tenants/tenant-a/backup-jobs/new?discoveryInstance=inst-1&database=ERP')
+    await screen.findByRole('heading', { name: 'Seçilen kaynak' })
+    fireEvent.click(await screen.findByRole('radio', { name: /^Dosya ve klasörler/ }))
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+    expect(await screen.findByRole('combobox', { name: 'Veritabanı sunucusu' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Elle yapılandır' }))
+    expect(screen.getByRole('checkbox', { name: 'Bu sunucunun sertifikasına yine de güven' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Bağlantıyı şifrele' })).toBeChecked()
+  })
+
+  it('keeps a chosen destination when managed storage appears on a later refresh', async () => {
+    vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection({ isDefault: false })] })
+    const client = mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
+    fireEvent.change(await screen.findByLabelText('İş adı'), { target: { value: 'ERP' } })
+    fireEvent.change(screen.getByLabelText(/^SQL Server ana/), { target: { value: 'sql01' } })
+    fireEvent.change(screen.getByLabelText('Veritabanı'), { target: { value: 'ERP' } })
+    next()
+    const connection = screen.getByRole('combobox', { name: 'Depolama bağlantısı' })
+    fireEvent.click(connection)
+    fireEvent.click(within(screen.getByRole('listbox', { name: 'Depolama bağlantısı' })).getByRole('option', { name: /^Local/ }))
+    expect(connection).toHaveValue('Local')
+    vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection({ isDefault: false }), makeManaged()] })
+    await act(async () => { await client.invalidateQueries() })
+    expect(connection).toHaveValue('Local')
   })
 })
 

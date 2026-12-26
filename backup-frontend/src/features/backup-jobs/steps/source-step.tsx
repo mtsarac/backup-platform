@@ -50,8 +50,8 @@ export function DatabaseSourceGroup({ configuration, errors, onChange }: GroupPr
   const { text, number, check } = fieldKit(errors)
   const isPg = configuration.engine === 'postgres'
   return <FormGrid>
-    {text('configuration.host', isPg ? tx('PostgreSQL host') : tx('SQL Server host / instance'), configuration.host, host => onChange({ ...configuration, host }), false, true)}
-    {number('configuration.port', tx('Port'), configuration.port, port => onChange({ ...configuration, port }))}
+    {text('configuration.host', isPg ? tx('PostgreSQL host') : tx('SQL Server host / instance'), configuration.host, host => onChange({ ...configuration, host, trustServerCertificate: false }), false, true)}
+    {number('configuration.port', tx('Port'), configuration.port, port => onChange({ ...configuration, port, trustServerCertificate: false }))}
     {text('configuration.database', 'Database', configuration.database, database => onChange({ ...configuration, database }), false, true)}
     {!isPg && <div role="group" aria-label={tx('Giriş yöntemi')} className="flex flex-wrap gap-4 md:col-span-2">
       <RadioField name="configuration-auth" checked={configuration.integratedSecurity} onChange={() => onChange({ ...configuration, integratedSecurity: true })} label={tx('Windows hesabıyla giriş yap')} />
@@ -61,8 +61,9 @@ export function DatabaseSourceGroup({ configuration, errors, onChange }: GroupPr
       errors={{ userName: errors['configuration.databaseLogin.userName'], password: errors['configuration.databaseLogin.password'] }}
       onChange={databaseLogin => onChange({ ...configuration, databaseLogin })} />}
     <div className="md:col-span-2">
-      {check('Bağlantıyı şifrele', configuration.encrypt, encrypt => onChange({ ...configuration, encrypt }))}
+      {check('Bağlantıyı şifrele', configuration.encrypt, encrypt => onChange({ ...configuration, encrypt, ...(!encrypt ? { trustServerCertificate: false } : {}) }))}
       {!configuration.encrypt && <p className="text-sm text-muted-foreground">{tx('Kapatırsanız parola ağda korunmadan gidebilir; yalnızca TLS desteklemeyen sunucular için kapatın.')}</p>}
+      {check('Bu sunucunun sertifikasına yine de güven', configuration.trustServerCertificate, trustServerCertificate => onChange({ ...configuration, trustServerCertificate }), !configuration.encrypt)}
     </div>
     <p className="text-sm text-muted-foreground md:col-span-2">{isPg ? tx("Parola şifrelenerek saklanır ve bir daha gösterilmez. Bu iş yalnızca burada girilen kullanıcıyla bağlanır.") : tx("Parola şifrelenerek saklanır ve bir daha gösterilmez. Bu iş yalnızca burada girilen kullanıcıyla bağlanır; aynı makinedeki diğer SQL Server sürümlerinin ve kullanıcıların girişleri birbirine karışmaz.")}</p>
     {isPg && <p className="text-sm text-muted-foreground md:col-span-2">{tx("Full Backup, pg_dump custom-format mantıksal arşividir; WAL/PITR veya fiziksel küme yedeği değildir. Database adı en fazla 63 UTF-8 byte olabilir. PostgreSQL kullanıcı adı ve parolası gerekir.")}</p>}
@@ -112,7 +113,7 @@ function DiscoverySourceChoice({ form }: { form: JobFormState }) {
 
 export function SourceStep({ form }: { form: JobFormState }) {
   useLanguage()
-  const { values, errors, agents, set, setConfiguration } = form
+  const { values, errors, agents, set, setConfiguration, chooseAgent } = form
   const { configuration } = values
   const { text } = fieldKit(errors)
   const isFiles = configuration.engine === 'file-system'
@@ -136,8 +137,8 @@ export function SourceStep({ form }: { form: JobFormState }) {
   useEffect(() => {
     if (!kindChosen || values.agentId) return
     const usable = (agents.data ?? []).filter(item => item.operationalStatus === 'Online')
-    if (usable.length === 1) set({ agentId: usable[0]!.agentId })
-  }, [kindChosen, values.agentId, agents.data, set])
+    if (usable.length === 1) chooseAgent(usable[0]!.agentId)
+  }, [kindChosen, values.agentId, agents.data, set, chooseAgent])
   return <>
     <p role="status" className="sr-only">{announcement}</p>
     <Question title={tx('Neyi yedekleyeceğiz?')} why={tx('Seçiminiz sonraki adımları belirler: veritabanı yedeği veya dosya ve klasör yedeği.')}>

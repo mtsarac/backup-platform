@@ -81,7 +81,7 @@ const engineDefaults: Record<Engine, SourceFields> = {
 
 export function switchEngine(configuration: BackupConfiguration, memory: EngineMemory, engine: Engine) {
   const remembered: EngineMemory = { ...memory, [configuration.engine]: Object.fromEntries(sourceKeys.map(key => [key, configuration[key] ?? null])) as SourceFields }
-  return { memory: remembered, configuration: { ...configuration, ...(remembered[engine] ?? engineDefaults[engine]), engine } }
+  return { memory: remembered, configuration: { ...configuration, ...(remembered[engine] ?? engineDefaults[engine]), engine, encrypt: true, trustServerCertificate: false } }
 }
 
 export const resetSource = (configuration: BackupConfiguration): BackupConfiguration =>

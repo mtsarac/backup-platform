@@ -77,8 +77,7 @@ export function useJobForm({ job, prefill, onSaved }: { job?: BackupJob; prefill
       set(current => ({ configuration: next.configuration, plan: planForEngine(current.plan, engine) }))
     }
     setDiscovered(null)
-    if (kind === 'files') set({ sourceMode: 'manual' })
-    set({ sourceKind: kind, agentId: '', selected: [] })
+    set({ sourceMode: kind === 'files' ? 'manual' : 'discovery', sourceKind: kind, agentId: '', selected: [] })
     setResults({})
   }
   function chooseAgent(agentId: string) {
@@ -101,7 +100,7 @@ export function useJobForm({ job, prefill, onSaved }: { job?: BackupJob; prefill
   const managed = !job ? managedStorageDestination(connectionItems, providerItems) : null
   const adoptable = connectionItems.find(item => item.id === managed?.storageConnectionId)
   const adoptableLocation = providerItems.find(item => item.providerType === adoptable?.providerType)?.executionLocation
-  if (!adopted && adoptable && adoptableLocation) {
+  if (!adopted && !primary.storageConnectionId && values.configuration === saved.configuration && adoptable && adoptableLocation) {
     setAdopted(true)
     const adopt = (current: JobValues): JobValues => ({ ...current, configuration: { ...current.configuration, destinations: current.configuration.destinations.map(item => item.isPrimary ? { ...item, storageProvider: adoptable.providerType, storageConnectionId: adoptable.id, storageExecutionLocation: adoptableLocation } : item) } })
     setValues(adopt)

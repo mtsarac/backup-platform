@@ -17,6 +17,7 @@ import type { BackupJob, Schedule } from '@/features/backup-jobs/types'
 import { setViewport } from '@/test/viewport'
 import { getTenantStorageQuota } from '@/features/storage/api'
 import { makeTenantQuota } from '@/features/storage/test-data'
+import { axeViolations } from '@/test/axe'
 
 import { ApiError } from '@/lib/api/client'
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
@@ -326,6 +327,38 @@ describe('editing a section in place', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
     expect(sentBody().configuration).toMatchObject({ host: 'sql02', database: 'ERP2', port: 1500, integratedSecurity: true })
+  })
+
+  it('renders one port field and no duplicate ids in the source form', async () => {
+    mount()
+    await change('Kaynak')
+    const form = within(screen.getByRole('form', { name: 'Kaynak' }))
+    expect(form.getAllByRole('spinbutton', { name: 'Bağlantı noktası' })).toHaveLength(1)
+    expect(await axeViolations(screen.getByRole('form', { name: 'Kaynak' }))).toEqual([])
+  })
+
+  it('resets certificate trust when the host is edited and lets it be chosen again', async () => {
+    mount()
+    await change('Kaynak')
+    const form = within(screen.getByRole('form', { name: 'Kaynak' }))
+    const trust = form.getByRole('checkbox', { name: 'Bu sunucunun sertifikasına yine de güven' })
+    expect(trust).toBeChecked()
+    fireEvent.change(form.getByLabelText(/^SQL Server ana/), { target: { value: 'sql02' } })
+    expect(trust).not.toBeChecked()
+    save()
+    await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
+    expect(sentBody().configuration.trustServerCertificate).toBe(false)
+  })
+
+  it('saves a renewed certificate choice after editing the host', async () => {
+    mount()
+    await change('Kaynak')
+    const form = within(screen.getByRole('form', { name: 'Kaynak' }))
+    fireEvent.change(form.getByLabelText(/^SQL Server ana/), { target: { value: 'sql02' } })
+    fireEvent.click(form.getByRole('checkbox', { name: 'Bu sunucunun sertifikasına yine de güven' }))
+    save()
+    await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
+    expect(sentBody().configuration.trustServerCertificate).toBe(true)
   })
 
   it('rejects an empty host and a missing login instead of saving', async () => {

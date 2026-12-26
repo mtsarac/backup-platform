@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { initialValues, switchEngine } from './job-form-values'
+import { initialValues, resetSource, switchEngine } from './job-form-values'
 import type { BackupJob } from './types'
 
 describe('file source start', () => {
@@ -18,5 +18,19 @@ describe('file source start', () => {
       plan: { entries: [{ backupType: 'Full', schedule: values.plan[0]!.schedule }] },
     } as unknown as BackupJob
     expect(initialValues(job).configuration.files?.paths).toEqual(['.'])
+  })
+})
+
+describe('certificate trust on source changes', () => {
+  it('resets encryption and certificate trust when the engine changes', () => {
+    const start = { ...initialValues().configuration, encrypt: false, trustServerCertificate: true }
+    const { configuration } = switchEngine(start, {}, 'postgres')
+    expect(configuration.encrypt).toBe(true)
+    expect(configuration.trustServerCertificate).toBe(false)
+  })
+
+  it('resets encryption and certificate trust when the source resets', () => {
+    const start = { ...initialValues().configuration, encrypt: false, trustServerCertificate: true }
+    expect(resetSource(start)).toMatchObject({ encrypt: true, trustServerCertificate: false })
   })
 })
