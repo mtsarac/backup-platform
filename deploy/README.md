@@ -19,7 +19,7 @@ This is the single deployment and configuration guide. Run commands from the rep
 1. Install Docker Engine and the Compose plugin.
 
    * Open the HTTPS port (443 in production), the HTTP redirect port if used, and the PostgreSQL port only on the trusted management network.
-   * Plan the proxy trust: `Authentication__TrustedProxies` must be the fixed Traefik address on `traefik-net` (`10.10.10.26` in the documented setup), so the API trusts `X-Forwarded-For`, `X-Forwarded-Proto` and the forwarded agent certificate only from that container; see step 3.
+   * Plan the proxy trust: `Authentication__TrustedProxies` must be the fixed Traefik address on `traefik-net` (`172.30.0.10` in the example below), so the API trusts `X-Forwarded-For`, `X-Forwarded-Proto` and the forwarded agent certificate only from that container; see step 3.
 
 2. Set `DATA_DIR` and `$DC`, then create the host directories before the first start.
 
@@ -46,7 +46,7 @@ cat > .env <<EOF
 IMAGE_TAG=replace-with-commit-sha
 DATA_DIR=$DATA_DIR
 PUBLIC_HOST=backup.example.com
-TRUSTED_PROXIES=10.10.10.26
+TRUSTED_PROXIES=172.30.0.10
 POSTGRES_PASSWORD=$(openssl rand -hex 32)
 POSTGRES_OWNER_PASSWORD=$(openssl rand -hex 32)
 POSTGRES_RUNTIME_PASSWORD=$(openssl rand -hex 32)
@@ -64,32 +64,24 @@ set -a; . ./.env; set +a
    * Replace `IMAGE_TAG` with a commit SHA built by the Images workflow and `PUBLIC_HOST` with the public DNS name.
    * nginx (`deploy/docker-compose.prod.yml` with `.env.prod`) needs `IMAGE_TAG`, `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_RUNTIME_PASSWORD`, `PUBLIC_HOST`, `TLS_CERT_FILE`, `TLS_KEY_FILE`, `DATA_PROTECTION_CERT_FILE`, `DATA_PROTECTION_CERT_PASSWORD`, `BOOTSTRAP_ADMIN_LOGIN` and `BOOTSTRAP_ADMIN_PASSWORD`. Traefik (`deploy/docker-compose.traefik.yml` with `.env`) additionally needs `DATA_DIR`, `TRUSTED_PROXIES` and `AGENT_MTLS_ISSUER_PASSWORD`.
    * The `bootstrap` one-off also needs `BOOTSTRAP_ADMIN_NAME` and `BOOTSTRAP_ADMIN_EMAIL`; it stops with one line naming any missing `BACKUP_PLATFORM_BOOTSTRAP_*` variable.
-   * `websecure` is Traefik's HTTPS entrypoint on port 443 in the operator's static config. Its public certificate comes from the operator's resolver (on the Pi, `certificatesResolvers.cloudflare` ACME DNS-01 with `storage: /letsencrypt/acme.json` for `msarac.me` and `*.msarac.me`) or a supplied certificate, never from the API.
-   * `protected@file` is a file-provider middleware chain, not a login. On the Pi `protected` in `classes.yml` chains security headers, compression and Cloudflare real-IP handling. The shipped routers do not reference `protected@file`; a headers-only chain as below is enough if the operator's Traefik defines that name. Never add BasicAuth or a login in front of these routers: agents authenticate with their client certificate and share links are anonymous.
-   * Pin Traefik's container to a fixed address on the external `traefik-net` network (subnet `10.10.10.0/26` on the Pi) in the operator's Traefik compose, and set `TRUSTED_PROXIES` to that exact address, never to a CIDR of the shared network:
+   * `websecure` is Traefik's HTTPS entrypoint on port 443 in the operator's static config. Its public certificate comes from the operator's resolver or a supplied certificate, never from the API.
+   * Never add BasicAuth or a login in front of these routers: agents authenticate with their client certificate and share links are anonymous. HSTS, `X-Content-Type-Options` and `Referrer-Policy` are sent by the frontend nginx (`backup-frontend/snippets/security-headers.conf`, included by both nginx configs). With Traefik serving the frontend directly, add a headers middleware in the operator's dynamic config if those headers are wanted.
+   * Pin Traefik's container to a fixed address on the external `traefik-net` network (example subnet `172.30.0.0/24`, Traefik `172.30.0.10`) in the operator's Traefik compose, and set `TRUSTED_PROXIES` to that exact address, never to a CIDR of the shared network:
 
    ```yaml
    services:
      traefik:
        networks:
          traefik-net:
-           ipv4_address: 10.10.10.26
+          ipv4_address: 172.30.0.10
    networks:
      traefik-net:
        external: true
    ```
 
-   * Add a dynamic file under Traefik's watched dynamic directory (on the Pi, `/srv/traefik/dynamic/backup-platform.yml`) for Traefik v3:
+   * Add a dynamic file under Traefik's watched dynamic directory (for example `/etc/traefik/dynamic/backup-platform.yml`) for Traefik v3:
 
    ```yaml
-   http:
-     middlewares:
-       protected:
-         headers:
-           contentTypeNosniff: true
-           referrerPolicy: "strict-origin-when-cross-origin"
-           stsSeconds: 31536000
-           stsIncludeSubdomains: true
    tls:
      options:
        backup-mtls:
