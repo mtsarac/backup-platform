@@ -22,7 +22,7 @@ test('schedule can be configured in the UI and a scheduled Windows file job exec
 
     await page.goto(`/tenants/${active.tenantId}/backup-jobs/${uiJobId}`)
     await page.getByRole('button', { name: 'Değiştir: Zamanlama' }).click()
-    await page.getByLabel('Hazır zamanlamalar').selectOption('0 2 * * *')
+    await page.getByRole('switch', { name: 'Tam yedek zamanlaması etkin' }).click()
     await page.getByRole('button', { name: 'Kaydet', exact: true }).click()
     await expect(page.getByText('Her gün 02:00')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Zamanlamayı durdur' })).toBeVisible()
@@ -82,7 +82,8 @@ test('share lifecycle works end-to-end and the direct download matches SHA-256 w
   await page.getByRole('button', { name: 'Şimdi yedekle' }).click()
   await page.getByRole('link', { name: 'Denemeyi aç' }).click()
   await expect(page.getByRole('link', { name: 'Geri yükle', exact: true })).toBeVisible({ timeout: 120_000 })
-  await page.getByText('Diğer', { exact: true }).first().click()
+  await page.getByRole('tab', { name: 'Dosya işlemleri' }).click()
+  await expect(page.getByRole('button', { name: 'Paylaş', exact: true })).toBeVisible()
 
   // The direct channel is WebRTC between this browser and the agent; the libvirt firewall drops VM-to-host ICE traffic in this lab (#277), so it runs only where that path is open (S4_DIRECT_DOWNLOAD=1).
   if (process.env.S4_DIRECT_DOWNLOAD === '1') {
@@ -125,7 +126,7 @@ test('share lifecycle works end-to-end and the direct download matches SHA-256 w
     await expect(page.getByText('Paylaşım başarıyla uzatıldı.')).toBeVisible()
 
     await page.getByRole('button', { name: 'İptal et', exact: true }).first().click()
-    await page.getByRole('dialog').getByRole('button', { name: 'İptal et' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'İptal et' }).click()
     await expect(page.getByText('Paylaşım başarıyla iptal edildi.')).toBeVisible()
 
     await adminPage.reload()

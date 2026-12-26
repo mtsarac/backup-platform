@@ -101,7 +101,7 @@ test('keyboard skip link, back/forward navigation, TR/EN language switch, restor
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect(page.getByRole('link', { name: 'Restores' })).toBeVisible()
   await page.goto(`${root}/agents/databases`)
-  await expect(page.getByRole('heading', { name: 'Discovered databases' })).toBeVisible()
+  await expect(page.getByText('Discovered databases').first()).toBeVisible()
   await page.goto(`${root}/backup-shares`)
   await expect(page.getByRole('link', { name: 'Shares' })).toBeVisible()
   await page.getByRole('button', { name: /TR \/ EN/ }).click()
@@ -110,7 +110,7 @@ test('keyboard skip link, back/forward navigation, TR/EN language switch, restor
 
   if (dbRun) {
     await page.goto(`${root}/backup-runs/${dbRun.id}/restore`)
-    await page.getByLabel('Yeni Veritabanı Adı').fill('')
+    await page.getByLabel('Yeni veritabanı adı').fill('')
     await expect(page.getByRole('button', { name: 'Devam et →' })).toBeDisabled()
   }
 
@@ -132,7 +132,7 @@ test('empty tenant shows guided empty states and unknown ids show not-found stat
   await ensureUnlimitedPlan(platform, tenantId, 'E2E Unlimited')
   await enableAgentEnrollment(platform, tenantId)
   await platform.dispose()
-  await signIn(page, { tenantId, login: account.login, agentId: '' })
+  await signIn(page, { tenantId, login: account.login, agentId: '', name: '' })
   await page.goto(`/tenants/${tenantId}/agents`)
   await expect(page.getByText('Henüz yedekleme bilgisayarı eklenmedi.')).toBeVisible()
   await page.goto(`/tenants/${tenantId}/backup-jobs`)

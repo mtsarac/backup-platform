@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { expect, test } from '@playwright/test'
-import { activeAgent, quote, signIn, sourceDirectory, watchErrors, windows } from './support'
+import { activeAgent, createFileJobViaWizard, quote, signIn, sourceDirectory, watchErrors, windows } from './support'
 
 test('VSS backs up and restores an exclusively locked Windows file', async ({ page }) => {
   test.setTimeout(240_000)
@@ -24,19 +24,8 @@ test('VSS backs up and restores an exclusively locked Windows file', async ({ pa
     }).toPass({ timeout: 15_000 })
     await signIn(page, active)
     const errors = watchErrors(page)
-    await page.goto(`/tenants/${active.tenantId}/backup-jobs/new`)
-    await page.getByRole('button', { name: 'Elle yapılandır' }).click()
     const name = `e2e-s4-vss-${Date.now()}`
-    await page.getByLabel('İş adı').fill(name)
-    await page.getByLabel('Yedekleme bilgisayarı', { exact: true }).selectOption(active.agentId)
-    await page.getByRole('radio', { name: 'Dosya / Klasör' }).check()
-    await page.getByLabel('Dosya kaynağı referansı').fill('s4vss')
-    await page.getByLabel('Yedeklenecek dosya ve klasörler').fill(file)
-    await page.getByRole('button', { name: 'İleri' }).click()
-    await page.getByRole('button', { name: 'İleri' }).click()
-    await page.getByRole('button', { name: 'Elle çalıştır' }).click()
-    await page.getByRole('button', { name: 'İleri' }).click()
-    await page.getByRole('button', { name: 'Kaydet', exact: true }).click()
+    await createFileJobViaWizard(page, active, name, 's4vss', file)
     await expect(page).toHaveURL(new RegExp(`/tenants/${active.tenantId}/backup-jobs`))
     await page.getByRole('link', { name, exact: true }).click()
     await page.getByRole('button', { name: 'Şimdi yedekle' }).click()
