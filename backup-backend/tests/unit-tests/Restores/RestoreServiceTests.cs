@@ -837,6 +837,15 @@ public sealed class RestoreServiceTests
 
         Assert.Equal("ReplaceExistingDatabase", RestoreService.ToSnapshot(new RestoreClaim(operation, operation.CurrentAttempt, replica)).Mode);
     }
+    [Fact]
+    public void TheSnapshotCarriesTheBackupJobSourcePaths()
+    {
+        var (_, _, claim) = Claimed();
+        var withPaths = claim with { SourcePaths = ["docs", "photos"] };
+
+        Assert.Equal(["docs", "photos"], RestoreService.ToSnapshot(withPaths).Options.SourcePaths);
+    }
+
 
     [Fact]
     public void ACancellationRequestIsVisibleInTheSnapshot()

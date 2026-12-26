@@ -614,6 +614,159 @@ public sealed class FileSystemErrorHandlingTests
         finally { Directory.Delete(temp, recursive: true); }
     }
 
+    [LinuxFact]
+    public async Task PreCheckRestoreAsync_with_unwritable_root_probes_only_chosen_writable_paths()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        var temp = Path.Combine(Path.GetTempPath(), "bp-chosen-ro-root-" + Guid.NewGuid().ToString("N"));
+        var target = Path.Combine(temp, "target");
+        Directory.CreateDirectory(Path.Combine(target, "sub"));
+        File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var archives = new FileSystemBackupProvider([], null);
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(target) }, archives, TimeProvider.System);
+            var report = await engine.PreCheckRestoreAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestorePreCheckRequest("files", DatabaseRestoreMode.ReplaceExistingDatabase, false, 100)
+                {
+                    Files = new FileRestoreSelection(["sub/doc.txt"], "", ["sub"])
+                }, default);
+            Assert.True(report.CanProceed);
+            Assert.Equal(["sub"], Directory.GetFileSystemEntries(target).Select(path => Path.GetFileName(path)!).ToArray());
+            Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(target, "sub")));
+        }
+        finally
+        {
+            File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [LinuxFact]
+    public async Task PreCheckRestoreAsync_with_all_files_checks_only_job_source_paths_below_unwritable_root()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        var temp = Path.Combine(Path.GetTempPath(), "bp-all-files-ro-root-" + Guid.NewGuid().ToString("N"));
+        var target = Path.Combine(temp, "target");
+        Directory.CreateDirectory(Path.Combine(target, "a"));
+        Directory.CreateDirectory(Path.Combine(target, "b"));
+        File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var archives = new FileSystemBackupProvider([], null);
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(target) }, archives, TimeProvider.System);
+            var report = await engine.PreCheckRestoreAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestorePreCheckRequest("files", DatabaseRestoreMode.ReplaceExistingDatabase, false, 100)
+                {
+                    Files = new FileRestoreSelection(null, "", ["a", "b"])
+                }, default);
+            Assert.True(report.CanProceed);
+            Assert.Equal(["a", "b"], Directory.GetFileSystemEntries(target).Select(path => Path.GetFileName(path)!).Order().ToArray());
+        }
+        finally
+        {
+            File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [LinuxFact]
+    public async Task PreCheckRestoreAsync_refuses_one_unwritable_chosen_folder_and_names_it()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        var temp = Path.Combine(Path.GetTempPath(), "bp-one-ro-chosen-" + Guid.NewGuid().ToString("N"));
+        var target = Path.Combine(temp, "target");
+        Directory.CreateDirectory(Path.Combine(target, "a"));
+        Directory.CreateDirectory(Path.Combine(target, "b"));
+        var blocked = Path.Combine(target, "b");
+        File.SetUnixFileMode(blocked, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var archives = new FileSystemBackupProvider([], null);
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(target) }, archives, TimeProvider.System);
+            var report = await engine.PreCheckRestoreAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestorePreCheckRequest("files", DatabaseRestoreMode.ReplaceExistingDatabase, false, 100)
+                {
+                    Files = new FileRestoreSelection(["a/doc.txt", "b/doc.txt"], "", ["a", "b"])
+                }, default);
+            Assert.False(report.CanProceed);
+            var item = Assert.Single(report.Items, entry => entry.CheckId == "file-system.target-writable");
+            Assert.Equal(BackupPreCheckStatus.Failed, item.Status);
+            Assert.Equal(RestoreReasonCodes.FileTargetNotWritable, item.ReasonCode);
+            Assert.Contains("b", item.Message);
+            Assert.Equal("b", item.FailureDetail);
+            Assert.Empty(Directory.GetFileSystemEntries(blocked));
+        }
+        finally
+        {
+            File.SetUnixFileMode(blocked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [LinuxFact]
+    public async Task PreCheckRestoreAsync_checks_alternate_place_without_probing_unrelated_folders()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        var temp = Path.Combine(Path.GetTempPath(), "bp-alt-ro-" + Guid.NewGuid().ToString("N"));
+        var target = Path.Combine(temp, "target");
+        Directory.CreateDirectory(Path.Combine(target, "alt"));
+        Directory.CreateDirectory(Path.Combine(target, "other"));
+        File.SetUnixFileMode(Path.Combine(target, "other"), UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var archives = new FileSystemBackupProvider([], null);
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(target) }, archives, TimeProvider.System);
+            var report = await engine.PreCheckRestoreAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestorePreCheckRequest("files", DatabaseRestoreMode.NewDatabase, false, 100)
+                {
+                    Files = new FileRestoreSelection(["doc.txt"], "alt", ["doc.txt"])
+                }, default);
+            Assert.True(report.CanProceed);
+            Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(target, "alt")));
+            Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(target, "other")));
+        }
+        finally { Directory.Delete(temp, recursive: true); }
+    }
+
+    [LinuxFact]
+    public async Task RestoreAsync_stages_next_to_writable_folder_on_unwritable_root()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        var temp = Path.Combine(Path.GetTempPath(), "bp-stage-ro-root-" + Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(temp, "source");
+        var staging = Path.Combine(temp, "staging");
+        var target = Path.Combine(temp, "target");
+        Directory.CreateDirectory(Path.Combine(source, "sub"));
+        Directory.CreateDirectory(staging);
+        Directory.CreateDirectory(Path.Combine(target, "sub"));
+        await File.WriteAllTextAsync(Path.Combine(source, "sub", "doc.txt"), "restored");
+        File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var archives = new FileSystemBackupProvider([], null);
+            var (_, archivePath) = await archives.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default);
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(target) }, archives, TimeProvider.System);
+            var inspection = await engine.InspectBackupAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestoreInspectionRequest(new DatabaseServerPath(archivePath), false, agentFile: new AgentPath(archivePath)), default);
+            Assert.Equal(["sub"], inspection.Inspection!.SourceFolders);
+            var plan = await engine.PlanRestoreAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestorePlanRequest("files", DatabaseRestoreMode.ReplaceExistingDatabase, false, inspection.Inspection!), default);
+            var result = await engine.ExecuteRestoreAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new DatabaseRestoreRequest("files", [new DatabaseRestoreStep(new DatabaseServerPath(archivePath), inspection.Inspection!, new AgentPath(archivePath))],
+                    DatabaseRestoreMode.ReplaceExistingDatabase, false, plan.Plan!), null, default);
+            Assert.Equal(DatabaseRestoreStatus.Succeeded, result.Status);
+            Assert.Equal("restored", await File.ReadAllTextAsync(Path.Combine(target, "sub", "doc.txt")));
+            Assert.Equal(["sub"], Directory.GetFileSystemEntries(target).Select(path => Path.GetFileName(path)!).ToArray());
+            Assert.Equal(["doc.txt"], Directory.GetFileSystemEntries(Path.Combine(target, "sub")).Select(path => Path.GetFileName(path)!).ToArray());
+        }
+        finally
+        {
+            File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
     private sealed class PreCheckFailingProvider(string reasonCode, BackupFailureCause cause, string failureDetail) : IDatabaseBackupProvider
     {
         public DatabaseEngineId Engine { get; } = new("file-system");

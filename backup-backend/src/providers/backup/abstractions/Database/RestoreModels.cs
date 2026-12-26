@@ -99,7 +99,7 @@ public sealed record RestoreBackupInspection(
     bool VerifyOnlyPassed,
     DateTimeOffset? VerifyStartedAt,
     DateTimeOffset? VerifyFinishedAt,
-    IReadOnlyDictionary<string, string>? EngineDetails = null);
+    IReadOnlyDictionary<string, string>? EngineDetails = null, IReadOnlyList<string>? SourceFolders = null);
 
 public sealed record RestoreFileMapping(string LogicalName, RestoreFileKind Kind, string SourcePhysicalName, DatabaseServerPath TargetPath, long SizeBytes, string? FileGroupName = null);
 

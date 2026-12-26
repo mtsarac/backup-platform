@@ -257,7 +257,8 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
             {
                 TerminateActiveConnections = operation.Options.TerminateActiveConnections, VerifyChecksum = operation.Options.VerifyChecksum,
                 VerifyBackup = operation.Options.VerifyBackup,
-                Files = operation.Options.Files is { } files ? new RestoreFileSelection(files.Paths, files.RelativeDirectory) : null
+                Files = operation.Options.Files is { } files ? new RestoreFileSelection(files.Paths, files.RelativeDirectory) : null,
+                SourcePaths = claim.SourcePaths
             },
             StagingReference = StagingReference,
             CancellationRequested = operation.CancellationRequestedAt is not null
