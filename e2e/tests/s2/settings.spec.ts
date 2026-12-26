@@ -179,14 +179,15 @@ test.describe('notification channels & deliveries history', () => {
     await expect(card(page, renamed)).toBeVisible()
 
     const platform = await platformApi()
-    const transports = await platform.call('GET', '/api/platform/notification-transports') as { email: { enabled: boolean; host: string; port: number; security: string; username?: string | null; fromAddress: string; fromName: string } }
-    const emailBefore = transports.email
-    const emailBody = (enabled: boolean) => ({ enabled, host: emailBefore.host ?? 'bpe2e-mailpit', port: emailBefore.port ?? 1025, security: emailBefore.security ?? 'none', username: emailBefore.username ?? null, fromAddress: emailBefore.fromAddress ?? 'platform@e2e.test', fromName: emailBefore.fromName ?? 'E2E Platform' })
-    await platform.call('PUT', '/api/platform/notification-transports/email', emailBody(false))
+    const emailBody = async (enabled: boolean) => {
+      const transports = await platform.call('GET', '/api/platform/notification-transports') as { email: { enabled: boolean; host: string; port: number; security: string; username?: string | null; fromAddress: string; fromName: string; version: string } }
+      const emailBefore = transports.email
+      return { enabled, host: emailBefore.host ?? 'bpe2e-mailpit', port: emailBefore.port ?? 1025, security: emailBefore.security ?? 'none', username: emailBefore.username ?? null, fromAddress: emailBefore.fromAddress ?? 'platform@e2e.test', fromName: emailBefore.fromName ?? 'E2E Platform', version: emailBefore.version }
+    }
+    await platform.call('PUT', '/api/platform/notification-transports/email', await emailBody(false))
     await channelMenuItem(page, renamed, 'Onay isteğini yeniden gönder')
     await expect(page.getByText('Bu kanal türü için platform aktarımı yapılandırılmamış. Platform yöneticisine başvurun.')).toBeVisible()
-    await platform.call('PUT', '/api/platform/notification-transports/email', emailBody(emailBefore.enabled))
-    await platform.dispose()
+    await platform.call('PUT', '/api/platform/notification-transports/email', await emailBody(true))
 
     await channelMenuItem(page, renamed, 'Devre dışı bırak')
     await expectChannelMenuItem(page, renamed, 'Etkinleştir')
