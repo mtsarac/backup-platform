@@ -4,6 +4,7 @@ using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
@@ -269,8 +270,16 @@ internal sealed class UploadBandwidthStoreCore(Func<TenantId?, PlatformDbContext
             scope switch { UploadBandwidthScope.Tenant => "tenant", UploadBandwidthScope.Agent => "agent", _ => "backup_job" }, scopeId.ToString("D"),
             new Dictionary<string, object?> { ["scope"] = scope.ToString(), ["profileId"] = profileId }));
 
-        await context.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation }
+            or DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation } })
+        {
+            return false;
+        }
         return true;
     }
 

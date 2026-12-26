@@ -628,8 +628,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_backup_artifacts_retention_due")
                         .HasFilter("\"RetentionExpiresAt\" IS NOT NULL AND \"RetentionPinnedAt\" IS NULL AND \"RetentionAppliedAt\" IS NULL");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("AttemptId", "TenantId");
 
                     b.HasIndex("ChainId", "TenantId");
@@ -765,7 +763,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TenantId");
+                    b.HasIndex("JobId", "TenantId");
 
                     b.HasIndex("TenantId", "AnchorArtifactId");
 
@@ -906,8 +904,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasAlternateKey("Id", "TenantId");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("AttemptId", "TenantId");
 
                     b.HasIndex("TenantId", "RunId");
@@ -922,6 +918,8 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_backup_destination_outcome_times", "\"CompletedAt\" >= \"StartedAt\"");
 
                             t.HasCheckConstraint("ck_backup_destination_outcome_verified", "(\"State\" = 'Verified') = (\"ReplicaId\" IS NOT NULL) AND (\"State\" <> 'Verified' OR (\"FailureCode\" IS NULL AND \"Upload\" = 'Succeeded' AND \"Verification\" = 'Verified' AND \"Key\" IS NOT NULL)) AND (\"State\" = 'Verified' OR (\"FailureCode\" IS NOT NULL AND \"Verification\" <> 'Verified')) AND (NOT \"ObjectMayRemain\" OR (\"State\" <> 'Verified' AND \"Key\" IS NOT NULL AND \"Upload\" = 'Succeeded'))");
+
+                            t.HasCheckConstraint("ck_backup_destination_outcomes_execution_location", "\"ExecutionLocation\" IN ('Backend','Agent')");
 
                             t.HasCheckConstraint("ck_backup_destination_outcomes_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
 
@@ -1022,8 +1020,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("AgentId", "TenantId");
 
                     b.HasIndex("TenantId", "AgentId");
@@ -1081,8 +1077,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasIndex("At")
                         .HasDatabaseName("ix_backup_lifecycle_facts_failed_at")
                         .HasFilter("\"Kind\" = 'BackupRunFailed'");
-
-                    b.HasIndex("TenantId");
 
                     b.HasIndex("AttemptId", "TenantId");
 
@@ -1247,8 +1241,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasIndex("DeleteNextAttemptAt")
                         .HasDatabaseName("ix_backup_replicas_delete_failed")
                         .HasFilter("\"Status\" = 'DeleteFailed'");
-
-                    b.HasIndex("TenantId");
 
                     b.HasIndex("StorageProvider", "Key")
                         .HasDatabaseName("ix_backup_replicas_location");
@@ -1432,8 +1424,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("AgentId", "TenantId");
 
                     b.HasIndex("ClaimDeadline", "Id")
@@ -1449,6 +1439,10 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "JobId")
                         .IsUnique()
                         .HasFilter("\"OverlapPolicy\" = 'Skip' AND \"Status\" IN (1,2,3,8,9)");
+
+                    b.HasIndex("TenantId", "JobId", "CompletedAt")
+                        .HasDatabaseName("ix_backup_runs_last_success")
+                        .HasFilter("\"Status\" = 4");
 
                     b.HasIndex("TenantId", "JobId", "CreatedAt");
 
@@ -1482,6 +1476,8 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_backup_runs_retry_schedule", "(\"Status\" = 8) = (\"NextAttemptAt\" IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_backup_runs_retry_state", "\"RetryState\" BETWEEN 0 AND 3 AND ((\"Status\" = 8) = (\"RetryState\" = 1))");
+
+                            t.HasCheckConstraint("ck_backup_runs_size_anomaly_status", "\"SizeAnomalyStatus\" IS NULL OR \"SizeAnomalyStatus\" IN ('BaselinePending','Normal','SizeAnomalyWarning')");
 
                             t.HasCheckConstraint("ck_backup_runs_status", "\"Status\" BETWEEN 1 AND 9");
 
@@ -1587,8 +1583,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("\"LeaseToken\" IS NOT NULL");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("AgentId", "TenantId");
 
                     b.HasIndex("RunId", "TenantId");
@@ -1672,8 +1666,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasIndex("DecidedAt")
                         .HasDatabaseName("ix_backup_occurrences_decided");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("JobId", "TenantId");
 
                     b.HasIndex("RunId", "TenantId");
@@ -1741,15 +1733,11 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasAlternateKey("Id", "TenantId");
-
                     b.HasIndex("CreatedByUserId");
 
                     b.HasIndex("ExpiresAtUtc");
 
                     b.HasIndex("RevokedByUserId");
-
-                    b.HasIndex("TenantId");
 
                     b.HasIndex("ArtifactId", "TenantId");
 
@@ -1914,7 +1902,12 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ProfileId");
 
-                    b.ToTable("bandwidth_profile_assignments", (string)null);
+                    b.HasIndex("ProfileId", "TenantId");
+
+                    b.ToTable("bandwidth_profile_assignments", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_bandwidth_profile_assignments_scope", "\"Scope\" IN ('Tenant','Agent','Job')");
+                        });
                 });
 
             modelBuilder.Entity("BackupPlatform.Domain.Backups.ReplicaRepairOperation", b =>
@@ -2092,8 +2085,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasAlternateKey("Id", "TenantId");
-
-                    b.HasIndex("TenantId");
 
                     b.HasIndex("ArtifactId", "TenantId");
 
@@ -2348,6 +2339,8 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.ToTable("upload_bandwidth_limits", null, t =>
                         {
                             t.HasCheckConstraint("ck_upload_bandwidth_limits_range", "\"BytesPerSecond\" BETWEEN 16000 AND 100000000000");
+
+                            t.HasCheckConstraint("ck_upload_bandwidth_limits_scope", "\"Scope\" IN ('Tenant','Agent','Job')");
                         });
                 });
 
@@ -2766,13 +2759,11 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_download_sessions_active")
                         .HasFilter("\"ReleasedAt\" IS NULL");
 
-                    b.HasIndex("ShareId");
-
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("ArtifactId", "TenantId");
 
                     b.HasIndex("ReplicaId", "TenantId");
+
+                    b.HasIndex("ShareId", "TenantId");
 
                     b.HasIndex("TenantId", "AgentId", "State");
 
@@ -3222,8 +3213,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasAlternateKey("Id", "TenantId");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("TenantId", "NormalizedName")
                         .IsUnique()
                         .HasDatabaseName("ux_notification_channels_name");
@@ -3329,8 +3318,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasAlternateKey("Id", "TenantId");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("TenantId", "Key")
                         .IsUnique()
                         .HasDatabaseName("ux_notification_conditions_key");
@@ -3435,8 +3422,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasIndex("NextAttemptAt")
                         .HasDatabaseName("ix_notification_deliveries_due")
                         .HasFilter("\"Status\" = 'Pending'");
-
-                    b.HasIndex("TenantId");
 
                     b.HasIndex("EventId", "ChannelId")
                         .IsUnique()
@@ -3793,8 +3778,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("\"LeaseToken\" IS NOT NULL");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("AgentId", "TenantId");
 
                     b.HasIndex("OperationId", "TenantId");
@@ -4045,8 +4028,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("AgentId", "TenantId");
 
                     b.HasIndex("ArtifactId", "TenantId");
@@ -4157,8 +4138,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasAlternateKey("Id", "TenantId");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("ArtifactId", "TenantId");
 
                     b.HasIndex("OperationId", "TenantId");
@@ -4217,8 +4196,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasAlternateKey("Id", "TenantId");
-
-                    b.HasIndex("TenantId");
 
                     b.HasIndex("JobId", "TenantId");
 
@@ -4565,9 +4542,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasAlternateKey("Id", "TenantId");
 
-                    b.HasIndex("ConnectionId");
-
-                    b.HasIndex("TenantId");
+                    b.HasIndex("ConnectionId", "TenantId");
 
                     b.HasIndex("TenantId", "ConnectionId", "ReportedAt")
                         .HasDatabaseName("ix_storage_capacity_snapshots_connection");
@@ -4633,8 +4608,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasAlternateKey("Id", "TenantId");
-
-                    b.HasIndex("TenantId");
 
                     b.HasIndex("ConnectionId", "TenantId");
 
@@ -4745,8 +4718,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasAlternateKey("Id", "TenantId", "ProviderType")
                         .HasName("ak_storage_connections_target");
-
-                    b.HasIndex("TenantId");
 
                     b.HasIndex("Ownership", "ProviderType")
                         .HasDatabaseName("ix_storage_connections_ownership");
@@ -5306,8 +5277,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("UserId");
 
                     b.HasIndex("UserId", "CodeHash");
 
@@ -5926,6 +5895,13 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("BackupPlatform.Domain.Backups.BackupJob", null)
+                        .WithMany()
+                        .HasForeignKey("JobId", "TenantId")
+                        .HasPrincipalKey("Id", "TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("BackupPlatform.Domain.Backups.BackupDestinationOutcome", b =>
@@ -6171,6 +6147,16 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("BackupPlatform.Domain.Backups.BandwidthProfileAssignment", b =>
+                {
+                    b.HasOne("BackupPlatform.Domain.Backups.BandwidthProfile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId", "TenantId")
+                        .HasPrincipalKey("Id", "TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("BackupPlatform.Domain.Backups.ReplicaRepairOperation", b =>
                 {
                     b.HasOne("BackupPlatform.Domain.Tenancy.Tenant", null)
@@ -6296,11 +6282,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("BackupPlatform.Domain.Downloads.DownloadSession", b =>
                 {
-                    b.HasOne("BackupPlatform.Domain.Backups.BackupShare", null)
-                        .WithMany()
-                        .HasForeignKey("ShareId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("BackupPlatform.Domain.Tenancy.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
@@ -6320,6 +6301,12 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("Id", "TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("BackupPlatform.Domain.Backups.BackupShare", null)
+                        .WithMany()
+                        .HasForeignKey("ShareId", "TenantId")
+                        .HasPrincipalKey("Id", "TenantId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("BackupPlatform.Domain.Notifications.DemoRequestEmailOptIn", b =>
@@ -6520,16 +6507,17 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("BackupPlatform.Domain.Storage.StorageCapacitySnapshot", b =>
                 {
-                    b.HasOne("BackupPlatform.Domain.Storage.StorageConnection", null)
-                        .WithMany()
-                        .HasForeignKey("ConnectionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("BackupPlatform.Domain.Tenancy.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BackupPlatform.Domain.Storage.StorageConnection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId", "TenantId")
+                        .HasPrincipalKey("Id", "TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

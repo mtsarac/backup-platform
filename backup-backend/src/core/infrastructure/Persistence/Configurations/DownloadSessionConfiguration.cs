@@ -20,8 +20,8 @@ internal sealed class DownloadSessionConfiguration : IEntityTypeConfiguration<Do
         builder.Property(session => session.LeaseOwner).HasMaxLength(128);
         builder.Property(session => session.FailureCode).HasMaxLength(128);
         builder.Property(session => session.ShareId);
-        builder.HasOne<BackupShare>().WithMany().HasForeignKey(session => session.ShareId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasIndex(session => session.ShareId);
+        builder.HasOne<BackupShare>().WithMany().HasForeignKey(session => new { session.ShareId, session.TenantId })
+            .HasPrincipalKey(share => new { share.Id, share.TenantId }).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<BackupArtifact>().WithMany().HasForeignKey(session => new { session.ArtifactId, session.TenantId })
             .HasPrincipalKey(artifact => new { artifact.Id, artifact.TenantId }).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<BackupReplica>().WithMany().HasForeignKey(session => new { session.ReplicaId, session.TenantId })

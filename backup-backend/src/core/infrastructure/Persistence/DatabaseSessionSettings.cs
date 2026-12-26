@@ -13,6 +13,7 @@ public static class DatabaseSessionSettings
     public const string TenantIdSql = $"NULLIF(current_setting('{TenantId}', true), '')::uuid";
     public const string PlatformOperationSql = $"COALESCE(current_setting('{PlatformOperation}', true), '') = 'on'";
     public const string UserIdSql = $"NULLIF(current_setting('{UserId}', true), '')::uuid";
+    public const string MigrationPlatformScopeSql = "SET LOCAL row_security = on; SELECT set_config('app.platform_operation', 'on', true);";
 
     internal static IInterceptor[] Interceptors { get; } = [new Commands(), new Transactions()];
 

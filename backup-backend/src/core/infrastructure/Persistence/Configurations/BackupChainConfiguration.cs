@@ -19,6 +19,8 @@ internal sealed class BackupChainConfiguration : IEntityTypeConfiguration<Backup
             table.HasCheckConstraint("ck_backup_chains_family", "\"DatabaseFamilyId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
         });
         builder.Property(chain => chain.DatabaseName).HasMaxLength(128).IsRequired();
+        builder.HasOne<BackupJob>().WithMany().HasForeignKey(chain => new { chain.JobId, chain.TenantId })
+            .HasPrincipalKey(job => new { job.Id, job.TenantId }).OnDelete(DeleteBehavior.Restrict);
         builder.Property(chain => chain.AdmissionState).HasConversion<string>().HasMaxLength(16).IsRequired();
         builder.Property(chain => chain.BrokenReason).HasMaxLength(64);
         builder.HasIndex(chain => new { chain.TenantId, chain.JobId, chain.DatabaseName, chain.CreatedAt })

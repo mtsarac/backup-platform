@@ -8,6 +8,7 @@ using BackupPlatform.Domain.Identity;
 using BackupPlatform.Infrastructure.Backups;
 using Microsoft.EntityFrameworkCore;
 using static BackupPlatform.IntegrationTests.BackupStoreHarness;
+using Npgsql;
 
 namespace BackupPlatform.IntegrationTests;
 
@@ -177,6 +178,32 @@ public sealed class UploadBandwidthStoreIntegrationTests(PostgreSqlFixture fixtu
 
         Assert.Equal("after", updated.Name);
         Assert.Equal(2, updated.Windows.Count);
+    }
+
+    [Fact]
+    public async Task Assigning_a_profile_deleted_at_the_same_time_returns_false_and_leaves_no_assignment()
+    {
+        var tenant = await _kit.AddTenantAsync();
+        var agent = await AddPacingAgentAsync(tenant);
+        var profile = await Bandwidth.SaveProfileAsync(tenant, null, "racing", "UTC", [], UserId.New(), T0, default);
+        await using var connection = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(fixture.ConnectionString) { Pooling = false }.ConnectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using (var scope = new NpgsqlCommand("SELECT set_config('app.tenant_id', @tenant, true), set_config('app.platform_operation', 'off', true)", connection, transaction))
+        {
+            scope.Parameters.AddWithValue("tenant", tenant.Value.ToString("D"));
+            await scope.ExecuteNonQueryAsync();
+        }
+        await using (var delete = new NpgsqlCommand($"DELETE FROM bandwidth_profiles WHERE \"Id\" = '{profile.Id}'", connection, transaction))
+            Assert.Equal(1, await delete.ExecuteNonQueryAsync());
+
+        var assignment = Bandwidth.AssignProfileAsync(tenant, UploadBandwidthScope.Agent, agent.AgentId.Value, profile.Id, UserId.New(), T0, default);
+        await WaitUntilBlockedByAsync(fixture.ConnectionString, "INSERT INTO bandwidth_profile_assignments");
+        await transaction.CommitAsync();
+        Assert.False(await assignment);
+
+        await using var context = fixture.CreatePlatformContext();
+        Assert.False(await context.BandwidthProfileAssignments.AnyAsync(row => row.TenantId == tenant));
     }
 
     [Fact]

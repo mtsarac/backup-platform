@@ -173,6 +173,141 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
     }
 
     [Fact]
+    public async Task TransferScheduleWindowsFollowTheirParentProfileTenant()
+    {
+        var a = await _kit.AddTenantAsync();
+        var b = await _kit.AddTenantAsync();
+        var profileA = Guid.NewGuid();
+        var profileB = Guid.NewGuid();
+        var windowA = Guid.NewGuid();
+        var windowB = Guid.NewGuid();
+        await fixture.ExecuteAsync($"""
+            INSERT INTO bandwidth_profiles ("Id", "TenantId", "Name", "TimeZoneId", "CreatedAt", "UpdatedAt")
+            VALUES ('{profileA}', '{a.Value}', 'profile a', 'UTC', now(), now()), ('{profileB}', '{b.Value}', 'profile b', 'UTC', now(), now());
+            INSERT INTO transfer_schedule_windows ("Id", "ProfileId", "DayOfWeek", "StartTime", "EndTime", "BytesPerSecond")
+            VALUES ('{windowA}', '{profileA}', 1, '00:00', '12:00', 0), ('{windowB}', '{profileB}', 2, '00:00', '12:00', 0);
+            """);
+        await using var connection = await OpenRuntimeAsync();
+
+        Assert.Equal(0, await CountAsync(connection, null, false, "SELECT count(*) FROM public.\"transfer_schedule_windows\""));
+        Assert.Equal(1, await CountAsync(connection, a.Value, false, $"SELECT count(*) FROM public.\"transfer_schedule_windows\" WHERE \"Id\" = '{windowA}'"));
+        Assert.Equal(0, await CountAsync(connection, a.Value, false, $"SELECT count(*) FROM public.\"transfer_schedule_windows\" WHERE \"Id\" = '{windowB}'"));
+        Assert.Equal(1, await CountAsync(connection, b.Value, false, $"SELECT count(*) FROM public.\"transfer_schedule_windows\" WHERE \"Id\" = '{windowB}'"));
+        Assert.Equal(0, await CountAsync(connection, b.Value, false, $"SELECT count(*) FROM public.\"transfer_schedule_windows\" WHERE \"Id\" = '{windowA}'"));
+        Assert.Equal(0, await ExecuteAsync(connection, b.Value, false, $"UPDATE public.\"transfer_schedule_windows\" SET \"BytesPerSecond\" = 0 WHERE \"Id\" = '{windowA}'"));
+        Assert.Equal(0, await ExecuteAsync(connection, b.Value, false, $"DELETE FROM public.\"transfer_schedule_windows\" WHERE \"Id\" = '{windowA}'"));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await DeniedAsync(connection, b.Value, false, $"""
+            INSERT INTO public."transfer_schedule_windows" ("Id", "ProfileId", "DayOfWeek", "StartTime", "EndTime", "BytesPerSecond")
+            VALUES (gen_random_uuid(), '{profileA}', 1, '00:00', '12:00', 0)
+            """)).SqlState);
+        Assert.Equal(2, await CountAsync(connection, null, true, "SELECT count(*) FROM public.\"transfer_schedule_windows\""));
+    }
+
+    [Fact]
+    public async Task BandwidthProfileAssignmentRejectsAProfileOfAnotherTenant()
+    {
+        var rows = await SeedForeignKeyRowsAsync();
+        await AssertForeignKeyRejectsOtherTenantAsync("bandwidth_profile_assignments", "ProfileId", rows.ProfileB,
+            $"\"TenantId\" = '{rows.TenantA}' AND \"Scope\" = 'Tenant' AND \"ScopeId\" = '{rows.TenantA}'",
+            new Dictionary<string, string> { ["ScopeId"] = "gen_random_uuid()" });
+    }
+
+    [Fact]
+    public async Task StorageCapacitySnapshotRejectsAConnectionOfAnotherTenant()
+    {
+        var rows = await SeedForeignKeyRowsAsync();
+        await AssertForeignKeyRejectsOtherTenantAsync("storage_capacity_snapshots", "ConnectionId", rows.ConnectionB,
+            $"\"Id\" = '{rows.SnapshotA}'",
+            new Dictionary<string, string> { ["Id"] = "gen_random_uuid()", ["ReportedAt"] = "now()" });
+    }
+
+    [Fact]
+    public async Task DownloadSessionRejectsAShareOfAnotherTenant()
+    {
+        var rows = await SeedForeignKeyRowsAsync();
+        await AssertForeignKeyRejectsOtherTenantAsync("download_sessions", "ShareId", rows.ShareB,
+            $"\"Id\" = '{rows.DownloadSessionA}'",
+            new Dictionary<string, string> { ["Id"] = "gen_random_uuid()" });
+    }
+
+    [Fact]
+    public async Task BackupChainRejectsAJobOfAnotherTenant()
+    {
+        var rows = await SeedForeignKeyRowsAsync();
+        await AssertForeignKeyRejectsOtherTenantAsync("backup_chains", "JobId", rows.JobB,
+            $"\"Id\" = '{rows.ChainA}'",
+            new Dictionary<string, string> { ["Id"] = "gen_random_uuid()" });
+    }
+
+    [Fact]
+    public async Task BackupChainRejectsAnAgentOfAnotherTenant()
+    {
+        var rows = await SeedForeignKeyRowsAsync();
+        await AssertForeignKeyRejectsOtherTenantAsync("backup_chains", "AgentId", rows.AgentB,
+            $"\"Id\" = '{rows.ChainA}'",
+            new Dictionary<string, string> { ["Id"] = "gen_random_uuid()" });
+    }
+
+    [Fact]
+    public async Task BackupReplicaRejectsAnOwningAgentOfAnotherTenant()
+    {
+        var rows = await SeedForeignKeyRowsAsync();
+        await AssertForeignKeyRejectsOtherTenantAsync("backup_replicas", "OwningAgentId", rows.AgentB,
+            $"\"Id\" = '{rows.AgentReplicaA}'",
+            new Dictionary<string, string> { ["Id"] = "gen_random_uuid()", ["StorageTarget"] = "\"StorageTarget\" || '-copy'", ["Key"] = "\"Key\" || '-copy'", ["VerificationState"] = "'Unverified'", ["VerifiedAt"] = "NULL" });
+    }
+
+    [Fact]
+    public async Task BackupDestinationOutcomeRejectsARunOfAnotherTenant()
+    {
+        var rows = await SeedForeignKeyRowsAsync();
+        await AssertForeignKeyRejectsOtherTenantAsync("backup_destination_outcomes", "RunId", rows.RunB,
+            $"\"Id\" = '{rows.OutcomeA}'",
+            new Dictionary<string, string> { ["Id"] = "gen_random_uuid()", ["StorageConnectionId"] = $"'{rows.ConnectionA2}'::uuid" });
+    }
+
+    [Fact]
+    public async Task BandwidthScopeChecksRejectUnknownValues()
+    {
+        var rows = await SeedForeignKeyRowsAsync();
+        await using var connection = await OpenRuntimeAsync();
+        Assert.Equal(PostgresErrorCodes.CheckViolation, (await DeniedAsync(connection, null, true,
+            $"UPDATE public.\"bandwidth_profile_assignments\" SET \"Scope\" = 'Unknown' WHERE \"TenantId\" = '{rows.TenantA}'")).SqlState);
+        Assert.Equal(PostgresErrorCodes.CheckViolation, (await DeniedAsync(connection, null, true,
+            $"UPDATE public.\"upload_bandwidth_limits\" SET \"Scope\" = 'Unknown' WHERE \"TenantId\" = '{rows.TenantA}'")).SqlState);
+    }
+
+    [Fact]
+    public async Task DestinationOutcomeAndRunChecksRejectUnknownValues()
+    {
+        var rows = await SeedForeignKeyRowsAsync();
+        await using var connection = await OpenRuntimeAsync();
+        Assert.Equal(PostgresErrorCodes.CheckViolation, (await DeniedAsync(connection, null, true,
+            $"UPDATE public.\"backup_destination_outcomes\" SET \"ExecutionLocation\" = 'Unknown' WHERE \"Id\" = '{rows.OutcomeA}'")).SqlState);
+        Assert.Equal(PostgresErrorCodes.CheckViolation, (await DeniedAsync(connection, null, true,
+            $"UPDATE public.\"backup_runs\" SET \"SizeAnomalyStatus\" = 'Unknown' WHERE \"Id\" = '{rows.RunA}'")).SqlState);
+    }
+
+    [Fact]
+    public async Task TheLastSuccessAndReplicaRepairTenantIndexesExist()
+    {
+        await using var connection = new NpgsqlConnection(fixture.OwnerConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand("""
+            SELECT indexname, indexdef FROM pg_indexes
+            WHERE schemaname = 'public' AND indexname IN ('ix_backup_runs_last_success', 'IX_replica_repair_operations_TenantId')
+            """, connection);
+        await using var reader = await command.ExecuteReaderAsync();
+        var indexes = new Dictionary<string, string>(StringComparer.Ordinal);
+        while (await reader.ReadAsync()) indexes[reader.GetString(0)] = reader.GetString(1);
+        Assert.True(indexes.TryGetValue("ix_backup_runs_last_success", out var lastSuccess));
+        Assert.Contains("backup_runs", lastSuccess, StringComparison.Ordinal);
+        Assert.Contains("\"Status\" = 4", lastSuccess, StringComparison.Ordinal);
+        Assert.True(indexes.TryGetValue("IX_replica_repair_operations_TenantId", out var repairTenant));
+        Assert.Contains("replica_repair_operations", repairTenant, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task PlatformCoordinationTablesArePlatformOnly()
     {
         await fixture.ExecuteAsync("""
@@ -397,6 +532,129 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
     {
         await using var command = new NpgsqlCommand("SELECT \"Held\" FROM backup_capacity_counters WHERE \"Scope\" = 'global'", connection, transaction);
         return (int)(await command.ExecuteScalarAsync())!;
+    }
+
+    private sealed record ForeignKeyRows(
+        Guid TenantA, Guid TenantB, Guid AgentB, Guid JobB, Guid RunA, Guid RunB,
+        Guid ConnectionA2, Guid ConnectionB, Guid ProfileB, Guid ShareB,
+        Guid SnapshotA, Guid DownloadSessionA, Guid ChainA, Guid AgentReplicaA, Guid OutcomeA);
+
+    private async Task<ForeignKeyRows> SeedForeignKeyRowsAsync()
+    {
+        var (a, b) = await SeedWorkflowTenantsAsync();
+        var tenantA = a.TenantId.Value;
+        var tenantB = b.TenantId.Value;
+        var user = UserId.New();
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            context.Users.Add(new User(user, "Foreign key test user"));
+            await context.SaveChangesAsync();
+            var agentA = (await context.Agents.SingleAsync(row => row.TenantId == a.TenantId)).Id.Value;
+            var agentB = (await context.Agents.SingleAsync(row => row.TenantId == b.TenantId)).Id.Value;
+            var jobA = (await context.BackupJobs.SingleAsync(row => row.TenantId == a.TenantId)).Id;
+            var jobB = (await context.BackupJobs.SingleAsync(row => row.TenantId == b.TenantId)).Id;
+            var runA = (await context.BackupRuns.SingleAsync(row => row.TenantId == a.TenantId)).Id;
+            var runB = (await context.BackupRuns.SingleAsync(row => row.TenantId == b.TenantId)).Id;
+            var attemptA = (await context.BackupRunAttempts.SingleAsync(row => row.TenantId == a.TenantId)).Id;
+            var artifactA = (await context.BackupArtifacts.SingleAsync(row => row.TenantId == a.TenantId)).Id;
+            var artifactB = (await context.BackupArtifacts.SingleAsync(row => row.TenantId == b.TenantId)).Id;
+            var replicaA = (await context.BackupReplicas.SingleAsync(row => row.TenantId == a.TenantId)).Id;
+            var connectionA = (await context.StorageConnections.SingleAsync(row => row.TenantId == a.TenantId)).Id;
+            var connectionB = (await context.StorageConnections.SingleAsync(row => row.TenantId == b.TenantId)).Id;
+
+            var profileA = Guid.NewGuid();
+            var profileB = Guid.NewGuid();
+            var connectionA2 = Guid.NewGuid();
+            var shareA = Guid.NewGuid();
+            var shareB = Guid.NewGuid();
+            var snapshotA = Guid.NewGuid();
+            var downloadSessionA = Guid.NewGuid();
+            var chainA = Guid.NewGuid();
+            var agentReplicaA = Guid.NewGuid();
+            var outcomeA = Guid.NewGuid();
+
+            await fixture.ExecuteAsync($"""
+                INSERT INTO storage_connections ("Id", "TenantId", "Name", "NormalizedName", "ProviderType", "Ownership", "QuotaScope",
+                    "Enabled", "AdministrativelyDisabled", "IsDefault", "ConfigurationJson", "SecretFieldNamesJson", "CreatedAt", "UpdatedAt")
+                VALUES ('{connectionA2}', '{tenantA}', 'Second local', 'second local', 'local', 'TenantManaged', 'tenant',
+                    true, false, false, jsonb_build_object(), jsonb_build_array(), now(), now());
+                INSERT INTO bandwidth_profiles ("Id", "TenantId", "Name", "TimeZoneId", "CreatedAt", "UpdatedAt")
+                VALUES ('{profileA}', '{tenantA}', 'profile a', 'UTC', now(), now()), ('{profileB}', '{tenantB}', 'profile b', 'UTC', now(), now());
+                INSERT INTO bandwidth_profile_assignments ("TenantId", "Scope", "ScopeId", "ProfileId", "UpdatedAt")
+                VALUES ('{tenantA}', 'Tenant', '{tenantA}', '{profileA}', now());
+                INSERT INTO upload_bandwidth_limits ("TenantId", "Scope", "ScopeId", "BytesPerSecond", "UpdatedAt")
+                VALUES ('{tenantA}', 'Tenant', '{tenantA}', 100000, now());
+                INSERT INTO backup_shares ("Id", "TenantId", "ArtifactId", "CreatedByUserId", "CreatedByRole", "CreatedAtUtc", "ExpiresAtUtc")
+                VALUES ('{shareA}', '{tenantA}', '{artifactA}', '{user.Value}', 2, now(), now() + interval '1 day'),
+                       ('{shareB}', '{tenantB}', '{artifactB}', '{user.Value}', 2, now(), now() + interval '1 day');
+                INSERT INTO download_sessions ("Id", "TenantId", "ArtifactId", "ReplicaId", "UserId", "ShareId", "StorageProvider",
+                    "StorageTarget", "Key", "Checksum", "SizeBytes", "Filename", "CreatedAt", "ExpiresAt", "State", "TransferredBytes")
+                SELECT '{downloadSessionA}', '{tenantA}', '{artifactA}', '{replicaA}', '{user.Value}', '{shareA}', replica."StorageProvider",
+                    replica."StorageTarget", replica."Key", replica."Checksum", replica."SizeBytes", 'file.bak',
+                    now(), now() + interval '1 hour', 'Preparing', 0
+                FROM backup_replicas replica WHERE replica."Id" = '{replicaA}';
+                INSERT INTO storage_capacity_snapshots ("Id", "TenantId", "ConnectionId", "TotalBytes", "UsedBytes", "FreeBytes", "Status", "ReportedAt")
+                VALUES ('{snapshotA}', '{tenantA}', '{connectionA}', 100, 50, 50, 'Available', now());
+                INSERT INTO backup_chains ("Id", "TenantId", "JobId", "AgentId", "DatabaseName", "DatabaseFamilyId", "AnchorArtifactId",
+                    "AdmissionState", "CreatedAt", "LastMemberAt")
+                VALUES ('{chainA}', '{tenantA}', '{jobA}', '{agentA}', 'db', '{Guid.NewGuid()}', '{artifactA}', 'Active', now(), now());
+                INSERT INTO backup_destination_outcomes ("Id", "TenantId", "RunId", "AttemptId", "StorageProvider", "StorageConnectionId",
+                    "IsPrimary", "ExecutionLocation", "State", "Upload", "Verification", "FailureCode", "ObjectMayRemain", "StartedAt", "CompletedAt")
+                VALUES ('{outcomeA}', '{tenantA}', '{runA}', '{attemptA}', 'local', '{connectionA}',
+                    true, 'Backend', 'Failed', 'Succeeded', 'Failed', 'copy_failed', false, now(), now());
+                """);
+
+            await using (var owner = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(fixture.OwnerConnectionString) { Pooling = false }.ConnectionString))
+            {
+                await owner.OpenAsync();
+                await using var command = new NpgsqlCommand("SELECT set_config('app.platform_operation', 'on', false);\n" +
+                    await CopyRowSqlAsync(owner, "backup_replicas", $"\"Id\" = '{replicaA}'",
+                    new Dictionary<string, string>
+                    {
+                        ["Id"] = $"'{agentReplicaA}'::uuid",
+                        ["StorageTarget"] = "\"StorageTarget\" || '-agent'",
+                        ["Key"] = "\"Key\" || '-agent'",
+                        ["StorageConnectionId"] = $"'{connectionA2}'::uuid",
+                        ["ExecutionLocation"] = "'Agent'",
+                        ["OwningAgentId"] = $"'{agentA}'::uuid"
+                    }), owner);
+                Assert.Equal(1, await command.ExecuteNonQueryAsync());
+            }
+
+            return new ForeignKeyRows(tenantA, tenantB, agentB, jobB, runA, runB, connectionA2,
+                connectionB, profileB, shareB, snapshotA, downloadSessionA, chainA, agentReplicaA, outcomeA);
+        }
+    }
+
+    private async Task AssertForeignKeyRejectsOtherTenantAsync(string table, string foreignKeyColumn, Guid foreignId,
+        string sourceWhere, IReadOnlyDictionary<string, string> overrides)
+    {
+        var merged = new Dictionary<string, string>(overrides) { [foreignKeyColumn] = $"'{foreignId}'::uuid" };
+        await using var connection = await OpenRuntimeAsync();
+        var insert = await CopyRowSqlAsync(connection, table, sourceWhere, merged);
+        Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, (await DeniedAsync(connection, null, true, insert)).SqlState);
+    }
+
+    private static async Task<string> CopyRowSqlAsync(NpgsqlConnection connection, string table, string sourceWhere,
+        IReadOnlyDictionary<string, string> overrides)
+    {
+        var columns = new List<string>();
+        await using (var command = new NpgsqlCommand("""
+            SELECT attribute.attname FROM pg_attribute attribute
+            JOIN pg_class relation ON relation.oid = attribute.attrelid
+            JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace
+            WHERE namespace.nspname = 'public' AND relation.relname = @table
+              AND attribute.attnum > 0 AND NOT attribute.attisdropped
+            ORDER BY attribute.attnum
+            """, connection))
+        {
+            command.Parameters.AddWithValue("table", table);
+            await using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync()) columns.Add(reader.GetString(0));
+        }
+        var expressions = columns.Select(column => overrides.TryGetValue(column, out var expression) ? expression : $"\"{column}\"");
+        return $"INSERT INTO public.\"{table}\" ({string.Join(", ", columns.Select(column => $"\"{column}\""))}) " +
+               $"SELECT {string.Join(", ", expressions)} FROM public.\"{table}\" WHERE {sourceWhere}";
     }
 
     private async Task<(StoreAgent A, StoreAgent B)> SeedWorkflowTenantsAsync()
