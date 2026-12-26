@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { useLanguage } from '@/lib/i18n'
 import { formatDateTime, formatRelativeTime } from '@/lib/format'
 
+const TICK_INTERVAL_MS = 15_000
 const listeners = new Set<() => void>()
 let nowMs = Date.now()
 let timer: ReturnType<typeof setInterval> | null = null
@@ -13,7 +14,7 @@ function subscribe(listener: () => void) {
     timer = setInterval(() => {
       nowMs = Date.now()
       for (const notify of listeners) notify()
-    }, 15_000)
+    }, TICK_INTERVAL_MS)
   }
   return () => {
     listeners.delete(listener)

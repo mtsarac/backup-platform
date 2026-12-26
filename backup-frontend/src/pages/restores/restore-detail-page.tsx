@@ -24,7 +24,7 @@ import { useAgents } from '@/features/agents/hooks'
 import { useArtifact } from '@/features/artifacts/hooks'
 import { getBackupJob } from '@/features/backup-jobs/api'
 import { backupJobQueryKeys } from '@/features/backup-jobs/hooks'
-import { formatInstantWithSeconds, isValidTimeZone } from '@/features/restores/chain-moment'
+import { formatInstantWithSeconds, fullScheduleTimeZone } from '@/features/restores/chain-moment'
 import { restoreTitle, sourceBackupLabel, useSourceDatabaseName } from '@/features/restores/source-backup'
 import { useCancelRestore, useRestore } from '@/features/restores/hooks'
 import { RestoreStatusCard } from '@/features/restores/restore-status-card'
@@ -51,6 +51,7 @@ function RestoreProgress({ stage, percent: rawPercent, at, label, status }: { st
 }
 
 const tabValues = ['summary', 'details', 'attempts', 'parts', 'checks'] as const
+const ACTIVE_POLL_INTERVAL_MS = 5000
 
 const yesNo = (value?: boolean) => value ? tx('Evet') : tx('Hayır')
 
@@ -143,7 +144,7 @@ function RestoreDetail({ id }: { id: string }) {
   const query = useRestore(id)
   const cancel = useCancelRestore(id)
   const restore = query.data
-  const agents = useAgents(tenantId, true, () => visible && restore && isActiveRestore(restore.status) ? 5000 : false)
+  const agents = useAgents(tenantId, true, () => visible && restore && isActiveRestore(restore.status) ? ACTIVE_POLL_INTERVAL_MS : false)
   const fileRestore = restore?.options.files
   const artifact = useArtifact(tenantId, restore?.artifactId ?? '')
   const jobId = artifact.data?.jobId ?? ''
@@ -152,8 +153,7 @@ function RestoreDetail({ id }: { id: string }) {
     queryFn: ({ signal }) => getBackupJob(tenantId, jobId, signal),
     enabled: Boolean(restore?.effectiveTargetTime && jobId),
   })
-  const fullZone = jobQuery.data?.plan?.entries.find((entry) => entry.backupType === 'Full')?.schedule.timeZone
-  const scheduleZone = isValidTimeZone(fullZone) ? fullZone : null
+  const scheduleZone = fullScheduleTimeZone(jobQuery.data?.plan)
   const restoredMoment = restore?.effectiveTargetTime
     ? scheduleZone
       ? `${formatInstantWithSeconds(restore.effectiveTargetTime, scheduleZone)} · ${scheduleZone}`

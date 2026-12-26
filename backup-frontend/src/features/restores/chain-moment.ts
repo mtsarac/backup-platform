@@ -41,6 +41,11 @@ export function isValidTimeZone(timeZone: string | null | undefined): timeZone i
   }
 }
 
+export function fullScheduleTimeZone(plan: { entries: readonly { backupType: string; schedule: { timeZone?: string | null } }[] } | null | undefined): string | null {
+  const zone = plan?.entries.find((entry) => entry.backupType === 'Full')?.schedule.timeZone
+  return isValidTimeZone(zone) ? zone : null
+}
+
 export function parseTimeInput(value: string): string | null {
   const match = /^(\d{2}):(\d{2}):(\d{2})$/.exec(value.trim())
   if (!match) return null

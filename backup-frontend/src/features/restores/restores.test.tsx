@@ -1759,10 +1759,11 @@ describe('restore detail chain and parts', () => {
       status: 'Succeeded',
       effectiveTargetTime: '2026-12-25T12:47:00Z',
     })
-    renderWithClient(detailRoutes, detailUrl)
+    const { container } = renderWithClient(detailRoutes, detailUrl)
     expect(await screen.findByText('Geri yüklenen an')).toBeInTheDocument()
     expect(await screen.findByText(/25 Ara 2026 15:47:00 \(UTC\+03:00\)/)).toBeInTheDocument()
     expect(screen.getByText(/Europe\/Istanbul/)).toBeInTheDocument()
+    expect(await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }).then((result) => result.violations)).toEqual([])
   })
 
   it('shows an offline notice with the last contact time when the computer goes offline during an active restore', async () => {
@@ -1787,9 +1788,10 @@ describe('restore detail chain and parts', () => {
       capabilitiesReportedAt: null,
       capabilities: [],
     }])
-    renderWithClient(detailRoutes, detailUrl)
+    const { container } = renderWithClient(detailRoutes, detailUrl)
     expect(await screen.findByText('Yedekleme bilgisayarı çevrimdışı')).toBeInTheDocument()
     expect(screen.getByText(/SQL-HOST-01 bilgisayarı çevrimdışı/)).toBeInTheDocument()
     expect(screen.getByText(/Son iletişim:/)).toBeInTheDocument()
+    expect(await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }).then((result) => result.violations)).toEqual([])
   })
 })

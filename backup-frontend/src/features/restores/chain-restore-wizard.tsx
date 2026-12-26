@@ -26,7 +26,7 @@ import { ChainMomentStep } from './chain-moment-step'
 import { ChainPlanParts } from './chain-plan-parts'
 import type { RestoreMode, RestoreOptions, RestorePlanPartView, RestorePlanPrecheckRequest, RestorePlanPrecheckView, RestorePointTargetResolution, RestoreTarget } from './types'
 import { restoreModeLabel } from './presentation'
-import { dayBoundsInZone, dayRangesFromResolution, emptyResolution, formatInstantWithSeconds, isValidTimeZone, markedDays, resolveLocalTime, wallClock } from './chain-moment'
+import { dayBoundsInZone, dayRangesFromResolution, emptyResolution, formatInstantWithSeconds, fullScheduleTimeZone, isValidTimeZone, markedDays, resolveLocalTime, wallClock } from './chain-moment'
 const momentReasons: Record<string, true> = { 'source-time-zone-unknown': true, 'before-coverage': true, 'after-coverage': true, 'between-coverage': true, future: true, 'bulk-logged': true, 'no-restorable-path': true }
 
 
@@ -60,8 +60,8 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt, windo
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const instancePrefix = useId()
-  const fullZone = job.plan?.entries.find((entry) => entry.backupType === 'Full')?.schedule.timeZone
-  const timeZone = isValidTimeZone(fullZone) ? fullZone : 'UTC'
+  const fullZone = fullScheduleTimeZone(job.plan)
+  const timeZone = fullZone ?? 'UTC'
   const requestedAt = initialAt ?? searchParams.get('at') ?? undefined
   const validInitialAt = requestedAt && !Number.isNaN(Date.parse(requestedAt)) ? new Date(Math.floor(Date.parse(requestedAt) / 1000) * 1000).toISOString() : null
   const [now] = useState(() => Date.now())
@@ -99,7 +99,7 @@ export function ChainRestoreWizard({ tenantId, job, initialAt, earliestAt, windo
     setTime(ranges.ranges[0]?.start || '00:00:00')
   }, [latestAt, base.data, timeZone])
 
-  const monthEmpty = choice === 'specific' && !base.isFetching && !base.isPlaceholderData && Boolean(base.data) && markedDays(base.data!, timeZone).size === 0
+  const monthEmpty = choice === 'specific' && !base.isFetching && !base.isPlaceholderData && Boolean(base.data && markedDays(base.data, timeZone).size === 0)
   const effectiveDay = monthEmpty ? '' : day
   const effectiveTime = monthEmpty ? '' : time
   const effectiveChosenUtc = monthEmpty ? null : chosenUtc
