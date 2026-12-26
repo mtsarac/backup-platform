@@ -197,6 +197,9 @@ public sealed class FileSystemErrorHandlingTests
     [Theory]
     [InlineData("private/key.pem", true)]
     [InlineData(null, true)]
+    [InlineData("", false)]
+    [InlineData("   ", false)]
+    [InlineData("C:/secret.txt", false)]
     [InlineData("/absolute/path", false)]
     [InlineData("\\windows\\path", false)]
     [InlineData("a/../b", false)]
@@ -258,5 +261,64 @@ public sealed class FileSystemErrorHandlingTests
             Assert.Equal(RestoreReasonCodes.FileTargetExists, item.ReasonCode);
         }
         finally { Directory.Delete(temp, recursive: true); }
+    }
+
+    [LinuxFact]
+    public async Task Backup_precheck_fails_with_FileAccessDenied_on_unreadable_root()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        using var harness = new PipelineHarness();
+        var temp = Path.Combine(Path.GetTempPath(), "bp-backup-root-denied-" + Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(temp, "source");
+        Directory.CreateDirectory(source);
+        File.SetUnixFileMode(source, UnixFileMode.None);
+        try
+        {
+            var archives = new FileSystemBackupProvider([], null);
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(source) }, archives, TimeProvider.System);
+            var report = await engine.PreCheckFullBackupAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new FullBackupPreCheckRequest("files", [], harness.Staging)
+                {
+                    Files = new FileBackupSelection([], ["**"], [], "Skip")
+                }, default);
+            Assert.False(report.CanProceed);
+            var item = Assert.Single(report.Items, entry => entry.CheckId == "file-system.source");
+            Assert.Equal(BackupPreCheckStatus.Failed, item.Status);
+            Assert.Equal("file-access-denied", item.ReasonCode);
+            Assert.Equal(BackupFailureCause.FileAccessDenied, item.Cause);
+        }
+        finally
+        {
+            File.SetUnixFileMode(source, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [LinuxFact]
+    public async Task Restore_precheck_fails_with_file_target_not_writable_on_unreadable_root()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        var temp = Path.Combine(Path.GetTempPath(), "bp-restore-root-denied-" + Guid.NewGuid().ToString("N"));
+        var target = Path.Combine(temp, "target");
+        Directory.CreateDirectory(target);
+        File.SetUnixFileMode(target, UnixFileMode.None);
+        try
+        {
+            var archives = new FileSystemBackupProvider([], null);
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(target) }, archives, TimeProvider.System);
+            var report = await engine.PreCheckRestoreAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestorePreCheckRequest("files", DatabaseRestoreMode.ReplaceExistingDatabase, false, 100), default);
+            Assert.False(report.CanProceed);
+            var item = Assert.Single(report.Items, entry => entry.CheckId == "file-system.source");
+            Assert.Equal(BackupPreCheckStatus.Failed, item.Status);
+            Assert.Equal(RestoreReasonCodes.FileTargetNotWritable, item.ReasonCode);
+            Assert.NotEqual(BackupFailureCause.InvalidConfiguration, item.Cause);
+            Assert.Equal(RestoreAgentFailureCodes.FileTargetNotWritable, RestoreFailureMapping.FromReason(item.ReasonCode));
+        }
+        finally
+        {
+            File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(temp, recursive: true);
+        }
     }
 }

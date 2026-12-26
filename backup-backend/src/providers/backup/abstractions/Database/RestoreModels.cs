@@ -272,10 +272,7 @@ public sealed record RestoreInspectionResult
     public IReadOnlyList<BackupWarning> Warnings { get; }
 }
 
-public sealed record RestorePlanRequest(string DatabaseName, DatabaseRestoreMode Mode, bool TerminateActiveConnections, RestoreBackupInspection Inspection)
-{
-    public FileRestoreSelection? Files { get; init; }
-}
+public sealed record RestorePlanRequest(string DatabaseName, DatabaseRestoreMode Mode, bool TerminateActiveConnections, RestoreBackupInspection Inspection);
 
 public sealed record RestorePlanResult
 {

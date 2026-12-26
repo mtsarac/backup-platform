@@ -15,6 +15,7 @@ public sealed class FileErrorClassificationTests
 
     [Theory]
     [InlineData(unchecked((int)0x80070005))]
+    [InlineData(unchecked((int)0x80070013))]
     [InlineData(13)]
     [InlineData(1)]
     [InlineData(30)]

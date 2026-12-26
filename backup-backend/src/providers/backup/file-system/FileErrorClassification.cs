@@ -19,10 +19,18 @@ public sealed class FileAccessFailureException(FileFailureKind kind, string? rel
 public static class FileErrorClassification
 {
     private const int WinAccessDenied = unchecked((int)0x80070005);
+    private const int WinWriteProtect = unchecked((int)0x80070013);
     private const int WinSharingViolation = unchecked((int)0x80070020);
     private const int WinLockViolation = unchecked((int)0x80070021);
     private const int WinDiskFull = unchecked((int)0x80070070);
     private const int WinHandleDiskFull = unchecked((int)0x80070027);
+    private const int PosixEperm = 1;
+    private const int PosixEacces = 13;
+    private const int PosixEbusy = 16;
+    private const int PosixEtxtbsy = 26;
+    private const int PosixEnospc = 28;
+    private const int PosixErofs = 30;
+    private const int PosixEdquot = 122;
 
     public static FileFailureKind Classify(Exception error)
     {
@@ -35,13 +43,13 @@ public static class FileErrorClassification
 
     public static bool IsAccessDenied(Exception error) => error is UnauthorizedAccessException
         or FileAccessFailureException { Kind: FileFailureKind.AccessDenied }
-        or IOException { HResult: WinAccessDenied or 13 or 1 or 30 };
+        or IOException { HResult: WinAccessDenied or WinWriteProtect or PosixEacces or PosixEperm or PosixErofs };
 
     public static bool IsFileLocked(Exception error) => error is FileAccessFailureException { Kind: FileFailureKind.Locked }
-        or IOException { HResult: WinSharingViolation or WinLockViolation or 26 or 16 };
+        or IOException { HResult: WinSharingViolation or WinLockViolation or PosixEtxtbsy or PosixEbusy };
 
     public static bool IsDiskFull(Exception error) => error is FileAccessFailureException { Kind: FileFailureKind.DiskFull }
-        or IOException { HResult: WinDiskFull or WinHandleDiskFull or 28 or 122 };
+        or IOException { HResult: WinDiskFull or WinHandleDiskFull or PosixEnospc or PosixEdquot };
 
     public static string? SanitizeRelativePath(string? relativePath, int maxLength = 256)
     {
