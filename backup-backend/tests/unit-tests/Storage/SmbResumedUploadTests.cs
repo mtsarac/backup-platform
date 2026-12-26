@@ -87,10 +87,21 @@ public sealed class SmbResumedUploadTests
         public string? Held { get; init; }
         public Func<NTStatus?>? OnWrite { get; init; }
         public Func<NTStatus?>? OnFlush { get; init; }
+        public Func<NTStatus?>? AfterRename { get; set; }
+        public Func<NTStatus?>? OnClose { get; set; }
+        public int RequestsAfterAbort { get; private set; }
+        public int TreeDisconnects { get; private set; }
+        public bool DeletePending { get; private set; }
         public bool Aborted { get; private set; }
         public TaskCompletionSource Released { get; } = new();
         public void Abort() { Aborted = true; Released.TrySetResult(); }
-        private void Connected() { if (Aborted) throw new InvalidOperationException("The client is no longer connected"); }
+        public void Reconnect() => Aborted = false;
+        private void Connected()
+        {
+            if (!Aborted) return;
+            RequestsAfterAbort++;
+            throw new InvalidOperationException("The client is no longer connected");
+        }
         public ISMBFileStore Store => this;
         public uint MaxWriteSize => 65536;
         public uint MaxReadSize => 65536;
@@ -153,14 +164,16 @@ public sealed class SmbResumedUploadTests
                 Files[rename.FileName] = Files[file.Path];
                 Files.Remove(file.Path);
                 file.Path = rename.FileName;
+                if (AfterRename?.Invoke() is { } lost) return lost;
             }
-            if (information is FileDispositionInformation disposition) file.Delete = disposition.DeletePending;
+            if (information is FileDispositionInformation disposition) file.Delete = DeletePending = disposition.DeletePending;
             return NTStatus.STATUS_SUCCESS;
         }
 
         public NTStatus CloseFile(object handle)
         {
             Connected();
+            if (OnClose?.Invoke() is { } scripted) return scripted;
             if (handle is Handle { Delete: true } file) Files.Remove(file.Path);
             return NTStatus.STATUS_SUCCESS;
         }
@@ -171,8 +184,16 @@ public sealed class SmbResumedUploadTests
             return OnFlush?.Invoke() ?? NTStatus.STATUS_SUCCESS;
         }
         public void Dispose() { }
-        public NTStatus Disconnect() => NTStatus.STATUS_SUCCESS;
-        public NTStatus ReadFile(out byte[] data, object handle, long offset, int maxCount) => throw new NotSupportedException();
+        public NTStatus Disconnect()
+        {
+            TreeDisconnects++;
+            return NTStatus.STATUS_SUCCESS;
+        }
+        public NTStatus ReadFile(out byte[] data, object handle, long offset, int maxCount)
+        {
+            data = [.. Files[((Handle)handle).Path].Skip((int)offset).Take(maxCount)];
+            return NTStatus.STATUS_SUCCESS;
+        }
         public NTStatus LockFile(object handle, long byteOffset, long length, bool exclusiveLock) => throw new NotSupportedException();
         public NTStatus UnlockFile(object handle, long byteOffset, long length) => throw new NotSupportedException();
         public NTStatus QueryDirectory(out List<QueryDirectoryFileInformation> result, object handle, string fileName, FileInformationClass informationClass) => throw new NotSupportedException();

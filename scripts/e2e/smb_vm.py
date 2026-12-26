@@ -39,6 +39,7 @@ BIG_BYTES = 96 * 1024 * 1024
 THROTTLE_BYTES_PER_SECOND = 1_000_000
 UPLOAD_SECONDS_BEFORE_INTERRUPTION = 20
 SECONDS_WITHOUT_NETWORK = 90
+SECONDS_TO_PAUSE = 180
 SECONDS_HELD_OPEN = 100
 SECONDS_FOR_LATE_CLEANUP = 90
 TERMINAL = ("Succeeded", "Failed", "Cancelled", "AgentLost", "Skipped", "Paused")
@@ -479,23 +480,31 @@ def scenario(lab, record):
     cut_job = lab.job("smb-network-cut", ["big"], connection, agent)
     run_id, _ = lab.start_upload(cut_job)
     lab.set_link("down")
-    cut_at = time.time()
+    cut_at = time.monotonic()
     during = []
+    paused_after = []
 
     def paused_during_the_cut():
-        status = lab.get(f"/backup-runs/{run_id}")["status"]
+        detail = lab.get(f"/backup-runs/{run_id}")
+        status = detail["status"]
         if during[-1:] != [status]:
             during.append(status)
             print(f"run status {status} during the cut", flush=True)
-        return "Paused" in during and time.time() - cut_at >= SECONDS_WITHOUT_NETWORK
-    wait_for("the cut to pause the run", paused_during_the_cut, SECONDS_WITHOUT_NETWORK * 2, 2)
+        if status == "Paused" and not paused_after:
+            assert detail.get("pauseReason") == "PausedByNetworkError", f"the run paused for {detail.get('pauseReason')}"
+            paused_after.append(round(time.monotonic() - cut_at))
+        return paused_after and time.monotonic() - cut_at >= SECONDS_WITHOUT_NETWORK
+    wait_for("the cut to pause the run", paused_during_the_cut, SECONDS_TO_PAUSE, 2)
+    assert paused_after[0] <= SECONDS_TO_PAUSE, f"the run paused only {paused_after[0]} seconds after the cut"
     lab.set_link("up")
+    cut_seconds = round(time.monotonic() - cut_at)
     wait_for("the SMB port", lambda: port_open(lab.host, 445), 300, 5)
     seen = lab.wait_for_success(run_id)
     time.sleep(SECONDS_FOR_LATE_CLEANUP)
     only_final_file(before_cut, lab.listing(), lab.artifact_size(run_id))
-    record.result("C10", "PASS", f"link down for {SECONDS_WITHOUT_NETWORK} seconds, run was {' then '.join(during)} during the cut, "
-                                f"then {' then '.join(seen)}, only the final file added")
+    record.result("C10", "PASS", f"link down for {cut_seconds} seconds, first network pause observed {paused_after[0]} seconds after "
+                                f"the cut (bound {SECONDS_TO_PAUSE}), run was {' then '.join(during)} during the cut, "
+                                f"then {' then '.join(seen)}, one new file of the artifact's size added and no partial left")
 
 
 def only_final_file(before, after, size):

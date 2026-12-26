@@ -12,26 +12,26 @@ internal interface ISmbSession : IDisposable
 {
     ISMBFileStore Store { get; }
     uint MaxWriteSize { get; }
+    uint MaxReadSize { get; }
+    bool Aborted { get; }
     void Abort();
 }
 
 internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProviderId id,
-    Func<SmbCredential, CancellationToken, Task<ISmbSession>>? openForUpload = null, TimeProvider? time = null)
+    Func<SmbCredential, CancellationToken, Task<ISmbSession>>? open = null, TimeProvider? time = null)
 {
     private const int BlockSize = 1024 * 1024;
     private const AccessMask ReadAttributes = (AccessMask)0x80;
     private const AccessMask AddSubdirectory = (AccessMask)0x4;
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(30);
-    internal static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
+    internal static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(60);
     internal static readonly TimeSpan CancelGrace = TimeSpan.FromSeconds(10);
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly string[] _prefix = ["tenants", options.TenantId.ToString("N"), "connections", options.ConnectionId.ToString("N")];
 
     public async Task<StorageObjectMetadata> PutAsync(StorageObjectKey key, Stream content, StoragePutOptions put, IProgress<long>? progress, SmbCredential credential, CancellationToken token)
     {
-        using var session = openForUpload is null
-            ? await SmbSession.OpenAsync(options, credential, token).ConfigureAwait(false)
-            : await openForUpload(credential, token).ConfigureAwait(false);
+        using var session = await OpenSessionAsync(credential, token).ConfigureAwait(false);
         var segments = Segments(key);
         var directory = segments[..^1];
         EnsureDirectories(session, directory, create: true);
@@ -69,13 +69,13 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
 
     public async Task<bool> ExistsAsync(StorageObjectKey key, SmbCredential credential, CancellationToken token)
     {
-        using var session = await SmbSession.OpenAsync(options, credential, token).ConfigureAwait(false);
+        using var session = await OpenSessionAsync(credential, token).ConfigureAwait(false);
         return Stat(session, Segments(key)) is { IsDirectory: false };
     }
 
     public async Task<StorageObjectMetadata?> GetMetadataAsync(StorageObjectKey key, SmbCredential credential, CancellationToken token)
     {
-        using var session = await SmbSession.OpenAsync(options, credential, token).ConfigureAwait(false);
+        using var session = await OpenSessionAsync(credential, token).ConfigureAwait(false);
         return Stat(session, Segments(key)) is { IsDirectory: false } info
             ? new StorageObjectMetadata(new StorageLocation(id, key), info.Length, null, new DateTimeOffset(info.Modified, TimeSpan.Zero)) : null;
     }
@@ -83,7 +83,7 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
     public async Task<StorageVerificationResult> VerifyAsync(StorageObjectKey key, StorageVerificationExpectation expected, SmbCredential credential, CancellationToken token)
     {
         var location = new StorageLocation(id, key);
-        using var session = await SmbSession.OpenAsync(options, credential, token).ConfigureAwait(false);
+        using var session = await OpenSessionAsync(credential, token).ConfigureAwait(false);
         if (Stat(session, Segments(key)) is not { IsDirectory: false } info)
             return new(location, StorageVerificationStatus.Missing, StorageVerificationMethod.ReadBack, null, null);
         if (info.Length != expected.SizeBytes)
@@ -95,7 +95,7 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
 
     public async Task<Stream> OpenReadAsync(StorageObjectKey key, SmbCredential credential, CancellationToken token)
     {
-        var session = await SmbSession.OpenAsync(options, credential, token).ConfigureAwait(false);
+        var session = await OpenSessionAsync(credential, token).ConfigureAwait(false);
         try
         {
             var segments = Segments(key);
@@ -107,7 +107,7 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
 
     public async Task<bool> DeleteAsync(StorageObjectKey key, SmbCredential credential, CancellationToken token)
     {
-        using var session = await SmbSession.OpenAsync(options, credential, token).ConfigureAwait(false);
+        using var session = await OpenSessionAsync(credential, token).ConfigureAwait(false);
         var segments = Segments(key);
         if (Stat(session, segments) is not { IsDirectory: false }) return false;
         object handle = null!;
@@ -116,9 +116,17 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
         if (status == NTStatus.STATUS_OBJECT_NAME_NOT_FOUND) return false;
         Check(status);
         try { Check(Call(session, () => session.Store.SetFileInformation(handle, new FileDispositionInformation { DeletePending = true }))); }
-        finally { Release(session, handle); }
+        catch
+        {
+            Release(session, handle);
+            throw;
+        }
+        if (Call(session, () => session.Store.CloseFile(handle)) != NTStatus.STATUS_SUCCESS) throw ConnectionLost();
         return true;
     }
+
+    private async Task<ISmbSession> OpenSessionAsync(SmbCredential credential, CancellationToken token) =>
+        open is null ? await SmbSession.OpenAsync(options, credential, token).ConfigureAwait(false) : await open(credential, token).ConfigureAwait(false);
 
     private string[] Segments(StorageObjectKey key)
     {
@@ -138,6 +146,7 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
 
     private static NTStatus Call(ISmbSession session, Func<NTStatus> request)
     {
+        if (session.Aborted) throw ConnectionLost();
         NTStatus status;
         try { status = request(); }
         catch (Exception exception)
@@ -145,7 +154,7 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
             session.Abort();
             throw ConnectionLost(exception);
         }
-        if (status is NTStatus.STATUS_IO_TIMEOUT or NTStatus.STATUS_INVALID_SMB) session.Abort();
+        if (status is NTStatus.STATUS_IO_TIMEOUT or NTStatus.STATUS_INVALID_SMB or NTStatus.STATUS_USER_SESSION_DELETED) session.Abort();
         return status;
     }
 
@@ -240,7 +249,7 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
 
     private static bool IsDirectory(ISmbSession session, string path) => Probe(session, path) is { IsDirectory: true };
 
-    private static SmbReadStream OpenRead(SmbSession session, string[] segments, long length, bool ownsSession)
+    private static SmbReadStream OpenRead(ISmbSession session, string[] segments, long length, bool ownsSession)
     {
         object handle = null!;
         var status = Call(session, () => session.Store.CreateFile(out handle, out _, Join(segments), AccessMask.GENERIC_READ | AccessMask.SYNCHRONIZE, SmbAttributes.Normal,
@@ -315,31 +324,43 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
     internal sealed class SmbSession : ISmbSession
     {
         private readonly SMB2Client _client;
-        private SmbSession(SMB2Client client, ISMBFileStore store) { _client = client; Store = store; }
+        internal SmbSession(SMB2Client client, ISMBFileStore store) { _client = client; Store = store; }
         public ISMBFileStore Store { get; }
         public uint MaxWriteSize => _client.MaxWriteSize;
         public uint MaxReadSize => _client.MaxReadSize;
+        public bool Aborted { get; private set; }
 
         public static async Task<SmbSession> OpenAsync(SmbStorageOptions options, SmbCredential credential, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             var address = await ResolveAsync(options.Host, token).ConfigureAwait(false);
-            var client = new SMB2Client((int)RequestTimeout.TotalMilliseconds, enableSMB311Support: true);
+            var client = new SMB2Client((int)RequestTimeout.TotalMilliseconds, enableSMB311Support: true, resolveDfsNamespace: false);
             try
             {
-                var connect = Task.Run(() => client.Connect(address, SMBTransportType.DirectTCPTransport), CancellationToken.None);
-                if (await Task.WhenAny(connect, Task.Delay(ConnectTimeout, token)).ConfigureAwait(false) != connect)
-                {
-                    token.ThrowIfCancellationRequested();
-                    throw new StorageException(StorageFailureKind.Timeout, "The SMB server did not answer in time.");
-                }
-                if (!await connect.ConfigureAwait(false)) throw new StorageException(StorageFailureKind.NetworkUnavailable, "The SMB server could not be reached or negotiated a supported protocol (SMB 2.1 or newer).");
+                if (!await ConnectAsync(() => client.Connect(address, SMBTransportType.DirectTCPTransport), client.Disconnect, TimeProvider.System, token).ConfigureAwait(false)) throw new StorageException(StorageFailureKind.NetworkUnavailable, "The SMB server could not be reached or negotiated a supported protocol (SMB 2.1 or newer).");
                 Check(client.Login(credential.Domain ?? string.Empty, credential.Username, credential.Password, AuthenticationMethod.NTLMv2));
                 var store = client.TreeConnect(options.Share, out var status);
                 Check(status);
+                if (store is not SMB2FileStore) throw new StorageException(StorageFailureKind.InvalidConfiguration, "DFS shares are not supported.");
                 return new SmbSession(client, store);
             }
             catch { try { client.Disconnect(); } catch (Exception) { } throw; }
+        }
+
+        internal static async Task<bool> ConnectAsync(Func<bool> connect, Action close, TimeProvider time, CancellationToken token)
+        {
+            var pending = Task.Run(connect, CancellationToken.None);
+            if (await Task.WhenAny(pending, Task.Delay(ConnectTimeout, time, token)).ConfigureAwait(false) != pending)
+            {
+                _ = pending.ContinueWith(ended =>
+                {
+                    _ = ended.Exception;
+                    close();
+                }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+                token.ThrowIfCancellationRequested();
+                throw new StorageException(StorageFailureKind.Timeout, "The SMB server did not answer in time.");
+            }
+            return await pending.ConfigureAwait(false);
         }
 
         private static async Task<IPAddress> ResolveAsync(string host, CancellationToken token)
@@ -355,19 +376,23 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
 
         public void Abort()
         {
+            Aborted = true;
             try { _client.Disconnect(); } catch (Exception) { }
         }
 
         public void Dispose()
         {
-            try { Store.Disconnect(); _client.Logoff(); } catch (Exception) {  }
+            if (!Aborted)
+            {
+                try { Store.Disconnect(); _client.Logoff(); } catch (Exception) {  }
+            }
             try { _client.Disconnect(); } catch (Exception) { }
         }
     }
 
     private sealed class SmbReadStream : Stream
     {
-        private readonly SmbSession _session;
+        private readonly ISmbSession _session;
         private readonly object _handle;
         private readonly long _length;
         private readonly bool _ownsSession;
@@ -375,7 +400,7 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
         private byte[] _buffer = [];
         private int _bufferOffset;
 
-        public SmbReadStream(SmbSession session, object handle, long length, bool ownsSession) { _session = session; _handle = handle; _length = length; _ownsSession = ownsSession; }
+        public SmbReadStream(ISmbSession session, object handle, long length, bool ownsSession) { _session = session; _handle = handle; _length = length; _ownsSession = ownsSession; }
         public override bool CanRead => true;
         public override bool CanSeek => false;
         public override bool CanWrite => false;
