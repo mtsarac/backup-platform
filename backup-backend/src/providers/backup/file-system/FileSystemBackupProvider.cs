@@ -304,6 +304,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         }
         var probe = Path.Combine(probeDir, InternalWriteCheckPrefix + Guid.NewGuid().ToString("N"));
         var directoryProbe = Path.Combine(probeDir, InternalWriteCheckPrefix + "dir-" + Guid.NewGuid().ToString("N"));
+        Exception? failure = null;
         try
         {
             using var stream = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.DeleteOnClose);
@@ -312,12 +313,17 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
         {
-            throw WrapFileAccessFailure(ex, relative.Length == 0 ? null : relative, "The restore target folder is not writable.");
+            failure = WrapFileAccessFailure(ex, relative.Length == 0 ? null : relative, "The restore target folder is not writable.");
         }
-        finally
+        if (Directory.Exists(directoryProbe))
         {
-            if (Directory.Exists(directoryProbe)) Directory.Delete(directoryProbe);
+            try { Directory.Delete(directoryProbe); }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            {
+                failure ??= WrapFileAccessFailure(ex, relative.Length == 0 ? null : relative, "The restore target folder is not writable.");
+            }
         }
+        if (failure is not null) throw failure;
     }
 
     public void CheckRestoreTargetFoldersWritable(string targetDirectory, string relativeDirectory, IReadOnlyList<string> folders, int maxFolders = MaximumRestoreFoldersToCheck)
