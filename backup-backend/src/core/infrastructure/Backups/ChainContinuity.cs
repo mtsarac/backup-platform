@@ -7,7 +7,25 @@ namespace BackupPlatform.Infrastructure.Backups;
 
 internal static class ChainContinuity
 {
+    internal static async Task<bool> HasRestorableAnchorAsync(PlatformDbContext context, BackupChain chain, DateTimeOffset now, CancellationToken cancellationToken, Guid? missingReplicaId = null)
+    {
+        var members = await LoadMembersAsync(context, chain, now, cancellationToken, missingReplicaId);
+        return members.Any(item => item.ArtifactId == chain.AnchorArtifactId && item.IsRestorable);
+    }
+
     internal static async Task<bool> HasUnbrokenPathAsync(PlatformDbContext context, BackupChain chain, DateTimeOffset now, CancellationToken cancellationToken, Guid? missingReplicaId = null)
+    {
+        var members = await LoadMembersAsync(context, chain, now, cancellationToken, missingReplicaId);
+        if (!members.Any(item => item.ArtifactId == chain.AnchorArtifactId && item.IsRestorable)) return false;
+        var path = RestorePointResolver.Resolve(members, null, now).Paths
+            .FirstOrDefault(item => item.ChainId == chain.Id && item.AnchorArtifactId == chain.AnchorArtifactId);
+        var logFrontier = members.Where(item => item.BackupType == BackupTypes.TransactionLog)
+            .Select(item => item.LastLsn).DefaultIfEmpty(0).Max();
+        return path is not null && path.Members.Max(item => item.LastLsn) >= logFrontier;
+    }
+
+    private static async Task<IReadOnlyList<RestoreChainMember>> LoadMembersAsync(PlatformDbContext context, BackupChain chain, DateTimeOffset now,
+        CancellationToken cancellationToken, Guid? missingReplicaId)
     {
         var rows = await (from artifact in context.BackupArtifacts.AsNoTracking()
                           where artifact.TenantId == chain.TenantId && artifact.ChainId == chain.Id
@@ -16,7 +34,7 @@ internal static class ChainContinuity
                               on artifact.Id equals replica.ArtifactId into copies
                           from copy in copies.DefaultIfEmpty()
                           select new { artifact, copy }).ToListAsync(cancellationToken);
-        var members = rows.GroupBy(row => row.artifact.Id).Select(group =>
+        return [.. rows.GroupBy(row => row.artifact.Id).Select(group =>
         {
             var artifact = group.First().artifact;
             return new RestoreChainMember
@@ -41,10 +59,6 @@ internal static class ChainContinuity
                 AdmissionState = chain.AdmissionState,
                 BrokenReason = chain.BrokenReason
             };
-        }).ToArray();
-        if (!members.Any(item => item.ArtifactId == chain.AnchorArtifactId && item.IsRestorable)) return false;
-        var path = RestorePointResolver.Resolve(members, null, now).Paths
-            .FirstOrDefault(item => item.ChainId == chain.Id && item.AnchorArtifactId == chain.AnchorArtifactId);
-        return path is not null && path.Members.Max(item => item.LastLsn) >= members.Max(item => item.LastLsn);
+        })];
     }
 }

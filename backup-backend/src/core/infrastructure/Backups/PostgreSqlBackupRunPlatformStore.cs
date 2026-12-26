@@ -182,7 +182,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
                         ? await context.BackupChains.AsNoTracking().AnyAsync(item => item.TenantId == run.TenantId && item.JobId == run.JobId
                             && item.DatabaseName.ToLower() == chain.DatabaseName.ToLower() && item.AdmissionState == BackupChainAdmissionState.Broken, cancellationToken)
                             ? BackupFailureCodes.ChainBroken : BackupFailureCodes.ChainAnchorMissing
-                        : chain.BackupType == BackupTypes.Differential && !await ChainContinuity.HasUnbrokenPathAsync(context, active, command.Now, cancellationToken)
+                        : chain.BackupType == BackupTypes.Differential && !await ChainContinuity.HasRestorableAnchorAsync(context, active, command.Now, cancellationToken)
                             ? BreakAnchorUnavailable(active, command.Now)
                             : chain.BackupType == BackupTypes.Differential && !await DifferentialAnchorMatchesAsync(context, active, chain, cancellationToken)
                                 ? BackupFailureCodes.ChainAnchorMissing : null;
