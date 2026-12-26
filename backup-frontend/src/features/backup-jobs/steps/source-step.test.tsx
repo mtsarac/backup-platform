@@ -74,7 +74,7 @@ describe('manual database source', () => {
       const [configuration, setConfiguration] = useState<BackupConfiguration>({ ...initialValues().configuration, engine: 'mssql', host: 'sql01', database: 'ERP', port: null })
       const [portDraft, setPortDraft] = useState<string | undefined>(undefined)
       const errors = validateStep('source', { ...form.values, name: 'n', agentId: 'agent-a', sourceMode: 'manual', configuration, portDraft } as JobFormState['values'])
-      return <DatabaseSourceGroup configuration={configuration} errors={errors} portDraft={portDraft} onPortDraft={setPortDraft} onChange={setConfiguration} />
+      return <DatabaseSourceGroup configuration={configuration} errors={errors} portDraft={portDraft} onPortDraft={setPortDraft} onChange={next => { setConfiguration(next); setPortDraft(undefined) }} />
     }
     render(<Harness />)
     const input = screen.getByRole('textbox', { name: 'Bağlantı noktası' })

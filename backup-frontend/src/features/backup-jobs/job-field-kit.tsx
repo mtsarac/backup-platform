@@ -16,7 +16,7 @@ export function fieldKit(errors: FieldErrors) {
       <Field id={name} label={label} error={error(name)}>{control => <TextInput {...control} type="number" step="any" value={value ?? ''} disabled={disabled} onChange={event => onChange(event.target.validity.badInput ? Number.NaN : event.target.value === '' ? null : Number(event.target.value))} />}</Field>,
     port: (name: string, label: string, value: number | null, draft: string | undefined, onChange: (value: number | null) => void, onDraft: (draft?: string) => void, disabled = false) =>
       <Field id={name} label={label} error={error(name)}>{control => <TextInput {...control} type="text" inputMode="numeric" value={draft ?? (value == null ? '' : String(value))} disabled={disabled}
-        onChange={event => { const next = event.target.value; onDraft(next === '' ? undefined : next); onChange(next === '' || /^\d+$/.test(next) ? next === '' ? null : Number(next) : null) }} />}</Field>,
+        onChange={event => { const next = event.target.value; onChange(next === '' || /^\d+$/.test(next) ? next === '' ? null : Number(next) : null); onDraft(next === '' ? undefined : next) }} />}</Field>,
     check: (label: string, value: boolean, onChange: (value: boolean) => void, disabled = false) =>
       <CheckField label={tx(label)} checked={value} disabled={disabled} onChange={event => onChange(event.target.checked)} />,
     select: (name: string, label: string, value: string, options: readonly (readonly [string, string])[], onChange: (value: string) => void, required = false) =>
