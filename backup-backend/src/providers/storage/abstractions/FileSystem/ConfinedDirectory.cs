@@ -69,7 +69,7 @@ internal sealed class ConfinedDirectory : IDisposable
     public FileStream OpenFileStream(string name, FileMode mode, FileAccess access)
     {
         var handle = OpenFile(name, mode, access);
-        return new FileStream(handle, access, 1, isAsync: true);
+        return new FileStream(handle, access, 1, isAsync: false);
     }
 
     public SafeFileHandle OpenFile(string name, FileMode mode, FileAccess access)

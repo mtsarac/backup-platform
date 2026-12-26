@@ -20,7 +20,7 @@ internal sealed class AgentFileBrowseHandler(BackupPlatform.BackupProviders.File
                 FileBrowseEntry[] entries = browser.Roots.Where(root => root.IsAvailable)
                     .Select(root => new FileBrowseEntry
                     {
-                        Name = root.DisplayName, RelativePath = root.Reference, IsDirectory = true, FullPath = root.FullPath
+                        Name = root.DisplayName, RelativePath = root.Reference, IsDirectory = true, FullPath = root.FullPath, CanWrite = root.CanWrite
                     }).ToArray();
                 return Task.FromResult(new FileBrowseCompletion { Succeeded = true, Entries = entries });
             }
@@ -28,7 +28,7 @@ internal sealed class AgentFileBrowseHandler(BackupPlatform.BackupProviders.File
             FileBrowseEntry[] mapped = listing.Entries.Select(entry => new FileBrowseEntry
             {
                 Name = entry.Name, RelativePath = entry.RelativePath, IsDirectory = entry.IsDirectory,
-                IsSymbolicLink = entry.IsSymbolicLink, SizeBytes = entry.SizeBytes
+                IsSymbolicLink = entry.IsSymbolicLink, SizeBytes = entry.SizeBytes, CanWrite = entry.CanWrite
             }).ToArray();
             return Task.FromResult(new FileBrowseCompletion { Succeeded = true, Entries = mapped, Truncated = listing.Truncated });
         }

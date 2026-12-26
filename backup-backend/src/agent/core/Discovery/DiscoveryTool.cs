@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
+using BackupPlatform.Agent.Core.Processes;
 
 namespace BackupPlatform.Agent.Core.Discovery;
 
@@ -46,7 +47,7 @@ internal static class DiscoveryTool
         Process process;
         try
         {
-            process = Process.Start(startInfo) ?? throw new InvalidOperationException("The process did not start.");
+            process = Process.Start(AgentChildProcess.Wrap(startInfo)) ?? throw new InvalidOperationException("The process did not start.");
         }
         catch (Win32Exception exception)
         {

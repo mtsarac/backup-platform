@@ -1378,7 +1378,7 @@ describe('file archive restore', () => {
     expect(screen.queryByText('Hedef dosya kaynağı referansı')).not.toBeInTheDocument()
     expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledWith('tenant-a', 'artifact-1', expect.objectContaining({
       databaseName: 'SalesDB', mode: 'NewDatabase',
-      options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: null, relativeDirectory: 'restored' } },
+      options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: null, relativeDirectory: 'var/lib/backup-platform-agent/restored' } },
     }), expect.any(String))
   })
 
@@ -1430,7 +1430,7 @@ describe('file archive restore', () => {
     next()
     await screen.findByRole('button', { name: 'Dosyaları geri yükle' })
     expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledWith('tenant-a', 'artifact-1', expect.objectContaining({
-      databaseName: 'SalesDB', mode: 'NewDatabase', options: expect.objectContaining({ files: { paths: ['reports', 'notes.txt'], relativeDirectory: 'restored' } }),
+      databaseName: 'SalesDB', mode: 'NewDatabase', options: expect.objectContaining({ files: { paths: ['reports', 'notes.txt'], relativeDirectory: 'var/lib/backup-platform-agent/restored' } }),
     }), expect.any(String))
 
     fireEvent.click(screen.getByRole('button', { name: /^← Geri/ }))
@@ -1441,7 +1441,7 @@ describe('file archive restore', () => {
     await waitFor(() => expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledTimes(2))
     fireEvent.click(await screen.findByRole('button', { name: 'Dosyaları geri yükle' }))
     await waitFor(() => expect(RestoreApi.startRestore).toHaveBeenCalledWith('tenant-a', 'artifact-1', expect.objectContaining({
-      databaseName: 'SalesDB', precheckId: 'file-precheck', options: expect.objectContaining({ files: { paths: ['other.txt'], relativeDirectory: 'restored' } }),
+      databaseName: 'SalesDB', precheckId: 'file-precheck', options: expect.objectContaining({ files: { paths: ['other.txt'], relativeDirectory: 'var/lib/backup-platform-agent/restored' } }),
     }), expect.any(String)))
   })
 

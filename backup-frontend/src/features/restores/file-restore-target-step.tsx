@@ -43,7 +43,7 @@ export function FileRestoreTargetStep({ instancePrefix, originalAgent, original,
             </div>
             <div>
               <RadioField label={tx("Alternatif konum")} name={`${instancePrefix}-location`} aria-describedby={`${instancePrefix}-alternate-hint`} checked={!original} onChange={() => onLocationChange('alternate')} />
-              <p id={`${instancePrefix}-alternate-hint`} className="ml-6 text-sm text-muted-foreground">{tx('Dosyalar ayrı bir klasöre (restored) konur; yedeklendikleri yerdeki dosyalara dokunulmaz.')}</p>
+              <p id={`${instancePrefix}-alternate-hint`} className="ml-6 text-sm text-muted-foreground">{tx('Dosyalar /var/lib/backup-platform-agent/restored klasörüne konur; yedeklendikleri yerdeki dosyalara dokunulmaz. Yönetici dosyaları buradan taşır.')}</p>
             </div>
           </fieldset>
           {!originalAgent && <p className="text-sm text-muted-foreground">{tx("Özgün konum için kaynak işin Agent eşlemesi ve uygun bir Agent gerekir. Alternatif konum kullanabilirsiniz.")}</p>}

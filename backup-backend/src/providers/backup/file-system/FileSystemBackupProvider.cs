@@ -754,7 +754,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     {
         foreach (var path in selected)
         {
-            try { _ = CheckedPath(root, path, allowFinalLink: true); }
+            try { _ = CheckedPath(root, path); }
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
             {
                 throw WrapFileAccessFailure(ex, path.Length == 0 ? null : path, "A selected source could not be read.");

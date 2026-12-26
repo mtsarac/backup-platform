@@ -280,3 +280,15 @@ Every key below is read from the API options class, appsettings or compose file 
 | `Metrics:Listener` | unset | Isolated loopback or private listener for `/metrics` without a token. Exposed as `METRICS_LISTENER` in compose. | `backup-backend/src/hosts/api/Observability/MetricsOptions.cs` |
 | `Notifications:PublicBaseUrl` | unset | Public URL for email confirmation, unsubscribe and recovery links, and for the links in alert mails. | `backup-backend/src/modules/notifications/NotificationOptions.cs` |
 | `Notifications:AllowedPrivateNetworks` | empty | CIDR allowlist for private notification destinations. | `backup-backend/src/modules/notifications/NotificationOptions.cs` |
+
+## Linux agent file access
+
+* The service runs as the non-root `backup-agent` user with only `CAP_DAC_READ_SEARCH` as ambient capability and in its bounding set.
+* `ProtectSystem=strict` and `ProtectHome=read-only` stay. The unit can write to `/opt/backup-platform-agent` and `/var/lib/backup-platform-agent` only.
+* By default the agent may read the whole computer. Excluded from browsing and backup: `/proc`, `/sys`, `/dev`, `/run`, `/tmp`, `/var/tmp`, `/lost+found`, `/etc/backup-platform-agent`, `/opt/backup-platform-agent`, `/var/lib/backup-platform-agent/identity`, `/var/lib/backup-platform-agent/staging`, `/var/lib/backup-platform-agent/updates`.
+* Programs started by the agent do not inherit the capability.
+* Narrow readable folders with `--file-roots DIR` (repeatable, existing absolute directories).
+* Restore writes by default to the ready folder `/var/lib/backup-platform-agent/restored` (mode 0700, owned by `backup-agent`). An administrator moves the restored files from there.
+* Allow other write folders with `--write-roots DIR` (repeatable, existing absolute non-link directories). The installer grants group write on them and writes them as `ReadWritePaths`.
+* The Add local disk dialog marks each folder `Yazılabilir` or `Yazılamaz` before saving. A ready folder for local storage is `/var/lib/backup-platform-agent/storage` (mode 0700, owned by `backup-agent`).
+* Owner, mode and times are preserved as far as the unprivileged agent may set them. Symbolic links and junctions are not followed out of the chosen source.

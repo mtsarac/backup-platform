@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace BackupPlatform.BackupProviders.PostgreSql.Tools;
@@ -40,6 +41,8 @@ internal static class PostgreSqlProcessRunner
         var tail = new Queue<string>(60);
         var stoppedEarly = false;
         long stdoutBytes = 0;
+        process.StartInfo = OperatingSystem.IsWindows() || Environment.ProcessPath is not { } host
+            || Path.GetFileName(host) != "BackupPlatform.Agent.Host" ? info : WrapWithoutCapabilities(info, host);
         process.Start();
         process.StandardInput.Close();
         using var registration = bounded.Token.Register(() => Kill(process));
@@ -106,6 +109,26 @@ internal static class PostgreSqlProcessRunner
             }
             catch { Kill(process); throw; }
         }
+    }
+    private static ProcessStartInfo WrapWithoutCapabilities(ProcessStartInfo info, string host)
+    {
+        var wrapped = new ProcessStartInfo(host)
+        {
+            UseShellExecute = false,
+            RedirectStandardInput = info.RedirectStandardInput,
+            RedirectStandardOutput = info.RedirectStandardOutput,
+            RedirectStandardError = info.RedirectStandardError,
+            StandardInputEncoding = info.StandardInputEncoding,
+            StandardOutputEncoding = info.StandardOutputEncoding,
+            StandardErrorEncoding = info.StandardErrorEncoding,
+            WorkingDirectory = info.WorkingDirectory,
+            CreateNoWindow = info.CreateNoWindow
+        };
+        wrapped.ArgumentList.Add("--exec-unprivileged");
+        wrapped.ArgumentList.Add(info.FileName);
+        foreach (var argument in info.ArgumentList) wrapped.ArgumentList.Add(argument);
+        foreach (var (name, value) in info.Environment) wrapped.Environment[name] = value;
+        return wrapped;
     }
 
     private static void Kill(Process process)

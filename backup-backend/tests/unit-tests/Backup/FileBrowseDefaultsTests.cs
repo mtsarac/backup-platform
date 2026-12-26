@@ -11,8 +11,11 @@ public sealed class FileBrowseDefaultsTests
         var root = Assert.Single(roots);
         Assert.Equal("/", root.Value.RootDirectory);
         Assert.Contains("/proc", root.Value.ExcludedPaths!);
-        Assert.Contains("/etc", root.Value.ExcludedPaths!);
-        Assert.Equal("Computer", new FileSourceBrowser(roots).Roots.Single().DisplayName);
+        Assert.DoesNotContain("/etc", root.Value.ExcludedPaths!);
+        Assert.DoesNotContain("/root", root.Value.ExcludedPaths!);
+        Assert.Contains("/etc/backup-platform-agent", root.Value.ExcludedPaths!);
+        Assert.Contains("/var/lib/backup-platform-agent/identity", root.Value.ExcludedPaths!);
+        Assert.Contains("/var/lib/backup-platform-agent/staging", root.Value.ExcludedPaths!);
     }
 
     [Fact]
