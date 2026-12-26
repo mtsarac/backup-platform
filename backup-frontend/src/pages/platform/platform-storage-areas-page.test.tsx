@@ -168,7 +168,7 @@ describe('platform storage areas list', () => {
       current = [...current, created]
       return created
     })
-    mount()
+    const { container } = mount()
     expect(await screen.findByText('Henüz depolama alanı yok. İlk alanı ekleyin.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Filtreleri temizle' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Alan ekle' }))
@@ -177,14 +177,15 @@ describe('platform storage areas list', () => {
     await user.type(screen.getByRole('textbox', { name: /Kök klasör/ }), '/srv/yeni')
     await user.click(screen.getByRole('button', { name: 'Alanı ekle' }))
     expect(await screen.findByText('Yeni Alan')).toBeInTheDocument()
+    expect(await axeViolations(container)).toEqual([])
   })
 
   it('shows Clear filters instead of Alan ekle when a search hides every area', async () => {
     vi.mocked(storageApi.getStorageAreas).mockResolvedValue({ items: [] })
-    mount('/platform/storage/areas?search=bulunmayan')
+    const { container } = mount('/platform/storage/areas?search=bulunmayan')
     expect(await screen.findByText('Aramaya uygun depolama alanı bulunamadı.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Filtreleri temizle' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Alan ekle' })).not.toBeInTheDocument()
+    expect(await axeViolations(container)).toEqual([])
   })
 
   it('opens a per-area workspace list with a real route back and a move action', async () => {

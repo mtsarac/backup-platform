@@ -86,7 +86,7 @@ if [[ ${1:-} == --icu && $# -eq 2 ]]; then
   trap 'rm -rf -- "$marker"' EXIT
   cat > "$marker/ldconfig" <<'SH'
 #!/usr/bin/env bash
-printf 'libz.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libz.so.1\n'
+[[ ${ICU_TEST_ICU_PRESENT:-} == 1 ]] && printf 'libicuuc.so.76 (libc6,x86-64) => /lib/x86_64-linux-gnu/libicuuc.so.76\n'
 SH
   cat > "$marker/apt-cache" <<'SH'
 #!/usr/bin/env bash
@@ -94,29 +94,44 @@ printf 'libicu76 - International Components for Unicode\n'
 SH
   cat > "$marker/apt-get" <<'SH'
 #!/usr/bin/env bash
-printf '%s\n' "$*" >> "$ICU_TEST_APT_LOG"
-[[ ${ICU_TEST_APT_FAIL:-} == 1 ]] && exit 1
+printf 'apt-get %s\n' "$*" >> "$ICU_TEST_EVENT_LOG"
+if [[ ${ICU_TEST_APT_FAIL:-} == 1 ]]; then
+  printf 'simulated apt failure\n' >&2
+  exit 1
+fi
+exit 0
+SH
+  cat > "$marker/python3" <<'SH'
+#!/usr/bin/env bash
+exit 0
 SH
   cat > "$marker/curl" <<'SH'
 #!/usr/bin/env bash
-printf '%s\n' "$*" >> "$ICU_TEST_CURL_LOG"
+printf 'curl %s\n' "$*" >> "$ICU_TEST_EVENT_LOG"
 exit 22
 SH
   chmod +x "$marker"/*
-  : > "$marker/apt.log"
-  : > "$marker/curl.log"
-  export ICU_TEST_APT_LOG="$marker/apt.log" ICU_TEST_CURL_LOG="$marker/curl.log"
+  export ICU_TEST_EVENT_LOG="$marker/events.log"
+  : > "$ICU_TEST_EVENT_LOG"
+  output=$(SCENARIO=present ICU_TEST_ICU_PRESENT=1 PATH="$marker:$PATH" bash "$script_dir/install-agent.sh" --server "$server" --token "$unused" 2>&1 || true)
+  if grep -q 'apt-get' "$ICU_TEST_EVENT_LOG"; then
+    printf 'Installer installed ICU even though it was already present.\n' >&2; exit 1
+  fi
+  : > "$ICU_TEST_EVENT_LOG"
   output=$(SCENARIO=install PATH="$marker:$PATH" bash "$script_dir/install-agent.sh" --server "$server" --token "$unused" 2>&1 || true)
-  grep -q 'install .*libicu76' "$marker/apt.log" || { printf 'ICU package was not installed: %s\n%s\n' "$(cat "$marker/apt.log")" "$output" >&2; exit 1; }
-  [[ ! -s "$marker/curl.log" ]] || { printf 'Package download ran before ICU provisioning.\n' >&2; exit 1; }
-  : > "$marker/apt.log"
+  first=$(head -1 "$ICU_TEST_EVENT_LOG")
+  [[ $first == apt-get\ install\ *libicu76* ]] || { printf 'ICU package was not installed first: %s\n%s\n' "$first" "$output" >&2; exit 1; }
+  grep -q '^curl ' "$ICU_TEST_EVENT_LOG" || { printf 'Package download did not run after ICU provisioning.\n' >&2; exit 1; }
+  : > "$ICU_TEST_EVENT_LOG"
   if output=$(SCENARIO=fail ICU_TEST_APT_FAIL=1 PATH="$marker:$PATH" bash "$script_dir/install-agent.sh" --server "$server" --token "$unused" 2>&1); then
     printf 'Installer accepted a failed ICU installation.\n' >&2; exit 1
   fi
-  [[ $output == *'libicu76'* ]] || { printf 'ICU failure did not name the package: %s\n' "$output" >&2; exit 1; }
+  [[ $output == *'libicu76'* && $output == *'simulated apt failure'* ]] || { printf 'ICU failure did not name the package and reason: %s\n' "$output" >&2; exit 1; }
   [[ $output == *'ICU library is required'* && $output == *'ICU kitaplığı gerekli'* ]] || { printf 'ICU failure did not explain in both languages: %s\n' "$output" >&2; exit 1; }
-  [[ ! -s "$marker/curl.log" ]] || { printf 'Package download ran after ICU installation failed.\n' >&2; exit 1; }
-  printf 'ICU acceptance passed: installs the offered libicu package before download, and a failed install stops in both languages without using the enrollment key.\n'
+  if grep -q '^curl ' "$ICU_TEST_EVENT_LOG"; then
+    printf 'Package download ran after ICU installation failed.\n' >&2; exit 1
+  fi
+  printf 'ICU acceptance passed: skips when present, installs the offered libicu package before download, and a failed install stops in both languages without using the enrollment key.\n'
   exit 0
 fi
 [[ $# -eq 1 ]] || { printf 'Usage: test-installer.sh /absolute/publish | --online https://server token | --checksums https://server\n' >&2; exit 1; }

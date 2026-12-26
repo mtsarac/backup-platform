@@ -1,8 +1,8 @@
 # Lab scenario: Linux arm64 agent self-update on nexus-pi
 
-- Commit: b238da8e689b65fb7da3c84e051a1bb957871dac
+- Commit: 65f0ec7f
 - Date: 2026-12-26
-- Environment: nexus-pi (Debian 13, Linux arm64), backup-platform from main commit b238da8e, https://backup.msarac.me through the existing Traefik with one API container and one PostgreSQL container, enrolled arm64 computer nexus-pi-arm64.
+- Environment: nexus-pi (Debian 13, Linux arm64), backup-platform from branch commit 65f0ec7f (based on main commit b238da8e), https://backup.msarac.me through the existing Traefik with one API container and one PostgreSQL container, enrolled arm64 computer nexus-pi-arm64.
 - Inputs: synthetic tenant with one plan and one file backup; flat-root linux-arm64 self-update test versions 0.0.0, 0.0.1 and 0.0.2 built from the release pipeline's arm64 publish output on a workstation; lab ECDSA P-256 signing key read in place with its public half in AGENT_UPDATE_PUBLIC_KEY; no tags and no GitHub releases.
 - Lab constraints: VMs are shut down after the run and never snapshotted.
 - Gate: the arm64 self-update artifact validated, the signed 0.0.1 manifest was published, and nexus-pi was reachable with the agent Online before the device run.

@@ -21,7 +21,11 @@ This is the single deployment and configuration guide. Run commands from the rep
    * Open the HTTPS port (443 in production), the HTTP redirect port if used, and the PostgreSQL port only on the trusted management network.
    * Plan the proxy trust: `Authentication__TrustedProxies` controls which proxy the API trusts for `X-Forwarded-For` and `X-Forwarded-Proto`, so the session list records the real client address; see step 5 for the Traefik value.
 
-2. Create the host directories before the first start. The API image runs as the non-root `app` user (UID 1654) and PostgreSQL as `postgres` (UID 70 in `postgres:18-alpine`). Steps that write under `/srv` need root (`sudo`). For the Traefik compose, set `DATA_DIR` and create its subdirectories:
+2. Create the host directories before the first start.
+
+   * The API image runs as the non-root `app` user (UID 1654) and PostgreSQL as `postgres` (UID 70 in `postgres:18-alpine`).
+   * Steps that write under `/srv` need root (`sudo`).
+   * For the Traefik compose, set `DATA_DIR` and create its subdirectories:
 
 ```bash
 umask 077
@@ -57,26 +61,25 @@ The public HTTPS certificate for clients belongs to nginx or Traefik, not to the
 
    * nginx (`deploy/docker-compose.prod.yml` with `.env.prod`) needs `IMAGE_TAG`, `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_RUNTIME_PASSWORD`, `PUBLIC_HOST`, `TLS_CERT_FILE`, `TLS_KEY_FILE`, `DATA_PROTECTION_CERT_FILE`, `DATA_PROTECTION_CERT_PASSWORD`, `BOOTSTRAP_ADMIN_LOGIN`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` and `BOOTSTRAP_ADMIN_EMAIL`.
    * Traefik (`deploy/docker-compose.traefik.yml` with `.env`) needs `IMAGE_TAG`, `DATA_DIR`, `PUBLIC_HOST`, `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_RUNTIME_PASSWORD`, `TRUSTED_PROXIES`, `AGENT_MTLS_ISSUER_PASSWORD`, `DATA_PROTECTION_CERT_PASSWORD`, `BOOTSTRAP_ADMIN_LOGIN`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` and `BOOTSTRAP_ADMIN_EMAIL`.
-   * `BOOTSTRAP_ADMIN_NAME` and `BOOTSTRAP_ADMIN_EMAIL` are listed as optional in the compose file but the explicit bootstrap command requires all four `BACKUP_PLATFORM_BOOTSTRAP_*` values; omitting either fails bootstrap.
    * Traefik must join an existing `traefik-net` network. Add a dynamic file under Traefik's watched dynamic directory (on the Pi, `/srv/traefik/dynamic/backup-platform.yml`) defining the TLS option for Traefik v3:
 
-```yaml
-tls:
-  options:
-    backup-mtls:
-      clientAuth:
-        clientAuthType: RequestClientCert
-```
+   ```yaml
+   tls:
+     options:
+       backup-mtls:
+         clientAuth:
+           clientAuthType: RequestClientCert
+   ```
 
-Traefik watches the dynamic directory and loads that file without a restart.
+   Traefik watches the dynamic directory and loads that file without a restart.
 
-Set `TRUSTED_PROXIES` to the Traefik container address on `traefik-net`:
+   Set `TRUSTED_PROXIES` to the Traefik container address on `traefik-net`:
 
-```bash
-docker inspect traefik --format '{{range $k,$v := .NetworkSettings.Networks}}{{if eq $k "traefik-net"}}{{$v.IPAddress}}{{end}}{{end}}'
-```
+   ```bash
+   docker inspect traefik --format '{{range $k,$v := .NetworkSettings.Networks}}{{if eq $k "traefik-net"}}{{$v.IPAddress}}{{end}}{{end}}'
+   ```
 
-Google Drive OAuth uses `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI`. Passkey relying-party ID and origin come from `PUBLIC_HOST`.
+   Google Drive OAuth uses `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI`. Passkey relying-party ID and origin come from `PUBLIC_HOST`.
 
 6. PostgreSQL starts with `POSTGRES_PASSWORD` and `deploy/postgres/init-roles.sh` creates `backup_platform_owner` (migrations) and `backup_platform_runtime` (API, no superuser, BYPASSRLS or DDL rights) on an empty data directory. The API refuses to start if the runtime role's posture is wrong. On an existing data volume, create the two roles and grant their passwords once by hand before switching.
 7. The retired central root settings have no effect and must not be set on the API: `Backups__Storage__Central__RootDirectory`, `Backups__Storage__Central__ReservedFreeBytes`, `Backups__Storage__Central__RequireMount`, `Backups__Storage__Central__HostMountInfoPath` and `Backups__Storage__Central__HostMountPoint`. `Backups__Storage__Central__AllTenants` and `Backups__Storage__Central__TenantScopes` remain for folder naming only.
@@ -88,7 +91,6 @@ Test installs from before v0.5 have no upgrade path. Remove the old database and
 The compose files assume a checkout-like layout on the deploy host:
 
 * `deploy/docker-compose.traefik.yml` resolves `./postgres/init-roles.sh` and `../backup-frontend/nginx.traefik.conf` relative to the compose file.
-* Copy those three files in the same relative paths before starting; do not place them in another stack's directory.
 
 Development (`docker-compose.yml`) exposes PostgreSQL, uses a self-signed certificate and plaintext HTTP on port 5174. Do not expose it publicly. Replace `POSTGRES_PASSWORD`, `BOOTSTRAP_ADMIN_PASSWORD` and `PUBLIC_HOST` in `.env`, then run:
 
@@ -114,8 +116,6 @@ DC="docker compose -f deploy/docker-compose.traefik.yml --env-file .env"
 $DC run --rm bootstrap
 $DC up -d
 ```
-
-Traefik can answer `421 Misdirected Request` briefly while it reloads routes after `$DC up -d` or `$DC restart`; retry `/health/ready` after a few seconds.
 
 If the bootstrap one-off fails, it can remain as an unhealthy container named `backup-platform-bootstrap-run-<id>`:
 
@@ -188,7 +188,7 @@ Never build images on a small deploy host. The [Images workflow](../.github/work
 
 Signed agent updates use ECDSA P-256 release keys.
 
-* Put the trusted signing public key in `AGENT_UPDATE_PUBLIC_KEY` as a double-quoted `.env` value with newlines escaped as `\n`. Docker Compose unescapes them; unquoted literal `\n` fails `ImportFromPem` with `503 The configured update verification key is invalid`.
+* Put the trusted signing public key in `AGENT_UPDATE_PUBLIC_KEY` as a double-quoted `.env` value with newlines escaped as `\n`, which Docker Compose unescapes.
 * The key id in compose (`AgentUpdates__TrustedKeys__release`) must match the key id in the agent's `update-settings.json` and in `scripts/agent-update.py --key-id`.
 * Store packages under `DATA_DIR/agent-updates`; without a trusted key updates cannot be published.
 * Build `linux-arm64` self-update archives with `.github/scripts/package-release.sh agent-update-linux-arm64 <version> <output-dir>` on GitHub or a workstation, never on the deploy host. That flat-root archive is distinct from the `agent-linux-arm64` distribution package installed by `install-agent.sh`.
