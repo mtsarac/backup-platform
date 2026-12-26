@@ -57,7 +57,7 @@ export function useJobForm({ job, prefill, onSaved }: { job?: BackupJob; prefill
     void providers.refetch()
   }
   const set = (patch: Partial<JobValues> | ((current: JobValues) => Partial<JobValues>)) => {
-    setFinished(false)
+    save.reset()
     setValues(current => ({ ...current, ...(typeof patch === 'function' ? patch(current) : patch) }))
   }
   const setConfiguration = (next: BackupConfiguration) => set(current => ({ configuration: next, portDraft: next.port === current.configuration.port ? current.portDraft : undefined }))

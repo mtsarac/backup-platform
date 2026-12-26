@@ -25,7 +25,8 @@ describe('Language consumers', () => {
     expect(formatGb(2_500_000_000)).toBe('2.5 GB')
     expect(parseGb(toGbInput(2_500_000_000))).toEqual({ bytes: 2_500_000_000 })
     const date = '2026-10-16T12:15:00Z'
-    expect(formatDateTime(date)).toBe(new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(date)))
+    expect(formatDateTime(date)).toBe(new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' }).format(new Date(date)))
+    expect(formatDateTime(date)).not.toMatch(/[AP]M/)
   })
 })
 

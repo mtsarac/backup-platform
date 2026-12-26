@@ -4324,4 +4324,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.": { tr: "Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.", en: "Enter the port in the Port field, not in the server name." },
   "Sunucu adında yalnızca İngilizce harf, rakam, nokta, tire, alt çizgi, ters eğik çizgi ve iki nokta olabilir.": { tr: "Sunucu adında yalnızca İngilizce harf, rakam, nokta, tire, alt çizgi, ters eğik çizgi ve iki nokta olabilir.", en: "A server name can contain only English letters, digits, dots, hyphens, underscores, backslashes and colons." },
   "PostgreSQL sunucu adında yalnızca İngilizce harf, rakam, nokta, tire, alt çizgi ve iki nokta olabilir.": { tr: "PostgreSQL sunucu adında yalnızca İngilizce harf, rakam, nokta, tire, alt çizgi ve iki nokta olabilir.", en: "A PostgreSQL server name can contain only English letters, digits, dots, hyphens, underscores and colons." },
+  "Tam yedek zamanlaması zincir için zorunlu.": { tr: "Tam yedek zamanlaması zincir için zorunlu.", en: "An enabled full backup schedule is required for a chain." },
+  "Fark veya işlem günlüğü yedekleri için tam yedek zamanlaması açık olmalı.": { tr: "Fark veya işlem günlüğü yedekleri için tam yedek zamanlaması açık olmalı.", en: "An enabled full backup schedule is required for differential or transaction log backups." },
+  "Her gün {0}": { tr: "Her gün {0}", en: "Every day at {0}" },
+  "Seçili günler {0}": { tr: "Seçili günler {0}", en: "Selected days at {0}" },
 }

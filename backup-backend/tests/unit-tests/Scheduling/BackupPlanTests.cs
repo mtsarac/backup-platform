@@ -24,6 +24,19 @@ public sealed class BackupPlanTests
     }
 
     [Fact]
+    public void AChainPlanNeedsAnEnabledFullSchedule()
+    {
+        var rejected = Assert.Throws<InvalidBackupScheduleException>(() =>
+            BackupPlan.EnsureValid([Entry(BackupTypes.Full, enabled: false), Entry(BackupTypes.Differential)]));
+        Assert.Equal(("plan", "full_schedule_required"), (rejected.Field, rejected.Code));
+
+        Assert.Throws<InvalidBackupScheduleException>(() =>
+            BackupPlan.EnsureValid([Entry(BackupTypes.Full, enabled: false), Entry(BackupTypes.TransactionLog)]));
+        BackupPlan.EnsureValid([Entry(BackupTypes.Full, enabled: false)]);
+        BackupPlan.EnsureValid([Entry(BackupTypes.Full), Entry(BackupTypes.Differential), Entry(BackupTypes.TransactionLog, enabled: false)]);
+    }
+
+    [Fact]
     public void AFileOrPostgreSqlJobIsNeverOfferedATypedEntry()
     {
         foreach (var engine in new[] { DatabaseEngines.PostgreSql, DatabaseEngines.FileSystem })

@@ -99,7 +99,7 @@ function JobDetail({ job }: { job: BackupJob }) {
     if (wasActive.current && !active) void Promise.all(['backup-jobs', 'backup-runs', 'dashboard'].map(key => client.invalidateQueries({ queryKey: ['tenant', tenantId, key] })))
     wasActive.current = active
   }, [active, client, tenantId])
-  const next = job.enabled && !job.agentRevoked && planEntry(job, 'Full')?.schedule.enabled ? planEntry(job, 'Full')?.schedule.nextOccurrenceAt : undefined
+  const next = job.enabled && !job.agentRevoked ? job.plan?.entries.filter(entry => entry.schedule.enabled && entry.schedule.nextOccurrenceAt).map(entry => entry.schedule.nextOccurrenceAt!).sort()[0] : undefined
   const lastSuccess = successes.data?.items?.[0]
   const wasSettingOpen = useRef(settingOpen)
   useEffect(() => {

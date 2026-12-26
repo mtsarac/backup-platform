@@ -49,6 +49,8 @@ public static class BackupPlan
             throw new InvalidBackupScheduleException("plan", "duplicate_entry", "The plan has one entry per backup type.");
         if (types.Count(type => type == BackupTypes.Full) != 1)
             throw new InvalidBackupScheduleException("plan", "full_entry_required", "The plan needs exactly one full entry.");
+        if (IsChainPlan(entries) && !entries.Single(entry => entry.BackupType == BackupTypes.Full).Schedule.Enabled)
+            throw new InvalidBackupScheduleException("plan", "full_schedule_required", "A chain plan needs an enabled full backup schedule.");
     }
 
     public static void EnsureSupportedTypes(string engine, IEnumerable<BackupPlanEntry> entries)

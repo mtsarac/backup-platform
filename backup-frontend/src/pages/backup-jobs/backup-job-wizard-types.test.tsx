@@ -162,6 +162,22 @@ describe('wizard backup types and schedules', () => {
     })
   })
 
+  it('keeps the full schedule enabled when a typed backup is turned on', async () => {
+    const base = initialValues()
+    mount(undefined, {
+      values: { ...base, name: 'ERP', agentId: 'agent-a', configuration: { ...base.configuration, copyOnly: false, database: 'ERP', host: 'localhost' },
+        plan: [{ ...base.plan[0]!, schedule: { ...base.plan[0]!.schedule, enabled: false } }] },
+      discovered: null, step: 'schedule-protection',
+    })
+    await screen.findByRole('switch', { name: 'Fark yedeği' })
+    fireEvent.click(screen.getByRole('switch', { name: 'Fark yedeği' }))
+    fireEvent.click(tab('Zamanlamalar'))
+    expect(screen.getByRole('switch', { name: 'Tam yedek zamanlaması etkin' })).toBeChecked()
+    expect(validateStep('schedule', { ...base, configuration: { ...base.configuration, copyOnly: false },
+      plan: [{ ...base.plan[0]!, schedule: { ...base.plan[0]!.schedule, enabled: false } },
+        { backupType: 'Differential', schedule: { ...base.plan[0]!.schedule, enabled: true }, draft: null }] }).plan).toBe('Tam yedek zamanlaması zincir için zorunlu.')
+  })
+
   it('requires the same confirmation when turning on a saved disabled differential entry in a copy-only plan', async () => {
     const job = { ...beforeFixture, id: 'job-1', plan: { entries: [...beforeFixture.plan.entries, { backupType: 'Differential', schedule: { enabled: false, cronExpression: '0 */6 * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800 } }] } } as unknown as BackupJob
     function SavedJobTypes() {

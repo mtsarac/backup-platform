@@ -40,6 +40,7 @@ const messages: Record<string, string> = {
   get restore_path() { return tx("Başka geri yükleme noktaları bu yedeğe ihtiyaç duyuyor. Önce bu yedekten sonra alınan fark ve işlem günlüğü yedeklerini en yenisinden başlayarak silin ya da saklama süresinin bunları kaldırmasını bekleyin. Süren bir geri yükleme bu yedeği kullanıyorsa, bitince yeniden deneyin.") },
   get already_deleted() { return tx("Bu backup dosyalarının tüm replikaları zaten silindi.") },
   get restore_exceeds_quota() { return tx("Silme iptal edilirse depolama kotası aşılır; yedek geri alınamadı. Önce yer açın.") },
+  get full_schedule_required() { return tx('Fark veya işlem günlüğü yedekleri için tam yedek zamanlaması açık olmalı.') },
   get agent_unavailable() { return tx("Agent kullanılamıyor. Agent'ın tekrar bağlanması bekleniyor.") },
   get storage_unavailable() { return tx("Storage geçici olarak kullanılamıyor.") },
   get access_denied() { return tx("Storage erişim izni reddedildi.") },

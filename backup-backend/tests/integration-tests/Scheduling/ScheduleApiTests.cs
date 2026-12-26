@@ -176,6 +176,23 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
     }
 
     [Fact]
+    public async Task AChainPlanRejectsADisabledFullSchedule()
+    {
+        var (scenario, jobId, _) = await CreateAsync();
+        await using var _ = scenario;
+
+        using var updated = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{jobId}/plan",
+            ConfirmedPlan(Entry(BackupTypes.Full, enabled: false), Entry(BackupTypes.Differential, enabled: true)));
+        Assert.Equal(HttpStatusCode.BadRequest, updated.StatusCode);
+        Assert.Equal("full_schedule_required", AgentWorld.ReadJson(updated).GetProperty("code").GetString());
+
+        using var created = await scenario.CreateJobRawAsync(Body(scenario.Agent.AgentId,
+            ConfirmedPlan(Entry(BackupTypes.Full, enabled: false), Entry(BackupTypes.TransactionLog, enabled: true))));
+        Assert.Equal(HttpStatusCode.BadRequest, created.StatusCode);
+        Assert.Equal("full_schedule_required", AgentWorld.ReadJson(created).GetProperty("code").GetString());
+    }
+
+    [Fact]
     public async Task AJobIsCreatedAndReadBackWithAFullEntryAndDisabledTypedEntriesWhoseValuesSurviveADisableAndReEnableRoundTrip()
     {
         var (scenario, jobId, created) = await CreateAsync(Plan(

@@ -422,6 +422,18 @@ it('says the chain is broken and a new full backup is needed when health reports
   expect(screen.queryByText('Güncel')).not.toBeInTheDocument()
 })
 
+it('shows the soonest next run of all enabled types on the overview', async () => {
+  const full = job.plan!.entries[0]!
+  const typed = { ...job, plan: { entries: [
+    full,
+    { backupType: 'Differential', schedule: { ...full.schedule, nextOccurrenceAt: '2026-12-25T18:00:00Z' } },
+    { backupType: 'TransactionLog', schedule: { ...full.schedule, nextOccurrenceAt: '2026-12-25T17:30:00Z' } },
+  ] } }
+  vi.mocked(getBackupJobs).mockResolvedValue([typed, other])
+  mount()
+  expect(await screen.findByText(/^Sıradaki: .*17:30/)).toBeVisible()
+})
+
 it('keeps the Full run manual when no schedule exists and prefixes planned times with "Sonraki:"', async () => {
   const unscheduled = { ...job, plan: { entries: [] } } as BackupJob
   vi.mocked(getBackupJobs).mockResolvedValue([unscheduled, other])

@@ -11,7 +11,7 @@ import { Select, TextInput } from '@/components/ui/text-input'
 import { Switch } from '@/components/ui/switch'
 import { FormGrid, PresetChoice, Question } from '@/features/backup-jobs/job-form-fields'
 import { keepForLabel, retentionPresets, schedulePresetLabel } from '@/features/backup-jobs/job-wizard-model'
-import { defaultSchedule, entryOf, withEntry, type PlanEntryValues } from '@/features/backup-jobs/job-form-values'
+import { defaultSchedule, entryOf, isChainPlan, withEntry, type PlanEntryValues } from '@/features/backup-jobs/job-form-values'
 import { hourlyIntervals, minuteIntervals, nextRun, readSchedule, weekDays, writeSchedule, type ScheduleModel } from '@/features/backup-jobs/schedule-model'
 import type { BackupType } from '@/features/backup-jobs/types'
 import type { JobFormState } from '@/features/backup-jobs/use-job-form'
@@ -58,15 +58,27 @@ function useBackupTypeToggle(form: JobFormState) {
       ? withEntry(current, backupType, { schedule: { ...entryOf(current, backupType)!.schedule, enabled } }).plan
       : [...current.plan, { backupType, schedule: defaultSchedule(backupType, displayZone(current)), draft: null }],
   })
+  const enableFullPlan = (plan: PlanEntryValues[]) => plan.map(entry => entry.backupType === 'Full' ? { ...entry, schedule: { ...entry.schedule, enabled: true } } : entry)
   const toggle = (backupType: BackupType, enabled: boolean) => {
-    if (backupType === 'Full' || !enabled || !values.configuration.copyOnly) set(current => setEnabled(current, backupType, enabled))
+    if (backupType === 'Full') {
+      if (!enabled && isChainPlan(values.plan)) return
+      set(current => setEnabled(current, backupType, enabled))
+      return
+    }
+    if (!enabled || !values.configuration.copyOnly) set(current => {
+      const next = setEnabled(current, backupType, enabled)
+      return enabled ? { ...next, plan: enableFullPlan(next.plan) } : next
+    })
     else setPending(backupType)
   }
   const confirm = () => {
     if (!pending) return
     const backupType = pending
     setPending(null)
-    set(current => ({ ...setEnabled(current, backupType, true), configuration: { ...current.configuration, copyOnly: false }, confirmAnchor: true }))
+    set(current => {
+      const next = setEnabled(current, backupType, true)
+      return { ...next, configuration: { ...current.configuration, copyOnly: false }, confirmAnchor: true, plan: enableFullPlan(next.plan) }
+    })
   }
   return { pending, close: () => setPending(null), toggle, confirm }
 }
@@ -176,7 +188,7 @@ function ScheduleEntryEditor({ form, backupType, headingLevel, fullZone, now, on
         <p className="text-sm font-medium text-foreground">{tx('Zamanlama etkin')}</p>
         <p className="text-sm text-muted-foreground">{switchDescriptions[backupType]}</p>
       </div>
-      <Switch id={switchId} aria-label={tx('{0} zamanlaması etkin', { '0': statusLabel('backupType', backupType) })} checked={schedule.enabled} onChange={event => onToggle(event.target.checked)} />
+      <Switch id={switchId} aria-label={tx('{0} zamanlaması etkin', { '0': statusLabel('backupType', backupType) })} checked={schedule.enabled} disabled={backupType === 'Full' && isChainPlan(values.plan)} onChange={event => onToggle(event.target.checked)} />
     </div>
   </div>
 }

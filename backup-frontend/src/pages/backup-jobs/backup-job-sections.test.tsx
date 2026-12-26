@@ -145,6 +145,17 @@ describe('editing a section in place', () => {
     expect(changeBackupPlan).toHaveBeenCalledWith('tenant-a', 'job-a', expect.anything(), '10')
   })
 
+  it('clears the save error when the field is fixed', async () => {
+    mount()
+    await change('Zamanlama')
+    fireEvent.change(screen.getByLabelText('Saat'), { target: { value: '08:00' } })
+    vi.mocked(changeBackupPlan).mockRejectedValueOnce(new ApiError(400, { error: 'invalid_request', field: 'cronExpression', code: 'invalid_value' }))
+    save()
+    expect(await screen.findByText('İş kaydedilemedi')).toBeVisible()
+    fireEvent.change(screen.getByLabelText('Saat'), { target: { value: '09:00' } })
+    expect(screen.queryByText('İş kaydedilemedi')).not.toBeInTheDocument()
+  })
+
   it('names the bandwidth profile in the speed limit row and disables Kaydet when the window gets narrow', async () => {
     vi.mocked(getBandwidthProfiles).mockResolvedValue([{ id: 'p1', name: 'Gece' }] as never)
     vi.mocked(getUploadBandwidth).mockResolvedValue({ jobs: [{ jobId: 'job-a', bytesPerSecond: null, profileId: 'p1' }] } as never)
@@ -521,7 +532,15 @@ describe('values outside the presets', () => {
     await change('Zamanlama')
     expect(screen.queryByText(/standart dışı gelişmiş ayarlar/)).not.toBeInTheDocument()
   })
+  it('keeps the full schedule switch disabled while a typed backup is on', async () => {
+    const typed = { ...job, plan: { entries: [...job.plan!.entries, { backupType: 'Differential' as const, schedule: { ...full().schedule, enabled: true } }] } }
+    mount([typed])
+    await change('Zamanlama')
+    expect(screen.getByRole('switch', { name: 'Tam yedek zamanlaması etkin' })).toBeDisabled()
+    expect(screen.getByRole('switch', { name: 'Tam yedek zamanlaması etkin' })).toBeChecked()
+  })
 })
+
 
 describe('leaving with unsaved changes', () => {
   it('shows only the setting being edited and returns to the list with focus on its opener', async () => {
