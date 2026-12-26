@@ -15,7 +15,7 @@ public sealed class PlatformDbContextFactory : IDesignTimeDbContextFactory<Platf
         {
             throw new InvalidOperationException($"Set {PlatformConnectionString.MigrationVariable} (the owning role) or {PlatformConnectionString.RuntimeVariable} externally before running EF tooling.");
         }
-        var options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(PlatformConnectionString.WithoutRemovedMultiplexingOptions(connectionString)).Options;
+        var options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(PlatformConnectionString.WithPlatformDefaults(connectionString)).Options;
         return new PlatformDbContext(options, new DesignTimeTenantContext());
     }
 
