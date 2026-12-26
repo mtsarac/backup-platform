@@ -183,7 +183,8 @@ export async function createFileJobViaWizard(page: Page, active: Active, name: s
   await page.getByRole('combobox', { name: 'Yedekleme bilgisayarı' }).click()
   await page.getByRole('option', { name: new RegExp(active.name) }).click()
   await page.getByRole('combobox', { name: 'Kaynak klasörü' }).click()
-  await page.getByRole('option', { name: 's4-source', exact: true }).first().click()
+  const rootOption = page.getByRole('option', { name: 's4-source', exact: true })
+  await (reference === 's4vss' ? rootOption.last() : rootOption.first()).click()
   await page.getByRole('button', { name: 'Aç: s4-source klasörü' }).click()
   await page.getByRole('tree', { name: 'Dosya ve klasörler' }).getByRole('checkbox', { name: file, exact: true }).check({ timeout: 60_000 })
   for (let i = 0; i < 8 && !(await page.getByRole('heading', { name: /Adım 4 \/ 4/ }).isVisible()); i++) {

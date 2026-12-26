@@ -121,13 +121,11 @@ test('share lifecycle works end-to-end and the direct download matches SHA-256 w
     await adminPage.goto('/platform/shares')
     await expect(adminPage.getByRole('cell', { name: reason })).toBeVisible()
 
-    await page.getByRole('button', { name: /^İşlemler/ }).click()
-    await page.getByRole('menuitem', { name: 'Süreyi uzat' }).click()
+    await page.getByRole('button', { name: 'Süreyi uzat' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Süreyi uzat' }).click()
     await expect(page.getByText('Paylaşım başarıyla uzatıldı.')).toBeVisible()
 
-    await page.getByRole('button', { name: /^İşlemler/ }).click()
-    await page.getByRole('menuitem', { name: 'İptal et' }).click()
+    await page.getByRole('button', { name: 'İptal et', exact: true }).first().click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'İptal et' }).click()
     await expect(page.getByText('Paylaşım başarıyla iptal edildi.')).toBeVisible()
 
