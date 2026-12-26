@@ -162,9 +162,10 @@ export async function discoverConfigureAndRun(page: Page, active: Active, engine
   await expect(page).toHaveURL(/\/backup-jobs\/new/)
   await expect(page.getByText('Seçilen kaynak')).toBeVisible()
   await page.getByLabel('İş adı').fill(name)
-  await page.getByRole('button', { name: 'İleri' }).click()
-  await page.getByRole('button', { name: 'İleri' }).click()
-  await page.getByRole('button', { name: 'İleri' }).click()
+  for (let i = 0; i < 4 && !(await page.getByRole('heading', { name: /Adım 4 \/ 4/ }).isVisible()); i++) {
+    await page.getByRole('button', { name: 'İleri' }).click()
+  }
+  await expect(page.getByRole('heading', { name: /Adım 4 \/ 4/ })).toBeVisible({ timeout: 30_000 })
   await page.getByRole('button', { name: 'Kaydet', exact: true }).click()
   await page.getByRole('link', { name, exact: true }).click()
   await page.getByRole('button', { name: 'Şimdi yedekle' }).click()
@@ -180,8 +181,8 @@ export async function createFileJobViaWizard(page: Page, active: Active, name: s
   await page.getByRole('combobox', { name: 'Yedekleme bilgisayarı' }).click()
   await page.getByRole('option', { name: new RegExp(active.name) }).click()
   await page.getByRole('combobox', { name: 'Kaynak klasörü' }).click()
-  await page.getByRole('option', { name: reference, exact: true }).click()
-  await page.getByRole('button', { name: `Aç: ${reference} klasörü` }).click()
+  await page.getByRole('option', { name: 's4-source', exact: true }).click()
+  await page.getByRole('button', { name: 'Aç: s4-source klasörü' }).click()
   await page.getByRole('tree', { name: 'Dosya ve klasörler' }).getByRole('checkbox', { name: file, exact: true }).check({ timeout: 60_000 })
   for (let i = 0; i < 4 && !(await page.getByRole('heading', { name: /Adım 4 \/ 4/ }).isVisible()); i++) {
     await page.getByRole('button', { name: 'İleri' }).click()
