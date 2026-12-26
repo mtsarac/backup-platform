@@ -94,7 +94,7 @@ export function ChainMomentStep({ timeZone, resolution, dayResolution, targetRes
               error={day ? (parsed === null ? tx('Saati SS:DD:SS biçiminde yazın.') : candidates.length === 0 ? tx('Bu yerel saat bu saat diliminde yaşanmadı; başka bir saat seçin.') : undefined) : undefined}>
               {(control) => <TextInput {...control} value={time} disabled={!day} onChange={(event) => onTime(event.target.value)} inputMode="numeric" autoComplete="off" spellCheck={false} />}
             </Field>
-            <div className="space-y-2 text-sm">
+            {day && <div className="space-y-2 text-sm">
               <p className="font-medium">{tx('Bu günün geri yüklenebilir aralıkları')}</p>
               {ranges.length === 0 ? <p className="text-muted-foreground">{tx('Bu günde geri yükleme noktası yok.')}</p> : <ul className="space-y-1">
                 {ranges.map((range) => <li key={`${range.kind}:${range.start}:${range.end}`} className="text-foreground">
@@ -107,7 +107,7 @@ export function ChainMomentStep({ timeZone, resolution, dayResolution, targetRes
               {gaps.map((gap, index) => <p key={`${gap.from}:${gap.to}:${index}`} className="text-sm text-muted-foreground">
                 {tx('{0} ile {1} arası geri yüklenemez: {2}', { '0': displayTime(gap.from), '1': gap.to === 'gün sonu' ? tx('gün sonu') : displayTime(gap.to), '2': chainReasonText(gap.reason) ?? tx('Bu aralıkta yedek yok.') })}
               </p>)}
-            </div>
+            </div>}
           </div>
 
           {ambiguous && <Notice tone="warning" title={tx('Saat değişimi: bu saat iki kez yaşandı')}>

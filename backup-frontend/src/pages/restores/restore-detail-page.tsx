@@ -112,7 +112,7 @@ function technicalItems(restore: RestoreView): TechnicalItem[] {
     { label: tx('Yedek kopyası kimliği'), value: restore.replicaId },
     ...(restore.target.host ? [{ label: tx('Hedef sunucu'), value: target }] : []),
     ...(restore.chainId ? [{ label: tx('Zincir kimliği'), value: restore.chainId }] : []),
-    ...(restore.effectiveTargetTime ? [{ label: tx('Geri yüklenen an (UTC)'), value: restore.effectiveTargetTime }] : []),
+    ...(restore.effectiveTargetTime ? [{ label: restore.status === 'Succeeded' ? tx('Geri yüklenen an (UTC)') : tx('Geri yükleme anı (UTC)'), value: restore.effectiveTargetTime }] : []),
     ...(restore.parts ?? []).filter(part => part.outcome === 'Failed' && part.firstLsn != null && part.lastLsn != null)
       .map(part => ({ label: tx('{0}. parça LSN aralığı', { '0': part.ordinal }), value: `${part.firstLsn} - ${part.lastLsn}` })),
     ...(restore.reason ? [{ label: tx('Sunucu mesajı'), value: restore.reason }] : []),
@@ -242,7 +242,7 @@ function RestoreDetail({ id }: { id: string }) {
                 {!fileRestore && targetStateDescription(restore.targetState, restore.mode) && <p className="text-muted-foreground">{targetStateDescription(restore.targetState, restore.mode)}</p>}
               </>} />}>
               {source}
-              {restoredMoment && <SettingRow name={tx("Geri yüklenen an")} value={restoredMoment} />}
+              {restoredMoment && <SettingRow name={restore.status === 'Succeeded' ? tx("Geri yüklenen an") : tx("Geri yükleme anı")} value={restoredMoment} />}
               {chainDescription && <SettingRow name={tx("Zincir")} value={chainDescription} />}
               <SettingRow name={tx("Yedekleme bilgisayarı")} value={<span className="flex flex-wrap gap-x-4">
                 <span>{computer}</span>

@@ -1749,20 +1749,28 @@ describe('restore detail chain and parts', () => {
     expect(details.queryByText('1000 - 2000')).not.toBeInTheDocument()
   })
 
-  it('shows the restored moment in the job schedule time zone on the summary tab', async () => {
+  it.each([
+    ['Succeeded', 'Geri yüklenen an', 'Geri yüklenen an (UTC)'],
+    ['Pending', 'Geri yükleme anı', 'Geri yükleme anı (UTC)'],
+    ['Failed', 'Geri yükleme anı', 'Geri yükleme anı (UTC)'],
+  ] as const)('shows the moment label for a %s restore in the job schedule time zone', async (status, summaryLabel, technicalLabel) => {
     vi.mocked(BackupJobApi.getBackupJob).mockResolvedValue({
       id: 'job-1',
       plan: { entries: [{ backupType: 'Full', schedule: { enabled: true, cron: '0 2 * * *', timeZone: 'Europe/Istanbul', graceMinutes: 30 } }] },
     } as never)
     vi.mocked(RestoreApi.getRestore).mockResolvedValue({
       ...sampleRestore,
-      status: 'Succeeded',
+      status,
       effectiveTargetTime: '2026-12-25T12:47:00Z',
     })
     const { container } = renderWithClient(detailRoutes, detailUrl)
-    expect(await screen.findByText('Geri yüklenen an')).toBeInTheDocument()
+    expect(await screen.findByText(summaryLabel)).toBeInTheDocument()
     expect(await screen.findByText(/25 Ara 2026 15:47:00 \(UTC\+03:00\)/)).toBeInTheDocument()
     expect(screen.getByText(/Europe\/Istanbul/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
+    const details = within(screen.getByRole('region', { name: 'Teknik ayrıntılar' }))
+    expect(details.getByText(`${technicalLabel}:`)).toBeInTheDocument()
+    expect(details.getByText('2026-12-25T12:47:00Z')).toBeInTheDocument()
     expect(await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }).then((result) => result.violations)).toEqual([])
   })
 

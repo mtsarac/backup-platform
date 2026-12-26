@@ -21,4 +21,13 @@ describe('RelativeTime', () => {
     })
     expect(screen.getByText('1 dakika önce')).toBeInTheDocument()
   })
+
+  it('shows a timestamp from a few seconds ago as now and never as future when mid-bucket', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-25T12:00:12Z'))
+    render(<RelativeTime value="2026-12-25T12:00:09Z" />)
+    const time = screen.getByText('şimdi')
+    expect(time).toBeInTheDocument()
+    expect(time.textContent).not.toMatch(/sonra/)
+  })
 })

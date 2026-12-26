@@ -126,5 +126,7 @@ it('says when the displayed month has no restore points and disables Continue wh
     day="" time="" candidates={[]} targetResolution={null} month="2026-10" monthLoading={false} />)
   expect(screen.getByText('Bu ayda geri yükleme noktası yok.')).toBeTruthy()
   expect(screen.queryByText('Saati SS:DD:SS biçiminde yazın.')).toBeNull()
+  expect(screen.queryByText('Bu günün geri yüklenebilir aralıkları')).toBeNull()
+  expect(screen.queryByText('Bu günde geri yükleme noktası yok.')).toBeNull()
   expect((screen.getByRole('button', { name: 'Devam et →' }) as HTMLButtonElement).disabled).toBe(true)
 })
