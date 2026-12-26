@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { hasNonStandardSettings, initialValues, switchEngine, type EngineMemory } from './job-form-values'
 import { jobSteps, schedulePresetLabel, stepOfField, validateEdit, validateJob, validateStep } from './job-wizard-model'
+import hostPortCases from './host-port-cases.json'
 import type { BackupJob } from './types'
 import { summaryRows } from './job-summary-rows'
 import { render, screen } from '@/test/render'
@@ -113,9 +114,15 @@ describe('editing an existing job', () => {
     const configuration = { ...values.configuration, host, database: 'ERP' }
     expect(validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', configuration })).toEqual({})
   })
-  it('accepts a PostgreSQL server name with its port, as a saved job may hold it', () => {
-    const configuration = { ...values.configuration, engine: 'postgres' as const, host: 'db.local:5433', database: 'ERP', databaseCredentialReference: 'cred-1', integratedSecurity: false }
-    expect(validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', configuration })).toEqual({})
+  it('accepts a PostgreSQL server name with its port when the Port field is empty', () => {
+    const configuration = { ...values.configuration, engine: 'postgres' as const, host: 'db.local:5433', port: null, database: 'ERP', databaseCredentialReference: 'cred-1', integratedSecurity: false }
+    expect(validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', agentId: 'agent-a', configuration })).toEqual({})
+  })
+
+  it.each(hostPortCases)('applies the shared host and port rule to $engine $host with port $port', ({ engine, host, port, field }) => {
+    const configuration = { ...values.configuration, engine: engine as 'mssql' | 'postgres', database: 'ERP', host, port, integratedSecurity: engine === 'mssql', databaseCredentialReference: engine === 'postgres' ? 'cred-1' : null }
+    const errors = validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', agentId: 'agent-a', configuration })
+    expect(Object.keys(errors)).toEqual(field ? [field] : [])
   })
   it('validates the editable file source reference of an existing file job', () => {
     const files = { ...values.configuration, engine: 'file-system' as const, database: 'bad ref!', files: { paths: ['a'], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' as const } }

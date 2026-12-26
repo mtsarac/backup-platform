@@ -89,20 +89,32 @@ export function validateStep(step: JobStep | EditSection, values: JobValues): St
       if (files && !validFilePaths(files.excludes, false, false)) errors['configuration.files.excludes'] = tx('En fazla 256 geçerli göreli filtre girin.')
       return errors
     }
-    if (!host.trim()) errors['configuration.host'] = tx('Database sunucusunun host adını girin.')
-    else if (host.includes(',') || (values.configuration.engine === 'mssql' && /^[^:]*:\d+$/.test(host))) errors['configuration.host'] = tx('Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.')
-    else if (!/^[A-Za-z0-9._\\:-]{1,253}$/.test(host)) errors['configuration.host'] = tx('Sunucu adında yalnızca İngilizce harf, rakam, nokta, tire, alt çizgi, ters eğik çizgi ve iki nokta olabilir.')
-    if (!database.trim()) errors['configuration.database'] = tx('Database adını girin.')
-    if (values.configuration.engine === 'postgres') {
-      if (new TextEncoder().encode(database).length > 63) errors['configuration.database'] = tx('PostgreSQL Database adı en fazla 63 UTF-8 byte olabilir.')
+    const isPg = values.configuration.engine === 'postgres'
+    const singleColon = (value: string) => {
+      const colon = value.indexOf(':')
+      return colon >= 0 && colon === value.lastIndexOf(':')
     }
+    const validEmbeddedPort = (value: string) => {
+      const colon = value.indexOf(':')
+      const name = value.slice(0, colon)
+      const digits = value.slice(colon + 1)
+      if (!name || !/^\d+$/.test(digits)) return false
+      const embedded = Number(digits)
+      return Number.isInteger(embedded) && embedded >= 1 && embedded <= 65535
+    }
+    if (!host.trim()) errors['configuration.host'] = tx('Database sunucusunun host adını girin.')
+    else if (host.includes(',')) errors['configuration.host'] = tx('Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.')
+    else if (isPg ? !/^[A-Za-z0-9._:-]{1,253}$/.test(host) : !/^[A-Za-z0-9._\\:-]{1,253}$/.test(host)) errors['configuration.host'] = tx('Sunucu adında yalnızca İngilizce harf, rakam, nokta, tire, alt çizgi, ters eğik çizgi ve iki nokta olabilir.')
+    else if (singleColon(host) && (isPg ? port !== null || !validEmbeddedPort(host) : true)) errors['configuration.host'] = tx('Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.')
+    if (!database.trim()) errors['configuration.database'] = tx('Database adını girin.')
+    if (isPg && new TextEncoder().encode(database).length > 63) errors['configuration.database'] = tx('PostgreSQL Database adı en fazla 63 UTF-8 byte olabilir.')
     if (!values.configuration.integratedSecurity) {
       const login = loginErrors(values.configuration.databaseLogin, Boolean(values.configuration.databaseCredentialReference))
       if (login?.userName) errors['configuration.databaseLogin.userName'] = login.userName
       if (login?.password) errors['configuration.databaseLogin.password'] = login.password
     }
-    if (values.configuration.engine === 'mssql' && host.includes('\\') && port !== null) errors['configuration.port'] = tx('Instance adı içeren host ile port birlikte verilemez; birini seçin.')
     if (port !== null && !(Number.isInteger(port) && port >= 1 && port <= 65535)) errors['configuration.port'] = tx('Port 1 ile 65535 arasında bir tam sayı olmalı.')
+    else if (host.includes('\\') && port !== null) errors['configuration.port'] = tx('Instance adı içeren host ile port birlikte verilemez; birini seçin.')
   } else if (step === 'storage') {
     const { requiredVerifiedReplicaCount: count, destinations, enforceThreeTwoOne } = values.configuration
     const minimum = enforceThreeTwoOne ? 3 : 1
