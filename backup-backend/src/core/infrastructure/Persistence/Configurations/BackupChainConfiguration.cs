@@ -26,6 +26,8 @@ internal sealed class BackupChainConfiguration : IEntityTypeConfiguration<Backup
         builder.HasIndex(chain => new { chain.TenantId, chain.JobId, chain.DatabaseName, chain.CreatedAt })
             .HasDatabaseName("ix_backup_chains_newest_active")
             .HasFilter("\"AdmissionState\" = 'Active'");
+        builder.HasIndex(chain => new { chain.TenantId, chain.JobId, chain.CreatedAt, chain.Id })
+            .HasDatabaseName("ix_backup_chains_tenant_job_latest");
         builder.HasIndex(chain => new { chain.TenantId, chain.AnchorArtifactId });
     }
 }

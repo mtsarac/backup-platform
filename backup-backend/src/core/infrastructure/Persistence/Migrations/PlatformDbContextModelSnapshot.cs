@@ -767,6 +767,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "AnchorArtifactId");
 
+                    b.HasIndex("TenantId", "JobId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_backup_chains_tenant_job_latest");
+
                     b.HasIndex("TenantId", "JobId", "DatabaseName", "CreatedAt")
                         .HasDatabaseName("ix_backup_chains_newest_active")
                         .HasFilter("\"AdmissionState\" = 'Active'");

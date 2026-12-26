@@ -183,7 +183,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
                             && item.DatabaseName.ToLower() == chain.DatabaseName.ToLower() && item.AdmissionState == BackupChainAdmissionState.Broken, cancellationToken)
                             ? BackupFailureCodes.ChainBroken : BackupFailureCodes.ChainAnchorMissing
                         : chain.BackupType == BackupTypes.Differential && !await DifferentialAnchorMatchesAsync(context, active, chain, cancellationToken)
-                            ? BackupFailureCodes.ChainAnchorMissing : null;
+                            ? BreakAnchorUnavailable(active, command.Now) : null;
                 }
                 var centralProtocol = await context.AgentCapabilities.AsNoTracking().AnyAsync(capability =>
                     capability.TenantId == command.TenantId && capability.AgentId == command.AgentId
@@ -443,7 +443,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         if (metadata.BackupType != BackupTypes.Full) return;
         if (metadata.DatabaseFamilyId is not { } family) throw new InvalidOperationException("A chain anchor needs a database family identifier.");
         var chains = await context.BackupChains.Where(chain => chain.TenantId == run.TenantId && chain.AgentId == run.AgentId
-            && chain.DatabaseName == metadata.DatabaseName && chain.AdmissionState == BackupChainAdmissionState.Active)
+            && chain.DatabaseName.ToLower() == metadata.DatabaseName.ToLower() && chain.AdmissionState == BackupChainAdmissionState.Active)
             .OrderByDescending(chain => chain.CreatedAt).ThenByDescending(chain => chain.Id).ToListAsync(cancellationToken);
         var otherJobIds = chains.Where(chain => chain.JobId != run.JobId).Select(chain => chain.JobId).Distinct().ToArray();
         var chainEnabledJobIds = otherJobIds.Length == 0 ? [] : (await context.BackupJobs.AsNoTracking()
@@ -478,6 +478,12 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         if (anchor == Guid.Empty) return false;
         return await context.BackupReplicas.AsNoTracking().AnyAsync(replica => replica.TenantId == chain.TenantId && replica.ArtifactId == anchor
             && replica.VerificationState == "Verified" && replica.Status == BackupReplicaStatus.Available, cancellationToken);
+    }
+
+    private static string BreakAnchorUnavailable(BackupChain chain, DateTimeOffset at)
+    {
+        chain.ObserveRequiredMemberUnavailable(at);
+        return BackupFailureCodes.ChainAnchorMissing;
     }
 
     private static BackupPlatform.Domain.Backups.BackupChainMetadata? StoredChainMetadata(BackupArtifact artifact) =>

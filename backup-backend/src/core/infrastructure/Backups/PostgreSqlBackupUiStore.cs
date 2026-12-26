@@ -250,9 +250,10 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
                 LastRun = context.BackupRuns.Where(run => run.TenantId == tenantId && run.JobId == job.Id).OrderByDescending(run => run.CreatedAt).ThenBy(run => run.Id)
                     .Select(run => new { run.Id, run.Status, run.CreatedAt, run.StartedAt, run.CompletedAt, run.TerminalReason, run.CancellationRequestedAt }).FirstOrDefault()
             }).ToListAsync(cancellationToken);
-        var chain = jobId is null ? null : await context.BackupChains.AsNoTracking()
-            .Where(item => item.TenantId == tenantId && item.JobId == jobId)
-            .OrderByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id)
+        var selectedJob = rows.FirstOrDefault()?.Job;
+        var chain = selectedJob is null || !CurrentChainQuery.AppliesTo(selectedJob) ? null : await context.BackupChains.AsNoTracking()
+            .Where(CurrentChainQuery.Matches(tenantId, selectedJob.Id, selectedJob.Configuration.Database))
+            .OrderByDescending(CurrentChainQuery.IsActive).ThenByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id)
             .Select(item => new BackupChainView(item.Id, item.AdmissionState.ToString(), item.AnchorArtifactId, item.DatabaseName, item.DatabaseFamilyId,
                 item.CreatedAt, item.ClosedAt, item.LastMemberAt, item.BrokenReason))
             .FirstOrDefaultAsync(cancellationToken);

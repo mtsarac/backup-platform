@@ -38,16 +38,16 @@ internal sealed class BackupHealthStoreCore(Func<TenantId?, PlatformDbContext> o
                     where restore.TenantId == tenantId && artifact.TenantId == tenantId && attempt.TenantId == tenantId && run.TenantId == tenantId && run.JobId == job.Id &&
                         restore.Purpose == RestorePurpose.Verification && restore.CompletedAt != null && restore.CompletedAt <= now
                     orderby restore.CompletedAt descending, restore.Id descending
-                    select new { restore.Status, restore.CompletedAt }).FirstOrDefault()
+                    select new { restore.Status, restore.CompletedAt }).FirstOrDefault(),
+                ChainState = CurrentChainQuery.AppliesTo(job)
+                    ? db.BackupChains.AsNoTracking().Where(chain => chain.TenantId == tenantId && chain.JobId == job.Id
+                        && chain.DatabaseName == job.Configuration.Database)
+                        .OrderByDescending(CurrentChainQuery.IsActive).ThenByDescending(chain => chain.CreatedAt).ThenByDescending(chain => chain.Id)
+                        .Select(chain => (BackupChainAdmissionState?)chain.AdmissionState).FirstOrDefault()
+                    : (BackupChainAdmissionState?)null
             }).ToListAsync(cancellationToken);
         if (rows.Count == 0) return [];
         var attemptIds = rows.Where(row => row.LastSuccess is not null).Select(row => row.LastSuccess!.AttemptId).ToArray();
-        var jobIds = rows.Select(row => row.Job.Id).ToArray();
-        var chainStates = (await db.BackupChains.AsNoTracking()
-            .Where(chain => chain.TenantId == tenantId && jobIds.Contains(chain.JobId))
-            .OrderByDescending(chain => chain.CreatedAt).ThenByDescending(chain => chain.Id)
-            .Select(chain => new { chain.JobId, chain.AdmissionState }).ToListAsync(cancellationToken))
-            .GroupBy(chain => chain.JobId).ToDictionary(group => group.Key, group => group.First().AdmissionState);
         var copies = await (from artifact in db.BackupArtifacts
             join replica in db.BackupReplicas on artifact.Id equals replica.ArtifactId
             where artifact.TenantId == tenantId && replica.TenantId == tenantId && attemptIds.Contains(artifact.AttemptId)
@@ -66,7 +66,7 @@ internal sealed class BackupHealthStoreCore(Func<TenantId?, PlatformDbContext> o
                 return connectionId is { } id ? snapshots.GetValueOrDefault(id) : null;
             }).ToArray();
             return new BackupHealthEvidence(row.Job, row.LastSuccess?.CompletedAt, verified, row.LastVerification?.Status, row.LastVerification?.CompletedAt, capacity,
-                chainStates.GetValueOrDefault(row.Job.Id));
+                row.ChainState);
         }).ToArray();
     }
 

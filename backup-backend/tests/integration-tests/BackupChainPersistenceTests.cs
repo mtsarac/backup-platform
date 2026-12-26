@@ -1,3 +1,4 @@
+using BackupPlatform.Agents.Connectivity;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Backups;
@@ -24,7 +25,7 @@ public sealed class BackupChainPersistenceTests(PostgreSqlFixture fixture) : ICl
         var harness = new BackupStoreHarness(fixture);
         var store = harness.Store();
         var agent = await harness.AddAgentAsync();
-        var job = await harness.AddJobAsync(agent);
+        var job = await AddChainJobAsync(harness, agent);
         await harness.StartRunAsync(store, job, "chain-anchor", T0);
         var claim = (await BackupStoreHarness.ClaimAsync(store, agent, T0))!;
         await BackupStoreHarness.StartAttemptAsync(store, claim, T0);
@@ -51,6 +52,49 @@ public sealed class BackupChainPersistenceTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal(T0.AddMinutes(1), detail.Chain.CreatedAt);
         Assert.Equal(T0.AddMinutes(1), detail.Chain.LastMemberAt);
         Assert.Null(detail.Chain.ClosedAt);
+    }
+
+    [Fact]
+    public async Task Losing_the_only_replica_of_the_full_breaks_the_chain_and_health_until_a_new_full()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        await CompleteFullAsync(harness, store, agent, job, "anchor-to-lose", T0);
+        await CompleteLogAsync(harness, store, agent, job, "log-after-anchor", T0.AddMinutes(10),
+            Chain(T0.AddMinutes(11), type: BackupTypes.TransactionLog, first: ExactLsn + 5, last: ExactLsn + 20));
+        var initial = await HealthAsync(agent.TenantId, job.Id, T0.AddMinutes(12));
+        Assert.Equal(BackupHealthState.Healthy, initial.State);
+
+        Guid replicaId;
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            var chain = await context.BackupChains.SingleAsync(item => item.JobId == job.Id);
+            replicaId = await context.BackupReplicas.Where(item => item.ArtifactId == chain.AnchorArtifactId)
+                .Select(item => item.Id).SingleAsync();
+        }
+        await new PostgreSqlReplicaMissingReporter(fixture.Options).ReportMissingAsync(agent.TenantId, replicaId, default);
+
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            var chain = await context.BackupChains.SingleAsync(item => item.JobId == job.Id);
+            Assert.Equal(BackupChainAdmissionState.Broken, chain.AdmissionState);
+            Assert.Equal("required-member", chain.BrokenReason);
+        }
+        var broken = await HealthAsync(agent.TenantId, job.Id, T0.AddMinutes(12));
+        Assert.Equal(BackupHealthState.Degraded, broken.State);
+        Assert.InRange(broken.Score, 50, 60);
+        Assert.Equal("chain_broken", broken.Factors.Freshness.Reason);
+
+        await CompleteFullAsync(harness, store, agent, job, "rebuilt-anchor", T0.AddMinutes(20));
+        Assert.Equal(BackupHealthState.Healthy, (await HealthAsync(agent.TenantId, job.Id, T0.AddMinutes(21))).State);
+    }
+
+    private async Task<BackupJobHealth> HealthAsync(TenantId tenantId, Guid jobId, DateTimeOffset now)
+    {
+        var store = new PostgreSqlBackupHealthStore(fixture.Options, new MutableTenantContext(tenantId), new AgentConnectivityOptions());
+        return (await new BackupHealthEvaluator(store, new MutableClock(now)).GetJobAsync(tenantId, jobId, default))!;
     }
 
     [Fact]

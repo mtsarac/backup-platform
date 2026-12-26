@@ -382,24 +382,40 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
         await ConfigureScheduleAsync(scenario, job);
         await scenario.StartRunAsync(job);
         await scenario.SucceedNextAsync();
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            var stored = await db.BackupJobs.SingleAsync(row => row.Id == job);
+            stored.Reconfigure(stored.Configuration with { CopyOnly = false });
+            await db.SaveChangesAsync();
+        }
         Assert.Equal("Healthy", (await HealthAsync(scenario, job)).GetProperty("state").GetString());
         Guid anchor;
+        string database;
         await using (var db = fixture.CreatePlatformContext())
         {
             var run = await db.BackupRuns.Include(row => row.Attempts).ThenInclude(attempt => attempt.Artifacts).SingleAsync(row => row.JobId == job);
             anchor = Assert.Single(run.CurrentAttempt.Artifacts).Id;
-            var broken = new BackupChain(Guid.NewGuid(), run.TenantId, job, run.AgentId, "Database", Guid.NewGuid(), anchor, scenario.Clock.GetUtcNow());
+            database = run.Configuration.Database;
+            var broken = new BackupChain(Guid.NewGuid(), run.TenantId, job, run.AgentId, database, Guid.NewGuid(), anchor, scenario.Clock.GetUtcNow());
             broken.Break(BackupChainBreakReason.LogCoverage, scenario.Clock.GetUtcNow());
             db.BackupChains.Add(broken);
             await db.SaveChangesAsync();
         }
         var degraded = await HealthAsync(scenario, job);
-        Assert.NotEqual("Healthy", degraded.GetProperty("state").GetString());
-        Assert.Equal("chain_broken", degraded.GetProperty("factors").GetProperty("freshness").GetProperty("reason").GetString());
+        Assert.Equal("Degraded", degraded.GetProperty("state").GetString());
+        Assert.InRange(degraded.GetProperty("score").GetInt32(), 50, 60);
+        var other = await scenario.CreateJobAsync();
+        await ConfigureScheduleAsync(scenario, other);
+        await scenario.StartRunAsync(other);
+        await scenario.SucceedNextAsync();
+        var summary = await SummaryAsync(scenario);
+        Assert.Equal("Degraded", summary.GetProperty("state").GetString());
+        Assert.Equal(1, summary.GetProperty("healthy").GetInt32());
+        Assert.Equal(1, summary.GetProperty("degraded").GetInt32());
         await using (var db = fixture.CreatePlatformContext())
         {
             db.BackupChains.Add(new BackupChain(Guid.NewGuid(), scenario.Setup.Tenant.Id, job, (await db.BackupJobs.SingleAsync(row => row.Id == job)).AgentId,
-                "Database", Guid.NewGuid(), anchor, scenario.Clock.GetUtcNow().AddSeconds(1)));
+                database, Guid.NewGuid(), anchor, scenario.Clock.GetUtcNow().AddSeconds(1)));
             await db.SaveChangesAsync();
         }
         Assert.Equal("Healthy", (await HealthAsync(scenario, job)).GetProperty("state").GetString());
