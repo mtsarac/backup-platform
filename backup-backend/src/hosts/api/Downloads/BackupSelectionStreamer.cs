@@ -57,9 +57,8 @@ public sealed class BackupSelectionStreamer
         var writer = new BackupSelectionZipWriter(output, cancellationToken);
         long declared = 0;
         var limit = checked(selection.TotalSizeBytes + (long)(selection.Paths.Count + selection.Files.Count) * (BackupArchiveLimits.MaxPathLength + 128) + 65536);
-        foreach (var path in selection.Paths)
+        foreach (var path in reader.Index.FolderPaths(selection.Paths))
         {
-            if (!reader.Index.IsFolder(path)) continue;
             BackupArchiveIndex.ValidatePath(path);
             await writer.AddDirectoryAsync(path).ConfigureAwait(false);
         }

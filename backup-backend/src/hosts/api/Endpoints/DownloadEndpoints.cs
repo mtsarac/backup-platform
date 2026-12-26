@@ -59,11 +59,17 @@ public static class DownloadEndpoints
             var jobName = await store.GetJobNameAsync(tenantId, artifactId, cancellationToken).ConfigureAwait(false) ?? "backup";
             var zipDisplayName = $"{jobName} {artifact.CreatedAt:yyyy-MM-dd HHmm}";
             var selection = index.Resolve(request.Paths!, zipDisplayName);
-            var pathsText = string.Join(",", selection.Paths);
-            if (pathsText.Length > 1024) pathsText = pathsText[..1024] + "...[truncated]";
+            var keptPaths = new List<string>();
+            var length = 0;
+            foreach (var path in selection.Paths)
+            {
+                if (length + path.Length > 1024) break;
+                keptPaths.Add(path);
+                length += path.Length;
+            }
             var details = new Dictionary<string, object?>
             {
-                ["selectedPaths"] = pathsText,
+                ["selectedPaths"] = keptPaths,
                 ["selectedFileCount"] = selection.Files.Count,
                 ["selectedSizeBytes"] = selection.TotalSizeBytes
             };

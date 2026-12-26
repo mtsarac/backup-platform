@@ -103,7 +103,7 @@ internal sealed class DownloadStoreCore(Func<TenantId?, PlatformDbContext> open,
             await transaction.CommitAsync(cancellationToken);
             return null;
         }
-        var download = new DownloadSession(downloadId, artifact, replica, command.UserId, command.Filename, command.Now, command.Lifetime, command.Decrypted, command.DirectAgentId, command.ShareId);
+        var download = new DownloadSession(downloadId, artifact, replica, command.UserId, command.Filename, command.Now, command.Lifetime, command.Decrypted, command.DirectAgentId, command.ShareId, command.IsSelection);
         context.DownloadSessions.Add(download);
         AddAudit(context, download, command.Now, "download.requested", command.SelectionDetails);
         await context.SaveChangesAsync(cancellationToken);
@@ -372,17 +372,6 @@ internal sealed class DownloadStoreCore(Func<TenantId?, PlatformDbContext> open,
                       join job in context.BackupJobs.AsNoTracking() on run.JobId equals job.Id
                       where artifact.TenantId == tenantId && artifact.Id == artifactId
                       select job.Name).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    internal async Task<bool> IsSelectionSessionAsync(Guid sessionId, CancellationToken cancellationToken)
-    {
-        await using var context = open(null);
-        var id = sessionId.ToString("D");
-        var details = await context.Database.SqlQuery<string>($"""
-            SELECT "DetailsJson"::text FROM audit_events
-            WHERE "TargetType" = 'download' AND "TargetId" = {id} AND "Action" = 'download.requested'
-            """).ToListAsync(cancellationToken).ConfigureAwait(false);
-        return details.Any(item => item.Contains("\"selectedPaths\"", StringComparison.Ordinal));
     }
 
     internal async Task RecordRefusalAsync(DownloadRefusalCommand command, CancellationToken cancellationToken)

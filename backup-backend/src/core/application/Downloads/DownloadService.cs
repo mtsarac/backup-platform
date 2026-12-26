@@ -89,7 +89,7 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
         var extension = availability.Engine switch { DatabaseEngines.PostgreSql => "dump", DatabaseEngines.MsSql => "bak", DatabaseEngines.FileSystem => "zip", _ => "bin" };
         var filename = filenameOverride ?? $"backup-{artifactId:N}.{extension}" + (availability.Format == BackupArtifact.BpeFormat && !decrypt ? ".bpe" : string.Empty);
         var session = await store.CreateAsync(new DownloadCreateCommand(tenantId, artifactId, selected.ReplicaId, userId, filename, time.GetUtcNow(), SessionLifetime,
-            decrypt, directAgent, auth is not null ? auth.AuthorizedShareId : request.ShareId, selectionDetails), cancellationToken);
+            decrypt, directAgent, auth is not null ? auth.AuthorizedShareId : request.ShareId, selectionDetails, request.Paths is not null), cancellationToken);
         if (session is null) throw new DownloadUnavailableException("replica_unavailable");
         var url = $"/api/tenants/{tenantId.Value}/backup-artifacts/{artifactId}/downloads/{session.Id}/content";
         return new PreparedDownload(session.Id, url, filename, decrypt && request.Paths is null ? artifact.SourceChecksum : session.Checksum,

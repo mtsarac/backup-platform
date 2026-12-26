@@ -90,6 +90,12 @@ public static class BackupArchive
             throw;
         }
     }
+    private static JsonDocument ParseManifest(byte[] bytes)
+    {
+        try { return JsonDocument.Parse(bytes); }
+        catch (JsonException) { throw new BackupArchiveException("archive_damaged"); }
+    }
+
 
     public static async Task<BackupArchiveIndex> BuildIndexAsync(Stream plainZip, string? archiveName, int maxEntries, long maxCacheBytes,
         CancellationToken cancellationToken = default)
@@ -119,9 +125,9 @@ public static class BackupArchive
             }
             manifestBytes = buffer.ToArray();
         }
-        using var document = JsonDocument.Parse(manifestBytes);
+        using var document = ParseManifest(manifestBytes);
         if (document.RootElement.ValueKind != JsonValueKind.Object
-            || !document.RootElement.TryGetProperty("Version", out var version) || version.GetInt32() != 1
+            || !document.RootElement.TryGetProperty("Version", out var version) || !version.TryGetInt32(out var versionNumber) || versionNumber != 1
             || !document.RootElement.TryGetProperty("Files", out var filesElement) || filesElement.ValueKind != JsonValueKind.Array)
         {
             throw new BackupArchiveException("archive_damaged");
@@ -265,6 +271,28 @@ public sealed class BackupArchiveIndex
     public int EntryCount => _records.Length;
     public int SkippedEntries { get; internal set; }
 
+    internal IEnumerable<string> FolderPaths(IReadOnlyList<string> selectedPaths)
+    {
+        foreach (var path in selectedPaths)
+        {
+            if (!IsFolder(path)) continue;
+            yield return path;
+            var stack = new Stack<string>();
+            stack.Push(path);
+            while (stack.TryPop(out var folder))
+            {
+                if (!_children.TryGetValue(folder, out var children)) continue;
+                foreach (var index in children)
+                {
+                    var child = _records[index];
+                    if (!child.IsDirectory) continue;
+                    yield return child.Path;
+                    stack.Push(child.Path);
+                }
+            }
+        }
+    }
+
     internal ZipRecord GetZipRecord(string path) =>
         _zip.TryGetValue("content/" + path, out var record) ? record : throw new BackupArchiveException("archive_damaged");
     internal (long SizeBytes, string Sha256, DateTimeOffset ModifiedUtc)? GetFile(string path)
@@ -370,7 +398,7 @@ public sealed class BackupArchiveIndex
 
     public static string ValidatePath(string path)
     {
-        if (string.IsNullOrEmpty(path) || path[0] == '/' || path.Contains('\\') || path.Contains(':') || path.Any(char.IsControl))
+        if (string.IsNullOrEmpty(path) || path[0] == '/' || path.Contains('\\') || path.Contains(':') || path.Any(character => char.IsControl(character) || CharUnicodeInfo.GetUnicodeCategory(character) == UnicodeCategory.Format))
         {
             throw new BackupArchiveException("invalid_path");
         }

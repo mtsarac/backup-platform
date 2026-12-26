@@ -59,7 +59,7 @@ public sealed class BackupFileBrowseIntegrationTests(PostgreSqlFixture fixture) 
         Assert.Equal(HttpStatusCode.OK, zipContent.StatusCode);
         var zipBytes = await zipContent.Content.ReadAsByteArrayAsync();
         using var archive = new ZipArchive(new MemoryStream(zipBytes));
-        Assert.Equal(["Muhasebe/", "Muhasebe/Alt/big.bin", "Muhasebe/rapor-ozel.txt", "Muhasebe/rapor.txt", "root.txt"],
+        Assert.Equal(["Muhasebe/", "Muhasebe/Alt/", "Muhasebe/Alt/big.bin", "Muhasebe/rapor-ozel.txt", "Muhasebe/rapor.txt", "root.txt"],
             archive.Entries.Select(entry => entry.FullName));
         using var big = archive.GetEntry("Muhasebe/Alt/big.bin")!.Open();
         using var bigOutput = new MemoryStream();

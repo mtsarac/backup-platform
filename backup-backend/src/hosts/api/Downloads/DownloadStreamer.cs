@@ -55,7 +55,7 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
         {
             transfer.Token.ThrowIfCancellationRequested();
             selections?.TryGet(session.Id, out selected, out selectionCacheKey);
-            if (selected is null && await store.IsSelectionSessionAsync(session.Id, transfer.Token).ConfigureAwait(false))
+            if (selected is null && claimed.IsSelection)
                 throw new DownloadUnavailableException("selection_unavailable");
             if (selected is not null && selections is not null)
             {
