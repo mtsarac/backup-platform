@@ -269,7 +269,7 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
     public async Task<NotificationTransportSettings?> GetTransportAsync(string key, CancellationToken cancellationToken)
     {
         await using var context = Open();
-        var settings = await context.NotificationTransports.AsNoTracking().SingleOrDefaultAsync(item => item.Key == key, cancellationToken);
+        var settings = await context.NotificationTransports.SingleOrDefaultAsync(item => item.Key == key, cancellationToken);
         if (settings is not null) settings.SetVersion(context.Entry(settings).Property<uint>("xmin").CurrentValue.ToString());
         return settings;
     }
