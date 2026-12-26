@@ -69,6 +69,24 @@ public sealed class NotificationApiIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_version_returned_by_the_transports_get_endpoint_is_accepted_by_the_next_update()
+    {
+        var (world, _) = await CreateAsync();
+        await using var _ = world;
+        var platform = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
+        const string root = "/api/platform/notification-transports";
+
+        var body = new { enabled = false, host = "smtp.example.com", port = 587, security = "starttls", username = "bob", fromAddress = "alerts@example.com", fromName = "Alerts" };
+        var saved = await ReadAsync(await platform.SendAsync(HttpMethod.Put, root + "/email", body), HttpStatusCode.OK);
+        var listed = await ReadAsync(await platform.GetAsync(root), HttpStatusCode.OK);
+        var version = listed.GetProperty("email").GetProperty("version").GetString();
+        Assert.Equal(saved.GetProperty("version").GetString(), version);
+
+        using var updated = await platform.SendAsync(HttpMethod.Put, root + "/email", new { enabled = false, host = "smtp.example.com", port = 587, security = "starttls", username = "bob", fromAddress = "alerts@example.com", fromName = "Alerts", version });
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+    }
+
+    [Fact]
     public async Task Only_platform_administrators_can_list_retry_and_configure_notification_history()
     {
         var (world, setup) = await CreateAsync();
