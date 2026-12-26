@@ -95,13 +95,13 @@ export function ClientsPage() {
   }
   const columns: Column<Agent>[] = [
     { key: 'name', header: tx('Bilgisayar'), sortable: true, card: 'title', wrap: true, render: (agent) => <Link className={linkClass} to={`/tenants/${tenantId}/agents/${agent.agentId}`}>{agentName(agent)}</Link> },
-    { key: 'status', card: 'status', header: tx('Durum'), sortable: true, width: 'w-34', render: (agent) => agent.status === 'Revoked' ? <StatusBadge domain="agent" status="Revoked" /> : <div className="flex flex-wrap items-center gap-1.5"><StatusBadge domain="agent" status={agent.connectivity} />{agent.status !== 'Active' && <StatusBadge domain="agent" status={agent.status} />}</div> },
-    { key: 'platform', header: tx('Platform'), sortable: true, render: (agent) => agent.platform || '-' },
+    { key: 'status', card: 'status', header: tx('Durum'), sortable: true, width: 'w-36', render: (agent) => agent.status === 'Revoked' ? <StatusBadge domain="agent" status="Revoked" /> : <div className="flex flex-wrap items-center gap-1.5"><StatusBadge domain="agent" status={agent.connectivity} />{agent.status !== 'Active' && <StatusBadge domain="agent" status={agent.status} />}</div> },
+    { key: 'platform', header: tx('Platform'), sortable: true, hiddenByDefault: true, render: (agent) => agent.platform || '-' },
     { key: 'version', header: tx('Sürüm'), sortable: true, render: (agent) => agent.agentVersion ?? '-' },
     { key: 'lastSeen', header: tx('Son görülme'), sortable: true, render: (agent) => agent.lastSeenAt ? <RelativeTime value={agent.lastSeenAt} /> : tx('Henüz bağlanmadı') },
     { key: 'jobs', header: tx('İş sayısı'), sortable: true, numeric: true, render: (agent) => jobsFor(agent).length },
     { key: 'protection', header: tx('Koruma'), sortable: true, width: 'w-[204px]', render: (agent) => protectionBadge(jobsFor(agent)) },
-    { key: 'enrolled', header: tx('Eklenme'), sortable: true, render: (agent) => <RelativeTime value={agent.enrolledAt} /> },
+    { key: 'enrolled', header: tx('Eklenme'), sortable: true, hiddenByDefault: true, render: (agent) => <RelativeTime value={agent.enrolledAt} /> },
   ]
   const empty = query.data?.length === 0
   return <div className="space-y-6">

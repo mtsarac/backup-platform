@@ -200,7 +200,7 @@ export function ScheduleQuestion({ form, headingLevel }: Props) {
             <span className="block">{entry.schedule.enabled ? schedulePresetLabel(entry.schedule.cronExpression) ?? tx('Özel zamanlama') : tx('Kapalı')}</span>
             {entry.schedule.enabled && next && <span className="block text-xs text-muted-foreground">{tx('Sonraki: {0}', { '0': formatDateTimeInZone(next, fullZone) })}</span>}
           </span>
-          return <SettingRow key={entry.backupType} name={label} value={summary} className="py-0.5"
+          return <SettingRow key={entry.backupType} name={label} value={summary}
             action={<Button ref={row.opener(entry.backupType)} type="button" variant="outline" size="sm"
               aria-label={actionName(tx(row.open === entry.backupType ? 'Tamam' : 'Değiştir'), label)}
               onClick={() => row.open === entry.backupType ? row.close() : row.show(entry.backupType)}>

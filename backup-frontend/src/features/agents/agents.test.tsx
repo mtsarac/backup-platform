@@ -92,6 +92,9 @@ describe('Backup computers list', () => {
     const row = link.closest('tr')!
     expect(within(row).getByText('Çevrimiçi')).toBeInTheDocument()
     expect(within(row).getByText('3 saat önce')).toHaveAttribute('title', expect.stringContaining('2026'))
+    expect(within(row).queryByText('Windows')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Sütunlar' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Platform' }))
     for (const shown of ['Windows', '1.2.0']) expect(within(row).getByText(shown)).toBeInTheDocument()
     for (const hidden of ['agent-a', /yetenek/]) expect(within(row).queryByText(hidden)).not.toBeInTheDocument()
     expect(api.getAgents).toHaveBeenCalledWith('tenant-a', expect.any(AbortSignal), false)

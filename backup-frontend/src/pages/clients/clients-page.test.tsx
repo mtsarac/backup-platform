@@ -33,13 +33,19 @@ const names = () => screen.getAllByRole('row').slice(1).map(row => within(row).g
 const location = () => screen.getByTestId('location')
 const header = (name: string) => screen.getByRole('columnheader', { name })
 async function ready() { await screen.findByRole('table') }
+async function showColumn(name: string) {
+  await userEvent.click(screen.getByRole('button', { name: 'Sütunlar' }))
+  await userEvent.click(screen.getByRole('checkbox', { name }))
+}
 
 it('lists the newest enrolled computer first until another order is chosen', async () => {
   mount()
   await ready()
   expect(names()).toEqual(['Depo-PC', 'Satış-PC', 'Muhasebe-PC'])
-  expect(header('Eklenme')).toHaveAttribute('aria-sort', 'descending')
+  expect(screen.queryByRole('columnheader', { name: 'Eklenme' })).not.toBeInTheDocument()
   expect(location()).toHaveTextContent(/^\/tenants\/tenant-a\/agents$/)
+  await showColumn('Eklenme')
+  expect(header('Eklenme')).toHaveAttribute('aria-sort', 'descending')
 })
 
 it('sorts by a header: name A to Z first, then Z to A, in the URL; the default order drops out of the URL', async () => {
@@ -51,6 +57,7 @@ it('sorts by a header: name A to Z first, then Z to A, in the URL; the default o
   fireEvent.click(within(header('Bilgisayar')).getByRole('button'))
   expect(names()).toEqual(['Satış-PC', 'Muhasebe-PC', 'Depo-PC'])
   expect(location()).toHaveTextContent('sort=name&dir=desc')
+  await showColumn('Eklenme')
   fireEvent.click(within(header('Eklenme')).getByRole('button'))
   expect(location()).toHaveTextContent(/^\/tenants\/tenant-a\/agents$/)
 })
