@@ -60,7 +60,7 @@ export function useJobForm({ job, prefill, onSaved }: { job?: BackupJob; prefill
     setFinished(false)
     setValues(current => ({ ...current, ...(typeof patch === 'function' ? patch(current) : patch) }))
   }
-  const setConfiguration = (next: BackupConfiguration) => set({ configuration: next, portDraft: undefined })
+  const setConfiguration = (next: BackupConfiguration) => set(current => ({ configuration: next, portDraft: next.port === current.configuration.port ? current.portDraft : undefined }))
   function changeEngine(engine: Engine) {
     if (engine === configuration.engine) return
     const next = switchEngine(configuration, engines.current, engine)

@@ -128,6 +128,22 @@ describe('wizard with discovered databases', () => {
     next()
     expect(screen.getByRole('textbox', { name: 'Bağlantı noktası' })).toHaveAttribute('aria-invalid', 'true')
   })
+
+  it('keeps malformed port text visible and blocks the step after other fields are edited', async () => {
+    mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+    fireEvent.change(await screen.findByLabelText('İş adı'), { target: { value: 'Port' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
+    fireEvent.change(await screen.findByLabelText(/^SQL Server ana/), { target: { value: 'sql01' } })
+    fireEvent.change(screen.getByLabelText('Veritabanı'), { target: { value: 'ERP' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Bağlantı noktası' }), { target: { value: '1433e' } })
+    fireEvent.click(screen.getByRole('radio', { name: /SQL Server oturumu/ }))
+    fireEvent.change(screen.getByLabelText('Veritabanı kullanıcı adı'), { target: { value: 'sa' } })
+    fireEvent.change(screen.getByLabelText('Veritabanı parolası'), { target: { value: 'secret' } })
+    next()
+    expect(screen.getByRole('textbox', { name: 'Bağlantı noktası' })).toHaveValue('1433e')
+    expect(screen.getByText('Bağlantı noktası 1 ile 65535 arasında bir tam sayı olmalı.')).toBeInTheDocument()
+  })
   it('keeps manual entry reachable from the start, with its own computer question and validation', async () => {
     mount()
     fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
