@@ -49,8 +49,9 @@ export function ChainCard({ job, resolution }: { job: BackupJob; resolution?: Re
   const paused = !chain && Boolean(planEntry(job, 'Differential')?.schedule.enabled || planEntry(job, 'TransactionLog')?.schedule.enabled)
   const copyOnlyBlocked = Boolean(copyOnly && (planEntry(job, 'Differential')?.schedule.enabled || planEntry(job, 'TransactionLog')?.schedule.enabled))
   const state = chain ? statusLabel('chainState', chain.admissionState) : tx('Henüz tam yedek yok')
+  const single = ranges.length === 1 && ranges[0]!.earliestAt === ranges[0]!.latestAt
   const rangeText = ranges.length === 0 ? '-' : ranges.length === 1
-    ? `${formatDateTime(ranges[0]!.earliestAt)} – ${formatDateTime(ranges[0]!.latestAt)}${path?.latestIsConservative ? ` (${tx('son uç tahmini')})` : ''}`
+    ? `${formatDateTime(ranges[0]!.earliestAt)}${single ? '' : ` – ${formatDateTime(ranges[0]!.latestAt)}`}${path?.latestIsConservative ? ` (${tx('son uç tahmini')})` : ''}`
     : `${tx('{0} aralık', { '0': String(ranges.length) })} · ${formatDateTime(ranges[0]!.earliestAt)} – ${formatDateTime(ranges[ranges.length - 1]!.latestAt)}`
   return <Section title={tx('Yedekleme zinciri')} actions={<StatusBadge level={chain ? (chain.admissionState === 'Active' ? 'safe' : chain.admissionState === 'Broken' ? 'urgent' : 'neutral') : 'neutral'}>{state}</StatusBadge>}>
     <div className="space-y-1.5">
