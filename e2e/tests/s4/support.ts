@@ -20,6 +20,7 @@ export async function windows(script: string): Promise<string> {
     return stdout
   } catch { throw new Error('Windows VM command failed; inspect the VM without exposing credentials') }
 }
+
 /** The newest enrolled, online S4 Windows agent and the tenant user the enrollment spec created for it. */
 export async function activeAgent(): Promise<Active> {
   const platform = await Api.signIn(state().accounts.platformAdmin)

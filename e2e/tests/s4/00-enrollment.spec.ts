@@ -79,6 +79,7 @@ test('Windows enrollment command connects the service', async ({ page }) => {
   await expect(page.getByRole('link', { name: `e2e-s4-${suffix}` })).toBeVisible()
   await page.goForward()
   await expect(page).toHaveURL(new RegExp(`${agentUrl}$`))
+  await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByRole('main')).toBeVisible()
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(page.getByRole('main')).toBeVisible()

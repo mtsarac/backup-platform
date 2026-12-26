@@ -40,7 +40,6 @@ it('keeps unique root labels without a reference suffix', async () => {
   expect(await screen.findByRole('option', { name: /^Bilgisayar$/ })).toBeVisible()
 })
 
-
 it('picks folders and files from the tree and removes a pick again', async () => {
   const user = userEvent.setup()
   const onSelectedChange = vi.fn()
