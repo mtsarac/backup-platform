@@ -1,7 +1,7 @@
 import { apiRequest, tenantPath } from '@/lib/api/client'
 import { query } from '@/features/platform/api'
 import { dayEndInstant, dayStartInstant } from '@/features/lists/day-range'
-import type { ArtifactFilters, ArtifactList, BackupArtifact, DownloadAvailability, DownloadStatus, PreparedDownload, ReplicaRepairOperation, StartReplicaRepairRequest, DeletionCheck } from './types'
+import type { ArtifactFilters, ArtifactList, BackupArtifact, BackupFileListRequest, BackupFileListResult, DownloadAvailability, DownloadStatus, PreparedDownload, ReplicaRepairOperation, StartReplicaRepairRequest, DeletionCheck } from './types'
 
 export function listArtifacts(tenantId: string, { from, to, ...filters }: ArtifactFilters, signal: AbortSignal) {
   const bounds = { from: from ? dayStartInstant(from) : undefined, to: to ? dayEndInstant(to) : undefined }
@@ -66,4 +66,19 @@ export function prepareDownload(tenantId: string, id: string, replicaId?: string
 }
 export function getDownloadStatus(tenantId: string, id: string, sessionId: string, signal: AbortSignal) {
   return apiRequest<DownloadStatus>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}/downloads/${encodeURIComponent(sessionId)}`), { signal })
+}
+
+export function listBackupFiles(tenantId: string, id: string, request: BackupFileListRequest, signal?: AbortSignal) {
+  return apiRequest<BackupFileListResult>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}/files/list`), {
+    method: 'POST',
+    json: request,
+    signal,
+  })
+}
+
+export function prepareSelectionDownload(tenantId: string, id: string, paths: readonly string[]) {
+  return apiRequest<PreparedDownload>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}/downloads`), {
+    method: 'POST',
+    json: { paths: [...paths] },
+  })
 }

@@ -232,7 +232,7 @@ const messages: Record<string, string> = {
   get not_rsa() { return tx("Yalnızca RSA genel anahtarları desteklenir.") },
   get too_weak() { return tx("RSA anahtarı en az 4096 bit olmalıdır.") },
 }
-export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'repairRefusal' | 'storageArea' | 'delivery'
+export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'repairRefusal' | 'storageArea' | 'delivery' | 'fileBrowse'
 const scopedMessages: Record<ErrorScope, Record<string, string>> = {
   delivery: {
     get timeout() { return tx('Bildirim gönderimi zaman aşımına uğradı. Biraz sonra yeniden deneyin.') },
@@ -319,6 +319,12 @@ const scopedMessages: Record<ErrorScope, Record<string, string>> = {
     get unexpected() { return tx('Silme beklenmeyen bir nedenle tamamlanamadı.') },
     get agent_unavailable() { return tx('Yedekleme bilgisayarına ulaşılamadı.') },
     get agent_revoked() { return tx('Yedekleme bilgisayarının yetkisi iptal edildiği için bu kopya silinemiyor.') },
+  },
+  fileBrowse: {
+    get replica_unavailable() { return tx("Bu yedeğin merkezi depolamadaki kopyasına şu anda ulaşılamıyor. Biraz sonra yeniden deneyin veya tüm yedeği indirin.") },
+    get key_unavailable() { return tx("Bu yedeğin şifreleme anahtarı kullanılamıyor. Tüm yedeği indirip kurtarma anahtarınızla çevrimdışı açabilirsiniz.") },
+    get integrity_mismatch() { return tx("Dosya bütünlüğü doğrulanamadı ve indirme durduruldu. Biraz sonra yeniden deneyin veya yöneticinize başvurun.") },
+    get download_unavailable() { return tx("İndirme şu anda başlatılamıyor. Biraz sonra yeniden deneyin.") },
   },
 }
 const lookup = (table: Record<string, string>, code: string) => Object.hasOwn(table, code) ? table[code] : undefined

@@ -7,14 +7,15 @@ import { formatBytes, formatDateTime, formatDuration, formatNumber, formatPercen
 const now = new Date('2026-10-06T12:00:00Z')
 
 describe('formatBytes', () => {
-  it('shows GB, then MB, and KB or bytes only for a non-empty size under 0.01 MB', () => {
+  it('picks the unit whose number is at least one', () => {
     expect(formatBytes(5_500_000_000)).toBe('5,5 GB')
     expect(formatBytes(500_000_000)).toBe('500 MB')
-    expect(formatBytes(250_000)).toBe('0,25 MB')
+    expect(formatBytes(250_000)).toBe('250 KB')
+    expect(formatBytes(28_710)).toBe('28,71 KB')
     expect(formatBytes(4868)).toBe('4,87 KB')
     expect(formatBytes(512)).toBe('512 B')
-    expect(formatBytes(0)).toBe('0 MB')
-    expect(formatBytes(-5)).toBe('0 MB')
+    expect(formatBytes(0)).toBe('0 B')
+    expect(formatBytes(-5)).toBe('0 B')
   })
 
   it('follows the interface language', () => {
@@ -87,7 +88,7 @@ describe('missing, zero and very large values', () => {
   })
 
   it('keeps a measured zero as zero', () => {
-    expect(formatBytes(0)).toBe('0 MB')
+    expect(formatBytes(0)).toBe('0 B')
     expect(formatNumber(0)).toBe('0')
     expect(formatPercent(0)).toBe('%0')
     expect(formatSpeed(0)).toBe('0 Mbit/sn')

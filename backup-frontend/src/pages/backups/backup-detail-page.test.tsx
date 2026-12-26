@@ -101,7 +101,7 @@ describe('run detail controls and attention', () => {
     run.attempts[0]!.artifacts = [{ id: 'artifact-a', state: artifactState, backupType: 'Full', replicas: [{ verificationState: 'Verified', usable: true, status: 'Available' }] } as unknown as BackupArtifact]
     state.query.data = run
     renderDetail()
-    fireEvent.click(screen.getByRole('tab', { name: 'Dosya işlemleri' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Yedek işlemleri' }))
     expect(screen.getByTestId('artifact-detail')).toHaveTextContent('artifact-a')
     const link = screen.queryByRole('link', { name: 'Geri yükle' })
     if (restorable) expect(link).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-id/restore')
@@ -358,7 +358,7 @@ describe('run detail controls and attention', () => {
   it('has the six detail tabs and exactly one technical details section', () => {
     state.query.data = makeRun({ status: 'Succeeded' })
     renderDetail()
-    for (const name of ['Özet', 'Denemeler', 'Kopyalar', 'Dosya işlemleri', 'Geri yükleme testi', 'Teknik ayrıntılar']) expect(screen.getByRole('tab', { name: new RegExp(`^${name}`) })).toBeInTheDocument()
+    for (const name of ['Özet', 'Denemeler', 'Kopyalar', 'Yedek işlemleri', 'Geri yükleme testi', 'Teknik ayrıntılar']) expect(screen.getByRole('tab', { name: new RegExp(`^${name}`) })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Teknik ayrıntılar' }))
     expect(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })).toHaveLength(1)
   })
@@ -636,7 +636,7 @@ describe('artifact retention card', () => {
     const base = makeRun()
     state.query.data = makeRun({ status: 'Succeeded', attempts: [{ ...base.attempts[0]!, status: 'Succeeded', artifacts: [value] }] })
     renderDetail()
-    fireEvent.click(screen.getByRole('tab', { name: 'Dosya işlemleri' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Yedek işlemleri' }))
   }
 
   it('shows the date when automatic deletion is scheduled', () => {
@@ -664,5 +664,45 @@ describe('artifact retention card', () => {
   it('says automatic deletion is off when retention is disabled', () => {
     renderCard(artifact({ retentionExpiresAt: null }))
     expect(settingValue('En erken otomatik silinme')).toHaveTextContent('Otomatik silme kapalı')
+  })
+})
+
+describe('Dosyalar tab for file backups', () => {
+  const fileArtifact = (provider = 'central'): BackupArtifact => ({
+    id: 'artifact-file-1', backupType: 'Full', state: 'Available', sizeBytes: 4096,
+    sourceChecksum: 'sha256-test', artifactChecksum: 'sha256-test', checksumAlgorithm: 'sha256',
+    createdAt: '2026-10-05T10:00:00Z', acceptedAt: '2026-10-05T10:02:00Z',
+    retentionExpiresAt: null, retentionPinnedAt: null, deleteAfter: null, deleteReason: null,
+    runId: 'run-id', jobId: 'job-id', attemptId: 'attempt-id', cancelDeleteAllowed: false,
+    replicas: [{
+      id: 'replica-1', storageProvider: provider, storageTarget: 'default', key: 'k', sizeBytes: 4096,
+      checksum: 'sha256-test', checksumAlgorithm: 'sha256', createdAt: '2026-10-05T10:00:00Z',
+      status: 'Available', verificationState: 'Verified', verificationMethod: 'ReadBack', usable: true,
+      verifiedAt: '2026-10-05T10:01:00Z', deleteAttempts: 0, deletionExecutor: 'Backend', waitingForAgent: false,
+    }],
+  })
+
+  it('hides the Dosyalar tab for database backups', () => {
+    state.query.data = makeRun({ status: 'Succeeded' })
+    renderDetail()
+    expect(screen.queryByRole('tab', { name: 'Dosyalar' })).not.toBeInTheDocument()
+  })
+
+  it('places Dosyalar directly after Özet for file backups and shows customer-storage notice for non-central copies', async () => {
+    const base = makeRun({ status: 'Succeeded' })
+    state.query.data = {
+      ...base,
+      configuration: { ...base.configuration, engine: 'file-system' },
+      attempts: [{ ...base.attempts[0]!, status: 'Succeeded', artifacts: [fileArtifact('s3')] }],
+    }
+    const { container } = renderDetail()
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs[0]).toHaveTextContent('Özet')
+    expect(tabs[1]).toHaveTextContent('Dosyalar')
+    fireEvent.click(tabs[1]!)
+    expect(await screen.findByText('Tek tek dosyalar yalnızca merkezi depolamadaki yedeklerde görüntülenebilir.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tüm yedeği indir' })).toBeInTheDocument()
+    const results = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
+    expect(results.violations).toEqual([])
   })
 })

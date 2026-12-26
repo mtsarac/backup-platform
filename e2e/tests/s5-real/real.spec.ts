@@ -14,7 +14,7 @@ const runUrl = (id: string) => tenantUrl(w.t, `/backup-runs/${id}`)
 async function openDownload(page: Page, runId: string) {
   await page.goto(runUrl(runId))
   await openFileOperations(page)
-  await page.getByRole('tabpanel', { name: 'File operations' }).getByRole('button', { name: 'Download', exact: true }).click()
+  await page.getByRole('tabpanel', { name: 'Backup actions' }).getByRole('button', { name: 'Download', exact: true }).click()
 }
 
 test.describe('download with SHA-256 check', () => {

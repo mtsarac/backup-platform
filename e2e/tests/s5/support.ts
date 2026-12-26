@@ -54,8 +54,8 @@ export async function signIn(page: Page, account: Account) {
 }
 
 export async function openFileOperations(page: Page) {
-  await page.getByRole('tab', { name: 'File operations' }).click()
-  await expect(page.getByRole('tabpanel', { name: 'File operations' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Backup actions' }).click()
+  await expect(page.getByRole('tabpanel', { name: 'Backup actions' })).toBeVisible()
 }
 
 /** Collects console errors/warnings, uncaught errors and failed (>=400) network responses. Expected failures can be allowed by status+path regex. */
