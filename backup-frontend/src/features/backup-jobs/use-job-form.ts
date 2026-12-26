@@ -60,12 +60,12 @@ export function useJobForm({ job, prefill, onSaved }: { job?: BackupJob; prefill
     setFinished(false)
     setValues(current => ({ ...current, ...(typeof patch === 'function' ? patch(current) : patch) }))
   }
-  const setConfiguration = (next: BackupConfiguration) => set({ configuration: next })
+  const setConfiguration = (next: BackupConfiguration) => set({ configuration: next, portDraft: undefined })
   function changeEngine(engine: Engine) {
     if (engine === configuration.engine) return
     const next = switchEngine(configuration, engines.current, engine)
     engines.current = next.memory
-    set(current => ({ configuration: next.configuration, selected: [], plan: planForEngine(current.plan, engine) }))
+    set(current => ({ configuration: next.configuration, portDraft: undefined, selected: [], plan: planForEngine(current.plan, engine) }))
     setResults({})
   }
   function chooseSourceKind(kind: 'database' | 'files') {
@@ -74,33 +74,33 @@ export function useJobForm({ job, prefill, onSaved }: { job?: BackupJob; prefill
     if (engine !== configuration.engine) {
       const next = switchEngine(configuration, engines.current, engine)
       engines.current = next.memory
-      set(current => ({ configuration: next.configuration, plan: planForEngine(current.plan, engine) }))
+      set(current => ({ configuration: next.configuration, portDraft: undefined, plan: planForEngine(current.plan, engine) }))
     }
     setDiscovered(null)
-    set({ sourceMode: kind === 'files' ? 'manual' : 'discovery', sourceKind: kind, agentId: '', selected: [] })
+    set({ sourceMode: kind === 'files' ? 'manual' : 'discovery', sourceKind: kind, agentId: '', selected: [], portDraft: undefined })
     setResults({})
   }
   function chooseAgent(agentId: string) {
     if (agentId === values.agentId) return
     setDiscovered(null)
-    set({ agentId, selected: [], configuration: values.agentId ? resetSource(configuration) : { ...configuration, encrypt: true, trustServerCertificate: false } })
+    set({ agentId, selected: [], portDraft: undefined, configuration: values.agentId ? resetSource(configuration) : { ...configuration, encrypt: true, trustServerCertificate: false } })
     setResults({})
   }
   function applyDiscovery(instance: DiscoveryInstanceDetail, databases: string[]) {
     setDiscovered(instance)
-    set({ agentId: instance.agentId, configuration: discoveredConfiguration(configuration, instance, databases), selected: databases })
+    set({ agentId: instance.agentId, portDraft: undefined, configuration: discoveredConfiguration(configuration, instance, databases), selected: databases })
     setResults({})
   }
   function clearDiscovery() {
     setDiscovered(null)
-    set({ selected: [], configuration: resetSource(configuration) })
+    set({ selected: [], portDraft: undefined, configuration: resetSource(configuration) })
     setResults({})
   }
   const [adopted, setAdopted] = useState(false)
   const managed = !job ? managedStorageDestination(connectionItems, providerItems) : null
   const adoptable = connectionItems.find(item => item.id === managed?.storageConnectionId)
   const adoptableLocation = providerItems.find(item => item.providerType === adoptable?.providerType)?.executionLocation
-  if (!adopted && !primary.storageConnectionId && values.configuration === saved.configuration && adoptable && adoptableLocation) {
+  if (!adopted && !primary.storageConnectionId && values.configuration.destinations === saved.configuration.destinations && adoptable && adoptableLocation) {
     setAdopted(true)
     const adopt = (current: JobValues): JobValues => ({ ...current, configuration: { ...current.configuration, destinations: current.configuration.destinations.map(item => item.isPrimary ? { ...item, storageProvider: adoptable.providerType, storageConnectionId: adoptable.id, storageExecutionLocation: adoptableLocation } : item) } })
     setValues(adopt)

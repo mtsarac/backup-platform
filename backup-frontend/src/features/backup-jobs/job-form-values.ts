@@ -5,7 +5,7 @@ import type { ScheduleModel } from '@/features/backup-jobs/schedule-model'
 
 export interface PlanEntryValues { backupType: BackupType; schedule: Schedule; draft: ScheduleModel | null }
 export interface JobValues {
-  name: string; agentId: string; enabled: boolean; configuration: BackupConfiguration
+  name: string; agentId: string; enabled: boolean; configuration: BackupConfiguration; portDraft?: string
   plan: PlanEntryValues[]; overlap: 'Skip' | 'Queue'; retry: RetryPolicy; retention: RetentionPolicy
   selected: string[]
   sourceMode: 'discovery' | 'manual'

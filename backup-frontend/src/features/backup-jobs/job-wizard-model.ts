@@ -104,7 +104,7 @@ export function validateStep(step: JobStep | EditSection, values: JobValues): St
     }
     if (!host.trim()) errors['configuration.host'] = tx('Database sunucusunun host adını girin.')
     else if (host.includes(',')) errors['configuration.host'] = tx('Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.')
-    else if (isPg ? !/^[A-Za-z0-9._:-]{1,253}$/.test(host) : !/^[A-Za-z0-9._\\:-]{1,253}$/.test(host)) errors['configuration.host'] = tx('Sunucu adında yalnızca İngilizce harf, rakam, nokta, tire, alt çizgi, ters eğik çizgi ve iki nokta olabilir.')
+    else if (isPg ? !/^[A-Za-z0-9._:-]{1,253}$/.test(host) : !/^[A-Za-z0-9._\\:-]{1,253}$/.test(host)) errors['configuration.host'] = tx(isPg ? 'PostgreSQL sunucu adında yalnızca İngilizce harf, rakam, nokta, tire, alt çizgi ve iki nokta olabilir.' : 'Sunucu adında yalnızca İngilizce harf, rakam, nokta, tire, alt çizgi, ters eğik çizgi ve iki nokta olabilir.')
     else if (singleColon(host) && (isPg ? port !== null || !validEmbeddedPort(host) : true)) errors['configuration.host'] = tx('Bağlantı noktasını sunucu adına değil, Bağlantı noktası alanına yazın.')
     if (!database.trim()) errors['configuration.database'] = tx('Database adını girin.')
     if (isPg && new TextEncoder().encode(database).length > 63) errors['configuration.database'] = tx('PostgreSQL Database adı en fazla 63 UTF-8 byte olabilir.')
@@ -113,8 +113,9 @@ export function validateStep(step: JobStep | EditSection, values: JobValues): St
       if (login?.userName) errors['configuration.databaseLogin.userName'] = login.userName
       if (login?.password) errors['configuration.databaseLogin.password'] = login.password
     }
-    if (port !== null && !(Number.isInteger(port) && port >= 1 && port <= 65535)) errors['configuration.port'] = tx('Port 1 ile 65535 arasında bir tam sayı olmalı.')
-    else if (host.includes('\\') && port !== null) errors['configuration.port'] = tx('Instance adı içeren host ile port birlikte verilemez; birini seçin.')
+    if (values.portDraft !== undefined && values.portDraft !== '' && !/^\d+$/.test(values.portDraft)) errors['configuration.port'] = tx('Port 1 ile 65535 arasında bir tam sayı olmalı.')
+    else if (port !== null && !(Number.isInteger(port) && port >= 1 && port <= 65535)) errors['configuration.port'] = tx('Port 1 ile 65535 arasında bir tam sayı olmalı.')
+    else if (!isPg && host.includes('\\') && port !== null) errors['configuration.port'] = tx('Instance adı içeren host ile port birlikte verilemez; birini seçin.')
   } else if (step === 'storage') {
     const { requiredVerifiedReplicaCount: count, destinations, enforceThreeTwoOne } = values.configuration
     const minimum = enforceThreeTwoOne ? 3 : 1

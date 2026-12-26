@@ -124,6 +124,13 @@ describe('editing an existing job', () => {
     const errors = validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', agentId: 'agent-a', configuration })
     expect(Object.keys(errors)).toEqual(field ? [field] : [])
   })
+
+  it('gives one PostgreSQL-specific error at the server name when it contains a backslash', () => {
+    const configuration = { ...values.configuration, engine: 'postgres' as const, database: 'ERP', host: 'db.local\\inst', port: 5432, integratedSecurity: false, databaseCredentialReference: 'cred-1' }
+    const errors = validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', agentId: 'agent-a', configuration })
+    expect(Object.keys(errors)).toEqual(['configuration.host'])
+    expect(errors['configuration.host']).not.toContain('ters eğik çizgi')
+  })
   it('validates the editable file source reference of an existing file job', () => {
     const files = { ...values.configuration, engine: 'file-system' as const, database: 'bad ref!', files: { paths: ['a'], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' as const } }
     expect(Object.keys(validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', configuration: files }))).toEqual(['configuration.database'])
@@ -170,6 +177,18 @@ describe('job summary source row', () => {
     const row = summaryRows({ values: { ...values, configuration }, agentLabel: 'a', connections: [] }).find(item => item.label === 'Kaynak')!
     render(createElement('div', null, row.value))
     expect(screen.getByText(/sql01:1433/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['fe80::1', 1433, '([fe80::1]:1433)'],
+    ['', 5432, '(-)'],
+    ['db.local:5433', 5432, '(db.local:5433)'],
+  ])('formats host %s with port %s as %s', (host, port, expected) => {
+    const values = initialValues()
+    const configuration = { ...values.configuration, host, port, database: 'ERP' }
+    const row = summaryRows({ values: { ...values, configuration }, agentLabel: 'a', connections: [] }).find(item => item.label === 'Kaynak')!
+    render(createElement('div', null, row.value))
+    expect(screen.getByText(new RegExp(expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeInTheDocument()
   })
 })
 

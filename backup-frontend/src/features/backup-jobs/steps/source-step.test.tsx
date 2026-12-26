@@ -1,11 +1,14 @@
+import { useState } from 'react'
 import { fireEvent, screen } from '@testing-library/react'
-import { render } from '@/test/render'
 import userEvent from '@testing-library/user-event'
-import { fieldKit } from '@/features/backup-jobs/job-field-kit'
+import { render } from '@/test/render'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { initialValues } from '@/features/backup-jobs/job-form-values'
 import { setFeatureFlags } from '@/features/feature-flags/feature-flags'
+import { validateStep } from '@/features/backup-jobs/job-wizard-model'
+import type { BackupConfiguration } from '@/features/backup-jobs/types'
 import type { JobFormState } from '@/features/backup-jobs/use-job-form'
-import { SourceStep } from './source-step'
+import { DatabaseSourceGroup, SourceStep } from './source-step'
 
 afterEach(() => setFeatureFlags({}))
 
@@ -52,17 +55,35 @@ describe('manual database source', () => {
     const setConfiguration = manual({ engine: 'mssql', integratedSecurity: true, encrypt: true, trustServerCertificate: true, host: 'sql01', port: 1433 })
     fireEvent.change(screen.getByLabelText(/^SQL Server ana/), { target: { value: 'sql02' } })
     expect(setConfiguration).toHaveBeenLastCalledWith(expect.objectContaining({ host: 'sql02', trustServerCertificate: false }))
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'Bağlantı noktası' }), { target: { value: '1434' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Bağlantı noktası' }), { target: { value: '1434' } })
     expect(setConfiguration).toHaveBeenLastCalledWith(expect.objectContaining({ port: 1434, trustServerCertificate: false }))
   })
 
-  it('surfaces malformed numeric port text as NaN for field validation', () => {
-    const onChange = vi.fn()
-    const { container } = render(<>{fieldKit({}).number('configuration.port', 'Bağlantı noktası', 1433, onChange)}</>)
-    const input = container.querySelector('input')!
-    Object.defineProperty(input, 'validity', { value: { badInput: true } })
-    fireEvent.change(input, { target: { value: '' } })
-    expect(onChange).toHaveBeenCalledWith(Number.NaN)
+  it('offers certificate trust in the manual source, off by default and disabled without encryption', async () => {
+    const setConfiguration = manual({ engine: 'mssql', integratedSecurity: true, encrypt: true, host: 'sql01', trustServerCertificate: false })
+    const trust = screen.getByRole('checkbox', { name: 'Bu sunucunun sertifikasına yine de güven' })
+    expect(trust).not.toBeChecked()
+    expect(trust).toBeEnabled()
+    await userEvent.click(trust)
+    expect(setConfiguration).toHaveBeenLastCalledWith(expect.objectContaining({ trustServerCertificate: true }))
+  })
+
+  it('keeps malformed port text visible and reports an error at the field without NaN', async () => {
+    const user = userEvent.setup()
+    function Harness() {
+      const [configuration, setConfiguration] = useState<BackupConfiguration>({ ...initialValues().configuration, engine: 'mssql', host: 'sql01', database: 'ERP', port: null })
+      const [portDraft, setPortDraft] = useState<string | undefined>(undefined)
+      const errors = validateStep('source', { ...form.values, name: 'n', agentId: 'agent-a', sourceMode: 'manual', configuration, portDraft } as JobFormState['values'])
+      return <DatabaseSourceGroup configuration={configuration} errors={errors} portDraft={portDraft} onPortDraft={setPortDraft} onChange={setConfiguration} />
+    }
+    render(<Harness />)
+    const input = screen.getByRole('textbox', { name: 'Bağlantı noktası' })
+    await user.type(input, '1433e')
+    expect(input).toHaveValue('1433e')
+    expect(screen.getByText('Bağlantı noktası 1 ile 65535 arasında bir tam sayı olmalı.')).toBeInTheDocument()
+    expect(screen.queryByText(/NaN/)).not.toBeInTheDocument()
+    await user.clear(input)
+    expect(screen.queryByText('Bağlantı noktası 1 ile 65535 arasında bir tam sayı olmalı.')).not.toBeInTheDocument()
   })
 })
 

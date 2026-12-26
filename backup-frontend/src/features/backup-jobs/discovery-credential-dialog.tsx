@@ -55,7 +55,7 @@ export function DiscoveryCredentialDialog({ instance, onClose, finalFocus }: { i
     {isMssql && <CheckField label={tx("Windows hesabıyla giriş yap")} checked={integrated} onChange={event => setIntegrated(event.target.checked)} />}
     <CheckField label={tx("Bağlantıyı şifrele")} checked={encrypt} onChange={event => { const next = event.target.checked; setEncrypt(next); if (!next) setTrust(false) }} />
     <div>
-      <CheckField label={tx("Bu sunucunun sertifikasına yine de güven")} checked={trust} aria-describedby={warningId} onChange={event => setTrust(event.target.checked)} />
+      <CheckField label={tx("Bu sunucunun sertifikasına yine de güven")} checked={encrypt && trust} disabled={!encrypt} aria-describedby={warningId} onChange={event => setTrust(event.target.checked)} />
       <p id={warningId} className="text-sm text-muted-foreground">{tx("Bu sunucunun kimliği doğrulanamaz; yalnızca kendi sunucunuz olduğundan eminseniz açın.")}</p>
     </div>
   </FormDialog>

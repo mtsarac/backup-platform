@@ -333,7 +333,7 @@ describe('editing a section in place', () => {
     mount()
     await change('Kaynak')
     const form = within(screen.getByRole('form', { name: 'Kaynak' }))
-    expect(form.getAllByRole('spinbutton', { name: 'Bağlantı noktası' })).toHaveLength(1)
+    expect(form.getAllByRole('textbox', { name: 'Bağlantı noktası' })).toHaveLength(1)
     expect(await axeViolations(screen.getByRole('form', { name: 'Kaynak' }))).toEqual([])
   })
 

@@ -10,6 +10,7 @@ import { getDiscoveryAgents, getDiscoveryInstance, getDiscoveryInstances, rescan
 import { makeDetail, makeInstance, makeStatus, supportedAgent } from '@/features/discovery/test-fixtures'
 import { getTenantConnections, getTenantProviders } from '@/features/storage-connections/api'
 import { catalog, makeConnection, makeManaged } from '@/features/storage-connections/test-fixtures'
+import type { ConnectionView } from '@/features/storage-connections/types'
 import { getTenantStorageQuota } from '@/features/storage/api'
 import { makeTenantQuota } from '@/features/storage/test-data'
 import { ApiError } from '@/lib/api/client'
@@ -121,11 +122,11 @@ describe('wizard with discovered databases', () => {
     fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
     fireEvent.click(await screen.findByRole('radio', { name: engine }))
-    const port = screen.getByRole('spinbutton', { name: 'Bağlantı noktası' })
-    expect(port).toHaveValue(initial === '' ? null : Number(initial))
+    const port = screen.getByRole('textbox', { name: 'Bağlantı noktası' })
+    expect(port).toHaveValue(initial)
     fireEvent.change(port, { target: { value: '70000' } })
     next()
-    expect(screen.getByRole('spinbutton', { name: 'Bağlantı noktası' })).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('textbox', { name: 'Bağlantı noktası' })).toHaveAttribute('aria-invalid', 'true')
   })
   it('keeps manual entry reachable from the start, with its own computer question and validation', async () => {
     mount()
@@ -172,6 +173,28 @@ describe('wizard with discovered databases', () => {
     vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection({ isDefault: false }), makeManaged()] })
     await act(async () => { await client.invalidateQueries() })
     expect(connection).toHaveValue('Local')
+  })
+
+  it('adopts managed storage when the agents respond before the storage queries', async () => {
+    const connectionsGate = Promise.withResolvers<{ items: ConnectionView[] }>()
+    const providersGate = Promise.withResolvers<{ items: typeof catalog }>()
+    vi.mocked(getTenantConnections).mockReturnValue(connectionsGate.promise as never)
+    vi.mocked(getTenantProviders).mockReturnValue(providersGate.promise as never)
+    mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Yedekleme bilgisayarı' }))
+    fireEvent.click(await screen.findByRole('option', { name: /SQL Agent/ }))
+    await act(async () => {
+      connectionsGate.resolve({ items: [makeConnection({ isDefault: false }), makeManaged()] })
+      providersGate.resolve({ items: catalog })
+    })
+    fireEvent.change(await screen.findByLabelText('İş adı'), { target: { value: 'ERP' } })
+    await screen.findByRole('button', { name: 'Elle yapılandır' })
+    fireEvent.click(screen.getByRole('button', { name: 'Elle yapılandır' }))
+    fireEvent.change(await screen.findByLabelText(/^SQL Server ana/), { target: { value: 'sql01' } })
+    fireEvent.change(screen.getByLabelText('Veritabanı'), { target: { value: 'ERP' } })
+    next()
+    expect(screen.getByRole('combobox', { name: 'Depolama bağlantısı' })).toHaveValue('Merkezi depolama')
   })
 })
 
@@ -389,6 +412,7 @@ describe('discovery-first source step', () => {
     expect(trust).toBeChecked()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Bağlantıyı şifrele' }))
     expect(trust).not.toBeChecked()
+    expect(trust).toBeDisabled()
   })
 
   it('returns focus inside the wizard after saving credentials closes the dialog', async () => {
