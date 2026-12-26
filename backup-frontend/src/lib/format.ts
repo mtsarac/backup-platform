@@ -2,6 +2,14 @@ import { parseDay } from '../components/ui/calendar-day'
 import { currentLocale, tx } from './i18n'
 
 const MISSING = '-'
+const byteUnits: readonly [number, string][] = [
+  [1_000_000_000_000_000, 'PB'],
+  [1_000_000_000_000, 'TB'],
+  [1_000_000_000, 'GB'],
+  [1_000_000, 'MB'],
+  [1_000, 'KB'],
+  [1, 'B'],
+]
 
 function localeNumber(value: number) {
   return value.toLocaleString(currentLocale(), { maximumFractionDigits: 2 })
@@ -10,12 +18,9 @@ function localeNumber(value: number) {
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes == null || !Number.isFinite(bytes)) return MISSING
   const value = Math.max(0, bytes)
-  if (value >= 1_000_000_000_000_000) return `${localeNumber(Math.round(value / 10_000_000_000_000) / 100)} PB`
-  if (value >= 1_000_000_000_000) return `${localeNumber(Math.round(value / 10_000_000_000) / 100)} TB`
-  if (value >= 1_000_000_000) return `${localeNumber(Math.round(value / 10_000_000) / 100)} GB`
-  const roundedMb = Math.round(value / 10_000) / 100
-  if (value > 0 && roundedMb === 0) return value < 1000 ? `${value} B` : `${localeNumber(Math.round(value / 10) / 100)} KB`
-  return roundedMb >= 1000 ? `${localeNumber(1)} GB` : `${localeNumber(roundedMb)} MB`
+  const [unit, label] = byteUnits.find(([size]) => value >= size) ?? byteUnits.at(-1)!
+  const number = label === 'B' ? Math.round(value) : Math.round(value / unit * 100) / 100
+  return `${localeNumber(number)} ${label}`
 }
 
 export function formatNumber(value: number | null | undefined, maximumFractionDigits = 0): string {

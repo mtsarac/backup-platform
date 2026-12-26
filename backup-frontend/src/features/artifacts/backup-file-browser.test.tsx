@@ -287,4 +287,29 @@ describe('BackupFileBrowser', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'rapor.txt dosyasını seç' }))
     expect(onSelectedPathsChange).toHaveBeenCalledWith(['docs', 'rapor.txt'])
   })
+
+  it('keeps the selection when opening a folder and going back in select mode', async () => {
+    const onSelectedPathsChange = vi.fn()
+    vi.mocked(listBackupFiles)
+      .mockResolvedValueOnce(rootListing)
+      .mockResolvedValueOnce({
+        path: 'docs',
+        items: [{ name: 'Raporlar', path: 'docs/Raporlar', isFolder: true, sizeBytes: 2048, modifiedUtc: '2026-12-26T10:00:00Z' }],
+        page: 1,
+        pageSize: 100,
+        totalCount: 1,
+      })
+      .mockResolvedValueOnce(rootListing)
+
+    mount({ mode: 'select', selectedPaths: ['rapor.txt'], onSelectedPathsChange })
+    expect(await screen.findByRole('checkbox', { name: 'rapor.txt dosyasını seç' })).toBeChecked()
+
+    fireEvent.click(screen.getByRole('button', { name: 'docs' }))
+    expect(await screen.findByRole('button', { name: 'Raporlar' })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'rapor.txt dosyasını seç' })).not.toBeInTheDocument()
+
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Klasör yolu' })).getByRole('button', { name: 'Yedek' }))
+    expect(await screen.findByRole('checkbox', { name: 'rapor.txt dosyasını seç' })).toBeChecked()
+    expect(within(screen.getByRole('region', { name: 'Seçilen öğeler' })).getByText(/1 öğe seçildi/)).toBeInTheDocument()
+  })
 })

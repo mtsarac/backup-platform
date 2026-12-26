@@ -39,11 +39,11 @@ test.describe('artifact detail (inside the run detail)', () => {
     await expect(page.getByRole('tabpanel').getByText('All copies sound')).toBeVisible()
   })
 
-  test('UserAdmin sees Download, Share and Delete in the file operations', async ({ page }) => {
+  test('UserAdmin sees Download, Share and Delete in the backup actions', async ({ page }) => {
     await signIn(page, w.populated.account)
     await page.goto(runUrl(w.runs.view))
     await openFileOperations(page)
-    for (const name of ['Download', 'Share', 'Delete']) await expect(page.getByRole('tabpanel', { name: 'File operations' }).getByRole('button', { name, exact: true })).toBeVisible()
+    for (const name of ['Download', 'Share', 'Delete']) await expect(page.getByRole('tabpanel', { name: 'Backup actions' }).getByRole('button', { name, exact: true })).toBeVisible()
   })
 
   test('PlatformAdmin cannot download directly and is told why', async ({ page }) => {

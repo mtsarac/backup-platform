@@ -259,7 +259,7 @@ function BackupDetail({ id }: { id: string }) {
     { value: 'attempts', label: run ? tx('Denemeler ({0})', { '0': run.attempts.length }) : tx('Denemeler') },
     ...(run?.chain ? [{ value: 'chain' as const, label: tx('Zincir') }] : []),
     { value: 'replication', label: tx('Kopyalar') },
-    { value: 'files', label: tx('Dosya işlemleri') },
+    { value: 'files', label: tx('Yedek işlemleri') },
     { value: 'restoreTest', label: tx('Geri yükleme testi') },
     { value: 'technical', label: tx('Teknik ayrıntılar') },
   ]
