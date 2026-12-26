@@ -1,3 +1,4 @@
+import { formatNumber } from '@/lib/format'
 import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
 import { Field } from '@/components/ui/field'
@@ -10,7 +11,6 @@ import { SearchablePicker } from '@/components/ui/searchable-picker'
 import { useAssignSubscriptionPlan, usePlans } from './hooks'
 import { resolveOverride, type OverrideDraft } from './override-draft'
 import { OverrideFields } from './override-fields'
-import { formatGb } from './storage'
 import type { AssignSubscriptionInput, Plan, Subscription } from './types'
 
 export function AssignPlanDialog({ tenantId, replacing, onClose }: { tenantId: string; replacing: Pick<Subscription, 'planId' | 'planName'> | null; onClose: () => void }) {
@@ -23,7 +23,8 @@ export function AssignPlanDialog({ tenantId, replacing, onClose }: { tenantId: s
   const [overrideError, setOverrideError] = useState('')
   const [endsAt, setEndsAt] = useState('')
   const assign = useAssignSubscriptionPlan(tenantId)
-  const options = plans.data?.items.filter((plan) => (showSystem || !plan.isSystem) && plan.planId !== replacing?.planId) ?? []
+  const options = (plans.data?.items.filter((plan) => (showSystem || !plan.isSystem) && plan.planId !== replacing?.planId) ?? [])
+    .toSorted((a, b) => (a.storageLimitBytes ?? Number.MAX_SAFE_INTEGER) - (b.storageLimitBytes ?? Number.MAX_SAFE_INTEGER) || a.name.localeCompare(b.name))
   function submit() {
     if (!chosen) return
     const input: AssignSubscriptionInput = { planId: chosen.planId }
@@ -39,7 +40,7 @@ export function AssignPlanDialog({ tenantId, replacing, onClose }: { tenantId: s
     pending={assign.isPending} disabled={!chosen} error={assign.error} onSubmit={submit} onClose={onClose}>
     <SearchablePicker label={tx("Plan")} placeholder={tx("Plan seçin")} value={chosen?.planId ?? ''} selectedLabel={chosen?.name} onSearchChange={setSearch}
       onChange={(planId) => setChosen(options.find((plan) => plan.planId === planId) ?? null)}
-      options={options.map((plan) => ({ value: plan.planId, label: plan.name, description: [formatGb(plan.storageLimitBytes), tx('{0} çalışma alanı', { '0': plan.tenantCount }), ...(plan.isSystem ? [tx('Sistem planı')] : [])].join(' · ') }))} />
+      options={options.map((plan) => ({ value: plan.planId, label: plan.name, description: [plan.storageLimitBytes === null ? tx('Limitsiz') : `${formatNumber(Math.round(plan.storageLimitBytes / 10_000_000) / 100, 2)} GB`, tx('{0} çalışma alanı', { '0': plan.tenantCount }), ...(plan.isSystem ? [tx('Sistem planı')] : [])].join(' · ') }))} />
     {plans.error && <ErrorNotice title={tx("Planlar alınamadı")} error={plans.error} onRetry={() => void plans.refetch()} />}
     {plans.data && plans.data.totalCount > plans.data.items.length && <p className="text-sm text-muted-foreground">{tx("İlk {0} plan gösteriliyor; diğerleri için adı yazarak arayın.", { "0": plans.data.items.length })}</p>}
     <CheckField label={tx("Sistem planlarını göster")} checked={showSystem} onChange={(event) => { setShowSystem(event.target.checked); setChosen(null) }} />

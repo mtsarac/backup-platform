@@ -35,7 +35,7 @@ describe('Tenant sidebar', () => {
       ['Ayarlar', `${base}/settings`],
     ])
     expect(within(nav().closest('aside')!).queryByRole('link', { name: 'Platform yönetimi' })).not.toBeInTheDocument()
-    expect(within(nav()).queryByRole('link', { name: 'Çalışma alanı arayüzüne dön' })).not.toBeInTheDocument()
+    expect(within(nav()).queryByRole('link', { name: 'Çalışma alanına dön' })).not.toBeInTheDocument()
   })
 
   it('pins Platform Yönetimi below the menu, only for platform administrators', () => {
@@ -43,7 +43,7 @@ describe('Tenant sidebar', () => {
     render(<MemoryRouter><Sidebar /></MemoryRouter>)
     expect(within(nav()).getAllByRole('link')).toHaveLength(6)
     expect(within(nav().closest('aside')!).getByRole('link', { name: 'Platform yönetimi' })).toHaveAttribute('href', '/platform')
-    expect(within(nav()).queryByRole('link', { name: 'Çalışma alanı arayüzüne dön' })).not.toBeInTheDocument()
+    expect(within(nav()).queryByRole('link', { name: 'Çalışma alanına dön' })).not.toBeInTheDocument()
   })
 
   it('never links to a page that has no route', () => {

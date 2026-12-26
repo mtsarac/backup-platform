@@ -27,6 +27,16 @@ export type SchedulePart = 'types' | 'schedules' | 'protection'
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/
 const zoneOptions = ['UTC', 'Europe/Istanbul', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'America/Los_Angeles', 'Asia/Tokyo'] as const
 const partLabels = { types: 'Yedek türleri', schedules: 'Zamanlamalar', protection: 'Saklama ve koruma' } as const
+const typeDescriptions: Record<BackupType, string> = {
+  get Full() { return tx('Veritabanının tamamını alır; diğer yedeklerin temelidir.') },
+  get Differential() { return tx('Fark yedeği tam yedekten küçüktür ve daha hızlı alınır.') },
+  get TransactionLog() { return tx('İşlem günlüğündeki değişiklikleri alır; kesintisiz geri yüklemeyi sağlar.') },
+}
+const switchDescriptions: Record<BackupType, string> = {
+  get Full() { return tx('Kapalıysa bu yedek türü yalnızca elle başlatılır.') },
+  get Differential() { return tx('Kapalıysa bu yedek türü alınmaz.') },
+  get TransactionLog() { return tx('Kapalıysa bu yedek türü alınmaz.') },
+}
 
 const displayZone = (values: JobFormState['values']) => entryOf(values, 'Full')?.schedule.timeZone ?? 'UTC'
 const zoneList = (current: string) => [...new Set([current, ...zoneOptions, Intl.DateTimeFormat().resolvedOptions().timeZone])]
@@ -117,10 +127,10 @@ function ScheduleEntryEditor({ form, backupType, headingLevel, fullZone, now, on
     ['daily', tx('Her gün')], ['days', tx('Seçili günler')], ['hourly', tx('Saat aralığıyla')],
     ...(backupType === 'TransactionLog' ? [['minutes', tx('Dakika aralığıyla')] as const] : []),
   ]
-  return <div className="space-y-2" aria-labelledby={titleId}>
-    <div className="flex items-center justify-between gap-4">
+  return <div className="space-y-3" aria-labelledby={titleId}>
+    <div className="space-y-1">
       <Heading id={titleId} className="flex items-center gap-2 text-base font-semibold text-foreground"><Clock aria-hidden className="size-4" />{statusLabel('backupType', backupType)}</Heading>
-      <Switch id={switchId} aria-label={tx('{0} zamanlaması etkin', { '0': statusLabel('backupType', backupType) })} checked={schedule.enabled} onChange={event => onToggle(event.target.checked)} />
+      <p className="text-sm text-muted-foreground">{typeDescriptions[backupType]}</p>
     </div>
     <Segments<ScheduleModel['kind']> label={tx('Zamanlama türü')} value={model.kind} disabled={!schedule.enabled} options={kinds} onChange={kind => {
       const at = time || '02:00'
@@ -161,6 +171,13 @@ function ScheduleEntryEditor({ form, backupType, headingLevel, fullZone, now, on
       {schedule.enabled && next && <p className="text-sm text-muted-foreground">{tx('Sonraki çalışma: {0} ({1})', { '0': formatDateTimeInZone(next, fullZone), '1': fullZone })}</p>}
       {schedule.enabled && model.kind === 'custom' && !next && <p className="text-sm text-muted-foreground">{tx('Sonraki çalışma kaydedilmiş zamanlamadan okunur.')}</p>}
     </div>
+    <div className="flex items-center justify-between gap-4 border-t border-border pt-3">
+      <div className="min-w-0 space-y-0.5">
+        <p className="text-sm font-medium text-foreground">{tx('Zamanlama etkin')}</p>
+        <p className="text-sm text-muted-foreground">{switchDescriptions[backupType]}</p>
+      </div>
+      <Switch id={switchId} aria-label={tx('{0} zamanlaması etkin', { '0': statusLabel('backupType', backupType) })} checked={schedule.enabled} onChange={event => onToggle(event.target.checked)} />
+    </div>
   </div>
 }
 
@@ -171,9 +188,9 @@ export function ScheduleQuestion({ form, headingLevel }: Props) {
   const [now] = useState(() => new Date())
   const row = useOpenRow<BackupType>('Full')
   const fullZone = displayZone(values)
-  const why = tx('Her yedek türünün kendi zamanlaması vardır.')
+  const why = tx('Yedeklerin ne zaman alınacağını belirleyin.')
   return <>
-    <Question compact={Boolean(form.job)} headingLevel={headingLevel} title={<span className="flex items-center gap-2"><Clock aria-hidden className="size-4" />{tx('Yedek zamanlaması')}</span>} why={form.job ? why : ''}>
+    <Question compact={Boolean(form.job)} headingLevel={headingLevel} title={<span className="flex items-center gap-2"><Clock aria-hidden className="size-4" />{tx('Yedek zamanlaması')}</span>} why={why}>
       {form.job && <p className="text-sm text-muted-foreground">{why}</p>}
       <SettingRows>
         {values.plan.map(entry => {
@@ -183,7 +200,7 @@ export function ScheduleQuestion({ form, headingLevel }: Props) {
             <span className="block">{entry.schedule.enabled ? schedulePresetLabel(entry.schedule.cronExpression) ?? tx('Özel zamanlama') : tx('Kapalı')}</span>
             {entry.schedule.enabled && next && <span className="block text-xs text-muted-foreground">{tx('Sonraki: {0}', { '0': formatDateTimeInZone(next, fullZone) })}</span>}
           </span>
-          return <SettingRow key={entry.backupType} name={label} value={summary} className="py-0.5"
+          return <SettingRow key={entry.backupType} name={label} value={summary}
             action={<Button ref={row.opener(entry.backupType)} type="button" variant="outline" size="sm"
               aria-label={actionName(tx(row.open === entry.backupType ? 'Tamam' : 'Değiştir'), label)}
               onClick={() => row.open === entry.backupType ? row.close() : row.show(entry.backupType)}>

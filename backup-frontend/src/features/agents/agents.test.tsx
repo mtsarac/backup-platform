@@ -11,6 +11,7 @@ import type { ReactNode } from 'react'
 import { ClientsPage } from '@/pages/clients/clients-page'
 import { ClientDetailPage } from '@/pages/clients/client-detail-page'
 import { AgentRegisterPage } from '@/pages/clients/agent-register-page'
+import { DiscoveryPage } from '@/pages/discovery/discovery-page'
 import { AddAgentDialog } from './add-agent-dialog'
 import type { AgentDetail, CreatedEnrollmentToken } from './types'
 import * as api from './api'
@@ -91,6 +92,9 @@ describe('Backup computers list', () => {
     const row = link.closest('tr')!
     expect(within(row).getByText('Çevrimiçi')).toBeInTheDocument()
     expect(within(row).getByText('3 saat önce')).toHaveAttribute('title', expect.stringContaining('2026'))
+    expect(within(row).queryByText('Windows')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Sütunlar' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Platform' }))
     for (const shown of ['Windows', '1.2.0']) expect(within(row).getByText(shown)).toBeInTheDocument()
     for (const hidden of ['agent-a', /yetenek/]) expect(within(row).queryByText(hidden)).not.toBeInTheDocument()
     expect(api.getAgents).toHaveBeenCalledWith('tenant-a', expect.any(AbortSignal), false)
@@ -160,6 +164,19 @@ describe('Backup computers list', () => {
     mount(<ClientsPage />)
     await screen.findByText(/Henüz yedekleme bilgisayarı eklenmedi/)
     expect(screen.getAllByRole('button', { name: 'Yedekleme bilgisayarı ekle' })).toHaveLength(1)
+  })
+  it('keeps the same header on every computers tab', async () => {
+    vi.mocked(api.getEnrollmentPolicy).mockResolvedValue({ tenantId: 'tenant-a', enabled: true, changedAt: null })
+    vi.mocked(api.getEnrollmentTokens).mockResolvedValue([])
+    vi.mocked(discoveryApi.getDiscoveryAgents).mockResolvedValue({ items: [] })
+    vi.mocked(discoveryApi.getDiscoveryInstances).mockResolvedValue({ items: [] })
+    for (const page of [<ClientsPage key="clients" />, <DiscoveryPage key="discovery" />, <AgentRegisterPage key="enrollment" />]) {
+      const view = mount(page, '/tenants/tenant-a/agents')
+      expect(await screen.findByRole('heading', { level: 1, name: 'Bilgisayarlar' })).toBeInTheDocument()
+      expect(screen.getByText('Veritabanı yedeklerini alan bilgisayarlar ve açık olup olmadıkları.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Yedekleme bilgisayarı ekle' })).toBeInTheDocument()
+      view.unmount()
+    }
   })
 
   it('pages through computers and sorts them by name', async () => {
@@ -452,6 +469,19 @@ describe('Adding a computer from the new-computer page', () => {
     expect(screen.getByRole('button', { name: 'Yedekleme bilgisayarı ekle' })).toBeDisabled()
     fireEvent.click(toggle)
     await waitFor(() => expect(api.setEnrollmentPolicy).toHaveBeenCalledWith('tenant-a', true))
+  })
+  it('closes the add dialog when enrollment is switched off', async () => {
+    vi.mocked(api.setEnrollmentPolicy).mockImplementation(async () => {
+      vi.mocked(api.getEnrollmentPolicy).mockResolvedValue({ tenantId: 'tenant-a', enabled: false, changedAt: null })
+      return { tenantId: 'tenant-a', enabled: false, changed: true }
+    })
+    mount(<AgentRegisterPage />)
+    const toggle = await screen.findByRole('switch', { name: "Yeni bilgisayar kayıtlarına izin ver" })
+    fireEvent.click(screen.getByRole('button', { name: 'Yedekleme bilgisayarı ekle' }))
+    await screen.findByRole('dialog')
+    fireEvent.click(toggle)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(api.setEnrollmentPolicy).toHaveBeenCalledWith('tenant-a', false))
   })
 
   it('shows plaintext once without query or mutation cache persistence, and clears it on close', async () => {

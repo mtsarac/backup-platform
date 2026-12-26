@@ -124,7 +124,7 @@ The interface supports Turkish and English.
 
 ## Known limitations
 
-* SMB storage is behind a feature flag. File backup, restore, fail-closed flag off and unfinished-upload cleanup passed against an encrypted share on a Windows 11 lab VM with a linux-x64 agent and synthetic files of up to 96 MiB ([record](docs/e2e/results/smb-windows-vm-share.md)). A NAS, a Windows Server share and a Windows agent are not covered by that record.
+* SMB storage is behind a feature flag. File backup, restore, fail-closed flag off and unfinished-upload cleanup passed against an encrypted share on a Windows 11 lab VM with a linux-x64 agent and synthetic files of up to 96 MiB ([record](docs/e2e/results/smb-windows-vm-share.md)). A NAS, a Windows Server share and a Windows agent are not covered by that record. Fencing covers only the issuance of new SMB credentials: a credential already issued keeps working until the account is changed on the SMB server, and the platform's stated expiry is advice to the agent that the server does not enforce ([access record](docs/e2e/results/smb-windows-vm-share-access.md)).
 * First-backup timing and some accessibility measurements are not covered.
 * ZFS snapshot file backup and restore, snapshot cleanup and a failed snapshot passed on one Fedora 44 VM with an OpenZFS pool on a disposable disk and central storage ([record](docs/e2e/results/zfs-snapshot-backup.md)). Other distributions and OpenZFS setups are not covered.
 * Physical PostgreSQL backups need offline cluster recovery; the logical restore workflow rejects them.

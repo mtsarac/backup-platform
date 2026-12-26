@@ -237,6 +237,39 @@ describe('editing a section in place', () => {
     await waitFor(() => expect(changeBackupPlan).toHaveBeenCalledTimes(2))
     expect(sentPlan().entries[0]?.schedule.enabled).toBe(false)
   })
+  it('shows a one-line description for the backup type and a described switch row after a divider', async () => {
+    mount()
+    await change('Zamanlama')
+    expect(screen.getByText('Yedeklerin ne zaman alınacağını belirleyin.')).toBeInTheDocument()
+    expect(screen.getByText('Veritabanının tamamını alır; diğer yedeklerin temelidir.')).toBeInTheDocument()
+    const sw = screen.getByRole('switch', { name: 'Tam yedek zamanlaması etkin' })
+    const row = sw.closest('div.flex') as HTMLElement
+    expect(row).toHaveClass('border-t')
+    expect(within(row).getByText('Zamanlama etkin')).toBeInTheDocument()
+    expect(within(row).getByText(/yalnızca elle/)).toBeInTheDocument()
+  })
+  it('describes the switch per backup type: only Full can be started manually when off', async () => {
+    const schedule = job.plan!.entries[0]!.schedule
+    const allTypes = { ...job, plan: { entries: [
+      ...job.plan!.entries,
+      { backupType: 'Differential', schedule },
+      { backupType: 'TransactionLog', schedule },
+    ] } } as BackupJob
+    mount([allTypes, other])
+    await change('Zamanlama')
+    const description = (label: string, expected: string, typeDescription?: string) => {
+      const opener = screen.queryByRole('button', { name: `Değiştir - ${label}` })
+      if (opener) fireEvent.click(opener)
+      const row = screen.getByRole('switch', { name: `${label} zamanlaması etkin` }).closest('div.flex') as HTMLElement
+      expect(within(row).getByText(/Kapalıysa/)).toHaveTextContent(expected)
+      if (typeDescription) expect(screen.getByText(typeDescription)).toBeInTheDocument()
+      const closer = screen.queryByRole('button', { name: `Tamam - ${label}` })
+      if (closer) fireEvent.click(closer)
+    }
+    description('Tam yedek', 'yalnızca elle başlatılır', 'Veritabanının tamamını alır; diğer yedeklerin temelidir.')
+    description('Fark yedeği', 'Kapalıysa bu yedek türü alınmaz.', 'Son tam yedekten sonra değişen verileri alır; tam yedekten küçüktür ve daha hızlı alınır.')
+    description('İşlem günlüğü yedeği', 'Kapalıysa bu yedek türü alınmaz.', 'İşlem günlüğündeki değişiklikleri alır; kesintisiz geri yüklemeyi sağlar.')
+  })
 
   it('shows the inline error and blocks the save when selected days has no day', async () => {
     mount()

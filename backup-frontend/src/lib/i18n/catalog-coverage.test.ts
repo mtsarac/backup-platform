@@ -113,6 +113,10 @@ describe('i18n source catalog', () => {
     const empty = Object.entries(sourceCatalog).filter(([, text]) => !text.en.trim() || !text.tr.trim()).map(([key]) => key)
     expect(empty).toEqual([])
   })
+  it('uses glossary words in Turkish user-facing text', () => {
+    const forbidden = /\bAjan\b|\bajan\b|keşif|Keşif|çalıştırma|Çalıştırma|Artımlı Yedekleme/
+    expect(Object.entries(sourceCatalog).filter(([, entry]) => forbidden.test(entry.tr)).map(([key]) => key)).toEqual([])
+  })
 
   it('shows no bare text in attributes, JSX text or conditional branches', () => {
     const bare = Object.entries(sources).flatMap(([file, source]) => bareTexts(source).map(text => `${file}: ${text}`))

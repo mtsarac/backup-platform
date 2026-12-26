@@ -36,7 +36,7 @@ describe('Platform sidebar', () => {
       ['Paylaşılan yedekler', '/platform/shares'],
     ])
     expect(links('Ayarlar')).toEqual([['Platform ayarları', '/platform/notification-transports']])
-    expect(within(nav()).getByRole('link', { name: 'Çalışma alanı arayüzüne dön' })).toHaveAttribute('href', '/')
+    expect(within(nav()).getByRole('link', { name: 'Çalışma alanına dön' })).toHaveAttribute('href', '/')
   })
 
   it.each(['/platform/notification-transports', '/platform/agent-settings'])('marks the settings entry current on %s', (path) => {
@@ -92,9 +92,9 @@ function BackButton() {
 describe('Workspace switch', () => {
   it('targets the first workspace home and keeps its label on one line', () => {
     renderPlatform(<PlatformSidebar />, { tenants: [{ tenantId: 'tenant-a', name: 'Acme' } as never] })
-    const link = within(nav()).getByRole('link', { name: 'Çalışma alanı arayüzüne dön' })
+    const link = within(nav()).getByRole('link', { name: 'Çalışma alanına dön' })
     expect(link).toHaveAttribute('href', '/tenants/tenant-a')
-    expect(within(link).getByText('Çalışma alanı arayüzüne dön')).toHaveClass('truncate')
+    expect(within(link).getByText('Çalışma alanına dön')).toHaveClass('truncate')
   })
 
   it('returns to the workspace home and back to platform administration', async () => {
@@ -107,7 +107,7 @@ describe('Workspace switch', () => {
         <Route path="/tenants/:tenantId" element={<><h1>Çalışma alanı ana sayfası</h1><BackButton /></>} />
       </>,
     })
-    await user.click(within(nav()).getByRole('link', { name: 'Çalışma alanı arayüzüne dön' }))
+    await user.click(within(nav()).getByRole('link', { name: 'Çalışma alanına dön' }))
     expect(screen.getByRole('heading', { name: 'Çalışma alanı ana sayfası' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Geri' }))
     expect(await screen.findByRole('heading', { name: 'Platform özeti' })).toBeInTheDocument()
