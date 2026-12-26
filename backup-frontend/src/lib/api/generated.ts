@@ -13104,6 +13104,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/tasks/{attemptId}/storage/object/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    attemptId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/restore-tasks/{attemptId}/storage/content": {
         parameters: {
             query?: never;
@@ -17053,9 +17088,15 @@ export interface components {
             uploadId: string;
             parts: components["schemas"]["TaskStorageCompletedPart"][];
         };
+        TaskStoragePartDigest: {
+            /** Format: int32 */
+            partNumber: number;
+            contentMd5Base64: string;
+        };
         TaskStoragePartGrantRequest: {
             uploadId: string;
             partNumbers: number[];
+            partDigests?: null | components["schemas"]["TaskStoragePartDigest"][];
         };
         TaskStorageVerifyRequest: {
             /** Format: int64 */
