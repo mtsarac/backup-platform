@@ -12,6 +12,7 @@ let sourceFingerprint: string
 const sourceDb = `e2e_s3_src_${suffix}`
 const firstDb = `e2e_s3_first_${suffix}`
 const jobName = `e2e-s3-pg-${suffix}`
+const firstJobName = `e2e-s3-first-guide-${suffix}`
 const restoredDb = `e2e_s3_restored_${suffix}`
 
 test.describe.configure({ mode: 'serial', timeout: 180_000 })
@@ -213,11 +214,12 @@ test('First-backup guide (/first-backup) creates and runs a PostgreSQL backup fr
   await page.goto(tenantPath(tenantId, 'first-backup'))
   await expect(page.getByRole('heading', { name: 'İlk yedeğinizi alın' })).toBeVisible()
   await page.getByRole('radio', { name: /Veritabanı/ }).check()
-  await expect(page.getByRole('heading', { name: /Otomatik keşiften seç/ })).toBeVisible({ timeout: 60_000 })
   await page.getByRole('combobox', { name: 'Veritabanı sunucusu' }).click({ timeout: 60_000 })
   await page.getByRole('option', { name: /postgres/i }).first().click()
+  await page.getByRole('searchbox', { name: 'Veritabanı ara' }).fill(firstDb)
   await page.getByRole('row', { name: new RegExp(`^${firstDb}\\b`) }).getByRole('checkbox').check({ timeout: 60_000 })
   await page.getByRole('button', { name: /Seçimi uygula/ }).click()
+  await page.getByLabel('İş adı').fill(firstJobName)
   for (let i = 0; i < 4 && !(await page.getByRole('heading', { name: /Adım 4 \/ 4/ }).isVisible()); i++) {
     await page.getByRole('button', { name: 'İleri' }).click()
   }
