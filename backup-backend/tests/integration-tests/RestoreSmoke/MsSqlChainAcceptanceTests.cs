@@ -67,6 +67,7 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
             await chain.CreateJobAsync(destination, encryption);
             await chain.CommitAsync(1, "before full");
             var full = await chain.BackUpAsync(BackupTypes.Full);
+            await chain.WaitForNextSecondAsync(await chain.PointAsync(full));
             await chain.CommitAsync(2, "in log 1");
             await chain.BackUpAsync(BackupTypes.TransactionLog);
             await chain.CommitAsync(3, "sentinel kept");
@@ -284,6 +285,14 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
             WHILE DATEDIFF(second, @from, SYSUTCDATETIME()) < 1 WAITFOR DELAY '00:00:00.020';
             SELECT DATETRUNC(second, SYSUTCDATETIME());
             """))!, DateTimeKind.Utc));
+
+        public async Task WaitForNextSecondAsync(DateTimeOffset at)
+        {
+            var next = new DateTimeOffset((at.ToUniversalTime().UtcTicks / TimeSpan.TicksPerSecond + 1) * TimeSpan.TicksPerSecond, TimeSpan.Zero);
+            await sql.ExecuteAsync($"""
+                WHILE SYSUTCDATETIME() < CAST('{next:yyyy-MM-ddTHH:mm:ss.fffffff}' AS datetime2) WAITFOR DELAY '00:00:00.020';
+                """);
+        }
 
         public async Task BackUpOutsideTheProductAsync()
         {
