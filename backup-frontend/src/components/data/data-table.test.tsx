@@ -127,10 +127,22 @@ describe('DataTable', () => {
 
   it('shows the empty message and clears filters', async () => {
     const onClearFilters = vi.fn()
-    render(<DataTable {...base} rows={[]} onClearFilters={onClearFilters} />)
-    expect(screen.getByText('Bilgisayar yok.')).toBeInTheDocument()
+    render(<DataTable {...base} rows={[]} filtering onClearFilters={onClearFilters} />)
+    expect(screen.getByText('Filtrelere uygun kayıt bulunamadı.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
     expect(onClearFilters).toHaveBeenCalled()
+  })
+
+  it('shows emptyAction when nothing is filtered even if onClearFilters is passed', () => {
+    render(<DataTable {...base} rows={[]} emptyAction={<button type="button">Bilgisayar ekle</button>} onClearFilters={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Bilgisayar ekle' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Filtreleri temizle' })).not.toBeInTheDocument()
+  })
+
+  it('hides emptyAction when filtering has no results', () => {
+    render(<DataTable {...base} rows={[]} filtering emptyAction={<button type="button">Bilgisayar ekle</button>} onClearFilters={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: 'Bilgisayar ekle' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Filtreleri temizle' })).toBeInTheDocument()
   })
 
   it('keeps its rows and shows the last data time when the backend marks the data stale', () => {

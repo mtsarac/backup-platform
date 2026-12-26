@@ -94,6 +94,10 @@ One proven command per entry script. Status comes from the #602 audit, which ran
 
 Library files under `scripts/lib/` and module files under `scripts/e2e/` are not entry scripts; they run through the runners above. The e2e lab harness unit tests pass (`scripts/e2e/test_*.py`); full lab harness runs are not proven and predate the current two-role model.
 
+### agent-update.py
+
+A refused upload can look like a `ConnectionResetError` because the API rejects before reading the body; check the version, key id and signature first.
+
 The release changelog is generated from conventional commit subjects:
 
 ```bash

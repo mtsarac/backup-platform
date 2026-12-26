@@ -465,7 +465,11 @@ assert_no_tag v0.5.0
 if git --git-dir "$work/case/remote.git" show-ref --verify --quiet refs/heads/release-nightly/v0.5.0; then echo 'the helper branch was not deleted' >&2; exit 1; fi
 
 publish_env() {
-  export FAKE_RELEASE_RUNS_AFTER='{"workflow_runs":[{"id":21,"status":"in_progress","conclusion":null,"event":"workflow_dispatch","head_branch":"v0.5.0","html_url":"u21"}]}' FAKE_RUN_STATE='{"21":"completed:success"}' FAKE_RELEASE_VIEW=published FAKE_ASSETS='backup-a.zip,SHA256SUMS.txt' FAKE_SUMS='abc backup-a.zip'
+  local scripts assets sums
+  scripts=$(dirname "$cut")
+  assets=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import release_assets; print(",".join(sorted(release_assets.required_names("0.5.0"))))' "$scripts")
+  sums=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import release_assets; print("\n".join("abc " + name for name in sorted(release_assets.required_names("0.5.0") - {"SHA256SUMS.txt"})))' "$scripts")
+  export FAKE_RELEASE_RUNS_AFTER='{"workflow_runs":[{"id":21,"status":"in_progress","conclusion":null,"event":"workflow_dispatch","head_branch":"v0.5.0","html_url":"u21"}]}' FAKE_RUN_STATE='{"21":"completed:success"}' FAKE_RELEASE_VIEW=published FAKE_ASSETS="$assets" FAKE_SUMS="$sums"
 }
 
 scenario publish-success
@@ -509,7 +513,20 @@ grep -Fq 'resume with: gh workflow run release.yml --ref v0.5.0' out
 grep -Fqx v0.5.0 <<<"$(git tag --list)"
 
 scenario publish-bad-assets
-expect_fail env FAKE_RELEASE_RUNS_AFTER='{"workflow_runs":[{"id":21,"status":"in_progress","conclusion":null,"event":"workflow_dispatch","head_branch":"v0.5.0","html_url":"u21"}]}' FAKE_RUN_STATE='{"21":"completed:success"}' FAKE_RELEASE_VIEW=published FAKE_ASSETS='backup-a.zip,SHA256SUMS.txt' FAKE_SUMS='abc other.zip' python3 "$cut" publish --sha "$(git rev-parse HEAD)" --version 0.5.0 --timeout-minutes 1 --poll-seconds 0
+publish_env
+expect_fail env FAKE_SUMS='abc other.zip' python3 "$cut" publish --sha "$(git rev-parse HEAD)" --version 0.5.0 --timeout-minutes 1 --poll-seconds 0
 grep -Fq 'SHA256SUMS.txt does not cover' err
+
+scenario publish-missing-asset
+publish_env
+expect_fail env FAKE_ASSETS="${FAKE_ASSETS/,backup-agent-update-linux-arm64-0.5.0.tar.gz/}" python3 "$cut" publish --sha "$(git rev-parse HEAD)" --version 0.5.0 --timeout-minutes 1 --poll-seconds 0
+grep -Fq 'is missing required assets' err
+grep -Fq 'backup-agent-update-linux-arm64-0.5.0.tar.gz' err
+
+scenario publish-wrong-asset-version
+publish_env
+expect_fail env FAKE_ASSETS="${FAKE_ASSETS/backup-agent-update-linux-arm64-0.5.0.tar.gz/backup-agent-update-linux-arm64-0.4.9.tar.gz}" FAKE_SUMS="${FAKE_SUMS/backup-agent-update-linux-arm64-0.5.0.tar.gz/backup-agent-update-linux-arm64-0.4.9.tar.gz}" python3 "$cut" publish --sha "$(git rev-parse HEAD)" --version 0.5.0 --timeout-minutes 1 --poll-seconds 0
+grep -Fq 'is missing required assets' err
+grep -Fq 'backup-agent-update-linux-arm64-0.5.0.tar.gz' err
 
 echo 'cut release passed'

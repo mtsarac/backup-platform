@@ -133,7 +133,7 @@ function AreaWorkspaces({ areas }: { areas: readonly StorageArea[] }) {
       rowActions={large ? (row) => <DropdownMenuItem onClick={() => setMoving({ workspace: row, source: selected })}>{tx('Taşı')}</DropdownMenuItem> : undefined}
       rowActionsLabel={(row) => row.name}
       filtering={state.filtering}
-      onClearFilters={state.clear}
+      onClearFilters={state.filtering ? state.clear : undefined}
       toolbar={{
         search: { value: state.search, onChange: state.setSearch, label: tx('Çalışma alanı ara'), placeholder: tx('Çalışma alanı adı') },
       }}
@@ -255,7 +255,7 @@ export function PlatformStorageAreasPage() {
         onClear: state.filtering ? state.clear : undefined,
       }}
       filtering={state.filtering}
-      onClearFilters={state.clear}
+      onClearFilters={state.filtering ? state.clear : undefined}
       emptyMessage={tx('Henüz depolama alanı yok. İlk alanı ekleyin.')}
       noResultsMessage={tx('Aramaya uygun depolama alanı bulunamadı.')}
       emptyAction={large ? <Button onClick={() => setAddOpen(true)}>{tx('Alan ekle')}</Button> : undefined}

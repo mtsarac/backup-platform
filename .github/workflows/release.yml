@@ -220,6 +220,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
       - uses: actions/download-artifact@v8
         with:
           pattern: release-*
@@ -232,6 +235,14 @@ jobs:
           sha256sum backup-* > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
           ls -l
+
+      - name: Validate release assets
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          AGENT_UPDATE_TRUSTED_KEYS: ${{ vars.AGENT_UPDATE_TRUSTED_KEYS }}
+        run: |
+          python3 .github/scripts/prepare-agent-update-trust.py "$RUNNER_TEMP/trusted-update-keys.json"
+          python3 .github/scripts/validate-release-assets.py release-files "$VERSION" "$RUNNER_TEMP/trusted-update-keys.json"
 
       - name: Generate release notes
         env:

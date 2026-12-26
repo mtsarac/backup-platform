@@ -10,7 +10,7 @@ resolve_version tag v0.3.0 true
 grep -Fxq 'version=0.3.0' "$output"
 grep -Fxq 'tag=v0.3.0' "$output"
 grep -Fxq 'publish=true' "$output"
-grep -Fxq 'components=["agent-win-x64","agent-linux-x64","agent-linux-arm64","agent-update-linux-x64","agent-update-win-x64","backend-linux-x64","frontend"]' "$output"
+grep -Fxq 'components=["agent-win-x64","agent-linux-x64","agent-linux-arm64","agent-update-linux-x64","agent-update-linux-arm64","agent-update-win-x64","backend-linux-x64","frontend"]' "$output"
 : > "$output"
 resolve_version tag v0.3.0 false
 grep -Fxq 'publish=false' "$output"
@@ -23,4 +23,5 @@ if resolve_version tag v0.3.0 true 0.3.0 0.0.0; then echo 'accepted mixed releas
 resolve_version branch main false 0.3.0 0.0.0
 grep -Fxq 'manual_agent=true' "$output"
 grep -Fxq 'publish=false' "$output"
+grep -Fxq 'components=["agent-update-linux-x64","agent-update-linux-arm64","agent-update-win-x64"]' "$output"
 echo 'release version resolution passed'

@@ -159,6 +159,35 @@ describe('platform storage areas list', () => {
     expect(storageApi.createStorageArea).toHaveBeenCalledWith(expect.objectContaining({ name: 'Yeni Alan', rootDirectory: '/srv/yeni' }))
   })
 
+  it('offers Alan ekle on an empty areas list and hides Clear filters when nothing is filtered', async () => {
+    const user = userEvent.setup()
+    let current: storageApi.StorageArea[] = []
+    vi.mocked(storageApi.getStorageAreas).mockImplementation(async () => ({ items: current }))
+    vi.mocked(storageApi.createStorageArea).mockImplementation(async (input) => {
+      const created = area({ id: 'area-new', name: input.name ?? '', rootDirectory: input.rootDirectory ?? '', volumeIdentity: 'vol-new', workspaceCount: 0, serving: false })
+      current = [...current, created]
+      return created
+    })
+    const { container } = mount()
+    expect(await screen.findByText('Henüz depolama alanı yok. İlk alanı ekleyin.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Filtreleri temizle' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Alan ekle' }))
+    expect(await screen.findByRole('dialog', { name: 'Depolama alanı ekle' })).toBeInTheDocument()
+    await user.type(await screen.findByRole('textbox', { name: /Alan adı/ }), 'Yeni Alan')
+    await user.type(screen.getByRole('textbox', { name: /Kök klasör/ }), '/srv/yeni')
+    await user.click(screen.getByRole('button', { name: 'Alanı ekle' }))
+    expect(await screen.findByText('Yeni Alan')).toBeInTheDocument()
+    expect(await axeViolations(container)).toEqual([])
+  })
+
+  it('shows Clear filters instead of Alan ekle when a search hides every area', async () => {
+    vi.mocked(storageApi.getStorageAreas).mockResolvedValue({ items: [] })
+    const { container } = mount('/platform/storage/areas?search=bulunmayan')
+    expect(await screen.findByText('Aramaya uygun depolama alanı bulunamadı.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Alan ekle' })).not.toBeInTheDocument()
+    expect(await axeViolations(container)).toEqual([])
+  })
+
   it('opens a per-area workspace list with a real route back and a move action', async () => {
     const user = userEvent.setup()
     mount()

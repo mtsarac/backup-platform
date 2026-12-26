@@ -54,6 +54,8 @@ services:
       # Failed-run digest: at most one message per interval, covering at most this many runs in detail.
       Monitoring__FailedRunDigest__IntervalSeconds: ${MONITORING_FAILED_RUN_DIGEST_INTERVAL_SECONDS:-3600}
       Monitoring__FailedRunDigest__MaxRuns: ${MONITORING_FAILED_RUN_DIGEST_MAX_RUNS:-50}
+      AgentUpdates__PackagesDirectory: /app/agent-updates
+      AgentUpdates__TrustedKeys__release: ${AGENT_UPDATE_PUBLIC_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -63,6 +65,7 @@ services:
       - api_gdrive_staging:/app/gdrive-staging
       - recovery_kit:/app/recovery-kit
       - agent_ca:/app/agent-ca
+      - agent_updates:/app/agent-updates
 
   bootstrap:
     image: ghcr.io/mtsarac/backup-platform-api:${IMAGE_TAG:?set IMAGE_TAG to a commit SHA built by the Images workflow}
@@ -116,3 +119,4 @@ volumes:
   api_gdrive_staging:
   recovery_kit:
   agent_ca:
+  agent_updates:

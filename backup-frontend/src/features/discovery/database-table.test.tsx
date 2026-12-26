@@ -67,6 +67,16 @@ describe('DatabaseTable', () => {
     expect(screen.getByText('Liste güncel değil. Son güncelleme zamanı bilinmiyor.')).toBeInTheDocument()
   })
 
+  it('keeps the search and clears it when no database matches', async () => {
+    setViewport(true)
+    render(<DatabaseTable instance={many} />)
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Veritabanı ara' }), 'NO-SUCH-DB')
+    expect(await screen.findByText('Filtrelere uygun veritabanı bulunamadı.')).toBeInTheDocument()
+    expect(screen.getByRole('searchbox', { name: 'Veritabanı ara' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
+    expect(await screen.findByRole('table')).toHaveTextContent('DB-01')
+  })
+
   it('has no axe violations on a stale list', async () => {
     setViewport(true)
     render(<DatabaseTable instance={makeDetail({ access: 'CredentialsRequired', databasesCheckedAt: '2026-12-20T10:30:00Z', databases: [makeDatabase({ name: 'ERP' })] })} />)

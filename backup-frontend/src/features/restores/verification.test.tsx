@@ -135,6 +135,19 @@ describe('artifact restore verification', () => {
     await screen.findByRole('table')
     expect(screen.getAllByText('Başarılı')).toHaveLength(1)
   })
+
+  it('keeps the filter controls when a search matches no verification', async () => {
+    vi.mocked(RestoreApi.getRestores).mockImplementation((_tenant, filters) => Promise.resolve(filters?.search ? page([]) : page([base])))
+    renderSection()
+    await screen.findByRole('table')
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Restore testi ara' }), { target: { value: 'missing' } })
+    expect(await screen.findByRole('button', { name: 'Filtreleri temizle' })).toBeInTheDocument()
+    expect(screen.getByRole('searchbox', { name: 'Restore testi ara' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /^Durum$/ })[0]).toBeInTheDocument()
+    expect(screen.queryByText('Henüz test edilmedi.')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
+    expect(await screen.findByRole('table')).toBeInTheDocument()
+  })
 })
 
 describe('restore verification detail', () => {

@@ -315,8 +315,9 @@ export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPen
   const allColumns = [...(selectColumn ? [selectColumn] : []), ...visible, ...(actionColumn ? [actionColumn] : [])]
   const detailsItems = detailsRow ? details?.(detailsRow) ?? [] : []
   const noResults = Boolean(filtering) && rows.length === 0
+  const clearFilters = onClearFilters && (noResults || !emptyAction) ? onClearFilters : undefined
   const body = rows.length === 0
-    ? <Card padding="none" className={className}><EmptyState message={noResults ? noResultsMessage ?? tx('Filtrelere uygun kayıt bulunamadı.') : emptyMessage} action={noResults ? undefined : emptyAction} onClearFilters={onClearFilters} /></Card>
+    ? <Card padding="none" className={className}><EmptyState message={noResults ? noResultsMessage ?? tx('Filtrelere uygun kayıt bulunamadı.') : emptyMessage} action={clearFilters ? undefined : emptyAction} onClearFilters={clearFilters} /></Card>
     : large
       ? <Card padding="none" className={cn('overflow-x-auto [scrollbar-gutter:stable]', className)}><div role="group" aria-label={caption} tabIndex={0} className="min-w-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><Grid rows={rows} columns={allColumns} keyExtractor={keyExtractor} caption={caption} sort={sort} expansion={expansion} /></div></Card>
       : <DataList rows={rows} columns={allColumns} keyExtractor={keyExtractor} emptyMessage={emptyMessage} caption={caption} sort={sort} className={className} />

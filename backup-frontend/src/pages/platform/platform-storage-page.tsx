@@ -191,7 +191,7 @@ export function PlatformStoragePage() {
           toolbar={toolbar} rowActions={rowActions} rowActionsLabel={(row) => row.tenantName} details={details}
           isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
           emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : tx("Kriterlere uygun tenant kullanımı bulunamadı.")}
-          emptyAction={<Link className={buttonVariants()} to={platformPaths.tenants}>{tx("Çalışma alanlarını görüntüle")}</Link>}
+          emptyAction={state.filtering ? undefined : <Link className={buttonVariants()} to={platformPaths.tenants}>{tx("Çalışma alanlarını görüntüle")}</Link>}
           onClearFilters={state.filtering ? state.clear : undefined}
           pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, disabled: query.isFetching }} />
       </>}
