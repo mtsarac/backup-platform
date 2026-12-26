@@ -43,7 +43,6 @@ const tabs = [
   { value: 'history', get label() { return tx('Geçmiş') } },
   { value: 'logs', get label() { return tx('Günlükler') } },
 ] as const
-const tabValues = tabs.map(tab => tab.value)
 
 function JobDetail({ job }: { job: BackupJob }) {
   const large = useLargeScreen()
@@ -56,7 +55,9 @@ function JobDetail({ job }: { job: BackupJob }) {
   const client = useQueryClient()
   const base = `/tenants/${tenantId}`
   const { get, update } = useUrlParams()
-  const tab = oneOf(get('tab'), tabValues) ?? 'overview'
+  const chainAvailable = job.configuration.engine === 'mssql' && !job.configuration.copyOnly
+  const availableTabs = chainAvailable ? tabs : tabs.filter(item => item.value !== 'chain')
+  const tab = oneOf(get('tab'), availableTabs.map(item => item.value)) ?? 'overview'
   const [confirm, setConfirm] = useState(false)
   const [settingOpen, setSettingOpen] = useState(false)
   const editing = tab === 'overview' && settingOpen
@@ -114,7 +115,7 @@ function JobDetail({ job }: { job: BackupJob }) {
   const overlap = actionError instanceof ApiError && actionError.status === 409 && actionError.activeRunId
   return <div className="min-w-0 space-y-4">
     <PageHeader crumbs={[{ label: tx('Yedekleme işleri'), to: `${base}/backup-jobs${listSearch}` }, { label: job.name }]} title={job.name} description={editing && badges ? <>{subject} {badges}</> : subject}
-      tabs={<Tabs label={tx('Yedekleme işi bölümleri')} idPrefix="job" value={tab} items={tabs} onChange={value => update({ tab: value === 'overview' ? undefined : value, edit: undefined, page: undefined, q: undefined, status: undefined }, { state: location.state })} />}
+      tabs={<Tabs label={tx('Yedekleme işi bölümleri')} idPrefix="job" value={tab} items={availableTabs} onChange={value => update({ tab: value === 'overview' ? undefined : value, edit: undefined, page: undefined, q: undefined, status: undefined }, { state: location.state })} />}
       meta={!editing && badges}
       actions={large && <>
         {!editing && <>

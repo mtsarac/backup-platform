@@ -453,3 +453,18 @@ it('shows a retry on the chain tab when the job detail fails and does not flash 
   expect(screen.queryByText('Henüz tam yedek yok')).not.toBeInTheDocument()
   expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
 })
+it.each([
+  ['PostgreSQL', { engine: 'postgres' as const, copyOnly: false }],
+  ['file', { engine: 'file-system' as const, copyOnly: false }],
+  ['copy-only', { engine: 'mssql' as const, copyOnly: true }],
+])('hides the chain tab and falls back from a direct chain link for a %s job', async (_name, patch) => {
+  const nonChain = { ...job, configuration: { ...job.configuration, ...patch } } as BackupJob
+  vi.mocked(getBackupJobs).mockResolvedValue([nonChain, other])
+  vi.mocked(getBackupJob).mockResolvedValue(nonChain)
+  mount(`/tenants/tenant-a/backup-jobs/job-a?tab=chain`)
+  expect(await screen.findByRole('heading', { level: 1, name: 'Muhasebe' })).toBeInTheDocument()
+  expect(screen.queryByRole('tab', { name: 'Zincir' })).not.toBeInTheDocument()
+  expect(screen.getByRole('tab', { name: 'Özet' })).toHaveAttribute('aria-selected', 'true')
+  expect(screen.queryByText('Henüz tam yedek yok')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Şimdi yedekle' })).toBeInTheDocument()
+})
