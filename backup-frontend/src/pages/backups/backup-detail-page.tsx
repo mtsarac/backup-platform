@@ -27,7 +27,6 @@ import { canCancelRun, canRetryRun, isActiveRun, progressStageLabel, retryStateL
 import { ReplicationBadge } from '@/features/backups/replication'
 import { ReplicaRepair } from '@/features/backups/replica-repair'
 import { SizeAnomalyComparison } from '@/features/backups/size-anomaly'
-import type { BackupArtifact } from '@/features/artifacts/types'
 import type { BackupAttempt, BackupRun } from '@/features/backups/types'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import { useTenant } from '@/features/tenancy/use-tenant'
@@ -40,7 +39,7 @@ import { ArtifactVerificationSection } from '@/features/restores/verification'
 import { useRestorePoints, useRestores } from '@/features/restores/hooks'
 import { backupFacts } from '@/features/artifacts/backup-facts'
 import { restoreIneligibility } from '@/features/artifacts/restore-eligibility'
-import { artifactState, deletionInProgress } from '@/features/artifacts/format'
+import { artifactState, deletionInProgress, retentionFact } from '@/features/artifacts/format'
 import { artifactRestoreEndAt } from '@/features/artifacts/restore-end'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { Breadcrumbs } from '@/components/ui/page-header'
@@ -53,14 +52,6 @@ function StagingSpaceFailure({ attempt }: { attempt: BackupAttempt | undefined }
 }
 
 type Tab = 'summary' | 'attempts' | 'chain' | 'replication' | 'files' | 'restoreTest' | 'technical'
-
-function runRetentionFact(artifact: BackupArtifact | undefined): { label: string; value: ReactNode } {
-  if (artifact?.retentionExpiresAt) return { label: tx("Saklama süresi sonu"), value: formatDateTime(artifact.retentionExpiresAt) }
-  if (artifact?.retentionPinnedAt) return { label: tx("Otomatik silme koruması"), value: tx("Etkin · {0}", { "0": formatDateTime(artifact.retentionPinnedAt) }) }
-  if (artifact && artifactState(artifact) === 'Deleted') return { label: tx("Durum"), value: statusLabel('general', 'Deleted') }
-  if (!artifact) return { label: tx("Saklama"), value: '-' }
-  return { label: tx("Saklama süresi sonu"), value: tx('Otomatik silme kapalı') }
-}
 
 function runTechnicalItems(run: BackupRun): TechnicalItem[] {
   const { retry, retention } = run
@@ -265,7 +256,7 @@ function BackupDetail({ id }: { id: string }) {
   ]
   const latest = run?.attempts.at(-1)
   const failureCode = run && (run.reasonCode ?? run.retry.lastFailureCode ?? (run.status === 'AgentLost' ? 'AgentLost' : null))
-  const retentionFact = runRetentionFact(artifact)
+  const shownRetention = artifact ? retentionFact(artifact) : { label: tx("Saklama"), value: '-' }
   const failure = describeFailure(failureCode)
   const chainBroken = failureCode === 'ChainBroken'
   const broken = run?.chain?.admissionState === 'Broken' ? describeFailure(run.chain.brokenReason) : undefined
@@ -342,7 +333,7 @@ function BackupDetail({ id }: { id: string }) {
                   <Fact label={tx("Boyut")}>{artifact ? formatBytes(artifact.sizeBytes) : '-'}</Fact>
                   <Fact label={tx("Yedek türü")}>{statusLabel('backupType', run.backupType)}</Fact>
                   <Fact label={tx("Zincir")}>{run.chain ? <span className="flex flex-wrap items-center gap-2"><StatusBadge status={run.chain.admissionState} domain="chainState" /><Button variant="ghost" size="sm" onClick={() => setTab('chain')}>{tx("Zinciri göster")}</Button></span> : tx("Zincire ait değil")}</Fact>
-                  <Fact label={retentionFact.label}>{retentionFact.value}</Fact>
+                  <Fact label={shownRetention.label}>{shownRetention.value}</Fact>
                 </Facts>
               </Section>
             </>}

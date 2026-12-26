@@ -698,7 +698,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Checksum algoritması": {"tr":"Sağlama toplamı algoritması","en":"Checksum algorithm"},
   "Saklama ve silme": {"tr":"Saklama ve silme","en":"Retention and deletion"},
   "Saklama süresi sonu": {"tr":"En erken otomatik silinme","en":"Earliest automatic deletion"},
-  "Süre sınırı yok": {"tr":"Süre sınırı yok","en":"No time limit"},
   "Otomatik silme koruması": {"tr":"Otomatik silme koruması","en":"Automatic deletion protection"},
   "Fiziksel silme en erken": {"tr":"En erken fiziksel silme zamanı","en":"Earliest physical deletion"},
   "Silme nedeni": {"tr":"Silme nedeni","en":"Deletion reason"},
