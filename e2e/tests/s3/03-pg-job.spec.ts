@@ -214,9 +214,10 @@ test('First-backup guide (/first-backup) creates and runs a PostgreSQL backup fr
   await expect(page.getByRole('heading', { name: 'İlk yedeğinizi alın' })).toBeVisible()
   await page.getByRole('radio', { name: /Veritabanı/ }).check()
   await expect(page.getByRole('heading', { name: /Otomatik keşiften seç/ })).toBeVisible()
-  await page.getByRole('searchbox', { name: 'Veritabanı ara' }).fill(firstDb)
-  await page.getByRole('row', { name: new RegExp(`^${firstDb}\\b`) }).getByRole('checkbox').check()
-  await page.getByRole('button', { name: 'Yedekleme işi oluştur' }).click()
+  await page.getByRole('combobox', { name: 'Veritabanı sunucusu' }).click()
+  await page.getByRole('option', { name: /postgres/i }).first().click()
+  await page.getByRole('row', { name: new RegExp(`^${firstDb}\\b`) }).getByRole('checkbox').check({ timeout: 60_000 })
+  await page.getByRole('button', { name: /Seçimi uygula/ }).click()
   for (let i = 0; i < 4 && !(await page.getByRole('heading', { name: /Adım 4 \/ 4/ }).isVisible()); i++) {
     await page.getByRole('button', { name: 'İleri' }).click()
   }
