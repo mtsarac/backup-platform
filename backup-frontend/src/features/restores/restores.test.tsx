@@ -1764,4 +1764,32 @@ describe('restore detail chain and parts', () => {
     expect(await screen.findByText(/25 Ara 2026 15:47:00 \(UTC\+03:00\)/)).toBeInTheDocument()
     expect(screen.getByText(/Europe\/Istanbul/)).toBeInTheDocument()
   })
+
+  it('shows an offline notice with the last contact time when the computer goes offline during an active restore', async () => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({ ...sampleRestore, status: 'Running' })
+    vi.mocked(AgentApi.getAgents).mockResolvedValue([{
+      agentId: 'agent-1',
+      hostName: 'SQL-HOST-01',
+      status: 'Active',
+      connectivity: 'offline',
+      operationalStatus: 'Offline',
+      lastSeenAt: '2026-10-08T12:08:00Z',
+      lastHeartbeatAt: '2026-10-08T12:09:00Z',
+      lastConnectedAt: '2026-10-08T11:00:00Z',
+      platform: 'Linux',
+      agentVersion: '1.0.0',
+      protocolVersion: '1',
+      capabilityRevision: null,
+      osDescription: null,
+      runtimeVersion: null,
+      enrolledAt: null,
+      capabilitiesRevision: null,
+      capabilitiesReportedAt: null,
+      capabilities: [],
+    }])
+    renderWithClient(detailRoutes, detailUrl)
+    expect(await screen.findByText('Yedekleme bilgisayarı çevrimdışı')).toBeInTheDocument()
+    expect(screen.getByText(/SQL-HOST-01 bilgisayarı çevrimdışı/)).toBeInTheDocument()
+    expect(screen.getByText(/Son iletişim:/)).toBeInTheDocument()
+  })
 })
