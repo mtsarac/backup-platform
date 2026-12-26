@@ -4097,6 +4097,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Bu saatte geri yüklenebilir bir an yok.": { tr: "Seçtiğiniz saatte geri yüklenebilir bir an yok. Başka bir saat seçin.", en: "There is no restorable moment at this time. Choose another time." },
   "Hangi ana?": { tr: "Hangi ana?", en: "Which moment?" },
   "Geri yükleme anı": { tr: "Geri yükleme anı", en: "Restore moment" },
+  "Geri yüklenen an": { tr: "Geri yüklenen an", en: "Restored moment" },
+  "Geri yüklenen an (UTC)": { tr: "Geri yüklenen an (UTC)", en: "Restored moment (UTC)" },
   "En son hal": { tr: "En son hal", en: "Latest available" },
   "Geri yüklenebilir an yok": { tr: "Geri yüklenebilir an yok", en: "No restorable moment" },
   "Belirli bir an": { tr: "Belirli bir an", en: "A specific moment" },

@@ -16,6 +16,7 @@ import * as RestoreApi from './api'
 import * as AgentApi from '@/features/agents/api'
 import * as ArtifactApi from '@/features/artifacts/api'
 import * as BackupApi from '@/features/backups/api'
+import * as BackupJobApi from '@/features/backup-jobs/api'
 import { makeRun } from '@/features/backups/test-data'
 import type { RestorePage, RestoreResult, RestoreTargetsResponse, RestoreView } from './types'
 import { LocationProbe } from '@/features/platform/location-probe'
@@ -45,6 +46,9 @@ vi.mock('@/features/backups/api', async (importOriginal) => ({ ...await importOr
 vi.mock('@/features/artifacts/api', () => ({
   getArtifact: vi.fn(),
   listArtifacts: vi.fn(),
+}))
+vi.mock('@/features/backup-jobs/api', () => ({
+  getBackupJob: vi.fn(),
 }))
 
 const sampleArtifact: BackupArtifact = {
@@ -1743,5 +1747,21 @@ describe('restore detail chain and parts', () => {
     expect(details.getByText(chainId)).toBeInTheDocument()
     expect(details.getByText('3000 - 4000')).toBeInTheDocument()
     expect(details.queryByText('1000 - 2000')).not.toBeInTheDocument()
+  })
+
+  it('shows the restored moment in the job schedule time zone on the summary tab', async () => {
+    vi.mocked(BackupJobApi.getBackupJob).mockResolvedValue({
+      id: 'job-1',
+      plan: { entries: [{ backupType: 'Full', schedule: { enabled: true, cron: '0 2 * * *', timeZone: 'Europe/Istanbul', graceMinutes: 30 } }] },
+    } as never)
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({
+      ...sampleRestore,
+      status: 'Succeeded',
+      effectiveTargetTime: '2026-12-25T12:47:00Z',
+    })
+    renderWithClient(detailRoutes, detailUrl)
+    expect(await screen.findByText('Geri yüklenen an')).toBeInTheDocument()
+    expect(await screen.findByText(/25 Ara 2026 15:47:00 \(UTC\+03:00\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Europe\/Istanbul/)).toBeInTheDocument()
   })
 })

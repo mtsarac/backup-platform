@@ -1,5 +1,6 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { oneOf, useUrlParams } from '@/features/lists/url-params'
 import { QueryState } from '@/components/data/query-state'
@@ -21,6 +22,9 @@ import { TechnicalDetails, type TechnicalItem } from '@/components/ui/technical-
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useAgents } from '@/features/agents/hooks'
 import { useArtifact } from '@/features/artifacts/hooks'
+import { getBackupJob } from '@/features/backup-jobs/api'
+import { backupJobQueryKeys } from '@/features/backup-jobs/hooks'
+import { formatInstantWithSeconds, isValidTimeZone } from '@/features/restores/chain-moment'
 import { restoreTitle, sourceBackupLabel, useSourceDatabaseName } from '@/features/restores/source-backup'
 import { useCancelRestore, useRestore } from '@/features/restores/hooks'
 import { RestoreStatusCard } from '@/features/restores/restore-status-card'
@@ -106,6 +110,7 @@ function technicalItems(restore: RestoreView): TechnicalItem[] {
     { label: tx('Yedek kopyası kimliği'), value: restore.replicaId },
     ...(restore.target.host ? [{ label: tx('Hedef sunucu'), value: target }] : []),
     ...(restore.chainId ? [{ label: tx('Zincir kimliği'), value: restore.chainId }] : []),
+    ...(restore.effectiveTargetTime ? [{ label: tx('Geri yüklenen an (UTC)'), value: restore.effectiveTargetTime }] : []),
     ...(restore.parts ?? []).filter(part => part.outcome === 'Failed' && part.firstLsn != null && part.lastLsn != null)
       .map(part => ({ label: tx('{0}. parça LSN aralığı', { '0': part.ordinal }), value: `${part.firstLsn} - ${part.lastLsn}` })),
     ...(restore.reason ? [{ label: tx('Sunucu mesajı'), value: restore.reason }] : []),
@@ -139,6 +144,19 @@ function RestoreDetail({ id }: { id: string }) {
   const restore = query.data
   const fileRestore = restore?.options.files
   const artifact = useArtifact(tenantId, restore?.artifactId ?? '')
+  const jobId = artifact.data?.jobId ?? ''
+  const jobQuery = useQuery({
+    queryKey: backupJobQueryKeys.detail(tenantId, jobId),
+    queryFn: ({ signal }) => getBackupJob(tenantId, jobId, signal),
+    enabled: Boolean(restore?.effectiveTargetTime && jobId),
+  })
+  const fullZone = jobQuery.data?.plan?.entries.find((entry) => entry.backupType === 'Full')?.schedule.timeZone
+  const scheduleZone = isValidTimeZone(fullZone) ? fullZone : null
+  const restoredMoment = restore?.effectiveTargetTime
+    ? scheduleZone
+      ? `${formatInstantWithSeconds(restore.effectiveTargetTime, scheduleZone)} · ${scheduleZone}`
+      : formatInstantWithSeconds(restore.effectiveTargetTime, 'UTC')
+    : undefined
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const { get, update } = useUrlParams()
@@ -214,6 +232,7 @@ function RestoreDetail({ id }: { id: string }) {
                 {!fileRestore && targetStateDescription(restore.targetState, restore.mode) && <p className="text-muted-foreground">{targetStateDescription(restore.targetState, restore.mode)}</p>}
               </>} />}>
               {source}
+              {restoredMoment && <SettingRow name={tx("Geri yüklenen an")} value={restoredMoment} />}
               {chainDescription && <SettingRow name={tx("Zincir")} value={chainDescription} />}
               <SettingRow name={tx("Yedekleme bilgisayarı")} value={<span className="flex flex-wrap gap-x-4">
                 <span>{computer}</span>
