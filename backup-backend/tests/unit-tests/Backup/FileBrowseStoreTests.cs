@@ -98,4 +98,36 @@ public sealed class FileBrowseStoreTests
         Assert.Equal("pending", fresh.Status);
         Assert.NotEqual(created.Id, fresh.Id);
     }
+
+    [Fact]
+    public void Creating_a_directory_passes_the_name_and_invalidates_cached_parent_listing()
+    {
+        var time = new FakeTimeProvider();
+        var store = new FileBrowseStore(time);
+
+        var listing = store.Create(Tenant, Agent, FileBrowseKinds.Entries, "files", "docs");
+        _ = store.Claim(Tenant, Agent);
+        Assert.True(store.Complete(Tenant, Agent, listing.Id,
+            new FileBrowseCompletion { Succeeded = true, Entries = [Entry("docs/report.pdf")] }));
+
+        var create = store.CreateDirectory(Tenant, Agent, "files", "docs", "new-folder");
+        Assert.Equal("pending", create.Status);
+        Assert.Equal(FileBrowseKinds.CreateDirectory, create.Kind);
+
+        var claimed = store.Claim(Tenant, Agent);
+        Assert.NotNull(claimed);
+        Assert.Equal("new-folder", claimed.DirectoryName);
+        Assert.Equal("docs", claimed.RelativePath);
+
+        Assert.True(store.Complete(Tenant, Agent, create.Id,
+            new FileBrowseCompletion
+            {
+                Succeeded = true,
+                Entries = [new FileBrowseEntry { Name = "new-folder", RelativePath = "docs/new-folder", IsDirectory = true }]
+            }));
+
+        var after = store.Create(Tenant, Agent, FileBrowseKinds.Entries, "files", "docs");
+        Assert.Equal("pending", after.Status);
+        Assert.False(after.Cached);
+    }
 }

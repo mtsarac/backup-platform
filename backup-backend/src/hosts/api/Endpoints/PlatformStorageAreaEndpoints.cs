@@ -23,6 +23,8 @@ public sealed class StorageAreaRequest
 
 public sealed record StorageAreaListResponse(IReadOnlyList<StorageAreaView> Items);
 
+public sealed record StorageAreaMountedFolderListResponse(IReadOnlyList<StorageAreaMountedFolderView> Items);
+
 public sealed record StorageAreaWorkspaceListResponse(IReadOnlyList<StorageAreaWorkspaceView> Items);
 
 public sealed record StorageAreaAssignmentResponse(int AssignedWorkspaces);
@@ -33,6 +35,7 @@ public static class PlatformStorageAreaEndpoints
     {
         var platform = endpoints.MapGroup("/api/platform/storage/areas").RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
         platform.MapGet("", ListAsync).Produces<StorageAreaListResponse>();
+        platform.MapGet("/mounted-folders", MountedFoldersAsync).Produces<StorageAreaMountedFolderListResponse>();
         platform.MapPost("", CreateAsync).Produces<StorageAreaView>(StatusCodes.Status201Created);
         platform.MapGet("/{areaId:guid}", GetAsync).Produces<StorageAreaView>();
         platform.MapPut("/{areaId:guid}", UpdateAsync).Produces<StorageAreaView>();
@@ -45,6 +48,9 @@ public static class PlatformStorageAreaEndpoints
 
     private static async Task<IResult> ListAsync(StorageAreaAdministrationService service, CancellationToken cancellationToken) =>
         Results.Ok(new StorageAreaListResponse(await service.ListAsync(cancellationToken)));
+
+    private static IResult MountedFoldersAsync(StorageAreaMountedFolderDiscovery discovery) =>
+        Results.Ok(new StorageAreaMountedFolderListResponse(discovery.List()));
 
     private static async Task<IResult> GetAsync(Guid areaId, StorageAreaAdministrationService service, CancellationToken cancellationToken)
     {

@@ -47,4 +47,28 @@ public sealed class FileBrowseContractTests
         Assert.False(FileBrowsePaths.EntryInside("docs", "/etc/passwd"));
         Assert.False(FileBrowsePaths.EntryInside("docs", "docs"));
     }
+
+    [Theory]
+    [InlineData("backups")]
+    [InlineData("Daily Backups 2026")]
+    [InlineData("folder_1-a.b")]
+    public void Valid_directory_names_are_accepted(string name) =>
+        Assert.True(FileBrowsePaths.IsValidDirectoryName(name));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData(".")]
+    [InlineData("..")]
+    [InlineData("a/b")]
+    [InlineData("a\\b")]
+    [InlineData("C:foo")]
+    [InlineData("leading ")]
+    [InlineData(" trailing")]
+    [InlineData("dot.")]
+    [InlineData("CON")]
+    [InlineData("nul.txt")]
+    [InlineData("bad?name")]
+    public void Invalid_directory_names_are_refused(string name) =>
+        Assert.False(FileBrowsePaths.IsValidDirectoryName(name));
 }

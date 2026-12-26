@@ -770,4 +770,38 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
         Assert.Equal(0, view.Capacity.AllocatableBytes);
         Assert.NotNull(view.Capacity.UnavailableReason);
     }
+
+    [Fact]
+    public async Task Mounted_folders_endpoint_is_platform_admin_only_and_lists_usable_and_unusable_mounts()
+    {
+        var usableDir = NewDirectory("mounted-usable");
+        var mountInfoFile = Path.Combine(_root, "fake-mountinfo");
+        await File.WriteAllLinesAsync(mountInfoFile,
+        [
+            "21 1 0:21 / / rw,relatime - overlay overlay rw",
+            "22 21 0:5 / /proc rw,nosuid,nodev,noexec - proc proc rw",
+            $"33 21 8:16 / {usableDir} rw,relatime - ext4 /dev/sdb1 rw",
+            "34 21 8:17 / /mnt/nonexistent-ro ro,relatime - ext4 /dev/sdc1 ro"
+        ]);
+        var world = await AgentWorld.CreateAsync(fixture, configuration: new Dictionary<string, string?>
+        {
+            ["Storage:Areas:CatalogRefreshSeconds"] = "1",
+            ["Storage:Areas:MountInfoPath"] = mountInfoFile
+        });
+        await using var _ = world;
+        var adminAccount = await world.SeedUserAsync(platformAdmin: true);
+        var admin = await world.SignInAsync(adminAccount);
+        var tenant = await world.CreateTenantAsync();
+        var forbidden = await CallAsync(tenant.Admin, HttpMethod.Get, $"{AreasPath}/mounted-folders");
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.Status);
+
+        var reply = await CallAsync(admin, HttpMethod.Get, $"{AreasPath}/mounted-folders");
+        Assert.Equal(HttpStatusCode.OK, reply.Status);
+        var items = reply.Json.GetProperty("items").EnumerateArray().ToArray();
+        Assert.DoesNotContain(items, item => item.GetProperty("path").GetString() is "/" or "/proc");
+
+        var roItem = Assert.Single(items, item => item.GetProperty("path").GetString() == "/mnt/nonexistent-ro");
+        Assert.False(roItem.GetProperty("usable").GetBoolean());
+        Assert.Equal("not_directory", roItem.GetProperty("unusableReason").GetString());
+    }
 }
