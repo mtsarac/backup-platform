@@ -3,7 +3,7 @@ import { promisify } from 'node:util'
 import { expect, test } from '@playwright/test'
 import { Api, enableAgentEnrollment, ensureTenant, ensureTenantUser, ensureUnlimitedPlan } from '../../api'
 import { state } from '../../state'
-import { clearAgentLogs, configureFileSource, windows } from './support'
+import { activeAgent, clearAgentLogs, configureFileSource, windows } from './support'
 
 const run = promisify(execFile)
 const suffix = `${Date.now()}`
@@ -96,6 +96,10 @@ test('backup source wizard validates Windows file and database fields', async ({
   await page.waitForURL(new RegExp(`/tenants/${tenantId}`))
   await page.goto(`/tenants/${tenantId}/backup-jobs/new`)
   await page.getByRole('radio', { name: /Dosya ve klasörler/ }).check()
+  await page.getByLabel('İş adı').fill(`e2e-s4-validation-${suffix}`)
+  const agent = await activeAgent()
+  await page.getByRole('combobox', { name: 'Yedekleme bilgisayarı' }).click()
+  await page.getByRole('option', { name: new RegExp(agent.name) }).click()
   await page.getByRole('button', { name: 'İleri' }).click()
   await expect(page.getByText('Geçerli bir dosya kaynağı referansı girin.')).toBeVisible()
   await page.getByRole('radio', { name: 'PostgreSQL' }).check()
@@ -114,5 +118,5 @@ test('file backup wizard explains snapshot sources when VSS is enabled', async (
   await page.waitForURL(new RegExp(`/tenants/${tenantId}`))
   await page.goto(`/tenants/${tenantId}/backup-jobs/new`)
   await page.getByRole('radio', { name: /Dosya ve klasörler/ }).check()
-  await expect(page.getByText(/Noktasal görünüm için yapılandırılmış anlık görüntü kaynağı kullanın/)).toBeVisible()
+  await expect(page.getByText(/snapshot kaynağı kullanın/)).toBeVisible()
 })
