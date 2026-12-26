@@ -4,6 +4,7 @@ import { RadioField } from '@/components/ui/radio-field'
 import { Button } from '@/components/ui/button'
 import { Section } from '@/components/ui/section'
 import { BackupFileBrowser } from '@/features/artifacts/backup-file-browser'
+import { FileRestoreFallbackPicker } from './file-restore-fallback-picker'
 import type { BackupArtifact } from '@/features/artifacts/types'
 
 interface FileRestoreWhatStepProps {
@@ -13,13 +14,19 @@ interface FileRestoreWhatStepProps {
   scope: 'all' | 'selected'
   paths: string[]
   pathsValid: boolean
+  fallback: boolean
+  outOfScope: boolean
+  sourcePaths: readonly string[]
+  sourceReference: string
+  sourceAgentId: string
   onScopeChange: (scope: 'all' | 'selected') => void
   onPathsChange: (paths: string[]) => void
+  onBrowseUnavailable: (unavailable: boolean) => void
   onBack?: () => void
   onContinue: () => void
 }
 
-export function FileRestoreWhatStep({ instancePrefix, tenantId, artifact, scope, paths, pathsValid, onScopeChange, onPathsChange, onBack, onContinue }: FileRestoreWhatStepProps) {
+export function FileRestoreWhatStep({ instancePrefix, tenantId, artifact, scope, paths, pathsValid, fallback, outOfScope, sourcePaths, sourceReference, sourceAgentId, onScopeChange, onPathsChange, onBrowseUnavailable, onBack, onContinue }: FileRestoreWhatStepProps) {
   useLanguage()
   return (
     <div className="space-y-5">
@@ -32,14 +39,10 @@ export function FileRestoreWhatStep({ instancePrefix, tenantId, artifact, scope,
           </fieldset>
           {scope === 'selected' && (
             <div className="space-y-2">
-              <BackupFileBrowser
-                tenantId={tenantId}
-                artifact={artifact}
-                mode="select"
-                selectedPaths={paths}
-                onSelectedPathsChange={onPathsChange}
-              />
-              {!pathsValid && <p className="text-sm text-destructive">{tx('En az bir dosya veya klasör seçin.')}</p>}
+              {fallback
+                ? <FileRestoreFallbackPicker agentId={sourceAgentId} reference={sourceReference} sourcePaths={sourcePaths} paths={paths} outOfScope={outOfScope} onPathsChange={onPathsChange} />
+                : <BackupFileBrowser tenantId={tenantId} artifact={artifact} mode="select" selectedPaths={paths} onSelectedPathsChange={onPathsChange} onBrowseUnavailable={onBrowseUnavailable} />}
+              {!pathsValid && <p className="text-sm text-destructive">{paths.length > 256 ? tx('En fazla 256 öğe seçebilirsiniz; klasörün tamamını seçmeyi deneyin.') : tx('En az bir dosya veya klasör seçin.')}</p>}
             </div>
           )}
           <p className="text-sm text-muted-foreground">{tx("Seçtiğiniz klasörlerin içindeki her şey, klasör düzeniyle birlikte geri yüklenir.")}</p>

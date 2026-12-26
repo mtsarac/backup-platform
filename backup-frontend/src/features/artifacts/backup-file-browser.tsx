@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, Download, File, Folder } from 'lucide-react'
 import { tx, useLanguage } from '@/lib/i18n'
@@ -32,6 +32,11 @@ interface BackupFileBrowserProps {
   selectedPaths?: readonly string[]
   onSelectedPathsChange?: (paths: string[]) => void
   onDownloadWholeBackup?: () => void
+  onBrowseUnavailable?: (unavailable: boolean) => void
+}
+
+function entryFolder(entry: BackupFileEntry) {
+  return entry.path.slice(0, Math.max(0, entry.path.length - entry.name.length)).replace(/\/$/, '')
 }
 
 function FolderBreadcrumb({ path, onNavigate }: { path: string; onNavigate: (next: string) => void }) {
@@ -68,6 +73,7 @@ export function BackupFileBrowser({
   selectedPaths: controlledPaths,
   onSelectedPathsChange,
   onDownloadWholeBackup,
+  onBrowseUnavailable,
 }: BackupFileBrowserProps) {
   useLanguage()
   const large = useLargeScreen()
@@ -79,6 +85,7 @@ export function BackupFileBrowser({
   const [sizeByPath, setSizeByPath] = useState<Record<string, number>>({})
   const [announcement, setAnnouncement] = useState('')
   const pendingPathsRef = useRef<readonly string[]>([])
+  const listRef = useRef<HTMLDivElement>(null)
 
   const selectedPaths = mode === 'select' ? (controlledPaths ?? EMPTY_PATHS) : internalPaths
   const centralReplica = hasCentralBackupReplica(artifact)
@@ -90,6 +97,10 @@ export function BackupFileBrowser({
     enabled: browseEnabled,
     placeholderData: previous => previous,
   })
+  useEffect(() => {
+    if (!browseEnabled) return
+    onBrowseUnavailable?.(Boolean(query.error))
+  }, [browseEnabled, query.data, query.error, onBrowseUnavailable])
 
   const flow = useDownloadFlow({
     active: mode === 'download' && browseEnabled,
@@ -153,6 +164,8 @@ export function BackupFileBrowser({
     setPath(nextPath)
     setSearch('')
     setPage(1)
+    setAnnouncement(tx('{0} klasörü açıldı', { '0': nextPath || tx('Yedek') }))
+    listRef.current?.focus()
   }
 
   function startPathsDownload(pathsToDownload: readonly string[]) {
@@ -183,7 +196,7 @@ export function BackupFileBrowser({
     : tx('{0} öğe seçildi', { '0': selectedPaths.length })
 
   return (
-    <div className="space-y-4">
+    <div ref={listRef} tabIndex={-1} className="space-y-4 outline-none">
       <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <FolderBreadcrumb path={path} onNavigate={navigateTo} />
@@ -260,13 +273,14 @@ export function BackupFileBrowser({
               </TableHeader>
               <TableBody>
                 {entries.map(entry => {
+                  const folder = search ? entryFolder(entry) : ''
                   const checked = selectedSet.has(entry.path)
                   return (
                     <TableRow key={entry.path} className="h-control">
                       {showCheckboxes && (
                         <TableCell className="h-control px-3 py-1.5 align-middle">
                           <Checkbox
-                            aria-label={entry.isFolder ? tx('{0} klasörünü seç', { '0': entry.name }) : tx('{0} dosyasını seç', { '0': entry.name })}
+                            aria-label={folder ? (entry.isFolder ? tx('{0} ({1}) klasörünü seç', { '0': entry.name, '1': folder }) : tx('{0} ({1}) dosyasını seç', { '0': entry.name, '1': folder })) : entry.isFolder ? tx('{0} klasörünü seç', { '0': entry.name }) : tx('{0} dosyasını seç', { '0': entry.name })}
                             checked={checked}
                             onCheckedChange={() => toggleEntry(entry)}
                           />
@@ -290,6 +304,7 @@ export function BackupFileBrowser({
                           ) : (
                             <TooltipText text={entry.name} className="min-w-0 truncate text-foreground">{entry.name}</TooltipText>
                           )}
+                          {folder && <span className="min-w-0 truncate text-xs text-muted-foreground">{folder}</span>}
                         </div>
                       </TableCell>
                       <TableCell className="h-control whitespace-nowrap px-3 py-1.5 text-right align-middle tabular-nums text-muted-foreground">

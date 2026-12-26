@@ -312,4 +312,30 @@ describe('BackupFileBrowser', () => {
     expect(await screen.findByRole('checkbox', { name: 'rapor.txt dosyasını seç' })).toBeChecked()
     expect(within(screen.getByRole('region', { name: 'Seçilen öğeler' })).getByText(/1 öğe seçildi/)).toBeInTheDocument()
   })
+it('shows the folder of each search hit in the row and the checkbox label', async () => {
+  vi.mocked(listBackupFiles).mockResolvedValue({
+    path: '',
+    items: [{ name: 'rapor.txt', path: 'docs/Raporlar/rapor.txt', isFolder: false, sizeBytes: 1024, modifiedUtc: '2026-12-26T10:05:00Z' }],
+    page: 1,
+    pageSize: 100,
+    totalCount: 1,
+  })
+  mount({ mode: 'select' })
+  const search = screen.getByRole('searchbox', { name: 'Bu klasörde ara' })
+  fireEvent.change(search, { target: { value: 'rapor' } })
+  fireEvent.keyDown(search, { key: 'Enter' })
+  expect(await screen.findByRole('checkbox', { name: 'rapor.txt (docs/Raporlar) dosyasını seç' })).toBeInTheDocument()
+  expect(screen.getByText('docs/Raporlar')).toBeVisible()
+})
+
+it('focuses the list and announces the new folder after navigation', async () => {
+  vi.mocked(listBackupFiles)
+    .mockResolvedValueOnce(rootListing)
+    .mockResolvedValueOnce({ path: 'docs', items: [], page: 1, pageSize: 100, totalCount: 0 })
+  mount()
+  fireEvent.click(await screen.findByRole('button', { name: 'docs' }))
+  expect(await screen.findByText('Bu klasörde dosya yok.')).toBeInTheDocument()
+  await waitFor(() => expect(document.activeElement).toHaveAttribute('tabindex', '-1'))
+  expect(screen.getByText('docs klasörü açıldı')).toBeInTheDocument()
+})
 })
