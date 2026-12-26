@@ -33,7 +33,8 @@ public sealed record StorageAreaMountProbeResult(
 
 public sealed class StorageAreaMountedFolderDiscovery(
     IConfiguration configuration,
-    IStorageAreaCatalog catalog)
+    IStorageAreaCatalog catalog,
+    ILogger<StorageAreaMountedFolderDiscovery> logger)
 {
     private static readonly HashSet<string> ExcludedFsTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -63,19 +64,27 @@ public sealed class StorageAreaMountedFolderDiscovery(
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return [];
+            logger.LogError(exception, "Failed to read mount table at {MountInfoPath}.", mountInfoPath);
+            throw;
         }
 
-        return DiscoverFromLines(lines, CollectProductExcludedPaths(), catalog.Areas, ProbeFilesystem);
+        return DiscoverFromLines(
+            lines,
+            CollectProductExcludedPaths(),
+            catalog.Areas,
+            ProbeFilesystem,
+            exactExcludedPaths: [AppContext.BaseDirectory]);
     }
 
     public static IReadOnlyList<StorageAreaMountedFolderView> DiscoverFromLines(
         IEnumerable<string> mountInfoLines,
         IEnumerable<string> productExcludedPaths,
         IReadOnlyList<StorageAreaEntry> existingAreas,
-        Func<string, StorageAreaMountProbeResult> probe)
+        Func<string, StorageAreaMountProbeResult> probe,
+        IEnumerable<string>? exactExcludedPaths = null)
     {
         var excluded = NormalizeExcluded(productExcludedPaths);
+        var exactExcluded = NormalizeExactExcluded(exactExcludedPaths);
         var byMountPoint = new Dictionary<string, ParsedMount>(StringComparer.Ordinal);
 
         foreach (var line in mountInfoLines)
@@ -88,7 +97,7 @@ public sealed class StorageAreaMountedFolderDiscovery(
         var results = new List<StorageAreaMountedFolderView>();
         foreach (var mount in byMountPoint.Values)
         {
-            if (IsExcludedMount(mount, excluded)) continue;
+            if (IsExcludedMount(mount, excluded, exactExcluded)) continue;
 
             var probed = probe(mount.MountPoint);
             var (reason, usedByAreaId) = EvaluateUsability(mount, probed, existingAreas);
@@ -114,7 +123,6 @@ public sealed class StorageAreaMountedFolderDiscovery(
     {
         var paths = new List<string>
         {
-            AppContext.BaseDirectory,
             Path.GetTempPath(),
             "/app/dp-keys",
             "/app/agent-ca",
@@ -169,10 +177,24 @@ public sealed class StorageAreaMountedFolderDiscovery(
         return result.ToArray();
     }
 
-    private static bool IsExcludedMount(ParsedMount mount, string[] excluded)
+    private static HashSet<string> NormalizeExactExcluded(IEnumerable<string>? paths)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        if (paths is null) return result;
+        foreach (var raw in paths)
+        {
+            if (string.IsNullOrWhiteSpace(raw) || !Path.IsPathFullyQualified(raw)) continue;
+            var normalized = TrimTrailingSeparator(raw);
+            if (normalized is not ("/" or "")) result.Add(normalized);
+        }
+        return result;
+    }
+
+    private static bool IsExcludedMount(ParsedMount mount, string[] excluded, HashSet<string> exactExcluded)
     {
         if (mount.MountPoint is "/" or "") return true;
         if (ExcludedFsTypes.Contains(mount.FsType)) return true;
+        if (exactExcluded.Contains(mount.MountPoint)) return true;
         foreach (var blocked in excluded)
         {
             if (StorageRootPath.IsSameOrUnder(mount.MountPoint, blocked)) return true;

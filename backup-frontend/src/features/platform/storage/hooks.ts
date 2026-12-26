@@ -93,8 +93,8 @@ export function useStorageAreas() {
   return useQuery({ queryKey: platformKeys.storageAreas, queryFn: ({ signal }) => getStorageAreas(signal), staleTime: 0, refetchOnMount: 'always' })
 }
 
-export function useMountedStorageFolders() {
-  return useQuery({ queryKey: platformKeys.mountedStorageFolders, queryFn: ({ signal }) => getMountedStorageFolders(signal), staleTime: 0, refetchOnMount: 'always' })
+export function useMountedStorageFolders(enabled = true) {
+  return useQuery({ queryKey: platformKeys.mountedStorageFolders, queryFn: ({ signal }) => getMountedStorageFolders(signal), enabled, staleTime: 0, refetchOnMount: 'always' })
 }
 
 export function useAreaWorkspaces(areaId: string) {

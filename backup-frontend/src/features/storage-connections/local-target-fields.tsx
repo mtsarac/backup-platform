@@ -16,7 +16,7 @@ export function LocalTargetFields({ config, onConfig }: {
   const agents = useAgents(tenantId)
   const agentId = String(config.agentId ?? '')
   const agent = agents.data?.find(item => item.agentId === agentId)
-  const offline = agent?.connectivity === 'offline'
+  const offline = agent?.connectivity === 'offline' || agent?.connectivity === 'unknown'
   const browsable = agent?.capabilities?.some(item => item.identifier === FILE_BROWSE_CAPABILITY && item.support === 'Supported') ?? false
   const canCreateFolder = agent?.capabilities?.some(item => item.identifier === FILE_BROWSE_CREATE_DIRECTORY_CAPABILITY && item.support === 'Supported') ?? false
   return <>

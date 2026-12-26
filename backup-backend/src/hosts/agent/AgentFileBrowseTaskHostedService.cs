@@ -31,7 +31,15 @@ internal sealed class AgentFileBrowseHandler(BackupPlatform.BackupProviders.File
             }
             if (request.Kind == FileBrowseKinds.CreateDirectory)
             {
-                var created = browser.CreateDirectory(request.Reference!, request.RelativePath, request.DirectoryName ?? "", cancellationToken);
+                BackupPlatform.BackupProviders.FileSystem.FileSourceEntryInfo created;
+                try
+                {
+                    created = browser.CreateDirectory(request.Reference!, request.RelativePath, request.DirectoryName ?? "", cancellationToken);
+                }
+                catch (InvalidOperationException)
+                {
+                    return Task.FromResult(new FileBrowseCompletion { ErrorCode = FileBrowseFailureCodes.AlreadyExists });
+                }
                 FileBrowseEntry[] createdEntries =
                 [
                     new FileBrowseEntry
@@ -52,10 +60,6 @@ internal sealed class AgentFileBrowseHandler(BackupPlatform.BackupProviders.File
                 IsSymbolicLink = entry.IsSymbolicLink, SizeBytes = entry.SizeBytes
             }).ToArray();
             return Task.FromResult(new FileBrowseCompletion { Succeeded = true, Entries = mapped, Truncated = listing.Truncated });
-        }
-        catch (InvalidOperationException)
-        {
-            return Task.FromResult(new FileBrowseCompletion { ErrorCode = FileBrowseFailureCodes.AlreadyExists });
         }
         catch (ArgumentException)
         {

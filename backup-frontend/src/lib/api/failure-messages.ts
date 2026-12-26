@@ -236,7 +236,7 @@ const messages: Record<string, string> = {
   get not_rsa() { return tx("Yalnızca RSA genel anahtarları desteklenir.") },
   get too_weak() { return tx("RSA anahtarı en az 4096 bit olmalıdır.") },
 }
-export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'repairRefusal' | 'storageArea' | 'delivery' | 'fileBackup'
+export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' | 'repairRefusal' | 'storageArea' | 'fileBrowse' | 'delivery' | 'fileBackup'
 const scopedMessages: Record<ErrorScope, Record<string, string>> = {
   fileBackup: {
     get StagingInvalid() { return tx("Yedekleme programının geçici klasörüne yazılamadı.") },
@@ -326,6 +326,13 @@ const scopedMessages: Record<ErrorScope, Record<string, string>> = {
     get required() { return tx("Mount kontrolü açıkken kaynak gerekir. Kaynağı girin veya kontrolü kapatın.") },
     get unexpected() { return tx("Kontrol kapalıyken mount kaynağı girilemez. Kaynağı temizleyin veya kontrolü açın.") },
     get invalid_request() { return tx("Alan bilgileri geçersiz. Ad, kök klasör ve rezerv değerlerini kontrol edip yeniden deneyin.") },
+  },
+  fileBrowse: {
+    get already_exists() { return tx('Bu adda bir klasör zaten var.') },
+    get permission_denied() { return tx('Bu konumda klasör oluşturma izni yok.') },
+    get invalid_path() { return tx('Yalnızca klasör adı girin; yol ayırıcı karakter kullanılamaz.') },
+    get timeout() { return tx('Klasör oluşturulamadı. Bilgisayarın çevrimiçi olduğundan emin olun.') },
+    get unavailable() { return tx('Klasör oluşturulamadı. Bilgisayarın çevrimiçi olduğundan emin olun.') },
   },
   delete: {
     get unexpected() { return tx('Silme beklenmeyen bir nedenle tamamlanamadı.') },
