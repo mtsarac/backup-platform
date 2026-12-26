@@ -9,7 +9,7 @@ if [[ "$PUBLISH" == true ]]; then
   tag="$REF_NAME"
   publish=true
   prerelease=false
-  components='["agent-win-x64","agent-linux-x64","agent-linux-arm64","agent-update-linux-x64","agent-update-win-x64","backend-linux-x64","frontend"]'
+  components='["agent-win-x64","agent-linux-x64","agent-linux-arm64","agent-update-linux-x64","agent-update-linux-arm64","agent-update-win-x64","backend-linux-x64","frontend"]'
 elif [[ -n "$AGENT_VERSION" || -n "$PUBLISHED_VERSION_FLOOR" ]]; then
   if [[ "$EVENT_NAME" != workflow_dispatch || "$REF_TYPE" != branch || "$REF_NAME" != main ]]; then
     echo '::error::Manual agent packages must be built from main.' >&2
@@ -20,7 +20,7 @@ elif [[ -n "$AGENT_VERSION" || -n "$PUBLISHED_VERSION_FLOOR" ]]; then
   publish=false
   prerelease=true
   manual_agent=true
-  components='["agent-update-linux-x64","agent-update-win-x64"]'
+  components='["agent-update-linux-x64","agent-update-linux-arm64","agent-update-win-x64"]'
 else
   version="0.0.0-dryrun.${RUN_NUMBER}"
   tag=""
