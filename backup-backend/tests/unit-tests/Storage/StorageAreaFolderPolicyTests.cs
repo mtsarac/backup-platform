@@ -140,13 +140,12 @@ public sealed class StorageAreaFolderPolicyTests : IDisposable
     }
 
     [Fact]
-    public async Task Discovery_times_out_dead_mounts_marks_not_responding_and_skips_probe_for_used_mounts()
+    public async Task Discovery_skips_write_probe_for_already_used_mounts()
     {
         var mountInfo = new[]
         {
             "33 21 8:16 / /mnt/used rw,relatime - ext4 /dev/sdb1 rw",
-            "34 21 8:17 / /mnt/dead rw,relatime - nfs server:/export rw",
-            "35 21 8:18 / /mnt/good rw,relatime - ext4 /dev/sdc1 rw"
+            "34 21 8:18 / /mnt/good rw,relatime - ext4 /dev/sdc1 rw"
         };
         var existing = new[]
         {
@@ -160,20 +159,39 @@ public sealed class StorageAreaFolderPolicyTests : IDisposable
             (path, _) =>
             {
                 probed.Add(path);
-                if (path == "/mnt/dead") Thread.Sleep(400);
                 return new StorageAreaMountProbeResult(true, true, true, 1000, 500);
             },
-            probeTimeout: TimeSpan.FromMilliseconds(60),
             maxConcurrency: 4,
             time: TimeProvider.System);
 
-        Assert.DoesNotContain("/mnt/used", probed);
-        Assert.Contains("/mnt/good", probed);
-        var dead = Assert.Single(result, item => item.Path == "/mnt/dead");
+        Assert.Equal(["/mnt/good"], probed);
+        var used = Assert.Single(result, item => item.Path == "/mnt/used");
+        Assert.Equal(StorageAreaMountedFolderReasons.AlreadyUsed, used.UnusableReason);
+        Assert.True(Assert.Single(result, item => item.Path == "/mnt/good").Usable);
+    }
+
+    [Fact]
+    public async Task Discovery_marks_a_mount_not_responding_when_its_probe_does_not_answer()
+    {
+        using var gate = new ManualResetEventSlim(false);
+        var result = await StorageAreaMountedFolderDiscovery.DiscoverFromLinesAsync(
+            ["34 21 8:17 / /mnt/dead rw,relatime - nfs server:/export rw"],
+            _ => true,
+            [],
+            (_, _) =>
+            {
+                gate.Wait();
+                return new StorageAreaMountProbeResult(true, true, true, 1000, 500);
+            },
+            probeTimeout: TimeSpan.FromMilliseconds(100),
+            maxConcurrency: 1,
+            time: TimeProvider.System);
+        gate.Set();
+
+        var dead = Assert.Single(result);
         Assert.False(dead.Usable);
         Assert.Equal(StorageAreaMountedFolderReasons.NotResponding, dead.UnusableReason);
         Assert.Null(dead.TotalBytes);
-        Assert.True(Assert.Single(result, item => item.Path == "/mnt/good").Usable);
     }
 
     [Fact]
