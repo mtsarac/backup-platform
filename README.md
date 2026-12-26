@@ -59,6 +59,8 @@ S3 capacity is reported as not measurable. Configure private S3 access with `Bac
 
 `deploy/README.md` is the single deployment and configuration guide. It covers host preparation, start, storage area registration, mail, certificates, monitoring, updates and problems.
 
+Test installs from before v0.5 have no upgrade path: remove the old database and volumes and install from scratch (see [deploy/README.md](deploy/README.md#start)).
+
 ### Quick Start
 
 `docker-compose.yml` is for development only: it exposes PostgreSQL, uses a self-signed certificate and exposes plaintext HTTP on port 5174. Do not expose it publicly.

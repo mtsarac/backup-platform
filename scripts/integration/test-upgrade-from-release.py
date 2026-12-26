@@ -40,7 +40,7 @@ class Detect(unittest.TestCase):
     def test_persistence_changes_run(self):
         for path in (
             'backup-backend/src/core/infrastructure/Persistence/PlatformDbContext.cs',
-            'backup-backend/src/core/infrastructure/Persistence/Migrations/20261214122650_Baseline.cs',
+            'backup-backend/src/core/infrastructure/Persistence/Migrations/20261226062204_Baseline.cs',
             'backup-backend/src/core/infrastructure/Scheduling/Schema/quartz-4.7.sql',
             'backup-backend/src/core/infrastructure/Persistence/Schema/baseline-objects.sql',
             'backup-backend/src/core/domain/Backups/BackupRun.cs',

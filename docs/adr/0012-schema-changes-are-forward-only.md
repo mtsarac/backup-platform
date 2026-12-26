@@ -2,7 +2,7 @@
 
 ## Context
 
-The platform stores its data in PostgreSQL and manages the schema with EF Core migrations in `backup-backend/src/core/infrastructure/Persistence/Migrations`. The first migration, `20261214122650_Baseline`, is the baseline of the current model. The API applies migrations at startup through the EF migration bundle in the container entrypoint, and one API instance runs against the database.
+The platform stores its data in PostgreSQL and manages the schema with EF Core migrations in `backup-backend/src/core/infrastructure/Persistence/Migrations`. The first migration, `20261226062204_Baseline`, is the single baseline of the current model. The API applies migrations at startup through the EF migration bundle in the container entrypoint, and one API instance runs against the database.
 
 A deployed database therefore moves forward while an operator may still need to return to the previous image. No written policy said how a migration may change, so this record fixes the schema policy for this release. An upgrade from the previous release's schema to the current one must be provable in CI before a release.
 
@@ -12,7 +12,7 @@ A deployed database therefore moves forward while an operator may still need to 
 
 - A migration runs only in the `Up` direction. The database is never migrated backwards, and a generated `Down` method is not a rollback path.
 - An applied migration is never edited. Once a migration has run on any shared database, its operations, SQL and recorded identity stay as they were, including cosmetic edits. EF Core records applied migration ids, so editing history makes databases diverge silently. A mistake is corrected by a new migration.
-- The baseline is immutable. `20261214122650_Baseline` is never edited, renamed, deleted or regenerated, and migrations are not squashed into it. New schema is a new migration after it.
+- The baseline is immutable from v0.5 onward. Owner decision 2026-12-26 (#1224): before v0.5 there is no backward compatibility, so the earlier migration history was squashed into `20261226062204_Baseline`, and test installs from before v0.5 must be installed from scratch. New schema is a new migration after this baseline.
 - Changes are additive where possible: a new table, a new index, or a new column that is nullable or has a default.
 - A destructive step needs one release of deprecation. Dropping a column or table, renaming one, narrowing a type, or adding a `NOT NULL` column without a default ships only after a release that stopped reading and writing the old shape and marked it deprecated. The destructive migration comes in a later release.
 - Data migrations are idempotent and use a bounded batch size. Running one twice has the same result as running it once, and each statement handles a bounded number of rows, repeated until no rows remain, instead of one long transaction over a whole table. They do not depend on application code that changes later.
@@ -32,7 +32,7 @@ Expand-and-contract, meaning add the new shape, backfill in batches, dual write,
 
 ### Row level security and data migrations
 
-Tenant-owned tables are forced into row level security, and the owning role is subject to it too. A data migration that runs as the owner inside the migration transaction must therefore set the scope it needs, for example `SELECT set_config('app.tenant_id', '<tenant>', true)` per tenant or `SELECT set_config('app.platform_operation', 'on', true)` for a platform-wide change, and it must check the number of changed rows against the number it expected. An unscoped statement sees no rows and changes nothing, so a migration that ignores its row count can report success while doing nothing.
+Tenant-owned tables are forced into row level security, and the owning role is subject to it too. The migration connection starts with `-c app.platform_operation=on` (#1224), so migrations see all rows; a statement that runs without that scope sees no rows and changes nothing, so a migration that ignores its row count can report success silently. A tenant-scoped data migration still sets `SELECT set_config('app.tenant_id', '<tenant>', true)` and checks the number of changed rows against the number it expected.
 
 Stop the API before running a migration: a migration takes table locks, and a concurrent backup or upload completion can hold a lock on the same tables and deadlock with it.
 

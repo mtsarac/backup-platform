@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BackupPlatform.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(PlatformDbContext))]
-    [Migration("20261219135415_StorageAreas")]
-    partial class StorageAreas
+    [Migration("20261226062204_Baseline")]
+    partial class Baseline
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -326,6 +326,12 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
+                    b.Property<DateTimeOffset?>("CertificateExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("CertificateRecordedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("CredentialGeneration")
                         .HasColumnType("integer");
 
@@ -335,6 +341,15 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid?>("InstallationId")
                         .HasColumnType("uuid");
+
+                    b.Property<Guid?>("PendingCertificateCredentialId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("PendingCertificateExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("PendingCertificateRecordedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Software")
                         .IsRequired()
@@ -367,6 +382,8 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.ToTable("agents", null, t =>
                         {
+                            t.HasCheckConstraint("ck_agents_certificate_expiry", "(\"CertificateExpiresAt\" IS NULL) = (\"CertificateRecordedAt\" IS NULL)");
+
                             t.HasCheckConstraint("ck_agents_credential_generation", "(\"Status\" = 1 AND \"CredentialGeneration\" = 0)\nOR (\"Status\" IN (2, 3) AND \"CredentialGeneration\" >= 1)\nOR (\"Status\" = 4 AND \"CredentialGeneration\" >= 0)");
 
                             t.HasCheckConstraint("ck_agents_host_name", "\"HostName\" IS NULL OR \"HostName\" ~ '[^[:space:]]'");
@@ -374,6 +391,8 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_agents_id_nonempty", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
 
                             t.HasCheckConstraint("ck_agents_installation_id", "\"InstallationId\" IS NULL OR \"InstallationId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_agents_pending_certificate_expiry", "(\"PendingCertificateExpiresAt\" IS NULL) = (\"PendingCertificateRecordedAt\" IS NULL) AND (\"PendingCertificateExpiresAt\" IS NULL) = (\"PendingCertificateCredentialId\" IS NULL)");
 
                             t.HasCheckConstraint("ck_agents_status", "\"Status\" BETWEEN 1 AND 4");
 
@@ -471,6 +490,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("AcceptedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal?>("AnchorBaseLsn")
+                        .HasColumnType("numeric(25,0)");
+
                     b.Property<string>("AppliedOptionsJson")
                         .IsRequired()
                         .HasMaxLength(16384)
@@ -484,9 +506,15 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("AttemptId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("BackupFinishedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("BackupType")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<Guid?>("ChainId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("ChecksumAlgorithm")
                         .IsRequired()
@@ -495,6 +523,12 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DatabaseFamilyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("DifferentialBaseLsn")
+                        .HasColumnType("numeric(25,0)");
 
                     b.Property<string>("EncryptionKeyId")
                         .HasMaxLength(32)
@@ -511,6 +545,12 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasMaxLength(4096)
                         .HasColumnType("character varying(4096)");
 
+                    b.Property<decimal?>("FirstLsn")
+                        .HasColumnType("numeric(25,0)");
+
+                    b.Property<decimal?>("ForkPointLsn")
+                        .HasColumnType("numeric(25,0)");
+
                     b.Property<string>("Format")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -518,11 +558,24 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasDefaultValue("v1-plain");
 
-                    b.Property<DateTimeOffset?>("RetentionAppliedAt")
+                    b.Property<bool?>("HasBulkLoggedData")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("IsCopyOnly")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("LastLsn")
+                        .HasColumnType("numeric(25,0)");
+
+                    b.Property<DateTimeOffset?>("LastValidRestoreTime")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTimeOffset?>("RetentionExpiresAt")
-                        .HasColumnType("timestamp with time zone");
+                    b.Property<Guid?>("RecoveryForkId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RecoveryModel")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<TimeSpan>("RetentionGracePeriod")
                         .ValueGeneratedOnAdd()
@@ -540,18 +593,21 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("SourceDatabaseName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<string>("SourceMetadataJson")
                         .IsRequired()
                         .HasMaxLength(16384)
                         .HasColumnType("character varying(16384)");
 
+                    b.Property<int?>("SourceUtcOffsetMinutes")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("TenantId")
                         .IsConcurrencyToken()
                         .HasColumnType("uuid");
-
-                    b.Property<bool>("_sealed")
-                        .HasColumnType("boolean")
-                        .HasColumnName("Sealed");
 
                     b.Property<uint>("xmin")
                         .IsConcurrencyToken()
@@ -561,24 +617,24 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("RetentionExpiresAt")
-                        .HasDatabaseName("ix_backup_artifacts_retention_due")
-                        .HasFilter("\"RetentionExpiresAt\" IS NOT NULL AND \"RetentionPinnedAt\" IS NULL AND \"RetentionAppliedAt\" IS NULL");
-
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("AttemptId", "TenantId");
+
+                    b.HasIndex("ChainId", "TenantId");
 
                     b.HasIndex("TenantId", "AttemptId")
                         .IsUnique();
 
+                    b.HasIndex("TenantId", "ChainId");
+
                     b.ToTable("backup_artifacts", null, t =>
                         {
+                            t.HasCheckConstraint("ck_backup_artifact_chain_lsn", "(\"FirstLsn\" IS NULL AND \"LastLsn\" IS NULL AND \"AnchorBaseLsn\" IS NULL AND \"DifferentialBaseLsn\" IS NULL AND \"ForkPointLsn\" IS NULL AND \"DatabaseFamilyId\" IS NULL AND \"RecoveryForkId\" IS NULL AND \"BackupFinishedAt\" IS NULL AND \"RecoveryModel\" IS NULL AND \"SourceDatabaseName\" IS NULL) OR (\"FirstLsn\" >= 0 AND \"LastLsn\" >= \"FirstLsn\" AND (\"AnchorBaseLsn\" IS NULL OR \"AnchorBaseLsn\" >= 0) AND (\"DifferentialBaseLsn\" IS NULL OR \"DifferentialBaseLsn\" >= 0) AND (\"ForkPointLsn\" IS NULL OR \"ForkPointLsn\" >= 0) AND \"BackupFinishedAt\" IS NOT NULL AND \"RecoveryModel\" IS NOT NULL AND \"SourceDatabaseName\" IS NOT NULL)");
+
                             t.HasCheckConstraint("ck_backup_artifact_checksums", "\"ChecksumAlgorithm\" = 'sha256' AND \"SourceChecksum\" ~ '^[0-9a-f]{64}$' AND \"ArtifactChecksum\" ~ '^[0-9a-f]{64}$'");
 
                             t.HasCheckConstraint("ck_backup_artifact_encryption", "(\"Format\" = 'v1-plain' AND \"EncryptionKeyId\" IS NULL AND \"EncryptionKeyVersion\" IS NULL AND \"EncryptionWrappedDekBase64\" IS NULL AND \"EncryptionRecipientsJson\" IS NULL) OR (\"Format\" = 'v2-bpe' AND \"EncryptionKeyId\" IS NOT NULL AND \"EncryptionKeyVersion\" >= 1 AND \"EncryptionWrappedDekBase64\" IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_backup_artifact_retention", "\"RetentionGracePeriod\" BETWEEN interval '1 second' AND interval '365 days' AND (\"RetentionExpiresAt\" IS NULL OR (\"AcceptedAt\" IS NOT NULL AND \"RetentionExpiresAt\" > \"AcceptedAt\"))");
+                            t.HasCheckConstraint("ck_backup_artifact_retention", "\"RetentionGracePeriod\" BETWEEN interval '1 second' AND interval '365 days'");
 
                             t.HasCheckConstraint("ck_backup_artifact_size", "\"SizeBytes\" > 0");
 
@@ -641,6 +697,87 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.ToTable("backup_capacity_reservations", null, t =>
                         {
                             t.HasCheckConstraint("ck_backup_capacity_reservations_ids", "\"AttemptId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"AgentId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                        });
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Backups.BackupChain", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AdmissionState")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("AgentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AnchorArtifactId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BrokenReason")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DatabaseFamilyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DatabaseName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("LastMemberAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobId", "TenantId");
+
+                    b.HasIndex("TenantId", "AnchorArtifactId");
+
+                    b.HasIndex("TenantId", "JobId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_backup_chains_tenant_job_latest");
+
+                    b.HasIndex("TenantId", "JobId", "DatabaseName", "CreatedAt")
+                        .HasDatabaseName("ix_backup_chains_newest_active")
+                        .HasFilter("\"AdmissionState\" = 'Active'");
+
+                    b.ToTable("backup_chains", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_backup_chains_closed", "(\"AdmissionState\" = 'Active' AND \"ClosedAt\" IS NULL) OR (\"AdmissionState\" <> 'Active' AND \"ClosedAt\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_backup_chains_family", "\"DatabaseFamilyId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_backup_chains_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_backup_chains_reason", "(\"AdmissionState\" = 'Broken' AND \"BrokenReason\" IS NOT NULL) OR (\"AdmissionState\" <> 'Broken' AND \"BrokenReason\" IS NULL)");
+
+                            t.HasCheckConstraint("ck_backup_chains_state", "\"AdmissionState\" IN ('Active','Closed','Broken')");
+
+                            t.HasCheckConstraint("ck_backup_chains_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_backup_chains_timestamps", "\"LastMemberAt\" >= \"CreatedAt\" AND (\"ClosedAt\" IS NULL OR \"ClosedAt\" >= \"CreatedAt\")");
                         });
                 });
 
@@ -759,8 +896,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasAlternateKey("Id", "TenantId");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("AttemptId", "TenantId");
 
                     b.HasIndex("TenantId", "RunId");
@@ -775,6 +910,8 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_backup_destination_outcome_times", "\"CompletedAt\" >= \"StartedAt\"");
 
                             t.HasCheckConstraint("ck_backup_destination_outcome_verified", "(\"State\" = 'Verified') = (\"ReplicaId\" IS NOT NULL) AND (\"State\" <> 'Verified' OR (\"FailureCode\" IS NULL AND \"Upload\" = 'Succeeded' AND \"Verification\" = 'Verified' AND \"Key\" IS NOT NULL)) AND (\"State\" = 'Verified' OR (\"FailureCode\" IS NOT NULL AND \"Verification\" <> 'Verified')) AND (NOT \"ObjectMayRemain\" OR (\"State\" <> 'Verified' AND \"Key\" IS NOT NULL AND \"Upload\" = 'Succeeded'))");
+
+                            t.HasCheckConstraint("ck_backup_destination_outcomes_execution_location", "\"ExecutionLocation\" IN ('Backend','Agent')");
 
                             t.HasCheckConstraint("ck_backup_destination_outcomes_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
 
@@ -792,10 +929,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("ArchivedAt")
                         .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("BackupType")
-                        .IsRequired()
-                        .HasColumnType("text");
 
                     b.Property<string>("Configuration")
                         .IsRequired()
@@ -877,59 +1010,24 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                                 .HasColumnName("RetryMaxDelay");
                         });
 
-                    b.ComplexProperty(typeof(Dictionary<string, object>), "Schedule", "BackupPlatform.Domain.Backups.BackupJob.Schedule#BackupSchedule", b1 =>
-                        {
-                            b1.Property<string>("CronExpression")
-                                .IsRequired()
-                                .HasMaxLength(128)
-                                .HasColumnType("character varying(128)")
-                                .HasColumnName("ScheduleCron");
-
-                            b1.Property<DateTimeOffset>("EffectiveFrom")
-                                .HasColumnType("timestamp with time zone")
-                                .HasColumnName("ScheduleEffectiveFrom");
-
-                            b1.Property<bool>("Enabled")
-                                .HasColumnType("boolean")
-                                .HasColumnName("ScheduleEnabled");
-
-                            b1.Property<TimeSpan>("MissedRunGracePeriod")
-                                .HasColumnType("interval")
-                                .HasColumnName("ScheduleMissedRunGrace");
-
-                            b1.Property<string>("TimeZoneId")
-                                .IsRequired()
-                                .HasMaxLength(64)
-                                .HasColumnType("character varying(64)")
-                                .HasColumnName("ScheduleTimeZone");
-                        });
-
                     b.HasKey("Id");
-
-                    b.HasIndex("TenantId");
 
                     b.HasIndex("AgentId", "TenantId");
 
                     b.HasIndex("TenantId", "AgentId");
-
-                    b.HasIndex("TenantId", "Id")
-                        .HasDatabaseName("ix_backup_jobs_scheduled")
-                        .HasFilter("\"Enabled\" AND \"ScheduleEnabled\"");
 
                     b.HasIndex("TenantId", "IdempotencyKey")
                         .IsUnique();
 
                     b.ToTable("backup_jobs", null, t =>
                         {
-                            t.HasCheckConstraint("ck_backup_job_policy", "\"BackupType\" IN ('Full','Differential','TransactionLog') AND \"OverlapPolicy\" IN ('Skip','Queue')");
+                            t.HasCheckConstraint("ck_backup_job_policy", "\"OverlapPolicy\" IN ('Skip','Queue')");
 
                             t.HasCheckConstraint("ck_backup_jobs_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
 
                             t.HasCheckConstraint("ck_backup_jobs_retention_policy", "\"RetentionKeepFor\" BETWEEN interval '1 second' AND interval '3650 days' AND \"RetentionDeleteGrace\" BETWEEN interval '1 second' AND interval '365 days'");
 
                             t.HasCheckConstraint("ck_backup_jobs_retry_policy", "\"RetryMaxAttempts\" BETWEEN 1 AND 10 AND \"RetryInitialDelay\" >= interval '1 second' AND \"RetryMaxDelay\" >= \"RetryInitialDelay\" AND \"RetryMaxDelay\" <= interval '24 hours' AND \"RetryBackoff\" IN (1,2) AND \"RetryJitter\" BETWEEN 0 AND 1");
-
-                            t.HasCheckConstraint("ck_backup_jobs_schedule", "(\"ScheduleEnabled\" IS NULL AND \"ScheduleCron\" IS NULL AND \"ScheduleTimeZone\" IS NULL AND \"ScheduleMissedRunGrace\" IS NULL AND \"ScheduleEffectiveFrom\" IS NULL) OR (\"ScheduleEnabled\" IS NOT NULL AND \"ScheduleCron\" IS NOT NULL AND \"ScheduleTimeZone\" IS NOT NULL AND \"ScheduleMissedRunGrace\" IS NOT NULL AND \"ScheduleEffectiveFrom\" IS NOT NULL AND \"ScheduleMissedRunGrace\" BETWEEN interval '1 minute' AND interval '7 days')");
 
                             t.HasCheckConstraint("ck_backup_jobs_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                         });
@@ -968,7 +1066,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasAlternateKey("Id", "TenantId");
 
-                    b.HasIndex("TenantId");
+                    b.HasIndex("At")
+                        .HasDatabaseName("ix_backup_lifecycle_facts_failed_at")
+                        .HasFilter("\"Kind\" = 'BackupRunFailed'");
 
                     b.HasIndex("AttemptId", "TenantId");
 
@@ -1134,8 +1234,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_backup_replicas_delete_failed")
                         .HasFilter("\"Status\" = 'DeleteFailed'");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("StorageProvider", "Key")
                         .HasDatabaseName("ix_backup_replicas_location");
 
@@ -1172,7 +1270,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_backup_replica_executor", "(\"DeleteAgentId\" IS NULL OR \"DeleteAgentId\" <> '00000000-0000-0000-0000-000000000000'::uuid) AND ((\"ExecutionLocation\" = 'Backend' AND \"OwningAgentId\" IS NULL AND (\"StorageProvider\" IN ('sftp','google-drive') OR (\"DeleteOperationId\" IS NULL AND \"DeleteCompletionToken\" IS NULL AND \"DeleteAgentId\" IS NULL))) OR (\"ExecutionLocation\" = 'Agent' AND \"StorageProvider\" = 'local' AND \"OwningAgentId\" IS NOT NULL AND \"OwningAgentId\" <> '00000000-0000-0000-0000-000000000000'::uuid))");
 
-                            t.HasCheckConstraint("ck_backup_replica_lifecycle", "(\"DeleteReason\" IS NULL OR \"DeleteReason\" IN ('RetentionExpired','Manual','PlanExpired')) AND (\"DeleteRequestedByUserId\" IS NULL OR \"DeleteReason\" = 'Manual') AND ((\"Status\" IN ('Available','Quarantined') AND \"DeleteRequestedAt\" IS NULL AND \"DeleteReason\" IS NULL AND \"DeleteAfter\" IS NULL AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteFailureCode\" IS NULL AND \"DeletedAt\" IS NULL AND \"DeleteAttempts\" = 0) OR (\"Status\" = 'DeletePending' AND \"DeleteRequestedAt\" IS NOT NULL AND \"DeleteReason\" IS NOT NULL AND \"DeleteAfter\" IS NOT NULL AND \"DeleteAfter\" >= \"DeleteRequestedAt\" AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteFailureCode\" IS NULL AND \"DeletedAt\" IS NULL AND \"DeleteAttempts\" = 0) OR (\"Status\" = 'Deleting' AND \"DeleteRequestedAt\" IS NOT NULL AND \"DeleteReason\" IS NOT NULL AND \"DeleteAfter\" IS NOT NULL AND \"DeletedAt\" IS NULL AND ((\"DeleteLeaseToken\" IS NOT NULL AND \"DeleteLeaseOwner\" IS NOT NULL AND \"DeleteLeaseExpiresAt\" IS NOT NULL AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteAttempts\" >= 1 AND (\"ExecutionLocation\" = 'Backend' OR (\"DeleteOperationId\" IS NOT NULL AND \"DeleteFailureCode\" IS NULL))) OR ((\"ExecutionLocation\" = 'Agent' OR (\"ExecutionLocation\" = 'Backend' AND \"StorageProvider\" IN ('sftp','google-drive'))) AND \"DeleteOperationId\" IS NOT NULL AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteNextAttemptAt\" IS NOT NULL AND \"DeleteFailureCode\" = 'agent_unavailable' AND \"DeleteAttempts\" >= 0))) OR (\"Status\" = 'DeleteFailed' AND \"DeleteRequestedAt\" IS NOT NULL AND \"DeleteReason\" IS NOT NULL AND \"DeleteAfter\" IS NOT NULL AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteFailureCode\" IS NOT NULL AND \"DeletedAt\" IS NULL AND (\"DeleteAttempts\" >= 1 OR (\"DeleteAttempts\" = 0 AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteFailureCode\" IN ('agent_unavailable','agent_revoked') AND (\"ExecutionLocation\" = 'Agent' OR (\"ExecutionLocation\" = 'Backend' AND \"StorageProvider\" IN ('sftp','google-drive')))))) OR (\"Status\" = 'Deleted' AND \"DeleteRequestedAt\" IS NOT NULL AND \"DeleteReason\" IS NOT NULL AND \"DeletedAt\" IS NOT NULL AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteFailureCode\" IS NULL AND \"DeleteAttempts\" >= 1))");
+                            t.HasCheckConstraint("ck_backup_replica_lifecycle", "(\"DeleteReason\" IS NULL OR \"DeleteReason\" IN ('RetentionExpired','Manual','PlanExpired','TenantDeleted')) AND (\"DeleteRequestedByUserId\" IS NULL OR \"DeleteReason\" = 'Manual') AND ((\"Status\" IN ('Available','Quarantined') AND \"DeleteRequestedAt\" IS NULL AND \"DeleteReason\" IS NULL AND \"DeleteAfter\" IS NULL AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteFailureCode\" IS NULL AND \"DeletedAt\" IS NULL AND \"DeleteAttempts\" = 0) OR (\"Status\" = 'DeletePending' AND \"DeleteRequestedAt\" IS NOT NULL AND \"DeleteReason\" IS NOT NULL AND \"DeleteAfter\" IS NOT NULL AND \"DeleteAfter\" >= \"DeleteRequestedAt\" AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteFailureCode\" IS NULL AND \"DeletedAt\" IS NULL AND \"DeleteAttempts\" = 0) OR (\"Status\" = 'Deleting' AND \"DeleteRequestedAt\" IS NOT NULL AND \"DeleteReason\" IS NOT NULL AND \"DeleteAfter\" IS NOT NULL AND \"DeletedAt\" IS NULL AND ((\"DeleteLeaseToken\" IS NOT NULL AND \"DeleteLeaseOwner\" IS NOT NULL AND \"DeleteLeaseExpiresAt\" IS NOT NULL AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteAttempts\" >= 1 AND (\"ExecutionLocation\" = 'Backend' OR (\"DeleteOperationId\" IS NOT NULL AND \"DeleteFailureCode\" IS NULL))) OR ((\"ExecutionLocation\" = 'Agent' OR (\"ExecutionLocation\" = 'Backend' AND \"StorageProvider\" IN ('sftp','google-drive'))) AND \"DeleteOperationId\" IS NOT NULL AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteNextAttemptAt\" IS NOT NULL AND \"DeleteFailureCode\" = 'agent_unavailable' AND \"DeleteAttempts\" >= 0))) OR (\"Status\" = 'DeleteFailed' AND \"DeleteRequestedAt\" IS NOT NULL AND \"DeleteReason\" IS NOT NULL AND \"DeleteAfter\" IS NOT NULL AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteFailureCode\" IS NOT NULL AND \"DeletedAt\" IS NULL AND (\"DeleteAttempts\" >= 1 OR (\"DeleteAttempts\" = 0 AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteFailureCode\" IN ('agent_unavailable','agent_revoked') AND (\"ExecutionLocation\" = 'Agent' OR (\"ExecutionLocation\" = 'Backend' AND \"StorageProvider\" IN ('sftp','google-drive')))))) OR (\"Status\" = 'Deleted' AND \"DeleteRequestedAt\" IS NOT NULL AND \"DeleteReason\" IS NOT NULL AND \"DeletedAt\" IS NOT NULL AND \"DeleteLeaseToken\" IS NULL AND \"DeleteLeaseOwner\" IS NULL AND \"DeleteLeaseExpiresAt\" IS NULL AND \"DeleteNextAttemptAt\" IS NULL AND \"DeleteFailureCode\" IS NULL AND \"DeleteAttempts\" >= 1))");
 
                             t.HasCheckConstraint("ck_backup_replica_size", "\"SizeBytes\" > 0");
 
@@ -1318,8 +1416,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("AgentId", "TenantId");
 
                     b.HasIndex("ClaimDeadline", "Id")
@@ -1336,20 +1432,24 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("\"OverlapPolicy\" = 'Skip' AND \"Status\" IN (1,2,3,8,9)");
 
+                    b.HasIndex("TenantId", "JobId", "CompletedAt")
+                        .HasDatabaseName("ix_backup_runs_last_success")
+                        .HasFilter("\"Status\" = 4");
+
                     b.HasIndex("TenantId", "JobId", "CreatedAt");
 
                     b.HasIndex("TenantId", "JobId", "IdempotencyKey")
                         .IsUnique();
-
-                    b.HasIndex("TenantId", "JobId", "ScheduledOccurrence")
-                        .IsUnique()
-                        .HasFilter("\"ScheduledOccurrence\" IS NOT NULL");
 
                     b.HasIndex("TenantId", "SizeAnomalyStatus", "CompletedAt");
 
                     b.HasIndex("TenantId", "Status", "CreatedAt");
 
                     b.HasIndex("TenantId", "AgentId", "Status", "CreatedAt");
+
+                    b.HasIndex("TenantId", "JobId", "BackupType", "ScheduledOccurrence")
+                        .IsUnique()
+                        .HasFilter("\"ScheduledOccurrence\" IS NOT NULL");
 
                     b.ToTable("backup_runs", null, t =>
                         {
@@ -1368,6 +1468,8 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_backup_runs_retry_schedule", "(\"Status\" = 8) = (\"NextAttemptAt\" IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_backup_runs_retry_state", "\"RetryState\" BETWEEN 0 AND 3 AND ((\"Status\" = 8) = (\"RetryState\" = 1))");
+
+                            t.HasCheckConstraint("ck_backup_runs_size_anomaly_status", "\"SizeAnomalyStatus\" IS NULL OR \"SizeAnomalyStatus\" IN ('BaselinePending','Normal','SizeAnomalyWarning')");
 
                             t.HasCheckConstraint("ck_backup_runs_status", "\"Status\" BETWEEN 1 AND 9");
 
@@ -1473,8 +1575,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("\"LeaseToken\" IS NOT NULL");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("AgentId", "TenantId");
 
                     b.HasIndex("RunId", "TenantId");
@@ -1513,6 +1613,11 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("BackupType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<DateTimeOffset>("DecidedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1553,8 +1658,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasIndex("DecidedAt")
                         .HasDatabaseName("ix_backup_occurrences_decided");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("JobId", "TenantId");
 
                     b.HasIndex("RunId", "TenantId");
@@ -1563,14 +1666,16 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("\"Outcome\" = 'RunCreated'");
 
-                    b.HasIndex("TenantId", "JobId", "ScheduledAt")
+                    b.HasIndex("TenantId", "JobId", "BackupType", "ScheduledAt")
                         .IsUnique();
 
                     b.ToTable("backup_schedule_occurrences", null, t =>
                         {
-                            t.HasCheckConstraint("ck_backup_occurrence_outcome", "\"Outcome\" IN ('RunCreated','SkippedOverlap','MissedGraceExpired','MissedSuperseded','JobDisabled','AdmissionDenied')");
+                            t.HasCheckConstraint("ck_backup_occurrence_outcome", "\"Outcome\" IN ('RunCreated','SkippedOverlap','MissedGraceExpired','MissedSuperseded','JobDisabled','AdmissionDenied','SkippedNoChain')");
 
                             t.HasCheckConstraint("ck_backup_occurrence_run", "(\"Outcome\" IN ('RunCreated','SkippedOverlap')) = (\"RunId\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_backup_occurrence_type", "\"BackupType\" IN ('Full','Differential','TransactionLog')");
 
                             t.HasCheckConstraint("ck_backup_schedule_occurrences_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
 
@@ -1620,15 +1725,11 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasAlternateKey("Id", "TenantId");
-
                     b.HasIndex("CreatedByUserId");
 
                     b.HasIndex("ExpiresAtUtc");
 
                     b.HasIndex("RevokedByUserId");
-
-                    b.HasIndex("TenantId");
 
                     b.HasIndex("ArtifactId", "TenantId");
 
@@ -1793,7 +1894,12 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ProfileId");
 
-                    b.ToTable("bandwidth_profile_assignments", (string)null);
+                    b.HasIndex("ProfileId", "TenantId");
+
+                    b.ToTable("bandwidth_profile_assignments", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_bandwidth_profile_assignments_scope", "\"Scope\" IN ('Tenant','Agent','Job')");
+                        });
                 });
 
             modelBuilder.Entity("BackupPlatform.Domain.Backups.ReplicaRepairOperation", b =>
@@ -1931,6 +2037,58 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_replica_repair_operations_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
 
                             t.HasCheckConstraint("ck_replica_repair_operations_terminal", "(\"Status\" IN ('Succeeded','Failed','Cancelled')) = (\"CompletedAt\" IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Backups.ReplicaRepairRefusal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ArtifactId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTimeOffset>("RefusedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("StorageConnectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("StorageProvider")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("Id", "TenantId");
+
+                    b.HasIndex("ArtifactId", "TenantId");
+
+                    b.HasIndex("TenantId", "ArtifactId", "StorageConnectionId", "StorageProvider")
+                        .IsUnique()
+                        .HasDatabaseName("ux_replica_repair_refusals");
+
+                    b.ToTable("replica_repair_refusals", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_replica_repair_refusals_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_replica_repair_refusals_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                         });
                 });
 
@@ -2173,6 +2331,8 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.ToTable("upload_bandwidth_limits", null, t =>
                         {
                             t.HasCheckConstraint("ck_upload_bandwidth_limits_range", "\"BytesPerSecond\" BETWEEN 16000 AND 100000000000");
+
+                            t.HasCheckConstraint("ck_upload_bandwidth_limits_scope", "\"Scope\" IN ('Tenant','Agent','Job')");
                         });
                 });
 
@@ -2209,6 +2369,10 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Presence")
                         .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("RecoveryModel")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
@@ -2587,13 +2751,11 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_download_sessions_active")
                         .HasFilter("\"ReleasedAt\" IS NULL");
 
-                    b.HasIndex("ShareId");
-
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("ArtifactId", "TenantId");
 
                     b.HasIndex("ReplicaId", "TenantId");
+
+                    b.HasIndex("ShareId", "TenantId");
 
                     b.HasIndex("TenantId", "AgentId", "State");
 
@@ -2612,6 +2774,315 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_download_sessions_state", "\"State\" IN ('Preparing','Ready','Streaming','Completed','Failed','Cancelled')");
 
                             t.HasCheckConstraint("ck_download_sessions_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                        });
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Monitoring.PlatformAlertCondition", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Activations")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<DateTimeOffset?>("LastNotifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("LastNotifiedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("LastObservedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("LastObservedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("Notified")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("NotifiedSeverity")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("SubjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SubjectKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("SubjectName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("SuppressedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique()
+                        .HasDatabaseName("ux_platform_alert_conditions_key");
+
+                    b.HasIndex("ResolvedAt")
+                        .HasDatabaseName("ix_platform_alert_conditions_resolved");
+
+                    b.HasIndex("Kind", "State")
+                        .HasDatabaseName("ix_platform_alert_conditions_state");
+
+                    b.ToTable("platform_alert_conditions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_platform_alert_conditions_activations", "\"Activations\" >= 0 AND \"Sequence\" >= 0 AND \"SuppressedCount\" >= 0");
+
+                            t.HasCheckConstraint("ck_platform_alert_conditions_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_platform_alert_conditions_key", "length(\"Key\") BETWEEN 1 AND 200");
+
+                            t.HasCheckConstraint("ck_platform_alert_conditions_kind", "\"Kind\" IN ('AreaCapacity','SilentAgents','CertificateExpiry','DeletionStopped')");
+
+                            t.HasCheckConstraint("ck_platform_alert_conditions_severity", "\"Severity\" IN ('Info','Warning','Critical') AND \"NotifiedSeverity\" IN ('Info','Warning','Critical')");
+
+                            t.HasCheckConstraint("ck_platform_alert_conditions_state", "\"State\" IN ('Active','Resolved')");
+                        });
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Monitoring.PlatformAlertDelivery", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ConditionKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("EventKey")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<DateTimeOffset?>("LastAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("LeaseExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LeaseOwner")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Recipient")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Transport")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_platform_alert_deliveries_created");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_platform_alert_deliveries_key");
+
+                    b.HasIndex("LeaseExpiresAt")
+                        .HasDatabaseName("ix_platform_alert_deliveries_lease")
+                        .HasFilter("\"Status\" = 'InProgress'");
+
+                    b.HasIndex("NextAttemptAt")
+                        .HasDatabaseName("ix_platform_alert_deliveries_due")
+                        .HasFilter("\"Status\" = 'Pending'");
+
+                    b.HasIndex("Transport", "CreatedAt")
+                        .HasDatabaseName("ix_platform_alert_deliveries_cap");
+
+                    b.ToTable("platform_alert_deliveries", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_platform_alert_deliveries_attempts", "\"AttemptCount\" >= 0");
+
+                            t.HasCheckConstraint("ck_platform_alert_deliveries_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_platform_alert_deliveries_severity", "\"Severity\" IN ('Info','Warning','Critical')");
+
+                            t.HasCheckConstraint("ck_platform_alert_deliveries_state", "(\"Status\" = 'Pending' AND \"NextAttemptAt\" IS NOT NULL AND \"LeaseOwner\" IS NULL AND \"CompletedAt\" IS NULL) OR (\"Status\" = 'InProgress' AND \"LeaseOwner\" IS NOT NULL AND \"LeaseExpiresAt\" IS NOT NULL AND \"CompletedAt\" IS NULL) OR (\"Status\" IN ('Sent','Failed','Suppressed','Cancelled') AND \"NextAttemptAt\" IS NULL AND \"LeaseOwner\" IS NULL AND \"CompletedAt\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_platform_alert_deliveries_status", "\"Status\" IN ('Pending','InProgress','Sent','Failed','Suppressed','Cancelled')");
+
+                            t.HasCheckConstraint("ck_platform_alert_deliveries_transport", "\"Transport\" IN ('email','webhook')");
+                        });
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Monitoring.PlatformAlertSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("HourlyCap")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("RecoveryNotificationsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("ReminderHours")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("platform_alert_settings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_platform_alert_settings_ranges", "\"ReminderHours\" BETWEEN 0 AND 168 AND \"HourlyCap\" BETWEEN 1 AND 200");
+
+                            t.HasCheckConstraint("ck_platform_alert_settings_singleton", "\"Id\" = 1");
+                        });
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Monitoring.PlatformFailedRunDigestEntry", b =>
+                {
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("TerminalStatus")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("AttemptNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TerminalReason")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.HasKey("RunId", "TerminalStatus", "AttemptNumber");
+
+                    b.HasIndex("CompletedAt")
+                        .HasDatabaseName("ix_platform_failed_run_digest_entries_completed");
+
+                    b.ToTable("platform_failed_run_digest_entries", (string)null);
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Monitoring.PlatformFailedRunDigestState", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("LastDigestAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("WatermarkAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("platform_failed_run_digest_state", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_platform_failed_run_digest_state_singleton", "\"Id\" = 1");
                         });
                 });
 
@@ -2734,8 +3205,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasAlternateKey("Id", "TenantId");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("TenantId", "NormalizedName")
                         .IsUnique()
                         .HasDatabaseName("ux_notification_channels_name");
@@ -2841,8 +3310,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasAlternateKey("Id", "TenantId");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("TenantId", "Key")
                         .IsUnique()
                         .HasDatabaseName("ux_notification_conditions_key");
@@ -2947,8 +3414,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasIndex("NextAttemptAt")
                         .HasDatabaseName("ix_notification_deliveries_due")
                         .HasFilter("\"Status\" = 'Pending'");
-
-                    b.HasIndex("TenantId");
 
                     b.HasIndex("EventId", "ChannelId")
                         .IsUnique()
@@ -3177,7 +3642,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.ToTable("notification_transport_settings", null, t =>
                         {
-                            t.HasCheckConstraint("ck_notification_transport_settings_key", "\"Key\" IN ('email','sms')");
+                            t.HasCheckConstraint("ck_notification_transport_settings_key", "\"Key\" IN ('email','sms','webhook')");
 
                             t.HasCheckConstraint("ck_notification_transport_settings_secret", "(\"SecretReference\" IS NULL) = (\"SecretUpdatedAt\" IS NULL)");
                         });
@@ -3199,6 +3664,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("RecognizedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uuid");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
@@ -3301,8 +3769,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasIndex("LeaseToken")
                         .IsUnique()
                         .HasFilter("\"LeaseToken\" IS NOT NULL");
-
-                    b.HasIndex("TenantId");
 
                     b.HasIndex("AgentId", "TenantId");
 
@@ -3554,8 +4020,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("AgentId", "TenantId");
 
                     b.HasIndex("ArtifactId", "TenantId");
@@ -3666,8 +4130,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasAlternateKey("Id", "TenantId");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("ArtifactId", "TenantId");
 
                     b.HasIndex("OperationId", "TenantId");
@@ -3695,6 +4157,50 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BackupPlatform.Domain.Restores.RestorePlanPrecheck", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Plan")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid?>("SupersededByPrecheckId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("Id", "TenantId");
+
+                    b.HasIndex("JobId", "TenantId");
+
+                    b.HasIndex("TenantId", "JobId", "CreatedAt");
+
+                    b.ToTable("restore_plan_prechecks", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_restore_plan_prechecks_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_restore_plan_prechecks_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                        });
+                });
+
             modelBuilder.Entity("BackupPlatform.Domain.Restores.RestoreReplicaPin", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3705,6 +4211,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("OperationId")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("integer");
 
                     b.Property<DateTimeOffset?>("ReleasedAt")
                         .HasColumnType("timestamp with time zone");
@@ -3732,10 +4241,12 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId");
 
-                    b.HasIndex("OperationId", "TenantId")
-                        .IsUnique();
+                    b.HasIndex("OperationId", "TenantId");
 
                     b.HasIndex("ReplicaId", "TenantId");
+
+                    b.HasIndex("OperationId", "Ordinal", "TenantId")
+                        .IsUnique();
 
                     b.ToTable("restore_replica_pins", null, t =>
                         {
@@ -4023,9 +4534,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasAlternateKey("Id", "TenantId");
 
-                    b.HasIndex("ConnectionId");
-
-                    b.HasIndex("TenantId");
+                    b.HasIndex("ConnectionId", "TenantId");
 
                     b.HasIndex("TenantId", "ConnectionId", "ReportedAt")
                         .HasDatabaseName("ix_storage_capacity_snapshots_connection");
@@ -4091,8 +4600,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasAlternateKey("Id", "TenantId");
-
-                    b.HasIndex("TenantId");
 
                     b.HasIndex("ConnectionId", "TenantId");
 
@@ -4204,8 +4711,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasAlternateKey("Id", "TenantId", "ProviderType")
                         .HasName("ak_storage_connections_target");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("Ownership", "ProviderType")
                         .HasDatabaseName("ix_storage_connections_ownership");
 
@@ -4235,6 +4740,152 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_storage_connections_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
 
                             t.HasCheckConstraint("ck_storage_connections_test", "(\"LastTestStatus\" IS NULL) = (\"LastTestedAt\" IS NULL) AND (\"LastTestStatus\" IS NULL OR \"LastTestStatus\" IN ('Succeeded','Failed','NotTestable'))");
+                        });
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Storage.WorkspaceFence", b =>
+                {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AcquiredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("WorkspaceId");
+
+                    b.ToTable("workspace_fences", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_workspace_fences_workspace", "\"WorkspaceId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                        });
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Storage.WorkspaceMountAccess", b =>
+                {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("EnabledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("WorkspaceId");
+
+                    b.ToTable("workspace_mount_access", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_workspace_mount_access_workspace", "\"WorkspaceId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                        });
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Storage.WorkspaceMove", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CleanupState")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("CommittedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("CopiedBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Phase")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("ReservedBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("SourceAreaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("StagingIdentity")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TargetAreaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("TotalBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("VerifiedBytes")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceAreaId")
+                        .HasDatabaseName("ix_workspace_moves_source");
+
+                    b.HasIndex("TargetAreaId")
+                        .HasDatabaseName("ix_workspace_moves_target");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_workspace_moves_active")
+                        .HasFilter("\"State\" NOT IN (6, 7)");
+
+                    b.ToTable("workspace_moves", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_workspace_moves_areas", "\"SourceAreaId\" <> \"TargetAreaId\"");
+
+                            t.HasCheckConstraint("ck_workspace_moves_bytes", "\"CopiedBytes\" >= 0 AND \"VerifiedBytes\" >= 0 AND \"ReservedBytes\" >= 0 AND \"CopiedBytes\" <= \"TotalBytes\" AND \"VerifiedBytes\" <= \"TotalBytes\" AND \"ReservedBytes\" <= \"TotalBytes\"");
+
+                            t.HasCheckConstraint("ck_workspace_moves_workspace", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                        });
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Storage.WorkspaceStorageBinding", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("StorageAreaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("TenantId");
+
+                    b.HasIndex("StorageAreaId")
+                        .HasDatabaseName("ix_workspace_storage_bindings_area");
+
+                    b.ToTable("workspace_storage_bindings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_workspace_storage_bindings_area", "\"StorageAreaId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_workspace_storage_bindings_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                         });
                 });
 
@@ -4320,11 +4971,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(false);
 
                     b.Property<bool>("IsNoMembershipDisabled")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(false);
-
-                    b.Property<bool>("IsSecurityDisabled")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
@@ -4623,8 +5269,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("UserId");
 
                     b.HasIndex("UserId", "CodeHash");
 
@@ -5218,6 +5862,12 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("Id", "TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("BackupPlatform.Domain.Backups.BackupChain", null)
+                        .WithMany()
+                        .HasForeignKey("ChainId", "TenantId")
+                        .HasPrincipalKey("Id", "TenantId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("BackupPlatform.Domain.Backups.BackupCapacityReservation", b =>
@@ -5227,6 +5877,22 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasForeignKey("AttemptId", "TenantId")
                         .HasPrincipalKey("Id", "TenantId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Backups.BackupChain", b =>
+                {
+                    b.HasOne("BackupPlatform.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BackupPlatform.Domain.Backups.BackupJob", null)
+                        .WithMany()
+                        .HasForeignKey("JobId", "TenantId")
+                        .HasPrincipalKey("Id", "TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -5260,6 +5926,68 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("Id", "TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.OwnsMany("BackupPlatform.Domain.Backups.BackupPlanEntry", "Plan", b1 =>
+                        {
+                            b1.Property<Guid>("JobId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("BackupType")
+                                .HasMaxLength(16)
+                                .HasColumnType("character varying(16)");
+
+                            b1.HasKey("JobId", "BackupType");
+
+                            b1.ToTable("backup_plan_entries", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("JobId");
+
+                            b1.OwnsOne("BackupPlatform.Domain.Backups.BackupSchedule", "Schedule", b2 =>
+                                {
+                                    b2.Property<Guid>("BackupPlanEntryJobId")
+                                        .HasColumnType("uuid");
+
+                                    b2.Property<string>("BackupPlanEntryBackupType")
+                                        .HasColumnType("character varying(16)");
+
+                                    b2.Property<string>("CronExpression")
+                                        .IsRequired()
+                                        .HasMaxLength(128)
+                                        .HasColumnType("character varying(128)")
+                                        .HasColumnName("ScheduleCron");
+
+                                    b2.Property<DateTimeOffset>("EffectiveFrom")
+                                        .HasColumnType("timestamp with time zone")
+                                        .HasColumnName("ScheduleEffectiveFrom");
+
+                                    b2.Property<bool>("Enabled")
+                                        .HasColumnType("boolean")
+                                        .HasColumnName("ScheduleEnabled");
+
+                                    b2.Property<TimeSpan>("MissedRunGracePeriod")
+                                        .HasColumnType("interval")
+                                        .HasColumnName("ScheduleMissedRunGrace");
+
+                                    b2.Property<string>("TimeZoneId")
+                                        .IsRequired()
+                                        .HasMaxLength(64)
+                                        .HasColumnType("character varying(64)")
+                                        .HasColumnName("ScheduleTimeZone");
+
+                                    b2.HasKey("BackupPlanEntryJobId", "BackupPlanEntryBackupType");
+
+                                    b2.ToTable("backup_plan_entries");
+
+                                    b2.WithOwner()
+                                        .HasForeignKey("BackupPlanEntryJobId", "BackupPlanEntryBackupType");
+                                });
+
+                            b1.Navigation("Schedule")
+                                .IsRequired();
+                        });
+
+                    b.Navigation("Plan");
                 });
 
             modelBuilder.Entity("BackupPlatform.Domain.Backups.BackupLifecycleFact", b =>
@@ -5411,6 +6139,16 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("BackupPlatform.Domain.Backups.BandwidthProfileAssignment", b =>
+                {
+                    b.HasOne("BackupPlatform.Domain.Backups.BandwidthProfile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId", "TenantId")
+                        .HasPrincipalKey("Id", "TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("BackupPlatform.Domain.Backups.ReplicaRepairOperation", b =>
                 {
                     b.HasOne("BackupPlatform.Domain.Tenancy.Tenant", null)
@@ -5431,6 +6169,22 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasForeignKey("SourceReplicaId", "TenantId")
                         .HasPrincipalKey("Id", "TenantId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Backups.ReplicaRepairRefusal", b =>
+                {
+                    b.HasOne("BackupPlatform.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BackupPlatform.Domain.Backups.BackupArtifact", null)
+                        .WithMany()
+                        .HasForeignKey("ArtifactId", "TenantId")
+                        .HasPrincipalKey("Id", "TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("BackupPlatform.Domain.Backups.TenantRecoveryKey", b =>
@@ -5520,11 +6274,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("BackupPlatform.Domain.Downloads.DownloadSession", b =>
                 {
-                    b.HasOne("BackupPlatform.Domain.Backups.BackupShare", null)
-                        .WithMany()
-                        .HasForeignKey("ShareId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("BackupPlatform.Domain.Tenancy.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
@@ -5544,6 +6293,12 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("Id", "TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("BackupPlatform.Domain.Backups.BackupShare", null)
+                        .WithMany()
+                        .HasForeignKey("ShareId", "TenantId")
+                        .HasPrincipalKey("Id", "TenantId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("BackupPlatform.Domain.Notifications.DemoRequestEmailOptIn", b =>
@@ -5703,6 +6458,22 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("BackupPlatform.Domain.Restores.RestorePlanPrecheck", b =>
+                {
+                    b.HasOne("BackupPlatform.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BackupPlatform.Domain.Backups.BackupJob", null)
+                        .WithMany()
+                        .HasForeignKey("JobId", "TenantId")
+                        .HasPrincipalKey("Id", "TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("BackupPlatform.Domain.Restores.RestoreReplicaPin", b =>
                 {
                     b.HasOne("BackupPlatform.Domain.Tenancy.Tenant", null)
@@ -5712,9 +6483,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.HasOne("BackupPlatform.Domain.Restores.RestoreOperation", null)
-                        .WithOne("Pin")
-                        .HasForeignKey("BackupPlatform.Domain.Restores.RestoreReplicaPin", "OperationId", "TenantId")
-                        .HasPrincipalKey("BackupPlatform.Domain.Restores.RestoreOperation", "Id", "TenantId")
+                        .WithMany("Pins")
+                        .HasForeignKey("OperationId", "TenantId")
+                        .HasPrincipalKey("Id", "TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -5728,16 +6499,17 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("BackupPlatform.Domain.Storage.StorageCapacitySnapshot", b =>
                 {
-                    b.HasOne("BackupPlatform.Domain.Storage.StorageConnection", null)
-                        .WithMany()
-                        .HasForeignKey("ConnectionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("BackupPlatform.Domain.Tenancy.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BackupPlatform.Domain.Storage.StorageConnection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId", "TenantId")
+                        .HasPrincipalKey("Id", "TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -5759,6 +6531,60 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("BackupPlatform.Domain.Storage.StorageConnection", b =>
                 {
+                    b.HasOne("BackupPlatform.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Storage.WorkspaceFence", b =>
+                {
+                    b.HasOne("BackupPlatform.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Storage.WorkspaceMountAccess", b =>
+                {
+                    b.HasOne("BackupPlatform.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Storage.WorkspaceMove", b =>
+                {
+                    b.HasOne("BackupPlatform.Domain.Storage.StorageArea", null)
+                        .WithMany()
+                        .HasForeignKey("SourceAreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BackupPlatform.Domain.Storage.StorageArea", null)
+                        .WithMany()
+                        .HasForeignKey("TargetAreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BackupPlatform.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Storage.WorkspaceStorageBinding", b =>
+                {
+                    b.HasOne("BackupPlatform.Domain.Storage.StorageArea", null)
+                        .WithMany()
+                        .HasForeignKey("StorageAreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("BackupPlatform.Domain.Tenancy.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
@@ -5927,8 +6753,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.Navigation("Parts");
 
-                    b.Navigation("Pin")
-                        .IsRequired();
+                    b.Navigation("Pins");
                 });
 #pragma warning restore 612, 618
         }
