@@ -2,10 +2,9 @@ using BackupPlatform.Agents.Connectivity;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Backups;
-using BackupPlatform.Domain.Identity;
-using BackupPlatform.Domain.Tenancy;
 using BackupPlatform.Infrastructure.Backups;
-using BackupPlatform.Infrastructure.Persistence;
+using BackupPlatform.Domain.Identity;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Completion = BackupPlatform.Application.Backups.BackupCompletion;
 using WireChain = BackupPlatform.Contracts.Backups.BackupChainMetadata;
@@ -170,6 +169,150 @@ public sealed class BackupChainPersistenceTests(PostgreSqlFixture fixture) : ICl
         var health = await HealthAsync(agent.TenantId, job.Id, due);
         Assert.Equal(BackupHealthState.Degraded, health.State);
         Assert.Equal("chain_broken", health.Factors.Freshness.Reason);
+    }
+    [Fact]
+    public async Task Deleting_a_differential_keeps_the_active_chain_and_accepts_the_next_log()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        await CompleteFullAsync(harness, store, agent, job, "diff-delete-anchor", T0);
+        var at = T0.AddHours(1);
+        await CompleteDifferentialAsync(harness, store, agent, job, "diff-to-delete", at, Chain(at.AddMinutes(1), type: BackupTypes.Differential));
+        var due = at.AddHours(1);
+        await DeleteArtifactCopiesAsync(await ArtifactIdAsync(agent.TenantId, job.Id, BackupTypes.Differential), due);
+
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            var chain = await context.BackupChains.SingleAsync(item => item.JobId == job.Id);
+            Assert.Equal(BackupChainAdmissionState.Active, chain.AdmissionState);
+        }
+        await CompleteLogAsync(harness, store, agent, job, "diff-delete-log", due.AddMinutes(1),
+            Chain(due.AddMinutes(2), type: BackupTypes.TransactionLog, first: ExactLsn + 10, last: ExactLsn + 20));
+        await using var after = fixture.CreatePlatformContext();
+        var active = await after.BackupChains.SingleAsync(item => item.JobId == job.Id);
+        Assert.Equal(BackupChainAdmissionState.Active, active.AdmissionState);
+    }
+
+    [Fact]
+    public async Task Deleting_a_log_with_no_later_differential_breaks_the_active_chain()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        await CompleteFullAsync(harness, store, agent, job, "log-delete-anchor", T0);
+        var at = T0.AddHours(1);
+        await CompleteLogAsync(harness, store, agent, job, "log-to-delete", at,
+            Chain(at.AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + 10, last: ExactLsn + 20));
+        await DeleteArtifactCopiesAsync(await ArtifactIdAsync(agent.TenantId, job.Id, BackupTypes.TransactionLog), at.AddHours(1));
+
+        await using var context = fixture.CreatePlatformContext();
+        var chain = await context.BackupChains.SingleAsync(item => item.JobId == job.Id);
+        Assert.Equal(BackupChainAdmissionState.Broken, chain.AdmissionState);
+    }
+
+    [Fact]
+    public async Task Deleting_a_log_covered_by_a_later_differential_keeps_the_chain_active_until_that_differential_is_deleted()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        await CompleteFullAsync(harness, store, agent, job, "covered-anchor", T0);
+        var first = T0.AddHours(1);
+        await CompleteLogAsync(harness, store, agent, job, "covered-log", first,
+            Chain(first.AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + 10, last: ExactLsn + 20));
+        var second = T0.AddHours(2);
+        await CompleteDifferentialAsync(harness, store, agent, job, "covering-diff", second,
+            Chain(second.AddMinutes(1), type: BackupTypes.Differential, last: ExactLsn + 30));
+        await DeleteArtifactCopiesAsync(await ArtifactIdAsync(agent.TenantId, job.Id, BackupTypes.TransactionLog), second.AddHours(1));
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            var chain = await context.BackupChains.SingleAsync(item => item.JobId == job.Id);
+            Assert.Equal(BackupChainAdmissionState.Active, chain.AdmissionState);
+        }
+        await DeleteArtifactCopiesAsync(await ArtifactIdAsync(agent.TenantId, job.Id, BackupTypes.Differential), second.AddHours(2));
+        await using var after = fixture.CreatePlatformContext();
+        var broken = await after.BackupChains.SingleAsync(item => item.JobId == job.Id);
+        Assert.Equal(BackupChainAdmissionState.Broken, broken.AdmissionState);
+    }
+
+    [Fact]
+    public async Task Marking_a_differential_replica_missing_keeps_the_chain_active()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        await CompleteFullAsync(harness, store, agent, job, "missing-diff-anchor", T0);
+        var at = T0.AddHours(1);
+        await CompleteDifferentialAsync(harness, store, agent, job, "missing-diff", at, Chain(at.AddMinutes(1), type: BackupTypes.Differential));
+        await CompleteLogAsync(harness, store, agent, job, "missing-diff-log", at.AddMinutes(10),
+            Chain(at.AddMinutes(11), type: BackupTypes.TransactionLog, first: ExactLsn + 10, last: ExactLsn + 20));
+        Guid replicaId;
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            var artifact = await ArtifactIdAsync(agent.TenantId, job.Id, BackupTypes.Differential);
+            replicaId = await context.BackupReplicas.Where(item => item.ArtifactId == artifact)
+                .Select(item => item.Id).SingleAsync();
+        }
+        await new PostgreSqlReplicaMissingReporter(fixture.Options).ReportMissingAsync(agent.TenantId, replicaId, default);
+
+        await using var after = fixture.CreatePlatformContext();
+        var chain = await after.BackupChains.SingleAsync(item => item.JobId == job.Id);
+        Assert.Equal(BackupChainAdmissionState.Active, chain.AdmissionState);
+    }
+    private async Task<Guid> ArtifactIdAsync(TenantId tenantId, Guid jobId, string backupType)
+    {
+        await using var context = fixture.CreatePlatformContext();
+        var chain = await context.BackupChains.SingleAsync(item => item.TenantId == tenantId && item.JobId == jobId);
+        return await context.BackupArtifacts.Where(item => item.TenantId == tenantId && item.ChainId == chain.Id && item.BackupType == backupType)
+            .OrderBy(item => item.CreatedAt).Select(item => item.Id).FirstAsync();
+    }
+
+    private async Task DeleteArtifactCopiesAsync(Guid artifactId, DateTimeOffset due)
+    {
+        Guid[] ids;
+        var token = Guid.NewGuid();
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            ids = await context.BackupReplicas.Where(item => item.ArtifactId == artifactId && item.Status != BackupReplicaStatus.Deleted)
+                .Select(item => item.Id).ToArrayAsync();
+            foreach (var replica in await context.BackupReplicas.Where(item => ids.Contains(item.Id)).ToListAsync())
+            {
+                replica.RequestDelete(due, BackupDeleteReason.Manual, TimeSpan.Zero, null);
+                Assert.True(replica.BeginDelete(token, "test", due, TimeSpan.FromMinutes(10)));
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        var retention = new PostgreSqlBackupRetentionPlatformStore(fixture.Options, DelegateProbe.AllStored, clock: CallerRetentionClock.Instance);
+        foreach (var id in ids) Assert.True(await retention.CompleteDeletionAsync(id, token, due, default));
+    }
+    [Fact]
+    public async Task An_automatic_retention_run_leaves_an_active_chain_with_a_differential_plan_active()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent,
+            policy: new BackupRetentionPolicy { Enabled = true, KeepFor = TimeSpan.FromHours(2), DeleteGracePeriod = TimeSpan.FromMinutes(1) });
+        await CompleteFullAsync(harness, store, agent, job, "retention-anchor", T0);
+        var at = T0.AddHours(1);
+        await CompleteDifferentialAsync(harness, store, agent, job, "retention-diff", at, Chain(at.AddMinutes(1), type: BackupTypes.Differential));
+        await CompleteLogAsync(harness, store, agent, job, "retention-log", at.AddMinutes(10),
+            Chain(at.AddMinutes(11), type: BackupTypes.TransactionLog, first: ExactLsn + 10, last: ExactLsn + 20));
+        var due = T0.AddHours(4);
+        var service = new BackupRetentionService(new RetentionStoreFacade(fixture.Options), new TestStorageResolver(), new BackupRetentionOptions(),
+            new BackupNodeIdentity("retention"), new MutableClock(due), new OpenWorkspaceGate(), NullLogger<BackupRetentionService>.Instance);
+        await service.RunCycleAsync(default);
+
+        await using var context = fixture.CreatePlatformContext();
+        var chain = await context.BackupChains.SingleAsync(item => item.JobId == job.Id);
+        Assert.Equal(BackupChainAdmissionState.Active, chain.AdmissionState);
     }
     private async Task<BackupJobHealth> HealthAsync(TenantId tenantId, Guid jobId, DateTimeOffset now)
     {
@@ -914,7 +1057,7 @@ public sealed class BackupChainPersistenceTests(PostgreSqlFixture fixture) : ICl
         return claim;
     }
 
-    private async Task<BackupJob> AddChainJobAsync(BackupStoreHarness harness, StoreAgent agent, string database = "Database")
+    private async Task<BackupJob> AddChainJobAsync(BackupStoreHarness harness, StoreAgent agent, string database = "Database", BackupRetentionPolicy? policy = null)
     {
         var connection = await BackupStoreHarness.EnsureConnectionAsync(fixture, agent.TenantId, "local");
         var configuration = new BackupConfiguration(DatabaseEngines.MsSql, database, "localhost", null, true, null,
@@ -931,7 +1074,7 @@ public sealed class BackupChainPersistenceTests(PostgreSqlFixture fixture) : ICl
             await context.SaveChangesAsync();
         }
 
-        return (await harness.Store().CreateJobAsync(new BackupJob(Guid.NewGuid(), agent.TenantId, "Chain job", agent.AgentId, configuration, T0, plan: plan), default))!;
+        return (await harness.Store().CreateJobAsync(new BackupJob(Guid.NewGuid(), agent.TenantId, "Chain job", agent.AgentId, configuration, T0, plan: plan, retentionPolicy: policy), default))!;
     }
 
     private static Completion Success(DateTimeOffset at, WireChain chain, string sourceMetadata = "{\"Engine\":\"mssql\",\"DatabaseName\":\"Database\"}") =>
