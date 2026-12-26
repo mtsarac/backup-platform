@@ -3052,6 +3052,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tenants/{tenantId}/file-browses/agents/{agentId}/directories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    agentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["FileBrowseCreateDirectoryRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileBrowseStatus"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenants/{tenantId}/file-browses/{id}": {
         parameters: {
             query?: never;
@@ -5126,6 +5167,41 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/storage/areas/mounted-folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StorageAreaMountedFolderListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -15223,6 +15299,11 @@ export interface components {
             entries?: components["schemas"]["FileBrowseEntry"][];
             truncated?: boolean;
         };
+        FileBrowseCreateDirectoryRequest: {
+            reference: null | string;
+            relativePath: null | string;
+            name: null | string;
+        };
         FileBrowseCreateRequest: {
             reference: null | string;
             relativePath: null | string;
@@ -15236,6 +15317,10 @@ export interface components {
             /** Format: int64 */
             sizeBytes?: null | number;
             fullPath?: null | string;
+            /** Format: int64 */
+            totalBytes?: null | number;
+            /** Format: int64 */
+            freeBytes?: null | number;
         };
         FileBrowseStatus: {
             /** Format: uuid */
@@ -16679,6 +16764,21 @@ export interface components {
         StorageAreaMountCheckRequest: {
             required?: null | boolean;
             source?: null | string;
+        };
+        StorageAreaMountedFolderListResponse: {
+            items: components["schemas"]["StorageAreaMountedFolderView"][];
+        };
+        StorageAreaMountedFolderView: {
+            path: string;
+            mountSource: null | string;
+            /** Format: int64 */
+            totalBytes: null | number;
+            /** Format: int64 */
+            freeBytes: null | number;
+            usable: boolean;
+            unusableReason: null | string;
+            /** Format: uuid */
+            usedByAreaId: null | string;
         };
         StorageAreaRequest: {
             name?: null | string;

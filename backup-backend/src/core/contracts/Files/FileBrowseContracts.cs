@@ -4,7 +4,9 @@ public static class FileBrowseProtocol
 {
     public const string TaskType = "file-browse";
     public const string Capability = "file-system.browse";
+    public const string CreateDirectoryCapability = "file-system.create-directory";
     public const int MaximumRelativePathLength = 1024;
+    public const int MaximumDirectoryNameLength = 255;
     public const int MaximumEntries = 1000;
 }
 
@@ -12,6 +14,7 @@ public static class FileBrowseKinds
 {
     public const string Roots = "roots";
     public const string Entries = "entries";
+    public const string CreateDirectory = "create-directory";
 }
 
 public static class FileBrowseFailureCodes
@@ -19,6 +22,8 @@ public static class FileBrowseFailureCodes
     public const string Unavailable = "unavailable";
     public const string InvalidPath = "invalid_path";
     public const string Timeout = "timeout";
+    public const string AlreadyExists = "already_exists";
+    public const string PermissionDenied = "permission_denied";
 }
 
 public static class FileBrowsePaths
@@ -47,6 +52,27 @@ public static class FileBrowsePaths
         var requested = Normalize(requestedRelativePath);
         return requested.Length == 0 || entryRelativePath!.StartsWith(requested + "/", StringComparison.Ordinal);
     }
+
+    private static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    };
+
+    public static bool IsValidDirectoryName(string? name)
+    {
+        if (string.IsNullOrEmpty(name) || name.Length > FileBrowseProtocol.MaximumDirectoryNameLength) return false;
+        if (name is "." or "..") return false;
+        if (char.IsWhiteSpace(name[0]) || char.IsWhiteSpace(name[^1]) || name[^1] == '.') return false;
+        foreach (var ch in name)
+        {
+            if (char.IsControl(ch) || ch is '/' or '\\' or ':' or '<' or '>' or '"' or '|' or '?' or '*')
+                return false;
+        }
+        var stem = name.Split('.')[0];
+        return !ReservedNames.Contains(stem);
+    }
 }
 
 public sealed record FileBrowseTaskRequest
@@ -57,6 +83,7 @@ public sealed record FileBrowseTaskRequest
     public string Kind { get; init; } = FileBrowseKinds.Entries;
     public string? Reference { get; init; }
     public string RelativePath { get; init; } = "";
+    public string? DirectoryName { get; init; }
 }
 
 public sealed record FileBrowseEntry
@@ -67,6 +94,8 @@ public sealed record FileBrowseEntry
     public bool IsSymbolicLink { get; init; }
     public long? SizeBytes { get; init; }
     public string? FullPath { get; init; }
+    public long? TotalBytes { get; init; }
+    public long? FreeBytes { get; init; }
 }
 
 public sealed record FileBrowseCompletion

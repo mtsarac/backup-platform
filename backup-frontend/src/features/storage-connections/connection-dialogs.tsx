@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { FormDialog } from '@/components/ui/form-dialog'
 import { QUOTA_SCOPE_PATTERN } from '@/features/storage/scope-input'
 import { ConfigFieldInputs, SecretFieldInputs } from './descriptor-fields'
+import { LocalTargetFields } from './local-target-fields'
 import { activeSecretFields, buildConfiguration, buildSecretValues, configurationComplete, editableConfigFields, hasSecretInput, initialFieldValues, secretsComplete } from './descriptor-values'
 import type { FieldValues } from './descriptor-values'
 import type { ConnectionOps } from './hooks'
@@ -44,7 +45,9 @@ export function EditConnectionDialog({ connection, configFields, ops, onClose }:
     onSubmit={() => mutation.mutate({ connection, input }, { onSuccess: onClose })} onClose={onClose}>
     <label className="block text-sm text-muted-foreground"><RequiredText>{tx("Ad")}</RequiredText><TextInput className="mt-1" value={name} required disabled={!canEdit} aria-invalid={errorField(mutation.error) === 'name'} onChange={(event) => setName(event.target.value)} />
     </label>
-    {canEdit && editableFields.length > 0 && <ConfigFieldInputs providerType={connection.providerType} fields={editableFields} values={values} invalidName={invalidFieldName(mutation.error, 'configuration')} onChange={(field, value) => setValues((current) => ({ ...current, [field]: value }))} />}
+    {canEdit && editableFields.length > 0 && (connection.providerType === 'local'
+      ? <LocalTargetFields config={values} onConfig={(field, value) => setValues((current) => ({ ...current, [field]: value }))} />
+      : <ConfigFieldInputs providerType={connection.providerType} fields={editableFields} values={values} invalidName={invalidFieldName(mutation.error, 'configuration')} onChange={(field, value) => setValues((current) => ({ ...current, [field]: value }))} />)}
     {canEdit && connection.providerType === 'sftp' && <p className="text-xs text-muted-foreground">{tx("Kimlik doğrulama yöntemini değiştirdikten sonra yeni yöntem için kimlik bilgisi ayarlayın ve bağlantıyı test edin. Kullanımdaki bir bağlantının sunucu, kullanıcı, dizin ve kimlik doğrulama yöntemi değiştirilemez.")}</p>}
     {canSetQuotaScope && <label className="block text-sm text-muted-foreground"><RequiredText>{tx("Kota kapsamı")}</RequiredText><TextInput className="mt-1" value={quotaScope} maxLength={64} required aria-invalid={quotaScopeInvalid} onChange={(event) => setQuotaScope(event.target.value)} />
       <span className="mt-1 block text-xs">{tx("Kota Politikası seçicileri bu etikete göre eşleşir (küçük harf, rakam ve “-”, 1-64 karakter). Değiştirmek tenant'ın kullanımını yeniden hesaplar.")}</span>

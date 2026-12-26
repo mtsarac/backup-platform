@@ -2179,6 +2179,52 @@
         }
       }
     },
+    "/api/tenants/{tenantId}/file-browses/agents/{agentId}/directories": {
+      "post": {
+        "tags": [
+          "FileBrowseEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "agentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FileBrowseCreateDirectoryRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileBrowseStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tenants/{tenantId}/file-browses/{id}": {
       "get": {
         "tags": [
@@ -4479,6 +4525,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StorageAreaView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/storage/areas/mounted-folders": {
+      "get": {
+        "tags": [
+          "PlatformStorageAreaEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageAreaMountedFolderListResponse"
                 }
               }
             }
@@ -18219,6 +18284,34 @@
           }
         }
       },
+      "FileBrowseCreateDirectoryRequest": {
+        "required": [
+          "reference",
+          "relativePath",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "relativePath": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "FileBrowseCreateRequest": {
         "required": [
           "reference",
@@ -18271,6 +18364,20 @@
               "null",
               "string"
             ]
+          },
+          "totalBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "freeBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -23705,6 +23812,73 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "StorageAreaMountedFolderListResponse": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageAreaMountedFolderView"
+            }
+          }
+        }
+      },
+      "StorageAreaMountedFolderView": {
+        "required": [
+          "path",
+          "mountSource",
+          "totalBytes",
+          "freeBytes",
+          "usable",
+          "unusableReason",
+          "usedByAreaId"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "mountSource": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "totalBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "freeBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "usable": {
+            "type": "boolean"
+          },
+          "unusableReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "usedByAreaId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },

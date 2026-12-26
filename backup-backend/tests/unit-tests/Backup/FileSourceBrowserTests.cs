@@ -159,4 +159,40 @@ public sealed class FileSourceBrowserTests
         }
         finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
     }
+
+    [Fact]
+    public void Roots_report_disk_total_and_free_space()
+    {
+        var root = NewRoot(out var outside);
+        try
+        {
+            var info = Assert.Single(Browser(root).Roots);
+            Assert.NotNull(info.TotalBytes);
+            Assert.NotNull(info.FreeBytes);
+            Assert.True(info.TotalBytes > 0);
+            Assert.True(info.FreeBytes >= 0);
+        }
+        finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
+    }
+
+    [Fact]
+    public void Create_directory_creates_a_folder_by_name_and_refuses_paths_or_duplicates()
+    {
+        var root = NewRoot(out var outside);
+        try
+        {
+            var browser = Browser(root);
+            var created = browser.CreateDirectory("files", "docs", "archive", default);
+            Assert.Equal("archive", created.Name);
+            Assert.Equal("docs/archive", created.RelativePath);
+            Assert.True(created.IsDirectory);
+            Assert.True(Directory.Exists(Path.Combine(root, "docs", "archive")));
+
+            Assert.Throws<InvalidOperationException>(() => browser.CreateDirectory("files", "docs", "archive", default));
+            Assert.Throws<ArgumentException>(() => browser.CreateDirectory("files", "docs", "a/b", default));
+            Assert.Throws<ArgumentException>(() => browser.CreateDirectory("files", "docs", "..", default));
+            Assert.Throws<ArgumentException>(() => browser.CreateDirectory("files", "../outside", "x", default));
+        }
+        finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
+    }
 }

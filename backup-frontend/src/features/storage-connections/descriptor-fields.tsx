@@ -14,7 +14,6 @@ function configLabel(field: ConfigField, providerType?: string) {
     if (field.name === 'hostKeyFingerprint') return tx("Sunucunun güvenlik parmak izi (SHA256)")
     if (field.name === 'host') return tx("Sunucu adresi")
   }
-  if (providerType === 'local' && field.name === 'volume') return tx("Disk adı veya klasör yolu")
   return tx(field.label)
 }
 
@@ -41,7 +40,6 @@ export function ConfigFieldInputs({ fields, values, onChange, invalidName, provi
       <TextInput id={id} type={field.kind === 'Number' ? 'number' : 'text'} value={String(values[field.name] ?? '')} maxLength={field.kind === 'Text' ? field.maxLength ?? undefined : undefined}
         required={field.required} aria-invalid={invalid} onChange={(event) => onChange(field.name, event.target.value)} />
       {providerType === 'sftp' && field.name === 'hostKeyFingerprint' && <span className="block text-sm text-muted-foreground">{tx("Sunucu yöneticinizden parmak izini isteyin ya da ssh-keygen -lf çıktısını yapıştırın. Örnek: SHA256:AbCd…")}</span>}
-      {providerType === 'local' && field.name === 'volume' && <span className="block text-sm text-muted-foreground">{tx("Yedekleme bilgisayarında tanımlı disk adı")}</span>}
     </div>
   })}</div>
 }

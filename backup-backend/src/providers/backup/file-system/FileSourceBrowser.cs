@@ -1,6 +1,12 @@
 namespace BackupPlatform.BackupProviders.FileSystem;
 
-public sealed record FileSourceRootInfo(string Reference, string DisplayName, bool IsAvailable, string FullPath);
+public sealed record FileSourceRootInfo(
+    string Reference,
+    string DisplayName,
+    bool IsAvailable,
+    string FullPath,
+    long? TotalBytes = null,
+    long? FreeBytes = null);
 
 public sealed record FileSourceEntryInfo(string Name, string RelativePath, bool IsDirectory, bool IsSymbolicLink, long? SizeBytes);
 
@@ -13,8 +19,39 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
     private static StringComparison NameComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
     public IReadOnlyList<FileSourceRootInfo> Roots => roots
-        .Select(pair => new FileSourceRootInfo(pair.Key, DisplayNameOf(pair.Value.RootDirectory), IsUsableRoot(pair.Value.RootDirectory), pair.Value.RootDirectory))
+        .Select(pair =>
+        {
+            var available = IsUsableRoot(pair.Value.RootDirectory);
+            var (totalBytes, freeBytes) = available ? DriveSpaceOf(pair.Value.RootDirectory) : (null, null);
+            return new FileSourceRootInfo(
+                pair.Key,
+                DisplayNameOf(pair.Value.RootDirectory),
+                available,
+                pair.Value.RootDirectory,
+                totalBytes,
+                freeBytes);
+        })
         .ToArray();
+
+    public FileSourceEntryInfo CreateDirectory(string reference, string relativePath, string name, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!roots.TryGetValue(reference, out var root) || !IsUsableRoot(root.RootDirectory))
+            throw new ArgumentException("Unknown or unavailable file source.", nameof(reference));
+        if (!IsValidDirectoryName(name))
+            throw new ArgumentException("Invalid directory name.", nameof(name));
+        var normalized = Normalize(relativePath);
+        var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root.RootDirectory));
+        var parentDirectory = CheckedDirectory(fullRoot, normalized, root.ExcludedPaths);
+        var target = Path.Combine(parentDirectory, name);
+        if (IsExcluded(root.ExcludedPaths, target))
+            throw new ArgumentException("The path is excluded from the file source.", nameof(name));
+        if (Directory.Exists(target) || File.Exists(target))
+            throw new InvalidOperationException("The directory already exists.");
+        Directory.CreateDirectory(target);
+        var relative = normalized.Length == 0 ? name : normalized + "/" + name;
+        return new FileSourceEntryInfo(name, relative, true, false, null);
+    }
 
     public FileSourceListing List(string reference, string relativePath, CancellationToken cancellationToken)
     {
@@ -70,6 +107,53 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
         {
             return false;
         }
+    }
+
+    private static (long? TotalBytes, long? FreeBytes) DriveSpaceOf(string rootDirectory)
+    {
+        try
+        {
+            var full = RealPath(rootDirectory);
+            DriveInfo? best = null;
+            var bestLength = -1;
+            foreach (var drive in DriveInfo.GetDrives())
+            {
+                if (!drive.IsReady) continue;
+                var mount = Path.TrimEndingDirectorySeparator(drive.RootDirectory.FullName);
+                var prefix = Path.EndsInDirectorySeparator(drive.RootDirectory.FullName)
+                    ? drive.RootDirectory.FullName
+                    : drive.RootDirectory.FullName + Path.DirectorySeparatorChar;
+                if (!full.Equals(mount, NameComparison) && !full.StartsWith(prefix, NameComparison)) continue;
+                if (drive.RootDirectory.FullName.Length <= bestLength) continue;
+                best = drive;
+                bestLength = drive.RootDirectory.FullName.Length;
+            }
+            return best is null ? (null, null) : (best.TotalSize, best.AvailableFreeSpace);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return (null, null);
+        }
+    }
+
+    private static readonly HashSet<string> ReservedDirectoryNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    };
+
+    private static bool IsValidDirectoryName(string? name)
+    {
+        if (string.IsNullOrEmpty(name) || name.Length > 255) return false;
+        if (name is "." or "..") return false;
+        if (char.IsWhiteSpace(name[0]) || char.IsWhiteSpace(name[^1]) || name[^1] == '.') return false;
+        foreach (var ch in name)
+        {
+            if (char.IsControl(ch) || ch is '/' or '\\' or ':' or '<' or '>' or '"' or '|' or '?' or '*')
+                return false;
+        }
+        return !ReservedDirectoryNames.Contains(name.Split('.')[0]);
     }
 
     public static bool PathAllowed(IReadOnlyDictionary<string, FileSystemRoot>? roots, string fullPath) =>

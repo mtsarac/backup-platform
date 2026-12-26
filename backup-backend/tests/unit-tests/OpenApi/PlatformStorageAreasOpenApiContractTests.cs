@@ -5,6 +5,7 @@ public sealed class PlatformStorageAreasOpenApiContractTests
     public static TheoryData<string, string, string> FrontendOperations => new()
     {
         { "/api/platform/storage/areas", "get", "200" },
+        { "/api/platform/storage/areas/mounted-folders", "get", "200" },
         { "/api/platform/storage/areas", "post", "201" },
         { "/api/platform/storage/areas/{areaId}", "get", "200" },
         { "/api/platform/storage/areas/{areaId}", "put", "200" },

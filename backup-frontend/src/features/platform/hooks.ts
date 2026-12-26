@@ -35,6 +35,7 @@ export const platformKeys = {
   tenantQuota: (tenantId: string) => ['platform', 'storage', 'tenant', tenantId] as const,
   quotaPolicies: ['platform', 'storage', 'policies'] as const,
   storageAreas: ['platform', 'storage', 'areas'] as const,
+  mountedStorageFolders: ['platform', 'storage', 'mounted-folders'] as const,
   areaWorkspaces: (areaId: string) => ['platform', 'storage', 'areas', areaId, 'workspaces'] as const,
   workspaceMove: (moveId: string) => ['platform', 'storage', 'moves', moveId] as const,
   audit: ['platform', 'audit'] as const,
