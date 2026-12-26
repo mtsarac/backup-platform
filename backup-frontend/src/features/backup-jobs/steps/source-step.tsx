@@ -19,7 +19,7 @@ import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import { errorMessage } from '@/lib/api/failure-messages'
 import { statusLabel } from '@/lib/status'
 
-interface GroupProps { configuration: BackupConfiguration; errors: FieldErrors; onChange: (configuration: BackupConfiguration) => void; agentId?: string; browseSupported?: boolean; portDraft?: string; onPortDraft?: (draft?: string) => void }
+interface GroupProps { configuration: BackupConfiguration; errors: FieldErrors; onChange: (configuration: BackupConfiguration) => void; agentId?: string; browseSupported?: boolean; portDraft: string | undefined; onPortDraft: (draft?: string) => void }
 const engines: readonly (readonly [Engine, string])[] = [['mssql', 'Microsoft SQL Server'], ['postgres', 'PostgreSQL']]
 
 function EngineGroup({ engine, onEngine }: { engine: Engine; onEngine: (engine: Engine) => void }) {
@@ -52,7 +52,7 @@ export function DatabaseSourceGroup({ configuration, errors, onChange, portDraft
   const isPg = configuration.engine === 'postgres'
   return <FormGrid>
     {text('configuration.host', isPg ? tx('PostgreSQL host') : tx('SQL Server host / instance'), configuration.host, host => onChange({ ...configuration, host, trustServerCertificate: false }), false, true)}
-    {port('configuration.port', tx('Port'), configuration.port, portDraft, port => onChange({ ...configuration, port, trustServerCertificate: false }), onPortDraft ?? (() => {}))}
+    {port('configuration.port', tx('Port'), configuration.port, portDraft, port => onChange({ ...configuration, port, trustServerCertificate: false }), onPortDraft)}
     {text('configuration.database', 'Database', configuration.database, database => onChange({ ...configuration, database }), false, true)}
     {!isPg && <div role="group" aria-label={tx('Giriş yöntemi')} className="flex flex-wrap gap-4 md:col-span-2">
       <RadioField name="configuration-auth" checked={configuration.integratedSecurity} onChange={() => onChange({ ...configuration, integratedSecurity: true })} label={tx('Windows hesabıyla giriş yap')} />

@@ -329,6 +329,20 @@ describe('editing a section in place', () => {
     expect(sentBody().configuration).toMatchObject({ host: 'sql02', database: 'ERP2', port: 1500, integratedSecurity: true })
   })
 
+  it('keeps malformed port text visible and blocks saving in the edit form', async () => {
+    mount()
+    await change('Kaynak')
+    const form = within(screen.getByRole('form', { name: 'Kaynak' }))
+    const port = form.getByRole('textbox', { name: 'Bağlantı noktası' })
+    fireEvent.change(port, { target: { value: '14x3' } })
+    expect(port).toHaveValue('14x3')
+    expect(port).toHaveAttribute('inputmode', 'numeric')
+    save()
+    expect(port).toHaveAttribute('aria-invalid', 'true')
+    expect(await screen.findByText('Bağlantı noktası 1 ile 65535 arasında bir tam sayı olmalı.')).toBeInTheDocument()
+    expect(saveBackupJob).not.toHaveBeenCalled()
+  })
+
   it('renders one port field and no duplicate ids in the source form', async () => {
     mount()
     await change('Kaynak')

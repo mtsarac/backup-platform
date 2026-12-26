@@ -1,5 +1,4 @@
 import { tx, useLanguage } from '@/lib/i18n'
-
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
@@ -35,10 +34,9 @@ function sectionTitle(section: EditSection) {
 function SourceFields({ form }: { form: JobFormState }) {
   useLanguage()
   const { values, errors, set, setConfiguration, agent, job } = form
-
   const { configuration } = values
   const { text } = fieldKit(errors)
-  const group = { configuration, errors, onChange: setConfiguration, agentId: values.agentId, browseSupported: agent?.capabilities?.some(item => item.identifier === FILE_BROWSE_CAPABILITY && item.support === 'Supported') ?? false }
+  const group = { configuration, errors, onChange: setConfiguration, portDraft: values.portDraft, onPortDraft: (draft?: string) => set({ portDraft: draft }), agentId: values.agentId, browseSupported: agent?.capabilities?.some(item => item.identifier === FILE_BROWSE_CAPABILITY && item.support === 'Supported') ?? false }
   return <div className="space-y-4">
     <FormGrid>
       {text('name', tx('İş adı'), values.name, name => set({ name }), false, true)}
