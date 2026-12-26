@@ -314,38 +314,40 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     }
 
     public void CheckRestoreTargetPathsWritable(string targetDirectory, string relativeDirectory,
-        IReadOnlyList<string> chosenPaths, IReadOnlyList<string>? manifestFolders, int maxFolders = MaximumRestoreFoldersToCheck)
+        IReadOnlyList<string> chosenPaths, IReadOnlyList<string>? manifestFolders, int maxFolders = MaximumRestoreFoldersToCheck, bool allowOverwriteFile = false)
     {
         var root = ExistingRoot(targetDirectory);
         var (_, prefix) = NearestExistingFolder(root, relativeDirectory);
         var checkedCount = 0;
         var seen = new HashSet<string>(Paths);
-        void Probe(string relativeFolder)
+        void Probe(string relativeFolder, bool allowFinalFile)
         {
             if (checkedCount >= maxFolders) return;
             var combined = prefix.Length == 0 ? relativeFolder : relativeFolder.Length == 0 ? prefix : prefix + "/" + relativeFolder;
             if (!seen.Add(combined)) return;
-            var (full, existingRelative) = NearestExistingFolder(root, combined);
+            var (full, existingRelative) = NearestExistingFolder(root, combined, allowFinalFile);
             if (!Directory.Exists(full)) return;
             checkedCount++;
             CheckTargetWritable(full, "", existingRelative.Length == 0 ? null : existingRelative);
         }
-        foreach (var path in chosenPaths) Probe(Normalize(path));
+        foreach (var path in chosenPaths) Probe(Normalize(path), allowOverwriteFile);
         if (manifestFolders is not null)
-            foreach (var folder in manifestFolders) Probe(Normalize(folder));
-        if (relativeDirectory.Length > 0) Probe("");
-        else if (chosenPaths.Count == 0 && manifestFolders is null) Probe("");
+            foreach (var folder in manifestFolders) Probe(Normalize(folder), false);
+        if (relativeDirectory.Length > 0) Probe("", false);
+        else if (chosenPaths.Count == 0 && manifestFolders is null) Probe("", false);
     }
 
-    private static (string Full, string Relative) NearestExistingFolder(string root, string relative)
+    private static (string Full, string Relative) NearestExistingFolder(string root, string relative, bool allowFinalFile = false)
     {
         var normalized = Normalize(relative, allowRoot: true);
         var current = root;
         var prefix = "";
         var existingPrefix = "";
         if (normalized.Length == 0) return (current, prefix);
-        foreach (var part in normalized.Split('/'))
+        var parts = normalized.Split('/');
+        for (var index = 0; index < parts.Length; index++)
         {
+            var part = parts[index];
             prefix = prefix.Length == 0 ? part : prefix + "/" + part;
             var next = Path.Combine(current, part);
             try
@@ -354,7 +356,10 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                 if ((attributes & FileAttributes.ReparsePoint) != 0)
                     throw new IOException("A path contains a symbolic link or reparse point.");
                 if ((attributes & FileAttributes.Directory) == 0)
+                {
+                    if (allowFinalFile && index == parts.Length - 1) break;
                     throw new FileAccessFailureException(FileFailureKind.TargetExists, prefix, "A restore target path conflicts with an existing file.");
+                }
                 current = next;
                 existingPrefix = prefix;
             }
@@ -400,11 +405,11 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         var stagingByVolume = new Dictionary<string, string>(Paths);
         string StagingFor(string targetPath)
         {
-            var volume = Path.GetPathRoot(Path.GetFullPath(targetPath)) ?? Path.GetPathRoot(Path.GetFullPath(root))!;
+            var volume = VolumeKey(targetPath);
             if (stagingByVolume.TryGetValue(volume, out var existing)) return existing;
             var volumeTargets = entries.Where(entry => !entry.IsDirectory && !entry.IsSymlink)
                 .Select(entry => CheckedPath(root, entry.RelativePath))
-                .Where(path => Paths.Equals(Path.GetPathRoot(Path.GetFullPath(path)), volume)).ToArray();
+                .Where(path => Paths.Equals(VolumeKey(path), volume)).ToArray();
             var baseDirectory = ChooseStagingBase(volume, volumeTargets);
             var stagingDirectory = Path.Combine(baseDirectory, InternalRestorePrefix + Guid.NewGuid().ToString("N"));
             CreatePrivateDirectory(stagingDirectory);
@@ -517,14 +522,57 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         finally { if (removeStaging) foreach (var directory in stagingByVolume.Values) Directory.Delete(directory, recursive: true); }
     }
 
-    private string ChooseStagingBase(string volume, IReadOnlyList<string> targetPaths)
+    internal static string VolumeKey(string path)
     {
-        foreach (var start in targetPaths.Select(path => Path.GetDirectoryName(Path.GetFullPath(path)))
-            .Where(dir => dir is not null).Distinct(Paths).OrderByDescending(dir => dir!.Length))
+        var full = Path.GetFullPath(path);
+        if (OperatingSystem.IsWindows()) return Path.GetPathRoot(full) ?? full;
+        var best = "";
+        if (File.Exists("/proc/self/mountinfo"))
         {
-            for (var dir = start; dir is not null && dir.Length >= volume.Length; dir = Path.GetDirectoryName(dir))
+            try
+            {
+                foreach (var line in File.ReadLines("/proc/self/mountinfo"))
+                {
+                    var fields = line.Split(' ');
+                    if (fields.Length < 5) continue;
+                    var point = UnescapeMountField(fields[4]);
+                    if (point.Length <= best.Length) continue;
+                    var prefix = Path.EndsInDirectorySeparator(point) ? point : point + Path.DirectorySeparatorChar;
+                    if (full.Equals(Path.TrimEndingDirectorySeparator(point)) || full.StartsWith(prefix, PathComparison)) best = point;
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
+        return best.Length > 0 ? best : Path.GetPathRoot(full) ?? full;
+    }
+
+    private static string UnescapeMountField(string field)
+    {
+        if (!field.Contains('\\')) return field;
+        var builder = new System.Text.StringBuilder(field.Length);
+        for (var index = 0; index < field.Length; index++)
+        {
+            if (field[index] == '\\' && index + 3 < field.Length
+                && field[index + 1] is >= '0' and <= '7' && field[index + 2] is >= '0' and <= '7' && field[index + 3] is >= '0' and <= '7')
+            {
+                builder.Append((char)Convert.ToInt32(field.Substring(index + 1, 3), 8));
+                index += 3;
+            }
+            else builder.Append(field[index]);
+        }
+        return builder.ToString();
+    }
+
+    internal string ChooseStagingBase(string volume, IReadOnlyList<string> targetPaths, int maxCandidates = 100)
+    {
+        var attempts = 0;
+        foreach (var start in targetPaths.Select(path => Path.GetDirectoryName(Path.GetFullPath(path)))
+            .Where(dir => dir is not null).Distinct(Paths).OrderByDescending(dir => dir!.Length).Take(maxCandidates))
+        {
+            for (var dir = start; dir is not null && dir.Length >= volume.Length && attempts < maxCandidates; dir = Path.GetDirectoryName(dir))
             {
                 if (!Directory.Exists(dir)) continue;
+                attempts++;
                 try { CheckTargetWritable(dir); return dir; }
                 catch (FileAccessFailureException) { }
             }

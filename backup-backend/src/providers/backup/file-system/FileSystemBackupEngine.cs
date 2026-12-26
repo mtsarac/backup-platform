@@ -119,7 +119,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         if (request.Mode == DatabaseRestoreMode.IsolatedVerification)
             return Task.FromResult(Failed("unsupported", "File archives are verified by their manifest; database verification mode does not apply."));
         return Task.FromResult(CheckRestoreTarget(CheckSource(connection, credential, request.DatabaseName, forRestore: true),
-            roots[request.DatabaseName].RootDirectory, request.Files));
+            roots[request.DatabaseName].RootDirectory, request.Files, null, request.Mode == DatabaseRestoreMode.ReplaceExistingDatabase));
     }
 
     public async Task<RestoreInspectionResult> InspectBackupAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, RestoreInspectionRequest request, CancellationToken cancellationToken)
@@ -135,8 +135,9 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             var manifest = await archives.InspectAsync(path, deadline.Token, request.RunVerifyOnly).ConfigureAwait(false);
             var header = new RestoreBackupHeader(manifest.SourceReference, RestoreBackupKind.Database, null, null, null, null, manifest.CreatedAt.UtcDateTime,
                 manifest.CreatedAt.UtcDateTime, 1, manifest.Files.Sum(entry => entry.SizeBytes), true, true, true, false, null);
-            var folders = manifest.Files.SelectMany(entry => ParentFolders(entry.IsDirectory ? entry.RelativePath + "/." : entry.RelativePath))
-                .Distinct(StringComparer.Ordinal).Take(1000).ToArray();
+            var folders = manifest.Files.Where(entry => !entry.IsDirectory)
+                .Select(entry => DirectParentFolder(entry.RelativePath))
+                .Where(folder => folder.Length > 0).Distinct(StringComparer.Ordinal).Take(1000).ToArray();
             return new(new(header, [], request.RunVerifyOnly, request.RunVerifyOnly ? started : null, request.RunVerifyOnly ? clock.GetUtcNow() : null,
                 new Dictionary<string, string> { ["archive-format"] = "file-manifest-zip-v1", ["file-count"] = manifest.Files.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) }, folders), null);
         }
@@ -151,7 +152,8 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         cancellationToken.ThrowIfCancellationRequested();
         var report = request.Mode == DatabaseRestoreMode.IsolatedVerification ? Failed("unsupported", "Database verification mode is unavailable for file archives.")
             : CheckRestoreTarget(CheckSource(connection, credential, request.DatabaseName, forRestore: true),
-                roots[request.DatabaseName].RootDirectory, request.Files, request.Inspection.SourceFolders);
+                roots[request.DatabaseName].RootDirectory, request.Files, request.Inspection.SourceFolders,
+                request.Mode == DatabaseRestoreMode.ReplaceExistingDatabase);
         return Task.FromResult(new RestorePlanResult(report, report.CanProceed ? new([], new(Instance, null, null, false, null)) : null));
     }
 
@@ -185,7 +187,8 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         }
     }
 
-    private BackupPreCheckReport CheckRestoreTarget(BackupPreCheckReport report, string rootDirectory, FileRestoreSelection? files, IReadOnlyList<string>? manifestFolders = null)
+    private BackupPreCheckReport CheckRestoreTarget(BackupPreCheckReport report, string rootDirectory, FileRestoreSelection? files,
+        IReadOnlyList<string>? manifestFolders, bool allowOverwriteFile)
     {
         if (!report.CanProceed) return report;
         var items = report.Items.ToList();
@@ -193,7 +196,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         {
             var relativeDirectory = files?.RelativeDirectory ?? "";
             var chosen = files?.Paths is { Count: > 0 } paths ? paths : files?.SourcePaths ?? [];
-            archives.CheckRestoreTargetPathsWritable(rootDirectory, relativeDirectory, chosen, manifestFolders);
+            archives.CheckRestoreTargetPathsWritable(rootDirectory, relativeDirectory, chosen, manifestFolders, allowOverwriteFile: allowOverwriteFile);
             items.Add(new("file-system.target-writable", BackupPreCheckStatus.Passed, "target-writable", "The restore target folder is writable."));
         }
         catch (FileAccessFailureException error)
@@ -214,14 +217,10 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         return new(items);
     }
 
-    private static IEnumerable<string> ParentFolders(string relativePath)
+    private static string DirectParentFolder(string relativePath)
     {
-        var folder = relativePath.LastIndexOf('/') is var slash && slash >= 0 ? relativePath[..slash] : "";
-        while (folder.Length > 0)
-        {
-            yield return folder;
-            folder = folder.LastIndexOf('/') is var next && next >= 0 ? folder[..next] : "";
-        }
+        var slash = relativePath.LastIndexOf('/');
+        return slash < 0 ? "" : relativePath[..slash];
     }
 
     private BackupPreCheckReport CheckSource(DatabaseConnectionSettings connection, DatabaseCredential credential, string reference, bool forRestore = false)

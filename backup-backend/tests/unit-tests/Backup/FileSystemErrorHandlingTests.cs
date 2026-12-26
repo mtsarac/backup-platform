@@ -767,6 +767,150 @@ public sealed class FileSystemErrorHandlingTests
         }
     }
 
+    [LinuxFact]
+    public async Task PlanRestoreAsync_checks_only_direct_parent_of_files_and_skips_empty_existing_folders()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        var temp = Path.Combine(Path.GetTempPath(), "bp-plan-direct-parent-" + Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(temp, "source");
+        var staging = Path.Combine(temp, "staging");
+        var target = Path.Combine(temp, "target");
+        Directory.CreateDirectory(Path.Combine(source, "srv", "data"));
+        Directory.CreateDirectory(Path.Combine(source, "srv", "empty"));
+        Directory.CreateDirectory(staging);
+        var writable = Path.Combine(target, "srv", "data");
+        Directory.CreateDirectory(writable);
+        var emptyDir = Path.Combine(target, "srv", "empty");
+        Directory.CreateDirectory(emptyDir);
+        await File.WriteAllTextAsync(Path.Combine(source, "srv", "data", "x.txt"), "payload");
+        File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        File.SetUnixFileMode(Path.Combine(target, "srv"), UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        File.SetUnixFileMode(emptyDir, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var archives = new FileSystemBackupProvider([], null);
+            var (_, archivePath) = await archives.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default);
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(target) }, archives, TimeProvider.System);
+            var inspection = await engine.InspectBackupAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestoreInspectionRequest(new DatabaseServerPath(archivePath), false, agentFile: new AgentPath(archivePath)), default);
+            Assert.Equal(["srv/data"], inspection.Inspection!.SourceFolders);
+            var plan = await engine.PlanRestoreAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestorePlanRequest("files", DatabaseRestoreMode.ReplaceExistingDatabase, false, inspection.Inspection!), default);
+            Assert.True(plan.Report.CanProceed);
+        }
+        finally
+        {
+            File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            File.SetUnixFileMode(Path.Combine(target, "srv"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            File.SetUnixFileMode(emptyDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [LinuxFact]
+    public async Task PreCheckRestoreAsync_allows_existing_chosen_file_when_overwriting()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        var temp = Path.Combine(Path.GetTempPath(), "bp-chosen-existing-file-" + Guid.NewGuid().ToString("N"));
+        var target = Path.Combine(temp, "target");
+        Directory.CreateDirectory(Path.Combine(target, "sub"));
+        await File.WriteAllTextAsync(Path.Combine(target, "sub", "doc.txt"), "old");
+        try
+        {
+            var archives = new FileSystemBackupProvider([], null);
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(target) }, archives, TimeProvider.System);
+            var overwrite = await engine.PreCheckRestoreAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestorePreCheckRequest("files", DatabaseRestoreMode.ReplaceExistingDatabase, false, 100)
+                {
+                    Files = new FileRestoreSelection(["sub/doc.txt"], "", ["sub/doc.txt"])
+                }, default);
+            Assert.True(overwrite.CanProceed);
+            var noOverwrite = await engine.PreCheckRestoreAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestorePreCheckRequest("files", DatabaseRestoreMode.NewDatabase, false, 100)
+                {
+                    Files = new FileRestoreSelection(["sub/doc.txt"], "", ["sub/doc.txt"])
+                }, default);
+            Assert.False(noOverwrite.CanProceed);
+            Assert.Equal(RestoreReasonCodes.FileTargetExists,
+                Assert.Single(noOverwrite.Items, entry => entry.CheckId == "file-system.target-writable").ReasonCode);
+        }
+        finally { Directory.Delete(temp, recursive: true); }
+    }
+
+    [LinuxFact]
+    public void ChooseStagingBase_stops_after_candidate_limit()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        var temp = Path.Combine(Path.GetTempPath(), "bp-staging-cap-" + Guid.NewGuid().ToString("N"));
+        var candidates = new List<string>();
+        for (var index = 0; index < 150; index++)
+        {
+            var dir = Path.Combine(temp, $"d-{index:D3}");
+            Directory.CreateDirectory(dir);
+            File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            candidates.Add(Path.Combine(dir, "file.txt"));
+        }
+        File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var writableDir = Path.GetDirectoryName(candidates[120])!;
+        try
+        {
+            var provider = new FileSystemBackupProvider([], null);
+            var volume = temp;
+            Assert.Throws<FileAccessFailureException>(() => provider.ChooseStagingBase(volume, candidates));
+            File.SetUnixFileMode(writableDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Assert.StartsWith(writableDir, provider.ChooseStagingBase(volume, candidates, maxCandidates: 300));
+        }
+        finally
+        {
+            File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            foreach (var candidate in candidates)
+                File.SetUnixFileMode(Path.GetDirectoryName(candidate)!, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [LinuxFact]
+    public void Staging_volume_keys_separate_distinct_mounts()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        Assert.NotEqual(FileSystemBackupProvider.VolumeKey("/tmp/a"), FileSystemBackupProvider.VolumeKey("/dev/shm/a"));
+    }
+
+    [LinuxFact]
+    public async Task RestoreAsync_stages_each_mount_separately()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        var suffix = Guid.NewGuid().ToString("N");
+        var firstDir = "/tmp/bp-mount-" + suffix;
+        var secondDir = "/dev/shm/bp-mount-" + suffix;
+        var source = Path.Combine("/tmp", "bp-mount-src-" + suffix);
+        var staging = Path.Combine("/tmp", "bp-mount-stage-" + suffix);
+        Directory.CreateDirectory(Path.Combine(source, "tmp", "bp-mount-" + suffix));
+        Directory.CreateDirectory(Path.Combine(source, "dev", "shm", "bp-mount-" + suffix));
+        Directory.CreateDirectory(staging);
+        await File.WriteAllTextAsync(Path.Combine(source, "tmp", "bp-mount-" + suffix, "a.txt"), "on-tmp");
+        await File.WriteAllTextAsync(Path.Combine(source, "dev", "shm", "bp-mount-" + suffix, "b.txt"), "on-shm");
+        try
+        {
+            var archives = new FileSystemBackupProvider([], null);
+            var (_, archivePath) = await archives.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default);
+            var firstRelative = firstDir.TrimStart('/');
+            var secondRelative = secondDir.TrimStart('/');
+            await archives.RestoreAsync(archivePath, "/", true, [firstRelative, secondRelative], null, default);
+            Assert.Equal("on-tmp", await File.ReadAllTextAsync(Path.Combine(firstDir, "a.txt")));
+            Assert.Equal("on-shm", await File.ReadAllTextAsync(Path.Combine(secondDir, "b.txt")));
+            Assert.Equal(["a.txt"], Directory.GetFileSystemEntries(firstDir).Select(path => Path.GetFileName(path)!).ToArray());
+            Assert.Equal(["b.txt"], Directory.GetFileSystemEntries(secondDir).Select(path => Path.GetFileName(path)!).ToArray());
+        }
+        finally
+        {
+            if (Directory.Exists(firstDir)) Directory.Delete(firstDir, recursive: true);
+            if (Directory.Exists(secondDir)) Directory.Delete(secondDir, recursive: true);
+            Directory.Delete(source, recursive: true);
+            Directory.Delete(staging, recursive: true);
+        }
+    }
+
     private sealed class PreCheckFailingProvider(string reasonCode, BackupFailureCause cause, string failureDetail) : IDatabaseBackupProvider
     {
         public DatabaseEngineId Engine { get; } = new("file-system");
