@@ -12,35 +12,40 @@ internal interface ISmbSession : IDisposable
 {
     ISMBFileStore Store { get; }
     uint MaxWriteSize { get; }
+    uint MaxReadSize { get; }
+    bool Aborted { get; }
+    void Abort();
 }
 
 internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProviderId id,
-    Func<SmbCredential, CancellationToken, Task<ISmbSession>>? openForUpload = null)
+    Func<SmbCredential, CancellationToken, Task<ISmbSession>>? open = null, TimeProvider? time = null)
 {
     private const int BlockSize = 1024 * 1024;
     private const AccessMask ReadAttributes = (AccessMask)0x80;
     private const AccessMask AddSubdirectory = (AccessMask)0x4;
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(30);
+    internal static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(60);
+    internal static readonly TimeSpan CancelGrace = TimeSpan.FromSeconds(10);
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly string[] _prefix = ["tenants", options.TenantId.ToString("N"), "connections", options.ConnectionId.ToString("N")];
 
     public async Task<StorageObjectMetadata> PutAsync(StorageObjectKey key, Stream content, StoragePutOptions put, IProgress<long>? progress, SmbCredential credential, CancellationToken token)
     {
-        using var session = openForUpload is null
-            ? await SmbSession.OpenAsync(options, credential, token).ConfigureAwait(false)
-            : await openForUpload(credential, token).ConfigureAwait(false);
+        using var session = await OpenSessionAsync(credential, token).ConfigureAwait(false);
         var segments = Segments(key);
         var directory = segments[..^1];
-        EnsureDirectories(session.Store, directory, create: true);
+        EnsureDirectories(session, directory, create: true);
         var finalPath = Join(segments);
-        if (Probe(session.Store, finalPath) is not null) { if (put.Overwrite == StorageOverwritePolicy.Fail || IsDirectory(session.Store, finalPath)) throw AlreadyExists(); }
+        if (Probe(session, finalPath) is not null) { if (put.Overwrite == StorageOverwritePolicy.Fail || IsDirectory(session, finalPath)) throw AlreadyExists(); }
         var earlierName = put.Checkpoint?.ProviderState is { } name && TemporaryObjectName.IsUniqueFor(name, key.FileName) ? name : null;
         var temporaryName = earlierName ?? TemporaryObjectName.Unique(key.FileName);
         var temporaryPath = Join([.. directory, temporaryName]);
         if (put.RecordCheckpointAsync is { } record) await record(new(0, temporaryName), token).ConfigureAwait(false);
-        if (earlierName is not null) Probe(session.Store, temporaryPath);
-        var status = session.Store.CreateFile(out var handle, out _, temporaryPath, AccessMask.GENERIC_WRITE | AccessMask.DELETE | AccessMask.SYNCHRONIZE, SmbAttributes.Normal,
+        if (earlierName is not null) Probe(session, temporaryPath);
+        object handle = null!;
+        var status = Call(session, () => session.Store.CreateFile(out handle, out _, temporaryPath, AccessMask.GENERIC_WRITE | AccessMask.DELETE | AccessMask.SYNCHRONIZE, SmbAttributes.Normal,
             ShareAccess.None, earlierName is null ? CreateDisposition.FILE_CREATE : CreateDisposition.FILE_OVERWRITE_IF,
-            CreateOptions.FILE_NON_DIRECTORY_FILE | CreateOptions.FILE_SEQUENTIAL_ONLY | CreateOptions.FILE_OPEN_REPARSE_POINT, null);
+            CreateOptions.FILE_NON_DIRECTORY_FILE | CreateOptions.FILE_SEQUENTIAL_ONLY | CreateOptions.FILE_OPEN_REPARSE_POINT, null));
         if (status == NTStatus.STATUS_SHARING_VIOLATION && earlierName is not null)
             throw new StorageException(StorageFailureKind.NetworkUnavailable, "The SMB server still holds the earlier upload open.");
         Check(status);
@@ -48,9 +53,9 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
         try
         {
             var (length, checksum) = await WriteAsync(session, handle, content, put, progress, token).ConfigureAwait(false);
-            Check(session.Store.FlushFileBuffers(handle));
+            Check(Call(session, () => session.Store.FlushFileBuffers(handle)));
             var rename = new FileRenameInformationType2 { ReplaceIfExists = put.Overwrite == StorageOverwritePolicy.Replace, FileName = finalPath };
-            status = session.Store.SetFileInformation(handle, rename);
+            status = Call(session, () => session.Store.SetFileInformation(handle, rename));
             if (status == NTStatus.STATUS_OBJECT_NAME_COLLISION) throw AlreadyExists();
             Check(status);
             published = true;
@@ -58,29 +63,28 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
         }
         finally
         {
-            if (!published) session.Store.SetFileInformation(handle, new FileDispositionInformation { DeletePending = true });
-            session.Store.CloseFile(handle);
+            Release(session, handle, delete: !published);
         }
     }
 
     public async Task<bool> ExistsAsync(StorageObjectKey key, SmbCredential credential, CancellationToken token)
     {
-        using var session = await SmbSession.OpenAsync(options, credential, token).ConfigureAwait(false);
-        return Stat(session.Store, Segments(key)) is { IsDirectory: false };
+        using var session = await OpenSessionAsync(credential, token).ConfigureAwait(false);
+        return Stat(session, Segments(key)) is { IsDirectory: false };
     }
 
     public async Task<StorageObjectMetadata?> GetMetadataAsync(StorageObjectKey key, SmbCredential credential, CancellationToken token)
     {
-        using var session = await SmbSession.OpenAsync(options, credential, token).ConfigureAwait(false);
-        return Stat(session.Store, Segments(key)) is { IsDirectory: false } info
+        using var session = await OpenSessionAsync(credential, token).ConfigureAwait(false);
+        return Stat(session, Segments(key)) is { IsDirectory: false } info
             ? new StorageObjectMetadata(new StorageLocation(id, key), info.Length, null, new DateTimeOffset(info.Modified, TimeSpan.Zero)) : null;
     }
 
     public async Task<StorageVerificationResult> VerifyAsync(StorageObjectKey key, StorageVerificationExpectation expected, SmbCredential credential, CancellationToken token)
     {
         var location = new StorageLocation(id, key);
-        using var session = await SmbSession.OpenAsync(options, credential, token).ConfigureAwait(false);
-        if (Stat(session.Store, Segments(key)) is not { IsDirectory: false } info)
+        using var session = await OpenSessionAsync(credential, token).ConfigureAwait(false);
+        if (Stat(session, Segments(key)) is not { IsDirectory: false } info)
             return new(location, StorageVerificationStatus.Missing, StorageVerificationMethod.ReadBack, null, null);
         if (info.Length != expected.SizeBytes)
             return new(location, StorageVerificationStatus.SizeMismatch, StorageVerificationMethod.ReadBack, info.Length, null);
@@ -91,11 +95,11 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
 
     public async Task<Stream> OpenReadAsync(StorageObjectKey key, SmbCredential credential, CancellationToken token)
     {
-        var session = await SmbSession.OpenAsync(options, credential, token).ConfigureAwait(false);
+        var session = await OpenSessionAsync(credential, token).ConfigureAwait(false);
         try
         {
             var segments = Segments(key);
-            if (Stat(session.Store, segments) is not { IsDirectory: false } info) throw new StorageException(StorageFailureKind.NotFound, "The stored object does not exist.");
+            if (Stat(session, segments) is not { IsDirectory: false } info) throw new StorageException(StorageFailureKind.NotFound, "The stored object does not exist.");
             return OpenRead(session, segments, info.Length, ownsSession: true);
         }
         catch { session.Dispose(); throw; }
@@ -103,17 +107,26 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
 
     public async Task<bool> DeleteAsync(StorageObjectKey key, SmbCredential credential, CancellationToken token)
     {
-        using var session = await SmbSession.OpenAsync(options, credential, token).ConfigureAwait(false);
+        using var session = await OpenSessionAsync(credential, token).ConfigureAwait(false);
         var segments = Segments(key);
-        if (Stat(session.Store, segments) is not { IsDirectory: false }) return false;
-        var status = session.Store.CreateFile(out var handle, out _, Join(segments), AccessMask.DELETE | AccessMask.SYNCHRONIZE, SmbAttributes.Normal,
-            ShareAccess.Read | ShareAccess.Write | ShareAccess.Delete, CreateDisposition.FILE_OPEN, CreateOptions.FILE_NON_DIRECTORY_FILE | CreateOptions.FILE_OPEN_REPARSE_POINT, null);
+        if (Stat(session, segments) is not { IsDirectory: false }) return false;
+        object handle = null!;
+        var status = Call(session, () => session.Store.CreateFile(out handle, out _, Join(segments), AccessMask.DELETE | AccessMask.SYNCHRONIZE, SmbAttributes.Normal,
+            ShareAccess.Read | ShareAccess.Write | ShareAccess.Delete, CreateDisposition.FILE_OPEN, CreateOptions.FILE_NON_DIRECTORY_FILE | CreateOptions.FILE_OPEN_REPARSE_POINT, null));
         if (status == NTStatus.STATUS_OBJECT_NAME_NOT_FOUND) return false;
         Check(status);
-        try { Check(session.Store.SetFileInformation(handle, new FileDispositionInformation { DeletePending = true })); }
-        finally { session.Store.CloseFile(handle); }
+        try { Check(Call(session, () => session.Store.SetFileInformation(handle, new FileDispositionInformation { DeletePending = true }))); }
+        catch
+        {
+            Release(session, handle);
+            throw;
+        }
+        if (Call(session, () => session.Store.CloseFile(handle)) != NTStatus.STATUS_SUCCESS) throw ConnectionLost();
         return true;
     }
+
+    private async Task<ISmbSession> OpenSessionAsync(SmbCredential credential, CancellationToken token) =>
+        open is null ? await SmbSession.OpenAsync(options, credential, token).ConfigureAwait(false) : await open(credential, token).ConfigureAwait(false);
 
     private string[] Segments(StorageObjectKey key)
     {
@@ -131,65 +144,123 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
 
     private static StorageException AlreadyExists() => new(StorageFailureKind.AlreadyExists, "An object already exists under this key.");
 
-    private static bool EnsureDirectories(INTFileStore store, string[] directories, bool create)
+    private static NTStatus Call(ISmbSession session, Func<NTStatus> request)
+    {
+        if (session.Aborted) throw ConnectionLost();
+        NTStatus status;
+        try { status = request(); }
+        catch (Exception exception)
+        {
+            session.Abort();
+            throw ConnectionLost(exception);
+        }
+        if (status is NTStatus.STATUS_IO_TIMEOUT or NTStatus.STATUS_INVALID_SMB or NTStatus.STATUS_USER_SESSION_DELETED) session.Abort();
+        return status;
+    }
+
+    private static void Release(ISmbSession session, object handle, bool delete = false)
+    {
+        try
+        {
+            if (delete) Call(session, () => session.Store.SetFileInformation(handle, new FileDispositionInformation { DeletePending = true }));
+            Call(session, () => session.Store.CloseFile(handle));
+        }
+        catch (StorageException) { }
+    }
+
+    private static StorageException ConnectionLost(Exception? cause = null) => new(StorageFailureKind.NetworkUnavailable, "The SMB connection was lost.", cause);
+
+    private async Task<(NTStatus Status, int Written)> WriteBlockAsync(ISmbSession session, object handle, long offset, byte[] data, CancellationToken token)
+    {
+        var written = 0;
+        var request = Task.Run(() => Call(session, () => session.Store.WriteFile(out written, handle, offset, data)), CancellationToken.None);
+        try
+        {
+            try { return (await request.WaitAsync(RequestTimeout, _time, token).ConfigureAwait(false), written); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                await ((Task)request.WaitAsync(CancelGrace, _time)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                if (!request.IsCompleted) Abandon(session, request);
+                throw;
+            }
+        }
+        catch (TimeoutException exception)
+        {
+            Abandon(session, request);
+            throw ConnectionLost(exception);
+        }
+    }
+
+    private static void Abandon(ISmbSession session, Task request)
+    {
+        session.Abort();
+        _ = request.ContinueWith(static ended => ended.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+    }
+
+    private static bool EnsureDirectories(ISmbSession session, string[] directories, bool create)
     {
         for (var i = 1; i <= directories.Length; i++)
         {
             var path = Join(directories.Take(i));
-            var status = store.CreateFile(out var handle, out _, path, ReadAttributes | AccessMask.SYNCHRONIZE | (create ? AddSubdirectory : 0), SmbAttributes.Directory,
+            object handle = null!;
+            var status = Call(session, () => session.Store.CreateFile(out handle, out _, path, ReadAttributes | AccessMask.SYNCHRONIZE | (create ? AddSubdirectory : 0), SmbAttributes.Directory,
                 ShareAccess.Read | ShareAccess.Write | ShareAccess.Delete, create ? CreateDisposition.FILE_OPEN_IF : CreateDisposition.FILE_OPEN,
-                CreateOptions.FILE_DIRECTORY_FILE | CreateOptions.FILE_OPEN_REPARSE_POINT, null);
+                CreateOptions.FILE_DIRECTORY_FILE | CreateOptions.FILE_OPEN_REPARSE_POINT, null));
             if (!create && status is NTStatus.STATUS_OBJECT_NAME_NOT_FOUND or NTStatus.STATUS_OBJECT_PATH_NOT_FOUND or NTStatus.STATUS_NOT_A_DIRECTORY) return false;
             Check(status);
             try
             {
-                Check(store.GetFileInformation(out var result, handle, FileInformationClass.FileBasicInformation));
+                FileInformation result = null!;
+                Check(Call(session, () => session.Store.GetFileInformation(out result, handle, FileInformationClass.FileBasicInformation)));
                 if (((FileBasicInformation)result).FileAttributes.HasFlag(SmbAttributes.ReparsePoint))
                     throw new StorageException(StorageFailureKind.AccessDenied, "The storage location contains a link, which is never followed.");
             }
-            finally { store.CloseFile(handle); }
+            finally { Release(session, handle); }
         }
         return true;
     }
 
     private readonly record struct FileStat(long Length, DateTime Modified, bool IsDirectory);
 
-    private FileStat? Stat(INTFileStore store, string[] segments)
+    private FileStat? Stat(ISmbSession session, string[] segments)
     {
-        if (!EnsureDirectories(store, segments[..^1], create: false)) return null;
-        return Probe(store, Join(segments));
+        if (!EnsureDirectories(session, segments[..^1], create: false)) return null;
+        return Probe(session, Join(segments));
     }
 
-    private static FileStat? Probe(INTFileStore store, string path)
+    private static FileStat? Probe(ISmbSession session, string path)
     {
-        var status = store.CreateFile(out var handle, out _, path, ReadAttributes | AccessMask.SYNCHRONIZE, SmbAttributes.Normal,
-            ShareAccess.Read | ShareAccess.Write | ShareAccess.Delete, CreateDisposition.FILE_OPEN, CreateOptions.FILE_OPEN_REPARSE_POINT, null);
+        object handle = null!;
+        var status = Call(session, () => session.Store.CreateFile(out handle, out _, path, ReadAttributes | AccessMask.SYNCHRONIZE, SmbAttributes.Normal,
+            ShareAccess.Read | ShareAccess.Write | ShareAccess.Delete, CreateDisposition.FILE_OPEN, CreateOptions.FILE_OPEN_REPARSE_POINT, null));
         if (status is NTStatus.STATUS_OBJECT_NAME_NOT_FOUND or NTStatus.STATUS_OBJECT_PATH_NOT_FOUND) return null;
         Check(status);
         try
         {
-            Check(store.GetFileInformation(out var result, handle, FileInformationClass.FileNetworkOpenInformation));
+            FileInformation result = null!;
+            Check(Call(session, () => session.Store.GetFileInformation(out result, handle, FileInformationClass.FileNetworkOpenInformation)));
             var info = (FileNetworkOpenInformation)result;
             if (info.FileAttributes.HasFlag(SmbAttributes.ReparsePoint))
                 throw new StorageException(StorageFailureKind.AccessDenied, "The storage location contains a link, which is never followed.");
             return new FileStat(info.EndOfFile, info.LastWriteTime ?? DateTime.UtcNow, info.FileAttributes.HasFlag(SmbAttributes.Directory));
         }
-        finally { store.CloseFile(handle); }
+        finally { Release(session, handle); }
     }
 
-    private static bool IsDirectory(INTFileStore store, string path) => Probe(store, path) is { IsDirectory: true };
+    private static bool IsDirectory(ISmbSession session, string path) => Probe(session, path) is { IsDirectory: true };
 
-    private static SmbReadStream OpenRead(SmbSession session, string[] segments, long length, bool ownsSession)
+    private static SmbReadStream OpenRead(ISmbSession session, string[] segments, long length, bool ownsSession)
     {
-        var status = session.Store.CreateFile(out var handle, out _, Join(segments), AccessMask.GENERIC_READ | AccessMask.SYNCHRONIZE, SmbAttributes.Normal,
-            ShareAccess.Read, CreateDisposition.FILE_OPEN, CreateOptions.FILE_NON_DIRECTORY_FILE | CreateOptions.FILE_SEQUENTIAL_ONLY | CreateOptions.FILE_OPEN_REPARSE_POINT, null);
+        object handle = null!;
+        var status = Call(session, () => session.Store.CreateFile(out handle, out _, Join(segments), AccessMask.GENERIC_READ | AccessMask.SYNCHRONIZE, SmbAttributes.Normal,
+            ShareAccess.Read, CreateDisposition.FILE_OPEN, CreateOptions.FILE_NON_DIRECTORY_FILE | CreateOptions.FILE_SEQUENTIAL_ONLY | CreateOptions.FILE_OPEN_REPARSE_POINT, null));
         if (status is NTStatus.STATUS_OBJECT_NAME_NOT_FOUND or NTStatus.STATUS_OBJECT_PATH_NOT_FOUND)
             throw new StorageException(StorageFailureKind.NotFound, "The stored object does not exist.");
         Check(status);
         return new SmbReadStream(session, handle, length, ownsSession);
     }
 
-    private static async Task<(long Length, ContentChecksum Checksum)> WriteAsync(ISmbSession session, object handle, Stream content, StoragePutOptions put, IProgress<long>? progress, CancellationToken token)
+    private async Task<(long Length, ContentChecksum Checksum)> WriteAsync(ISmbSession session, object handle, Stream content, StoragePutOptions put, IProgress<long>? progress, CancellationToken token)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var block = (int)Math.Min(BlockSize, Math.Max(4096, session.MaxWriteSize));
@@ -210,7 +281,8 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
                 var offset = 0;
                 while (offset < chunk.Length)
                 {
-                    Check(session.Store.WriteFile(out var written, handle, total + offset, offset == 0 ? chunk : chunk[offset..]));
+                    var (status, written) = await WriteBlockAsync(session, handle, total + offset, offset == 0 ? chunk : chunk[offset..], token).ConfigureAwait(false);
+                    Check(status);
                     if (written <= 0) throw new StorageException(StorageFailureKind.Io, "The SMB share accepted no data.");
                     offset += written;
                 }
@@ -245,38 +317,50 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
         NTStatus.STATUS_OBJECT_NAME_NOT_FOUND or NTStatus.STATUS_OBJECT_PATH_NOT_FOUND or NTStatus.STATUS_NO_SUCH_FILE => new(StorageFailureKind.NotFound, "The stored object does not exist."),
         NTStatus.STATUS_OBJECT_NAME_COLLISION => AlreadyExists(),
         NTStatus.STATUS_DISK_FULL => new(StorageFailureKind.InsufficientSpace, "The SMB share has no space left."),
-        NTStatus.STATUS_IO_TIMEOUT or NTStatus.STATUS_USER_SESSION_DELETED => new(StorageFailureKind.NetworkUnavailable, "The SMB connection was lost."),
+        NTStatus.STATUS_IO_TIMEOUT or NTStatus.STATUS_INVALID_SMB or NTStatus.STATUS_USER_SESSION_DELETED => ConnectionLost(),
         _ => new(StorageFailureKind.Io, "The SMB share could not be read or written.")
     };
 
     internal sealed class SmbSession : ISmbSession
     {
         private readonly SMB2Client _client;
-        private SmbSession(SMB2Client client, ISMBFileStore store) { _client = client; Store = store; }
+        internal SmbSession(SMB2Client client, ISMBFileStore store) { _client = client; Store = store; }
         public ISMBFileStore Store { get; }
         public uint MaxWriteSize => _client.MaxWriteSize;
         public uint MaxReadSize => _client.MaxReadSize;
+        public bool Aborted { get; private set; }
 
         public static async Task<SmbSession> OpenAsync(SmbStorageOptions options, SmbCredential credential, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             var address = await ResolveAsync(options.Host, token).ConfigureAwait(false);
-            var client = new SMB2Client(enableSMB311Support: true);
+            var client = new SMB2Client((int)RequestTimeout.TotalMilliseconds, enableSMB311Support: true, resolveDfsNamespace: false);
             try
             {
-                var connect = Task.Run(() => client.Connect(address, SMBTransportType.DirectTCPTransport), CancellationToken.None);
-                if (await Task.WhenAny(connect, Task.Delay(ConnectTimeout, token)).ConfigureAwait(false) != connect)
-                {
-                    token.ThrowIfCancellationRequested();
-                    throw new StorageException(StorageFailureKind.Timeout, "The SMB server did not answer in time.");
-                }
-                if (!await connect.ConfigureAwait(false)) throw new StorageException(StorageFailureKind.NetworkUnavailable, "The SMB server could not be reached or negotiated a supported protocol (SMB 2.1 or newer).");
+                if (!await ConnectAsync(() => client.Connect(address, SMBTransportType.DirectTCPTransport), client.Disconnect, TimeProvider.System, token).ConfigureAwait(false)) throw new StorageException(StorageFailureKind.NetworkUnavailable, "The SMB server could not be reached or negotiated a supported protocol (SMB 2.1 or newer).");
                 Check(client.Login(credential.Domain ?? string.Empty, credential.Username, credential.Password, AuthenticationMethod.NTLMv2));
                 var store = client.TreeConnect(options.Share, out var status);
                 Check(status);
+                if (store is not SMB2FileStore) throw new StorageException(StorageFailureKind.InvalidConfiguration, "DFS shares are not supported.");
                 return new SmbSession(client, store);
             }
             catch { try { client.Disconnect(); } catch (Exception) { } throw; }
+        }
+
+        internal static async Task<bool> ConnectAsync(Func<bool> connect, Action close, TimeProvider time, CancellationToken token)
+        {
+            var pending = Task.Run(connect, CancellationToken.None);
+            if (await Task.WhenAny(pending, Task.Delay(ConnectTimeout, time, token)).ConfigureAwait(false) != pending)
+            {
+                _ = pending.ContinueWith(ended =>
+                {
+                    _ = ended.Exception;
+                    close();
+                }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+                token.ThrowIfCancellationRequested();
+                throw new StorageException(StorageFailureKind.Timeout, "The SMB server did not answer in time.");
+            }
+            return await pending.ConfigureAwait(false);
         }
 
         private static async Task<IPAddress> ResolveAsync(string host, CancellationToken token)
@@ -290,16 +374,25 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
             catch (System.Net.Sockets.SocketException exception) { throw new StorageException(StorageFailureKind.NetworkUnavailable, "The SMB host name could not be resolved.", exception); }
         }
 
+        public void Abort()
+        {
+            Aborted = true;
+            try { _client.Disconnect(); } catch (Exception) { }
+        }
+
         public void Dispose()
         {
-            try { Store.Disconnect(); _client.Logoff(); } catch (Exception) {  }
+            if (!Aborted)
+            {
+                try { Store.Disconnect(); _client.Logoff(); } catch (Exception) {  }
+            }
             try { _client.Disconnect(); } catch (Exception) { }
         }
     }
 
     private sealed class SmbReadStream : Stream
     {
-        private readonly SmbSession _session;
+        private readonly ISmbSession _session;
         private readonly object _handle;
         private readonly long _length;
         private readonly bool _ownsSession;
@@ -307,7 +400,7 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
         private byte[] _buffer = [];
         private int _bufferOffset;
 
-        public SmbReadStream(SmbSession session, object handle, long length, bool ownsSession) { _session = session; _handle = handle; _length = length; _ownsSession = ownsSession; }
+        public SmbReadStream(ISmbSession session, object handle, long length, bool ownsSession) { _session = session; _handle = handle; _length = length; _ownsSession = ownsSession; }
         public override bool CanRead => true;
         public override bool CanSeek => false;
         public override bool CanWrite => false;
@@ -322,7 +415,8 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
             {
                 if (_position >= _length) return 0;
                 var want = (int)Math.Min(Math.Min(BlockSize, _length - _position), Math.Max(4096u, _session.MaxReadSize));
-                Check(_session.Store.ReadFile(out var data, _handle, _position, want));
+                byte[] data = [];
+                Check(Call(_session, () => _session.Store.ReadFile(out data, _handle, _position, want)));
                 if (data.Length == 0) return 0;
                 _buffer = data; _bufferOffset = 0; _position += data.Length;
             }
@@ -342,7 +436,7 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
         {
             if (disposing)
             {
-                try { _session.Store.CloseFile(_handle); } catch (Exception) { }
+                Release(_session, _handle);
                 if (_ownsSession) _session.Dispose();
             }
             base.Dispose(disposing);

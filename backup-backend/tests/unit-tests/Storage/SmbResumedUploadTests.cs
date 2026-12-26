@@ -81,10 +81,27 @@ public sealed class SmbResumedUploadTests
                 RecordCheckpointAsync = (checkpoint, _) => { recorded?.Add(checkpoint.ProviderState); return Task.CompletedTask; }
             }, null, new SmbCredential("user", "password"), default);
 
-    private sealed class FakeShare : ISmbSession, ISMBFileStore
+    internal sealed class FakeShare : ISmbSession, ISMBFileStore
     {
         public Dictionary<string, List<byte>> Files { get; } = [];
         public string? Held { get; init; }
+        public Func<NTStatus?>? OnWrite { get; init; }
+        public Func<NTStatus?>? OnFlush { get; init; }
+        public Func<NTStatus?>? AfterRename { get; set; }
+        public Func<NTStatus?>? OnClose { get; set; }
+        public int RequestsAfterAbort { get; private set; }
+        public int TreeDisconnects { get; private set; }
+        public bool DeletePending { get; private set; }
+        public bool Aborted { get; private set; }
+        public TaskCompletionSource Released { get; } = new();
+        public void Abort() { Aborted = true; Released.TrySetResult(); }
+        public void Reconnect() => Aborted = false;
+        private void Connected()
+        {
+            if (!Aborted) return;
+            RequestsAfterAbort++;
+            throw new InvalidOperationException("The client is no longer connected");
+        }
         public ISMBFileStore Store => this;
         public uint MaxWriteSize => 65536;
         public uint MaxReadSize => 65536;
@@ -127,6 +144,9 @@ public sealed class SmbResumedUploadTests
 
         public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, byte[] data)
         {
+            Connected();
+            numberOfBytesWritten = 0;
+            if (OnWrite?.Invoke() is { } scripted) return scripted;
             var bytes = Files[((Handle)handle).Path];
             while (bytes.Count < offset + data.Length) bytes.Add(0);
             for (var index = 0; index < data.Length; index++) bytes[(int)offset + index] = data[index];
@@ -136,6 +156,7 @@ public sealed class SmbResumedUploadTests
 
         public NTStatus SetFileInformation(object handle, FileInformation information)
         {
+            Connected();
             var file = (Handle)handle;
             if (information is FileRenameInformationType2 rename)
             {
@@ -143,21 +164,36 @@ public sealed class SmbResumedUploadTests
                 Files[rename.FileName] = Files[file.Path];
                 Files.Remove(file.Path);
                 file.Path = rename.FileName;
+                if (AfterRename?.Invoke() is { } lost) return lost;
             }
-            if (information is FileDispositionInformation disposition) file.Delete = disposition.DeletePending;
+            if (information is FileDispositionInformation disposition) file.Delete = DeletePending = disposition.DeletePending;
             return NTStatus.STATUS_SUCCESS;
         }
 
         public NTStatus CloseFile(object handle)
         {
+            Connected();
+            if (OnClose?.Invoke() is { } scripted) return scripted;
             if (handle is Handle { Delete: true } file) Files.Remove(file.Path);
             return NTStatus.STATUS_SUCCESS;
         }
 
-        public NTStatus FlushFileBuffers(object handle) => NTStatus.STATUS_SUCCESS;
+        public NTStatus FlushFileBuffers(object handle)
+        {
+            Connected();
+            return OnFlush?.Invoke() ?? NTStatus.STATUS_SUCCESS;
+        }
         public void Dispose() { }
-        public NTStatus Disconnect() => NTStatus.STATUS_SUCCESS;
-        public NTStatus ReadFile(out byte[] data, object handle, long offset, int maxCount) => throw new NotSupportedException();
+        public NTStatus Disconnect()
+        {
+            TreeDisconnects++;
+            return NTStatus.STATUS_SUCCESS;
+        }
+        public NTStatus ReadFile(out byte[] data, object handle, long offset, int maxCount)
+        {
+            data = [.. Files[((Handle)handle).Path].Skip((int)offset).Take(maxCount)];
+            return NTStatus.STATUS_SUCCESS;
+        }
         public NTStatus LockFile(object handle, long byteOffset, long length, bool exclusiveLock) => throw new NotSupportedException();
         public NTStatus UnlockFile(object handle, long byteOffset, long length) => throw new NotSupportedException();
         public NTStatus QueryDirectory(out List<QueryDirectoryFileInformation> result, object handle, string fileName, FileInformationClass informationClass) => throw new NotSupportedException();

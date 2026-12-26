@@ -217,8 +217,16 @@ internal sealed partial class DatabaseBackupExecution
                     void Touch() => stall.CancelAfter(_request.UploadStallTimeout);
                     try
                     {
-                        stored = await storage.PutAsync(transfer.Key, new ReadObservedStream(pacing?.Wrap(stream) ?? stream, Touch), options with { Checkpoint = checkpoint },
-                            new CallbackProgress<long>(bytes => { Touch(); progress.Report(bytes); }), guarded.Token).ConfigureAwait(false);
+                        try
+                        {
+                            stored = await storage.PutAsync(transfer.Key, new ReadObservedStream(pacing?.Wrap(stream) ?? stream, Touch), options with { Checkpoint = checkpoint },
+                                new CallbackProgress<long>(bytes => { Touch(); progress.Report(bytes); }), guarded.Token).ConfigureAwait(false);
+                        }
+                        catch (StorageException error) when (error.Kind == StorageFailureKind.AlreadyExists && retry > 0 && !_request.ResumeTransfer)
+                        {
+                            var found = await storage.VerifyAsync(transfer.Key, new StorageVerificationExpectation(artifact.SizeBytes, artifact.Checksum), cancellationToken).ConfigureAwait(false);
+                            if (found.Status != StorageVerificationStatus.Verified) throw;
+                        }
                         break;
                     }
                     catch (Exception error) when (error is OperationCanceledException or StorageException && stall.IsCancellationRequested && !cancellationToken.IsCancellationRequested)

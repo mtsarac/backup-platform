@@ -424,6 +424,10 @@ its session until closed. Failures are distinguishable: rejected credentials,
 missing share, access refused, unreachable server. Writes are verified by
 read-back. SMB tests from the backend are explicitly NotTestable;
 the agent authenticates the share when executing the backup.
+The managed client does not support DFS paths: a DFS share is refused. It waits
+60 seconds for each response and moves 1 MiB blocks, so an upload or a read-back
+slower than about 140 kbit/s per transfer cannot finish and starts again from
+the beginning on every retry.
 
 SMB access is issued only while the run lease is valid. The response carries
 the share, a run-scoped path (never the connection root), the username, the
