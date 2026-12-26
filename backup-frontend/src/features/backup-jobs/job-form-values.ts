@@ -61,11 +61,13 @@ export function initialValues(job?: BackupJob, prefill?: JobPrefill): JobValues 
 export function hasNonStandardSettings(job: BackupJob) {
   const { configuration: c, plan, retention } = job
   const standard = { ...initialConfiguration, ...engineDefaults[c.engine] }
-  const hidden = ['stagingReference', 'storagePrefix', 'compressionPolicy', 'checksumPolicy', 'copyOnly'] as const
+  const hidden = ['stagingReference', 'storagePrefix', 'compressionPolicy', 'checksumPolicy'] as const
+  const chain = (plan?.entries ?? []).some(entry => entry.backupType !== 'Full' && entry.schedule.enabled)
+  const copyOnlyDiffers = c.copyOnly !== standard.copyOnly && !chain
   const files = c.files && (c.files.includes.join() !== defaultFiles.includes.join() || c.files.excludes.length > 0 || c.files.symlinkPolicy !== defaultFiles.symlinkPolicy)
-  return hidden.some(key => c[key] !== standard[key]) || Boolean(c.sourceSite) || Boolean(c.enforceThreeTwoOne) || Boolean(files)
+  return hidden.some(key => c[key] !== standard[key]) || copyOnlyDiffers || Boolean(c.sourceSite) || Boolean(c.enforceThreeTwoOne) || Boolean(files)
     || Object.entries(initialRetry).some(([key, value]) => job.retryPolicy[key as keyof RetryPolicy] !== value) || job.overlapPolicy !== 'Skip'
-    || (plan?.entries ?? []).some(entry => entry.schedule.missedRunGraceSeconds !== initialSchedule.missedRunGraceSeconds || entry.backupType !== 'Full')
+    || (plan?.entries ?? []).some(entry => entry.schedule.missedRunGraceSeconds !== (entry.backupType === 'Full' ? initialSchedule.missedRunGraceSeconds : typedDefaults[entry.backupType as keyof typeof typedDefaults].missedRunGraceSeconds))
     || (retention != null && retention.deleteGracePeriodSeconds !== initialRetention.deleteGracePeriodSeconds)
 }
 

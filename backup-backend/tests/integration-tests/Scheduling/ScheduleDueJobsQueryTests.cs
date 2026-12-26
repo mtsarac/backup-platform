@@ -130,10 +130,9 @@ public sealed class ScheduleDueJobsQueryTests(PostgreSqlFixture fixture, ITestOu
 
         var overdueOnlyOnDisabledEntry = await AddPlanJobForDatabaseAsync(firstAgent, "db-disabled-overdue",
         [
-            BackupPlanEntry.Create(BackupTypes.Full, Entry(false, "0 * * * *", from: H(0))),
-            BackupPlanEntry.Create(BackupTypes.Differential, Entry(true, "0 * * * *", from: H(0)))
+            BackupPlanEntry.Create(BackupTypes.Full, Entry(true, "0 * * * *", from: H(5))),
+            BackupPlanEntry.Create(BackupTypes.Differential, Entry(false, "0 * * * *", from: H(0)))
         ]);
-        await AddOccurrencesAsync(overdueOnlyOnDisabledEntry, BackupTypes.Full, H(1));
         await AddOccurrencesAsync(overdueOnlyOnDisabledEntry, BackupTypes.Differential, H(2), H(3));
 
         var secondTenantDue = await _kit.AddJobAsync(secondAgent, cron: "0 * * * *", from: H(0));

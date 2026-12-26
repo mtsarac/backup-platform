@@ -365,7 +365,7 @@ it('does not offer the moment restore entry without a restore point', async () =
 it('starts a typed run on the chain tab and explains disabled types', async () => {
   const differential = { backupType: 'Differential', schedule: { enabled: true, cronExpression: '0 */6 * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800, effectiveFrom: '2026-10-01T00:00:00Z', nextOccurrenceAt: '2026-12-25T12:00:00Z' } }
   const withChain = { ...job, plan: { entries: [...job.plan!.entries, differential] }, chain: { id: 'chain-1', admissionState: 'Active', anchorArtifactId: 'a1', databaseName: 'ERP', databaseFamilyId: 'f1', createdAt: '2026-10-01T00:00:00Z', closedAt: null, lastMemberAt: '2026-10-01T03:00:00Z', brokenReason: null }, restorableWindow: { earliestAt: '2026-10-01T02:00:00Z', latestAt: '2026-10-01T03:00:00Z', latestIsConservative: false, pathCount: 1, brokenReason: null, exceedsKeepFor: false } }
-  vi.mocked(getBackupJobs).mockResolvedValue([withChain, other])
+  vi.mocked(getBackupJobs).mockResolvedValue([{ ...withChain, chain: null, restorableWindow: null }, other])
   vi.mocked(getBackupJob).mockResolvedValue(withChain)
   mount()
   fireEvent.click(await screen.findByRole('tab', { name: 'Zincir' }))
@@ -380,14 +380,60 @@ it('starts a typed run on the chain tab and explains disabled types', async () =
 it('disables differential and log runs on a broken chain with the reason to take a full backup', async () => {
   const differential = { backupType: 'Differential', schedule: { enabled: true, cronExpression: '0 */6 * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800, effectiveFrom: '2026-10-01T00:00:00Z', nextOccurrenceAt: null } }
   const broken = { ...job, plan: { entries: [...job.plan!.entries, differential] }, chain: { id: 'chain-1', admissionState: 'Broken', anchorArtifactId: 'a1', databaseName: 'ERP', databaseFamilyId: 'f1', createdAt: '2026-10-01T00:00:00Z', closedAt: null, lastMemberAt: '2026-10-01T03:00:00Z', brokenReason: 'log-coverage' }, restorableWindow: { earliestAt: '2026-10-01T02:00:00Z', latestAt: '2026-10-01T03:00:00Z', latestIsConservative: false, pathCount: 1, brokenReason: 'log-coverage', exceedsKeepFor: false } }
-  vi.mocked(getBackupJobs).mockResolvedValue([broken, other])
+  vi.mocked(getBackupJobs).mockResolvedValue([{ ...broken, chain: null, restorableWindow: null }, other])
   vi.mocked(getBackupJob).mockResolvedValue(broken)
-  mount()
+  const { container } = mount()
   fireEvent.click(await screen.findByRole('tab', { name: 'Zincir' }))
   expect(await screen.findByText(/Zinciri yeniden kurmak için yeni bir tam yedek alın/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Yedekle - Tam yedek' })).toBeEnabled()
   expect(screen.getByRole('button', { name: 'Yedekle - Fark yedeği' })).toBeDisabled()
   expect(screen.getByText('Zincir koptu; önce yeni bir tam yedek alın.')).toBeInTheDocument()
+  expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
+})
+
+it('reads the chain from the job detail answer when the list answer has no chain', async () => {
+  const differential = { backupType: 'Differential', schedule: { enabled: true, cronExpression: '0 */6 * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800, effectiveFrom: '2026-10-01T00:00:00Z', nextOccurrenceAt: null } }
+  const log = { backupType: 'TransactionLog', schedule: { enabled: true, cronExpression: '*/5 * * * *', timeZone: 'UTC', missedRunGraceSeconds: 60, effectiveFrom: '2026-10-01T00:00:00Z', nextOccurrenceAt: null } }
+  const detailJob = { ...job, plan: { entries: [...job.plan!.entries, differential, log] },
+    chain: { id: 'chain-1', admissionState: 'Active', anchorArtifactId: 'a1', databaseName: 'ERP', databaseFamilyId: 'f1', createdAt: '2026-10-01T00:00:00Z', closedAt: null, lastMemberAt: '2026-10-01T03:00:00Z', brokenReason: null },
+    restorableWindow: { earliestAt: '2026-10-01T00:00:00Z', latestAt: '2026-10-01T03:00:00Z', latestIsConservative: false, pathCount: 1, brokenReason: null, exceedsKeepFor: false } }
+  const listJob = { ...detailJob, chain: null, restorableWindow: null }
+  vi.mocked(getBackupJobs).mockResolvedValue([listJob, other])
+  vi.mocked(getBackupJob).mockResolvedValue(detailJob)
+  vi.mocked(getRestorePoints).mockResolvedValue({
+    paths: [{ chainId: 'chain-1', anchorArtifactId: 'a1', databaseName: 'ERP', databaseFamilyId: 'f1', kind: 'LogBacked', earliestAt: '2026-10-01T00:00:00Z', latestAt: '2026-10-01T03:00:00Z', latestIsConservative: false, memberCount: 3, brokenReason: null, points: [], ranges: [], excludedRanges: [],
+      members: [
+        { artifactId: 'a1', backupType: 'Full', ordinal: 1, at: '2026-10-01T00:00:00Z', firstLsn: 1, lastLsn: 10, lastValidRestoreTime: null, hasBulkLoggedData: false, recoveryModel: 'FULL' },
+        { artifactId: 'a2', backupType: 'Differential', ordinal: 2, at: '2026-10-01T01:00:00Z', firstLsn: 1, lastLsn: 20, lastValidRestoreTime: null, hasBulkLoggedData: false, recoveryModel: 'FULL' },
+        { artifactId: 'a3', backupType: 'TransactionLog', ordinal: 3, at: '2026-10-01T03:00:00Z', firstLsn: 21, lastLsn: 30, lastValidRestoreTime: null, hasBulkLoggedData: false, recoveryModel: 'FULL' },
+      ] }], target: null, restoreOnlyByDownload: false })
+  mount()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Zincir' }))
+  expect(await screen.findByText(/Tam yedek: 1/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Yedekle - Fark yedeği' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Yedekle - İşlem günlüğü yedeği' })).toBeEnabled()
+  expect(screen.queryByText('Henüz tam yedek yok')).not.toBeInTheDocument()
+})
+
+it('says the chain is broken and a new full backup is needed when health reports a broken chain', async () => {
+  vi.mocked(getBackupJobHealth).mockResolvedValue(withReasons('Degraded', 'chain_broken'))
+  const { container } = mount()
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Dikkat gerekiyor'))
+  expect(screen.getByText('Zincir koptu; yeni bir tam yedek alın.')).toBeVisible()
+  expect(screen.queryByText('Güncel')).not.toBeInTheDocument()
+  expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
+})
+
+it('shows the soonest next run of all enabled types on the overview', async () => {
+  const full = job.plan!.entries[0]!
+  const typed = { ...job, plan: { entries: [
+    full,
+    { backupType: 'Differential', schedule: { ...full.schedule, nextOccurrenceAt: '2026-12-25T18:00:00Z' } },
+    { backupType: 'TransactionLog', schedule: { ...full.schedule, nextOccurrenceAt: '2026-12-25T17:30:00Z' } },
+  ] } }
+  vi.mocked(getBackupJobs).mockResolvedValue([typed, other])
+  mount()
+  expect(await screen.findByText(/^Sıradaki: .*17:30/)).toBeVisible()
 })
 
 it('keeps the Full run manual when no schedule exists and prefixes planned times with "Sonraki:"', async () => {
@@ -398,4 +444,27 @@ it('keeps the Full run manual when no schedule exists and prefixes planned times
   expect(await screen.findByText('Zamanlanmadı; elle başlatılabilir.')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Yedekle - Tam yedek' })).toBeEnabled()
   expect(screen.getByRole('button', { name: 'Yedekle - Fark yedeği' })).toBeDisabled()
+})
+it('shows a retry on the chain tab when the job detail fails and does not flash an empty chain', async () => {
+  vi.mocked(getBackupJob).mockRejectedValue(new ApiError(503, { error: 'storage_unavailable' }))
+  const { container } = mount()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Zincir' }))
+  expect(await screen.findByRole('button', { name: 'Yeniden dene' })).toBeInTheDocument()
+  expect(screen.queryByText('Henüz tam yedek yok')).not.toBeInTheDocument()
+  expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
+})
+it.each([
+  ['PostgreSQL', { engine: 'postgres' as const, copyOnly: false }],
+  ['file', { engine: 'file-system' as const, copyOnly: false }],
+  ['copy-only', { engine: 'mssql' as const, copyOnly: true }],
+])('hides the chain tab and falls back from a direct chain link for a %s job', async (_name, patch) => {
+  const nonChain = { ...job, configuration: { ...job.configuration, ...patch } } as BackupJob
+  vi.mocked(getBackupJobs).mockResolvedValue([nonChain, other])
+  vi.mocked(getBackupJob).mockResolvedValue(nonChain)
+  mount(`/tenants/tenant-a/backup-jobs/job-a?tab=chain`)
+  expect(await screen.findByRole('heading', { level: 1, name: 'Muhasebe' })).toBeInTheDocument()
+  expect(screen.queryByRole('tab', { name: 'Zincir' })).not.toBeInTheDocument()
+  expect(screen.getByRole('tab', { name: 'Özet' })).toHaveAttribute('aria-selected', 'true')
+  expect(screen.queryByText('Henüz tam yedek yok')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Şimdi yedekle' })).toBeInTheDocument()
 })

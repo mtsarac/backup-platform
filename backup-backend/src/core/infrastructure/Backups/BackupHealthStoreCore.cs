@@ -38,7 +38,13 @@ internal sealed class BackupHealthStoreCore(Func<TenantId?, PlatformDbContext> o
                     where restore.TenantId == tenantId && artifact.TenantId == tenantId && attempt.TenantId == tenantId && run.TenantId == tenantId && run.JobId == job.Id &&
                         restore.Purpose == RestorePurpose.Verification && restore.CompletedAt != null && restore.CompletedAt <= now
                     orderby restore.CompletedAt descending, restore.Id descending
-                    select new { restore.Status, restore.CompletedAt }).FirstOrDefault()
+                    select new { restore.Status, restore.CompletedAt }).FirstOrDefault(),
+                ChainState = CurrentChainQuery.AppliesTo(job)
+                    ? db.BackupChains.AsNoTracking().Where(chain => chain.TenantId == tenantId && chain.JobId == job.Id
+                        && chain.DatabaseName.ToLower() == job.Configuration.Database.ToLower())
+                        .OrderByDescending(CurrentChainQuery.IsActive).ThenByDescending(chain => chain.CreatedAt).ThenByDescending(chain => chain.Id)
+                        .Select(chain => (BackupChainAdmissionState?)chain.AdmissionState).FirstOrDefault()
+                    : (BackupChainAdmissionState?)null
             }).ToListAsync(cancellationToken);
         if (rows.Count == 0) return [];
         var attemptIds = rows.Where(row => row.LastSuccess is not null).Select(row => row.LastSuccess!.AttemptId).ToArray();
@@ -59,7 +65,8 @@ internal sealed class BackupHealthStoreCore(Func<TenantId?, PlatformDbContext> o
                 var connectionId = destination.StorageConnectionId ?? connections.FirstOrDefault(connection => connection.IsDefault && connection.ProviderType == destination.StorageProvider)?.Id;
                 return connectionId is { } id ? snapshots.GetValueOrDefault(id) : null;
             }).ToArray();
-            return new BackupHealthEvidence(row.Job, row.LastSuccess?.CompletedAt, verified, row.LastVerification?.Status, row.LastVerification?.CompletedAt, capacity);
+            return new BackupHealthEvidence(row.Job, row.LastSuccess?.CompletedAt, verified, row.LastVerification?.Status, row.LastVerification?.CompletedAt, capacity,
+                row.ChainState);
         }).ToArray();
     }
 

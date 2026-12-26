@@ -43,7 +43,6 @@ const tabs = [
   { value: 'history', get label() { return tx('Geçmiş') } },
   { value: 'logs', get label() { return tx('Günlükler') } },
 ] as const
-const tabValues = tabs.map(tab => tab.value)
 
 function JobDetail({ job }: { job: BackupJob }) {
   const large = useLargeScreen()
@@ -56,7 +55,9 @@ function JobDetail({ job }: { job: BackupJob }) {
   const client = useQueryClient()
   const base = `/tenants/${tenantId}`
   const { get, update } = useUrlParams()
-  const tab = oneOf(get('tab'), tabValues) ?? 'overview'
+  const chainAvailable = job.configuration.engine === 'mssql' && !job.configuration.copyOnly
+  const availableTabs = chainAvailable ? tabs : tabs.filter(item => item.value !== 'chain')
+  const tab = oneOf(get('tab'), availableTabs.map(item => item.value)) ?? 'overview'
   const [confirm, setConfirm] = useState(false)
   const [settingOpen, setSettingOpen] = useState(false)
   const editing = tab === 'overview' && settingOpen
@@ -65,6 +66,7 @@ function JobDetail({ job }: { job: BackupJob }) {
   const health = useQuery({ queryKey: ['tenant', tenantId, 'backup-jobs', job.id, 'health'], queryFn: ({ signal }) => getBackupJobHealth(tenantId, job.id, signal) })
   const timeline = useQuery({ queryKey: ['tenant', tenantId, 'backup-jobs', 'health-timeline'], queryFn: ({ signal }) => getHealthTimeline(tenantId, signal) })
   const detail = useQuery({ queryKey: ['tenant', tenantId, 'backup-jobs', job.id, 'detail'], queryFn: ({ signal }) => getBackupJob(tenantId, job.id, signal) })
+  const detailed = detail.data ?? job
   const restorePoints = useRestorePoints(job.id, tab === 'chain')
   const agents = useAgents(tenantId)
   const successes = useBackups({ status: 'Succeeded', jobId: job.id, page: 1, pageSize: 1 })
@@ -87,6 +89,7 @@ function JobDetail({ job }: { job: BackupJob }) {
   const reason = status === 'revoked' ? tx('Bu bilgisayar iptal edildi; yeni bir yedekleme işi oluşturun.')
     : status !== 'attention' ? null
     : offline ? tx('Yedekleme bilgisayarı çevrimdışı.')
+    : reasons.includes('chain_broken') ? tx('Zincir koptu; yeni bir tam yedek alın.')
     : !hasSucceeded && failedRecently ? tx('İlk yedek alınamadı.')
     : reasons.includes('backup_stale') || reasons.includes('backup_missing') ? tx('Son başarılı yedek, planlanan periyodu aştı.')
     : reasons.includes('capacity_critical') ? tx('Depolama alanı doluyor')
@@ -97,7 +100,7 @@ function JobDetail({ job }: { job: BackupJob }) {
     if (wasActive.current && !active) void Promise.all(['backup-jobs', 'backup-runs', 'dashboard'].map(key => client.invalidateQueries({ queryKey: ['tenant', tenantId, key] })))
     wasActive.current = active
   }, [active, client, tenantId])
-  const next = job.enabled && !job.agentRevoked && planEntry(job, 'Full')?.schedule.enabled ? planEntry(job, 'Full')?.schedule.nextOccurrenceAt : undefined
+  const next = job.enabled && !job.agentRevoked ? job.plan?.entries.filter(entry => entry.schedule.enabled && entry.schedule.nextOccurrenceAt).map(entry => Date.parse(entry.schedule.nextOccurrenceAt!)).sort((a, b) => a - b)[0] : undefined
   const lastSuccess = successes.data?.items?.[0]
   const wasSettingOpen = useRef(settingOpen)
   useEffect(() => {
@@ -112,11 +115,11 @@ function JobDetail({ job }: { job: BackupJob }) {
   const overlap = actionError instanceof ApiError && actionError.status === 409 && actionError.activeRunId
   return <div className="min-w-0 space-y-4">
     <PageHeader crumbs={[{ label: tx('Yedekleme işleri'), to: `${base}/backup-jobs${listSearch}` }, { label: job.name }]} title={job.name} description={editing && badges ? <>{subject} {badges}</> : subject}
-      tabs={<Tabs label={tx('Yedekleme işi bölümleri')} idPrefix="job" value={tab} items={tabs} onChange={value => update({ tab: value === 'overview' ? undefined : value, edit: undefined, page: undefined, q: undefined, status: undefined }, { state: location.state })} />}
+      tabs={<Tabs label={tx('Yedekleme işi bölümleri')} idPrefix="job" value={tab} items={availableTabs} onChange={value => update({ tab: value === 'overview' ? undefined : value, edit: undefined, page: undefined, q: undefined, status: undefined }, { state: location.state })} />}
       meta={!editing && badges}
       actions={large && <>
         {!editing && <>
-          {job.configuration.engine === 'mssql' && detail.data?.restorableWindow && detail.data.restorableWindow.pathCount > 0 && <Link className={buttonVariants({ variant: 'outline' })} to={`${base}/backup-jobs/${job.id}/restore`}>{tx('Geri yükle')}</Link>}
+          {job.configuration.engine === 'mssql' && detailed.restorableWindow && detailed.restorableWindow.pathCount > 0 && <Link className={buttonVariants({ variant: 'outline' })} to={`${base}/backup-jobs/${job.id}/restore`}>{tx('Geri yükle')}</Link>}
           <Button disabled={run.isPending || run.blocked || !job.enabled || job.agentRevoked} onClick={event => { if (event.detail > 1) return; setActionError(null); setStartedRun(undefined); void run.run(job.id, 'Full').then(result => { if (result) setStartedRun(result.id) }).catch(setActionError) }}>{tx('Şimdi yedekle')}</Button>
           {planEntry(job, 'Full')?.schedule.enabled && <Button variant="outline" disabled={toggle.isPending || job.agentRevoked} onClick={() => { setActionError(null); toggle.mutate({ id: job.id, enabled: !job.enabled }, { onError: setActionError }) }}>{job.enabled ? tx('Zamanlamayı durdur') : tx('Zamanlamayı sürdür')}</Button>}
         </>}
@@ -125,7 +128,7 @@ function JobDetail({ job }: { job: BackupJob }) {
     <div role="tabpanel" id={`job-panel-${tab}`} aria-labelledby={`job-tab-${tab}`} className="space-y-4">
     <PlanAccessNotice access={access} />
     {detail.data?.restoreOnlyByDownload && <Notice tone="warning">{tx('Bu yedeklerin türü veya saklandığı yer doğrudan geri yüklemeye izin vermiyor; yedek dosyalarını indirebilirsiniz.')}</Notice>}
-    {(health.isError || timeline.isError || agents.isError || successes.isError) && <ErrorNotice title={tx('Sağlık bilgisi alınamadı.')} error={health.error ?? timeline.error ?? agents.error ?? successes.error} />}
+    {(detail.isError || health.isError || timeline.isError || agents.isError || successes.isError) && <ErrorNotice title={tx('Sağlık bilgisi alınamadı.')} error={detail.error ?? health.error ?? timeline.error ?? agents.error ?? successes.error} />}
     {actionError !== null && (overlap
       ? <Notice title={tx('Zaten sürüyor')} action={<Link className={linkClass} to={`${base}/backup-runs/${overlap}`}>{tx('Süren denemeyi aç')}</Link>}>{tx('Başka bir yedekleme denemesi sürdüğü için yenisi başlatılmadı.')}</Notice>
       : <ErrorNotice title={tx('İşlem tamamlanamadı')} error={actionError} />)}
@@ -138,20 +141,19 @@ function JobDetail({ job }: { job: BackupJob }) {
       </p>}
       {detail.data?.olderBackupsKept && <p className="text-sm text-muted-foreground">{tx('Bazı eski yedekler, daha yeni yedekleri veya saklamayı seçtiğiniz yedekleri geri yükleyebilmek için hâlâ duruyor.')}</p>}
       {(next || lastSuccess) && <p className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">
-        {next && <span>{tx('Sıradaki')}: {formatDateTime(next)}</span>}
+        {next && <span>{tx('Sıradaki')}: {formatDateTime(new Date(next))}</span>}
         {lastSuccess && <span>{tx('Son başarılı yedek')}: <Link className={linkClass} to={`${base}/backup-runs/${lastSuccess.id}`}>{formatDateTime(lastSuccess.completedAt ?? lastSuccess.createdAt)}</Link></span>}
       </p>}
     </JobSections>}
     {tab === 'chain' && <div className="space-y-2">
-      <QueryState isPending={restorePoints.isPending} error={restorePoints.error} onRetry={() => void restorePoints.refetch()}>
-        <ChainCard job={job} resolution={restorePoints.data} />
-      </QueryState>
+      <QueryState isPending={detail.isPending || restorePoints.isPending} error={detail.error ?? restorePoints.error} onRetry={() => void Promise.all([detail.refetch(), restorePoints.refetch()])}>
+        <ChainCard job={detailed} resolution={restorePoints.data} />
       <Card padding="none" className="px-6 py-3">
         <p className="mb-1 text-sm font-semibold text-foreground">{tx('Yedeklemeyi başlat')}</p>
         <SettingRows>
           {backupTypeOrder.map(type => {
             const enabled = Boolean(planEntry(job, type)?.schedule.enabled)
-            const state = job.chain?.admissionState
+            const state = detailed.chain?.admissionState
             const chainReason = type !== 'Full' && state !== 'Active'
               ? state === 'Broken' ? tx('Zincir koptu; önce yeni bir tam yedek alın.')
                 : state === 'Closed' ? tx('Zincir kapandı; önce yeni bir tam yedek alın.')
@@ -171,6 +173,7 @@ function JobDetail({ job }: { job: BackupJob }) {
           })}
         </SettingRows>
       </Card>
+      </QueryState>
     </div>}
     {tab === 'history' && <JobHistory jobId={job.id} />}
     {tab === 'logs' && <AgentLogs tenantId={tenantId} jobId={job.id} />}

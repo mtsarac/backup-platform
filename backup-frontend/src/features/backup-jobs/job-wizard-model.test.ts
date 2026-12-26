@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { changeLanguage } from '@/lib/i18n/runtime'
 import { hasNonStandardSettings, initialValues, switchEngine, type EngineMemory } from './job-form-values'
 import { jobSteps, schedulePresetLabel, stepOfField, validateEdit, validateJob, validateStep } from './job-wizard-model'
 import hostPortCases from './host-port-cases.json'
@@ -44,6 +45,15 @@ describe('step validation', () => {
     expect(schedulePresetLabel('30 14 * * 1,3,5')).toBe('Seçili günler 14:30')
     expect(schedulePresetLabel('0 2,8,14,20 * * *')).toBe('Her 6 saat')
     expect(schedulePresetLabel('0 5,17 * * *')).toBeUndefined()
+  })
+
+  it('reads English daily times the same way as preset times', () => {
+    changeLanguage('en')
+    try {
+      expect(schedulePresetLabel('0 2 * * *')).toBe('Every day at 02:00')
+      expect(schedulePresetLabel('48 15 * * *')).toBe('Every day at 15:48')
+      expect(schedulePresetLabel('30 14 * * 1,3,5')).toBe('Selected days at 14:30')
+    } finally { changeLanguage('tr') }
   })
   it('blocks selected days with no day chosen, in the wizard and in the detail form', () => {
     const empty = { ...values, plan: [{ ...values.plan[0]!, draft: { kind: 'days' as const, days: [], time: '02:00' } }] }
@@ -156,6 +166,15 @@ describe('editing an existing job', () => {
     ['a copy-only flag other than the engine default', { configuration: { ...standard, copyOnly: false } }, true],
     ['the PostgreSQL defaults', { configuration: { ...standard, engine: 'postgres', copyOnly: false, checksumPolicy: 'Preferred' } }, false],
     ['file filters', { configuration: { ...standard, engine: 'file-system', files: { paths: ['.'], includes: ['**'], excludes: ['*.tmp'], symlinkPolicy: 'Skip' } } }, true],
+    ['a standard chain plan', { configuration: { ...standard, copyOnly: false }, plan: { entries: [
+      job.plan!.entries[0]!,
+      { backupType: 'Differential' as const, schedule: { ...job.plan!.entries[0]!.schedule, missedRunGraceSeconds: 1800 } },
+      { backupType: 'TransactionLog' as const, schedule: { ...job.plan!.entries[0]!.schedule, missedRunGraceSeconds: 900 } },
+    ] } }, false],
+    ['a typed missed-run tolerance', { plan: { entries: [
+      job.plan!.entries[0]!,
+      { backupType: 'TransactionLog' as const, schedule: { ...job.plan!.entries[0]!.schedule, missedRunGraceSeconds: 60 } },
+    ] } }, true],
   ])('reports %s as non-standard: %s', (_name, patch, expected) => {
     expect(hasNonStandardSettings({ ...job, ...patch } as BackupJob)).toBe(expected)
   })

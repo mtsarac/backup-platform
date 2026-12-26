@@ -134,6 +134,7 @@ public sealed class BackupJob : ITenantOwned
             next = [.. next, BackupPlanEntry.Create(backupType, schedule)];
         }
         else next[position] = next[position].Change(schedule);
+        BackupPlan.EnsureValid(next);
         BackupPlan.EnsureCopyOnlyCompatible(next, Configuration.CopyOnly);
         _plan.Clear();
         _plan.AddRange(next);

@@ -40,7 +40,7 @@ export function formatTimeOnly(value: string | null | undefined): string {
 
 export function formatClockTime(value: string | number | Date | null | undefined): string {
   const date = toDate(value)
-  return date ? new Intl.DateTimeFormat(currentLocale(), { hour: '2-digit', minute: '2-digit' }).format(date) : MISSING
+  return date ? new Intl.DateTimeFormat(currentLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date) : MISSING
 }
 export function formatGigabytes(bytes: number | null | undefined, fallback = MISSING): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) return fallback
@@ -55,7 +55,7 @@ function toDate(value: string | number | Date | null | undefined): Date | null {
 
 export function formatDateTime(value: string | number | Date | null | undefined, fallback = MISSING): string {
   const date = toDate(value)
-  return date ? new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(date) : fallback
+  return date ? new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' }).format(date) : fallback
 }
 
 export function formatDateTimeInZone(value: string | number | Date | null | undefined, timeZone: string, fallback = MISSING): string {

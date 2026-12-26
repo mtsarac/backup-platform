@@ -176,6 +176,23 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
     }
 
     [Fact]
+    public async Task AChainPlanRejectsADisabledFullSchedule()
+    {
+        var (scenario, jobId, _) = await CreateAsync();
+        await using var _ = scenario;
+
+        using var updated = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{jobId}/plan",
+            ConfirmedPlan(Entry(BackupTypes.Full, enabled: false), Entry(BackupTypes.Differential, enabled: true)));
+        Assert.Equal(HttpStatusCode.BadRequest, updated.StatusCode);
+        Assert.Equal("full_schedule_required", AgentWorld.ReadJson(updated).GetProperty("code").GetString());
+
+        using var created = await scenario.CreateJobRawAsync(Body(scenario.Agent.AgentId,
+            ConfirmedPlan(Entry(BackupTypes.Full, enabled: false), Entry(BackupTypes.TransactionLog, enabled: true))));
+        Assert.Equal(HttpStatusCode.BadRequest, created.StatusCode);
+        Assert.Equal("full_schedule_required", AgentWorld.ReadJson(created).GetProperty("code").GetString());
+    }
+
+    [Fact]
     public async Task AJobIsCreatedAndReadBackWithAFullEntryAndDisabledTypedEntriesWhoseValuesSurviveADisableAndReEnableRoundTrip()
     {
         var (scenario, jobId, created) = await CreateAsync(Plan(
@@ -388,6 +405,24 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         Assert.Equal("active_run", skipped.GetProperty("reason").GetString());
         Assert.Equal(blocking, skipped.GetProperty("runId").GetGuid());
         Assert.Equal(1, await CountRunsAsync(scenario, jobId));
+    }
+
+    [Fact]
+    public async Task FullJobEditRejectsADisabledFullScheduleWithPlanFieldAndAcceptsManualOnlyChainEntries()
+    {
+        var (scenario, jobId, _) = await CreateAsync(ConfirmedPlan(Entry(BackupTypes.Full), Entry(BackupTypes.Differential)));
+        await using var _ = scenario;
+
+        using var invalid = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{jobId}",
+            Body(scenario.Agent.AgentId, ConfirmedPlan(Entry(BackupTypes.Full, enabled: false), Entry(BackupTypes.Differential, enabled: true))));
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        var error = AgentWorld.ReadJson(invalid);
+        Assert.Equal("full_schedule_required", error.GetProperty("code").GetString());
+        Assert.Equal("plan", error.GetProperty("field").GetString());
+
+        using var manual = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{jobId}",
+            Body(scenario.Agent.AgentId, Plan(Entry(BackupTypes.Full, enabled: false), Entry(BackupTypes.Differential, enabled: false))));
+        Assert.Equal(HttpStatusCode.OK, manual.StatusCode);
     }
 
     private async Task<int> CountRunsAsync(BackupApiScenario scenario, Guid jobId)

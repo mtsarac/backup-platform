@@ -637,14 +637,14 @@ describe('adım adım sihirbaz', () => {
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(2))
     expect(vi.mocked(saveBackupJob).mock.calls[1]![1]!.plan?.entries[0]?.schedule.enabled).toBe(false)
   })
-  it('shows the next hourly run in the schedule time zone', async () => {
+  it('shows the next hourly run in local time', async () => {
     renderPage()
     await reach(2)
     fireEvent.click(tab('Zamanlamalar'))
     fireEvent.click(screen.getByRole('button', { name: 'Saat aralığıyla' }))
     expect(screen.getByLabelText('Başlangıç saati')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Her 6 saat' }))
-    expect(screen.getByText(/Sonraki çalışma: .* \(.+\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Sonraki çalışma: .*/)).toBeInTheDocument()
   })
   it('keeps the wizard on the schedule step when selected days has no day', async () => {
     renderPage()

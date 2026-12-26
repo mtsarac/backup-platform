@@ -344,6 +344,16 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var replica = await context.BackupReplicas.SingleOrDefaultAsync(entity => entity.Id == replicaId, cancellationToken);
         if (replica is null || !replica.CompleteDelete(leaseToken, now)) return false;
+        var chainId = await context.BackupArtifacts.AsNoTracking()
+            .Where(item => item.TenantId == replica.TenantId && item.Id == replica.ArtifactId)
+            .Select(item => (Guid?)item.ChainId).SingleOrDefaultAsync(cancellationToken);
+        if (chainId is { } id)
+        {
+            var chain = await context.BackupChains.SingleOrDefaultAsync(item => item.TenantId == replica.TenantId && item.Id == id
+                && item.AdmissionState == BackupChainAdmissionState.Active, cancellationToken);
+            if (chain is not null && !await ChainContinuity.HasUnbrokenPathAsync(context, chain, now, cancellationToken, replicaId))
+                chain.ObserveRequiredMemberUnavailable(now);
+        }
         if (replica.StorageProvider == StorageProviderTypes.GoogleDrive)
         {
             await context.GoogleDriveFileMetadata.Where(m =>

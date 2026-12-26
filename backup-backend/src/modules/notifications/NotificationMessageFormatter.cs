@@ -1,3 +1,4 @@
+using BackupPlatform.Domain.Backups;
 using System.Globalization;
 using BackupPlatform.Domain.Notifications;
 
@@ -182,6 +183,8 @@ public static class NotificationMessageFormatter
         "invalid_configuration" => tr ? "bağlantı ayarı geçersiz" : "the connection setting is invalid",
         "StorageScopeNotConfigured" or "storage_scope_not_configured" => tr ? "merkezi depolama kapsamı tanımlı değil, platform yöneticisinin ayarlaması gerekiyor" : "the central storage scope is not configured and the platform administrator must fix it",
         "admission_denied" => tr ? "yeni yedekleme başlatılamadı" : "a new backup could not be started",
+        BackupFailureCodes.ChainAnchorMissing => tr ? "temel alınan tam yedek artık yok, yeni bir tam yedek alınmalı" : "the full backup it builds on is gone, take a new full backup",
+        BackupFailureCodes.ChainBroken => tr ? "yedek zinciri bozuldu, yeni bir tam yedek alınmalı" : "the backup chain is broken, take a new full backup",
         _ => tr ? "ayrıntılar için web konsoluna bakın" : "see the web console for details"
     };
 

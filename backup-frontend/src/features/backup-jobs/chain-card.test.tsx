@@ -6,6 +6,7 @@ import { ChainCard, activeChainPath, chainCountsByType, chainRanges } from './ch
 import { savedJob } from './test-fixtures'
 import type { BackupJob } from './types'
 import type { components } from '@/lib/api/generated'
+import { formatDateTime } from '@/lib/format'
 
 type Resolution = components['schemas']['RestorePointResolution']
 const member = (artifactId: string, backupType: string, at: string) => ({ artifactId, backupType, ordinal: 1, at, firstLsn: 1, lastLsn: 1, lastValidRestoreTime: null, hasBulkLoggedData: false })
@@ -46,6 +47,18 @@ describe('chain card', () => {
     expect(screen.getByText(/2 ayrı aralık/)).toBeInTheDocument()
     expect(screen.getByText(/Tam yedek: 1 · Fark yedeği: 3 · İşlem günlüğü yedeği: 2/)).toBeInTheDocument()
     expect(screen.queryByText(/yol/)).not.toBeInTheDocument()
+  })
+  it('shows one moment when the range has a single point', () => {
+    const moment = '2026-10-01T02:00:00Z'
+    const single = { ...path('artifact-new', [], [member('artifact-new', 'Full', moment)]), earliestAt: moment, latestAt: moment }
+    const job = jobWith({
+      chain: { id: 'chain-1', admissionState: 'Active', anchorArtifactId: 'artifact-new', databaseName: 'ERP', databaseFamilyId: 'family', createdAt: moment, closedAt: null, lastMemberAt: moment, brokenReason: null },
+      restorableWindow: window({ earliestAt: moment, latestAt: moment }),
+    })
+    render(<MemoryRouter><ChainCard job={job} resolution={{ paths: [single], target: null, restoreOnlyByDownload: false }} /></MemoryRouter>)
+    const range = screen.getByText('Geri yüklenebilir aralık').parentElement as HTMLElement
+    expect(range).toHaveTextContent(formatDateTime(moment))
+    expect(range).not.toHaveTextContent(' – ')
   })
 
   it('does not fall back to another chain when the anchor is missing', () => {

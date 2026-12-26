@@ -14,6 +14,7 @@ import { makeDetail, makeInstance, makeStatus } from '@/features/discovery/test-
 import { getTenantConnections, getTenantProviders } from '@/features/storage-connections/api'
 import { catalog, makeConnection, makeManaged } from '@/features/storage-connections/test-fixtures'
 import { getTenantStorageQuota } from '@/features/storage/api'
+import { ApiError } from '@/lib/api/client'
 import { makeTenantQuota } from '@/features/storage/test-data'
 import { validateStep } from '@/features/backup-jobs/job-wizard-model'
 import { initialValues, typedDefaults } from '@/features/backup-jobs/job-form-values'
@@ -162,6 +163,30 @@ describe('wizard backup types and schedules', () => {
     })
   })
 
+  it('keeps the full schedule enabled and locked when a typed backup is turned on', async () => {
+    mount()
+    await scheduleStep()
+    fireEvent.click(screen.getByRole('switch', { name: 'Fark yedeği' }))
+    await confirmCopyOnly()
+    fireEvent.click(tab('Zamanlamalar'))
+    const fullSwitch = screen.getByRole('switch', { name: 'Tam yedek zamanlaması etkin' })
+    expect(fullSwitch).toBeChecked()
+    expect(fullSwitch).toBeDisabled()
+    const base = initialValues()
+    expect(validateStep('schedule', { ...base, configuration: { ...base.configuration, copyOnly: false },
+      plan: [{ ...base.plan[0]!, schedule: { ...base.plan[0]!.schedule, enabled: false } },
+        { backupType: 'Differential', schedule: { ...base.plan[0]!.schedule, enabled: true }, draft: null }] }).plan).toBe('Tam yedek zamanlaması zincir için zorunlu.')
+  })
+
+  it('renders a server plan validation error in the DOM', async () => {
+    vi.mocked(saveBackupJob).mockRejectedValueOnce(new ApiError(400, { field: 'plan', code: 'full_schedule_required' }))
+    mount()
+    await scheduleStep()
+    finishParts()
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Fark veya işlem günlüğü yedekleri için tam yedek zamanlaması açık olmalı.')
+  })
+
   it('requires the same confirmation when turning on a saved disabled differential entry in a copy-only plan', async () => {
     const job = { ...beforeFixture, id: 'job-1', plan: { entries: [...beforeFixture.plan.entries, { backupType: 'Differential', schedule: { enabled: false, cronExpression: '0 */6 * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800 } }] } } as unknown as BackupJob
     function SavedJobTypes() {
@@ -189,7 +214,7 @@ describe('wizard backup types and schedules', () => {
     expect(screen.getByLabelText('Saat dilimi')).toHaveValue(Intl.DateTimeFormat().resolvedOptions().timeZone)
     expect(screen.getByLabelText('Gecikme payı (dakika)')).toHaveValue(30)
     expect(screen.getByText('Bilgisayar o saatte kapalıysa ve bu süre içinde açılırsa yedek yine alınır.')).toBeInTheDocument()
-    expect(screen.getByText(/Sonraki çalışma: .* \(.+\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Sonraki çalışma: .*/)).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Her 6 saat' }).length).toBeGreaterThan(0)
     fireEvent.change(screen.getByLabelText('Gecikme payı (dakika)'), { target: { value: '12' } })
     fireEvent.change(screen.getByLabelText('Saat dilimi'), { target: { value: 'Europe/Istanbul' } })

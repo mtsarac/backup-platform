@@ -31,8 +31,8 @@ export function schedulePresetLabel(cronExpression: string) {
   const label = schedulePresets.find(([, cron]) => cron === cronExpression)?.[0]
   if (label) return tx(label)
   const model = readSchedule(cronExpression)
-  if (model.kind === 'daily') return `${tx('Her gün')} ${model.time}`
-  if (model.kind === 'days') return `${tx('Seçili günler')} ${model.time}`
+  if (model.kind === 'daily') return tx('Her gün {0}', { '0': model.time })
+  if (model.kind === 'days') return tx('Seçili günler {0}', { '0': model.time })
   if (model.kind === 'hourly') return model.intervalHours === 1 ? tx('Her saat') : tx('Her {0} saat', { '0': model.intervalHours })
   if (model.kind === 'minutes') return tx('Her {0} dakika', { '0': model.intervalMinutes })
   return undefined
@@ -51,7 +51,7 @@ const configurationKeys: Record<EditSection, readonly (keyof BackupConfiguration
 const requestFields: Record<EditSection, readonly string[]> = {
   source: ['name', 'enabled', 'agentId'],
   storage: [],
-  schedule: ['cronExpression', 'timeZone', 'missedRunGraceSeconds', 'overlapPolicy', 'retryPolicy'],
+  schedule: ['plan', 'cronExpression', 'timeZone', 'missedRunGraceSeconds', 'overlapPolicy', 'retryPolicy'],
   protection: ['retention'],
 }
 const owners = Object.fromEntries(editSections.map(step => [step, [...requestFields[step], ...configurationKeys[step].map(key => `configuration.${key}`)]])) as Record<EditSection, string[]>
@@ -67,7 +67,7 @@ export function stepOfField(field: string): EditSection | undefined {
 export function validateEdit(section: EditSection, values: JobValues): StepErrors {
   if (section === 'protection') return {}
   const errors = validateStep(section, values)
-  if (section === 'schedule') return errors.scheduleDays ? { scheduleDays: errors.scheduleDays } : {}
+  if (section === 'schedule') return { ...(errors.scheduleDays ? { scheduleDays: errors.scheduleDays } : {}), ...(errors.plan ? { plan: errors.plan } : {}) }
   return section === 'storage' ? errors : Object.fromEntries(Object.entries(errors).filter(([key]) => key !== 'agentId' && key !== 'source'))
 }
 
@@ -125,6 +125,7 @@ export function validateStep(step: JobStep | EditSection, values: JobValues): St
   } else if (step === 'schedule') {
     const { plan, retry } = values
     if (!plan.some(entry => entry.backupType === 'Full')) errors.plan = tx('Planda bir tam yedek olmalı.')
+    if (isChainPlan(plan) && !plan.find(entry => entry.backupType === 'Full')?.schedule.enabled) errors.plan = tx('Tam yedek zamanlaması zincir için zorunlu.')
     if (values.configuration.copyOnly && isChainPlan(plan)) errors.copyOnly = tx('Fark veya işlem günlüğü yedeği için copy-only kapatılmalı.')
     for (const entry of plan) {
       const prefix = entry.backupType === 'Full' ? '' : `${entry.backupType}.`

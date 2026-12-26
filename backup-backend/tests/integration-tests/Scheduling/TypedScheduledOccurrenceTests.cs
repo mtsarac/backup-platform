@@ -65,7 +65,7 @@ public sealed class TypedScheduledOccurrenceTests(PostgreSqlFixture fixture) : I
         await _kit.SeenAsync(agent, H(1, 5));
         var job = await _kit.AddPlanJobAsync(agent,
         [
-            BackupPlanEntry.Create(BackupTypes.Full, Entry(false)),
+            BackupPlanEntry.Create(BackupTypes.Full, Entry(true, from: H(2))),
             BackupPlanEntry.Create(BackupTypes.Differential, Entry(true, from: H(0, 30))),
             BackupPlanEntry.Create(BackupTypes.TransactionLog, Entry(true, from: H(0, 30)))
         ]);
@@ -87,7 +87,7 @@ public sealed class TypedScheduledOccurrenceTests(PostgreSqlFixture fixture) : I
         await _kit.SeenAsync(agent, H(1, 5));
         var job = await _kit.AddPlanJobAsync(agent,
         [
-            BackupPlanEntry.Create(BackupTypes.Full, Entry(false)),
+            BackupPlanEntry.Create(BackupTypes.Full, Entry(true, from: H(2))),
             BackupPlanEntry.Create(BackupTypes.Differential, Entry(true, "0 */6 * * *", grace: TimeSpan.FromMinutes(5), from: H(0).AddMinutes(-1)))
         ]);
 
@@ -123,7 +123,7 @@ public sealed class TypedScheduledOccurrenceTests(PostgreSqlFixture fixture) : I
         await _kit.SeenAsync(agent, H(1, 5));
         var job = await _kit.AddPlanJobAsync(agent,
         [
-            BackupPlanEntry.Create(BackupTypes.Full, Entry(false)),
+            BackupPlanEntry.Create(BackupTypes.Full, Entry(true, from: H(2))),
             BackupPlanEntry.Create(BackupTypes.Differential, Entry(true, from: H(0, 30)))
         ]);
 
