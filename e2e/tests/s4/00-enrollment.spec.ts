@@ -122,5 +122,5 @@ test('file backup wizard explains snapshot sources when VSS is enabled', async (
   const agent = await activeAgent()
   await page.getByRole('combobox', { name: 'Yedekleme bilgisayarı' }).click()
   await page.getByRole('option', { name: new RegExp(agent.name) }).click()
-  await expect(page.getByText(/snapshot kaynağı kullanın/)).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(/Noktasal görünüm için yapılandırılmış/)).toBeVisible({ timeout: 30_000 })
 })
