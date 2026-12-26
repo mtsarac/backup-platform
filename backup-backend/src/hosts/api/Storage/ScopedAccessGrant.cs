@@ -7,6 +7,7 @@ namespace BackupPlatform.Api.Storage;
 internal enum AccessGrantOperation
 {
     Backup,
+    BackupRead,
     AbortCleanup,
     Restore,
     Download,

@@ -25,6 +25,7 @@ public static class S3MultipartGrantEndpoints
         backup.MapPost("/multipart/complete", CompleteMultipartAsync);
         backup.MapPost("/multipart/abort", AbortMultipartAsync);
         backup.MapPost("/object/head", HeadObjectAsync);
+        backup.MapPost("/object/read", ReadObjectAsync);
         return backup;
     }
 
@@ -104,6 +105,16 @@ public static class S3MultipartGrantEndpoints
         return await HeadCoreAsync(BackupContext(fence, agent.Identity!, attemptId, RequestedKey(request), DateTimeOffset.UtcNow),
             secrets, grants, s3, cancellationToken);
     }
+    private static async Task<IResult> ReadObjectAsync(Guid attemptId, HttpRequest request, ICurrentAgent agent,
+        IBackupRunPlatformStore store, IStorageConnectionPlatformStore connections, ISecretProvider secrets,
+        IAccessGrantAuditor auditor, S3UploadGrantStore grants, S3MultipartGrantClient s3, CancellationToken cancellationToken)
+    {
+        var fence = await AgentStorageTransferEndpoints.FenceDirectBackupAccessAsync(attemptId, request, agent, store, connections,
+            StorageProviderTypes.S3, cancellationToken);
+        if (fence.Result is not null) return await AgentStorageTransferEndpoints.RefuseAsync(auditor, fence.Refusal, fence.Result, cancellationToken);
+        return await ReadCoreAsync(BackupContext(fence, agent.Identity!, attemptId, RequestedKey(request), DateTimeOffset.UtcNow),
+            secrets, auditor, grants, s3, cancellationToken);
+    }
 
     internal static async Task<IResult> EnsureUploadCoreAsync(S3GrantContext context, long sizeBytes, string checksum,
         ISecretProvider secrets, IAccessGrantAuditor auditor, S3UploadGrantStore grants, S3MultipartGrantClient s3,
@@ -166,14 +177,19 @@ public static class S3MultipartGrantEndpoints
         if (body.PartNumbers is not { Count: > 0 and <= MaximumPartBatch } numbers
             || numbers.Distinct().Count() != numbers.Count || numbers.Any(number => number < 1 || number > state.PartCount))
             return Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "The requested part numbers are outside the granted range." });
-
+        if (body.PartDigests is not { Count: > 0 } supplied || supplied.Count != numbers.Count
+            || supplied.Select(digest => digest?.PartNumber).Distinct().Count() != numbers.Count
+            || supplied.Any(digest => digest is null || !numbers.Contains(digest.PartNumber) || !IsMd5Digest(digest.ContentMd5Base64)))
+            return Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "Every granted part needs a valid MD5 digest." });
+        var digests = supplied.ToDictionary(digest => digest.PartNumber, digest => digest.ContentMd5Base64);
         var credential = await CredentialAsync(context.Connection, secrets, cancellationToken);
         if (credential is null)
             return Results.Conflict(new AgentApiError { Error = "authentication_failed", Message = "The storage credentials are unavailable." });
         var expiresAt = context.ExpiresAt;
         var parts = numbers.Select(number => new TaskStoragePartGrant(number,
             s3.Presign(context.Connection, credential, HttpMethod.Put, new StorageObjectKey(state.Key),
-                new Dictionary<string, string> { ["partNumber"] = number.ToString(), ["uploadId"] = state.UploadId }, expiresAt).ToString(),
+                new Dictionary<string, string> { ["partNumber"] = number.ToString(), ["uploadId"] = state.UploadId }, expiresAt,
+                new Dictionary<string, string> { ["content-md5"] = digests[number] }).ToString(),
             expiresAt)).ToArray();
         await auditor.IssuedAsync(context.Grant, cancellationToken);
         return Results.Ok(new TaskStoragePartGrantResponse(parts));
@@ -292,6 +308,35 @@ public static class S3MultipartGrantEndpoints
         var expiresAt = context.ExpiresAt;
         var head = await s3.HeadAsync(context.Connection, credential, new StorageObjectKey(state.Key), expiresAt, cancellationToken);
         return Results.Ok(new TaskStorageObjectHeadResponse(head.Exists, head.Size, head.ETag, head.Modified));
+    }
+    private const int ReadGrantSeconds = 60;
+    private const int Md5DigestBytes = 16;
+
+    internal static async Task<IResult> ReadCoreAsync(S3GrantContext context,
+        ISecretProvider secrets, IAccessGrantAuditor auditor, S3UploadGrantStore grants, S3MultipartGrantClient s3, CancellationToken cancellationToken)
+    {
+        if (KeyRefusal(context) is { } refused) return refused;
+        var state = await grants.GetAsync(context.Identity.TenantId, context.RowAttemptId, context.Connection.Id, cancellationToken, context.GrantProvider);
+        if (state is null || state.OwnerId != context.OwnerId || state.Key != context.ObjectKey)
+            return Results.Conflict(new AgentApiError { Error = "invalid_grant", Message = "The object is not bound to this operation." });
+        if (state.Status != S3UploadGrantStatus.Completed)
+            return Results.Conflict(new AgentApiError { Error = "invalid_grant", Message = "The object is not completed." });
+        var credential = await CredentialAsync(context.Connection, secrets, cancellationToken);
+        if (credential is null)
+            return Results.Conflict(new AgentApiError { Error = "authentication_failed", Message = "The storage credentials are unavailable." });
+        var now = DateTimeOffset.UtcNow;
+        var expiresAt = context.ExpiresAt < now.AddSeconds(ReadGrantSeconds) ? context.ExpiresAt : now.AddSeconds(ReadGrantSeconds);
+        var readContext = context with { Operation = AccessGrantOperation.BackupRead, Now = now, LeaseExpiresAt = expiresAt };
+        await auditor.IssuedAsync(readContext.Grant, cancellationToken);
+        return Results.Ok(new TaskStorageObjectReadGrantResponse(
+            s3.Presign(context.Connection, credential, HttpMethod.Get, new StorageObjectKey(state.Key), null, expiresAt).ToString(), expiresAt));
+    }
+
+    private static bool IsMd5Digest(string? value)
+    {
+        if (value is null) return false;
+        try { return Convert.FromBase64String(value).Length == Md5DigestBytes; }
+        catch (FormatException) { return false; }
     }
 
     private static IResult? KeyRefusal(S3GrantContext context)

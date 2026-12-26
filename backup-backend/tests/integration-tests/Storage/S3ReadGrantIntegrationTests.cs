@@ -322,10 +322,11 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
     }
 
     private static async Task<TaskStoragePartGrant> TargetPartsAsync(HttpClient http, BackupApiScenario scenario,
-        Guid operationId, Guid lease, StorageObjectKey key, string uploadId, int partNumber)
+        Guid operationId, Guid lease, StorageObjectKey key, string uploadId, int partNumber, string? contentMd5Base64 = null)
     {
         using var request = TargetRequest(HttpMethod.Post, operationId, "multipart/parts", scenario, lease, key.Value);
-        request.Content = JsonContent.Create(new TaskStoragePartGrantRequest(uploadId, [partNumber]));
+        request.Content = JsonContent.Create(new TaskStoragePartGrantRequest(uploadId, [partNumber],
+            [new TaskStoragePartDigest(partNumber, contentMd5Base64 ?? Convert.ToBase64String(new byte[16]))]));
         using var response = await http.SendAsync(request);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return Assert.Single((await response.Content.ReadFromJsonAsync<TaskStoragePartGrantResponse>())!.Parts);
@@ -415,15 +416,20 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
             using var outOfRange = await scenario.World.Anonymous.SendAsync(outOfRangeRequest);
             Assert.Equal(HttpStatusCode.BadRequest, outOfRange.StatusCode);
         }
-        var part = await TargetPartsAsync(scenario.World.Anonymous, scenario, operationId, lease, targetKey, first.UploadId, 1);
+        var payloadMd5 = MD5.HashData(payload);
+        var part = await TargetPartsAsync(scenario.World.Anonymous, scenario, operationId, lease, targetKey, first.UploadId, 1, Convert.ToBase64String(payloadMd5));
         using (var wrongMethod = await s3.GetAsync(new Uri(part.Url)))
             Assert.Equal(HttpStatusCode.Forbidden, wrongMethod.StatusCode);
         using (var wrongKeyRequest = new HttpRequestMessage(HttpMethod.Put,
                    new UriBuilder(new Uri(part.Url)) { Path = new Uri(part.Url).AbsolutePath + "-other" }.Uri) { Content = new ByteArrayContent([1]) })
         using (var wrongKey = await s3.SendAsync(wrongKeyRequest))
             Assert.Equal(HttpStatusCode.Forbidden, wrongKey.StatusCode);
-        using (var uploaded = await s3.PutAsync(new Uri(part.Url), new ByteArrayContent(payload)))
+        using (var upload = new HttpRequestMessage(HttpMethod.Put, new Uri(part.Url)) { Content = new ByteArrayContent(payload) })
+        {
+            upload.Content.Headers.ContentMD5 = payloadMd5;
+            using var uploaded = await s3.SendAsync(upload);
             Assert.True(uploaded.IsSuccessStatusCode, $"The S3 target refused a granted part: {(int)uploaded.StatusCode} {await uploaded.Content.ReadAsStringAsync()}");
+        }
 
         using (var abort = await TargetAbortRawAsync(scenario.World.Anonymous, scenario, operationId, lease, targetKey, first.UploadId))
             Assert.Equal(HttpStatusCode.OK, abort.StatusCode);
@@ -460,6 +466,15 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
         var completed = await TargetIntentAsync(scenario.World.Anonymous, scenario, operationId, lease, targetKey,
             payload.Length, checksum.Hex);
         Assert.True(completed.Completed);
+        using (var readRequest = TargetRequest(HttpMethod.Post, operationId, "object/read", scenario, lease, targetKey.Value))
+        using (var readResponse = await scenario.World.Anonymous.SendAsync(readRequest))
+        {
+            Assert.Equal(HttpStatusCode.OK, readResponse.StatusCode);
+            var grant = (await readResponse.Content.ReadFromJsonAsync<TaskStorageObjectReadGrantResponse>())!;
+            using var fromTarget = await s3.GetAsync(new Uri(grant.Url));
+            fromTarget.EnsureSuccessStatusCode();
+            Assert.Equal(payload, await fromTarget.Content.ReadAsByteArrayAsync());
+        }
         using (var abortCompleted = await TargetAbortRawAsync(scenario.World.Anonymous, scenario, operationId, lease, targetKey, completed.UploadId))
             Assert.Equal(HttpStatusCode.Conflict, abortCompleted.StatusCode);
         Assert.True((await TargetHeadAsync(scenario.World.Anonymous, scenario, operationId, lease, targetKey)).Exists);

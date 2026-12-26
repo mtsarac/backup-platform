@@ -9810,6 +9810,29 @@
         }
       }
     },
+    "/api/agent/replica-repairs/{operationId}/storage/target/object/read": {
+      "post": {
+        "tags": [
+          "ReplicaRepairTaskEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "operationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/tenants/{tenantId}/upload-bandwidth": {
       "get": {
         "tags": [
@@ -11921,6 +11944,29 @@
       }
     },
     "/api/agent/tasks/{attemptId}/storage/object/head": {
+      "post": {
+        "tags": [
+          "S3MultipartGrantEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "attemptId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/agent/tasks/{attemptId}/storage/object/read": {
       "post": {
         "tags": [
           "S3MultipartGrantEndpoints"
@@ -25115,6 +25161,22 @@
           }
         }
       },
+      "TaskStoragePartDigest": {
+        "required": [
+          "partNumber",
+          "contentMd5Base64"
+        ],
+        "type": "object",
+        "properties": {
+          "partNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "contentMd5Base64": {
+            "type": "string"
+          }
+        }
+      },
       "TaskStoragePartGrantRequest": {
         "required": [
           "uploadId",
@@ -25130,6 +25192,15 @@
             "items": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          "partDigests": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TaskStoragePartDigest"
             }
           }
         }

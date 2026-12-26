@@ -42,6 +42,7 @@ public static class ReplicaRepairTaskEndpoints
         targetStorage.MapPost("/multipart/complete", TargetCompleteAsync);
         targetStorage.MapPost("/multipart/abort", TargetAbortAsync);
         targetStorage.MapPost("/object/head", TargetHeadAsync);
+        targetStorage.MapPost("/object/read", TargetReadAsync);
         return endpoints;
     }
 
@@ -142,6 +143,17 @@ public static class ReplicaRepairTaskEndpoints
             S3MultipartGrantEndpoints.ReplicaRepairTargetContext(fence, agent.Identity!, operationId, attemptId,
                 request.Headers[TaskStorageProtocol.KeyHeader].FirstOrDefault(), DateTimeOffset.UtcNow),
             secrets, grants, s3, cancellationToken);
+    }
+    private static async Task<IResult> TargetReadAsync(Guid operationId, HttpRequest request, ICurrentAgent agent,
+        ReplicaRepairService service, IStorageConnectionPlatformStore connections, ISecretProvider secrets,
+        IAccessGrantAuditor auditor, S3UploadGrantStore grants, S3MultipartGrantClient s3, CancellationToken cancellationToken)
+    {
+        var (fence, attemptId) = await FenceTargetAsync(operationId, request, agent, service, connections, cancellationToken);
+        if (fence.Result is not null) return await AgentStorageTransferEndpoints.RefuseAsync(auditor, fence.Refusal, fence.Result, cancellationToken);
+        return await S3MultipartGrantEndpoints.ReadCoreAsync(
+            S3MultipartGrantEndpoints.ReplicaRepairTargetContext(fence, agent.Identity!, operationId, attemptId,
+                request.Headers[TaskStorageProtocol.KeyHeader].FirstOrDefault(), DateTimeOffset.UtcNow),
+            secrets, auditor, grants, s3, cancellationToken);
     }
 
     private static async Task<IResult> RenewAsync(Guid operationId, ReplicaRepairLeaseRequest request, ICurrentAgent agent,

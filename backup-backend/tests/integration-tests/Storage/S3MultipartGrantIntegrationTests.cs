@@ -134,7 +134,7 @@ public sealed class S3MultipartGrantIntegrationTests(PostgreSqlFixture fixture) 
                 }
             };
 
-            var payload = new byte[9 * 1024 * 1024];
+            var payload = new byte[16 * 1024 * 1024];
             Random.Shared.NextBytes(payload);
             var checksum = ContentChecksum.Sha256(SHA256.HashData(payload));
             var key = new StorageObjectKey(ManagedBackupLayout.AttemptScope(scenario.Setup.Tenant.Id.Value, jobId, runId, claim.AttemptId)
@@ -163,9 +163,26 @@ public sealed class S3MultipartGrantIntegrationTests(PostgreSqlFixture fixture) 
                 using var refusedResponse = await http.SendAsync(refusedRequest);
                 Assert.Equal(HttpStatusCode.BadRequest, refusedResponse.StatusCode);
             }
+            using (var badDigest = AgentRequest(HttpMethod.Post, $"/api/agent/tasks/{claim.AttemptId}/storage/multipart/parts", scenario, claim, connectionId, key))
+            {
+                badDigest.Content = JsonContent.Create(new TaskStoragePartGrantRequest(first.UploadId, [1],
+                    [new TaskStoragePartDigest(1, Convert.ToBase64String(new byte[15]))]));
+                using var badDigestResponse = await http.SendAsync(badDigest);
+                Assert.Equal(HttpStatusCode.BadRequest, badDigestResponse.StatusCode);
+            }
+            using (var missingDigests = await GrantPartsRawAsync(http, scenario, claim, connectionId, key, first.UploadId, [1], []))
+                Assert.Equal(HttpStatusCode.BadRequest, missingDigests.StatusCode);
+            using (var duplicateDigests = await GrantPartsRawAsync(http, scenario, claim, connectionId, key, first.UploadId, [1],
+                [new TaskStoragePartDigest(1, Convert.ToBase64String(new byte[16])), new TaskStoragePartDigest(1, Convert.ToBase64String(new byte[16]))]))
+                Assert.Equal(HttpStatusCode.BadRequest, duplicateDigests.StatusCode);
+            using (var duplicateNumbers = await GrantPartsRawAsync(http, scenario, claim, connectionId, key, first.UploadId, [1, 2],
+                [new TaskStoragePartDigest(1, Convert.ToBase64String(new byte[16])), new TaskStoragePartDigest(1, Convert.ToBase64String(new byte[16]))]))
+                Assert.Equal(HttpStatusCode.BadRequest, duplicateNumbers.StatusCode);
 
-            var granted = await GrantPartsAsync(http, scenario, claim, connectionId, key, first.UploadId, [1]);
-            var renewed = await GrantPartsAsync(http, scenario, claim, connectionId, key, first.UploadId, [1]);
+            var firstPartBytes = payload.AsMemory(0, (int)first.PartSizeBytes).ToArray();
+            var firstPartMd5 = Convert.ToBase64String(MD5.HashData(firstPartBytes));
+            var granted = await GrantPartsAsync(http, scenario, claim, connectionId, key, first.UploadId, [1], firstPartMd5);
+            var renewed = await GrantPartsAsync(http, scenario, claim, connectionId, key, first.UploadId, [1], firstPartMd5);
             foreach (var part in new[] { granted, renewed })
             {
                 var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(part.Url).Query);
@@ -179,10 +196,25 @@ public sealed class S3MultipartGrantIntegrationTests(PostgreSqlFixture fixture) 
                 Assert.Equal(HttpStatusCode.Forbidden, wrongKey.StatusCode);
             using (var wrongPart = await s3Http.PutAsync(new Uri(renewed.Url.Replace("partNumber=1", "partNumber=3", StringComparison.Ordinal)), new ByteArrayContent([1])))
                 Assert.Equal(HttpStatusCode.Forbidden, wrongPart.StatusCode);
-
-            var firstPartBytes = payload.AsMemory(0, (int)first.PartSizeBytes).ToArray();
-            using (var partResponse = await s3Http.PutAsync(new Uri(renewed.Url), new ByteArrayContent(firstPartBytes)))
+            using (var wrongDigest = AgentRequest(HttpMethod.Post, $"/api/agent/tasks/{claim.AttemptId}/storage/multipart/parts", scenario, claim, connectionId, key))
+            {
+                var wrongMd5 = MD5.HashData(new byte[] { 1, 2, 3 });
+                wrongDigest.Content = JsonContent.Create(new TaskStoragePartGrantRequest(first.UploadId, [1],
+                    [new TaskStoragePartDigest(1, Convert.ToBase64String(wrongMd5))]));
+                using var wrongDigestGrant = await http.SendAsync(wrongDigest);
+                Assert.Equal(HttpStatusCode.OK, wrongDigestGrant.StatusCode);
+                var signed = Assert.Single((await wrongDigestGrant.Content.ReadFromJsonAsync<TaskStoragePartGrantResponse>())!.Parts);
+                using var wrongContent = new HttpRequestMessage(HttpMethod.Put, signed.Url) { Content = new ByteArrayContent(firstPartBytes) };
+                wrongContent.Content.Headers.ContentMD5 = wrongMd5;
+                using var wrongContentResponse = await s3Http.SendAsync(wrongContent);
+                Assert.True(wrongContentResponse.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Forbidden);
+            }
+            using (var part = new HttpRequestMessage(HttpMethod.Put, new Uri(renewed.Url)) { Content = new ByteArrayContent(firstPartBytes) })
+            {
+                part.Content.Headers.ContentMD5 = Convert.FromBase64String(firstPartMd5);
+                using var partResponse = await s3Http.SendAsync(part);
                 Assert.True(partResponse.IsSuccessStatusCode, $"The S3 target refused a granted part: {(int)partResponse.StatusCode} {await partResponse.Content.ReadAsStringAsync()}");
+            }
 
             using (var wrongDestination = await GrantPartsRawAsync(http, scenario, claim, Guid.NewGuid(), key, first.UploadId, [1]))
                 Assert.Equal(HttpStatusCode.Conflict, wrongDestination.StatusCode);
@@ -250,6 +282,7 @@ public sealed class S3MultipartGrantIntegrationTests(PostgreSqlFixture fixture) 
 
             var verified = await resumedProvider.VerifyAsync(key, new StorageVerificationExpectation(payload.Length, checksum), CancellationToken.None);
             Assert.Equal(StorageVerificationStatus.Verified, verified.Status);
+            Assert.Equal(StorageVerificationMethod.ServerSideChecksum, verified.Method);
             var readUrl = S3Presigner.Presign(objectOptions, s3Credential, HttpMethod.Get, key, null, DateTimeOffset.UtcNow.AddMinutes(5), DateTimeOffset.UtcNow);
             using (var readResponse = await s3Http.GetAsync(readUrl))
             {
@@ -257,6 +290,21 @@ public sealed class S3MultipartGrantIntegrationTests(PostgreSqlFixture fixture) 
                 await using var read = await readResponse.Content.ReadAsStreamAsync();
                 Assert.Equal(checksum.Hex, Convert.ToHexStringLower(await SHA256.HashDataAsync(read)));
             }
+            var readBackProvider = factory.CreateBackup(taskSnapshot, destination);
+            var readBack = await readBackProvider.VerifyAsync(key, new StorageVerificationExpectation(payload.Length, checksum), CancellationToken.None);
+            Assert.Equal(StorageVerificationStatus.Verified, readBack.Status);
+            Assert.Equal(StorageVerificationMethod.ReadBack, readBack.Method);
+            Assert.Contains(readBack.Method.ToString(), BackupVerificationMethods.ContentChecked);
+            Assert.Contains(verified.Method.ToString(), BackupVerificationMethods.ContentChecked);
+
+            var changed = payload.ToArray();
+            changed[0] ^= 0xff;
+            var changeUrl = S3Presigner.Presign(objectOptions, s3Credential, HttpMethod.Put, key, null, DateTimeOffset.UtcNow.AddMinutes(5), DateTimeOffset.UtcNow);
+            using (var changeResponse = await s3Http.PutAsync(changeUrl, new ByteArrayContent(changed)))
+                Assert.True(changeResponse.IsSuccessStatusCode);
+            var tampered = await readBackProvider.VerifyAsync(key, new StorageVerificationExpectation(payload.Length, checksum), CancellationToken.None);
+            Assert.Equal(StorageVerificationStatus.ChecksumMismatch, tampered.Status);
+            Assert.Equal(StorageVerificationMethod.ReadBack, tampered.Method);
 
             var completed = await IntentAsync(http, scenario, claim, connectionId, key, payload.Length, checksum.Hex);
             Assert.True(completed.Completed);
@@ -281,18 +329,22 @@ public sealed class S3MultipartGrantIntegrationTests(PostgreSqlFixture fixture) 
     }
 
     private static async Task<TaskStoragePartGrant> GrantPartsAsync(HttpClient http, BackupApiScenario scenario,
-        TaskClaim claim, Guid destination, StorageObjectKey key, string uploadId, int[] partNumbers)
+        TaskClaim claim, Guid destination, StorageObjectKey key, string uploadId, int[] partNumbers, string? contentMd5Base64 = null)
     {
-        using var response = await GrantPartsRawAsync(http, scenario, claim, destination, key, uploadId, partNumbers);
+        var digests = partNumbers.Select(number => new TaskStoragePartDigest(number,
+            contentMd5Base64 ?? Convert.ToBase64String(new byte[16]))).ToArray();
+        using var response = await GrantPartsRawAsync(http, scenario, claim, destination, key, uploadId, partNumbers, digests);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return Assert.Single((await response.Content.ReadFromJsonAsync<TaskStoragePartGrantResponse>())!.Parts);
     }
 
     private static Task<HttpResponseMessage> GrantPartsRawAsync(HttpClient http, BackupApiScenario scenario,
-        TaskClaim claim, Guid destination, StorageObjectKey key, string uploadId, int[] partNumbers)
+        TaskClaim claim, Guid destination, StorageObjectKey key, string uploadId, int[] partNumbers,
+        IReadOnlyList<TaskStoragePartDigest>? digests = null)
     {
         var request = AgentRequest(HttpMethod.Post, $"/api/agent/tasks/{claim.AttemptId}/storage/multipart/parts", scenario, claim, destination, key);
-        request.Content = JsonContent.Create(new TaskStoragePartGrantRequest(uploadId, partNumbers));
+        request.Content = JsonContent.Create(new TaskStoragePartGrantRequest(uploadId, partNumbers,
+            digests ?? partNumbers.Select(number => new TaskStoragePartDigest(number, Convert.ToBase64String(new byte[16]))).ToArray()));
         return http.SendAsync(request);
     }
 
