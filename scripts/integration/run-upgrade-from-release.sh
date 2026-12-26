@@ -4,7 +4,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../lib" && pwd)/common.sh"
 
 script_path="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/$(basename -- "${BASH_SOURCE[0]}")"
-pin_file="${REPO_ROOT}/scripts/integration/previous-release.env"
+pin_file="${PIN_FILE:-${REPO_ROOT}/scripts/integration/previous-release.env}"
 fixture_file="${REPO_ROOT}/scripts/integration/upgrade-fixture.sql"
 backend_dir="${REPO_ROOT}/backup-backend"
 bootstrap_login=upgrade-admin
@@ -49,6 +49,12 @@ read_pin() {
     [[ -f $pin_file ]] || fail "The previous release pin is missing: ${pin_file#"$REPO_ROOT"/}"
     # shellcheck disable=SC1090
     source "$pin_file"
+    if [[ -z ${PREVIOUS_RELEASE_VERSION:-} && -z ${PREVIOUS_RELEASE_COMMIT:-} ]]; then
+        previous_version=
+        previous_commit=
+        previous_tag=
+        return 0
+    fi
     [[ ${PREVIOUS_RELEASE_VERSION:-} =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'PREVIOUS_RELEASE_VERSION must be a plain semantic version without v.'
     [[ ${PREVIOUS_RELEASE_COMMIT:-} =~ ^[0-9a-f]{40}$ ]] || fail 'PREVIOUS_RELEASE_COMMIT must be a full 40 character commit SHA.'
     previous_version=$PREVIOUS_RELEASE_VERSION
@@ -91,6 +97,15 @@ is_persistence_path() {
 }
 
 detect_run() {
+    if [[ -z $previous_version ]]; then
+        if (( force )); then
+            printf 'There is no supported previous release until v0.5 is published.\n' >&2
+            return 1
+        fi
+        printf 'There is no supported previous release until v0.5 is published.\n'
+        emit_run false
+        return 0
+    fi
     if (( force )); then emit_run true; return 0; fi
     local event=${EVENT_NAME:-} changed path
     base_ref=${base_ref:-${BASE_SHA:-}}
@@ -205,7 +220,7 @@ psql_database() {
 }
 
 database_phase() {
-    local database=upgrade_test connection runtime_connection old_log current_log old_port current_port baseline product_version
+    local database=upgrade_test connection runtime_connection old_log current_log old_port current_port
     local expected_old expected_current expected_final actual actual_quartz expected_quartz smoke
     : "${RELEASE_ROOT:?}" "${OLD_SOURCE:?}" "${CURRENT_SQL:?}" "${API_DLL:?}" "${POSTGRES_CONTAINER:?}" "${BACKUP_PLATFORM_TEST_CONNECTION_STRING:?}" "${UPGRADE_RUNTIME:?}"
     runtime=$UPGRADE_RUNTIME
@@ -254,12 +269,6 @@ database_phase() {
     printf 'The %s API started and answered a read request on the seeded database.\n' "$previous_tag"
 
     expected_current=$(grep -oE "MigrationId\" = '[^']+'" "$CURRENT_SQL" | sed -E "s/.*'([^']+)'.*/\1/" | sort -u)
-    baseline=$(sort -u <<< "$expected_current" | head -1)
-    product_version=$(grep -oE "VALUES \('${baseline}', '[^']+'\)" "$CURRENT_SQL" | head -1 | sed -E "s/.*', '([^']+)'\).*/\1/")
-    printf 'Recording the squashed baseline %s as applied: it collapses the history %s recorded.\n' "$baseline" "$previous_tag"
-    psql_database "$database" --set ON_ERROR_STOP=1 --command \
-        "INSERT INTO \"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES ('${baseline}', '${product_version}') ON CONFLICT DO NOTHING;"
-
     printf 'Applying this checkout migrations.\n'
     psql_database "$database" --set ON_ERROR_STOP=1 --quiet < "$CURRENT_SQL"
 
@@ -333,6 +342,7 @@ main() {
     local asset commit
     read_pin
     if (( detect )); then detect_run; return 0; fi
+    [[ -n $previous_version ]] || fail 'There is no supported previous release until v0.5 is published.'
     if (( database_phase )); then database_phase; return 0; fi
 
     make_runtime_dir
