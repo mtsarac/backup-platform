@@ -432,7 +432,7 @@ public static class SecurityServiceCollectionExtensions
     {
         var configuration = services.GetRequiredService<IConfiguration>();
         var connectionString = PlatformConnectionString.ResolveRuntime(configuration);
-        var builder = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(PlatformConnectionString.WithoutRemovedMultiplexingOptions(connectionString));
+        var builder = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(connectionString);
         if (services.GetRequiredService<AuditSealKeys>().Interceptor is { } signing) builder.AddInterceptors(signing);
         return builder.Options;
     }
