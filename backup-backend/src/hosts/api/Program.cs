@@ -82,9 +82,9 @@ if (app.Services.GetRequiredService<BackupPlatform.Application.Backups.ArtifactR
 
 if (isBootstrap)
 {
-    await BootstrapCommand.ExecuteAsync(app.Services);
+    var bootstrapped = await BootstrapCommand.ExecuteAsync(app.Services);
     await app.DisposeAsync();
-    return;
+    return bootstrapped ? 0 : 1;
 }
 
 app.UsePlatformSecurity();
@@ -135,5 +135,6 @@ app.MapHub<InAppNotificationHub>("/hubs/notifications").RequireAuthorization();
 app.MapAgentHub();
 
 app.Run();
+return 0;
 
 public partial class Program { }

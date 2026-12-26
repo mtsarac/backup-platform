@@ -59,8 +59,9 @@ The public HTTPS certificate for clients belongs to nginx or Traefik, not to the
 
 5. Create a private environment file.
 
-   * nginx (`deploy/docker-compose.prod.yml` with `.env.prod`) needs `IMAGE_TAG`, `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_RUNTIME_PASSWORD`, `PUBLIC_HOST`, `TLS_CERT_FILE`, `TLS_KEY_FILE`, `DATA_PROTECTION_CERT_FILE`, `DATA_PROTECTION_CERT_PASSWORD`, `BOOTSTRAP_ADMIN_LOGIN`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` and `BOOTSTRAP_ADMIN_EMAIL`.
-   * Traefik (`deploy/docker-compose.traefik.yml` with `.env`) needs `IMAGE_TAG`, `DATA_DIR`, `PUBLIC_HOST`, `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_RUNTIME_PASSWORD`, `TRUSTED_PROXIES`, `AGENT_MTLS_ISSUER_PASSWORD`, `DATA_PROTECTION_CERT_PASSWORD`, `BOOTSTRAP_ADMIN_LOGIN`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` and `BOOTSTRAP_ADMIN_EMAIL`.
+   * nginx (`deploy/docker-compose.prod.yml` with `.env.prod`) needs `IMAGE_TAG`, `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_RUNTIME_PASSWORD`, `PUBLIC_HOST`, `TLS_CERT_FILE`, `TLS_KEY_FILE`, `DATA_PROTECTION_CERT_FILE`, `DATA_PROTECTION_CERT_PASSWORD`, `BOOTSTRAP_ADMIN_LOGIN` and `BOOTSTRAP_ADMIN_PASSWORD`.
+   * Traefik (`deploy/docker-compose.traefik.yml` with `.env`) needs `IMAGE_TAG`, `DATA_DIR`, `PUBLIC_HOST`, `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_RUNTIME_PASSWORD`, `TRUSTED_PROXIES`, `AGENT_MTLS_ISSUER_PASSWORD`, `DATA_PROTECTION_CERT_PASSWORD`, `BOOTSTRAP_ADMIN_LOGIN` and `BOOTSTRAP_ADMIN_PASSWORD`.
+   * The `bootstrap` one-off also needs `BOOTSTRAP_ADMIN_NAME` and `BOOTSTRAP_ADMIN_EMAIL`; it stops with one line naming any missing `BACKUP_PLATFORM_BOOTSTRAP_*` variable.
    * Traefik must join an existing `traefik-net` network. Add a dynamic file under Traefik's watched dynamic directory (on the Pi, `/srv/traefik/dynamic/backup-platform.yml`) defining the TLS option for Traefik v3:
 
    ```yaml

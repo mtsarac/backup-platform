@@ -7,6 +7,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="BackupPlatform.UnitTests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\core\application\BackupPlatform.Application.csproj" />
     <ProjectReference Include="..\..\core\contracts\BackupPlatform.Contracts.csproj" />
     <ProjectReference Include="..\..\core\infrastructure\BackupPlatform.Infrastructure.csproj" />

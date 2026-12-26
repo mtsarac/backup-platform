@@ -73,8 +73,8 @@ services:
       BACKUP_PLATFORM_MIGRATION_CONNECTION_STRING: Host=postgres;Port=5432;Database=backup_platform;Username=backup_platform_owner;Password=${POSTGRES_OWNER_PASSWORD:?set POSTGRES_OWNER_PASSWORD in .env.prod}
       BACKUP_PLATFORM_BOOTSTRAP_LOGIN: ${BOOTSTRAP_ADMIN_LOGIN:-}
       BACKUP_PLATFORM_BOOTSTRAP_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
-      BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME: ${BOOTSTRAP_ADMIN_NAME:?set BOOTSTRAP_ADMIN_NAME}
-      BACKUP_PLATFORM_BOOTSTRAP_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:?set BOOTSTRAP_ADMIN_EMAIL}
+      BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME: ${BOOTSTRAP_ADMIN_NAME:-}
+      BACKUP_PLATFORM_BOOTSTRAP_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
       Encryption__PlatformRecoveryKitDirectory: /app/recovery-kit
       AgentSecurity__Mtls__IssuerDirectory: /app/agent-ca
       Secrets__DataProtection__CertificatePath: /run/data-protection/certificate.pfx
