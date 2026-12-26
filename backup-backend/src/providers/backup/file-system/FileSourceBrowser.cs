@@ -1,3 +1,5 @@
+using BackupPlatform.Contracts.Files;
+
 namespace BackupPlatform.BackupProviders.FileSystem;
 
 public sealed record FileSourceRootInfo(
@@ -15,6 +17,9 @@ public sealed record FileSourceListing(string Reference, string RelativePath, IR
 public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot> roots)
 {
     public const int MaximumEntriesPerDirectory = 1000;
+    public const string FailureCodeDataKey = "file_browse_failure_code";
+    private const string SourceGoneCode = "source_gone";
+    private const string FolderGoneCode = "folder_gone";
 
     private static StringComparison NameComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
@@ -37,7 +42,7 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!roots.TryGetValue(reference, out var root) || !IsUsableRoot(root.RootDirectory))
-            throw new ArgumentException("Unknown or unavailable file source.", nameof(reference));
+            throw Coded(new ArgumentException("Unknown or unavailable file source.", nameof(reference)), SourceGoneCode);
         if (!IsValidDirectoryName(name))
             throw new ArgumentException("Invalid directory name.", nameof(name));
         var normalized = Normalize(relativePath);
@@ -48,7 +53,13 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
             throw new ArgumentException("The path is excluded from the file source.", nameof(name));
         if (Directory.Exists(target) || File.Exists(target))
             throw new InvalidOperationException("The directory already exists.");
-        Directory.CreateDirectory(target);
+        try { Directory.CreateDirectory(target); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            if (Directory.Exists(target) || File.Exists(target))
+                throw new InvalidOperationException("The directory already exists.", error);
+            throw;
+        }
         var relative = normalized.Length == 0 ? name : normalized + "/" + name;
         return new FileSourceEntryInfo(name, relative, true, false, null);
     }
@@ -57,7 +68,7 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!roots.TryGetValue(reference, out var root) || !IsUsableRoot(root.RootDirectory))
-            throw new ArgumentException("Unknown or unavailable file source.", nameof(reference));
+            throw Coded(new ArgumentException("Unknown or unavailable file source.", nameof(reference)), SourceGoneCode);
         var normalized = Normalize(relativePath);
         var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root.RootDirectory));
         var directory = CheckedDirectory(fullRoot, normalized, root.ExcludedPaths);
@@ -109,26 +120,15 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
         }
     }
 
-    private static (long? TotalBytes, long? FreeBytes) DriveSpaceOf(string rootDirectory)
+    private static (long? TotalBytes, long? FreeBytes) DriveSpaceOf(string rootDirectory) =>
+        DriveSpaceOf(rootDirectory, DriveInfo.GetDrives());
+
+    public static (long? TotalBytes, long? FreeBytes) DriveSpaceOf(string rootDirectory, IEnumerable<DriveInfo> drives)
     {
         try
         {
-            var full = RealPath(rootDirectory);
-            DriveInfo? best = null;
-            var bestLength = -1;
-            foreach (var drive in DriveInfo.GetDrives())
-            {
-                if (!drive.IsReady) continue;
-                var mount = Path.TrimEndingDirectorySeparator(drive.RootDirectory.FullName);
-                var prefix = Path.EndsInDirectorySeparator(drive.RootDirectory.FullName)
-                    ? drive.RootDirectory.FullName
-                    : drive.RootDirectory.FullName + Path.DirectorySeparatorChar;
-                if (!full.Equals(mount, NameComparison) && !full.StartsWith(prefix, NameComparison)) continue;
-                if (drive.RootDirectory.FullName.Length <= bestLength) continue;
-                best = drive;
-                bestLength = drive.RootDirectory.FullName.Length;
-            }
-            return best is null ? (null, null) : (best.TotalSize, best.AvailableFreeSpace);
+            var best = MatchDrive(RealPath(rootDirectory), drives);
+            return best is not null && best.IsReady ? (best.TotalSize, best.AvailableFreeSpace) : (null, null);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -136,24 +136,31 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
         }
     }
 
-    private static readonly HashSet<string> ReservedDirectoryNames = new(StringComparer.OrdinalIgnoreCase)
+    public static DriveInfo? MatchDrive(string fullPath, IEnumerable<DriveInfo> drives)
     {
-        "CON", "PRN", "AUX", "NUL",
-        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
-    };
-
-    private static bool IsValidDirectoryName(string? name)
-    {
-        if (string.IsNullOrEmpty(name) || name.Length > 255) return false;
-        if (name is "." or "..") return false;
-        if (char.IsWhiteSpace(name[0]) || char.IsWhiteSpace(name[^1]) || name[^1] == '.') return false;
-        foreach (var ch in name)
+        DriveInfo? best = null;
+        var bestLength = -1;
+        foreach (var drive in drives)
         {
-            if (char.IsControl(ch) || ch is '/' or '\\' or ':' or '<' or '>' or '"' or '|' or '?' or '*')
-                return false;
+            var mount = Path.TrimEndingDirectorySeparator(drive.RootDirectory.FullName);
+            var prefix = Path.EndsInDirectorySeparator(drive.RootDirectory.FullName)
+                ? drive.RootDirectory.FullName
+                : drive.RootDirectory.FullName + Path.DirectorySeparatorChar;
+            if (!fullPath.Equals(mount, NameComparison) && !fullPath.StartsWith(prefix, NameComparison)) continue;
+            if (drive.RootDirectory.FullName.Length <= bestLength) continue;
+            best = drive;
+            bestLength = drive.RootDirectory.FullName.Length;
         }
-        return !ReservedDirectoryNames.Contains(name.Split('.')[0]);
+        return best;
+    }
+
+    private static bool IsValidDirectoryName(string? name) =>
+        FileBrowsePaths.IsValidDirectoryName(name, OperatingSystem.IsWindows());
+
+    private static ArgumentException Coded(ArgumentException exception, string code)
+    {
+        exception.Data[FailureCodeDataKey] = code;
+        return exception;
     }
 
     public static bool PathAllowed(IReadOnlyDictionary<string, FileSystemRoot>? roots, string fullPath) =>
@@ -200,11 +207,11 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
             result = Path.Combine(result, part);
             if (IsExcluded(excluded, result))
                 throw new ArgumentException("The path is excluded from the file source.", nameof(relative));
+            if (!Directory.Exists(result))
+                throw Coded(new ArgumentException("The directory does not exist inside the file source.", nameof(relative)), FolderGoneCode);
             if ((File.GetAttributes(result) & FileAttributes.ReparsePoint) != 0)
                 throw new ArgumentException("A symbolic link or reparse point cannot be entered.", nameof(relative));
         }
-        if (!Directory.Exists(result))
-            throw new ArgumentException("The directory does not exist inside the file source.", nameof(relative));
         return result;
     }
 

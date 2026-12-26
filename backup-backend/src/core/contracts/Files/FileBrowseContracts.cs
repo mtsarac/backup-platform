@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+
 namespace BackupPlatform.Contracts.Files;
 
 public static class FileBrowseProtocol
@@ -23,6 +26,8 @@ public static class FileBrowseFailureCodes
     public const string InvalidPath = "invalid_path";
     public const string Timeout = "timeout";
     public const string AlreadyExists = "already_exists";
+    public const string SourceGone = "source_gone";
+    public const string FolderGone = "folder_gone";
     public const string PermissionDenied = "permission_denied";
 }
 
@@ -60,18 +65,21 @@ public static class FileBrowsePaths
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
     };
 
-    public static bool IsValidDirectoryName(string? name)
+    public static bool IsValidDirectoryName(string? name, bool isWindows = false)
     {
-        if (string.IsNullOrEmpty(name) || name.Length > FileBrowseProtocol.MaximumDirectoryNameLength) return false;
-        if (name is "." or "..") return false;
+        if (string.IsNullOrEmpty(name)) return false;
+        var maximumExceeded = isWindows
+            ? name.Length > FileBrowseProtocol.MaximumDirectoryNameLength
+            : Encoding.UTF8.GetByteCount(name) > FileBrowseProtocol.MaximumDirectoryNameLength;
+        if (maximumExceeded || name is "." or "..") return false;
         if (char.IsWhiteSpace(name[0]) || char.IsWhiteSpace(name[^1]) || name[^1] == '.') return false;
         foreach (var ch in name)
         {
-            if (char.IsControl(ch) || ch is '/' or '\\' or ':' or '<' or '>' or '"' or '|' or '?' or '*')
+            if (char.IsControl(ch) || CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.Format
+                || ch is '/' or '\\' or ':' or '<' or '>' or '"' or '|' or '?' or '*')
                 return false;
         }
-        var stem = name.Split('.')[0];
-        return !ReservedNames.Contains(stem);
+        return !isWindows || !ReservedNames.Contains(name.Split('.')[0]);
     }
 }
 

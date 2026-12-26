@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\abstractions\BackupPlatform.BackupProviders.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\core\contracts\BackupPlatform.Contracts.csproj" />
     <ProjectReference Include="..\..\snapshot\abstractions\BackupPlatform.SnapshotProviders.Abstractions.csproj" />
   </ItemGroup>
   <ItemGroup>

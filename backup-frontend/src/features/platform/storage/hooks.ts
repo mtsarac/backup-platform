@@ -94,7 +94,7 @@ export function useStorageAreas() {
 }
 
 export function useMountedStorageFolders(enabled = true) {
-  return useQuery({ queryKey: platformKeys.mountedStorageFolders, queryFn: ({ signal }) => getMountedStorageFolders(signal), enabled, staleTime: 0, refetchOnMount: 'always' })
+  return useQuery({ queryKey: platformKeys.mountedStorageFolders, queryFn: ({ signal }) => getMountedStorageFolders(signal), enabled, staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: false })
 }
 
 export function useAreaWorkspaces(areaId: string) {

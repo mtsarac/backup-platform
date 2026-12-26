@@ -5,6 +5,7 @@ namespace BackupPlatform.Api.Backups;
 public sealed class FileBrowseStore(TimeProvider time)
 {
     public static readonly TimeSpan PendingLifetime = TimeSpan.FromSeconds(120);
+    public static readonly TimeSpan CreateDirectoryPendingLifetime = TimeSpan.FromSeconds(45);
     public static readonly TimeSpan CacheLifetime = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan CompletedLifetime = TimeSpan.FromMinutes(5);
 
@@ -55,6 +56,11 @@ public sealed class FileBrowseStore(TimeProvider time)
         lock (_gate)
         {
             PurgeExpired();
+            var existing = _records.Values.FirstOrDefault(r => r.TenantId == tenantId && r.AgentId == agentId
+                && r.Kind == FileBrowseKinds.CreateDirectory && r.Reference == reference
+                && r.RelativePath == normalized && r.DirectoryName == directoryName
+                && r.Status is "pending" or "claimed");
+            if (existing is not null) return View(existing, cached: false);
             var record = new Record
             {
                 Id = Guid.NewGuid(), TenantId = tenantId, AgentId = agentId, Kind = FileBrowseKinds.CreateDirectory,
@@ -128,7 +134,12 @@ public sealed class FileBrowseStore(TimeProvider time)
     private static bool EntriesValid(Record record, IReadOnlyList<FileBrowseEntry> entries)
     {
         if (entries.Count > FileBrowseProtocol.MaximumEntries) return false;
-        if (record.Kind == FileBrowseKinds.CreateDirectory && (entries.Count != 1 || !entries[0].IsDirectory)) return false;
+        if (record.Kind == FileBrowseKinds.CreateDirectory)
+        {
+            var expectedRelative = record.RelativePath.Length == 0 ? record.DirectoryName : record.RelativePath + "/" + record.DirectoryName;
+            if (entries.Count != 1 || !entries[0].IsDirectory || entries[0].Name != record.DirectoryName
+                || entries[0].RelativePath != expectedRelative) return false;
+        }
         foreach (var entry in entries)
         {
             if (entry.Name.Length == 0 || entry.Name.Contains('/') || entry.Name.Contains('\\') || entry.Name.Any(char.IsControl)) return false;
@@ -161,7 +172,8 @@ public sealed class FileBrowseStore(TimeProvider time)
         foreach (var pair in _records.ToArray())
         {
             var record = pair.Value;
-            if (record.Status is "pending" or "claimed" && now - record.CreatedAt > PendingLifetime)
+            var lifetime = record.Kind == FileBrowseKinds.CreateDirectory ? CreateDirectoryPendingLifetime : PendingLifetime;
+            if (record.Status is "pending" or "claimed" && now - record.CreatedAt > lifetime)
             {
                 record.Status = "failed";
                 record.ErrorCode = FileBrowseFailureCodes.Timeout;

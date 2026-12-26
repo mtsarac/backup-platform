@@ -19,6 +19,7 @@ export function LocalTargetFields({ config, onConfig }: {
   const offline = agent?.connectivity === 'offline' || agent?.connectivity === 'unknown'
   const browsable = agent?.capabilities?.some(item => item.identifier === FILE_BROWSE_CAPABILITY && item.support === 'Supported') ?? false
   const canCreateFolder = agent?.capabilities?.some(item => item.identifier === FILE_BROWSE_CREATE_DIRECTORY_CAPABILITY && item.support === 'Supported') ?? false
+  const currentFolder = String(config.volume ?? '')
   return <>
     <SearchablePicker label={tx('Bilgisayar')} placeholder={tx('Yedekleme bilgisayarı seçin')} value={agentId} disabled={agents.isPending || Boolean(agents.error)}
       error={agents.error ? errorMessage(agents.error) : undefined}
@@ -26,11 +27,12 @@ export function LocalTargetFields({ config, onConfig }: {
       onChange={value => { onConfig('agentId', value); onConfig('volume', '') }} />
     {agents.isPending && <p role="status" className="text-sm text-muted-foreground">{tx('Bilgisayar listesi yükleniyor…')}</p>}
     {agents.error && <ErrorNotice title={tx('Bilgisayar listesi alınamadı')} error={agents.error} onRetry={() => void agents.refetch()} />}
-    {!agents.isPending && !agents.error && agents.data?.length === 0 && <Notice tone="info">{tx('Bu tenant için yedekleme bilgisayarı yok.')}</Notice>}
+    {!agents.isPending && !agents.error && agents.data?.length === 0 && <Notice tone="info">{tx('Bu çalışma alanında yedekleme bilgisayarı yok.')}</Notice>}
     {agent && (offline
       ? <Notice tone="warning">{tx('Bu yedekleme bilgisayarı çevrimdışı. Disk ve klasör seçmek için bilgisayarı çevrimiçi yapın.')}</Notice>
       : !browsable
         ? <Notice tone="warning">{tx('Bu bilgisayardaki yedekleme programı klasör seçmek için çok eski. Programı güncelleyin.')}</Notice>
-        : <FolderPicker key={agentId} agentId={agentId} isWindows={agent.platform?.toLowerCase() === 'windows'} initial={String(config.volume ?? '') || undefined} canCreateFolder={canCreateFolder} onPick={path => onConfig('volume', path ?? '')} />)}
+        : <FolderPicker key={agentId} agentId={agentId} isWindows={agent.platform?.toLowerCase() === 'windows'} initial={currentFolder || undefined} canCreateFolder={canCreateFolder} onPick={path => onConfig('volume', path ?? '')} />)}
+    {agent && (offline || !browsable) && currentFolder && <p className="text-sm text-muted-foreground"><code className="min-w-0 break-words">{currentFolder}</code></p>}
   </>
 }

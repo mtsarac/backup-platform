@@ -142,7 +142,8 @@ describe('Storage connection wizard: providers and steps', () => {
     expect(await screen.findByText('Bilgisayar listesi yükleniyor…')).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Bilgisayar' })).toBeDisabled()
     resolve([])
-    expect(await screen.findByText('Bu tenant için yedekleme bilgisayarı yok.')).toBeInTheDocument()
+    expect(await screen.findByText('Bu çalışma alanında yedekleme bilgisayarı yok.')).toBeInTheDocument()
+    expect(screen.queryByText('Bu tenant için yedekleme bilgisayarı yok.')).not.toBeInTheDocument()
   })
 
   it('shows an error with retry and marks the computer picker invalid when the list fails', async () => {

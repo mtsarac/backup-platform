@@ -19,6 +19,9 @@
       "backupplatform.backupproviders.abstractions": {
         "type": "Project"
       },
+      "backupplatform.contracts": {
+        "type": "Project"
+      },
       "backupplatform.snapshotproviders.abstractions": {
         "type": "Project"
       }

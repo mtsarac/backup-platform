@@ -38,21 +38,27 @@ beforeEach(() => {
 })
 
 describe('storage area add dialog', () => {
-  it('lists usable mounted folders with space and shows unusable folders with reasons', async () => {
+  it('lists usable mounted folders and keeps unusable folders closed under one line', async () => {
     const user = userEvent.setup()
     const { container } = mount()
 
-    expect(await screen.findByText('/mnt/readonly')).toBeInTheDocument()
+    const summary = await screen.findByText('Kullanılamayan 2 klasör')
+    expect(summary.closest('details')).not.toHaveAttribute('open')
+    await user.click(summary)
+    expect(summary.closest('details')).toHaveAttribute('open')
+    expect(screen.getByText('/mnt/readonly')).toBeInTheDocument()
     expect(screen.getByText('Salt okunur olarak bağlı.')).toBeInTheDocument()
     expect(screen.getByText('Başka bir depolama alanı tarafından kullanılıyor.')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Alanı ekle' }))
     expect((await screen.findAllByRole('alert')).map(item => item.textContent).join(' ')).toContain('Bir ad girin')
-    expect(alerts()).toContain('Bağlı bir kök klasör seçin')
+    expect(alerts()).toContain('Bağlı bir klasör seçin')
     expect(storageApi.createStorageArea).not.toHaveBeenCalled()
 
     await user.type(screen.getByRole('textbox', { name: /Alan adı/ }), 'İkinci Alan')
-    await user.click(screen.getByRole('combobox', { name: 'Kök klasör' }))
+    const folder = screen.getByRole('combobox', { name: 'Klasör' })
+    expect(folder.closest('div')?.parentElement?.querySelector('label')).toHaveClass('required-mark')
+    await user.click(folder)
     const option = await screen.findByRole('option', { name: /\/srv\/ikinci/ })
     expect(option.textContent).toContain('boş')
     await user.click(option)
@@ -63,40 +69,36 @@ describe('storage area add dialog', () => {
     expect(storageApi.createStorageArea).not.toHaveBeenCalled()
 
     await user.clear(screen.getByRole('textbox', { name: /Ayrılan boş alan/ }))
-    await user.click(screen.getByRole('checkbox', { name: /Bağlı disk kontrolü/ }))
-    await user.clear(screen.getByRole('textbox', { name: /Beklenen mount kaynağı/ }))
-    await user.click(screen.getByRole('button', { name: 'Alanı ekle' }))
-    expect(alerts()).toContain('kaynak gerekir')
-    expect(storageApi.createStorageArea).not.toHaveBeenCalled()
     expect(await axeViolations(container)).toEqual([])
   })
 
   it('refuses duplicate name before calling the API', async () => {
     const user = userEvent.setup()
     mount()
-    await screen.findByText('/mnt/readonly')
+    await screen.findByText('Kullanılamayan 2 klasör')
 
     await user.type(screen.getByRole('textbox', { name: /Alan adı/ }), 'birinci alan')
-    await user.click(screen.getByRole('combobox', { name: 'Kök klasör' }))
+    await user.click(screen.getByRole('combobox', { name: 'Klasör' }))
     await user.click(await screen.findByRole('option', { name: /\/srv\/ikinci/ }))
     await user.click(screen.getByRole('button', { name: 'Alanı ekle' }))
     expect(alerts()).toContain('Farklı bir ad girin')
     expect(storageApi.createStorageArea).not.toHaveBeenCalled()
   })
 
-  it('posts picked mounted folder, auto-fills mount source, and closes on success', async () => {
+  it('posts picked mounted folder, shows its mount source read-only, and closes on success', async () => {
     const user = userEvent.setup()
     vi.mocked(storageApi.createStorageArea).mockResolvedValue(existing)
     mount()
-    await screen.findByText('/mnt/readonly')
+    await screen.findByText('Kullanılamayan 2 klasör')
 
     await user.type(screen.getByRole('textbox', { name: /Alan adı/ }), 'İkinci Alan')
-    await user.click(screen.getByRole('combobox', { name: 'Kök klasör' }))
+    await user.click(screen.getByRole('combobox', { name: 'Klasör' }))
     await user.click(await screen.findByRole('option', { name: /\/srv\/ikinci/ }))
     await user.type(screen.getByRole('textbox', { name: /Ayrılan boş alan/ }), '2,5')
     expect(screen.getByText('Disk bağlı değilse boş klasöre yazmayı engeller.')).toBeInTheDocument()
     await user.click(screen.getByRole('checkbox', { name: /Bağlı disk kontrolü/ }))
-    expect(screen.getByRole('textbox', { name: /Beklenen mount kaynağı/ })).toHaveValue('/dev/sdb1')
+    expect(screen.queryByRole('textbox', { name: /Beklenen mount kaynağı/ })).not.toBeInTheDocument()
+    expect(screen.getByText('/dev/sdb1')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Alanı ekle' }))
 
     expect(await vi.waitFor(() => expect(storageApi.createStorageArea).toHaveBeenCalledWith({
@@ -111,24 +113,41 @@ describe('storage area add dialog', () => {
     })
     const { container } = mount()
     expect(await screen.findByText(/kullanılabilecek bağlı bir klasör bulunamadı/)).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: 'Kök klasör' })).toBeDisabled()
+    expect(screen.getByRole('combobox', { name: 'Klasör' })).toBeDisabled()
     expect(await axeViolations(container)).toEqual([])
+  })
+
+  it('shows a plain cause when mount info is unavailable', async () => {
+    vi.mocked(storageApi.getMountedStorageFolders).mockRejectedValue(new ApiError(503, { error: 'mount_info_unavailable' }))
+    const { container } = mount()
+    expect(await screen.findByText('Bağlı klasörler okunamadı. API konteynerinin bağlı disk bilgisine erişilemiyor.')).toBeInTheDocument()
+    expect(await axeViolations(container)).toEqual([])
+  })
+
+  it('shows Yanıt vermiyor for a mount that did not answer', async () => {
+    vi.mocked(storageApi.getMountedStorageFolders).mockResolvedValue({
+      items: [{ path: '/mnt/dead', mountSource: 'server:/export', totalBytes: null, freeBytes: null, usable: false, unusableReason: 'not_responding', usedByAreaId: null }],
+    })
+    mount()
+    await userEvent.click(await screen.findByText('Kullanılamayan 1 klasör'))
+    expect(screen.getByText('Yanıt vermiyor')).toBeInTheDocument()
+    expect(screen.getByText('Boyut ölçülemedi')).toBeInTheDocument()
   })
 
   it('keeps the selected folder and shows a plain refusal sentence on API rejection', async () => {
     const user = userEvent.setup()
     vi.mocked(storageApi.createStorageArea).mockRejectedValue(new ApiError(400, { error: 'path_not_writable', field: 'rootDirectory' }))
     const view = mount()
-    await screen.findByText('/mnt/readonly')
+    await screen.findByText('Kullanılamayan 2 klasör')
 
     await user.type(screen.getByRole('textbox', { name: /Alan adı/ }), 'İkinci Alan')
-    await user.click(screen.getByRole('combobox', { name: 'Kök klasör' }))
+    await user.click(screen.getByRole('combobox', { name: 'Klasör' }))
     await user.click(await screen.findByRole('option', { name: /\/srv\/ikinci/ }))
     await user.click(screen.getByRole('button', { name: 'Alanı ekle' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Kök klasör yazılabilir değil')
     expect(alerts()).not.toContain('path_not_writable')
-    expect(screen.getByRole('combobox', { name: 'Kök klasör' })).toHaveValue('/srv/ikinci')
+    expect(screen.getByRole('combobox', { name: 'Klasör' })).toHaveValue('/srv/ikinci')
     expect(await axeViolations(view.container)).toEqual([])
 
     view.unmount()
@@ -136,9 +155,9 @@ describe('storage area add dialog', () => {
     changeLanguage('en')
     try {
       mount()
-      await screen.findByText('/mnt/readonly')
+      await screen.findByText('2 unusable folders')
       await userEvent.type(screen.getByRole('textbox', { name: /Area name/ }), 'Second Area')
-      await userEvent.click(screen.getByRole('combobox', { name: 'Root folder' }))
+      await userEvent.click(screen.getByRole('combobox', { name: 'Folder' }))
       await userEvent.click(await screen.findByRole('option', { name: /\/srv\/ikinci/ }))
       await userEvent.click(screen.getByRole('button', { name: 'Add area' }))
       expect(await screen.findByRole('alert')).toHaveTextContent('Root folder is not writable')
@@ -156,7 +175,7 @@ describe('storage area add dialog', () => {
 
     expect(screen.getByText('/srv/dolu')).toBeInTheDocument()
     expect(screen.getByText(/kök klasör değiştirilemez/)).toBeInTheDocument()
-    expect(screen.queryByRole('combobox', { name: 'Kök klasör' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Klasör' })).not.toBeInTheDocument()
     expect(await axeViolations(view.container)).toEqual([])
 
     await user.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }))

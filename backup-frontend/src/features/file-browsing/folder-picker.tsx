@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronRight, Folder, FolderPlus } from 'lucide-react'
 import { tx, useLanguage } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
@@ -23,13 +23,12 @@ function rootSpaceDescription(entry: FileBrowseEntry) {
   return undefined
 }
 
-function validateFolderName(name: string): string | null {
-  const trimmed = name.trim()
-  if (!trimmed) return tx('Bir klasör adı girin.')
-  if (trimmed === '.' || trimmed === '..' || trimmed.endsWith('.') || /[\\/:*?"<>|]/.test(trimmed)) {
-    return tx('Yalnızca klasör adı girin; yol ayırıcı karakter kullanılamaz.')
-  }
-  return null
+function relativeUnderRoot(path: string, rootPath: string): string | null {
+  const root = rootPath.replaceAll('\\', '/').replace(/\/+$/, '') || '/'
+  const target = path.replaceAll('\\', '/').replace(/\/+$/, '')
+  if (root === '/') return target.startsWith('/') ? target.slice(1) : null
+  if (target !== root && !target.startsWith(`${root}/`)) return null
+  return target.slice(root.length).replace(/^\/+/, '')
 }
 
 export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = false, onPick }: {
@@ -46,11 +45,31 @@ export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = fa
   const [creating, setCreating] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
   const [createError, setCreateError] = useState<string | null>(null)
-  const roots = useFileBrowse(agentId, { roots: true }, Boolean(agentId))
+  const [createdPath, setCreatedPath] = useState<string | null>(null)
+  const newFolderButton = useRef<HTMLButtonElement>(null)
+  const appliedInitial = useRef<string | undefined>(undefined)
   const createDirectory = useCreateFileBrowseDirectory(agentId)
+  const roots = useFileBrowse(agentId, { roots: true }, Boolean(agentId))
   const rootEntries = roots.data?.status === 'completed' ? roots.data.entries ?? [] : []
   const root = rootEntries.find(entry => entry.relativePath === reference)
   const rootPath = root?.fullPath ?? ''
+
+  useEffect(() => {
+    if (createdPath) newFolderButton.current?.focus()
+  }, [createdPath])
+  useEffect(() => {
+    if (!initial || appliedInitial.current === initial || roots.data?.status !== 'completed') return
+    const matched = (roots.data.entries ?? [])
+      .filter(entry => entry.fullPath)
+      .map(entry => ({ entry, relativePath: relativeUnderRoot(initial, entry.fullPath!) }))
+      .filter(item => item.relativePath !== null)
+      .sort((a, b) => (b.entry.fullPath?.length ?? 0) - (a.entry.fullPath?.length ?? 0))[0]
+    if (!matched) return
+    appliedInitial.current = initial
+    setReference(matched.entry.relativePath ?? '')
+    setSelected(initial)
+    setSelectedRelativePath(matched.relativePath!)
+  }, [initial, roots.data])
 
   function selectFolder(fullPath: string, relativePath: string) {
     setSelected(fullPath)
@@ -60,15 +79,15 @@ export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = fa
   }
 
   function submitNewFolder() {
-    if (!root || !rootPath) return
-    const validation = validateFolderName(newFolderName)
-    if (validation) {
-      setCreateError(validation)
+    if (!root || !rootPath || createDirectory.isPending) return
+    const name = newFolderName.trim()
+    if (!name) {
+      setCreateError(tx('Bir klasör adı girin.'))
       return
     }
     setCreateError(null)
     createDirectory.mutate(
-      { reference: root.relativePath ?? '', relativePath: selectedRelativePath, name: newFolderName.trim() },
+      { reference: root.relativePath ?? '', relativePath: selectedRelativePath, name },
       {
         onSuccess: (status) => {
           if (status.status !== 'completed') {
@@ -76,10 +95,11 @@ export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = fa
             return
           }
           const created = status.entries?.[0]
-          const nextRelative = created?.relativePath ?? (selectedRelativePath ? `${selectedRelativePath}/${newFolderName.trim()}` : newFolderName.trim())
+          const nextRelative = created?.relativePath ?? (selectedRelativePath ? `${selectedRelativePath}/${name}` : name)
           const nextFull = joinAbsolutePath(rootPath, nextRelative, isWindows)
           setNewFolderName('')
           setCreating(false)
+          setCreatedPath(nextFull)
           selectFolder(nextFull, nextRelative)
         },
         onError: (error) => {
@@ -103,17 +123,19 @@ export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = fa
         setCreating(false)
         setNewFolderName('')
         setCreateError(null)
+        setCreatedPath(null)
         onPick(null)
       }} />
     {roots.isPending && <p role="status" className="text-sm text-muted-foreground">{tx('Diskler yükleniyor…')}</p>}
     {(roots.error || roots.data?.status === 'failed') && <Notice tone="warning" action={<Button type="button" variant="outline" size="sm" onClick={() => void roots.refetch()}>{tx('Yeniden dene')}</Button>}>{tx('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')}</Notice>}
     {root && !rootPath && <Notice tone="warning">{tx('Bu kaynağın tam yolu bilinmiyor; disk için bu klasör seçilemez.')}</Notice>}
-    {root && rootPath && <div role="tree" aria-label={tx('Klasörler')} className="max-h-80 overflow-y-auto rounded-lg border border-border p-1">
+    {root && rootPath && <div role="tree" aria-label={tx('Klasörler')} tabIndex={0} className="max-h-80 overflow-y-auto rounded-lg border border-border p-1">
       <TreeFolder agentId={agentId} isWindows={isWindows} rootPath={rootPath} reference={root.relativePath ?? ''} relativePath="" name={rootLabel(root)} depth={0} selected={selected} onSelect={selectFolder} />
     </div>}
     {root && rootPath && creating && <div className="space-y-2 border-t border-border pt-3">
       <Field label={tx('Yeni klasör adı')} required hint={tx('Seçili klasörün içine yeni bir klasör ekler; yol yazmayın.')} error={createError ?? undefined}>
-        {(control) => <TextInput {...control} maxLength={255} value={newFolderName} onChange={(event) => { setNewFolderName(event.target.value); setCreateError(null) }} />}
+        {(control) => <TextInput {...control} value={newFolderName} onChange={(event) => { setNewFolderName(event.target.value); setCreateError(null) }}
+          onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); if (!createDirectory.isPending) submitNewFolder() } }} />}
       </Field>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" size="sm" disabled={createDirectory.isPending} onClick={submitNewFolder}>
@@ -127,13 +149,14 @@ export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = fa
     <div className="flex flex-wrap items-center gap-3">
       <Button type="button" variant="outline" disabled={!selected} onClick={() => onPick(selected)}>{tx('Bu klasörü seç')}</Button>
       {root && rootPath && canCreateFolder && !creating && (
-        <Button type="button" variant="outline" onClick={() => { setCreating(true); setCreateError(null) }}>
+        <Button ref={newFolderButton} type="button" variant="outline" onClick={() => { setCreating(true); setCreateError(null) }}>
           <FolderPlus aria-hidden="true" className="size-4" />
           {tx('Yeni klasör')}
         </Button>
       )}
       {selected && <code className="min-w-0 break-words text-sm text-muted-foreground">{selected}</code>}
     </div>
+    {createdPath && <p role="status" className="text-sm text-muted-foreground">{tx('Klasör oluşturuldu: {0}', { '0': createdPath })}</p>}
   </div>
 }
 

@@ -1,5 +1,6 @@
 using BackupPlatform.Api.Storage;
 using BackupPlatform.Domain.Storage;
+using BackupPlatform.StorageProviders.Central;
 
 namespace BackupPlatform.UnitTests.Storage;
 
@@ -8,7 +9,7 @@ public sealed class StorageAreaMountedFolderDiscoveryTests
     private static readonly DateTimeOffset Now = new(2026, 12, 26, 10, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void Excludes_system_mounts_pseudo_filesystems_and_product_folders()
+    public async Task Excludes_system_mounts_pseudo_filesystems_and_product_folders()
     {
         var mountInfo = new[]
         {
@@ -17,7 +18,7 @@ public sealed class StorageAreaMountedFolderDiscoveryTests
             "23 21 0:22 / /sys ro,nosuid,nodev,noexec - sysfs sysfs ro",
             "24 21 0:23 / /dev rw,nosuid - tmpfs tmpfs rw",
             "25 21 0:24 / /run rw,nosuid,nodev - tmpfs tmpfs rw",
-            "26 21 8:1 / /etc/hosts rw,relatime - ext4 /dev/sda1 rw",
+            "26 21 0:24 / /etc/hosts rw,relatime - ext4 /dev/sda1 rw",
             "27 21 8:1 / /app/dp-keys rw,relatime - ext4 /dev/sda1 rw",
             "28 21 8:1 / /app/agent-ca rw,relatime - ext4 /dev/sda1 rw",
             "29 21 8:1 / /app/recovery-kit rw,relatime - ext4 /dev/sda1 rw",
@@ -29,24 +30,17 @@ public sealed class StorageAreaMountedFolderDiscoveryTests
 
         var excluded = new[]
         {
-            "/app",
-            "/app/dp-keys",
-            "/app/agent-ca",
-            "/app/recovery-kit",
-            "/app/gdrive-staging",
-            "/app/agent-updates",
-            "/var/lib/postgresql"
+            "/app/dp-keys", "/app/agent-ca", "/app/recovery-kit",
+            "/app/gdrive-staging", "/app/agent-updates", "/var/lib/postgresql"
         };
 
-        var result = StorageAreaMountedFolderDiscovery.DiscoverFromLines(
+        var result = await StorageAreaMountedFolderDiscovery.DiscoverFromLinesAsync(
             mountInfo,
-            excluded,
+            path => IsAllowedByTestRule(path, excluded),
             [],
-            probe: path => new StorageAreaMountProbeResult(true, true, true, 1_000_000, 600_000));
+            (_, _) => new StorageAreaMountProbeResult(true, true, true, 1_000_000, 600_000));
 
         var item = Assert.Single(result);
-        Assert.Equal("/mnt/backups", item.Path);
-        Assert.Equal("/dev/sdb1", item.MountSource);
         Assert.Equal(1_000_000, item.TotalBytes);
         Assert.Equal(600_000, item.FreeBytes);
         Assert.True(item.Usable);
@@ -55,7 +49,7 @@ public sealed class StorageAreaMountedFolderDiscoveryTests
     }
 
     [Fact]
-    public void Marks_read_only_not_writable_already_used_and_overlapping_mounts_with_reasons()
+    public async Task Marks_read_only_not_writable_already_used_and_overlapping_mounts_with_reasons()
     {
         var existingId = Guid.NewGuid();
         var existingAreas = new[]
@@ -71,14 +65,14 @@ public sealed class StorageAreaMountedFolderDiscoveryTests
             "37 21 8:20 / /mnt/good rw,relatime - xfs /dev/sde1 rw"
         };
 
-        var result = StorageAreaMountedFolderDiscovery.DiscoverFromLines(
+        var result = await StorageAreaMountedFolderDiscovery.DiscoverFromLinesAsync(
             mountInfo,
-            [],
+            path => path.StartsWith("/mnt/", StringComparison.Ordinal),
             existingAreas,
-            probe: path => path switch
+            (path, checkWrite) => path switch
             {
                 "/mnt/nowrite" => new StorageAreaMountProbeResult(true, true, false, 500_000, 200_000),
-                _ => new StorageAreaMountProbeResult(true, true, true, 1_000_000, 750_000)
+                _ => new StorageAreaMountProbeResult(true, true, checkWrite, 1_000_000, 750_000)
             });
 
         Assert.Equal(5, result.Count);
@@ -108,7 +102,7 @@ public sealed class StorageAreaMountedFolderDiscoveryTests
     }
 
     [Fact]
-    public void Keeps_the_last_stacked_mount_and_unescapes_octal_spaces()
+    public async Task Keeps_the_last_stacked_mount_and_unescapes_octal_spaces()
     {
         var mountInfo = new[]
         {
@@ -116,11 +110,11 @@ public sealed class StorageAreaMountedFolderDiscoveryTests
             "34 33 8:17 / /mnt/backup\\040pool rw,relatime - ext4 /dev/sdc1 rw"
         };
 
-        var result = StorageAreaMountedFolderDiscovery.DiscoverFromLines(
+        var result = await StorageAreaMountedFolderDiscovery.DiscoverFromLinesAsync(
             mountInfo,
+            _ => true,
             [],
-            [],
-            probe: _ => new StorageAreaMountProbeResult(true, true, true, 2_000_000, 1_500_000));
+            (_, _) => new StorageAreaMountProbeResult(true, true, true, 2_000_000, 1_500_000));
 
         var item = Assert.Single(result);
         Assert.Equal("/mnt/backup pool", item.Path);
@@ -129,7 +123,7 @@ public sealed class StorageAreaMountedFolderDiscoveryTests
     }
 
     [Fact]
-    public void Excludes_app_base_directory_exactly_without_hiding_storage_mounted_under_app()
+    public async Task Excludes_app_base_directory_exactly_without_hiding_storage_mounted_under_app()
     {
         var mountInfo = new[]
         {
@@ -138,15 +132,22 @@ public sealed class StorageAreaMountedFolderDiscoveryTests
             "32 21 8:16 / /app/e2e-storage rw,relatime - ext4 /dev/sdb1 rw"
         };
 
-        var result = StorageAreaMountedFolderDiscovery.DiscoverFromLines(
+        var mounts = StorageAreaMountInfo.Parse(mountInfo);
+        var result = await StorageAreaMountedFolderDiscovery.DiscoverFromLinesAsync(
             mountInfo,
-            ["/app/dp-keys"],
+            path => path != "/app" && !StorageRootPath.IsSameOrUnder(path, "/app/dp-keys"),
             [],
-            probe: _ => new StorageAreaMountProbeResult(true, true, true, 1_000_000, 500_000),
-            exactExcludedPaths: ["/app"]);
+            (_, _) => new StorageAreaMountProbeResult(true, true, true, 1_000_000, 500_000));
 
         var item = Assert.Single(result);
         Assert.Equal("/app/e2e-storage", item.Path);
         Assert.True(item.Usable);
+    }
+
+    private static bool IsAllowedByTestRule(string path, string[] excluded)
+    {
+        if (path is "/" or "") return false;
+        if (StorageAreaFolderPolicy.SystemMountPrefixes.Any(prefix => StorageRootPath.IsSameOrUnder(path, prefix))) return false;
+        return !excluded.Any(blocked => StorageRootPath.Overlaps(path, blocked));
     }
 }

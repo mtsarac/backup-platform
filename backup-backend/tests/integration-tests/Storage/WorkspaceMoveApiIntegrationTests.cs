@@ -21,7 +21,9 @@ public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) 
 {
     private const string MovesPath = "/api/platform/storage/moves";
     private const string AreasPath = "/api/platform/storage/areas";
-    private readonly string _root = Directory.CreateTempSubdirectory("bp-move-api-").FullName;
+    private readonly string _root = Directory.CreateDirectory(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "bp-tests",
+        "bp-move-api-" + Guid.NewGuid().ToString("N"))).FullName;
 
     public void Dispose()
     {
@@ -43,12 +45,22 @@ public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) 
         public async ValueTask DisposeAsync() => await World.DisposeAsync();
     }
 
-    private static Dictionary<string, string?> Configuration(bool workerEnabled) => new()
+    private Dictionary<string, string?> Configuration(bool workerEnabled)
     {
-        ["Storage:Move:WorkerEnabled"] = workerEnabled ? "true" : "false",
-        ["Storage:Move:PollSeconds"] = "1",
-        ["Storage:Areas:CatalogRefreshSeconds"] = "1"
-    };
+        var mountInfoFile = Path.Combine(_root, "test-mountinfo");
+        File.WriteAllLines(mountInfoFile,
+        [
+            "21 1 0:21 / / rw,relatime - overlay overlay rw",
+            $"33 21 8:16 / {_root} rw,relatime - ext4 /dev/sdb1 rw"
+        ]);
+        return new()
+        {
+            ["Storage:Move:WorkerEnabled"] = workerEnabled ? "true" : "false",
+            ["Storage:Move:PollSeconds"] = "1",
+            ["Storage:Areas:CatalogRefreshSeconds"] = "1",
+            ["Storage:Areas:MountInfoPath"] = mountInfoFile
+        };
+    }
 
     private async Task<Area> CreateAreaAsync(BrowserSession admin, string name)
     {
