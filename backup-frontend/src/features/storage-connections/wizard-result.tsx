@@ -48,7 +48,7 @@ export function WizardResult({ created, google, ops, googleOutcome, googleError,
     {failed && <ConnectionTestFailure test={test} google={google} />}
     <div className="flex flex-wrap gap-2">
       {done && <Link to={storage} className={buttonVariants()}>{tx("Depolamaya dön")}</Link>}
-      {google && !testing && !done && <Button disabled={googlePending} onClick={onGoogle}><ExternalLink aria-hidden="true" className="size-4" />{googlePending ? tx('Yönlendiriliyor…') : tx('Google ile bağlan')}</Button>}
+      {google && !testing && !done && <Button disabled={googlePending || googleOutcome.status === 'waiting'} onClick={onGoogle}><ExternalLink aria-hidden="true" className="size-4" />{googlePending ? tx('Yönlendiriliyor…') : tx('Google ile bağlan')}</Button>}
       {!google && failed && !testing && <Button onClick={onFix}>{tx("Bilgileri düzelt")}</Button>}
       {!google && failed && !testing && <Button variant="outline" onClick={() => ops.test.mutate(created)}><RefreshCw aria-hidden="true" className="size-4" />{tx("Yeniden test et")}</Button>}
       {(failed || waiting) && !done && <Link to={storage} className={buttonVariants({ variant: 'ghost' })}>{tx('Depolamaya dön')}</Link>}

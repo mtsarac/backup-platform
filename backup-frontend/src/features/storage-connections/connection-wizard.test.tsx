@@ -417,4 +417,30 @@ describe('Storage connection wizard: Google Drive', () => {
     expect(screen.queryByText('Bağlantı çalışıyor')).not.toBeInTheDocument()
     expect(api.testTenantConnection).not.toHaveBeenCalled()
   }, 10_000)
+
+  it('waits for a new Google authorization after a failed test and updates the current account', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue({ close: vi.fn(), closed: false } as unknown as Window)
+    const initial = drive()
+    const firstAuth = { ...initial, hasSecret: true, secretUpdatedAt: '2026-10-30T10:00:00Z' }
+    const secondAuth = { ...initial, hasSecret: true, secretUpdatedAt: '2026-10-30T11:00:00Z' }
+    vi.mocked(api.createTenantConnection).mockResolvedValue(initial)
+    vi.mocked(api.getTenantConnections).mockResolvedValue({ items: [firstAuth] })
+    vi.mocked(api.testTenantConnection).mockResolvedValueOnce(tested(firstAuth, 'Failed')).mockResolvedValue(tested(secondAuth, 'Succeeded'))
+    await start({ close: vi.fn(), closed: false })
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { type: 'GOOGLE_DRIVE_OAUTH_COMPLETED' }, origin: 'http://localhost:5173', source: open.mock.results[0]?.value })))
+    expect(await screen.findByText('Test başarısız', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(api.testTenantConnection).toHaveBeenCalledTimes(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Google ile bağlan' }))
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(2), { timeout: 4000 })
+    expect(screen.queryByText('Test başarısız')).not.toBeInTheDocument()
+    const { promise: waitPoll, resolve: endPoll } = Promise.withResolvers<void>()
+    setTimeout(endPoll, 2300)
+    await waitPoll
+    expect(api.testTenantConnection).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Google hesabı henüz bağlanmadı')).not.toBeInTheDocument()
+    vi.mocked(api.getTenantConnections).mockResolvedValue({ items: [secondAuth] })
+    expect(await screen.findByText('Bağlantı çalışıyor', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(api.testTenantConnection).toHaveBeenCalledTimes(2)
+    expect(api.testTenantConnection).toHaveBeenLastCalledWith('tenant-a', 'drive-new')
+  }, 15_000)
 })

@@ -49,7 +49,7 @@ export function StorageConnectionDialog({ providerType, onClose, onCreated }: {
   const error = create.error ?? ops.update.error ?? ops.setSecret.error ?? connect.error ?? widthError
 
   useEffect(() => {
-    if (passed && created) onCreated(outcome.status === 'connected' ? outcome.account : created)
+    if (passed && created) onCreated(created)
   }, [passed, created, onCreated])
 
   async function fix(connection: ConnectionView) {
@@ -57,7 +57,6 @@ export function StorageConnectionDialog({ providerType, onClose, onCreated }: {
     const values = buildSecretValues(credentials, secret)
     ops.update.reset()
     ops.setSecret.reset()
-    ops.test.reset()
     setWidthError(null)
     try {
       let saved = connection
@@ -74,7 +73,7 @@ export function StorageConnectionDialog({ providerType, onClose, onCreated }: {
   function submit() {
     if (!provider || !ready || saving || testing) return
     if (created) {
-      if (google) { ops.test.reset(); start(outcome.status === 'connected' ? outcome.account : created) }
+      if (google) { if (outcome.status === 'waiting') return; ops.test.reset(); start(created, setCreated) }
       else void fix(created)
       return
     }
@@ -84,7 +83,7 @@ export function StorageConnectionDialog({ providerType, onClose, onCreated }: {
         setSecret({})
         setSavedNames(Object.keys(input.secret ?? {}))
         setCreated(connection)
-        if (google) start(connection)
+        if (google) start(connection, setCreated)
         else ops.test.mutate(connection)
       },
     })
@@ -100,7 +99,7 @@ export function StorageConnectionDialog({ providerType, onClose, onCreated }: {
     submitLabel={submitLabel}
     pendingLabel={testing ? tx('Bağlantı test ediliyor…') : tx('Ekleniyor…')}
     pending={saving || testing}
-    disabled={!ready}
+    disabled={!ready || (google && outcome.status === 'waiting')}
     error={error}
     errorScope="storageConnection"
     size={google ? 'lg' : 'xl'}

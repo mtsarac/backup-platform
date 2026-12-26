@@ -162,7 +162,7 @@ function ConnectionWizardForm() {
       const connection = await create.mutateAsync(input)
       setCreated(connection)
       setStep('review')
-      if (google) authorizeGoogle(connection)
+      if (google) authorizeGoogle(connection, setCreated)
       else ops.test.mutate(connection)
     } catch (error) {
       setCreateError(error)
@@ -253,9 +253,9 @@ function ConnectionWizardForm() {
               {failure}
             </div>}
             {showResult && <WizardResult created={created} google={Boolean(google)} ops={ops} googleOutcome={googleOutcome} googleError={googleConnect.error} googlePending={googleConnect.isPending}
-              onGoogle={() => authorizeGoogle(created)} onFix={() => setStep('details')} storage={storage} />}
+              onGoogle={() => { ops.test.reset(); authorizeGoogle(created) }} onFix={() => setStep('details')} storage={storage} />}
           </QueryState>
-          {!showResult && <WizardFooter className="border-t border-border pt-4"
+          <WizardFooter className="border-t border-border pt-4"
             back={stepIndex > 0 && <Button type="button" variant="outline" disabled={saving} onClick={() => setStep(created && step === 'details' ? 'review' : stepKeys[stepIndex - 1]!)}><ArrowLeft aria-hidden="true" className="size-4" />{tx("Geri")}</Button>}
             cancel={<Link to={storage} className={buttonVariants({ variant: 'ghost' })}>{tx("Vazgeç")}</Link>}>
             {step === 'review'
@@ -263,7 +263,7 @@ function ConnectionWizardForm() {
               : step === 'details' && (google || created)
                 ? <Button type="submit" disabled={!stepValid.details || saving}>{saving ? tx('Kaydediliyor…') : google ? tx('Kaydet ve Google ile bağlan') : tx('Kaydet ve yeniden test et')}</Button>
                 : <Button type="submit" disabled={!stepValid[step]}>{tx("İleri")}<ArrowRight aria-hidden="true" className="size-4" /></Button>}
-          </WizardFooter>}
+          </WizardFooter>
         </div>
       </Section>
     </form>

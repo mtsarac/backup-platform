@@ -18,7 +18,7 @@ export function useGoogleOAuth(ops: ConnectionOps) {
   const latest = useRef<ConnectionView | undefined>(undefined)
   useEffect(() => () => cancel.current?.(), [])
 
-  function start(before: ConnectionView) {
+  function start(before: ConnectionView, onConnected?: (account: ConnectionView) => void) {
     cancel.current?.()
     const platform = ops.scope === 'platform'
     const read = () => client.fetchQuery({
@@ -34,6 +34,7 @@ export function useGoogleOAuth(ops: ConnectionOps) {
         setOutcome({ status: 'waiting' })
         cancel.current = openGoogleOAuthPopup(authorizationUrl, read, (connected) => {
           if (connected && latest.current) {
+            onConnected?.(latest.current)
             setOutcome({ status: 'connected', account: latest.current })
             ops.test.mutate(latest.current)
           } else setOutcome({ status: 'incomplete' })
