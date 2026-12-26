@@ -103,9 +103,9 @@ internal sealed class DownloadStoreCore(Func<TenantId?, PlatformDbContext> open,
             await transaction.CommitAsync(cancellationToken);
             return null;
         }
-        var download = new DownloadSession(downloadId, artifact, replica, command.UserId, command.Filename, command.Now, command.Lifetime, command.Decrypted, command.DirectAgentId, command.ShareId);
+        var download = new DownloadSession(downloadId, artifact, replica, command.UserId, command.Filename, command.Now, command.Lifetime, command.Decrypted, command.DirectAgentId, command.ShareId, command.SizeBytesOverride);
         context.DownloadSessions.Add(download);
-        AddAudit(context, download, command.Now, "download.requested");
+        AddAudit(context, download, command.Now, "download.requested", command.SelectionDetails);
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return download;
@@ -328,7 +328,7 @@ internal sealed class DownloadStoreCore(Func<TenantId?, PlatformDbContext> open,
     internal static void RecordSessionAudit(PlatformDbContext context, DownloadSession session, DateTimeOffset now, string action) =>
         AddAudit(context, session, now, action);
 
-    private static void AddAudit(PlatformDbContext context, DownloadSession session, DateTimeOffset now, string action)
+    private static void AddAudit(PlatformDbContext context, DownloadSession session, DateTimeOffset now, string action, IReadOnlyDictionary<string, object?>? extra = null)
     {
         var result = session.State == DownloadState.Cancelled && session.FailureCode == "cancelled_by_revocation"
             ? "cancelled by revocation"
@@ -353,9 +353,24 @@ internal sealed class DownloadStoreCore(Func<TenantId?, PlatformDbContext> open,
             ["result"] = result,
             ["decrypted"] = session.Decrypted
         };
+        if (extra is not null)
+        {
+            foreach (var (key, value) in extra) details[key] = value;
+        }
         var actorKind = session.ShareId is not null ? AuditActorKind.PlatformAdmin : AuditActorKind.UserAdmin;
         context.RecordAudit(AuditEvent.Record(now, new UserId(session.UserId), actorKind, action, session.TenantId,
             "download", session.Id.ToString("D"), details));
+    }
+
+    internal async Task<string?> GetJobNameAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken)
+    {
+        await using var context = open(tenantId);
+        return await (from artifact in context.BackupArtifacts.AsNoTracking()
+                      join attempt in context.BackupRunAttempts.AsNoTracking() on artifact.AttemptId equals attempt.Id
+                      join run in context.BackupRuns.AsNoTracking() on attempt.RunId equals run.Id
+                      join job in context.BackupJobs.AsNoTracking() on run.JobId equals job.Id
+                      where artifact.TenantId == tenantId && artifact.Id == artifactId
+                      select job.Name).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
     }
 
     internal async Task RecordRefusalAsync(DownloadRefusalCommand command, CancellationToken cancellationToken)
