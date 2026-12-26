@@ -3,9 +3,10 @@ import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { render } from '@/test/render'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { initialValues } from '@/features/backup-jobs/job-form-values'
 import { setFeatureFlags } from '@/features/feature-flags/feature-flags'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { validateStep } from '@/features/backup-jobs/job-wizard-model'
 import type { BackupConfiguration } from '@/features/backup-jobs/types'
 import type { JobFormState } from '@/features/backup-jobs/use-job-form'
@@ -102,5 +103,30 @@ describe('automatic computer selection', () => {
     const state = { ...form, values: { ...form.values, sourceKind: 'database', sourceMode: 'discovery', agentId: '' }, agents: { data: [{ agentId: 'agent-a', operationalStatus: 'Online' }] }, chooseAgent } as unknown as JobFormState
     render(<SourceStep form={state} />)
     expect(chooseAgent).toHaveBeenCalledWith('agent-a')
+  })
+})
+
+vi.mock('@/features/file-browsing/hooks', () => ({ useFileBrowse: vi.fn(() => ({ isPending: false, error: null, refetch: vi.fn(), data: { status: 'completed', entries: [] } })) }))
+
+describe('file source without browse', () => {
+  const fileForm = (agentStatus: string, capabilities: readonly { identifier: string; support: string }[]) => {
+    const state = {
+      ...form,
+      values: { ...form.values, sourceKind: 'files', configuration: { engine: 'file-system' } },
+      agents: { data: [{ agentId: 'agent-a', operationalStatus: agentStatus, capabilities }] },
+    } as unknown as JobFormState
+    return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SourceStep form={state} /></QueryClientProvider>)
+  }
+
+  it('says plainly to bring an offline computer online', () => {
+    fileForm('Offline', [])
+    expect(screen.getByText(/bilgisayarı çevrimiçi yapın/)).toBeVisible()
+    expect(screen.queryByRole('textbox', { name: /yol/ })).not.toBeInTheDocument()
+  })
+
+  it('says plainly to update an old backup program', () => {
+    fileForm('Online', [])
+    expect(screen.getByText(/Programı güncelleyin/)).toBeVisible()
+    expect(screen.queryByRole('textbox', { name: /yol/ })).not.toBeInTheDocument()
   })
 })

@@ -13,12 +13,14 @@ import type { FileBrowseEntry } from './types'
 
 const rootLabel = (entry: FileBrowseEntry) => entry.name === 'Computer' ? tx('Bilgisayar') : entry.name ?? entry.relativePath ?? ''
 
-export function FileTreePicker({ agentId, reference, onReferenceChange, selectedPaths, onSelectedChange, error }: {
+export function FileTreePicker({ agentId, reference, onReferenceChange, selectedPaths, onSelectedChange, excludes = [], onExcludesChange, error }: {
   agentId: string
   reference: string
   onReferenceChange: (reference: string) => void
   selectedPaths: readonly string[]
   onSelectedChange: (paths: string[]) => void
+  excludes?: readonly string[]
+  onExcludesChange?: (excludes: string[]) => void
   error?: string
 }) {
   useLanguage()
@@ -34,6 +36,25 @@ export function FileTreePicker({ agentId, reference, onReferenceChange, selected
   const root = rootEntries.find(entry => entry.relativePath === reference)
   const toggle = (path: string) =>
     onSelectedChange(selectedPaths.includes(path) ? selectedPaths.filter(item => item !== path) : [...selectedPaths, path])
+  const toggleExclude = (path: string) => {
+    if (!onExcludesChange) return
+    const pattern = `${path}/**`
+    const included = excludes.includes(pattern)
+    onExcludesChange(included ? excludes.filter(item => item !== pattern) : [...excludes, pattern])
+    if (!included) onSelectedChange(selectedPaths.filter(item => item !== path && !item.startsWith(`${path}/`)))
+  }
+  const advanced = [
+    { label: tx('Geçici dosyalar'), patterns: ['**/*.tmp', '**/~$*'] },
+    { label: tx('Önbellekler'), patterns: ['**/.cache/**'] },
+    { label: tx('node_modules'), patterns: ['**/node_modules/**'] },
+  ]
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const toggleAdvanced = (patterns: readonly string[]) => {
+    if (!onExcludesChange) return
+    const allOn = patterns.every(pattern => excludes.includes(pattern))
+    const remaining = excludes.filter(item => !patterns.includes(item))
+    onExcludesChange(allOn ? remaining : [...remaining, ...patterns.filter(pattern => !excludes.includes(pattern))])
+  }
   return <div className="space-y-3 md:col-span-2">
     <SearchablePicker label={tx('Kaynak klasörü')} placeholder={tx('Kaynak seçin')} disabled={roots.isPending}
       options={options}
@@ -44,38 +65,56 @@ export function FileTreePicker({ agentId, reference, onReferenceChange, selected
     {root && <>
       <CheckField label={tx('Klasörün tamamı')} checked={selectedPaths.includes('.')} onChange={() => toggle('.')} />
       <div role="tree" aria-label={tx('Dosya ve klasörler')} className="max-h-96 overflow-y-auto rounded-lg border border-border p-1">
-        <TreeEntry agentId={agentId} reference={reference} relativePath="" name={rootLabel(root)} depth={0} selected={selectedPaths} onToggle={toggle} />
+        <TreeEntry agentId={agentId} reference={reference} relativePath="" name={rootLabel(root)} depth={0} selected={selectedPaths}
+          excludes={excludes} exclusionsEnabled={Boolean(onExcludesChange)} onToggle={toggle} onExcludeToggle={toggleExclude} />
       </div>
     </>}
     {selectedPaths.length > 0 && <div className="space-y-1">
       <p className="text-sm font-medium text-foreground">{tx('Seçilenler')}</p>
       {selectedPaths.map(path => {
         const label = path === '.' ? tx('Klasörün tamamı') : path
+        const excludedCount = path === '.' ? 0 : excludes.filter(item => item.startsWith(`${path}/`) && item.endsWith('/**')).length
+        const summary = excludedCount > 0 ? `${label}, ${tx('{0} alt klasör hariç', { '0': String(excludedCount) })}` : label
         return <div key={path} className="flex min-h-11 items-center gap-2 text-sm">
-          <span className="min-w-0 flex-1 break-words">{label}</span>
+          <span className="min-w-0 flex-1 break-words">{summary}</span>
           <Button type="button" variant="ghost" size="sm" aria-label={tx('Kaldır: {0}', { '0': label })} onClick={() => toggle(path)}>
             <X aria-hidden="true" />{tx('Kaldır')}
           </Button>
         </div>
       })}
     </div>}
+    {onExcludesChange && <>
+      <Button type="button" variant="ghost" size="sm" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen(value => !value)}>{tx('Gelişmiş')}</Button>
+      {advancedOpen && <fieldset className="space-y-2 rounded-lg border border-border p-3">
+        <legend className="text-sm font-medium text-foreground">{tx('Hazır hariç tutma seçenekleri')}</legend>
+        {advanced.map(choice => <CheckField key={choice.label} label={choice.label}
+          checked={choice.patterns.every(pattern => excludes.includes(pattern))} onChange={() => toggleAdvanced(choice.patterns)} />)}
+      </fieldset>}
+    </>}
   </div>
 }
 
-function TreeEntry({ agentId, reference, relativePath, name, depth, selected, onToggle }: {
+function TreeEntry({ agentId, reference, relativePath, name, depth, selected, excludes, exclusionsEnabled, onToggle, onExcludeToggle }: {
   agentId: string
   reference: string
   relativePath: string
   name: string
   depth: number
   selected: readonly string[]
+  excludes: readonly string[]
+  exclusionsEnabled: boolean
   onToggle: (path: string) => void
+  onExcludeToggle: (path: string) => void
 }) {
   useLanguage()
   const [expanded, setExpanded] = useState(false)
   const listing = useFileBrowse(agentId, { reference, relativePath }, expanded)
   const path = relativePath || '.'
   const label = relativePath ? name : tx('{0} klasörü', { '0': name })
+  const parentSelected = relativePath !== '' && selected.some(item => item !== '.' && relativePath.startsWith(`${item}/`))
+  const pattern = `${path}/**`
+  const excluded = relativePath !== '' && (excludes.includes(pattern) || excludes.some(item => item !== pattern && path.startsWith(item.slice(0, -3) + '/')))
+  const showExclusion = exclusionsEnabled && parentSelected && relativePath !== ''
   return <div role="treeitem" aria-expanded={expanded} aria-selected={selected.includes(path)}>
     <div className="flex min-h-9 items-center gap-1" style={{ paddingLeft: depth * 16 }}>
       <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" aria-label={expanded ? tx('Kapat: {0}', { '0': label }) : tx('Aç: {0}', { '0': label })} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
@@ -84,6 +123,9 @@ function TreeEntry({ agentId, reference, relativePath, name, depth, selected, on
       <CheckField className={cn('min-w-0 flex-1 rounded-md px-2 text-sm font-normal', selected.includes(path) && 'bg-muted font-medium')}
         label={<span className="flex min-w-0 items-center gap-2"><Folder aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 break-words">{name}</span></span>}
         checked={selected.includes(path)} onChange={() => onToggle(path)} />
+      {showExclusion && <CheckField className="min-w-0 rounded-md px-2 text-sm font-normal" aria-label={tx('{0} hariç', { '0': name })} label={<span className="min-w-0 break-words">{name}</span>}
+        checked={!excluded} onChange={() => onExcludeToggle(path)} />}
+      {showExclusion && excluded && <span className="text-xs text-destructive">{tx('hariç')}</span>}
     </div>
     {expanded && <div role="group" className="space-y-0.5">
       <QueryState isPending={listing.isPending} error={listing.error} onRetry={() => void listing.refetch()}>
@@ -92,8 +134,9 @@ function TreeEntry({ agentId, reference, relativePath, name, depth, selected, on
           : (listing.data?.entries ?? []).length === 0
             ? <p className="py-1 text-sm text-muted-foreground" style={{ paddingLeft: (depth + 1) * 16 }}>{tx('Bu klasör boş.')}</p>
             : <>
-              {(listing.data?.entries ?? []).map(entry => entry.isDirectory && !entry.isSymbolicLink
-                ? <TreeEntry key={entry.relativePath} agentId={agentId} reference={reference} relativePath={entry.relativePath ?? ''} name={entry.name ?? entry.relativePath ?? ''} depth={depth + 1} selected={selected} onToggle={onToggle} />
+              {(listing.data?.entries ?? []).filter(entry => !excluded || !entry.relativePath?.startsWith(`${path}/`)).map(entry => entry.isDirectory && !entry.isSymbolicLink
+                ? <TreeEntry key={entry.relativePath} agentId={agentId} reference={reference} relativePath={entry.relativePath ?? ''} name={entry.name ?? entry.relativePath ?? ''} depth={depth + 1}
+                    selected={selected} excludes={excludes} exclusionsEnabled={exclusionsEnabled} onToggle={onToggle} onExcludeToggle={onExcludeToggle} />
                 : <FileRow key={entry.relativePath} entry={entry} depth={depth + 1} selected={selected} onToggle={onToggle} />)}
               {listing.data?.truncated && <p className="text-sm text-muted-foreground" style={{ paddingLeft: (depth + 1) * 16 }}>{tx('Liste uzun olduğu için ilk bölüm gösteriliyor.')}</p>}
             </>}
