@@ -79,6 +79,64 @@ public sealed class SecurityReviewRegressionTests(PostgreSqlFixture fixture) : I
             && item.GetProperty("sizeBytes").GetInt64() == hugeSize);
     }
 
+    [Fact]
+    public async Task H1_PlatformAuditNeverContainsSelectedPaths()
+    {
+        await using var scenario = await FileBackupScenario.CreateAsync(fixture, true, 128);
+        using var prepared = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads",
+            new { paths = new[] { "Muhasebe/rapor-ozel.txt" } });
+        Assert.Equal(HttpStatusCode.OK, prepared.StatusCode);
+        using var audit = await scenario.PlatformAdmin.GetAsync("/api/platform/audit?action=download.requested&pageSize=50");
+        Assert.Equal(HttpStatusCode.OK, audit.StatusCode);
+        var json = await audit.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("Muhasebe/rapor-ozel.txt", json);
+        Assert.DoesNotContain("selectedPaths", json);
+        using var document = JsonDocument.Parse(json);
+        var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Contains(items, item => item.GetProperty("details").TryGetProperty("selectedFileCount", out var count) && count.GetInt32() == 1);
+    }
+
+    [Fact]
+    public async Task M3_SelectionNeverFallsBackToNonCentralReplica()
+    {
+        await using var scenario = await FileBackupScenario.CreateAsync(fixture, true, 128);
+        using var prepared = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads",
+            new { paths = new[] { "Muhasebe/rapor.txt" } });
+        Assert.Equal(HttpStatusCode.OK, prepared.StatusCode);
+        var session = AgentWorld.ReadJson(prepared);
+        var connection = new BackupPlatform.Domain.Storage.StorageConnection(Guid.NewGuid(), scenario.TenantId, "Customer S3", "s3",
+            BackupPlatform.Domain.Storage.StorageOwnership.TenantManaged, BackupPlatform.Domain.Storage.StorageQuotaScopes.Tenant,
+            new Dictionary<string, string>(), isDefault: true, DateTimeOffset.UtcNow);
+        await using (var setup = scenario.World.Database.CreatePlatformContext())
+        {
+            setup.StorageConnections.Add(connection);
+            await setup.SaveChangesAsync();
+        }
+        await using (var context = scenario.World.Database.CreatePlatformContext())
+        {
+            var original = await context.BackupReplicas.AsNoTracking()
+                .SingleAsync(item => item.TenantId == scenario.TenantId && item.ArtifactId == scenario.Backup.Accepted.ArtifactId);
+            await context.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE backup_replicas SET "StorageProvider" = 's3', "StorageTarget" = 'customer-owned', "StorageConnectionId" = {connection.Id}
+                WHERE "Id" = {original.Id}
+                """);
+        }
+        using var content = await scenario.Admin.GetAsync(session.GetProperty("downloadUrl").GetString()!);
+        Assert.Equal(HttpStatusCode.Conflict, content.StatusCode);
+    }
+
+    [Fact]
+    public async Task M7_CachedListingRejectsDeletedReplica()
+    {
+        await using var scenario = await FileBackupScenario.CreateAsync(fixture, true, 128);
+        using var warm = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/files/list", new { path = "" });
+        Assert.Equal(HttpStatusCode.OK, warm.StatusCode);
+        await scenario.SetReplicaUnavailableAsync(deletePending: true);
+        using var after = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/files/list", new { path = "" });
+        Assert.Equal(HttpStatusCode.Conflict, after.StatusCode);
+        Assert.Equal("replica_unavailable", AgentWorld.ReadJson(after).GetProperty("error").GetString());
+    }
+
     private static async Task<byte[]> BuildHugeEntryArchiveAsync(string name, long size)
     {
         using var output = new MemoryStream();

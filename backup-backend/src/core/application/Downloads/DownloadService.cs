@@ -108,10 +108,10 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
         return session;
     }
 
-    public Task<(Stream Stream, DownloadSession Session)> OpenReadWithFallbackAsync(DownloadSession session, CancellationToken cancellationToken, bool verifyFull = true) =>
-        OpenReadWithFallbackCoreAsync(session, cancellationToken, verifyFull);
+    public Task<(Stream Stream, DownloadSession Session)> OpenReadWithFallbackAsync(DownloadSession session, CancellationToken cancellationToken, bool verifyFull = true, bool centralOnly = false) =>
+        OpenReadWithFallbackCoreAsync(session, cancellationToken, verifyFull, centralOnly);
 
-    private async Task<(Stream Stream, DownloadSession Session)> OpenReadWithFallbackCoreAsync(DownloadSession session, CancellationToken cancellationToken, bool verifyFull)
+    private async Task<(Stream Stream, DownloadSession Session)> OpenReadWithFallbackCoreAsync(DownloadSession session, CancellationToken cancellationToken, bool verifyFull, bool centralOnly)
     {
         if (session.AgentId is not null || StorageProviderTypes.AgentExecuted(session.StorageProvider))
             throw new DownloadUnavailableException("DirectPathUnavailable");
@@ -124,7 +124,8 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
                 (replica.Status == BackupReplicaStatus.Available ||
                     replica.Id == session.ReplicaId && replica.Status == BackupReplicaStatus.DeletePending) &&
                 replica.VerificationState == "Verified" && replica.Checksum == session.Checksum && replica.SizeBytes == session.SizeBytes &&
-                (replica.Id == session.ReplicaId || replica.ExecutionLocation == BackupStorageExecutionLocation.Backend))
+                (replica.Id == session.ReplicaId || replica.ExecutionLocation == BackupStorageExecutionLocation.Backend)
+                && (!centralOnly || replica.StorageProvider == "central"))
             .OrderBy(replica => replica.Id == session.ReplicaId ? 0 : 1)
             .ThenBy(replica => ReplicaRepairSourceEvaluator.GetProviderPriority(replica.StorageProvider))
             .ThenByDescending(replica => replica.CreatedAt);

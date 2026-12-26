@@ -32,7 +32,7 @@ public sealed class BackupArchiveException(string code) : Exception($"Backup arc
 
 public sealed record BackupFileListRequest(string Path = "", string? Search = null, int Page = 1, int PageSize = 100);
 public sealed record BackupFileEntry(string Name, string Path, bool IsFolder, long SizeBytes, DateTimeOffset ModifiedUtc);
-public sealed record BackupFileListResult(string Path, IReadOnlyList<BackupFileEntry> Items, int Page, int PageSize, int TotalCount);
+public sealed record BackupFileListResult(string Path, IReadOnlyList<BackupFileEntry> Items, int Page, int PageSize, int TotalCount, int SkippedEntries = 0);
 public sealed record BackupSelectedFile(string Path, long SizeBytes, string Sha256Checksum);
 public sealed record BackupSelection(IReadOnlyList<string> Paths, IReadOnlyList<BackupSelectedFile> Files, long TotalSizeBytes, string Filename, string DisplayName);
 
@@ -133,6 +133,7 @@ public static class BackupArchive
             if (name != ManifestName && !name.StartsWith(ContentPrefix, StringComparison.Ordinal)) throw new BackupArchiveException("archive_damaged");
         var records = new List<BackupArchiveIndex.Record>(filesElement.GetArrayLength());
         var byPath = new Dictionary<string, int>(filesElement.GetArrayLength(), StringComparer.Ordinal);
+        var skipped = 0;
         foreach (var item in filesElement.EnumerateArray())
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -146,7 +147,22 @@ public static class BackupArchive
             {
                 throw new BackupArchiveException("archive_damaged");
             }
-            var path = BackupArchiveIndex.ValidatePath(pathProperty.GetString()!);
+            var rawPath = pathProperty.GetString()!;
+            string path;
+            try
+            {
+                path = BackupArchiveIndex.ValidatePath(rawPath);
+            }
+            catch (BackupArchiveException exception) when (exception.Code == "path_too_long")
+            {
+                skipped++;
+                zipNames.Remove(ContentPrefix + rawPath);
+                continue;
+            }
+            catch (BackupArchiveException)
+            {
+                throw new BackupArchiveException("archive_damaged");
+            }
             var isDirectory = directoryProperty.GetBoolean();
             var isSymlink = symlinkProperty.GetBoolean();
             if (!sizeProperty.TryGetInt64(out var size) || size < 0 || size > BackupArchiveLimits.MaxFileSizeBytes)
@@ -171,11 +187,11 @@ public static class BackupArchive
             {
                 var slash = path.LastIndexOf('/');
                 records.Add(new BackupArchiveIndex.Record(path, slash < 0 ? path : path[(slash + 1)..], isDirectory,
-                    isDirectory ? 0 : size, isDirectory ? "" : checksum, modified));
+                    isDirectory ? 0 : size, isDirectory ? [] : Convert.FromHexString(checksum), modified));
             }
         }
         if (zipNames.Count != 1 || !zipNames.Contains(ManifestName)) throw new BackupArchiveException("archive_damaged");
-        var index = new BackupArchiveIndex(records, byPath, zip);
+        var index = new BackupArchiveIndex(records, byPath, zip, skipped);
         if (index.MemoryBytes > maxCacheBytes) throw new BackupArchiveException("backup_too_large_to_browse");
         return index;
     }
@@ -189,8 +205,9 @@ public sealed class BackupArchiveIndex
     private readonly Dictionary<string, int> _byPath;
     private readonly Dictionary<string, int[]> _children;
 
-    internal BackupArchiveIndex(List<Record> records, Dictionary<string, int> byPath, Dictionary<string, ZipRecord> zip)
+    internal BackupArchiveIndex(List<Record> records, Dictionary<string, int> byPath, Dictionary<string, ZipRecord> zip, int skippedEntries = 0)
     {
+        SkippedEntries = skippedEntries;
         _zip = zip;
         _records = [.. records];
         _byPath = byPath;
@@ -238,7 +255,7 @@ public sealed class BackupArchiveIndex
                 };
             }
         }
-        long bytes = 56L * _records.Length + 48L * _zip.Count;
+        long bytes = 56L * _records.Length + 48L * _zip.Count + 32L * _records.Length;
         foreach (var record in _records) bytes += (record.Path.Length + record.Name.Length) * 2L + 48;
         foreach (var list in _children.Values) bytes += 8L * list.Length + 32;
         MemoryBytes = bytes;
@@ -246,6 +263,7 @@ public sealed class BackupArchiveIndex
 
     public long MemoryBytes { get; }
     public int EntryCount => _records.Length;
+    public int SkippedEntries { get; internal set; }
 
     internal ZipRecord GetZipRecord(string path) =>
         _zip.TryGetValue("content/" + path, out var record) ? record : throw new BackupArchiveException("archive_damaged");
@@ -254,7 +272,7 @@ public sealed class BackupArchiveIndex
         var normalized = ValidatePath(path);
         if (!_byPath.TryGetValue(normalized, out var position)) return null;
         var record = _records[position];
-        return record.IsDirectory ? null : (record.SizeBytes, record.Sha256, record.ModifiedUtc);
+        return record.IsDirectory ? null : (record.SizeBytes, Convert.ToHexStringLower(record.Hash), record.ModifiedUtc);
     }
 
     internal bool HasPath(string path) => _byPath.ContainsKey(path);
@@ -276,7 +294,7 @@ public sealed class BackupArchiveIndex
             foreach (var record in _records)
             {
                 if (prefix.Length != 0 && !record.Path.StartsWith(prefix, StringComparison.Ordinal)) continue;
-                if (record.Path.Contains(search, StringComparison.OrdinalIgnoreCase)) matches.Add(record);
+                if (FoldTurkishI(record.Name).Contains(FoldTurkishI(search), StringComparison.OrdinalIgnoreCase)) matches.Add(record);
             }
             matches.Sort((left, right) =>
             {
@@ -292,7 +310,7 @@ public sealed class BackupArchiveIndex
         }
         var items = matches.Skip((request.Page - 1) * request.PageSize).Take(request.PageSize)
             .Select(record => new BackupFileEntry(record.Name, record.Path, record.IsDirectory, record.SizeBytes, record.ModifiedUtc)).ToArray();
-        return new BackupFileListResult(path, items, request.Page, request.PageSize, matches.Count);
+        return new BackupFileListResult(path, items, request.Page, request.PageSize, matches.Count, SkippedEntries);
     }
 
     public BackupSelection Resolve(IReadOnlyList<string> paths, string zipDisplayName)
@@ -314,7 +332,7 @@ public sealed class BackupArchiveIndex
         void AddFile(Record record)
         {
             if (!filePaths.Add(record.Path)) return;
-            files.Add(new BackupSelectedFile(record.Path, record.SizeBytes, record.Sha256));
+            files.Add(new BackupSelectedFile(record.Path, record.SizeBytes, Convert.ToHexStringLower(record.Hash)));
             total = checked(total + record.SizeBytes);
             if (files.Count > BackupArchiveLimits.MaxSelectedFiles || total > BackupArchiveLimits.MaxTotalDeclaredBytes)
                 throw new BackupArchiveException("selection_too_large");
@@ -352,22 +370,23 @@ public sealed class BackupArchiveIndex
 
     public static string ValidatePath(string path)
     {
-        if (string.IsNullOrEmpty(path) || path.Length > BackupArchiveLimits.MaxPathLength
-            || path[0] == '/' || path.Contains('\\') || path.Contains(':') || path.Any(char.IsControl))
+        if (string.IsNullOrEmpty(path) || path[0] == '/' || path.Contains('\\') || path.Contains(':') || path.Any(char.IsControl))
         {
             throw new BackupArchiveException("invalid_path");
         }
+        if (path.Length > BackupArchiveLimits.MaxPathLength) throw new BackupArchiveException("path_too_long");
         var depth = 1;
         var start = 0;
         for (var i = 0; i <= path.Length; i++)
         {
             if (i != path.Length && path[i] != '/') continue;
             var length = i - start;
-            if (length == 0 || length > BackupArchiveLimits.MaxNameLength || depth > BackupArchiveLimits.MaxDepth
-                || (length == 1 && path[start] == '.') || (length == 2 && path[start] == '.' && path[start + 1] == '.'))
+            if (length == 0 || (length == 1 && path[start] == '.') || (length == 2 && path[start] == '.' && path[start + 1] == '.'))
             {
                 throw new BackupArchiveException("invalid_path");
             }
+            if (length > BackupArchiveLimits.MaxNameLength || depth > BackupArchiveLimits.MaxDepth)
+                throw new BackupArchiveException("path_too_long");
             start = i + 1;
             depth++;
         }
@@ -387,6 +406,8 @@ public sealed class BackupArchiveIndex
         var slash = path.LastIndexOf('/');
         return slash < 0 ? "" : path[..slash];
     }
+
+    private static string FoldTurkishI(string value) => value.Replace('İ', 'i').Replace('I', 'i').Replace('ı', 'i');
 
     private static int CompareNames(string left, string right)
     {
@@ -430,5 +451,5 @@ public sealed class BackupArchiveIndex
         return result.Length == 0 ? "file" : result;
     }
 
-    internal readonly record struct Record(string Path, string Name, bool IsDirectory, long SizeBytes, string Sha256, DateTimeOffset ModifiedUtc);
+    internal readonly record struct Record(string Path, string Name, bool IsDirectory, long SizeBytes, byte[] Hash, DateTimeOffset ModifiedUtc);
 }

@@ -14272,6 +14272,11 @@ export interface components {
             pageSize: number;
             /** Format: int32 */
             totalCount: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            skippedEntries: number;
         };
         BackupFileSelection: {
             paths?: string[];

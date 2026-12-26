@@ -71,7 +71,7 @@ public static class DownloadEndpoints
             var prepared = await service.PrepareAsync(tenantId, artifactId, userId, selectionRequest, cancellationToken,
                 selection.Filename, details, selection.Files.Count).ConfigureAwait(false);
             if (prepared is null) return Results.NotFound();
-            selections.Register(prepared.SessionId, selection, index);
+            selections.Register(prepared.SessionId, userId, tenantId, BackupArchiveAccess.CacheKey(tenantId, artifactId, replica.Checksum), selection);
             return Results.Ok(prepared with { SizeBytes = selection.TotalSizeBytes, FileCount = selection.Files.Count });
         }
     }

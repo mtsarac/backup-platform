@@ -11,6 +11,19 @@ public sealed class BackupArchiveIndexCache(long maxBytes = BackupArchiveLimits.
     public long TotalBytes { get; private set; }
     public int Count => _entries.Count;
 
+    public bool TryGet(string key, out BackupArchiveIndex index)
+    {
+        EvictExpired(DateTimeOffset.UtcNow);
+        if (_entries.TryGetValue(key, out var entry) && entry.Load.IsValueCreated && entry.Load.Value.IsCompletedSuccessfully)
+        {
+            index = entry.Load.Value.Result;
+            lock (_sync) entry.LastUsed = DateTimeOffset.UtcNow;
+            return true;
+        }
+        index = null!;
+        return false;
+    }
+
     public async Task<BackupArchiveIndex> GetOrLoadAsync(string key, Func<CancellationToken, Task<BackupArchiveIndex>> loader, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(loader);

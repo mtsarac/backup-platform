@@ -12,7 +12,7 @@ using Microsoft.Net.Http.Headers;
 namespace BackupPlatform.Api.Downloads;
 
 public sealed class DownloadStreamer(IDownloadStore store, DownloadService service, TimeProvider time, ILogger<DownloadStreamer> logger, AgentDownloadSpool spool,
-    ITenantWrapKeyStore? keys = null, ActiveDownloadRegistry? registry = null, BackupSelectionRegistry? selections = null, IWorkspaceOperationGate? gate = null)
+    ITenantWrapKeyStore? keys = null, ActiveDownloadRegistry? registry = null, BackupSelectionRegistry? selections = null, IWorkspaceOperationGate? gate = null, BackupArchiveIndexCache? indexCache = null)
 {
     private const int BufferSize = 64 * 1024;
 
@@ -43,7 +43,8 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
             return;
         }
         BackupSelection? selected = null;
-        BackupArchiveIndex? selectedIndex = null;
+        string? selectionCacheKey = null;
+        bool streamEntered = false;
         long selectionSent = 0;
         long transferred = 0;
         IWorkspaceOperationLease? workspaceLease = null;
@@ -53,16 +54,21 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
         try
         {
             transfer.Token.ThrowIfCancellationRequested();
-            selections?.TryGet(session.Id, out selected, out selectedIndex);
+            selections?.TryGet(session.Id, out selected, out selectionCacheKey);
             if (selected is null && await store.IsSelectionSessionAsync(session.Id, transfer.Token).ConfigureAwait(false))
                 throw new DownloadUnavailableException("selection_unavailable");
+            if (selected is not null && selections is not null)
+            {
+                if (!selections.TryEnterStream(session.UserId)) throw new DownloadUnavailableException("too_many_downloads");
+                streamEntered = true;
+            }
             if (selected is not null && gate is not null)
             {
                 workspaceLease = await gate.TryEnterAsync(session.TenantId, transfer.Token).ConfigureAwait(false);
                 if (workspaceLease is null) throw new DownloadUnavailableException("storage_moving");
             }
             var (source, activeSession) = selected is not null
-                ? await service.OpenReadWithFallbackAsync(claimed, transfer.Token, verifyFull: false).ConfigureAwait(false)
+                ? await service.OpenReadWithFallbackAsync(claimed, transfer.Token, verifyFull: false, centralOnly: true).ConfigureAwait(false)
                 : await service.OpenReadWithFallbackAsync(claimed, transfer.Token).ConfigureAwait(false);
             await using (source)
             {
@@ -79,8 +85,12 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
                 }.ToString();
                 if (selected is not null)
                 {
-                    await StreamSelectionAsync(context, session, selected, selectedIndex, source,
-                        bytes => Interlocked.Add(ref selectionSent, bytes), transfer.Token).ConfigureAwait(false);
+                    await StreamSelectionAsync(context, session, selected, selectionCacheKey!, source,
+                        bytes =>
+                        {
+                            var sent = Interlocked.Add(ref selectionSent, bytes);
+                            Interlocked.Exchange(ref transferred, Math.Min(session.SizeBytes, sent));
+                        }, transfer.Token).ConfigureAwait(false);
                     Interlocked.Exchange(ref transferred, session.SizeBytes);
                 }
                 else if (session.Decrypted)
@@ -161,6 +171,7 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
         finally
         {
             renewStop.Cancel();
+            if (streamEntered) selections?.ReleaseStream(session.UserId);
             selections?.Remove(session.Id);
             if (workspaceLease is not null) await workspaceLease.DisposeAsync().ConfigureAwait(false);
             try { await service.ReleaseAsync(releaseSession, CancellationToken.None); }
@@ -168,7 +179,7 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
         }
     }
 
-    private async Task StreamSelectionAsync(HttpContext context, DownloadSession session, BackupSelection selection, BackupArchiveIndex? cachedIndex, Stream source,
+    private async Task StreamSelectionAsync(HttpContext context, DownloadSession session, BackupSelection selection, string cacheKey, Stream source,
         Action<int> onBytesWritten, CancellationToken cancellationToken)
     {
         var artifact = await store.GetArtifactAsync(session.TenantId, session.ArtifactId, cancellationToken) ?? throw new DownloadUnavailableException("artifact_not_found");
@@ -180,7 +191,8 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
             var tenantWrapKeys = keys ?? throw new TenantWrapKeyUnavailableException();
             unwrapDek = (_, token) => tenantWrapKeys.UnwrapDekAsync(session.TenantId, "download", session.Id, keyId, Convert.FromBase64String(wrapped), token);
         }
-        await using var reader = await BackupArchive.OpenAsync(source, session.Decrypted, unwrapDek, cancellationToken).ConfigureAwait(false);
+        BackupArchiveIndex? cachedIndex = indexCache is not null && indexCache.TryGet(cacheKey, out var found) ? found : null;
+        await using var reader = await BackupArchive.OpenAsync(source, session.Decrypted, unwrapDek, cachedIndex, cancellationToken).ConfigureAwait(false);
         var progress = new ProgressWriteStream(context.Response.Body, onBytesWritten);
         await BackupSelectionStreamer.WriteAsync(progress, reader, selection, cancellationToken).ConfigureAwait(false);
         await context.Response.Body.FlushAsync(cancellationToken).ConfigureAwait(false);

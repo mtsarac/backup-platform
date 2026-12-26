@@ -15,6 +15,9 @@ public static class BackupArchiveAccess
 {
     public const string CentralProvider = "central";
 
+    public static string CacheKey(TenantId tenantId, Guid artifactId, string checksum) =>
+        $"{tenantId.Value:N}:{artifactId:N}:{checksum}";
+
     public static async Task<(BackupArtifact Artifact, BackupReplica Replica, IStorageProvider Provider, bool Encrypted)> ResolveAsync(
         TenantId tenantId, Guid artifactId, IDownloadStore store, IBackupStorageResolver storage, ITenantWrapKeyStore? keys, CancellationToken cancellationToken)
     {
@@ -48,7 +51,7 @@ public static class BackupArchiveAccess
         TenantId tenantId, BackupArtifact artifact, BackupReplica replica, bool encrypted,
         BackupArchiveIndexCache cache, BackupArchiveLoadGate gate, IServiceScopeFactory scopes, CancellationToken cancellationToken)
     {
-        var key = $"{tenantId.Value:N}:{artifact.Id:N}:{replica.Checksum}";
+        var key = CacheKey(tenantId, artifact.Id, replica.Checksum);
         return await cache.GetOrLoadAsync(key, async _ =>
         {
             using var loadLease = await gate.EnterAsync(tenantId.Value.ToString("N"), CancellationToken.None).ConfigureAwait(false);
