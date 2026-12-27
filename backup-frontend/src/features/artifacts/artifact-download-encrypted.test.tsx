@@ -61,4 +61,15 @@ describe('download of an encrypted Backup', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Çözülmüş dosyayı indir' }))
     expect(await screen.findByText(/Şifreleme anahtarı kullanılamıyor/)).toBeInTheDocument()
   })
+
+  it('defaults to decrypted download for a file backup', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    vi.mocked(getDownloadAvailability).mockResolvedValue({ ...availability, engine: 'file-system' })
+    vi.mocked(prepareDownload).mockResolvedValue({ sessionId: 'session-a', downloadUrl: url, filename: 'backup-1.zip', checksum: 'plain-sha256', sizeBytes: 4096, decrypted: true, direct: false })
+    mount()
+    expect(await screen.findByRole('radio', { name: /Çözülmüş dosya/ })).toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'Çözülmüş dosyayı indir' }))
+    await waitFor(() => expect(click).toHaveBeenCalledOnce())
+    expect(prepareDownload).toHaveBeenCalledWith('tenant-a', 'artifact-a', undefined, true)
+  })
 })
