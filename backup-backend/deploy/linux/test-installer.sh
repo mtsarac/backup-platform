@@ -11,12 +11,11 @@ if [[ ${1:-} == --write-roots && $# -eq 2 ]]; then
   arch=$(uname -m); case "$arch" in x86_64) arch=x64 ;; aarch64|arm64) arch=arm64 ;; *) exit 1 ;; esac
   work=$(mktemp -d)
   trap 'rm -rf -- "$work"' EXIT
-  pkg_root="$work/pkg/backup-agent"
+  pkg_root="$work/pkg/backup-agent-linux-$arch-0.0.1"
   mkdir -p "$pkg_root/bin" "$pkg_root/install" "$work/bin"
   cp -a "$publish/." "$pkg_root/bin/"
   cp -a "$script_dir/install-agent.sh" "$script_dir/uninstall-agent.sh" "$script_dir/backup-platform-agent.service" "$script_dir/agent-environment.example" "$pkg_root/install/"
-  printf '0.0.1\n' > "$pkg_root/version"
-  tar -czf "$work/agent.tar.gz" -C "$work/pkg" backup-agent
+  tar -czf "$work/agent.tar.gz" -C "$work/pkg" "backup-agent-linux-$arch-0.0.1"
   sha=$(sha256sum "$work/agent.tar.gz" | awk '{print $1}')
   printf '%s  backup-agent-linux-%s.tar.gz\n' "$sha" "$arch" > "$work/SHA256SUMS.txt"
   cat > "$work/bin/curl" <<SH
@@ -102,7 +101,7 @@ SH
   rm -rf -- "$noacl_dir"
   PATH="$work/bin:$PATH" bash "$script_dir/install-agent.sh" --server https://example.invalid --token "$unused" --write-roots '/srv/bp write test' --write-roots '/srv/bp\bs test' --write-roots /home/bpwruser/Documents
   dropin=/etc/systemd/system/backup-platform-agent.service.d/write-roots.conf
-  grep -qx 'ReadWritePaths="/opt/backup-platform-agent" "/var/lib/backup-platform-agent" "-/srv/bp write test" "-/srv/bp\\bs test" "-/home/bpwruser/Documents"' "$dropin"
+  grep -Fqx 'ReadWritePaths="/opt/backup-platform-agent" "/var/lib/backup-platform-agent" "-/srv/bp write test" "-/srv/bp\\bs test" "-/home/bpwruser/Documents"' "$dropin"
   [[ $(stat -c '%u:%g' /opt/backup-platform-agent/supervisor) == 0:0 ]]
   [[ $(stat -c '%a' /opt/backup-platform-agent) == 1775 ]]
   [[ $(getfacl -c '/srv/bp write test' | grep -c '^user:backup-agent:rwx') == 1 ]]

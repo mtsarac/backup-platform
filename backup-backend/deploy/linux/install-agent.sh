@@ -182,7 +182,7 @@ try:
         fd = next_fd
     probe = tempfile.mkdtemp(prefix='.bp-acl-check-', dir='/proc/self/fd/' + str(fd))
     try:
-        subprocess.run(['setfacl', '-m', 'm::rwx', probe], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(['setfacl', '-m', 'u:root:rx', probe], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, pass_fds=(fd,))
     finally:
         os.rmdir(probe)
 finally:
