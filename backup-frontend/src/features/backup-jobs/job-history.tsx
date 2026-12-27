@@ -11,6 +11,7 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 import { failureMessage } from '@/lib/api/failure-messages'
 import { formatBytes, formatDateTime } from '@/lib/format'
 import { tx, useLanguage } from '@/lib/i18n'
+import { SkippedFilesBadge } from '@/features/backups/skipped-files'
 import { hasStatusLabel, statusLabel } from '@/lib/status'
 import { useJobHistory } from './hooks'
 import { backupTypeOrder } from './types'
@@ -40,8 +41,8 @@ export function JobHistory({ jobId }: { jobId: string }) {
       ? <Link className={linkClass} to={`/tenants/${tenantId}/backup-runs/${row.runId}`}>{formatDateTime(row.at)}</Link>
       : formatDateTime(row.at) },
     { key: 'backupType', sortable: true, header: tx('Tür'), render: row => statusLabel('backupType', row.backupType) },
-    { key: 'result', sortable: true, width: 'w-72', card: 'status', header: tx('Sonuç'), render: row => <span className="space-y-1">
-      <StatusBadge status={row.result} domain={row.isRun ? 'general' : 'occurrenceOutcome'} />
+    { key: 'result', sortable: true, width: 'w-72', card: 'status', header: tx('Sonuç'), render: row => <span className="block space-y-1">
+      <span className="inline-flex flex-wrap items-center gap-1"><StatusBadge status={row.result} domain={row.isRun ? 'general' : 'occurrenceOutcome'} /><SkippedFilesBadge skipped={row.skippedFiles} /></span>
       <span className="block text-xs text-muted-foreground">{row.isRun ? tx('Yedekleme') : tx('Atlanan zamanlama')}</span>
     </span> },
     { key: 'size', sortable: false, numeric: true, header: tx('Boyut'), render: row => formatBytes(row.sizeBytes) },

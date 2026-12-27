@@ -28,7 +28,7 @@ describe('file source hint', () => {
 
   it('uses plain words without SHA-256 manifest jargon and has no accessibility violations', async () => {
     const { container } = render(<SourceStep form={form} />)
-    expect(screen.getByText(/Dosya izinleri ve bütünlük bilgisi yedekte korunur\. Yedekleme sırasında değişen dosyalar yedeği durdurur\./)).toBeInTheDocument()
+    expect(screen.getByText(/Dosya izinleri ve bütünlük bilgisi yedekte korunur\. Yedekleme sırasında okunamayan veya değişen dosyalar atlanır ve nedenleriyle birlikte listelenir\./)).toBeInTheDocument()
     expect(screen.queryByText(/SHA-256 manifesti/)).not.toBeInTheDocument()
     const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
     expect(result.violations).toEqual([])
@@ -118,15 +118,9 @@ describe('file source without browse', () => {
     return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SourceStep form={state} /></QueryClientProvider>)
   }
 
-  it('says plainly to bring an offline computer online', () => {
-    fileForm('Offline', [])
-    expect(screen.getByText(/bilgisayarı çevrimiçi yapın/)).toBeVisible()
-    expect(screen.queryByRole('textbox', { name: /yol/ })).not.toBeInTheDocument()
-  })
-
-  it('says plainly to update an old backup program', () => {
+  it('says plainly that file browsing needs a computer that supports it', () => {
     fileForm('Online', [])
-    expect(screen.getByText(/Programı güncelleyin/)).toBeVisible()
+    expect(screen.getByText(/dosya taramasını desteklemesi gerekir/)).toBeVisible()
     expect(screen.queryByRole('textbox', { name: /yol/ })).not.toBeInTheDocument()
   })
 })

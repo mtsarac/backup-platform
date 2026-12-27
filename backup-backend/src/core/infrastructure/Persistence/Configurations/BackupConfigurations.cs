@@ -141,6 +141,15 @@ internal sealed class BackupRunConfiguration : IEntityTypeConfiguration<BackupRu
         builder.Property(run => run.SizeAnomalyStatus).HasMaxLength(32);
         builder.Property(run => run.SizeAnomalyDeviationRatio);
         builder.Property(run => run.SizeAnomalyBaselineBytes);
+        var skippedFiles = builder.Property(run => run.SkippedFiles).HasConversion(
+                value => value == null ? null : System.Text.Json.JsonSerializer.Serialize(value),
+                text => text == null ? null : System.Text.Json.JsonSerializer.Deserialize<BackupSkippedFiles>(text));
+        skippedFiles.Metadata.SetValueComparer(new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<BackupSkippedFiles?>(
+            (left, right) => left == right || left != null && right != null && left.Count == right.Count
+                && left.Items.SequenceEqual(right.Items),
+            value => value == null ? 0 : HashCode.Combine(value.Count, value.Items.Aggregate(0, (hash, item) => HashCode.Combine(hash, item.Path, item.Reason))),
+            value => value == null ? null : new BackupSkippedFiles(value.Count, value.Items.ToArray())));
+        skippedFiles.HasColumnType("jsonb");
         builder.Ignore(run => run.CurrentAttempt);
         builder.Ignore(run => run.IsTerminal);
         builder.Ignore(run => run.IsActive);

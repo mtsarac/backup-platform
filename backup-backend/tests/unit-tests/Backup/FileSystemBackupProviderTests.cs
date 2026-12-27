@@ -62,6 +62,7 @@ public sealed class FileSystemBackupProviderTests
         }
         finally { Directory.Delete(source, recursive: true); }
     }
+
     [Fact]
     public async Task Archive_write_failure_removes_partial_file()
     {
@@ -207,6 +208,81 @@ public sealed class FileSystemBackupProviderTests
             if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
         }
     }
+
+    [LinuxFact]
+    public async Task Names_with_emoji_and_reserved_characters_are_backed_up_verified_and_restored()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "bp-unicode-names-" + Guid.NewGuid().ToString("N"));
+        var sourceDir = Path.Combine(temp, "source");
+        var stagingDir = Path.Combine(temp, "staging");
+        var restoreDir = Path.Combine(temp, "restore");
+        Directory.CreateDirectory(Path.Combine(sourceDir, "Fotoğraflar 📷"));
+        Directory.CreateDirectory(stagingDir);
+        Directory.CreateDirectory(restoreDir);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(sourceDir, "rapor 📷.txt"), "report");
+            await File.WriteAllTextAsync(Path.Combine(sourceDir, "Fotoğraflar 📷", "a.jpg"), "photo");
+            await File.WriteAllTextAsync(Path.Combine(sourceDir, "12:30.log"), "colon");
+            await File.WriteAllTextAsync(Path.Combine(sourceDir, "back\\slash.txt"), "backslash");
+            await File.WriteAllTextAsync(Path.Combine(sourceDir, "bidi \u202Eexe.txt"), "bidi");
+            var sut = new FileSystemBackupProvider([], null);
+            var (manifest, archivePath) = await sut.CreateBackupAsync(new FileSystemBackupSource(sourceDir, ["**"], []), stagingDir, null, CancellationToken.None);
+            Assert.Empty(manifest.Skipped ?? []);
+            Assert.Contains(manifest.Files, f => f.RelativePath == "rapor 📷.txt");
+            Assert.Contains(manifest.Files, f => f.RelativePath == "Fotoğraflar 📷/a.jpg");
+            Assert.Contains(manifest.Files, f => f.RelativePath == "bidi \u202Eexe.txt");
+            await sut.InspectAsync(archivePath, default, true);
+            await sut.RestoreAsync(archivePath, restoreDir, overwrite: true, selectedFiles: null, null, CancellationToken.None);
+            Assert.Equal("report", await File.ReadAllTextAsync(Path.Combine(restoreDir, "rapor 📷.txt")));
+            Assert.Equal("photo", await File.ReadAllTextAsync(Path.Combine(restoreDir, "Fotoğraflar 📷", "a.jpg")));
+            Assert.Equal("colon", await File.ReadAllTextAsync(Path.Combine(restoreDir, "12:30.log")));
+            Assert.Equal("backslash", await File.ReadAllTextAsync(Path.Combine(restoreDir, "back\\slash.txt")));
+            Assert.Equal("bidi", await File.ReadAllTextAsync(Path.Combine(restoreDir, "bidi \u202Eexe.txt")));
+        }
+        finally
+        {
+            if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Backup_with_colon_name_restores_other_files_under_windows_name_rules()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "bp-h1-" + Guid.NewGuid().ToString("N"));
+        var sourceDir = Path.Combine(temp, "source");
+        var stagingDir = Path.Combine(temp, "staging");
+        var restoreDir = Path.Combine(temp, "restore");
+        Directory.CreateDirectory(sourceDir);
+        Directory.CreateDirectory(stagingDir);
+        Directory.CreateDirectory(restoreDir);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(sourceDir, "12:30.log"), "clock");
+            await File.WriteAllTextAsync(Path.Combine(sourceDir, "normal.txt"), "normal");
+            var sut = new FileSystemBackupProvider([], null);
+            var (_, archivePath) = await sut.CreateBackupAsync(new FileSystemBackupSource(sourceDir, Includes: ["**"], Excludes: []), stagingDir, null, CancellationToken.None);
+
+            FileSystemBackupProvider.WindowsNameRulesOverride.Value = true;
+            try
+            {
+                await sut.InspectAsync(archivePath, CancellationToken.None);
+                await Assert.ThrowsAsync<InvalidDataException>(() => sut.RestoreAsync(archivePath, restoreDir, overwrite: true, selectedFiles: ["12:30.log"], null, CancellationToken.None));
+                Assert.Empty(Directory.EnumerateFileSystemEntries(restoreDir));
+                await sut.RestoreAsync(archivePath, restoreDir, overwrite: true, selectedFiles: ["normal.txt"], null, CancellationToken.None);
+            }
+            finally
+            {
+                FileSystemBackupProvider.WindowsNameRulesOverride.Value = null;
+            }
+            Assert.Equal("normal", await File.ReadAllTextAsync(Path.Combine(restoreDir, "normal.txt")));
+        }
+        finally
+        {
+            if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task A_corrupt_selected_file_is_rejected_before_existing_targets_are_changed()
     {
@@ -523,6 +599,63 @@ public sealed class FileSystemBackupProviderTests
         var error = Assert.Throws<ArgumentException>(() => sut.EstimateSize(Path.GetTempPath(), new FileBackupSelection(["."], ["**"], [@"a\b"], "Skip"), default));
         Assert.Contains("Filters may only escape *, ?, [, ] and \\.", error.Message, StringComparison.Ordinal);
     }
+
+    [LinuxFact]
+    public async Task Parent_folder_swapped_for_a_link_during_backup_archives_no_file_from_outside()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "bp-h3-" + Guid.NewGuid().ToString("N"));
+        var sourceDir = Path.Combine(temp, "source");
+        var outsideDir = Path.Combine(temp, "outside");
+        var stagingDir = Path.Combine(temp, "staging");
+        Directory.CreateDirectory(Path.Combine(sourceDir, "a", "sub"));
+        Directory.CreateDirectory(Path.Combine(outsideDir, "sub"));
+        Directory.CreateDirectory(stagingDir);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(sourceDir, "a", "sub", "doc1.txt"), "inside1");
+            await File.WriteAllTextAsync(Path.Combine(sourceDir, "a", "sub", "doc2.txt"), "inside2");
+            for (var index = 1; index <= 3; index++)
+                await File.WriteAllTextAsync(Path.Combine(sourceDir, $"ok{index}.txt"), "fine");
+            await File.WriteAllTextAsync(Path.Combine(outsideDir, "sub", "doc1.txt"), "OUTSIDE");
+            await File.WriteAllTextAsync(Path.Combine(outsideDir, "sub", "doc2.txt"), "OUTSIDE");
+            var swapped = false;
+            FileStream Open(string path, string _)
+            {
+                var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                if (!swapped && path.Contains(Path.Combine("a", "sub")))
+                {
+                    swapped = true;
+                    Directory.Move(Path.Combine(sourceDir, "a"), Path.Combine(temp, "a-away"));
+                    Directory.CreateSymbolicLink(Path.Combine(sourceDir, "a"), outsideDir);
+                }
+                return stream;
+            }
+            var sut = new FileSystemBackupProvider([], null, Open);
+            var (_, archivePath) = await sut.CreateBackupAsync(new(sourceDir, ["**"], []), stagingDir, null, CancellationToken.None);
+            using var archive = ZipFile.OpenRead(archivePath);
+            foreach (var entry in archive.Entries.Where(entry => entry.FullName.StartsWith("content/", StringComparison.Ordinal)))
+                Assert.DoesNotContain("OUTSIDE", await new StreamReader(entry.Open()).ReadToEndAsync());
+        }
+        finally { Directory.Delete(temp, recursive: true); }
+    }
+
+    [Fact]
+    public async Task Staging_estimate_counts_only_the_largest_file_above_the_memory_limit()
+    {
+        var source = Path.Combine(Path.GetTempPath(), "bp-h4-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(source);
+        try
+        {
+            for (var index = 0; index < 10; index++)
+                await File.WriteAllBytesAsync(Path.Combine(source, $"big{index}.bin"), new byte[2 * 1024 * 1024]);
+            var archives = new FileSystemBackupProvider([], OperatingSystem.IsWindows() ? new RecordingWindowsPermissions() : null);
+            var (total, large) = archives.EstimateStaging(source, new FileBackupSelection([], ["**"], [], "Skip"), default);
+            Assert.Equal(20L * 1024 * 1024, total);
+            Assert.Equal(2L * 1024 * 1024, large);
+        }
+        finally { Directory.Delete(source, recursive: true); }
+    }
+
     private sealed class RecordingWindowsPermissions : IWindowsFilePermissions
     {
         internal const string Descriptor = "D:P(A;;FA;;;SY)";

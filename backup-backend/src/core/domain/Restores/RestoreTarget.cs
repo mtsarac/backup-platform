@@ -33,9 +33,16 @@ public sealed record FileRestorePolicy
     public FileRestorePolicy Validate()
     {
         if (Paths is { Count: 0 or > 256 } || RelativeDirectory is null) throw new ArgumentException("Invalid file restore selection.");
-        if (RelativeDirectory.Length > 0) FileBackupPolicy.ValidatePath(RelativeDirectory, allowRoot: true);
-        foreach (var path in Paths ?? []) FileBackupPolicy.ValidatePath(path, allowRoot: true);
+        if (RelativeDirectory.Length > 0) ValidatePath(RelativeDirectory);
+        foreach (var path in Paths ?? []) ValidatePath(path);
         return this;
+    }
+
+    private static void ValidatePath(string path)
+    {
+        if (path == ".") return;
+        if (string.IsNullOrWhiteSpace(path) || path.Length > 1024 || path.StartsWith('/') || path.Any(char.IsControl)
+            || path.Split('/').Any(part => part is "" or "." or "..")) throw new ArgumentException("File restore paths must be confined relative forward-slash paths.");
     }
 
     public bool Equals(FileRestorePolicy? other) => other is not null && RelativeDirectory == other.RelativeDirectory

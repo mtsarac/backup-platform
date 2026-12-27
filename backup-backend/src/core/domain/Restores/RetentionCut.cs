@@ -6,7 +6,7 @@ public sealed record RetentionCopy(Guid ReplicaId, bool Evidence, bool Going, st
 
 public sealed record RetentionBackup(Guid ArtifactId, string Database, Guid? FamilyId, string BackupType, DateTimeOffset FinishedAt,
     DateTimeOffset ProvenThrough, bool Successful, IReadOnlyList<RetentionCopy> Copies, Guid ForkId = default, decimal FirstLsn = 0, decimal LastLsn = 0,
-    decimal? DifferentialBaseLsn = null, bool KeptByCustomer = false);
+    decimal? DifferentialBaseLsn = null, bool KeptByCustomer = false, bool Complete = false);
 
 public sealed class RetentionCut(IReadOnlyList<RetentionBackup> backups, IReadOnlyList<RestoreChainMember> members, string currentDatabase,
     Func<RetentionCopy, Task<bool>> isConfirmed)
@@ -22,9 +22,10 @@ public sealed class RetentionCut(IReadOnlyList<RetentionBackup> backups, IReadOn
         if (await NewestConfirmedAsync(_newestFirst) is not { } newest) return expired;
         var current = _newestFirst.Where(IsCurrent).ToArray();
         var newestCurrent = await NewestConfirmedAsync(current);
+        var newestComplete = await NewestConfirmedAsync(current.Where(backup => backup.Complete));
         var neededByKept = RestorePathsOfKept();
         var cutoff = newest.Backup.ProvenThrough < dueBefore ? newest.Backup.ProvenThrough : dueBefore;
-        Guid?[] kept = [newest.Backup.ArtifactId, newestCurrent?.Backup.ArtifactId];
+        Guid?[] kept = [newest.Backup.ArtifactId, newestCurrent?.Backup.ArtifactId, newestComplete?.Backup.ArtifactId];
 
         foreach (var stream in _newestFirst.GroupBy(backup => (backup.FamilyId, Database: backup.FamilyId is null ? backup.Database.ToUpperInvariant() : null)))
         {

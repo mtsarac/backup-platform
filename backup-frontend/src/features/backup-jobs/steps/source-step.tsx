@@ -19,7 +19,7 @@ import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import { errorMessage } from '@/lib/api/failure-messages'
 import { statusLabel } from '@/lib/status'
 
-interface GroupProps { configuration: BackupConfiguration; errors: FieldErrors; onChange: (configuration: BackupConfiguration) => void; agentId?: string; agentStatus?: string; browseSupported?: boolean; portDraft: string | undefined; onPortDraft: (draft?: string) => void }
+interface GroupProps { configuration: BackupConfiguration; errors: FieldErrors; onChange: (configuration: BackupConfiguration) => void; agentId?: string; browseSupported?: boolean; portDraft: string | undefined; onPortDraft: (draft?: string) => void }
 const engines: readonly (readonly [Engine, string])[] = [['mssql', 'Microsoft SQL Server'], ['postgres', 'PostgreSQL']]
 
 function EngineGroup({ engine, onEngine }: { engine: Engine; onEngine: (engine: Engine) => void }) {
@@ -29,14 +29,13 @@ function EngineGroup({ engine, onEngine }: { engine: Engine; onEngine: (engine: 
   </div>
 }
 
-export function FileSourceGroup({ configuration, errors, onChange, agentId, agentStatus, browseSupported }: GroupProps) {
+export function FileSourceGroup({ configuration, errors, onChange, agentId, browseSupported }: GroupProps) {
   useLanguage()
   const files = configuration.files ?? defaultFiles
   const snapshotsOn = isFeatureEnabled('windowsVss') || isFeatureEnabled('linuxSnapshots')
   const pathError = (field: string) => Object.entries(errors).find(([key]) => key === field || key.startsWith(`${field}[`) || key.startsWith(`${field}.`))?.[1]
-  const hint = <p className="text-sm text-muted-foreground md:col-span-2">{tx('Klasör ve dosyaları işaretleyerek seçin; seçim bu bilgisayardan alınır. Dosya izinleri ve bütünlük bilgisi yedekte korunur. Yedekleme sırasında değişen dosyalar yedeği durdurur.')}{snapshotsOn && ' ' + tx('Noktasal görünüm için yapılandırılmış snapshot kaynağı kullanın.')}</p>
-  if (!agentId || agentStatus !== 'Online') return <FormGrid><Notice tone="info" title={tx('Dosya taraması bu bilgisayarda kullanılamıyor')}>{tx('Bu yedekleme bilgisayarı çevrimdışı. Disk ve klasör seçmek için bilgisayarı çevrimiçi yapın.')}</Notice>{hint}</FormGrid>
-  if (!browseSupported) return <FormGrid><Notice tone="info" title={tx('Dosya taraması bu bilgisayarda kullanılamıyor')}>{tx('Bu bilgisayardaki yedekleme programı klasör seçmek için çok eski. Programı güncelleyin.')}</Notice>{hint}</FormGrid>
+  const hint = <p className="text-sm text-muted-foreground md:col-span-2">{tx('Klasör ve dosyaları işaretleyerek seçin; seçim bu bilgisayardan alınır. Dosya izinleri ve bütünlük bilgisi yedekte korunur. Yedekleme sırasında okunamayan veya değişen dosyalar atlanır ve nedenleriyle birlikte listelenir.')}{snapshotsOn && ' ' + tx('Noktasal görünüm için yapılandırılmış snapshot kaynağı kullanın.')}</p>
+  if (!agentId || !browseSupported) return <FormGrid><Notice tone="info" title={tx('Dosya taraması bu bilgisayarda kullanılamıyor')}>{tx('Dosya ve klasör seçmek için bu bilgisayarın dosya taramasını desteklemesi gerekir. Bilgisayarın yeteneklerini Bilgisayarlar sayfasından kontrol edin.')}</Notice>{hint}</FormGrid>
   return <FormGrid>
     <FileTreePicker agentId={agentId} reference={configuration.database} error={pathError('configuration.database') ?? errors['configuration.database']}
       onReferenceChange={database => onChange({ ...configuration, database, files: { ...files, paths: [], excludes: [] } })}
@@ -124,7 +123,7 @@ export function SourceStep({ form }: { form: JobFormState }) {
   const manual = isFiles || values.sourceMode === 'manual'
   const picked = Boolean(form.discovered) && values.selected.length > 0
   const sourceError = sourceErrorKeys.map(key => errors[key]).find(Boolean)
-  const group = { configuration, errors, onChange: setConfiguration, agentId: values.agentId, agentStatus: (agents.data ?? []).find(item => item.agentId === values.agentId)?.operationalStatus, portDraft: values.portDraft, onPortDraft: (draft?: string) => set({ portDraft: draft }), browseSupported: (agents.data ?? []).find(item => item.agentId === values.agentId)?.capabilities?.some(item => item.identifier === FILE_BROWSE_CAPABILITY && item.support === 'Supported') ?? false }
+  const group = { configuration, errors, onChange: setConfiguration, agentId: values.agentId, portDraft: values.portDraft, onPortDraft: (draft?: string) => set({ portDraft: draft }), browseSupported: (agents.data ?? []).find(item => item.agentId === values.agentId)?.capabilities?.some(item => item.identifier === FILE_BROWSE_CAPABILITY && item.support === 'Supported') ?? false }
   const kindChosen = values.sourceKind !== null
   const sourceVisible = kindChosen && Boolean(values.agentId)
   const sourceTitle = isFiles ? tx('Hangi dosya ve klasörleri yedekleyeceğiz?') : tx('Hangi veritabanını yedekleyeceğiz?')
