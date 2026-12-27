@@ -48,6 +48,25 @@ public sealed class BackupArchiveIndexCache(long maxBytes = BackupArchiveLimits.
         {
             try
             {
+                var evictedLarge = false;
+                lock (_sync)
+                {
+                    while (TotalBytes >= maxBytes / 2)
+                    {
+                        var oldest = _entries.Where(item => item.Key != entryKey && item.Value.Load.IsValueCreated && item.Value.Load.Value.IsCompletedSuccessfully)
+                            .OrderBy(item => item.Value.LastUsed).FirstOrDefault();
+                        if (oldest.Key is null) break;
+                        if (_entries.TryRemove(oldest.Key, out var removed))
+                        {
+                            TotalBytes -= removed.Bytes;
+                            if (removed.Bytes >= 16L * 1024 * 1024) evictedLarge = true;
+                        }
+                    }
+                }
+                if (evictedLarge)
+                {
+                    GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                }
                 var loaded = await loadFn(CancellationToken.None).ConfigureAwait(false);
                 lock (_sync)
                 {
@@ -91,7 +110,12 @@ public sealed class BackupArchiveIndexCache(long maxBytes = BackupArchiveLimits.
             }
         }
 
-        return await entry.Load.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var loadedIndex = await entry.Load.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+        lock (_sync)
+        {
+            entry.LastUsed = DateTimeOffset.UtcNow;
+        }
+        return loadedIndex;
     }
 
     private void EvictExpired(DateTimeOffset now)

@@ -3,6 +3,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using BackupPlatform.BackupProviders.FileSystem;
 using Microsoft.Extensions.DependencyInjection;
 using BackupPlatform.Application.Downloads;
 using BackupPlatform.Domain.Downloads;
@@ -254,17 +255,85 @@ public sealed class SecurityReviewRegressionTests(PostgreSqlFixture fixture) : I
     }
 
     [Fact]
-    public async Task Finding6_BrowseAllowsOverSixtyRequestsWithNormalizedTenantKey()
+    public async Task Finding6_BrowseAllowsOverSixtyRequestsWithNormalizedTenantKeyAndEnforcesLimitAt240()
     {
         await using var scenario = await FileBackupScenario.CreateAsync(fixture, true, 128);
         var upper = scenario.TenantId.Value.ToString("N").ToUpperInvariant();
         var upperArtifactPath = scenario.ArtifactPath.Replace(scenario.TenantId.Value.ToString("D"), upper, StringComparison.OrdinalIgnoreCase);
-        for (var i = 0; i < 65; i++)
+        for (var i = 0; i < 240; i++)
         {
             var path = i % 2 == 0 ? scenario.ArtifactPath : upperArtifactPath;
             using var response = await scenario.Admin.SendAsync(HttpMethod.Post, path + "/files/list", new { path = "" });
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
+        using var limited = await scenario.Admin.SendAsync(HttpMethod.Post, upperArtifactPath + "/files/list", new { path = "" });
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+    }
+
+    [Fact]
+    public async Task N3_DownloadPrepareRejectsBodiesOverOneMegabyteAndAcceptsFiveThousandPaths()
+    {
+        await using var scenario = await FileBackupScenario.CreateAsync(fixture, true, 128, kestrel: true);
+        var paths5000 = Enumerable.Range(0, 5000).Select(i => $"folder/sub/file-{i:D4}-padding-012345678901234567890123456789.txt").ToArray();
+        using var okBody = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads", new { paths = paths5000 });
+        Assert.NotEqual(HttpStatusCode.RequestEntityTooLarge, okBody.StatusCode);
+
+        var oversizedPaths = Enumerable.Range(0, 30_000).Select(i => $"folder/sub/file-{i:D5}-padding-012345678901234567890123456789.txt").ToArray();
+        using var tooLarge = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads", new { paths = oversizedPaths });
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, tooLarge.StatusCode);
+    }
+
+    [Fact]
+    public async Task Item7_DetachedIndexServiceLoadsWithoutHttpContextAndTimesOutHungLoads()
+    {
+        await using var scenario = await FileBackupScenario.CreateAsync(fixture, true, 128);
+        var scopeFactory = scenario.World.Factory.Services.GetRequiredService<IServiceScopeFactory>();
+        var store = scenario.Store();
+        var storage = scenario.World.Factory.Services.GetRequiredService<BackupPlatform.Application.Backups.IBackupStorageResolver>();
+        var keys = scenario.World.Factory.Services.GetRequiredService<BackupPlatform.Application.Backups.ITenantWrapKeyPlatformStore>();
+        var artifactId = Guid.Parse(scenario.ArtifactPath.Split('/').Last());
+        var (artifact, replica, _, encrypted) = await BackupPlatform.Api.Downloads.BackupArchiveAccess.ResolveAsync(
+            scenario.TenantId, artifactId, store, storage, keys, default);
+
+        var indexService = new BackupPlatform.Api.Downloads.BackupArchiveIndexService(
+            new BackupPlatform.Api.Downloads.BackupArchiveIndexCache(),
+            new BackupPlatform.Api.Downloads.BackupArchiveLoadGate(),
+            scopeFactory);
+        var index = await indexService.GetOrLoadAsync(scenario.TenantId, artifact, replica, encrypted, default);
+        Assert.True(index.EntryCount > 0);
+
+        var timedOutService = new BackupPlatform.Api.Downloads.BackupArchiveIndexService(
+            new BackupPlatform.Api.Downloads.BackupArchiveIndexCache(),
+            new BackupPlatform.Api.Downloads.BackupArchiveLoadGate(),
+            scopeFactory,
+            loadTimeout: TimeSpan.FromMilliseconds(1));
+        var ex = await Assert.ThrowsAsync<BackupPlatform.Api.Downloads.BackupArchiveException>(() =>
+            timedOutService.GetOrLoadAsync(scenario.TenantId, artifact, replica, encrypted, default));
+        Assert.Equal("try_again_later", ex.Code);
+    }
+
+    [Fact]
+    public async Task Item7_StreamingCacheMissEntersLoadGate()
+    {
+        await using var scenario = await FileBackupScenario.CreateAsync(fixture, true, 128);
+        using var prepared = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads",
+            new { paths = new[] { "Muhasebe/rapor.txt" } });
+        Assert.Equal(HttpStatusCode.OK, prepared.StatusCode);
+        var url = AgentWorld.ReadJson(prepared).GetProperty("downloadUrl").GetString()!;
+
+        var loadGate = scenario.World.Factory.Services.GetRequiredService<BackupPlatform.Api.Downloads.BackupArchiveLoadGate>();
+        var cacheField = typeof(BackupPlatform.Api.Downloads.BackupArchiveIndexService)
+            .GetField("<cache>P", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        var indexService = scenario.World.Factory.Services.GetRequiredService<BackupPlatform.Api.Downloads.BackupArchiveIndexService>();
+        var cache = (BackupPlatform.Api.Downloads.BackupArchiveIndexCache)cacheField!.GetValue(indexService)!;
+        var entriesField = typeof(BackupPlatform.Api.Downloads.BackupArchiveIndexCache)
+            .GetField("_entries", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        ((System.Collections.IDictionary)entriesField!.GetValue(cache)!).Clear();
+
+        using var held = await loadGate.EnterAsync("other-tenant", default);
+        using var content = await scenario.Admin.GetAsync(url);
+        Assert.Equal(HttpStatusCode.Conflict, content.StatusCode);
+        Assert.Equal("try_again_later", AgentWorld.ReadJson(content).GetProperty("error").GetString());
     }
 
     [Fact]
@@ -302,6 +371,71 @@ public sealed class SecurityReviewRegressionTests(PostgreSqlFixture fixture) : I
         using var listed = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/files/list", new { path = "" });
         Assert.Equal(HttpStatusCode.Conflict, listed.StatusCode);
         Assert.Equal("replica_unavailable", AgentWorld.ReadJson(listed).GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task N2_RealProviderArchiveWithFormatCharactersAndBidiOverrideListsSearchesAndDownloads()
+    {
+        await using var scenario = await FileBackupScenario.CreateAsync(fixture, true, 128);
+        var root = Path.Combine(Path.GetTempPath(), "n2-real-provider-" + Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(root, "source");
+        var staging = Path.Combine(root, "staging");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(staging);
+        try
+        {
+            var emojiName = "family-\U0001F469\u200D\U0001F469\u200D\U0001F467.txt";
+            var softHyphenName = "re\u00ADport.txt";
+            var persianName = "\u06AF\u0632\u0627\u0631\u0634\u200C\u0646\u0627\u0645\u0647.txt";
+            var bidiName = "cod\u202Etxt.exe";
+            var payload = Encoding.UTF8.GetBytes("n2 real provider content");
+
+            foreach (var name in new[] { emojiName, softHyphenName, persianName, bidiName })
+            {
+                await File.WriteAllBytesAsync(Path.Combine(source, name), payload);
+            }
+
+            var provider = new FileSystemBackupProvider([], null);
+            var (_, staged) = await provider.CreateBackupAsync(new FileSystemBackupSource(source, [], []), staging, null, default);
+            await scenario.ReinstallAsync(await File.ReadAllBytesAsync(staged));
+
+            using var listed = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/files/list", new { path = "" });
+            Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
+            var entries = AgentWorld.ReadJson(listed).GetProperty("items").EnumerateArray().ToList();
+            Assert.Equal(4, entries.Count);
+            Assert.Contains(entries, item => item.GetProperty("path").GetString() == emojiName);
+            Assert.Contains(entries, item => item.GetProperty("path").GetString() == softHyphenName);
+            Assert.Contains(entries, item => item.GetProperty("path").GetString() == persianName);
+            var bidiEntry = Assert.Single(entries, item => item.GetProperty("path").GetString() == bidiName);
+            Assert.DoesNotContain('\u202E', bidiEntry.GetProperty("name").GetString()!);
+
+            using var searched = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/files/search", new { query = "\u06AF\u0632\u0627\u0631\u0634\u200C" });
+            Assert.Equal(HttpStatusCode.OK, searched.StatusCode);
+            Assert.Contains(AgentWorld.ReadJson(searched).GetProperty("items").EnumerateArray(),
+                item => item.GetProperty("path").GetString() == persianName);
+
+            foreach (var name in new[] { emojiName, softHyphenName, persianName, bidiName })
+            {
+                using var prepared = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads",
+                    new { decrypt = true, path = name });
+                Assert.Equal(HttpStatusCode.Created, prepared.StatusCode);
+                var preparedJson = AgentWorld.ReadJson(prepared);
+                var downloadId = preparedJson.GetProperty("downloadId").GetString();
+                var downloadName = preparedJson.GetProperty("filename").GetString();
+                Assert.DoesNotContain('\u202E', downloadName!);
+
+                using var fileResp = await scenario.Admin.Client.GetAsync(scenario.ArtifactPath + $"/downloads/{downloadId}/file");
+                Assert.Equal(HttpStatusCode.OK, fileResp.StatusCode);
+                Assert.Equal(payload, await fileResp.Content.ReadAsByteArrayAsync());
+                var headerFilename = fileResp.Content.Headers.ContentDisposition?.FileNameStar
+                    ?? fileResp.Content.Headers.ContentDisposition?.FileName;
+                Assert.DoesNotContain('\u202E', headerFilename ?? string.Empty);
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
     }
 
     private static async Task<byte[]> BuildHugeEntryArchiveAsync(string name, long size)

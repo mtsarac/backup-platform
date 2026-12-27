@@ -57,6 +57,10 @@ public sealed class BackupArchiveIndexService(
             {
                 throw new BackupArchiveException("try_again_later");
             }
+            catch (TenantWrapKeyUnavailableException)
+            {
+                throw new BackupArchiveException("key_unavailable");
+            }
             catch (StorageException exception) when (exception.Kind == StorageFailureKind.NotFound)
             {
                 throw new BackupArchiveException("replica_unavailable");

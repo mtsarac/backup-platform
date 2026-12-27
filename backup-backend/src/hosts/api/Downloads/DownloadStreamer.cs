@@ -23,7 +23,7 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
         using var revocationCts = new CancellationTokenSource();
         using var transfer = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, revocationCts.Token);
         using var registration = registry?.Register(session.Id, session.ShareId, revocationCts);
-        BackupSelection? selected = null;
+        StoredBackupSelection? selected = null;
         string? selectionCacheKey = null;
         bool streamEntered = false;
         if (selections is not null)
@@ -82,7 +82,8 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
                 session = activeSession;
                 context.Response.ContentType = "application/octet-stream";
                 if (selected is null && !session.Decrypted) context.Response.ContentLength = session.SizeBytes;
-                if (selected is not null && BackupSelectionStreamer.IsSingleFile(selected)) context.Response.ContentLength = selected.TotalSizeBytes;
+                if (selected is not null && selected.FileCount == 1 && selected.Paths.Count == 1 && !selected.DisplayName.EndsWith(".zip", StringComparison.Ordinal))
+                    context.Response.ContentLength = selected.TotalSizeBytes;
                 context.Response.Headers.CacheControl = "no-store";
                 context.Response.Headers["X-Content-Type-Options"] = "nosniff";
                 context.Response.Headers.ContentDisposition = new ContentDispositionHeaderValue("attachment")
@@ -186,7 +187,7 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
         }
     }
 
-    private async Task StreamSelectionAsync(HttpContext context, DownloadSession session, BackupSelection selection, Stream source,
+    private async Task StreamSelectionAsync(HttpContext context, DownloadSession session, StoredBackupSelection selection, Stream source,
         Action<int> onBytesWritten, CancellationToken cancellationToken)
     {
         var artifact = await store.GetArtifactAsync(session.TenantId, session.ArtifactId, cancellationToken) ?? throw new DownloadUnavailableException("artifact_not_found");
@@ -201,9 +202,10 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
         var replica = artifact.Replicas.SingleOrDefault(item => item.Id == session.ReplicaId) ?? throw new DownloadUnavailableException("replica_unavailable");
         var index = await (indexService ?? throw new DownloadUnavailableException("download_unavailable"))
             .GetOrLoadAsync(session.TenantId, artifact, replica, session.Decrypted, cancellationToken).ConfigureAwait(false);
+        var resolved = index.Resolve(selection.Paths, selection.DisplayName);
         await using var reader = await BackupArchive.OpenWithIndexAsync(source, session.Decrypted, unwrapDek, index, cancellationToken).ConfigureAwait(false);
         var progress = new ProgressWriteStream(context.Response.Body, onBytesWritten);
-        await BackupSelectionStreamer.WriteAsync(progress, reader, selection, cancellationToken).ConfigureAwait(false);
+        await BackupSelectionStreamer.WriteAsync(progress, reader, resolved, cancellationToken).ConfigureAwait(false);
         await context.Response.Body.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 

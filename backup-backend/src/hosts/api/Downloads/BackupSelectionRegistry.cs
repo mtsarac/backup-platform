@@ -2,6 +2,8 @@ using BackupPlatform.Domain.Identity;
 
 namespace BackupPlatform.Api.Downloads;
 
+public sealed record StoredBackupSelection(IReadOnlyList<string> Paths, long TotalSizeBytes, int FileCount, string Filename, string DisplayName, long EstimatedBytes);
+
 public sealed class BackupSelectionRegistry(
     int capacityPerUser = 8,
     int capacityPerTenant = 16,
@@ -9,39 +11,56 @@ public sealed class BackupSelectionRegistry(
     TimeSpan? lifetime = null,
     int capacityGlobal = 128,
     int concurrentPerTenant = 4,
-    int concurrentGlobal = 16)
+    int concurrentGlobal = 16,
+    long maxBytes = 16L * 1024 * 1024)
 {
     private readonly TimeSpan _lifetime = lifetime ?? TimeSpan.FromMinutes(15);
     private readonly Dictionary<Guid, Entry> _entries = new();
     private readonly Dictionary<Guid, int> _userStreams = new();
     private readonly Dictionary<TenantId, int> _tenantStreams = new();
     private int _globalStreams;
+    private long _totalBytes;
     private readonly object _sync = new();
+
+    public long TotalBytes
+    {
+        get { lock (_sync) return _totalBytes; }
+    }
 
     public void Register(Guid sessionId, Guid userId, TenantId tenantId, string cacheKey, BackupSelection selection)
     {
+        var estimated = 256L + selection.Filename.Length * 2L + selection.DisplayName.Length * 2L;
+        foreach (var p in selection.Paths) estimated += 32L + p.Length * 2L;
+        var stored = new StoredBackupSelection(selection.Paths, selection.TotalSizeBytes, selection.Files.Count, selection.Filename, selection.DisplayName, estimated);
         var now = DateTimeOffset.UtcNow;
         lock (_sync)
         {
             foreach (var key in _entries.Where(item => now - item.Value.Created > _lifetime).Select(item => item.Key).ToArray())
-                _entries.Remove(key);
+                RemoveEntryLocked(key);
             var userEntries = _entries.Where(item => item.Value.UserId == userId).OrderBy(item => item.Value.Created).ToArray();
             foreach (var item in userEntries.Take(Math.Max(0, userEntries.Length - capacityPerUser + 1)))
-                _entries.Remove(item.Key);
+                RemoveEntryLocked(item.Key);
             var tenantEntries = _entries.Where(item => item.Value.TenantId == tenantId).OrderBy(item => item.Value.Created).ToArray();
             foreach (var item in tenantEntries.Take(Math.Max(0, tenantEntries.Length - capacityPerTenant + 1)))
-                _entries.Remove(item.Key);
+                RemoveEntryLocked(item.Key);
             var globalOverflow = Math.Max(0, _entries.Count - capacityGlobal + 1);
             if (globalOverflow > 0)
             {
                 foreach (var item in _entries.OrderBy(item => item.Value.Created).Take(globalOverflow).ToArray())
-                    _entries.Remove(item.Key);
+                    RemoveEntryLocked(item.Key);
             }
-            _entries[sessionId] = new Entry(userId, tenantId, cacheKey, selection, now);
+            RemoveEntryLocked(sessionId);
+            while (_totalBytes + estimated > maxBytes && _entries.Count > 0)
+            {
+                var oldest = _entries.OrderBy(item => item.Value.Created).First();
+                RemoveEntryLocked(oldest.Key);
+            }
+            _entries[sessionId] = new Entry(userId, tenantId, cacheKey, stored, now);
+            _totalBytes += estimated;
         }
     }
 
-    public bool TryGet(Guid sessionId, out BackupSelection selection, out string cacheKey)
+    public bool TryGet(Guid sessionId, out StoredBackupSelection selection, out string cacheKey)
     {
         var now = DateTimeOffset.UtcNow;
         lock (_sync)
@@ -52,7 +71,7 @@ public sealed class BackupSelectionRegistry(
                 cacheKey = entry.CacheKey;
                 return true;
             }
-            _entries.Remove(sessionId);
+            RemoveEntryLocked(sessionId);
         }
         selection = null!;
         cacheKey = null!;
@@ -98,8 +117,14 @@ public sealed class BackupSelectionRegistry(
 
     public void Remove(Guid sessionId)
     {
-        lock (_sync) _entries.Remove(sessionId);
+        lock (_sync) RemoveEntryLocked(sessionId);
     }
 
-    private sealed record Entry(Guid UserId, TenantId TenantId, string CacheKey, BackupSelection Selection, DateTimeOffset Created);
+    private void RemoveEntryLocked(Guid sessionId)
+    {
+        if (_entries.Remove(sessionId, out var removed))
+            _totalBytes -= removed.Selection.EstimatedBytes;
+    }
+
+    private sealed record Entry(Guid UserId, TenantId TenantId, string CacheKey, StoredBackupSelection Selection, DateTimeOffset Created);
 }

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
@@ -80,42 +81,72 @@ internal static class ZipDirectory
         if (directorySize > MaxDirectoryBytes || directoryOffset > plain.Length - directorySize)
             throw new BackupArchiveException("archive_damaged");
 
-        var buffer = new byte[(int)directorySize];
-        plain.Position = directoryOffset;
-        if (await ReadFullAsync(plain, buffer, cancellationToken).ConfigureAwait(false) != buffer.Length)
-            throw new BackupArchiveException("archive_damaged");
-
         var records = new Dictionary<string, ZipRecord>((int)entries, StringComparer.Ordinal);
-        var position = 0;
-        for (var i = 0; i < (int)entries; i++)
+        plain.Position = directoryOffset;
+        var buffer = ArrayPool<byte>.Shared.Rent(256 * 1024);
+        try
         {
-            if (position + 46 > buffer.Length || BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(position)) != ZipSignatures.Central)
-                throw new BackupArchiveException("archive_damaged");
-            var method = BinaryPrimitives.ReadUInt16LittleEndian(buffer.AsSpan(position + 10));
-            var compressed = (long)BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(position + 20));
-            var uncompressed = (long)BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(position + 24));
-            var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(buffer.AsSpan(position + 28));
-            var extraLength = BinaryPrimitives.ReadUInt16LittleEndian(buffer.AsSpan(position + 30));
-            var commentLength = BinaryPrimitives.ReadUInt16LittleEndian(buffer.AsSpan(position + 32));
-            var localOffset = (long)BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(position + 42));
-            var total = 46 + nameLength + extraLength + commentLength;
-            if (position + total > buffer.Length || method is not (0 or 8))
-                throw new BackupArchiveException("archive_damaged");
-            if (uncompressed == 0xFFFFFFFF || compressed == 0xFFFFFFFF || localOffset == 0xFFFFFFFF)
+            var remaining = directorySize;
+            var buffered = 0;
+            var offset = 0;
+
+            async ValueTask EnsureBufferedAsync(int needed)
             {
-                ReadZip64Extra(buffer.AsSpan(position + 46 + nameLength, extraLength), ref compressed, ref uncompressed, ref localOffset);
+                if (buffered - offset >= needed) return;
+                if (offset > 0)
+                {
+                    Buffer.BlockCopy(buffer, offset, buffer, 0, buffered - offset);
+                    buffered -= offset;
+                    offset = 0;
+                }
+                while (buffered < needed && remaining > 0)
+                {
+                    var toRead = (int)Math.Min(buffer.Length - buffered, remaining);
+                    var read = await plain.ReadAsync(buffer.AsMemory(buffered, toRead), cancellationToken).ConfigureAwait(false);
+                    if (read <= 0) throw new BackupArchiveException("archive_damaged");
+                    buffered += read;
+                    remaining -= read;
+                }
+                if (buffered < needed) throw new BackupArchiveException("archive_damaged");
             }
-            if (compressed < 0 || uncompressed < 0 || localOffset < 0 || localOffset > directoryOffset - 30
-                || compressed > directoryOffset - localOffset - 30)
+
+            for (var i = 0; i < (int)entries; i++)
             {
-                throw new BackupArchiveException("archive_damaged");
+                await EnsureBufferedAsync(46).ConfigureAwait(false);
+                var header = buffer.AsSpan(offset, 46);
+                if (BinaryPrimitives.ReadUInt32LittleEndian(header) != ZipSignatures.Central)
+                    throw new BackupArchiveException("archive_damaged");
+                var method = BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(10));
+                var compressed = (long)BinaryPrimitives.ReadUInt32LittleEndian(header.Slice(20));
+                var uncompressed = (long)BinaryPrimitives.ReadUInt32LittleEndian(header.Slice(24));
+                var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(28));
+                var extraLength = BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(30));
+                var commentLength = BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(32));
+                var localOffset = (long)BinaryPrimitives.ReadUInt32LittleEndian(header.Slice(42));
+                var total = 46 + nameLength + extraLength + commentLength;
+                if (method is not (0 or 8))
+                    throw new BackupArchiveException("archive_damaged");
+                await EnsureBufferedAsync(total).ConfigureAwait(false);
+                if (uncompressed == 0xFFFFFFFF || compressed == 0xFFFFFFFF || localOffset == 0xFFFFFFFF)
+                {
+                    ReadZip64Extra(buffer.AsSpan(offset + 46 + nameLength, extraLength), ref compressed, ref uncompressed, ref localOffset);
+                }
+                if (compressed < 0 || uncompressed < 0 || localOffset < 0 || localOffset > directoryOffset - 30
+                    || compressed > directoryOffset - localOffset - 30)
+                {
+                    throw new BackupArchiveException("archive_damaged");
+                }
+                var name = Encoding.UTF8.GetString(buffer, offset + 46, nameLength);
+                if (!records.TryAdd(name, new ZipRecord(localOffset, compressed, uncompressed, method)))
+                    throw new BackupArchiveException("archive_damaged");
+                offset += total;
             }
-            var name = Encoding.UTF8.GetString(buffer, position + 46, nameLength);
-            if (!records.TryAdd(name, new ZipRecord(localOffset, compressed, uncompressed, method)))
-                throw new BackupArchiveException("archive_damaged");
-            position += total;
+            if (remaining != 0 || offset != buffered) throw new BackupArchiveException("archive_damaged");
         }
-        if (position != buffer.Length) throw new BackupArchiveException("archive_damaged");
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
         return records;
     }
 

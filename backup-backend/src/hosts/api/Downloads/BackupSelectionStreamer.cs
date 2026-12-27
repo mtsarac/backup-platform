@@ -57,20 +57,43 @@ public sealed class BackupSelectionStreamer
         var writer = new BackupSelectionZipWriter(output, cancellationToken);
         long declared = 0;
         var limit = checked(selection.TotalSizeBytes + (long)(selection.Paths.Count + selection.Files.Count) * (BackupArchiveLimits.MaxPathLength + 128) + 65536);
+        var seenDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var path in reader.Index.FolderPaths(selection.Paths))
         {
             BackupArchiveIndex.ValidatePath(path);
-            await writer.AddDirectoryAsync(path, reader.Index.GetModifiedUtc(path)).ConfigureAwait(false);
+            var safeDir = BackupArchiveIndex.SanitizeZipPath(path);
+            if (seenDirectories.Add(safeDir))
+            {
+                await writer.AddDirectoryAsync(safeDir, reader.Index.GetModifiedUtc(path)).ConfigureAwait(false);
+            }
         }
+        var usedFilePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in selection.Files)
         {
             BackupArchiveIndex.ValidatePath(file.Path);
-            declared += file.SizeBytes + file.Path.Length + 128;
+            var safePath = MakeUniqueZipPath(BackupArchiveIndex.SanitizeZipPath(file.Path), usedFilePaths);
+            declared += file.SizeBytes + safePath.Length + 128;
             if (declared > limit) throw new BackupArchiveException("selection_too_large");
             await using var content = await reader.OpenFileAsync(file.Path, cancellationToken).ConfigureAwait(false);
-            await writer.AddFileAsync(file.Path, content, file.SizeBytes, file.ModifiedUtc).ConfigureAwait(false);
+            await writer.AddFileAsync(safePath, content, file.SizeBytes, file.ModifiedUtc).ConfigureAwait(false);
         }
         await writer.FinishAsync().ConfigureAwait(false);
         await output.FlushAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string MakeUniqueZipPath(string candidate, HashSet<string> used)
+    {
+        if (used.Add(candidate)) return candidate;
+        var slash = candidate.LastIndexOf('/');
+        var dir = slash >= 0 ? candidate[..(slash + 1)] : string.Empty;
+        var file = slash >= 0 ? candidate[(slash + 1)..] : candidate;
+        var dot = file.LastIndexOf('.');
+        var stem = dot > 0 ? file[..dot] : file;
+        var ext = dot > 0 ? file[dot..] : string.Empty;
+        for (var n = 2; ; n++)
+        {
+            var next = $"{dir}{stem} ({n}){ext}";
+            if (used.Add(next)) return next;
+        }
     }
 }

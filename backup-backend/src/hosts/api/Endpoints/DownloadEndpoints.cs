@@ -21,7 +21,7 @@ public static class DownloadEndpoints
         var group = endpoints.MapTenantGroup("/backup-artifacts/{artifactId:guid}")
             .RequireAuthorization(AuthorizationPolicies.ArtifactContentAccess);
         group.MapGet("/download-availability", AvailabilityAsync).Produces<DownloadAvailability>();
-        group.MapPost("/downloads", PrepareAsync).RequireRateLimiting(AgentRateLimitOptions.Policies.DownloadPrepare).Produces<PreparedDownload>();
+        group.MapPost("/downloads", PrepareAsync).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(1024 * 1024)).RequireRateLimiting(AgentRateLimitOptions.Policies.DownloadPrepare).Produces<PreparedDownload>();
         group.MapGet("/downloads/{sessionId:guid}", StatusAsync).Produces<DownloadStatus>();
         group.MapGet("/downloads/{sessionId:guid}/content", ContentAsync).Produces<DownloadSignal>();
         group.MapPost("/downloads/{sessionId:guid}/content", ContentAsync).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(64 * 1024)).Produces<DownloadSignal>();
