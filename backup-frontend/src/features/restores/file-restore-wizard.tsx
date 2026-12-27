@@ -68,7 +68,6 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
   const result = current && precheck ? query.data ?? precheck.data : undefined
   const failed = result?.status === 'Failed' || result?.result?.preCheck?.some(item => item.status === 'Failed') === true
   const passed = result?.purpose === 'Precheck' && result.status === 'Succeeded' && !failed
-  const agent = targets.agents.find(item => item.agentId === agentId)
   const originalRightIssue = original && failed && result
     ? result.result?.preCheck?.find(item => item.status === 'Failed')?.message ?? tx('Bu konuma yazılamaz.')
     : undefined
