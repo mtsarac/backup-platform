@@ -32,13 +32,13 @@ public sealed class WindowsBackupFileReaderTests
         var root = Path.GetPathRoot(Path.GetFullPath("."))!;
         var policy = new FileSourcePolicy(null);
         Assert.True(policy.IsAllowed(Path.Combine(root, "Windows", "win.ini")));
-        Assert.False(policy.IsAllowed(@"\\server\share\file.txt"));
+        Assert.Null(FileSourceBrowser.ResolveAllowed(FileBrowseDefaults.WholeComputer(), @"\\server\share\file.txt"));
         Assert.False(new FileSourcePolicy([Path.Combine(root, "source")]).IsTextExcluded(Path.Combine(root, "source2", "file.txt")));
         Assert.True(new FileSourcePolicy([Path.Combine(root, "source")]).IsTextExcluded(Path.Combine(root, "source", "file.txt")));
     }
 
     [WindowsFact]
-    public void Whole_computer_excludes_system_folders_but_keeps_program_data_and_leaves_out_agent_folders()
+    public void Whole_computer_excludes_system_and_agent_folders_but_keeps_user_folders()
     {
         var roots = FileBrowseDefaults.WholeComputer();
         var drive = roots.Values.First(root => root.RootDirectory.StartsWith(Path.GetPathRoot(Path.GetFullPath("."))!, StringComparison.OrdinalIgnoreCase));
@@ -48,7 +48,8 @@ public sealed class WindowsBackupFileReaderTests
         Assert.True(policy.IsTextExcluded(Path.Combine(drive.RootDirectory, "$Recycle.Bin")));
         Assert.True(policy.IsTextExcluded(Path.Combine(drive.RootDirectory, "System Volume Information")));
         Assert.True(policy.IsTextExcluded(Environment.GetFolderPath(Environment.SpecialFolder.Windows)));
-        Assert.False(policy.IsTextExcluded(programData));
+        Assert.True(policy.IsTextExcluded(programData));
+        Assert.False(policy.IsTextExcluded(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents")));
         Assert.True(policy.IsTextExcluded(Path.Combine(programData, "BackupAgent")));
         Assert.True(policy.IsTextExcluded(Path.Combine(programData, "BackupAgent-tenant")));
         Assert.True(policy.IsTextExcluded(Path.Combine(programData, "BackupAgentData", "staging")));

@@ -53,6 +53,7 @@ public sealed class FileSourcePolicy
         ArgumentNullException.ThrowIfNull(operation);
         return OperatingSystem.IsWindows() ? Windows.WithBackupPrivilegeAsync(operation) : operation();
     }
+    public static FileSourcePolicy For(FileSystemRoot root) => new(root.ExcludedPaths);
 
     public bool IsAllowed(string fullPath)
     {
@@ -155,11 +156,15 @@ public sealed class FileSourcePolicy
         var handle = Windows.OpenBackupHandle(path);
         try
         {
-            var final = Windows.FinalPath(handle);
-            var expected = Path.TrimEndingDirectorySeparator(path);
-            if (!Path.TrimEndingDirectorySeparator(final).Equals(expected, StringComparison.OrdinalIgnoreCase))
-                throw new IOException("An opened source handle resolves outside its path.");
-            if (IsTextExcluded(final)) throw new UnauthorizedAccessException("The path is excluded from the file source.");
+            // VSS shadow-copy device paths are immutable and cannot be resolved by GetFinalPathNameByHandle.
+            if (!path.StartsWith(@"\\?\GLOBALROOT\Device\", StringComparison.OrdinalIgnoreCase))
+            {
+                var final = Windows.FinalPath(handle);
+                var expected = Path.TrimEndingDirectorySeparator(path);
+                if (!Path.TrimEndingDirectorySeparator(final).Equals(expected, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("An opened source handle resolves outside its path.");
+                if (IsTextExcluded(final)) throw new UnauthorizedAccessException("The path is excluded from the file source.");
+            }
             var info = new FileInfo(path);
             return (new FileStream(handle, FileAccess.Read, 64 * 1024, isAsync: true),
                 new FileSourceStat(info.Length, info.LastWriteTimeUtc, null));
