@@ -153,11 +153,25 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
     public Task<RestorePlanResult> PlanRestoreAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, RestorePlanRequest request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var folders = FilterSourceFolders(request.Inspection.SourceFolders, request.Files?.Paths);
         var report = request.Mode == DatabaseRestoreMode.IsolatedVerification ? Failed("unsupported", "Database verification mode is unavailable for file archives.")
             : CheckRestoreTarget(CheckSource(connection, credential, request.DatabaseName, forRestore: true),
-                request.Files, request.Inspection.SourceFolders,
+                request.Files, folders,
                 request.Mode == DatabaseRestoreMode.ReplaceExistingDatabase, roots[request.DatabaseName]);
         return Task.FromResult(new RestorePlanResult(report, report.CanProceed ? new([], new(Instance, null, null, false, null)) : null));
+    }
+
+    private static IReadOnlyList<string>? FilterSourceFolders(IReadOnlyList<string>? sourceFolders, IReadOnlyList<string>? selectedPaths)
+    {
+        if (sourceFolders is null || selectedPaths is not { Count: > 0 }) return sourceFolders;
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return sourceFolders.Where(folder => selectedPaths.Any(path =>
+        {
+            var normalized = path.Replace('\\', '/').Trim('/');
+            return normalized.Length == 0 || normalized == "."
+                || folder.Equals(normalized, comparison)
+                || folder.StartsWith(normalized + "/", comparison);
+        })).ToArray();
     }
 
     public async Task<DatabaseRestoreResult> ExecuteRestoreAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, DatabaseRestoreRequest request,

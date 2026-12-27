@@ -911,6 +911,41 @@ public sealed class FileSystemErrorHandlingTests
         }
     }
 
+    [LinuxFact]
+    public async Task PlanRestoreAsync_checks_only_folders_covered_by_selected_paths()
+    {
+        if (!OperatingSystem.IsLinux() || Environment.UserName == "root") return;
+        var temp = Path.Combine(Path.GetTempPath(), "bp-plan-selected-" + Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(temp, "source");
+        var staging = Path.Combine(temp, "staging");
+        var target = Path.Combine(temp, "target");
+        Directory.CreateDirectory(Path.Combine(source, "private"));
+        Directory.CreateDirectory(Path.Combine(source, "writable"));
+        Directory.CreateDirectory(Path.Combine(target, "private"));
+        Directory.CreateDirectory(Path.Combine(target, "writable"));
+        Directory.CreateDirectory(staging);
+        await File.WriteAllTextAsync(Path.Combine(source, "private", "secret.txt"), "s");
+        await File.WriteAllTextAsync(Path.Combine(source, "writable", "doc.txt"), "w");
+        File.SetUnixFileMode(Path.Combine(target, "private"), UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var archives = new FileSystemBackupProvider([], null);
+            var (_, archivePath) = await archives.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default);
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(target) }, archives, TimeProvider.System);
+            var inspection = await engine.InspectBackupAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestoreInspectionRequest(new DatabaseServerPath(archivePath), false, agentFile: new AgentPath(archivePath)), default);
+            var plan = await engine.PlanRestoreAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestorePlanRequest("files", DatabaseRestoreMode.NewDatabase, false, inspection.Inspection!,
+                    new FileRestoreSelection(["writable/doc.txt"], "")), default);
+            Assert.True(plan.Report.CanProceed, string.Join("; ", plan.Report.Items.Select(i => i.Message)));
+        }
+        finally
+        {
+            File.SetUnixFileMode(Path.Combine(target, "private"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
     private sealed class PreCheckFailingProvider(string reasonCode, BackupFailureCause cause, string failureDetail) : IDatabaseBackupProvider
     {
         public DatabaseEngineId Engine { get; } = new("file-system");
