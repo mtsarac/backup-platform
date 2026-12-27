@@ -38,6 +38,17 @@ vi.mock('./api', () => ({
   storeDatabaseLogin: vi.fn(),
 }))
 
+vi.mock('@/features/file-browsing/hooks', () => ({
+  useFileBrowse: vi.fn(() => ({ isPending: false, error: null, refetch: vi.fn(), data: {
+    status: 'completed',
+    entries: [
+      { name: 'Computer', relativePath: 'computer', fullPath: '/', isDirectory: true },
+      { name: 'Muhasebe', relativePath: 'Muhasebe', isDirectory: true },
+      { name: 'diger', relativePath: 'diger', isDirectory: true },
+    ],
+  } })),
+}))
+
 vi.mock('@/features/agents/api', () => ({
   getAgents: vi.fn(),
 }))
@@ -46,6 +57,9 @@ vi.mock('@/features/backups/api', async (importOriginal) => ({ ...await importOr
 vi.mock('@/features/artifacts/api', () => ({
   getArtifact: vi.fn(),
   listArtifacts: vi.fn(),
+  listBackupFiles: vi.fn(),
+  prepareSelectionDownload: vi.fn(),
+  getDownloadStatus: vi.fn(),
 }))
 vi.mock('@/features/backup-jobs/api', () => ({
   getBackupJob: vi.fn(),
@@ -1323,7 +1337,6 @@ describe('file archive restore', () => {
 
   const fileWizard = <Routes><Route path="/tenants/:tenantId/backup-runs/:id/restore" element={<RestoreWizardPage />} /><Route path="/tenants/:tenantId/restores/:id" element={<p>File restore started</p>} /></Routes>
   const next = () => fireEvent.click(screen.getByRole('button', { name: /Devam et/ }))
-  const field = (name: string) => screen.getByLabelText(name)
   async function reachFileConfirmStep(overwrite = false) {
     fireEvent.click(await screen.findByRole('button', { name: /Devam et/ }))
     if (overwrite) fireEvent.click(screen.getByRole('checkbox', { name: 'Mevcut dosyaların üzerine yazmaya izin ver' }))
@@ -1433,10 +1446,23 @@ describe('file archive restore', () => {
   })
 
   it('restores only selected paths under the alternate folder and discards a check that no longer matches the settings', async () => {
+    vi.mocked(ArtifactApi.listBackupFiles).mockResolvedValue({
+      path: '',
+      items: [
+        { name: 'reports', path: 'reports', isFolder: true, sizeBytes: 4096, modifiedUtc: '2026-10-08T12:00:00Z' },
+        { name: 'notes.txt', path: 'notes.txt', isFolder: false, sizeBytes: 512, modifiedUtc: '2026-10-08T12:00:00Z' },
+        { name: 'other.txt', path: 'other.txt', isFolder: false, sizeBytes: 256, modifiedUtc: '2026-10-08T12:00:00Z' },
+      ],
+      page: 1,
+      pageSize: 100,
+      totalCount: 3,
+      skippedEntries: 0,
+    })
     renderWithClient(fileWizard, wizardUrl)
     fireEvent.click(await screen.findByRole('radio', { name: 'Seçili dosya ve klasörler' }))
     expect(screen.getByRole('button', { name: /Devam et/ })).toBeDisabled()
-    fireEvent.change(field('Geri yüklenecek göreli yollar'), { target: { value: 'reports\nnotes.txt' } })
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'reports klasörünü seç' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'notes.txt dosyasını seç' }))
     next()
     next()
     await screen.findByRole('button', { name: 'Dosyaları geri yükle' })
@@ -1446,7 +1472,8 @@ describe('file archive restore', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^← Geri/ }))
     fireEvent.click(screen.getByRole('button', { name: /^← Geri/ }))
-    fireEvent.change(field('Geri yüklenecek göreli yollar'), { target: { value: 'other.txt' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Seçimi temizle' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'other.txt dosyasını seç' }))
     next()
     next()
     await waitFor(() => expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledTimes(2))
@@ -1470,6 +1497,14 @@ describe('file archive restore', () => {
   })
 
   it('uses a new precheck key after the settings changed', async () => {
+    vi.mocked(ArtifactApi.listBackupFiles).mockResolvedValue({
+      path: '',
+      items: [{ name: 'notes.txt', path: 'notes.txt', isFolder: false, sizeBytes: 512, modifiedUtc: '2026-10-08T12:00:00Z' }],
+      page: 1,
+      pageSize: 100,
+      totalCount: 1,
+      skippedEntries: 0,
+    })
     vi.mocked(RestoreApi.startRestorePrecheck).mockRejectedValueOnce(new Error('timeout')).mockResolvedValue(passed)
     renderWithClient(fileWizard, wizardUrl)
     fireEvent.click(await screen.findByRole('button', { name: /Devam et/ }))
@@ -1478,7 +1513,7 @@ describe('file archive restore', () => {
     await screen.findByRole('button', { name: /Tekrar dene/ })
     fireEvent.click(screen.getByRole('button', { name: /^← Geri/ }))
     fireEvent.click(screen.getByRole('radio', { name: 'Seçili dosya ve klasörler' }))
-    fireEvent.change(field('Geri yüklenecek göreli yollar'), { target: { value: 'notes.txt' } })
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'notes.txt dosyasını seç' }))
     next()
     next()
     await waitFor(() => expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledTimes(2))
@@ -1546,6 +1581,51 @@ describe('file archive restore', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Devam et/ }))
     expect(await screen.findByRole('radio', { name: 'Özgün konum' })).toBeDisabled()
     expect(screen.getByRole('radio', { name: 'Alternatif konum' })).toBeChecked()
+  })
+
+  it('offers the chosen backup folders and works even when the source computer is offline, showing one alert at a time', async () => {
+    const customerOnly = { ...sampleArtifact, replicas: sampleArtifact.replicas.map(replica => ({ ...replica, storageProvider: 'local' })) }
+    vi.mocked(BackupApi.getBackup).mockResolvedValue(makeRun({ id: 'run-1', status: 'Succeeded', agentId: 'agent-1',
+      configuration: { database: 'computer', engine: 'file-system', host: '', port: null, destinations: [], files: { paths: ['Muhasebe', 'docs/rapor.txt'], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' } },
+      attempts: [{ ...makeRun().attempts[0]!, artifacts: [customerOnly] }] }))
+    renderWithClient(fileWizard, wizardUrl)
+    fireEvent.click(await screen.findByRole('radio', { name: 'Seçili dosya ve klasörler' }))
+    expect(screen.getByText('Bu yedeğin içeriği sunucudan listelenemediği için tek tek dosyalar seçilemez; yedeklenen klasörlerden seçim yapabilirsiniz.')).toBeVisible()
+    expect(screen.getByRole('checkbox', { name: 'Muhasebe' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'docs/rapor.txt' })).toBeInTheDocument()
+    expect(screen.getByRole('tree', { name: 'Dosya ve klasörler' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: /yol/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Muhasebe' }))
+    expect(screen.getByRole('button', { name: /Devam et/ })).toBeEnabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Aç: Bilgisayar klasörü' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'diger' }))
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(screen.getByRole('alert')).toHaveTextContent('Seçtiğiniz öğe yedeğin kapsamında değil. Yalnızca yedeklenen klasörlerden seçin.')
+    expect(screen.getByRole('button', { name: /Devam et/ })).toBeDisabled()
+  })
+
+  it('names the backed-up root folder without exposing the dot path', async () => {
+    const customerOnly = { ...sampleArtifact, replicas: sampleArtifact.replicas.map(replica => ({ ...replica, storageProvider: 'local' })) }
+    vi.mocked(BackupApi.getBackup).mockResolvedValue(makeRun({ id: 'run-1', status: 'Succeeded', agentId: 'agent-1',
+      configuration: { database: 'computer', engine: 'file-system', host: '', port: null, destinations: [], files: { paths: ['.'], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' } },
+      attempts: [{ ...makeRun().attempts[0]!, artifacts: [customerOnly] }] }))
+    renderWithClient(fileWizard, wizardUrl)
+    fireEvent.click(await screen.findByRole('radio', { name: 'Seçili dosya ve klasörler' }))
+    expect(screen.queryByRole('checkbox', { name: '.' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Kök klasör' }))
+    expect(screen.getByRole('button', { name: /Devam et/ })).toBeEnabled()
+  })
+
+  it('says so in plain words when more than 256 paths are chosen', async () => {
+    const items = Array.from({ length: 257 }, (_, index) => ({ name: `f${index}.txt`, path: `f${index}.txt`, isFolder: false, sizeBytes: 1, modifiedUtc: '2026-10-08T12:00:00Z' }))
+    vi.mocked(ArtifactApi.listBackupFiles).mockResolvedValue({ path: '', items, page: 1, pageSize: 100, totalCount: items.length, skippedEntries: 0 })
+    renderWithClient(fileWizard, wizardUrl)
+    fireEvent.click(await screen.findByRole('radio', { name: 'Seçili dosya ve klasörler' }))
+    expect(await screen.findByRole('checkbox', { name: 'f0.txt dosyasını seç' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Bu sayfadaki tüm öğeleri seç' }))
+    expect(screen.getByText('En fazla 256 öğe seçebilirsiniz; klasörün tamamını seçmeyi deneyin.')).toBeVisible()
+    expect(screen.getByRole('button', { name: /Devam et/ })).toBeDisabled()
   })
 })
 

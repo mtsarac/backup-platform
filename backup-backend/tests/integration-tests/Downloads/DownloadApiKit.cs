@@ -88,19 +88,34 @@ internal sealed class DownloadApiScenario : IAsyncDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return AgentWorld.ReadJson(response);
     }
-    public async Task<byte[]> EncryptAsync(string? sourceChecksum = null)
+    public Task<byte[]> EncryptAsync(string? sourceChecksum = null) => InstallArchiveAsync(Bytes, true, sourceChecksum);
+
+    public async Task<byte[]> InstallArchiveAsync(byte[] plain, bool encrypted, string? sourceChecksum = null, string? engine = null, int chunkSize = 128)
     {
         using var scope = World.Factory.Services.CreateScope();
         var key = await TenantWrapKeyStoreFacade.From(scope.ServiceProvider).EnsureActiveAsync(Backup.Backup.Setup.Tenant.Id, default);
-        using var rsa = RSA.Create();
-        rsa.ImportSubjectPublicKeyInfo(key.PublicKeySpki, out _);
-        using var ciphertext = new MemoryStream();
-        await BpeEncryptor.EncryptAsync(new MemoryStream(Bytes), ciphertext, Bytes.Length, [new BpeRecipient(BpeRecipientType.TenantWrap, key.Version, rsa)],
-            new BpeEncryptOptions(ChunkSize: 128));
-        var stored = ciphertext.ToArray();
-        ciphertext.Position = 0;
-        var recipients = await BpeDecryptor.ReadRecipientsAsync(ciphertext);
-        var wrapped = Convert.ToBase64String(Assert.Single(recipients).WrappedDek);
+        string? wrapped = null;
+        string? keyId = null;
+        int? keyVersion = null;
+        byte[] stored;
+        if (encrypted)
+        {
+            using var rsa = RSA.Create();
+            rsa.ImportSubjectPublicKeyInfo(key.PublicKeySpki, out _);
+            using var ciphertext = new MemoryStream();
+            await BpeEncryptor.EncryptAsync(new MemoryStream(plain), ciphertext, plain.Length, [new BpeRecipient(BpeRecipientType.TenantWrap, key.Version, rsa)],
+                new BpeEncryptOptions(chunkSize));
+            stored = ciphertext.ToArray();
+            ciphertext.Position = 0;
+            var recipients = await BpeDecryptor.ReadRecipientsAsync(ciphertext);
+            wrapped = Convert.ToBase64String(Assert.Single(recipients).WrappedDek);
+            keyId = key.KeyId;
+            keyVersion = key.Version;
+        }
+        else
+        {
+            stored = plain;
+        }
         var checksum = Convert.ToHexStringLower(SHA256.HashData(stored));
         await File.WriteAllBytesAsync(FilePath, stored);
         await using var context = World.Database.CreatePlatformContext();
@@ -110,8 +125,9 @@ internal sealed class DownloadApiScenario : IAsyncDisposable
         context.BackupReplicas.RemoveRange(replicas);
         await context.SaveChangesAsync();
         await context.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE backup_artifacts SET "Format" = 'v2-bpe', "EncryptionKeyId" = {key.KeyId}, "EncryptionKeyVersion" = {key.Version},
-                "EncryptionWrappedDekBase64" = {wrapped}, "SourceChecksum" = {sourceChecksum ?? Checksum}, "ArtifactChecksum" = {checksum}, "SizeBytes" = {stored.LongLength}
+            UPDATE backup_artifacts SET "Format" = {(encrypted ? "v2-bpe" : "v1-plain")}, "EncryptionKeyId" = {keyId}, "EncryptionKeyVersion" = {keyVersion},
+                "EncryptionWrappedDekBase64" = {wrapped}, "SourceChecksum" = {sourceChecksum ?? Convert.ToHexStringLower(SHA256.HashData(plain))}, "ArtifactChecksum" = {checksum}, "SizeBytes" = {stored.LongLength},
+                "SourceMetadataJson" = CASE WHEN {engine}::text IS NOT NULL THEN ("SourceMetadataJson"::jsonb || jsonb_build_object('engine', {engine}::text))::text ELSE "SourceMetadataJson" END
             WHERE "TenantId" = {tenant} AND "Id" = {Accepted.ArtifactId}
             """);
         foreach (var r in replicas)

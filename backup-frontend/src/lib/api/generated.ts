@@ -12342,6 +12342,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tenants/{tenantId}/backup-artifacts/{artifactId}/files/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    artifactId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BackupFileListRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BackupFileListResult"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/platform/tenants/{tenantId}/wrap-keys": {
         parameters: {
             query?: never;
@@ -14339,6 +14380,45 @@ export interface components {
             files?: null | components["schemas"]["BackupFileSelection"];
             encryptionPolicy?: string;
         };
+        BackupFileEntry: {
+            name: string;
+            path: string;
+            isFolder: boolean;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: date-time */
+            modifiedUtc: string;
+        };
+        BackupFileListRequest: {
+            /** @default  */
+            path: string;
+            search?: null | string;
+            /**
+             * Format: int32
+             * @default 1
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @default 100
+             */
+            pageSize: number;
+        };
+        BackupFileListResult: {
+            path: string;
+            items: components["schemas"]["BackupFileEntry"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalCount: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            skippedEntries: number;
+        };
         BackupFileSelection: {
             paths?: string[];
             includes?: string[];
@@ -16079,6 +16159,10 @@ export interface components {
             decrypted: boolean;
             /** @default false */
             direct: boolean;
+            /** Format: int32 */
+            fileCount?: null | number;
+            /** Format: int32 */
+            skippedEntries?: null | number;
         };
         PrepareDownloadRequest: {
             /** Format: uuid */
@@ -16087,6 +16171,7 @@ export interface components {
             decrypt: boolean;
             /** Format: uuid */
             shareId?: null | string;
+            paths?: null | string[];
         };
         /** @enum {unknown} */
         PublicKeyCredentialType: "public-key" | "invalid" | null;

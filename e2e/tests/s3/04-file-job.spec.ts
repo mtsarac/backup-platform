@@ -161,7 +161,7 @@ test('job detail configures multi-destination replication and retention, verifie
   await expect(page.getByText('Kopyalar sağlam', { exact: true })).toBeVisible({ timeout: 90_000 })
   await page.getByRole('tab', { name: 'Kopyalar' }).click()
   await expect(page.getByRole('tabpanel').getByText('Doğrulandı', { exact: true })).toHaveCount(2)
-  await page.getByRole('tab', { name: 'Dosya işlemleri' }).click()
+  await page.getByRole('tab', { name: 'Yedek işlemleri' }).click()
   await page.getByRole('tabpanel').getByRole('button', { name: 'Sil', exact: true }).click()
   const delDialog = page.getByRole('alertdialog')
   const delLabel = (await delDialog.locator('label').textContent())!
