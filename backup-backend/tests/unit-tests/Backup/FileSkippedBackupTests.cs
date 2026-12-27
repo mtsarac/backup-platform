@@ -335,6 +335,26 @@ public sealed class FileSkippedBackupTests
     }
 
     [Fact]
+    public async Task A_backup_where_every_file_is_locked_fails_with_the_locked_kind()
+    {
+        var root = TempDir("all-locked");
+        var source = Path.Combine(root, "source");
+        var staging = Path.Combine(root, "staging");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(staging);
+        await File.WriteAllTextAsync(Path.Combine(source, "a.txt"), "held");
+        await File.WriteAllTextAsync(Path.Combine(source, "b.txt"), "held");
+        try
+        {
+            var provider = new FileSystemBackupProvider([], null, (_, _) => throw new IOException("locked", 11));
+            var failure = await Assert.ThrowsAsync<FileAccessFailureException>(() =>
+                provider.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default));
+            Assert.Equal(FileFailureKind.Locked, failure.Kind);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task At_most_one_source_file_is_open_at_a_time()
     {
         var root = TempDir("single-open");

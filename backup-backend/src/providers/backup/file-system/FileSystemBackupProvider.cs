@@ -223,10 +223,17 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                     if (!covered.Contains(selection))
                         throw new FileNotFoundException("A selected source does not exist or matches no included entries.");
                 if (copiedFiles == 0 && skipped.Count > 0 || skipped.Count > copiedFiles)
-                    throw new FileAccessFailureException(copiedFiles == 0 ? FileFailureKind.AccessDenied : FileFailureKind.Other,
-                        skipped[0].RelativePath,
-                        (copiedFiles == 0 ? "No source files could be read: " : "More files were left out of the backup than were read: ")
-                        + DominantReason(skipped));
+                {
+                    var dominant = DominantReason(skipped);
+                    var failureKind = copiedFiles > 0 ? FileFailureKind.Other : dominant switch
+                    {
+                        "Locked" => FileFailureKind.Locked,
+                        "AccessDenied" => FileFailureKind.AccessDenied,
+                        _ => FileFailureKind.Other
+                    };
+                    throw new FileAccessFailureException(failureKind, skipped[0].RelativePath,
+                        (copiedFiles == 0 ? "No source files could be read: " : "More files were left out of the backup than were read: ") + dominant);
+                }
                 var manifest = new FileBackupManifest(1, DateTimeOffset.UtcNow, source.SourceReference, entries, skipped);
                 await using (var stream = archive.CreateEntry(ManifestName, CompressionLevel.Optimal).Open())
                     await JsonSerializer.SerializeAsync(stream, manifest, FileBackupJsonContext.Default.FileBackupManifest, cancellationToken).ConfigureAwait(false);
