@@ -526,7 +526,7 @@ public sealed class FileSystemErrorHandlingTests
         Assert.False(BackupInputValidation.IsValidCompletion(request, fileConfig, BackupTypes.Full));
         Assert.False(BackupInputValidation.IsValidCompletion(request with { Status = "Succeeded", FailureCode = null }, postgresConfig, BackupTypes.Full));
         Assert.False(BackupInputValidation.ValidSkippedEntry(new("../escape.txt", "AccessDenied"), "linux"));
-        Assert.False(BackupInputValidation.ValidSkippedEntry(new("docs/\u202Ea.txt", "AccessDenied"), "linux"));
+        Assert.True(BackupInputValidation.ValidSkippedEntry(new("docs/\u202Ea.txt", "AccessDenied"), "linux"));
         Assert.False(BackupInputValidation.ValidSkippedEntry(new("docs/a.txt", "Unexpected"), "linux"));
     }
 

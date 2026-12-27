@@ -10,7 +10,6 @@ public static class BackupEntryNames
         {
             var character = path[index];
             if (char.IsControl(character)) return false;
-            if (character is >= '\u202A' and <= '\u202E' or >= '\u2066' and <= '\u2069') return false;
             if (char.IsHighSurrogate(character) && index + 1 < path.Length && char.IsLowSurrogate(path[index + 1])) { index++; continue; }
             if (char.IsSurrogate(character)) return false;
         }

@@ -224,17 +224,20 @@ public sealed class FileSystemBackupProviderTests
             await File.WriteAllTextAsync(Path.Combine(sourceDir, "Fotoğraflar 📷", "a.jpg"), "photo");
             await File.WriteAllTextAsync(Path.Combine(sourceDir, "12:30.log"), "colon");
             await File.WriteAllTextAsync(Path.Combine(sourceDir, "back\\slash.txt"), "backslash");
+            await File.WriteAllTextAsync(Path.Combine(sourceDir, "bidi \u202Eexe.txt"), "bidi");
             var sut = new FileSystemBackupProvider([], null);
             var (manifest, archivePath) = await sut.CreateBackupAsync(new FileSystemBackupSource(sourceDir, ["**"], []), stagingDir, null, CancellationToken.None);
             Assert.Empty(manifest.Skipped ?? []);
             Assert.Contains(manifest.Files, f => f.RelativePath == "rapor 📷.txt");
             Assert.Contains(manifest.Files, f => f.RelativePath == "Fotoğraflar 📷/a.jpg");
+            Assert.Contains(manifest.Files, f => f.RelativePath == "bidi \u202Eexe.txt");
             await sut.InspectAsync(archivePath, default, true);
             await sut.RestoreAsync(archivePath, restoreDir, overwrite: true, selectedFiles: null, null, CancellationToken.None);
             Assert.Equal("report", await File.ReadAllTextAsync(Path.Combine(restoreDir, "rapor 📷.txt")));
             Assert.Equal("photo", await File.ReadAllTextAsync(Path.Combine(restoreDir, "Fotoğraflar 📷", "a.jpg")));
             Assert.Equal("colon", await File.ReadAllTextAsync(Path.Combine(restoreDir, "12:30.log")));
             Assert.Equal("backslash", await File.ReadAllTextAsync(Path.Combine(restoreDir, "back\\slash.txt")));
+            Assert.Equal("bidi", await File.ReadAllTextAsync(Path.Combine(restoreDir, "bidi \u202Eexe.txt")));
         }
         finally
         {
