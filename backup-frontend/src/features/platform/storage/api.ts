@@ -37,6 +37,7 @@ export function updateQuotaPolicy(policyId: string, input: QuotaPolicyInput) {
 }
 
 export type StorageArea = components['schemas']['StorageAreaView']
+export type MountedStorageFolder = components['schemas']['StorageAreaMountedFolderView']
 export type StorageAreaWorkspace = components['schemas']['StorageAreaWorkspaceView']
 export type WorkspaceMove = components['schemas']['WorkspaceMoveView']
 
@@ -48,6 +49,10 @@ export interface WorkspaceMoveRequest {
 
 export function getStorageAreas(signal?: AbortSignal) {
   return apiRequest<components['schemas']['StorageAreaListResponse']>('platform/storage/areas', { signal })
+}
+
+export function getMountedStorageFolders(signal?: AbortSignal) {
+  return apiRequest<components['schemas']['StorageAreaMountedFolderListResponse']>('platform/storage/areas/mounted-folders', { signal })
 }
 
 export function createStorageArea(input: components['schemas']['StorageAreaRequest']) {

@@ -44,6 +44,7 @@ const actionLabels: Record<string, string> = {
   get 'storage_move.started'() { return tx("Çalışma alanı taşıma başlatıldı") },
   get 'storage_move.committed'() { return tx("Çalışma alanı taşıması tamamlandı ve bağlantı değiştirildi") },
   get 'storage_move.completed'() { return tx("Çalışma alanı taşıması bitirildi") },
+  get 'file_browse.directory_created'() { return tx("Bilgisayarda klasör oluşturuldu") },
   get 'storage_move.failed'() { return tx("Çalışma alanı taşıması başarısız oldu") },
   get 'storage_move.cleanup_failed'() { return tx("Çalışma alanı taşıma temizliği başarısız oldu") },
   get 'storage_move.cleanup_retried'() { return tx("Çalışma alanı taşıma temizliği yeniden denendi") },

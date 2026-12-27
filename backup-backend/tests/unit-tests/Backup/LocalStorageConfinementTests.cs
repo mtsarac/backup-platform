@@ -63,6 +63,22 @@ public sealed class LocalStorageConfinementTests
         }
     }
 
+    [LinuxFact]
+    public async Task A_confined_write_on_linux_succeeds_inside_the_root()
+    {
+        var (parent, root, _) = Directories();
+        try
+        {
+            var provider = new GuardedProvider(root, () => () => { });
+            Assert.Null(await WriteAsync(provider, "sub/object.bin"));
+            Assert.True(File.Exists(Path.Combine(root, "sub", "object.bin")));
+        }
+        finally
+        {
+            Directory.Delete(parent, recursive: true);
+        }
+    }
+
     [WindowsFact]
     public async Task A_root_replaced_by_a_junction_after_approval_is_refused_at_write_time()
     {
