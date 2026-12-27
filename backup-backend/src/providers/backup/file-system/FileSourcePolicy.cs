@@ -156,7 +156,6 @@ public sealed class FileSourcePolicy
         var handle = Windows.OpenBackupHandle(path);
         try
         {
-            // VSS shadow-copy device paths are immutable and cannot be resolved by GetFinalPathNameByHandle.
             if (!path.StartsWith(@"\\?\GLOBALROOT\Device\", StringComparison.OrdinalIgnoreCase))
             {
                 var final = Windows.FinalPath(handle);
