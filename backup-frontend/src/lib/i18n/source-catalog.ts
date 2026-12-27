@@ -4390,4 +4390,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "{0} boş": { tr: "{0} boş", en: "{0} free" },
   "Klasörün bulunduğu kaynak": { tr: "Klasörün bulunduğu kaynak", en: "Source of the folder" },
   "Başka bir klasöre yazmak için yönetici kurulumda izin verir.": { tr: "Başka bir klasöre yazmak için yönetici kurulumda izin verir.", en: "To write to another folder, the administrator grants it during installation." },
+  "Dosyalar yedeklendikleri yere geri konur. Ajanın o klasöre yazma izni olmalıdır; izin yoksa kurulumda --write-roots DIR ile verilir.": { tr: "Dosyalar yedeklendikleri yere geri konur. Ajanın o klasöre yazma izni olmalıdır; izin yoksa kurulumda --write-roots DIR ile verilir.", en: "Files are restored to their original location. The agent must have write permission there; otherwise grant it during installation with --write-roots DIR." },
+  "Dosyalar ajanın hazır geri yükleme klasörüne konur; yedeklendikleri yerdeki dosyalara dokunulmaz. Yönetici dosyaları buradan taşır.": { tr: "Dosyalar ajanın hazır geri yükleme klasörüne konur; yedeklendikleri yerdeki dosyalara dokunulmaz. Yönetici dosyaları buradan taşır.", en: "Files are placed in the agent's ready restore folder; files at their original location are untouched. An administrator moves them from there." },
+  "Bu konuma yazılamaz.": { tr: "Bu konuma yazılamaz.", en: "This location cannot be written to." },
 }

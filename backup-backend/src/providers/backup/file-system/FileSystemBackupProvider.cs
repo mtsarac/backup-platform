@@ -72,7 +72,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                             var (stream, stat) = policy.OpenRead(path);
                             using (stream) bytes = checked(bytes + stat.SizeBytes);
                         }
-                        catch (UnauthorizedAccessException) { }
+                        catch (NonRegularFileException) { }
                     }
                 }
                 catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
@@ -168,8 +168,8 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                         {
                             (input, before) = policy.OpenRead(path);
                         }
-                        catch (UnauthorizedAccessException) { continue; }
-                        catch (Exception ex) when (ex is IOException && ex is not FileAccessFailureException)
+                        catch (NonRegularFileException) { continue; }
+                        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
                         {
                             throw WrapFileAccessFailure(ex, relative, "A source file could not be read.");
                         }

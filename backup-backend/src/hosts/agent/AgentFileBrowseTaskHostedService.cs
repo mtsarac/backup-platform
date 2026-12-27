@@ -1,5 +1,6 @@
 using BackupPlatform.Agent.Core.Tasks;
 using BackupPlatform.Contracts.Files;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 
 namespace BackupPlatform.Agent.Host;
@@ -9,7 +10,7 @@ internal sealed class AgentFileBrowseTaskHostedService(FileBrowseTaskWorker work
     protected override Task ExecuteAsync(CancellationToken stoppingToken) => worker.RunAsync(stoppingToken);
 }
 
-internal sealed class AgentFileBrowseHandler(BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser browser) : IFileBrowseHandler
+internal sealed class AgentFileBrowseHandler(BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser browser, IConfiguration? configuration = null) : IFileBrowseHandler
 {
     public Task<FileBrowseCompletion> HandleAsync(FileBrowseTaskRequest request, CancellationToken cancellationToken)
     {
@@ -17,6 +18,10 @@ internal sealed class AgentFileBrowseHandler(BackupPlatform.BackupProviders.File
         {
             if (request.Kind == FileBrowseKinds.Roots)
             {
+                var staging = configuration?["Agent:Backup:Staging:AgentDirectory"];
+                var state = !OperatingSystem.IsWindows() && staging is not null ? Path.GetDirectoryName(Path.GetFullPath(staging)) : null;
+                var readyStorage = state is not null ? Path.Combine(state, "storage") : null;
+                var readyRestore = state is not null ? Path.Combine(state, "restored") : null;
                 FileBrowseEntry[] entries = browser.Roots.Where(root => root.IsAvailable)
                     .Select(root => new FileBrowseEntry
                     {
@@ -26,7 +31,9 @@ internal sealed class AgentFileBrowseHandler(BackupPlatform.BackupProviders.File
                         FullPath = root.FullPath,
                         CanWrite = root.CanWrite,
                         TotalBytes = root.TotalBytes,
-                        FreeBytes = root.FreeBytes
+                        FreeBytes = root.FreeBytes,
+                        ReadyStoragePath = readyStorage,
+                        ReadyRestorePath = readyRestore
                     }).ToArray();
                 return Task.FromResult(new FileBrowseCompletion { Succeeded = true, Entries = entries });
             }

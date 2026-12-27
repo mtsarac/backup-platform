@@ -6,7 +6,7 @@ namespace BackupPlatform.BackupProviders.FileSystem;
 public sealed record FileSystemRoot(string RootDirectory, SnapshotKind? SnapshotKind = null, string? SnapshotSource = null,
     string SnapshotRelativePath = ".", string? LvmSize = null, IReadOnlyList<string>? ExcludedPaths = null);
 
-public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSystemRoot> roots, FileSystemBackupProvider archives, TimeProvider time, double stagingSpaceMultiplier = 2.0)
+public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSystemRoot> roots, FileSystemBackupProvider archives, TimeProvider time, double stagingSpaceMultiplier = 2.0, string? readyRestoreDirectory = null)
     : IDatabaseBackupProvider, IDatabaseRestoreProvider
 {
     public DatabaseEngineId Engine { get; } = new("file-system");
@@ -27,6 +27,9 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         cancellationToken.ThrowIfCancellationRequested();
         var report = CheckSource(connection, credential, request.DatabaseName);
         var items = report.Items.ToList();
+        if (!OperatingSystem.IsWindows() && Environment.UserName.StartsWith("backup-agent", StringComparison.Ordinal) && !HasBackupReadCapability())
+            items.Add(new("file-system.capability", BackupPreCheckStatus.Failed, "agent-capability-missing",
+                "This agent cannot read every file on the computer. Install the agent again.", BackupFailureCause.InvalidConfiguration));
         if (request.Staging is not { Kind: StagingMappingKind.SameHost } staging || !new AgentStagingDirectory(staging.AgentDirectory).Inspect().CanWrite)
             items.Add(new("file-system.staging", BackupPreCheckStatus.Failed, "staging-invalid", "File backups require writable same-host staging.", BackupFailureCause.StagingInvalid));
         else if (report.CanProceed && request.Files is { } selection)
@@ -119,7 +122,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         if (request.Mode == DatabaseRestoreMode.IsolatedVerification)
             return Task.FromResult(Failed("unsupported", "File archives are verified by their manifest; database verification mode does not apply."));
         return Task.FromResult(CheckRestoreTarget(CheckSource(connection, credential, request.DatabaseName, forRestore: true),
-            roots[request.DatabaseName].RootDirectory, request.Files, null, request.Mode == DatabaseRestoreMode.ReplaceExistingDatabase));
+            request.Files, null, request.Mode == DatabaseRestoreMode.ReplaceExistingDatabase, roots[request.DatabaseName]));
     }
 
     public async Task<RestoreInspectionResult> InspectBackupAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, RestoreInspectionRequest request, CancellationToken cancellationToken)
@@ -152,8 +155,8 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         cancellationToken.ThrowIfCancellationRequested();
         var report = request.Mode == DatabaseRestoreMode.IsolatedVerification ? Failed("unsupported", "Database verification mode is unavailable for file archives.")
             : CheckRestoreTarget(CheckSource(connection, credential, request.DatabaseName, forRestore: true),
-                roots[request.DatabaseName].RootDirectory, request.Files, request.Inspection.SourceFolders,
-                request.Mode == DatabaseRestoreMode.ReplaceExistingDatabase);
+                request.Files, request.Inspection.SourceFolders,
+                request.Mode == DatabaseRestoreMode.ReplaceExistingDatabase, roots[request.DatabaseName]);
         return Task.FromResult(new RestorePlanResult(report, report.CanProceed ? new([], new(Instance, null, null, false, null)) : null));
     }
 
@@ -169,9 +172,11 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             var path = request.Steps[0].AgentFile?.Value ?? throw new ArgumentException("Agent staging is required.");
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(request.RestoreTimeout);
-            await archives.RestoreAsync(path, root.RootDirectory, request.Mode == DatabaseRestoreMode.ReplaceExistingDatabase, request.Files?.Paths,
+            var targetDirectory = RestoreTargetRoot(root, request.Files);
+            var targetRelative = RestoreTargetRelative(request.Files);
+            await archives.RestoreAsync(path, targetDirectory, request.Mode == DatabaseRestoreMode.ReplaceExistingDatabase, request.Files?.Paths,
                 new InlineProgress<long>(bytes => progress?.Report(new(RestoreExecutionStage.Restoring, null, bytes, null, clock.GetUtcNow()))), deadline.Token,
-                request.Files?.RelativeDirectory ?? "").ConfigureAwait(false);
+                targetRelative).ConfigureAwait(false);
             return new(DatabaseRestoreStatus.Succeeded, null, DatabaseRestoreTargetState.Online, "Restored", started, clock.GetUtcNow(), started, clock.GetUtcNow(), [], []);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or OperationCanceledException or InvalidOperationException or PlatformNotSupportedException or AggregateException or System.Text.Json.JsonException)
@@ -187,16 +192,45 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         }
     }
 
-    private BackupPreCheckReport CheckRestoreTarget(BackupPreCheckReport report, string rootDirectory, FileRestoreSelection? files,
-        IReadOnlyList<string>? manifestFolders, bool allowOverwriteFile)
+    public static bool HasBackupReadCapability()
+    {
+        if (OperatingSystem.IsWindows()) return true;
+        try
+        {
+            foreach (var line in File.ReadLines("/proc/self/status"))
+            {
+                if (!line.StartsWith("CapEff:", StringComparison.Ordinal)) continue;
+                return (Convert.ToUInt64(line["CapEff:".Length..].Trim(), 16) & (1UL << 21)) != 0;
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException) { }
+        return false;
+    }
+
+    private string RestoreTargetRoot(FileSystemRoot root, FileRestoreSelection? files)
+    {
+        var relative = files?.RelativeDirectory ?? "";
+        return relative == "@ready-restore" || relative.StartsWith("@ready-restore/", StringComparison.Ordinal)
+            ? readyRestoreDirectory ?? throw new InvalidOperationException("The agent has no ready restore folder; install the agent again.")
+            : root.RootDirectory;
+    }
+
+    private static string RestoreTargetRelative(FileRestoreSelection? files)
+    {
+        var relative = files?.RelativeDirectory ?? "";
+        return relative == "@ready-restore" || relative.StartsWith("@ready-restore/", StringComparison.Ordinal)
+            ? relative["@ready-restore".Length..].TrimStart('/') : relative;
+    }
+
+    private BackupPreCheckReport CheckRestoreTarget(BackupPreCheckReport report, FileRestoreSelection? files,
+        IReadOnlyList<string>? manifestFolders, bool allowOverwriteFile, FileSystemRoot root)
     {
         if (!report.CanProceed) return report;
         var items = report.Items.ToList();
         try
         {
-            var relativeDirectory = files?.RelativeDirectory ?? "";
             var chosen = files?.Paths is { Count: > 0 } paths ? paths : files?.SourcePaths ?? [];
-            archives.CheckRestoreTargetPathsWritable(rootDirectory, relativeDirectory, chosen, manifestFolders, allowOverwriteFile: allowOverwriteFile);
+            archives.CheckRestoreTargetPathsWritable(RestoreTargetRoot(root, files), RestoreTargetRelative(files), chosen, manifestFolders, allowOverwriteFile: allowOverwriteFile);
             items.Add(new("file-system.target-writable", BackupPreCheckStatus.Passed, "target-writable", "The restore target folder is writable."));
         }
         catch (FileAccessFailureException error)

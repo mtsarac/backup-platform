@@ -42,7 +42,7 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
   const [executionFailure, setExecutionFailure] = useState<Failure | null>(null)
   const precheckKey = useIdempotencyKey()
   const executionKey = useIdempotencyKey()
-  const pending = useRef(false)
+  const pending = useRef<string | null>(null)
   const mounted = useRef(true)
   const startPrecheck = useStartRestorePrecheck()
   const startRestore = useStartRestore()
@@ -50,15 +50,15 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
 
   const original = location === 'original'
   const targetReference = targets.sourceDatabase
-  const alternateDirectory = targets.agents.find(agent => agent.agentId === agentId)?.platform === 'Windows'
-    ? 'restored' : 'var/lib/backup-platform-agent/restored';
-  const relativeDirectory = original ? '' : alternateDirectory
+  const relativeDirectory = original ? '' : '@ready-restore'
   const request = {
     agentId, target: localTarget, databaseName: targetReference,
     mode: overwrite ? 'ReplaceExistingDatabase' as const : 'NewDatabase' as const,
     options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: scope === 'all' ? null : paths, relativeDirectory } },
   }
   const fingerprint = JSON.stringify(request)
+  const fingerprintRef = useRef(fingerprint)
+  fingerprintRef.current = fingerprint
   const current = precheck?.fingerprint === fingerprint
   const executionFingerprint = JSON.stringify([fingerprint, precheck?.data.id])
   const precheckError = precheckFailure?.fingerprint === fingerprint ? precheckFailure.error : null
@@ -68,37 +68,46 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
   const failed = result?.status === 'Failed' || result?.result?.preCheck?.some(item => item.status === 'Failed') === true
   const passed = result?.purpose === 'Precheck' && result.status === 'Succeeded' && !failed
   const agent = targets.agents.find(item => item.agentId === agentId)
+  const originalRightIssue = original && failed && result
+    ? result.result?.preCheck?.find(item => item.status === 'Failed')?.message ?? tx('Bu konuma yazılamaz.')
+    : undefined
   const eligible = Boolean(artifact.state === 'Available' && agent?.canRestore && agent.canPrecheck && agent.sourceEligible && (!original || agent.agentId === originalAgent?.agentId))
   const pathsValid = scope === 'all' || validFilePaths(paths)
   const valid = eligible && pathsValid
   const confirming = confirmFor === fingerprint
 
   async function check(fresh = false) {
-    if (!valid || pending.current) return
+    if (!valid || pending.current === fingerprint) return
     if (fresh) precheckKey.reset()
     const attempt = { fingerprint, variables: { artifactId: artifact.id, request, idempotencyKey: precheckKey.keyFor(request) } }
     executionKey.reset()
     setPrecheck(null)
     setPrecheckFailure(null)
     setExecutionFailure(null)
-    pending.current = true
+    pending.current = fingerprint
     try {
       const data = await startPrecheck.mutateAsync(attempt.variables)
       precheckKey.settle()
-      if (!mounted.current) return
+      if (!mounted.current || attempt.fingerprint !== fingerprintRef.current) return
       setPrecheck({ fingerprint: attempt.fingerprint, data })
     } catch (error) {
       precheckKey.settle(error)
-      if (mounted.current) setPrecheckFailure({ fingerprint: attempt.fingerprint, error })
-    } finally { pending.current = false }
+      if (mounted.current && attempt.fingerprint === fingerprintRef.current) setPrecheckFailure({ fingerprint: attempt.fingerprint, error })
+    } finally { if (pending.current === fingerprint) pending.current = null }
   }
+  const originalCheckedFor = useRef<string | null>(null)
+  useEffect(() => {
+    if (location !== 'original' || step !== 'where' || !valid || originalCheckedFor.current === fingerprint) return
+    originalCheckedFor.current = fingerprint
+    void check()
+  }, [location, step, valid, fingerprint])
 
   async function restore() {
-    if (!valid || !passed || !current || !precheck || pending.current) return
+    if (!valid || !passed || !current || !precheck || pending.current !== null) return
     const executionRequest = { ...request, precheckId: precheck.data.id, ...(overwrite ? { confirmOverwrite: targetReference } : {}) }
     const attempt = { fingerprint: executionFingerprint, variables: { artifactId: artifact.id, idempotencyKey: executionKey.keyFor(executionRequest), request: executionRequest } }
     setExecutionFailure(null)
-    pending.current = true
+    pending.current = executionFingerprint
     try {
       const data = await startRestore.mutateAsync(attempt.variables)
       executionKey.settle()
@@ -106,7 +115,7 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
     } catch (error) {
       executionKey.settle(error)
       if (mounted.current) setExecutionFailure({ fingerprint: attempt.fingerprint, error })
-    } finally { pending.current = false }
+    } finally { if (pending.current === executionFingerprint) pending.current = null }
   }
 
   const shownStep = confirming && passed ? 'confirm' : step
@@ -139,8 +148,8 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
 
     {shownStep === 'where' && <FileRestoreTargetStep
       instancePrefix={id} originalAgent={originalAgent} original={original} overwrite={overwrite}
-      precheckError={precheckError} precheckRetryable={isUncertainError(precheckError)} precheckStarting={startPrecheck.isPending} restoreStarting={startRestore.isPending}
-      canCheck={valid && !checking} checkPanel={checkPanel} precheckBlocked={Boolean(checking && failed)}
+      precheckError={precheckError} precheckRetryable={isUncertainError(precheckError)} precheckStarting={startPrecheck.isPending && confirming} restoreStarting={startRestore.isPending}
+      canCheck={valid && !checking} checkPanel={checkPanel} precheckBlocked={Boolean(checking && failed)} originalRightIssue={originalRightIssue}
       onLocationChange={(next) => {
         setLocation(next)
         if (next === 'original' && originalAgent) setAgentId(originalAgent.agentId)
@@ -151,7 +160,7 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
 
     {shownStep === 'confirm' && <FileRestoreConfirmStep
       agent={agent} agentId={agentId} original={original} name={targetReference}
-      scope={scope} paths={paths} overwrite={overwrite} precheckData={result} precheckPassed={passed} precheckStarting={startPrecheck.isPending} restoreStarting={startRestore.isPending}
+      scope={scope} paths={paths} overwrite={overwrite} precheckData={result} precheckPassed={passed} precheckStarting={startPrecheck.isPending && confirming} restoreStarting={startRestore.isPending}
       executionError={executionError} executionRetryable={isUncertainError(executionError)} eligible={eligible}
       onRecheck={() => void check(true)} onBack={() => setConfirmFor(null)} onStart={() => void restore()}
     />}

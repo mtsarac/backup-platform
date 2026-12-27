@@ -54,8 +54,7 @@ export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = fa
   const rootEntries = roots.data?.status === 'completed' ? roots.data.entries ?? [] : []
   const root = rootEntries.find(entry => entry.relativePath === reference)
   const rootPath = root?.fullPath ?? ''
-  const readyPath = requireWritable && root && rootPath && !isWindows
-    ? joinAbsolutePath(rootPath, 'var/lib/backup-platform-agent/storage', isWindows) : null
+  const readyPath = requireWritable ? root?.readyStoragePath ?? null : null
 
   useEffect(() => {
     if (!readyPath || selected !== null) return
@@ -122,10 +121,9 @@ export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = fa
     {readyPath && <button type="button" onClick={() => { setSelected(readyPath); setSelectedRelativePath(''); onPick(readyPath) }}
       className={cn('flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm',
         selected === readyPath ? 'border-primary bg-muted font-medium' : 'border-border hover:bg-muted/50')}>
-      <span className="flex items-center gap-2"><Folder aria-hidden="true" className="size-4" />{tx('Hazır klasör')}</span>
-      <span className="text-muted-foreground">{root?.freeBytes != null ? tx('{0} boş', { '0': formatBytes(root.freeBytes) }) : undefined}</span>
+      <span className="flex items-center gap-2"><Folder aria-hidden="true" className="size-4" />{tx('Hazır klasör')}{root?.freeBytes != null ? `, ${tx('{0} boş', { '0': formatBytes(root.freeBytes) })}` : ''}</span>
     </button>}
-    <SearchablePicker label={tx(requireWritable ? 'Klasörün bulunduğu kaynak' : 'Disk')} placeholder={tx(requireWritable ? 'Kaynak seçin' : 'Disk seçin')} disabled={roots.isPending || createDirectory.isPending}
+    <SearchablePicker label={tx('Disk')} placeholder={tx('Disk seçin')} disabled={roots.isPending || createDirectory.isPending}
       options={rootEntries.map(entry => ({
         value: entry.relativePath ?? '',
         label: rootLabel(entry),

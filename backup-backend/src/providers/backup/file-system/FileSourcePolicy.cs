@@ -4,6 +4,7 @@ using Microsoft.Win32.SafeHandles;
 namespace BackupPlatform.BackupProviders.FileSystem;
 
 public sealed record FileSourceStat(long SizeBytes, DateTimeOffset LastWriteTimeUtc, UnixFileMode? UnixMode);
+public sealed class NonRegularFileException(string message) : UnauthorizedAccessException(message);
 
 public sealed class FileSourcePolicy
 {
@@ -116,6 +117,11 @@ public sealed class FileSourcePolicy
                 RequireRegular(opened);
                 if (_identities.Contains(Identity(opened)))
                     throw new UnauthorizedAccessException("The path is excluded from the file source.");
+                if (Unix.Flock(handle, 2 | 4) != 0)
+                {
+                    var code = Marshal.GetLastPInvokeError();
+                    if (code is 11 or 35) throw new IOException("The source file is locked by another process.", code);
+                }
                 return (new FileStream(handle, FileAccess.Read, 1, isAsync: false), StatOf(opened));
             }
             catch
@@ -204,7 +210,7 @@ public sealed class FileSourcePolicy
     private static void RequireRegular(Unix.Statx status)
     {
         if ((status.Mode & 0xf000) != RegularMode)
-            throw new UnauthorizedAccessException("Only regular files can be read from a file source.");
+            throw new NonRegularFileException("Only regular files can be read from a file source.");
     }
 
     private static (long Dev, long Ino) Identity(Unix.Statx status) => (((long)status.DevMajor << 32) | status.DevMinor, status.Ino);
@@ -243,6 +249,7 @@ public sealed class FileSourcePolicy
         [DllImport("libc", EntryPoint = "openat", SetLastError = true)] internal static extern int OpenAt(SafeFileHandle directory, string path, int flags, uint mode);
         [DllImport("libc", EntryPoint = "statx", SetLastError = true)] internal static extern int StatX(SafeFileHandle directory, string path, int flags, uint mask, out Statx status);
         [DllImport("libc", EntryPoint = "faccessat", SetLastError = true)] internal static extern int FaccessAt(int directory, string path, int mode, int flags);
+        [DllImport("libc", EntryPoint = "flock", SetLastError = true)] internal static extern int Flock(SafeFileHandle fd, int operation);
     }
 
     private static class Windows

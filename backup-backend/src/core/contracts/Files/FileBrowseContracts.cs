@@ -106,6 +106,8 @@ public sealed record FileBrowseEntry
     public bool CanWrite { get; init; }
     public long? TotalBytes { get; init; }
     public long? FreeBytes { get; init; }
+    public string? ReadyStoragePath { get; init; }
+    public string? ReadyRestorePath { get; init; }
 }
 
 public sealed record FileBrowseCompletion

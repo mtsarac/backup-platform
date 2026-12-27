@@ -15395,6 +15395,8 @@ export interface components {
             totalBytes?: null | number;
             /** Format: int64 */
             freeBytes?: null | number;
+            readyStoragePath?: null | string;
+            readyRestorePath?: null | string;
         };
         FileBrowseStatus: {
             /** Format: uuid */

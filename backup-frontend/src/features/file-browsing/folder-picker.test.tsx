@@ -158,7 +158,7 @@ it('never shows a symbolic link and explains a root without an absolute path', a
 })
 it('preselects the ready writable folder, disables folders without the right and leaves unknown folders selectable', async () => {
   vi.mocked(useFileBrowse).mockImplementation((_agentId, input) => {
-    if (input.roots) return browse({ data: { status: 'completed', entries: [{ name: 'Computer', relativePath: 'computer', fullPath: '/', isDirectory: true, totalBytes: 2_000_000_000, freeBytes: 1_200_000_000 }] } })
+    if (input.roots) return browse({ data: { status: 'completed', entries: [{ name: 'Computer', relativePath: 'computer', fullPath: '/', isDirectory: true, totalBytes: 2_000_000_000, freeBytes: 1_200_000_000, readyStoragePath: '/var/lib/backup-platform-agent/storage' }] } })
     if (input.reference !== 'computer') return browse({ data: { status: 'completed', entries: [] } })
     if (input.relativePath === '') return browse({ data: { status: 'completed', entries: [
       { name: 'etc', relativePath: 'etc', isDirectory: true, canWrite: false },
@@ -173,7 +173,7 @@ it('preselects the ready writable folder, disables folders without the right and
       <FolderPicker agentId="agent-a" isWindows={false} requireWritable onPick={picked} />
     </QueryClientProvider>,
   )
-  await userEvent.click(screen.getByRole('combobox', { name: 'Klasörün bulunduğu kaynak' }))
+  await userEvent.click(screen.getByRole('combobox', { name: 'Disk' }))
   await userEvent.click(await screen.findByRole('option', { name: /Bilgisayar/ }))
   expect(picked).toHaveBeenLastCalledWith('/var/lib/backup-platform-agent/storage')
   expect(screen.getByRole('button', { name: /Hazır klasör/ }).textContent).toContain('boş')

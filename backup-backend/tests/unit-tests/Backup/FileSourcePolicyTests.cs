@@ -34,7 +34,7 @@ public sealed class FileSourcePolicyTests
             Assert.False(policy.IsAllowed(Path.Combine(excluded, "secret.txt")));
             Assert.Throws<UnauthorizedAccessException>(() => policy.OpenRead(Path.Combine(excluded, "secret.txt")));
             Assert.Throws<UnauthorizedAccessException>(() => policy.OpenRead(link));
-            Assert.Throws<UnauthorizedAccessException>(() => policy.OpenRead(fifo));
+            Assert.Throws<NonRegularFileException>(() => policy.OpenRead(fifo));
             var (stream, stat) = policy.OpenRead(outside);
             using (stream)
             {
@@ -123,9 +123,12 @@ public sealed class FileSourcePolicyTests
                 var path = Path.Combine(root, name);
                 File.WriteAllText(path, name);
                 SetMode(path, mode);
-                var (_, stat) = policy.OpenRead(path);
-                Assert.Equal(mode, stat.UnixMode);
-                Assert.InRange(stat.LastWriteTimeUtc, DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddMinutes(1));
+                var (stream, stat) = policy.OpenRead(path);
+                using (stream)
+                {
+                    Assert.Equal(mode, stat.UnixMode);
+                    Assert.InRange(stat.LastWriteTimeUtc, DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddMinutes(1));
+                }
             }
             var (manifest, archive) = await provider.CreateBackupAsync(new FileSystemBackupSource(root, ["**"], []), staging, null, default);
             foreach (var entry in manifest.Files)
