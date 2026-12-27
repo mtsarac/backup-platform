@@ -298,11 +298,10 @@ bash "$script_dir/uninstall-agent.sh" --remove-identity
 rm /etc/systemd/system/backup-platform-agent.service.d/installer-test.conf
 printf 'Installer acceptance passed: unprivileged service, secure store, refused upgrade, preserved state, no enrollment side effect, uninstall with and without identity purge, isolated second instance.\n'
 if [[ ${1:-} == --write-roots && $# -eq 2 ]]; then
-  payload=$2
   unused=11111111111111111111111111111111.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
   refuses() {
     local expected=$1; shift
-    if output=$(WRITE_ROOT_TEST=1 INSTANCE= bash "$script_dir/install-agent.sh" --server https://example.invalid --token "$unused" "$@" 2>&1); then
+    if output=$(WRITE_ROOT_TEST=1 INSTANCE="" bash "$script_dir/install-agent.sh" --server https://example.invalid --token "$unused" "$@" 2>&1); then
       printf 'Installer accepted an unsafe --write-roots value (%s).\n' "$expected" >&2; exit 1
     fi
     [[ $output == *"$expected"* ]] || { printf 'Expected "%s", got: %s\n' "$expected" "$output" >&2; exit 1; }
