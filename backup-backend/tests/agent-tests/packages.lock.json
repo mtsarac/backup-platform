@@ -197,7 +197,8 @@
         "dependencies": {
           "BackupPlatform.BackupProviders.Abstractions": "[1.0.0, )",
           "BackupPlatform.Contracts": "[1.0.0, )",
-          "BackupPlatform.SnapshotProviders.Abstractions": "[1.0.0, )"
+          "BackupPlatform.SnapshotProviders.Abstractions": "[1.0.0, )",
+          "BackupPlatform.StorageProviders.Abstractions": "[1.0.0, )"
         }
       },
       "backupplatform.backupproviders.mssql": {

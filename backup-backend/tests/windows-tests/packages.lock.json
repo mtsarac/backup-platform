@@ -122,6 +122,7 @@
           "BackupPlatform.BackupProviders.Abstractions": "[1.0.0, )",
           "BackupPlatform.Contracts": "[1.0.0, )",
           "BackupPlatform.SnapshotProviders.Abstractions": "[1.0.0, )",
+          "BackupPlatform.StorageProviders.Abstractions": "[1.0.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )"
         }
       },

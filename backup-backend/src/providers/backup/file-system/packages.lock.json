@@ -27,6 +27,9 @@
         "dependencies": {
           "BackupPlatform.BackupProviders.Abstractions": "[1.0.0, )"
         }
+      },
+      "backupplatform.storageproviders.abstractions": {
+        "type": "Project"
       }
     }
   }
