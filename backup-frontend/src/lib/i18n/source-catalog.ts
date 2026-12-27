@@ -4390,4 +4390,5 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "{0} alt klasör hariç": { tr: "{0} alt klasör hariç", en: "{0} subfolders excluded" },
   "{0} hariç": { tr: "{0} hariç", en: "{0} excluded" },
   "hariç": { tr: "hariç", en: "excluded" },
+  "Her satıra bir göreli yol yazın; ayırıcı olarak / kullanın. Mutlak yol ve .. kabul edilmez.": { tr: "Her satıra bir göreli yol yazın; ayırıcı olarak / kullanın. Mutlak yol ve .. kabul edilmez.", en: "Enter one relative path per line using / as the separator. Absolute paths and .. are not allowed." },
 }
