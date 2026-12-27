@@ -182,13 +182,14 @@ public sealed class FileSkippedBackupTests
         try
         {
             var provider = new FileSystemBackupProvider([], null);
-            await Assert.ThrowsAsync<FileAccessFailureException>(() =>
-                provider.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default));
-
-            File.SetUnixFileMode(Path.Combine(source, "f0.txt"), UnixFileMode.UserRead | UnixFileMode.UserWrite);
             var failure = await Assert.ThrowsAsync<FileAccessFailureException>(() =>
                 provider.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default));
-            Assert.Contains("AccessDenied", failure.Message);
+            Assert.Equal("f0.txt", failure.RelativePath);
+
+            File.SetUnixFileMode(Path.Combine(source, "f0.txt"), UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            var second = await Assert.ThrowsAsync<FileAccessFailureException>(() =>
+                provider.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default));
+            Assert.Contains("AccessDenied", second.Message);
         }
         finally
         {

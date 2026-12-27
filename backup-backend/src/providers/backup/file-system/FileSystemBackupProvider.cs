@@ -210,7 +210,8 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                     if (!covered.Contains(selection))
                         throw new FileNotFoundException("A selected source does not exist or matches no included entries.");
                 if (copiedFiles == 0 && skipped.Count > 0 || skipped.Count > copiedFiles)
-                    throw new FileAccessFailureException(copiedFiles == 0 ? FileFailureKind.AccessDenied : FileFailureKind.Other, null,
+                    throw new FileAccessFailureException(copiedFiles == 0 ? FileFailureKind.AccessDenied : FileFailureKind.Other,
+                        skipped[0].RelativePath,
                         (copiedFiles == 0 ? "No source files could be read: " : "More files were left out of the backup than were read: ")
                         + DominantReason(skipped));
                 var manifest = new FileBackupManifest(1, DateTimeOffset.UtcNow, source.SourceReference, entries, skipped);
