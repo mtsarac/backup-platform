@@ -32,7 +32,8 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks() })
 
 describe('download flow', () => {
-  it('starts the browser download once the transfer is ready', async () => {
+  it('requests the ready content URL exactly once through the browser download', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response())
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     mount()
     fireEvent.click(screen.getByRole('button', { name: 'başlat' }))
@@ -40,6 +41,7 @@ describe('download flow', () => {
     const anchor = click.mock.instances[0] as HTMLAnchorElement
     expect(anchor.download).toBe('backup.bak')
     expect(anchor.href).toContain(url)
+    expect(click.mock.calls.length + fetch.mock.calls.filter(([path]) => path === url).length).toBe(1)
   })
   it('keeps no download URL or token in page state once the download has started', async () => {
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
@@ -91,5 +93,16 @@ describe('download flow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'başlat' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Bilgisayarın açık ve ağa bağlı olduğundan emin olun.')
     expect(click).not.toHaveBeenCalled()
+  })
+  it('does not start again when a cold download returns to Ready with a retryable error', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    fetchStatus.mockResolvedValueOnce({ sessionId: 's1', state: 'Ready', failureCode: null, transferredBytes: 0 })
+      .mockResolvedValue({ sessionId: 's1', state: 'Ready', failureCode: 'try_again_later', transferredBytes: 0 })
+    mount()
+    const start = screen.getByRole('button', { name: 'başlat' })
+    fireEvent.click(start)
+    expect(await screen.findByRole('alert', {}, { timeout: 3_000 })).toHaveTextContent('Yedek listesi şu anda hazırlanıyor veya sistem yoğun. Biraz sonra yeniden deneyin.')
+    expect(start).toBeEnabled()
+    expect(click).toHaveBeenCalledOnce()
   })
 })
