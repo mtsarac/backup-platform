@@ -147,11 +147,11 @@ public sealed class BackupRunAttempt : ITenantOwned
             replica.ExecutionLocation, replica.OwningAgentId, replica.StorageConnectionId));
         existing.QueueOrphanCleanup(now);
     }
-    internal bool Complete(Guid token, DateTimeOffset now, BackupCompletion completion, BackupRetentionPolicy retention)
+    internal bool Complete(Guid token, DateTimeOffset now, BackupCompletion completion, BackupRetentionPolicy retention, BackupSkippedFiles? runSkippedFiles = null)
     {
         if (IsTerminal)
         {
-            if (LeaseToken != token || !Matches(completion)) throw new InvalidOperationException("Terminal outcome is immutable.");
+            if (LeaseToken != token || !Matches(completion, runSkippedFiles)) throw new InvalidOperationException("Terminal outcome is immutable.");
             return false;
         }
         RequireLease(token, now);
@@ -216,11 +216,13 @@ public sealed class BackupRunAttempt : ITenantOwned
         Finish(BackupStatus.AgentLost, "AgentLost", now);
         return true;
     }
-    private bool Matches(BackupCompletion completion) => Status == completion.Status && TerminalReason == completion.FailureCode &&
-        FailureDetail == completion.FailureDetail && (completion.SkippedFiles is null || _skippedFiles == completion.SkippedFiles) &&
+    private bool Matches(BackupCompletion completion, BackupSkippedFiles? runSkippedFiles) => Status == completion.Status && TerminalReason == completion.FailureCode &&
+        FailureDetail == completion.FailureDetail && (completion.SkippedFiles is null || SameSkippedFiles(runSkippedFiles ?? _skippedFiles, completion.SkippedFiles)) &&
         StagingNeededBytes == completion.StagingNeededBytes && StagingAvailableBytes == completion.StagingAvailableBytes &&
         (completion.Artifact is null ? _artifacts.Count == 0 : _artifacts.Count == 1 && _artifacts[0].SameResult(completion.Artifact)) &&
         _outcomes.Count == (completion.Outcomes?.Count ?? 0) && (completion.Outcomes ?? []).All(incoming => _outcomes.Any(stored => stored.SameResult(incoming)));
+    private static bool SameSkippedFiles(BackupSkippedFiles? left, BackupSkippedFiles? right) =>
+        left is not null && right is not null && left.Count == right.Count && left.Items.SequenceEqual(right.Items);
     private void Finish(BackupStatus status, string? reason, DateTimeOffset now)
     {
         if (IsTerminal) throw new InvalidOperationException("Terminal outcome is immutable.");

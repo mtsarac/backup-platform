@@ -131,9 +131,8 @@ public static class BackupInputValidation
         }
         if (request.SkippedFiles is { } skipped)
         {
-            if (request.Status != "Succeeded" || configuration.Engine != DatabaseEngines.FileSystem || skipped.Count < 1
-                || skipped.Items is not { Count: > 0 and <= 100 } || skipped.Items.Count > skipped.Count
-                || skipped.Items.Any(item => !ValidSkippedEntry(item, agentPlatform))) return false;
+            if (request.Status != "Succeeded" || configuration.Engine != DatabaseEngines.FileSystem
+                || !IsValidSkippedFilesShape(skipped)) return false;
         }
         if (request.Status == "Paused") return request.Artifact is null && request.Destinations.Count == 0 &&
             request.FailureCode is "Operator" or "TimeRule" or "PausedByNetworkError";
@@ -165,7 +164,11 @@ public static class BackupInputValidation
             a.Replicas.Select(r => Destination(snapshot, r.StorageProvider, r.StorageConnectionId)).Distinct().Count() == a.Replicas.Count &&
             ValidDestinations(request.Destinations, snapshot, a);
     }
-    private static bool ValidSkippedEntry(BackupPlatform.Contracts.Backups.BackupSkippedFileEntry? entry, string? agentPlatform)
+    public static bool IsValidSkippedFilesShape(BackupPlatform.Contracts.Backups.BackupSkippedFiles? skipped) =>
+        skipped is null || (skipped.Count >= 1 && skipped.Items is { Count: > 0 } && skipped.Items.Count <= skipped.Count
+            && skipped.Items.All(item => item is not null));
+
+    public static bool ValidSkippedEntry(BackupPlatform.Contracts.Backups.BackupSkippedFileEntry? entry, string? agentPlatform)
     {
         if (entry is null || string.IsNullOrWhiteSpace(entry.Path) || entry.Path.Length > 1024
             || entry.Path.Any(ch => char.IsControl(ch) || char.IsSurrogate(ch) || char.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.Format)

@@ -166,10 +166,17 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                         if (directory.Relative.Length > 0)
                         {
                             var directoryInfo = new DirectoryInfo(directoryPath);
+                            if ((directoryInfo.Attributes & FileAttributes.ReparsePoint) != 0)
+                            {
+                                skipped.Add(new(directory.Relative, "Other"));
+                                MarkCovered(directory.Relative);
+                                continue;
+                            }
                             var directoryMode = Mode(directoryPath);
                             var directoryAcl = windowsPermissions?.CaptureAccessControl(directoryPath, isDirectory: true);
                             entries.Add(new(directory.Relative, 0, "", directoryInfo.LastWriteTimeUtc, directoryMode, IsDirectory: true,
                                 WindowsAccessControl: directoryAcl));
+                            covered.Add(directory.Relative);
                         }
                         foreach (var item in items)
                         {
@@ -191,9 +198,14 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                             else if (outcome.Entry is { } entry)
                             {
                                 entries.Add(entry);
+                                covered.Add(relative);
                                 if (!entry.IsDirectory && !entry.IsSymlink) copiedFiles++;
                             }
                         }
+                    }
+                    catch (StagingOrArchiveException ex)
+                    {
+                        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex.InnerException!).Throw();
                     }
                     catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
                     {
@@ -857,6 +869,18 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         }
     }
 
+    private static Exception StagingOrArchiveError(Exception ex)
+    {
+        if (FileErrorClassification.IsDiskFull(ex))
+            return new FileAccessFailureException(FileFailureKind.DiskFull, null, "Not enough free space to write the backup archive.", ex);
+        var wrapped = ex is DirectoryNotFoundException or FileNotFoundException
+            ? new IOException("The staging directory is unavailable.", ex)
+            : ex;
+        return new StagingOrArchiveException(wrapped);
+    }
+
+    private sealed class StagingOrArchiveException(Exception inner) : Exception(inner.Message, inner);
+
     private const int InMemoryFileLimit = 1024 * 1024;
 
     private async Task<(long Transferred, FileManifestEntry? Entry, FileSkippedEntry? Skipped)> CopyStableFileAsync(string path, string relative,
@@ -876,57 +900,96 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
             var temporary = small ? null : Path.Combine(staging, "read-" + Guid.NewGuid().ToString("N"));
             byte[] content = [];
             byte[] hash;
+            long copied = 0;
+            var grew = false;
             try
             {
                 using var hashCalculator = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 using var memory = small ? new MemoryStream() : null;
-                try
+                Stream input;
+                try { input = _openSourceFile(path, root); }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { return (transferred, null, new(relative, ClassifyReadFailure(ex))); }
+                await using (input.ConfigureAwait(false))
                 {
-                    await using var input = _openSourceFile(path, root);
-                    await using var tempStream = temporary is null ? null
-                        : new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous);
-                    while (true)
+                    FileStream? tempStream = null;
+                    if (temporary is not null)
                     {
-                        int count;
-                        try { count = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false); }
-                        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { return (transferred, null, new(relative, ClassifyReadFailure(ex))); }
-                        if (count == 0) break;
                         try
                         {
-                            if (tempStream is not null) await tempStream.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
-                            else await memory!.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                            tempStream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous);
                         }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                         {
-                            throw new FileAccessFailureException(FileErrorClassification.IsDiskFull(ex) ? FileFailureKind.DiskFull : FileFailureKind.Other,
-                                null, "Not enough free space to write the backup archive.", ex);
+                            throw StagingOrArchiveError(ex);
                         }
-                        hashCalculator.AppendData(buffer, 0, count);
+                    }
+                    try
+                    {
+                        while (true)
+                        {
+                            int count;
+                            try { count = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false); }
+                            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { return (transferred, null, new(relative, ClassifyReadFailure(ex))); }
+                            if (count == 0) break;
+                            copied += count;
+                            if (copied > length)
+                            {
+                                grew = true;
+                                break;
+                            }
+                            try
+                            {
+                                if (tempStream is not null) await tempStream.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                                else await memory!.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                            }
+                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                            {
+                                if (FileErrorClassification.IsDiskFull(ex))
+                                    throw new FileAccessFailureException(FileFailureKind.DiskFull, null, "Not enough free space to write the backup archive.", ex);
+                                throw new StagingOrArchiveException(ex);
+                            }
+                            hashCalculator.AppendData(buffer, 0, count);
+                        }
+                    }
+                    finally
+                    {
+                        if (tempStream is not null)
+                        {
+                            try { await tempStream.DisposeAsync().ConfigureAwait(false); }
+                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                            {
+                                if (FileErrorClassification.IsDiskFull(ex))
+                                    throw new FileAccessFailureException(FileFailureKind.DiskFull, null, "Not enough free space to write the backup archive.", ex);
+                                throw new StagingOrArchiveException(ex);
+                            }
+                        }
                     }
                 }
-                catch (FileAccessFailureException) { throw; }
-                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { return (transferred, null, new(relative, ClassifyReadFailure(ex))); }
                 content = memory?.ToArray() ?? [];
                 hash = hashCalculator.GetHashAndReset();
 
-            transferred += small ? content.Length : length;
-            progress?.Report(transferred);
-            try { before.Refresh(); }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { return (transferred, null, new(relative, ClassifyReadFailure(ex))); }
-            if ((small ? content.Length : length) != length || before.Length != length || before.LastWriteTimeUtc != modified)
-            {
-                if (attempt < maxAttempts - 1) { await Task.Delay(25, cancellationToken).ConfigureAwait(false); continue; }
-                return (transferred, null, new(relative, "Changed"));
-            }
-            UnixFileMode? mode;
-            string? accessControl;
-            try { mode = Mode(path); accessControl = windowsPermissions?.CaptureAccessControl(path, isDirectory: false); }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { return (transferred, null, new(relative, ClassifyReadFailure(ex))); }
+                transferred += copied;
+                progress?.Report(transferred);
+                if (grew || copied != length)
+                {
+                    if (attempt < maxAttempts - 1) { await Task.Delay(25, cancellationToken).ConfigureAwait(false); continue; }
+                    return (transferred, null, new(relative, "Changed"));
+                }
+                try { before.Refresh(); }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { return (transferred, null, new(relative, ClassifyReadFailure(ex))); }
+                if (before.Length != length || before.LastWriteTimeUtc != modified)
+                {
+                    if (attempt < maxAttempts - 1) { await Task.Delay(25, cancellationToken).ConfigureAwait(false); continue; }
+                    return (transferred, null, new(relative, "Changed"));
+                }
+                UnixFileMode? mode;
+                string? accessControl;
+                try { mode = Mode(path); accessControl = windowsPermissions?.CaptureAccessControl(path, isDirectory: false); }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { return (transferred, null, new(relative, ClassifyReadFailure(ex))); }
 
-            var copied = small ? content.Length : length;
-            await WriteArchiveEntryAsync(content, temporary, relative, archive, compress, buffer, cancellationToken).ConfigureAwait(false);
-            return (transferred, new(relative, copied, Convert.ToHexStringLower(hash), modified, mode,
-                WindowsAccessControl: accessControl), null);
+                await WriteArchiveEntryAsync(content, temporary, relative, archive, compress, buffer, cancellationToken).ConfigureAwait(false);
+                return (transferred, new(relative, copied, Convert.ToHexStringLower(hash), modified, mode,
+                    WindowsAccessControl: accessControl), null);
             }
             finally { if (temporary is not null && File.Exists(temporary)) File.Delete(temporary); }
         }

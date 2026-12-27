@@ -525,12 +525,9 @@ public sealed class FileSystemErrorHandlingTests
         };
         Assert.False(BackupInputValidation.IsValidCompletion(request, fileConfig, BackupTypes.Full));
         Assert.False(BackupInputValidation.IsValidCompletion(request with { Status = "Succeeded", FailureCode = null }, postgresConfig, BackupTypes.Full));
-        Assert.False(BackupInputValidation.IsValidCompletion(request with { Status = "Succeeded", FailureCode = null,
-            SkippedFiles = new(1, [new("../escape.txt", "AccessDenied")]) }, fileConfig, BackupTypes.Full));
-        Assert.False(BackupInputValidation.IsValidCompletion(request with { Status = "Succeeded", FailureCode = null,
-            SkippedFiles = new(1, [new("docs/\u202Ea.txt", "AccessDenied")]) }, fileConfig, BackupTypes.Full));
-        Assert.False(BackupInputValidation.IsValidCompletion(request with { Status = "Succeeded", FailureCode = null,
-            SkippedFiles = new(1, [new("docs/a.txt", "Unexpected")]) }, fileConfig, BackupTypes.Full));
+        Assert.False(BackupInputValidation.ValidSkippedEntry(new("../escape.txt", "AccessDenied"), "linux"));
+        Assert.False(BackupInputValidation.ValidSkippedEntry(new("docs/\u202Ea.txt", "AccessDenied"), "linux"));
+        Assert.False(BackupInputValidation.ValidSkippedEntry(new("docs/a.txt", "Unexpected"), "linux"));
     }
 
     [Theory]

@@ -159,26 +159,39 @@ public sealed class FileFailureCompletionApiTests(PostgreSqlFixture fixture) : I
                 })
             },
             Destinations = success.Destinations,
-            SkippedFiles = new BackupPlatform.Contracts.Backups.BackupSkippedFiles(3,
+            SkippedFiles = new(250_000,
             [
-                new("private/key.pem", "AccessDenied"),
-                new("db/lock.bin", "Locked"),
+                new("12:30.log", "AccessDenied"),
+                new(@"docs/literal\name", "Locked"),
+                new("../escape.txt", "Vanished"),
+                new("docs/secret.txt", "Unexpected"),
                 new("docs/old.txt", "Vanished")
             ])
         };
+        foreach (var invalid in new BackupPlatform.Contracts.Backups.BackupSkippedFiles[]
+                 { new(1, null!), new(1, [null!]), new(0, []), new(1, [new("a", "Other"), new("b", "Other")]) })
+        {
+            using var rejected = await scenario.CompleteRawAsync(claim, completion with { SkippedFiles = invalid });
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+            Assert.Equal("Running", BackupApiScenario.StatusOf(await scenario.RunAsync(runId)));
+        }
+
         using var response = await scenario.CompleteRawAsync(claim, completion);
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        using var replay = await scenario.CompleteRawAsync(claim, completion);
+        Assert.Equal(HttpStatusCode.NoContent, replay.StatusCode);
 
         var run = await scenario.RunAsync(runId);
         Assert.Equal("Succeeded", BackupApiScenario.StatusOf(run));
         var skipped = run.GetProperty("skippedFiles");
-        Assert.Equal(3, skipped.GetProperty("count").GetInt32());
-        Assert.Equal("private/key.pem", skipped.GetProperty("items")[0].GetProperty("path").GetString());
+        Assert.Equal(250_000, skipped.GetProperty("count").GetInt32());
+        Assert.Equal(new[] { "12:30.log", @"docs/literal\name", "docs/old.txt" },
+            skipped.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("path").GetString()));
         Assert.Equal("AccessDenied", skipped.GetProperty("items")[0].GetProperty("reason").GetString());
         var session = await scenario.SessionAsync();
         using var historyResponse = await session.SendAsync(HttpMethod.Get, $"/api/tenants/{scenario.Setup.Tenant.Id.Value}/backup-jobs/{jobId}/history");
         Assert.Equal(HttpStatusCode.OK, historyResponse.StatusCode);
         var history = AgentWorld.ReadJson(historyResponse);
-        Assert.Equal(3, history.GetProperty("items")[0].GetProperty("skippedFiles").GetProperty("count").GetInt32());
+        Assert.Equal(250_000, history.GetProperty("items")[0].GetProperty("skippedFiles").GetProperty("count").GetInt32());
     }
 }

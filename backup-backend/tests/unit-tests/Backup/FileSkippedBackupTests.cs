@@ -72,6 +72,141 @@ public sealed class FileSkippedBackupTests
     }
 
     [LinuxFact]
+    public async Task A_large_file_that_reads_short_is_retried_even_if_its_metadata_does_not_change()
+    {
+        var root = TempDir("short-read");
+        var source = Path.Combine(root, "source");
+        var staging = Path.Combine(root, "staging");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(staging);
+        await File.WriteAllBytesAsync(Path.Combine(source, "large.bin"), new byte[1024 * 1024 + 1]);
+        await File.WriteAllTextAsync(Path.Combine(source, "good.txt"), "yes");
+        var attempts = 0;
+        try
+        {
+            var provider = new FileSystemBackupProvider([], null, (path, _) =>
+            {
+                if (Path.GetFileName(path) != "large.bin") return File.OpenRead(path);
+                attempts++;
+                var input = File.OpenRead(path);
+                input.Position = input.Length;
+                return input;
+            });
+            var (manifest, archive) = await provider.CreateBackupAsync(new(source, [], []), staging, null, default);
+            Assert.Equal(3, attempts);
+            Assert.Equal(new FileSkippedEntry("large.bin", "Changed"), Assert.Single(manifest.Skipped!));
+            Assert.Equal("good.txt", Assert.Single((await provider.InspectAsync(archive, default)).Files).RelativePath);
+            Assert.Single(Directory.GetFiles(staging), archive);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [LinuxFact]
+    public async Task A_file_that_exceeds_its_original_length_stops_reading_and_retries()
+    {
+        var root = TempDir("growth");
+        var source = Path.Combine(root, "source");
+        var staging = Path.Combine(root, "staging");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(staging);
+        await File.WriteAllTextAsync(Path.Combine(source, "growing.txt"), "x");
+        await File.WriteAllTextAsync(Path.Combine(source, "good.txt"), "yes");
+        var attempts = 0;
+        try
+        {
+            var provider = new FileSystemBackupProvider([], null, (path, _) =>
+            {
+                if (Path.GetFileName(path) != "growing.txt") return File.OpenRead(path);
+                attempts++;
+                return new GrowingStream(path);
+            });
+            var (manifest, archive) = await provider.CreateBackupAsync(new(source, [], []), staging, null, default);
+            Assert.Equal(3, attempts);
+            Assert.Equal(new FileSkippedEntry("growing.txt", "Changed"), Assert.Single(manifest.Skipped!));
+            Assert.Equal("good.txt", Assert.Single((await provider.InspectAsync(archive, default)).Files).RelativePath);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [LinuxFact]
+    public async Task Selecting_a_file_and_an_empty_directory_preserves_both_without_including_unselected_files()
+    {
+        var root = TempDir("selection");
+        var source = Path.Combine(root, "source");
+        var staging = Path.Combine(root, "staging");
+        Directory.CreateDirectory(Path.Combine(source, "empty"));
+        Directory.CreateDirectory(staging);
+        await File.WriteAllTextAsync(Path.Combine(source, "wanted.txt"), "yes");
+        await File.WriteAllTextAsync(Path.Combine(source, "excluded.txt"), "no");
+        try
+        {
+            var provider = new FileSystemBackupProvider([], null);
+            var (_, archive) = await provider.CreateBackupAsync(new(source, [], [], SelectedPaths: ["wanted.txt", "empty"]), staging, null, default);
+            var verified = await provider.InspectAsync(archive, default);
+            Assert.Equal(["empty", "wanted.txt"], verified.Files.Select(file => file.RelativePath).Order());
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [LinuxFact]
+    public async Task A_queued_directory_replaced_by_a_link_is_skipped_even_when_a_child_was_selected()
+    {
+        var root = TempDir("directory-swap");
+        var source = Path.Combine(root, "source");
+        var staging = Path.Combine(root, "staging");
+        var outside = Path.Combine(root, "outside");
+        var queued = Path.Combine(source, "queued");
+        Directory.CreateDirectory(queued);
+        Directory.CreateDirectory(outside);
+        Directory.CreateDirectory(staging);
+        await File.WriteAllTextAsync(Path.Combine(source, "good.txt"), "yes");
+        await File.WriteAllTextAsync(Path.Combine(queued, "data.txt"), "inside");
+        await File.WriteAllTextAsync(Path.Combine(outside, "data.txt"), "outside");
+        try
+        {
+            var provider = new FileSystemBackupProvider([], null, (path, _) =>
+            {
+                if (Path.GetFileName(path) == "good.txt")
+                {
+                    Directory.Delete(queued, recursive: true);
+                    Directory.CreateSymbolicLink(queued, outside);
+                }
+                return File.OpenRead(path);
+            });
+            var (manifest, archive) = await provider.CreateBackupAsync(
+                new(source, [], [], SelectedPaths: ["good.txt", "queued/data.txt"]), staging, null, default);
+            Assert.Equal("queued", Assert.Single(manifest.Skipped!).RelativePath);
+            Assert.Equal("good.txt", Assert.Single((await provider.InspectAsync(archive, default)).Files).RelativePath);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [LinuxFact]
+    public async Task Losing_staging_before_a_large_file_is_not_a_skipped_source_entry()
+    {
+        var root = TempDir("staging-lost");
+        var source = Path.Combine(root, "source");
+        var staging = Path.Combine(root, "staging");
+        var moved = Path.Combine(root, "moved");
+        Directory.CreateDirectory(Path.Combine(source, "queued"));
+        Directory.CreateDirectory(staging);
+        await File.WriteAllTextAsync(Path.Combine(source, "good.txt"), "yes");
+        await File.WriteAllBytesAsync(Path.Combine(source, "queued/large.bin"), new byte[1024 * 1024 + 1]);
+        try
+        {
+            var provider = new FileSystemBackupProvider([], null, (path, _) =>
+            {
+                if (Path.GetFileName(path) == "good.txt") Directory.Move(staging, moved);
+                return File.OpenRead(path);
+            });
+            var error = await Assert.ThrowsAsync<IOException>(() =>
+                provider.CreateBackupAsync(new(source, [], []), staging, null, default));
+            Assert.Equal(BackupFailureCause.StagingInvalid, FileSystemBackupEngine.FailureOf(error).Cause);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [LinuxFact]
     public async Task An_unreadable_file_and_folder_are_left_out_with_reasons()
     {
         if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
@@ -352,6 +487,19 @@ public sealed class FileSkippedBackupTests
         Assert.Equal(3, mapped.SkippedFiles?.Count);
         Assert.Equal([("private/key.pem", "AccessDenied"), ("docs/lock.bin", "Locked")],
             mapped.SkippedFiles!.Items.Select(item => (item.Path, item.Reason)).ToArray());
+    }
+
+    private sealed class GrowingStream(string path) : FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)
+    {
+        private bool read;
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Assert.False(read, "The attempt must stop as soon as more bytes than expected are read.");
+            read = true;
+            buffer.Span[..2].Fill((byte)'x');
+            return ValueTask.FromResult(2);
+        }
     }
 
     private sealed class ChangingOnReadStream(string path, int[] remaining) : FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan)

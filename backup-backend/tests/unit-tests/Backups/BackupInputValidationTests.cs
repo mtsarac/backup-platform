@@ -130,7 +130,8 @@ public sealed class BackupInputValidationTests
                 StartedAt = startedAt, CompletedAt = finishedAt.AddSeconds(1)
             }]
         };
-        Assert.Equal(accepted, BackupInputValidation.IsValidCompletion(request, configuration, "Full", platform));
+        Assert.True(BackupInputValidation.IsValidCompletion(request, configuration, "Full", platform));
+        Assert.Equal(accepted, BackupInputValidation.ValidSkippedEntry(new("12:30.log", "AccessDenied"), platform));
         Assert.False(BackupInputValidation.IsValidCompletion(request with { SkippedFiles = new BackupPlatform.Contracts.Backups.BackupSkippedFiles(250_000, null!) }, configuration, "Full", platform));
         Assert.False(BackupInputValidation.IsValidCompletion(request with { SkippedFiles = new BackupPlatform.Contracts.Backups.BackupSkippedFiles(1, [new("a", "Other"), new("b", "Other")]) }, configuration, "Full", platform));
     }

@@ -242,8 +242,9 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
             d.FailureCode, d.Key, d.ObjectMayRemain, d.StartedAt, d.CompletedAt)).ToArray();
         var skipped = request.SkippedFiles is { } s ? new BackupPlatform.Domain.Backups.BackupSkippedFiles(s.Count,
             (s.Items ?? []).Where(item => item is not null && !string.IsNullOrWhiteSpace(item.Path))
-                .Select(item => new BackupPlatform.Domain.Backups.BackupSkippedFileEntry(item.Path.TrimEnd('/'), item.Reason))
-                .Where(item => item.Path.Length > 0 && !item.Path.Split('/').Any(segment => segment is "" or "." or ".."))
+                .Select(item => new BackupPlatform.Contracts.Backups.BackupSkippedFileEntry(item.Path.TrimEnd('/'), item.Reason))
+                .Where(item => BackupInputValidation.ValidSkippedEntry(item, claim.Attempt.Platform))
+                .Select(item => new BackupPlatform.Domain.Backups.BackupSkippedFileEntry(item.Path, item.Reason))
                 .Take(100).ToArray()) : null;
         var mutationResult = await platformStore.CompleteAttemptAsync(Command(identity, attemptId, request.LeaseToken), new BackupCompletion(request.Status, request.FailureCode, artifact, destinations, request.StagingNeededBytes, request.StagingAvailableBytes, request.FailureDetail, skipped), cancellationToken);
         if (mutationResult == BackupMutationResult.Accepted && probeTrigger is not null)
