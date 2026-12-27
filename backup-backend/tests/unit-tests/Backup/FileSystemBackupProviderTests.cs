@@ -61,6 +61,7 @@ public sealed class FileSystemBackupProviderTests
         }
         finally { Directory.Delete(source, recursive: true); }
     }
+
     [Fact]
     public async Task Archive_write_failure_removes_partial_file()
     {
@@ -240,6 +241,44 @@ public sealed class FileSystemBackupProviderTests
             if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task Backup_with_colon_name_restores_other_files_under_windows_name_rules()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "bp-h1-" + Guid.NewGuid().ToString("N"));
+        var sourceDir = Path.Combine(temp, "source");
+        var stagingDir = Path.Combine(temp, "staging");
+        var restoreDir = Path.Combine(temp, "restore");
+        Directory.CreateDirectory(sourceDir);
+        Directory.CreateDirectory(stagingDir);
+        Directory.CreateDirectory(restoreDir);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(sourceDir, "12:30.log"), "clock");
+            await File.WriteAllTextAsync(Path.Combine(sourceDir, "normal.txt"), "normal");
+            var sut = new FileSystemBackupProvider([], null);
+            var (_, archivePath) = await sut.CreateBackupAsync(new FileSystemBackupSource(sourceDir, Includes: ["**"], Excludes: []), stagingDir, null, CancellationToken.None);
+
+            FileSystemBackupProvider.WindowsNameRulesOverride.Value = true;
+            try
+            {
+                await sut.InspectAsync(archivePath, CancellationToken.None);
+                await Assert.ThrowsAsync<InvalidDataException>(() => sut.RestoreAsync(archivePath, restoreDir, overwrite: true, selectedFiles: ["12:30.log"], null, CancellationToken.None));
+                Assert.Empty(Directory.EnumerateFileSystemEntries(restoreDir));
+                await sut.RestoreAsync(archivePath, restoreDir, overwrite: true, selectedFiles: ["normal.txt"], null, CancellationToken.None);
+            }
+            finally
+            {
+                FileSystemBackupProvider.WindowsNameRulesOverride.Value = null;
+            }
+            Assert.Equal("normal", await File.ReadAllTextAsync(Path.Combine(restoreDir, "normal.txt")));
+        }
+        finally
+        {
+            if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task A_corrupt_selected_file_is_rejected_before_existing_targets_are_changed()
     {

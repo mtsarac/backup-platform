@@ -177,7 +177,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             return new(new(header, [], request.RunVerifyOnly, request.RunVerifyOnly ? started : null, request.RunVerifyOnly ? clock.GetUtcNow() : null,
                 metadata, folders), null);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or System.Text.Json.JsonException)
         {
             return new(null, new(RestoreFailureKind.BackupInvalid, RestoreExecutionStage.InspectingBackup, "file-archive-invalid", "The file archive or its manifest is invalid."));
         }

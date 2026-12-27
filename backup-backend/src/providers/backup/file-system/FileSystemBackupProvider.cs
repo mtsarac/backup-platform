@@ -603,7 +603,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         var names = new HashSet<string>(Paths);
         foreach (var entry in archive.Entries)
         {
-            _ = Normalize(entry.FullName);
+            _ = ValidateManifestPath(entry.FullName);
             if (!names.Add(entry.FullName)) throw new InvalidDataException("Duplicate archive entries are not allowed.");
         }
         var manifestEntry = archive.GetEntry(ManifestName) ?? throw new InvalidDataException("The file manifest is missing.");
@@ -683,7 +683,8 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     }
 
     private static bool Covers(string selection, string path) => selection.Length == 0 || Paths.Equals(selection, path) || path.StartsWith(selection + "/", PathComparison);
-    private static bool ConfinedNamesAllowSpecialChars => !OperatingSystem.IsWindows();
+    internal static readonly AsyncLocal<bool?> WindowsNameRulesOverride = new();
+    private static bool ConfinedNamesAllowSpecialChars => !(WindowsNameRulesOverride.Value ?? OperatingSystem.IsWindows());
     private static string Normalize(string path, bool allowRoot = false)
     {
         if (allowRoot && path is "" or ".") return "";
