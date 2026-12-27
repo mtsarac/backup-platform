@@ -35,8 +35,15 @@ public sealed class BackupArchiveException(string code) : Exception($"Backup arc
 public sealed record BackupFileListRequest(string Path = "", string? Search = null, int Page = 1, int PageSize = 100);
 public sealed record BackupFileEntry(string Name, string Path, bool IsFolder, long SizeBytes, DateTimeOffset ModifiedUtc);
 public sealed record BackupFileListResult(string Path, IReadOnlyList<BackupFileEntry> Items, int Page, int PageSize, int TotalCount, int SkippedEntries = 0);
-public sealed record BackupSelectedFile(string Path, long SizeBytes, string Sha256Checksum, DateTimeOffset ModifiedUtc);
-public sealed record BackupSelection(IReadOnlyList<string> Paths, IReadOnlyList<BackupSelectedFile> Files, long TotalSizeBytes, string Filename, string DisplayName);
+public sealed record BackupSelectedFile(string Path, long SizeBytes, string Sha256Checksum, DateTimeOffset ModifiedUtc)
+{
+    internal ZipRecord Zip { get; init; }
+}
+
+public sealed record BackupSelection(IReadOnlyList<string> Paths, IReadOnlyList<BackupSelectedFile> Files, long TotalSizeBytes, string Filename, string DisplayName)
+{
+    internal IReadOnlyList<(string Path, DateTimeOffset ModifiedUtc)> Folders { get; init; } = [];
+}
 
 public static class BackupArchive
 {
@@ -58,33 +65,13 @@ public static class BackupArchive
         }
     }
 
-    public static Task<BackupArchiveReader> OpenAsync(Stream ciphertext, bool encrypted,
-        Func<IReadOnlyList<BpeRecipientEntry>, CancellationToken, Task<byte[]>>? unwrapDek, CancellationToken cancellationToken = default) =>
-        OpenAsync(ciphertext, encrypted, unwrapDek, null, cancellationToken);
-
-    public static Task<BackupArchiveReader> OpenWithIndexAsync(Stream ciphertext, bool encrypted,
-        Func<IReadOnlyList<BpeRecipientEntry>, CancellationToken, Task<byte[]>>? unwrapDek, BackupArchiveIndex index, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(index);
-        return OpenAsync(ciphertext, encrypted, unwrapDek, index, cancellationToken);
-    }
-
     public static async Task<BackupArchiveReader> OpenAsync(Stream ciphertext, bool encrypted,
-        Func<IReadOnlyList<BpeRecipientEntry>, CancellationToken, Task<byte[]>>? unwrapDek, BackupArchiveIndex? cachedIndex, CancellationToken cancellationToken = default)
+        Func<IReadOnlyList<BpeRecipientEntry>, CancellationToken, Task<byte[]>>? unwrapDek, CancellationToken cancellationToken = default)
     {
-        if (encrypted && unwrapDek is null) throw new BackupArchiveException("key_unavailable");
-        Stream plain;
+        var plain = await OpenPlainAsync(ciphertext, encrypted, unwrapDek, cancellationToken).ConfigureAwait(false);
         try
         {
-            plain = encrypted ? await BpeSeekableStream.OpenAsync(ciphertext, unwrapDek!, cancellationToken).ConfigureAwait(false) : ciphertext;
-        }
-        catch (BpeFormatException)
-        {
-            throw new BackupArchiveException("integrity_mismatch");
-        }
-        try
-        {
-            var index = cachedIndex ?? await BuildIndex(plain, await ZipDirectory.ReadAsync(plain, BackupArchiveLimits.MaxEntries, cancellationToken).ConfigureAwait(false),
+            var index = await BuildIndex(plain, await ZipDirectory.ReadAsync(plain, BackupArchiveLimits.MaxEntries, cancellationToken).ConfigureAwait(false),
                 BackupArchiveLimits.MaxEntries, BackupArchiveLimits.CacheBytes, cancellationToken).ConfigureAwait(false);
             return new BackupArchiveReader(plain, index);
         }
@@ -97,6 +84,21 @@ public static class BackupArchive
         {
             await plain.DisposeAsync().ConfigureAwait(false);
             throw;
+        }
+    }
+
+    internal static async Task<Stream> OpenPlainAsync(Stream ciphertext, bool encrypted,
+        Func<IReadOnlyList<BpeRecipientEntry>, CancellationToken, Task<byte[]>>? unwrapDek, CancellationToken cancellationToken)
+    {
+        if (!encrypted) return ciphertext;
+        if (unwrapDek is null) throw new BackupArchiveException("key_unavailable");
+        try
+        {
+            return await BpeSeekableStream.OpenAsync(ciphertext, unwrapDek, cancellationToken).ConfigureAwait(false);
+        }
+        catch (BpeFormatException)
+        {
+            throw new BackupArchiveException("integrity_mismatch");
         }
     }
     public static async Task<BackupArchiveIndex> BuildIndexAsync(Stream plainZip, string? archiveName, int maxEntries, long maxCacheBytes,
@@ -184,6 +186,7 @@ public static class BackupArchive
         public ManifestParsePhase Phase = ManifestParsePhase.ExpectRoot;
         public string? RootProperty;
         public string? EntryProperty;
+        public ManifestParsePhase ResumeAfterSkip;
         public int SkipDepth;
         public bool HasVersion;
         public bool HasFiles;
@@ -253,6 +256,7 @@ public static class BackupArchive
                         if (json.TokenType == JsonTokenType.EndObject) { state.Phase = ManifestParsePhase.ExpectRoot; break; }
                         if (json.TokenType != JsonTokenType.PropertyName) throw new BackupArchiveException("archive_damaged");
                         state.RootProperty = json.GetString();
+                        state.ResumeAfterSkip = ManifestParsePhase.InRoot;
                         state.Phase = state.RootProperty == "Version" ? ManifestParsePhase.InVersion
                             : state.RootProperty == "Files" ? ManifestParsePhase.InFiles
                             : ManifestParsePhase.SkipValue;
@@ -333,6 +337,7 @@ public static class BackupArchive
                                 if (json.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
                                 {
                                     state.SkipDepth = 1;
+                                    state.ResumeAfterSkip = ManifestParsePhase.InEntry;
                                     state.Phase = ManifestParsePhase.SkipValue;
                                 }
                                 else
@@ -354,7 +359,7 @@ public static class BackupArchive
                         if (state.SkipDepth <= 0)
                         {
                             state.SkipDepth = 0;
-                            state.Phase = ManifestParsePhase.InRoot;
+                            state.Phase = state.ResumeAfterSkip;
                         }
                         break;
                 }
@@ -437,31 +442,7 @@ public sealed class BackupArchiveIndex
     public int EntryCount => _records.Length;
     public int SkippedEntries { get; internal set; }
 
-    internal DateTimeOffset GetModifiedUtc(string path) =>
-        _byPath.TryGetValue(path, out var position) ? _records[position].ModifiedUtc : DateTimeOffset.UnixEpoch;
-
-    internal IEnumerable<string> FolderPaths(IReadOnlyList<string> selectedPaths)
-    {
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var path in selectedPaths)
-        {
-            if (!IsFolder(path) || !visited.Add(path)) continue;
-            yield return path;
-            var stack = new Stack<string>();
-            stack.Push(path);
-            while (stack.TryPop(out var folder))
-            {
-                if (!_children.TryGetValue(folder, out var children)) continue;
-                foreach (var index in children)
-                {
-                    var child = _records[index];
-                    if (!child.IsDirectory || !visited.Add(child.Path)) continue;
-                    yield return child.Path;
-                    stack.Push(child.Path);
-                }
-            }
-        }
-    }
+    private DateTimeOffset GetModifiedUtc(string path) => _records[_byPath[path]].ModifiedUtc;
 
     internal (long SizeBytes, string Sha256, DateTimeOffset ModifiedUtc, ZipRecord Zip)? GetFileWithZip(string path)
     {
@@ -551,7 +532,7 @@ public sealed class BackupArchiveIndex
         void AddFile(int position, Record record)
         {
             if (!filePaths.Add(record.Path)) return;
-            files.Add(new BackupSelectedFile(record.Path, record.SizeBytes, HashHex(position), record.ModifiedUtc));
+            files.Add(new BackupSelectedFile(record.Path, record.SizeBytes, HashHex(position), record.ModifiedUtc) { Zip = record.Zip });
             total = checked(total + record.SizeBytes);
             EnsureWithinLimits();
         }
@@ -594,9 +575,13 @@ public sealed class BackupArchiveIndex
         var singleFolder = normalized.Count == 1 && IsFolder(normalized[0]);
         var displayName = singleFile
             ? SanitizeWindowsSegment(RecordName(_records[_byPath[normalized[0]]].Path))
-            : singleFolder ? SafeDisplayName(RecordName(_records[_byPath[normalized[0]]].Path)) + ".zip" : SafeDisplayName(zipDisplayName) + ".zip";
+            : singleFolder ? SanitizeWindowsSegment(SafeDisplayName(RecordName(_records[_byPath[normalized[0]]].Path)) + ".zip")
+                : SanitizeWindowsSegment(SafeDisplayName(zipDisplayName) + ".zip");
         var filename = SafeFileName(displayName);
-        return new BackupSelection(normalized, files, total, filename, displayName);
+        return new BackupSelection(normalized, files, total, filename, displayName)
+        {
+            Folders = visitedFolders.Order(StringComparer.Ordinal).Select(path => (path, GetModifiedUtc(path))).ToArray()
+        };
     }
 
     public static string ValidatePath(string path)
@@ -702,8 +687,22 @@ public sealed class BackupArchiveIndex
         {
             builder[i] = '_';
         }
-        return builder.Length == 0 ? "file" : builder.ToString();
+        if (builder.Length == 0) return "file";
+        var name = builder.ToString();
+        var dot = name.IndexOf('.');
+        var stem = (dot < 0 ? name.AsSpan() : name.AsSpan(0, dot)).TrimEnd(' ');
+        if (stem.Equals("CON", StringComparison.OrdinalIgnoreCase) ||
+            stem.Equals("PRN", StringComparison.OrdinalIgnoreCase) ||
+            stem.Equals("AUX", StringComparison.OrdinalIgnoreCase) ||
+            stem.Equals("NUL", StringComparison.OrdinalIgnoreCase) ||
+            (stem.Length == 4 && stem[3] is (>= '1' and <= '9') or '¹' or '²' or '³' &&
+                (stem[..3].Equals("COM", StringComparison.OrdinalIgnoreCase) || stem[..3].Equals("LPT", StringComparison.OrdinalIgnoreCase))))
+            return "_" + TruncateSegment(name, BackupArchiveLimits.MaxNameLength - 1).TrimEnd(" .").ToString();
+        return name;
     }
+
+    internal static ReadOnlySpan<char> TruncateSegment(ReadOnlySpan<char> name, int maxLength) =>
+        name.Length <= maxLength ? name : name[..(char.IsHighSurrogate(name[maxLength - 1]) ? maxLength - 1 : maxLength)];
 
     internal static string SanitizeZipPath(string path)
     {

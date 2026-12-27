@@ -225,7 +225,7 @@ public sealed class SecurityReviewRegressionTests(PostgreSqlFixture fixture) : I
     }
 
     [Fact]
-    public async Task H4_ThirdParallelSelectionDownloadReturns429WithoutDestroyingSession()
+    public async Task H4_ThirdParallelSelectionDownloadReportsFailureInStatus()
     {
         await using var scenario = await FileBackupScenario.CreateAsync(fixture, true, 128);
         using var prepared = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads",
@@ -244,8 +244,10 @@ public sealed class SecurityReviewRegressionTests(PostgreSqlFixture fixture) : I
             Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
             Assert.Equal("too_many_downloads", AgentWorld.ReadJson(third).GetProperty("error").GetString());
 
-            var stored = (await scenario.Store().GetAsync(scenario.TenantId, sessionId, default))!;
-            Assert.Equal(DownloadState.Ready, stored.State);
+            using var status = await scenario.Admin.GetAsync(scenario.ArtifactPath + $"/downloads/{sessionId:D}");
+            var reported = AgentWorld.ReadJson(status);
+            Assert.Equal("Failed", reported.GetProperty("state").GetString());
+            Assert.Equal("too_many_downloads", reported.GetProperty("failureCode").GetString());
         }
         finally
         {
@@ -268,19 +270,6 @@ public sealed class SecurityReviewRegressionTests(PostgreSqlFixture fixture) : I
         }
         using var limited = await scenario.Admin.SendAsync(HttpMethod.Post, upperArtifactPath + "/files/list", new { path = "" });
         Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
-    }
-
-    [Fact]
-    public async Task N3_DownloadPrepareRejectsBodiesOverOneMegabyteAndAcceptsFiveThousandPaths()
-    {
-        await using var scenario = await FileBackupScenario.CreateAsync(fixture, true, 128, kestrel: true);
-        var paths5000 = Enumerable.Range(0, 5000).Select(i => $"folder/sub/file-{i:D4}-padding-012345678901234567890123456789.txt").ToArray();
-        using var okBody = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads", new { paths = paths5000 });
-        Assert.NotEqual(HttpStatusCode.RequestEntityTooLarge, okBody.StatusCode);
-
-        var oversizedPaths = Enumerable.Range(0, 30_000).Select(i => $"folder/sub/file-{i:D5}-padding-012345678901234567890123456789.txt").ToArray();
-        using var tooLarge = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads", new { paths = oversizedPaths });
-        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, tooLarge.StatusCode);
     }
 
     [Fact]

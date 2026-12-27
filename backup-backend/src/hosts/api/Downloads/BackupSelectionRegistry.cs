@@ -2,7 +2,7 @@ using BackupPlatform.Domain.Identity;
 
 namespace BackupPlatform.Api.Downloads;
 
-public sealed record StoredBackupSelection(IReadOnlyList<string> Paths, long TotalSizeBytes, int FileCount, string Filename, string DisplayName, long EstimatedBytes);
+public sealed record StoredBackupSelection(IReadOnlyList<string> Paths, string Filename, string DisplayName, long EstimatedBytes);
 
 public sealed class BackupSelectionRegistry(
     int capacityPerUser = 8,
@@ -27,11 +27,11 @@ public sealed class BackupSelectionRegistry(
         get { lock (_sync) return _totalBytes; }
     }
 
-    public void Register(Guid sessionId, Guid userId, TenantId tenantId, string cacheKey, BackupSelection selection)
+    public void Register(Guid sessionId, Guid userId, TenantId tenantId, BackupSelection selection)
     {
         var estimated = 256L + selection.Filename.Length * 2L + selection.DisplayName.Length * 2L;
         foreach (var p in selection.Paths) estimated += 32L + p.Length * 2L;
-        var stored = new StoredBackupSelection(selection.Paths, selection.TotalSizeBytes, selection.Files.Count, selection.Filename, selection.DisplayName, estimated);
+        var stored = new StoredBackupSelection(selection.Paths, selection.Filename, selection.DisplayName, estimated);
         var now = DateTimeOffset.UtcNow;
         lock (_sync)
         {
@@ -55,12 +55,12 @@ public sealed class BackupSelectionRegistry(
                 var oldest = _entries.OrderBy(item => item.Value.Created).First();
                 RemoveEntryLocked(oldest.Key);
             }
-            _entries[sessionId] = new Entry(userId, tenantId, cacheKey, stored, now);
+            _entries[sessionId] = new Entry(userId, tenantId, stored, now);
             _totalBytes += estimated;
         }
     }
 
-    public bool TryGet(Guid sessionId, out StoredBackupSelection selection, out string cacheKey)
+    public bool TryGet(Guid sessionId, out StoredBackupSelection selection)
     {
         var now = DateTimeOffset.UtcNow;
         lock (_sync)
@@ -68,13 +68,11 @@ public sealed class BackupSelectionRegistry(
             if (_entries.TryGetValue(sessionId, out var entry) && now - entry.Created <= _lifetime)
             {
                 selection = entry.Selection;
-                cacheKey = entry.CacheKey;
                 return true;
             }
             RemoveEntryLocked(sessionId);
         }
         selection = null!;
-        cacheKey = null!;
         return false;
     }
 
@@ -126,5 +124,5 @@ public sealed class BackupSelectionRegistry(
             _totalBytes -= removed.Selection.EstimatedBytes;
     }
 
-    private sealed record Entry(Guid UserId, TenantId TenantId, string CacheKey, StoredBackupSelection Selection, DateTimeOffset Created);
+    private sealed record Entry(Guid UserId, TenantId TenantId, StoredBackupSelection Selection, DateTimeOffset Created);
 }

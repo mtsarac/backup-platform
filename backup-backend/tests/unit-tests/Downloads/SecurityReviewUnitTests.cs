@@ -219,8 +219,8 @@ public sealed class SecurityReviewUnitTests
         var tooMany = Assert.Throws<BackupArchiveException>(() => index.Resolve(["root"], "job"));
         Assert.Equal("selection_too_large", tooMany.Code);
 
-        var deduped = index.FolderPaths(["root/d00000", "root/d00000"]).ToArray();
-        Assert.Single(deduped);
+        var deduped = index.Resolve(["root/d00000", "root/d00000"], "job");
+        Assert.Equal("root/d00000", Assert.Single(deduped.Folders).Path);
     }
 
     [Fact]
@@ -461,9 +461,9 @@ public sealed class SecurityReviewUnitTests
         Assert.Equal("12_30.log", singleSel.Filename);
 
         var folderSel = index.Resolve(["Maildir"], "backup");
-        await using var reader = await BackupArchive.OpenAsync(new MemoryStream(archiveBytes), false, null);
+        using var source = new MemoryStream(archiveBytes);
         using var outZipStream = new MemoryStream();
-        await BackupSelectionStreamer.WriteAsync(outZipStream, reader, folderSel, CancellationToken.None);
+        await BackupSelectionStreamer.WriteAsync(outZipStream, source, folderSel, CancellationToken.None);
 
         outZipStream.Position = 0;
         using var outZip = new ZipArchive(outZipStream, ZipArchiveMode.Read);
