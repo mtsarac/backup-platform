@@ -97,7 +97,7 @@ it('says why nothing can be restored directly and that the backups can be downlo
 })
 
 it('explains older database backups without suggesting files were skipped', async () => {
-  const sentence = 'Bazı eski yedekler, daha yeni yedekleri veya saklamayı seçtiğiniz yedekleri geri yükleyebilmek için hâlâ duruyor.'
+  const sentence = 'Bu işin eski bir yedeği de saklanıyor; saklama süresi dolsa da silinmez.'
   vi.mocked(getBackupJob).mockResolvedValue({ ...job, olderBackupsKept: true })
   const { container, unmount } = mount()
   expect(await screen.findByText(sentence)).toBeInTheDocument()
@@ -107,6 +107,13 @@ it('explains older database backups without suggesting files were skipped', asyn
   mount()
   await screen.findByRole('heading', { level: 1, name: 'Muhasebe' })
   expect(screen.queryByText(sentence)).not.toBeInTheDocument()
+})
+
+it('keeps the same older-backup sentence for file jobs', async () => {
+  const sentence = 'Bu işin eski bir yedeği de saklanıyor; saklama süresi dolsa da silinmez.'
+  vi.mocked(getBackupJob).mockResolvedValue({ ...job, olderBackupsKept: true, configuration: { ...job.configuration, engine: 'file-system' as const } })
+  mount()
+  expect(await screen.findByText(sentence)).toBeInTheDocument()
 })
 
 it('job detail headings do not skip a level', async () => {

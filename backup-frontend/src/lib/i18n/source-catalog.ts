@@ -24,7 +24,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Bu, son yedek": { tr: "Bu, son yedek", en: "This is the last backup" },
   "Diğer yedekler kontrol ediliyor…": { tr: "Diğer yedekler kontrol ediliyor…", en: "Checking the other backups…" },
   "Bu, geri yüklenebilir son yedek": { tr: "Bu, geri yüklenebilir son yedek", en: "This is the last restorable backup" },
-  "Silerseniz bir sonraki yedek çalışana kadar bu işte geri yüklenecek bir yedek kalmaz.": { tr: "Silerseniz bir sonraki yedek çalışana kadar bu işte geri yüklenecek bir yedek kalmaz.", en: "If you delete it, this job has nothing to restore from until the next backup runs." },
+  "Silerseniz bu işte eksiksiz geri yüklenebilecek bir yedek kalmaz.": { tr: "Silerseniz bu işte eksiksiz geri yüklenebilecek bir yedek kalmaz.", en: "If you delete it, this job has no backup left that can be restored completely." },
   "Diğer yedeklerin yerinde olduğu şu an doğrulanamıyor": { tr: "Diğer yedeklerin yerinde olduğu şu an doğrulanamıyor", en: "The other backups cannot be confirmed right now" },
   "Depolama alanından doğrulama alınamıyor.": { tr: "Depolama alanından doğrulama alınamıyor.", en: "The storage does not confirm them." },
   "Diğer yedekler kullanılamıyorsa, bu silme sonrası bir sonraki yedek çalışana kadar geri yüklenecek bir yedek kalmaz.": { tr: "Diğer yedekler kullanılamıyorsa, bu silme sonrası bir sonraki yedek çalışana kadar geri yüklenecek bir yedek kalmaz.", en: "If they are not usable, this deletion leaves nothing to restore from until the next backup runs." },
@@ -3267,7 +3267,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Paylaşım süresi geçersiz.": {"tr":"Paylaşım süresi geçersiz.","en":"The share duration is invalid."},
   "Paylaşım için bir bitiş süresi seçin.": {"tr":"Paylaşım için bir bitiş süresi seçin.","en":"Choose an expiry for the share."},
   "Bu yedeklerin türü veya saklandığı yer doğrudan geri yüklemeye izin vermiyor; yedek dosyalarını indirebilirsiniz.": {"tr":"Bu yedeklerin türü veya saklandığı yer doğrudan geri yüklemeye izin vermiyor; yedek dosyalarını indirebilirsiniz.","en":"The type or storage place of these backups does not allow a direct restore; you can download the backup files."},
-  "Bazı eski yedekler, daha yeni yedekleri veya saklamayı seçtiğiniz yedekleri geri yükleyebilmek için hâlâ duruyor.": {"tr":"Bazı eski yedekler, daha yeni yedekleri veya saklamayı seçtiğiniz yedekleri geri yükleyebilmek için hâlâ duruyor.","en":"Some older backups are still here because they are needed to restore newer backups or backups you chose to keep."},
+  "Bu işin eski bir yedeği de saklanıyor; saklama süresi dolsa da silinmez.": {"tr":"Bu işin eski bir yedeği de saklanıyor; saklama süresi dolsa da silinmez.","en":"An older backup of this job is kept too; it is not deleted when its retention time ends."},
   "Bu yedek dosyasının indirilebilir bir kopyası yok.": {"tr":"Bu yedek dosyasının indirilebilir bir kopyası yok.","en":"This backup file has no downloadable copy."},
   "Yedek dosyası geçersiz.": {"tr":"Yedek dosyası geçersiz.","en":"The backup file is invalid."},
   "Liste sayfası geçersiz. Sayfayı yenileyin.": {"tr":"Liste sayfası geçersiz. Sayfayı yenileyin.","en":"The list page is invalid. Refresh the page."},
@@ -4393,7 +4393,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   'Okunamadı': { tr: 'Okunamadı', en: 'Could not be read' },
   've {0} dosya daha': { tr: 've {0} dosya daha', en: 'and {0} more {0?file|files}' },
   'Bu yedekte {0} dosya alınamadı.': { tr: 'Bu yedekte {0} dosya alınamadı.', en: '{0} {0?file|files} could not be backed up in this backup.' },
-  'Daha yeni yedeklerde dosyalar alınamadığı için eksiksiz bir eski yedek de saklanıyor.': { tr: 'Daha yeni yedeklerde dosyalar alınamadığı için eksiksiz bir eski yedek de saklanıyor.', en: 'An older complete backup is also kept because files could not be backed up in the newer ones.' },
 
   'Klasör ve dosyaları işaretleyerek seçin; seçim bu bilgisayardan alınır. Dosya izinleri ve bütünlük bilgisi yedekte korunur. Yedekleme sırasında okunamayan veya değişen dosyalar atlanır ve nedenleriyle birlikte listelenir.': { tr: 'Klasör ve dosyaları işaretleyerek seçin; seçim bu bilgisayardan alınır. Dosya izinleri ve bütünlük bilgisi yedekte korunur. Yedekleme sırasında okunamayan veya değişen dosyalar atlanır ve nedenleriyle birlikte listelenir.', en: 'Select folders and files; the selection is read from this computer. File permissions and integrity information are kept in the backup. Files that cannot be read or change during the backup are skipped and listed with their reasons.' },
 
