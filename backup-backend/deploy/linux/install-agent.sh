@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
-SERVER='' TOKEN='' AGENT_NAME='' LANGUAGE=en WORK='' PIN='' INSTANCE='' ROOTS=() WRITE_ROOTS=()
+SERVER='' TOKEN='' AGENT_NAME='' LANGUAGE=en WORK='' PIN='' INSTANCE='' ROOTS=() WRITE_ROOTS=() CANONICAL_WRITE_ROOTS=()
 text() { if [[ "$LANGUAGE" == tr ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 fail() { text "$1" "${2:-$1}" >&2; printf '\n' >&2; exit 1; }
 cleanup() { unset TOKEN BACKUP_AGENT_ENROLLMENT_TOKEN; [[ -z "$WORK" ]] || rm -rf -- "$WORK"; }
@@ -42,6 +42,69 @@ set_names() {
   state=/var/lib/$unit
   config=/etc/$unit
 }
+write_root_error() {
+  local reason=$1 part=$2
+  case "$reason" in
+    chars) fail "--write-roots value may not contain a newline, control character or percent sign: $part" "--write-roots degeri satir sonu, denetim karakteri veya yuzde isareti iceremez: $part" ;;
+    missing) fail "--write-roots directory does not exist or is not a directory: $part" "--write-roots dizini yok veya dizin degil: $part" ;;
+    system) fail "--write-roots refuses the system path $part. Choose a folder under /srv or a user's data folder." "--write-roots sistem yolunu reddediyor: $part. /srv altinda veya bir kullanici veri klasorunde bir dizin secin." ;;
+    agent) fail "--write-roots refuses the agent's own folder $part." "--write-roots ajanin kendi klasorunu reddediyor: $part." ;;
+    home) fail "--write-roots refuses the home folder itself: $part. Choose a folder below it." "--write-roots ev klasorunun kendisini reddediyor: $part. Altinda bir klasor secin." ;;
+    link) fail "--write-roots refuses a symbolic link in the path: $part" "--write-roots yoldaki sembolik baglantiyi reddediyor: $part" ;;
+    group_write) fail "--write-roots refuses group-writable or world-writable path part $part; remove group and other write rights." "--write-roots grup veya baskalari icin yazilabilir yol bolumunu reddediyor: $part; grup ve diger yazma izinlerini kaldirin." ;;
+    owner) fail "--write-roots refuses path part $part because it is not owned by root or by the same user as the home folder above it." "--write-roots yol bolumunu reddediyor: $part; root veya ustteki ev klasorunun sahibi tarafindan sahiplenilmemis." ;;
+  esac
+  fail "--write-roots value is not allowed: $part" "--write-roots degerine izin verilmiyor: $part"
+}
+canonicalize_write_roots() {
+  (( ${#WRITE_ROOTS[@]} )) || { CANONICAL_WRITE_ROOTS=(); return 0; }
+  local output
+  if ! output=$(python3 - "${WRITE_ROOTS[@]}" <<'PY'
+import os, stat, sys
+
+system = ['/', '/etc', '/usr', '/bin', '/sbin', '/boot', '/dev', '/proc', '/sys', '/run', '/opt', '/var', '/root', '/home', '/lib', '/lib32', '/lib64', '/libx32']
+agent = ['/etc/backup-platform-agent', '/opt/backup-platform-agent', '/var/lib/backup-platform-agent']
+
+def reject(reason, part):
+    print(f'ERR\t{reason}\t{part}')
+    raise SystemExit(2)
+
+result = []
+for value in sys.argv[1:]:
+    if any(ord(c) < 32 or c == '%' for c in value): reject('chars', value)
+    if not value.startswith('/') or not os.path.isdir(value): reject('missing', value)
+    real = os.path.realpath(value)
+    parts = real.strip('/').split('/')
+    home_owner = None
+    current = ''
+    for index, part in enumerate(parts):
+        current += '/' + part
+        is_home = index == 1 and parts[0] == 'home'
+        if index == 0 and part == 'home': continue
+        if not is_home and home_owner is None and (current in system or any(current.startswith(p + '/') for p in system)): reject('system', current)
+        if any(current == p or current.startswith(p) and current[len(p)] in '-/' for p in agent): reject('agent', current)
+        info = os.lstat(current)
+        if stat.S_ISLNK(info.st_mode): reject('link', current)
+        mode = stat.S_IMODE(info.st_mode)
+        if mode & 0o022: reject('group_write', current)
+        if info.st_uid != 0:
+            if home_owner is None:
+                if is_home: home_owner = info.st_uid
+                else: reject('owner', current)
+            elif info.st_uid != home_owner: reject('owner', current)
+    if real in system or len(parts) == 2 and parts[0] == 'home':
+        reject('home', real)
+    result.append(real)
+print('\n'.join(result))
+PY
+  ); then
+    local reason='' part=''
+    IFS=$'\t' read -r _ reason part <<< "$output"
+    write_root_error "$reason" "$part"
+  fi
+  mapfile -t CANONICAL_WRITE_ROOTS <<< "$output"
+}
+
 provision_mtls() {
   local password=$config/mtls-pfx.pass
   local certificate=$state/identity/client-certificate.pfx
@@ -82,27 +145,47 @@ PY
   fi
   systemctl daemon-reload
 }
+apply_write_root_acl() {
+  local action=$1 dir=$2
+  python3 - "$action" "$account" "$dir" <<'PY' || return 1
+import os, subprocess, sys
+action, account, path = sys.argv[1:]
+flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+fd = os.open('/', flags)
+try:
+    for part in path.strip('/').split('/'):
+        next_fd = os.open(part, flags, dir_fd=fd)
+        os.close(fd)
+        fd = next_fd
+    mode = 'u:' + account + ':rwx'
+    args = ['setfacl', '-m' if action == 'add' else '-x', mode, '/proc/self/fd/' + str(fd)]
+    subprocess.run(args, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, pass_fds=(fd,))
+finally:
+    os.close(fd)
+PY
+}
 provision_write_roots() {
   local dropin_dir=/etc/systemd/system/$unit.service.d
   local dropin="$dropin_dir/write-roots.conf"
   [[ ! -L "$state/restored" && ! -L "$state/storage" && ! -L "$dropin" ]] || fail 'Unsafe write root path.' 'Guvenli olmayan yazma yolu.'
   install -d -m 0700 -o "$account" -g "$account" "$state/restored" "$state/storage"
-  local dir
-  for dir in "${WRITE_ROOTS[@]}"; do
-    [[ "$dir" == /* && -d "$dir" && ! -L "$dir" ]] || fail 'Every --write-roots value must be an existing absolute non-link directory.' 'Her --write-roots degeri var olan mutlak ve baglanti olmayan bir dizin olmalidir.'
-  done
-  if (( ${#WRITE_ROOTS[@]} == 0 )); then
+  canonicalize_write_roots
+  if (( ${#CANONICAL_WRITE_ROOTS[@]} == 0 )); then
     [[ ! -e "$dropin" ]] || { rm -f "$dropin"; systemctl daemon-reload; }
     return 0
   fi
+  command -v setfacl >/dev/null || fail 'ACL support is required for --write-roots; install the acl package and rerun the command.' '--write-roots icin ACL desteği gerekir; acl paketini kurup komutu yeniden calistirin.'
   install -d -m 0755 -o root -g root "$dropin_dir"
   {
-    printf '[Service]\nReadWritePaths=\nReadWritePaths=/opt/%s /var/lib/%s' "$unit" "$unit"
-    for dir in "${WRITE_ROOTS[@]}"; do printf ' %s' "$dir"; done
+    printf '[Service]\nReadWritePaths=\nReadWritePaths="/opt/%s" "/var/lib/%s"' "$unit" "$unit"
+    local dir
+    for dir in "${CANONICAL_WRITE_ROOTS[@]}"; do printf ' "%s"' "${dir//\"/\\\"}"; done
     printf '\n'
   } > "$dropin"
   chmod 0644 "$dropin"
-  for dir in "${WRITE_ROOTS[@]}"; do chgrp "$account" "$dir"; chmod g+rwx "$dir"; done
+  for dir in "${CANONICAL_WRITE_ROOTS[@]}"; do
+    apply_write_root_acl add "$dir" || fail "Could not grant the agent ACL on $dir." "$dir icin ajan ACL izni verilemedi."
+  done
   systemctl daemon-reload
 }
 if [[ ${1:-} == --* ]]; then
@@ -120,9 +203,7 @@ if [[ ${1:-} == --* ]]; then
   for root in "${ROOTS[@]}"; do
     [[ "$root" == /* && -d "$root" ]] || fail 'Every --file-roots value must be an existing absolute directory.' 'Her --file-roots degeri var olan mutlak bir dizin olmalidir.'
   done
-  for root in "${WRITE_ROOTS[@]}"; do
-    [[ "$root" == /* && -d "$root" && ! -L "$root" ]] || fail 'Every --write-roots value must be an existing absolute non-link directory.' 'Her --write-roots degeri var olan mutlak ve baglanti olmayan bir dizin olmalidir.'
-  done
+  canonicalize_write_roots
   [[ -z "$PIN" || "$PIN" =~ ^[0-9a-f]{64}$ ]] || fail 'The --sha256 value must be 64 hexadecimal characters.' '--sha256 degeri 64 onaltilik karakter olmalidir.'
   AGENT_NAME=${AGENT_NAME:-$(uname -n)}
   [[ -n "$SERVER" && -n "$TOKEN" ]] || fail 'Server and enrollment token are required; the installer never prompts.' 'Sunucu ve kayit anahtari zorunludur; kurulum soru sormaz.'

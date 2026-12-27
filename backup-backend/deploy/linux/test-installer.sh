@@ -297,3 +297,48 @@ bash "$script_dir/uninstall-agent.sh" --remove-identity
 [[ -f /etc/systemd/system/backup-platform-agent.service.d/installer-test.conf ]]
 rm /etc/systemd/system/backup-platform-agent.service.d/installer-test.conf
 printf 'Installer acceptance passed: unprivileged service, secure store, refused upgrade, preserved state, no enrollment side effect, uninstall with and without identity purge, isolated second instance.\n'
+if [[ ${1:-} == --write-roots && $# -eq 2 ]]; then
+  payload=$2
+  unused=11111111111111111111111111111111.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+  refuses() {
+    local expected=$1; shift
+    if output=$(WRITE_ROOT_TEST=1 INSTANCE= bash "$script_dir/install-agent.sh" --server https://example.invalid --token "$unused" "$@" 2>&1); then
+      printf 'Installer accepted an unsafe --write-roots value (%s).\n' "$expected" >&2; exit 1
+    fi
+    [[ $output == *"$expected"* ]] || { printf 'Expected "%s", got: %s\n' "$expected" "$output" >&2; exit 1; }
+    [[ ! -e /opt/backup-platform-agent ]] || { printf 'Files were installed despite the refusal.\n' >&2; exit 1; }
+  }
+  refuses 'system path /' --write-roots /
+  refuses 'system path /etc' --write-roots /etc
+  refuses 'system path /opt' --write-roots /opt
+  refuses 'system path /var' --write-roots /var/lib
+  refuses 'home folder itself' --write-roots /home
+  refuses 'percent sign' --write-roots '/tmp/a%b'
+  refuses 'group-writable' --write-roots /tmp
+  chmod 0755 /srv
+  mkdir -p '/srv/bp write test'
+  chmod 0755 '/srv/bp write test'
+  useradd --system --home-dir /home/bpwruser --create-home bpwruser 2>/dev/null || true
+  chmod 0700 /home/bpwruser
+  refuses 'home folder itself: /home/bpwruser' --write-roots /home/bpwruser
+  mkdir -p /srv/bp-write-open
+  chmod 0777 /srv/bp-write-open
+  refuses 'group-writable' --write-roots /srv/bp-write-open
+  rmdir /srv/bp-write-open
+  mkdir -p /home/bpwruser/Documents
+  chown -R bpwruser:bpwruser /home/bpwruser/Documents
+  chmod 0700 /home/bpwruser/Documents
+  bash "$script_dir/install-agent.sh" --server https://example.invalid --token "$unused" --write-roots '/srv/bp write test' --write-roots /home/bpwruser/Documents
+  dropin=/etc/systemd/system/backup-platform-agent.service.d/write-roots.conf
+  grep -q 'ReadWritePaths="/srv/bp write test" "/home/bpwruser/Documents"' "$dropin"
+  [[ $(getfacl -c '/srv/bp write test' | grep -c '^user:backup-agent:rwx') == 1 ]]
+  [[ $(getfacl -c /home/bpwruser/Documents | grep -c '^user:backup-agent:rwx') == 1 ]]
+  [[ $(stat -c '%G' '/srv/bp write test') == root ]]
+  bash "$script_dir/uninstall-agent.sh" --remove-identity
+  [[ $(getfacl -c '/srv/bp write test' | grep -c '^user:backup-agent:') == 0 ]]
+  [[ $(getfacl -c /home/bpwruser/Documents | grep -c '^user:backup-agent:') == 0 ]]
+  rmdir '/srv/bp write test'
+  userdel -r bpwruser
+  printf 'Write-roots acceptance passed: refused system/home/link/writable paths, quoted space path, ACL on home subfolder and ACL removal at uninstall.\n'
+  exit 0
+fi
