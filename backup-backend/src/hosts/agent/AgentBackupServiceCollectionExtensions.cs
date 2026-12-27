@@ -84,7 +84,7 @@ public static class AgentBackupServiceCollectionExtensions
                 provider.GetServices<BackupPlatform.SnapshotProviders.Abstractions.ISnapshotProvider>(),
                 provider.GetService<BackupPlatform.BackupProviders.Abstractions.IWindowsFilePermissions>()));
             var agentStaging = configuration["Agent:Backup:Staging:AgentDirectory"];
-            var readyRestore = !OperatingSystem.IsWindows() && agentStaging is not null ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(agentStaging))!, "restored") : null;
+            var readyRestore = agentStaging is not null ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(agentStaging))!, "restored") : null;
             services.AddSingleton(provider => new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupEngine(fileSources,
                 provider.GetRequiredService<BackupPlatform.BackupProviders.FileSystem.FileSystemBackupProvider>(), provider.GetRequiredService<TimeProvider>(),
                 configuration.GetValue("Agent:Backup:FileStagingSpaceMultiplier", 2.0), readyRestore));

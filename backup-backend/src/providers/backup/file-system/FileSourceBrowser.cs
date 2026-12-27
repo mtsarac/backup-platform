@@ -73,32 +73,35 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
             throw Coded(new ArgumentException("Unknown or unavailable file source.", nameof(reference)), SourceGoneCode);
         var normalized = Normalize(relativePath);
         var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root.RootDirectory));
-        var directory = CheckedDirectory(fullRoot, normalized, root.ExcludedPaths);
-        var entries = new List<FileSourceEntryInfo>();
-        var truncated = false;
-        var policy = new FileSourcePolicy(root.ExcludedPaths);
-        foreach (var item in new DirectoryInfo(directory).EnumerateFileSystemInfos())
+        return FileSourcePolicy.WithBackupPrivilegeAsync(() =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (entries.Count >= MaximumEntriesPerDirectory) { truncated = true; break; }
-            if (!policy.IsAllowed(item.FullName)) continue;
-            var relative = normalized.Length == 0 ? item.Name : normalized + "/" + item.Name;
-            var isDirectory = (item.Attributes & FileAttributes.Directory) != 0;
-            var isLink = (item.Attributes & FileAttributes.ReparsePoint) != 0;
-            long? size = null;
-            if (!isDirectory && !isLink)
+            var directory = CheckedDirectory(fullRoot, normalized, root.ExcludedPaths);
+            var entries = new List<FileSourceEntryInfo>();
+            var truncated = false;
+            var policy = new FileSourcePolicy(root.ExcludedPaths);
+            foreach (var item in new DirectoryInfo(directory).EnumerateFileSystemInfos())
             {
-                try { size = new FileInfo(item.FullName).Length; }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { size = null; }
+                cancellationToken.ThrowIfCancellationRequested();
+                if (entries.Count >= MaximumEntriesPerDirectory) { truncated = true; break; }
+                if (!policy.IsAllowed(item.FullName)) continue;
+                var relative = normalized.Length == 0 ? item.Name : normalized + "/" + item.Name;
+                var isDirectory = (item.Attributes & FileAttributes.Directory) != 0;
+                var isLink = (item.Attributes & FileAttributes.ReparsePoint) != 0;
+                long? size = null;
+                if (!isDirectory && !isLink)
+                {
+                    try { size = new FileInfo(item.FullName).Length; }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException) { size = null; }
+                }
+                entries.Add(new(item.Name, relative, isDirectory, isLink, size, isDirectory && !isLink && policy.CanWriteDirectory(item.FullName)));
             }
-            entries.Add(new(item.Name, relative, isDirectory, isLink, size, isDirectory && !isLink && policy.CanWriteDirectory(item.FullName)));
-        }
-        entries.Sort((a, b) =>
-        {
-            var byKind = b.IsDirectory.CompareTo(a.IsDirectory);
-            return byKind != 0 ? byKind : string.Compare(a.Name, b.Name, NameComparison);
-        });
-        return new(reference, normalized, entries, truncated);
+            entries.Sort((a, b) =>
+            {
+                var byKind = b.IsDirectory.CompareTo(a.IsDirectory);
+                return byKind != 0 ? byKind : string.Compare(a.Name, b.Name, NameComparison);
+            });
+            return Task.FromResult(new FileSourceListing(reference, normalized, entries, truncated));
+        }).GetAwaiter().GetResult();
     }
 
     private static string DisplayNameOf(string? rootDirectory)

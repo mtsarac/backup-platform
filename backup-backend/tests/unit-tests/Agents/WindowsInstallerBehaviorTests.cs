@@ -122,4 +122,40 @@ public sealed class WindowsInstallerBehaviorTests
             Assert.Contains(name, parameters);
         Assert.DoesNotMatch(@"[^\x00-\x7F]", File.ReadAllText(Script).TrimStart('\uFEFF'));
     }
+    [PowerShellFact]
+    public void Write_roots_refuse_drive_roots_system_trees_agent_folders_and_reparse_parents()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "bp-writeroot-" + Guid.NewGuid().ToString("N")[..8]);
+        var windows = Path.Combine(root, "Windows");
+        var system32 = Path.Combine(windows, "System32");
+        var programFiles = Path.Combine(root, "Program Files");
+        var agent = Path.Combine(programFiles, "BackupAgent");
+        var named = Path.Combine(programFiles, "BackupAgent-tenant");
+        var allowed = Path.Combine(root, "data");
+        var junction = Path.Combine(root, "link");
+        Directory.CreateDirectory(system32);
+        Directory.CreateDirectory(agent);
+        Directory.CreateDirectory(named);
+        Directory.CreateDirectory(allowed);
+        Directory.CreateSymbolicLink(junction, allowed);
+        try
+        {
+            var actual = Run($$"""
+                $Language = 'en'
+                $env:WINDIR = '{{windows}}'
+                $env:ProgramFiles = '{{programFiles}}'
+                function Test-Root([string] $candidate) { try { $null = Assert-WriteRoot $candidate; 'accepted' } catch { 'refused' } }
+                @(
+                    (Test-Root ([IO.Path]::GetPathRoot('{{root}}')))
+                    (Test-Root '{{system32}}')
+                    (Test-Root '{{agent}}')
+                    (Test-Root '{{named}}')
+                    (Test-Root (Join-Path '{{junction}}' 'child'))
+                    (Test-Root '{{allowed}}')
+                ) -join '|'
+                """);
+            Assert.Equal("refused|refused|refused|refused|refused|accepted", actual);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
 }

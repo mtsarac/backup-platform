@@ -48,6 +48,7 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
   const startRestore = useStartRestore()
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
 
+  const agent = targets.agents.find(item => item.agentId === agentId)
   const original = location === 'original'
   const targetReference = targets.sourceDatabase
   const relativeDirectory = original ? '' : '@ready-restore'

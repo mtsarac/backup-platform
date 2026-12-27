@@ -1337,6 +1337,22 @@ describe('file archive restore', () => {
     expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledTimes(1)
     expect(screen.getByText(/Tüm ön kontroller başarıyla tamamlandı/)).toBeInTheDocument()
   })
+  it('checks the ready restore folder before restoring a Windows agent', async () => {
+    vi.mocked(RestoreApi.getRestoreTargets).mockResolvedValue({
+      ...sampleTargets, engine: 'file-system',
+      agents: sampleTargets.agents.map(agent => ({ ...agent, platform: agent.agentId === 'agent-1' ? 'Windows' : 'Linux' })),
+    })
+    const { container } = renderWithClient(fileWizard, wizardUrl)
+    await screen.findByRole('radio', { name: 'Tüm dosya ve klasörler' })
+    next()
+    expect(screen.getByText(/hazır geri yükleme klasörüne konur/)).toBeInTheDocument()
+    expect(await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }).then((result) => result.violations)).toEqual([])
+    next()
+    await screen.findByRole('button', { name: 'Dosyaları geri yükle' })
+    expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledWith('tenant-a', 'artifact-1', expect.objectContaining({
+      options: expect.objectContaining({ files: expect.objectContaining({ relativeDirectory: '@ready-restore' }) }),
+    }), expect.any(String))
+  })
 
   it('asks for the computer on Kaynak first when more than one fits', async () => {
     twoComputers()

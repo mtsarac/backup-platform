@@ -16,9 +16,16 @@ public static class AgentFolderPolicy
     {
         if (OperatingSystem.IsWindows())
         {
-            var candidate = Path.GetFullPath(fullPath);
-            return WindowsAgentPrefixes.Any(prefix =>
-                candidate.Contains(Path.DirectorySeparatorChar + prefix, StringComparison.OrdinalIgnoreCase));
+            var parts = Path.GetFullPath(fullPath).Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+            for (var index = 0; index < parts.Length; index++)
+            {
+                if (!WindowsAgentPrefixes.Any(prefix => parts[index].StartsWith(prefix, StringComparison.OrdinalIgnoreCase))) continue;
+                if (parts[index].StartsWith("BackupAgentData", StringComparison.OrdinalIgnoreCase) && index + 1 < parts.Length
+                    && (parts[index + 1].Equals("restored", StringComparison.OrdinalIgnoreCase) || parts[index + 1].Equals("storage", StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                return true;
+            }
+            return false;
         }
         var resolved = Path.TrimEndingDirectorySeparator(Path.GetFullPath(fullPath));
         foreach (var prefix in LinuxAgentPrefixes)

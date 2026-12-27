@@ -1,4 +1,8 @@
+using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Security.Principal;
+using System.Text;
 using Microsoft.Win32.SafeHandles;
 
 namespace BackupPlatform.BackupProviders.FileSystem;
@@ -38,7 +42,17 @@ public sealed class FileSourcePolicy
         _failClosed = failClosed;
     }
 
-    public static FileSourcePolicy For(FileSystemRoot root) => new(root.ExcludedPaths);
+    public static Task WithBackupPrivilegeAsync(Func<Task> operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        return OperatingSystem.IsWindows() ? Windows.WithBackupPrivilegeAsync(operation) : operation();
+    }
+
+    public static Task<T> WithBackupPrivilegeAsync<T>(Func<Task<T>> operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        return OperatingSystem.IsWindows() ? Windows.WithBackupPrivilegeAsync(operation) : operation();
+    }
 
     public bool IsAllowed(string fullPath)
     {
@@ -70,7 +84,7 @@ public sealed class FileSourcePolicy
         if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory)) return false;
         if (OperatingSystem.IsWindows())
         {
-            using var handle = Windows.Open(directory, 0x2, 0x7, 3, 0x02000000 | 0x00200000);
+            using var handle = Windows.Open(directory, 0x2, 0x7, IntPtr.Zero, 3, 0x02000000 | 0x00200000, IntPtr.Zero);
             return !handle.IsInvalid;
         }
         return Unix.FaccessAt(-1, directory, 3, AtEaccess) == 0;
@@ -133,19 +147,26 @@ public sealed class FileSourcePolicy
         finally { current.Dispose(); }
     }
 
+    [SupportedOSPlatform("windows")]
     private (FileStream Stream, FileSourceStat Stat) OpenReadWindows(string fullPath)
     {
         var path = Path.GetFullPath(fullPath);
         if (IsTextExcluded(path)) throw new UnauthorizedAccessException("The path is excluded from the file source.");
-        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        var handle = Windows.OpenBackupHandle(path);
         try
         {
-            return (stream, new FileSourceStat(stream.Length, File.GetLastWriteTimeUtc(path), null));
+            var final = Windows.FinalPath(handle);
+            var expected = Path.TrimEndingDirectorySeparator(path);
+            if (!Path.TrimEndingDirectorySeparator(final).Equals(expected, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("An opened source handle resolves outside its path.");
+            if (IsTextExcluded(final)) throw new UnauthorizedAccessException("The path is excluded from the file source.");
+            var info = new FileInfo(path);
+            return (new FileStream(handle, FileAccess.Read, 64 * 1024, isAsync: true),
+                new FileSourceStat(info.Length, info.LastWriteTimeUtc, null));
         }
         catch
         {
-            stream.Dispose();
+            handle.Dispose();
             throw;
         }
     }
@@ -256,9 +277,108 @@ public sealed class FileSourcePolicy
         [DllImport("libc", EntryPoint = "flock", SetLastError = true)] internal static extern int Flock(SafeFileHandle fd, int operation);
     }
 
+    [SupportedOSPlatform("windows")]
     private static class Windows
     {
+        private const uint TokenQuery = 0x0008;
+        private const uint TokenDuplicate = 0x0002;
+        private const uint TokenAdjustPrivileges = 0x0020;
+        private const uint TokenImpersonate = 0x0004;
+        private const uint SePrivilegeEnabled = 0x00000002;
+        private const int SecurityImpersonation = 2;
+        private const int TokenImpersonation = 2;
+        private const int ErrorNotAllAssigned = 1300;
+        private const int ErrorAccessDenied = 5;
+        private const uint GenericRead = 0x80000000;
+        private const uint FileShareAll = 0x00000007;
+        private const uint OpenExisting = 3;
+        private const uint FileFlagBackupSemantics = 0x02000000;
+        private const uint FileFlagSequentialScan = 0x08000000;
+        private const uint FileFlagOverlapped = 0x40000000;
+
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        private struct Luid { public uint LowPart; public int HighPart; }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        private struct LuidAndAttributes { public Luid Luid; public uint Attributes; }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        private struct TokenPrivileges { public uint PrivilegeCount; public LuidAndAttributes Privilege; }
+        public static Task WithBackupPrivilegeAsync(Func<Task> operation) =>
+            RunWithPrivilegeAsync(async () => { await operation().ConfigureAwait(false); return 0; });
+
+        public static Task<T> WithBackupPrivilegeAsync<T>(Func<Task<T>> operation) =>
+            RunWithPrivilegeAsync(operation);
+
+        private static async Task<T> RunWithPrivilegeAsync<T>(Func<Task<T>> operation)
+        {
+            ArgumentNullException.ThrowIfNull(operation);
+            if (!OpenProcessToken(GetCurrentProcess(), TokenQuery | TokenDuplicate | TokenAdjustPrivileges, out var process))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "The agent process token could not be opened.");
+            IntPtr duplicate;
+            try
+            {
+                if (!DuplicateTokenEx(process, TokenQuery | TokenDuplicate | TokenAdjustPrivileges | TokenImpersonate,
+                        IntPtr.Zero, SecurityImpersonation, TokenImpersonation, out duplicate))
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), "The backup read token could not be duplicated.");
+            }
+            finally { CloseHandle(process); }
+            try
+            {
+                if (!LookupPrivilegeValue(null, "SeBackupPrivilege", out var luid))
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), "SeBackupPrivilege could not be looked up.");
+                var privileges = new TokenPrivileges
+                {
+                    PrivilegeCount = 1,
+                    Privilege = new LuidAndAttributes { Luid = luid, Attributes = SePrivilegeEnabled }
+                };
+                if (!AdjustTokenPrivileges(duplicate, false, ref privileges, Marshal.SizeOf<TokenPrivileges>(), IntPtr.Zero, IntPtr.Zero)
+                    || Marshal.GetLastWin32Error() != 0)
+                    throw new Win32Exception(Marshal.GetLastWin32Error() == ErrorNotAllAssigned ? ErrorAccessDenied : Marshal.GetLastWin32Error(),
+                        "SeBackupPrivilege is not held or could not be enabled on the backup read token.");
+                using var identity = new WindowsIdentity(duplicate);
+                return await WindowsIdentity.RunImpersonatedAsync(identity.AccessToken, operation).ConfigureAwait(false);
+            }
+            finally { CloseHandle(duplicate); }
+        }
+
+        internal static SafeFileHandle OpenBackupHandle(string path)
+        {
+            var handle = Open(path, GenericRead, FileShareAll, IntPtr.Zero, OpenExisting,
+                FileFlagBackupSemantics | FileFlagSequentialScan | FileFlagOverlapped, IntPtr.Zero);
+            if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error(), $"A source file could not be opened: {path}");
+            return handle;
+        }
+
+        internal static string FinalPath(SafeFileHandle handle)
+        {
+            var capacity = 1024;
+            while (true)
+            {
+                var buffer = new StringBuilder(capacity);
+                var length = GetFinalPathNameByHandle(handle, buffer, (uint)buffer.Capacity, 0);
+                if (length == 0) throw new Win32Exception(Marshal.GetLastWin32Error(), "The final path of an opened source handle could not be resolved.");
+                if (length > capacity) { capacity = (int)length; continue; }
+                var final = buffer.ToString(0, (int)length);
+                if (final.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) return @"\\" + final[8..];
+                if (final.StartsWith(@"\\?\", StringComparison.OrdinalIgnoreCase) && final.Length > 5
+                    && char.IsAsciiLetter(final[4]) && final[5] == ':') return final[4..];
+                return final;
+            }
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr GetCurrentProcess();
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool CloseHandle(IntPtr handle);
+        [DllImport("advapi32.dll", SetLastError = true)] private static extern bool OpenProcessToken(IntPtr process, uint desiredAccess, out IntPtr token);
+        [DllImport("advapi32.dll", SetLastError = true)] private static extern bool DuplicateTokenEx(IntPtr existingToken, uint desiredAccess, IntPtr tokenAttributes,
+            int impersonationLevel, int tokenType, out IntPtr newToken);
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] private static extern bool LookupPrivilegeValue(string? systemName, string name, out Luid luid);
+        [DllImport("advapi32.dll", SetLastError = true)] private static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TokenPrivileges newState,
+            int bufferLength, IntPtr previousState, IntPtr returnLength);
         [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
-        internal static extern SafeFileHandle Open(string path, uint desiredAccess, uint shareMode, uint creationDisposition, uint flags);
+        internal static extern SafeFileHandle Open(string path, uint desiredAccess, uint shareMode, IntPtr securityAttributes,
+            uint creationDisposition, uint flags, IntPtr templateFile);
+        [DllImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern uint GetFinalPathNameByHandle(SafeFileHandle handle, StringBuilder path, uint capacity, uint flags);
     }
-}
+ }
