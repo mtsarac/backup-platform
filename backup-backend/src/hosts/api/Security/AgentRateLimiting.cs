@@ -30,6 +30,7 @@ public sealed class AgentRateLimitOptions
         public const string Discovery = "agent-discovery";
         public const string Browse = "tenant-file-browse";
         public const string DownloadPrepare = "tenant-download-prepare";
+        public const string CreateDirectory = "file-browse-create-directory";
         public const string Connect = "agent-connect";
         public const string PasskeyLoginOptions = "passkey-login-options";
         public const string DemoRequests = "demo-requests";
@@ -151,6 +152,7 @@ public static class AgentRateLimiting
                 return RateLimitPartition.GetSlidingWindowLimiter($"download-prepare:{tenant}:{user}",
                     _ => Window(limits, limits.DownloadPreparePerUser));
             });
+            AddPerTenantAgentPolicy(options, AgentRateLimitOptions.Policies.CreateDirectory, limits => limits.DiscoveryPerAgent);
             AddPerAgentPolicy(options, AgentRateLimitOptions.Policies.Connect, limits => limits.ConnectPerAgent);
             options.AddPolicy(AgentRateLimitOptions.Policies.PasskeyLoginOptions, context =>
             {
@@ -211,6 +213,15 @@ public static class AgentRateLimiting
             var key = AgentAuthentication.TryGetIdentity(context.User) is { } identity
                 ? "agent:" + identity.AgentId.Value.ToString("N")
                 : "client:" + AgentClientKey.From(context.Connection.RemoteIpAddress);
+            return RateLimitPartition.GetSlidingWindowLimiter(key, _ => Window(limits, permits(limits)));
+        });
+
+    private static void AddPerTenantAgentPolicy(RateLimiterOptions options, string name, Func<AgentRateLimitOptions, int> permits) =>
+        options.AddPolicy(name, context =>
+        {
+            var limits = context.RequestServices.GetRequiredService<AgentRateLimitOptions>();
+            var key = (context.Request.RouteValues["tenantId"]?.ToString() ?? string.Empty) + ":"
+                + (context.Request.RouteValues["agentId"]?.ToString() ?? string.Empty);
             return RateLimitPartition.GetSlidingWindowLimiter(key, _ => Window(limits, permits(limits)));
         });
 

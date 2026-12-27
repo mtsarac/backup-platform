@@ -170,6 +170,9 @@ public sealed record BackupWarning
     public string Code { get; }
     public string Message { get; }
 }
+public sealed record SkippedFileEntry(string Path, string Reason);
+
+public sealed record SkippedFilesReport(int Count, IReadOnlyList<SkippedFileEntry> Items);
 
 public enum BackupOptionMode
 {
@@ -399,6 +402,7 @@ public sealed record FullBackupResult
 
     public StagingCleanup Cleanup { get; }
     public DatabaseBackupChainMetadata? ChainMetadata { get; init; }
+    public SkippedFilesReport? SkippedFiles { get; init; }
 }
 
 public sealed record DatabaseBackupChainMetadata(

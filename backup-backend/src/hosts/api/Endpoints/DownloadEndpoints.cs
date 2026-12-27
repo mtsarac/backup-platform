@@ -16,16 +16,37 @@ namespace BackupPlatform.Api.Endpoints;
 
 public static class DownloadEndpoints
 {
+    private const int MaxPrepareBodyBytes = 12 * 1024 * 1024;
+
     public static IEndpointRouteBuilder MapDownloadEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapTenantGroup("/backup-artifacts/{artifactId:guid}")
             .RequireAuthorization(AuthorizationPolicies.ArtifactContentAccess);
         group.MapGet("/download-availability", AvailabilityAsync).Produces<DownloadAvailability>();
-        group.MapPost("/downloads", PrepareAsync).RequireRateLimiting(AgentRateLimitOptions.Policies.DownloadPrepare).Produces<PreparedDownload>();
+        group.MapPost("/downloads", PrepareAsync)
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxPrepareBodyBytes))
+            .RequireRateLimiting(AgentRateLimitOptions.Policies.DownloadPrepare)
+            .Produces<PreparedDownload>()
+            .Finally(WrapPrepareBodyLimit);
         group.MapGet("/downloads/{sessionId:guid}", StatusAsync).Produces<DownloadStatus>();
         group.MapGet("/downloads/{sessionId:guid}/content", ContentAsync).Produces<DownloadSignal>();
         group.MapPost("/downloads/{sessionId:guid}/content", ContentAsync).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(64 * 1024)).Produces<DownloadSignal>();
         return endpoints;
+    }
+
+    private static void WrapPrepareBodyLimit(EndpointBuilder endpoint)
+    {
+        var prepare = endpoint.RequestDelegate!;
+        endpoint.RequestDelegate = async context =>
+        {
+            if (context.Request.ContentLength > MaxPrepareBodyBytes)
+                context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            else
+                await prepare(context);
+
+            if (context.Response.StatusCode == StatusCodes.Status413PayloadTooLarge && !context.Response.HasStarted)
+                await context.Response.WriteAsJsonAsync(new { error = "selection_too_large" }, context.RequestAborted);
+        };
     }
 
     private static async Task<IResult> AvailabilityAsync(Guid artifactId, ITenantContext tenant, DownloadService service, ILogger<DownloadService> logger, CancellationToken cancellationToken)
@@ -95,7 +116,7 @@ public static class DownloadEndpoints
             var prepared = await service.PrepareAsync(tenantId, artifactId, userId, selectionRequest, cancellationToken,
                 selection.Filename, details, selection.Files.Count, selectedPathsJson, selectedPathsSalt).ConfigureAwait(false);
             if (prepared is null) return Results.NotFound();
-            selections.Register(prepared.SessionId, userId, tenantId, BackupArchiveAccess.CacheKey(tenantId, artifactId, replica.Checksum), selection);
+            selections.Register(prepared.SessionId, userId, tenantId, selection);
             return Results.Ok(prepared with { SizeBytes = selection.TotalSizeBytes, FileCount = selection.Files.Count, SkippedEntries = index.SkippedEntries });
         }
     }

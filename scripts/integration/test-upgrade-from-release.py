@@ -48,10 +48,12 @@ class Detect(unittest.TestCase):
         self.assertEqual(lines[-1], 'run=false')
         self.assertEqual(len([l for l in lines if 'no supported previous release' in l]), 1)
 
-    def test_paused_pin_forced_run_fails_with_the_same_line(self):
+    def test_paused_pin_forced_run_skips_with_one_line(self):
         result = self.detect(force=True, pinned=False)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn('no supported previous release until v0.5 is published', result.stderr)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.strip().splitlines()
+        self.assertEqual(lines[-1], 'run=false')
+        self.assertEqual(len([l for l in lines if 'no supported previous release' in l]), 1)
 
     def test_unrelated_changes_skip(self):
         self.assert_run(False, ['backup-frontend/src/routes/index.tsx', 'README.md', 'e2e/run-browsers.sh'])

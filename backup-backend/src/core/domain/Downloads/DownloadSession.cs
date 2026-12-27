@@ -66,7 +66,9 @@ public sealed class DownloadSession : ITenantOwned
         var isRevocationCancel = state == DownloadState.Cancelled && failureCode == "cancelled_by_revocation";
         if (IsTerminal || State != expectedState || LeaseOwner != expectedOwner || (!isRevocationCancel && (ExpiresAt <= now || LeaseExpiresAt <= now))) return false;
         if (bytes < TransferredBytes || bytes > SizeBytes) throw new ArgumentOutOfRangeException(nameof(bytes));
-        var allowed = state is DownloadState.Failed or DownloadState.Cancelled ||
+        var canRetrySelection = State == DownloadState.Streaming && state == DownloadState.Ready &&
+            IsSelection && bytes == 0 && failureCode == "try_again_later";
+        var allowed = canRetrySelection || state is DownloadState.Failed or DownloadState.Cancelled ||
             (State == DownloadState.Preparing && state is DownloadState.Preparing or DownloadState.Ready) ||
             (State == DownloadState.Ready && state == DownloadState.Streaming) ||
             (State == DownloadState.Streaming && state is DownloadState.Streaming or DownloadState.Completed);

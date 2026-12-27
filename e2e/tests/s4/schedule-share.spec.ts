@@ -82,7 +82,7 @@ test('share lifecycle works end-to-end and the direct download matches SHA-256 w
   await page.getByRole('button', { name: 'Şimdi yedekle' }).click()
   await page.getByRole('link', { name: 'Denemeyi aç' }).click()
   await expect(page.getByRole('link', { name: 'Geri yükle', exact: true })).toBeVisible({ timeout: 120_000 })
-  await page.getByRole('tab', { name: 'Dosya işlemleri' }).click()
+  await page.getByRole('tab', { name: 'Yedek işlemleri' }).click()
   await expect(page.getByRole('button', { name: 'Paylaş', exact: true })).toBeVisible()
 
   // The direct channel is WebRTC between this browser and the agent; the libvirt firewall drops VM-to-host ICE traffic in this lab (#277), so it runs only where that path is open (S4_DIRECT_DOWNLOAD=1).

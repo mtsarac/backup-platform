@@ -156,6 +156,71 @@ public sealed class BackupArchiveTests
     }
 
     [Fact]
+    public async Task IgnoresNestedMetadataInManifestEntriesAndRoot()
+    {
+        var manifest = """
+            {"Metadata":[{"Files":"ignored"}],"Files":[
+                {"RelativePath":"docs","Metadata":{"RelativePath":["ignored"]},"SizeBytes":0,
+                 "Sha256Checksum":"","LastWriteTimeUtc":"2026-12-01T09:00:00Z","IsDirectory":true}
+            ],"Version":1}
+            """;
+        var bytes = await BuildZipAsync([], manifestOverride: manifest);
+        await using var reader = await BackupArchive.OpenAsync(new MemoryStream(bytes), false, null);
+        Assert.Equal("docs", Assert.Single(reader.Index.List(new()).Items).Path);
+    }
+
+    [Theory]
+    [InlineData("CON", "_CON")]
+    [InlineData("nul.txt", "_nul.txt")]
+    [InlineData("AUX .log", "_AUX .log")]
+    [InlineData("COM1", "_COM1")]
+    [InlineData("LPT¹.dat", "_LPT¹.dat")]
+    [InlineData("COM10", "COM10")]
+    public async Task ReservedWindowsDeviceNamesArePrefixedInDirectDownloads(string name, string expected)
+    {
+        var bytes = await BuildZipAsync([new(name, [1], DateTimeOffset.UnixEpoch)]);
+        await using var reader = await BackupArchive.OpenAsync(new MemoryStream(bytes), false, null);
+        Assert.Equal(expected, reader.Index.Resolve([name], "backup").DisplayName);
+    }
+
+    [Fact]
+    public async Task ReservedWindowsPrefixFitsWithinTheFileNameLimit()
+    {
+        var name = "NUL." + new string('a', 251);
+        var bytes = await BuildZipAsync([new(name, [1], DateTimeOffset.UnixEpoch)]);
+        await using var reader = await BackupArchive.OpenAsync(new MemoryStream(bytes), false, null);
+        Assert.Equal("_NUL." + new string('a', 250), reader.Index.Resolve([name], "backup").DisplayName);
+    }
+
+    [Fact]
+    public async Task SelectionZipDistinguishesFoldersAndFilesWithTheSameCleanedName()
+    {
+        var bytes = await BuildZipAsync(
+            [new("a?/child.txt", [1], DateTimeOffset.UnixEpoch), new("a_", [2], DateTimeOffset.UnixEpoch)], ["a?"]);
+        await using var reader = await BackupArchive.OpenAsync(new MemoryStream(bytes), false, null);
+        using var output = new MemoryStream();
+        using var source = new MemoryStream(bytes);
+        await BackupSelectionStreamer.WriteAsync(output, source, reader.Index.Resolve(["a?", "a_"], "backup"), default);
+        output.Position = 0;
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Equal(["a_ (2)", "a_/", "a_/child.txt"], zip.Entries.Select(entry => entry.FullName).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task SelectionZipKeepsCollidingMaximumLengthFileNamesExtractable()
+    {
+        var stem = new string('x', 250);
+        var bytes = await BuildZipAsync(
+            [new(stem + "?.txt", [1], DateTimeOffset.UnixEpoch), new(stem + "*.txt", [2], DateTimeOffset.UnixEpoch)]);
+        await using var reader = await BackupArchive.OpenAsync(new MemoryStream(bytes), false, null);
+        using var output = new MemoryStream();
+        await BackupSelectionStreamer.WriteAsync(output, new MemoryStream(bytes), reader.Index.Resolve([stem + "?.txt", stem + "*.txt"], "backup"), default);
+        output.Position = 0;
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Equal([stem[..247] + " (2).txt", stem + "_.txt"], zip.Entries.Select(entry => entry.FullName).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task WrongManifestSha256BreaksFileRead()
     {
         var bytes = await BuildZipAsync([new("a.txt", Data(1, 10), DateTimeOffset.UtcNow)],

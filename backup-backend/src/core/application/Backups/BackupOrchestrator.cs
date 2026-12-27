@@ -23,14 +23,21 @@ public sealed record BackupChainView(Guid Id, string AdmissionState, Guid Anchor
 public sealed record BackupJobView(Guid Id, Guid AgentId, string Name, [property: JsonConverter(typeof(JsonStringEnumConverter<BackupOverlapPolicy>))] BackupOverlapPolicy OverlapPolicy, BackupRetryPolicyView RetryPolicy, bool Enabled, DateTimeOffset CreatedAt, BackupExecutionConfiguration Configuration, BackupPlanView? Plan = null, BackupRetentionPolicyView? Retention = null, BackupLastRunView? LastRun = null, string? AgentName = null, DateTimeOffset? NextOccurrenceAt = null, DateTimeOffset? ArchivedAt = null, bool AgentRevoked = false, BackupChainView? Chain = null, RestorePointWindowView? RestorableWindow = null, bool RestoreOnlyByDownload = false, string? Version = null, bool OlderBackupsKept = false);
 public sealed record BackupRunChainMemberView(Guid RunId, Guid ArtifactId, string BackupType, DateTimeOffset CreatedAt, long SizeBytes, decimal? FirstLsn = null, decimal? LastLsn = null);
 public sealed record BackupRunChainView(Guid Id, string AdmissionState, string? BrokenReason, IReadOnlyList<BackupRunChainMemberView> Members);
-public sealed record BackupRunView(Guid Id, Guid JobId, Guid AgentId, BackupRunViewStatus Status, string BackupType, BackupTriggerView TriggerType, BackupExecutionConfiguration Configuration, int CurrentAttemptNumber, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, DateTimeOffset? CancellationRequestedAt, string? ReasonCode, string? Reason, BackupRetryView Retry, IReadOnlyList<BackupAttemptView> Attempts, DateTimeOffset? ScheduledFor = null, double? ScheduleDelaySeconds = null, DateTimeOffset? ClaimDeadline = null, BackupRetentionPolicyView? Retention = null, string? JobName = null, string? AgentName = null, BackupReplicationView? Replication = null, BackupSizeAnomalyView? SizeAnomalyStatus = null, double? SizeAnomalyDeviationRatio = null, long? SizeAnomalyBaselineBytes = null, BackupRunChainView? Chain = null, string? FailureDetail = null)
+public sealed record BackupRunView(Guid Id, Guid JobId, Guid AgentId, BackupRunViewStatus Status, string BackupType, BackupTriggerView TriggerType, BackupExecutionConfiguration Configuration, int CurrentAttemptNumber, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, DateTimeOffset? CancellationRequestedAt, string? ReasonCode, string? Reason, BackupRetryView Retry, IReadOnlyList<BackupAttemptView> Attempts, DateTimeOffset? ScheduledFor = null, double? ScheduleDelaySeconds = null, DateTimeOffset? ClaimDeadline = null, BackupRetentionPolicyView? Retention = null, string? JobName = null, string? AgentName = null, BackupReplicationView? Replication = null, BackupSizeAnomalyView? SizeAnomalyStatus = null, double? SizeAnomalyDeviationRatio = null, long? SizeAnomalyBaselineBytes = null, BackupRunChainView? Chain = null, string? FailureDetail = null, BackupSkippedFilesView? SkippedFiles = null)
 {
     public bool IsSizeAnomaly => SizeAnomalyStatus == BackupSizeAnomalyView.SizeAnomalyWarning;
     public BackupPauseReasonView? PauseReason { get; init; }
     public bool PauseRequested { get; init; }
 }
+public sealed record BackupSkippedFileEntryView(string Path, string Reason);
+public sealed record BackupSkippedFilesView(int Count, IReadOnlyList<BackupSkippedFileEntryView> Items);
+public static class BackupSkippedFilesViewMapper
+{
+    public static BackupSkippedFilesView? ToView(this BackupPlatform.Domain.Backups.BackupSkippedFiles? skipped) =>
+        skipped is null ? null : new(skipped.Count, skipped.Items.Select(item => new BackupSkippedFileEntryView(item.Path, item.Reason)).ToArray());
+}
 public sealed record BackupRetryView(int MaxAttempts, int AttemptsUsed, string State, DateTimeOffset? NextAttemptAt, string? LastFailureCode, string? LastFailureReason, bool? LastFailureRetryable, [property: JsonConverter(typeof(JsonStringEnumConverter<BackupOverlapPolicy>))] BackupOverlapPolicy OverlapPolicy, BackupRetryPolicyView Policy);
-public sealed record BackupAttemptView(Guid Id, int Number, BackupRunViewStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, string? ReasonCode, string? Reason, bool? Retryable, string? ProgressStage, double? ProgressPercent, DateTimeOffset? ProgressAt, IReadOnlyList<BackupArtifactView> Artifacts, BackupTriggerView? Trigger = null, BackupReplicationView? Replication = null, long? StagingNeededBytes = null, long? StagingAvailableBytes = null, string? FailureDetail = null);
+public sealed record BackupAttemptView(Guid Id, int Number, BackupRunViewStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, string? ReasonCode, string? Reason, bool? Retryable, string? ProgressStage, double? ProgressPercent, DateTimeOffset? ProgressAt, IReadOnlyList<BackupArtifactView> Artifacts, BackupTriggerView? Trigger = null, BackupReplicationView? Replication = null, long? StagingNeededBytes = null, long? StagingAvailableBytes = null, string? FailureDetail = null, BackupSkippedFilesView? SkippedFiles = null);
 public sealed record BackupArtifactView(Guid Id, long SizeBytes, string SourceChecksum, string ArtifactChecksum, string ChecksumAlgorithm, DateTimeOffset CreatedAt, IReadOnlyList<BackupReplicaView> Replicas,
     string State = "Available", DateTimeOffset? AcceptedAt = null, DateTimeOffset? RetentionExpiresAt = null, DateTimeOffset? RetentionPinnedAt = null, DateTimeOffset? DeleteAfter = null, string? DeleteReason = null,
     Guid? RunId = null, Guid? JobId = null, Guid? AttemptId = null, string? JobName = null, string? DatabaseName = null, string? AgentName = null, bool CancelDeleteAllowed = false, Guid? AgentId = null, string BackupType = "Full", BackupMetadataView? BackupMetadata = null,
@@ -218,7 +225,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
     {
         var claim = await platformStore.GetAttemptAsync(identity.TenantId, identity.AgentId, attemptId, cancellationToken);
         if (claim is null) return BackupMutationResult.NotFound;
-        if (!BackupInputValidation.IsValidCompletion(request, claim.Run.Configuration, claim.Run.BackupType))
+        if (!BackupInputValidation.IsValidCompletion(request, claim.Run.Configuration, claim.Run.BackupType, claim.Attempt.Platform))
         {
             throw new ArgumentException("Invalid completion metadata.");
         }
@@ -233,7 +240,13 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
             a.Format, a.EncryptionKeyId, a.EncryptionKeyVersion, a.EncryptionWrappedDekBase64, a.Format == ArtifactFormats.Bpe2 ? RecipientIndex(a.EncryptionRecipients) : null, a.Chain);
         var destinations = request.Destinations.Select(d => new BackupDestinationReport(d.StorageProvider, d.StorageConnectionId, d.State, d.Upload, d.Verification,
             d.FailureCode, d.Key, d.ObjectMayRemain, d.StartedAt, d.CompletedAt)).ToArray();
-        var mutationResult = await platformStore.CompleteAttemptAsync(Command(identity, attemptId, request.LeaseToken), new BackupCompletion(request.Status, request.FailureCode, artifact, destinations, request.StagingNeededBytes, request.StagingAvailableBytes, request.FailureDetail), cancellationToken);
+        var skipped = request.SkippedFiles is { } s ? new BackupPlatform.Domain.Backups.BackupSkippedFiles(s.Count,
+            (s.Items ?? []).Where(item => item is not null && !string.IsNullOrWhiteSpace(item.Path))
+                .Select(item => new BackupPlatform.Contracts.Backups.BackupSkippedFileEntry(item.Path.TrimEnd('/'), item.Reason))
+                .Where(item => BackupInputValidation.ValidSkippedEntry(item, claim.Attempt.Platform))
+                .Select(item => new BackupPlatform.Domain.Backups.BackupSkippedFileEntry(item.Path, item.Reason))
+                .Take(100).ToArray()) : null;
+        var mutationResult = await platformStore.CompleteAttemptAsync(Command(identity, attemptId, request.LeaseToken), new BackupCompletion(request.Status, request.FailureCode, artifact, destinations, request.StagingNeededBytes, request.StagingAvailableBytes, request.FailureDetail, skipped), cancellationToken);
         if (mutationResult == BackupMutationResult.Accepted && probeTrigger is not null)
         {
             var connectionIds = destinations
@@ -393,11 +406,13 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
                 RunStatus(a.Status, null), a.CreatedAt, a.StartedAt, a.CompletedAt, a.TerminalReason, Reason(a.TerminalReason),
                 a.Status is BackupStatus.Failed or BackupStatus.AgentLost ? BackupFailureCodes.IsRetryable(a.TerminalReason) : null, a.ProgressStage, a.ProgressPercent,
                 a.ProgressAt, a.Artifacts.Select(artifact => ToView(artifact, retention, run.Id, run.JobId, run.Configuration)).ToArray(),
-                AttemptTrigger(run, a), ToView(BackupReplicationEvaluator.ForAttempt(run.Configuration, a)), a.StagingNeededBytes, a.StagingAvailableBytes, a.FailureDetail)).ToArray(),
+                AttemptTrigger(run, a), ToView(BackupReplicationEvaluator.ForAttempt(run.Configuration, a)), a.StagingNeededBytes, a.StagingAvailableBytes, a.FailureDetail,
+                a.Status == BackupStatus.Succeeded ? run.SkippedFiles.ToView() : null)).ToArray(),
             run.ScheduledOccurrence, run.ScheduledOccurrence is { } scheduledFor ? Math.Max(0, (run.CreatedAt - scheduledFor).TotalSeconds) : null, run.ClaimDeadline, ToView(run.RetentionPolicy),
             Replication: ToView(EffectiveReplication(run)), SizeAnomalyStatus: run.SizeAnomalyStatus is null ? null : Enum.Parse<BackupSizeAnomalyView>(run.SizeAnomalyStatus),
             SizeAnomalyDeviationRatio: run.SizeAnomalyDeviationRatio, SizeAnomalyBaselineBytes: run.SizeAnomalyBaselineBytes,
-            FailureDetail: run.Status is BackupStatus.Failed or BackupStatus.AgentLost ? lastFailure?.FailureDetail : run.CurrentAttempt.FailureDetail)
+            FailureDetail: run.Status is BackupStatus.Failed or BackupStatus.AgentLost ? lastFailure?.FailureDetail : run.CurrentAttempt.FailureDetail,
+            SkippedFiles: run.SkippedFiles.ToView())
         { PauseReason = run.CurrentAttempt.PauseReason is { } pauseReason ? Enum.Parse<BackupPauseReasonView>(pauseReason.ToString()) : null, PauseRequested = run.CurrentAttempt.PauseRequested };
     }
 

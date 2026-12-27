@@ -1,3 +1,4 @@
+import axe from 'axe-core'
 import { describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { fireEvent, render, screen } from '@/test/render'
@@ -34,5 +35,15 @@ describe('typed job history', () => {
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><JobHistory jobId="job-a" /></MemoryRouter></QueryClientProvider>)
     expect(await screen.findByText('Yedekleme bilgisayarı yanıt vermiyordu.')).toBeInTheDocument()
     expect(screen.queryByText(/bekleniyor/)).not.toBeInTheDocument()
+  })
+  it('shows the skipped-files warning badge with no accessibility violations', async () => {
+    getHistory.mockResolvedValue({
+      items: [{ ...items[1]!, skippedFiles: { count: 2, items: [{ path: 'a.txt', reason: 'AccessDenied' }] } }],
+      totalCount: 1, page: 1, pageSize: 4
+    })
+    const { container } = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><JobHistory jobId="job-a" /></MemoryRouter></QueryClientProvider>)
+    expect(await screen.findByText('Uyarılı')).toBeInTheDocument()
+    expect(screen.getByText('2 dosya alınamadı')).toBeInTheDocument()
+    expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations).toEqual([])
   })
 })

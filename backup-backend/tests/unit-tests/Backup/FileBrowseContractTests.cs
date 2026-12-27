@@ -47,4 +47,71 @@ public sealed class FileBrowseContractTests
         Assert.False(FileBrowsePaths.EntryInside("docs", "/etc/passwd"));
         Assert.False(FileBrowsePaths.EntryInside("docs", "docs"));
     }
+
+    [Theory]
+    [InlineData("backups")]
+    [InlineData("Daily Backups 2026")]
+    [InlineData("folder_1-a.b")]
+    public void Valid_directory_names_are_accepted(string name) =>
+        Assert.True(FileBrowsePaths.IsValidDirectoryName(name));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData(".")]
+    [InlineData("..")]
+    [InlineData("a/b")]
+    [InlineData("a\\b")]
+    [InlineData("C:foo")]
+    [InlineData("leading ")]
+    [InlineData(" trailing")]
+    [InlineData("dot.")]
+    [InlineData("CON")]
+    [InlineData("nul.txt")]
+    [InlineData("bad?name")]
+    [InlineData("\u202Eevil")]
+    [InlineData("abc\u200F")]
+    [InlineData("a\tb")]
+    [InlineData("a\u007Fb")]
+    [InlineData("dot. ")]
+    public void Invalid_directory_names_are_refused(string name) =>
+        Assert.False(FileBrowsePaths.IsValidDirectoryName(name, isWindows: true));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData(".")]
+    [InlineData("..")]
+    [InlineData("a/b")]
+    [InlineData("a\\b")]
+    [InlineData("C:foo")]
+    [InlineData("leading ")]
+    [InlineData(" trailing")]
+    [InlineData("dot.")]
+    [InlineData("bad?name")]
+    [InlineData("\u202Eevil")]
+    [InlineData("abc\u200F")]
+    [InlineData("a\tb")]
+    [InlineData("a\u007Fb")]
+    [InlineData("dot. ")]
+    public void Universal_name_rules_are_refused_on_every_platform(string name) =>
+        Assert.False(FileBrowsePaths.IsValidDirectoryName(name, isWindows: false));
+
+    [Fact]
+    public void Windows_reserved_names_are_refused_only_for_windows()
+    {
+        Assert.True(FileBrowsePaths.IsValidDirectoryName("Con", isWindows: false));
+        Assert.True(FileBrowsePaths.IsValidDirectoryName("aux.txt", isWindows: false));
+        Assert.False(FileBrowsePaths.IsValidDirectoryName("Con", isWindows: true));
+        Assert.False(FileBrowsePaths.IsValidDirectoryName("aux.txt", isWindows: true));
+    }
+
+    [Fact]
+    public void Linux_name_limit_is_255_utf8_bytes()
+    {
+        var turkish = new string('ç', 130);
+        Assert.Equal(260, System.Text.Encoding.UTF8.GetByteCount(turkish));
+        Assert.False(FileBrowsePaths.IsValidDirectoryName(turkish, isWindows: false));
+        Assert.True(FileBrowsePaths.IsValidDirectoryName(turkish, isWindows: true));
+    }
 }

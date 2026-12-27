@@ -57,7 +57,15 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
             : BackupJobHistoryResults.Run.Contains(filter.Result) ? runs.Where(row => row.Result == filter.Result)
             : occurrences.Where(row => row.Result == filter.Result);
         var page = await rows.ApplySort(HistorySorts, filter.List, "at", row => row.Id).ToPagedResultAsync(filter.List, cancellationToken);
-        return new([.. page.Items.Select(row => new BackupJobHistoryItem(row.Id, row.IsRun, row.At, row.BackupType, row.Result, row.ReasonCode, row.SizeBytes, row.RunId))],
+        var runIds = page.Items.Where(row => row.IsRun).Select(row => row.Id).ToArray();
+        var skippedByRun = runIds.Length == 0
+            ? new Dictionary<Guid, BackupSkippedFiles?>()
+            : await context.BackupRuns.AsNoTracking()
+                .Where(run => run.TenantId == tenantId && runIds.Contains(run.Id) && run.SkippedFiles != null)
+                .Select(run => new { run.Id, run.SkippedFiles })
+                .ToDictionaryAsync(run => run.Id, run => run.SkippedFiles, cancellationToken);
+        return new([.. page.Items.Select(row => new BackupJobHistoryItem(row.Id, row.IsRun, row.At, row.BackupType, row.Result, row.ReasonCode, row.SizeBytes, row.RunId,
+            row.IsRun && skippedByRun.TryGetValue(row.Id, out var skipped) ? skipped.ToView() : null))],
             page.TotalCount, page.Page, page.PageSize);
     }
     private static Expression<Func<BackupRun, HistoryRow>> RunHistoryProjection(PlatformDbContext context, TenantId tenantId)
@@ -284,9 +292,15 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
         (from artifact in context.BackupArtifacts.AsNoTracking()
          join attempt in context.BackupRunAttempts.AsNoTracking() on new { artifact.AttemptId, artifact.TenantId } equals new { AttemptId = attempt.Id, attempt.TenantId }
          join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
-         where artifact.TenantId == tenantId && run.JobId == jobId && artifact.RetentionPinnedAt != null
+         where artifact.TenantId == tenantId && run.JobId == jobId
              && (artifact.BackupFinishedAt ?? artifact.AcceptedAt) < periodStart
              && artifact.Replicas.Any(replica => replica.Status != BackupReplicaStatus.Deleted)
+             && (artifact.RetentionPinnedAt != null
+                 || run.Status == BackupStatus.Succeeded && run.SkippedFiles == null
+                 && context.BackupRuns.Any(newer => newer.TenantId == tenantId && newer.JobId == jobId
+                     && newer.Status == BackupStatus.Succeeded && newer.SkippedFiles != null && newer.CreatedAt > run.CreatedAt)
+                 && !context.BackupRuns.Any(newer => newer.TenantId == tenantId && newer.JobId == jobId
+                     && newer.Status == BackupStatus.Succeeded && newer.SkippedFiles == null && newer.CreatedAt > run.CreatedAt))
          select artifact.Id).AnyAsync(cancellationToken);
 
     private static async Task<IReadOnlyList<BackupRunView>> RunViewsAsync(PlatformDbContext context, TenantId tenantId, IReadOnlyList<BackupRun> runs, CancellationToken cancellationToken)

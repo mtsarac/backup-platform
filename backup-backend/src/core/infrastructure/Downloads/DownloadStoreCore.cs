@@ -202,7 +202,7 @@ internal sealed class DownloadStoreCore(Func<TenantId?, PlatformDbContext> open,
             transition.Now, transition.LeaseDuration, transition.Bytes, transition.FailureCode)) return null;
         if (previous != session.State || (transition.ExpectedOwner is null && session.LeaseOwner is not null))
             AddAudit(context, session, transition.Now, $"download.{session.State.ToString().ToLowerInvariant()}",
-                transition.SentBytes is { } sent ? new Dictionary<string, object?> { ["sentBytes"] = sent } : null);
+                transition.SentBytes is { } sent ? new Dictionary<string, object?> { ["sentBytes"] = sent, ["bytesTransferred"] = sent, ["transferredBytes"] = sent } : null);
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return session;

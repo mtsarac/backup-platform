@@ -4,6 +4,7 @@ import type { BackupJob } from '@/features/backup-jobs/types'
 import type { BackupJobHealth } from '@/features/backup-jobs/health'
 import { jobStatus, type JobStatus } from '@/features/backup-jobs/job-status'
 import { canRetryRun, isActiveRun } from '@/features/backups/presentation'
+import type { BackupRun } from '@/features/backups/types'
 
 export interface StripDay { date: string; status: string; attemptCount: number }
 
@@ -19,6 +20,7 @@ export interface RowInput {
   lastSuccessAt?: string | null
   offline: boolean
   percent?: number | null
+  skippedFiles?: BackupRun['skippedFiles']
 }
 
 export interface ProtectionRow {
@@ -34,6 +36,7 @@ export interface ProtectionRow {
   offline: boolean
   topic: Topic | null
   note: string | null
+  skippedFiles?: BackupRun['skippedFiles']
 }
 
 const noHealth = { jobId: '', jobName: '', score: 100, state: 'Healthy', evaluatedAt: '', factors: {} } as unknown as BackupJobHealth
@@ -44,7 +47,7 @@ const notes: Record<string, () => string> = {
   chain_broken: () => tx('Zincir koptu; yeni bir tam yedek alın.'),
 }
 
-export function buildRow({ job, health = noHealth, days, hasSucceeded, lastSuccessId, lastSuccessAt, offline, percent }: RowInput): ProtectionRow {
+export function buildRow({ job, health = noHealth, days, hasSucceeded, lastSuccessId, lastSuccessAt, offline, percent, skippedFiles }: RowInput): ProtectionRow {
   const failedRecently = days.some(day => day.status === 'Failed')
   const running = Boolean(job.lastRun && isActiveRun(job.lastRun.status))
   const input = { job, health, failedRecently, hasSucceeded, offline }
@@ -64,7 +67,7 @@ export function buildRow({ job, health = noHealth, days, hasSucceeded, lastSucce
     : reasons.includes('no_verified_replica') || reasons.includes('replicas_missing') ? 'replica'
     : reasons.includes('restore_failed') ? 'restoreFailed' : null
   const noteReason = ['attention', 'current', 'running'].includes(status) ? reasons.find(reason => reason in notes) : undefined
-  return { job, days, status, baseStatus, percent: running ? percent ?? null : null, score: health.score, hasSucceeded, lastSuccessId, lastSuccessAt, offline, topic, note: noteReason ? notes[noteReason]!() : null }
+  return { job, days, status, baseStatus, percent: running ? percent ?? null : null, score: health.score, hasSucceeded, lastSuccessId, lastSuccessAt, offline, topic, note: noteReason ? notes[noteReason]!() : null, skippedFiles }
 }
 
 export function countRows(rows: readonly ProtectionRow[]) {

@@ -12,6 +12,7 @@ import { DeletionWarning } from './deletion-warning'
 import { ArtifactDownload } from './artifact-download'
 import { ArtifactSharesSection } from './artifact-shares'
 import { artifactName, artifactState, canCancelDeletion, deletionInProgress } from './format'
+import { artifactSourceType } from './source'
 import { useArtifact, useArtifactActions, useDeletionCheck, isUnseenWarning } from './hooks'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { useAuth } from '@/features/auth/use-auth'
@@ -98,7 +99,7 @@ export function ArtifactActions({ id }: { id: string }) {
               </div>}
             </div>
           </Section>}
-          {downloadOpened && canDownload && <PartDialog label={tx('İndir')} open={showDownload} keepMounted onClose={() => setShowDownload(false)}><ArtifactDownload tenantId={tenantId} artifactId={id} eligible={artifact.state === 'Available'} hidden={!showDownload} /></PartDialog>}
+          {downloadOpened && canDownload && <PartDialog label={tx('İndir')} open={showDownload} keepMounted onClose={() => setShowDownload(false)}><ArtifactDownload tenantId={tenantId} artifactId={id} eligible={artifact.state === 'Available'} hidden={!showDownload} defaultDecrypt={artifactSourceType(artifact) === 'file-system'} /></PartDialog>}
           {large && showShares && artifact.state === 'Available' && <PartDialog label={tx('Paylaşımlar')} onClose={() => setShowShares(false)}><ArtifactSharesSection tenantId={tenantId} artifact={artifact} /></PartDialog>}
           {!large && artifact.state === 'Available' && <ArtifactSharesSection tenantId={tenantId} artifact={artifact} readOnly />}
           {user?.role === 'PlatformAdmin' && <Notice tone="info">{tx('Platform yöneticileri doğrudan indirme yapamaz. İndirmek için bu yedek dosyasına ait etkin bir paylaşım gerekir.')}</Notice>}

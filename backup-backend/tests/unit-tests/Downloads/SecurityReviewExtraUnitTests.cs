@@ -42,17 +42,35 @@ public sealed class SecurityReviewExtraUnitTests
         var tenantB = new BackupPlatform.Domain.Identity.TenantId(Guid.NewGuid());
         var user = Guid.NewGuid();
         var otherSession = Guid.NewGuid();
-        registry.Register(otherSession, Guid.NewGuid(), tenantB, "key-b", selection);
-        for (var i = 0; i < 6; i++) registry.Register(Guid.NewGuid(), user, tenantA, "key-a-" + i, selection);
-        Assert.True(registry.TryGet(otherSession, out _, out var key));
-        Assert.Equal("key-b", key);
+        registry.Register(otherSession, Guid.NewGuid(), tenantB, selection);
+        for (var i = 0; i < 6; i++) registry.Register(Guid.NewGuid(), user, tenantA, selection);
+        Assert.True(registry.TryGet(otherSession, out _));
         Assert.True(registry.TryEnterStream(user));
         Assert.True(registry.TryEnterStream(user));
-        Assert.False(registry.TryEnterStream(user));
-        registry.ReleaseStream(user);
-        Assert.True(registry.TryEnterStream(user));
-        registry.ReleaseStream(user);
-        registry.ReleaseStream(user);
+        Assert.False(registry.TryEnterStream(user, tenantA));
+        registry.ReleaseStream(user, tenantA);
+        Assert.True(registry.TryEnterStream(user, tenantA));
+        registry.ReleaseStream(user, tenantA);
+        registry.ReleaseStream(user, tenantA);
+    }
+
+    [Fact]
+    public void N4_SelectionRegistryEnforcesGlobalByteLimitUnderLock()
+    {
+        var registry = new BackupSelectionRegistry(capacityPerUser: 100, capacityPerTenant: 100, capacityGlobal: 100, maxBytes: 1500);
+        var tenant = new BackupPlatform.Domain.Identity.TenantId(Guid.NewGuid());
+        var user = Guid.NewGuid();
+        var s1 = Guid.NewGuid();
+        var s2 = Guid.NewGuid();
+        var s3 = Guid.NewGuid();
+        var selection = new BackupSelection([new string('a', 300)], [], 0, "a.zip", "a.zip");
+        registry.Register(s1, user, tenant, selection);
+        registry.Register(s2, user, tenant, selection);
+        Assert.True(registry.TotalBytes <= 1500);
+        Assert.False(registry.TryGet(s1, out _));
+        Assert.True(registry.TryGet(s2, out _));
+        registry.Register(s3, user, tenant, selection);
+        Assert.True(registry.TotalBytes <= 1500);
     }
 
     private static byte[] BuildArchive(IEnumerable<(string Path, byte[] Content)> files, string? extraPath = null, bool includeIstanbulFolder = false)

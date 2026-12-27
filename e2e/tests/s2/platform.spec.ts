@@ -319,14 +319,16 @@ test.describe('platform notification transports & retention settings', () => {
     const api = await platformApi()
     if (initialEmail) {
       await api.call('DELETE', '/api/platform/notification-transports/email/secret', undefined, [200, 204])
+      const currentEmail = (await api.call('GET', '/api/platform/notification-transports')).email
       await api.call('PUT', '/api/platform/notification-transports/email', {
-        enabled: initialEmail.enabled,
-        host: initialEmail.host ?? 'bpe2e-mailpit',
-        port: initialEmail.port ?? 1025,
-        security: initialEmail.security ?? 'none',
-        username: initialEmail.username ?? null,
-        fromAddress: initialEmail.fromAddress ?? 'platform@e2e.test',
-        fromName: initialEmail.fromName ?? 'E2E Platform',
+        enabled: currentEmail.enabled,
+        host: currentEmail.host ?? 'bpe2e-mailpit',
+        port: currentEmail.port ?? 1025,
+        security: currentEmail.security ?? 'none',
+        username: currentEmail.username ?? null,
+        fromAddress: currentEmail.fromAddress ?? 'platform@e2e.test',
+        fromName: currentEmail.fromName ?? 'E2E Platform',
+        version: currentEmail.version,
       })
     }
     if (initialHistRetention) {

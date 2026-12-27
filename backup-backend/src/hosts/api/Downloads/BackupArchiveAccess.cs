@@ -19,7 +19,7 @@ public static class BackupArchiveAccess
         $"{tenantId.Value:N}:{artifactId:N}:{checksum}";
 
     public static async Task<(BackupArtifact Artifact, BackupReplica Replica, IStorageProvider Provider, bool Encrypted)> ResolveAsync(
-        TenantId tenantId, Guid artifactId, IDownloadStore store, IBackupStorageResolver storage, ITenantWrapKeyStore? keys, CancellationToken cancellationToken)
+        TenantId tenantId, Guid artifactId, IDownloadStore store, IBackupStorageResolver storage, ITenantWrapKeyOperations? keys, CancellationToken cancellationToken)
     {
         var artifact = await store.GetArtifactAsync(tenantId, artifactId, cancellationToken).ConfigureAwait(false)
             ?? throw new BackupArchiveException("artifact_not_found");

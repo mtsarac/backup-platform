@@ -82,5 +82,11 @@ upload_code=$(curl -ks -o /dev/null -w '%{http_code}' -X PUT --data-binary "@$tm
 [ "$upload_code" = "200" ] || { echo "FAIL: central-upload 2 MiB PUT returned $upload_code"; fail=1; }
 other_code=$(curl -ks -o /dev/null -w '%{http_code}' -X PUT --data-binary "@$tmp/upload.bin" "https://127.0.0.1:$port/api/agent/tasks/11111111-1111-1111-1111-111111111111/storage")
 [ "$other_code" = "413" ] || { echo "FAIL: 2 MiB PUT outside central-upload returned $other_code, expected the default 1 MiB cap"; fail=1; }
+prepare_path=/api/tenants/11111111-1111-1111-1111-111111111111/backup-artifacts/22222222-2222-2222-2222-222222222222/downloads
+prepare_code=$(curl -ks -o "$tmp/body" -w '%{http_code}' --data-binary "@$tmp/upload.bin" "https://127.0.0.1:$port$prepare_path")
+[ "$prepare_code" = "200" ] || { echo "FAIL: 2 MiB selection prepare returned $prepare_code"; fail=1; }
+truncate -s $((12 * 1048576 + 1)) "$tmp/too-large.bin"
+prepare_code=$(curl -ks -o "$tmp/body" -w '%{http_code}' --data-binary "@$tmp/too-large.bin" "https://127.0.0.1:$port$prepare_path")
+[ "$prepare_code" = "413" ] && grep -qxF '{"error":"selection_too_large"}' "$tmp/body" || { echo "FAIL: oversized selection prepare did not return the JSON 413"; fail=1; }
 [ "$fail" = 0 ] && echo "nginx smoke ok (api saw X-Forwarded-For=$seen)"
 exit "$fail"

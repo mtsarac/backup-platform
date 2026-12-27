@@ -351,3 +351,13 @@ it.each(['tr', 'en'] as const)('has no axe violations in %s', async language => 
   changeLanguage('tr')
   expect(result.violations.map(v => v.id)).toEqual([])
 })
+it('shows the skipped-files warning on a successful latest run with no accessibility violations', async () => {
+  const skippedFiles = { count: 2, items: [{ path: 'a.txt', reason: 'AccessDenied' }] }
+  jobs[0] = makeJob('job-a', 'Muhasebe', { lastRun: makeRun({ id: 'run-ok', status: 'Succeeded' }) as unknown as BackupJob['lastRun'] })
+  vi.mocked(getBackups).mockImplementation(async () => page([makeRun({ id: 'run-ok', status: 'Succeeded', skippedFiles })], 1))
+  const view = mount()
+  const table = await screen.findByRole('table', { name: 'Yedekleme işleri' })
+  expect(within(table).getByText('Uyarılı')).toBeInTheDocument()
+  expect(within(table).getByText('2 dosya alınamadı')).toBeInTheDocument()
+  expect((await axe.run(view.container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations).toEqual([])
+})
