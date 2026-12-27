@@ -3508,7 +3508,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Seçilenler": {"tr":"Seçilenler","en":"Selected"},
   "Klasörün tamamı": {"tr":"Klasörün tamamı","en":"Whole folder"},
   "Kaldır: {0}": {"tr":"Kaldır: {0}","en":"Remove: {0}"},
-  "Klasör ve dosyaları işaretleyerek seçin; seçim bu bilgisayardan alınır. Dosya izinleri ve bütünlük bilgisi yedekte korunur. Yedekleme sırasında değişen dosyalar yedeği durdurur.": { tr: "Klasör ve dosyaları işaretleyerek seçin; seçim bu bilgisayardan alınır. Dosya izinleri ve bütünlük bilgisi yedekte korunur. Yedekleme sırasında değişen dosyalar yedeği durdurur.", en: "Select folders and files to include from this computer. File permissions and integrity information are kept in the backup. Files that change during the backup stop the run." },
   "Gizlilik politikası": {"tr":"Gizlilik politikası","en":"Privacy policy"},
   "Bu metin KVKK ve GDPR ilkelerine uygun olarak hazırlanmış bir örnektir; bağlayıcı politika metni değildir.": {"tr":"Bu metin KVKK ve GDPR ilkelerine uygun olarak hazırlanmış bir örnektir; bağlayıcı politika metni değildir.","en":"This text is a sample prepared in line with KVKK and GDPR principles; it is not a binding policy text."},
   "Örnek metin": {"tr":"Örnek metin","en":"Sample text"},
@@ -4383,4 +4382,18 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Klasör artık yok. Bilgisayardaki klasörü kontrol edin.": { tr: "Klasör artık yok. Bilgisayardaki klasörü kontrol edin.", en: "The folder is gone. Check the folder on the computer." },
   "Bu bilgisayardaki yedekleme programı klasör oluşturmayı desteklemiyor. Programı güncelleyin.": { tr: "Bu bilgisayardaki yedekleme programı klasör oluşturmayı desteklemiyor. Programı güncelleyin.", en: "The backup program on this computer does not support creating folders. Update it." },
   "Bu çalışma alanında yedekleme bilgisayarı yok.": { tr: "Bu çalışma alanında yedekleme bilgisayarı yok.", en: "There is no backup computer in this workspace." },
+  '{0} dosya alınamadı': { tr: '{0} dosya alınamadı', en: '{0} files could not be backed up' },
+  'Uyarılı': { tr: 'Uyarılı', en: 'Completed with warnings' },
+  'Okuma izni yok': { tr: 'Okuma izni yok', en: 'No read permission' },
+  'Başka bir program kullanıyor': { tr: 'Başka bir program kullanıyor', en: 'In use by another program' },
+  'Yedekleme sırasında silindi': { tr: 'Yedekleme sırasında silindi', en: 'Deleted during the backup' },
+  'Yedekleme sırasında değişti': { tr: 'Yedekleme sırasında değişti', en: 'Changed during the backup' },
+  'Dosya adı arşive uygun değil': { tr: 'Dosya adı arşive uygun değil', en: 'Name cannot be stored in the archive' },
+  'Klasör açma izni yok': { tr: 'Klasör açma izni yok', en: 'No permission to open the folder' },
+  'Okunamadı': { tr: 'Okunamadı', en: 'Could not be read' },
+  've {0} dosya daha': { tr: 've {0} dosya daha', en: 'and {0} more files' },
+  'Bu yedekte {0} dosya alınamadı.': { tr: 'Bu yedekte {0} dosya alınamadı.', en: '{0} files could not be backed up in this backup.' },
+
+  'Klasör ve dosyaları işaretleyerek seçin; seçim bu bilgisayardan alınır. Dosya izinleri ve bütünlük bilgisi yedekte korunur. Yedekleme sırasında okunamayan veya değişen dosyalar atlanır ve nedenleriyle birlikte listelenir.': { tr: 'Klasör ve dosyaları işaretleyerek seçin; seçim bu bilgisayardan alınır. Dosya izinleri ve bütünlük bilgisi yedekte korunur. Yedekleme sırasında okunamayan veya değişen dosyalar atlanır ve nedenleriyle birlikte listelenir.', en: 'Select folders and files; the selection is read from this computer. File permissions and integrity information are kept in the backup. Files that cannot be read or change during the backup are skipped and listed with their reasons.' },
+
 }

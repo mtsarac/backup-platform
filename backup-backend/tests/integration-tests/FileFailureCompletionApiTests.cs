@@ -121,4 +121,65 @@ public sealed class FileFailureCompletionApiTests(PostgreSqlFixture fixture) : I
             Assert.Equal(expectedCode, view.GetProperty("failureCode").GetString());
         }
     }
+
+    [Fact]
+    public async Task A_successful_file_backup_with_skipped_files_roundtrips_over_http()
+    {
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
+        await BackupStoreHarness.EnsureConnectionAsync(scenario.World.Database, scenario.Setup.Tenant.Id, "local");
+        using var created = await scenario.CreateJobRawAsync(new
+        {
+            name = "Files",
+            agentId = scenario.Agent.AgentId,
+            configuration = new BackupExecutionConfiguration
+            {
+                Engine = "file-system", Database = "files", Host = "localhost", IntegratedSecurity = true,
+                Destinations = [BackupTestDestinations.Local(location: "Backend")], EncryptionPolicy = "Off",
+                Files = new BackupFileSelection { Includes = ["**"], SymlinkPolicy = "Skip" }
+            }
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var jobId = AgentWorld.ReadJson(created).GetProperty("id").GetGuid();
+        var runId = await scenario.StartRunAsync(jobId);
+        var claim = await scenario.ClaimAsync();
+        await scenario.StartAttemptAsync(claim);
+        var now = scenario.Clock.GetUtcNow();
+        var snapshot = new BackupTaskSnapshot
+        {
+            RunId = claim.RunId, JobId = jobId, TenantId = scenario.Setup.Tenant.Id.Value, AttemptId = claim.AttemptId,
+            AttemptNumber = claim.AttemptNumber, LeaseToken = claim.LeaseToken, LeaseExpiresAt = now.AddMinutes(2),
+            Configuration = new BackupExecutionConfiguration { Engine = "file-system", Database = "files", Host = "localhost", IntegratedSecurity = true }
+        };
+        var success = scenario.SuccessRequest(claim, database: "files");
+        var completion = new BackupTaskCompletionRequest
+        {
+            LeaseToken = claim.LeaseToken,
+            Status = "Succeeded",
+            Artifact = success.Artifact! with
+            {
+                SourceMetadataJson = JsonSerializer.Serialize(new
+                {
+                    engine = "file-system", databaseName = "files", backupType = "Full",
+                    backupStartedAt = now.AddSeconds(-10), backupFinishedAt = now.AddSeconds(-5),
+                    backupVerification = new { state = "Passed", method = "manifest-sha256-readback" }
+                })
+            },
+            Destinations = success.Destinations,
+            SkippedFiles = new BackupPlatform.Contracts.Backups.BackupSkippedFiles(3,
+            [
+                new("private/key.pem", "AccessDenied"),
+                new("db/lock.bin", "Locked"),
+                new("docs/old.txt", "Vanished")
+            ])
+        };
+        using var response = await scenario.CompleteRawAsync(claim, completion);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+
+        var run = await scenario.RunAsync(runId);
+        Assert.Equal("Succeeded", BackupApiScenario.StatusOf(run));
+        var skipped = run.GetProperty("skippedFiles");
+        Assert.Equal(3, skipped.GetProperty("count").GetInt32());
+        Assert.Equal("private/key.pem", skipped.GetProperty("items")[0].GetProperty("path").GetString());
+        Assert.Equal("AccessDenied", skipped.GetProperty("items")[0].GetProperty("reason").GetString());
+    }
 }

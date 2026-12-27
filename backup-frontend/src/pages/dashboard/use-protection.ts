@@ -39,6 +39,7 @@ export function useJobRows(tenantId: string) {
     hasSucceeded: (successes[index]?.data?.totalCount ?? 0) > 0,
     lastSuccessId: successes[index]?.data?.items[0]?.id,
     lastSuccessAt: successes[index]?.data?.items[0]?.completedAt,
+    skippedFiles: successes[index]?.data?.items[0]?.skippedFiles,
     offline: agents.data?.find(agent => agent.agentId === job.agentId)?.connectivity === 'offline',
     percent: running[activeJobs.indexOf(job)]?.data?.attempts.at(-1)?.progressPercent,
   }))

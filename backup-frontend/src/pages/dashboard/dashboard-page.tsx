@@ -31,6 +31,7 @@ import { tx, useLanguage } from '@/lib/i18n'
 import type { StatusLevel } from '@/lib/status'
 import { ProtectionLegend, ProtectionStrip } from './protection-strip'
 import { useProtection } from './use-protection'
+import { SkippedFilesBadge } from '@/features/backups/skipped-files'
 import { useClientTable } from '@/features/lists/use-client-table'
 import { foldSearch } from '@/features/lists/fold-search'
 import { actionName } from '@/lib/accessible-name'
@@ -89,7 +90,7 @@ function JobRuns({ jobId, jobName, base }: { jobId: string; jobName: string; bas
     <h3 className="text-sm font-medium text-foreground">{tx('Son yedeklemeler')}</h3>
     <ul aria-label={tx('{0} son yedeklemeleri', { '0': jobName })} className="divide-y divide-border">
       {runs.data.items.map(run => <li key={run.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-sm">
-        <StatusBadge status={run.status} />
+        <StatusBadge status={run.status} /><SkippedFilesBadge skipped={run.skippedFiles} />
         <Link className={linkClass} to={`${base}/backup-runs/${run.id}`}>{formatDateTime(run.startedAt ?? run.createdAt)}</Link>
         {run.reasonCode && <span className="text-muted-foreground">{runNote(run)}</span>}
       </li>)}
@@ -131,7 +132,7 @@ function JobsTable({ rows, agents, base }: { rows: ProtectionRow[]; agents: Prot
     </div> },
     { key: 'days', header: tx('Son 14 gün'), selfLabeled: true, render: row => <ProtectionStrip days={row.days} jobName={row.job.name} /> },
     { key: 'status', header: tx('Durum'), card: 'status', wrap: true, sortable: true, render: row => <div title={row.note ?? undefined}>
-      <StatusBadge className="whitespace-nowrap" variant={variantOf[jobStatusLevel[row.status]]}>{jobStatusLabel(row.status, row.percent)}</StatusBadge>
+      <StatusBadge className="whitespace-nowrap" variant={variantOf[jobStatusLevel[row.status]]}>{jobStatusLabel(row.status, row.percent)}</StatusBadge><SkippedFilesBadge skipped={row.skippedFiles} />
     </div> },
   ]
   return <Section flush title={tx('Korunan veriler')}>

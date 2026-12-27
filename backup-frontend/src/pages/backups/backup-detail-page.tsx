@@ -31,6 +31,7 @@ import type { BackupAttempt, BackupRun } from '@/features/backups/types'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { describeFailure, type ErrorScope } from '@/lib/api/failure-messages'
+import { SkippedFilesBadge, SkippedFilesList } from '@/features/backups/skipped-files'
 import { formatBytes, formatDateTime, formatDuration, formatNumber, formatPercent, formatSeconds } from '@/lib/format'
 import { ArtifactActions } from '@/features/artifacts/artifact-actions'
 import { ArtifactRetention, ArtifactSummary } from '@/features/artifacts/artifact-details'
@@ -286,7 +287,7 @@ function BackupDetail({ id }: { id: string }) {
         <div className="min-w-0 space-y-1">
           <Link className={`inline-flex items-center gap-1 text-sm md:hidden ${linkClass}`} to={`/tenants/${tenantId}/backup-runs${search}`}><ArrowLeft aria-hidden="true" className="size-4" />{tx('Geçmişe dön')}</Link>
           <h2 className="break-words text-lg font-semibold text-foreground">{run?.jobName ?? tx('Yedekleme denemesi')}</h2>
-          {run && <div className="flex flex-wrap items-center gap-2"><StatusBadge status={run.status} />{tab !== 'replication' && <ReplicationBadge replication={run.replication} />}</div>}
+          {run && <div className="flex flex-wrap items-center gap-2"><StatusBadge status={run.status} /><SkippedFilesBadge skipped={run.skippedFiles} />{tab !== 'replication' && <ReplicationBadge replication={run.replication} />}</div>}
         </div>
         {run && large && <div className="flex flex-wrap items-center gap-2">
           {restoreLink && <Link className={buttonVariants()} to={restoreLink}>{tx('Geri yükle')}</Link>}
@@ -329,6 +330,7 @@ function BackupDetail({ id }: { id: string }) {
               {run.status === 'RetryPending' && <Notice tone="warning">{tx("Otomatik yeniden deneme bekleniyor. Sonraki deneme:")}{' '}{formatDateTime(run.retry.nextAttemptAt)}. {describeFailure(run.retry.lastFailureCode, failureScope).what}</Notice>}
               {run.status === 'CancellationRequested' && <Notice tone="warning">{tx("İptal istendi; yedekleme denemesi henüz iptal edilmiş değildir. Yedekleme bilgisayarı sonucu bildirdiğinde durum güncellenir.")}</Notice>}
               {run.status === 'Paused' && <Notice tone="warning">{run.pauseReason === 'PausedByNetworkError' ? tx('Ağ kesintisi nedeniyle aktarım duraklatıldı. Bağlantıyı kontrol edip Devam Et ile sürdürün.') : tx('Aktarım duraklatıldı. Hazırlanmış yedek korunur; Devam Et ile aynı baytlardan sürdürülür.')}</Notice>}
+              {run.skippedFiles && <Notice tone="warning"><SkippedFilesList skipped={run.skippedFiles} /></Notice>}
               {isActiveRun(run.status) && latest && <Section title={tx("Güncel deneme")} description={tx("{0}. deneme · {1}", { "0": latest.number, "1": progressStageLabel(latest.progressStage) })}><AttemptProgress attempt={latest} /></Section>}
               <Section title={tx("Yedekleme denemesi özeti")}>
                 <Facts columns={2}>
@@ -355,6 +357,7 @@ function BackupDetail({ id }: { id: string }) {
               {!replication && <Card padding="none"><EmptyState message={tx("Kopya bilgisi yok.")} /></Card>}
             </>}
             {tab === 'files' && (artifact ? <div className="grid items-start gap-6 lg:grid-cols-2">
+              {run.skippedFiles && <Notice tone="warning" className="lg:col-span-2">{tx('Bu yedekte {0} dosya alınamadı.', { '0': String(run.skippedFiles.count) })}</Notice>}
               <ArtifactSummary artifact={artifact} />
               {!deletionInProgress(artifact) && <ArtifactRetention artifact={artifact} />}
               <div className={deletionInProgress(artifact) ? 'min-w-0' : 'min-w-0 lg:col-span-2'}><ArtifactActions id={artifact.id} /></div>

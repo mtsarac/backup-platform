@@ -131,6 +131,7 @@ public sealed record BackupTaskCompletionRequest
     public long? StagingAvailableBytes { get; init; }
     public BackupTaskArtifact? Artifact { get; init; }
     public IReadOnlyList<BackupTaskDestinationResult> Destinations { get; init; } = [];
+    public BackupSkippedFiles? SkippedFiles { get; init; }
 }
 
 public sealed record BackupTaskDestinationResult
@@ -146,6 +147,9 @@ public sealed record BackupTaskDestinationResult
     public DateTimeOffset StartedAt { get; init; }
     public DateTimeOffset CompletedAt { get; init; }
 }
+public sealed record BackupSkippedFileEntry(string Path, string Reason);
+
+public sealed record BackupSkippedFiles(int Count, IReadOnlyList<BackupSkippedFileEntry> Items);
 
 public sealed record BackupTaskArtifact
 {

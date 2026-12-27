@@ -97,8 +97,12 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
                 ["symlink-policy"] = selection.SymlinkPolicy, ["locked-file-policy"] = "Fail", ["snapshot"] = root.SnapshotKind?.ToString() ?? "None"
             }), new(request.Options, new(true, true, source.Compress)), started, finished, started, backedUp, staged,
                 new(BackupVerificationStatus.Passed, "manifest-sha256-readback", backedUp, finished),
-                root.SnapshotKind is null ? [new("file-system.live-source", "Live files are checked for changes; select a configured snapshot source for a point-in-time view.")] : [], StagingCleanup.NotNeeded);
+                root.SnapshotKind is null ? [new("file-system.live-source", "Live files are checked for changes; select a configured snapshot source for a point-in-time view.")] : [], StagingCleanup.NotNeeded)
+        {
+            SkippedFiles = ToSkippedFiles(manifest.Skipped)
+        };
         }
+
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or OperationCanceledException or InvalidOperationException or PlatformNotSupportedException or System.Text.Json.JsonException or System.IO.InvalidDataException)
         {
             var cancelled = error is OperationCanceledException && cancellationToken.IsCancellationRequested;
@@ -113,6 +117,14 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         }
     }
 
+    private static SkippedFilesReport? ToSkippedFiles(IReadOnlyList<FileSkippedEntry>? skipped)
+    {
+        if (skipped is null || skipped.Count == 0) return null;
+        var items = skipped.Select(entry => (Path: FileErrorClassification.SanitizeRelativePath(entry.RelativePath), entry.Reason))
+            .Where(entry => entry.Path is not null).Take(100)
+            .Select(entry => new SkippedFileEntry(entry.Path!, entry.Reason)).ToArray();
+        return new(skipped.Count, items);
+    }
     public Task<BackupPreCheckReport> PreCheckRestoreAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, RestorePreCheckRequest request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

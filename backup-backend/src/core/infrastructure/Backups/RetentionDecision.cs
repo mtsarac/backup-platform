@@ -48,7 +48,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
                           join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
                           where artifact.TenantId == tenantId && run.JobId == jobId
                               && artifact.Replicas.Any(replica => replica.Status != BackupReplicaStatus.Deleted)
-                          select new { Artifact = artifact, Replicas = artifact.Replicas.ToList(), attempt.Status, run.Configuration })
+                          select new { Artifact = artifact, Replicas = artifact.Replicas.ToList(), attempt.Status, run.Configuration, run.SkippedFiles })
             .ToListAsync(cancellationToken);
 
         var replicas = rows.SelectMany(row => row.Replicas).ToDictionary(replica => replica.Id);
@@ -75,7 +75,8 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
                 row.Status == BackupStatus.Succeeded,
                 [.. row.Replicas.Where(replica => replica.VerificationState == "Verified" && replica.Status is not (BackupReplicaStatus.Deleted or BackupReplicaStatus.Quarantined))
                     .Select(replica => Copy(row.Artifact, replica))],
-                row.Artifact.RecoveryForkId ?? Guid.Empty, row.Artifact.FirstLsn ?? 0, row.Artifact.LastLsn ?? 0, row.Artifact.DifferentialBaseLsn, row.Artifact.RetentionPinnedAt is not null);
+                row.Artifact.RecoveryForkId ?? Guid.Empty, row.Artifact.FirstLsn ?? 0, row.Artifact.LastLsn ?? 0, row.Artifact.DifferentialBaseLsn, row.Artifact.RetentionPinnedAt is not null,
+                row.SkippedFiles is null or { Count: 0 });
         }).ToList();
         var evidence = backups.Where(backup => backup.Copies.Any(copy => copy.Evidence)).Select(backup => backup.ArtifactId).ToHashSet();
         var members = (await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId, now, cancellationToken))

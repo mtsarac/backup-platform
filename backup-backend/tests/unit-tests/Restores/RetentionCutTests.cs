@@ -453,4 +453,17 @@ public sealed class RetentionCutTests
 
         Assert.Equal([older], await history.ExpiredAsync(5));
     }
+
+    [Fact]
+    public async Task The_newest_successful_backup_without_skipped_files_is_protected_too()
+    {
+        var history = new History();
+        var oldest = history.Alone(1);
+        history.Alone(2);
+        history.Backups[^1] = history.Backups[^1] with { Complete = true };
+        history.Alone(3);
+        history.Backups[^1] = history.Backups[^1] with { Complete = false };
+
+        Assert.Equal([oldest], await history.ExpiredAsync(10));
+    }
 }

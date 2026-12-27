@@ -11,6 +11,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { linkClass } from '@/components/ui/form-styles'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { PageHeader } from '@/components/ui/page-header'
+import { SkippedFilesBadge } from '@/features/backups/skipped-files'
 import { useAgents } from '@/features/agents/hooks'
 import { AgentLogs } from '@/features/agent-logs/agent-logs'
 import { archiveBackupJob, getBackupJob, getBackupJobHealth, getHealthTimeline } from '@/features/backup-jobs/api'
@@ -108,7 +109,7 @@ function JobDetail({ job }: { job: BackupJob }) {
     wasSettingOpen.current = settingOpen
   }, [settingOpen, requestedEdit, update, location.state])
   const badges = (status || !job.enabled) && <>
-    {status && <span role="status"><StatusBadge level={jobStatusLevel[status]}>{jobStatusLabel(status, lastRun.data?.attempts.at(-1)?.progressPercent)}</StatusBadge></span>}
+    {status && <span role="status" className="inline-flex flex-wrap items-center gap-2"><StatusBadge level={jobStatusLevel[status]}>{jobStatusLabel(status, lastRun.data?.attempts.at(-1)?.progressPercent)}</StatusBadge><SkippedFilesBadge skipped={lastSuccess?.skippedFiles} /></span>}
     {!job.enabled && status !== 'paused' && <StatusBadge level="neutral">{tx('Devre dışı')}</StatusBadge>}
   </>
   const subject = `${job.agentName ?? tx('Adsız bilgisayar')} · ${job.configuration.database}`
