@@ -73,6 +73,7 @@ test.describe('download integrity', () => {
     await signIn(page, w.t.account)
     await startDownload(page, a.runId)
     await expect(page.getByText('The backup file could not be verified; the download did not complete.', { exact: true })).toBeVisible({ timeout: 90_000 })
+    expect(await savedBytes(page)).toBeNull()
   })
 
   test('with one replica missing the other still serves a bit-identical download', async ({ page }) => {
@@ -96,6 +97,7 @@ test.describe('download integrity', () => {
     await page.getByRole('tabpanel', { name: 'File operations' }).getByRole('button', { name: 'Download', exact: true }).click()
     await page.getByRole('button', { name: 'Download backup' }).click()
     await expect(page.getByText('Download unavailable: no healthy copy can be reached.', { exact: true })).toBeVisible({ timeout: 90_000 })
+    expect(await savedBytes(page)).toBeNull()
   })
 })
 
@@ -111,6 +113,7 @@ test.describe('replica repair', () => {
     await page.getByRole('button', { name: 'Download Backup' }).first().click()
     await page.getByRole('button', { name: 'Save file' }).click()
     await expect(page.getByText('The backup file to download was not found in storage.', { exact: true })).toBeVisible({ timeout: 90_000 })
+    expect(await savedBytes(page)).toBeNull()
     const deadline = Date.now() + 120_000
     let view = await w.t.tenant.call('GET', `/api/tenants/${w.t.tenantId}/backup-artifacts/${a.artifactId}`)
     while (Date.now() < deadline && !view.replicas.some((r: any) => r.verificationMethod === 'ObjectMissing')) {
