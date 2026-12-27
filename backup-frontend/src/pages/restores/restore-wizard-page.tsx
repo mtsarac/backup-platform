@@ -1,7 +1,8 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useLocation, useParams } from 'react-router-dom'
+import { formatNumber } from '@/lib/format'
 import { QueryState } from '@/components/data/query-state'
-import { DesktopNotice } from '@/components/ui/notice'
+import { DesktopNotice, Notice } from '@/components/ui/notice'
 import { PageHeader } from '@/components/ui/page-header'
 import { useBackup } from '@/features/backups/hooks'
 import { useRestoreTargets } from '@/features/restores/hooks'
@@ -30,6 +31,7 @@ export function RestoreWizardPage() {
       <PageHeader title={title}
         crumbs={[{ label: tx('Yedekleme denemeleri'), to: `/tenants/${tenantId}/backup-runs` }, { label: artifact?.databaseName ?? tx('Yedekleme denemesi'), to: `/tenants/${tenantId}/backup-runs/${id}` }, { label: tx('Geri yükleme') }]}
       />
+      {runQuery.data?.skippedFiles && runQuery.data.skippedFiles.count > 0 && <Notice tone="warning">{tx('Bu yedekte {0} dosya alınamadı.', { '0': formatNumber(runQuery.data.skippedFiles.count) })}</Notice>}
       {!large && <DesktopNotice />}
       {available && <div hidden={!large}><QueryState isPending={runQuery.isPending || (Boolean(artifact) && targetsQuery.isPending)} error={runQuery.error || targetsQuery.error} notFound={{ backTo: `/tenants/${tenantId}/backup-runs`, backLabel: tx('Yedekleme denemeleri') }} empty={!runQuery.isPending && !artifact} emptyState={<p>{tx("Bu denemede kayıtlı yedek dosyası yok.")}</p>}>
         {artifact && targetsQuery.data && (

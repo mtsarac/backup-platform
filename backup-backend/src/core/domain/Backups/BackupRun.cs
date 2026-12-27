@@ -91,6 +91,7 @@ public sealed class BackupRun : ITenantOwned
     public bool IsSizeAnomaly => SizeAnomalyStatus == BackupSizeAnomalyStatuses.SizeAnomalyWarning;
     public string? SizeAnomalyStatus { get; private set; }
     public double? SizeAnomalyDeviationRatio { get; private set; }
+    public BackupSkippedFiles? SkippedFiles { get; private set; }
     public long? SizeAnomalyBaselineBytes { get; private set; }
 
     public void RecordSizeAnomaly(BackupSizeAnomalyResult result)
@@ -201,7 +202,8 @@ public sealed class BackupRun : ITenantOwned
               completion.FailureCode == BackupFailureCodes.StorageUnavailable &&
               !BackupReplicationEvaluator.ForArtifact(Configuration, artifact.Replicas).PolicySatisfied))
             throw new ArgumentException("Only a replication policy failure may retain verified copies from an unsuccessful attempt.");
-        if (!CurrentAttempt.Complete(token, now, completion, RetentionPolicy)) return;
+        if (!CurrentAttempt.Complete(token, now, completion, RetentionPolicy, SkippedFiles)) return;
+        if (completion.Status == BackupStatus.Succeeded) SkippedFiles = completion.SkippedFiles;
         AfterAttemptEnded(now, jitter);
     }
 

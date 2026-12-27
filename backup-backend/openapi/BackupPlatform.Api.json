@@ -13765,6 +13765,16 @@
               "null",
               "string"
             ]
+          },
+          "skippedFiles": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BackupSkippedFilesView"
+              }
+            ]
           }
         }
       },
@@ -14500,6 +14510,16 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "skippedFiles": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BackupSkippedFilesView"
+              }
+            ]
           }
         }
       },
@@ -15691,6 +15711,16 @@
               "string"
             ]
           },
+          "skippedFiles": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BackupSkippedFilesView"
+              }
+            ]
+          },
           "isSizeAnomaly": {
             "type": "boolean"
           },
@@ -15884,6 +15914,74 @@
           null
         ]
       },
+      "BackupSkippedFileEntry": {
+        "required": [
+          "path",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "BackupSkippedFileEntryView": {
+        "required": [
+          "path",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "BackupSkippedFiles": {
+        "required": [
+          "count",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupSkippedFileEntry"
+            }
+          }
+        }
+      },
+      "BackupSkippedFilesView": {
+        "required": [
+          "count",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupSkippedFileEntryView"
+            }
+          }
+        }
+      },
       "BackupSqlDetailsView": {
         "required": [
           "recoveryModel",
@@ -16065,6 +16163,16 @@
             "items": {
               "$ref": "#/components/schemas/BackupTaskDestinationResult"
             }
+          },
+          "skippedFiles": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BackupSkippedFiles"
+              }
+            ]
           }
         }
       },

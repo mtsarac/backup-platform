@@ -453,4 +453,30 @@ public sealed class RetentionCutTests
 
         Assert.Equal([older], await history.ExpiredAsync(5));
     }
+
+    [Fact]
+    public async Task The_newest_successful_backup_without_skipped_files_is_protected_too()
+    {
+        var history = new History();
+        var oldest = history.Alone(1);
+        history.Alone(2);
+        history.Backups[^1] = history.Backups[^1] with { Complete = true };
+        history.Alone(3);
+        history.Backups[^1] = history.Backups[^1] with { Complete = false };
+
+        Assert.Equal([oldest], await history.ExpiredAsync(10));
+    }
+    [Fact]
+    public async Task A_complete_backup_of_a_different_source_does_not_stay_protected()
+    {
+        var history = new History { Database = "New" };
+        var oldComplete = history.Alone(1, "Old");
+        history.Backups[^1] = history.Backups[^1] with { Complete = true };
+        var olderNew = history.Alone(2, "New");
+        history.Backups[^1] = history.Backups[^1] with { Complete = false };
+        history.Alone(3, "New");
+        history.Backups[^1] = history.Backups[^1] with { Complete = false };
+
+        Assert.Equal([oldComplete.ArtifactId, olderNew.ArtifactId], (await history.ExpiredAsync(10)).Select(backup => backup.ArtifactId).ToArray());
+    }
 }

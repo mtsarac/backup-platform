@@ -1,4 +1,5 @@
 using BackupPlatform.Domain.Backups;
+using BackupPlatform.Domain.Restores;
 using Xunit;
 
 namespace BackupPlatform.UnitTests.Backup;
@@ -38,6 +39,19 @@ public sealed class FileJobConfigurationTests
     [InlineData("~/disk")]
     public void A_non_absolute_folder_target_on_a_local_destination_is_rejected(string target) =>
         Assert.Throws<ArgumentException>(() => new BackupDestination("local", Guid.NewGuid()) { StorageTarget = target }.Validate());
+
+    [Theory]
+    [InlineData("12:30.log")]
+    [InlineData(@"back\slash.txt")]
+    public void Restore_selection_accepts_names_with_colons_and_backslashes(string name) =>
+        new FileRestorePolicy { Paths = [name], RelativeDirectory = "docs" }.Validate();
+
+    [Theory]
+    [InlineData("/absolute.txt")]
+    [InlineData("../escape.txt")]
+    [InlineData("bad\u0001name.txt")]
+    public void Restore_selection_still_rejects_escaping_and_control_paths(string name) =>
+        Assert.Throws<ArgumentException>(() => new FileRestorePolicy { Paths = [name] }.Validate());
 
     [Theory]
     [InlineData("/srv/data/disk", true)]
