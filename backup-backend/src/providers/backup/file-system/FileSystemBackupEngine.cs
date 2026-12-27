@@ -34,7 +34,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             try
             {
                 var access = new AgentStagingDirectory(staging.AgentDirectory).Inspect();
-                var size = archives.EstimateSize(roots[request.DatabaseName].RootDirectory, selection, cancellationToken);
+                var size = archives.EstimateSize(roots[request.DatabaseName].RootDirectory, selection, cancellationToken, roots[request.DatabaseName].ExcludedPaths);
                 var needed = Math.Ceiling(size * stagingSpaceMultiplier);
                 if (access.FreeBytes is { } free && free < needed)
                     items.Add(new(BackupPreCheckIds.StagingDiskSpace, BackupPreCheckStatus.Failed, "staging-insufficient-space",
@@ -76,7 +76,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             var selection = request.Options.Files ?? throw new ArgumentException("File selection is required.");
             if (!Enum.TryParse<FileSymlinkPolicy>(selection.SymlinkPolicy, out var links) || !Enum.IsDefined(links)) throw new ArgumentException("Invalid symbolic link policy.");
             var source = new FileSystemBackupSource(root.RootDirectory, selection.Includes, selection.Excludes, links, selection.Paths,
-                root.SnapshotKind, root.SnapshotSource, root.SnapshotRelativePath, root.LvmSize, request.DatabaseName, request.Options.Compression != BackupOptionMode.Off);
+                root.SnapshotKind, root.SnapshotSource, root.SnapshotRelativePath, root.LvmSize, request.DatabaseName, request.Options.Compression != BackupOptionMode.Off, root.ExcludedPaths);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(request.BackupTimeout);
             var (manifest, temporary) = await archives.CreateBackupAsync(source, request.Staging.AgentDirectory.Value,

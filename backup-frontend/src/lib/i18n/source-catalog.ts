@@ -4386,4 +4386,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Klasör artık yok. Bilgisayardaki klasörü kontrol edin.": { tr: "Klasör artık yok. Bilgisayardaki klasörü kontrol edin.", en: "The folder is gone. Check the folder on the computer." },
   "Bu bilgisayardaki yedekleme programı klasör oluşturmayı desteklemiyor. Programı güncelleyin.": { tr: "Bu bilgisayardaki yedekleme programı klasör oluşturmayı desteklemiyor. Programı güncelleyin.", en: "The backup program on this computer does not support creating folders. Update it." },
   "Bu çalışma alanında yedekleme bilgisayarı yok.": { tr: "Bu çalışma alanında yedekleme bilgisayarı yok.", en: "There is no backup computer in this workspace." },
+  "Hazır klasör": { tr: "Hazır klasör", en: "Ready folder" },
+  "{0} boş": { tr: "{0} boş", en: "{0} free" },
+  "Klasörün bulunduğu kaynak": { tr: "Klasörün bulunduğu kaynak", en: "Source of the folder" },
+  "Başka bir klasöre yazmak için yönetici kurulumda izin verir.": { tr: "Başka bir klasöre yazmak için yönetici kurulumda izin verir.", en: "To write to another folder, the administrator grants it during installation." },
 }

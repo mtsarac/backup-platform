@@ -34,7 +34,7 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
                 DisplayNameOf(pair.Value.RootDirectory),
                 available,
                 pair.Value.RootDirectory,
-                CanWriteDirectory(pair.Value.RootDirectory),
+                new FileSourcePolicy(pair.Value.ExcludedPaths).CanWriteDirectory(pair.Value.RootDirectory),
                 totalBytes,
                 freeBytes);
         })
@@ -63,7 +63,7 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
             throw;
         }
         var relative = normalized.Length == 0 ? name : normalized + "/" + name;
-        return new FileSourceEntryInfo(name, relative, true, false, null);
+        return new FileSourceEntryInfo(name, relative, true, false, null, new FileSourcePolicy(root.ExcludedPaths).CanWriteDirectory(target));
     }
 
     public FileSourceListing List(string reference, string relativePath, CancellationToken cancellationToken)
@@ -76,11 +76,12 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
         var directory = CheckedDirectory(fullRoot, normalized, root.ExcludedPaths);
         var entries = new List<FileSourceEntryInfo>();
         var truncated = false;
+        var policy = new FileSourcePolicy(root.ExcludedPaths);
         foreach (var item in new DirectoryInfo(directory).EnumerateFileSystemInfos())
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (entries.Count >= MaximumEntriesPerDirectory) { truncated = true; break; }
-            if (IsExcluded(root.ExcludedPaths, item.FullName)) continue;
+            if (!policy.IsAllowed(item.FullName)) continue;
             var relative = normalized.Length == 0 ? item.Name : normalized + "/" + item.Name;
             var isDirectory = (item.Attributes & FileAttributes.Directory) != 0;
             var isLink = (item.Attributes & FileAttributes.ReparsePoint) != 0;
@@ -90,7 +91,7 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
                 try { size = new FileInfo(item.FullName).Length; }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { size = null; }
             }
-            entries.Add(new(item.Name, relative, isDirectory, isLink, size, isDirectory && !isLink && CanWriteDirectory(item.FullName)));
+            entries.Add(new(item.Name, relative, isDirectory, isLink, size, isDirectory && !isLink && policy.CanWriteDirectory(item.FullName)));
         }
         entries.Sort((a, b) =>
         {
@@ -177,17 +178,16 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
             if (string.IsNullOrWhiteSpace(root.RootDirectory)) continue;
             var basePath = RealPath(root.RootDirectory);
             if (!IsUnder(candidate, basePath)) continue;
-            var excluded = root.ExcludedPaths?.Select(RealPath).ToArray();
-            if (!IsExcluded(excluded, candidate)) return candidate;
+            if (new FileSourcePolicy(root.ExcludedPaths).IsAllowed(candidate)) return candidate;
         }
         return null;
     }
 
     private static bool IsUnder(string candidate, string root) =>
-        candidate.Equals(root, NameComparison) || root == Path.GetPathRoot(root)
+        candidate.Equals(root, NameComparison) || (!OperatingSystem.IsWindows() && root == "/")
         || candidate.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, NameComparison);
 
-    internal static string RealPath(string path)
+    public static string RealPath(string path)
     {
         var full = Path.GetFullPath(path);
         var root = Path.GetPathRoot(full) ?? "";
@@ -240,13 +240,4 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
             throw new ArgumentException("A confined relative path is required.", nameof(path));
         return path;
     }
-    private static bool CanWriteDirectory(string? directory)
-    {
-        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory)) return false;
-        if (OperatingSystem.IsWindows()) return (File.GetAttributes(directory) & FileAttributes.ReadOnly) == 0;
-        return access(directory, 2) == 0;
-    }
-
-    [System.Runtime.InteropServices.DllImport("libc", SetLastError = true)]
-    private static extern int access(string pathname, int mode);
 }

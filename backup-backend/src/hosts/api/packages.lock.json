@@ -209,6 +209,17 @@
           "BackupPlatform.StorageProviders.Abstractions": "[1.0.0, )"
         }
       },
+      "backupplatform.backupproviders.abstractions": {
+        "type": "Project"
+      },
+      "backupplatform.backupproviders.filesystem": {
+        "type": "Project",
+        "dependencies": {
+          "BackupPlatform.BackupProviders.Abstractions": "[1.0.0, )",
+          "BackupPlatform.Contracts": "[1.0.0, )",
+          "BackupPlatform.SnapshotProviders.Abstractions": "[1.0.0, )"
+        }
+      },
       "backupplatform.contracts": {
         "type": "Project"
       },
@@ -279,6 +290,9 @@
           "BackupPlatform.SecretProviders.Abstractions": "[1.0.0, )"
         }
       },
+      "backupplatform.snapshotproviders.abstractions": {
+        "type": "Project"
+      },
       "backupplatform.storage": {
         "type": "Project",
         "dependencies": {
@@ -307,6 +321,7 @@
       "backupplatform.storageproviders.local": {
         "type": "Project",
         "dependencies": {
+          "BackupPlatform.BackupProviders.FileSystem": "[1.0.0, )",
           "BackupPlatform.StorageProviders.Abstractions": "[1.0.0, )"
         }
       },
