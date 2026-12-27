@@ -16,7 +16,7 @@ internal sealed class LinuxRestoreTargetSession : IRestoreTargetSession
     private const int AtSymlinkNoFollow = 0x100;
     private const int AtRemovedir = 0x200;
     private const int AtEmptyPath = 0x1000;
-    private const int StatxMask = 0x1 | 0x2 | 0x8 | 0x40 | 0x100 | 0x200;
+    private const int StatxMask = 0x1 | 0x2 | 0x8 | 0x40 | 0x100 | 0x200 | 0x1000;
     private const int DirectoryMode = 0x4000;
     private const uint RenameNoReplace = 1;
     private const long UtimeOmit = (1L << 30) - 2;
@@ -37,7 +37,7 @@ internal sealed class LinuxRestoreTargetSession : IRestoreTargetSession
     private readonly SafeFileHandle? _agentStagingBaseHandle;
     private readonly uint _effectiveUid;
     private readonly List<SafeFileHandle> _ownedHandles = [];
-    private readonly Dictionary<(uint Major, uint Minor), StagingEntry> _stagingByDevice = [];
+    private readonly Dictionary<(uint Major, uint Minor, ulong MountId), StagingEntry> _stagingByDevice = [];
     private readonly List<StagingEntry> _stagingEntries = [];
     private readonly Dictionary<string, StagedItem> _stagedFiles = new(StringComparer.Ordinal);
     private readonly Dictionary<string, StagedItem> _backups = new(StringComparer.Ordinal);
@@ -366,13 +366,13 @@ internal sealed class LinuxRestoreTargetSession : IRestoreTargetSession
         try
         {
             var targetStat = chain[^1].Stat;
-            var device = (targetStat.DevMajor, targetStat.DevMinor);
+            var device = (targetStat.DevMajor, targetStat.DevMinor, Unix.MountIdOf(targetStat));
             if (_stagingByDevice.TryGetValue(device, out var existing)) return existing;
 
             if (_agentStagingBaseHandle is not null)
             {
                 var agentStat = StatHandle(_agentStagingBaseHandle);
-                if (agentStat.DevMajor == device.DevMajor && agentStat.DevMinor == device.DevMinor
+                if ((agentStat.DevMajor, agentStat.DevMinor, Unix.MountIdOf(agentStat)) == device
                     && TryCreatePrivateStaging(_agentStagingBaseHandle, ownsParent: false, out var agentEntry))
                 {
                     _stagingByDevice[device] = agentEntry!;
@@ -384,7 +384,7 @@ internal sealed class LinuxRestoreTargetSession : IRestoreTargetSession
             for (var index = chain.Count - 1; index >= 0; index--)
             {
                 var (candidate, stat) = chain[index];
-                if (stat.DevMajor != device.DevMajor || stat.DevMinor != device.DevMinor) break;
+                if ((stat.DevMajor, stat.DevMinor, Unix.MountIdOf(stat)) != device) break;
                 if (TryCreatePrivateStaging(candidate, ownsParent: index > 0, out var entry))
                 {
                     if (index > 0) _ownedHandles.Add(candidate);
@@ -599,13 +599,17 @@ internal sealed class LinuxRestoreTargetSession : IRestoreTargetSession
         [StructLayout(LayoutKind.Explicit, Size = 256)]
         internal struct Statx
         {
+            [FieldOffset(0)] internal uint Mask;
             [FieldOffset(20)] internal uint Uid;
             [FieldOffset(28)] internal ushort Mode;
             [FieldOffset(32)] internal long Ino;
             [FieldOffset(40)] internal long Size;
             [FieldOffset(136)] internal uint DevMajor;
             [FieldOffset(140)] internal uint DevMinor;
+            [FieldOffset(144)] internal ulong MntId;
         }
+
+        internal static ulong MountIdOf(in Statx status) => (status.Mask & 0x1000U) != 0 ? status.MntId : 0UL;
 
         [StructLayout(LayoutKind.Sequential)]
         internal struct Timespec
