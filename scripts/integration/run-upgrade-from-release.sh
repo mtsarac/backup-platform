@@ -98,10 +98,6 @@ is_persistence_path() {
 
 detect_run() {
     if [[ -z $previous_version ]]; then
-        if (( force )); then
-            printf 'There is no supported previous release until v0.5 is published.\n' >&2
-            return 1
-        fi
         printf 'There is no supported previous release until v0.5 is published.\n'
         emit_run false
         return 0
