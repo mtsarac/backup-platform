@@ -591,6 +591,23 @@ public sealed class FileSystemBackupProviderTests
         finally { Directory.Delete(temp, recursive: true); }
     }
 
+    [Fact]
+    public async Task Staging_estimate_counts_only_the_largest_file_above_the_memory_limit()
+    {
+        var source = Path.Combine(Path.GetTempPath(), "bp-h4-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(source);
+        try
+        {
+            for (var index = 0; index < 10; index++)
+                await File.WriteAllBytesAsync(Path.Combine(source, $"big{index}.bin"), new byte[2 * 1024 * 1024]);
+            var archives = new FileSystemBackupProvider([], OperatingSystem.IsWindows() ? new RecordingWindowsPermissions() : null);
+            var (total, large) = archives.EstimateStaging(source, new FileBackupSelection([], ["**"], [], "Skip"), default);
+            Assert.Equal(20L * 1024 * 1024, total);
+            Assert.Equal(2L * 1024 * 1024, large);
+        }
+        finally { Directory.Delete(source, recursive: true); }
+    }
+
     private sealed class RecordingWindowsPermissions : IWindowsFilePermissions
     {
         internal const string Descriptor = "D:P(A;;FA;;;SY)";

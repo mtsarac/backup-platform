@@ -80,7 +80,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                     {
                         var size = new FileInfo(path).Length;
                         total = checked(total + size);
-                        if (size > InMemoryFileLimit) large = checked(large + size);
+                        if (size > InMemoryFileLimit) large = Math.Max(large, size);
                     }
                 }
                 catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or InvalidDataException) { }
