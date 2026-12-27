@@ -500,6 +500,11 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                 }
                 else File.Move(Path.Combine(StagingFor(target), "file-" + fileIndex++), target);
                 applied[^1] = (target, backup, true);
+                if (OperatingSystem.IsWindows() && !entry.IsSymlink)
+                {
+                    File.SetLastWriteTimeUtc(target, entry.LastWriteTimeUtc.UtcDateTime);
+                    ApplyPermissions(target, entry);
+                }
             }
             foreach (var entry in entries.Where(entry => entry.IsDirectory && !entry.IsSymlink).OrderByDescending(entry => entry.RelativePath.Length))
             {
