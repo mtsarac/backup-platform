@@ -80,6 +80,12 @@ public sealed class FileSystemBackupProviderTests
             Directory.CreateDirectory(staging);
             await Assert.ThrowsAsync<FileAccessFailureException>(() => provider.CreateBackupAsync(
                 new(source, ["**"], [], FileSymlinkPolicy.Preserve, ["escape"]), staging, null, default));
+            File.WriteAllText(Path.Combine(source, "real"), "ok");
+            File.CreateSymbolicLink(Path.Combine(source, "confined"), "real");
+            var (manifest, archive) = await provider.CreateBackupAsync(
+                new(source, ["**"], [], FileSymlinkPolicy.Preserve, ["confined"]), staging, null, default);
+            Assert.Contains(manifest.Files, entry => entry.RelativePath == "confined" && entry.IsSymlink);
+            File.Delete(archive);
         }
         finally { Directory.Delete(source, recursive: true); Directory.Delete(outside, recursive: true); }
     }

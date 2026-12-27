@@ -59,7 +59,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         var includes = CompileGlobs(selection.Includes.Count == 0 ? ["**"] : selection.Includes);
         var excludes = CompileGlobs(selection.Excludes);
         var selected = (selection.Paths.Count > 0 ? selection.Paths : ["."]).Select(path => Normalize(path, allowRoot: true)).Distinct(Paths).ToArray();
-        CheckSelectedPaths(root, selected, policy);
+        CheckSelectedPaths(root, selected, policy, string.Equals(selection.SymlinkPolicy, "Preserve", StringComparison.OrdinalIgnoreCase));
         if (OperatingSystem.IsLinux()) return EstimateSizeLinux(root, policy, includes, excludes, selected, cancellationToken);
         var queue = new Queue<string>();
         queue.Enqueue("");
@@ -205,7 +205,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         var includes = CompileGlobs(source.Includes.Count == 0 ? ["**"] : source.Includes);
         var excludes = CompileGlobs(source.Excludes);
         var selected = (source.SelectedPaths is { Count: > 0 } ? source.SelectedPaths : ["."]).Select(path => Normalize(path, allowRoot: true)).Distinct(Paths).ToArray();
-        CheckSelectedPaths(root, selected, policy);
+        CheckSelectedPaths(root, selected, policy, source.SymlinkPolicy == FileSymlinkPolicy.Preserve);
         SnapshotLease? lease = null;
         var archivePath = Path.Combine(staging, "files_" + Guid.NewGuid().ToString("N") + ".zip");
         var succeeded = false;
@@ -856,17 +856,23 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     private static bool IsInternalTemp(string relative) => relative.Split('/').Any(segment =>
         segment.StartsWith(InternalWriteCheckPrefix, StringComparison.Ordinal) || segment.StartsWith(InternalRestorePrefix, StringComparison.Ordinal));
 
-    private static void CheckSelectedPaths(string root, IEnumerable<string> selected, FileSourcePolicy policy)
+    private static void CheckSelectedPaths(string root, IEnumerable<string> selected, FileSourcePolicy policy, bool preserveLinks = false)
     {
         foreach (var path in selected)
         {
             try
             {
                 if (path.Length == 0) continue;
-                var full = CheckedPath(root, path);
+                var full = CheckedPath(root, path, allowFinalLink: preserveLinks);
                 if (!policy.IsAllowed(full)) throw new UnauthorizedAccessException("A selected source is excluded from the file source.");
+                if (preserveLinks && (File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
+                {
+                    var target = (Directory.Exists(full) ? new DirectoryInfo(full).LinkTarget : new FileInfo(full).LinkTarget)
+                        ?? throw new IOException("An unsupported reparse point was encountered.");
+                    ValidateLink(root, path, target);
+                }
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or InvalidDataException && ex is not FileAccessFailureException)
             {
                 throw WrapFileAccessFailure(ex, path.Length == 0 ? null : path, "A selected source could not be read.");
             }
