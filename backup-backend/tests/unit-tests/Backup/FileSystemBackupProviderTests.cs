@@ -571,6 +571,8 @@ public sealed class FileSystemBackupProviderTests
         {
             await File.WriteAllTextAsync(Path.Combine(sourceDir, "a", "sub", "doc1.txt"), "inside1");
             await File.WriteAllTextAsync(Path.Combine(sourceDir, "a", "sub", "doc2.txt"), "inside2");
+            for (var index = 1; index <= 3; index++)
+                await File.WriteAllTextAsync(Path.Combine(sourceDir, $"ok{index}.txt"), "fine");
             await File.WriteAllTextAsync(Path.Combine(outsideDir, "sub", "doc1.txt"), "OUTSIDE");
             await File.WriteAllTextAsync(Path.Combine(outsideDir, "sub", "doc2.txt"), "OUTSIDE");
             var swapped = false;
