@@ -48,6 +48,28 @@ public sealed class FileSkippedBackupTests
     }
 
     [Fact]
+    public async Task A_staging_folder_removed_before_a_large_file_is_copied_ends_the_run_and_is_not_a_skip()
+    {
+        var root = TempDir("staging-gone");
+        var source = Path.Combine(root, "source");
+        var staging = Path.Combine(root, "staging");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(staging);
+        await File.WriteAllBytesAsync(Path.Combine(source, "large.bin"), new byte[2 * 1024 * 1024]);
+        try
+        {
+            var provider = new FileSystemBackupProvider([], null, (path, _) =>
+            {
+                Directory.Delete(staging, recursive: true);
+                return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            });
+            var error = await Assert.ThrowsAnyAsync<Exception>(() => provider.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default));
+            Assert.Equal("The staging directory is unavailable.", error.Message);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task A_file_that_stops_changing_after_two_tries_is_backed_up_completely()
     {
         var root = TempDir("settling");
