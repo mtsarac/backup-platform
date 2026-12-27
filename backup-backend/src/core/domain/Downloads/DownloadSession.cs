@@ -12,7 +12,7 @@ public sealed class DownloadSession : ITenantOwned
     private DownloadSession() { TenantId = null!; StorageProvider = null!; StorageTarget = null!; Key = null!; Checksum = null!; Filename = null!; }
     public DownloadSession(Guid id, BackupArtifact artifact, BackupReplica replica, Guid userId, string filename, DateTimeOffset now, TimeSpan lifetime,
         bool decrypted = false, Guid? directAgentId = null, Guid? shareId = null, bool isSelection = false,
-        string? selectedPathsJson = null, string? selectedPathsSalt = null)
+        string? selectedPathsJson = null, string? selectedPathsSalt = null, bool isAutomaticReplica = false)
     {
         if (decrypted && artifact.Format != BackupArtifact.BpeFormat)
             throw new ArgumentException("Only an encrypted artifact can be downloaded decrypted.");
@@ -21,7 +21,7 @@ public sealed class DownloadSession : ITenantOwned
             replica.VerificationState != "Verified" || replica.Checksum != artifact.ArtifactChecksum || replica.SizeBytes != artifact.SizeBytes ||
             artifact.ChecksumAlgorithm != "sha256") throw new ArgumentException("The replica cannot be downloaded.");
         Id = id; TenantId = artifact.TenantId; ArtifactId = artifact.Id; ReplicaId = replica.Id; UserId = userId;
-        Decrypted = decrypted; ShareId = shareId; IsSelection = isSelection;
+        Decrypted = decrypted; ShareId = shareId; IsSelection = isSelection; IsAutomaticReplica = isAutomaticReplica;
         SelectedPathsJson = selectedPathsJson; SelectedPathsSalt = selectedPathsSalt;
         if (directAgentId == Guid.Empty || directAgentId is not null && !StorageProviderTypes.AgentTransfer(replica.StorageProvider))
             throw new ArgumentException("A direct executor is only valid for external storage.");
@@ -41,6 +41,7 @@ public sealed class DownloadSession : ITenantOwned
     public bool IsSelection { get; private set; }
     public string? SelectedPathsJson { get; private set; }
     public string? SelectedPathsSalt { get; private set; }
+    public bool IsAutomaticReplica { get; private set; }
     public Guid? AgentId { get; private set; }
     public string StorageProvider { get; private set; }
     public string StorageTarget { get; private set; }
@@ -95,6 +96,22 @@ public sealed class DownloadSession : ITenantOwned
         return true;
     }
 
+    public bool SwitchDirectReplica(BackupReplica newReplica, string? expectedOwner, Guid agentId, DateTimeOffset now)
+    {
+        if (!IsAutomaticReplica || !IsPinned(now) || LeaseOwner != expectedOwner || TransferredBytes != 0 || State != DownloadState.Preparing) return false;
+        if (newReplica.TenantId != TenantId || newReplica.ArtifactId != ArtifactId || newReplica.Status != BackupReplicaStatus.Available ||
+            newReplica.VerificationState != "Verified" || newReplica.Checksum != Checksum || newReplica.SizeBytes != SizeBytes) return false;
+        ReplicaId = newReplica.Id;
+        AgentId = agentId;
+        StorageProvider = newReplica.StorageProvider;
+        StorageTarget = newReplica.StorageTarget;
+        Key = newReplica.Key;
+        State = DownloadState.Preparing;
+        LeaseOwner = null;
+        LeaseExpiresAt = null;
+        FailureCode = null;
+        return true;
+    }
 
     public bool Expire(DateTimeOffset now)
     {

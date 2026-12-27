@@ -103,7 +103,7 @@ internal sealed class DownloadStoreCore(Func<TenantId?, PlatformDbContext> open,
             await transaction.CommitAsync(cancellationToken);
             return null;
         }
-        var download = new DownloadSession(downloadId, artifact, replica, command.UserId, command.Filename, command.Now, command.Lifetime, command.Decrypted, command.DirectAgentId, command.ShareId, command.IsSelection, command.SelectedPathsJson, command.SelectedPathsSalt);
+        var download = new DownloadSession(downloadId, artifact, replica, command.UserId, command.Filename, command.Now, command.Lifetime, command.Decrypted, command.DirectAgentId, command.ShareId, command.IsSelection, command.SelectedPathsJson, command.SelectedPathsSalt, command.IsAutomaticReplica);
         context.DownloadSessions.Add(download);
         AddAudit(context, download, command.Now, "download.requested", command.SelectionDetails);
         await context.SaveChangesAsync(cancellationToken);
@@ -306,6 +306,36 @@ internal sealed class DownloadStoreCore(Func<TenantId?, PlatformDbContext> open,
         var now = _time.GetUtcNow();
         if (!session.SwitchReplica(replica, expectedOwner, now)) return null;
         AddAudit(context, session, now, "download.replica_fallback");
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return session;
+    }
+
+    internal async Task<DownloadSession?> SwitchDirectReplicaAsync(Guid sessionId, Guid currentReplicaId, string? expectedOwner, BackupReplica newReplica, Guid agentId, CancellationToken cancellationToken)
+    {
+        await using var context = open(null);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        var link = await context.DownloadSessions.AsNoTracking().Where(entity => entity.Id == sessionId)
+            .Select(entity => new { entity.TenantId, entity.ArtifactId }).SingleOrDefaultAsync(cancellationToken);
+        if (link is null) return null;
+        var artifacts = await context.Database.SqlQuery<Guid>($"""
+            SELECT "Id" AS "Value" FROM backup_artifacts
+            WHERE "TenantId" = {link.TenantId.Value} AND "Id" = {link.ArtifactId} FOR NO KEY UPDATE
+            """).ToListAsync(cancellationToken);
+        if (artifacts.Count == 0) return null;
+        var ids = await context.Database.SqlQuery<Guid>($"""
+            SELECT "Id" AS "Value" FROM download_sessions
+            WHERE "Id" = {sessionId} FOR UPDATE
+            """).ToListAsync(cancellationToken);
+        if (ids.Count == 0) return null;
+        var replicaLocked = await context.Database.SqlQuery<Guid>($"""
+            SELECT "Id" AS "Value" FROM backup_replicas
+            WHERE "TenantId" = {link.TenantId.Value} AND "ArtifactId" = {link.ArtifactId} AND "Id" = {newReplica.Id} FOR UPDATE
+            """).ToListAsync(cancellationToken);
+        if (replicaLocked.Count == 0) return null;
+        var session = await context.DownloadSessions.SingleAsync(s => s.Id == sessionId, cancellationToken);
+        if (session.ReplicaId != currentReplicaId || !session.SwitchDirectReplica(newReplica, expectedOwner, agentId, _time.GetUtcNow())) return null;
+        AddAudit(context, session, _time.GetUtcNow(), "download.replica_fallback");
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return session;

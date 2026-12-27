@@ -30,6 +30,7 @@ internal sealed class DownloadSessionConfiguration : IEntityTypeConfiguration<Do
         builder.Property(session => session.IsSelection).HasDefaultValue(false);
         builder.Property(session => session.SelectedPathsJson).HasMaxLength(2048);
         builder.Property(session => session.SelectedPathsSalt).HasMaxLength(64);
+        builder.Property(session => session.IsAutomaticReplica).HasDefaultValue(false);
         builder.HasIndex(session => session.ReplicaId).HasDatabaseName("ix_download_sessions_active").HasFilter("\"ReleasedAt\" IS NULL");
         builder.HasIndex(session => session.ExpiresAt).HasDatabaseName("ix_download_sessions_expiry").HasFilter("\"ReleasedAt\" IS NULL");
         builder.HasIndex(session => new { session.TenantId, session.AgentId, session.State });

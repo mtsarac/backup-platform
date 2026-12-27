@@ -2685,6 +2685,11 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
+                    b.Property<bool>("IsAutomaticReplica")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("IsSelection")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")

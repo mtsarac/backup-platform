@@ -95,6 +95,12 @@ public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConne
             if (session.State != DownloadState.Streaming || request.TransferredBytes != session.SizeBytes
                 || request.Checksum != (session.Decrypted ? artifact?.SourceChecksum : session.Checksum)) return false;
         }
+        if (state == DownloadState.Failed && session.IsAutomaticReplica && session.TransferredBytes == 0 &&
+            request.FailureCode is DownloadAgentFailureCodes.SourceMissing or DownloadAgentFailureCodes.IntegrityMismatch)
+        {
+            await SwitchOrFailAsync(session, request.FailureCode, cancellationToken);
+            return true;
+        }
         var completed = await store.TransitionAsync(sessionId, new DownloadTransition(session.State, state,
             session.LeaseOwner, null, time.GetUtcNow(), Bytes: state == DownloadState.Completed ? session.SizeBytes : session.TransferredBytes,
             FailureCode: state == DownloadState.Completed ? null : SafeFailure(request.FailureCode)), cancellationToken);
@@ -103,6 +109,29 @@ public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConne
         if (state == DownloadState.Failed && request.FailureCode == DownloadAgentFailureCodes.SourceMissing)
             await missing.ReportMissingAsync(session.TenantId, session.ReplicaId, cancellationToken);
         return true;
+    }
+
+    private async Task SwitchOrFailAsync(DownloadSession session, string failureCode, CancellationToken cancellationToken)
+    {
+        await missing.ReportMissingAsync(session.TenantId, session.ReplicaId, CancellationToken.None);
+        var artifact = await store.GetArtifactAsync(session.TenantId, session.ArtifactId, cancellationToken);
+        var candidates = artifact is null
+            ? Array.Empty<BackupReplica>()
+            : artifact.Replicas
+                .Where(replica => replica.Id != session.ReplicaId && replica.TenantId == session.TenantId && replica.ArtifactId == session.ArtifactId &&
+                    replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified" &&
+                    replica.Checksum == session.Checksum && replica.SizeBytes == session.SizeBytes)
+                .OrderBy(replica => ReplicaRepairSourceEvaluator.GetProviderPriority(replica.StorageProvider))
+                .ThenBy(replica => replica.CreatedAt)
+                .ToArray();
+        foreach (var candidate in candidates)
+        {
+            if (await SelectAgentAsync(session.TenantId, candidate, cancellationToken) is not { } nextAgent) continue;
+            if (await store.SwitchDirectReplicaAsync(session.Id, session.ReplicaId, session.LeaseOwner, candidate, nextAgent, cancellationToken) is not null) return;
+        }
+        await store.TransitionAsync(session.Id, new DownloadTransition(session.State, DownloadState.Failed,
+            session.LeaseOwner, null, time.GetUtcNow(), FailureCode: failureCode), cancellationToken);
+        signals.Release(session.Id);
     }
 
     public async Task<DownloadSession?> GetFencedAsync(AgentIdentity agent, Guid sessionId, Guid leaseToken, CancellationToken cancellationToken)
