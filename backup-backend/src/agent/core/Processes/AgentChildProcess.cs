@@ -6,7 +6,7 @@ internal static class AgentChildProcess
 {
     public static ProcessStartInfo Wrap(ProcessStartInfo startInfo)
     {
-        if (OperatingSystem.IsWindows()) return startInfo;
+        if (OperatingSystem.IsWindows() || Path.GetFileName(Environment.ProcessPath) is not "BackupPlatform.Agent.Host") return startInfo;
         var host = Environment.ProcessPath ?? throw new InvalidOperationException("The agent host path is unavailable.");
         var wrapped = new ProcessStartInfo(host)
         {
