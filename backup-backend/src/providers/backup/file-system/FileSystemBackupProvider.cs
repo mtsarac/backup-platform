@@ -25,6 +25,13 @@ public sealed record FileBackupManifest(int Version, DateTimeOffset CreatedAt, s
 
 public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snapshots, IWindowsFilePermissions? windowsPermissions)
 {
+    private Func<RestoreTargetSessionOptions, IRestoreTargetSession>? _createRestoreSession;
+
+    internal FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snapshots, IWindowsFilePermissions? windowsPermissions,
+        Func<RestoreTargetSessionOptions, IRestoreTargetSession>? createRestoreSession) : this(snapshots, windowsPermissions)
+    {
+        _createRestoreSession = createRestoreSession;
+    }
     private const string ManifestName = "manifest.json";
     private const string ContentPrefix = "content/";
     private const int MaximumManifestBytes = 64 * 1024 * 1024;
@@ -385,9 +392,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     {
         RequirePlatformPermissions();
         var root = ExistingRoot(targetDirectory);
-        root = CheckedPath(root, Normalize(relativeDirectory, allowRoot: true));
-        if (!OperatingSystem.IsWindows() && FileBrowseDefaults.IsForbiddenTarget(FileSourceBrowser.RealPath(root)))
-            throw new FileAccessFailureException(FileFailureKind.AccessDenied, null, "The agent's own folders cannot be used as a restore target.");
+        var checkedRoot = CheckedPath(root, Normalize(relativeDirectory, allowRoot: true));
         if (selectedFiles is { Count: 0 }) throw new ArgumentException("An explicit restore selection cannot be empty.", nameof(selectedFiles));
         await using var input = new FileStream(stagedArchivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous);
         using var archive = new ZipArchive(input, ZipArchiveMode.Read);
@@ -396,6 +401,9 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         var entries = manifest.Files.Where(entry => selection is null || selection.Any(path => Covers(path, entry.RelativePath))).ToArray();
         if (selection is not null && selection.Any(path => !entries.Any(entry => Covers(path, entry.RelativePath))))
             throw new ArgumentException("A restore selection is not present in the manifest.", nameof(selectedFiles));
+        var sessionOptions = new RestoreTargetSessionOptions(targetDirectory, relativeDirectory,
+            Path.GetDirectoryName(Path.GetFullPath(stagedArchivePath)), windowsPermissions);
+        using var session = CreateRestoreSession(sessionOptions);
         var plannedLinks = entries.Where(entry => entry.IsSymlink).Select(entry => entry.RelativePath).ToHashSet(Paths);
         foreach (var entry in entries)
         {
@@ -405,45 +413,27 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                     throw new PlatformNotSupportedException("Restoring Windows access restrictions requires the Windows platform adapter.");
                 windowsPermissions.ValidateAccessControl(descriptor);
             }
-            var target = CheckedPath(root, entry.RelativePath);
-            if (!OperatingSystem.IsWindows() && FileBrowseDefaults.IsForbiddenTarget(FileSourceBrowser.RealPath(target)))
-                throw new FileAccessFailureException(FileFailureKind.AccessDenied, entry.RelativePath, "The agent's own folders cannot be used as a restore target.");
-            if (entry.IsSymlink) ValidateLink(root, entry.RelativePath, entry.SymlinkTarget!, plannedLinks);
-            if (!entry.IsDirectory && Directory.Exists(target)) throw new FileAccessFailureException(FileFailureKind.TargetExists, entry.RelativePath, "A restore file conflicts with a directory.");
-            if (File.Exists(target) && (entry.IsDirectory || !overwrite)) throw new FileAccessFailureException(FileFailureKind.TargetExists, entry.RelativePath, "An existing restore target cannot be overwritten.");
+            if (entry.IsSymlink) ValidateLink(checkedRoot, entry.RelativePath, entry.SymlinkTarget!, plannedLinks);
+            session.CheckTarget(entry.RelativePath, entry.IsDirectory, entry.IsSymlink, overwrite);
         }
-        var stagingByVolume = new Dictionary<string, string>(Paths);
-        string StagingFor(string targetPath)
-        {
-            var volume = VolumeKey(targetPath);
-            if (stagingByVolume.TryGetValue(volume, out var existing)) return existing;
-            var volumeTargets = entries.Where(entry => !entry.IsDirectory && !entry.IsSymlink)
-                .Select(entry => CheckedPath(root, entry.RelativePath))
-                .Where(path => Paths.Equals(VolumeKey(path), volume)).ToArray();
-            var baseDirectory = ChooseStagingBase(volume, volumeTargets);
-            var stagingDirectory = Path.Combine(baseDirectory, InternalRestorePrefix + Guid.NewGuid().ToString("N"));
-            CreatePrivateDirectory(stagingDirectory);
-            stagingByVolume[volume] = stagingDirectory;
-            return stagingDirectory;
-        }
-        var applied = new List<(string Target, string? Backup, bool Installed)>();
+        var applied = new List<RestoreAppliedEntry>();
         var createdDirectories = new List<string>();
         var removeStaging = false;
         try
         {
             long transferred = 0;
+            var stagedTokens = new List<string>();
             var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
             try
             {
-                var index = 0;
                 foreach (var entry in entries.Where(entry => !entry.IsDirectory && !entry.IsSymlink))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var zipEntry = archive.GetEntry(ContentPrefix + entry.RelativePath)!;
-                    var staged = Path.Combine(StagingFor(CheckedPath(root, entry.RelativePath)), "file-" + index++);
                     using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                     await using var from = zipEntry.Open();
-                    await using var to = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous);
+                    await using var to = session.OpenStageWrite(entry.RelativePath, out var stagedToken);
+                    stagedTokens.Add(stagedToken);
                     long copied = 0;
                     int count;
                     while ((count = await from.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) != 0)
@@ -460,76 +450,59 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                     await to.FlushAsync(cancellationToken).ConfigureAwait(false);
                     to.Flush(flushToDisk: true);
                     await to.DisposeAsync().ConfigureAwait(false);
-                    File.SetLastWriteTimeUtc(staged, entry.LastWriteTimeUtc.UtcDateTime);
-                    ApplyPermissions(staged, entry);
+                    session.FinalizeStagedFile(stagedToken, entry.LastWriteTimeUtc, entry.UnixMode, entry.WindowsAccessControl);
                 }
             }
             finally { ArrayPool<byte>.Shared.Return(buffer); }
             foreach (var entry in entries.Where(entry => entry.IsDirectory && !entry.IsSymlink).OrderBy(entry => entry.RelativePath.Length))
-                EnsureDirectories(root, entry.RelativePath, createdDirectories);
+                session.EnsureDirectories(entry.RelativePath, createdDirectories);
             var fileIndex = 0;
             foreach (var entry in entries.Where(entry => !entry.IsDirectory && !entry.IsSymlink).Concat(entries.Where(entry => entry.IsSymlink)))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var slash = entry.RelativePath.LastIndexOf('/');
-                if (slash >= 0) EnsureDirectories(root, entry.RelativePath[..slash], createdDirectories);
-                var target = CheckedPath(root, entry.RelativePath);
-                if (entry.IsSymlink) ValidateLink(root, entry.RelativePath, entry.SymlinkTarget!, plannedLinks);
-                string? backup = null;
-                if (File.Exists(target))
-                {
-                    if (!overwrite) throw new FileAccessFailureException(FileFailureKind.TargetExists, entry.RelativePath, "A restore target was created concurrently.");
-                    backup = Path.Combine(StagingFor(target), "old-" + applied.Count);
-                    File.Move(target, backup);
-                }
-                applied.Add((target, backup, false));
+                if (slash >= 0) session.EnsureDirectories(entry.RelativePath[..slash], createdDirectories);
+                if (entry.IsSymlink) ValidateLink(checkedRoot, entry.RelativePath, entry.SymlinkTarget!, plannedLinks);
+                var appliedIndex = applied.Count;
+                applied.Add(new(entry.RelativePath, entry.IsDirectory, entry.IsSymlink, null, false));
+                string? backup;
                 if (entry.IsSymlink)
                 {
-                    if (entry.IsDirectory) Directory.CreateSymbolicLink(target, entry.SymlinkTarget!);
-                    else File.CreateSymbolicLink(target, entry.SymlinkTarget!);
+                    session.InstallSymbolicLink(entry.RelativePath, entry.SymlinkTarget!, entry.IsDirectory, overwrite, out backup);
                 }
-                else File.Move(Path.Combine(StagingFor(target), "file-" + fileIndex++), target);
-                applied[^1] = (target, backup, true);
+                else
+                {
+                    session.InstallFile(stagedTokens[fileIndex++], entry.RelativePath, overwrite,
+                        entry.LastWriteTimeUtc, entry.UnixMode, entry.WindowsAccessControl, out backup);
+                }
+                applied[appliedIndex] = new(entry.RelativePath, entry.IsDirectory, entry.IsSymlink, backup, true);
             }
             foreach (var entry in entries.Where(entry => entry.IsDirectory && !entry.IsSymlink).OrderByDescending(entry => entry.RelativePath.Length))
             {
-                var target = CheckedPath(root, entry.RelativePath);
-                if (!createdDirectories.Contains(target, Paths)) continue;
-                Directory.SetLastWriteTimeUtc(target, entry.LastWriteTimeUtc.UtcDateTime);
-                ApplyPermissions(target, entry);
+                if (!createdDirectories.Contains(entry.RelativePath, Paths)) continue;
+                session.SetDirectoryMetadata(entry.RelativePath, entry.LastWriteTimeUtc, entry.UnixMode, entry.WindowsAccessControl);
             }
             removeStaging = true;
         }
         catch (Exception original)
         {
             var errors = new List<Exception> { original };
-            foreach (var directory in createdDirectories)
-                try
-                {
-                    if (windowsPermissions is not null) windowsPermissions.CreatePrivateDirectory(directory);
-                    else SetMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-                }
-                catch (Exception error) { errors.Add(error); }
-            foreach (var item in applied.AsEnumerable().Reverse())
-            {
-                try
-                {
-                    if (item.Installed)
-                    {
-                        if ((File.GetAttributes(item.Target) & FileAttributes.Directory) != 0) Directory.Delete(item.Target);
-                        else File.Delete(item.Target);
-                    }
-                    if (item.Backup is not null) File.Move(item.Backup, item.Target);
-                }
-                catch (Exception error) { errors.Add(error); }
-            }
-            foreach (var directory in createdDirectories.AsEnumerable().Reverse())
-                try { Directory.Delete(directory); } catch (Exception error) { errors.Add(error); }
+            try { session.Rollback(applied, createdDirectories); }
+            catch (AggregateException rollbackErrors) { errors.AddRange(rollbackErrors.InnerExceptions); }
+            catch (Exception rollbackError) { errors.Add(rollbackError); }
             removeStaging = errors.Count == 1;
             if (!removeStaging) throw new AggregateException("Restore failed and rollback is incomplete; the owned staging directory retains original files.", errors);
             throw;
         }
-        finally { if (removeStaging) foreach (var directory in stagingByVolume.Values) Directory.Delete(directory, recursive: true); }
+        finally { if (removeStaging) session.CleanupStaging(); }
+    }
+
+    private IRestoreTargetSession CreateRestoreSession(RestoreTargetSessionOptions options)
+    {
+        if (_createRestoreSession is not null) return _createRestoreSession(options);
+        return OperatingSystem.IsLinux() && options.WindowsPermissions is null
+            ? new LinuxRestoreTargetSession(options)
+            : new WindowsRestoreTargetSession(options, ChooseStagingBase);
     }
 
     internal static string VolumeKey(string path)
@@ -737,18 +710,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
             throw new InvalidOperationException("Windows file backups require the Windows permissions adapter.");
     }
 
-    private void ApplyPermissions(string path, FileManifestEntry entry)
-    {
-        SetMode(path, entry.UnixMode);
-        if (entry.WindowsAccessControl is { } descriptor)
-            windowsPermissions!.ApplyAccessControl(path, entry.IsDirectory, descriptor);
-    }
-
     private UnixFileMode? Mode(string path) => OperatingSystem.IsWindows() || windowsPermissions is not null ? null : File.GetUnixFileMode(path) & SafeModes;
-    private static void SetMode(string path, UnixFileMode? mode)
-    {
-        if (!OperatingSystem.IsWindows() && mode is { } value) File.SetUnixFileMode(path, value & SafeModes);
-    }
     private void CreatePrivateDirectory(string path)
     {
         if (windowsPermissions is not null) windowsPermissions.CreatePrivateDirectory(path);
@@ -804,19 +766,6 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                 if (!moved) yield break;
                 yield return enumerator.Current;
             }
-        }
-    }
-
-    private void EnsureDirectories(string root, string relative, List<string> created)
-    {
-        var prefix = "";
-        foreach (var part in Normalize(relative).Split('/'))
-        {
-            prefix = prefix.Length == 0 ? part : prefix + "/" + part;
-            var path = CheckedPath(root, prefix);
-            if (Directory.Exists(path)) continue;
-            CreatePrivateDirectory(path);
-            created.Add(path);
         }
     }
 }

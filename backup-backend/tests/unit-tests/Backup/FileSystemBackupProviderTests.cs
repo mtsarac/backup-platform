@@ -492,6 +492,123 @@ public sealed class FileSystemBackupProviderTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [LinuxFact]
+    public async Task Restore_never_writes_through_a_swapped_directory_symlink()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "bp-restore-swap-" + Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(root, "source");
+        var staging = Path.Combine(root, "staging");
+        var target = Path.Combine(root, "target");
+        var outside = Path.Combine(root, "outside");
+        Directory.CreateDirectory(Path.Combine(source, "sub"));
+        Directory.CreateDirectory(staging);
+        Directory.CreateDirectory(Path.Combine(target, "sub"));
+        Directory.CreateDirectory(outside);
+        try
+        {
+            for (var index = 0; index < 200; index++)
+                await File.WriteAllTextAsync(Path.Combine(source, "sub", $"doc-{index}.txt"), "payload");
+            var provider = new FileSystemBackupProvider([], null);
+            var (_, archivePath) = await provider.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default);
+            var sub = Path.Combine(target, "sub");
+            var held = Path.Combine(root, "held-sub");
+            for (var attempt = 0; attempt < 60; attempt++)
+            {
+                if (Directory.Exists(target)) Directory.Delete(target, true);
+                if (Directory.Exists(held)) Directory.Delete(held, true);
+                Directory.CreateDirectory(sub);
+                var stop = false;
+                var swapper = new Thread(() =>
+                {
+                    while (!Volatile.Read(ref stop) && !File.Exists(Path.Combine(sub, "doc-0.txt"))) { }
+                    if (Volatile.Read(ref stop)) return;
+                    Thread.SpinWait(attempt * 5000);
+                    try
+                    {
+                        Directory.Move(sub, held);
+                        Directory.CreateSymbolicLink(sub, outside);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                });
+                swapper.Start();
+                try
+                {
+                    await provider.RestoreAsync(archivePath, target, overwrite: true, null, null, default);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileAccessFailureException or AggregateException)
+                {
+                }
+                finally
+                {
+                    Volatile.Write(ref stop, true);
+                    swapper.Join(TimeSpan.FromSeconds(5));
+                }
+                Assert.Empty(Directory.GetFiles(outside));
+            }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [LinuxFact]
+    public async Task Restore_stages_in_agent_staging_folder_when_on_same_filesystem()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "bp-restore-stage-" + Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(root, "source");
+        var staging = Path.Combine(root, "staging");
+        var target = Path.Combine(root, "target");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(staging);
+        Directory.CreateDirectory(target);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(source, "doc.txt"), "payload");
+            var provider = new FileSystemBackupProvider([], null);
+            var (_, archivePath) = await provider.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default);
+            var sawRestoreTempInTarget = false;
+            var progress = new InlineProgress<long>(_ =>
+            {
+                if (Directory.GetDirectories(target, ".bp-restore-*").Length > 0)
+                    sawRestoreTempInTarget = true;
+            });
+            await provider.RestoreAsync(archivePath, target, overwrite: false, null, progress, default);
+            Assert.False(sawRestoreTempInTarget);
+            Assert.Equal("payload", await File.ReadAllTextAsync(Path.Combine(target, "doc.txt")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [LinuxFact]
+    public void Linux_restore_session_refuses_symlink_swapped_after_check_target()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var root = Path.Combine(Path.GetTempPath(), "bp-linux-session-" + Guid.NewGuid().ToString("N"));
+        var staging = Path.Combine(root, "staging");
+        var target = Path.Combine(root, "target");
+        var outside = Path.Combine(root, "outside");
+        Directory.CreateDirectory(staging);
+        Directory.CreateDirectory(Path.Combine(target, "sub"));
+        Directory.CreateDirectory(outside);
+        try
+        {
+            using IRestoreTargetSession session = new LinuxRestoreTargetSession(new RestoreTargetSessionOptions(target, "", staging, null));
+            session.CheckTarget("sub/doc.txt", isDirectory: false, isSymlink: false, overwrite: true);
+            using (var stream = session.OpenStageWrite("sub/doc.txt", out var token))
+            {
+                stream.Write("payload"u8);
+                stream.Flush(flushToDisk: true);
+            }
+            var sub = Path.Combine(target, "sub");
+            Directory.Delete(sub);
+            Directory.CreateSymbolicLink(sub, outside);
+            Assert.Throws<UnauthorizedAccessException>(() =>
+                session.InstallFile("file-0", "sub/doc.txt", overwrite: true, DateTimeOffset.UtcNow, null, null, out _));
+            Assert.False(File.Exists(Path.Combine(outside, "doc.txt")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private sealed class InlineProgress<T>(Action<T> report) : IProgress<T> { public void Report(T value) => report(value); }
+
     private static void AddManifestLinks(string archivePath, params FileManifestEntry[] links)
     {
         using var archive = ZipFile.Open(archivePath, ZipArchiveMode.Update);
