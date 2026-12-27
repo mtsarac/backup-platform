@@ -1,25 +1,52 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using BackupPlatform.Api.Downloads;
 using BackupPlatform.Api.Security;
+using BackupPlatform.Api.Storage;
+using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Downloads;
-using BackupPlatform.Contracts.Downloads;
 using BackupPlatform.Application.Identity;
+using BackupPlatform.Application.Storage;
 using BackupPlatform.Application.Tenancy;
+using BackupPlatform.Contracts.Downloads;
+using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Downloads;
-
 namespace BackupPlatform.Api.Endpoints;
 
 public static class DownloadEndpoints
 {
+    private const int MaxPrepareBodyBytes = 12 * 1024 * 1024;
+
     public static IEndpointRouteBuilder MapDownloadEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapTenantGroup("/backup-artifacts/{artifactId:guid}")
             .RequireAuthorization(AuthorizationPolicies.ArtifactContentAccess);
         group.MapGet("/download-availability", AvailabilityAsync).Produces<DownloadAvailability>();
-        group.MapPost("/downloads", PrepareAsync).Produces<PreparedDownload>();
+        group.MapPost("/downloads", PrepareAsync)
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxPrepareBodyBytes))
+            .RequireRateLimiting(AgentRateLimitOptions.Policies.DownloadPrepare)
+            .Produces<PreparedDownload>()
+            .Finally(WrapPrepareBodyLimit);
         group.MapGet("/downloads/{sessionId:guid}", StatusAsync).Produces<DownloadStatus>();
         group.MapGet("/downloads/{sessionId:guid}/content", ContentAsync).Produces<DownloadSignal>();
         group.MapPost("/downloads/{sessionId:guid}/content", ContentAsync).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(64 * 1024)).Produces<DownloadSignal>();
         return endpoints;
+    }
+
+    private static void WrapPrepareBodyLimit(EndpointBuilder endpoint)
+    {
+        var prepare = endpoint.RequestDelegate!;
+        endpoint.RequestDelegate = async context =>
+        {
+            if (context.Request.ContentLength > MaxPrepareBodyBytes)
+                context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            else
+                await prepare(context);
+
+            if (context.Response.StatusCode == StatusCodes.Status413PayloadTooLarge && !context.Response.HasStarted)
+                await context.Response.WriteAsJsonAsync(new { error = "selection_too_large" }, context.RequestAborted);
+        };
     }
 
     private static async Task<IResult> AvailabilityAsync(Guid artifactId, ITenantContext tenant, DownloadService service, ILogger<DownloadService> logger, CancellationToken cancellationToken)
@@ -36,17 +63,81 @@ public static class DownloadEndpoints
         }
     }
 
+    private static async Task<IResult> PrepareSelectionAsync(Guid artifactId, PrepareDownloadRequest request, ITenantContext tenant, ICurrentUser user,
+        ICentralAuthorizationService centralAuth, IDownloadStore store, IBackupStorageResolver storage, ITenantWrapKeyStore? keys,
+        BackupArchiveIndexService indexService, BackupSelectionRegistry selections, IWorkspaceOperationGate gate, DownloadService service, CancellationToken cancellationToken)
+    {
+        var tenantId = tenant.TenantId!;
+        var userId = user.UserId!.Value;
+        if (!await centralAuth.EvaluateContentAccessAsync(new UserId(userId), tenantId, cancellationToken).ConfigureAwait(false))
+        {
+            var isPlatformAdmin = await centralAuth.IsPlatformAdminAsync(new UserId(userId), cancellationToken).ConfigureAwait(false);
+            await store.RecordRefusalAsync(new DownloadRefusalCommand(tenantId, artifactId, userId, null, "forbidden", DateTimeOffset.UtcNow, isPlatformAdmin), cancellationToken).ConfigureAwait(false);
+            return Results.Json(new { error = "forbidden" }, statusCode: StatusCodes.Status403Forbidden);
+        }
+        var workspaceLease = await gate.TryEnterAsync(tenantId, cancellationToken).ConfigureAwait(false);
+        if (workspaceLease is null) return BackupArchiveAccess.Error(new BackupArchiveException("storage_moving"));
+        await using (workspaceLease)
+        {
+            var (artifact, replica, _, encrypted) = await BackupArchiveAccess.ResolveAsync(tenantId, artifactId, store, storage, keys, cancellationToken).ConfigureAwait(false);
+            var index = await indexService.GetOrLoadAsync(tenantId, artifact, replica, encrypted, cancellationToken).ConfigureAwait(false);
+            var jobName = await store.GetJobNameAsync(tenantId, artifactId, cancellationToken).ConfigureAwait(false) ?? "backup";
+            var zipDisplayName = $"{jobName} {artifact.CreatedAt:yyyy-MM-dd HHmm}";
+            var selection = index.Resolve(request.Paths!, zipDisplayName);
+            var keptPaths = new List<string>();
+            var budget = 2000;
+            var used = 0;
+            foreach (var path in selection.Paths)
+            {
+                var step = path.Length * 6 + 3;
+                if (used + step > budget && JsonSerializer.Serialize(new { paths = keptPaths, truncated = true }).Length + step > 2048)
+                    break;
+                keptPaths.Add(path);
+                used += step;
+            }
+            var truncated = keptPaths.Count < selection.Paths.Count;
+            var selectedPathsJson = JsonSerializer.Serialize(new { paths = keptPaths, truncated });
+            while (selectedPathsJson.Length > 2048 && keptPaths.Count > 0)
+            {
+                keptPaths.RemoveAt(keptPaths.Count - 1);
+                truncated = true;
+                selectedPathsJson = JsonSerializer.Serialize(new { paths = keptPaths, truncated });
+            }
+            var selectedPathsSalt = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+            var selectedPathsSha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{selectedPathsSalt}:{selectedPathsJson}")));
+            var details = new Dictionary<string, object?>
+            {
+                ["selectedCount"] = selection.Paths.Count,
+                ["selectedFileCount"] = selection.Files.Count,
+                ["selectedSizeBytes"] = selection.TotalSizeBytes,
+                ["selectedPathsSha256"] = selectedPathsSha256
+            };
+            var selectionRequest = new PrepareDownloadRequest(ReplicaId: replica.Id, Decrypt: encrypted, Paths: request.Paths);
+            var prepared = await service.PrepareAsync(tenantId, artifactId, userId, selectionRequest, cancellationToken,
+                selection.Filename, details, selection.Files.Count, selectedPathsJson, selectedPathsSalt).ConfigureAwait(false);
+            if (prepared is null) return Results.NotFound();
+            selections.Register(prepared.SessionId, userId, tenantId, selection);
+            return Results.Ok(prepared with { SizeBytes = selection.TotalSizeBytes, FileCount = selection.Files.Count, SkippedEntries = index.SkippedEntries });
+        }
+    }
+
     private static async Task<IResult> PrepareAsync(Guid artifactId, PrepareDownloadRequest request, HttpContext httpContext, ITenantContext tenant, ICurrentUser user,
-        DownloadService service, ILogger<DownloadService> logger, CancellationToken cancellationToken)
+        DownloadService service, ICentralAuthorizationService centralAuth, IDownloadStore store, IBackupStorageResolver storage, ITenantWrapKeyStore? keys,
+        BackupArchiveIndexService indexService, BackupSelectionRegistry selections, IWorkspaceOperationGate gate, ILogger<DownloadService> logger, CancellationToken cancellationToken)
     {
         try
         {
+            if (request.Paths is not null) return await PrepareSelectionAsync(artifactId, request, tenant, user, centralAuth, store, storage, keys, indexService, selections, gate, service, cancellationToken);
             var shareId = request.ShareId
                 ?? (Guid.TryParse(httpContext.Request.Query["shareId"], out var qSid) ? (Guid?)qSid : null)
                 ?? (Guid.TryParse(httpContext.Request.Headers["X-Share-Id"], out var hSid) ? (Guid?)hSid : null);
             var req = request.ShareId == shareId ? request : request with { ShareId = shareId };
             var result = await service.PrepareAsync(tenant.TenantId!, artifactId, user.UserId!.Value, req, cancellationToken);
             return result is null ? Results.NotFound() : Results.Ok(result);
+        }
+        catch (BackupArchiveException exception)
+        {
+            return BackupArchiveAccess.Error(exception);
         }
         catch (DownloadUnavailableException exception)
         {

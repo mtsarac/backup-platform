@@ -2688,6 +2688,11 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
+                    b.Property<bool>("IsSelection")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Key")
                         .IsRequired()
                         .HasMaxLength(2048)
@@ -2705,6 +2710,14 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("ReplicaId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("SelectedPathsJson")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<string>("SelectedPathsSalt")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<Guid?>("ShareId")
                         .HasColumnType("uuid");

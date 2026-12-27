@@ -63,9 +63,9 @@ public static class BpeDecryptor
         }
     }
 
-    private sealed record Header(BpeFormat.Core Core, byte[] CoreHash, byte[] RecipientsJson, byte[] Mac, IReadOnlyList<BpeRecipientEntry> Recipients);
+    internal sealed record Header(BpeFormat.Core Core, byte[] CoreHash, byte[] RecipientsJson, byte[] Mac, IReadOnlyList<BpeRecipientEntry> Recipients);
 
-    private static async Task<Header> ReadHeaderAsync(Stream input, CancellationToken cancellationToken)
+    internal static async Task<Header> ReadHeaderAsync(Stream input, CancellationToken cancellationToken)
     {
         var preamble = new byte[12];
         if (await BpeEncryptor.ReadFullAsync(input, preamble, cancellationToken).ConfigureAwait(false) != preamble.Length
