@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using System.Security.Principal;
 using System.Text;
+using BackupPlatform.BackupProviders.Abstractions;
 using BackupPlatform.StorageProviders.Abstractions.FileSystem;
 using Microsoft.Win32.SafeHandles;
 
@@ -496,8 +496,7 @@ public sealed class FileSourcePolicy
                     || Marshal.GetLastWin32Error() != 0)
                     throw new Win32Exception(Marshal.GetLastWin32Error() == ErrorNotAllAssigned ? ErrorAccessDenied : Marshal.GetLastWin32Error(),
                         "SeBackupPrivilege is not held or could not be enabled on the backup read token.");
-                using var identity = new WindowsIdentity(duplicate);
-                return await WindowsIdentity.RunImpersonatedAsync(identity.AccessToken, operation).ConfigureAwait(false);
+                return await BackupPrivilegeScope.RunImpersonatedAsync(duplicate, operation).ConfigureAwait(false);
             }
             finally { CloseHandle(duplicate); }
         }

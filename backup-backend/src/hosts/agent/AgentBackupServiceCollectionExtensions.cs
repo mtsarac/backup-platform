@@ -78,6 +78,7 @@ public static class AgentBackupServiceCollectionExtensions
         if (fileSources.Count > 0)
         {
 #if AGENT_PLATFORM_WINDOWS
+            BackupPlatform.Agent.Platform.Windows.WindowsFilePermissions.RegisterPrivilegeScope();
             services.AddSingleton<BackupPlatform.BackupProviders.Abstractions.IWindowsFilePermissions, BackupPlatform.Agent.Platform.Windows.WindowsFilePermissions>();
 #endif
             services.AddSingleton(provider => new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupProvider(
