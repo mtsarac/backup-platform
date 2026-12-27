@@ -118,9 +118,15 @@ describe('file source without browse', () => {
     return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SourceStep form={state} /></QueryClientProvider>)
   }
 
-  it('says plainly that file browsing needs a computer that supports it', () => {
+  it('says plainly to bring an offline computer online', () => {
+    fileForm('Offline', [])
+    expect(screen.getByText(/bilgisayarı çevrimiçi yapın/)).toBeVisible()
+    expect(screen.queryByRole('textbox', { name: /yol/ })).not.toBeInTheDocument()
+  })
+
+  it('says plainly to update an old backup program', () => {
     fileForm('Online', [])
-    expect(screen.getByText(/dosya taramasını desteklemesi gerekir/)).toBeVisible()
+    expect(screen.getByText(/Programı güncelleyin/)).toBeVisible()
     expect(screen.queryByRole('textbox', { name: /yol/ })).not.toBeInTheDocument()
   })
 })
