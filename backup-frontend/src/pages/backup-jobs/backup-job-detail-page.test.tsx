@@ -97,7 +97,7 @@ it('says why nothing can be restored directly and that the backups can be downlo
 })
 
 it('says why older backups are still there only while they are', async () => {
-  const sentence = 'Bazı eski yedekler, daha yeni yedekleri veya saklamayı seçtiğiniz yedekleri geri yükleyebilmek için hâlâ duruyor.'
+  const sentence = 'Daha yeni yedeklerde dosyalar alınamadığı için eksiksiz bir eski yedek de saklanıyor.'
   vi.mocked(getBackupJob).mockResolvedValue({ ...job, olderBackupsKept: true })
   const { container, unmount } = mount()
   expect(await screen.findByText(sentence)).toBeInTheDocument()
@@ -467,4 +467,14 @@ it.each([
   expect(screen.getByRole('tab', { name: 'Özet' })).toHaveAttribute('aria-selected', 'true')
   expect(screen.queryByText('Henüz tam yedek yok')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Şimdi yedekle' })).toBeInTheDocument()
+})
+it('shows the skipped-files warning on the job page with no accessibility violations', async () => {
+  const succeededJob = { ...job, lastRun: { id: 'run-ok', status: 'Succeeded' as const, createdAt: '', startedAt: null, completedAt: null, reasonCode: null } } as BackupJob
+  vi.mocked(getBackupJobs).mockResolvedValue([succeededJob, other])
+  vi.mocked(getBackupJob).mockResolvedValue(succeededJob)
+  vi.mocked(getBackups).mockResolvedValue({ items: [makeRun({ id: 'run-ok', status: 'Succeeded', skippedFiles: { count: 2, items: [] } })], totalCount: 1, page: 1, pageSize: 1 })
+  const view = mount(`/tenants/tenant-a/backup-jobs/${job.id}`)
+  expect(await screen.findByText('Uyarılı')).toBeInTheDocument()
+  expect(screen.getByText('2 dosya alınamadı')).toBeInTheDocument()
+  expect((await axe.run(view.container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations).toEqual([])
 })

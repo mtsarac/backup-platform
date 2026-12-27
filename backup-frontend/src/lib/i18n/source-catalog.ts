@@ -4341,6 +4341,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Fark veya işlem günlüğü yedekleri için tam yedek zamanlaması açık olmalı.": { tr: "Fark veya işlem günlüğü yedekleri için tam yedek zamanlaması açık olmalı.", en: "An enabled full backup schedule is required for differential or transaction log backups." },
   "Her gün {0}": { tr: "Her gün {0}", en: "Every day at {0}" },
   "Seçili günler {0}": { tr: "Seçili günler {0}", en: "Selected days at {0}" },
+<<<<<<< HEAD
   "{0} boş / {1} toplam": { tr: "{0} boş / {1} toplam", en: "{0} free / {1} total" },
   "Bir klasör adı girin.": { tr: "Bir klasör adı girin.", en: "Enter a folder name." },
   "Yalnızca klasör adı girin; yol ayırıcı karakter kullanılamaz.": { tr: "Yalnızca klasör adı girin; yol ayırıcı karakter kullanılamaz.", en: "Enter only a folder name; path separators are not allowed." },
@@ -4382,7 +4383,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Klasör artık yok. Bilgisayardaki klasörü kontrol edin.": { tr: "Klasör artık yok. Bilgisayardaki klasörü kontrol edin.", en: "The folder is gone. Check the folder on the computer." },
   "Bu bilgisayardaki yedekleme programı klasör oluşturmayı desteklemiyor. Programı güncelleyin.": { tr: "Bu bilgisayardaki yedekleme programı klasör oluşturmayı desteklemiyor. Programı güncelleyin.", en: "The backup program on this computer does not support creating folders. Update it." },
   "Bu çalışma alanında yedekleme bilgisayarı yok.": { tr: "Bu çalışma alanında yedekleme bilgisayarı yok.", en: "There is no backup computer in this workspace." },
-  '{0} dosya alınamadı': { tr: '{0} dosya alınamadı', en: '{0} files could not be backed up' },
+  '{0} dosya alınamadı': { tr: '{0} dosya alınamadı', en: '{0} {0?file|files} could not be backed up' },
   'Uyarılı': { tr: 'Uyarılı', en: 'Completed with warnings' },
   'Okuma izni yok': { tr: 'Okuma izni yok', en: 'No read permission' },
   'Başka bir program kullanıyor': { tr: 'Başka bir program kullanıyor', en: 'In use by another program' },
@@ -4391,8 +4392,9 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   'Dosya adı arşive uygun değil': { tr: 'Dosya adı arşive uygun değil', en: 'Name cannot be stored in the archive' },
   'Klasör açma izni yok': { tr: 'Klasör açma izni yok', en: 'No permission to open the folder' },
   'Okunamadı': { tr: 'Okunamadı', en: 'Could not be read' },
-  've {0} dosya daha': { tr: 've {0} dosya daha', en: 'and {0} more files' },
-  'Bu yedekte {0} dosya alınamadı.': { tr: 'Bu yedekte {0} dosya alınamadı.', en: '{0} files could not be backed up in this backup.' },
+  've {0} dosya daha': { tr: 've {0} dosya daha', en: 'and {0} more {0?file|files}' },
+  'Bu yedekte {0} dosya alınamadı.': { tr: 'Bu yedekte {0} dosya alınamadı.', en: '{0} {0?file|files} could not be backed up in this backup.' },
+  'Daha yeni yedeklerde dosyalar alınamadığı için eksiksiz bir eski yedek de saklanıyor.': { tr: 'Daha yeni yedeklerde dosyalar alınamadığı için eksiksiz bir eski yedek de saklanıyor.', en: 'An older complete backup is also kept because files could not be backed up in the newer ones.' },
 
   'Klasör ve dosyaları işaretleyerek seçin; seçim bu bilgisayardan alınır. Dosya izinleri ve bütünlük bilgisi yedekte korunur. Yedekleme sırasında okunamayan veya değişen dosyalar atlanır ve nedenleriyle birlikte listelenir.': { tr: 'Klasör ve dosyaları işaretleyerek seçin; seçim bu bilgisayardan alınır. Dosya izinleri ve bütünlük bilgisi yedekte korunur. Yedekleme sırasında okunamayan veya değişen dosyalar atlanır ve nedenleriyle birlikte listelenir.', en: 'Select folders and files; the selection is read from this computer. File permissions and integrity information are kept in the backup. Files that cannot be read or change during the backup are skipped and listed with their reasons.' },
 

@@ -22,7 +22,7 @@ public sealed class RetentionCut(IReadOnlyList<RetentionBackup> backups, IReadOn
         if (await NewestConfirmedAsync(_newestFirst) is not { } newest) return expired;
         var current = _newestFirst.Where(IsCurrent).ToArray();
         var newestCurrent = await NewestConfirmedAsync(current);
-        var newestComplete = await NewestConfirmedAsync(_newestFirst.Where(backup => backup.Successful && backup.Complete));
+        var newestComplete = await NewestConfirmedAsync(current.Where(backup => backup.Complete));
         var neededByKept = RestorePathsOfKept();
         var cutoff = newest.Backup.ProvenThrough < dueBefore ? newest.Backup.ProvenThrough : dueBefore;
         Guid?[] kept = [newest.Backup.ArtifactId, newestCurrent?.Backup.ArtifactId, newestComplete?.Backup.ArtifactId];

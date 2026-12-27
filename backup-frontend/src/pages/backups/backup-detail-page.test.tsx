@@ -729,3 +729,11 @@ describe('artifact retention card', () => {
     expect(settingValue('En erken otomatik silinme')).toHaveTextContent('Otomatik silme kapalı')
   })
 })
+it('shows the skipped-files badge, list and files-tab notice with no accessibility violations', async () => {
+  state.query.data = makeRun({ status: 'Succeeded', skippedFiles: { count: 3, items: [{ path: 'docs/lock.bin', reason: 'Locked' }] } })
+  const view = renderDetail()
+  expect(screen.getByText('Uyarılı')).toBeInTheDocument()
+  expect(screen.getAllByText('3 dosya alınamadı').length).toBeGreaterThan(0)
+  expect(screen.getByText('docs/lock.bin - Başka bir program kullanıyor')).toBeInTheDocument()
+  expect((await axe.run(view.container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations).toEqual([])
+})

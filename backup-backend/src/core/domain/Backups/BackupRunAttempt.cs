@@ -7,6 +7,7 @@ public sealed class BackupRunAttempt : ITenantOwned
 {
     private readonly List<BackupArtifact> _artifacts = [];
     private IReadOnlyList<BackupArtifact>? _artifactView;
+    private BackupSkippedFiles? _skippedFiles;
     private readonly List<BackupDestinationOutcome> _outcomes = [];
     private IReadOnlyList<BackupDestinationOutcome>? _outcomeView;
     private BackupRunAttempt() { TenantId = null!; AgentId = null!; }
@@ -182,7 +183,7 @@ public sealed class BackupRunAttempt : ITenantOwned
                 throw new ArgumentException("Destination outcome does not belong to this attempt.");
             _outcomes.Add(outcome);
         }
-        StagingNeededBytes = completion.StagingNeededBytes;
+        _skippedFiles = completion.SkippedFiles;
         StagingAvailableBytes = completion.StagingAvailableBytes;
         FailureDetail = completion.FailureDetail;
         Finish(completion.Status, completion.FailureCode, now);
@@ -215,7 +216,7 @@ public sealed class BackupRunAttempt : ITenantOwned
         return true;
     }
     private bool Matches(BackupCompletion completion) => Status == completion.Status && TerminalReason == completion.FailureCode &&
-        FailureDetail == completion.FailureDetail &&
+        FailureDetail == completion.FailureDetail && (completion.SkippedFiles is null || _skippedFiles == completion.SkippedFiles) &&
         StagingNeededBytes == completion.StagingNeededBytes && StagingAvailableBytes == completion.StagingAvailableBytes &&
         (completion.Artifact is null ? _artifacts.Count == 0 : _artifacts.Count == 1 && _artifacts[0].SameResult(completion.Artifact)) &&
         _outcomes.Count == (completion.Outcomes?.Count ?? 0) && (completion.Outcomes ?? []).All(incoming => _outcomes.Any(stored => stored.SameResult(incoming)));

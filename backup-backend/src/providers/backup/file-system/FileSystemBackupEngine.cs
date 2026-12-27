@@ -34,8 +34,8 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             try
             {
                 var access = new AgentStagingDirectory(staging.AgentDirectory).Inspect();
-                var size = archives.EstimateSize(roots[request.DatabaseName].RootDirectory, selection, cancellationToken);
-                var needed = Math.Ceiling(size * stagingSpaceMultiplier);
+                var (size, largeFileBytes) = archives.EstimateStaging(roots[request.DatabaseName].RootDirectory, selection, cancellationToken);
+                var needed = Math.Ceiling(size * stagingSpaceMultiplier) + largeFileBytes;
                 if (access.FreeBytes is { } free && free < needed)
                     items.Add(new(BackupPreCheckIds.StagingDiskSpace, BackupPreCheckStatus.Failed, "staging-insufficient-space",
                         $"The staging directory has {free} bytes free but the backup needs at least {needed:0} bytes ({stagingSpaceMultiplier}x the {size} byte selection). No backup was started.",
@@ -94,7 +94,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             return new(FullBackupStatus.Succeeded, null, new(Instance, request.DatabaseName, new Dictionary<string, string>
             {
                 ["archive-format"] = "file-manifest-zip-v1", ["source-kind"] = "file-system", ["file-count"] = manifest.Files.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                ["symlink-policy"] = selection.SymlinkPolicy, ["locked-file-policy"] = "Fail", ["snapshot"] = root.SnapshotKind?.ToString() ?? "None"
+                ["symlink-policy"] = selection.SymlinkPolicy, ["snapshot"] = root.SnapshotKind?.ToString() ?? "None"
             }), new(request.Options, new(true, true, source.Compress)), started, finished, started, backedUp, staged,
                 new(BackupVerificationStatus.Passed, "manifest-sha256-readback", backedUp, finished),
                 root.SnapshotKind is null ? [new("file-system.live-source", "Live files are checked for changes; select a configured snapshot source for a point-in-time view.")] : [], StagingCleanup.NotNeeded)
@@ -120,10 +120,19 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
     private static SkippedFilesReport? ToSkippedFiles(IReadOnlyList<FileSkippedEntry>? skipped)
     {
         if (skipped is null || skipped.Count == 0) return null;
-        var items = skipped.Select(entry => (Path: FileErrorClassification.SanitizeRelativePath(entry.RelativePath), entry.Reason))
+        var items = skipped.Select(entry => (Path: CleanSkippedPath(entry.RelativePath), entry.Reason))
             .Where(entry => entry.Path is not null).Take(100)
             .Select(entry => new SkippedFileEntry(entry.Path!, entry.Reason)).ToArray();
         return new(skipped.Count, items);
+    }
+    private static string? CleanSkippedPath(string? relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath) || relativePath.Length > 1024 || relativePath.StartsWith('/')) return null;
+        var windows = OperatingSystem.IsWindows();
+        if (relativePath.Any(ch => char.IsControl(ch) || char.IsSurrogate(ch) || char.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.Format)) return null;
+        if (windows && (relativePath.StartsWith('\\') || relativePath.Contains(':'))) return null;
+        var segments = (windows ? relativePath.Replace('\\', '/') : relativePath).Split('/');
+        return segments.Any(segment => segment is "" or "." or "..") ? null : relativePath;
     }
     public Task<BackupPreCheckReport> PreCheckRestoreAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, RestorePreCheckRequest request, CancellationToken cancellationToken)
     {
@@ -150,8 +159,23 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             var folders = manifest.Files.Where(entry => !entry.IsDirectory)
                 .Select(entry => DirectParentFolder(entry.RelativePath))
                 .Where(folder => folder.Length > 0).Distinct(StringComparer.Ordinal).Take(1000).ToArray();
+            var metadata = new Dictionary<string, string>
+            {
+                ["archive-format"] = "file-manifest-zip-v1",
+                ["file-count"] = manifest.Files.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            };
+            if (OperatingSystem.IsWindows())
+            {
+                var invalid = manifest.Files.Select(entry => entry.RelativePath)
+                    .Where(path => path.Contains(':') || path.Contains('\\')).ToArray();
+                if (invalid.Length > 0)
+                {
+                    metadata["windows-invalid-count"] = invalid.Length.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    metadata["windows-invalid-paths"] = string.Join('\n', invalid);
+                }
+            }
             return new(new(header, [], request.RunVerifyOnly, request.RunVerifyOnly ? started : null, request.RunVerifyOnly ? clock.GetUtcNow() : null,
-                new Dictionary<string, string> { ["archive-format"] = "file-manifest-zip-v1", ["file-count"] = manifest.Files.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) }, folders), null);
+                metadata, folders), null);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
         {
@@ -165,7 +189,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         var report = request.Mode == DatabaseRestoreMode.IsolatedVerification ? Failed("unsupported", "Database verification mode is unavailable for file archives.")
             : CheckRestoreTarget(CheckSource(connection, credential, request.DatabaseName, forRestore: true),
                 roots[request.DatabaseName].RootDirectory, request.Files, request.Inspection.SourceFolders,
-                request.Mode == DatabaseRestoreMode.ReplaceExistingDatabase);
+                request.Mode == DatabaseRestoreMode.ReplaceExistingDatabase, request.Inspection.EngineDetails);
         return Task.FromResult(new RestorePlanResult(report, report.CanProceed ? new([], new(Instance, null, null, false, null)) : null));
     }
 
@@ -200,14 +224,29 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
     }
 
     private BackupPreCheckReport CheckRestoreTarget(BackupPreCheckReport report, string rootDirectory, FileRestoreSelection? files,
-        IReadOnlyList<string>? manifestFolders, bool allowOverwriteFile)
+        IReadOnlyList<string>? manifestFolders, bool allowOverwriteFile, IReadOnlyDictionary<string, string>? inspectionMetadata = null)
     {
         if (!report.CanProceed) return report;
         var items = report.Items.ToList();
+        var chosen = files?.Paths is { Count: > 0 } paths ? paths : files?.SourcePaths ?? [];
+        if (OperatingSystem.IsWindows() && inspectionMetadata?.TryGetValue("windows-invalid-paths", out var invalid) == true)
+        {
+            var invalidPaths = invalid.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            var relevant = chosen.Count == 0 ? invalidPaths
+                : invalidPaths.Where(path => chosen.Any(name => path.Equals(name, StringComparison.OrdinalIgnoreCase)
+                    || path.StartsWith(name + "/", StringComparison.OrdinalIgnoreCase))).ToArray();
+            if (relevant.Length > 0)
+            {
+                var first = relevant[0];
+                items.Add(new("file-system.target-writable", BackupPreCheckStatus.Failed, "file-restore-failed",
+                    $"{relevant.Length} files in this backup cannot be restored on Windows (first: {first}). Choose other files to restore.",
+                    BackupFailureCause.Unclassified) { FailureDetail = first.Replace(':', '_').Replace('\\', '_') });
+                return new(items);
+            }
+        }
         try
         {
             var relativeDirectory = files?.RelativeDirectory ?? "";
-            var chosen = files?.Paths is { Count: > 0 } paths ? paths : files?.SourcePaths ?? [];
             archives.CheckRestoreTargetPathsWritable(rootDirectory, relativeDirectory, chosen, manifestFolders, allowOverwriteFile: allowOverwriteFile);
             items.Add(new("file-system.target-writable", BackupPreCheckStatus.Passed, "target-writable", "The restore target folder is writable."));
         }

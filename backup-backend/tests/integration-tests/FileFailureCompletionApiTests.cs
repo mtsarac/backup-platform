@@ -144,12 +144,6 @@ public sealed class FileFailureCompletionApiTests(PostgreSqlFixture fixture) : I
         var claim = await scenario.ClaimAsync();
         await scenario.StartAttemptAsync(claim);
         var now = scenario.Clock.GetUtcNow();
-        var snapshot = new BackupTaskSnapshot
-        {
-            RunId = claim.RunId, JobId = jobId, TenantId = scenario.Setup.Tenant.Id.Value, AttemptId = claim.AttemptId,
-            AttemptNumber = claim.AttemptNumber, LeaseToken = claim.LeaseToken, LeaseExpiresAt = now.AddMinutes(2),
-            Configuration = new BackupExecutionConfiguration { Engine = "file-system", Database = "files", Host = "localhost", IntegratedSecurity = true }
-        };
         var success = scenario.SuccessRequest(claim, database: "files");
         var completion = new BackupTaskCompletionRequest
         {
@@ -181,5 +175,10 @@ public sealed class FileFailureCompletionApiTests(PostgreSqlFixture fixture) : I
         Assert.Equal(3, skipped.GetProperty("count").GetInt32());
         Assert.Equal("private/key.pem", skipped.GetProperty("items")[0].GetProperty("path").GetString());
         Assert.Equal("AccessDenied", skipped.GetProperty("items")[0].GetProperty("reason").GetString());
+        var session = await scenario.SessionAsync();
+        using var historyResponse = await session.SendAsync(HttpMethod.Get, $"/api/tenants/{scenario.Setup.Tenant.Id.Value}/backup-jobs/{jobId}/history");
+        Assert.Equal(HttpStatusCode.OK, historyResponse.StatusCode);
+        var history = AgentWorld.ReadJson(historyResponse);
+        Assert.Equal(3, history.GetProperty("items")[0].GetProperty("skippedFiles").GetProperty("count").GetInt32());
     }
 }

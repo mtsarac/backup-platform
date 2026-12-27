@@ -1309,6 +1309,17 @@ describe('file archive restore', () => {
     expect(screen.queryByText(/Bilinmeyen dosya kaynağı/)).not.toBeInTheDocument()
     expect(await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }).then((result) => result.violations)).toEqual([])
   })
+  it('warns in the restore wizard when the backup has skipped files, with no accessibility violations', async () => {
+    vi.mocked(BackupApi.getBackup).mockResolvedValue(makeRun({
+      id: 'run-1', status: 'Succeeded', skippedFiles: { count: 3, items: [{ path: 'a.txt', reason: 'AccessDenied' }] },
+      configuration: { ...makeRun().configuration, engine: 'file-system', database: 'Belgeler' },
+      attempts: [{ ...makeRun().attempts[0]!, artifacts: [sampleArtifact] }],
+    }))
+    const { container } = renderWithClient(fileWizard, wizardUrl)
+    await screen.findByRole('radio', { name: 'Tüm dosya ve klasörler' })
+    expect(screen.getByText('Bu yedekte 3 dosya alınamadı.')).toBeInTheDocument()
+    expect(await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }).then((result) => result.violations)).toEqual([])
+  })
 
   const fileWizard = <Routes><Route path="/tenants/:tenantId/backup-runs/:id/restore" element={<RestoreWizardPage />} /><Route path="/tenants/:tenantId/restores/:id" element={<p>File restore started</p>} /></Routes>
   const next = () => fireEvent.click(screen.getByRole('button', { name: /Devam et/ }))

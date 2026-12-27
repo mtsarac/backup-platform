@@ -90,7 +90,7 @@ function JobRuns({ jobId, jobName, base }: { jobId: string; jobName: string; bas
     <h3 className="text-sm font-medium text-foreground">{tx('Son yedeklemeler')}</h3>
     <ul aria-label={tx('{0} son yedeklemeleri', { '0': jobName })} className="divide-y divide-border">
       {runs.data.items.map(run => <li key={run.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-sm">
-        <StatusBadge status={run.status} /><SkippedFilesBadge skipped={run.skippedFiles} />
+        <span className="inline-flex flex-wrap items-center gap-1"><StatusBadge status={run.status} /><SkippedFilesBadge skipped={run.skippedFiles} /></span>
         <Link className={linkClass} to={`${base}/backup-runs/${run.id}`}>{formatDateTime(run.startedAt ?? run.createdAt)}</Link>
         {run.reasonCode && <span className="text-muted-foreground">{runNote(run)}</span>}
       </li>)}
@@ -132,7 +132,7 @@ function JobsTable({ rows, agents, base }: { rows: ProtectionRow[]; agents: Prot
     </div> },
     { key: 'days', header: tx('Son 14 gün'), selfLabeled: true, render: row => <ProtectionStrip days={row.days} jobName={row.job.name} /> },
     { key: 'status', header: tx('Durum'), card: 'status', wrap: true, sortable: true, render: row => <div title={row.note ?? undefined}>
-      <StatusBadge className="whitespace-nowrap" variant={variantOf[jobStatusLevel[row.status]]}>{jobStatusLabel(row.status, row.percent)}</StatusBadge><SkippedFilesBadge skipped={row.skippedFiles} />
+      <span className="inline-flex flex-wrap items-center gap-1"><StatusBadge className="whitespace-nowrap" variant={variantOf[jobStatusLevel[row.status]]}>{jobStatusLabel(row.status, row.percent)}</StatusBadge><SkippedFilesBadge skipped={row.job.lastRun?.status === 'Succeeded' ? row.skippedFiles : null} /></span>
     </div> },
   ]
   return <Section flush title={tx('Korunan veriler')}>

@@ -109,7 +109,7 @@ function JobDetail({ job }: { job: BackupJob }) {
     wasSettingOpen.current = settingOpen
   }, [settingOpen, requestedEdit, update, location.state])
   const badges = (status || !job.enabled) && <>
-    {status && <span role="status" className="inline-flex flex-wrap items-center gap-2"><StatusBadge level={jobStatusLevel[status]}>{jobStatusLabel(status, lastRun.data?.attempts.at(-1)?.progressPercent)}</StatusBadge><SkippedFilesBadge skipped={lastSuccess?.skippedFiles} /></span>}
+    {status && <span role="status" className="inline-flex flex-wrap items-center gap-2"><StatusBadge level={jobStatusLevel[status]}>{jobStatusLabel(status, lastRun.data?.attempts.at(-1)?.progressPercent)}</StatusBadge><SkippedFilesBadge skipped={job.lastRun?.status === 'Succeeded' ? lastSuccess?.skippedFiles : null} /></span>}
     {!job.enabled && status !== 'paused' && <StatusBadge level="neutral">{tx('Devre dışı')}</StatusBadge>}
   </>
   const subject = `${job.agentName ?? tx('Adsız bilgisayar')} · ${job.configuration.database}`
@@ -140,7 +140,7 @@ function JobDetail({ job }: { job: BackupJob }) {
         {offline && <Link className={linkClass} to={`${base}/agents/${job.agentId}`}>{tx('Bilgisayarı kontrol et')}</Link>}
         {!offline && reasons.includes('capacity_critical') && <Link className={linkClass} to={`${base}/storage`}>{tx('Depolamayı yönet')}</Link>}
       </p>}
-      {detail.data?.olderBackupsKept && <p className="text-sm text-muted-foreground">{tx('Bazı eski yedekler, daha yeni yedekleri veya saklamayı seçtiğiniz yedekleri geri yükleyebilmek için hâlâ duruyor.')}</p>}
+      {detail.data?.olderBackupsKept && <p className="text-sm text-muted-foreground">{tx('Daha yeni yedeklerde dosyalar alınamadığı için eksiksiz bir eski yedek de saklanıyor.')}</p>}
       {(next || lastSuccess) && <p className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">
         {next && <span>{tx('Sıradaki')}: {formatDateTime(new Date(next))}</span>}
         {lastSuccess && <span>{tx('Son başarılı yedek')}: <Link className={linkClass} to={`${base}/backup-runs/${lastSuccess.id}`}>{formatDateTime(lastSuccess.completedAt ?? lastSuccess.createdAt)}</Link></span>}

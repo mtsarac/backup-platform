@@ -1,11 +1,12 @@
 import { StatusBadge } from '@/components/ui/status-badge'
+import { formatNumber } from '@/lib/format'
 import { tx, useLanguage } from '@/lib/i18n'
 import type { components } from '@/lib/api/generated'
 
 type SkippedFiles = components['schemas']['BackupSkippedFilesView']
 
 export function skippedFilesLabel(count: number): string {
-  return tx('{0} dosya alınamadı', { '0': String(count) })
+  return tx('{0} dosya alınamadı', { '0': formatNumber(count) })
 }
 export function SkippedFilesBadge({ skipped }: { skipped?: SkippedFiles | null }) {
   useLanguage()
@@ -35,6 +36,6 @@ export function SkippedFilesList({ skipped }: { skipped?: SkippedFiles | null })
     <ul className="space-y-0.5 text-muted-foreground">
       {skipped.items.map(item => <li key={`${item.path}:${item.reason}`} className="break-words">{item.path} - {(reasons[item.reason] ?? (() => tx('Okunamadı')))()}</li>)}
     </ul>
-    {remaining > 0 && <p className="text-xs text-muted-foreground">{tx('ve {0} dosya daha', { '0': String(remaining) })}</p>}
+    {remaining > 0 && <p className="text-xs text-muted-foreground">{tx('ve {0} dosya daha', { '0': formatNumber(remaining) })}</p>}
   </div>
 }

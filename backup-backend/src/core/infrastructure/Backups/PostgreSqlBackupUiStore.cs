@@ -58,6 +58,7 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
             : occurrences.Where(row => row.Result == filter.Result);
         var page = await rows.ApplySort(HistorySorts, filter.List, "at", row => row.Id).ToPagedResultAsync(filter.List, cancellationToken);
         var runIds = page.Items.Where(row => row.IsRun).Select(row => row.Id).ToArray();
+        if (runIds.Length == 0) return new([], page.TotalCount, page.Page, page.PageSize);
         var skippedByRun = await context.BackupRuns.AsNoTracking()
             .Where(run => run.TenantId == tenantId && runIds.Contains(run.Id) && run.SkippedFiles != null)
             .Select(run => new { run.Id, run.SkippedFiles })
@@ -290,9 +291,11 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
         (from artifact in context.BackupArtifacts.AsNoTracking()
          join attempt in context.BackupRunAttempts.AsNoTracking() on new { artifact.AttemptId, artifact.TenantId } equals new { AttemptId = attempt.Id, attempt.TenantId }
          join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
-         where artifact.TenantId == tenantId && run.JobId == jobId && artifact.RetentionPinnedAt != null
+         where artifact.TenantId == tenantId && run.JobId == jobId && run.Status == BackupStatus.Succeeded && run.SkippedFiles == null
              && (artifact.BackupFinishedAt ?? artifact.AcceptedAt) < periodStart
              && artifact.Replicas.Any(replica => replica.Status != BackupReplicaStatus.Deleted)
+             && !context.BackupRuns.Any(newer => newer.TenantId == tenantId && newer.JobId == jobId
+                 && newer.Status == BackupStatus.Succeeded && newer.SkippedFiles == null && newer.CreatedAt > run.CreatedAt)
          select artifact.Id).AnyAsync(cancellationToken);
 
     private static async Task<IReadOnlyList<BackupRunView>> RunViewsAsync(PlatformDbContext context, TenantId tenantId, IReadOnlyList<BackupRun> runs, CancellationToken cancellationToken)

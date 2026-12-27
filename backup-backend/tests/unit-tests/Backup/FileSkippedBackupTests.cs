@@ -1,7 +1,10 @@
 using System.IO.Compression;
 using System.Net.Sockets;
+using BackupPlatform.Agent.Core.Backup;
+using BackupPlatform.Agent.Core.Tasks;
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.BackupProviders.FileSystem;
+using BackupPlatform.Contracts.Backups;
 using Xunit;
 
 namespace BackupPlatform.UnitTests.Backup;
@@ -22,14 +25,22 @@ public sealed class FileSkippedBackupTests
         await File.WriteAllTextAsync(Path.Combine(source, "stable.txt"), "good");
         try
         {
-            var provider = new FileSystemBackupProvider([], null, (path, _) => path.EndsWith("changing.txt", StringComparison.Ordinal)
-                ? new ChangingOnReadStream(path, new[] { int.MaxValue })
-                : new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan));
+            var attempts = 0;
+            var provider = new FileSystemBackupProvider([], null, (path, _) =>
+            {
+                if (!path.EndsWith("changing.txt", StringComparison.Ordinal))
+                    return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                Interlocked.Increment(ref attempts);
+                return new ChangingOnReadStream(path, new[] { int.MaxValue });
+            });
             var (manifest, archivePath) = await provider.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default);
+            Assert.Equal(3, attempts);
             Assert.Equal(["stable.txt"], manifest.Files.Select(entry => entry.RelativePath));
             var skipped = Assert.Single(manifest.Skipped ?? []);
             Assert.Equal("changing.txt", skipped.RelativePath);
             Assert.Equal("Changed", skipped.Reason);
+            var verified = await provider.InspectAsync(archivePath, default, true);
+            Assert.Equal(manifest.Files.Count, verified.Files.Count);
             using var archive = ZipFile.OpenRead(archivePath);
             Assert.Equal(["content/stable.txt", "manifest.json"], archive.Entries.Select(entry => entry.FullName).Order().ToArray());
         }
@@ -97,9 +108,9 @@ public sealed class FileSkippedBackupTests
     public async Task Fifos_and_sockets_are_left_out_without_a_warning()
     {
         if (OperatingSystem.IsWindows()) return;
-        var root = TempDir("special");
-        var source = Path.Combine(root, "source");
-        var staging = Path.Combine(root, "staging");
+        var root = Path.Combine(Path.GetTempPath(), "s-" + Guid.NewGuid().ToString("N")[..8]);
+        var source = Path.Combine(root, "a");
+        var staging = Path.Combine(root, "b");
         Directory.CreateDirectory(source);
         Directory.CreateDirectory(staging);
         await File.WriteAllTextAsync(Path.Combine(source, "ok.txt"), "yes");
@@ -108,6 +119,7 @@ public sealed class FileSkippedBackupTests
         {
             start.Start();
             start.WaitForExit();
+            Assert.Equal(0, start.ExitCode);
         }
         using (var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified))
             socket.Bind(new UnixDomainSocketEndPoint(Path.Combine(source, "socket")));
@@ -121,7 +133,7 @@ public sealed class FileSkippedBackupTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task Vanished_and_locked_files_are_left_out_with_their_reasons()
     {
         var root = TempDir("vanished-locked");
@@ -142,7 +154,7 @@ public sealed class FileSkippedBackupTests
                     File.Delete(path);
                     return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
                 }
-                if (path.EndsWith("locked.txt", StringComparison.Ordinal) && !OperatingSystem.IsWindows())
+                if (path.EndsWith("locked.txt", StringComparison.Ordinal))
                     throw new IOException("locked", 11);
                 return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
             });
@@ -174,8 +186,9 @@ public sealed class FileSkippedBackupTests
                 provider.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default));
 
             File.SetUnixFileMode(Path.Combine(source, "f0.txt"), UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            await Assert.ThrowsAnyAsync<IOException>(() =>
+            var failure = await Assert.ThrowsAsync<FileAccessFailureException>(() =>
                 provider.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default));
+            Assert.Contains("AccessDenied", failure.Message);
         }
         finally
         {
@@ -210,6 +223,134 @@ public sealed class FileSkippedBackupTests
             Assert.Equal(1, maximum);
         }
         finally { Directory.Delete(root, recursive: true); }
+    }
+    [LinuxFact]
+    public async Task A_folder_with_two_locked_and_one_readable_file_fails_instead_of_reporting_success()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var root = TempDir("threshold-sub");
+        var source = Path.Combine(root, "source");
+        var staging = Path.Combine(root, "staging");
+        Directory.CreateDirectory(Path.Combine(source, "sub"));
+        Directory.CreateDirectory(staging);
+        await File.WriteAllTextAsync(Path.Combine(source, "sub/ok.txt"), "ok");
+        await File.WriteAllTextAsync(Path.Combine(source, "sub/lock1.txt"), "lock");
+        await File.WriteAllTextAsync(Path.Combine(source, "sub/lock2.txt"), "lock");
+        File.SetUnixFileMode(Path.Combine(source, "sub/lock1.txt"), UnixFileMode.None);
+        File.SetUnixFileMode(Path.Combine(source, "sub/lock2.txt"), UnixFileMode.None);
+        try
+        {
+            var provider = new FileSystemBackupProvider([], null);
+            var failure = await Assert.ThrowsAsync<FileAccessFailureException>(() =>
+                provider.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default));
+            Assert.Contains("AccessDenied", failure.Message);
+        }
+        finally
+        {
+            foreach (var path in Directory.GetFiles(Path.Combine(source, "sub")))
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task An_empty_folder_backs_up_successfully_with_no_files()
+    {
+        var root = TempDir("empty");
+        var source = Path.Combine(root, "source");
+        var staging = Path.Combine(root, "staging");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(staging);
+        try
+        {
+            var provider = new FileSystemBackupProvider([], null);
+            var (manifest, _) = await provider.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default);
+            Assert.Empty(manifest.Files);
+            Assert.Empty(manifest.Skipped ?? []);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [LinuxFact]
+    public async Task External_symbolic_links_are_left_out_with_a_reason_when_preserved()
+    {
+        var root = TempDir("ext-link");
+        var source = Path.Combine(root, "source");
+        var staging = Path.Combine(root, "staging");
+        var outside = Path.Combine(root, "outside.txt");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(staging);
+        await File.WriteAllTextAsync(outside, "outside");
+        await File.WriteAllTextAsync(Path.Combine(source, "ok.txt"), "ok");
+        File.CreateSymbolicLink(Path.Combine(source, "escape.txt"), outside);
+        try
+        {
+            var provider = new FileSystemBackupProvider([], null);
+            var (manifest, _) = await provider.CreateBackupAsync(
+                new FileSystemBackupSource(source, ["**"], [], SymlinkPolicy: FileSymlinkPolicy.Preserve), staging, null, default);
+            Assert.Equal(["ok.txt"], manifest.Files.Select(entry => entry.RelativePath).ToArray());
+            Assert.Equal([("escape.txt", "Other")], (manifest.Skipped ?? []).Select(entry => (entry.RelativePath, entry.Reason)).ToArray());
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+    [LinuxFact]
+    public async Task Linux_files_with_colon_or_backslash_are_backed_up_and_restored()
+    {
+        var root = TempDir("special-names");
+        var source = Path.Combine(root, "source");
+        var staging = Path.Combine(root, "staging");
+        var target = Path.Combine(root, "target");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(staging);
+        Directory.CreateDirectory(target);
+        await File.WriteAllTextAsync(Path.Combine(source, "12:30.log"), "time");
+        await File.WriteAllTextAsync(Path.Combine(source, "a\\b.txt"), "slash");
+        try
+        {
+            var provider = new FileSystemBackupProvider([], null);
+            var (manifest, archive) = await provider.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default);
+            Assert.Equal(["12:30.log", "a\\b.txt"], manifest.Files.Where(entry => !entry.IsDirectory).Select(entry => entry.RelativePath).Order().ToArray());
+            Assert.Empty(manifest.Skipped ?? []);
+            await provider.RestoreAsync(archive, target, false, null, null, default);
+            Assert.Equal("time", await File.ReadAllTextAsync(Path.Combine(target, "12:30.log")));
+            Assert.Equal("slash", await File.ReadAllTextAsync(Path.Combine(target, "a\\b.txt")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task DatabaseBackupExecution_and_BackupTaskResultMapper_carry_skipped_files_through_pause_and_resume()
+    {
+        using var harness = new PipelineHarness();
+        var attemptId = Guid.NewGuid();
+        var skipped = new SkippedFilesReport(3,
+        [
+            new("private/key.pem", "AccessDenied"),
+            new("docs/lock.bin", "Locked")
+        ]);
+        harness.Provider.Execute = (request, progress, _) => Task.FromResult(
+            harness.Provider.WriteBackup(request, progress) with { SkippedFiles = skipped });
+        using var pause = new CancellationTokenSource();
+        pause.Cancel();
+
+        var paused = await harness.RunAsync(harness.Request() with { AttemptId = attemptId, PauseToken = pause.Token });
+        Assert.Equal(DatabaseBackupStatus.Paused, paused.Status);
+        var resumed = await harness.RunAsync(harness.Request() with { AttemptId = attemptId, ResumeTransfer = true });
+        Assert.Equal(DatabaseBackupStatus.Succeeded, resumed.Status);
+        Assert.Equal(3, resumed.SkippedFiles?.Count);
+        Assert.Equal([("private/key.pem", "AccessDenied"), ("docs/lock.bin", "Locked")],
+            resumed.SkippedFiles!.Items.Select(item => (item.Path, item.Reason)).ToArray());
+
+        var task = new BackupTaskSnapshot
+        {
+            RunId = Guid.NewGuid(), JobId = Guid.NewGuid(), TenantId = Guid.NewGuid(), AttemptId = attemptId,
+            AttemptNumber = 1, LeaseToken = Guid.NewGuid(), LeaseExpiresAt = DateTimeOffset.UtcNow.AddMinutes(2),
+            Configuration = new BackupExecutionConfiguration { Engine = "file-system", Database = "files" }
+        };
+        var mapped = BackupTaskResultMapper.Map(task, resumed);
+        Assert.Equal(3, mapped.SkippedFiles?.Count);
+        Assert.Equal([("private/key.pem", "AccessDenied"), ("docs/lock.bin", "Locked")],
+            mapped.SkippedFiles!.Items.Select(item => (item.Path, item.Reason)).ToArray());
     }
 
     private sealed class ChangingOnReadStream(string path, int[] remaining) : FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan)

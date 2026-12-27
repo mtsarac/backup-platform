@@ -330,7 +330,7 @@ function BackupDetail({ id }: { id: string }) {
               {run.status === 'RetryPending' && <Notice tone="warning">{tx("Otomatik yeniden deneme bekleniyor. Sonraki deneme:")}{' '}{formatDateTime(run.retry.nextAttemptAt)}. {describeFailure(run.retry.lastFailureCode, failureScope).what}</Notice>}
               {run.status === 'CancellationRequested' && <Notice tone="warning">{tx("İptal istendi; yedekleme denemesi henüz iptal edilmiş değildir. Yedekleme bilgisayarı sonucu bildirdiğinde durum güncellenir.")}</Notice>}
               {run.status === 'Paused' && <Notice tone="warning">{run.pauseReason === 'PausedByNetworkError' ? tx('Ağ kesintisi nedeniyle aktarım duraklatıldı. Bağlantıyı kontrol edip Devam Et ile sürdürün.') : tx('Aktarım duraklatıldı. Hazırlanmış yedek korunur; Devam Et ile aynı baytlardan sürdürülür.')}</Notice>}
-              {run.skippedFiles && <Notice tone="warning"><SkippedFilesList skipped={run.skippedFiles} /></Notice>}
+              {run.skippedFiles && run.skippedFiles.count > 0 && <Notice tone="warning"><SkippedFilesList skipped={run.skippedFiles} /></Notice>}
               {isActiveRun(run.status) && latest && <Section title={tx("Güncel deneme")} description={tx("{0}. deneme · {1}", { "0": latest.number, "1": progressStageLabel(latest.progressStage) })}><AttemptProgress attempt={latest} /></Section>}
               <Section title={tx("Yedekleme denemesi özeti")}>
                 <Facts columns={2}>
@@ -357,7 +357,7 @@ function BackupDetail({ id }: { id: string }) {
               {!replication && <Card padding="none"><EmptyState message={tx("Kopya bilgisi yok.")} /></Card>}
             </>}
             {tab === 'files' && (artifact ? <div className="grid items-start gap-6 lg:grid-cols-2">
-              {run.skippedFiles && <Notice tone="warning" className="lg:col-span-2">{tx('Bu yedekte {0} dosya alınamadı.', { '0': String(run.skippedFiles.count) })}</Notice>}
+              {run.skippedFiles && run.skippedFiles.count > 0 && <Notice tone="warning" className="lg:col-span-2">{tx('Bu yedekte {0} dosya alınamadı.', { '0': formatNumber(run.skippedFiles.count) })}</Notice>}
               <ArtifactSummary artifact={artifact} />
               {!deletionInProgress(artifact) && <ArtifactRetention artifact={artifact} />}
               <div className={deletionInProgress(artifact) ? 'min-w-0' : 'min-w-0 lg:col-span-2'}><ArtifactActions id={artifact.id} /></div>

@@ -225,7 +225,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
     {
         var claim = await platformStore.GetAttemptAsync(identity.TenantId, identity.AgentId, attemptId, cancellationToken);
         if (claim is null) return BackupMutationResult.NotFound;
-        if (!BackupInputValidation.IsValidCompletion(request, claim.Run.Configuration, claim.Run.BackupType))
+        if (!BackupInputValidation.IsValidCompletion(request, claim.Run.Configuration, claim.Run.BackupType, claim.Attempt.Platform))
         {
             throw new ArgumentException("Invalid completion metadata.");
         }
@@ -240,7 +240,11 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
             a.Format, a.EncryptionKeyId, a.EncryptionKeyVersion, a.EncryptionWrappedDekBase64, a.Format == ArtifactFormats.Bpe2 ? RecipientIndex(a.EncryptionRecipients) : null, a.Chain);
         var destinations = request.Destinations.Select(d => new BackupDestinationReport(d.StorageProvider, d.StorageConnectionId, d.State, d.Upload, d.Verification,
             d.FailureCode, d.Key, d.ObjectMayRemain, d.StartedAt, d.CompletedAt)).ToArray();
-        var skipped = request.SkippedFiles is { } s ? new BackupPlatform.Domain.Backups.BackupSkippedFiles(s.Count, s.Items.Select(item => new BackupPlatform.Domain.Backups.BackupSkippedFileEntry(item.Path, item.Reason)).ToArray()) : null;
+        var skipped = request.SkippedFiles is { } s ? new BackupPlatform.Domain.Backups.BackupSkippedFiles(s.Count,
+            (s.Items ?? []).Where(item => item is not null && !string.IsNullOrWhiteSpace(item.Path))
+                .Select(item => new BackupPlatform.Domain.Backups.BackupSkippedFileEntry(item.Path.TrimEnd('/'), item.Reason))
+                .Where(item => item.Path.Length > 0 && !item.Path.Split('/').Any(segment => segment is "" or "." or ".."))
+                .Take(100).ToArray()) : null;
         var mutationResult = await platformStore.CompleteAttemptAsync(Command(identity, attemptId, request.LeaseToken), new BackupCompletion(request.Status, request.FailureCode, artifact, destinations, request.StagingNeededBytes, request.StagingAvailableBytes, request.FailureDetail, skipped), cancellationToken);
         if (mutationResult == BackupMutationResult.Accepted && probeTrigger is not null)
         {
@@ -402,7 +406,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
                 a.Status is BackupStatus.Failed or BackupStatus.AgentLost ? BackupFailureCodes.IsRetryable(a.TerminalReason) : null, a.ProgressStage, a.ProgressPercent,
                 a.ProgressAt, a.Artifacts.Select(artifact => ToView(artifact, retention, run.Id, run.JobId, run.Configuration)).ToArray(),
                 AttemptTrigger(run, a), ToView(BackupReplicationEvaluator.ForAttempt(run.Configuration, a)), a.StagingNeededBytes, a.StagingAvailableBytes, a.FailureDetail,
-                run.SkippedFiles.ToView())).ToArray(),
+                a.Status == BackupStatus.Succeeded ? run.SkippedFiles.ToView() : null)).ToArray(),
             run.ScheduledOccurrence, run.ScheduledOccurrence is { } scheduledFor ? Math.Max(0, (run.CreatedAt - scheduledFor).TotalSeconds) : null, run.ClaimDeadline, ToView(run.RetentionPolicy),
             Replication: ToView(EffectiveReplication(run)), SizeAnomalyStatus: run.SizeAnomalyStatus is null ? null : Enum.Parse<BackupSizeAnomalyView>(run.SizeAnomalyStatus),
             SizeAnomalyDeviationRatio: run.SizeAnomalyDeviationRatio, SizeAnomalyBaselineBytes: run.SizeAnomalyBaselineBytes,
