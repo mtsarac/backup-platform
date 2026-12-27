@@ -206,6 +206,40 @@ public sealed class FileSystemBackupProviderTests
             if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
         }
     }
+
+    [LinuxFact]
+    public async Task Names_with_emoji_and_reserved_characters_are_backed_up_verified_and_restored()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "bp-unicode-names-" + Guid.NewGuid().ToString("N"));
+        var sourceDir = Path.Combine(temp, "source");
+        var stagingDir = Path.Combine(temp, "staging");
+        var restoreDir = Path.Combine(temp, "restore");
+        Directory.CreateDirectory(Path.Combine(sourceDir, "Fotoğraflar 📷"));
+        Directory.CreateDirectory(stagingDir);
+        Directory.CreateDirectory(restoreDir);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(sourceDir, "rapor 📷.txt"), "report");
+            await File.WriteAllTextAsync(Path.Combine(sourceDir, "Fotoğraflar 📷", "a.jpg"), "photo");
+            await File.WriteAllTextAsync(Path.Combine(sourceDir, "12:30.log"), "colon");
+            await File.WriteAllTextAsync(Path.Combine(sourceDir, "back\\slash.txt"), "backslash");
+            var sut = new FileSystemBackupProvider([], null);
+            var (manifest, archivePath) = await sut.CreateBackupAsync(new FileSystemBackupSource(sourceDir, ["**"], []), stagingDir, null, CancellationToken.None);
+            Assert.Empty(manifest.Skipped ?? []);
+            Assert.Contains(manifest.Files, f => f.RelativePath == "rapor 📷.txt");
+            Assert.Contains(manifest.Files, f => f.RelativePath == "Fotoğraflar 📷/a.jpg");
+            await sut.InspectAsync(archivePath, default, true);
+            await sut.RestoreAsync(archivePath, restoreDir, overwrite: true, selectedFiles: null, null, CancellationToken.None);
+            Assert.Equal("report", await File.ReadAllTextAsync(Path.Combine(restoreDir, "rapor 📷.txt")));
+            Assert.Equal("photo", await File.ReadAllTextAsync(Path.Combine(restoreDir, "Fotoğraflar 📷", "a.jpg")));
+            Assert.Equal("colon", await File.ReadAllTextAsync(Path.Combine(restoreDir, "12:30.log")));
+            Assert.Equal("backslash", await File.ReadAllTextAsync(Path.Combine(restoreDir, "back\\slash.txt")));
+        }
+        finally
+        {
+            if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
+        }
+    }
     [Fact]
     public async Task A_corrupt_selected_file_is_rejected_before_existing_targets_are_changed()
     {

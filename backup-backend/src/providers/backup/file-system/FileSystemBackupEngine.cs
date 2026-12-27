@@ -1,4 +1,5 @@
 using BackupPlatform.BackupProviders.Abstractions.Database;
+using BackupPlatform.Contracts.Backups;
 using BackupPlatform.SnapshotProviders.Abstractions;
 
 namespace BackupPlatform.BackupProviders.FileSystem;
@@ -127,9 +128,8 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
     }
     private static string? CleanSkippedPath(string? relativePath)
     {
-        if (string.IsNullOrWhiteSpace(relativePath) || relativePath.Length > 1024 || relativePath.StartsWith('/')) return null;
+        if (string.IsNullOrWhiteSpace(relativePath) || relativePath.Length > 1024 || !BackupEntryNames.IsValid(relativePath)) return null;
         var windows = OperatingSystem.IsWindows();
-        if (relativePath.Any(ch => char.IsControl(ch) || char.IsSurrogate(ch) || char.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.Format)) return null;
         if (windows && (relativePath.StartsWith('\\') || relativePath.Contains(':'))) return null;
         var segments = (windows ? relativePath.Replace('\\', '/') : relativePath).Split('/');
         return segments.Any(segment => segment is "" or "." or "..") ? null : relativePath;

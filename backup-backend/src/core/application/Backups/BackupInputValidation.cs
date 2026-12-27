@@ -171,9 +171,7 @@ public static class BackupInputValidation
     public static bool ValidSkippedEntry(BackupPlatform.Contracts.Backups.BackupSkippedFileEntry? entry, string? agentPlatform)
     {
         if (entry is null || string.IsNullOrWhiteSpace(entry.Path) || entry.Path.Length > 1024
-            || entry.Path.Any(ch => char.IsControl(ch) || char.IsSurrogate(ch) || char.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.Format)
-            || entry.Path.StartsWith('/') || agentPlatform == "windows" && (entry.Path.StartsWith('\\') || entry.Path.Contains(':'))
-            || entry.Path.Split('/').Any(segment => segment is "" or "." or "..")) return false;
+            || !BackupEntryNames.IsValid(entry.Path) || agentPlatform == "windows" && (entry.Path.StartsWith('\\') || entry.Path.Contains(':'))) return false;
         if (agentPlatform == "windows" && entry.Path.Replace('\\', '/').Split('/').Any(segment => segment is "" or "." or "..")) return false;
         return entry.Reason is "AccessDenied" or "Locked" or "Vanished" or "Changed" or "InvalidName" or "FolderAccessDenied" or "Other";
     }

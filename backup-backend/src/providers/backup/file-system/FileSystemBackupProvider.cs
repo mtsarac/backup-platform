@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using BackupPlatform.BackupProviders.Abstractions;
+using BackupPlatform.Contracts.Backups;
 using BackupPlatform.SnapshotProviders.Abstractions;
 
 namespace BackupPlatform.BackupProviders.FileSystem;
@@ -694,9 +695,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
 
     private static string ValidateManifestPath(string path)
     {
-        if (string.IsNullOrEmpty(path) || path.StartsWith('/') || path.Any(ch => char.IsControl(ch) || char.IsSurrogate(ch))
-            || path.Split('/').Any(segment => segment is "" or "." or ".."))
-            throw new InvalidDataException("A confined relative path is required.");
+        if (!BackupEntryNames.IsValid(path)) throw new InvalidDataException("A confined relative path is required.");
         return path;
     }
     private static string ExistingRoot(string path)
@@ -800,9 +799,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
 
     private static bool IsValidArchiveName(string relative) =>
         relative.Length > 0 && relative.Length <= 1024 && System.Text.Encoding.UTF8.GetByteCount(relative) <= 65535
-        && !relative.Any(ch => char.IsControl(ch) || char.IsSurrogate(ch) || !ConfinedNamesAllowSpecialChars && ch is '\\' or ':')
-        && !Path.IsPathRooted(relative)
-        && relative.Split('/').All(segment => segment.Length > 0 && segment is not ("." or ".."));
+        && BackupEntryNames.IsValid(relative) && (ConfinedNamesAllowSpecialChars || !relative.Any(ch => ch is '\\' or ':'));
 
     private static string ClassifyReadFailure(Exception error) => error switch
     {
