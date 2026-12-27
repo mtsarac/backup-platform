@@ -61,7 +61,6 @@ export function FileTreePicker({ agentId, reference, onReferenceChange, selected
       options={options}
       value={reference} onChange={onReferenceChange} />
     {error && <p role="alert" className="text-sm text-error">{error}</p>}
-    {excludes.some(pattern => pattern.includes('\\')) && <Notice tone="warning">{tx('Bu hariç tutmalar eski yedekleme programlarında işin başarısız olmasına neden olur. Yedekleme programını güncelleyin.')}</Notice>}
     {roots.isPending && <p role="status" className="text-sm text-muted-foreground">{tx('Kaynaklar yükleniyor…')}</p>}
     {roots.data?.status === 'failed' && <Notice tone="warning">{browseFailureMessage(roots.data?.errorCode)}</Notice>}
     {root && <>
@@ -126,8 +125,8 @@ function TreeEntry({ agentId, reference, relativePath, name, depth, selected, ex
       <CheckField className={cn('min-w-0 flex-1 rounded-md px-2 text-sm font-normal', selected.includes(path) && 'bg-muted font-medium')}
         label={<span className="flex min-w-0 items-center gap-2"><Folder aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 break-words">{name}</span></span>}
         checked={selected.includes(path)} onChange={() => onToggle(path)} />
-      {showExclusion && <CheckField className="min-w-0 rounded-md px-2 text-sm font-normal" aria-label={tx('{0} hariç', { '0': name })} label={<span className="min-w-0 break-words">{name}</span>}
-        checked={excluded} onChange={() => onExcludeToggle(path)} />}
+      {showExclusion && <CheckField className="min-w-0 rounded-md px-2 text-sm font-normal" aria-label={excluded ? tx('{0} hariç', { '0': name }) : name} label={<span className="min-w-0 break-words">{name}</span>}
+        checked={!excluded} onChange={() => onExcludeToggle(path)} />}
       {showExclusion && excluded && <span className="text-xs text-destructive">{tx('hariç')}</span>}
     </div>
     {expanded && <div role="group" className="space-y-0.5">
@@ -161,7 +160,7 @@ function FileRow({ entry, depth, selected, excluded, exclusionsEnabled, onToggle
     <span className="size-7 shrink-0" aria-hidden="true" />
     <CheckField className="min-w-0 flex-1 rounded-md px-2 text-sm font-normal" checked={selected.includes(path)} onChange={() => onToggle(path)}
       label={<span className="flex min-w-0 items-center gap-2"><Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 break-words">{entry.name ?? path}</span>{entry.isSymbolicLink && <span className="text-muted-foreground">{tx('Bağlantı')}</span>}</span>} />
-    {exclusionsEnabled && !entry.isSymbolicLink && <CheckField className="min-w-0 rounded-md px-2 text-sm font-normal" aria-label={tx('{0} hariç', { '0': entry.name ?? path })}
-      label={<span className="min-w-0 break-words">{entry.name ?? path}</span>} checked={excluded} onChange={() => onExcludeToggle(path, true)} />}
+    {exclusionsEnabled && !entry.isSymbolicLink && <CheckField className="min-w-0 rounded-md px-2 text-sm font-normal" aria-label={excluded ? tx('{0} hariç', { '0': entry.name ?? path }) : entry.name ?? path}
+      label={<span className="min-w-0 break-words">{entry.name ?? path}{excluded && <span className="ml-2 text-xs text-destructive">{tx('hariç')}</span>}</span>} checked={!excluded} onChange={() => onExcludeToggle(path, true)} />}
   </div>
 }
