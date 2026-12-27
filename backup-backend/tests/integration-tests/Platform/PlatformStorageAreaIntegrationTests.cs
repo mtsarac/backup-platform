@@ -9,6 +9,7 @@ using BackupPlatform.IntegrationTests.ManagedService;
 using BackupPlatform.StorageProviders.Central;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using static BackupPlatform.IntegrationTests.ManagedService.ManagedServiceTestSupport;
 
@@ -20,8 +21,13 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
     private readonly string _root = CreateRoot();
     private static string CreateRoot()
     {
-        var root = Path.Combine(Path.GetTempPath(), "bp-areas-" + Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "bp-tests", "bp-areas-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
+        File.WriteAllLines(Path.Combine(root, "test-mountinfo"),
+        [
+            "21 1 0:21 / / rw,relatime - overlay overlay rw",
+            $"33 21 8:16 / {root} rw,relatime - ext4 /dev/sdb1 rw"
+        ]);
         return root;
     }
 
@@ -39,11 +45,18 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
 
     private static string UniqueName(string prefix = "Area") => $"{prefix} {Guid.NewGuid():N}";
 
-    private static async Task<(AgentWorld World, BrowserSession Admin, Account Account)> StartAsync(PostgreSqlFixture fixture)
+    private async Task<(AgentWorld World, BrowserSession Admin, Account Account)> StartAsync(PostgreSqlFixture fixture)
     {
+        var mountInfoFile = Path.Combine(_root, "test-mountinfo");
+        await File.WriteAllLinesAsync(mountInfoFile,
+        [
+            "21 1 0:21 / / rw,relatime - overlay overlay rw",
+            $"33 21 8:16 / {_root} rw,relatime - ext4 /dev/sdb1 rw"
+        ]);
         var world = await AgentWorld.CreateAsync(fixture, configuration: new Dictionary<string, string?>
         {
-            ["Storage:Areas:CatalogRefreshSeconds"] = "1"
+            ["Storage:Areas:CatalogRefreshSeconds"] = "1",
+            ["Storage:Areas:MountInfoPath"] = mountInfoFile
         });
         var account = await world.SeedUserAsync(platformAdmin: true);
         return (world, await world.SignInAsync(account), account);
@@ -227,21 +240,24 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
         Assert.Equal(HttpStatusCode.BadRequest, wrong.Status);
         Assert.Equal("mount_mismatch", wrong.Json.GetProperty("error").GetString());
 
-        var containingSource = ActualMountSource(Path.GetFullPath(root))!;
+        var containingSource = "/dev/sdb1";
         var notMount = await CreateAsync(admin, new { name = UniqueName(), rootDirectory = root, mountCheck = new { required = true, source = containingSource } });
         Assert.Equal(HttpStatusCode.BadRequest, notMount.Status);
         Assert.Equal("mount_mismatch", notMount.Json.GetProperty("error").GetString());
 
-        const string mountPoint = "/dev/shm";
-        Assert.True(Directory.Exists(mountPoint));
-        var source = ActualMountSource(mountPoint)!;
+        var live = await CreateAsync(admin, new { name = UniqueName("Live"), rootDirectory = root });
+        Assert.Equal(HttpStatusCode.Created, live.Status);
+        var capacity = live.Json.GetProperty("capacity");
+        Assert.True(capacity.GetProperty("available").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, capacity.GetProperty("unavailableReason").ValueKind);
+        var deleted = await CallAsync(admin, HttpMethod.Delete, $"{AreasPath}/{live.Json.GetProperty("id").GetGuid()}");
+        Assert.Equal(HttpStatusCode.NoContent, deleted.Status);
+        var mountPoint = _root;
+        var source = containingSource;
         var accepted = await CreateAsync(admin, new { name = UniqueName(), rootDirectory = mountPoint, mountCheck = new { required = true, source } });
         Assert.Equal(HttpStatusCode.Created, accepted.Status);
         Assert.True(accepted.Json.GetProperty("mountCheckRequired").GetBoolean());
         Assert.Equal(source, accepted.Json.GetProperty("mountSource").GetString());
-        var capacity = accepted.Json.GetProperty("capacity");
-        Assert.True(capacity.GetProperty("available").GetBoolean());
-        Assert.Equal(JsonValueKind.Null, capacity.GetProperty("unavailableReason").ValueKind);
     }
 
     [Fact]
@@ -725,8 +741,13 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
         var catalog = new StorageAreaCatalog(fixture.Options, new StorageAreaCatalogOptions());
         var readiness = new StorageReadinessProbe(catalog, capacity.ProbeVolumes, TimeProvider.System,
             NullLogger<StorageReadinessProbe>.Instance);
+        var settings = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Storage:Areas:MountInfoPath"] = Path.Combine(_root, "test-mountinfo")
+        }).Build();
+        var policy = new StorageAreaFolderPolicy(settings);
         return new StorageAreaAdministrationService(fixture.Options, catalog, readiness, TimeProvider.System,
-            NullLogger<StorageAreaAdministrationService>.Instance);
+            policy, settings, NullLogger<StorageAreaAdministrationService>.Instance);
     }
 
     [Fact]
@@ -769,5 +790,137 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
         Assert.Null(view.Capacity.FreeBytes);
         Assert.Equal(0, view.Capacity.AllocatableBytes);
         Assert.NotNull(view.Capacity.UnavailableReason);
+    }
+
+    [Fact]
+    public async Task Mounted_folders_endpoint_is_platform_admin_only_and_lists_usable_and_unusable_mounts()
+    {
+        var usableDir = NewDirectory("mounted-usable");
+        var mountInfoFile = Path.Combine(_root, "fake-mountinfo");
+        await File.WriteAllLinesAsync(mountInfoFile,
+        [
+            "21 1 0:21 / / rw,relatime - overlay overlay rw",
+            "22 21 0:5 / /proc rw,nosuid,nodev,noexec - proc proc rw",
+            $"33 21 8:16 / {usableDir} rw,relatime - ext4 /dev/sdb1 rw",
+            "34 21 8:17 / /mnt/nonexistent-ro ro,relatime - ext4 /dev/sdc1 ro"
+        ]);
+        var world = await AgentWorld.CreateAsync(fixture, configuration: new Dictionary<string, string?>
+        {
+            ["Storage:Areas:CatalogRefreshSeconds"] = "1",
+            ["Storage:Areas:MountInfoPath"] = mountInfoFile
+        });
+        await using var _ = world;
+        var adminAccount = await world.SeedUserAsync(platformAdmin: true);
+        var admin = await world.SignInAsync(adminAccount);
+        var tenant = await world.CreateTenantAsync();
+        var forbidden = await CallAsync(tenant.Admin, HttpMethod.Get, $"{AreasPath}/mounted-folders");
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.Status);
+
+        var reply = await CallAsync(admin, HttpMethod.Get, $"{AreasPath}/mounted-folders");
+        Assert.Equal(HttpStatusCode.OK, reply.Status);
+        var items = reply.Json.GetProperty("items").EnumerateArray().ToArray();
+        Assert.DoesNotContain(items, item => item.GetProperty("path").GetString() is "/" or "/proc");
+
+        var roItem = Assert.Single(items, item => item.GetProperty("path").GetString() == "/mnt/nonexistent-ro");
+        Assert.False(roItem.GetProperty("usable").GetBoolean());
+        Assert.Equal("not_directory", roItem.GetProperty("unusableReason").GetString());
+    }
+
+    [Theory]
+    [InlineData("product")]
+    [InlineData("child")]
+    [InlineData("parent")]
+    [InlineData("root")]
+    [InlineData("bind_mount")]
+    [InlineData("symlink")]
+    [InlineData("relative_config")]
+    [InlineData("not_a_mount")]
+    public async Task Storage_area_rule_refuses_product_folders_parents_bind_mounts_symlinks_and_relative_config(string kind)
+    {
+        var data = NewDirectory("data");
+        var keys = Path.Combine(data, "dp-keys");
+        var child = Path.Combine(keys, "nested");
+        Directory.CreateDirectory(child);
+        var bind = NewDirectory("bind-mount");
+        var link = Path.Combine(_root, "keys-link");
+        if (Directory.Exists(link)) Directory.Delete(link);
+        Directory.CreateSymbolicLink(link, keys);
+        var allowed = NewDirectory("allowed");
+        var relativeDirectory = "bp-relative-dp-keys";
+        var relativeKeys = Path.GetFullPath(relativeDirectory, AppContext.BaseDirectory);
+        if (Directory.Exists(relativeKeys)) Directory.Delete(relativeKeys, recursive: true);
+        Directory.CreateDirectory(relativeKeys);
+        var relativeLink = Path.Combine(_root, "relative-keys-link");
+        if (Directory.Exists(relativeLink)) Directory.Delete(relativeLink);
+        Directory.CreateSymbolicLink(relativeLink, relativeKeys);
+
+        var mountInfoFile = Path.Combine(_root, "rule-mountinfo");
+        var lines = new List<string>
+        {
+            "21 1 0:21 / / rw,relatime - overlay overlay rw",
+            $"32 21 8:1 / {data} rw,relatime - ext4 /dev/sda1 rw",
+            $"34 21 8:1 /dp-keys {bind} rw,relatime - ext4 /dev/sda1 rw"
+        };
+        if (kind != "not_a_mount") lines.Add($"33 21 8:16 / {_root} rw,relatime - ext4 /dev/sdb1 rw");
+        await File.WriteAllLinesAsync(mountInfoFile, lines);
+
+        try
+        {
+            var configuration = new Dictionary<string, string?>
+            {
+                ["Storage:Areas:CatalogRefreshSeconds"] = "1",
+                ["Storage:Areas:MountInfoPath"] = mountInfoFile,
+                ["Secrets:DataProtection:KeysDirectory"] = kind == "relative_config" ? relativeDirectory : keys
+            };
+            var world = await AgentWorld.CreateAsync(fixture, configuration: configuration);
+            await using var _ = world;
+            var admin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
+
+            var candidate = kind switch
+            {
+                "product" => keys,
+                "child" => child,
+                "parent" => data,
+                "root" => "/",
+                "bind_mount" => bind,
+                "symlink" => link,
+                "relative_config" => relativeLink,
+                _ => allowed
+            };
+
+            if (kind == "not_a_mount")
+            {
+                var refusedAllowed = await CreateAsync(admin, new { name = UniqueName("Allowed"), rootDirectory = allowed });
+                Assert.Equal(HttpStatusCode.BadRequest, refusedAllowed.Status);
+                Assert.Equal("path_not_allowed", refusedAllowed.Json.GetProperty("error").GetString());
+            }
+            else
+            {
+                var created = await CreateAsync(admin, new { name = UniqueName("Allowed"), rootDirectory = allowed });
+                Assert.Equal(HttpStatusCode.Created, created.Status);
+                var areaId = created.Json.GetProperty("id").GetGuid();
+                var refusedEdit = await CallAsync(admin, HttpMethod.Put, $"{AreasPath}/{areaId}", new { rootDirectory = candidate });
+                Assert.Equal(HttpStatusCode.BadRequest, refusedEdit.Status);
+                Assert.Equal("path_not_allowed", refusedEdit.Json.GetProperty("error").GetString());
+            }
+
+            var refusedCreate = await CreateAsync(admin, new { name = UniqueName("Refused"), rootDirectory = candidate });
+            Assert.Equal(HttpStatusCode.BadRequest, refusedCreate.Status);
+            Assert.Equal("path_not_allowed", refusedCreate.Json.GetProperty("error").GetString());
+
+            var listed = await CallAsync(admin, HttpMethod.Get, $"{AreasPath}/mounted-folders");
+            Assert.Equal(HttpStatusCode.OK, listed.Status);
+            var items = listed.Json.GetProperty("items").EnumerateArray().ToArray();
+            var forbiddenMounts = kind == "relative_config"
+                ? new HashSet<string>([relativeKeys, relativeLink], StringComparer.Ordinal)
+                : new HashSet<string>([keys, data, bind, _root], StringComparer.Ordinal);
+            Assert.DoesNotContain(items, item => forbiddenMounts.Contains(item.GetProperty("path").GetString() ?? ""));
+            if (kind == "relative_config") Assert.Contains(items, item => item.GetProperty("path").GetString() == _root);
+            else Assert.Empty(items);
+        }
+        finally
+        {
+            if (Directory.Exists(relativeKeys)) Directory.Delete(relativeKeys, recursive: true);
+        }
     }
 }

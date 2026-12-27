@@ -26,6 +26,7 @@ public sealed class AgentRateLimitOptions
         public const string Heartbeat = "agent-heartbeat";
         public const string Poll = "agent-poll";
         public const string Discovery = "agent-discovery";
+        public const string CreateDirectory = "file-browse-create-directory";
         public const string Connect = "agent-connect";
         public const string PasskeyLoginOptions = "passkey-login-options";
         public const string DemoRequests = "demo-requests";
@@ -131,6 +132,7 @@ public static class AgentRateLimiting
             AddPerAgentPolicy(options, AgentRateLimitOptions.Policies.Heartbeat, limits => limits.HeartbeatPerAgent);
             AddPerAgentPolicy(options, AgentRateLimitOptions.Policies.Poll, limits => limits.PollPerAgent);
             AddPerAgentPolicy(options, AgentRateLimitOptions.Policies.Discovery, limits => limits.DiscoveryPerAgent);
+            AddPerTenantAgentPolicy(options, AgentRateLimitOptions.Policies.CreateDirectory, limits => limits.DiscoveryPerAgent);
             AddPerAgentPolicy(options, AgentRateLimitOptions.Policies.Connect, limits => limits.ConnectPerAgent);
             options.AddPolicy(AgentRateLimitOptions.Policies.PasskeyLoginOptions, context =>
             {
@@ -184,6 +186,15 @@ public static class AgentRateLimiting
             var key = AgentAuthentication.TryGetIdentity(context.User) is { } identity
                 ? "agent:" + identity.AgentId.Value.ToString("N")
                 : "client:" + AgentClientKey.From(context.Connection.RemoteIpAddress);
+            return RateLimitPartition.GetSlidingWindowLimiter(key, _ => Window(limits, permits(limits)));
+        });
+
+    private static void AddPerTenantAgentPolicy(RateLimiterOptions options, string name, Func<AgentRateLimitOptions, int> permits) =>
+        options.AddPolicy(name, context =>
+        {
+            var limits = context.RequestServices.GetRequiredService<AgentRateLimitOptions>();
+            var key = (context.Request.RouteValues["tenantId"]?.ToString() ?? string.Empty) + ":"
+                + (context.Request.RouteValues["agentId"]?.ToString() ?? string.Empty);
             return RateLimitPartition.GetSlidingWindowLimiter(key, _ => Window(limits, permits(limits)));
         });
 

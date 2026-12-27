@@ -233,7 +233,7 @@ function ConnectionWizardForm() {
               </div>
               : <>
                 {provider.providerType === 'local'
-                  ? <LocalTargetFields provider={provider} config={config} error={createError} onConfig={(field, value) => setEdits((current) => ({ ...current, [field]: value }))} />
+                  ? <LocalTargetFields config={config} onConfig={(field, value) => setEdits((current) => ({ ...current, [field]: value }))} />
                   : <ProviderFields provider={provider} config={config} secret={secret} error={createError} onConfig={(field, value) => setEdits((current) => ({ ...current, [field]: value }))} onSecret={(field, value) => setSecret((current) => ({ ...current, [field]: value }))} />}
                 {failure}
               </>)}

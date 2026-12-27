@@ -17,6 +17,7 @@ public enum StorageAreaOutcome
     Deleted,
     InvalidRequest,
     InvalidPath,
+    PathNotAllowed,
     PathNotDirectory,
     PathNotWritable,
     PathOverlaps,
@@ -44,12 +45,13 @@ public sealed record StorageAreaView(
     Guid Id, string Name, string RootDirectory, string VolumeIdentity, long? ReservedFreeBytes, bool Enabled,
     bool MountCheckRequired, string? MountSource, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     int WorkspaceCount, bool Serving, StorageAreaCapacityView Capacity, DateTimeOffset? LastCheckedAt);
-
 public sealed class StorageAreaAdministrationService(
     DbContextOptions<PlatformDbContext> options,
     StorageAreaCatalog catalog,
     StorageReadinessProbe readiness,
     TimeProvider time,
+    StorageAreaFolderPolicy policy,
+    IConfiguration configuration,
     ILogger<StorageAreaAdministrationService> logger)
 {
     private const long StorageAreaWriteLockKey = StorageLocks.AreaWrite;
@@ -76,15 +78,19 @@ public sealed class StorageAreaAdministrationService(
             return new(StorageAreaOutcome.InvalidRequest, Field: "name", Code: "invalid_value");
         }
 
+        if (string.IsNullOrWhiteSpace(rootDirectory) || rootDirectory.Contains('\0') || !Path.IsPathFullyQualified(rootDirectory))
+            return new(StorageAreaOutcome.InvalidPath, Field: "rootDirectory");
+        var mounts = policy.LoadMounts();
+        if (!policy.IsAllowed(rootDirectory, mounts))
+            return new(StorageAreaOutcome.PathNotAllowed, Field: "rootDirectory", Code: "path_not_allowed");
         var inspected = StorageAreaRoot.Inspect(rootDirectory);
         if (inspected.Failure is { } failure)
             return new(failure, Field: "rootDirectory");
         var root = inspected.Canonical;
-
         var required = mountRequired == true;
         if (required)
         {
-            var mount = PhysicalVolumeIdentity.FindMountAt(root);
+            var mount = PhysicalVolumeIdentity.FindMountAt(root, StorageAreaMountInfo.PathFor(configuration));
             if (mount is null || !PhysicalVolumeIdentity.IsMountPoint(mount, root)
                 || !string.Equals(mount.Source, mountSource, StringComparison.Ordinal))
                 return new(StorageAreaOutcome.MountMismatch, Field: "mountSource", Code: "mount_mismatch");
@@ -154,6 +160,10 @@ public sealed class StorageAreaAdministrationService(
         StorageAreaRootInspection? inspected = null;
         if (edit.RootDirectory is not null)
         {
+            if (string.IsNullOrWhiteSpace(edit.RootDirectory) || edit.RootDirectory.Contains('\0') || !Path.IsPathFullyQualified(edit.RootDirectory))
+                return new(StorageAreaOutcome.InvalidPath, Field: "rootDirectory");
+            if (!policy.IsAllowed(edit.RootDirectory, policy.LoadMounts()))
+                return new(StorageAreaOutcome.PathNotAllowed, Field: "rootDirectory", Code: "path_not_allowed");
             inspected = StorageAreaRoot.Inspect(edit.RootDirectory);
             if (inspected.Failure is { } failure)
                 return new(failure, Field: "rootDirectory");
@@ -172,7 +182,7 @@ public sealed class StorageAreaAdministrationService(
         var source = edit.MountCheckSpecified ? (required ? edit.MountSource : null) : area.MountSource;
         if (required && (rootChanged || edit.MountCheckSpecified))
         {
-            var mount = PhysicalVolumeIdentity.FindMountAt(root);
+            var mount = PhysicalVolumeIdentity.FindMountAt(root, StorageAreaMountInfo.PathFor(configuration));
             if (mount is null || !PhysicalVolumeIdentity.IsMountPoint(mount, root)
                 || !string.Equals(mount.Source, source, StringComparison.Ordinal))
                 return new(StorageAreaOutcome.MountMismatch, Field: "mountSource", Code: "mount_mismatch");
