@@ -248,7 +248,6 @@
       "backupplatform.storageproviders.local": {
         "type": "Project",
         "dependencies": {
-          "BackupPlatform.BackupProviders.FileSystem": "[1.0.0, )",
           "BackupPlatform.StorageProviders.Abstractions": "[1.0.0, )"
         }
       },

@@ -1,4 +1,3 @@
-using BackupPlatform.BackupProviders.FileSystem;
 using BackupPlatform.StorageProviders.Abstractions;
 using BackupPlatform.StorageProviders.Abstractions.FileSystem;
 
@@ -23,8 +22,7 @@ public sealed class LocalStorageProvider : FileSystemStorageProvider
 
     private static LocalStorageOptions Validate(LocalStorageOptions options)
     {
-        var root = OperatingSystem.IsWindows() ? options.RootDirectory : FileSourceBrowser.RealPath(options.RootDirectory);
-        if (FileBrowseDefaults.IsForbiddenTarget(root))
+        if (AgentFolderPolicy.IsForbiddenTarget(options.RootDirectory))
             throw new ArgumentException("The agent's own folders cannot be used as a local storage disk.");
         return options;
     }

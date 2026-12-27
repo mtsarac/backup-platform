@@ -1,3 +1,5 @@
+using BackupPlatform.StorageProviders.Abstractions.FileSystem;
+
 namespace BackupPlatform.BackupProviders.FileSystem;
 
 public static class FileBrowseDefaults
@@ -71,31 +73,7 @@ public static class FileBrowseDefaults
         return roots;
     }
 
-    public static bool IsForbiddenTarget(string fullPath)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            var windows = WindowsExcluded();
-            return windows.Any(pattern => MatchesWildcard(fullPath, pattern, StringComparison.OrdinalIgnoreCase));
-        }
-        var candidate = Path.TrimEndingDirectorySeparator(Path.GetFullPath(fullPath));
-        foreach (var prefix in new[] { "/etc/backup-platform-agent", "/opt/backup-platform-agent", "/var/lib/backup-platform-agent" })
-        {
-            if (!candidate.StartsWith(prefix, StringComparison.Ordinal)) continue;
-            if (candidate.Length == prefix.Length || candidate[prefix.Length] is '/' or '-')
-            {
-                var tail = candidate[prefix.Length..];
-                if (tail.StartsWith("-", StringComparison.Ordinal))
-                {
-                    var slash = tail.IndexOf('/');
-                    if (slash >= 0) tail = tail[slash..];
-                }
-                if (tail.StartsWith("/restored", StringComparison.Ordinal) || tail.StartsWith("/storage", StringComparison.Ordinal)) continue;
-                return true;
-            }
-        }
-        return false;
-    }
+    public static bool IsForbiddenTarget(string fullPath) => AgentFolderPolicy.IsForbiddenTarget(fullPath);
 
     private static IReadOnlyList<string> ExclusionsFor(string root)
     {

@@ -9,8 +9,6 @@ using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-
 namespace BackupPlatform.Api.Endpoints;
 
 public sealed record FileBrowseCreateRequest(string? Reference, string? RelativePath, bool Roots);
@@ -62,7 +60,7 @@ public static class FileBrowseEndpoints
 
     private static async Task<IResult> CreateDirectoryAsync(
         Guid agentId, FileBrowseCreateDirectoryRequest? request, ITenantContext tenant, FileBrowseStore store,
-        AgentConnectivityQueryService agents, ICurrentUser user, DbContextOptions<PlatformDbContext> databaseOptions,
+        AgentConnectivityQueryService agents, ICurrentUser user, PlatformDbContext context,
         TimeProvider time, IAgentPushDispatcher push, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
     {
         if (request is null) return Invalid("A reference, relative path, and folder name are required.");
@@ -79,20 +77,17 @@ public static class FileBrowseEndpoints
             return Results.Json(new { error = "capability_missing", message = "The computer does not support creating folders." },
                 statusCode: StatusCodes.Status409Conflict);
         var status = store.CreateDirectory(tenantId, agentId, request.Reference!, relativePath, name!);
-        await using (var context = PlatformOperationsDbContext.Create(databaseOptions))
-        {
-            context.RecordAudit(AuditEvent.Record(
-                time.GetUtcNow(), user.UserId!, AuditActorKind.User, AuditActions.FileBrowseDirectoryCreated,
-                tenant.TenantId, "agent", agentId.ToString("D"),
-                new Dictionary<string, object?>
-                {
-                    ["computer"] = agent.Agent.HostName,
-                    ["name"] = name,
-                    ["reference"] = request.Reference,
-                    ["relativePath"] = relativePath
-                }));
-            await context.SaveChangesAsync(cancellationToken);
-        }
+        context.RecordAudit(AuditEvent.Record(
+            time.GetUtcNow(), user.UserId!, AuditActorKind.User, AuditActions.FileBrowseDirectoryCreated,
+            tenant.TenantId, "agent", agentId.ToString("D"),
+            new Dictionary<string, object?>
+            {
+                ["computer"] = agent.Agent.HostName,
+                ["name"] = name,
+                ["reference"] = request.Reference,
+                ["relativePath"] = relativePath
+            }));
+        await context.SaveChangesAsync(cancellationToken);
         if (status.Status == "pending")
         {
             try { await push.TrySendPollHintAsync(new AgentId(agentId), "file_browse", CancellationToken.None); }
