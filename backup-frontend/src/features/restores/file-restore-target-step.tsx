@@ -40,12 +40,12 @@ export function FileRestoreTargetStep({ instancePrefix, originalAgent, original,
             <legend className="sr-only">{tx("Geri yükleme konumu")}</legend>
             <div>
               <RadioField label={tx("Özgün konum")} name={`${instancePrefix}-location`} aria-describedby={`${instancePrefix}-original-hint`} checked={original} disabled={!originalAgent} onChange={() => onLocationChange('original')} />
-              <p id={`${instancePrefix}-original-hint`} className="ml-6 text-sm text-muted-foreground">{tx("Dosyalar yedeklendikleri yere geri konur. Ajanın o klasöre yazma izni olmalıdır; izin yoksa kurulumda --write-roots DIR ile verilir.")}</p>
+              <p id={`${instancePrefix}-original-hint`} className="ml-6 text-sm text-muted-foreground">{tx("Dosyalar yedeklendikleri yere geri konur. Yedekleme programının o klasöre yazma izni olmalıdır; izin yoksa kurulumda --write-roots DIR ile verilir.")}</p>
               {original && originalRightIssue && <p role="status" className="ml-6 text-sm text-muted-foreground">{originalRightIssue}</p>}
             </div>
             <div>
               <RadioField label={tx("Alternatif konum")} name={`${instancePrefix}-location`} aria-describedby={`${instancePrefix}-alternate-hint`} checked={!original} onChange={() => onLocationChange('alternate')} />
-              <p id={`${instancePrefix}-alternate-hint`} className="ml-6 text-sm text-muted-foreground">{tx('Dosyalar ajanın hazır geri yükleme klasörüne konur; yedeklendikleri yerdeki dosyalara dokunulmaz. Yönetici dosyaları buradan taşır.')}</p>
+              <p id={`${instancePrefix}-alternate-hint`} className="ml-6 text-sm text-muted-foreground">{tx('Dosyalar yedekleme programının hazır geri yükleme klasörüne konur; yedeklendikleri yerdeki dosyalara dokunulmaz. Yönetici dosyaları buradan taşır.')}</p>
             </div>
           </fieldset>
           {!originalAgent && <p className="text-sm text-muted-foreground">{tx("Özgün konum için kaynak işin Agent eşlemesi ve uygun bir Agent gerekir. Alternatif konum kullanabilirsiniz.")}</p>}

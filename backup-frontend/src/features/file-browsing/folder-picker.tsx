@@ -168,7 +168,7 @@ export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = fa
     {createdPath && <p role="status" className="text-sm text-muted-foreground">{tx('Klasör oluşturuldu: {0}', { '0': createdPath })}</p>}
     {requireWritable && <div className="space-y-1">
       <p className="text-sm text-muted-foreground">{tx('Başka bir klasöre yazmak için yönetici kurulumda izin verir.')}</p>
-      <code className="block break-all rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">--write-roots DIR</code>
+      <code className="block break-all rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">{tx('{0} komutunu kopyalayın', { '0': '--write-roots DIR' })}</code>
     </div>}
   </div>
 }
