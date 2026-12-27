@@ -15986,11 +15986,8 @@ export interface components {
             direct: boolean;
             /** Format: int32 */
             fileCount?: null | number;
-            /**
-             * Format: int32
-             * @default 0
-             */
-            skippedEntries: number;
+            /** Format: int32 */
+            skippedEntries?: null | number;
         };
         PrepareDownloadRequest: {
             /** Format: uuid */
