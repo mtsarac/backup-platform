@@ -515,6 +515,14 @@ public sealed class FileSystemBackupProviderTests
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
+
+    [Fact]
+    public void Filter_escape_of_an_ordinary_character_is_refused_with_the_escape_list()
+    {
+        var sut = new FileSystemBackupProvider([], null);
+        var error = Assert.Throws<ArgumentException>(() => sut.EstimateSize(Path.GetTempPath(), new FileBackupSelection(["."], ["**"], [@"a\b"], "Skip"), default));
+        Assert.Contains("Filters may only escape *, ?, [, ] and \\.", error.Message, StringComparison.Ordinal);
+    }
     private sealed class RecordingWindowsPermissions : IWindowsFilePermissions
     {
         internal const string Descriptor = "D:P(A;;FA;;;SY)";

@@ -84,7 +84,7 @@ public sealed class SftpFolderListingIntegrationTests
     }
 
     [Fact]
-    public async Task Backup_to_selected_folder_with_spaces()
+    public async Task Backup_to_selected_folder_with_spaces_and_turkish_letters()
     {
         var server = TestContainers.SftpHomeServer;
         var browser = CreateProvider(server, null);
@@ -95,9 +95,15 @@ public sealed class SftpFolderListingIntegrationTests
         var listing = await browser.ListFoldersAsync(parent.Path, CancellationToken.None);
         Assert.Contains(listing.Entries, entry => entry.Path == named.Path);
         Assert.Equal(named.Path, (await browser.ListFoldersAsync(named.Path, CancellationToken.None)).CurrentFolder);
+        await AssertBackupLandsBelow(server, folder.Path);
+        await AssertBackupLandsBelow(server, named.Path);
+    }
+
+    private static async Task AssertBackupLandsBelow(SftpServer server, string folderPath)
+    {
         var tenantId = Guid.NewGuid();
         var connectionId = Guid.NewGuid();
-        var options = new SftpStorageOptions(server.Host, server.Port, server.User, "password", folder.Path,
+        var options = new SftpStorageOptions(server.Host, server.Port, server.User, "password", folderPath,
             server.Fingerprint, tenantId, connectionId);
         var provider = new SftpStorageProvider(options,
             _ => ValueTask.FromResult(new SftpCredential(server.Password, null, null)),
@@ -106,7 +112,7 @@ public sealed class SftpFolderListingIntegrationTests
         using var content = new MemoryStream([1, 2, 3]);
         await provider.PutAsync(key, content, new StoragePutOptions(StorageOverwritePolicy.Fail, null, 3), null, CancellationToken.None);
         Assert.True(await provider.ExistsAsync(key, CancellationToken.None));
-        Assert.StartsWith(folder.Path + "/tenants/", new SftpPathResolver(options).ResolveCheckedRemotePath(key));
+        Assert.StartsWith(folderPath + "/tenants/", new SftpPathResolver(options).ResolveCheckedRemotePath(key));
     }
 
     public static TheoryData<bool, string> Servers => new()

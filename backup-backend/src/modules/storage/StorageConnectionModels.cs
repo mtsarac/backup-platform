@@ -108,6 +108,7 @@ public interface IStorageConnectionOperations
 
 public interface IStorageConnectionStore : IStorageConnectionOperations
 {
+    Task RecordSftpFolderCreatedAsync(Guid id, TenantId tenantId, StorageActor actor, DateTimeOffset now, CancellationToken cancellationToken);
 }
 
 public interface IStorageConnectionPlatformStore : IStorageConnectionOperations

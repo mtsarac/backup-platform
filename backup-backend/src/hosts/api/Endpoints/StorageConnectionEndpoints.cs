@@ -517,13 +517,6 @@ public static class StorageConnectionEndpoints
         _ => Results.Json(new { error = "sftp_unavailable" }, statusCode: StatusCodes.Status502BadGateway)
     };
 
-    private static async Task RecordSftpFolderAuditAsync(PlatformDbContext db, UserId userId, AuditActorKind actorKind, ITenantContext tenant, Guid id, TimeProvider time, CancellationToken cancellationToken)
-    {
-        db.RecordAudit(AuditEvent.Record(time.GetUtcNow(), userId,
-            actorKind, StorageConnectionAuditActions.SftpFolderCreated, tenant.TenantId, StorageConnectionAuditActions.TargetType, id.ToString("D")));
-        await db.SaveChangesAsync(cancellationToken);
-    }
-
     private static async Task<IResult> ListSftpFoldersAsync(
         Guid id, string? folder, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth,
         IStorageConnectionStore store, SftpConnectionProviderFactory factory, ISecretProvider secrets, CancellationToken cancellationToken)
@@ -545,7 +538,7 @@ public static class StorageConnectionEndpoints
     private static async Task<IResult> CreateSftpFolderAsync(
         Guid id, CreateSftpFolderRequest? request, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth,
         IStorageConnectionStore store, SftpConnectionProviderFactory factory, ISecretProvider secrets,
-        PlatformDbContext db, TimeProvider time, CancellationToken cancellationToken)
+        TimeProvider time, CancellationToken cancellationToken)
     {
         if (!user.IsAuthenticated || user.UserId is not { } userId) return Results.Unauthorized();
         SftpStorageProvider provider;
@@ -557,7 +550,7 @@ public static class StorageConnectionEndpoints
         try
         {
             var created = await provider.CreateFolderAsync(request.Parent ?? "/", request.Name, cancellationToken);
-            await RecordSftpFolderAuditAsync(db, userId, actorKind, tenant, id, time, cancellationToken);
+            await store.RecordSftpFolderCreatedAsync(id, tenant.TenantId!, new StorageActor(userId, actorKind), time.GetUtcNow(), cancellationToken);
             return Results.Ok(new SftpFolderEntryResponse(created.Name, created.Path, created.CanOpen));
         }
         catch (ArgumentException) { return Results.BadRequest(new { error = "invalid_request" }); }
