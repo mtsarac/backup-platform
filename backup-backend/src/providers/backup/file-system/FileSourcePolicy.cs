@@ -11,50 +11,53 @@ public sealed class FileSourcePolicy
     private static readonly int NoFollow = Arm ? 0x8000 : 0x20000;
     private static readonly int DirectoryFlag = Arm ? 0x4000 : 0x10000;
     private static readonly int DirectoryFlags = DirectoryFlag | NoFollow | 0x80000;
-    private const int ReadOnlyFlags = 0 | 0x800 | 0x80000;
+    private static readonly int ReadOnlyFlags = NoFollow | 0x800 | 0x80000;
     private const int AtSymlinkNoFollow = 0x100;
     private const int AtEmptyPath = 0x1000;
-    private const int StatxType = 0x1 | 0x40 | 0x200;
+    private const int AtEaccess = 0x200;
+    private const int StatxMask = 0x1 | 0x2 | 0x40 | 0x100 | 0x200;
     private const int RegularMode = 0x8000;
     private const int DirectoryMode = 0x4000;
     private const int CreateNewWrite = 0x40 | 0x80 | 0x800 | 0x80000 | 1;
 
-    private readonly IReadOnlyList<string> _excluded;
+    private readonly string[] _blockedPaths;
+    private readonly string[] _blockedPrefixes;
     private readonly HashSet<(long Dev, long Ino)> _identities;
+    private readonly bool _failClosed;
 
     public FileSourcePolicy(IReadOnlyList<string>? excluded)
     {
-        _excluded = excluded ?? [];
-        _identities = OperatingSystem.IsWindows() ? [] : IdentitiesOf(Expand(_excluded));
+        var entries = excluded ?? [];
+        _blockedPaths = entries.Where(entry => !string.IsNullOrWhiteSpace(entry) && !entry.EndsWith('*'))
+            .Select(entry => Path.TrimEndingDirectorySeparator(OperatingSystem.IsWindows() ? Path.GetFullPath(entry) : FileSourceBrowser.RealPath(entry))).ToArray();
+        _blockedPrefixes = entries.Where(entry => !string.IsNullOrWhiteSpace(entry) && entry.EndsWith('*'))
+            .Select(entry => entry[..^1]).ToArray();
+        var (identities, failClosed) = OperatingSystem.IsWindows() ? ([], false) : IdentitiesOf(Expand(entries));
+        _identities = identities;
+        _failClosed = failClosed;
     }
 
     public static FileSourcePolicy For(FileSystemRoot root) => new(root.ExcludedPaths);
 
     public bool IsAllowed(string fullPath)
     {
+        if (_failClosed) return false;
         var resolved = FileSourceBrowser.RealPath(fullPath);
         if (IsTextExcluded(resolved)) return false;
         if (OperatingSystem.IsWindows() || _identities.Count == 0) return true;
-        var identities = IdentitiesOf([resolved]);
-        return identities.All(identity => !_identities.Contains(identity));
+        var (identities, failClosed) = IdentitiesOf([resolved]);
+        return !failClosed && identities.All(identity => !_identities.Contains(identity));
     }
 
     public bool IsTextExcluded(string fullPath)
     {
         var candidate = Path.TrimEndingDirectorySeparator(Path.GetFullPath(fullPath));
-        foreach (var entry in _excluded)
-        {
-            if (string.IsNullOrWhiteSpace(entry)) continue;
-            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-            if (entry.EndsWith('*'))
-            {
-                if (candidate.StartsWith(entry[..^1], comparison)) return true;
-                continue;
-            }
-            var blocked = Path.TrimEndingDirectorySeparator(FileSourceBrowser.RealPath(entry));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (var blocked in _blockedPaths)
             if (candidate.Equals(blocked, comparison) || candidate.StartsWith(blocked + Path.DirectorySeparatorChar, comparison))
                 return true;
-        }
+        foreach (var prefix in _blockedPrefixes)
+            if (candidate.StartsWith(prefix, comparison)) return true;
         return false;
     }
 
@@ -69,20 +72,7 @@ public sealed class FileSourcePolicy
             using var handle = Windows.Open(directory, 0x2, 0x7, 3, 0x02000000 | 0x00200000);
             return !handle.IsInvalid;
         }
-        var probe = Path.Combine(directory, ".bp-write-probe-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            using var handle = Unix.Wrap(Unix.Open(probe, CreateNewWrite, 384));
-            return true;
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
-        finally
-        {
-            try { File.Delete(probe); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-        }
+        return Unix.FaccessAt(-1, directory, 3, AtEaccess) == 0;
     }
 
     public static FileSourceStat StatHandle(SafeFileHandle handle)
@@ -94,6 +84,7 @@ public sealed class FileSourcePolicy
 
     private (FileStream Stream, FileSourceStat Stat) OpenReadLinux(string fullPath)
     {
+        if (_failClosed) throw new UnauthorizedAccessException("The excluded file-source paths could not be verified.");
         var full = Path.GetFullPath(fullPath);
         if (!full.StartsWith('/')) throw new ArgumentException("An absolute path is required.", nameof(fullPath));
         var parts = full.Split('/', StringSplitOptions.RemoveEmptyEntries);
@@ -115,11 +106,8 @@ public sealed class FileSourcePolicy
                 current = next;
             }
             var name = parts[^1];
-            var entry = StatAt(current, name, AtSymlinkNoFollow);
-            RequireRegular(entry);
             prefix += "/" + name;
-            if (IsTextExcluded(prefix) || _identities.Contains(Identity(entry)))
-                throw new UnauthorizedAccessException("The path is excluded from the file source.");
+            if (IsTextExcluded(prefix)) throw new UnauthorizedAccessException("The path is excluded from the file source.");
             var descriptor = Unix.OpenAt(current, name, ReadOnlyFlags, 0);
             var handle = Unix.Wrap(descriptor);
             try
@@ -165,13 +153,13 @@ public sealed class FileSourcePolicy
             var prefix = entry[..^1];
             var parent = Path.GetDirectoryName(prefix.TrimEnd('/'));
             var leaf = Path.GetFileName(prefix.TrimEnd('/'));
-            if (string.IsNullOrEmpty(parent) || string.IsNullOrEmpty(leaf)) continue;
+            if (string.IsNullOrEmpty(parent) || string.IsNullOrEmpty(leaf) || !Directory.Exists(parent)) continue;
             foreach (var match in Directory.EnumerateDirectories(parent, leaf + "*"))
                 yield return match;
         }
     }
 
-    private static HashSet<(long Dev, long Ino)> IdentitiesOf(IEnumerable<string> paths)
+    private static (HashSet<(long Dev, long Ino)> Identities, bool FailClosed) IdentitiesOf(IEnumerable<string> paths)
     {
         var result = new HashSet<(long, long)>();
         foreach (var path in paths)
@@ -193,15 +181,16 @@ public sealed class FileSourcePolicy
                     current = next;
                 }
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { }
+            catch (UnauthorizedAccessException) { return ([], true); }
             finally { current?.Dispose(); }
         }
-        return result;
+        return (result, false);
     }
 
     private static Unix.Statx StatAt(SafeFileHandle directory, string name, int flags)
     {
-        if (Unix.StatX(directory, name, flags, StatxType, out var status) != 0)
+        if (Unix.StatX(directory, name, flags, StatxMask, out var status) != 0)
             throw Unix.MapError(Marshal.GetLastPInvokeError());
         return status;
     }
@@ -223,7 +212,7 @@ public sealed class FileSourcePolicy
     private static FileSourceStat StatOf(Unix.Statx status) => new(
         status.Size,
         DateTimeOffset.FromUnixTimeSeconds(status.MtimeSeconds).AddTicks(status.MtimeNanoseconds / 100),
-        (UnixFileMode)(status.Mode & 0x777));
+        (UnixFileMode)(status.Mode & 0x1FF));
 
     private static class Unix
     {
@@ -253,6 +242,7 @@ public sealed class FileSourcePolicy
         [DllImport("libc", EntryPoint = "open", SetLastError = true)] internal static extern int Open(string path, int flags, uint mode);
         [DllImport("libc", EntryPoint = "openat", SetLastError = true)] internal static extern int OpenAt(SafeFileHandle directory, string path, int flags, uint mode);
         [DllImport("libc", EntryPoint = "statx", SetLastError = true)] internal static extern int StatX(SafeFileHandle directory, string path, int flags, uint mask, out Statx status);
+        [DllImport("libc", EntryPoint = "faccessat", SetLastError = true)] internal static extern int FaccessAt(int directory, string path, int mode, int flags);
     }
 
     private static class Windows
