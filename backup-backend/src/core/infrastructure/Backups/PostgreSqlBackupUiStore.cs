@@ -26,7 +26,6 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
         public string? ReasonCode { get; init; }
         public long? SizeBytes { get; init; }
         public Guid? RunId { get; init; }
-        public BackupSkippedFiles? SkippedFiles { get; init; }
     }
 
     private static readonly SortMap<HistoryRow> HistorySorts = SortMap<HistoryRow>.Create()
@@ -52,14 +51,19 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
                 Result = occurrence.Outcome == BackupOccurrenceOutcome.SkippedOverlap ? "SkippedOverlap" : occurrence.Outcome == BackupOccurrenceOutcome.MissedGraceExpired ? "MissedGraceExpired" : occurrence.Outcome == BackupOccurrenceOutcome.MissedSuperseded ? "MissedSuperseded" : occurrence.Outcome == BackupOccurrenceOutcome.JobDisabled ? "JobDisabled" : occurrence.Outcome == BackupOccurrenceOutcome.AdmissionDenied ? "AdmissionDenied" : "SkippedNoChain",
                 ReasonCode = occurrence.Reason,
                 SizeBytes = null,
-                RunId = occurrence.RunId,
-                SkippedFiles = null
+                RunId = occurrence.RunId
             });
         IQueryable<HistoryRow> rows = filter.Result is null ? runs.Concat(occurrences)
             : BackupJobHistoryResults.Run.Contains(filter.Result) ? runs.Where(row => row.Result == filter.Result)
             : occurrences.Where(row => row.Result == filter.Result);
         var page = await rows.ApplySort(HistorySorts, filter.List, "at", row => row.Id).ToPagedResultAsync(filter.List, cancellationToken);
-        return new([.. page.Items.Select(row => new BackupJobHistoryItem(row.Id, row.IsRun, row.At, row.BackupType, row.Result, row.ReasonCode, row.SizeBytes, row.RunId, row.SkippedFiles.ToView()))],
+        var runIds = page.Items.Where(row => row.IsRun).Select(row => row.Id).ToArray();
+        var skippedByRun = await context.BackupRuns.AsNoTracking()
+            .Where(run => run.TenantId == tenantId && runIds.Contains(run.Id) && run.SkippedFiles != null)
+            .Select(run => new { run.Id, run.SkippedFiles })
+            .ToDictionaryAsync(run => run.Id, run => run.SkippedFiles, cancellationToken);
+        return new([.. page.Items.Select(row => new BackupJobHistoryItem(row.Id, row.IsRun, row.At, row.BackupType, row.Result, row.ReasonCode, row.SizeBytes, row.RunId,
+            row.IsRun && skippedByRun.TryGetValue(row.Id, out var skipped) ? skipped.ToView() : null))],
             page.TotalCount, page.Page, page.PageSize);
     }
     private static Expression<Func<BackupRun, HistoryRow>> RunHistoryProjection(PlatformDbContext context, TenantId tenantId)
@@ -74,8 +78,7 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
             ReasonCode = run.TerminalReason,
             SizeBytes = run.Status != BackupStatus.Succeeded ? null : context.BackupArtifacts.Where(artifact => artifact.TenantId == tenantId
                 && context.BackupRunAttempts.Any(attempt => attempt.Id == artifact.AttemptId && attempt.RunId == run.Id && attempt.Number == run.CurrentAttemptNumber)).Max(artifact => (long?)artifact.SizeBytes),
-            RunId = run.Id,
-            SkippedFiles = run.SkippedFiles
+            RunId = run.Id
         };
         var init = (MemberInitExpression)template.Body;
         var result = init.Bindings.OfType<MemberAssignment>().Single(binding => binding.Member.Name == nameof(HistoryRow.Result));
