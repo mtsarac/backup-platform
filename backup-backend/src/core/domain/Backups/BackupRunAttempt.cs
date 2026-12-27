@@ -183,6 +183,7 @@ public sealed class BackupRunAttempt : ITenantOwned
                 throw new ArgumentException("Destination outcome does not belong to this attempt.");
             _outcomes.Add(outcome);
         }
+        StagingNeededBytes = completion.StagingNeededBytes;
         _skippedFiles = completion.SkippedFiles;
         StagingAvailableBytes = completion.StagingAvailableBytes;
         FailureDetail = completion.FailureDetail;

@@ -292,6 +292,8 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
          join attempt in context.BackupRunAttempts.AsNoTracking() on new { artifact.AttemptId, artifact.TenantId } equals new { AttemptId = attempt.Id, attempt.TenantId }
          join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
          where artifact.TenantId == tenantId && run.JobId == jobId && run.Status == BackupStatus.Succeeded && run.SkippedFiles == null
+             && (artifact.RetentionPinnedAt != null || context.BackupRuns.Any(newer => newer.TenantId == tenantId && newer.JobId == jobId
+                 && newer.Status == BackupStatus.Succeeded && newer.SkippedFiles != null && newer.CreatedAt > run.CreatedAt))
              && (artifact.BackupFinishedAt ?? artifact.AcceptedAt) < periodStart
              && artifact.Replicas.Any(replica => replica.Status != BackupReplicaStatus.Deleted)
              && !context.BackupRuns.Any(newer => newer.TenantId == tenantId && newer.JobId == jobId

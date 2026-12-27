@@ -4341,7 +4341,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Fark veya işlem günlüğü yedekleri için tam yedek zamanlaması açık olmalı.": { tr: "Fark veya işlem günlüğü yedekleri için tam yedek zamanlaması açık olmalı.", en: "An enabled full backup schedule is required for differential or transaction log backups." },
   "Her gün {0}": { tr: "Her gün {0}", en: "Every day at {0}" },
   "Seçili günler {0}": { tr: "Seçili günler {0}", en: "Selected days at {0}" },
-<<<<<<< HEAD
   "{0} boş / {1} toplam": { tr: "{0} boş / {1} toplam", en: "{0} free / {1} total" },
   "Bir klasör adı girin.": { tr: "Bir klasör adı girin.", en: "Enter a folder name." },
   "Yalnızca klasör adı girin; yol ayırıcı karakter kullanılamaz.": { tr: "Yalnızca klasör adı girin; yol ayırıcı karakter kullanılamaz.", en: "Enter only a folder name; path separators are not allowed." },
