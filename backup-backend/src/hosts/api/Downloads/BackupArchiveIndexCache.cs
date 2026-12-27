@@ -2,10 +2,12 @@ using System.Collections.Concurrent;
 
 namespace BackupPlatform.Api.Downloads;
 
-public sealed class BackupArchiveIndexCache(long maxBytes = BackupArchiveLimits.CacheBytes, TimeSpan? ttl = null)
+public sealed class BackupArchiveIndexCache(long maxBytes = BackupArchiveLimits.CacheBytes, TimeSpan? ttl = null, TimeSpan? negativeTtl = null)
 {
     private readonly TimeSpan _ttl = ttl ?? BackupArchiveLimits.CacheTtl;
+    private readonly TimeSpan _negativeTtl = negativeTtl ?? TimeSpan.FromSeconds(60);
     private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, NegativeEntry> _negative = new(StringComparer.Ordinal);
     private readonly object _sync = new();
 
     public long TotalBytes { get; private set; }
@@ -29,42 +31,85 @@ public sealed class BackupArchiveIndexCache(long maxBytes = BackupArchiveLimits.
         ArgumentNullException.ThrowIfNull(loader);
         var now = DateTimeOffset.UtcNow;
         EvictExpired(now);
-        var task = _entries.GetOrAdd(key, _ => new Entry(new Lazy<Task<BackupArchiveIndex>>(() => loader(CancellationToken.None)), now, 0));
-        try
+        if (_negative.TryGetValue(key, out var negative))
         {
-            var index = await task.Load.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (negative.ExpiresAt > now) throw new BackupArchiveException(negative.Code);
+            _negative.TryRemove(new KeyValuePair<string, NegativeEntry>(key, negative));
+        }
+
+        Entry? created = null;
+        var entry = _entries.GetOrAdd(key, _ =>
+        {
+            created = new Entry(new Lazy<Task<BackupArchiveIndex>>(() => RunLoadAsync(key, loader)), now, 0);
+            return created;
+        });
+
+        async Task<BackupArchiveIndex> RunLoadAsync(string entryKey, Func<CancellationToken, Task<BackupArchiveIndex>> loadFn)
+        {
+            try
+            {
+                var loaded = await loadFn(CancellationToken.None).ConfigureAwait(false);
+                lock (_sync)
+                {
+                    if (_entries.TryGetValue(entryKey, out var current))
+                    {
+                        current.Bytes = loaded.MemoryBytes;
+                        current.LastUsed = DateTimeOffset.UtcNow;
+                    }
+                    TotalBytes = _entries.Values.Sum(item => item.Bytes);
+                    while (TotalBytes > maxBytes)
+                    {
+                        var oldest = _entries.Where(item => item.Value.Load.IsValueCreated && item.Value.Load.Value.IsCompletedSuccessfully)
+                            .OrderBy(item => item.Value.LastUsed).FirstOrDefault();
+                        if (oldest.Key is null) break;
+                        if (_entries.TryRemove(oldest.Key, out var removed)) TotalBytes -= removed.Bytes;
+                    }
+                }
+                return loaded;
+            }
+            catch (BackupArchiveException exception) when (exception.Code is "backup_too_large_to_browse" or "archive_damaged")
+            {
+                _negative[entryKey] = new NegativeEntry(exception.Code, DateTimeOffset.UtcNow + _negativeTtl);
+                RemoveEntry(entryKey);
+                throw;
+            }
+            catch
+            {
+                RemoveEntry(entryKey);
+                throw;
+            }
+        }
+
+        void RemoveEntry(string entryKey)
+        {
             lock (_sync)
             {
-                task.Bytes = index.MemoryBytes;
-                task.LastUsed = DateTimeOffset.UtcNow;
-                TotalBytes = _entries.Values.Sum(item => item.Bytes);
-                while (TotalBytes > maxBytes)
+                if (_entries.TryGetValue(entryKey, out var current) && (created is null || ReferenceEquals(current, created)))
                 {
-                    var oldest = _entries.Where(item => item.Value.Load.IsValueCreated && item.Value.Load.Value.IsCompletedSuccessfully)
-                        .OrderBy(item => item.Value.LastUsed).FirstOrDefault();
-                    if (oldest.Key is null) break;
-                    if (_entries.TryRemove(oldest.Key, out var removed)) TotalBytes -= removed.Bytes;
+                    if (_entries.TryRemove(new KeyValuePair<string, Entry>(entryKey, current))) TotalBytes -= current.Bytes;
                 }
             }
-            return index;
         }
-        catch
-        {
-            if (task.Load.IsValueCreated && (task.Load.Value.IsFaulted || task.Load.Value.IsCanceled))
-                _entries.TryRemove(new KeyValuePair<string, Entry>(key, task));
-            throw;
-        }
+
+        return await entry.Load.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private void EvictExpired(DateTimeOffset now)
     {
         lock (_sync)
         {
-            var expired = _entries.Where(item => now - item.Value.LastUsed > _ttl).Select(item => item.Key).ToArray();
+            var expired = _entries
+                .Where(item => item.Value.Load.IsValueCreated && item.Value.Load.Value.IsCompleted && now - item.Value.LastUsed > _ttl)
+                .Select(item => item.Key)
+                .ToArray();
             foreach (var key in expired)
             {
                 if (_entries.TryRemove(key, out var removed)) TotalBytes -= removed.Bytes;
             }
+        }
+        foreach (var item in _negative)
+        {
+            if (item.Value.ExpiresAt <= now) _negative.TryRemove(item);
         }
     }
 
@@ -74,4 +119,6 @@ public sealed class BackupArchiveIndexCache(long maxBytes = BackupArchiveLimits.
         public DateTimeOffset LastUsed { get; set; } = lastUsed;
         public long Bytes { get; set; } = bytes;
     }
+
+    private sealed record NegativeEntry(string Code, DateTimeOffset ExpiresAt);
 }

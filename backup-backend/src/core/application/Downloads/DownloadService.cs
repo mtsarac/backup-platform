@@ -16,7 +16,7 @@ public sealed record DownloadAvailability(bool Available, string? Reason, IReadO
     string Format = BackupArtifact.PlainFormat);
 public sealed record PrepareDownloadRequest(Guid? ReplicaId = null, bool Decrypt = false, Guid? ShareId = null,
     IReadOnlyList<string>? Paths = null);
-public sealed record PreparedDownload(Guid SessionId, string DownloadUrl, string Filename, string Checksum, long SizeBytes, bool Decrypted = false, bool Direct = false, int? FileCount = null);
+public sealed record PreparedDownload(Guid SessionId, string DownloadUrl, string Filename, string Checksum, long SizeBytes, bool Decrypted = false, bool Direct = false, int? FileCount = null, int SkippedEntries = 0);
 public sealed record DownloadStatus(Guid SessionId, string State, string? FailureCode, long TransferredBytes);
 public sealed class DownloadUnavailableException(string code) : Exception("The backup cannot be downloaded.") { public string Code { get; } = code; }
 
@@ -42,7 +42,8 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
     }
 
     public async Task<PreparedDownload?> PrepareAsync(TenantId tenantId, Guid artifactId, Guid userId, PrepareDownloadRequest request, CancellationToken cancellationToken,
-        string? filenameOverride = null, IReadOnlyDictionary<string, object?>? selectionDetails = null, int? fileCount = null)
+        string? filenameOverride = null, IReadOnlyDictionary<string, object?>? selectionDetails = null, int? fileCount = null,
+        string? selectedPathsJson = null, string? selectedPathsSalt = null)
     {
         DownloadAuthorizationResult? auth = null;
         if (centralAuth is not null)
@@ -50,7 +51,7 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
             auth = await centralAuth.EvaluateDownloadAccessAsync(new UserId(userId), tenantId, artifactId, request.ShareId, cancellationToken);
             if (!auth.Authorized)
             {
-                await store.RecordRefusalAsync(new DownloadRefusalCommand(tenantId, artifactId, userId, request.ShareId, auth.RefusalReason ?? "forbidden", time.GetUtcNow(), auth.IsPlatformAdmin), cancellationToken);
+                await store.RecordRefusalAsync(new DownloadRefusalCommand(tenantId, artifactId, userId, auth.AuthorizedShareId, auth.RefusalReason ?? "forbidden", time.GetUtcNow(), auth.IsPlatformAdmin), cancellationToken);
                 throw new DownloadUnavailableException(auth.RefusalReason ?? "forbidden");
             }
         }
@@ -61,7 +62,7 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
         BackupArtifact? artifact = null;
         async Task<PreparedDownload?> RefuseAsync(string reason)
         {
-            await store.RecordRefusalAsync(new DownloadRefusalCommand(tenantId, artifactId, userId, auth?.AuthorizedShareId ?? request.ShareId, reason, time.GetUtcNow(), auth?.IsPlatformAdmin == true), cancellationToken);
+            await store.RecordRefusalAsync(new DownloadRefusalCommand(tenantId, artifactId, userId, auth is not null ? auth.AuthorizedShareId : request.ShareId, reason, time.GetUtcNow(), auth?.IsPlatformAdmin == true), cancellationToken);
             throw new DownloadUnavailableException(reason);
         }
         if (decrypt)
@@ -89,7 +90,7 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
         var extension = availability.Engine switch { DatabaseEngines.PostgreSql => "dump", DatabaseEngines.MsSql => "bak", DatabaseEngines.FileSystem => "zip", _ => "bin" };
         var filename = filenameOverride ?? $"backup-{artifactId:N}.{extension}" + (availability.Format == BackupArtifact.BpeFormat && !decrypt ? ".bpe" : string.Empty);
         var session = await store.CreateAsync(new DownloadCreateCommand(tenantId, artifactId, selected.ReplicaId, userId, filename, time.GetUtcNow(), SessionLifetime,
-            decrypt, directAgent, auth is not null ? auth.AuthorizedShareId : request.ShareId, selectionDetails, request.Paths is not null), cancellationToken);
+            decrypt, directAgent, auth is not null ? auth.AuthorizedShareId : request.ShareId, selectionDetails, request.Paths is not null, selectedPathsJson, selectedPathsSalt), cancellationToken);
         if (session is null) throw new DownloadUnavailableException("replica_unavailable");
         var url = $"/api/tenants/{tenantId.Value}/backup-artifacts/{artifactId}/downloads/{session.Id}/content";
         return new PreparedDownload(session.Id, url, filename, decrypt && request.Paths is null ? artifact.SourceChecksum : session.Checksum,

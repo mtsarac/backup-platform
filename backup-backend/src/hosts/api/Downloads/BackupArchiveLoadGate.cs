@@ -18,7 +18,7 @@ public sealed class BackupArchiveLoadGate
         {
             await tenant.WaitAsync(linked.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             throw new BackupArchiveException("try_again_later");
         }
@@ -26,18 +26,23 @@ public sealed class BackupArchiveLoadGate
         {
             await _global.WaitAsync(linked.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
             tenant.Release();
-            throw new BackupArchiveException("try_again_later");
+            if (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+                throw new BackupArchiveException("try_again_later");
+            throw;
         }
         return new Lease(tenant, _global);
     }
 
     private sealed class Lease(SemaphoreSlim tenant, SemaphoreSlim global) : IDisposable
     {
+        private int _disposed;
+
         public void Dispose()
         {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
             global.Release();
             tenant.Release();
         }

@@ -9,6 +9,7 @@ using BackupPlatform.Encryption;
 
 namespace BackupPlatform.UnitTests.Downloads;
 
+[Collection("ArchiveScale")]
 public sealed class BackupArchiveScaleTests
 {
     private static readonly RSA Key = RSA.Create(4096);

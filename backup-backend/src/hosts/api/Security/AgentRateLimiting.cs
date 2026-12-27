@@ -15,7 +15,8 @@ public sealed class AgentRateLimitOptions
     public int HeartbeatPerAgent { get; init; } = 12;
     public int PollPerAgent { get; init; } = 20;
     public int DiscoveryPerAgent { get; init; } = 8;
-    public int BrowsePerUser { get; init; } = 60;
+    public int BrowsePerUser { get; init; } = 240;
+    public int DownloadPreparePerUser { get; init; } = 60;
     public int ConnectPerAgent { get; init; } = 20;
     public int PasskeyLoginOptionsPerClient { get; init; } = 30;
     public int DemoRequestsPerClient { get; init; } = 5;
@@ -28,6 +29,7 @@ public sealed class AgentRateLimitOptions
         public const string Poll = "agent-poll";
         public const string Discovery = "agent-discovery";
         public const string Browse = "tenant-file-browse";
+        public const string DownloadPrepare = "tenant-download-prepare";
         public const string Connect = "agent-connect";
         public const string PasskeyLoginOptions = "passkey-login-options";
         public const string DemoRequests = "demo-requests";
@@ -136,10 +138,18 @@ public static class AgentRateLimiting
             options.AddPolicy(AgentRateLimitOptions.Policies.Browse, context =>
             {
                 var limits = context.RequestServices.GetRequiredService<AgentRateLimitOptions>();
-                var tenant = context.Request.RouteValues["tenantId"]?.ToString() ?? string.Empty;
+                var tenant = ResolvedTenantKey(context);
                 var user = context.User.Identity?.IsAuthenticated == true ? context.User.Claims.FirstOrDefault(c => c.Type == System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "anon" : "anon";
                 return RateLimitPartition.GetSlidingWindowLimiter($"browse:{tenant}:{user}",
                     _ => Window(limits, limits.BrowsePerUser));
+            });
+            options.AddPolicy(AgentRateLimitOptions.Policies.DownloadPrepare, context =>
+            {
+                var limits = context.RequestServices.GetRequiredService<AgentRateLimitOptions>();
+                var tenant = ResolvedTenantKey(context);
+                var user = context.User.Identity?.IsAuthenticated == true ? context.User.Claims.FirstOrDefault(c => c.Type == System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "anon" : "anon";
+                return RateLimitPartition.GetSlidingWindowLimiter($"download-prepare:{tenant}:{user}",
+                    _ => Window(limits, limits.DownloadPreparePerUser));
             });
             AddPerAgentPolicy(options, AgentRateLimitOptions.Policies.Connect, limits => limits.ConnectPerAgent);
             options.AddPolicy(AgentRateLimitOptions.Policies.PasskeyLoginOptions, context =>
@@ -157,7 +167,7 @@ public static class AgentRateLimiting
             options.AddPolicy(AgentRateLimitOptions.Policies.DeletionCheck, context =>
             {
                 var limits = context.RequestServices.GetRequiredService<AgentRateLimitOptions>();
-                return RateLimitPartition.GetConcurrencyLimiter(context.Request.RouteValues["tenantId"]?.ToString() ?? string.Empty,
+                return RateLimitPartition.GetConcurrencyLimiter(ResolvedTenantKey(context),
                     _ => new ConcurrencyLimiterOptions
                     {
                         PermitLimit = limits.ParallelDeletionChecksPerTenant,
@@ -185,6 +195,13 @@ public static class AgentRateLimiting
             Action = AgentErrorActions.RetryLater,
             RetryAfterSeconds = seconds
         }, cancellationToken);
+    }
+
+    private static string ResolvedTenantKey(HttpContext context)
+    {
+        var resolved = context.RequestServices.GetService<BackupPlatform.Application.Tenancy.ITenantContext>()?.TenantId;
+        if (resolved is not null) return resolved.Value.ToString("N");
+        return Guid.TryParse(context.Request.RouteValues["tenantId"]?.ToString(), out var parsed) ? parsed.ToString("N") : string.Empty;
     }
 
     private static void AddPerAgentPolicy(RateLimiterOptions options, string name, Func<AgentRateLimitOptions, int> permits) =>

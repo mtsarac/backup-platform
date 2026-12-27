@@ -47,43 +47,6 @@ public static class BackupArchiveAccess
         return (artifact, replica, provider, encrypted);
     }
 
-    public static async Task<BackupArchiveIndex> LoadIndexAsync(
-        TenantId tenantId, BackupArtifact artifact, BackupReplica replica, bool encrypted,
-        BackupArchiveIndexCache cache, BackupArchiveLoadGate gate, IServiceScopeFactory scopes, CancellationToken cancellationToken)
-    {
-        var key = CacheKey(tenantId, artifact.Id, replica.Checksum);
-        return await cache.GetOrLoadAsync(key, async _ =>
-        {
-            using var loadLease = await gate.EnterAsync(tenantId.Value.ToString("N"), CancellationToken.None).ConfigureAwait(false);
-            using var scope = scopes.CreateScope();
-            var services = scope.ServiceProvider;
-            var workspaceLease = await services.GetRequiredService<IWorkspaceOperationGate>()
-                .TryEnterAsync(tenantId, CancellationToken.None).ConfigureAwait(false);
-            if (workspaceLease is null) throw new BackupArchiveException("storage_moving");
-            await using (workspaceLease)
-            {
-                var provider = services.GetRequiredService<IBackupStorageResolver>()
-                    .Resolve(tenantId, replica.StorageProvider, replica.StorageTarget);
-                if (provider is null || !provider.Capabilities.Supports(StorageCapabilityIds.Read))
-                    throw new BackupArchiveException("replica_unavailable");
-                var keys = services.GetService<ITenantWrapKeyStore>();
-                if (encrypted && (keys is null || artifact.EncryptionKeyId is not { } keyId || artifact.EncryptionKeyVersion is not { } version
-                    || artifact.EncryptionWrappedDekBase64 is null
-                    || !await keys.OwnsKeyAsync(tenantId, keyId, version, CancellationToken.None).ConfigureAwait(false)))
-                {
-                    throw new BackupArchiveException("key_unavailable");
-                }
-                await using var source = await provider.OpenReadAsync(new StorageObjectKey(replica.Key), CancellationToken.None).ConfigureAwait(false);
-                return await BackupArchive.LoadIndexAsync(source, encrypted, Unwrap(keys), CancellationToken.None).ConfigureAwait(false);
-            }
-        }, cancellationToken).ConfigureAwait(false);
-
-        Func<IReadOnlyList<BpeRecipientEntry>, CancellationToken, Task<byte[]>>? Unwrap(ITenantWrapKeyStore? keys) => encrypted
-            ? (_, token) => (keys ?? throw new TenantWrapKeyUnavailableException()).UnwrapDekAsync(tenantId, "browse", artifact.Id,
-                artifact.EncryptionKeyId!, Convert.FromBase64String(artifact.EncryptionWrappedDekBase64!), token)
-            : null;
-    }
-
     public static IResult Error(BackupArchiveException exception) => exception.Code switch
     {
         "artifact_not_found" or "path_not_found" => Results.NotFound(new { error = exception.Code }),

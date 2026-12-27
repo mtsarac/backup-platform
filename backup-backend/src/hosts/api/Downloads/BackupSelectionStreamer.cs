@@ -60,7 +60,7 @@ public sealed class BackupSelectionStreamer
         foreach (var path in reader.Index.FolderPaths(selection.Paths))
         {
             BackupArchiveIndex.ValidatePath(path);
-            await writer.AddDirectoryAsync(path).ConfigureAwait(false);
+            await writer.AddDirectoryAsync(path, reader.Index.GetModifiedUtc(path)).ConfigureAwait(false);
         }
         foreach (var file in selection.Files)
         {
@@ -68,7 +68,7 @@ public sealed class BackupSelectionStreamer
             declared += file.SizeBytes + file.Path.Length + 128;
             if (declared > limit) throw new BackupArchiveException("selection_too_large");
             await using var content = await reader.OpenFileAsync(file.Path, cancellationToken).ConfigureAwait(false);
-            await writer.AddFileAsync(file.Path, content, file.SizeBytes).ConfigureAwait(false);
+            await writer.AddFileAsync(file.Path, content, file.SizeBytes, file.ModifiedUtc).ConfigureAwait(false);
         }
         await writer.FinishAsync().ConfigureAwait(false);
         await output.FlushAsync(cancellationToken).ConfigureAwait(false);

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using BackupPlatform.Encryption;
 
 namespace BackupPlatform.Api.Downloads;
 
@@ -21,8 +22,15 @@ public sealed class BackupArchiveReader : IAsyncDisposable
         var file = Index.GetFile(normalized) ?? throw new BackupArchiveException("path_not_found");
         var record = Index.GetZipRecord(normalized);
         if (record.UncompressedSize != file.SizeBytes) throw new BackupArchiveException("archive_damaged");
-        var content = await ZipDirectory.OpenContentAsync(_plain, record, cancellationToken).ConfigureAwait(false);
-        return new VerifiedContentStream(content, file.SizeBytes, file.Sha256);
+        try
+        {
+            var content = await ZipDirectory.OpenContentAsync(_plain, record, cancellationToken).ConfigureAwait(false);
+            return new VerifiedContentStream(content, file.SizeBytes, file.Sha256);
+        }
+        catch (BpeFormatException)
+        {
+            throw new BackupArchiveException("integrity_mismatch");
+        }
     }
 
     public async ValueTask DisposeAsync()
@@ -60,7 +68,15 @@ public sealed class VerifiedContentStream : Stream
         if (_verified) return 0;
         if (_expectedSize == 0) { Verify(); return 0; }
         if (_read == _expectedSize) return 0;
-        var read = await _inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+        int read;
+        try
+        {
+            read = await _inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+        }
+        catch (BpeFormatException)
+        {
+            throw new BackupArchiveException("integrity_mismatch");
+        }
         if (read == 0)
         {
             Verify();
@@ -100,12 +116,17 @@ public sealed class VerifiedContentStream : Stream
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) _inner.Dispose();
+        if (disposing)
+        {
+            _hash.Dispose();
+            _inner.Dispose();
+        }
         base.Dispose(disposing);
     }
 
     public override async ValueTask DisposeAsync()
     {
+        _hash.Dispose();
         await _inner.DisposeAsync().ConfigureAwait(false);
         GC.SuppressFinalize(this);
     }

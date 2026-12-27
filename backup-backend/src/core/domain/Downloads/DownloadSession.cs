@@ -11,7 +11,8 @@ public sealed class DownloadSession : ITenantOwned
 {
     private DownloadSession() { TenantId = null!; StorageProvider = null!; StorageTarget = null!; Key = null!; Checksum = null!; Filename = null!; }
     public DownloadSession(Guid id, BackupArtifact artifact, BackupReplica replica, Guid userId, string filename, DateTimeOffset now, TimeSpan lifetime,
-        bool decrypted = false, Guid? directAgentId = null, Guid? shareId = null, bool isSelection = false)
+        bool decrypted = false, Guid? directAgentId = null, Guid? shareId = null, bool isSelection = false,
+        string? selectedPathsJson = null, string? selectedPathsSalt = null)
     {
         if (decrypted && artifact.Format != BackupArtifact.BpeFormat)
             throw new ArgumentException("Only an encrypted artifact can be downloaded decrypted.");
@@ -21,6 +22,7 @@ public sealed class DownloadSession : ITenantOwned
             artifact.ChecksumAlgorithm != "sha256") throw new ArgumentException("The replica cannot be downloaded.");
         Id = id; TenantId = artifact.TenantId; ArtifactId = artifact.Id; ReplicaId = replica.Id; UserId = userId;
         Decrypted = decrypted; ShareId = shareId; IsSelection = isSelection;
+        SelectedPathsJson = selectedPathsJson; SelectedPathsSalt = selectedPathsSalt;
         if (directAgentId == Guid.Empty || directAgentId is not null && !StorageProviderTypes.AgentTransfer(replica.StorageProvider))
             throw new ArgumentException("A direct executor is only valid for external storage.");
         AgentId = replica.ExecutionLocation == BackupStorageExecutionLocation.Agent ? replica.OwningAgentId : directAgentId;
@@ -37,6 +39,8 @@ public sealed class DownloadSession : ITenantOwned
     public Guid? ShareId { get; private set; }
     public bool Decrypted { get; private set; }
     public bool IsSelection { get; private set; }
+    public string? SelectedPathsJson { get; private set; }
+    public string? SelectedPathsSalt { get; private set; }
     public Guid? AgentId { get; private set; }
     public string StorageProvider { get; private set; }
     public string StorageTarget { get; private set; }
@@ -65,7 +69,7 @@ public sealed class DownloadSession : ITenantOwned
             (State == DownloadState.Preparing && state is DownloadState.Preparing or DownloadState.Ready) ||
             (State == DownloadState.Ready && state == DownloadState.Streaming) ||
             (State == DownloadState.Streaming && state is DownloadState.Streaming or DownloadState.Completed);
-        if (!allowed || (state == DownloadState.Completed && bytes != SizeBytes)) return false;
+        if (!allowed || (state == DownloadState.Completed && !IsSelection && bytes != SizeBytes)) return false;
         if ((state is DownloadState.Preparing or DownloadState.Streaming) && (owner is null || leaseDuration is null || leaseDuration <= TimeSpan.Zero)) return false;
         State = state; TransferredBytes = bytes; FailureCode = failureCode;
         LeaseOwner = state == DownloadState.Ready || IsTerminal ? null : owner;

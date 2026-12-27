@@ -26,13 +26,14 @@ public static class BackupFileBrowseEndpoints
 
     private static async Task<IResult> ListAsync(Guid artifactId, BackupFileListRequest request, HttpContext http, ITenantContext tenant, ICurrentUser user,
         ICentralAuthorizationService centralAuth, IDownloadStore store, IBackupStorageResolver storage, ITenantWrapKeyStore? keys,
-        BackupArchiveIndexCache cache, BackupArchiveLoadGate loadGate, IServiceScopeFactory scopes, IWorkspaceOperationGate gate, ILogger<BackupArchiveReader> logger, CancellationToken cancellationToken)
+        BackupArchiveIndexService indexService, IWorkspaceOperationGate gate, ILogger<BackupArchiveReader> logger, CancellationToken cancellationToken)
     {
         var tenantId = tenant.TenantId!;
         var userId = user.UserId!.Value;
         if (!await centralAuth.EvaluateContentAccessAsync(new UserId(userId), tenantId, cancellationToken).ConfigureAwait(false))
         {
-            await store.RecordRefusalAsync(new DownloadRefusalCommand(tenantId, artifactId, userId, null, "forbidden", DateTimeOffset.UtcNow), cancellationToken).ConfigureAwait(false);
+            var isPlatformAdmin = await centralAuth.IsPlatformAdminAsync(new UserId(userId), cancellationToken).ConfigureAwait(false);
+            await store.RecordRefusalAsync(new DownloadRefusalCommand(tenantId, artifactId, userId, null, "forbidden", DateTimeOffset.UtcNow, isPlatformAdmin), cancellationToken).ConfigureAwait(false);
             return Results.Json(new { error = "forbidden" }, statusCode: StatusCodes.Status403Forbidden);
         }
         var workspaceLease = await gate.TryEnterAsync(tenantId, cancellationToken).ConfigureAwait(false);
@@ -43,8 +44,8 @@ public static class BackupFileBrowseEndpoints
             {
                 var (artifact, replica, _, encrypted) = await BackupArchiveAccess.ResolveAsync(
                     tenantId, artifactId, store, storage, keys, cancellationToken).ConfigureAwait(false);
-                var index = await BackupArchiveAccess.LoadIndexAsync(
-                    tenantId, artifact, replica, encrypted, cache, loadGate, scopes, cancellationToken).ConfigureAwait(false);
+                var index = await indexService.GetOrLoadAsync(
+                    tenantId, artifact, replica, encrypted, cancellationToken).ConfigureAwait(false);
                 return Results.Ok(index.List(request));
             }
             catch (BackupArchiveException exception)

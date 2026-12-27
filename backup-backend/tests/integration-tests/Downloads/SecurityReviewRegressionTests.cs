@@ -3,6 +3,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using BackupPlatform.Application.Downloads;
 using BackupPlatform.Domain.Downloads;
 using Microsoft.EntityFrameworkCore;
@@ -80,20 +81,61 @@ public sealed class SecurityReviewRegressionTests(PostgreSqlFixture fixture) : I
     }
 
     [Fact]
-    public async Task H1_PlatformAuditNeverContainsSelectedPaths()
+    public async Task H1_PlatformAuditAndIntegrityNeverExposeSelectedPathsForSingleOrMultiSelection()
     {
         await using var scenario = await FileBackupScenario.CreateAsync(fixture, true, 128);
-        using var prepared = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads",
+        using var singlePrepared = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads",
             new { paths = new[] { "Muhasebe/rapor-ozel.txt" } });
-        Assert.Equal(HttpStatusCode.OK, prepared.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, singlePrepared.StatusCode);
+        var singleSessionId = AgentWorld.ReadJson(singlePrepared).GetProperty("sessionId").GetGuid();
+
+        using var multiPrepared = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads",
+            new { paths = new[] { "Muhasebe", "root.txt" } });
+        Assert.Equal(HttpStatusCode.OK, multiPrepared.StatusCode);
+        var multiSessionId = AgentWorld.ReadJson(multiPrepared).GetProperty("sessionId").GetGuid();
+
         using var audit = await scenario.PlatformAdmin.GetAsync("/api/platform/audit?action=download.requested&pageSize=50");
         Assert.Equal(HttpStatusCode.OK, audit.StatusCode);
         var json = await audit.Content.ReadAsStringAsync();
-        Assert.DoesNotContain("Muhasebe/rapor-ozel.txt", json);
-        Assert.DoesNotContain("selectedPaths", json);
+        Assert.DoesNotContain("Muhasebe", json);
+        Assert.DoesNotContain("rapor-ozel.txt", json);
+        Assert.DoesNotContain("root.txt", json);
+        Assert.DoesNotContain("selectedPathsSalt", json);
+        Assert.DoesNotContain("selectedPathsJson", json);
         using var document = JsonDocument.Parse(json);
         var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
         Assert.Contains(items, item => item.GetProperty("details").TryGetProperty("selectedFileCount", out var count) && count.GetInt32() == 1);
+
+        using var search = await scenario.PlatformAdmin.GetAsync("/api/platform/audit?search=rapor-ozel&pageSize=50");
+        Assert.Equal(HttpStatusCode.OK, search.StatusCode);
+        var searchJson = await search.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("rapor-ozel", searchJson);
+        Assert.Empty(JsonDocument.Parse(searchJson).RootElement.GetProperty("items").EnumerateArray());
+
+        using var integrity = await scenario.PlatformAdmin.GetAsync("/api/platform/audit/integrity?limit=1000");
+        Assert.Equal(HttpStatusCode.OK, integrity.StatusCode);
+        var integrityJson = await integrity.Content.ReadAsStringAsync();
+        using var integrityDoc = JsonDocument.Parse(integrityJson);
+        var payloads = integrityDoc.RootElement.GetProperty("events").EnumerateArray()
+            .Select(ev => System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(ev.GetProperty("canonicalPayloadBase64").GetString()!)))
+            .ToArray();
+        foreach (var payload in payloads)
+        {
+            Assert.DoesNotContain("rapor-ozel.txt", payload);
+            Assert.DoesNotContain("root.txt", payload);
+            Assert.DoesNotContain("Muhasebe", payload);
+            Assert.DoesNotContain("selectedPathsSalt", payload);
+        }
+
+        var singleSession = (await scenario.Store().GetAsync(scenario.TenantId, singleSessionId, default))!;
+        Assert.NotNull(singleSession.SelectedPathsJson);
+        Assert.NotNull(singleSession.SelectedPathsSalt);
+        var expectedHash = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{singleSession.SelectedPathsSalt}:{singleSession.SelectedPathsJson}")));
+        Assert.Contains(payloads, payload => payload.Contains(expectedHash, StringComparison.Ordinal) && payload.Contains(singleSessionId.ToString("D"), StringComparison.Ordinal));
+
+        var multiSession = (await scenario.Store().GetAsync(scenario.TenantId, multiSessionId, default))!;
+        Assert.NotNull(multiSession.SelectedPathsJson);
+        Assert.NotNull(multiSession.SelectedPathsSalt);
     }
 
     [Fact]
@@ -135,6 +177,131 @@ public sealed class SecurityReviewRegressionTests(PostgreSqlFixture fixture) : I
         using var after = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/files/list", new { path = "" });
         Assert.Equal(HttpStatusCode.Conflict, after.StatusCode);
         Assert.Equal("replica_unavailable", AgentWorld.ReadJson(after).GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task H3_FlippedCiphertextByteReturnsIntegrityMismatchOverHttp()
+    {
+        await using var scenario = await FileBackupScenario.CreateAsync(fixture, true, 128);
+        using var whole = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads", new { decrypt = true });
+        Assert.Equal(HttpStatusCode.OK, whole.StatusCode);
+        var session = AgentWorld.ReadJson(whole);
+        var stored = await File.ReadAllBytesAsync(scenario.Backup.FilePath);
+        stored[^1] ^= 1;
+        await File.WriteAllBytesAsync(scenario.Backup.FilePath, stored);
+        using var content = await scenario.Admin.GetAsync(session.GetProperty("downloadUrl").GetString()!);
+        Assert.Equal(HttpStatusCode.Conflict, content.StatusCode);
+        Assert.Equal("integrity_mismatch", AgentWorld.ReadJson(content).GetProperty("error").GetString());
+        using var list = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/files/list", new { path = "" });
+        Assert.Equal(HttpStatusCode.Conflict, list.StatusCode);
+        Assert.Equal("integrity_mismatch", AgentWorld.ReadJson(list).GetProperty("error").GetString());
+        var storedSession = (await scenario.Store().GetAsync(scenario.TenantId, session.GetProperty("sessionId").GetGuid(), default))!;
+        Assert.Equal(DownloadState.Failed, storedSession.State);
+        Assert.Equal("integrity_mismatch", storedSession.FailureCode);
+    }
+
+    [Fact]
+    public async Task M4_CompletedAuditContainsActualSelectionSentBytes()
+    {
+        await using var scenario = await FileBackupScenario.CreateAsync(fixture, true, 128);
+        using var prepared = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads",
+            new { paths = new[] { "Muhasebe/rapor.txt" } });
+        Assert.Equal(HttpStatusCode.OK, prepared.StatusCode);
+        var session = AgentWorld.ReadJson(prepared);
+        var sessionId = session.GetProperty("sessionId").GetGuid();
+        using var content = await scenario.Admin.GetAsync(session.GetProperty("downloadUrl").GetString()!);
+        Assert.Equal(scenario.RaporBytes, await content.Content.ReadAsByteArrayAsync());
+        await using var context = fixture.CreatePlatformContext();
+        var audit = await context.AuditEvents.AsNoTracking()
+            .SingleAsync(item => item.TargetType == "download" && item.TargetId == sessionId.ToString("D") && item.Action == "download.completed");
+        using var details = JsonDocument.Parse(audit.DetailsJson);
+        Assert.Equal(scenario.RaporBytes.LongLength, details.RootElement.GetProperty("sentBytes").GetInt64());
+        Assert.Equal(scenario.RaporBytes.LongLength, details.RootElement.GetProperty("bytesTransferred").GetInt64());
+
+        using var statusResponse = await scenario.Admin.GetAsync(scenario.ArtifactPath + $"/downloads/{sessionId:D}");
+        Assert.Equal(HttpStatusCode.OK, statusResponse.StatusCode);
+        Assert.Equal(scenario.RaporBytes.LongLength, AgentWorld.ReadJson(statusResponse).GetProperty("transferredBytes").GetInt64());
+    }
+
+    [Fact]
+    public async Task H4_ThirdParallelSelectionDownloadReturns429WithoutDestroyingSession()
+    {
+        await using var scenario = await FileBackupScenario.CreateAsync(fixture, true, 128);
+        using var prepared = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads",
+            new { paths = new[] { "Muhasebe/rapor.txt" } });
+        Assert.Equal(HttpStatusCode.OK, prepared.StatusCode);
+        var session = AgentWorld.ReadJson(prepared);
+        var sessionId = session.GetProperty("sessionId").GetGuid();
+        var url = session.GetProperty("downloadUrl").GetString()!;
+        var storedBefore = (await scenario.Store().GetAsync(scenario.TenantId, sessionId, default))!;
+        var registry = scenario.World.Factory.Services.GetRequiredService<BackupPlatform.Api.Downloads.BackupSelectionRegistry>();
+        Assert.True(registry.TryEnterStream(storedBefore.UserId, scenario.TenantId));
+        Assert.True(registry.TryEnterStream(storedBefore.UserId, scenario.TenantId));
+        try
+        {
+            using var third = await scenario.Admin.GetAsync(url);
+            Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+            Assert.Equal("too_many_downloads", AgentWorld.ReadJson(third).GetProperty("error").GetString());
+
+            var stored = (await scenario.Store().GetAsync(scenario.TenantId, sessionId, default))!;
+            Assert.Equal(DownloadState.Ready, stored.State);
+        }
+        finally
+        {
+            registry.ReleaseStream(storedBefore.UserId, scenario.TenantId);
+            registry.ReleaseStream(storedBefore.UserId, scenario.TenantId);
+        }
+    }
+
+    [Fact]
+    public async Task Finding6_BrowseAllowsOverSixtyRequestsWithNormalizedTenantKey()
+    {
+        await using var scenario = await FileBackupScenario.CreateAsync(fixture, true, 128);
+        var upper = scenario.TenantId.Value.ToString("N").ToUpperInvariant();
+        var upperArtifactPath = scenario.ArtifactPath.Replace(scenario.TenantId.Value.ToString("D"), upper, StringComparison.OrdinalIgnoreCase);
+        for (var i = 0; i < 65; i++)
+        {
+            var path = i % 2 == 0 ? scenario.ArtifactPath : upperArtifactPath;
+            using var response = await scenario.Admin.SendAsync(HttpMethod.Post, path + "/files/list", new { path = "" });
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task B1_UserAdminCannotInjectShareIdOnRefusalAndPlatformAdminRefusalLogsPlatformAdmin()
+    {
+        await using var scenario = await FileBackupScenario.CreateAsync(fixture, true, 128);
+        var bogusShareId = Guid.NewGuid();
+        using var refused = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads",
+            new { replicaId = Guid.NewGuid(), shareId = bogusShareId });
+        Assert.Equal(HttpStatusCode.NotFound, refused.StatusCode);
+
+        using var platformRefused = await scenario.PlatformAdmin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads",
+            new { paths = new[] { "root.txt" } });
+        Assert.Equal(HttpStatusCode.Forbidden, platformRefused.StatusCode);
+
+        await using var context = fixture.CreatePlatformContext();
+        var adminAudit = await context.AuditEvents.AsNoTracking()
+            .Where(item => item.Action == "download.refused" && item.TenantId == scenario.TenantId)
+            .OrderByDescending(item => item.At)
+            .FirstAsync();
+        Assert.DoesNotContain(bogusShareId.ToString("D"), adminAudit.DetailsJson);
+
+        var platformAudit = await context.AuditEvents.AsNoTracking()
+            .Where(item => item.Action == "download.refused" && item.ActorKind == BackupPlatform.Domain.Audit.AuditActorKind.PlatformAdmin)
+            .OrderByDescending(item => item.At)
+            .FirstOrDefaultAsync();
+        Assert.NotNull(platformAudit);
+    }
+
+    [Fact]
+    public async Task M7_DeletedReplicaFileDuringListingReturnsReplicaUnavailableNot503()
+    {
+        await using var scenario = await FileBackupScenario.CreateAsync(fixture, true, 128);
+        File.Delete(scenario.Backup.FilePath);
+        using var listed = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/files/list", new { path = "" });
+        Assert.Equal(HttpStatusCode.Conflict, listed.StatusCode);
+        Assert.Equal("replica_unavailable", AgentWorld.ReadJson(listed).GetProperty("error").GetString());
     }
 
     private static async Task<byte[]> BuildHugeEntryArchiveAsync(string name, long size)

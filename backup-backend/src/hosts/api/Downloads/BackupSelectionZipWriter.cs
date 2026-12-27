@@ -12,24 +12,28 @@ public sealed class BackupSelectionZipWriter(Stream output, CancellationToken ca
     private readonly List<CentralRecord> _records = [];
     private long _offset;
 
-    public async Task AddDirectoryAsync(string name)
+    public async Task AddDirectoryAsync(string name, DateTimeOffset modifiedUtc)
     {
+        if (_records.Count >= ushort.MaxValue || _offset > uint.MaxValue)
+            throw new BackupArchiveException("selection_too_large");
         var entryName = name.EndsWith('/') ? name : name + "/";
         var bytes = Encoding.UTF8.GetBytes(entryName);
         var header = new byte[30];
-        WriteHeader(header, bytes.Length, flags: Utf8Flag, crc: 0, size: 0);
+        WriteHeader(header, bytes.Length, flags: Utf8Flag, crc: 0, size: 0, modifiedUtc);
         await output.WriteAsync(header, cancellationToken).ConfigureAwait(false);
         await output.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
         _offset += header.Length + bytes.Length;
-        _records.Add(new CentralRecord(bytes, 0, 0, _offset - header.Length - bytes.Length, Utf8Flag));
+        _records.Add(new CentralRecord(bytes, 0, 0, _offset - header.Length - bytes.Length, Utf8Flag, modifiedUtc));
     }
 
-    public async Task AddFileAsync(string name, Stream content, long expectedSize)
+    public async Task AddFileAsync(string name, Stream content, long expectedSize, DateTimeOffset modifiedUtc)
     {
+        if (_records.Count >= ushort.MaxValue || _offset > uint.MaxValue || expectedSize > uint.MaxValue)
+            throw new BackupArchiveException("selection_too_large");
         var bytes = Encoding.UTF8.GetBytes(name);
         var localOffset = _offset;
         var header = new byte[30];
-        WriteHeader(header, bytes.Length, flags: DataDescriptorFlag | Utf8Flag, crc: 0, size: 0);
+        WriteHeader(header, bytes.Length, flags: DataDescriptorFlag | Utf8Flag, crc: 0, size: 0, modifiedUtc);
         await output.WriteAsync(header, cancellationToken).ConfigureAwait(false);
         await output.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
         _offset += header.Length + bytes.Length;
@@ -62,7 +66,7 @@ public sealed class BackupSelectionZipWriter(Stream output, CancellationToken ca
         BinaryPrimitives.WriteUInt32LittleEndian(descriptor.AsSpan(12), (uint)size);
         await output.WriteAsync(descriptor, cancellationToken).ConfigureAwait(false);
         _offset += descriptor.Length;
-        _records.Add(new CentralRecord(bytes, checksum, size, localOffset, DataDescriptorFlag | Utf8Flag));
+        _records.Add(new CentralRecord(bytes, checksum, size, localOffset, DataDescriptorFlag | Utf8Flag, modifiedUtc));
     }
 
     public async Task FinishAsync()
@@ -76,8 +80,8 @@ public sealed class BackupSelectionZipWriter(Stream output, CancellationToken ca
             BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(6), VersionNeeded);
             BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(8), record.Flags);
             BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(10), 0);
-            BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(12), 0);
-            BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(14), 0);
+            BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(12), DosTime(record.ModifiedUtc));
+            BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(14), DosDate(record.ModifiedUtc));
             BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(16), record.Crc);
             BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(20), (uint)record.Size);
             BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(24), (uint)record.Size);
@@ -105,14 +109,14 @@ public sealed class BackupSelectionZipWriter(Stream output, CancellationToken ca
         await output.WriteAsync(end, cancellationToken).ConfigureAwait(false);
     }
 
-    private static void WriteHeader(Span<byte> header, int nameLength, ushort flags, uint crc, long size)
+    private static void WriteHeader(Span<byte> header, int nameLength, ushort flags, uint crc, long size, DateTimeOffset modifiedUtc)
     {
         BinaryPrimitives.WriteUInt32LittleEndian(header, ZipSignatures.Local);
         BinaryPrimitives.WriteUInt16LittleEndian(header[4..], VersionNeeded);
         BinaryPrimitives.WriteUInt16LittleEndian(header[6..], flags);
         BinaryPrimitives.WriteUInt16LittleEndian(header[8..], 0);
-        BinaryPrimitives.WriteUInt16LittleEndian(header[10..], 0);
-        BinaryPrimitives.WriteUInt16LittleEndian(header[12..], 0);
+        BinaryPrimitives.WriteUInt16LittleEndian(header[10..], DosTime(modifiedUtc));
+        BinaryPrimitives.WriteUInt16LittleEndian(header[12..], DosDate(modifiedUtc));
         BinaryPrimitives.WriteUInt32LittleEndian(header[14..], crc);
         BinaryPrimitives.WriteUInt32LittleEndian(header[18..], (uint)size);
         BinaryPrimitives.WriteUInt32LittleEndian(header[22..], (uint)size);
@@ -120,7 +124,20 @@ public sealed class BackupSelectionZipWriter(Stream output, CancellationToken ca
         BinaryPrimitives.WriteUInt16LittleEndian(header[28..], 0);
     }
 
-    private sealed record CentralRecord(byte[] Name, uint Crc, long Size, long LocalOffset, ushort Flags);
+    private static ushort DosTime(DateTimeOffset value)
+    {
+        var local = value.ToLocalTime().DateTime;
+        return (ushort)((local.Hour << 11) | (local.Minute << 5) | (local.Second / 2));
+    }
+
+    private static ushort DosDate(DateTimeOffset value)
+    {
+        var local = value.ToLocalTime().DateTime;
+        var year = Math.Clamp(local.Year, 1980, 2107);
+        return (ushort)(((year - 1980) << 9) | (local.Month << 5) | local.Day);
+    }
+
+    private sealed record CentralRecord(byte[] Name, uint Crc, long Size, long LocalOffset, ushort Flags, DateTimeOffset ModifiedUtc);
 
     private sealed class Crc32Calculator
     {

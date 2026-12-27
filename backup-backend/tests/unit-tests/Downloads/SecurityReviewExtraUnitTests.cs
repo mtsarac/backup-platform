@@ -37,7 +37,7 @@ public sealed class SecurityReviewExtraUnitTests
     public void H4_RegistryLimitsConcurrentStreamsPerUserAndDoesNotEvictOtherTenants()
     {
         var registry = new BackupSelectionRegistry(capacityPerUser: 2, capacityPerTenant: 4, concurrentPerUser: 2);
-        var selection = new BackupSelection(["a.txt"], [new BackupSelectedFile("a.txt", 1, new string('0', 64))], 1, "a.txt", "a.txt");
+        var selection = new BackupSelection(["a.txt"], [new BackupSelectedFile("a.txt", 1, new string('0', 64), DateTimeOffset.UtcNow)], 1, "a.txt", "a.txt");
         var tenantA = new BackupPlatform.Domain.Identity.TenantId(Guid.NewGuid());
         var tenantB = new BackupPlatform.Domain.Identity.TenantId(Guid.NewGuid());
         var user = Guid.NewGuid();

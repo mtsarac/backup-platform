@@ -61,7 +61,10 @@ public sealed class BackupFileBrowseIntegrationTests(PostgreSqlFixture fixture) 
         using var archive = new ZipArchive(new MemoryStream(zipBytes));
         Assert.Equal(["Muhasebe/", "Muhasebe/Alt/", "Muhasebe/Alt/big.bin", "Muhasebe/rapor-ozel.txt", "Muhasebe/rapor.txt", "root.txt"],
             archive.Entries.Select(entry => entry.FullName));
-        using var big = archive.GetEntry("Muhasebe/Alt/big.bin")!.Open();
+        var bigEntry = archive.GetEntry("Muhasebe/Alt/big.bin")!;
+        Assert.True(Math.Abs((bigEntry.LastWriteTime.UtcDateTime - DateTime.UtcNow).TotalMinutes) < 5,
+            $"Zip entry timestamp was {bigEntry.LastWriteTime:O}, UtcNow={DateTime.UtcNow:O}, Now={DateTime.Now:O}");
+        using var big = bigEntry.Open();
         using var bigOutput = new MemoryStream();
         await big.CopyToAsync(bigOutput);
         Assert.Equal(scenario.BigBytes, bigOutput.ToArray());
@@ -167,7 +170,9 @@ public sealed class BackupFileBrowseIntegrationTests(PostgreSqlFixture fixture) 
         using var prepared = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads",
             new { paths = new[] { "Muhasebe/rapor-ozel.txt" } });
         Assert.Equal(HttpStatusCode.OK, prepared.StatusCode);
-        using var content = await scenario.Admin.GetAsync(AgentWorld.ReadJson(prepared).GetProperty("downloadUrl").GetString()!);
+        var preparedSession = AgentWorld.ReadJson(prepared);
+        var sessionId = preparedSession.GetProperty("sessionId").GetGuid();
+        using var content = await scenario.Admin.GetAsync(preparedSession.GetProperty("downloadUrl").GetString()!);
         Assert.Equal(HttpStatusCode.OK, content.StatusCode);
         Assert.Equal("Ozel rapor", await content.Content.ReadAsStringAsync());
         Assert.DoesNotContain(sink.Messages, message => message.Contains("rapor-ozel", StringComparison.OrdinalIgnoreCase));
@@ -176,8 +181,12 @@ public sealed class BackupFileBrowseIntegrationTests(PostgreSqlFixture fixture) 
         var audit = await context.AuditEvents
             .Where(item => item.TenantId == scenario.TenantId && item.Action == "download.requested")
             .OrderByDescending(item => item.At).FirstAsync();
-        Assert.Contains("Muhasebe/rapor-ozel.txt", audit.DetailsJson);
+        Assert.DoesNotContain("Muhasebe/rapor-ozel.txt", audit.DetailsJson);
+        Assert.Contains("selectedPathsSha256", audit.DetailsJson);
         Assert.True(audit.DetailsJson.Contains("\"selectedFileCount\": 1"), audit.DetailsJson);
+        var storedSession = (await scenario.Store().GetAsync(scenario.TenantId, sessionId, default))!;
+        Assert.Contains("Muhasebe/rapor-ozel.txt", storedSession.SelectedPathsJson);
+        Assert.NotNull(storedSession.SelectedPathsSalt);
     }
     [Fact]
     public async Task MissingSelectionRegistryEntryFailsClosedInsteadOfSendingWholeBackup()

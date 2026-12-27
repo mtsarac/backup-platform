@@ -20644,6 +20644,11 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "skippedEntries": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },

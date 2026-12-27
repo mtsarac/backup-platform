@@ -2708,6 +2708,14 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ReplicaId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("SelectedPathsJson")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<string>("SelectedPathsSalt")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<Guid?>("ShareId")
                         .HasColumnType("uuid");
 
