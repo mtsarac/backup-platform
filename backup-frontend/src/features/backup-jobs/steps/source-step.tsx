@@ -34,7 +34,7 @@ export function FileSourceGroup({ configuration, errors, onChange, agentId, agen
   const files = configuration.files ?? defaultFiles
   const snapshotsOn = isFeatureEnabled('windowsVss') || isFeatureEnabled('linuxSnapshots')
   const pathError = (field: string) => Object.entries(errors).find(([key]) => key === field || key.startsWith(`${field}[`) || key.startsWith(`${field}.`))?.[1]
-  const hint = <p className="text-sm text-muted-foreground md:col-span-2">{tx('Klasör ve dosyaları işaretleyerek seçin; seçim bu bilgisayardan alınır. İzinler ve SHA-256 manifesti arşivde korunur. Canlı dosya değişiklikleri yedeği durdurur.')}{snapshotsOn && ' ' + tx('Noktasal görünüm için yapılandırılmış snapshot kaynağı kullanın.')}</p>
+  const hint = <p className="text-sm text-muted-foreground md:col-span-2">{tx('Klasör ve dosyaları işaretleyerek seçin; seçim bu bilgisayardan alınır. Dosya izinleri ve bütünlük bilgisi yedekte korunur. Yedekleme sırasında değişen dosyalar yedeği durdurur.')}{snapshotsOn && ' ' + tx('Noktasal görünüm için yapılandırılmış snapshot kaynağı kullanın.')}</p>
   if (!agentId || agentStatus !== 'Online') return <FormGrid><Notice tone="info" title={tx('Dosya taraması bu bilgisayarda kullanılamıyor')}>{tx('Bu yedekleme bilgisayarı çevrimdışı. Disk ve klasör seçmek için bilgisayarı çevrimiçi yapın.')}</Notice>{hint}</FormGrid>
   if (!browseSupported) return <FormGrid><Notice tone="info" title={tx('Dosya taraması bu bilgisayarda kullanılamıyor')}>{tx('Bu bilgisayardaki yedekleme programı klasör seçmek için çok eski. Programı güncelleyin.')}</Notice>{hint}</FormGrid>
   return <FormGrid>

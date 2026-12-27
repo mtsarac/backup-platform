@@ -12,6 +12,7 @@ internal static class SftpConnectionRules
     {
         values.TryAdd("port", "22");
         var host = values["host"];
+        values.TryAdd("remoteBaseDirectory", "/");
         if (Uri.CheckHostName(host) == UriHostNameType.Unknown || host.Contains('%') || host.EndsWith('.'))
             Invalid("host");
         if (!int.TryParse(values["port"], NumberStyles.None, CultureInfo.InvariantCulture, out var port) || port is < 1 or > 65535)

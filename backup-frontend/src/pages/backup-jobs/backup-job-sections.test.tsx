@@ -29,14 +29,13 @@ vi.mock('@/features/upload-bandwidth/api')
 vi.mock('@/features/backups/api')
 vi.mock('@/features/storage-connections/api')
 vi.mock('@/features/storage/api')
-vi.mock('@/features/file-browsing/file-tree-picker', () => ({
-  FileTreePicker: ({ reference, onReferenceChange, selectedPaths, onSelectedChange, error }: { reference: string; onReferenceChange: (value: string) => void; selectedPaths: readonly string[]; onSelectedChange: (paths: string[]) => void; error?: string }) =>
-    <div>
-      <input aria-label="Dosya kaynağı referansı" value={reference} onChange={event => onReferenceChange(event.target.value)} />
-      <textarea aria-label="Seçilen dosya ve klasörler" value={selectedPaths.join('\n')} onChange={event => onSelectedChange(event.target.value.split('\n').filter(Boolean))} />
-      {error && <p role="alert">{error}</p>}
-    </div>,
-}))
+vi.mock('@/features/file-browsing/hooks', () => ({ useFileBrowse: vi.fn(() => ({ isPending: false, error: null, refetch: vi.fn(), data: { status: 'completed', entries: [
+  { name: 'Docs', relativePath: 'docs', isDirectory: true, fullPath: '/docs' },
+  { name: 'Customerfiles', relativePath: 'customerfiles', isDirectory: true, fullPath: '/customerfiles' },
+  { name: 'a', relativePath: 'a', isDirectory: false },
+  { name: 'b', relativePath: 'b', isDirectory: false },
+  { name: 'c', relativePath: 'c', isDirectory: false },
+] } })), useCreateFileBrowseDirectory: vi.fn(() => ({ isPending: false, mutate: vi.fn() })) }))
 
 const job = savedJob
 const other = { ...job, id: 'job-b', name: 'Satış' } as BackupJob
@@ -61,7 +60,7 @@ beforeEach(() => {
   vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
   vi.mocked(getBackupJobHealth).mockResolvedValue(healthyJobHealth)
   vi.mocked(getHealthTimeline).mockResolvedValue({ timeZone: 'UTC', jobs: [] })
-  vi.mocked(getAgents).mockResolvedValue([{ agentId: 'agent-a', hostName: 'Ofis', connectivity: 'online', platform: 'Linux', capabilities: [{ identifier: 'file-system.browse', support: 'Supported' }] }] as never)
+  vi.mocked(getAgents).mockResolvedValue([{ agentId: 'agent-a', hostName: 'Ofis', connectivity: 'online', operationalStatus: 'Online', platform: 'Linux', capabilities: [{ identifier: 'file-system.browse', support: 'Supported' }] }] as never)
   vi.mocked(getBackups).mockResolvedValue({ items: [], totalCount: 1, page: 1, pageSize: 1 })
   vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection()] })
   vi.mocked(getTenantProviders).mockResolvedValue({ items: catalog })
@@ -439,30 +438,30 @@ describe('editing a section in place', () => {
     } finally { setViewport(true) }
   })
 
-  it('edits the paths of a file source and rejects an empty list', async () => {
+  it('picks file source paths in the tree and rejects an empty selection', async () => {
     mount([withConfiguration({ engine: 'file-system', database: 'docs', files: { paths: ['a'], includes: ['**'], excludes: ['*.tmp'], symlinkPolicy: 'Skip' } })])
     await change('Kaynak')
-    const paths = screen.getByLabelText('Seçilen dosya ve klasörler')
-    fireEvent.change(paths, { target: { value: '' } })
+    expect(screen.queryByRole('textbox', { name: 'Seçilen dosya ve klasörler' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Kaldır: a' }))
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     expect(await screen.findByText('Yedeklenecek en az bir klasör veya dosya seçin.')).toBeInTheDocument()
     expect(saveBackupJob).not.toHaveBeenCalled()
-    fireEvent.change(paths, { target: { value: 'b\nc' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Aç: Docs klasörü' }))
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'b' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'c' }))
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
     expect(sentBody().configuration.files).toEqual({ paths: ['b', 'c'], includes: ['**'], excludes: ['*.tmp'], symlinkPolicy: 'Skip' })
   })
 
-  it('edits the file source reference and rejects an invalid one', async () => {
+  it('picks the file source reference from the list of computer roots', async () => {
     mount([withConfiguration({ engine: 'file-system', database: 'docs', files: { paths: ['a'], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' } })])
     await change('Kaynak')
-    const reference = screen.getByLabelText('Dosya kaynağı referansı')
-    fireEvent.change(reference, { target: { value: 'bad ref!' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
-    expect(await screen.findByText('Geçerli bir dosya kaynağı referansı girin.')).toBeInTheDocument()
-    expect(saveBackupJob).not.toHaveBeenCalled()
-    fireEvent.change(reference, { target: { value: 'customerfiles' } })
-    fireEvent.change(screen.getByLabelText('Seçilen dosya ve klasörler'), { target: { value: 'a' } })
+    expect(screen.queryByLabelText('Dosya kaynağı referansı')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('combobox', { name: 'Kaynak klasörü' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Customerfiles' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Aç: Customerfiles klasörü' }))
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'a' }))
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
     expect(sentBody().configuration.database).toBe('customerfiles')

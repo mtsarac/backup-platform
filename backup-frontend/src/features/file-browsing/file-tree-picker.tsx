@@ -46,7 +46,7 @@ export function FileTreePicker({ agentId, reference, onReferenceChange, selected
   const advanced = [
     { label: tx('Geçici dosyalar'), patterns: ['**/*.tmp', '**/~$*'] },
     { label: tx('Önbellekler'), patterns: ['**/.cache/**'] },
-    { label: tx('node_modules'), patterns: ['**/node_modules/**'] },
+    { label: 'node_modules', patterns: ['**/node_modules/**'] },
   ]
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const toggleAdvanced = (patterns: readonly string[]) => {

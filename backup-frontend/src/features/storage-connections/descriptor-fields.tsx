@@ -1,8 +1,10 @@
+import { useState, useId } from 'react'
 import { tx, useLanguage } from '@/lib/i18n'
 import { CheckField } from '@/components/ui/check-field'
 import { TextInput } from '@/components/ui/text-input'
 import { SearchablePicker } from '@/components/ui/searchable-picker'
-import { useId } from 'react'
+import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
 import { SecretField as SecretInput } from '@/components/ui/secret-field'
 import { editableConfigFields, type FieldValues } from './descriptor-values'
 import type { ConfigField, SecretField } from './types'
@@ -15,6 +17,39 @@ function configLabel(field: ConfigField, providerType?: string) {
     if (field.name === 'host') return tx("Sunucu adresi")
   }
   return tx(field.label)
+
+}
+function RemoteFolderField({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (value: string) => void }) {
+  useLanguage()
+  const [editing, setEditing] = useState(false)
+  const [name, setName] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const current = value.replace(/^\/+/, '').split('/').filter(Boolean).at(-1) ?? ''
+  function submit() {
+    const trimmed = name.trim()
+    if (!trimmed || trimmed === '.' || trimmed === '..' || /[\\/:*?"<>|\s]/.test(trimmed)) {
+      setError(tx('Yalnızca klasör adı girin; yol ayırıcı karakter kullanılamaz.'))
+      return
+    }
+    onChange(`/${trimmed}`)
+    setEditing(false)
+    setName('')
+    setError(null)
+  }
+  return <div className="space-y-2 text-sm">
+    <span id={`${id}-label`} className="block font-medium text-foreground">{label}</span>
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-foreground">{current || tx('backup-platform')}</span>
+      <Button type="button" variant="outline" size="sm" aria-expanded={editing} onClick={() => { setEditing(next => !next); setName(''); setError(null) }}>{tx('Değiştir')}</Button>
+      {current && <Button type="button" variant="ghost" size="sm" onClick={() => { onChange(''); setEditing(false); setName(''); setError(null) }}>{tx('Varsayılan')}</Button>}
+    </div>
+    {editing && <div className="max-w-xs space-y-2">
+      <Field label={tx('Klasör adı')} error={error ?? undefined} hint={tx('Yalnızca klasör adı girin; yol ayırıcı kullanılamaz.')}>
+        {control => <TextInput {...control} maxLength={128} value={name} onChange={event => { setName(event.target.value); setError(null) }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); submit() } }} />}
+      </Field>
+      <Button type="button" size="sm" onClick={submit}>{tx('Klasörü kullan')}</Button>
+    </div>}
+  </div>
 }
 
 export function ConfigFieldInputs({ fields, values, onChange, invalidName, providerType }: { fields: readonly ConfigField[]; values: FieldValues; onChange: (name: string, value: string | boolean) => void; invalidName?: string; providerType?: string }) {
@@ -25,6 +60,11 @@ export function ConfigFieldInputs({ fields, values, onChange, invalidName, provi
     const id = `${prefix}-${field.name}`
     const invalid = invalidName === field.name
     const width = providerType === 'sftp' && field.name === 'host' ? 'min-w-48 flex-1' : providerType === 'sftp' && field.name === 'port' ? 'w-28' : 'w-full'
+    if ((providerType === 'sftp' && field.name === 'remoteBaseDirectory') || field.name === 'folderId') {
+      return <div key={field.name} className={width}>
+        <RemoteFolderField id={id} label={configLabel(field, providerType)} value={String(values[field.name] ?? '')} onChange={next => onChange(field.name, next)} />
+      </div>
+    }
     if (field.kind === 'Boolean') {
       return <CheckField key={field.name} className={width} id={id} label={configLabel(field, providerType)} checked={values[field.name] === true} aria-invalid={invalid} onChange={(event) => onChange(field.name, event.target.checked)} />
     }

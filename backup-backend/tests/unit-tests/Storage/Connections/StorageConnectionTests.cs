@@ -1,3 +1,4 @@
+using BackupPlatform.Storage;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Storage;
 
@@ -545,5 +546,19 @@ public sealed class StorageConnectionTests
         Assert.Equal(StorageTestStatus.Failed, connection.LastTestStatus);
         Assert.Equal(code, connection.LastTestCode);
         Assert.Equal(T0, connection.LastTestedAt);
+    }
+
+    [Fact]
+    public void SftpConfiguration_DefaultsRemoteBaseDirectory_WhenLeftEmpty()
+    {
+        var values = new Dictionary<string, string>
+        {
+            ["host"] = "sftp.example.internal",
+            ["username"] = "backupuser",
+            ["authenticationType"] = "password",
+            ["hostKeyFingerprint"] = "SHA256:" + Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData([1, 2, 3, 4, 5])),
+        };
+        var validated = StorageConnectionService.ValidateConfiguration(BuiltInStorageProviders.Sftp, values);
+        Assert.Equal("/", validated["remoteBaseDirectory"]);
     }
 }

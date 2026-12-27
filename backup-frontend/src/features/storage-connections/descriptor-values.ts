@@ -32,7 +32,7 @@ export function buildConfiguration(fields: readonly ConfigField[], values: Field
 }
 
 export function configurationComplete(fields: readonly ConfigField[], values: FieldValues): boolean {
-  return fields.every((field) => !field.required || field.kind === 'Boolean' || typed(values, field.name) !== '')
+  return fields.every((field) => !field.required || field.name === 'remoteBaseDirectory' || field.kind === 'Boolean' || typed(values, field.name) !== '')
 }
 
 export function buildSecretValues(fields: readonly SecretField[], values: Record<string, string>): SecretValues {

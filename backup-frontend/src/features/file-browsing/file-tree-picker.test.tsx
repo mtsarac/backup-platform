@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { changeLanguage } from '@/lib/i18n/runtime'
 import { render } from '@/test/render'
 import { axeViolations } from '@/test/axe'
 import { FileTreePicker } from './file-tree-picker'
@@ -12,6 +13,8 @@ vi.mock('./hooks', () => ({ useFileBrowse: vi.fn() }))
 
 const browse = (patch: Record<string, unknown>) => ({ isPending: false, error: null, refetch: vi.fn(), ...patch }) as never
 
+const mount = (selected: readonly string[], onSelectedChange: (paths: string[]) => void) =>
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><FileTreePicker agentId="agent-a" reference="computer" onReferenceChange={vi.fn()} selectedPaths={selected} onSelectedChange={onSelectedChange} /></QueryClientProvider>)
 beforeEach(() => {
   vi.mocked(useFileBrowse).mockImplementation((_agentId, input) => {
     if (input.roots) return browse({ data: { status: 'completed', entries: [{ name: 'Computer', relativePath: 'computer', isDirectory: true }] } })
@@ -138,6 +141,7 @@ it('warns when a level cannot be listed', async () => {
   mount([], vi.fn())
   await user.click(await screen.findByRole('button', { name: 'Aç: Bilgisayar klasörü' }))
   expect(await screen.findByText('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')).toBeInTheDocument()
+})
 it('offers ready advanced exclusions without a typed pattern', async () => {
   const { container } = render(<Harness />)
   await userEvent.click(screen.getByRole('button', { name: 'Gelişmiş' }))
