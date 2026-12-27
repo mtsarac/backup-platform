@@ -140,7 +140,9 @@ function JobDetail({ job }: { job: BackupJob }) {
         {offline && <Link className={linkClass} to={`${base}/agents/${job.agentId}`}>{tx('Bilgisayarı kontrol et')}</Link>}
         {!offline && reasons.includes('capacity_critical') && <Link className={linkClass} to={`${base}/storage`}>{tx('Depolamayı yönet')}</Link>}
       </p>}
-      {detail.data?.olderBackupsKept && <p className="text-sm text-muted-foreground">{tx('Daha yeni yedeklerde dosyalar alınamadığı için eksiksiz bir eski yedek de saklanıyor.')}</p>}
+      {detail.data?.olderBackupsKept && <p className="text-sm text-muted-foreground">{job.configuration.engine === 'file-system'
+        ? tx('Daha yeni yedeklerde dosyalar alınamadığı için eksiksiz bir eski yedek de saklanıyor.')
+        : tx('Bazı eski yedekler, daha yeni yedekleri veya saklamayı seçtiğiniz yedekleri geri yükleyebilmek için hâlâ duruyor.')}</p>}
       {(next || lastSuccess) && <p className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">
         {next && <span>{tx('Sıradaki')}: {formatDateTime(new Date(next))}</span>}
         {lastSuccess && <span>{tx('Son başarılı yedek')}: <Link className={linkClass} to={`${base}/backup-runs/${lastSuccess.id}`}>{formatDateTime(lastSuccess.completedAt ?? lastSuccess.createdAt)}</Link></span>}

@@ -96,8 +96,8 @@ it('says why nothing can be restored directly and that the backups can be downlo
   expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
 })
 
-it('says why older backups are still there only while they are', async () => {
-  const sentence = 'Daha yeni yedeklerde dosyalar alınamadığı için eksiksiz bir eski yedek de saklanıyor.'
+it('explains older database backups without suggesting files were skipped', async () => {
+  const sentence = 'Bazı eski yedekler, daha yeni yedekleri veya saklamayı seçtiğiniz yedekleri geri yükleyebilmek için hâlâ duruyor.'
   vi.mocked(getBackupJob).mockResolvedValue({ ...job, olderBackupsKept: true })
   const { container, unmount } = mount()
   expect(await screen.findByText(sentence)).toBeInTheDocument()
