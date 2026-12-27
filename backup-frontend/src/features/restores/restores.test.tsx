@@ -121,6 +121,8 @@ const sampleTargets: RestoreTargetsResponse = {
       sourceAccess: 'CentralStorage',
       rejectionCode: null,
       rejectionMessage: null,
+      readyRestoreRelativeDirectory: '@ready-restore',
+      readyRestorePath: '/var/lib/backup-platform-agent/restored',
     },
     {
       agentId: 'agent-2',
@@ -1379,6 +1381,25 @@ describe('file archive restore', () => {
     expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledWith('tenant-a', 'artifact-1', expect.objectContaining({
       databaseName: 'SalesDB', mode: 'NewDatabase',
       options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: null, relativeDirectory: '@ready-restore' } },
+    }), expect.any(String))
+  })
+
+  it('displays the agent ready restore path and falls back to restored when an older agent omits readyRestoreRelativeDirectory', async () => {
+    renderWithClient(fileWizard, wizardUrl)
+    fireEvent.click(await screen.findByRole('button', { name: /Devam et/ }))
+    expect(screen.getByText('/var/lib/backup-platform-agent/restored')).toBeInTheDocument()
+    cleanup()
+
+    const legacyAgent = { ...sampleTargets.agents[0]!, readyRestoreRelativeDirectory: null, readyRestorePath: null }
+    vi.mocked(RestoreApi.getRestoreTargets).mockResolvedValue({ ...sampleTargets, engine: 'file-system', agents: [legacyAgent] })
+    renderWithClient(fileWizard, wizardUrl)
+    fireEvent.click(await screen.findByRole('button', { name: /Devam et/ }))
+    expect(screen.queryByText('/var/lib/backup-platform-agent/restored')).not.toBeInTheDocument()
+    next()
+    await screen.findByRole('button', { name: 'Dosyaları geri yükle' })
+    expect(RestoreApi.startRestorePrecheck).toHaveBeenLastCalledWith('tenant-a', 'artifact-1', expect.objectContaining({
+      databaseName: 'SalesDB', mode: 'NewDatabase',
+      options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: null, relativeDirectory: 'restored' } },
     }), expect.any(String))
   })
 

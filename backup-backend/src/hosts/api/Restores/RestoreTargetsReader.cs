@@ -11,7 +11,8 @@ using BackupPlatform.Domain.Restores;
 namespace BackupPlatform.Api.Restores;
 
 public sealed record RestoreTargetAgent(Guid AgentId, string? HostName, string Status, string Connectivity, bool CanRestore, bool CanPrecheck, bool CanDiscover,
-    bool SourceEligible, string? SourceAccess, string? RejectionCode, string? RejectionMessage, bool CanVerify = false, string? Platform = null);
+    bool SourceEligible, string? SourceAccess, string? RejectionCode, string? RejectionMessage, bool CanVerify = false, string? Platform = null,
+    string? ReadyRestoreRelativeDirectory = null, string? ReadyRestorePath = null);
 
 public sealed record RestoreTargetJob(Guid JobId, string JobName, Guid AgentId, string Database, RestoreTargetView Target);
 
@@ -38,13 +39,19 @@ public sealed class RestoreTargetsReader(IBackupRetentionStore retentionStore, I
             var selectedReplica = RestoreSourceEvaluator.SelectReplica(artifact, targetAgentId, now, direct);
             RestoreSourceRejection? rejection = selectedReplica is null ? RestoreSourceEvaluator.Explain(artifact, targetAgentId, now, direct) : null;
             var sourceAccess = selectedReplica is not null ? RestoreSourceEvaluator.Evaluate(artifact, selectedReplica, targetAgentId, now, direct).Access?.ToString() : null;
+            var fileRestoreMeta = view.Capabilities?.Capabilities.FirstOrDefault(c => c.Identifier == "file-system.restore.full" && c.Support == CapabilitySupport.Supported)?.Metadata;
+            string? readyRelative = null;
+            string? readyPath = null;
+            fileRestoreMeta?.TryGetValue("readyRestoreRelativeDirectory", out readyRelative);
+            fileRestoreMeta?.TryGetValue("readyRestorePath", out readyPath);
             return new RestoreTargetAgent(view.Agent.Id.Value, view.Agent.HostName, view.Agent.Status.ToString(), view.Connectivity.ToString().ToLowerInvariant(),
                 engine is not null && Supports(RestoreAgentCapability.ForPurpose(RestorePurpose.Execution, engine)),
                 engine is not null && Supports(RestoreAgentCapability.ForPurpose(RestorePurpose.Precheck, engine)),
                 engine is not null && Supports(RestoreAgentCapability.ForPurpose(RestorePurpose.Discovery, engine)),
                 selectedReplica is not null, sourceAccess, rejection is not null ? RestoreService.RejectionCode(rejection.Value) : null,
                 rejection is not null ? RestoreService.RejectionMessage(rejection.Value) : null,
-                engine is not null && Supports(RestoreAgentCapability.ForPurpose(RestorePurpose.Verification, engine)), view.Agent.Software.Platform.ToString());
+                engine is not null && Supports(RestoreAgentCapability.ForPurpose(RestorePurpose.Verification, engine)), view.Agent.Software.Platform.ToString(),
+                readyRelative, readyPath);
         }).ToList();
 
         var targets = jobs.Where(job => job.Configuration is not null && job.Configuration.Engine == engine && !string.IsNullOrWhiteSpace(job.Configuration.Host))

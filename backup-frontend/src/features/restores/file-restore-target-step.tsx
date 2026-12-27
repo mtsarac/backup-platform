@@ -14,6 +14,7 @@ interface FileRestoreTargetStepProps {
   originalAgent: RestoreTargetAgent | undefined
   original: boolean
   overwrite: boolean
+  readyRestorePath?: string | null
   precheckError: unknown
   precheckRetryable: boolean
   precheckStarting: boolean
@@ -28,7 +29,7 @@ interface FileRestoreTargetStepProps {
   onContinue: () => void
 }
 
-export function FileRestoreTargetStep({ instancePrefix, originalAgent, original, overwrite, precheckError, precheckRetryable, precheckStarting, restoreStarting, canCheck, checkPanel, precheckBlocked, originalRightIssue, onLocationChange, onOverwriteChange, onBack, onContinue }: FileRestoreTargetStepProps) {
+export function FileRestoreTargetStep({ instancePrefix, originalAgent, original, overwrite, readyRestorePath, precheckError, precheckRetryable, precheckStarting, restoreStarting, canCheck, checkPanel, precheckBlocked, originalRightIssue, onLocationChange, onOverwriteChange, onBack, onContinue }: FileRestoreTargetStepProps) {
   useLanguage()
   return (
     <div className="space-y-4">
@@ -45,7 +46,10 @@ export function FileRestoreTargetStep({ instancePrefix, originalAgent, original,
             </div>
             <div>
               <RadioField label={tx("Alternatif konum")} name={`${instancePrefix}-location`} aria-describedby={`${instancePrefix}-alternate-hint`} checked={!original} onChange={() => onLocationChange('alternate')} />
-              <p id={`${instancePrefix}-alternate-hint`} className="ml-6 text-sm text-muted-foreground">{tx('Dosyalar yedekleme programının hazır geri yükleme klasörüne konur; yedeklendikleri yerdeki dosyalara dokunulmaz. Yönetici dosyaları buradan taşır.')}</p>
+              <p id={`${instancePrefix}-alternate-hint`} className="ml-6 text-sm text-muted-foreground">
+                {tx('Dosyalar yedekleme programının hazır geri yükleme klasörüne konur; yedeklendikleri yerdeki dosyalara dokunulmaz. Yönetici dosyaları buradan taşır.')}
+                {readyRestorePath && <code className="mt-1 block break-all font-mono text-xs text-foreground">{readyRestorePath}</code>}
+              </p>
             </div>
           </fieldset>
           {!originalAgent && <p className="text-sm text-muted-foreground">{tx("Özgün konum için kaynak işin Agent eşlemesi ve uygun bir Agent gerekir. Alternatif konum kullanabilirsiniz.")}</p>}

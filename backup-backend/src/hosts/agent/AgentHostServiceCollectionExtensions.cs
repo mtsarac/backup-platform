@@ -44,8 +44,11 @@ public static class AgentHostServiceCollectionExtensions
         services.AddSingleton(static provider =>
         {
             var backup = provider.GetRequiredService<IConfiguration>().GetSection(AgentHostOptions.SectionName).GetSection(AgentBackupOptions.SectionName).Get<AgentBackupOptions>();
+            var readyRestore = backup?.Staging?.AgentDirectory is { Length: > 0 } stagingDirectory
+                ? Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(stagingDirectory)))!, "restored")
+                : null;
             return AgentCapabilityCatalog.Create(SqlServerEligibility.IsEligible(backup?.Staging, OperatingSystem.IsWindows(), SqlServerEligibility.IsWritableDirectory),
-                backup?.CentralUpload ?? true);
+                backup?.CentralUpload ?? true, readyRestore);
         });
         services.AddSingleton<ICapabilityRevisionSource, CatalogCapabilityRevisionSource>();
 

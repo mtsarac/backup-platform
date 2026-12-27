@@ -237,7 +237,13 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         {
             var kind = error.Kind;
             var folder = FileErrorClassification.SanitizeRelativePath(error.RelativePath);
-            var message = folder is not null ? $"The restore target folder '{folder}' cannot be written to." : RestoreMessageOf(kind);
+            var isReadyTarget = files?.RelativeDirectory is { } dir && (dir == "@ready-restore" || dir.StartsWith("@ready-restore/", StringComparison.Ordinal));
+            var option = OperatingSystem.IsWindows() ? "-WriteRoots" : "--write-roots";
+            var message = kind == FileFailureKind.AccessDenied && !isReadyTarget && readyRestoreDirectory is not null
+                ? folder is not null
+                    ? $"The restore target folder '{folder}' cannot be written to. Use the ready restore folder '{readyRestoreDirectory}' or allow the target folder with {option}."
+                    : $"The restore target folder is not writable. Use the ready restore folder '{readyRestoreDirectory}' or allow the target folder with {option}."
+                : folder is not null ? $"The restore target folder '{folder}' cannot be written to." : RestoreMessageOf(kind);
             items.Add(new("file-system.target-writable", BackupPreCheckStatus.Failed, RestoreReasonCodeOf(kind), message)
             {
                 FailureDetail = folder

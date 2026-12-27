@@ -7,11 +7,14 @@ public static class UnprivilegedChildProcess
     public const int ExecNotFound = 127;
     public const int ExecAccessDenied = 126;
     public const string ExecEnvironmentKey = "BACKUP_AGENT_UNPRIVILEGED_EXEC";
-    public static ProcessStartInfo Wrap(ProcessStartInfo startInfo)
+    public static ProcessStartInfo Wrap(ProcessStartInfo startInfo) => Wrap(startInfo, Environment.ProcessPath);
+
+    public static ProcessStartInfo Wrap(ProcessStartInfo startInfo, string? hostPath)
     {
-        if (OperatingSystem.IsWindows() || Path.GetFileName(Environment.ProcessPath) is not "BackupPlatform.Agent.Host") return startInfo;
-        var host = Environment.ProcessPath ?? throw new InvalidOperationException("The agent host path is unavailable.");
-        var wrapped = new ProcessStartInfo(host)
+        ArgumentNullException.ThrowIfNull(startInfo);
+        if (OperatingSystem.IsWindows() || string.IsNullOrEmpty(hostPath) || Path.GetFileName(hostPath) is not "BackupPlatform.Agent.Host")
+            return startInfo;
+        var wrapped = new ProcessStartInfo(hostPath)
         {
             UseShellExecute = false,
             RedirectStandardInput = startInfo.RedirectStandardInput,
@@ -23,7 +26,10 @@ public static class UnprivilegedChildProcess
             WorkingDirectory = startInfo.WorkingDirectory,
             CreateNoWindow = startInfo.CreateNoWindow,
         };
+        wrapped.ArgumentList.Add("--exec-unprivileged");
+        wrapped.ArgumentList.Add(startInfo.FileName);
         foreach (var argument in startInfo.ArgumentList) wrapped.ArgumentList.Add(argument);
+        wrapped.Environment.Clear();
         foreach (var (name, value) in startInfo.Environment) wrapped.Environment[name] = value;
         wrapped.Environment[ExecEnvironmentKey] = "1";
         return wrapped;

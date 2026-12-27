@@ -84,7 +84,7 @@ public static class AgentBackupServiceCollectionExtensions
                 provider.GetServices<BackupPlatform.SnapshotProviders.Abstractions.ISnapshotProvider>(),
                 provider.GetService<BackupPlatform.BackupProviders.Abstractions.IWindowsFilePermissions>()));
             var agentStaging = configuration["Agent:Backup:Staging:AgentDirectory"];
-            var readyRestore = !OperatingSystem.IsWindows() && agentStaging is not null ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(agentStaging))!, "restored") : null;
+            var readyRestore = agentStaging is not null ? Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(agentStaging)))!, "restored") : null;
             services.AddSingleton(provider => new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupEngine(fileSources,
                 provider.GetRequiredService<BackupPlatform.BackupProviders.FileSystem.FileSystemBackupProvider>(), provider.GetRequiredService<TimeProvider>(),
                 configuration.GetValue("Agent:Backup:FileStagingSpaceMultiplier", 2.0), readyRestore));
@@ -98,10 +98,12 @@ public static class AgentBackupServiceCollectionExtensions
             .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         if (options?.LocalStorage?.RootDirectory is { } capacityRoot && AgentBackupOptionsValidation.IsAbsolute(capacityRoot))
             capacityRoots[LocalVolumes.DefaultName] = capacityRoot;
+        var diskStaging = configuration["Agent:Backup:Staging:AgentDirectory"];
+        var readyStorage = diskStaging is not null ? Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(diskStaging)))!, "storage") : null;
         services.AddSingleton(provider => new BackupPlatform.Agent.Core.Storage.CapacityProbeTaskHandler(
             provider.GetRequiredService<BackupPlatform.Contracts.Storage.ISftpCapacityProbeExecutor>(),
             provider.GetRequiredService<ILogger<BackupPlatform.Agent.Core.Storage.CapacityProbeTaskHandler>>(), capacityRoots,
-            path => BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser.PathAllowed(fileSources, path)));
+            path => BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser.DiskPathAllowed(fileSources, path, readyStorage)));
         if (options is null)
         {
             return services;
@@ -150,7 +152,7 @@ public static class AgentBackupServiceCollectionExtensions
         services.AddSingleton(new LocalVolumes(defaultLocal, volumes, path =>
         {
             var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-            return BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser.ResolveAllowed(fileSources, full) is { } resolved
+            return BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser.ResolveAllowedDiskPath(fileSources, full, readyStorage) is { } resolved
                 ? pathStores.GetOrAdd(resolved, key => new LocalStorageProvider(new LocalStorageOptions(key), confineWrites: true))
                 : null;
         }));

@@ -238,6 +238,24 @@ public sealed class FileSourceBrowserTests
     }
 
     [Fact]
+    public void Create_directory_refuses_wildcard_excluded_folders()
+    {
+        var root = NewRoot(out var outside);
+        try
+        {
+            var agent = Path.Combine(root, "agent-b");
+            Directory.CreateDirectory(agent);
+            var browser = new FileSourceBrowser(new Dictionary<string, FileSystemRoot>
+            {
+                ["files"] = new(root, ExcludedPaths: [Path.Combine(root, "agent*")])
+            });
+            Assert.Throws<ArgumentException>(() => browser.CreateDirectory("files", "agent-b", "made-by-browser", default));
+            Assert.False(Directory.Exists(Path.Combine(agent, "made-by-browser")));
+        }
+        finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
+    }
+
+    [Fact]
     public void Drive_space_matches_the_path_before_checking_any_drive()
     {
         var root = NewRoot(out var outside);

@@ -36,6 +36,7 @@ for line in open(conf, encoding='utf-8'):
     if not line.startswith('ReadWritePaths='): continue
     for path in re.findall(r'"((?:\\.|[^"\\])*)"', line):
         path = path.replace('\\"', '"').replace('\\\\', '\\')
+        if path.startswith('-'): path = path[1:]
         if path in (f'/opt/{unit}', f'/var/lib/{unit}'): continue
         fd = None
         try:
@@ -44,7 +45,7 @@ for line in open(conf, encoding='utf-8'):
                 next_fd = os.open(part, flags, dir_fd=fd)
                 os.close(fd)
                 fd = next_fd
-            subprocess.run(['setfacl', '-x', 'u:' + account + ':rwx', '/proc/self/fd/' + str(fd)],
+            subprocess.run(['setfacl', '-x', 'u:' + account, '/proc/self/fd/' + str(fd)],
                 check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, pass_fds=(fd,))
             os.close(fd)
             fd = None

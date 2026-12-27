@@ -19,11 +19,15 @@ public sealed class FileBrowseDefaultsTests
     }
 
     [Fact]
-    public void Explicit_file_sources_are_kept_unchanged()
+    public void Explicit_file_sources_merge_platform_exclusions()
     {
-        var configured = new Dictionary<string, FileSystemRoot> { ["documents"] = new("/srv/documents") };
+        var configured = new Dictionary<string, FileSystemRoot> { ["documents"] = new("/srv/documents", ExcludedPaths: ["/srv/documents/private"]) };
         var roots = FileBrowseDefaults.Resolve(configured, ["/srv/other"], out var problems);
-        Assert.Same(configured, roots);
+        var root = Assert.Single(roots);
+        Assert.Equal("/srv/documents", root.Value.RootDirectory);
+        Assert.Contains("/srv/documents/private", root.Value.ExcludedPaths!);
+        foreach (var exclusion in FileBrowseDefaults.ExcludedFor(OperatingSystem.IsWindows()))
+            Assert.Contains(exclusion, root.Value.ExcludedPaths!);
         Assert.Empty(problems);
     }
 

@@ -48,9 +48,10 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
   const startRestore = useStartRestore()
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
 
+  const agent = targets.agents.find(item => item.agentId === agentId)
   const original = location === 'original'
   const targetReference = targets.sourceDatabase
-  const relativeDirectory = original ? '' : '@ready-restore'
+  const relativeDirectory = original ? '' : (agent?.readyRestoreRelativeDirectory ?? 'restored')
   const request = {
     agentId, target: localTarget, databaseName: targetReference,
     mode: overwrite ? 'ReplaceExistingDatabase' as const : 'NewDatabase' as const,
@@ -67,7 +68,6 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
   const result = current && precheck ? query.data ?? precheck.data : undefined
   const failed = result?.status === 'Failed' || result?.result?.preCheck?.some(item => item.status === 'Failed') === true
   const passed = result?.purpose === 'Precheck' && result.status === 'Succeeded' && !failed
-  const agent = targets.agents.find(item => item.agentId === agentId)
   const originalRightIssue = original && failed && result
     ? result.result?.preCheck?.find(item => item.status === 'Failed')?.message ?? tx('Bu konuma yazılamaz.')
     : undefined
@@ -148,6 +148,7 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
 
     {shownStep === 'where' && <FileRestoreTargetStep
       instancePrefix={id} originalAgent={originalAgent} original={original} overwrite={overwrite}
+      readyRestorePath={agent?.readyRestorePath ?? null}
       precheckError={precheckError} precheckRetryable={isUncertainError(precheckError)} precheckStarting={startPrecheck.isPending && confirming} restoreStarting={startRestore.isPending}
       canCheck={valid && !checking} checkPanel={checkPanel} precheckBlocked={Boolean(checking && failed)} originalRightIssue={originalRightIssue}
       onLocationChange={(next) => {

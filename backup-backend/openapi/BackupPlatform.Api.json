@@ -18430,7 +18430,10 @@
             ]
           },
           "canWrite": {
-            "type": "boolean"
+            "type": [
+              "null",
+              "boolean"
+            ]
           },
           "totalBytes": {
             "type": [
@@ -22611,6 +22614,18 @@
             "default": false
           },
           "platform": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "readyRestoreRelativeDirectory": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "readyRestorePath": {
             "type": [
               "null",
               "string"

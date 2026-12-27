@@ -87,11 +87,13 @@ for value in sys.argv[1:]:
         if stat.S_ISLNK(info.st_mode): reject('link', current)
         mode = stat.S_IMODE(info.st_mode)
         if mode & 0o022: reject('group_write', current)
-        if info.st_uid != 0:
-            if home_owner is None:
-                if is_home: home_owner = info.st_uid
-                else: reject('owner', current)
-            elif info.st_uid != home_owner: reject('owner', current)
+        if is_home:
+            if info.st_uid == 0: reject('owner', current)
+            home_owner = info.st_uid
+        elif home_owner is not None:
+            if info.st_uid != home_owner: reject('owner', current)
+        elif info.st_uid != 0:
+            reject('owner', current)
     if real in system or len(parts) == 2 and parts[0] == 'home':
         reject('home', real)
     result.append(real)
@@ -157,12 +159,36 @@ try:
         next_fd = os.open(part, flags, dir_fd=fd)
         os.close(fd)
         fd = next_fd
-    mode = 'u:' + account + ':rwx'
+    mode = ('u:' + account + ':rwx') if action == 'add' else ('u:' + account)
     args = ['setfacl', '-m' if action == 'add' else '-x', mode, '/proc/self/fd/' + str(fd)]
     subprocess.run(args, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, pass_fds=(fd,))
 finally:
     os.close(fd)
 PY
+}
+verify_write_roots_acl() {
+  (( ${#CANONICAL_WRITE_ROOTS[@]} )) || return 0
+  command -v setfacl >/dev/null || fail 'ACL support is required for --write-roots; install the acl package and rerun the command.' '--write-roots icin ACL destegi gerekir; acl paketini kurup komutu yeniden calistirin.'
+  local dir
+  for dir in "${CANONICAL_WRITE_ROOTS[@]}"; do
+    python3 - "$dir" <<'PY' || fail "ACL support is unavailable on $dir; mount with POSIX ACL enabled and rerun the command." "$dir uzerinde ACL destegi yok; POSIX ACL etkinlestirilmis bir baglama ile yeniden deneyin."
+import os, subprocess, sys, tempfile
+flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+fd = os.open('/', flags)
+try:
+    for part in sys.argv[1].strip('/').split('/'):
+        next_fd = os.open(part, flags, dir_fd=fd)
+        os.close(fd)
+        fd = next_fd
+    probe = tempfile.mkdtemp(prefix='.bp-acl-check-', dir='/proc/self/fd/' + str(fd))
+    try:
+        subprocess.run(['setfacl', '-m', 'm::rwx', probe], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    finally:
+        os.rmdir(probe)
+finally:
+    os.close(fd)
+PY
+  done
 }
 provision_write_roots() {
   local dropin_dir=/etc/systemd/system/$unit.service.d
@@ -178,8 +204,12 @@ provision_write_roots() {
   install -d -m 0755 -o root -g root "$dropin_dir"
   {
     printf '[Service]\nReadWritePaths=\nReadWritePaths="/opt/%s" "/var/lib/%s"' "$unit" "$unit"
-    local dir
-    for dir in "${CANONICAL_WRITE_ROOTS[@]}"; do printf ' "%s"' "${dir//\"/\\\"}"; done
+    local dir escaped
+    for dir in "${CANONICAL_WRITE_ROOTS[@]}"; do
+      escaped=${dir//\\/\\\\}
+      escaped=${escaped//\"/\\\"}
+      printf ' "-%s"' "$escaped"
+    done
     printf '\n'
   } > "$dropin"
   chmod 0644 "$dropin"
@@ -219,6 +249,7 @@ sys.exit(1 if bad or (uri.port is not None and not 1 <= uri.port <= 65535) else 
 PY
   SERVER=${SERVER%/}
   (( EUID == 0 )) || fail 'Run this installer as root (sudo bash).' 'Kurulumu root yetkisiyle calistirin (sudo bash).'
+  verify_write_roots_acl
   case $(uname -m) in x86_64) arch=x64 ;; aarch64|arm64) arch=arm64 ;; *) fail 'Only Linux x64 and arm64 are supported.' 'Yalnizca Linux x64 ve arm64 desteklenir.' ;; esac
   [[ ! -e "$state/identity/agent-identity.json" && ! -L "$state/identity/agent-identity.json" ]] || fail 'An agent identity already exists; uninstall the agent with --remove-identity first.' 'Bir ajan kimligi zaten var; once --remove-identity ile ajani kaldirin.'
   ensure_icu
@@ -313,7 +344,7 @@ fi
 release="$base/releases/$version"
 [[ ! -L "$base" && ! -L "$base/releases" && ! -e "$release" && ! -L "$release" ]] || { printf 'Release already exists or installation root is unsafe; no files changed.\n' >&2; exit 1; }
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-install -d -m 0755 -o $account -g $account "$base"
+install -d -m 1775 -o root -g $account "$base"
 runuser -u $account -- install -d -m 0755 "$base/releases"
 [[ ! -L $state ]] || { printf 'Unsafe state root.\n' >&2; exit 1; }
 install -d -m 0750 -o root -g $account $state
@@ -343,9 +374,10 @@ if [[ ! -e $config/update-settings.json ]]; then
   chmod 0640 $config/update-settings.json
 fi
 if [[ ! -d "$base/supervisor" ]]; then
-  install -d -m 0755 -o $account -g $account "$base/supervisor"
-  runuser -u $account -- cp -a --no-preserve=ownership -- "$payload/." "$base/supervisor/"
-  runuser -u $account -- chmod -R go-w "$base/supervisor"
+  install -d -m 0755 -o root -g root "$base/supervisor"
+  cp -a --no-preserve=ownership -- "$payload/." "$base/supervisor/"
+  chown -R root:root "$base/supervisor"
+  chmod -R go-w "$base/supervisor"
 fi
 staged=$(runuser -u $account -- mktemp -d "$base/releases/.install-XXXXXXXX")
 trap 'runuser -u $account -- rm -rf -- "$staged"' EXIT

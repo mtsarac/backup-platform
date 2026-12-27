@@ -42,4 +42,36 @@ public sealed class ReadyRestoreTargetTests
         }
         finally { Directory.Delete(temp, true); }
     }
+
+    [LinuxFact]
+    public async Task Restore_precheck_failure_names_ready_folder_and_write_roots()
+    {
+        if (!OperatingSystem.IsLinux() || Environment.UserName == "root") return;
+        var temp = Directory.CreateTempSubdirectory("bp-ready-hint-").FullName;
+        var source = Path.Combine(temp, "source");
+        var ready = Path.Combine(temp, "restored");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(ready);
+        File.SetUnixFileMode(source, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var archives = new FileSystemBackupProvider([], null);
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(source) },
+                archives, TimeProvider.System, readyRestoreDirectory: ready);
+            var precheck = await engine.PreCheckRestoreAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestorePreCheckRequest("files", DatabaseRestoreMode.NewDatabase, false, 100)
+                {
+                    Files = new FileRestoreSelection(null, "")
+                }, default);
+            Assert.False(precheck.CanProceed);
+            var item = Assert.Single(precheck.Items, entry => entry.CheckId == "file-system.target-writable");
+            Assert.Contains(ready, item.Message);
+            Assert.Contains("--write-roots", item.Message);
+        }
+        finally
+        {
+            File.SetUnixFileMode(source, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(temp, true);
+        }
+    }
 }

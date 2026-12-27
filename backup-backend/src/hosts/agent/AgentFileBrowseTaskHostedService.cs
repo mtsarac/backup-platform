@@ -19,7 +19,7 @@ internal sealed class AgentFileBrowseHandler(BackupPlatform.BackupProviders.File
             if (request.Kind == FileBrowseKinds.Roots)
             {
                 var staging = configuration?["Agent:Backup:Staging:AgentDirectory"];
-                var state = !OperatingSystem.IsWindows() && staging is not null ? Path.GetDirectoryName(Path.GetFullPath(staging)) : null;
+                var state = staging is not null ? Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(staging))) : null;
                 var readyStorage = state is not null ? Path.Combine(state, "storage") : null;
                 var readyRestore = state is not null ? Path.Combine(state, "restored") : null;
                 FileBrowseEntry[] entries = browser.Roots.Where(root => root.IsAvailable)

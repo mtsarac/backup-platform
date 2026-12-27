@@ -31,8 +31,18 @@ public static class FileBrowseDefaults
         var issues = new List<string>();
         if (configured.Count > 0)
         {
+            var comparison = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+            var merged = new Dictionary<string, FileSystemRoot>(StringComparer.Ordinal);
+            foreach (var pair in configured)
+            {
+                var exclusions = (pair.Value.ExcludedPaths ?? [])
+                    .Concat(ExclusionsFor(pair.Value.RootDirectory))
+                    .Distinct(comparison)
+                    .ToArray();
+                merged[pair.Key] = pair.Value with { ExcludedPaths = exclusions };
+            }
             problems = issues;
-            return configured;
+            return merged;
         }
         if (narrowed is not null)
         {
@@ -73,7 +83,7 @@ public static class FileBrowseDefaults
         return roots;
     }
 
-    public static bool IsForbiddenTarget(string fullPath) => AgentFolderPolicy.IsForbiddenTarget(fullPath);
+    public static bool IsForbiddenTarget(string fullPath) => AgentFolderPolicy.IsForbiddenRestoreTarget(fullPath);
 
     private static IReadOnlyList<string> ExclusionsFor(string root)
     {

@@ -22,7 +22,7 @@ public sealed class LocalStorageProvider : FileSystemStorageProvider
 
     private static LocalStorageOptions Validate(LocalStorageOptions options)
     {
-        if (AgentFolderPolicy.IsForbiddenTarget(options.RootDirectory))
+        if (AgentFolderPolicy.IsForbiddenDiskTarget(options.RootDirectory))
             throw new ArgumentException("The agent's own folders cannot be used as a local storage disk.");
         return options;
     }

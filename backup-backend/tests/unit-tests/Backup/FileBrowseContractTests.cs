@@ -114,4 +114,11 @@ public sealed class FileBrowseContractTests
         Assert.False(FileBrowsePaths.IsValidDirectoryName(turkish, isWindows: false));
         Assert.True(FileBrowsePaths.IsValidDirectoryName(turkish, isWindows: true));
     }
+
+    [Fact]
+    public void Deserializing_entry_without_can_write_preserves_null_for_old_agents()
+    {
+        var entry = System.Text.Json.JsonSerializer.Deserialize<FileBrowseEntry>("""{"name":"docs","relativePath":"docs","isDirectory":true}""")!;
+        Assert.Null(entry.CanWrite);
+    }
 }

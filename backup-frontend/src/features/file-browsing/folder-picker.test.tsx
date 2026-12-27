@@ -162,7 +162,7 @@ it('preselects the ready writable folder, disables folders without the right and
     if (input.reference !== 'computer') return browse({ data: { status: 'completed', entries: [] } })
     if (input.relativePath === '') return browse({ data: { status: 'completed', entries: [
       { name: 'etc', relativePath: 'etc', isDirectory: true, canWrite: false },
-      { name: 'srv', relativePath: 'srv', isDirectory: true },
+      { name: 'srv', relativePath: 'srv', isDirectory: true, canWrite: null },
     ] } })
     if (input.relativePath === 'srv') return browse({ data: { status: 'completed', entries: [] } })
     return browse({ data: { status: 'completed', entries: [] } })

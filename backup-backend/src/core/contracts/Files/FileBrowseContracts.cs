@@ -103,7 +103,7 @@ public sealed record FileBrowseEntry
     public bool IsSymbolicLink { get; init; }
     public long? SizeBytes { get; init; }
     public string? FullPath { get; init; }
-    public bool CanWrite { get; init; }
+    public bool? CanWrite { get; init; }
     public long? TotalBytes { get; init; }
     public long? FreeBytes { get; init; }
     public string? ReadyStoragePath { get; init; }
