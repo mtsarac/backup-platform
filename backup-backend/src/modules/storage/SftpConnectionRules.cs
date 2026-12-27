@@ -18,9 +18,11 @@ internal static class SftpConnectionRules
         if (!int.TryParse(values["port"], NumberStyles.None, CultureInfo.InvariantCulture, out var port) || port is < 1 or > 65535)
             Invalid("port");
         if (values["authenticationType"] is not ("password" or "private-key")) Invalid("authenticationType");
-        if (values.TryGetValue("remoteBaseDirectory", out var directory) && !string.IsNullOrWhiteSpace(directory))
+        if (values.TryGetValue("remoteBaseDirectory", out var directory) && directory.Any(char.IsControl))
+            Invalid("remoteBaseDirectory");
+        if (!string.IsNullOrWhiteSpace(directory))
         {
-            if (!directory.StartsWith('/') || directory.Contains('\\') || directory.Contains("//", StringComparison.Ordinal)
+            if (!directory.StartsWith('/') || directory.Contains("//", StringComparison.Ordinal)
                 || directory.Split('/').Any(segment => segment is "." or "..")) Invalid("remoteBaseDirectory");
             if (directory.Length > 1) values["remoteBaseDirectory"] = directory.TrimEnd('/');
         }

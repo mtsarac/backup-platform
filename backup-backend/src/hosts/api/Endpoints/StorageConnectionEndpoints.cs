@@ -517,17 +517,16 @@ public static class StorageConnectionEndpoints
         _ => Results.Json(new { error = "sftp_unavailable" }, statusCode: StatusCodes.Status502BadGateway)
     };
 
-    private static async Task RecordSftpFolderAuditAsync(PlatformDbContext db, ICurrentUser user, ITenantContext tenant, Guid id, string action, TimeProvider time, CancellationToken cancellationToken)
+    private static async Task RecordSftpFolderAuditAsync(PlatformDbContext db, UserId userId, AuditActorKind actorKind, ITenantContext tenant, Guid id, TimeProvider time, CancellationToken cancellationToken)
     {
-        db.RecordAudit(AuditEvent.Record(time.GetUtcNow(), user.UserId ?? UserId.System,
-            AuditActorKind.UserAdmin, action, tenant.TenantId, StorageConnectionAuditActions.TargetType, id.ToString("D")));
+        db.RecordAudit(AuditEvent.Record(time.GetUtcNow(), userId,
+            actorKind, StorageConnectionAuditActions.SftpFolderCreated, tenant.TenantId, StorageConnectionAuditActions.TargetType, id.ToString("D")));
         await db.SaveChangesAsync(cancellationToken);
     }
 
     private static async Task<IResult> ListSftpFoldersAsync(
         Guid id, string? folder, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth,
-        IStorageConnectionStore store, SftpConnectionProviderFactory factory, ISecretProvider secrets,
-        PlatformDbContext db, TimeProvider time, CancellationToken cancellationToken)
+        IStorageConnectionStore store, SftpConnectionProviderFactory factory, ISecretProvider secrets, CancellationToken cancellationToken)
     {
         SftpStorageProvider provider;
         try { provider = await SftpProviderAsync(id, tenant, user, centralAuth, store, factory, secrets, cancellationToken) ?? null!; }
@@ -536,7 +535,6 @@ public static class StorageConnectionEndpoints
         try
         {
             var listing = await provider.ListFoldersAsync(folder ?? "/", cancellationToken);
-            await RecordSftpFolderAuditAsync(db, user, tenant, id, StorageConnectionAuditActions.SftpFolderListed, time, cancellationToken);
             return Results.Ok(new SftpFolderListingResponse(listing.LoginFolder, listing.CurrentFolder, listing.ResolvedBaseDirectory,
                 listing.Entries.Select(entry => new SftpFolderEntryResponse(entry.Name, entry.Path, entry.CanOpen)).ToArray(), listing.Truncated));
         }
@@ -549,15 +547,17 @@ public static class StorageConnectionEndpoints
         IStorageConnectionStore store, SftpConnectionProviderFactory factory, ISecretProvider secrets,
         PlatformDbContext db, TimeProvider time, CancellationToken cancellationToken)
     {
+        if (!user.IsAuthenticated || user.UserId is not { } userId) return Results.Unauthorized();
         SftpStorageProvider provider;
         try { provider = await SftpProviderAsync(id, tenant, user, centralAuth, store, factory, secrets, cancellationToken) ?? null!; }
         catch (UnauthorizedAccessException) { return Results.Forbid(); }
         if (provider is null) return Results.NotFound();
         if (request?.Name is null) return Results.BadRequest(new { error = "invalid_request" });
+        var actorKind = await centralAuth.IsPlatformAdminAsync(userId, cancellationToken) ? AuditActorKind.PlatformAdmin : AuditActorKind.UserAdmin;
         try
         {
             var created = await provider.CreateFolderAsync(request.Parent ?? "/", request.Name, cancellationToken);
-            await RecordSftpFolderAuditAsync(db, user, tenant, id, StorageConnectionAuditActions.SftpFolderCreated, time, cancellationToken);
+            await RecordSftpFolderAuditAsync(db, userId, actorKind, tenant, id, time, cancellationToken);
             return Results.Ok(new SftpFolderEntryResponse(created.Name, created.Path, created.CanOpen));
         }
         catch (ArgumentException) { return Results.BadRequest(new { error = "invalid_request" }); }

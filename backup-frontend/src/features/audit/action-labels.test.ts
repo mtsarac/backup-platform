@@ -9,6 +9,7 @@ describe('audit action labels', () => {
     ['support.restore.requested', 'Geri yükleme istendi'],
     ['tenant_wrap_key.rotated', 'Şifreleme anahtarı yenilendi'],
     ['notification_transport.secret_cleared', 'Bildirim altyapısı gizli değeri temizlendi'],
+    ['storage_connection.sftp_folder_created', 'SFTP klasörü oluşturuldu'],
   ])('one map answers %s with a plain sentence', (code, label) => {
     expect(auditActionLabel(code)).toBe(label)
   })

@@ -17,7 +17,6 @@ public static class StorageConnectionAuditActions
     public const string SecretRotated = "storage_connection.secret_rotated";
     public const string SecretCleared = "storage_connection.secret_cleared";
     public const string QuotaScopeChanged = "storage_connection.quota_scope_changed";
-    public const string SftpFolderListed = "storage_connection.sftp_folder_listed";
     public const string SftpFolderCreated = "storage_connection.sftp_folder_created";
 
     public const string TargetType = "storage_connection";

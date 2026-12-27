@@ -142,6 +142,8 @@ public sealed class SftpStorageProvider : IStorageProvider, IDefaultFolderProvid
     public async Task<SftpFolderEntry> CreateFolderAsync(string parent, string name, CancellationToken cancellationToken)
     {
         await EnsureBaseDirectoryAsync(cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrEmpty(name) || name.Contains('/'))
+            throw new ArgumentException("SFTP folder name must be a single segment.", nameof(name));
         var normalizedParent = SftpConfiguration.NormalizeFolderPath(parent);
         var path = SftpConfiguration.NormalizeFolderPath(normalizedParent == "/" ? "/" + name : normalizedParent + "/" + name);
         using var client = await _sessionManager.CreateConnectedClientAsync(cancellationToken).ConfigureAwait(false);

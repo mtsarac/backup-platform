@@ -19,7 +19,7 @@ public sealed class SftpStorageProviderConfigurationTests
     [InlineData("sftp.example.internal", 22, "oauth", "/backups", false)]
     [InlineData("sftp.example.internal", 22, "password", "backups", false)]
     [InlineData("sftp.example.internal", 22, "password", "/backups/../escaped", false)]
-    [InlineData("sftp.example.internal", 22, "password", "/backups\\sub", false)]
+    [InlineData("sftp.example.internal", 22, "password", "/backups//sub", false)]
     [InlineData("sftp.example.internal", 22, "password", "/backups", true)]
     public void Validate_Rejects_InvalidOptions(string host, int port, string authType, string path, bool badFingerprint)
     {
@@ -58,8 +58,27 @@ public sealed class SftpStorageProviderConfigurationTests
     [InlineData("/a/../b")]
     [InlineData("/a/./b")]
     [InlineData("/a//b")]
+    [InlineData("/a/\u0001b")]
     public void NormalizeFolderPath_Rejects_UnsafePaths(string path) =>
         Assert.Throws<ArgumentException>(() => SftpConfiguration.NormalizeFolderPath(path));
+
+    [Theory]
+    [InlineData("/Yedekler 2026/İş arşivi./a\\b ")]
+    [InlineData("/ spaced / folder ")]
+    public void Paths_Preserve_OrdinaryNames(string path)
+    {
+        Assert.Equal(path, SftpConfiguration.NormalizeFolderPath(path));
+        Assert.Equal(path, SftpConfiguration.NormalizeRemoteBaseDirectory(path));
+        Assert.Equal(path, SftpConfiguration.ResolveRemoteBaseDirectory(path, "/home/ali"));
+    }
+
+    [Theory]
+    [InlineData("/a//b")]
+    [InlineData("/a/./b")]
+    [InlineData("/a/../b")]
+    [InlineData("/a/\u0001b")]
+    public void ValidateRemoteBaseDirectory_Rejects_UnsafePaths(string path) =>
+        Assert.Throws<ArgumentException>(() => SftpConfiguration.ValidateRemoteBaseDirectory(path));
 
 
     [Theory]
@@ -173,15 +192,20 @@ public sealed class SftpStorageProviderConfigurationTests
 
         var attemptKey = new StorageObjectKey($"{tenantId:N}/job1/run1/attempt1/test.bak");
         var resolved = resolver.ResolveCheckedRemotePath(attemptKey);
-        Assert.Equal($"/base/backup-platform/tenants/{tenantId:N}/connections/{options.ConnectionId:N}/{tenantId:N}/job1/run1/attempt1/test.bak", resolved);
+        Assert.Equal($"/base/tenants/{tenantId:N}/connections/{options.ConnectionId:N}/{tenantId:N}/job1/run1/attempt1/test.bak", resolved);
 
         var probeKey = new StorageObjectKey($"tenants/{tenantId:N}/connection-tests/{Guid.NewGuid():N}.probe");
         var probeResolved = resolver.ResolveCheckedRemotePath(probeKey);
-        Assert.Equal($"/base/backup-platform/tenants/{tenantId:N}/connections/{options.ConnectionId:N}/{probeKey.Value}", probeResolved);
+        Assert.Equal($"/base/tenants/{tenantId:N}/connections/{options.ConnectionId:N}/{probeKey.Value}", probeResolved);
 
         var foreignKey = new StorageObjectKey($"{Guid.NewGuid():N}/job/run/att/test.bak");
         var ex = Assert.Throws<StorageException>(() => resolver.ResolveCheckedRemotePath(foreignKey));
         Assert.Equal(StorageFailureKind.AccessDenied, ex.Kind);
+
+        resolver.SetRemoteBaseDirectory("/home/ali/backup-platform");
+        Assert.Equal($"/home/ali/backup-platform/tenants/{tenantId:N}/connections/{options.ConnectionId:N}", resolver.ConnectionRoot);
+        var otherConnection = new SftpPathResolver(options with { ConnectionId = Guid.NewGuid() });
+        Assert.NotEqual(new SftpPathResolver(options).ConnectionRoot, otherConnection.ConnectionRoot);
     }
 
     [Fact]

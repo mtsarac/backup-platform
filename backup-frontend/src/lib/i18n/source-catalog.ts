@@ -1,4 +1,5 @@
 export const sourceCatalog: Record<string, { tr: string; en: string }> = {
+  "Bu hariç tutmalar eski yedekleme programlarında işin başarısız olmasına neden olur. Yedekleme programını güncelleyin.": { tr: "Bu hariç tutmalar eski yedekleme programlarında işin başarısız olmasına neden olur. Yedekleme programını güncelleyin.", en: "These exclusions cause the job to fail on older backup programs. Update the backup program." },
   "Yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı.": { tr: "Yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı.", en: "A file or folder to back up could not be read because of missing permissions." },
   "Yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı.": { tr: "Yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı.", en: "A file to back up could not be read because another program is using it." },
   "Dosya yedekleme işlemi tamamlanamadı.": { tr: "Dosya yedekleme işlemi tamamlanamadı.", en: "The file backup could not be completed." },

@@ -12,7 +12,7 @@ namespace BackupPlatform.IntegrationTests.Storage;
 public sealed class SftpFolderEndpointIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     [Fact]
-    public async Task Listing_uses_saved_connection_audits_without_folder_names_and_is_rate_limited()
+    public async Task Listing_does_not_audit_and_rate_limit_is_shared_across_connections_and_tenant_id_formats()
     {
         var server = TestContainers.SftpHomeServer;
         var settings = new Dictionary<string, string?>
@@ -43,6 +43,23 @@ public sealed class SftpFolderEndpointIntegrationTests(PostgreSqlFixture fixture
             });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var id = AgentWorld.ReadJson(created).GetProperty("id").GetGuid();
+        using var another = await world.Admin.SendAsync(HttpMethod.Post, world.TenantRoot + "/storage-connections",
+            new
+            {
+                providerType = "sftp",
+                name = "Another NAS",
+                configuration = new Dictionary<string, string>
+                {
+                    ["host"] = server.Host,
+                    ["port"] = server.Port.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ["username"] = server.User,
+                    ["authenticationType"] = "password",
+                    ["hostKeyFingerprint"] = server.Fingerprint
+                },
+                secret = new Dictionary<string, string> { ["password"] = server.Password }
+            });
+        Assert.Equal(HttpStatusCode.Created, another.StatusCode);
+        var anotherId = AgentWorld.ReadJson(another).GetProperty("id").GetGuid();
 
         using var listed = await world.Admin.SendAsync(HttpMethod.Get,
             $"{world.TenantRoot}/storage-connections/{id}/sftp-folders?folder=/home/homeuser");
@@ -56,20 +73,57 @@ public sealed class SftpFolderEndpointIntegrationTests(PostgreSqlFixture fixture
             $"{world.TenantRoot}/storage-connections/{id}/sftp-folders?folder=/home/homeuser");
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
         using var limited = await world.Admin.SendAsync(HttpMethod.Get,
-            $"{world.TenantRoot}/storage-connections/{id}/sftp-folders?folder=/home/homeuser");
+            $"/api/tenants/{world.Tenant.Id.Value:N}/storage-connections/{anotherId}/sftp-folders?folder=/home/homeuser");
         Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
 
         await using var context = fixture.CreatePlatformContext();
         var audits = await context.AuditEvents.AsNoTracking()
-            .Where(row => row.Action == StorageConnectionAuditActions.SftpFolderListed && row.TargetId == id.ToString("D"))
+            .Where(row => row.Action == "storage_connection.sftp_folder_listed" && row.TargetId == id.ToString("D"))
             .ToListAsync();
-        Assert.Equal(2, audits.Count);
-        foreach (var audit in audits)
+        Assert.Empty(audits);
+    }
+
+    [Fact]
+    public async Task Creating_folder_audits_the_signed_in_platform_admin()
+    {
+        var server = TestContainers.SftpHomeServer;
+        var settings = new Dictionary<string, string?>
         {
-            Assert.Equal(world.Tenant.Id, audit.TenantId);
-            Assert.DoesNotContain("homeuser", audit.DetailsJson, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("backup-platform", audit.DetailsJson, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("/", audit.DetailsJson, StringComparison.Ordinal);
-        }
+            ["Backups:Sftp:AllowedPrivateNetworks:0"] = "127.0.0.1/32",
+            ["Backups:Sftp:AllowedPrivateNetworks:1"] = "10.0.0.0/8",
+            ["Backups:Sftp:AllowedPrivateNetworks:2"] = "172.16.0.0/12",
+            ["Backups:Sftp:AllowedPrivateNetworks:3"] = "192.168.0.0/16",
+        };
+        await using var world = await StorageConnectionApiIntegrationTests.ApiWorld.CreateAsync(fixture, configuration: settings);
+        var account = await world.World.SeedUserAsync(platformAdmin: true);
+        var admin = await world.World.SignInAsync(account);
+        using var connection = await world.Admin.SendAsync(HttpMethod.Post, world.TenantRoot + "/storage-connections",
+            new
+            {
+                providerType = "sftp",
+                name = "NAS",
+                configuration = new Dictionary<string, string>
+                {
+                    ["host"] = server.Host,
+                    ["port"] = server.Port.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ["username"] = server.User,
+                    ["authenticationType"] = "password",
+                    ["hostKeyFingerprint"] = server.Fingerprint
+                },
+                secret = new Dictionary<string, string> { ["password"] = server.Password }
+            });
+        Assert.Equal(HttpStatusCode.Created, connection.StatusCode);
+        var id = AgentWorld.ReadJson(connection).GetProperty("id").GetGuid();
+        using var created = await admin.SendAsync(HttpMethod.Post, $"{world.TenantRoot}/storage-connections/{id}/sftp-folders",
+            new { parent = "/home/homeuser/upload", name = $"test-{Guid.NewGuid():N}" });
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+
+        await using var context = fixture.CreatePlatformContext();
+        var audit = await context.AuditEvents.AsNoTracking()
+            .SingleAsync(row => row.Action == StorageConnectionAuditActions.SftpFolderCreated && row.TargetId == id.ToString("D"));
+        Assert.Equal(world.Tenant.Id, audit.TenantId);
+        Assert.Equal(account.UserId, audit.ActorUserId);
+        Assert.Equal(AuditActorKind.PlatformAdmin, audit.ActorKind);
+        Assert.DoesNotContain("homeuser", audit.DetailsJson, StringComparison.OrdinalIgnoreCase);
     }
 }

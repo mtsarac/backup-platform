@@ -61,6 +61,7 @@ export function FileTreePicker({ agentId, reference, onReferenceChange, selected
       options={options}
       value={reference} onChange={onReferenceChange} />
     {error && <p role="alert" className="text-sm text-error">{error}</p>}
+    {excludes.some(pattern => pattern.includes('\\')) && <Notice tone="warning">{tx('Bu hariç tutmalar eski yedekleme programlarında işin başarısız olmasına neden olur. Yedekleme programını güncelleyin.')}</Notice>}
     {roots.isPending && <p role="status" className="text-sm text-muted-foreground">{tx('Kaynaklar yükleniyor…')}</p>}
     {roots.data?.status === 'failed' && <Notice tone="warning">{browseFailureMessage(roots.data?.errorCode)}</Notice>}
     {root && <>
@@ -112,7 +113,7 @@ function TreeEntry({ agentId, reference, relativePath, name, depth, selected, ex
   const listing = useFileBrowse(agentId, { reference, relativePath }, expanded)
   const path = relativePath || '.'
   const label = relativePath ? name : tx('{0} klasörü', { '0': name })
-  const parentSelected = relativePath !== '' && selected.some(item => item !== '.' && relativePath.startsWith(`${item}/`))
+  const parentSelected = relativePath !== '' && selected.some(item => item === '.' || relativePath.startsWith(`${item}/`))
   const pattern = `${escapeLiteral(path)}/**`
   const excluded = relativePath !== '' && (excludes.includes(pattern) || excludes.some(item => item.endsWith('/**') && path.startsWith(item.slice(0, -3).replace(/\\(.)/g, '$1') + '/')))
   const showExclusion = exclusionsEnabled && parentSelected && relativePath !== ''
@@ -126,7 +127,7 @@ function TreeEntry({ agentId, reference, relativePath, name, depth, selected, ex
         label={<span className="flex min-w-0 items-center gap-2"><Folder aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 break-words">{name}</span></span>}
         checked={selected.includes(path)} onChange={() => onToggle(path)} />
       {showExclusion && <CheckField className="min-w-0 rounded-md px-2 text-sm font-normal" aria-label={tx('{0} hariç', { '0': name })} label={<span className="min-w-0 break-words">{name}</span>}
-        checked={!excluded} onChange={() => onExcludeToggle(path)} />}
+        checked={excluded} onChange={() => onExcludeToggle(path)} />}
       {showExclusion && excluded && <span className="text-xs text-destructive">{tx('hariç')}</span>}
     </div>
     {expanded && <div role="group" className="space-y-0.5">
@@ -140,7 +141,7 @@ function TreeEntry({ agentId, reference, relativePath, name, depth, selected, ex
                 ? <TreeEntry key={entry.relativePath} agentId={agentId} reference={reference} relativePath={entry.relativePath ?? ''} name={entry.name ?? entry.relativePath ?? ''} depth={depth + 1}
                     selected={selected} excludes={excludes} exclusionsEnabled={childrenExclusions} onToggle={onToggle} onExcludeToggle={onExcludeToggle} />
                 : <FileRow key={entry.relativePath} entry={entry} depth={depth + 1} selected={selected}
-                    excluded={excludes.includes(escapeLiteral(path)) || excluded} exclusionsEnabled={childrenExclusions}
+                    excluded={excludes.includes(escapeLiteral(entry.relativePath ?? '')) || excluded} exclusionsEnabled={childrenExclusions}
                     onToggle={onToggle} onExcludeToggle={onExcludeToggle} />)}
               {listing.data?.truncated && <p className="text-sm text-muted-foreground" style={{ paddingLeft: (depth + 1) * 16 }}>{tx('Liste uzun olduğu için ilk bölüm gösteriliyor.')}</p>}
             </>}
@@ -161,6 +162,6 @@ function FileRow({ entry, depth, selected, excluded, exclusionsEnabled, onToggle
     <CheckField className="min-w-0 flex-1 rounded-md px-2 text-sm font-normal" checked={selected.includes(path)} onChange={() => onToggle(path)}
       label={<span className="flex min-w-0 items-center gap-2"><Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 break-words">{entry.name ?? path}</span>{entry.isSymbolicLink && <span className="text-muted-foreground">{tx('Bağlantı')}</span>}</span>} />
     {exclusionsEnabled && !entry.isSymbolicLink && <CheckField className="min-w-0 rounded-md px-2 text-sm font-normal" aria-label={tx('{0} hariç', { '0': entry.name ?? path })}
-      label={<span className="min-w-0 break-words">{entry.name ?? path}</span>} checked={!excluded} onChange={() => onExcludeToggle(path, true)} />}
+      label={<span className="min-w-0 break-words">{entry.name ?? path}</span>} checked={excluded} onChange={() => onExcludeToggle(path, true)} />}
   </div>
 }

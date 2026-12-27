@@ -74,7 +74,9 @@ it('escapes wildcard characters in chosen names and excludes single files below 
   await userEvent.click(screen.getByRole('button', { name: 'Aç: root' }))
   await userEvent.click(screen.getByRole('checkbox', { name: 'a*b hariç' }))
   await userEvent.click(screen.getByRole('checkbox', { name: 'file[1].tmp hariç' }))
+  expect(screen.getByRole('checkbox', { name: 'file[1].tmp hariç' })).toBeChecked()
   expect(screen.getByTestId('excludes')).toHaveTextContent(String.raw`root/a\*b/**|root/file\[1\].tmp`)
+  expect(screen.getByText('Bu hariç tutmalar eski yedekleme programlarında işin başarısız olmasına neden olur. Yedekleme programını güncelleyin.')).toBeVisible()
   expect(await axeViolations(container)).toEqual([])
 })
 

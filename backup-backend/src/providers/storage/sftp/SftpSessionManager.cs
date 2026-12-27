@@ -114,8 +114,6 @@ public sealed class SftpSessionManager
 
             if (!hostKeyValidated)
             {
-                client.Disconnect();
-                client.Dispose();
                 throw new StorageException(StorageFailureKind.HostKeyMismatch, "SFTP host key does not match configured fingerprint.");
             }
 

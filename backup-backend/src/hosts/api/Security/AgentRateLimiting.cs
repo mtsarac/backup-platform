@@ -136,9 +136,7 @@ public static class AgentRateLimiting
             options.AddPolicy(AgentRateLimitOptions.Policies.SftpFolderListing, context =>
             {
                 var limits = context.RequestServices.GetRequiredService<AgentRateLimitOptions>();
-                var key = (context.Request.RouteValues["tenantId"]?.ToString() ?? string.Empty) + ":"
-                    + (context.Request.RouteValues["id"]?.ToString() ?? string.Empty);
-                return RateLimitPartition.GetSlidingWindowLimiter(key, _ => Window(limits, limits.FolderListingPerTenant));
+                return RateLimitPartition.GetSlidingWindowLimiter(ResolvedTenantKey(context), _ => Window(limits, limits.FolderListingPerTenant));
             });
             AddPerAgentPolicy(options, AgentRateLimitOptions.Policies.Discovery, limits => limits.DiscoveryPerAgent);
             AddPerTenantAgentPolicy(options, AgentRateLimitOptions.Policies.CreateDirectory, limits => limits.DiscoveryPerAgent);
@@ -186,6 +184,13 @@ public static class AgentRateLimiting
             Action = AgentErrorActions.RetryLater,
             RetryAfterSeconds = seconds
         }, cancellationToken);
+    }
+
+    private static string ResolvedTenantKey(HttpContext context)
+    {
+        var resolved = context.RequestServices.GetService<BackupPlatform.Application.Tenancy.ITenantContext>()?.TenantId;
+        if (resolved is not null) return resolved.Value.ToString("N");
+        return Guid.TryParse(context.Request.RouteValues["tenantId"]?.ToString(), out var parsed) ? parsed.ToString("N") : string.Empty;
     }
 
     private static void AddPerAgentPolicy(RateLimiterOptions options, string name, Func<AgentRateLimitOptions, int> permits) =>

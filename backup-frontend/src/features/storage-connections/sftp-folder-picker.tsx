@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
 import { Folder, FolderPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
@@ -19,6 +20,10 @@ export function SftpFolderPicker({ connection, onConnectionChange }: { connectio
   const [createError, setCreateError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const createFolder = useMutation({ mutationFn: ({ parent, name }: { parent: string; name: string }) => createSftpFolder(tenantId, connection.id, parent, name) })
+  const updateFolder = useMutation({ mutationFn: (folder: string) => updateTenantConnection(tenantId, connection.id, {
+    configuration: { ...connection.configuration, remoteBaseDirectory: folder }
+  }) })
 
   const inUse = connection.replicaCount > 0
   const canEdit = connection.permissions.canEdit && !inUse
@@ -40,13 +45,12 @@ export function SftpFolderPicker({ connection, onConnectionChange }: { connectio
   }
 
   async function submitNewFolder() {
-    const trimmed = newName.trim()
-    if (!trimmed || trimmed === '.' || trimmed === '..' || /[\\/:*?"<>|\s]/.test(trimmed)) {
+    if (!newName || newName === '.' || newName === '..' || /[\/\u0000-\u001f\u007f-\u009f]/.test(newName)) {
       setCreateError(tx('Yalnızca klasör adı girin; yol ayırıcı kullanılamaz.'))
       return
     }
     try {
-      await createSftpFolder(tenantId, connection.id, listing?.currentFolder ?? '/', trimmed)
+      await createFolder.mutateAsync({ parent: listing?.currentFolder ?? '/', name: newName })
       setCreating(false)
       setNewName('')
       setCreateError(null)
@@ -60,9 +64,7 @@ export function SftpFolderPicker({ connection, onConnectionChange }: { connectio
     setSaving(true)
     setSaveError(null)
     try {
-      const updated = await updateTenantConnection(tenantId, connection.id, {
-        configuration: { ...connection.configuration, remoteBaseDirectory: folder }
-      })
+      const updated = await updateFolder.mutateAsync(folder)
       onConnectionChange(updated)
       setOpen(false)
     } catch {

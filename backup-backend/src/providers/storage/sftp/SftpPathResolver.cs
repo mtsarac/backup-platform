@@ -27,7 +27,7 @@ public sealed class SftpPathResolver
     }
 
     private string BuildRoot(string remoteBase) =>
-        $"{remoteBase.TrimEnd('/')}/backup-platform/tenants/{_tenantId:N}/connections/{_connectionId:N}";
+        $"{remoteBase.TrimEnd('/')}/tenants/{_tenantId:N}/connections/{_connectionId:N}";
 
 
     public string ResolveCheckedRemotePath(StorageObjectKey key)

@@ -76,6 +76,37 @@ public sealed class SftpFolderListingIntegrationTests
         Assert.Equal("/home/homeuser/extra-folder", created.Path);
         await Assert.ThrowsAsync<StorageException>(() => provider.CreateFolderAsync("/home/homeuser", "extra-folder", CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentException>(() => provider.CreateFolderAsync("/home/homeuser", "../escape", CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => provider.CreateFolderAsync("/home/homeuser", "nested/folder", CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => provider.CreateFolderAsync("/home/homeuser", "folder/", CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => provider.CreateFolderAsync("/home/homeuser", ".", CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => provider.CreateFolderAsync("/home/homeuser", "..", CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => provider.CreateFolderAsync("/home/homeuser", "", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Backup_to_selected_folder_with_spaces()
+    {
+        var server = TestContainers.SftpHomeServer;
+        var browser = CreateProvider(server, null);
+        var parent = await browser.CreateFolderAsync("/home/homeuser", $"backup-{Guid.NewGuid():N}", CancellationToken.None);
+        var folder = await browser.CreateFolderAsync(parent.Path, "Yedekler 2026", CancellationToken.None);
+        var named = await browser.CreateFolderAsync(parent.Path, " İş arşivi.\\ ", CancellationToken.None);
+        Assert.Equal(parent.Path + "/ İş arşivi.\\ ", named.Path);
+        var listing = await browser.ListFoldersAsync(parent.Path, CancellationToken.None);
+        Assert.Contains(listing.Entries, entry => entry.Path == named.Path);
+        Assert.Equal(named.Path, (await browser.ListFoldersAsync(named.Path, CancellationToken.None)).CurrentFolder);
+        var tenantId = Guid.NewGuid();
+        var connectionId = Guid.NewGuid();
+        var options = new SftpStorageOptions(server.Host, server.Port, server.User, "password", folder.Path,
+            server.Fingerprint, tenantId, connectionId);
+        var provider = new SftpStorageProvider(options,
+            _ => ValueTask.FromResult(new SftpCredential(server.Password, null, null)),
+            new SftpNetworkOptions(AllowedPrivateNetworks));
+        var key = new StorageObjectKey($"{tenantId:N}/job/run/attempt/backup.bak");
+        using var content = new MemoryStream([1, 2, 3]);
+        await provider.PutAsync(key, content, new StoragePutOptions(StorageOverwritePolicy.Fail, null, 3), null, CancellationToken.None);
+        Assert.True(await provider.ExistsAsync(key, CancellationToken.None));
+        Assert.StartsWith(folder.Path + "/tenants/", new SftpPathResolver(options).ResolveCheckedRemotePath(key));
     }
 
     public static TheoryData<bool, string> Servers => new()

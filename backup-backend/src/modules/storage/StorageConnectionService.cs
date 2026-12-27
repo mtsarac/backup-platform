@@ -609,7 +609,7 @@ public sealed class StorageConnectionService(
         foreach (var field in descriptor.ConfigFields)
         {
             supplied.TryGetValue(field.Name, out var raw);
-            var value = raw?.Trim();
+            var value = descriptor.ProviderType == StorageProviderTypes.Sftp && field.Name == "remoteBaseDirectory" ? raw : raw?.Trim();
             if (string.IsNullOrEmpty(value))
             {
                 if (field.Required) throw new InvalidStorageConnectionException($"configuration.{field.Name}", "required");
