@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, Download, File, Folder } from 'lucide-react'
 import { tx, useLanguage } from '@/lib/i18n'
 import { formatBytes, formatDateTime } from '@/lib/format'
+import { ApiError } from '@/lib/api/client'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -33,6 +34,19 @@ interface BackupFileBrowserProps {
   onSelectedPathsChange?: (paths: string[]) => void
   onDownloadWholeBackup?: () => void
   onBrowseUnavailable?: (unavailable: boolean) => void
+}
+
+const PERMANENT_BROWSE_CODES = new Set([
+  'backup_too_large_to_browse',
+  'archive_damaged',
+  'replica_unavailable',
+  'key_unavailable',
+  'not_a_file_backup',
+  'artifact_not_found',
+])
+
+function isPermanentBrowseError(error: unknown) {
+  return error instanceof ApiError && PERMANENT_BROWSE_CODES.has(error.code ?? '')
 }
 
 function entryFolder(entry: BackupFileEntry) {
@@ -99,7 +113,8 @@ export function BackupFileBrowser({
   })
   useEffect(() => {
     if (!browseEnabled) return
-    onBrowseUnavailable?.(Boolean(query.error))
+    if (query.data) onBrowseUnavailable?.(false)
+    else if (query.error && isPermanentBrowseError(query.error)) onBrowseUnavailable?.(true)
   }, [browseEnabled, query.data, query.error, onBrowseUnavailable])
 
   const flow = useDownloadFlow({
@@ -111,6 +126,7 @@ export function BackupFileBrowser({
 
   const entries = useMemo(() => query.data?.items ?? [], [query.data])
   const totalCount = query.data?.totalCount ?? 0
+  const skippedEntries = query.data?.skippedEntries ?? 0
   const selectedSet = new Set(selectedPaths)
   const knownSizes = useMemo(() => {
     const sizes: Record<string, number> = {}
@@ -209,6 +225,12 @@ export function BackupFileBrowser({
         />
       </div>
 
+      {skippedEntries > 0 && (
+        <Notice tone="warning">
+          {tx('Adı veya klasör derinliği sınırı aşan ya da bağlantı olan {0} öğe bu listede gösterilmiyor ve klasör indirmelerine dahil edilmez.', { '0': skippedEntries })}
+        </Notice>
+      )}
+
       {showCheckboxes && selectedPaths.length > 0 && (
         <Card as="div" tone="subtle" padding="none" role="region" aria-label={tx('Seçilen öğeler')} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
           <span className="font-medium text-foreground">{selectionSummary}</span>
@@ -235,7 +257,14 @@ export function BackupFileBrowser({
           <span className="sr-only">{tx('Yükleniyor…')}</span>
         </Card>
       ) : query.error ? (
-        <ErrorNotice error={query.error} scope="fileBrowse" onRetry={() => void query.refetch()} />
+        <ErrorNotice
+          error={query.error}
+          scope="fileBrowse"
+          onRetry={() => void query.refetch()}
+          control={!isPermanentBrowseError(query.error)
+            ? <Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>{tx('Tekrar dene')}</Button>
+            : undefined}
+        />
       ) : entries.length === 0 ? (
         <Card padding="none">
           <EmptyState
@@ -296,6 +325,7 @@ export function BackupFileBrowser({
                             <Button
                               type="button"
                               variant="link"
+                              aria-label={folder ? tx('{0} ({1}) klasörünü aç', { '0': entry.name, '1': folder }) : undefined}
                               className="h-auto min-h-0 max-w-full justify-start px-0 py-0 text-left font-medium text-foreground"
                               onClick={() => navigateTo(entry.path)}
                             >
@@ -304,7 +334,7 @@ export function BackupFileBrowser({
                           ) : (
                             <TooltipText text={entry.name} className="min-w-0 truncate text-foreground">{entry.name}</TooltipText>
                           )}
-                          {folder && <span className="min-w-0 truncate text-xs text-muted-foreground">{folder}</span>}
+                          {folder && <TooltipText text={folder} className="min-w-0 truncate text-xs text-muted-foreground">{folder}</TooltipText>}
                         </div>
                       </TableCell>
                       <TableCell className="h-control whitespace-nowrap px-3 py-1.5 text-right align-middle tabular-nums text-muted-foreground">
@@ -321,7 +351,7 @@ export function BackupFileBrowser({
                               variant="ghost"
                               size="icon"
                               disabled={flow.busy}
-                              aria-label={tx('{0} dosyasını indir', { '0': entry.name })}
+                              aria-label={folder ? tx('{0} ({1}) dosyasını indir', { '0': entry.name, '1': folder }) : tx('{0} dosyasını indir', { '0': entry.name })}
                               onClick={() => startPathsDownload([entry.path])}
                             >
                               <Download aria-hidden="true" className="size-4" />

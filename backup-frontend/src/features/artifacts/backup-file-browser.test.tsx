@@ -67,6 +67,7 @@ const rootListing: BackupFileListResult = {
   page: 1,
   pageSize: 100,
   totalCount: 2,
+  skippedEntries: 0,
 }
 
 function mount(props: Partial<Parameters<typeof BackupFileBrowser>[0]> = {}) {
@@ -109,6 +110,7 @@ describe('BackupFileBrowser', () => {
         page: 1,
         pageSize: 100,
         totalCount: 1,
+        skippedEntries: 0,
       })
       .mockResolvedValueOnce(rootListing)
 
@@ -130,7 +132,7 @@ describe('BackupFileBrowser', () => {
   })
 
   it('shows empty folder state when a folder has no items', async () => {
-    vi.mocked(listBackupFiles).mockResolvedValue({ path: 'empty', items: [], page: 1, pageSize: 100, totalCount: 0 })
+    vi.mocked(listBackupFiles).mockResolvedValue({ path: 'empty', items: [], page: 1, pageSize: 100, totalCount: 0, skippedEntries: 0 })
     mount()
     expect(await screen.findByText('Bu klasörde dosya yok.')).toBeInTheDocument()
   })
@@ -138,7 +140,7 @@ describe('BackupFileBrowser', () => {
   it('shows search without a result state and clears search', async () => {
     vi.mocked(listBackupFiles)
       .mockResolvedValueOnce(rootListing)
-      .mockResolvedValueOnce({ path: '', items: [], page: 1, pageSize: 100, totalCount: 0 })
+      .mockResolvedValueOnce({ path: '', items: [], page: 1, pageSize: 100, totalCount: 0, skippedEntries: 0 })
       .mockResolvedValueOnce(rootListing)
 
     mount()
@@ -193,6 +195,7 @@ describe('BackupFileBrowser', () => {
         page: 1,
         pageSize: 100,
         totalCount: 150,
+        skippedEntries: 0,
       })
       .mockResolvedValueOnce({
         path: '',
@@ -200,6 +203,7 @@ describe('BackupFileBrowser', () => {
         page: 2,
         pageSize: 100,
         totalCount: 150,
+        skippedEntries: 0,
       })
     vi.mocked(prepareSelectionDownload).mockResolvedValue({
       sessionId: 'session-1',
@@ -240,6 +244,7 @@ describe('BackupFileBrowser', () => {
       page: 1,
       pageSize: 100,
       totalCount: 2,
+      skippedEntries: 0,
     })
 
     const { container } = mount()
@@ -298,6 +303,7 @@ describe('BackupFileBrowser', () => {
         page: 1,
         pageSize: 100,
         totalCount: 1,
+        skippedEntries: 0,
       })
       .mockResolvedValueOnce(rootListing)
 
@@ -312,26 +318,64 @@ describe('BackupFileBrowser', () => {
     expect(await screen.findByRole('checkbox', { name: 'rapor.txt dosyasını seç' })).toBeChecked()
     expect(within(screen.getByRole('region', { name: 'Seçilen öğeler' })).getByText(/1 öğe seçildi/)).toBeInTheDocument()
   })
-it('shows the folder of each search hit in the row and the checkbox label', async () => {
+it('shows the folder of each search hit in the row and accessible labels', async () => {
   vi.mocked(listBackupFiles).mockResolvedValue({
     path: '',
-    items: [{ name: 'rapor.txt', path: 'docs/Raporlar/rapor.txt', isFolder: false, sizeBytes: 1024, modifiedUtc: '2026-12-26T10:05:00Z' }],
+    items: [
+      { name: 'Raporlar', path: 'docs/Raporlar', isFolder: true, sizeBytes: 0, modifiedUtc: '2026-12-26T10:05:00Z' },
+      { name: 'rapor.txt', path: 'docs/Raporlar/rapor.txt', isFolder: false, sizeBytes: 1024, modifiedUtc: '2026-12-26T10:05:00Z' },
+    ],
     page: 1,
     pageSize: 100,
-    totalCount: 1,
+    totalCount: 2,
+    skippedEntries: 0,
   })
-  mount({ mode: 'select' })
+  mount({ mode: 'download' })
   const search = screen.getByRole('searchbox', { name: 'Bu klasörde ara' })
   fireEvent.change(search, { target: { value: 'rapor' } })
   fireEvent.keyDown(search, { key: 'Enter' })
   expect(await screen.findByRole('checkbox', { name: 'rapor.txt (docs/Raporlar) dosyasını seç' })).toBeInTheDocument()
-  expect(screen.getByText('docs/Raporlar')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Raporlar (docs) klasörünü aç' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'rapor.txt (docs/Raporlar) dosyasını indir' })).toBeInTheDocument()
+})
+
+it('shows skipped entries warning in browser and on prepared download, and handles transient errors with retry', async () => {
+  const onBrowseUnavailable = vi.fn()
+  const { ApiError } = await import('@/lib/api/client')
+  vi.mocked(listBackupFiles)
+    .mockRejectedValueOnce(new ApiError(409, { error: 'try_again_later' }))
+    .mockResolvedValueOnce({ ...rootListing, skippedEntries: 3 })
+  vi.mocked(prepareSelectionDownload).mockResolvedValue({
+    sessionId: 'session-1',
+    downloadUrl: '/api/tenants/tenant-a/backup-artifacts/artifact-1/downloads/session-1/content',
+    filename: 'rapor.txt',
+    checksum: 'sha',
+    sizeBytes: 1024,
+    decrypted: true,
+    direct: false,
+    fileCount: 1,
+    skippedEntries: 3,
+  })
+  vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-1', state: 'Completed', failureCode: null, transferredBytes: 1024 })
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+  mount({ mode: 'download', onBrowseUnavailable })
+  expect(await screen.findByRole('alert')).toHaveTextContent(/hazırlanıyor|yoğun/i)
+  expect(onBrowseUnavailable).not.toHaveBeenCalledWith(true)
+
+  fireEvent.click(screen.getByRole('button', { name: /Tekrar dene/i }))
+  expect(await screen.findByText(/3 öğe bu listede gösterilmiyor/)).toBeVisible()
+  expect(onBrowseUnavailable).toHaveBeenCalledWith(false)
+
+  fireEvent.click(screen.getByRole('button', { name: 'rapor.txt dosyasını indir' }))
+  expect(await screen.findByText(/3 öğe bu indirmeye dahil edilmedi/)).toBeVisible()
+  expect(await screen.findByText(/1,02 KB aktarıldı/)).toBeVisible()
 })
 
 it('focuses the list and announces the new folder after navigation', async () => {
   vi.mocked(listBackupFiles)
     .mockResolvedValueOnce(rootListing)
-    .mockResolvedValueOnce({ path: 'docs', items: [], page: 1, pageSize: 100, totalCount: 0 })
+    .mockResolvedValueOnce({ path: 'docs', items: [], page: 1, pageSize: 100, totalCount: 0, skippedEntries: 0 })
   mount()
   fireEvent.click(await screen.findByRole('button', { name: 'docs' }))
   expect(await screen.findByText('Bu klasörde dosya yok.')).toBeInTheDocument()

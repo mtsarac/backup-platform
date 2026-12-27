@@ -269,7 +269,6 @@ function BackupDetail({ id }: { id: string }) {
     { value: 'restoreTest', label: tx('Geri yükleme testi') },
     { value: 'technical', label: tx('Teknik ayrıntılar') },
   ]
-  const isFileBackup = run?.configuration.engine === 'file-system'
   const failureScope: ErrorScope | undefined = isFileBackup ? 'fileBackup' : undefined
   const latest = run?.attempts.at(-1)
   const failureCode = run && (run.reasonCode ?? run.retry.lastFailureCode ?? (run.status === 'AgentLost' ? 'AgentLost' : null))

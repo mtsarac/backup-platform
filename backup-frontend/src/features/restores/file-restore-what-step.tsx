@@ -40,9 +40,17 @@ export function FileRestoreWhatStep({ instancePrefix, tenantId, artifact, scope,
           {scope === 'selected' && (
             <div className="space-y-2">
               {fallback
-                ? <FileRestoreFallbackPicker agentId={sourceAgentId} reference={sourceReference} sourcePaths={sourcePaths} paths={paths} outOfScope={outOfScope} onPathsChange={onPathsChange} />
+                ? <FileRestoreFallbackPicker agentId={sourceAgentId} reference={sourceReference} sourcePaths={sourcePaths} paths={paths} onPathsChange={onPathsChange} />
                 : <BackupFileBrowser tenantId={tenantId} artifact={artifact} mode="select" selectedPaths={paths} onSelectedPathsChange={onPathsChange} onBrowseUnavailable={onBrowseUnavailable} />}
-              {!pathsValid && <p className="text-sm text-destructive">{paths.length > 256 ? tx('En fazla 256 öğe seçebilirsiniz; klasörün tamamını seçmeyi deneyin.') : tx('En az bir dosya veya klasör seçin.')}</p>}
+              {!pathsValid && (
+                <p role="alert" className="text-sm text-destructive">
+                  {outOfScope
+                    ? tx('Seçtiğiniz öğe yedeğin kapsamında değil. Yalnızca yedeklenen klasörlerden seçin.')
+                    : paths.length > 256
+                      ? tx('En fazla 256 öğe seçebilirsiniz; klasörün tamamını seçmeyi deneyin.')
+                      : tx('En az bir dosya veya klasör seçin.')}
+                </p>
+              )}
             </div>
           )}
           <p className="text-sm text-muted-foreground">{tx("Seçtiğiniz klasörlerin içindeki her şey, klasör düzeniyle birlikte geri yüklenir.")}</p>

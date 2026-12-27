@@ -157,4 +157,9 @@ export const codeMessages: Record<string, string> = {
   get archive_damaged() { return tx("Yedek arşivi okunamıyor veya hasar görmüş. Yeni bir yedek alın ya da başka bir yedeği deneyin.") },
   get backup_too_large_to_browse() { return tx("Bu yedek tek tek dosya listelemek için çok büyük. Tüm yedeği indirerek dosyalarınıza ulaşabilirsiniz.") },
   get not_a_file_backup() { return tx("Bu yedek bir dosya yedeği değil. Yalnızca dosya yedeklerinin içeriği burada listelenebilir.") },
+  get try_again_later() { return tx("Yedek listesi şu anda hazırlanıyor veya sistem yoğun. Biraz sonra yeniden deneyin.") },
+  get too_many_downloads() { return tx("Aynı anda en fazla iki seçili indirme başlatabilirsiniz. Birinin bitmesini bekleyip yeniden deneyin.") },
+  get selection_unavailable() { return tx("Hazırlanan indirme seçimi artık geçerli değil. Öğeleri yeniden seçip indirmeyi başlatın.") },
+  get invalid_request() { return tx("İstek geçersiz. Sayfayı yenileyip yeniden deneyin.") },
+  get key_unavailable() { return tx("Bu yedeğin şifreleme anahtarına şu anda erişilemiyor.") },
 }
