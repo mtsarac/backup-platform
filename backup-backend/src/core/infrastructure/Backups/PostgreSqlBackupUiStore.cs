@@ -52,7 +52,8 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
                 Result = occurrence.Outcome == BackupOccurrenceOutcome.SkippedOverlap ? "SkippedOverlap" : occurrence.Outcome == BackupOccurrenceOutcome.MissedGraceExpired ? "MissedGraceExpired" : occurrence.Outcome == BackupOccurrenceOutcome.MissedSuperseded ? "MissedSuperseded" : occurrence.Outcome == BackupOccurrenceOutcome.JobDisabled ? "JobDisabled" : occurrence.Outcome == BackupOccurrenceOutcome.AdmissionDenied ? "AdmissionDenied" : "SkippedNoChain",
                 ReasonCode = occurrence.Reason,
                 SizeBytes = null,
-                RunId = occurrence.RunId
+                RunId = occurrence.RunId,
+                SkippedFiles = null
             });
         IQueryable<HistoryRow> rows = filter.Result is null ? runs.Concat(occurrences)
             : BackupJobHistoryResults.Run.Contains(filter.Result) ? runs.Where(row => row.Result == filter.Result)
