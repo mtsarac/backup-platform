@@ -107,13 +107,11 @@ public sealed class SecurityReviewUnitTests
     {
         var gate = new BackupArchiveLoadGate();
         var lease1 = await gate.EnterAsync("tenant-1", CancellationToken.None);
-        var lease2 = await gate.EnterAsync("tenant-2", CancellationToken.None);
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => gate.EnterAsync("tenant-3", cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => gate.EnterAsync("tenant-2", cts.Token));
         lease1.Dispose();
-        lease2.Dispose();
-        using var lease3 = await gate.EnterAsync("tenant-3", CancellationToken.None);
-        Assert.NotNull(lease3);
+        using var lease2 = await gate.EnterAsync("tenant-2", CancellationToken.None);
+        Assert.NotNull(lease2);
     }
 
     [Fact]

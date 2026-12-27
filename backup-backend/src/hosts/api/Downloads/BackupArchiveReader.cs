@@ -19,12 +19,11 @@ public sealed class BackupArchiveReader : IAsyncDisposable
     public async Task<Stream> OpenFileAsync(string path, CancellationToken cancellationToken = default)
     {
         var normalized = BackupArchiveIndex.ValidatePath(path);
-        var file = Index.GetFile(normalized) ?? throw new BackupArchiveException("path_not_found");
-        var record = Index.GetZipRecord(normalized);
-        if (record.UncompressedSize != file.SizeBytes) throw new BackupArchiveException("archive_damaged");
+        var file = Index.GetFileWithZip(normalized) ?? throw new BackupArchiveException("path_not_found");
+        if (file.Zip.UncompressedSize != file.SizeBytes) throw new BackupArchiveException("archive_damaged");
         try
         {
-            var content = await ZipDirectory.OpenContentAsync(_plain, record, cancellationToken).ConfigureAwait(false);
+            var content = await ZipDirectory.OpenContentAsync(_plain, file.Zip, cancellationToken).ConfigureAwait(false);
             return new VerifiedContentStream(content, file.SizeBytes, file.Sha256);
         }
         catch (BpeFormatException)

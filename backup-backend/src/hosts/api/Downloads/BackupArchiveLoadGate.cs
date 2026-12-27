@@ -4,7 +4,7 @@ namespace BackupPlatform.Api.Downloads;
 
 public sealed class BackupArchiveLoadGate
 {
-    private const int GlobalLimit = 2;
+    private const int GlobalLimit = 1;
     private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(5);
     private readonly SemaphoreSlim _global = new(GlobalLimit, GlobalLimit);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _perTenant = new(StringComparer.Ordinal);

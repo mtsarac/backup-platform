@@ -14,7 +14,7 @@ internal static class ZipSignatures
     public const uint DataDescriptor = 0x08074B50;
 }
 
-internal sealed record ZipRecord(long LocalOffset, long CompressedSize, long UncompressedSize, ushort Method);
+internal readonly record struct ZipRecord(long LocalOffset, long CompressedSize, long UncompressedSize, ushort Method);
 
 internal static class ZipDirectory
 {

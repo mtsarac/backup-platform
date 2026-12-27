@@ -21,7 +21,7 @@ public static class BackupArchiveLimits
     public const int MaxSearchLength = 200;
     public const long MaxFileSizeBytes = 100L * 1024 * 1024 * 1024;
     public const long MaxTotalDeclaredBytes = (4L << 30) - (64L << 20);
-    public const long CacheBytes = 256L * 1024 * 1024;
+    public const long CacheBytes = 128L * 1024 * 1024;
     public static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(15);
 }
 
@@ -129,9 +129,11 @@ public static class BackupArchive
         foreach (var name in zipNames)
             if (name != ManifestName && !name.StartsWith(ContentPrefix, StringComparison.Ordinal)) throw new BackupArchiveException("archive_damaged");
         var records = new List<BackupArchiveIndex.Record>(filesElement.GetArrayLength());
+        var hashes = new List<byte>(filesElement.GetArrayLength() * 32);
         var byPath = new Dictionary<string, int>(filesElement.GetArrayLength(), StringComparer.Ordinal);
         var seenSkippedPaths = new HashSet<string>(StringComparer.Ordinal);
         var skipped = 0;
+        Span<byte> hashBuffer = stackalloc byte[32];
         foreach (var item in filesElement.EnumerateArray())
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -166,11 +168,12 @@ public static class BackupArchive
             var checksum = checksumProperty.GetString()!;
             if (!isSymlink && (byPath.ContainsKey(path) || seenSkippedPaths.Contains(path)))
                 throw new BackupArchiveException("archive_damaged");
+            ZipRecord zipRecord = default;
             if (!isDirectory && !isSymlink)
             {
                 if (checksum.Length != 64 || !checksum.All(char.IsAsciiHexDigit)) throw new BackupArchiveException("archive_damaged");
                 var zipName = ContentPrefix + path;
-                if (!zip.TryGetValue(zipName, out var content) || content.UncompressedSize != size)
+                if (!zip.TryGetValue(zipName, out zipRecord) || zipRecord.UncompressedSize != size)
                     throw new BackupArchiveException("archive_damaged");
                 zipNames.Remove(zipName);
             }
@@ -185,13 +188,21 @@ public static class BackupArchive
                 continue;
             }
             byPath.Add(path, records.Count);
-            var slash = path.LastIndexOf('/');
-            records.Add(new BackupArchiveIndex.Record(path, slash < 0 ? path : path[(slash + 1)..], isDirectory,
-                isDirectory ? 0 : size, isDirectory ? [] : Convert.FromHexString(checksum), modified));
+            if (isDirectory)
+            {
+                hashBuffer.Clear();
+            }
+            else
+            {
+                Convert.FromHexString(checksum, hashBuffer, out _, out _);
+            }
+            hashes.AddRange(hashBuffer);
+            records.Add(new BackupArchiveIndex.Record(path, isDirectory, isDirectory ? 0 : size, modified, zipRecord));
         }
         if (zipNames.Count != 1 || !zipNames.Contains(ManifestName)) throw new BackupArchiveException("archive_damaged");
         document.Dispose();
-        var index = new BackupArchiveIndex(records, byPath, zip, skipped);
+        zip.Clear();
+        var index = new BackupArchiveIndex(records, hashes, byPath, skipped);
         if (index.MemoryBytes > maxCacheBytes) throw new BackupArchiveException("backup_too_large_to_browse");
         return index;
     }
@@ -221,16 +232,16 @@ public static class BackupArchive
 public sealed class BackupArchiveIndex
 {
     private static readonly CompareInfo TurkishCompare = CultureInfo.GetCultureInfo("tr-TR").CompareInfo;
-    private readonly Dictionary<string, ZipRecord> _zip;
     private readonly Record[] _records;
+    private readonly byte[] _hashes;
     private readonly Dictionary<string, int> _byPath;
     private readonly Dictionary<string, int[]> _children;
 
-    internal BackupArchiveIndex(List<Record> records, Dictionary<string, int> byPath, Dictionary<string, ZipRecord> zip, int skippedEntries = 0)
+    internal BackupArchiveIndex(List<Record> records, List<byte> hashes, Dictionary<string, int> byPath, int skippedEntries = 0)
     {
         SkippedEntries = skippedEntries;
-        _zip = zip;
         _records = [.. records];
+        _hashes = [.. hashes];
         _byPath = byPath;
         var buckets = new Dictionary<string, List<int>>(StringComparer.Ordinal);
         for (var index = 0; index < _records.Length; index++)
@@ -247,7 +258,7 @@ public sealed class BackupArchiveIndex
                 var a = _records[left];
                 var b = _records[right];
                 if (a.IsDirectory != b.IsDirectory) return a.IsDirectory ? -1 : 1;
-                return CompareNames(a.Name, b.Name);
+                return CompareNames(RecordName(a.Path), RecordName(b.Path));
             });
             _children.Add(parent, [.. list]);
         }
@@ -276,13 +287,8 @@ public sealed class BackupArchiveIndex
                 };
             }
         }
-        long bytes = 64L * _records.Length + 208L * _zip.Count + 64L * _byPath.Count + 64L * _children.Count;
-        foreach (var record in _records)
-        {
-            bytes += 32L + (record.Path.Length + record.Name.Length) * 2L + 64L;
-            if (!record.IsDirectory) bytes += 64L;
-        }
-        foreach (var name in _zip.Keys) bytes += 32L + name.Length * 2L;
+        long bytes = 160L * _records.Length + _hashes.Length + 128L * _byPath.Count + 96L * _children.Count;
+        foreach (var record in _records) bytes += 48L + record.Path.Length * 4L;
         foreach (var list in _children.Values) bytes += 32L + 4L * list.Length;
         MemoryBytes = bytes;
     }
@@ -317,14 +323,28 @@ public sealed class BackupArchiveIndex
         }
     }
 
-    internal ZipRecord GetZipRecord(string path) =>
-        _zip.TryGetValue("content/" + path, out var record) ? record : throw new BackupArchiveException("archive_damaged");
+    internal (long SizeBytes, string Sha256, DateTimeOffset ModifiedUtc, ZipRecord Zip)? GetFileWithZip(string path)
+    {
+        var normalized = ValidatePath(path);
+        if (!_byPath.TryGetValue(normalized, out var position)) return null;
+        var record = _records[position];
+        return record.IsDirectory ? null : (record.SizeBytes, HashHex(position), record.ModifiedUtc, record.Zip);
+    }
+
     internal (long SizeBytes, string Sha256, DateTimeOffset ModifiedUtc)? GetFile(string path)
     {
         var normalized = ValidatePath(path);
         if (!_byPath.TryGetValue(normalized, out var position)) return null;
         var record = _records[position];
-        return record.IsDirectory ? null : (record.SizeBytes, Convert.ToHexStringLower(record.Hash), record.ModifiedUtc);
+        return record.IsDirectory ? null : (record.SizeBytes, HashHex(position), record.ModifiedUtc);
+    }
+
+    private string HashHex(int position) => Convert.ToHexStringLower(_hashes.AsSpan(position * 32, 32));
+
+    private static string RecordName(string path)
+    {
+        var slash = path.LastIndexOf('/');
+        return slash < 0 ? path : path[(slash + 1)..];
     }
 
     internal bool HasPath(string path) => _byPath.ContainsKey(path);
@@ -347,12 +367,12 @@ public sealed class BackupArchiveIndex
             foreach (var record in _records)
             {
                 if (prefix.Length != 0 && !record.Path.StartsWith(prefix, StringComparison.Ordinal)) continue;
-                if (FoldTurkishI(record.Name).Contains(foldedSearch, StringComparison.OrdinalIgnoreCase)) matches.Add(record);
+                if (FoldTurkishI(RecordName(record.Path)).Contains(foldedSearch, StringComparison.OrdinalIgnoreCase)) matches.Add(record);
             }
             matches.Sort((left, right) =>
             {
                 if (left.IsDirectory != right.IsDirectory) return left.IsDirectory ? -1 : 1;
-                var names = CompareNames(left.Name, right.Name);
+                var names = CompareNames(RecordName(left.Path), RecordName(right.Path));
                 return names != 0 ? names : string.CompareOrdinal(left.Path, right.Path);
             });
         }
@@ -362,7 +382,7 @@ public sealed class BackupArchiveIndex
             matches = [.. children.Select(i => _records[i])];
         }
         var items = matches.Skip((request.Page - 1) * request.PageSize).Take(request.PageSize)
-            .Select(record => new BackupFileEntry(record.Name, record.Path, record.IsDirectory, record.SizeBytes, record.ModifiedUtc)).ToArray();
+            .Select(record => new BackupFileEntry(RecordName(record.Path), record.Path, record.IsDirectory, record.SizeBytes, record.ModifiedUtc)).ToArray();
         return new BackupFileListResult(path, items, request.Page, request.PageSize, matches.Count, SkippedEntries);
     }
 
@@ -388,10 +408,10 @@ public sealed class BackupArchiveIndex
             if (files.Count + visitedFolders.Count > BackupArchiveLimits.MaxSelectedFiles || total > BackupArchiveLimits.MaxTotalDeclaredBytes)
                 throw new BackupArchiveException("selection_too_large");
         }
-        void AddFile(Record record)
+        void AddFile(int position, Record record)
         {
             if (!filePaths.Add(record.Path)) return;
-            files.Add(new BackupSelectedFile(record.Path, record.SizeBytes, Convert.ToHexStringLower(record.Hash), record.ModifiedUtc));
+            files.Add(new BackupSelectedFile(record.Path, record.SizeBytes, HashHex(position), record.ModifiedUtc));
             total = checked(total + record.SizeBytes);
             EnsureWithinLimits();
         }
@@ -399,7 +419,8 @@ public sealed class BackupArchiveIndex
         {
             if (!IsFolder(path))
             {
-                AddFile(_records[_byPath[path]]);
+                var pos = _byPath[path];
+                AddFile(pos, _records[pos]);
                 continue;
             }
             if (!visitedFolders.Add(path)) continue;
@@ -422,7 +443,7 @@ public sealed class BackupArchiveIndex
                     }
                     else
                     {
-                        AddFile(record);
+                        AddFile(index, record);
                     }
                 }
             }
@@ -432,8 +453,8 @@ public sealed class BackupArchiveIndex
         var singleFile = normalized.Count == 1 && !IsFolder(normalized[0]);
         var singleFolder = normalized.Count == 1 && IsFolder(normalized[0]);
         var displayName = singleFile
-            ? _records[_byPath[normalized[0]]].Name
-            : singleFolder ? SafeDisplayName(_records[_byPath[normalized[0]]].Name) + ".zip" : SafeDisplayName(zipDisplayName) + ".zip";
+            ? RecordName(_records[_byPath[normalized[0]]].Path)
+            : singleFolder ? SafeDisplayName(RecordName(_records[_byPath[normalized[0]]].Path)) + ".zip" : SafeDisplayName(zipDisplayName) + ".zip";
         var filename = SafeFileName(displayName);
         return new BackupSelection(normalized, files, total, filename, displayName);
     }
@@ -540,5 +561,5 @@ public sealed class BackupArchiveIndex
         return result.Length == 0 ? "file" : result;
     }
 
-    internal readonly record struct Record(string Path, string Name, bool IsDirectory, long SizeBytes, byte[] Hash, DateTimeOffset ModifiedUtc);
+    internal readonly record struct Record(string Path, bool IsDirectory, long SizeBytes, DateTimeOffset ModifiedUtc, ZipRecord Zip);
 }
