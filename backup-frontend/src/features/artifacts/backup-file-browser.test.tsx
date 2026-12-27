@@ -318,6 +318,24 @@ describe('BackupFileBrowser', () => {
     expect(await screen.findByRole('checkbox', { name: 'rapor.txt dosyasını seç' })).toBeChecked()
     expect(within(screen.getByRole('region', { name: 'Seçilen öğeler' })).getByText(/1 öğe seçildi/)).toBeInTheDocument()
   })
+
+  it('shows children selected by their folder without adding each child to the selection', async () => {
+    const nested = { name: 'içerik.txt', path: 'docs/içerik.txt', isFolder: false, sizeBytes: 1024, modifiedUtc: rootListing.items[0]!.modifiedUtc }
+    vi.mocked(listBackupFiles)
+      .mockResolvedValueOnce(rootListing)
+      .mockResolvedValueOnce({ ...rootListing, path: 'docs', items: [nested], totalCount: 1 })
+    mount()
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'docs klasörünü seç' }))
+    fireEvent.click(screen.getByRole('button', { name: 'docs' }))
+    const child = await screen.findByRole('checkbox', { name: 'içerik.txt dosyasını seç' })
+    expect(child).toHaveAttribute('aria-disabled', 'true')
+    expect(child).toBeChecked()
+    const selectPage = screen.getByRole('checkbox', { name: 'Bu sayfadaki tüm öğeleri seç' })
+    expect(selectPage).toHaveAttribute('aria-disabled', 'true')
+    expect(selectPage).toBeChecked()
+    expect(within(screen.getByRole('region', { name: 'Seçilen öğeler' })).getByText(/1 öğe seçildi/)).toBeInTheDocument()
+  })
+
 it('shows the folder of each search hit in the row and accessible labels', async () => {
   vi.mocked(listBackupFiles).mockResolvedValue({
     path: '',

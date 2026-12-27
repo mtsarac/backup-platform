@@ -16,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { TooltipText } from '@/components/ui/tooltip-text'
 import { Pagination } from '@/components/data/pagination'
 import { getDownloadStatus, listBackupFiles, prepareSelectionDownload } from './api'
-import { hasCentralBackupReplica, pathSegments, selectedTotalSizeBytes } from './backup-files'
+import { hasCentralBackupReplica, isCoveredBySelectedAncestor, pathSegments, selectedTotalSizeBytes } from './backup-files'
 import { DownloadFlowStatus } from './download-flow-status'
 import { useDownloadFlow } from './use-download-flow'
 import type { BackupArtifact, BackupFileEntry } from './types'
@@ -136,9 +136,15 @@ export function BackupFileBrowser({
   const totalSelectedBytes = useMemo(() => selectedTotalSizeBytes(selectedPaths, knownSizes), [selectedPaths, knownSizes])
 
   const showCheckboxes = mode === 'select' || large
-  const pagePaths = entries.map(entry => entry.path)
-  const selectedOnPage = pagePaths.filter(item => selectedSet.has(item)).length
-  const allPageSelected = pagePaths.length > 0 && selectedOnPage === pagePaths.length
+  const pagePaths: string[] = []
+  let selectedOnPage = 0
+  const pageEntries = entries.map(entry => {
+    const covered = selectedSet.size > 0 && isCoveredBySelectedAncestor(entry.path, selectedSet)
+    if (!covered) pagePaths.push(entry.path)
+    if (covered || selectedSet.has(entry.path)) selectedOnPage += 1
+    return { entry, covered }
+  })
+  const allPageSelected = entries.length > 0 && selectedOnPage === entries.length
   const somePageSelected = selectedOnPage > 0 && !allPageSelected
 
   function updateSelection(nextPaths: string[], nextSizes: Record<string, number>) {
@@ -285,7 +291,7 @@ export function BackupFileBrowser({
                         aria-label={tx('Bu sayfadaki tüm öğeleri seç')}
                         checked={allPageSelected}
                         indeterminate={somePageSelected}
-                        disabled={entries.length === 0}
+                        disabled={pagePaths.length === 0}
                         onCheckedChange={togglePageSelection}
                       />
                     </TableHead>
@@ -301,9 +307,9 @@ export function BackupFileBrowser({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {entries.map(entry => {
+                {pageEntries.map(({ entry, covered }) => {
                   const folder = search ? entryFolder(entry) : ''
-                  const checked = selectedSet.has(entry.path)
+                  const checked = covered || selectedSet.has(entry.path)
                   return (
                     <TableRow key={entry.path} className="h-control">
                       {showCheckboxes && (
@@ -311,6 +317,7 @@ export function BackupFileBrowser({
                           <Checkbox
                             aria-label={folder ? (entry.isFolder ? tx('{0} ({1}) klasörünü seç', { '0': entry.name, '1': folder }) : tx('{0} ({1}) dosyasını seç', { '0': entry.name, '1': folder })) : entry.isFolder ? tx('{0} klasörünü seç', { '0': entry.name }) : tx('{0} dosyasını seç', { '0': entry.name })}
                             checked={checked}
+                            disabled={covered}
                             onCheckedChange={() => toggleEntry(entry)}
                           />
                         </TableCell>
