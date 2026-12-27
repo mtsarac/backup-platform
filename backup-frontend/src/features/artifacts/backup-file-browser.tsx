@@ -138,12 +138,13 @@ export function BackupFileBrowser({
   const showCheckboxes = mode === 'select' || large
   const pagePaths: string[] = []
   let selectedOnPage = 0
-  const pageEntries = entries.map(entry => {
+  const pageEntries: { entry: BackupFileEntry; covered: boolean }[] = []
+  for (const entry of entries) {
     const covered = selectedSet.size > 0 && isCoveredBySelectedAncestor(entry.path, selectedSet)
     if (!covered) pagePaths.push(entry.path)
     if (covered || selectedSet.has(entry.path)) selectedOnPage += 1
-    return { entry, covered }
-  })
+    pageEntries.push({ entry, covered })
+  }
   const allPageSelected = entries.length > 0 && selectedOnPage === entries.length
   const somePageSelected = selectedOnPage > 0 && !allPageSelected
 
