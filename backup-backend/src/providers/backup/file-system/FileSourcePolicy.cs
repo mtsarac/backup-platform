@@ -33,7 +33,7 @@ public sealed class FileSourcePolicy
             .Select(entry => Path.TrimEndingDirectorySeparator(OperatingSystem.IsWindows() ? Path.GetFullPath(entry) : FileSourceBrowser.RealPath(entry))).ToArray();
         _blockedPrefixes = entries.Where(entry => !string.IsNullOrWhiteSpace(entry) && entry.EndsWith('*'))
             .Select(entry => entry[..^1]).ToArray();
-        var (identities, failClosed) = OperatingSystem.IsWindows() ? ([], false) : IdentitiesOf(Expand(entries));
+        var (identities, failClosed) = OperatingSystem.IsWindows() ? ([], false) : IdentitiesOf(Expand(entries), failOnDenied: true);
         _identities = identities;
         _failClosed = failClosed;
     }
@@ -165,17 +165,18 @@ public sealed class FileSourcePolicy
         }
     }
 
-    private static (HashSet<(long Dev, long Ino)> Identities, bool FailClosed) IdentitiesOf(IEnumerable<string> paths)
+    private static (HashSet<(long Dev, long Ino)> Identities, bool FailClosed) IdentitiesOf(IEnumerable<string> paths, bool failOnDenied = false)
     {
+        var rootOnly = new HashSet<string>(StringComparer.Ordinal) { "/proc", "/sys", "/dev", "/run", "/lost+found" };
         var result = new HashSet<(long, long)>();
         foreach (var path in paths)
         {
             if (string.IsNullOrWhiteSpace(path)) continue;
             SafeFileHandle? current = null;
+            var full = Path.GetFullPath(path);
             try
             {
                 current = Unix.Wrap(Unix.Open("/", DirectoryFlags, 0));
-                var full = Path.GetFullPath(path);
                 var parts = full.Split('/', StringSplitOptions.RemoveEmptyEntries);
                 for (var index = 0; index < parts.Length; index++)
                 {
@@ -188,7 +189,10 @@ public sealed class FileSourcePolicy
                 }
             }
             catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { }
-            catch (UnauthorizedAccessException) { return ([], true); }
+            catch (UnauthorizedAccessException)
+            {
+                if (failOnDenied && !rootOnly.Contains(full)) return ([], true);
+            }
             finally { current?.Dispose(); }
         }
         return (result, false);
