@@ -51,7 +51,7 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
             auth = await centralAuth.EvaluateDownloadAccessAsync(new UserId(userId), tenantId, artifactId, request.ShareId, cancellationToken);
             if (!auth.Authorized)
             {
-                await store.RecordRefusalAsync(new DownloadRefusalCommand(tenantId, artifactId, userId, auth.AuthorizedShareId, auth.RefusalReason ?? "forbidden", time.GetUtcNow(), auth.IsPlatformAdmin), cancellationToken);
+                await store.RecordRefusalAsync(new DownloadRefusalCommand(tenantId, artifactId, userId, auth.IsPlatformAdmin ? request.ShareId : auth.AuthorizedShareId, auth.RefusalReason ?? "forbidden", time.GetUtcNow(), auth.IsPlatformAdmin), cancellationToken);
                 throw new DownloadUnavailableException(auth.RefusalReason ?? "forbidden");
             }
         }
