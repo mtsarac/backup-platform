@@ -15,7 +15,7 @@ public sealed class BackupFileBrowseIntegrationTests(PostgreSqlFixture fixture) 
     [InlineData(false, 0)]
     [InlineData(true, 128)]
     [InlineData(true, 65536)]
-    public async Task ListsFoldersAndDownloadsSingleFileOrZip(bool encrypted, int chunkSize)
+    public async Task ListsFoldersAndDownloadsASingleFileMatchingSourceSha256(bool encrypted, int chunkSize)
     {
         await using var scenario = await FileBackupScenario.CreateAsync(fixture, encrypted, chunkSize);
         var admin = scenario.Admin;
@@ -45,7 +45,17 @@ public sealed class BackupFileBrowseIntegrationTests(PostgreSqlFixture fixture) 
         Assert.Equal(HttpStatusCode.OK, singleContent.StatusCode);
         Assert.Equal(17, singleContent.Content.Headers.ContentLength);
         Assert.Equal("rapor.txt", singleContent.Content.Headers.ContentDisposition!.FileNameStar);
-        Assert.Equal(scenario.RaporBytes, await singleContent.Content.ReadAsByteArrayAsync());
+        Assert.Equal(SHA256.HashData(scenario.RaporBytes), SHA256.HashData(await singleContent.Content.ReadAsByteArrayAsync()));
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 128)]
+    [InlineData(true, 65536)]
+    public async Task SelectionZipEntriesMatchSourceSha256(bool encrypted, int chunkSize)
+    {
+        await using var scenario = await FileBackupScenario.CreateAsync(fixture, encrypted, chunkSize);
+        var admin = scenario.Admin;
 
         using var zipPrepared = await admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads",
             new { paths = new[] { "Muhasebe", "root.txt" } });
@@ -64,10 +74,29 @@ public sealed class BackupFileBrowseIntegrationTests(PostgreSqlFixture fixture) 
         var bigEntry = archive.GetEntry("Muhasebe/Alt/big.bin")!;
         Assert.True(Math.Abs((bigEntry.LastWriteTime.UtcDateTime - DateTime.UtcNow).TotalMinutes) < 5,
             $"Zip entry timestamp was {bigEntry.LastWriteTime:O}, UtcNow={DateTime.UtcNow:O}, Now={DateTime.Now:O}");
-        using var big = bigEntry.Open();
-        using var bigOutput = new MemoryStream();
-        await big.CopyToAsync(bigOutput);
-        Assert.Equal(scenario.BigBytes, bigOutput.ToArray());
+        foreach (var (path, source) in new (string, byte[])[]
+        {
+            ("Muhasebe/Alt/big.bin", scenario.BigBytes),
+            ("Muhasebe/rapor-ozel.txt", "Ozel rapor"u8.ToArray()),
+            ("Muhasebe/rapor.txt", scenario.RaporBytes),
+            ("root.txt", scenario.RaporBytes)
+        })
+        {
+            using var member = archive.GetEntry(path)!.Open();
+            Assert.Equal(SHA256.HashData(source), await SHA256.HashDataAsync(member));
+        }
+    }
+
+    [Fact]
+    public async Task WholeDecryptedFileBackupMatchesTheSourceArchiveSha256()
+    {
+        await using var scenario = await FileBackupScenario.CreateAsync(fixture, true, 65536);
+        using var prepared = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads", new { decrypt = true });
+        Assert.Equal(HttpStatusCode.OK, prepared.StatusCode);
+        using var content = await scenario.Admin.GetAsync(AgentWorld.ReadJson(prepared).GetProperty("downloadUrl").GetString()!);
+        Assert.Equal(HttpStatusCode.OK, content.StatusCode);
+        using var downloaded = await content.Content.ReadAsStreamAsync();
+        Assert.Equal(SHA256.HashData(scenario.ZipBytes), await SHA256.HashDataAsync(downloaded));
     }
 
     [Fact]
