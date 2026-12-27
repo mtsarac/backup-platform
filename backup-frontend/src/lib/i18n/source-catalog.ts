@@ -4389,7 +4389,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   'Yedekleme sırasında silindi': { tr: 'Yedekleme sırasında silindi', en: 'Deleted during the backup' },
   'Yedekleme sırasında değişti': { tr: 'Yedekleme sırasında değişti', en: 'Changed during the backup' },
   'Dosya adı arşive uygun değil': { tr: 'Dosya adı arşive uygun değil', en: 'Name cannot be stored in the archive' },
-  'Klasör açma izni yok': { tr: 'Klasör açma izni yok', en: 'No permission to open the folder' },
+  'Klasörün tamamı alınamadı': { tr: 'Klasörün tamamı alınamadı', en: 'The whole folder could not be backed up' },
   'Okunamadı': { tr: 'Okunamadı', en: 'Could not be read' },
   've {0} dosya daha': { tr: 've {0} dosya daha', en: 'and {0} more {0?file|files}' },
   'Bu yedekte {0} dosya alınamadı.': { tr: 'Bu yedekte {0} dosya alınamadı.', en: '{0} {0?file|files} could not be backed up in this backup.' },

@@ -51,7 +51,7 @@ describe('skipped files presentation', () => {
     expect(screen.getByText('p2 - Deleted during the backup')).toBeInTheDocument()
     expect(screen.getByText('p3 - Changed during the backup')).toBeInTheDocument()
     expect(screen.getByText('p4 - Name cannot be stored in the archive')).toBeInTheDocument()
-    expect(screen.getByText('p5 - No permission to open the folder')).toBeInTheDocument()
+    expect(screen.getByText('p5 - The whole folder could not be backed up')).toBeInTheDocument()
     expect(screen.getByText('p6 - Could not be read')).toBeInTheDocument()
   })
 

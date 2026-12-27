@@ -210,12 +210,12 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                     }
                     catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
                     {
-                        skipped.Add(new(directory.Relative, ClassifyReadFailure(ex)));
+                        skipped.Add(new(directory.Relative, "FolderAccessDenied"));
                         MarkCovered(directory.Relative);
                     }
                     catch (InvalidDataException)
                     {
-                        skipped.Add(new(directory.Relative, "InvalidName"));
+                        skipped.Add(new(directory.Relative, "FolderAccessDenied"));
                         MarkCovered(directory.Relative);
                     }
                 }
@@ -800,7 +800,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         try { return [.. new DirectoryInfo(directoryPath).EnumerateFileSystemInfos()]; }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {
-            error = FileErrorClassification.IsAccessDenied(ex) ? "FolderAccessDenied" : "Other";
+            error = "FolderAccessDenied";
             return [];
         }
     }

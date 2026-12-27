@@ -23,7 +23,7 @@ const reasons: Record<string, () => string> = {
   Vanished: () => tx('Yedekleme sırasında silindi'),
   Changed: () => tx('Yedekleme sırasında değişti'),
   InvalidName: () => tx('Dosya adı arşive uygun değil'),
-  FolderAccessDenied: () => tx('Klasör açma izni yok'),
+  FolderAccessDenied: () => tx('Klasörün tamamı alınamadı'),
   Other: () => tx('Okunamadı'),
 }
 
