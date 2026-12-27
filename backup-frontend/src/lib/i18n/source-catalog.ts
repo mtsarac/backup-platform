@@ -4433,7 +4433,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "{0} klasörü açıldı": { tr: "{0} klasörü açıldı", en: "Opened folder {0}" },
   "{0} ({1}) klasörünü seç": { tr: "{0} ({1}) klasörünü seç", en: "Select folder {0} ({1})" },
   "{0} ({1}) dosyasını seç": { tr: "{0} ({1}) dosyasını seç", en: "Select file {0} ({1})" },
-  "Bu yedeğin içi buradan görüntülenemiyor. Yedeklenen klasörlerden seçin.": { tr: "Bu yedeğin içi buradan görüntülenemiyor. Yedeklenen klasörlerden seçin.", en: "The contents of this backup cannot be viewed here. Select from the folders that were backed up." },
   "Yedeklenen klasörler": { tr: "Yedeklenen klasörler", en: "Backed-up folders" },
   "Bilgisayardaki klasörler": { tr: "Bilgisayardaki klasörler", en: "Folders on the computer" },
   "Seçtiğiniz öğe yedeğin kapsamında değil. Yalnızca yedeklenen klasörlerden seçin.": { tr: "Seçtiğiniz öğe yedeğin kapsamında değil. Yalnızca yedeklenen klasörlerden seçin.", en: "The item you selected is not in this backup. Select only from the folders that were backed up." },

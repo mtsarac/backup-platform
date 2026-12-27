@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, type QueryKey } from '@tanstack/react-query'
 import { useVisibleTab } from '@/hooks/use-visible-tab'
+import { ApiError } from '@/lib/api/client'
 import type { DownloadStatus, PreparedDownload } from './types'
 import { nativeDownloadUrl } from './native-download-url'
 
@@ -41,13 +42,40 @@ export function useDownloadFlow({ active = true, prepare, fetchStatus, statusKey
 
   useEffect(() => {
     if (!active || !session || session.direct || !link.current || state !== 'Ready') return
-    const anchor = document.createElement('a')
-    anchor.href = link.current
-    anchor.download = session.filename
+    const url = link.current
+    const filename = session.filename
     link.current = undefined
-    document.body.appendChild(anchor)
-    anchor.click()
-    anchor.remove()
+    const triggerBrowserDownload = () => {
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = filename
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+    }
+    if (typeof fetch !== 'function') {
+      triggerBrowserDownload()
+      return
+    }
+    const controller = new AbortController()
+    void fetch(url, { credentials: 'include', signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) {
+          const payload = await response.json().catch(() => undefined)
+          if (mounted.current) {
+            setSession(undefined)
+            setError(new ApiError(response.status, payload))
+          }
+          return
+        }
+        controller.abort()
+        if (mounted.current) triggerBrowserDownload()
+      })
+      .catch(cause => {
+        if (cause instanceof DOMException && cause.name === 'AbortError') return
+        if (mounted.current) triggerBrowserDownload()
+      })
+    return () => controller.abort()
   }, [active, session, state])
 
   async function start() {
