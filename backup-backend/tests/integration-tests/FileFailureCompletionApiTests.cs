@@ -193,5 +193,22 @@ public sealed class FileFailureCompletionApiTests(PostgreSqlFixture fixture) : I
         Assert.Equal(HttpStatusCode.OK, historyResponse.StatusCode);
         var history = AgentWorld.ReadJson(historyResponse);
         Assert.Equal(250_000, history.GetProperty("items")[0].GetProperty("skippedFiles").GetProperty("count").GetInt32());
+
+        var emptySanitizedRunId = await scenario.StartRunAsync(jobId);
+        var emptyClaim = await scenario.ClaimAsync();
+        await scenario.StartAttemptAsync(emptyClaim);
+        var emptySuccess = scenario.SuccessRequest(emptyClaim, database: "files");
+        var emptyCompletion = completion with
+        {
+            LeaseToken = emptyClaim.LeaseToken,
+            Artifact = emptySuccess.Artifact! with { SourceMetadataJson = completion.Artifact!.SourceMetadataJson },
+            Destinations = emptySuccess.Destinations,
+            SkippedFiles = new(1, [])
+        };
+        using var emptyResponse = await scenario.CompleteRawAsync(emptyClaim, emptyCompletion);
+        Assert.Equal(HttpStatusCode.NoContent, emptyResponse.StatusCode);
+        var emptyRun = await scenario.RunAsync(emptySanitizedRunId);
+        Assert.Equal(1, emptyRun.GetProperty("skippedFiles").GetProperty("count").GetInt32());
+        Assert.Empty(emptyRun.GetProperty("skippedFiles").GetProperty("items").EnumerateArray());
     }
 }

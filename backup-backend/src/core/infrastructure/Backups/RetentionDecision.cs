@@ -188,7 +188,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
         var downloadOnly = BackupArtifactEngine.IsPhysical(target.Artifact.SourceMetadataJson);
         var others = rows.Where(row => row != target
                 && string.Equals(row.Configuration.Database, target.Configuration.Database, StringComparison.OrdinalIgnoreCase)
-                && (target.Complete || row.Complete)
+                && (!target.Complete || row.Complete)
                 && (downloadOnly || !BackupArtifactEngine.IsPhysical(row.Artifact.SourceMetadataJson)))
             .OrderByDescending(row => row.Artifact.CreatedAt)
             .SelectMany(row => Usable(row.Artifact, row.Replicas))

@@ -165,7 +165,7 @@ public static class BackupInputValidation
             ValidDestinations(request.Destinations, snapshot, a);
     }
     public static bool IsValidSkippedFilesShape(BackupPlatform.Contracts.Backups.BackupSkippedFiles? skipped) =>
-        skipped is null || (skipped.Count >= 1 && skipped.Items is { Count: > 0 } && skipped.Items.Count <= skipped.Count
+        skipped is null || (skipped.Count >= 1 && skipped.Items is not null && skipped.Items.Count <= skipped.Count
             && skipped.Items.All(item => item is not null));
 
     public static bool ValidSkippedEntry(BackupPlatform.Contracts.Backups.BackupSkippedFileEntry? entry, string? agentPlatform)

@@ -301,6 +301,29 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
     }
 
     [Fact]
+    public async Task Deletion_check_warns_before_deleting_the_last_complete_backup_when_partial_backups_remain()
+    {
+        var seed = await SeedTwoFullsAsync(keepDays: 30);
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            var partialRunId = await context.BackupArtifacts.Where(a => a.Id == seed.NewId)
+                .Join(context.BackupRunAttempts, a => a.AttemptId, at => at.Id, (_, at) => at.RunId)
+                .SingleAsync();
+            var partialRun = await context.BackupRuns.SingleAsync(r => r.Id == partialRunId);
+            var prop = typeof(BackupRun).GetProperty(nameof(BackupRun.SkippedFiles))!;
+            prop.SetValue(partialRun, new BackupPlatform.Domain.Backups.BackupSkippedFiles(1, [new("locked.bin", "Locked")]));
+            await context.SaveChangesAsync();
+        }
+        var retention = Retention();
+        var now = T0.AddDays(11);
+        var oldResult = await retention.RequestDeleteAsync(seed.Agent.TenantId, seed.OldId, Guid.NewGuid(), now, default, seenWarning: BackupDeleteWarning.None);
+        Assert.Equal(BackupArtifactDeleteKind.WarningRequired, oldResult.Kind);
+        Assert.Equal(BackupDeleteWarning.LastBackup, oldResult.Check!.Warning);
+        var newResult = await retention.RequestDeleteAsync(seed.Agent.TenantId, seed.NewId, Guid.NewGuid(), now, default, seenWarning: BackupDeleteWarning.None);
+        Assert.Equal(BackupArtifactDeleteKind.Requested, newResult.Kind);
+    }
+
+    [Fact]
     public async Task Work_behind_a_locked_backup_is_still_claimed()
     {
         await BackupStoreHarness.WithIsolatedDatabaseAsync(async harness =>
