@@ -33,8 +33,11 @@ public sealed class AgentReadyFoldersTests
     [LinuxFact]
     public void File_backup_precheck_requires_the_capability_for_the_installed_service_user()
     {
+        Assert.True(FileSystemBackupEngine.HasBackupReadCapability("CapEff:\t0000000000000004\n"));
+        Assert.False(FileSystemBackupEngine.HasBackupReadCapability("CapEff:\t0000000000200000\n"));
+        Assert.False(FileSystemBackupEngine.HasBackupReadCapability("CapEff:\t0000000000000000\n"));
         var line = File.ReadLines("/proc/self/status").First(l => l.StartsWith("CapEff:", StringComparison.Ordinal));
-        var expected = (Convert.ToUInt64(line["CapEff:".Length..].Trim(), 16) & (1UL << 21)) != 0;
+        var expected = (Convert.ToUInt64(line["CapEff:".Length..].Trim(), 16) & (1UL << 2)) != 0;
         Assert.Equal(expected, FileSystemBackupEngine.HasBackupReadCapability());
     }
 }

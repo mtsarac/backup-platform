@@ -195,15 +195,17 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
     public static bool HasBackupReadCapability()
     {
         if (OperatingSystem.IsWindows()) return true;
-        try
+        try { return HasBackupReadCapability(File.ReadAllText("/proc/self/status")); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException) { return false; }
+    }
+
+    public static bool HasBackupReadCapability(string procSelfStatus)
+    {
+        foreach (var line in procSelfStatus.Split('\n'))
         {
-            foreach (var line in File.ReadLines("/proc/self/status"))
-            {
-                if (!line.StartsWith("CapEff:", StringComparison.Ordinal)) continue;
-                return (Convert.ToUInt64(line["CapEff:".Length..].Trim(), 16) & (1UL << 21)) != 0;
-            }
+            if (!line.StartsWith("CapEff:", StringComparison.Ordinal)) continue;
+            return (Convert.ToUInt64(line["CapEff:".Length..].Trim(), 16) & (1UL << 2)) != 0;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException) { }
         return false;
     }
 
