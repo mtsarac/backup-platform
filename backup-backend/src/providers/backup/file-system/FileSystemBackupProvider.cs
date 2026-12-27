@@ -905,7 +905,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                 using var hashCalculator = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 using var memory = small ? new MemoryStream() : null;
                 Stream input;
-                try { input = _openSourceFile(path, root); }
+                try { CheckedPath(root, relative); input = _openSourceFile(path, root); }
                 catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { return (transferred, null, new(relative, ClassifyReadFailure(ex))); }
                 await using (input.ConfigureAwait(false))
                 {

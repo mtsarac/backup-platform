@@ -554,6 +554,43 @@ public sealed class FileSystemBackupProviderTests
         JsonSerializer.Serialize(output, manifest with { Files = [.. manifest.Files, .. links] });
     }
 
+    [LinuxFact]
+    public async Task Parent_folder_swapped_for_a_link_during_backup_archives_no_file_from_outside()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "bp-h3-" + Guid.NewGuid().ToString("N"));
+        var sourceDir = Path.Combine(temp, "source");
+        var outsideDir = Path.Combine(temp, "outside");
+        var stagingDir = Path.Combine(temp, "staging");
+        Directory.CreateDirectory(Path.Combine(sourceDir, "a", "sub"));
+        Directory.CreateDirectory(Path.Combine(outsideDir, "sub"));
+        Directory.CreateDirectory(stagingDir);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(sourceDir, "a", "sub", "doc1.txt"), "inside1");
+            await File.WriteAllTextAsync(Path.Combine(sourceDir, "a", "sub", "doc2.txt"), "inside2");
+            await File.WriteAllTextAsync(Path.Combine(outsideDir, "sub", "doc1.txt"), "OUTSIDE");
+            await File.WriteAllTextAsync(Path.Combine(outsideDir, "sub", "doc2.txt"), "OUTSIDE");
+            var swapped = false;
+            FileStream Open(string path, string _)
+            {
+                var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                if (!swapped && path.Contains(Path.Combine("a", "sub")))
+                {
+                    swapped = true;
+                    Directory.Move(Path.Combine(sourceDir, "a"), Path.Combine(temp, "a-away"));
+                    Directory.CreateSymbolicLink(Path.Combine(sourceDir, "a"), outsideDir);
+                }
+                return stream;
+            }
+            var sut = new FileSystemBackupProvider([], null, Open);
+            var (_, archivePath) = await sut.CreateBackupAsync(new(sourceDir, ["**"], []), stagingDir, null, CancellationToken.None);
+            using var archive = ZipFile.OpenRead(archivePath);
+            foreach (var entry in archive.Entries.Where(entry => entry.FullName.StartsWith("content/", StringComparison.Ordinal)))
+                Assert.DoesNotContain("OUTSIDE", await new StreamReader(entry.Open()).ReadToEndAsync());
+        }
+        finally { Directory.Delete(temp, recursive: true); }
+    }
+
     private sealed class RecordingWindowsPermissions : IWindowsFilePermissions
     {
         internal const string Descriptor = "D:P(A;;FA;;;SY)";
