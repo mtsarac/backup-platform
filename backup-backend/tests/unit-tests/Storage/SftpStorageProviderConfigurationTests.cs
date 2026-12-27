@@ -53,6 +53,19 @@ public sealed class SftpStorageProviderConfigurationTests
     }
 
     [Theory]
+    [InlineData(null, "/home/ali/backup-platform")]
+    [InlineData("/volume1/Yedekler 2026", "/volume1/Yedekler 2026")]
+    public void Backups_are_written_below_the_shown_folder_and_backup_platform_appears_once(string? configured, string shown)
+    {
+        var resolver = new SftpPathResolver(new SftpStorageOptions("sftp.example.internal", 22, "backupuser", "password", "", "SHA256:" + ValidFingerprint, Guid.NewGuid(), Guid.NewGuid()));
+        var resolvedBase = SftpConfiguration.ResolveRemoteBaseDirectory(configured, "/home/ali");
+        resolver.SetRemoteBaseDirectory(resolvedBase);
+        Assert.Equal(shown, resolvedBase);
+        Assert.StartsWith(shown + "/tenants/", resolver.ConnectionRoot, StringComparison.Ordinal);
+        Assert.Equal(configured is null ? 1 : 0, resolver.ConnectionRoot.Split('/').Count(segment => segment == "backup-platform"));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("relative")]
     [InlineData("/a/../b")]

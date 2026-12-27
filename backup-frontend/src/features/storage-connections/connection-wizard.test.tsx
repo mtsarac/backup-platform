@@ -477,7 +477,7 @@ describe('Storage connection wizard: folder after the test', () => {
     mount()
     await fillSftp(user)
     await create()
-    expect(await screen.findByText('Yedekler şu klasöre yazılacak: /home/ali/backup-platform')).toBeInTheDocument()
+    expect(await screen.findByText('Yedekler bu klasörün altına yazılır: /home/ali/backup-platform')).toBeInTheDocument()
     expect(screen.queryByLabelText('Yedeklerin saklanacağı klasör')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Başka klasör seç' }))

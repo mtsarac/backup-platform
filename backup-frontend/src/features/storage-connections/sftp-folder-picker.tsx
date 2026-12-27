@@ -75,7 +75,7 @@ export function SftpFolderPicker({ connection, onConnectionChange }: { connectio
   const resolved = connection.configuration.remoteBaseDirectory || listing?.resolvedBaseDirectory
 
   return <div className="space-y-3 text-sm">
-    <p className="text-foreground">{tx('Yedekler şu klasöre yazılacak: {0}', { '0': resolved ?? tx('backup-platform') })}</p>
+    <p className="text-foreground">{tx('Yedekler bu klasörün altına yazılır: {0}', { '0': resolved ?? tx('backup-platform') })}</p>
     {inUse && <p className="text-muted-foreground">{tx('Bu bağlantıda yedekler olduğu için klasör değiştirilemez.')}</p>}
     {!connection.permissions.canEdit && <p className="text-muted-foreground">{tx('Klasörü değiştirme izniniz yok.')}</p>}
     <Button type="button" variant="outline" size="sm" disabled={!canEdit || !listing} aria-expanded={open}
