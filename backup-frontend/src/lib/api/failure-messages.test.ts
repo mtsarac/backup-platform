@@ -389,6 +389,7 @@ describe('file backup and restore failure messages', () => {
     } finally {
       changeLanguage('tr')
     }
+  })
 })
 
 describe('fileBrowse failure scope', () => {
