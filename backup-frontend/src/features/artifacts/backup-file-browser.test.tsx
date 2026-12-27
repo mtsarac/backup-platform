@@ -383,7 +383,7 @@ it('focuses the list and announces the new folder after navigation', async () =>
   expect(screen.getByText('docs klasörü açıldı')).toBeInTheDocument()
 })
 
-it('shows too_many_downloads instead of leaving Download started when content GET returns 429', async () => {
+it('shows the concurrent download limit reported by the status poll', async () => {
   vi.mocked(listBackupFiles).mockResolvedValue(rootListing)
   vi.mocked(prepareSelectionDownload).mockResolvedValue({
     sessionId: 'session-429',
@@ -397,19 +397,12 @@ it('shows too_many_downloads instead of leaving Download started when content GE
     skippedEntries: 0,
   })
   vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-429', state: 'Ready', failureCode: null, transferredBytes: 0 })
-  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-    new Response(JSON.stringify({ error: 'too_many_downloads' }), {
-      status: 429,
-      headers: { 'Content-Type': 'application/json' },
-    }),
-  )
-  try {
-    mount({ mode: 'download' })
-    fireEvent.click(await screen.findByRole('button', { name: 'rapor.txt dosyasını indir' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(/en fazla iki seçili indirme/i)
-    expect(screen.queryByText(/İndirme başlatıldı/)).not.toBeInTheDocument()
-  } finally {
-    fetchSpy.mockRestore()
-  }
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {
+    vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-429', state: 'Failed', failureCode: 'too_many_downloads', transferredBytes: 0 })
+  })
+  mount({ mode: 'download' })
+  fireEvent.click(await screen.findByRole('button', { name: 'rapor.txt dosyasını indir' }))
+  expect(await screen.findByRole('alert', {}, { timeout: 3_000 })).toHaveTextContent(/en fazla iki seçili indirme/i)
+  expect(screen.queryByText(/İndirme başlatıldı/)).not.toBeInTheDocument()
 })
 })

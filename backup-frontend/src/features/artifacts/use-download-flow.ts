@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, type QueryKey } from '@tanstack/react-query'
 import { useVisibleTab } from '@/hooks/use-visible-tab'
-import { ApiError } from '@/lib/api/client'
 import type { DownloadStatus, PreparedDownload } from './types'
 import { nativeDownloadUrl } from './native-download-url'
 
@@ -35,48 +34,21 @@ export function useDownloadFlow({ active = true, prepare, fetchStatus, statusKey
     queryFn: ({ signal }) => fetchStatus(session!.sessionId, signal),
     enabled: active && Boolean(session) && !unsafe,
     retry: false,
-    refetchInterval: query => visible && !query.state.error && !FINAL.includes(query.state.data?.state ?? 'Preparing') ? 1000 : false,
+    refetchInterval: query => visible && !query.state.error && !query.state.data?.failureCode && !FINAL.includes(query.state.data?.state ?? 'Preparing') ? 1000 : false,
   })
   const state = status.data?.state
   const forget = () => { link.current = undefined; setSession(current => current && { ...current, downloadUrl: undefined }) }
 
   useEffect(() => {
-    if (!active || !session || session.direct || !link.current || state !== 'Ready') return
-    const url = link.current
-    const filename = session.filename
+    if (!active || !session || session.direct || !link.current || state !== 'Ready' || status.data?.failureCode) return
+    const anchor = document.createElement('a')
+    anchor.href = link.current
+    anchor.download = session.filename
     link.current = undefined
-    const triggerBrowserDownload = () => {
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = filename
-      document.body.appendChild(anchor)
-      anchor.click()
-      anchor.remove()
-    }
-    if (typeof fetch !== 'function') {
-      triggerBrowserDownload()
-      return
-    }
-    const controller = new AbortController()
-    void fetch(url, { credentials: 'include', signal: controller.signal })
-      .then(async response => {
-        if (!response.ok) {
-          const payload = await response.json().catch(() => undefined)
-          if (mounted.current) {
-            setSession(undefined)
-            setError(new ApiError(response.status, payload))
-          }
-          return
-        }
-        controller.abort()
-        if (mounted.current) triggerBrowserDownload()
-      })
-      .catch(cause => {
-        if (cause instanceof DOMException && cause.name === 'AbortError') return
-        if (mounted.current) triggerBrowserDownload()
-      })
-    return () => controller.abort()
-  }, [active, session, state])
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+  }, [active, session, state, status.data?.failureCode])
 
   async function start() {
     if (submitting.current || !active) return
@@ -99,7 +71,7 @@ export function useDownloadFlow({ active = true, prepare, fetchStatus, statusKey
     }
   }
 
-  const busy = pending || Boolean(session && !unsafe && !status.error && (state === undefined || !FINAL.includes(state)))
+  const busy = pending || Boolean(session && !unsafe && !status.error && !status.data?.failureCode && (state === undefined || !FINAL.includes(state)))
   return { start, forget, busy, pending, session, state, status: status.data, unsafe, error: error ?? status.error }
 }
 
