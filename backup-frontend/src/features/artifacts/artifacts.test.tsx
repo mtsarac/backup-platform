@@ -92,6 +92,7 @@ describe('Backup dosyaları', () => {
       : options?.method === 'DELETE' ? pending() : answering(path, artifact()))
     const { dialog, confirm } = await openDeletion()
     expect(await within(dialog).findByText('Bu, geri yüklenebilir son yedek')).toBeInTheDocument()
+    expect(within(dialog).getByText('Silerseniz bu işte eksiksiz geri yüklenebilecek bir yedek kalmaz.')).toBeInTheDocument()
     await waitFor(() => expect(confirm).toBeEnabled())
     expect((await axe.run(dialog, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
     fireEvent.click(confirm)

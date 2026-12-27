@@ -14197,6 +14197,7 @@ export interface components {
             /** Format: int64 */
             stagingAvailableBytes?: null | number;
             failureDetail?: null | string;
+            skippedFiles?: null | components["schemas"]["BackupSkippedFilesView"];
         };
         BackupCapacityRisk: {
             /** Format: uuid */
@@ -14431,6 +14432,7 @@ export interface components {
             sizeBytes: null | number;
             /** Format: uuid */
             runId: null | string;
+            skippedFiles?: null | components["schemas"]["BackupSkippedFilesView"];
         };
         BackupJobHistoryPage: {
             items: components["schemas"]["BackupJobHistoryItem"][];
@@ -14742,6 +14744,7 @@ export interface components {
             sizeAnomalyBaselineBytes?: null | number;
             chain?: null | components["schemas"]["BackupRunChainView"];
             failureDetail?: null | string;
+            skippedFiles?: null | components["schemas"]["BackupSkippedFilesView"];
             isSizeAnomaly?: boolean;
             pauseReason?: null | components["schemas"]["BackupPauseReasonView"];
             pauseRequested?: boolean;
@@ -14792,6 +14795,24 @@ export interface components {
         };
         /** @enum {unknown} */
         BackupSizeAnomalyView: "BaselinePending" | "Normal" | "SizeAnomalyWarning" | null;
+        BackupSkippedFileEntry: {
+            path: string;
+            reason: string;
+        };
+        BackupSkippedFileEntryView: {
+            path: string;
+            reason: string;
+        };
+        BackupSkippedFiles: {
+            /** Format: int32 */
+            count: number;
+            items: components["schemas"]["BackupSkippedFileEntry"][];
+        };
+        BackupSkippedFilesView: {
+            /** Format: int32 */
+            count: number;
+            items: components["schemas"]["BackupSkippedFileEntryView"][];
+        };
         BackupSqlDetailsView: {
             recoveryModel: null | string;
             /** Format: int32 */
@@ -14838,6 +14859,7 @@ export interface components {
             stagingAvailableBytes?: null | number;
             artifact?: null | components["schemas"]["BackupTaskArtifact"];
             destinations?: components["schemas"]["BackupTaskDestinationResult"][];
+            skippedFiles?: null | components["schemas"]["BackupSkippedFiles"];
         };
         BackupTaskDestinationResult: {
             storageProvider?: string;

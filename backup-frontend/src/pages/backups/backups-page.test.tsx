@@ -363,3 +363,10 @@ describe('plan access', () => {
     expect(screen.queryByText('Bu çalışma alanına plan atanmadı')).not.toBeInTheDocument()
   })
 })
+it('shows the skipped-files warning badge on the backups list with no accessibility violations', async () => {
+  state.page = { items: [makeRun({ status: 'Succeeded', skippedFiles: { count: 2, items: [] } })], totalCount: 1, page: 1, pageSize: 25 }
+  const view = render(<MemoryRouter><BackupsPage /></MemoryRouter>)
+  expect(await screen.findByText('Uyarılı')).toBeInTheDocument()
+  expect(screen.getByText('2 dosya alınamadı')).toBeInTheDocument()
+  expect((await axe.run(view.container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations).toEqual([])
+})

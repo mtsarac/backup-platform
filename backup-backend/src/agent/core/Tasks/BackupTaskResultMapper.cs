@@ -64,7 +64,10 @@ internal static class BackupTaskResultMapper
             StagingNeededBytes = result.Failure?.StagingNeededBytes,
             StagingAvailableBytes = result.Failure?.StagingAvailableBytes,
             Artifact = artifact,
-            Destinations = MapDestinations(result)
+            Destinations = MapDestinations(result),
+            SkippedFiles = result.Status == DatabaseBackupStatus.Succeeded && result.SkippedFiles is { } skipped
+                ? new BackupSkippedFiles(skipped.Count, skipped.Items.Select(entry => new BackupSkippedFileEntry(entry.Path, entry.Reason)).ToArray())
+                : null
         };
     }
 

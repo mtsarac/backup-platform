@@ -13,7 +13,8 @@ public static class BackupJobHistoryResults
 public sealed record BackupRunQuery(ListQuery List, Guid? JobId = null, Guid? AgentId = null, string? Status = null, DateTimeOffset? From = null, DateTimeOffset? To = null, string? Trigger = null);
 public sealed record BackupRunPage(IReadOnlyList<BackupRunView> Items, long TotalCount, int Page, int PageSize);
 public sealed record BackupJobHistoryQuery(ListQuery List, string? Type = null, string? Result = null);
-public sealed record BackupJobHistoryItem(Guid Id, bool IsRun, DateTimeOffset At, string BackupType, string Result, string? ReasonCode, long? SizeBytes, Guid? RunId);
+public sealed record BackupJobHistoryItem(Guid Id, bool IsRun, DateTimeOffset At, string BackupType, string Result, string? ReasonCode, long? SizeBytes, Guid? RunId,
+    BackupSkippedFilesView? SkippedFiles = null);
 public sealed record BackupJobHistoryPage(IReadOnlyList<BackupJobHistoryItem> Items, long TotalCount, int Page, int PageSize);
 public sealed record DashboardJobCounts(int Total, int Enabled, int Scheduled);
 public sealed record DashboardRunCounts(int Active, int FailedLast24Hours, int SucceededLast24Hours, int Running, int RetryPending, int CancellationRequested, int StorageFailedLast24Hours, int ReplicationInsufficientLast24Hours = 0);
