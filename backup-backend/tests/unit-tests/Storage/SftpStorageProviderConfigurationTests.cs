@@ -42,6 +42,25 @@ public sealed class SftpStorageProviderConfigurationTests
         SftpConfiguration.Validate(options);
         Assert.Equal(ValidFingerprint, SftpConfiguration.NormalizeHostKeyFingerprint(options.HostKeyFingerprint));
     }
+    [Fact]
+    public void Empty_RemoteBaseDirectory_Resolves_To_BackupPlatform_Below_LoginFolder()
+    {
+        var options = new SftpStorageOptions("sftp.example.internal", 22, "backupuser", "password", "", "SHA256:" + ValidFingerprint, Guid.NewGuid(), Guid.NewGuid());
+        SftpConfiguration.Validate(options);
+        Assert.Equal("/home/ali/backup-platform", SftpConfiguration.ResolveRemoteBaseDirectory(options.RemoteBaseDirectory, "/home/ali"));
+        Assert.Equal("/backup-platform", SftpConfiguration.ResolveRemoteBaseDirectory(null, "/"));
+        Assert.Equal("/volume1/yedekler", SftpConfiguration.ResolveRemoteBaseDirectory("/volume1/yedekler", "/home/ali"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("relative")]
+    [InlineData("/a/../b")]
+    [InlineData("/a/./b")]
+    [InlineData("/a//b")]
+    public void NormalizeFolderPath_Rejects_UnsafePaths(string path) =>
+        Assert.Throws<ArgumentException>(() => SftpConfiguration.NormalizeFolderPath(path));
+
 
     [Theory]
     [InlineData("127.0.0.1")]

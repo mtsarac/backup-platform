@@ -12,6 +12,7 @@ import { useFileBrowse } from './hooks'
 import type { FileBrowseEntry } from './types'
 
 const rootLabel = (entry: FileBrowseEntry) => entry.name === 'Computer' ? tx('Bilgisayar') : entry.name ?? entry.relativePath ?? ''
+const escapeLiteral = (path: string) => path.replace(/[\\*?[\]]/g, '\\$&')
 
 export function FileTreePicker({ agentId, reference, onReferenceChange, selectedPaths, onSelectedChange, excludes = [], onExcludesChange, error }: {
   agentId: string
@@ -36,9 +37,9 @@ export function FileTreePicker({ agentId, reference, onReferenceChange, selected
   const root = rootEntries.find(entry => entry.relativePath === reference)
   const toggle = (path: string) =>
     onSelectedChange(selectedPaths.includes(path) ? selectedPaths.filter(item => item !== path) : [...selectedPaths, path])
-  const toggleExclude = (path: string) => {
+  const toggleExclude = (path: string, file = false) => {
     if (!onExcludesChange) return
-    const pattern = `${path}/**`
+    const pattern = file ? escapeLiteral(path) : `${escapeLiteral(path)}/**`
     const included = excludes.includes(pattern)
     onExcludesChange(included ? excludes.filter(item => item !== pattern) : [...excludes, pattern])
     if (!included) onSelectedChange(selectedPaths.filter(item => item !== path && !item.startsWith(`${path}/`)))
@@ -73,7 +74,7 @@ export function FileTreePicker({ agentId, reference, onReferenceChange, selected
       <p className="text-sm font-medium text-foreground">{tx('Seçilenler')}</p>
       {selectedPaths.map(path => {
         const label = path === '.' ? tx('Klasörün tamamı') : path
-        const excludedCount = path === '.' ? 0 : excludes.filter(item => item.startsWith(`${path}/`) && item.endsWith('/**')).length
+        const excludedCount = path === '.' ? 0 : excludes.filter(item => (item.endsWith('/**') ? item.slice(0, -3).replace(/\\(.)/g, '$1') : item).startsWith(`${path}/`)).length
         const summary = excludedCount > 0 ? `${label}, ${tx('{0} alt klasör hariç', { '0': String(excludedCount) })}` : label
         return <div key={path} className="flex min-h-11 items-center gap-2 text-sm">
           <span className="min-w-0 flex-1 break-words">{summary}</span>
@@ -104,7 +105,7 @@ function TreeEntry({ agentId, reference, relativePath, name, depth, selected, ex
   excludes: readonly string[]
   exclusionsEnabled: boolean
   onToggle: (path: string) => void
-  onExcludeToggle: (path: string) => void
+  onExcludeToggle: (path: string, file?: boolean) => void
 }) {
   useLanguage()
   const [expanded, setExpanded] = useState(false)
@@ -112,9 +113,10 @@ function TreeEntry({ agentId, reference, relativePath, name, depth, selected, ex
   const path = relativePath || '.'
   const label = relativePath ? name : tx('{0} klasörü', { '0': name })
   const parentSelected = relativePath !== '' && selected.some(item => item !== '.' && relativePath.startsWith(`${item}/`))
-  const pattern = `${path}/**`
-  const excluded = relativePath !== '' && (excludes.includes(pattern) || excludes.some(item => item !== pattern && path.startsWith(item.slice(0, -3) + '/')))
+  const pattern = `${escapeLiteral(path)}/**`
+  const excluded = relativePath !== '' && (excludes.includes(pattern) || excludes.some(item => item.endsWith('/**') && path.startsWith(item.slice(0, -3).replace(/\\(.)/g, '$1') + '/')))
   const showExclusion = exclusionsEnabled && parentSelected && relativePath !== ''
+  const childrenExclusions = exclusionsEnabled && (relativePath === '' || selected.includes(relativePath) || showExclusion)
   return <div role="treeitem" aria-expanded={expanded} aria-selected={selected.includes(path)}>
     <div className="flex min-h-9 items-center gap-1" style={{ paddingLeft: depth * 16 }}>
       <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" aria-label={expanded ? tx('Kapat: {0}', { '0': label }) : tx('Aç: {0}', { '0': label })} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
@@ -136,8 +138,10 @@ function TreeEntry({ agentId, reference, relativePath, name, depth, selected, ex
             : <>
               {(listing.data?.entries ?? []).filter(entry => !excluded || !entry.relativePath?.startsWith(`${path}/`)).map(entry => entry.isDirectory && !entry.isSymbolicLink
                 ? <TreeEntry key={entry.relativePath} agentId={agentId} reference={reference} relativePath={entry.relativePath ?? ''} name={entry.name ?? entry.relativePath ?? ''} depth={depth + 1}
-                    selected={selected} excludes={excludes} exclusionsEnabled={exclusionsEnabled} onToggle={onToggle} onExcludeToggle={onExcludeToggle} />
-                : <FileRow key={entry.relativePath} entry={entry} depth={depth + 1} selected={selected} onToggle={onToggle} />)}
+                    selected={selected} excludes={excludes} exclusionsEnabled={childrenExclusions} onToggle={onToggle} onExcludeToggle={onExcludeToggle} />
+                : <FileRow key={entry.relativePath} entry={entry} depth={depth + 1} selected={selected}
+                    excluded={excludes.includes(escapeLiteral(path)) || excluded} exclusionsEnabled={childrenExclusions}
+                    onToggle={onToggle} onExcludeToggle={onExcludeToggle} />)}
               {listing.data?.truncated && <p className="text-sm text-muted-foreground" style={{ paddingLeft: (depth + 1) * 16 }}>{tx('Liste uzun olduğu için ilk bölüm gösteriliyor.')}</p>}
             </>}
       </QueryState>
@@ -145,7 +149,10 @@ function TreeEntry({ agentId, reference, relativePath, name, depth, selected, ex
   </div>
 }
 
-function FileRow({ entry, depth, selected, onToggle }: { entry: FileBrowseEntry; depth: number; selected: readonly string[]; onToggle: (path: string) => void }) {
+function FileRow({ entry, depth, selected, excluded, exclusionsEnabled, onToggle, onExcludeToggle }: {
+  entry: FileBrowseEntry; depth: number; selected: readonly string[]; excluded: boolean; exclusionsEnabled: boolean
+  onToggle: (path: string) => void; onExcludeToggle: (path: string, file?: boolean) => void
+}) {
   useLanguage()
   const path = entry.relativePath ?? ''
   const Icon = entry.isSymbolicLink ? Link2 : FileIcon
@@ -153,5 +160,7 @@ function FileRow({ entry, depth, selected, onToggle }: { entry: FileBrowseEntry;
     <span className="size-7 shrink-0" aria-hidden="true" />
     <CheckField className="min-w-0 flex-1 rounded-md px-2 text-sm font-normal" checked={selected.includes(path)} onChange={() => onToggle(path)}
       label={<span className="flex min-w-0 items-center gap-2"><Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 break-words">{entry.name ?? path}</span>{entry.isSymbolicLink && <span className="text-muted-foreground">{tx('Bağlantı')}</span>}</span>} />
+    {exclusionsEnabled && !entry.isSymbolicLink && <CheckField className="min-w-0 rounded-md px-2 text-sm font-normal" aria-label={tx('{0} hariç', { '0': entry.name ?? path })}
+      label={<span className="min-w-0 break-words">{entry.name ?? path}</span>} checked={!excluded} onChange={() => onExcludeToggle(path, true)} />}
   </div>
 }

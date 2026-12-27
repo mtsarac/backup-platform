@@ -1,3 +1,4 @@
+using BackupPlatform.Domain.Backups;
 using System.IO.Compression;
 using System.Text.Json;
 using BackupPlatform.BackupProviders.Abstractions;
@@ -481,6 +482,39 @@ public sealed class FileSystemBackupProviderTests
         JsonSerializer.Serialize(output, manifest with { Files = [.. manifest.Files, .. links] });
     }
 
+
+    [Fact]
+    public async Task Literal_excludes_with_wildcard_characters_and_single_files_match_through_the_real_matcher()
+    {
+        using var harness = new PipelineHarness();
+        var root = Path.Combine(Path.GetTempPath(), "bp-literal-excludes-" + Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(root, "source");
+        var staging = Path.Combine(root, "staging");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(source, "a*b"));
+            Directory.CreateDirectory(Path.Combine(source, "q?r"));
+            Directory.CreateDirectory(Path.Combine(source, "[box]"));
+            Directory.CreateDirectory(staging);
+            await File.WriteAllTextAsync(Path.Combine(source, "a*b", "inside.txt"), "excluded folder");
+            await File.WriteAllTextAsync(Path.Combine(source, "q?r", "inside.txt"), "excluded folder");
+            await File.WriteAllTextAsync(Path.Combine(source, "[box]", "inside.txt"), "excluded folder");
+            await File.WriteAllTextAsync(Path.Combine(source, "keep.txt"), "kept");
+            await File.WriteAllTextAsync(Path.Combine(source, "file[1].tmp"), "excluded single file");
+            await File.WriteAllTextAsync(Path.Combine(source, "file[1].keep"), "kept beside excluded file");
+
+            var excludes = new[] { @"a\*b/**", @"q\?r/**", @"\[box\]/**", @"file\[1\].tmp" };
+            new FileBackupPolicy { Paths = ["."], Excludes = excludes }.Validate();
+            var sut = new FileSystemBackupProvider([], OperatingSystem.IsWindows() ? new RecordingWindowsPermissions() : null);
+            var (manifest, _) = await sut.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], excludes), staging, null, CancellationToken.None);
+
+            Assert.Equal(2, manifest.Files.Count);
+            Assert.Contains(manifest.Files, file => file.RelativePath == "keep.txt");
+            Assert.Contains(manifest.Files, file => file.RelativePath == "file[1].keep");
+            Assert.Equal(29, sut.EstimateSize(source, new FileBackupSelection(["."], ["**"], excludes, "Skip"), default));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
     private sealed class RecordingWindowsPermissions : IWindowsFilePermissions
     {
         internal const string Descriptor = "D:P(A;;FA;;;SY)";

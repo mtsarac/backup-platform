@@ -6,7 +6,7 @@ const hiddenConfigFields = new Set(['site', 'mediaClass'])
 const googleDriveManagedFields = new Set(['accountEmail', 'accountName', 'folderId', 'reauthorizationRequired'])
 
 export function editableConfigFields(providerType: string | undefined, fields: readonly ConfigField[]): ConfigField[] {
-  return fields.filter((field) => !hiddenConfigFields.has(field.name) && (providerType !== 'google-drive' || !googleDriveManagedFields.has(field.name)))
+  return fields.filter((field) => !hiddenConfigFields.has(field.name) && !(providerType === 'sftp' && field.name === 'remoteBaseDirectory') && (providerType !== 'google-drive' || !googleDriveManagedFields.has(field.name)))
 }
 
 export function initialFieldValues(fields: readonly ConfigField[], configuration: ConnectionConfiguration = {}, providerType?: string): FieldValues {
@@ -32,7 +32,7 @@ export function buildConfiguration(fields: readonly ConfigField[], values: Field
 }
 
 export function configurationComplete(fields: readonly ConfigField[], values: FieldValues): boolean {
-  return fields.every((field) => !field.required || field.name === 'remoteBaseDirectory' || field.kind === 'Boolean' || typed(values, field.name) !== '')
+  return fields.every((field) => !field.required || field.kind === 'Boolean' || typed(values, field.name) !== '')
 }
 
 export function buildSecretValues(fields: readonly SecretField[], values: Record<string, string>): SecretValues {

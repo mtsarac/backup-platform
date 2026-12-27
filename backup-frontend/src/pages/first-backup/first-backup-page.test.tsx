@@ -12,7 +12,7 @@ import { makeRun } from '@/features/backups/test-data'
 import { getRestore, getRestores, getRestoreTargets, startRestoreVerification } from '@/features/restores/api'
 import { getDiscoveryAgents, getDiscoveryInstance, getDiscoveryInstances, rescanDiscoveryAgent } from '@/features/discovery/api'
 import { makeDatabase, makeDetail, makeInstance, makeStatus, supportedAgent } from '@/features/discovery/test-fixtures'
-import { createTenantConnection, getTenantConnections, getTenantProviders, testTenantConnection } from '@/features/storage-connections/api'
+import { createTenantConnection, getTenantConnections, getTenantProviders, testTenantConnection , getSftpFolders } from '@/features/storage-connections/api'
 import { dialogCatalog, dialogConnection, passedTest } from '@/test/wizard-dialog-fixtures'
 import { setViewportWidth } from '@/test/viewport'
 import { catalog, makeConnection } from '@/features/storage-connections/test-fixtures'
@@ -59,6 +59,7 @@ beforeEach(() => {
   vi.mocked(getAgents).mockResolvedValue([{ ...supportedAgent, connectivity: 'online', capabilities: [...supportedAgent.capabilities, { identifier: 'file-system.browse', support: 'Supported' }] }] as never)
   vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection()] })
   vi.mocked(getTenantProviders).mockResolvedValue({ items: catalog })
+  vi.mocked(getSftpFolders).mockResolvedValue({ loginFolder: '/home/ali', currentFolder: '/', resolvedBaseDirectory: '/home/ali/backup-platform', truncated: false, entries: [] })
   vi.mocked(getDiscoveryAgents).mockResolvedValue({ items: [makeStatus()] })
   vi.mocked(rescanDiscoveryAgent).mockResolvedValue(makeStatus())
   vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [makeInstance()] })
@@ -393,9 +394,6 @@ describe('first-backup destination creation through the real dialog', () => {
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByLabelText('Sunucu adresi'), 'sftp.example.com')
     await user.type(within(dialog).getByLabelText('Kullanıcı adı'), 'backup')
-    await user.click(within(dialog).getByRole('button', { name: 'Değiştir' }))
-    await user.type(within(dialog).getByLabelText('Klasör adı'), 'backups')
-    await user.click(within(dialog).getByRole('button', { name: 'Klasörü kullan' }))
     await user.type(within(dialog).getByLabelText('Sunucunun güvenlik parmak izi (SHA256)'), 'SHA256:trusted')
     await user.type(within(dialog).getByLabelText('Parola'), 'secret')
     await user.click(within(dialog).getByRole('button', { name: 'Bağlantıyı ekle' }))

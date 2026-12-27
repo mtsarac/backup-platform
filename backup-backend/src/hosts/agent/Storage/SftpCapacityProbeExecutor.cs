@@ -27,7 +27,7 @@ public sealed partial class SftpCapacityProbeExecutor(SftpNetworkOptions network
 
         var username = request.Configuration.GetValueOrDefault("username") ?? string.Empty;
         var authType = request.Configuration.GetValueOrDefault("authenticationType") ?? "password";
-        var remoteDir = request.Configuration.GetValueOrDefault("remoteBaseDirectory") ?? "/";
+        var remoteDir = request.Configuration.GetValueOrDefault("remoteBaseDirectory") ?? string.Empty;
         var fingerprint = request.Configuration.GetValueOrDefault("hostKeyFingerprint") ?? string.Empty;
 
         var password = request.Secret?.GetValueOrDefault("password");

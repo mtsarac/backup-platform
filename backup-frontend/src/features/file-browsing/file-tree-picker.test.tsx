@@ -55,10 +55,27 @@ it('takes ticks away below a chosen folder and summarizes the excluded subfolder
 
 it('maps the whole-root choice to the root path', async () => {
   const user = userEvent.setup()
+
   const onSelectedChange = vi.fn()
   mount([], onSelectedChange)
   await user.click(await screen.findByRole('checkbox', { name: 'Klasörün tamamı' }))
   expect(onSelectedChange).toHaveBeenLastCalledWith(['.'])
+})
+
+it('escapes wildcard characters in chosen names and excludes single files below a selected folder', async () => {
+  vi.mocked(useFileBrowse).mockImplementation((_agentId, input) => input.roots
+    ? browse({ data: { status: 'completed', entries: [{ name: 'Computer', relativePath: 'computer', fullPath: '/', isDirectory: true }] } })
+    : input.relativePath === 'root'
+      ? browse({ data: { status: 'completed', entries: [{ name: 'a*b', relativePath: 'root/a*b', isDirectory: true }, { name: 'file[1].tmp', relativePath: 'root/file[1].tmp', isDirectory: false }] } })
+      : browse({ data: { status: 'completed', entries: [{ name: 'root', relativePath: 'root', isDirectory: true }] } }))
+  const { container } = render(<Harness />)
+  await userEvent.click(screen.getByRole('button', { name: 'Aç: Bilgisayar klasörü' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'root' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Aç: root' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'a*b hariç' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'file[1].tmp hariç' }))
+  expect(screen.getByTestId('excludes')).toHaveTextContent(String.raw`root/a\*b/**|root/file\[1\].tmp`)
+  expect(await axeViolations(container)).toEqual([])
 })
 
 it('shows a saved whole-root selection as checked and clears it', async () => {

@@ -10,6 +10,7 @@ public static partial class SftpConfiguration
 {
     public const string AuthTypePassword = "password";
     public const string AuthTypePrivateKey = "private-key";
+    public const string DefaultFolderName = "backup-platform";
 
     public static void Validate(SftpStorageOptions options, SftpNetworkOptions? network = null)
     {
@@ -82,13 +83,32 @@ public static partial class SftpConfiguration
         var segments = trimmed.Split('/', StringSplitOptions.RemoveEmptyEntries);
         return "/" + string.Join('/', segments);
     }
+    public static string ResolveRemoteBaseDirectory(string? configured, string loginFolder)
+    {
+        if (!string.IsNullOrWhiteSpace(configured)) return NormalizeRemoteBaseDirectory(configured);
+        if (string.IsNullOrWhiteSpace(loginFolder) || !loginFolder.StartsWith('/'))
+        {
+            throw new ArgumentException("SFTP login folder must be an absolute path.", nameof(loginFolder));
+        }
+        var combined = loginFolder.TrimEnd('/') + "/" + DefaultFolderName;
+        return NormalizeRemoteBaseDirectory(combined);
+    }
+    public static string NormalizeFolderPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.Length > 512 || !path.StartsWith('/'))
+            throw new ArgumentException("SFTP folder path must be an absolute path of at most 512 characters.", nameof(path));
+        if (path.Any(char.IsControl) || path.Contains('\\') || path.Contains("//", StringComparison.Ordinal))
+            throw new ArgumentException("SFTP folder path contains invalid characters.", nameof(path));
+        var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Any(segment => segment is "." or ".." || segment.EndsWith('.') || !segment.All(IsAllowedPathChar)))
+            throw new ArgumentException("SFTP folder path contains invalid segments.", nameof(path));
+        return segments.Length == 0 ? "/" : "/" + string.Join('/', segments);
+    }
+
 
     public static void ValidateRemoteBaseDirectory(string? path)
     {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            throw new ArgumentException("Remote base directory cannot be empty.", nameof(path));
-        }
+        if (string.IsNullOrWhiteSpace(path)) return;
 
         if (path.Length > 512)
         {

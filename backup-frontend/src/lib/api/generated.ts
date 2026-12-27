@@ -5843,6 +5843,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tenants/{tenantId}/storage-connections/{id}/sftp-folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    folder?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SftpFolderListingResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["CreateSftpFolderRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SftpFolderEntryResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenants/{tenantId}/storage-connections/{id}/test": {
         parameters: {
             query?: never;
@@ -14906,6 +14970,10 @@ export interface components {
             duration?: null | string;
             reason?: null | string;
         };
+        CreateSftpFolderRequest: {
+            parent: null | string;
+            name: null | string;
+        };
         CreateStorageConnectionRequest: {
             providerType?: null | string;
             name?: null | string;
@@ -16711,6 +16779,18 @@ export interface components {
         };
         SetAgentEnrollmentRequest: {
             enabled?: boolean;
+        };
+        SftpFolderEntryResponse: {
+            name: string;
+            path: string;
+            canOpen: boolean;
+        };
+        SftpFolderListingResponse: {
+            loginFolder: string;
+            currentFolder: string;
+            resolvedBaseDirectory: string;
+            entries: components["schemas"]["SftpFolderEntryResponse"][];
+            truncated: boolean;
         };
         SmsTransportRequest: {
             enabled?: null | boolean;

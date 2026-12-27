@@ -6,21 +6,29 @@ namespace BackupPlatform.StorageProviders.Sftp;
 
 public sealed class SftpPathResolver
 {
-    private readonly string _remoteBase;
+    private volatile string _connectionRoot;
     private readonly Guid _tenantId;
     private readonly Guid _connectionId;
-    private readonly string _connectionRoot;
 
     public SftpPathResolver(SftpStorageOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        _remoteBase = SftpConfiguration.NormalizeRemoteBaseDirectory(options.RemoteBaseDirectory);
         _tenantId = options.TenantId;
         _connectionId = options.ConnectionId;
-        _connectionRoot = $"{_remoteBase}/backup-platform/tenants/{_tenantId:N}/connections/{_connectionId:N}";
+        _connectionRoot = BuildRoot(SftpConfiguration.NormalizeRemoteBaseDirectory(
+            string.IsNullOrWhiteSpace(options.RemoteBaseDirectory) ? "/" : options.RemoteBaseDirectory));
     }
 
     public string ConnectionRoot => _connectionRoot;
+
+    public void SetRemoteBaseDirectory(string path)
+    {
+        _connectionRoot = BuildRoot(SftpConfiguration.NormalizeRemoteBaseDirectory(path));
+    }
+
+    private string BuildRoot(string remoteBase) =>
+        $"{remoteBase.TrimEnd('/')}/backup-platform/tenants/{_tenantId:N}/connections/{_connectionId:N}";
+
 
     public string ResolveCheckedRemotePath(StorageObjectKey key)
     {

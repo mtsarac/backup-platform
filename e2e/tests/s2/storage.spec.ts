@@ -36,9 +36,6 @@ async function fillSftp(page: Page, over: { port?: string; fingerprint?: string 
   await page.getByLabel('Sunucu adresi').fill(S2_SFTP_HOST)
   await page.getByLabel('Bağlantı noktası').fill(over.port ?? S2_SFTP_PORT)
   await page.getByLabel('Kullanıcı adı').fill('s2user')
-  await page.getByRole('button', { name: 'Değiştir' }).click()
-  await page.getByLabel('Klasör adı').fill('upload')
-  await page.getByRole('button', { name: 'Klasörü kullan' }).click()
   await page.getByLabel('Sunucunun güvenlik parmak izi (SHA256)').fill(over.fingerprint ?? sftpFingerprint())
   await page.getByLabel('Parola', { exact: true }).fill('S2-sftp-pass1')
 }

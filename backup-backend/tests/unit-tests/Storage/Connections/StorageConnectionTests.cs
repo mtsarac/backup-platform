@@ -549,7 +549,7 @@ public sealed class StorageConnectionTests
     }
 
     [Fact]
-    public void SftpConfiguration_DefaultsRemoteBaseDirectory_WhenLeftEmpty()
+    public void SftpConfiguration_LeavesRemoteBaseDirectoryEmpty_ForProviderResolution()
     {
         var values = new Dictionary<string, string>
         {
@@ -559,6 +559,6 @@ public sealed class StorageConnectionTests
             ["hostKeyFingerprint"] = "SHA256:" + Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData([1, 2, 3, 4, 5])),
         };
         var validated = StorageConnectionService.ValidateConfiguration(BuiltInStorageProviders.Sftp, values);
-        Assert.Equal("/", validated["remoteBaseDirectory"]);
+        Assert.False(validated.ContainsKey("remoteBaseDirectory"));
     }
 }
