@@ -1,4 +1,5 @@
 using BackupPlatform.BackupProviders.Abstractions.Database;
+using System.Diagnostics;
 using BackupPlatform.BackupProviders.FileSystem;
 
 namespace BackupPlatform.UnitTests.Backup;
@@ -236,5 +237,23 @@ public sealed class FileSourcePolicyTests
             SetMode(denied, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             Directory.Delete(root, true);
         }
+    }
+
+    [LinuxFact]
+    public async Task Special_files_in_a_source_are_skipped_instead_of_failing_the_backup()
+    {
+        var root = Directory.CreateTempSubdirectory("bp-special-").FullName;
+        var staging = Directory.CreateTempSubdirectory("bp-special-stage-").FullName;
+        var fifo = Path.Combine(root, "pipe");
+        Process.Start("mkfifo", fifo)?.WaitForExit();
+        File.WriteAllText(Path.Combine(root, "normal.txt"), "data");
+        var provider = new FileSystemBackupProvider([], null);
+        try
+        {
+            var (manifest, archive) = await provider.CreateBackupAsync(new FileSystemBackupSource(root, ["**"], []), staging, null, default);
+            Assert.Equal(["normal.txt"], manifest.Files.Select(entry => entry.RelativePath).ToArray());
+            File.Delete(archive);
+        }
+        finally { Directory.Delete(root, true); Directory.Delete(staging, true); }
     }
 }

@@ -1,9 +1,12 @@
 using System.Diagnostics;
 
-namespace BackupPlatform.Agent.Core.Processes;
+namespace BackupPlatform.BackupProviders.Abstractions.Processes;
 
-internal static class AgentChildProcess
+public static class UnprivilegedChildProcess
 {
+    public const int ExecNotFound = 127;
+    public const int ExecAccessDenied = 126;
+    public const string ExecEnvironmentKey = "BACKUP_AGENT_UNPRIVILEGED_EXEC";
     public static ProcessStartInfo Wrap(ProcessStartInfo startInfo)
     {
         if (OperatingSystem.IsWindows() || Path.GetFileName(Environment.ProcessPath) is not "BackupPlatform.Agent.Host") return startInfo;
@@ -20,10 +23,9 @@ internal static class AgentChildProcess
             WorkingDirectory = startInfo.WorkingDirectory,
             CreateNoWindow = startInfo.CreateNoWindow,
         };
-        wrapped.ArgumentList.Add("--exec-unprivileged");
-        wrapped.ArgumentList.Add(startInfo.FileName);
         foreach (var argument in startInfo.ArgumentList) wrapped.ArgumentList.Add(argument);
         foreach (var (name, value) in startInfo.Environment) wrapped.Environment[name] = value;
+        wrapped.Environment[ExecEnvironmentKey] = "1";
         return wrapped;
     }
 }

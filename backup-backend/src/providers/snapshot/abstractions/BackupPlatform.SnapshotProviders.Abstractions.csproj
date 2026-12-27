@@ -1,4 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
+  <ItemGroup>
+    <ProjectReference Include="..\..\backup\abstractions\BackupPlatform.BackupProviders.Abstractions.csproj" />
+  </ItemGroup>
 
 </Project>

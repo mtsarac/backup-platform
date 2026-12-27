@@ -1,6 +1,6 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Text;
+using BackupPlatform.BackupProviders.Abstractions.Processes;
 
 namespace BackupPlatform.BackupProviders.PostgreSql.Tools;
 
@@ -35,14 +35,12 @@ internal static class PostgreSqlProcessRunner
         info.Environment["PGCLIENTENCODING"] = "UTF8";
         foreach (var (name, value) in spec.Environment) info.Environment[name] = value;
 
-        using var process = new Process { StartInfo = info };
+        using var process = new Process { StartInfo = UnprivilegedChildProcess.Wrap(info) };
         using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         bounded.CancelAfter(spec.Timeout);
         var tail = new Queue<string>(60);
         var stoppedEarly = false;
         long stdoutBytes = 0;
-        process.StartInfo = OperatingSystem.IsWindows() || Environment.ProcessPath is not { } host
-            || Path.GetFileName(host) != "BackupPlatform.Agent.Host" ? info : WrapWithoutCapabilities(info, host);
         process.Start();
         process.StandardInput.Close();
         using var registration = bounded.Token.Register(() => Kill(process));
@@ -110,27 +108,6 @@ internal static class PostgreSqlProcessRunner
             catch { Kill(process); throw; }
         }
     }
-    private static ProcessStartInfo WrapWithoutCapabilities(ProcessStartInfo info, string host)
-    {
-        var wrapped = new ProcessStartInfo(host)
-        {
-            UseShellExecute = false,
-            RedirectStandardInput = info.RedirectStandardInput,
-            RedirectStandardOutput = info.RedirectStandardOutput,
-            RedirectStandardError = info.RedirectStandardError,
-            StandardInputEncoding = info.StandardInputEncoding,
-            StandardOutputEncoding = info.StandardOutputEncoding,
-            StandardErrorEncoding = info.StandardErrorEncoding,
-            WorkingDirectory = info.WorkingDirectory,
-            CreateNoWindow = info.CreateNoWindow
-        };
-        wrapped.ArgumentList.Add("--exec-unprivileged");
-        wrapped.ArgumentList.Add(info.FileName);
-        foreach (var argument in info.ArgumentList) wrapped.ArgumentList.Add(argument);
-        foreach (var (name, value) in info.Environment) wrapped.Environment[name] = value;
-        return wrapped;
-    }
-
     private static void Kill(Process process)
     {
         try { if (!process.HasExited) process.Kill(entireProcessTree: true); }

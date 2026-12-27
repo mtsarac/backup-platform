@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Text.Json;
+using BackupPlatform.BackupProviders.Abstractions.Processes;
 using System.Text.RegularExpressions;
 
 namespace BackupPlatform.SnapshotProviders.Abstractions;
@@ -52,6 +52,7 @@ public sealed class SnapshotCommandRunner : ISnapshotCommandRunner
     {
         var start = new ProcessStartInfo(fileName) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        start = UnprivilegedChildProcess.Wrap(start);
         using var process = new Process { StartInfo = start };
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(2));

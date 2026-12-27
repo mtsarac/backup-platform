@@ -11,15 +11,21 @@ using Microsoft.Extensions.Logging;
 AgentMtlsPasswordFile.Install();
 if (args.Length >= 2 && args[0] == "--exec-unprivileged")
 {
-    if (!OperatingSystem.IsWindows() && !ClearAmbientCapabilities()) Environment.ExitCode = 1;
-    else
+    if (OperatingSystem.IsWindows() || !ClearAmbientCapabilities())
     {
-        var childStart = new ProcessStartInfo(args[1]) { UseShellExecute = false };
-        foreach (var argument in args.Skip(2)) childStart.ArgumentList.Add(argument);
-        using var child = Process.Start(childStart) ?? throw new InvalidOperationException("The child process did not start.");
-        await child.WaitForExitAsync().ConfigureAwait(false);
-        Environment.ExitCode = child.ExitCode;
+        Console.Error.WriteLine("The agent could not drop its backup read capability before starting the program.");
+        Environment.ExitCode = 1;
+        return;
     }
+    var argv = new string[args.Length - 1];
+    Array.Copy(args, 1, argv, 0, argv.Length);
+    var envp = Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>()
+        .Select(entry => $"{entry.Key}={entry.Value}").ToArray();
+    var pathPointer = Marshal.StringToCoTaskMemUTF8(argv[0]);
+    Execve(pathPointer, ToPointerArray(argv), ToPointerArray(envp));
+    var error = Marshal.GetLastPInvokeError();
+    Console.Error.WriteLine(error == 2 ? "The program was not found." : error == 13 ? "Access to the program was denied." : "The program could not be started.");
+    Environment.ExitCode = error == 2 ? 127 : error == 13 ? 126 : 1;
     return;
 }
 if (await AgentUpdateCommands.TryRunAsync(args)) return;
@@ -92,6 +98,18 @@ builder.Services.AddHostedService(provider => provider.GetRequiredService<AgentL
 builder.Services.AddAgentPlatformHosting(builder.Configuration["Agent:Instance"]);
 using var host = builder.Build();
 await host.RunAsync();
+
+[DllImport("libc", EntryPoint = "execve", SetLastError = true)]
+static extern int Execve(IntPtr pathname, IntPtr argv, IntPtr envp);
+
+static IntPtr ToPointerArray(string[] values)
+{
+    var array = Marshal.AllocHGlobal(IntPtr.Size * (values.Length + 1));
+    for (var index = 0; index < values.Length; index++)
+        Marshal.WriteIntPtr(array, index * IntPtr.Size, Marshal.StringToCoTaskMemUTF8(values[index]));
+    Marshal.WriteIntPtr(array, values.Length * IntPtr.Size, IntPtr.Zero);
+    return array;
+}
 [DllImport("libc", SetLastError = true)]
 static extern int prctl(int option, ulong arg2, ulong arg3, ulong arg4, ulong arg5);
 

@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using BackupPlatform.Contracts.Downloads;
 using BackupPlatform.Agent.Core.Connectivity;
-using BackupPlatform.Agent.Core.Processes;
+using BackupPlatform.BackupProviders.Abstractions.Processes;
 
 namespace BackupPlatform.Agent.Core.Tasks;
 
@@ -67,7 +67,7 @@ public sealed partial class DownloadTaskWorker
         };
         info.ArgumentList.Add("--source"); info.ArgumentList.Add(file.Name);
         info.ArgumentList.Add("--checksum"); info.ArgumentList.Add(checksum);
-        using var process = new Process { StartInfo = AgentChildProcess.Wrap(info) };
+        using var process = new Process { StartInfo = UnprivilegedChildProcess.Wrap(info) };
         try
         {
             if (!process.Start()) return DownloadAgentFailureCodes.DirectPathUnavailable;
