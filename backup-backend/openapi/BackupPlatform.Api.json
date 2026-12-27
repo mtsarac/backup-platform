@@ -17909,6 +17909,10 @@
           "transferredBytes": {
             "type": "integer",
             "format": "int64"
+          },
+          "direct": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

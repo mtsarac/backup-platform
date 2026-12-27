@@ -19,7 +19,7 @@ function mount(tenantId = 'tenant-a', eligible = true) {
 beforeEach(() => {
   vi.mocked(getDownloadAvailability).mockResolvedValue(availability)
   vi.mocked(prepareDownload).mockResolvedValue({ sessionId: 'session-a', downloadUrl: '/api/tenants/tenant-a/backup-artifacts/artifact-a/downloads/session-a/content', filename: 'backup.bak', checksum: availability.checksum, sizeBytes: 4096, decrypted: false, direct: false })
-  vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-a', state: 'Ready', failureCode: null, transferredBytes: 0 })
+  vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-a', state: 'Ready', failureCode: null, transferredBytes: 0, direct: false })
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); vi.unstubAllGlobals() })
 describe('secure Backup download', () => {
@@ -48,7 +48,7 @@ describe('secure Backup download', () => {
       { replicaId: 'sftp', storageProvider: 'SFTP', storageTarget: 'Remote storage', available: true, reason: null },
       availability.replicas[1]!,
     ] })
-    vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-a', state: 'Failed', failureCode: 'storage_unavailable', transferredBytes: 0 })
+    vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-a', state: 'Failed', failureCode: 'storage_unavailable', transferredBytes: 0, direct: false })
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     mount()
     const selector = await screen.findByRole('combobox', { name: 'İndirme hedefi' })
@@ -65,13 +65,13 @@ describe('secure Backup download', () => {
     expect(click).not.toHaveBeenCalled()
   })
   it('keeps Preparing explicit and displays safe terminal integrity failure', async () => {
-    vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-a', state: 'Preparing', failureCode: null, transferredBytes: 0 })
+    vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-a', state: 'Preparing', failureCode: null, transferredBytes: 0, direct: false })
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     const { client } = mount()
     fireEvent.click(await screen.findByRole('button', { name: "Yedeklemeyi indir" }))
     await screen.findByRole('button', { name: 'İndirme hazırlanıyor…' })
     expect(click).not.toHaveBeenCalled()
-    vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-a', state: 'Failed', failureCode: 'integrity_mismatch', transferredBytes: 0 })
+    vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-a', state: 'Failed', failureCode: 'integrity_mismatch', transferredBytes: 0, direct: false })
     await client.invalidateQueries({ queryKey: ['tenant', 'tenant-a', 'backup-artifacts', 'download-status'] })
     expect(await screen.findByRole('alert')).toHaveTextContent('sağlama toplamı doğrulaması başarısız')
     expect(click).not.toHaveBeenCalled()

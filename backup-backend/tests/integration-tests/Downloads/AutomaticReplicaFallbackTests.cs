@@ -167,8 +167,79 @@ public sealed class AutomaticReplicaFallbackTests(PostgreSqlFixture fixture) : I
         Assert.Equal(DownloadAgentFailureCodes.IntegrityMismatch, AgentWorld.ReadJson(browser).GetProperty("error").GetString());
         await using (var context = scenario.World.Database.CreatePlatformContext())
         {
-            Assert.All(await context.BackupReplicas.Where(r => r.TenantId == scenario.Backup.Backup.Setup.Tenant.Id && r.ArtifactId == scenario.Accepted.ArtifactId).ToListAsync(),
-                replica => Assert.Equal("Failed", replica.VerificationState));
+            var replicas = await context.BackupReplicas.Where(r => r.TenantId == scenario.Backup.Backup.Setup.Tenant.Id && r.ArtifactId == scenario.Accepted.ArtifactId).ToListAsync();
+            Assert.All(replicas, replica => Assert.Equal("Failed", replica.VerificationState));
+            Assert.Equal(BackupReplica.MissingVerificationMethod, replicas.Single(r => r.Id == scenario.ReplicaId).VerificationMethod);
+            Assert.Equal(BackupReplica.DamagedVerificationMethod, replicas.Single(r => r.Id == secondId).VerificationMethod);
+        }
+    }
+
+    [Fact]
+    public async Task AutomaticDownloadFallsBackToHealthyCentralCopyWhenAgentCopyIsMissing()
+    {
+        await using var scenario = await DownloadApiScenario.CreateAsync(fixture);
+        var tenant = scenario.Backup.Backup.Setup.Tenant.Id;
+        var connection = new StorageConnection(Guid.NewGuid(), tenant, "Automatic fallback external S3", StorageProviderTypes.S3,
+            StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow());
+        var externalReplicaId = Guid.NewGuid();
+        await using (var context = scenario.World.Database.CreatePlatformContext())
+        {
+            context.StorageConnections.Add(connection);
+            await context.SaveChangesAsync();
+        }
+        await using (var context = scenario.World.Database.CreatePlatformContext())
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO backup_replicas ("Id", "TenantId", "ArtifactId", "StorageProvider", "StorageTarget", "StorageConnectionId", "Key",
+                    "SizeBytes", "Checksum", "ChecksumAlgorithm", "VerificationState", "VerificationMethod", "Status", "ExecutionLocation",
+                    "OwningAgentId", "VerifiedAt", "CreatedAt", "DeleteAttempts")
+                SELECT {externalReplicaId}, "TenantId", "ArtifactId", 's3', {connection.Id.ToString("D")}, {connection.Id}, 'automatic-external',
+                    "SizeBytes", "Checksum", "ChecksumAlgorithm", 'Verified', 'ServerSideChecksum', 'Available', 'Backend',
+                    NULL, "VerifiedAt", "CreatedAt", 0
+                FROM backup_replicas WHERE "Id" = {scenario.ReplicaId}
+                """);
+        }
+        await DownloadAgentApiTests.MakeOnlineAsync(scenario);
+        using var directCapability = await scenario.World.SyncCapabilitiesAsync(scenario.Backup.Agent, AgentWorld.CapabilitySnapshot(
+            AgentWorld.CapabilityReport(DownloadTaskTypes.Capability), AgentWorld.CapabilityReport(TaskStorageProtocol.DirectCapability)));
+        Assert.Equal(HttpStatusCode.OK, directCapability.StatusCode);
+
+        await using (var context = scenario.World.Database.CreatePlatformContext())
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE backup_replicas SET \"VerificationState\" = 'Failed', \"VerificationMethod\" = 'ReadBack', \"VerifiedAt\" = NULL WHERE \"Id\" = {scenario.ReplicaId}");
+        }
+        using var prepared = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads", new { });
+        Assert.Equal(HttpStatusCode.OK, prepared.StatusCode);
+        var created = AgentWorld.ReadJson(prepared);
+        Assert.True(created.GetProperty("direct").GetBoolean());
+        var sessionId = created.GetProperty("sessionId").GetGuid();
+        var url = created.GetProperty("downloadUrl").GetString()!;
+        using var offer = await scenario.Admin.SendAsync(HttpMethod.Post, url, new { sdp = Sdp });
+        Assert.Equal(HttpStatusCode.OK, offer.StatusCode);
+        var task = await DownloadAgentApiTests.ClaimAsync(scenario);
+        Assert.Equal("automatic-external", task.GetProperty("storageKey").GetString());
+
+        await using (var context = scenario.World.Database.CreatePlatformContext())
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE backup_replicas SET \"VerificationState\" = 'Verified', \"VerifiedAt\" = now() WHERE \"Id\" = {scenario.ReplicaId}");
+        }
+        using var failed = await AgentAsync(scenario, sessionId, "complete", new
+        {
+            leaseToken = task.GetProperty("leaseToken").GetGuid(), status = "Failed", failureCode = DownloadAgentFailureCodes.SourceMissing
+        });
+        Assert.Equal(HttpStatusCode.NoContent, failed.StatusCode);
+
+        var session = (await scenario.Store().GetAsync(tenant, sessionId, default))!;
+        Assert.Equal(DownloadState.Ready, session.State);
+        Assert.Null(session.AgentId);
+        Assert.Equal(scenario.ReplicaId, session.ReplicaId);
+        using var browser = await scenario.Admin.GetAsync(url);
+        Assert.Equal(HttpStatusCode.OK, browser.StatusCode);
+        Assert.Equal("application/octet-stream", browser.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(scenario.Bytes, await browser.Content.ReadAsByteArrayAsync());
+        await using (var context = scenario.World.Database.CreatePlatformContext())
+        {
+            Assert.Equal(BackupReplica.MissingVerificationMethod, (await context.BackupReplicas.SingleAsync(r => r.Id == externalReplicaId)).VerificationMethod);
         }
     }
 }

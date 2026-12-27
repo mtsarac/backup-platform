@@ -36,11 +36,16 @@ export function useDownloadFlow({ active = true, prepare, fetchStatus, statusKey
     retry: false,
     refetchInterval: query => visible && !query.state.error && !FINAL.includes(query.state.data?.state ?? 'Preparing') ? 1000 : false,
   })
+  const direct = Boolean(session?.direct && status.data?.direct !== false)
   const state = status.data?.state
   const forget = () => { link.current = undefined; setSession(current => current && { ...current, downloadUrl: undefined }) }
 
   useEffect(() => {
-    if (!active || !session || session.direct || !link.current || state !== 'Ready') return
+    if (!active || !session?.direct || status.data?.direct !== false || state !== 'Ready') return
+    link.current = safeDownloadUrl(session.downloadUrl ?? '') ?? link.current
+  }, [active, session, status.data?.direct, state])
+  useEffect(() => {
+    if (!active || !session || direct || !link.current || state !== 'Ready') return
     const anchor = document.createElement('a')
     anchor.href = link.current
     anchor.download = session.filename
@@ -48,7 +53,7 @@ export function useDownloadFlow({ active = true, prepare, fetchStatus, statusKey
     document.body.appendChild(anchor)
     anchor.click()
     anchor.remove()
-  }, [active, session, state])
+  }, [active, direct, session, state])
 
   async function start() {
     if (submitting.current || !active) return
@@ -72,7 +77,7 @@ export function useDownloadFlow({ active = true, prepare, fetchStatus, statusKey
   }
 
   const busy = pending || Boolean(session && !unsafe && !status.error && (state === undefined || !FINAL.includes(state)))
-  return { start, forget, busy, pending, session, state, status: status.data, unsafe, error: error ?? status.error }
+  return { start, forget, busy, pending, session, direct, state, status: status.data, unsafe, error: error ?? status.error }
 }
 
 export type DownloadFlow = ReturnType<typeof useDownloadFlow>

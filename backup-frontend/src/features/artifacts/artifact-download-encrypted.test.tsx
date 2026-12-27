@@ -17,7 +17,7 @@ function mount() {
 }
 beforeEach(() => {
   vi.mocked(getDownloadAvailability).mockResolvedValue(availability)
-  vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-a', state: 'Ready', failureCode: null, transferredBytes: 0 })
+  vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-a', state: 'Ready', failureCode: null, transferredBytes: 0, direct: false })
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks() })
 

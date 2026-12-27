@@ -311,7 +311,13 @@ internal sealed class DownloadStoreCore(Func<TenantId?, PlatformDbContext> open,
         return session;
     }
 
-    internal async Task<DownloadSession?> SwitchDirectReplicaAsync(Guid sessionId, Guid currentReplicaId, string? expectedOwner, BackupReplica newReplica, Guid agentId, CancellationToken cancellationToken)
+    internal Task<DownloadSession?> SwitchDirectReplicaAsync(Guid sessionId, Guid currentReplicaId, string? expectedOwner, BackupReplica newReplica, Guid agentId, CancellationToken cancellationToken) =>
+        SwitchReplicaCoreAsync(sessionId, currentReplicaId, expectedOwner, newReplica, session => session.SwitchDirectReplica(newReplica, expectedOwner, agentId, _time.GetUtcNow()), cancellationToken);
+
+    internal Task<DownloadSession?> SwitchToBackendReplicaAsync(Guid sessionId, Guid currentReplicaId, string? expectedOwner, BackupReplica newReplica, CancellationToken cancellationToken) =>
+        SwitchReplicaCoreAsync(sessionId, currentReplicaId, expectedOwner, newReplica, session => session.SwitchToBackendReplica(newReplica, expectedOwner, _time.GetUtcNow()), cancellationToken);
+
+    private async Task<DownloadSession?> SwitchReplicaCoreAsync(Guid sessionId, Guid currentReplicaId, string? expectedOwner, BackupReplica newReplica, Func<DownloadSession, bool> apply, CancellationToken cancellationToken)
     {
         await using var context = open(null);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
@@ -334,7 +340,7 @@ internal sealed class DownloadStoreCore(Func<TenantId?, PlatformDbContext> open,
             """).ToListAsync(cancellationToken);
         if (replicaLocked.Count == 0) return null;
         var session = await context.DownloadSessions.SingleAsync(s => s.Id == sessionId, cancellationToken);
-        if (session.ReplicaId != currentReplicaId || !session.SwitchDirectReplica(newReplica, expectedOwner, agentId, _time.GetUtcNow())) return null;
+        if (session.ReplicaId != currentReplicaId || !apply(session)) return null;
         AddAudit(context, session, _time.GetUtcNow(), "download.replica_fallback");
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

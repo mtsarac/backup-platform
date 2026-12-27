@@ -9,10 +9,11 @@ using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Downloads;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.Api.Downloads;
 
-public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConnectivityQueryService agents, DirectDownloadSignals signals, IReplicaMissingReporter missing, TimeProvider time) : IAgentDownloadSource
+public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConnectivityQueryService agents, DirectDownloadSignals signals, IReplicaMissingReporter missing, IBackupStorageResolver storage, TimeProvider time) : IAgentDownloadSource
 {
     private static readonly TimeSpan LeaseDuration = TimeSpan.FromSeconds(60);
 
@@ -107,13 +108,15 @@ public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConne
         if (completed is null) return false;
         signals.Release(sessionId);
         if (state == DownloadState.Failed && request.FailureCode == DownloadAgentFailureCodes.SourceMissing)
-            await missing.ReportMissingAsync(session.TenantId, session.ReplicaId, cancellationToken);
+            await missing.ReportMissingAsync(session.TenantId, session.ReplicaId, cancellationToken, BackupReplica.MissingVerificationMethod);
         return true;
     }
 
     private async Task SwitchOrFailAsync(DownloadSession session, string failureCode, CancellationToken cancellationToken)
     {
-        await missing.ReportMissingAsync(session.TenantId, session.ReplicaId, CancellationToken.None);
+        var method = failureCode == DownloadAgentFailureCodes.IntegrityMismatch
+            ? BackupReplica.DamagedVerificationMethod : BackupReplica.MissingVerificationMethod;
+        await missing.ReportMissingAsync(session.TenantId, session.ReplicaId, CancellationToken.None, method);
         var artifact = await store.GetArtifactAsync(session.TenantId, session.ArtifactId, cancellationToken);
         var candidates = artifact is null
             ? Array.Empty<BackupReplica>()
@@ -126,8 +129,18 @@ public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConne
                 .ToArray();
         foreach (var candidate in candidates)
         {
-            if (await SelectAgentAsync(session.TenantId, candidate, cancellationToken) is not { } nextAgent) continue;
-            if (await store.SwitchDirectReplicaAsync(session.Id, session.ReplicaId, session.LeaseOwner, candidate, nextAgent, cancellationToken) is not null) return;
+            if (StorageProviderTypes.AgentTransfer(candidate.StorageProvider))
+            {
+                if (await SelectAgentAsync(session.TenantId, candidate, cancellationToken) is not { } nextAgent) continue;
+                if (await store.SwitchDirectReplicaAsync(session.Id, session.ReplicaId, session.LeaseOwner, candidate, nextAgent, cancellationToken) is not null) return;
+            }
+            else if (candidate.ExecutionLocation == BackupStorageExecutionLocation.Backend &&
+                storage.Resolve(session.TenantId, candidate.StorageProvider, candidate.StorageTarget)?.Capabilities.Supports(StorageCapabilityIds.Read) == true &&
+                await store.SwitchToBackendReplicaAsync(session.Id, session.ReplicaId, session.LeaseOwner, candidate, cancellationToken) is not null)
+            {
+                signals.Release(session.Id);
+                return;
+            }
         }
         await store.TransitionAsync(session.Id, new DownloadTransition(session.State, DownloadState.Failed,
             session.LeaseOwner, null, time.GetUtcNow(), FailureCode: failureCode), cancellationToken);

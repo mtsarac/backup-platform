@@ -113,6 +113,25 @@ public sealed class DownloadSession : ITenantOwned
         return true;
     }
 
+
+    public bool SwitchToBackendReplica(BackupReplica newReplica, string? expectedOwner, DateTimeOffset now)
+    {
+        if (!IsAutomaticReplica || !IsPinned(now) || LeaseOwner != expectedOwner || TransferredBytes != 0 || State != DownloadState.Preparing) return false;
+        if (newReplica.ExecutionLocation != BackupStorageExecutionLocation.Backend) return false;
+        if (newReplica.TenantId != TenantId || newReplica.ArtifactId != ArtifactId || newReplica.Status != BackupReplicaStatus.Available ||
+            newReplica.VerificationState != "Verified" || newReplica.Checksum != Checksum || newReplica.SizeBytes != SizeBytes) return false;
+        ReplicaId = newReplica.Id;
+        AgentId = null;
+        StorageProvider = newReplica.StorageProvider;
+        StorageTarget = newReplica.StorageTarget;
+        Key = newReplica.Key;
+        State = DownloadState.Ready;
+        LeaseOwner = null;
+        LeaseExpiresAt = null;
+        FailureCode = null;
+        return true;
+    }
+
     public bool Expire(DateTimeOffset now)
     {
         if (IsTerminal || (ExpiresAt > now && (LeaseExpiresAt is null || LeaseExpiresAt > now))) return false;

@@ -15242,6 +15242,8 @@ export interface components {
             failureCode: null | string;
             /** Format: int64 */
             transferredBytes: number;
+            /** @default false */
+            direct: boolean;
         };
         DownloadTaskCompletionRequest: {
             /** Format: uuid */

@@ -27,7 +27,7 @@ function mount(active = true) {
 }
 beforeEach(() => {
   prepare.mockResolvedValue(prepared)
-  fetchStatus.mockResolvedValue({ sessionId: 's1', state: 'Ready', failureCode: null, transferredBytes: 0 })
+  fetchStatus.mockResolvedValue({ sessionId: 's1', state: 'Ready', failureCode: null, transferredBytes: 0, direct: false })
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks() })
 
@@ -80,16 +80,27 @@ describe('download flow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'başlat' }))
     await waitFor(() => expect(fetchStatus).toHaveBeenCalled())
     view.rerender(<QueryClientProvider client={client}><Harness active={false} /></QueryClientProvider>)
-    gate.resolve({ sessionId: 's1', state: 'Ready', failureCode: null, transferredBytes: 0 })
+    gate.resolve({ sessionId: 's1', state: 'Ready', failureCode: null, transferredBytes: 0, direct: false })
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(click).not.toHaveBeenCalled()
   })
   it('shows a failed transfer as an error with its next step', async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    fetchStatus.mockResolvedValue({ sessionId: 's1', state: 'Failed', failureCode: 'storage_unavailable', transferredBytes: 0 })
+    fetchStatus.mockResolvedValue({ sessionId: 's1', state: 'Failed', failureCode: 'storage_unavailable', transferredBytes: 0, direct: false })
     mount()
     fireEvent.click(screen.getByRole('button', { name: 'başlat' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Bilgisayarın açık ve ağa bağlı olduğundan emin olun.')
     expect(click).not.toHaveBeenCalled()
+  })
+  it('continues as a native browser download when a direct session falls back to a backend replica', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    prepare.mockResolvedValue({ ...prepared, direct: true })
+    fetchStatus
+      .mockResolvedValueOnce({ sessionId: 's1', state: 'Preparing', failureCode: null, transferredBytes: 0, direct: true })
+      .mockResolvedValue({ sessionId: 's1', state: 'Ready', failureCode: null, transferredBytes: 0, direct: false })
+    mount()
+    fireEvent.click(screen.getByRole('button', { name: 'başlat' }))
+    await waitFor(() => expect(click).toHaveBeenCalledOnce())
+    expect((click.mock.instances[0] as HTMLAnchorElement).href).toContain(url)
   })
 })

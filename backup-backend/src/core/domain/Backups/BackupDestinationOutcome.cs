@@ -141,7 +141,7 @@ public static class BackupReplicationEvaluator
             && (destination.StorageConnectionId is null || replica.StorageConnectionId == destination.StorageConnectionId)).ToArray();
         var copy = held.FirstOrDefault(IsUsableVerified) ?? held.FirstOrDefault();
         var state = copy is null ? BackupDestinationStates.NotAttempted : IsUsableVerified(copy) ? BackupDestinationStates.Verified
-            : copy.VerificationMethod == BackupReplica.MissingVerificationMethod ? BackupDestinationStates.Failed : "Deleted";
+            : copy.VerificationMethod is BackupReplica.MissingVerificationMethod or BackupReplica.DamagedVerificationMethod ? BackupDestinationStates.Failed : "Deleted";
         return new(destination.StorageProvider, destination.StorageConnectionId ?? copy?.StorageConnectionId, destination.IsPrimary, state, null, false, copy?.Id, copy?.Status.ToString());
     }
 
@@ -163,7 +163,7 @@ public static class BackupReplicationEvaluator
             bool Matches(string provider, Guid? connection) =>
                 provider == destination.StorageProvider && (destination.StorageConnectionId is null || connection == destination.StorageConnectionId);
             var verifiedReplica = replicas.FirstOrDefault(replica => IsUsableVerified(replica) && Matches(replica.StorageProvider, replica.StorageConnectionId))
-                ?? replicas.FirstOrDefault(replica => (replica.VerificationState == "Verified" || replica.VerificationMethod == BackupReplica.MissingVerificationMethod) && Matches(replica.StorageProvider, replica.StorageConnectionId));
+                ?? replicas.FirstOrDefault(replica => (replica.VerificationState == "Verified" || replica.VerificationMethod is BackupReplica.MissingVerificationMethod or BackupReplica.DamagedVerificationMethod) && Matches(replica.StorageProvider, replica.StorageConnectionId));
             var outcome = attempt.DestinationOutcomes.FirstOrDefault(candidate => Matches(candidate.StorageProvider, candidate.StorageConnectionId));
             string state;
             if (verifiedReplica is not null) state = IsUsableVerified(verifiedReplica) ? BackupDestinationStates.Verified : "Deleted";

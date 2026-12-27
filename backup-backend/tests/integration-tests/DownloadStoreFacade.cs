@@ -31,6 +31,7 @@ internal sealed class DownloadStoreFacade(DbContextOptions<PlatformDbContext> op
     public Task<bool> IsShareRevokedAsync(TenantId tenantId, Guid shareId, CancellationToken cancellationToken) => For(tenantId).IsShareRevokedAsync(tenantId, shareId, cancellationToken);
     public Task<string?> GetJobNameAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken) => For(tenantId).GetJobNameAsync(tenantId, artifactId, cancellationToken);
     public Task<DownloadSession?> SwitchDirectReplicaAsync(Guid sessionId, Guid currentReplicaId, string? expectedOwner, BackupReplica newReplica, Guid agentId, CancellationToken cancellationToken) => _platform.SwitchDirectReplicaAsync(sessionId, currentReplicaId, expectedOwner, newReplica, agentId, cancellationToken);
+    public Task<DownloadSession?> SwitchToBackendReplicaAsync(Guid sessionId, Guid currentReplicaId, string? expectedOwner, BackupReplica newReplica, CancellationToken cancellationToken) => _platform.SwitchToBackendReplicaAsync(sessionId, currentReplicaId, expectedOwner, newReplica, cancellationToken);
     public Task<IReadOnlyList<DownloadSession>> ListPreparingAsync(TenantId tenantId, Guid agentId, CancellationToken cancellationToken) => _platform.ListPreparingAsync(tenantId, agentId, cancellationToken);
     public Task<int> ExpireAsync(DateTimeOffset now, CancellationToken cancellationToken) => _platform.ExpireAsync(now, cancellationToken);
 }

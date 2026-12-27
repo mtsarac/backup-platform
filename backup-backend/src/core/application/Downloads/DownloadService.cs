@@ -17,7 +17,7 @@ public sealed record DownloadAvailability(bool Available, string? Reason, IReadO
 public sealed record PrepareDownloadRequest(Guid? ReplicaId = null, bool Decrypt = false, Guid? ShareId = null,
     IReadOnlyList<string>? Paths = null);
 public sealed record PreparedDownload(Guid SessionId, string DownloadUrl, string Filename, string Checksum, long SizeBytes, bool Decrypted = false, bool Direct = false, int? FileCount = null, int? SkippedEntries = null);
-public sealed record DownloadStatus(Guid SessionId, string State, string? FailureCode, long TransferredBytes);
+public sealed record DownloadStatus(Guid SessionId, string State, string? FailureCode, long TransferredBytes, bool Direct = false);
 public sealed class DownloadUnavailableException(string code) : Exception("The backup cannot be downloaded.") { public string Code { get; } = code; }
 
 public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver storage, IAgentDownloadSource agentSource,

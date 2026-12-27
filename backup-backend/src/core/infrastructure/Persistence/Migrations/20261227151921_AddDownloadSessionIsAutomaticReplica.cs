@@ -74,7 +74,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 END IF;
                 IF NEW."ReplicaId" IS DISTINCT FROM OLD."ReplicaId" THEN
                     IF OLD."State" = 'Preparing' AND NEW."IsAutomaticReplica" THEN
-                        IF OLD."TransferredBytes" <> 0 OR NEW."State" <> 'Preparing' OR NEW."ReleasedAt" IS NOT NULL
+                        IF OLD."TransferredBytes" <> 0 OR NEW."State" NOT IN ('Preparing', 'Ready') OR NEW."ReleasedAt" IS NOT NULL
                            OR NEW."LeaseOwner" IS NOT NULL OR NEW."LeaseExpiresAt" IS NOT NULL
                            OR NEW."ExpiresAt" IS DISTINCT FROM OLD."ExpiresAt" OR NEW."Filename" IS DISTINCT FROM OLD."Filename"
                            OR NEW."CreatedAt" IS DISTINCT FROM OLD."CreatedAt" THEN

@@ -141,7 +141,7 @@ public static class DownloadEndpoints
         try
         {
             var session = await service.GetOwnedAsync(tenant.TenantId!, artifactId, sessionId, user.UserId!.Value, cancellationToken);
-            return session is null ? Results.NotFound() : Results.Ok(new DownloadStatus(session.Id, session.State.ToString(), session.FailureCode, session.TransferredBytes));
+            return session is null ? Results.NotFound() : Results.Ok(new DownloadStatus(session.Id, session.State.ToString(), session.FailureCode, session.TransferredBytes, session.AgentId is not null));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

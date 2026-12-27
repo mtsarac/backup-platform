@@ -6,11 +6,11 @@ import type { DownloadFlow } from './use-download-flow'
 
 export function DownloadFlowStatus({ flow, unsafeAction = tx('Yeni bir indirme başlatın.'), hideError = false, onRetry }: { flow: DownloadFlow; unsafeAction?: string; hideError?: boolean; onRetry?: () => void }) {
   useLanguage()
-  const { session, status, state, unsafe, error } = flow
+  const { session, direct, status, state, unsafe, error } = flow
   return <>
     {unsafe && <ErrorNotice what={tx("İndirme bağlantısı güvenli değil.")} action={unsafeAction} onRetry={onRetry} />}
     {error && !hideError ? <ErrorNotice error={error} onRetry={onRetry} /> : null}
-    {session?.direct && <DirectDownloadButton key={session.sessionId} session={session} onFinished={flow.forget} />}
+    {direct && session && <DirectDownloadButton key={session.sessionId} session={session} onFinished={flow.forget} />}
     {session && !unsafe && !status && !error && <p role="status" className="text-sm text-muted-foreground">{tx("İndirme hazırlanıyor…")}</p>}
     {status && state === 'Failed' && <ErrorNotice title={tx("İndirme başarısız")} failureCode={status.failureCode} onRetry={onRetry} />}
     {status && state !== 'Failed' && <Notice tone={state === 'Completed' ? 'success' : 'info'}>
