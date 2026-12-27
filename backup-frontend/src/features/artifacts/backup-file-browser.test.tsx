@@ -155,35 +155,38 @@ describe('BackupFileBrowser', () => {
     expect(await screen.findByText('rapor.txt')).toBeInTheDocument()
   })
 
-  const errorCodes = [
-    'path_not_found',
-    'invalid_path',
-    'selection_too_large',
-    'replica_unavailable',
-    'key_unavailable',
-    'integrity_mismatch',
-    'archive_damaged',
-    'backup_too_large_to_browse',
-    'storage_moving',
-    'not_a_file_backup',
-    'download_unavailable',
+  const errorMessages = [
+    ['path_not_found', 'Bu klasör veya dosya yedekte bulunamadı. Bir üst klasöre dönüp listeyi yenileyin.', 'This folder or file was not found in the backup. Go back to a parent folder and refresh the list.'],
+    ['invalid_path', 'İstenen dosya veya klasör yolu geçersiz. Listeden başka bir öğe seçin.', 'The requested file or folder path is invalid. Select another item from the list.'],
+    ['selection_too_large', 'Seçilen dosyalar tek indirme sınırını aşıyor. Daha az dosya seçip ayrı ayrı indirin.', 'The selected files exceed the single download limit. Select fewer files and download them separately.'],
+    ['replica_unavailable', 'Bu yedeğin merkezi depolamadaki kopyasına şu anda ulaşılamıyor. Biraz sonra yeniden deneyin veya tüm yedeği indirin.', 'The copy of this backup in central storage cannot be reached right now. Try again later or download the whole backup.'],
+    ['key_unavailable', 'Bu yedeğin şifreleme anahtarı kullanılamıyor. Tüm yedeği indirip kurtarma anahtarınızla çevrimdışı açabilirsiniz.', 'The encryption key for this backup is unavailable. Download the whole backup and open it offline with your recovery key.'],
+    ['integrity_mismatch', 'Dosya bütünlüğü doğrulanamadı ve indirme durduruldu. Biraz sonra yeniden deneyin veya yöneticinize başvurun. Yeni bir indirme başlatın.', 'File integrity could not be verified and the download stopped. Try again later or contact your administrator. Start a new download.'],
+    ['archive_damaged', 'Yedek arşivi okunamıyor veya hasar görmüş. Yeni bir yedek alın ya da başka bir yedeği deneyin.', 'The backup archive cannot be read or is damaged. Take a new backup or try another backup.'],
+    ['backup_too_large_to_browse', 'Bu yedek tek tek dosya listelemek için çok büyük. Tüm yedeği indirerek dosyalarınıza ulaşabilirsiniz.', 'This backup is too large to browse individual files. Download the whole backup to access your files.'],
+    ['storage_moving', 'Depolama taşıması sürüyor. Bitince yeniden deneyin.', 'A storage move is running. Try again when it finishes.'],
+    ['not_a_file_backup', 'Bu yedek bir dosya yedeği değil. Yalnızca dosya yedeklerinin içeriği burada listelenebilir.', 'This backup is not a file backup. Only the contents of file backups can be listed here.'],
+    ['download_unavailable', 'İndirme şu anda başlatılamıyor. Biraz sonra yeniden deneyin.', 'The download cannot be started right now. Try again later.'],
+    ['try_again_later', 'Yedek listesi şu anda hazırlanıyor veya sistem yoğun. Biraz sonra yeniden deneyin.', 'The backup listing is currently being prepared or the system is busy. Try again shortly.'],
+    ['too_many_downloads', 'Eşzamanlı indirme sınırına ulaşıldı. Devam eden indirmelerden biri bitince yeniden deneyin.', 'The concurrent download limit was reached. Wait for an active download to finish and try again.'],
+    ['selection_unavailable', 'Hazırlanan indirme seçimi artık geçerli değil. Öğeleri yeniden seçip indirmeyi başlatın.', 'The prepared download selection is no longer available. Select the items again and start the download.'],
+    ['invalid_request', 'İstek geçersiz. Sayfayı yenileyip yeniden deneyin.', 'The request is invalid. Refresh the page and try again.'],
+    ['download_not_ready', 'Bu indirme henüz hazır değil veya zaten başlatıldı. Gerekirse yeni bir indirme başlatın.', 'This download is not ready or has already started. Start a new download if needed.'],
   ] as const
 
-  it.each(errorCodes)('renders a plain message for error code %s in Turkish and English', async (code) => {
+  it.each(errorMessages)('renders the exact message for %s in Turkish and English', async (code, tr, en) => {
     vi.mocked(listBackupFiles).mockRejectedValue(new ApiError(409, { error: code }))
 
     await changeLanguage('tr')
     mount()
     const trAlert = await screen.findByRole('alert')
-    expect(trAlert.textContent).not.toContain('Beklenmeyen bir sorun oluştu')
-    expect(trAlert.textContent).not.toContain(code)
+    expect(within(trAlert).getByText(tr, { exact: true })).toBeVisible()
 
     cleanup()
     await changeLanguage('en')
     mount()
     const enAlert = await screen.findByRole('alert')
-    expect(enAlert.textContent).not.toContain('An unexpected problem occurred')
-    expect(enAlert.textContent).not.toContain(code)
+    expect(within(enAlert).getByText(en, { exact: true })).toBeVisible()
   })
 
   it('keeps selection and total size across pages and downloads selected paths', async () => {
@@ -324,7 +327,7 @@ describe('BackupFileBrowser', () => {
     vi.mocked(listBackupFiles)
       .mockResolvedValueOnce(rootListing)
       .mockResolvedValueOnce({ ...rootListing, path: 'docs', items: [nested], totalCount: 1 })
-    mount()
+    const { container } = mount()
     fireEvent.click(await screen.findByRole('checkbox', { name: 'docs klasörünü seç' }))
     fireEvent.click(screen.getByRole('button', { name: 'docs' }))
     const child = await screen.findByRole('checkbox', { name: 'içerik.txt dosyasını seç' })
@@ -334,6 +337,13 @@ describe('BackupFileBrowser', () => {
     expect(selectPage).toHaveAttribute('aria-disabled', 'true')
     expect(selectPage).toBeChecked()
     expect(within(screen.getByRole('region', { name: 'Seçilen öğeler' })).getByText(/1 öğe seçildi/)).toBeInTheDocument()
+    const clear = screen.getByRole('button', { name: 'Seçimi temizle' })
+    clear.focus()
+    fireEvent.click(clear)
+    expect(screen.getByRole('region', { name: 'Yedek dosyaları' })).toHaveFocus()
+    expect(child).not.toBeChecked()
+    expect(child).not.toHaveAttribute('aria-disabled', 'true')
+    expect(await axeViolations(container)).toEqual([])
   })
 
 it('shows the folder of each search hit in the row and accessible labels', async () => {
@@ -397,7 +407,7 @@ it('focuses the list and announces the new folder after navigation', async () =>
   mount()
   fireEvent.click(await screen.findByRole('button', { name: 'docs' }))
   expect(await screen.findByText('Bu klasörde dosya yok.')).toBeInTheDocument()
-  await waitFor(() => expect(document.activeElement).toHaveAttribute('tabindex', '-1'))
+  expect(screen.getByRole('region', { name: 'Yedek dosyaları' })).toHaveFocus()
   expect(screen.getByText('docs klasörü açıldı')).toBeInTheDocument()
 })
 
@@ -420,7 +430,8 @@ it('shows the concurrent download limit reported by the status poll', async () =
   })
   mount({ mode: 'download' })
   fireEvent.click(await screen.findByRole('button', { name: 'rapor.txt dosyasını indir' }))
-  expect(await screen.findByRole('alert', {}, { timeout: 3_000 })).toHaveTextContent(/en fazla iki seçili indirme/i)
+  const alert = await screen.findByRole('alert', {}, { timeout: 3_000 })
+  expect(within(alert).getByText('Eşzamanlı indirme sınırına ulaşıldı. Devam eden indirmelerden biri bitince yeniden deneyin.', { exact: true })).toBeVisible()
   expect(screen.queryByText(/İndirme başlatıldı/)).not.toBeInTheDocument()
 })
 })

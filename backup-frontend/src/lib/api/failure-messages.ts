@@ -240,6 +240,11 @@ export type ErrorScope = 'restore' | 'storageConnection' | 'delete' | 'repair' |
 const scopedMessages: Record<ErrorScope, Record<string, string>> = {
   fileBackup: {
     get StagingInvalid() { return tx("Yedekleme programının geçici klasörüne yazılamadı.") },
+    get replica_unavailable() { return tx("Bu yedeğin merkezi depolamadaki kopyasına şu anda ulaşılamıyor. Biraz sonra yeniden deneyin veya tüm yedeği indirin.") },
+    get key_unavailable() { return tx("Bu yedeğin şifreleme anahtarı kullanılamıyor. Tüm yedeği indirip kurtarma anahtarınızla çevrimdışı açabilirsiniz.") },
+    get integrity_mismatch() { return tx("Dosya bütünlüğü doğrulanamadı ve indirme durduruldu. Biraz sonra yeniden deneyin veya yöneticinize başvurun.") },
+    get download_unavailable() { return tx("İndirme şu anda başlatılamıyor. Biraz sonra yeniden deneyin.") },
+    get invalid_request() { return tx("İstek geçersiz. Sayfayı yenileyip yeniden deneyin.") },
   },
   delivery: {
     get timeout() { return tx('Bildirim gönderimi zaman aşımına uğradı. Biraz sonra yeniden deneyin.') },
@@ -338,10 +343,6 @@ const scopedMessages: Record<ErrorScope, Record<string, string>> = {
     get folder_gone() { return tx('Klasör artık yok. Bilgisayardaki klasörü kontrol edin.') },
     get invalid_name() { return tx('Klasör adı en fazla 255 bayt olabilir; yol ayırıcı, kontrol karakteri veya sondaki nokta/boşluk kullanılamaz.') },
     get capability_missing() { return tx('Bu bilgisayardaki yedekleme programı klasör oluşturmayı desteklemiyor. Programı güncelleyin.') },
-    get replica_unavailable() { return tx("Bu yedeğin merkezi depolamadaki kopyasına şu anda ulaşılamıyor. Biraz sonra yeniden deneyin veya tüm yedeği indirin.") },
-    get key_unavailable() { return tx("Bu yedeğin şifreleme anahtarı kullanılamıyor. Tüm yedeği indirip kurtarma anahtarınızla çevrimdışı açabilirsiniz.") },
-    get integrity_mismatch() { return tx("Dosya bütünlüğü doğrulanamadı ve indirme durduruldu. Biraz sonra yeniden deneyin veya yöneticinize başvurun.") },
-    get download_unavailable() { return tx("İndirme şu anda başlatılamıyor. Biraz sonra yeniden deneyin.") },
   },
   delete: {
     get unexpected() { return tx('Silme beklenmeyen bir nedenle tamamlanamadı.') },

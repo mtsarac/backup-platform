@@ -1605,6 +1605,18 @@ describe('file archive restore', () => {
     expect(screen.getByRole('button', { name: /Devam et/ })).toBeDisabled()
   })
 
+  it('names the backed-up root folder without exposing the dot path', async () => {
+    const customerOnly = { ...sampleArtifact, replicas: sampleArtifact.replicas.map(replica => ({ ...replica, storageProvider: 'local' })) }
+    vi.mocked(BackupApi.getBackup).mockResolvedValue(makeRun({ id: 'run-1', status: 'Succeeded', agentId: 'agent-1',
+      configuration: { database: 'computer', engine: 'file-system', host: '', port: null, destinations: [], files: { paths: ['.'], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' } },
+      attempts: [{ ...makeRun().attempts[0]!, artifacts: [customerOnly] }] }))
+    renderWithClient(fileWizard, wizardUrl)
+    fireEvent.click(await screen.findByRole('radio', { name: 'Seçili dosya ve klasörler' }))
+    expect(screen.queryByRole('checkbox', { name: '.' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Kök klasör' }))
+    expect(screen.getByRole('button', { name: /Devam et/ })).toBeEnabled()
+  })
+
   it('says so in plain words when more than 256 paths are chosen', async () => {
     const items = Array.from({ length: 257 }, (_, index) => ({ name: `f${index}.txt`, path: `f${index}.txt`, isFolder: false, sizeBytes: 1, modifiedUtc: '2026-10-08T12:00:00Z' }))
     vi.mocked(ArtifactApi.listBackupFiles).mockResolvedValue({ path: '', items, page: 1, pageSize: 100, totalCount: items.length, skippedEntries: 0 })

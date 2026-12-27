@@ -18,6 +18,12 @@ describe('formatBytes', () => {
     expect(formatBytes(-5)).toBe('0 B')
   })
 
+  it('promotes values that round to the next unit', () => {
+    expect(formatBytes(999_994)).toBe('999,99 KB')
+    expect(formatBytes(999_999)).toBe('1 MB')
+    expect(formatBytes(999_999_999)).toBe('1 GB')
+  })
+
   it('follows the interface language', () => {
     changeLanguage('en')
     expect(formatBytes(5_500_000_000)).toBe('5.5 GB')

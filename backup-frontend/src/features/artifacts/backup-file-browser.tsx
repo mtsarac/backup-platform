@@ -180,6 +180,7 @@ export function BackupFileBrowser({
 
   function clearSelection() {
     updateSelection([], {})
+    listRef.current?.focus()
   }
 
   function navigateTo(nextPath: string) {
@@ -218,7 +219,7 @@ export function BackupFileBrowser({
     : tx('{0} öğe seçildi', { '0': selectedPaths.length })
 
   return (
-    <div ref={listRef} tabIndex={-1} className="space-y-4 outline-none">
+    <div ref={listRef} role="region" aria-label={tx('Yedek dosyaları')} tabIndex={-1} className="space-y-4 outline-none focus-visible:ring-2 focus-visible:ring-foreground">
       <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <FolderBreadcrumb path={path} onNavigate={navigateTo} />
@@ -252,7 +253,7 @@ export function BackupFileBrowser({
       {mode === 'download' && (
         <DownloadFlowStatus
           flow={flow}
-          scope="fileBrowse"
+          scope="fileBackup"
           onRetry={!flow.busy && selectedPaths.length > 0 ? () => void flow.start() : undefined}
         />
       )}
@@ -265,7 +266,7 @@ export function BackupFileBrowser({
       ) : query.error ? (
         <ErrorNotice
           error={query.error}
-          scope="fileBrowse"
+          scope="fileBackup"
           onRetry={() => void query.refetch()}
           control={!isPermanentBrowseError(query.error)
             ? <Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>{tx('Tekrar dene')}</Button>

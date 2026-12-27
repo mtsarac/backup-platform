@@ -16,7 +16,7 @@ export function FileRestoreFallbackPicker({ agentId, reference, sourcePaths, pat
     <Notice tone="info">{tx('Bu yedeğin içeriği sunucudan listelenemediği için tek tek dosyalar seçilemez; yedeklenen klasörlerden seçim yapabilirsiniz.')}</Notice>
     <fieldset className="space-y-2 rounded-lg border border-border p-3">
       <legend className="text-sm font-medium text-foreground">{tx('Yedeklenen klasörler')}</legend>
-      {sourcePaths.map(path => <CheckField key={path} label={path} checked={paths.includes(path)} onChange={() => toggle(path)} />)}
+      {sourcePaths.map(path => <CheckField key={path} label={path === '.' ? tx('Kök klasör') : path} checked={paths.includes(path)} onChange={() => toggle(path)} />)}
     </fieldset>
     {agentId && <>
       <p className="text-sm font-medium text-foreground">{tx('Bilgisayardaki klasörler')}</p>

@@ -18,8 +18,10 @@ function localeNumber(value: number) {
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes == null || !Number.isFinite(bytes)) return MISSING
   const value = Math.max(0, bytes)
-  const [unit, label] = byteUnits.find(([size]) => value >= size) ?? byteUnits.at(-1)!
+  const index = byteUnits.findIndex(([size]) => value >= size)
+  const [unit, label] = byteUnits[index] ?? byteUnits.at(-1)!
   const number = label === 'B' ? Math.round(value) : Math.round(value / unit * 100) / 100
+  if (number === 1000 && index > 0) return `1 ${byteUnits[index - 1]![1]}`
   return `${localeNumber(number)} ${label}`
 }
 
