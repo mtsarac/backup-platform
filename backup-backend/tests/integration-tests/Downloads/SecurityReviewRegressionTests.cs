@@ -409,7 +409,7 @@ public sealed class SecurityReviewRegressionTests(PostgreSqlFixture fixture) : I
             var bidiEntry = Assert.Single(entries, item => item.GetProperty("path").GetString() == bidiName);
             Assert.DoesNotContain('\u202E', bidiEntry.GetProperty("name").GetString()!);
 
-            using var searched = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/files/search", new { query = "\u06AF\u0632\u0627\u0631\u0634\u200C" });
+            using var searched = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/files/list", new { path = "", search = "\u06AF\u0632\u0627\u0631\u0634\u200C" });
             Assert.Equal(HttpStatusCode.OK, searched.StatusCode);
             Assert.Contains(AgentWorld.ReadJson(searched).GetProperty("items").EnumerateArray(),
                 item => item.GetProperty("path").GetString() == persianName);
@@ -417,14 +417,14 @@ public sealed class SecurityReviewRegressionTests(PostgreSqlFixture fixture) : I
             foreach (var name in new[] { emojiName, softHyphenName, persianName, bidiName })
             {
                 using var prepared = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads",
-                    new { decrypt = true, path = name });
-                Assert.Equal(HttpStatusCode.Created, prepared.StatusCode);
+                    new { decrypt = true, paths = new[] { name } });
+                Assert.Equal(HttpStatusCode.OK, prepared.StatusCode);
                 var preparedJson = AgentWorld.ReadJson(prepared);
-                var downloadId = preparedJson.GetProperty("downloadId").GetString();
-                var downloadName = preparedJson.GetProperty("filename").GetString();
-                Assert.DoesNotContain('\u202E', downloadName!);
+                var downloadUrl = preparedJson.GetProperty("downloadUrl").GetString()!;
+                var downloadName = preparedJson.GetProperty("filename").GetString()!;
+                Assert.DoesNotContain('\u202E', downloadName);
 
-                using var fileResp = await scenario.Admin.Client.GetAsync(scenario.ArtifactPath + $"/downloads/{downloadId}/file");
+                using var fileResp = await scenario.Admin.Client.GetAsync(downloadUrl);
                 Assert.Equal(HttpStatusCode.OK, fileResp.StatusCode);
                 Assert.Equal(payload, await fileResp.Content.ReadAsByteArrayAsync());
                 var headerFilename = fileResp.Content.Headers.ContentDisposition?.FileNameStar
