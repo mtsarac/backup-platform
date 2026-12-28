@@ -8,16 +8,16 @@ namespace BackupPlatform.Infrastructure.Backups;
 
 public sealed class PostgreSqlReplicaMissingReporter(DbContextOptions<PlatformDbContext> options) : IReplicaMissingReporter
 {
-    public async Task ReportMissingAsync(TenantId tenantId, Guid replicaId, CancellationToken cancellationToken)
+    public async Task ReportMissingAsync(TenantId tenantId, Guid replicaId, CancellationToken cancellationToken, string method = BackupReplica.MissingVerificationMethod)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        if (!await MarkMissingAsync(context, tenantId, replicaId, cancellationToken)) return;
+        if (!await MarkMissingAsync(context, tenantId, replicaId, method, cancellationToken)) return;
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 
-    internal static async Task<bool> MarkMissingAsync(PlatformDbContext context, TenantId tenantId, Guid replicaId, CancellationToken cancellationToken)
+    internal static async Task<bool> MarkMissingAsync(PlatformDbContext context, TenantId tenantId, Guid replicaId, string method, CancellationToken cancellationToken)
     {
         var artifactId = await context.BackupReplicas.AsNoTracking().Where(r => r.TenantId == tenantId && r.Id == replicaId)
             .Select(r => (Guid?)r.ArtifactId).SingleOrDefaultAsync(cancellationToken);
@@ -27,7 +27,7 @@ public sealed class PostgreSqlReplicaMissingReporter(DbContextOptions<PlatformDb
             SELECT "Id" AS "Value" FROM backup_artifacts WHERE "TenantId" = {tenantId.Value} AND "Id" = {artifact} FOR NO KEY UPDATE
             """).ToListAsync(cancellationToken);
         var replica = await context.BackupReplicas.SingleOrDefaultAsync(r => r.TenantId == tenantId && r.Id == replicaId, cancellationToken);
-        if (replica is null || !replica.MarkMissing()) return false;
+        if (replica is null || !replica.MarkMissing(method)) return false;
         var now = TimeProvider.System.GetUtcNow();
         var chainId = await context.BackupArtifacts.AsNoTracking()
             .Where(artifact => artifact.TenantId == tenantId && artifact.Id == artifactId)

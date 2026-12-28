@@ -695,7 +695,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
             async (_, context, _) =>
             {
                 if (completion.Status == RestoreStatus.Failed && missingReplicaId is { } missing)
-                    await PostgreSqlReplicaMissingReporter.MarkMissingAsync(context, command.TenantId, missing, cancellationToken);
+                    await PostgreSqlReplicaMissingReporter.MarkMissingAsync(context, command.TenantId, missing, BackupReplica.MissingVerificationMethod, cancellationToken);
             });
         return outcome;
     }

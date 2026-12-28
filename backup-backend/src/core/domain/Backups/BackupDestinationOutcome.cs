@@ -140,8 +140,7 @@ public static class BackupReplicationEvaluator
         var held = replicas.Where(replica => replica.StorageProvider == destination.StorageProvider
             && (destination.StorageConnectionId is null || replica.StorageConnectionId == destination.StorageConnectionId)).ToArray();
         var copy = held.FirstOrDefault(IsUsableVerified) ?? held.FirstOrDefault();
-        var state = copy is null ? BackupDestinationStates.NotAttempted : IsUsableVerified(copy) ? BackupDestinationStates.Verified
-            : copy.VerificationMethod == BackupReplica.MissingVerificationMethod ? BackupDestinationStates.Failed : "Deleted";
+        var state = copy is null ? BackupDestinationStates.NotAttempted : ReplicaDestinationState(copy);
         return new(destination.StorageProvider, destination.StorageConnectionId ?? copy?.StorageConnectionId, destination.IsPrimary, state, null, false, copy?.Id, copy?.Status.ToString());
     }
 
@@ -163,10 +162,10 @@ public static class BackupReplicationEvaluator
             bool Matches(string provider, Guid? connection) =>
                 provider == destination.StorageProvider && (destination.StorageConnectionId is null || connection == destination.StorageConnectionId);
             var verifiedReplica = replicas.FirstOrDefault(replica => IsUsableVerified(replica) && Matches(replica.StorageProvider, replica.StorageConnectionId))
-                ?? replicas.FirstOrDefault(replica => (replica.VerificationState == "Verified" || replica.VerificationMethod == BackupReplica.MissingVerificationMethod) && Matches(replica.StorageProvider, replica.StorageConnectionId));
+                ?? replicas.FirstOrDefault(replica => replica.WasVerified && Matches(replica.StorageProvider, replica.StorageConnectionId));
             var outcome = attempt.DestinationOutcomes.FirstOrDefault(candidate => Matches(candidate.StorageProvider, candidate.StorageConnectionId));
             string state;
-            if (verifiedReplica is not null) state = IsUsableVerified(verifiedReplica) ? BackupDestinationStates.Verified : "Deleted";
+            if (verifiedReplica is not null) state = ReplicaDestinationState(verifiedReplica);
             else if (outcome is not null) state = outcome.State;
             else state = BackupDestinationStates.NotAttempted;
             return new BackupDestinationHealth(destination.StorageProvider, destination.StorageConnectionId ?? outcome?.StorageConnectionId ?? verifiedReplica?.StorageConnectionId,
@@ -179,6 +178,10 @@ public static class BackupReplicationEvaluator
         return ApplyPolicy(snapshot, health, destination => destinations.Any(copy => copy.StorageProvider == destination.StorageProvider
             && copy.StorageConnectionId == destination.StorageConnectionId && copy.State == BackupDestinationStates.Verified));
     }
+
+    private static string ReplicaDestinationState(BackupReplica replica) =>
+        IsUsableVerified(replica) ? BackupDestinationStates.Verified
+        : replica.VerificationMethod is BackupReplica.MissingVerificationMethod or BackupReplica.DamagedVerificationMethod ? BackupDestinationStates.Failed : "Deleted";
 
     private static bool IsUsableVerified(BackupReplica replica) => replica.VerificationState == "Verified" && replica.IsUsable;
 }

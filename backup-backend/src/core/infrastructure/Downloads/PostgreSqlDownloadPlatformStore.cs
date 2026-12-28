@@ -20,5 +20,7 @@ public sealed class PostgreSqlDownloadPlatformStore(DbContextOptions<PlatformDbC
     public Task<DownloadSession?> GetAsync(TenantId tenantId, Guid sessionId, CancellationToken cancellationToken) => core.GetAsync(tenantId, sessionId, cancellationToken);
     public Task<IReadOnlyList<DownloadSession>> ListPreparingAsync(TenantId tenantId, Guid agentId, CancellationToken cancellationToken) => core.ListPreparingAsync(tenantId, agentId, cancellationToken);
     public Task<DownloadSession?> TransitionAsync(Guid sessionId, DownloadTransition transition, CancellationToken cancellationToken) => core.TransitionAsync(sessionId, transition, cancellationToken);
+    public Task<DownloadSession?> SwitchDirectReplicaAsync(Guid sessionId, Guid currentReplicaId, string? expectedOwner, BackupReplica newReplica, Guid agentId, CancellationToken cancellationToken) => core.SwitchDirectReplicaAsync(sessionId, currentReplicaId, expectedOwner, newReplica, agentId, cancellationToken);
+    public Task<DownloadSession?> SwitchToBackendReplicaAsync(Guid sessionId, Guid currentReplicaId, string? expectedOwner, BackupReplica newReplica, CancellationToken cancellationToken) => core.SwitchToBackendReplicaAsync(sessionId, currentReplicaId, expectedOwner, newReplica, cancellationToken);
     public Task<int> ExpireAsync(DateTimeOffset now, CancellationToken cancellationToken) => core.ExpireAsync(now, cancellationToken);
 }
