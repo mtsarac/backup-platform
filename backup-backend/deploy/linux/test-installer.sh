@@ -8,7 +8,8 @@ if [[ ${1:-} == --disk-folder ]]; then
   work=$(mktemp -d)
   trap 'rm -rf -- "$work" /etc/systemd/system/bp-test-disk.service.d' EXIT
   mkdir -p "$work/drive" "$work/state"
-  source <(sed -n '/^provision_ready_folders()/,/^}/p' "$script_dir/install-agent.sh")
+  eval "$(sed -n '/^provision_ready_folders()/,/^}/p' "$script_dir/install-agent.sh")"
+  unit=bp-test-disk
   unit=bp-test-disk account=backup-agent state="$work/state" DISK_FOLDER="$work/drive" provision_ready_folders
   dropin=/etc/systemd/system/bp-test-disk.service.d/disk-folder.conf
   grep -Fqx "ReadWritePaths=\"/opt/$unit\" \"/var/lib/$unit\" \"-$work/drive/backup-platform\"" "$dropin"
