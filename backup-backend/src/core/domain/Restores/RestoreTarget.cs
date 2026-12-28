@@ -32,8 +32,8 @@ public sealed record FileRestorePolicy
 
     public FileRestorePolicy Validate()
     {
-        if (Paths is { Count: 0 or > 256 } || RelativeDirectory is null) throw new ArgumentException("Invalid file restore selection.");
-        if (RelativeDirectory.Length > 0) ValidatePath(RelativeDirectory);
+        if (Paths is { Count: 0 or > 256 } || RelativeDirectory is null || RelativeDirectory.Length > 0)
+            throw new ArgumentException("Invalid file restore selection.");
         foreach (var path in Paths ?? []) ValidatePath(path);
         return this;
     }

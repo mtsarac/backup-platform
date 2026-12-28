@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.Agent.Host;
 using BackupPlatform.Agent.Transport;
@@ -7,6 +9,26 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 AgentMtlsPasswordFile.Install();
+if (args.Length >= 2 && args[0] == "--exec-unprivileged")
+{
+    if (OperatingSystem.IsWindows() || !ClearAmbientCapabilities())
+    {
+        Console.Error.WriteLine("The agent could not drop its backup read capability before starting the program.");
+        Environment.ExitCode = 1;
+        return;
+    }
+    RestoreDefaultSignals();
+    var argv = new string[args.Length - 1];
+    Array.Copy(args, 1, argv, 0, argv.Length);
+    var envp = Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>()
+        .Select(entry => $"{entry.Key}={entry.Value}").ToArray();
+    var pathPointer = Marshal.StringToCoTaskMemUTF8(argv[0]);
+    Execvpe(pathPointer, ToPointerArray(argv), ToPointerArray(envp));
+    var error = Marshal.GetLastPInvokeError();
+    Console.Error.WriteLine(error == 2 ? "The program was not found." : error == 13 ? "Access to the program was denied." : "The program could not be started.");
+    Environment.ExitCode = error == 2 ? 127 : error == 13 ? 126 : 1;
+    return;
+}
 if (await AgentUpdateCommands.TryRunAsync(args)) return;
 
 if (args.FirstOrDefault() == "enroll")
@@ -77,3 +99,63 @@ builder.Services.AddHostedService(provider => provider.GetRequiredService<AgentL
 builder.Services.AddAgentPlatformHosting(builder.Configuration["Agent:Instance"]);
 using var host = builder.Build();
 await host.RunAsync();
+
+[DllImport("libc", EntryPoint = "execvpe", SetLastError = true)]
+static extern int Execvpe(IntPtr pathname, IntPtr argv, IntPtr envp);
+
+[DllImport("libc", EntryPoint = "sigemptyset", SetLastError = true)]
+static extern int SigEmptySet(IntPtr set);
+
+[DllImport("libc", EntryPoint = "sigprocmask", SetLastError = true)]
+static extern int SigProcMask(int how, IntPtr set, IntPtr oldset);
+
+[DllImport("libc", EntryPoint = "sigaction", SetLastError = true)]
+static extern int SigAction(int signum, IntPtr act, IntPtr oldact);
+
+static void RestoreDefaultSignals()
+{
+    var empty = Marshal.AllocHGlobal(128);
+    var oldAction = Marshal.AllocHGlobal(256);
+    var defaultAction = Marshal.AllocHGlobal(256);
+    try
+    {
+        for (var offset = 0; offset < 256; offset++) Marshal.WriteByte(defaultAction, offset, 0);
+        if (SigEmptySet(empty) == 0)
+            SigProcMask(2, empty, IntPtr.Zero);
+        for (var signalNumber = 1; signalNumber <= 64; signalNumber++)
+        {
+            if (signalNumber is 9 or 19) continue;
+            if (signalNumber == 13 || (SigAction(signalNumber, IntPtr.Zero, oldAction) == 0 && Marshal.ReadIntPtr(oldAction) == (IntPtr)1))
+                SigAction(signalNumber, defaultAction, IntPtr.Zero);
+        }
+    }
+    finally
+    {
+        Marshal.FreeHGlobal(defaultAction);
+        Marshal.FreeHGlobal(oldAction);
+        Marshal.FreeHGlobal(empty);
+    }
+}
+
+static IntPtr ToPointerArray(string[] values)
+{
+    var array = Marshal.AllocHGlobal(IntPtr.Size * (values.Length + 1));
+    for (var index = 0; index < values.Length; index++)
+        Marshal.WriteIntPtr(array, index * IntPtr.Size, Marshal.StringToCoTaskMemUTF8(values[index]));
+    Marshal.WriteIntPtr(array, values.Length * IntPtr.Size, IntPtr.Zero);
+    return array;
+}
+[DllImport("libc", SetLastError = true)]
+static extern int prctl(int option, ulong arg2, ulong arg3, ulong arg4, ulong arg5);
+
+[DllImport("libc", SetLastError = true)]
+static extern int capset(byte[] header, ulong[] data);
+
+static bool ClearAmbientCapabilities()
+{
+    const int prCapAmbient = 47;
+    const int prCapAmbientClearAll = 4;
+    const uint linuxCapabilityVersion3 = 0x20080522;
+    var header = BitConverter.GetBytes(linuxCapabilityVersion3).Concat(BitConverter.GetBytes(0)).ToArray();
+    return capset(header, new ulong[6]) == 0 && prctl(prCapAmbient, prCapAmbientClearAll, 0, 0, 0) == 0;
+}

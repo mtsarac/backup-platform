@@ -105,6 +105,7 @@ public sealed record FileBrowseEntry
     public string? FullPath { get; init; }
     public long? TotalBytes { get; init; }
     public long? FreeBytes { get; init; }
+    public string? ReadyStoragePath { get; init; }
 }
 
 public sealed record FileBrowseCompletion

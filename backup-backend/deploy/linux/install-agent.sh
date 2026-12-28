@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
-SERVER='' TOKEN='' AGENT_NAME='' LANGUAGE=en WORK='' PIN='' INSTANCE='' ROOTS=()
+SERVER='' TOKEN='' AGENT_NAME='' LANGUAGE=en WORK='' PIN='' INSTANCE='' ROOTS=() DISK_FOLDER=''
 text() { if [[ "$LANGUAGE" == tr ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 fail() { text "$1" "${2:-$1}" >&2; printf '\n' >&2; exit 1; }
 cleanup() { unset TOKEN BACKUP_AGENT_ENROLLMENT_TOKEN; [[ -z "$WORK" ]] || rm -rf -- "$WORK"; }
@@ -82,12 +82,46 @@ PY
   fi
   systemctl daemon-reload
 }
+
+provision_disk_folder() {
+  [[ -z "$DISK_FOLDER" ]] && return 0
+  local disk_dir="$DISK_FOLDER/backup-platform" owner=$account
+  id "$owner" >/dev/null 2>&1 || owner=65534
+  if ! install -d -m 0700 -o "$owner" -g "$owner" "$disk_dir" || [[ $(stat -c '%u' "$disk_dir") != "$(id -u "$owner")" ]]; then
+    fail "Cannot make $disk_dir owned by the agent user; format the drive with a Linux file system (exFAT, FAT and NTFS cannot hold Unix ownership)." "$disk_dir icin ajan kullanici sahipligi verilemedi; diski Linux dosya sistemiyle bicimlendirin (exFAT, FAT ve NTFS Unix sahipligini desteklemez)."
+  fi
+}
+write_disk_folder_conf() {
+  [[ -n "$DISK_FOLDER" ]] || return 0
+  local dropin_dir=/etc/systemd/system/$unit.service.d
+  local escaped=$DISK_FOLDER/backup-platform
+  escaped=${escaped//\\/\\\\}
+  escaped=${escaped//\"/\\\"}
+  install -d -m 0755 -o root -g root "$dropin_dir"
+  printf '[Service]\nEnvironment="Agent__Backup__DiskFolder=%s"\nReadWritePaths=\nReadWritePaths="/opt/%s" "/var/lib/%s" "-%s"\n' "$escaped" "$unit" "$unit" "$escaped" > "$dropin_dir/disk-folder.conf"
+  chmod 0644 "$dropin_dir/disk-folder.conf"
+  systemctl daemon-reload
+}
+provision_ready_folders() {
+  [[ ! -L "$state/restored" && ! -L "$state/storage" ]] || fail 'Unsafe ready folder path.' 'Hazir klasor yolu guvensiz.'
+  install -d -m 0700 -o "$account" -g "$account" "$state/restored" "$state/storage"
+}
+if [[ ${1:-} == --disk-folder && $# -eq 2 ]]; then
+  (( EUID == 0 )) || fail 'Run this installer as root (sudo bash).' 'Kurulumu root yetkisiyle calistirin (sudo bash).'
+  DISK_FOLDER=$2
+  [[ "$DISK_FOLDER" == /* && -d "$DISK_FOLDER" ]] || fail '--disk-folder must be an existing absolute path.' '--disk-folder var olan mutlak bir yol olmalidir.'
+  set_names
+  provision_disk_folder
+  write_disk_folder_conf
+  systemctl restart "$unit.service"
+  exit 0
+fi
 if [[ ${1:-} == --* ]]; then
   while (( $# )); do
     case "$1" in
-      --server|--token|--name|--language|--sha256|--instance|--file-roots)
+      --server|--token|--name|--language|--sha256|--instance|--file-roots|--disk-folder)
         (( $# >= 2 )) && [[ "$2" != --* ]] || fail 'Missing option value.' 'Parametre degeri eksik.'
-        case "$1" in --server) SERVER=$2 ;; --token) TOKEN=$2 ;; --name) AGENT_NAME=$2 ;; --language) LANGUAGE=$2 ;; --sha256) PIN=${2,,} ;; --instance) INSTANCE=$2 ;; --file-roots) ROOTS+=("$2") ;; esac
+        case "$1" in --server) SERVER=$2 ;; --token) TOKEN=$2 ;; --name) AGENT_NAME=$2 ;; --language) LANGUAGE=$2 ;; --sha256) PIN=${2,,} ;; --instance) INSTANCE=$2 ;; --file-roots) ROOTS+=("$2") ;; --disk-folder) DISK_FOLDER=$2 ;; esac
         shift 2 ;;
       *) fail 'Unknown installer option.' 'Bilinmeyen kurulum parametresi.' ;;
     esac
@@ -97,6 +131,7 @@ if [[ ${1:-} == --* ]]; then
   for root in "${ROOTS[@]}"; do
     [[ "$root" == /* && -d "$root" ]] || fail 'Every --file-roots value must be an existing absolute directory.' 'Her --file-roots degeri var olan mutlak bir dizin olmalidir.'
   done
+  [[ -z "$DISK_FOLDER" || "$DISK_FOLDER" == /* && -d "$DISK_FOLDER" ]] || fail '--disk-folder must be an existing absolute path.' '--disk-folder var olan mutlak bir yol olmalidir.'
   [[ -z "$PIN" || "$PIN" =~ ^[0-9a-f]{64}$ ]] || fail 'The --sha256 value must be 64 hexadecimal characters.' '--sha256 degeri 64 onaltilik karakter olmalidir.'
   AGENT_NAME=${AGENT_NAME:-$(uname -n)}
   [[ -n "$SERVER" && -n "$TOKEN" ]] || fail 'Server and enrollment token are required; the installer never prompts.' 'Sunucu ve kayit anahtari zorunludur; kurulum soru sormaz.'
@@ -112,6 +147,7 @@ sys.exit(1 if bad or (uri.port is not None and not 1 <= uri.port <= 65535) else 
 PY
   SERVER=${SERVER%/}
   (( EUID == 0 )) || fail 'Run this installer as root (sudo bash).' 'Kurulumu root yetkisiyle calistirin (sudo bash).'
+  provision_disk_folder
   case $(uname -m) in x86_64) arch=x64 ;; aarch64|arm64) arch=arm64 ;; *) fail 'Only Linux x64 and arm64 are supported.' 'Yalnizca Linux x64 ve arm64 desteklenir.' ;; esac
   [[ ! -e "$state/identity/agent-identity.json" && ! -L "$state/identity/agent-identity.json" ]] || fail 'An agent identity already exists; uninstall the agent with --remove-identity first.' 'Bir ajan kimligi zaten var; once --remove-identity ile ajani kaldirin.'
   ensure_icu
@@ -176,6 +212,8 @@ PY
     fail 'Enrollment failed. The enrollment key is single-use and may be consumed: create a new key in the web UI and run the command again.' 'Kayit basarisiz. Kayit anahtari tek kullanimliktir ve harcanmis olabilir: arayuzden yeni bir anahtar uretin ve komutu yeniden calistirin.'
   fi
   unset BACKUP_AGENT_ENROLLMENT_TOKEN
+  provision_ready_folders
+  write_disk_folder_conf
   provision_mtls
   systemctl start $unit.service
   systemctl is-active --quiet $unit.service || fail "The service did not start; see journalctl -u $unit." "Hizmet baslamadi; journalctl -u $unit komutuna bakin."
@@ -184,7 +222,7 @@ PY
 fi
 (( EUID == 0 )) || fail 'Run this installer as root (sudo bash).' 'Kurulumu root yetkisiyle calistirin (sudo bash).'
 if [[ $# -ne 2 && $# -ne 3 ]]; then
-  printf 'Usage (root): bash install-agent.sh /absolute/published-agent version [instance] | --server https://host --token T [--name N] [--language tr|en] [--instance NAME] [--file-roots DIR]...\n' >&2
+  printf 'Usage (root): bash install-agent.sh /absolute/published-agent version [instance] | --server https://host --token T [--name N] [--language tr|en] [--instance NAME] [--file-roots DIR]... [--disk-folder DIR]\n' >&2
   exit 1
 fi
 ensure_icu
@@ -202,10 +240,11 @@ if ! getent group $account >/dev/null; then groupadd --system $account; fi
 if ! getent passwd $account >/dev/null; then
   useradd --system --gid $account --home-dir $state --shell /usr/sbin/nologin $account
 fi
+[[ -z "$DISK_FOLDER" ]] || chown "$account:$account" "$DISK_FOLDER/backup-platform"
 release="$base/releases/$version"
 [[ ! -L "$base" && ! -L "$base/releases" && ! -e "$release" && ! -L "$release" ]] || { printf 'Release already exists or installation root is unsafe; no files changed.\n' >&2; exit 1; }
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-install -d -m 0755 -o $account -g $account "$base"
+install -d -m 1775 -o root -g $account "$base"
 runuser -u $account -- install -d -m 0755 "$base/releases"
 [[ ! -L $state ]] || { printf 'Unsafe state root.\n' >&2; exit 1; }
 install -d -m 0750 -o root -g $account $state
@@ -235,9 +274,10 @@ if [[ ! -e $config/update-settings.json ]]; then
   chmod 0640 $config/update-settings.json
 fi
 if [[ ! -d "$base/supervisor" ]]; then
-  install -d -m 0755 -o $account -g $account "$base/supervisor"
-  runuser -u $account -- cp -a --no-preserve=ownership -- "$payload/." "$base/supervisor/"
-  runuser -u $account -- chmod -R go-w "$base/supervisor"
+  install -d -m 0755 -o root -g root "$base/supervisor"
+  cp -a --no-preserve=ownership -- "$payload/." "$base/supervisor/"
+  chown -R root:root "$base/supervisor"
+  chmod -R go-w "$base/supervisor"
 fi
 staged=$(runuser -u $account -- mktemp -d "$base/releases/.install-XXXXXXXX")
 trap 'runuser -u $account -- rm -rf -- "$staged"' EXIT
@@ -254,6 +294,8 @@ if systemctl is-active --quiet $unit.service; then systemctl stop $unit.service;
 next="$base/.current-$$"
 runuser -u $account -- ln -s -- "releases/$version" "$next"
 runuser -u $account -- mv -Tf -- "$next" "$base/current"
+provision_ready_folders
+write_disk_folder_conf
 systemctl daemon-reload
 systemctl enable $unit.service
 if [[ -f $state/identity/agent-identity.json ]]; then

@@ -35,6 +35,13 @@ Install as a service (recommended)
   Uninstall: as root, `bash /usr/local/sbin/backup-platform-agent-uninstall` removes the service and keeps identity and releases.
   Add --remove-identity to erase the local identity, certificate, mTLS password, service override and /opt/backup-platform-agent.
   Purge does not contact the backend; revoke the agent in the web UI. Backups, staging and other configuration are preserved.
+  Service rights: the installer creates a dedicated backup-agent user with CAP_DAC_READ_SEARCH as its only Linux capability
+  for reading all local files during backups, while child tools (such as pg_dump and snapshot commands) run through the
+  host wrapper with capabilities cleared, cleaned environment, and default signals restored. The service is confined with
+  ReadWritePaths to /opt/backup-platform-agent (where supervisor is root-owned) and /var/lib/backup-platform-agent (ready
+  folders are /var/lib/backup-platform-agent/restored and /var/lib/backup-platform-agent/storage). File restores write only
+  into a new subfolder of restored; an administrator copies the files from there. Pass --disk-folder <mounted drive> to add
+  <drive>/backup-platform owned by the agent user to ReadWritePaths for own-disk backups on another drive.
   A second agent on the same host: add --instance NAME (1-16 lowercase letters, digits or hyphens) to the one-line installer, or pass
   NAME as a third argument to `install/install-agent.sh "$PWD/bin" <version> NAME`. It gets its own unit backup-platform-agent-NAME,
   account backup-agent-NAME and /opt, /var/lib and /etc directories ending in -NAME; the default agent is never touched. Use the

@@ -178,3 +178,16 @@ it('shows a permission message when opening a folder is denied and the offline m
   await userEvent.click(screen.getByRole('button', { name: 'Aç: Bilgisayar klasörü' }))
   expect(await screen.findByText('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')).toBeVisible()
 })
+
+it('preselects the ready own-disk folder with its free space', async () => {
+  vi.mocked(useFileBrowse).mockImplementation((_agentId, input) => input.roots
+    ? browse({ data: { status: 'completed', entries: [{ name: 'Computer', relativePath: 'computer', fullPath: '/', isDirectory: true, freeBytes: 1_200_000_000, readyStoragePath: '/var/lib/backup-platform-agent/storage' }] } })
+    : browse({ data: { status: 'completed', entries: [] } }))
+  const picked = vi.fn()
+  const { container } = mount(picked)
+  await userEvent.click(screen.getByRole('combobox', { name: 'Disk' }))
+  await userEvent.click(await screen.findByRole('option', { name: 'Bilgisayar' }))
+  expect(picked).toHaveBeenLastCalledWith('/var/lib/backup-platform-agent/storage')
+  expect(screen.getByRole('button', { name: /Hazır klasör/ }).textContent).toContain('boş')
+  expect(await axeViolations(container)).toEqual([])
+})

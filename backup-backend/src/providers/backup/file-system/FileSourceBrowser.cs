@@ -47,9 +47,10 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
             throw new ArgumentException("Invalid directory name.", nameof(name));
         var normalized = Normalize(relativePath);
         var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root.RootDirectory));
-        var parentDirectory = CheckedDirectory(fullRoot, normalized, root.ExcludedPaths);
+        var policy = new FileSourcePolicy(root.ExcludedPaths);
+        var parentDirectory = CheckedDirectory(fullRoot, normalized, policy);
         var target = Path.Combine(parentDirectory, name);
-        if (IsExcluded(root.ExcludedPaths, target))
+        if (!policy.IsAllowedRealPath(target))
             throw new ArgumentException("The path is excluded from the file source.", nameof(name));
         if (Directory.Exists(target) || File.Exists(target))
             throw new InvalidOperationException("The directory already exists.");
@@ -71,14 +72,15 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
             throw Coded(new ArgumentException("Unknown or unavailable file source.", nameof(reference)), SourceGoneCode);
         var normalized = Normalize(relativePath);
         var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root.RootDirectory));
-        var directory = CheckedDirectory(fullRoot, normalized, root.ExcludedPaths);
+        var policy = new FileSourcePolicy(root.ExcludedPaths);
+        var directory = CheckedDirectory(fullRoot, normalized, policy);
         var entries = new List<FileSourceEntryInfo>();
         var truncated = false;
         foreach (var item in new DirectoryInfo(directory).EnumerateFileSystemInfos())
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (entries.Count >= MaximumEntriesPerDirectory) { truncated = true; break; }
-            if (IsExcluded(root.ExcludedPaths, item.FullName)) continue;
+            if (!policy.IsAllowed(item.FullName)) continue;
             var relative = normalized.Length == 0 ? item.Name : normalized + "/" + item.Name;
             var isDirectory = (item.Attributes & FileAttributes.Directory) != 0;
             var isLink = (item.Attributes & FileAttributes.ReparsePoint) != 0;
@@ -95,7 +97,7 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
             var byKind = b.IsDirectory.CompareTo(a.IsDirectory);
             return byKind != 0 ? byKind : string.Compare(a.Name, b.Name, NameComparison);
         });
-        return new(reference, normalized, entries, truncated);
+        return new FileSourceListing(reference, normalized, entries, truncated);
     }
 
     private static string DisplayNameOf(string? rootDirectory)
@@ -166,6 +168,9 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
     public static bool PathAllowed(IReadOnlyDictionary<string, FileSystemRoot>? roots, string fullPath) =>
         ResolveAllowed(roots, fullPath) is not null;
 
+    public static bool DiskPathAllowed(IReadOnlyDictionary<string, FileSystemRoot>? roots, string fullPath, string? readyStorageDirectory = null, string? diskFolder = null) =>
+        ResolveAllowedDiskPath(roots, fullPath, readyStorageDirectory, diskFolder) is not null;
+
     public static string? ResolveAllowed(IReadOnlyDictionary<string, FileSystemRoot>? roots, string fullPath)
     {
         if (roots is null) return null;
@@ -175,16 +180,32 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
             if (string.IsNullOrWhiteSpace(root.RootDirectory)) continue;
             var basePath = RealPath(root.RootDirectory);
             if (!IsUnder(candidate, basePath)) continue;
-            var excluded = root.ExcludedPaths?.Select(RealPath).ToArray();
-            if (!IsExcluded(excluded, candidate)) return candidate;
+            var policy = new FileSourcePolicy(root.ExcludedPaths);
+            if (policy.IsAllowedRealPath(candidate)) return candidate;
         }
         return null;
     }
 
-    private static bool IsUnder(string candidate, string root) =>
-        candidate.Equals(root, NameComparison) || candidate.StartsWith(root + Path.DirectorySeparatorChar, NameComparison);
+    public static string? ResolveAllowedDiskPath(IReadOnlyDictionary<string, FileSystemRoot>? roots, string fullPath, string? readyStorageDirectory = null, string? diskFolder = null)
+    {
+        var candidate = RealPath(fullPath);
+        if (new FileSourcePolicy(null).CanUseAsOwnDisk(candidate, readyStorageDirectory, diskFolder)) return candidate;
+        if (roots is null) return null;
+        foreach (var root in roots.Values)
+        {
+            if (string.IsNullOrWhiteSpace(root.RootDirectory)) continue;
+            var basePath = RealPath(root.RootDirectory);
+            if (!IsUnder(candidate, basePath)) continue;
+            if (new FileSourcePolicy(root.ExcludedPaths).CanUseAsOwnDisk(candidate, readyStorageDirectory, diskFolder)) return candidate;
+        }
+        return null;
+    }
 
-    internal static string RealPath(string path)
+    internal static bool IsUnder(string candidate, string root) =>
+        candidate.Equals(root, NameComparison) || (!OperatingSystem.IsWindows() && root == "/")
+        || candidate.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, NameComparison);
+
+    public static string RealPath(string path)
     {
         var full = Path.GetFullPath(path);
         var root = Path.GetPathRoot(full) ?? "";
@@ -198,14 +219,14 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
         return Path.TrimEndingDirectorySeparator(current);
     }
 
-    private static string CheckedDirectory(string root, string relative, IReadOnlyList<string>? excluded)
+    private static string CheckedDirectory(string root, string relative, FileSourcePolicy policy)
     {
         var result = root;
         if (relative.Length == 0) return result;
         foreach (var part in relative.Split('/'))
         {
             result = Path.Combine(result, part);
-            if (IsExcluded(excluded, result))
+            if (!policy.IsAllowed(result))
                 throw new ArgumentException("The path is excluded from the file source.", nameof(relative));
             if (!Directory.Exists(result))
                 throw Coded(new ArgumentException("The directory does not exist inside the file source.", nameof(relative)), FolderGoneCode);
@@ -213,20 +234,6 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
                 throw new ArgumentException("A symbolic link or reparse point cannot be entered.", nameof(relative));
         }
         return result;
-    }
-
-    private static bool IsExcluded(IReadOnlyList<string>? excluded, string fullPath)
-    {
-        if (excluded is not { Count: > 0 }) return false;
-        var candidate = Path.TrimEndingDirectorySeparator(Path.GetFullPath(fullPath));
-        foreach (var entry in excluded)
-        {
-            if (string.IsNullOrWhiteSpace(entry)) continue;
-            var blocked = Path.TrimEndingDirectorySeparator(Path.GetFullPath(entry));
-            if (candidate.Equals(blocked, NameComparison)) return true;
-            if (candidate.StartsWith(blocked + Path.DirectorySeparatorChar, NameComparison)) return true;
-        }
-        return false;
     }
 
     private static string Normalize(string path)

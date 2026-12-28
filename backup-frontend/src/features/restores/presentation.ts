@@ -36,6 +36,7 @@ export function restoreStageLabel(stage?: string | null): string {
 export function safeRestoreCode(code?: string | null): string { return code && /^[A-Za-z0-9_.-]{1,80}$/.test(code) ? code : '-' }
 const databaseStates = ['ONLINE', 'RESTORING', 'RECOVERING', 'RECOVERY_PENDING', 'SUSPECT', 'EMERGENCY', 'OFFLINE', 'COPYING', 'OFFLINE_SECONDARY']
 export function restoreWarningText(warning: { code: string; message?: string | null }): string | undefined {
+  if (warning.code === 'ready-restore' && warning.message) return tx('Dosyalar şu klasörde: {0}', { '0': warning.message })
   if (warning.code === 'restored-to-end-of-log') {
     const time = warning.message?.match(/(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) UTC/)
     if (time) return tx('Kaynak sunucunun saati seçilen zamana yakın bir anda değişti; bu yüzden son işlem günlüğü sonuna kadar geri yüklendi. Veriler {0} tarihine kadar geliyor.', { '0': formatDateTime(`${time[1]}T${time[2]}Z`) })

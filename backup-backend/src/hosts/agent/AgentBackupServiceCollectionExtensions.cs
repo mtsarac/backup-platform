@@ -78,6 +78,7 @@ public static class AgentBackupServiceCollectionExtensions
         if (fileSources.Count > 0)
         {
 #if AGENT_PLATFORM_WINDOWS
+
             services.AddSingleton<BackupPlatform.BackupProviders.Abstractions.IWindowsFilePermissions, BackupPlatform.Agent.Platform.Windows.WindowsFilePermissions>();
 #endif
             services.AddSingleton(provider => new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupProvider(
@@ -85,7 +86,7 @@ public static class AgentBackupServiceCollectionExtensions
                 provider.GetService<BackupPlatform.BackupProviders.Abstractions.IWindowsFilePermissions>()));
             services.AddSingleton(provider => new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupEngine(fileSources,
                 provider.GetRequiredService<BackupPlatform.BackupProviders.FileSystem.FileSystemBackupProvider>(), provider.GetRequiredService<TimeProvider>(),
-                configuration.GetValue("Agent:Backup:FileStagingSpaceMultiplier", 2.0)));
+                configuration.GetValue("Agent:Backup:FileStagingSpaceMultiplier", 2.0), provider.GetService<AgentReadyFolders>()?.Restore));
             services.AddSingleton<IDatabaseBackupProvider>(provider => provider.GetRequiredService<BackupPlatform.BackupProviders.FileSystem.FileSystemBackupEngine>());
             services.AddSingleton<IDatabaseRestoreProvider>(provider => provider.GetRequiredService<BackupPlatform.BackupProviders.FileSystem.FileSystemBackupEngine>());
         }
@@ -99,7 +100,7 @@ public static class AgentBackupServiceCollectionExtensions
         services.AddSingleton(provider => new BackupPlatform.Agent.Core.Storage.CapacityProbeTaskHandler(
             provider.GetRequiredService<BackupPlatform.Contracts.Storage.ISftpCapacityProbeExecutor>(),
             provider.GetRequiredService<ILogger<BackupPlatform.Agent.Core.Storage.CapacityProbeTaskHandler>>(), capacityRoots,
-            path => BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser.PathAllowed(fileSources, path)));
+            path => BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser.DiskPathAllowed(fileSources, path, provider.GetService<AgentReadyFolders>()?.Storage, provider.GetService<AgentReadyFolders>()?.DiskFolder)));
         if (options is null)
         {
             return services;
@@ -145,13 +146,17 @@ public static class AgentBackupServiceCollectionExtensions
             .Where(entry => LocalVolumes.IsValidName(entry.Key) && AgentBackupOptionsValidation.IsAbsolute(entry.Value))
             .ToDictionary(entry => entry.Key, entry => (IStorageProvider)new LocalStorageProvider(new LocalStorageOptions(entry.Value)), StringComparer.Ordinal);
         var pathStores = new System.Collections.Concurrent.ConcurrentDictionary<string, IStorageProvider>(StringComparer.Ordinal);
-        services.AddSingleton(new LocalVolumes(defaultLocal, volumes, path =>
+        services.AddSingleton(provider =>
         {
-            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-            return BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser.ResolveAllowed(fileSources, full) is { } resolved
-                ? pathStores.GetOrAdd(resolved, key => new LocalStorageProvider(new LocalStorageOptions(key), confineWrites: true))
-                : null;
-        }));
+            var ready = provider.GetService<AgentReadyFolders>();
+            return new LocalVolumes(defaultLocal, volumes, path =>
+            {
+                var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+                return BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser.ResolveAllowedDiskPath(fileSources, full, ready?.Storage, ready?.DiskFolder) is { } resolved
+                    ? pathStores.GetOrAdd(resolved, key => new LocalStorageProvider(new LocalStorageOptions(key), confineWrites: true))
+                    : null;
+            });
+        });
 
         if (options.CentralStorage is { RootDirectory: { } centralRoot, TenantScope: { } scope } centralSettings
             && AgentBackupOptionsValidation.TryCreateCentral(centralRoot, scope, out var central))

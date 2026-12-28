@@ -18788,6 +18788,12 @@
               "integer"
             ],
             "format": "int64"
+          },
+          "readyStoragePath": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -22963,6 +22969,18 @@
           "canVerify": {
             "type": "boolean",
             "default": false
+          },
+          "platform": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "readyRestorePath": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

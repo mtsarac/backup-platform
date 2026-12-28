@@ -26,7 +26,7 @@ public sealed class AgentCapabilityCatalog
 
     public static AgentCapabilityCatalog CreateDefault() => Create(sqlServer: true);
 
-    public static AgentCapabilityCatalog Create(bool sqlServer, bool centralUpload = false)
+    public static AgentCapabilityCatalog Create(bool sqlServer, bool centralUpload = false, string? readyRestorePath = null)
     {
         Func<string, AgentCapabilityReport> sql = sqlServer ? Supported : Unsupported;
         return new(
@@ -42,7 +42,10 @@ public sealed class AgentCapabilityCatalog
         sql(RestoreTaskTypes.MssqlVerificationCapability),
         Supported(RestoreTaskTypes.PostgresVerificationCapability),
         Supported("file-system.backup.full"),
-        Supported("file-system.restore.full"),
+        Supported("file-system.restore.full", readyRestorePath is { Length: > 0 } ? new Dictionary<string, string>
+        {
+            ["readyRestorePath"] = readyRestorePath
+        } : null),
         Supported("file-system.restore.precheck"),
         Supported("file-system.restore.discovery"),
         Supported(PostgreSqlCapabilityIds.FullBackup.Value),
@@ -76,12 +79,20 @@ public sealed class AgentCapabilityCatalog
     ]);
     }
 
-    private static AgentCapabilityReport Supported(string identifier) => new()
+    private static AgentCapabilityReport Supported(string identifier) => Supported(identifier, null);
+
+    private static AgentCapabilityReport Supported(string identifier, IReadOnlyDictionary<string, string>? extraMetadata)
     {
-        Identifier = identifier,
-        Support = AgentCapabilitySupportNames.Supported,
-        Metadata = new Dictionary<string, string> { [ScopeKey] = AgentScope }
-    };
+        var metadata = new Dictionary<string, string> { [ScopeKey] = AgentScope };
+        if (extraMetadata is not null)
+            foreach (var pair in extraMetadata) metadata[pair.Key] = pair.Value;
+        return new()
+        {
+            Identifier = identifier,
+            Support = AgentCapabilitySupportNames.Supported,
+            Metadata = metadata
+        };
+    }
 
     private static AgentCapabilityReport Unsupported(string identifier) => new()
     {

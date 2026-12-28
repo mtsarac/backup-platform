@@ -16,25 +16,23 @@ interface FileRestoreSourceStepProps {
   targets: RestoreTargetsResponse
   agent: RestoreTargetAgent | undefined
   agentId: string
-  originalAgent: RestoreTargetAgent | undefined
-  original: boolean
   eligible: boolean
   onAgentChange: (agentId: string) => void
   onContinue: () => void
 }
 
-export function FileRestoreSourceStep({ instancePrefix, targets, agent, agentId, originalAgent, original, eligible, onAgentChange, onContinue }: FileRestoreSourceStepProps) {
+export function FileRestoreSourceStep({ instancePrefix, targets, agent, agentId, eligible, onAgentChange, onContinue }: FileRestoreSourceStepProps) {
   useLanguage()
   const { tenantId } = useTenant()
   return (
     <div className="space-y-5">
-      <Section title={tx("Hangi yedekleme bilgisayarı geri yüklesin?")} description={<Why>{tx("Dosyaları yedekten alıp yerlerine koyacak yedekleme bilgisayarını seçmeniz gerekir.")}</Why>}>
+      <Section title={tx("Hangi yedekleme bilgisayarı geri yüklesin?")} description={<Why>{tx("Dosyaları yedekten alıp hazır klasöre koyacak yedekleme bilgisayarını seçmeniz gerekir.")}</Why>}>
         <div className="space-y-3">
           <label htmlFor={`${instancePrefix}-agent`} className="block text-sm font-medium">{tx("Yedekleme bilgisayarı")}</label>
           <Select id={`${instancePrefix}-agent`} value={agentId} onChange={(event) => onAgentChange(event.target.value)}>
             <option value="">{tx("Yedekleme bilgisayarı seçin")}</option>
             {targets.agents.map((item) => (
-              <option key={item.agentId} value={item.agentId} disabled={!item.canRestore || !item.canPrecheck || !item.sourceEligible || (original && item.agentId !== originalAgent?.agentId)}>{item.hostName ?? item.agentId}</option>
+              <option key={item.agentId} value={item.agentId} disabled={!item.canRestore || !item.canPrecheck || !item.sourceEligible}>{item.hostName ?? item.agentId}</option>
             ))}
           </Select>
           {eligible && <Notice tone="success">{tx("Bu bilgisayar bu yedek dosyasına ulaşabilir.")}</Notice>}

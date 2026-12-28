@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using BackupPlatform.Api.Downloads;
+using BackupPlatform.UnitTests.Encryption;
 
 namespace BackupPlatform.UnitTests.Downloads;
 
@@ -294,57 +295,6 @@ public sealed class SecurityReviewUnitTests
         Assert.Equal("integrity_mismatch", ex.Code);
     }
 
-    [Fact]
-    public async Task M1_MemoryBytesFitsRealRetainedHeapWithinTwentyFivePercent()
-    {
-        const int count = 40_000;
-        var archive = new MemoryStream();
-        using (var zip = new ZipArchive(archive, ZipArchiveMode.Create, leaveOpen: true))
-        {
-            using var manifestBuffer = new MemoryStream();
-            using (var writer = new Utf8JsonWriter(manifestBuffer))
-            {
-                writer.WriteStartObject();
-                writer.WriteNumber("Version", 1);
-                writer.WritePropertyName("Files");
-                writer.WriteStartArray();
-                var emptySha = Convert.ToHexStringLower(SHA256.HashData([]));
-                for (var i = 0; i < count; i++)
-                {
-                    var name = $"tenant-folder/subfolder-{i / 100:D3}/document-entry-{i:D6}.txt";
-                    zip.CreateEntry("content/" + name, CompressionLevel.NoCompression).Open().Dispose();
-                    writer.WriteStartObject();
-                    writer.WriteString("RelativePath", name);
-                    writer.WriteNumber("SizeBytes", 0);
-                    writer.WriteString("Sha256Checksum", emptySha);
-                    writer.WriteString("LastWriteTimeUtc", "2026-12-01T09:00:00Z");
-                    writer.WriteBoolean("IsDirectory", false);
-                    writer.WriteBoolean("IsSymlink", false);
-                    writer.WriteEndObject();
-                }
-                writer.WriteEndArray();
-                writer.WriteEndObject();
-            }
-            await using var manifest = zip.CreateEntry("manifest.json", CompressionLevel.Optimal).Open();
-            manifestBuffer.Position = 0;
-            await manifestBuffer.CopyToAsync(manifest);
-        }
-        var archiveBytes = archive.ToArray();
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        var before = GC.GetTotalMemory(true);
-        var index = await BackupArchive.BuildIndexAsync(new MemoryStream(archiveBytes), "m1", BackupArchiveLimits.MaxEntries, BackupArchiveLimits.CacheBytes);
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        var after = GC.GetTotalMemory(true);
-        var realBytes = Math.Max(1L, after - before);
-        var diff = Math.Abs(index.MemoryBytes - realBytes);
-        Assert.True(diff <= realBytes * 0.25, $"Estimated {index.MemoryBytes} vs real {realBytes}");
-        GC.KeepAlive(archiveBytes);
-        GC.KeepAlive(index);
-    }
 
     [Fact]
     public async Task Low1_SafeDisplayNameStripsBidiFormatCharacters()
@@ -509,5 +459,61 @@ public sealed class SecurityReviewUnitTests
             });
         }
         return output.ToArray();
+    }
+}
+
+[Collection(StreamingMemoryCollection.Name)]
+public sealed class ArchiveScaleMemoryTests
+{
+    [Fact]
+    public async Task M1_MemoryBytesFitsRealRetainedHeapWithinTwentyFivePercent()
+    {
+        const int count = 40_000;
+        var archive = new MemoryStream();
+        using (var zip = new ZipArchive(archive, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var manifestBuffer = new MemoryStream();
+            using (var writer = new Utf8JsonWriter(manifestBuffer))
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("Version", 1);
+                writer.WritePropertyName("Files");
+                writer.WriteStartArray();
+                var emptySha = Convert.ToHexStringLower(SHA256.HashData([]));
+                for (var i = 0; i < count; i++)
+                {
+                    var name = $"tenant-folder/subfolder-{i / 100:D3}/document-entry-{i:D6}.txt";
+                    zip.CreateEntry("content/" + name, CompressionLevel.NoCompression).Open().Dispose();
+                    writer.WriteStartObject();
+                    writer.WriteString("RelativePath", name);
+                    writer.WriteNumber("SizeBytes", 0);
+                    writer.WriteString("Sha256Checksum", emptySha);
+                    writer.WriteString("LastWriteTimeUtc", "2026-12-01T09:00:00Z");
+                    writer.WriteBoolean("IsDirectory", false);
+                    writer.WriteBoolean("IsSymlink", false);
+                    writer.WriteEndObject();
+                }
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+            }
+            await using var manifest = zip.CreateEntry("manifest.json", CompressionLevel.Optimal).Open();
+            manifestBuffer.Position = 0;
+            await manifestBuffer.CopyToAsync(manifest);
+        }
+        var archiveBytes = archive.ToArray();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        var before = GC.GetTotalMemory(true);
+        var index = await BackupArchive.BuildIndexAsync(new MemoryStream(archiveBytes), "m1", BackupArchiveLimits.MaxEntries, BackupArchiveLimits.CacheBytes);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        var after = GC.GetTotalMemory(true);
+        var realBytes = Math.Max(1L, after - before);
+        var diff = Math.Abs(index.MemoryBytes - realBytes);
+        Assert.True(diff <= realBytes * 0.25, $"Estimated {index.MemoryBytes} vs real {realBytes}");
+        GC.KeepAlive(archiveBytes);
+        GC.KeepAlive(index);
     }
 }

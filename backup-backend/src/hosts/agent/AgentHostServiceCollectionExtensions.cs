@@ -17,7 +17,8 @@ public static class AgentHostServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-
+        var readyFolders = AgentReadyFolders.From(configuration);
+        if (readyFolders is not null) services.AddSingleton(readyFolders);
         services.AddOptions<AgentHostOptions>()
             .Bind(configuration.GetSection(AgentHostOptions.SectionName))
             .ValidateOnStart();
@@ -45,7 +46,7 @@ public static class AgentHostServiceCollectionExtensions
         {
             var backup = provider.GetRequiredService<IConfiguration>().GetSection(AgentHostOptions.SectionName).GetSection(AgentBackupOptions.SectionName).Get<AgentBackupOptions>();
             return AgentCapabilityCatalog.Create(SqlServerEligibility.IsEligible(backup?.Staging, OperatingSystem.IsWindows(), SqlServerEligibility.IsWritableDirectory),
-                backup?.CentralUpload ?? true);
+                backup?.CentralUpload ?? true, provider.GetService<AgentReadyFolders>()?.Restore);
         });
         services.AddSingleton<ICapabilityRevisionSource, CatalogCapabilityRevisionSource>();
 

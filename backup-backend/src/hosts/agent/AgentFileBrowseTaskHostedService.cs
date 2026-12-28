@@ -9,7 +9,7 @@ internal sealed class AgentFileBrowseTaskHostedService(FileBrowseTaskWorker work
     protected override Task ExecuteAsync(CancellationToken stoppingToken) => worker.RunAsync(stoppingToken);
 }
 
-internal sealed class AgentFileBrowseHandler(BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser browser) : IFileBrowseHandler
+internal sealed class AgentFileBrowseHandler(BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser browser, AgentReadyFolders? readyFolders = null) : IFileBrowseHandler
 {
     public Task<FileBrowseCompletion> HandleAsync(FileBrowseTaskRequest request, CancellationToken cancellationToken)
     {
@@ -25,7 +25,8 @@ internal sealed class AgentFileBrowseHandler(BackupPlatform.BackupProviders.File
                         IsDirectory = true,
                         FullPath = root.FullPath,
                         TotalBytes = root.TotalBytes,
-                        FreeBytes = root.FreeBytes
+                        FreeBytes = root.FreeBytes,
+                        ReadyStoragePath = readyFolders?.Storage
                     }).ToArray();
                 return Task.FromResult(new FileBrowseCompletion { Succeeded = true, Entries = entries });
             }

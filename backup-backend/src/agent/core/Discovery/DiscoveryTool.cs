@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
+using BackupPlatform.BackupProviders.Abstractions.Processes;
 
 namespace BackupPlatform.Agent.Core.Discovery;
 
@@ -44,9 +45,10 @@ internal static class DiscoveryTool
         }
 
         Process process;
+        var wrapped = UnprivilegedChildProcess.Wrap(startInfo);
         try
         {
-            process = Process.Start(startInfo) ?? throw new InvalidOperationException("The process did not start.");
+            process = Process.Start(wrapped) ?? throw new InvalidOperationException("The process did not start.");
         }
         catch (Win32Exception exception)
         {
@@ -80,7 +82,10 @@ internal static class DiscoveryTool
                 cancellationToken.ThrowIfCancellationRequested();
                 return new ToolResult(ToolOutcome.TimedOut, -1, string.Empty, string.Empty);
             }
-            return new ToolResult(ToolOutcome.Completed, process.ExitCode, await output.ConfigureAwait(false), await error.ConfigureAwait(false));
+            var outcome = wrapped.Environment.ContainsKey(UnprivilegedChildProcess.ExecEnvironmentKey) && process.ExitCode is 127 or 126
+                ? process.ExitCode == 127 ? ToolOutcome.NotFound : ToolOutcome.AccessDenied
+                : ToolOutcome.Completed;
+            return new ToolResult(outcome, process.ExitCode, await output.ConfigureAwait(false), await error.ConfigureAwait(false));
         }
     }
 

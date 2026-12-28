@@ -420,6 +420,46 @@ public sealed class PostgreSqlProviderIntegrationTests(PostgreSqlProviderFixture
         Assert.Equal(await fixture.SnapshotAsync(source), await fixture.SnapshotAsync(target));
     }
 
+    [Fact]
+    public async Task Agent_host_starts_pg_dump_without_the_backup_read_capability()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var database = await fixture.DatabaseAsync(populated: true);
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "hosts", "agent", "bin"));
+        var host = new[] { Path.Combine(root, "Release", "net10.0", "BackupPlatform.Agent.Host"), Path.Combine(root, "Debug", "net10.0", "BackupPlatform.Agent.Host") }
+            .FirstOrDefault(File.Exists);
+        Assert.True(host is not null, "The built agent host is required.");
+        var pgDump = fixture.Options.ClientToolsDirectory is null ? "pg_dump" : Path.Combine(fixture.Options.ClientToolsDirectory, "pg_dump");
+        var path = Path.Combine(fixture.DirectoryPath, $"host-{Guid.NewGuid():N}.dump");
+        var info = new System.Diagnostics.ProcessStartInfo(host!)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        info.ArgumentList.Add("--exec-unprivileged");
+        info.ArgumentList.Add(pgDump);
+        foreach (var key in info.Environment.Keys.Where(key => key.StartsWith("PG", StringComparison.OrdinalIgnoreCase)).ToArray()) info.Environment.Remove(key);
+        info.Environment["PGPASSWORD"] = fixture.Credential.Password.Reveal();
+        info.Environment["LC_ALL"] = "C";
+        info.Environment["PGCLIENTENCODING"] = "UTF8";
+        foreach (var argument in new[] { "--no-password", "--host", fixture.Settings.Endpoint.Host, "--port", fixture.Settings.Endpoint.Port!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                     "--username", fixture.Credential.UserName, "--dbname", database, "--format=custom", "--file", path })
+            info.ArgumentList.Add(argument);
+        using var process = System.Diagnostics.Process.Start(info)!;
+        var stdout = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
+        var stderr = process.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        try { await process.WaitForExitAsync(timeout.Token); }
+        finally
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync();
+            await Task.WhenAll(stdout, stderr);
+        }
+        Assert.Equal(0, process.ExitCode);
+        Assert.Equal("PGDMP", System.Text.Encoding.ASCII.GetString((await File.ReadAllBytesAsync(path))[..5]));
+    }
     private sealed class RestoreGate(PostgreSqlProviderFixture fixture, string target, long key) : IProgress<RestoreProgress>, IAsyncDisposable
     {
         private NpgsqlConnection? _held;

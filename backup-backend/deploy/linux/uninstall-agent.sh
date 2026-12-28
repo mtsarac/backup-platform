@@ -16,18 +16,20 @@ unit=$name.service
 state=/var/lib/$name
 base=/opt/$name
 config=/etc/$name
+dropin_dir=/etc/systemd/system/$unit.d
 if (( purge )); then
-  for path in "$state" "$state/identity" "$state/updates" "$base" "$config" "$config/mtls-pfx.pass" "/etc/systemd/system/$unit.d" "/etc/systemd/system/$unit.d/mtls.conf"; do
+  for path in "$state" "$state/identity" "$state/updates" "$state/restored" "$state/storage" "$base" "$config" "$config/mtls-pfx.pass" "$dropin_dir" "$dropin_dir/mtls.conf" "$dropin_dir/disk-folder.conf"; do
     [[ ! -L "$path" ]] || { printf 'Refusing to remove through a symbolic link: %s. Nothing was changed.\n' "$path" >&2; exit 1; }
   done
 fi
 if [[ -e /etc/systemd/system/$unit ]] || systemctl cat "$unit" >/dev/null 2>&1; then
   systemctl disable --now "$unit" 2>/dev/null || systemctl stop "$unit"
 fi
-rm -f "/etc/systemd/system/$unit"
+rm -f "/etc/systemd/system/$unit" "$dropin_dir/disk-folder.conf"
 if (( purge )); then
-  rm -f -- "/etc/systemd/system/$unit.d/mtls.conf" "$config/mtls-pfx.pass"
+  rm -f -- "$dropin_dir/mtls.conf" "$config/mtls-pfx.pass"
 fi
+[[ -d "$dropin_dir" && -z "$(ls -A "$dropin_dir")" ]] && rmdir -- "$dropin_dir" || true
 systemctl daemon-reload
 systemctl reset-failed "$unit" 2>/dev/null || true
 if (( purge )); then

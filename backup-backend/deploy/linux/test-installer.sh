@@ -4,6 +4,64 @@ set -euo pipefail
 [[ ! -e /opt/backup-platform-agent && ! -e /var/lib/backup-platform-agent/identity && ! -e /opt/backup-platform-agent-second && ! -e /var/lib/backup-platform-agent-second/identity ]] || { printf 'Refusing a host with an existing agent.\n' >&2; exit 1; }
 [[ ! -e /etc/backup-platform-agent/mtls-pfx.pass && ! -e /etc/systemd/system/backup-platform-agent.service.d/mtls.conf ]] || { printf 'Refusing existing mTLS configuration.\n' >&2; exit 1; }
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+if [[ ${1:-} == --disk-folder ]]; then
+  work=$(mktemp -d)
+  trap 'rm -rf -- "$work" /etc/systemd/system/bp-test-disk.service.d' EXIT
+  mkdir -p "$work/bin" "$work/drive" "$work/state"
+  cat > "$work/bin/systemctl" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$FAKE_SYSTEMCTL_LOG"
+SH
+  chmod +x "$work/bin/systemctl"
+  export FAKE_SYSTEMCTL_LOG="$work/systemctl.log" PATH="$work/bin:$PATH"
+  for fn in provision_disk_folder write_disk_folder_conf provision_ready_folders; do
+    eval "$(sed -n "/^$fn()/,/^}/p" "$script_dir/install-agent.sh")"
+  done
+  unit=bp-test-disk
+  unit=bp-test-disk account=backup-agent state="$work/state" DISK_FOLDER="$work/drive" provision_ready_folders
+  unit=bp-test-disk account=backup-agent DISK_FOLDER="$work/drive" provision_disk_folder
+  unit=bp-test-disk DISK_FOLDER="$work/drive" write_disk_folder_conf
+  dropin=/etc/systemd/system/bp-test-disk.service.d/disk-folder.conf
+  grep -Fqx "Environment=\"Agent__Backup__DiskFolder=$work/drive/backup-platform\"" "$dropin"
+  grep -Fqx "ReadWritePaths=\"/opt/$unit\" \"/var/lib/$unit\" \"-$work/drive/backup-platform\"" "$dropin"
+  grep -Fqx 'daemon-reload' "$FAKE_SYSTEMCTL_LOG"
+  [[ $(stat -c '%u:%a' "$work/drive/backup-platform") == "$(id -u backup-agent):700" ]]
+  unit=bp-test-disk DISK_FOLDER='' write_disk_folder_conf
+  grep -Fqx "Environment=\"Agent__Backup__DiskFolder=$work/drive/backup-platform\"" "$dropin"
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$work/bin/install"
+  chmod +x "$work/bin/install"
+  for language in en tr; do
+    if output=$(unit=bp-test-disk account=backup-agent DISK_FOLDER="$work/drive" LANGUAGE="$language" provision_disk_folder 2>&1); then
+      printf 'Drive without Unix ownership was accepted.\n' >&2; exit 1
+    fi
+    [[ $output == *exFAT* ]]
+  done
+  printf 'Disk-folder acceptance passed: setting in dropin, leading - path, kept on rerun and refusal without Unix ownership.\n'
+  exit 0
+fi
+if [[ ${1:-} == --copy-line ]]; then
+  command=$(grep -o 'sudo cp [^`]*' "$script_dir/../../../deploy/README.md" | head -1)
+  command=${command#sudo }
+  work=$(mktemp -d)
+  trap 'chmod -R u+rwX -- "$work"; rm -rf -- "$work"' EXIT
+  mkdir -p "$work/from/sub" "$work/to/sub"
+  printf 'copied\n' > "$work/from/doc.txt"
+  printf 'inside\n' > "$work/from/sub/doc.txt"
+  chmod 0640 "$work/from/doc.txt"
+  chmod 0700 "$work/from/sub"
+  ln -s doc.txt "$work/from/link.txt"
+  chmod 0755 "$work/to/sub"
+  printf 'existing\n' > "$work/to/sub/doc.txt"
+  chmod 0600 "$work/to/sub/doc.txt"
+  command=${command//'<folder>'/"$work/from"}
+  command=${command//'<target>'/"$work/to"}
+  eval "$command"
+  [[ $(stat -c '%a' "$work/to/sub") == 755 ]]
+  [[ $(stat -c '%a' "$work/to/sub/doc.txt") == 600 ]]
+  [[ -L "$work/to/link.txt" ]]
+  printf 'Copy-line acceptance passed: existing folder and file modes and symlink preserved.\n'
+  exit 0
+fi
 if [[ ${1:-} == --online && $# -eq 3 ]]; then
   server=$2 token=$3
   bash "$script_dir/install-agent.sh" --server "$server" --token "$token"

@@ -293,7 +293,7 @@ public abstract class FileSystemStorageProvider : IStorageProvider
             return new StorageVerificationResult(location, StorageVerificationStatus.Missing, StorageVerificationMethod.ReadBack, null, null);
         }
 
-        await using var stream = new FileStream(handle, FileAccess.Read, 1, isAsync: true);
+        await using var stream = new FileStream(handle, FileAccess.Read, 1, isAsync: OperatingSystem.IsWindows());
         return await VerifyStreamAsync(location, stream, stream.Length, expected, cancellationToken).ConfigureAwait(false);
     }
 

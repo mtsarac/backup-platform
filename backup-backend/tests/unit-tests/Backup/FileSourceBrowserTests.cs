@@ -160,7 +160,15 @@ public sealed class FileSourceBrowserTests
         }
         finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
     }
+    [LinuxFact]
+    public void Whole_computer_root_allows_nested_absolute_volumes_outside_exclusions()
+    {
+        var roots = new Dictionary<string, FileSystemRoot> { ["computer"] = FileBrowseDefaults.WholeComputer()["computer"] };
+        Assert.Equal("/etc/hostname", FileSourceBrowser.ResolveAllowed(roots, "/etc/hostname"));
+        Assert.Null(FileSourceBrowser.ResolveAllowed(roots, "/var/lib/backup-platform-agent/identity/agent-identity.json"));
 
+
+    }
     [Fact]
     public void Roots_report_disk_total_and_free_space()
     {
@@ -225,6 +233,24 @@ public sealed class FileSourceBrowserTests
             var created = browser.CreateDirectory("files", "", "Con", default);
             Assert.Equal("Con", created.Name);
             Assert.True(Directory.Exists(Path.Combine(root, "Con")));
+        }
+        finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
+    }
+
+    [Fact]
+    public void Create_directory_refuses_wildcard_excluded_folders()
+    {
+        var root = NewRoot(out var outside);
+        try
+        {
+            var agent = Path.Combine(root, "agent-b");
+            Directory.CreateDirectory(agent);
+            var browser = new FileSourceBrowser(new Dictionary<string, FileSystemRoot>
+            {
+                ["files"] = new(root, ExcludedPaths: [Path.Combine(root, "agent*")])
+            });
+            Assert.Throws<ArgumentException>(() => browser.CreateDirectory("files", "agent-b", "made-by-browser", default));
+            Assert.False(Directory.Exists(Path.Combine(agent, "made-by-browser")));
         }
         finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
     }

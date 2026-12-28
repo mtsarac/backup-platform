@@ -4,5 +4,4 @@
     <ProjectReference Include="..\abstractions\BackupPlatform.StorageProviders.Abstractions.csproj" />
   </ItemGroup>
 
-
 </Project>

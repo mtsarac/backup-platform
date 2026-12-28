@@ -16,7 +16,14 @@ public sealed record LocalStorageOptions
 public sealed class LocalStorageProvider : FileSystemStorageProvider
 {
     public LocalStorageProvider(LocalStorageOptions options, bool confineWrites = false)
-        : base(StorageProviderId.Local, StorageTopology.AgentDirect, (options ?? throw new ArgumentNullException(nameof(options))).RootDirectory, confineWrites: confineWrites)
+        : base(StorageProviderId.Local, StorageTopology.AgentDirect, Validate(options ?? throw new ArgumentNullException(nameof(options))).RootDirectory, confineWrites: confineWrites)
     {
+    }
+
+    private static LocalStorageOptions Validate(LocalStorageOptions options)
+    {
+        if (AgentFolderPolicy.IsForbidden(options.RootDirectory))
+            throw new ArgumentException("The agent's own folders cannot be used as a local storage disk.");
+        return options;
     }
 }

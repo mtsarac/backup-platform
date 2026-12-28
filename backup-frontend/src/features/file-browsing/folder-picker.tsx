@@ -55,6 +55,14 @@ export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = fa
   const root = rootEntries.find(entry => entry.relativePath === reference)
   const rootPath = root?.fullPath ?? ''
 
+  const readyPath = root?.readyStoragePath ?? null
+
+  useEffect(() => {
+    if (!readyPath || initial || selected !== null) return
+    setSelected(readyPath)
+    onPick(readyPath)
+  }, [readyPath, initial, selected, onPick])
+
   useEffect(() => {
     if (createdPath) newFolderButton.current?.focus()
   }, [createdPath])
@@ -111,6 +119,11 @@ export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = fa
   }
 
   return <div className="space-y-3">
+    {readyPath && <Button type="button" variant="outline" onClick={() => { setSelected(readyPath); setSelectedRelativePath(''); onPick(readyPath) }}
+      className={cn('flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm',
+        selected === readyPath ? 'border-primary bg-muted font-medium' : 'border-border hover:bg-muted/50')}>
+      <span className="flex items-center gap-2"><Folder aria-hidden="true" className="size-4" />{tx('Hazır klasör')}{root?.freeBytes != null ? `, ${tx('{0} boş', { '0': formatBytes(root.freeBytes) })}` : ''}</span>
+    </Button>}
     <SearchablePicker label={tx('Disk')} placeholder={tx('Disk seçin')} disabled={roots.isPending || createDirectory.isPending}
       options={rootEntries.map(entry => ({
         value: entry.relativePath ?? '',

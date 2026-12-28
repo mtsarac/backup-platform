@@ -1,3 +1,4 @@
+using BackupPlatform.StorageProviders.Abstractions.FileSystem;
 
 namespace BackupPlatform.BackupProviders.FileSystem;
 
@@ -5,10 +6,40 @@ public static class FileBrowseDefaults
 {
     public const string LinuxRootReference = "computer";
 
-    private static readonly string[] LinuxExcluded =
-    [
-        "/proc", "/sys", "/dev", "/run", "/tmp", "/var/tmp", "/lost+found", "/etc", "/root"
-    ];
+    public static IReadOnlyList<string> LinuxExcluded(string? procSwaps = null)
+    {
+        var entries = new List<string>
+        {
+            "/proc", "/sys", "/dev", "/run", "/tmp", "/var/tmp", "/lost+found",
+            "/etc/backup-platform-agent*", "/opt/backup-platform-agent*", "/var/lib/backup-platform-agent*"
+        };
+        var diskFolder = Environment.GetEnvironmentVariable("Agent__Backup__DiskFolder");
+        if (!string.IsNullOrWhiteSpace(diskFolder)) entries.Add(diskFolder);
+        foreach (var line in (procSwaps ?? TryReadProcSwaps()).Split('\n').Skip(1))
+        {
+            var name = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            if (name?.StartsWith('/') == true) entries.Add(name);
+        }
+        return entries;
+    }
+
+    private static string TryReadProcSwaps()
+    {
+        try { return OperatingSystem.IsLinux() ? File.ReadAllText("/proc/swaps") : ""; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return ""; }
+    }
+
+    public static IReadOnlyList<string> WindowsExcluded()
+    {
+        var roots = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData)
+        }.Where(path => !string.IsNullOrWhiteSpace(path));
+        return roots.SelectMany(root => new[] { Path.Combine(root, "BackupAgent*"), Path.Combine(root, "BackupAgentData*") }).ToArray();
+    }
+
 
     public static IReadOnlyDictionary<string, FileSystemRoot> Resolve(
         IReadOnlyDictionary<string, FileSystemRoot> configured, IReadOnlyList<string>? narrowed, out IReadOnlyList<string> problems)
@@ -16,8 +47,18 @@ public static class FileBrowseDefaults
         var issues = new List<string>();
         if (configured.Count > 0)
         {
+            var comparison = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+            var merged = new Dictionary<string, FileSystemRoot>(StringComparer.Ordinal);
+            foreach (var pair in configured)
+            {
+                var exclusions = (pair.Value.ExcludedPaths ?? [])
+                    .Concat(ExclusionsFor(pair.Value.RootDirectory))
+                    .Distinct(comparison)
+                    .ToArray();
+                merged[pair.Key] = pair.Value with { ExcludedPaths = exclusions };
+            }
             problems = issues;
-            return configured;
+            return merged;
         }
         if (narrowed is not null)
         {
@@ -45,7 +86,7 @@ public static class FileBrowseDefaults
         {
             return new Dictionary<string, FileSystemRoot>(StringComparer.Ordinal)
             {
-                [LinuxRootReference] = new(Path.GetPathRoot(Path.GetFullPath("."))!, ExcludedPaths: LinuxExcluded)
+                [LinuxRootReference] = new(Path.GetPathRoot(Path.GetFullPath("."))!, ExcludedPaths: LinuxExcluded())
             };
         }
         var roots = new Dictionary<string, FileSystemRoot>(StringComparer.Ordinal);
@@ -60,7 +101,7 @@ public static class FileBrowseDefaults
 
     private static IReadOnlyList<string> ExclusionsFor(string root)
     {
-        if (!OperatingSystem.IsWindows()) return LinuxExcluded;
+        if (!OperatingSystem.IsWindows()) return LinuxExcluded();
         var drive = Path.GetPathRoot(root) ?? root;
         return new string[]
         {
@@ -74,6 +115,7 @@ public static class FileBrowseDefaults
             Path.Combine(drive, "pagefile.sys"),
             Path.Combine(drive, "hiberfil.sys"),
             Path.Combine(drive, "swapfile.sys")
-        }.Where(path => !string.IsNullOrWhiteSpace(path)).ToArray();
+        }.Concat(WindowsExcluded()).Where(path => !string.IsNullOrWhiteSpace(path)).ToArray();
     }
+
 }

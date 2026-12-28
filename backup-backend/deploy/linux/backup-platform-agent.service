@@ -17,13 +17,17 @@ RestartSec=5
 TimeoutStopSec=120
 KillMode=control-group
 UMask=0077
+Environment=DOTNET_EnableDiagnostics=0
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
-ProtectHome=true
+ProtectHome=read-only
 ReadWritePaths=/opt/backup-platform-agent /var/lib/backup-platform-agent
+AmbientCapabilities=CAP_DAC_READ_SEARCH
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
 RestrictSUIDSGID=true
 LockPersonality=true
+SystemCallFilter=~open_by_handle_at
 
 [Install]
 WantedBy=multi-user.target
