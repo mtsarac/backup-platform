@@ -214,7 +214,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
                 new InlineProgress<long>(bytes => progress?.Report(new(RestoreExecutionStage.Restoring, null, bytes, null, clock.GetUtcNow()))), deadline.Token,
                 folder).ConfigureAwait(false);
             return new(DatabaseRestoreStatus.Succeeded, null, DatabaseRestoreTargetState.Online, "Restored", started, clock.GetUtcNow(), started, clock.GetUtcNow(), [],
-                [new BackupWarning("ready-restore", $"Restored to {restoredFolder}. Copy with: sudo cp -a \"{restoredFolder}/.\" \"<target>\"")]);
+                [new BackupWarning("ready-restore", restoredFolder)]);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or OperationCanceledException or InvalidOperationException or PlatformNotSupportedException or AggregateException or System.Text.Json.JsonException)
         {

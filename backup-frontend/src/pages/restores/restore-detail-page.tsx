@@ -173,6 +173,8 @@ function RestoreDetail({ id }: { id: string }) {
   const title = restore ? restoreTitle(restore, databaseOfBackup) : ''
   const failure = describeFailure(restore?.failureCode, 'restore')
   const partFailure = failedPart(restore, failure.what)
+  const readyFolder = restore?.result?.warnings?.find(warning => warning.code === 'ready-restore')?.message
+  const otherWarnings = restore?.result?.warnings?.filter(warning => warning.code !== 'ready-restore') ?? []
   const partRows: { ordinal: number; backupType: string; outcome: string; failureCode?: string | null }[] = restore?.result?.parts?.length ? restore.result.parts : restore?.parts ?? []
   const chainDescription = partRows.length === 1
     ? tx('Bu geri yükleme tek bir tam yedekten oluşur.')
@@ -254,7 +256,11 @@ function RestoreDetail({ id }: { id: string }) {
                 {restore.completedAt && <span>{tx("Süre")}: {formatDuration(restore.startedAt, restore.completedAt)}</span>}
               </span>} />
             </RestoreStatusCard>
-            {restore.result?.warnings?.map((warning) => <Notice key={warning.code} tone="warning">{restoreWarningText(warning) ?? tx('Geri yükleme sırasında uyarılar bildirildi; ayrıntıları doğrulama sonucunda ve teknik ayrıntılarda bulabilirsiniz.')}</Notice>)}
+            {readyFolder && <Notice tone="info">
+              <p>{tx('Dosyalar şu klasörde: {0}', { '0': readyFolder })}</p>
+              {agent?.platform?.toLowerCase() === 'linux' && <code className="mt-2 block break-all rounded-md bg-background px-3 py-2 font-mono text-xs text-foreground">{`sudo cp -a "${readyFolder}/." "<target>"`}</code>}
+            </Notice>}
+            {otherWarnings.map((warning) => <Notice key={warning.code} tone="warning">{restoreWarningText(warning) ?? tx('Geri yükleme sırasında uyarılar bildirildi; ayrıntıları doğrulama sonucunda ve teknik ayrıntılarda bulabilirsiniz.')}</Notice>)}
           </>}
           {tab === 'details' && <Section title={tx("Seçenekler")}><Facts>
             <Fact label={tx("Dosya bütünlüğü kontrolü istendi")}>{yesNo(restore.options.verifyChecksum)}</Fact>

@@ -593,7 +593,7 @@ public sealed class FileSystemErrorHandlingTests
             Assert.Empty(Directory.GetFileSystemEntries(target));
             var warning = Assert.Single(result.Warnings);
             Assert.Equal("ready-restore", warning.Code);
-            Assert.Contains($"sudo cp -a \"{folder}/.\" \"<target>\"", warning.Message);
+            Assert.Equal(folder, warning.Message);
         }
         finally { Directory.Delete(temp, recursive: true); }
     }

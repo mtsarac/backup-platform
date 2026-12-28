@@ -1907,3 +1907,51 @@ describe('restore detail chain and parts', () => {
     expect(await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }).then((result) => result.violations)).toEqual([])
   })
 })
+
+describe('ready restore folder result', () => {
+  const folder = '/var/lib/backup-platform-agent/restored/20261228-010000-Ofis Belgeleri'
+  const readyRestore: RestoreView = {
+    ...sampleRestore,
+    status: 'Succeeded',
+    targetState: 'Online',
+    options: { ...sampleRestore.options, files: { paths: null, relativeDirectory: '' } },
+    result: {
+      preCheck: [],
+      warnings: [{ code: 'ready-restore', message: folder }],
+      fileMappings: [],
+      startedAt: '2026-10-08T12:10:05Z',
+      finishedAt: '2026-10-08T12:11:00Z',
+      checksumVerified: true,
+      backupVerified: true,
+    },
+  }
+  const detail = <Routes><Route path="/tenants/:tenantId/restores/:id" element={<RestoreDetailPage />} /></Routes>
+  const detailUrl = '/tenants/tenant-a/restores/restore-1'
+
+  beforeEach(() => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue(readyRestore)
+    vi.mocked(ArtifactApi.getArtifact).mockResolvedValue(sampleArtifact)
+    vi.mocked(AgentApi.getAgents).mockResolvedValue([{
+      agentId: 'agent-1', hostName: 'Linux Agent', status: 'Active', connectivity: 'online', operationalStatus: 'Active',
+      lastSeenAt: null, lastHeartbeatAt: null, lastConnectedAt: null, platform: 'Linux', agentVersion: null, protocolVersion: null,
+      capabilityRevision: null, osDescription: null, runtimeVersion: null, enrolledAt: null, capabilitiesRevision: null,
+      capabilitiesReportedAt: null, capabilities: [],
+    }])
+  })
+
+  it('shows the folder and the Linux copy line in Turkish and English without a warning tone', async () => {
+    const { container } = renderWithClient(detail, detailUrl)
+    expect(await screen.findByText(`Dosyalar şu klasörde: ${folder}`)).toBeInTheDocument()
+    expect(screen.getByText(`sudo cp -a "${folder}/." "<target>"`)).toBeInTheDocument()
+    expect(screen.queryByText(/Geri yükleme sırasında uyarılar bildirildi/)).not.toBeInTheDocument()
+    expect(await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }).then((result) => result.violations)).toEqual([])
+    cleanup()
+
+    await changeLanguage('en')
+    try {
+      renderWithClient(detail, detailUrl)
+      expect(await screen.findByText(`Files are in this folder: ${folder}`)).toBeInTheDocument()
+      expect(screen.getByText(`sudo cp -a "${folder}/." "<target>"`)).toBeInTheDocument()
+    } finally { changeLanguage('tr') }
+  })
+})

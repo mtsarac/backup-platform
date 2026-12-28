@@ -31,8 +31,7 @@ public sealed record FileBackupManifest(int Version, DateTimeOffset CreatedAt, s
 public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snapshots, IWindowsFilePermissions? windowsPermissions,
     Func<string, string, FileStream>? openSourceFile = null)
 {
-    private readonly Func<string, string, FileStream> _openSourceFile = openSourceFile ?? ((path, _) =>
-        new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan));
+    private readonly Func<string, string, FileStream>? _openSourceFile = openSourceFile;
     private const string ManifestName = "manifest.json";
     private const string ContentPrefix = "content/";
     private const string InternalWriteCheckPrefix = ".bp-write-check-";
@@ -49,12 +48,8 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
 
     public (long TotalBytes, long LargeFileBytes) EstimateStaging(string sourceDirectory,
         BackupPlatform.BackupProviders.Abstractions.Database.FileBackupSelection selection, CancellationToken cancellationToken,
-        IReadOnlyList<string>? excludedPaths = null)
-    {
-        return OperatingSystem.IsWindows()
-            ? FileSourcePolicy.WithBackupPrivilegeAsync(() => Task.FromResult(EstimateStagingCore(sourceDirectory, selection, cancellationToken, excludedPaths))).GetAwaiter().GetResult()
-            : EstimateStagingCore(sourceDirectory, selection, cancellationToken, excludedPaths);
-    }
+        IReadOnlyList<string>? excludedPaths = null) =>
+        EstimateStagingCore(sourceDirectory, selection, cancellationToken, excludedPaths);
 
     private static (long TotalBytes, long LargeFileBytes) EstimateStagingCore(string sourceDirectory,
         BackupPlatform.BackupProviders.Abstractions.Database.FileBackupSelection selection, CancellationToken cancellationToken,
@@ -62,7 +57,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     {
         var root = ExistingRoot(sourceDirectory);
         var policy = new FileSourcePolicy(excludedPaths);
-        policy.EnsureVerified();
+
         var includes = CompileGlobs(selection.Includes.Count == 0 ? ["**"] : selection.Includes);
         var excludes = CompileGlobs(selection.Excludes);
         var selected = (selection.Paths.Count > 0 ? selection.Paths : ["."]).Select(path => Normalize(path, allowRoot: true)).Distinct(Paths).ToArray();
@@ -103,14 +98,9 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         return (total, large);
     }
 
-
     public Task<(FileBackupManifest Manifest, string StagedArchivePath)> CreateBackupAsync(FileSystemBackupSource source,
-        string stagingDirectory, IProgress<long>? progress, CancellationToken cancellationToken)
-    {
-        return OperatingSystem.IsWindows()
-            ? FileSourcePolicy.WithBackupPrivilegeAsync(() => CreateBackupCoreAsync(source, stagingDirectory, progress, cancellationToken))
-            : CreateBackupCoreAsync(source, stagingDirectory, progress, cancellationToken);
-    }
+        string stagingDirectory, IProgress<long>? progress, CancellationToken cancellationToken) =>
+        CreateBackupCoreAsync(source, stagingDirectory, progress, cancellationToken);
 
     private async Task<(FileBackupManifest Manifest, string StagedArchivePath)> CreateBackupCoreAsync(FileSystemBackupSource source,
         string stagingDirectory, IProgress<long>? progress, CancellationToken cancellationToken)
@@ -123,7 +113,6 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         if (!Enum.IsDefined(source.SymlinkPolicy)) throw new ArgumentException("Unknown symbolic link policy.");
         var excluded = (source.ExcludedPaths ?? []).Concat([staging]).Distinct(Paths).ToArray();
         var policy = new FileSourcePolicy(excluded);
-        policy.EnsureVerified();
         var includes = CompileGlobs(source.Includes.Count == 0 ? ["**"] : source.Includes);
         var excludes = CompileGlobs(source.Excludes);
         var selected = (source.SelectedPaths is { Count: > 0 } ? source.SelectedPaths : ["."]).Select(path => Normalize(path, allowRoot: true)).Distinct(Paths).ToArray();
@@ -141,6 +130,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                 lease = await provider.CreateAsync(new SnapshotRequest(nativeSource, staging, "bp_" + Guid.NewGuid().ToString("N"), source.LvmSize), cancellationToken).ConfigureAwait(false);
                 root = CheckedPath(lease.Path, Normalize(relative, allowRoot: true));
             }
+            var rootReal = FileSourceBrowser.RealPath(root);
             var entries = new List<FileManifestEntry>();
             var skipped = new List<FileSkippedEntry>();
             var selectedPaths = selected.Where(path => path.Length > 0).ToHashSet(Paths);
@@ -219,7 +209,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                             var itemPath = Path.Combine(directoryPath, item.Name);
                             if (Excluded(relative, excludes) || !policy.IsAllowed(itemPath) || !Allowed(relative, isDirectory)) continue;
                             var outcome = await ProcessEntryAsync(item, relative, itemPath,
-                                root, staging, source, includes, archive, buffer, transferred, progress, queue, policy, cancellationToken).ConfigureAwait(false);
+                                root, rootReal, staging, source, includes, archive, buffer, transferred, progress, queue, policy, cancellationToken).ConfigureAwait(false);
                             transferred = outcome.Transferred;
                             if (outcome.Skipped is { } skip) { skipped.Add(skip); MarkCovered(relative); }
                             else if (outcome.Entry is { } entry)
@@ -816,14 +806,13 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
 
     private static void CheckSelectedPaths(string root, IEnumerable<string> selected, FileSourcePolicy policy, bool preserveLinks = false)
     {
-        policy.EnsureVerified();
         foreach (var path in selected)
         {
             try
             {
                 if (path.Length == 0) continue;
                 var full = CheckedPath(root, path, allowFinalLink: preserveLinks);
-                if (!policy.IsAllowed(full)) throw new UnauthorizedAccessException("A selected source is excluded from the file source.");
+                if (!policy.IsAllowedRealPath(full)) throw new UnauthorizedAccessException("A selected source is excluded from the file source.");
                 if (preserveLinks && (File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
                 {
                     var target = (Directory.Exists(full) ? new DirectoryInfo(full).LinkTarget : new FileInfo(full).LinkTarget)
@@ -881,7 +870,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     }
 
     private async Task<(long Transferred, FileManifestEntry? Entry, FileSkippedEntry? Skipped)> ProcessEntryAsync(
-        FileSystemInfo item, string relative, string itemPath, string root, string staging, FileSystemBackupSource source,
+        FileSystemInfo item, string relative, string itemPath, string root, string rootReal, string staging, FileSystemBackupSource source,
         Regex[] includes, ZipArchive archive, byte[] buffer, long transferred,
         IProgress<long>? progress, Queue<(string Relative, string FullPath)> queue, FileSourcePolicy policy, CancellationToken cancellationToken)
     {
@@ -905,7 +894,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
             if (!Included(relative, includes)) return (transferred, null, null);
             var special = IsSpecialFile(itemPath);
             if (special.Special) return (transferred, null, special.Reason is null ? null : new(relative, special.Reason));
-            return await CopyStableFileAsync(itemPath, relative, root, staging, archive, source.Compress, buffer,
+            return await CopyStableFileAsync(itemPath, relative, root, rootReal, staging, archive, source.Compress, buffer,
                 transferred, progress, policy, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
@@ -931,9 +920,37 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     private sealed class StagingOrArchiveException(Exception inner) : Exception(inner.Message, inner);
 
     private const int InMemoryFileLimit = 1024 * 1024;
+    internal static FileStream OpenConfinedSource(string path, string rootReal, FileSourcePolicy policy)
+    {
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        if (!OperatingSystem.IsLinux()) return stream;
+        try
+        {
+            var buffer = ArrayPool<byte>.Shared.Rent(4096);
+            string real;
+            try
+            {
+                var length = ReadLink($"/proc/self/fd/{stream.SafeFileHandle.DangerousGetHandle().ToInt32()}", buffer, 4096);
+                if (length <= 0) throw new UnauthorizedAccessException("The opened source file could not be resolved.");
+                real = Path.TrimEndingDirectorySeparator(Encoding.UTF8.GetString(buffer, 0, (int)length));
+            }
+            finally { ArrayPool<byte>.Shared.Return(buffer); }
+            if (!real.StartsWith(rootReal + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !policy.IsAllowed(real))
+                throw new UnauthorizedAccessException("The opened source file resolved outside the backup source.");
+            return stream;
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+    }
+
+    [DllImport("libc", EntryPoint = "readlink", SetLastError = true)]
+    private static extern nint ReadLink(string pathname, byte[] buffer, nuint bufferSize);
 
     private async Task<(long Transferred, FileManifestEntry? Entry, FileSkippedEntry? Skipped)> CopyStableFileAsync(string path, string relative,
-        string root, string staging, ZipArchive archive, bool compress, byte[] buffer, long transferred,
+        string root, string rootReal, string staging, ZipArchive archive, bool compress, byte[] buffer, long transferred,
         IProgress<long>? progress, FileSourcePolicy policy, CancellationToken cancellationToken)
     {
         const int maxAttempts = 3;
@@ -956,7 +973,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                 using var hashCalculator = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 using var memory = small ? new MemoryStream() : null;
                 Stream input;
-                try { CheckedPath(root, relative); input = _openSourceFile is not null ? _openSourceFile(path, root) : policy.OpenRead(path).Stream; }
+                try { CheckedPath(root, relative); input = _openSourceFile is not null ? _openSourceFile(path, root) : OpenConfinedSource(path, rootReal, policy); }
                 catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { return (transferred, null, new(relative, ClassifyReadFailure(ex))); }
                 await using (input.ConfigureAwait(false))
                 {

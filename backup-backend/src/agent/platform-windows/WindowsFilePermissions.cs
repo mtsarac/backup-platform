@@ -67,13 +67,4 @@ public sealed class WindowsFilePermissions : IWindowsFilePermissions
         if (directory.Exists) directory.SetAccessControl(security);
         else directory.Create(security);
     }
-
-    static WindowsFilePermissions() => RegisterPrivilegeScope();
-
-    public static void RegisterPrivilegeScope() =>
-        BackupPrivilegeScope.Register(async (handle, operation) =>
-        {
-            using var identity = new WindowsIdentity(handle);
-            await WindowsIdentity.RunImpersonatedAsync(identity.AccessToken, operation).ConfigureAwait(false);
-        });
 }

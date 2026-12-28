@@ -4,6 +4,20 @@ set -euo pipefail
 [[ ! -e /opt/backup-platform-agent && ! -e /var/lib/backup-platform-agent/identity && ! -e /opt/backup-platform-agent-second && ! -e /var/lib/backup-platform-agent-second/identity ]] || { printf 'Refusing a host with an existing agent.\n' >&2; exit 1; }
 [[ ! -e /etc/backup-platform-agent/mtls-pfx.pass && ! -e /etc/systemd/system/backup-platform-agent.service.d/mtls.conf ]] || { printf 'Refusing existing mTLS configuration.\n' >&2; exit 1; }
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+if [[ ${1:-} == --disk-folder ]]; then
+  work=$(mktemp -d)
+  trap 'rm -rf -- "$work" /etc/systemd/system/bp-test-disk.service.d' EXIT
+  mkdir -p "$work/drive" "$work/state"
+  source <(sed -n '/^provision_ready_folders()/,/^}/p' "$script_dir/install-agent.sh")
+  unit=bp-test-disk account=backup-agent state="$work/state" DISK_FOLDER="$work/drive" provision_ready_folders
+  dropin=/etc/systemd/system/bp-test-disk.service.d/disk-folder.conf
+  grep -Fqx "ReadWritePaths=\"/opt/$unit\" \"/var/lib/$unit\" \"-$work/drive/backup-platform\"" "$dropin"
+  [[ $(stat -c '%u:%a' "$work/drive/backup-platform") == "$(id -u backup-agent):700" ]]
+  unit=bp-test-disk account=backup-agent state="$work/state" DISK_FOLDER='' provision_ready_folders
+  grep -Fqx "ReadWritePaths=\"/opt/$unit\" \"/var/lib/$unit\" \"-$work/drive/backup-platform\"" "$dropin"
+  printf 'Disk-folder acceptance passed: leading - path and existing override kept on rerun.\n'
+  exit 0
+fi
 if [[ ${1:-} == --online && $# -eq 3 ]]; then
   server=$2 token=$3
   bash "$script_dir/install-agent.sh" --server "$server" --token "$token"

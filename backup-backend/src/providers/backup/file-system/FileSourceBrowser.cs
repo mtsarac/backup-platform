@@ -48,10 +48,9 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
         var normalized = Normalize(relativePath);
         var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root.RootDirectory));
         var policy = new FileSourcePolicy(root.ExcludedPaths);
-        policy.EnsureVerified();
         var parentDirectory = CheckedDirectory(fullRoot, normalized, policy);
         var target = Path.Combine(parentDirectory, name);
-        if (!policy.CanCreateDirectory(target))
+        if (!policy.IsAllowedRealPath(target))
             throw new ArgumentException("The path is excluded from the file source.", nameof(name));
         if (Directory.Exists(target) || File.Exists(target))
             throw new InvalidOperationException("The directory already exists.");
@@ -73,36 +72,32 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
             throw Coded(new ArgumentException("Unknown or unavailable file source.", nameof(reference)), SourceGoneCode);
         var normalized = Normalize(relativePath);
         var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root.RootDirectory));
-        return FileSourcePolicy.WithBackupPrivilegeAsync(() =>
+        var policy = new FileSourcePolicy(root.ExcludedPaths);
+        var directory = CheckedDirectory(fullRoot, normalized, policy);
+        var entries = new List<FileSourceEntryInfo>();
+        var truncated = false;
+        foreach (var item in new DirectoryInfo(directory).EnumerateFileSystemInfos())
         {
-            var policy = new FileSourcePolicy(root.ExcludedPaths);
-            policy.EnsureVerified();
-            var directory = CheckedDirectory(fullRoot, normalized, policy);
-            var entries = new List<FileSourceEntryInfo>();
-            var truncated = false;
-            foreach (var item in new DirectoryInfo(directory).EnumerateFileSystemInfos())
+            cancellationToken.ThrowIfCancellationRequested();
+            if (entries.Count >= MaximumEntriesPerDirectory) { truncated = true; break; }
+            if (!policy.IsAllowed(item.FullName)) continue;
+            var relative = normalized.Length == 0 ? item.Name : normalized + "/" + item.Name;
+            var isDirectory = (item.Attributes & FileAttributes.Directory) != 0;
+            var isLink = (item.Attributes & FileAttributes.ReparsePoint) != 0;
+            long? size = null;
+            if (!isDirectory && !isLink)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (entries.Count >= MaximumEntriesPerDirectory) { truncated = true; break; }
-                if (!policy.IsAllowed(item.FullName)) continue;
-                var relative = normalized.Length == 0 ? item.Name : normalized + "/" + item.Name;
-                var isDirectory = (item.Attributes & FileAttributes.Directory) != 0;
-                var isLink = (item.Attributes & FileAttributes.ReparsePoint) != 0;
-                long? size = null;
-                if (!isDirectory && !isLink)
-                {
-                    try { size = new FileInfo(item.FullName).Length; }
-                    catch (Exception error) when (error is IOException or UnauthorizedAccessException) { size = null; }
-                }
-                entries.Add(new(item.Name, relative, isDirectory, isLink, size));
+                try { size = new FileInfo(item.FullName).Length; }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { size = null; }
             }
-            entries.Sort((a, b) =>
-            {
-                var byKind = b.IsDirectory.CompareTo(a.IsDirectory);
-                return byKind != 0 ? byKind : string.Compare(a.Name, b.Name, NameComparison);
-            });
-            return Task.FromResult(new FileSourceListing(reference, normalized, entries, truncated));
-        }).GetAwaiter().GetResult();
+            entries.Add(new(item.Name, relative, isDirectory, isLink, size));
+        }
+        entries.Sort((a, b) =>
+        {
+            var byKind = b.IsDirectory.CompareTo(a.IsDirectory);
+            return byKind != 0 ? byKind : string.Compare(a.Name, b.Name, NameComparison);
+        });
+        return new FileSourceListing(reference, normalized, entries, truncated);
     }
 
     private static string DisplayNameOf(string? rootDirectory)
@@ -186,7 +181,7 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
             var basePath = RealPath(root.RootDirectory);
             if (!IsUnder(candidate, basePath)) continue;
             var policy = new FileSourcePolicy(root.ExcludedPaths);
-            if (policy.CanCreateDirectory(candidate)) return candidate;
+            if (policy.IsAllowedRealPath(candidate)) return candidate;
         }
         return null;
     }

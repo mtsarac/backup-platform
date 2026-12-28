@@ -89,7 +89,6 @@ provision_ready_folders() {
   [[ ! -L "$state/restored" && ! -L "$state/storage" ]] || fail 'Unsafe ready folder path.' 'Hazir klasor yolu guvensiz.'
   install -d -m 0700 -o "$account" -g "$account" "$state/restored" "$state/storage"
   if [[ -z "$DISK_FOLDER" ]]; then
-    [[ ! -e "$dropin" ]] || { rm -f "$dropin"; systemctl daemon-reload; }
     return 0
   fi
   local disk_dir="$DISK_FOLDER/backup-platform"
@@ -98,7 +97,8 @@ provision_ready_folders() {
   escaped=${escaped//\\/\\\\}
   escaped=${escaped//\"/\\\"}
   install -d -m 0755 -o root -g root "$dropin_dir"
-  printf '[Service]\nReadWritePaths=\nReadWritePaths="/opt/%s" "/var/lib/%s" "%s"\n' "$unit" "$unit" "$escaped" > "$dropin"
+  printf '[Service]\nReadWritePaths=\nReadWritePaths="/opt/%s" "/var/lib/%s" "-%s"\n' "$unit" "$unit" "$escaped" > "$dropin"
+
   chmod 0644 "$dropin"
   systemctl daemon-reload
 }
