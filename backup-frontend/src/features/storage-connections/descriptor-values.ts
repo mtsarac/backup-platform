@@ -6,7 +6,7 @@ const hiddenConfigFields = new Set(['site', 'mediaClass'])
 const googleDriveManagedFields = new Set(['accountEmail', 'accountName', 'folderId', 'reauthorizationRequired'])
 
 export function editableConfigFields(providerType: string | undefined, fields: readonly ConfigField[]): ConfigField[] {
-  return fields.filter((field) => !hiddenConfigFields.has(field.name) && (providerType !== 'google-drive' || !googleDriveManagedFields.has(field.name)))
+  return fields.filter((field) => !hiddenConfigFields.has(field.name) && !(providerType === 'sftp' && field.name === 'remoteBaseDirectory') && (providerType !== 'google-drive' || !googleDriveManagedFields.has(field.name)))
 }
 
 export function initialFieldValues(fields: readonly ConfigField[], configuration: ConnectionConfiguration = {}, providerType?: string): FieldValues {

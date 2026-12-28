@@ -4,6 +4,7 @@ using BackupPlatform.Domain.Storage;
 using BackupPlatform.SecretProviders.Abstractions;
 using BackupPlatform.StorageProviders.Abstractions;
 
+
 namespace BackupPlatform.Storage;
 
 public static class StorageTestCodes
@@ -163,7 +164,8 @@ public sealed class SftpConnectionTester(Func<StorageConnection, ISecretProvider
             {
                 return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.IoError, "The probe object still exists after deletion.");
             }
-            return new StorageTestResult(StorageTestStatus.Succeeded, StorageTestCodes.Ok, "Wrote, verified and deleted a probe object.");
+            var resolved = provider is IDefaultFolderProvider defaults ? await defaults.EnsureDefaultFolderAsync(cancellationToken).ConfigureAwait(false) : null;
+            return new StorageTestResult(StorageTestStatus.Succeeded, StorageTestCodes.Ok, "Wrote, verified and deleted a probe object.", resolved);
         }
         catch (StorageException ex) when (ex.Kind == StorageFailureKind.NetworkDenied)
         {

@@ -427,20 +427,26 @@ public sealed class StorageConnectionService(
             expectedConfiguration = expected;
             if (connection.SecretReference != testedSecret || !SftpConnectionRules.SameConfiguration(currentConfiguration, expectedConfiguration))
                 return StorageMutationResult.Rejected("concurrent_update");
-            if (test.Code == StorageTestCodes.SecretUndecryptable
-                && connection.Configuration.GetValueOrDefault("reauthorizationRequired") != "true")
-                connection.Reconfigure(new Dictionary<string, string>(connection.Configuration, StringComparer.Ordinal)
-                {
-                    ["reauthorizationRequired"] = "true"
-                }, now);
-            else if (test.Status == StorageTestStatus.Succeeded
-                && connection.Configuration.GetValueOrDefault("reauthorizationRequired") == "true")
-                connection.Reconfigure(new Dictionary<string, string>(connection.Configuration, StringComparer.Ordinal)
-                {
-                    ["reauthorizationRequired"] = "false"
-                }, now);
+            var reconfigure = test.Code == StorageTestCodes.SecretUndecryptable
+                && connection.Configuration.GetValueOrDefault("reauthorizationRequired") != "true"
+                ? ("reauthorizationRequired", "true")
+                : test.Status == StorageTestStatus.Succeeded
+                    && connection.Configuration.GetValueOrDefault("reauthorizationRequired") == "true"
+                    ? ("reauthorizationRequired", "false")
+                    : ((string, string)?)null;
+            var resolvedBase = test.Status == StorageTestStatus.Succeeded && test.ResolvedFolder is { } folder
+                && string.IsNullOrWhiteSpace(connection.Configuration.GetValueOrDefault("remoteBaseDirectory"))
+                ? folder : null;
+            if (reconfigure is not null || resolvedBase is not null)
+            {
+                var updated = new Dictionary<string, string>(connection.Configuration, StringComparer.Ordinal);
+                if (reconfigure is { } flag) updated[flag.Item1] = flag.Item2;
+                if (resolvedBase is not null) updated["remoteBaseDirectory"] = resolvedBase;
+                connection.Reconfigure(updated, now);
+            }
             connection.RecordTest(test.Status, test.Code, now);
             var details = Details(connection);
+            details.Remove("remoteBaseDirectory");
             details["status"] = test.Status.ToString();
             details["code"] = test.Code;
             return new StorageMutationResult(true, [new StorageAuditEntry(StorageConnectionAuditActions.Tested, details)]);
@@ -603,7 +609,7 @@ public sealed class StorageConnectionService(
         foreach (var field in descriptor.ConfigFields)
         {
             supplied.TryGetValue(field.Name, out var raw);
-            var value = raw?.Trim();
+            var value = descriptor.ProviderType == StorageProviderTypes.Sftp && field.Name == "remoteBaseDirectory" ? raw : raw?.Trim();
             if (string.IsNullOrEmpty(value))
             {
                 if (field.Required) throw new InvalidStorageConnectionException($"configuration.{field.Name}", "required");

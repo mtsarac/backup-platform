@@ -10,6 +10,7 @@ public static partial class SftpConfiguration
 {
     public const string AuthTypePassword = "password";
     public const string AuthTypePrivateKey = "private-key";
+    public const string DefaultFolderName = "backup-platform";
 
     public static void Validate(SftpStorageOptions options, SftpNetworkOptions? network = null)
     {
@@ -78,17 +79,36 @@ public static partial class SftpConfiguration
     public static string NormalizeRemoteBaseDirectory(string path)
     {
         ValidateRemoteBaseDirectory(path);
-        var trimmed = path.Trim();
-        var segments = trimmed.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        return "/" + string.Join('/', segments);
+        return path.Length > 1 ? path.TrimEnd('/') : path;
     }
+    public static string ResolveRemoteBaseDirectory(string? configured, string loginFolder)
+    {
+        if (!string.IsNullOrWhiteSpace(configured)) return NormalizeRemoteBaseDirectory(configured);
+        if (string.IsNullOrWhiteSpace(loginFolder) || !loginFolder.StartsWith('/'))
+        {
+            throw new ArgumentException("SFTP login folder must be an absolute path.", nameof(loginFolder));
+        }
+        var combined = loginFolder.TrimEnd('/') + "/" + DefaultFolderName;
+        return NormalizeRemoteBaseDirectory(combined);
+    }
+    public static string NormalizeFolderPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.Length > 512 || !path.StartsWith('/'))
+            throw new ArgumentException("SFTP folder path must be an absolute path of at most 512 characters.", nameof(path));
+        if (path.Any(char.IsControl) || path.Contains("//", StringComparison.Ordinal))
+            throw new ArgumentException("SFTP folder path contains invalid characters.", nameof(path));
+        var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Any(segment => segment is "." or ".."))
+            throw new ArgumentException("SFTP folder path contains invalid segments.", nameof(path));
+        return segments.Length == 0 ? "/" : "/" + string.Join('/', segments);
+    }
+
 
     public static void ValidateRemoteBaseDirectory(string? path)
     {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            throw new ArgumentException("Remote base directory cannot be empty.", nameof(path));
-        }
+        if (path is not null && path.Any(char.IsControl))
+            throw new ArgumentException("Remote base directory contains invalid characters.", nameof(path));
+        if (string.IsNullOrWhiteSpace(path)) return;
 
         if (path.Length > 512)
         {
@@ -100,9 +120,9 @@ public static partial class SftpConfiguration
             throw new ArgumentException("Remote base directory must be an absolute path starting with '/'.", nameof(path));
         }
 
-        if (path.Any(char.IsControl) || path.Contains('\\'))
+        if (path.Contains("//", StringComparison.Ordinal))
         {
-            throw new ArgumentException("Remote base directory must not contain control characters or backslashes.", nameof(path));
+            throw new ArgumentException("Remote base directory contains invalid characters.", nameof(path));
         }
 
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
@@ -111,16 +131,6 @@ public static partial class SftpConfiguration
             if (segment is "." or "..")
             {
                 throw new ArgumentException("Remote base directory must not contain traversal segments.", nameof(path));
-            }
-
-            if (segment.EndsWith('.'))
-            {
-                throw new ArgumentException("Remote base directory segments must not end with a dot.", nameof(path));
-            }
-
-            if (!segment.All(IsAllowedPathChar))
-            {
-                throw new ArgumentException("Remote base directory contains invalid characters.", nameof(path));
             }
         }
     }
@@ -168,6 +178,4 @@ public static partial class SftpConfiguration
         return CryptographicOperations.FixedTimeEquals(expectedBytes, actualDigest);
     }
 
-    private static bool IsAllowedPathChar(char c) =>
-        c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '.' or '_' or '-' or '=' or '+' or '@';
 }

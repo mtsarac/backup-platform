@@ -27,7 +27,7 @@ const providers: ProviderDescriptor[] = [
   makeProvider({ ...creatable, providerType: 'google-drive', displayName: 'Google Drive', topology: 'BackendRelayed', executionLocation: 'Backend', testMode: 'BackendRoundTrip', configFields: [text('accountEmail', 'Google hesabı', false), site, mediaClass], secretFields: [{ name: 'refreshToken', label: 'Refresh token', required: false }] }),
   makeProvider({
     ...creatable, providerType: 'sftp', displayName: 'SFTP', topology: 'BackendRelayed', executionLocation: 'Backend', testMode: 'BackendRoundTrip',
-    configFields: [text('host', 'Host'), { name: 'port', label: 'Port', kind: 'Number', required: false, maxLength: 5 }, text('username', 'Username'), text('authenticationType', 'Authentication type'), text('remoteBaseDirectory', 'Remote base directory'), text('hostKeyFingerprint', 'SSH host key fingerprint (SHA256)'), site, mediaClass],
+    configFields: [text('host', 'Host'), { name: 'port', label: 'Port', kind: 'Number', required: false, maxLength: 5 }, text('username', 'Username'), text('authenticationType', 'Authentication type'), text('remoteBaseDirectory', 'Remote base directory', false), text('hostKeyFingerprint', 'SSH host key fingerprint (SHA256)'), site, mediaClass],
     secretFields: [{ name: 'password', label: 'Password', required: false }, { name: 'privateKey', label: 'SSH private key', required: false }, { name: 'passphrase', label: 'Private key passphrase', required: false }],
   }),
   makeProvider({ ...creatable, providerType: 'local', displayName: 'Local (Agent diski)', maxConnectionsPerTenant: 1, configFields: [text('agentId', 'Bilgisayar', false), text('volume', "Disk adı (agent'ta tanımlı)"), site, mediaClass] }),
@@ -68,7 +68,7 @@ async function fillSftp(user: UserEvent) {
   await next()
   await user.type(screen.getByLabelText('Sunucu adresi'), 'backup.internal')
   await user.type(screen.getByLabelText('Kullanıcı adı'), 'backup-user')
-  await user.type(screen.getByLabelText('Yedeklerin saklanacağı klasör'), '/backups')
+
   await user.type(screen.getByLabelText('Sunucunun güvenlik parmak izi (SHA256)'), 'SHA256:trusted')
   await user.type(screen.getByLabelText('Parola'), 'hunter2-secret')
   await next()
@@ -78,6 +78,14 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(api.getTenantConnections).mockResolvedValue({ items: [] })
   vi.mocked(api.getTenantProviders).mockResolvedValue({ items: providers })
+  vi.mocked(api.getSftpFolders).mockResolvedValue({
+    loginFolder: '/home/ali', currentFolder: '/', resolvedBaseDirectory: '/home/ali/backup-platform', truncated: false,
+    entries: [
+      { name: 'home', path: '/home', canOpen: true },
+      { name: 'backup-platform', path: '/home/ali/backup-platform', canOpen: true },
+      { name: 'restricted', path: '/home/ali/restricted', canOpen: false },
+    ]
+  })
 })
 
 describe('Storage connection wizard: providers and steps', () => {
@@ -164,7 +172,8 @@ describe('Storage connection wizard: details', () => {
     await next()
     expect(screen.getByLabelText('Sunucu adresi')).toBeInTheDocument()
     expect(screen.getByLabelText('Bağlantı noktası')).toHaveValue(22)
-    for (const label of ['Kullanıcı adı', 'Yedeklerin saklanacağı klasör', 'Giriş yöntemi', 'Sunucunun güvenlik parmak izi (SHA256)']) expect(screen.getByLabelText(label)).toBeInTheDocument()
+    for (const label of ['Kullanıcı adı', 'Giriş yöntemi', 'Sunucunun güvenlik parmak izi (SHA256)']) expect(screen.getByLabelText(label)).toBeInTheDocument()
+    expect(screen.queryByText('Yedeklerin saklanacağı klasör')).not.toBeInTheDocument()
     expect(screen.getByText(/ssh-keygen -lf/)).toHaveTextContent(/SHA256:/)
     expect(screen.queryByLabelText(/Physical site|Media class|Fiziksel|Ortam/)).not.toBeInTheDocument()
     expect(screen.getByLabelText('Parola')).toHaveAttribute('type', 'password')
@@ -298,7 +307,7 @@ describe('Storage connection wizard: generated name', () => {
     await screen.findByText('Bağlantı çalışıyor')
     expect(api.createTenantConnection).toHaveBeenCalledExactlyOnceWith('tenant-a', {
       providerType: 'sftp', name: 'SFTP (backup.internal)',
-      configuration: { host: 'backup.internal', port: '22', username: 'backup-user', authenticationType: 'password', remoteBaseDirectory: '/backups', hostKeyFingerprint: 'SHA256:trusted' },
+      configuration: { host: 'backup.internal', port: '22', username: 'backup-user', authenticationType: 'password', hostKeyFingerprint: 'SHA256:trusted' },
       secret: { password: 'hunter2-secret' },
     })
   })
@@ -455,4 +464,64 @@ describe('Storage connection wizard: Google Drive', () => {
     expect(api.testTenantConnection).toHaveBeenCalledTimes(2)
     expect(api.testTenantConnection).toHaveBeenLastCalledWith('tenant-a', 'drive-new')
   }, 15_000)
+})
+
+describe('Storage connection wizard: folder after the test', () => {
+  it('shows the resolved SFTP folder after a green test and picks another folder from the tree', async () => {
+    const user = userEvent.setup()
+    const connection = saved({ replicaCount: 0 })
+    vi.mocked(api.createTenantConnection).mockResolvedValue(connection)
+    vi.mocked(api.testTenantConnection).mockResolvedValue(tested(connection, 'Succeeded'))
+    vi.mocked(api.updateTenantConnection).mockResolvedValue(saved({ configuration: { remoteBaseDirectory: '/home' } }))
+    vi.mocked(api.createSftpFolder).mockResolvedValue({ name: 'Yedekler 2026', path: '/Yedekler 2026', canOpen: true })
+    mount()
+    await fillSftp(user)
+    await create()
+    expect(await screen.findByText('Yedekler bu klasörün altına yazılır: /home/ali/backup-platform')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Yedeklerin saklanacağı klasör')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Başka klasör seç' }))
+    expect(screen.getByText(/Giriş klasörü: \/home\/ali/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /restricted/ })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Yeni klasör' }))
+    await user.type(screen.getByLabelText('Yeni klasör adı'), 'Yedekler 2026')
+    await user.click(screen.getByRole('button', { name: 'Yeni klasör' }))
+    expect(api.createSftpFolder).toHaveBeenCalledWith('tenant-a', 'new', '/', 'Yedekler 2026')
+
+    await user.click(screen.getAllByRole('button', { name: 'Seç' })[1]!)
+    expect(api.updateTenantConnection).toHaveBeenCalledWith('tenant-a', 'new', { configuration: expect.objectContaining({ remoteBaseDirectory: '/home/ali/backup-platform' }) })
+  })
+
+  it('explains why the folder cannot be changed when the connection has backups', async () => {
+    const user = userEvent.setup()
+    const connection = saved({ replicaCount: 2 })
+    vi.mocked(api.createTenantConnection).mockResolvedValue(connection)
+    vi.mocked(api.testTenantConnection).mockResolvedValue(tested(connection, 'Succeeded'))
+    mount()
+    await fillSftp(user)
+    await create()
+    expect(await screen.findByText('Bu bağlantıda yedekler olduğu için klasör değiştirilemez.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Başka klasör seç' })).toBeDisabled()
+  })
+
+  it('shows Google Drive auto-created folder name as plain text without a change control', async () => {
+    const user = userEvent.setup()
+    const connection = saved({ id: 'abcdef12-3456-7890-abcd-ef1234567890', providerType: 'google-drive', providerDisplayName: 'Google Drive' })
+    const connected = { ...connection, hasSecret: true, secretUpdatedAt: '2026-10-30T10:00:00Z', configuration: { accountEmail: 'ofis@firma.com', accountName: 'Ofis', reauthorizationRequired: 'false' } }
+    vi.mocked(api.createTenantConnection).mockResolvedValue(connection)
+    vi.mocked(api.getTenantConnections).mockResolvedValue({ items: [connected] })
+    vi.mocked(api.updateTenantConnection).mockResolvedValue(connected)
+    vi.mocked(api.testTenantConnection).mockResolvedValue(tested(connected, 'Succeeded'))
+    vi.mocked(api.getGoogleDriveAuthorizeUrl).mockResolvedValue({ authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth' })
+    const popup = { close: vi.fn(), closed: false }
+    vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window)
+    mount()
+    await user.click(await screen.findByRole('radio', { name: /Google Drive/ }))
+    await next()
+    await user.click(screen.getByRole('button', { name: 'Kaydet ve Google ile bağlan' }))
+    await waitFor(() => expect(window.open).toHaveBeenCalled())
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { type: 'GOOGLE_DRIVE_OAUTH_COMPLETED' }, origin: 'http://localhost:5173', source: popup as unknown as Window })))
+    expect(await screen.findByText('Yedekler otomatik oluşturulan abcdef1234567890abcdef1234567890 klasörüne yazılacak.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Değiştir' })).not.toBeInTheDocument()
+  })
 })

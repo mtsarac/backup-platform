@@ -53,7 +53,7 @@ public sealed class FileBrowseDirectoryIntegrationTests(PostgreSqlFixture fixtur
     }
 
     [Fact]
-    public async Task Create_directory_audits_actor_computer_and_folder_name()
+    public async Task Create_directory_audits_actor_computer_and_source_reference_without_folder_details()
     {
         var (world, setup, agent) = await StartAsync(fixture);
         await using var _ = world;
@@ -69,8 +69,11 @@ public sealed class FileBrowseDirectoryIntegrationTests(PostgreSqlFixture fixtur
         Assert.Equal(agent.AgentId.ToString("D"), audit.TargetId);
         using var details = JsonDocument.Parse(audit.DetailsJson);
         Assert.Equal("integration-host", details.RootElement.GetProperty("computer").GetString());
-        Assert.Equal("Reports", details.RootElement.GetProperty("name").GetString());
-        Assert.Equal("docs", details.RootElement.GetProperty("relativePath").GetString());
+        Assert.Equal("files", details.RootElement.GetProperty("reference").GetString());
+        Assert.False(details.RootElement.TryGetProperty("name", out var ignoredName));
+        Assert.False(details.RootElement.TryGetProperty("relativePath", out var ignoredPath));
+        Assert.DoesNotContain("Reports", audit.DetailsJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("docs", audit.DetailsJson, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("secret", audit.DetailsJson, StringComparison.OrdinalIgnoreCase);
     }
 

@@ -20,6 +20,7 @@ public sealed class AgentRateLimitOptions
     public int ConnectPerAgent { get; init; } = 20;
     public int PasskeyLoginOptionsPerClient { get; init; } = 30;
     public int DemoRequestsPerClient { get; init; } = 5;
+    public int FolderListingPerTenant { get; init; } = 30;
     public int ParallelDeletionChecksPerTenant { get; init; } = 2;
 
     public static class Policies
@@ -28,6 +29,7 @@ public sealed class AgentRateLimitOptions
         public const string Heartbeat = "agent-heartbeat";
         public const string Poll = "agent-poll";
         public const string Discovery = "agent-discovery";
+        public const string SftpFolderListing = "sftp-folder-listing";
         public const string Browse = "tenant-file-browse";
         public const string DownloadPrepare = "tenant-download-prepare";
         public const string CreateDirectory = "file-browse-create-directory";
@@ -135,6 +137,11 @@ public static class AgentRateLimiting
             });
             AddPerAgentPolicy(options, AgentRateLimitOptions.Policies.Heartbeat, limits => limits.HeartbeatPerAgent);
             AddPerAgentPolicy(options, AgentRateLimitOptions.Policies.Poll, limits => limits.PollPerAgent);
+            options.AddPolicy(AgentRateLimitOptions.Policies.SftpFolderListing, context =>
+            {
+                var limits = context.RequestServices.GetRequiredService<AgentRateLimitOptions>();
+                return RateLimitPartition.GetSlidingWindowLimiter(ResolvedTenantKey(context), _ => Window(limits, limits.FolderListingPerTenant));
+            });
             AddPerAgentPolicy(options, AgentRateLimitOptions.Policies.Discovery, limits => limits.DiscoveryPerAgent);
             options.AddPolicy(AgentRateLimitOptions.Policies.Browse, context =>
             {

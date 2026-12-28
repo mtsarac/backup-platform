@@ -19,6 +19,8 @@ export type ConnectionView = Schemas['StorageConnectionResponse']
 export type ConnectionTestResponse = Schemas['StorageConnectionTestResponse']
 export type StorageCapacityHistoryEntry = Schemas['StorageCapacityHistoryEntry']
 export type StorageCapacitySnapshot = Schemas['StorageCapacityResponse']
+export type SftpFolderEntry = Schemas['SftpFolderEntryResponse']
+export type SftpFolderListing = Schemas['SftpFolderListingResponse']
 
 export type ConnectionConfiguration = ConnectionView['configuration']
 export type SecretValues = Record<string, string>

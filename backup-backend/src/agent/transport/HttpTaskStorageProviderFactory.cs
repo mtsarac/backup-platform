@@ -544,17 +544,14 @@ public sealed class HttpTaskStorageProviderFactory(
                 }
                 if (access.ProviderType == AgentStorageProviders.Sftp)
                 {
-                    if (string.IsNullOrWhiteSpace(access.RemoteBaseDirectory))
-                        throw new StorageException(StorageFailureKind.InvalidConfiguration, "Missing SFTP remote base directory.");
                     if (access.AuthenticationType is not (SftpConfiguration.AuthTypePassword or SftpConfiguration.AuthTypePrivateKey))
                         throw new StorageException(StorageFailureKind.InvalidConfiguration, $"Unsupported SFTP authentication type '{access.AuthenticationType}'.");
-
                     var options = new SftpStorageOptions(
                         access.Host ?? throw new StorageException(StorageFailureKind.InvalidConfiguration, "Missing SFTP host."),
                         access.Port > 0 ? access.Port : 22,
                         access.Username ?? throw new StorageException(StorageFailureKind.InvalidConfiguration, "Missing SFTP username."),
                         access.AuthenticationType,
-                        access.RemoteBaseDirectory,
+                        access.RemoteBaseDirectory ?? string.Empty,
                         access.HostKeyFingerprint ?? throw new StorageException(StorageFailureKind.InvalidConfiguration, "Missing SFTP host key fingerprint."),
                         tenantId,
                         connectionId);

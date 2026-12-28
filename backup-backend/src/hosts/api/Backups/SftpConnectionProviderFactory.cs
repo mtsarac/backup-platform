@@ -22,7 +22,7 @@ public sealed class SftpConnectionProviderFactory(SftpNetworkOptions network)
             var configuration = connection.Configuration;
             var options = new SftpStorageOptions(
                 configuration["host"], int.Parse(configuration.GetValueOrDefault("port", "22"), NumberStyles.None, CultureInfo.InvariantCulture),
-                configuration["username"], configuration["authenticationType"], configuration["remoteBaseDirectory"],
+                configuration["username"], configuration["authenticationType"], configuration.GetValueOrDefault("remoteBaseDirectory", ""),
                 configuration["hostKeyFingerprint"], connection.TenantId.Value, connection.Id);
             var reference = connection.SecretReference;
             if (reference is null || !reference.StartsWith($"sc-{connection.Id:N}-", StringComparison.Ordinal))

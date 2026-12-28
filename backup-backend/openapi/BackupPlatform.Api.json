@@ -5151,6 +5151,87 @@
         }
       }
     },
+    "/api/tenants/{tenantId}/storage-connections/{id}/sftp-folders": {
+      "get": {
+        "tags": [
+          "StorageConnectionEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "folder",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SftpFolderListingResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "StorageConnectionEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CreateSftpFolderRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SftpFolderEntryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tenants/{tenantId}/storage-connections/{id}/test": {
       "post": {
         "tags": [
@@ -16854,6 +16935,27 @@
           }
         }
       },
+      "CreateSftpFolderRequest": {
+        "required": [
+          "parent",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "parent": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "CreateStorageConnectionRequest": {
         "type": "object",
         "properties": {
@@ -23660,6 +23762,55 @@
         "type": "object",
         "properties": {
           "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SftpFolderEntryResponse": {
+        "required": [
+          "name",
+          "path",
+          "canOpen"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "canOpen": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SftpFolderListingResponse": {
+        "required": [
+          "loginFolder",
+          "currentFolder",
+          "resolvedBaseDirectory",
+          "entries",
+          "truncated"
+        ],
+        "type": "object",
+        "properties": {
+          "loginFolder": {
+            "type": "string"
+          },
+          "currentFolder": {
+            "type": "string"
+          },
+          "resolvedBaseDirectory": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SftpFolderEntryResponse"
+            }
+          },
+          "truncated": {
             "type": "boolean"
           }
         }
