@@ -111,12 +111,13 @@ public sealed class BackupReplica : ITenantOwned
         (Status == BackupReplicaStatus.Available || (Status == BackupReplicaStatus.DeletePending && DeleteAfter > now));
 
     public const string MissingVerificationMethod = "ObjectMissing";
+    public const string DamagedVerificationMethod = "ContentDamaged";
 
-    public bool MarkMissing()
+    public bool MarkMissing(string method = MissingVerificationMethod)
     {
         if (VerificationState != "Verified" || Status is not (BackupReplicaStatus.Available or BackupReplicaStatus.DeletePending)) return false;
         VerificationState = "Failed";
-        VerificationMethod = MissingVerificationMethod;
+        VerificationMethod = method;
         VerifiedAt = null;
         return true;
     }
@@ -168,7 +169,7 @@ public sealed class BackupReplica : ITenantOwned
         return true;
     }
 
-    public bool WasVerified => VerificationState == "Verified" || VerificationMethod == MissingVerificationMethod;
+    public bool WasVerified => VerificationState == "Verified" || VerificationMethod is MissingVerificationMethod or DamagedVerificationMethod;
 
     public bool RevokeUntouchedDispatch()
     {

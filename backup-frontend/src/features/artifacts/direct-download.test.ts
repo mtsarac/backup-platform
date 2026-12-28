@@ -33,6 +33,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks() })
 
 async function connected() {
   await vi.waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(2))
+  expect(apiRequest).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ headers: { 'X-Download-Signal': '1' } }))
   return FakePeer.current.channel
 }
 

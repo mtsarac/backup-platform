@@ -162,7 +162,7 @@ public static class DownloadEndpoints
         try
         {
             var session = await service.GetOwnedAsync(tenant.TenantId!, artifactId, sessionId, user.UserId!.Value, cancellationToken);
-            return session is null ? Results.NotFound() : Results.Ok(new DownloadStatus(session.Id, session.State.ToString(), session.FailureCode, session.TransferredBytes));
+            return session is null ? Results.NotFound() : Results.Ok(new DownloadStatus(session.Id, session.State.ToString(), session.FailureCode, session.TransferredBytes, session.AgentId is not null));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -180,6 +180,8 @@ public static class DownloadEndpoints
             if (session is null) return Results.NotFound();
             if (session.AgentId is not null) return await signals.BrowserAsync(http, session);
             if (!HttpMethods.IsGet(http.Request.Method)) return Results.BadRequest();
+            if (http.Request.Headers.ContainsKey("X-Download-Signal"))
+                return Results.Ok(new DownloadSignal(null));
             if (session.State != DownloadState.Ready) return Results.Conflict(new { error = session.FailureCode ?? "download_not_ready" });
             return new NativeDownloadResult(session, streamer);
         }

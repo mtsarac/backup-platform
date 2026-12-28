@@ -178,6 +178,7 @@ const dictionary = {
     ReadBack: { level: 'neutral', get label() { return tx("Geri okuma") } },
     ServerSideChecksum: { level: 'neutral', get label() { return tx("Sunucu tarafı sağlama toplamı") } },
     ObjectMissing: { level: 'neutral', get label() { return tx("Nesne bulunamadı") } },
+    ContentDamaged: { level: 'urgent', get label() { return tx("Hasarlı") } },
   },
   occurrenceOutcome: {
     SkippedOverlap: { level: 'pending', get label() { return tx('Çakışma nedeniyle atlandı') } },

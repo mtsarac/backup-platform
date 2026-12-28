@@ -223,4 +223,24 @@ public sealed class DownloadSessionTests
         Assert.False(session.SwitchReplica(source.Replica, "owner", Now));
         Assert.Equal(source.Replica.Id, session.ReplicaId);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void AutomaticSelectionCannotReenterReadyAfterSendingBytes(long bytes)
+    {
+        var (artifact, replica) = Source();
+        var alternate = new BackupReplica(Guid.NewGuid(), artifact.TenantId, artifact.Id, "central", "alternate", "backup.bak", Size,
+            Checksum, "sha256", "Verified", "ReadBack", Now, Now);
+        var session = new DownloadSession(Guid.NewGuid(), artifact, replica, Guid.NewGuid(), "backup.bak", Now, Lease,
+            isSelection: true, isAutomaticReplica: true);
+
+        Assert.True(session.Transition(DownloadState.Ready, null, DownloadState.Streaming, "owner", Now, Lease, 0, null));
+        Assert.True(session.Transition(DownloadState.Streaming, "owner", DownloadState.Streaming, "owner", Now, Lease, bytes, null));
+        Assert.False(session.SwitchToBackendReplica(alternate, "owner", Now));
+        Assert.Equal(bytes == 0, session.SwitchReplica(alternate, "owner", Now));
+        Assert.Equal(bytes == 0, session.Transition(DownloadState.Streaming, "owner", DownloadState.Ready, null, Now, null, bytes, "try_again_later"));
+        Assert.Equal(bytes == 0 ? DownloadState.Ready : DownloadState.Streaming, session.State);
+        Assert.Equal(bytes == 0 ? alternate.Id : replica.Id, session.ReplicaId);
+    }
 }

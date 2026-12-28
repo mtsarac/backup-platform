@@ -25,7 +25,7 @@ public sealed partial class DownloadTaskWorker(
     private readonly IReadOnlyDictionary<StorageProviderId, IStorageProvider> _providers = providers.ToDictionary(provider => provider.Id);
     private readonly Dictionary<Guid, DateTimeOffset> _seen = [];
     private readonly object _gate = new();
-    private Guid? _activeSession;
+    private Guid? _activeLease;
     private int _started;
 
     public bool TryPublish(AgentTaskEnvelope envelope)
@@ -42,10 +42,10 @@ public sealed partial class DownloadTaskWorker(
         {
             foreach (var entry in _seen)
             {
-                if (entry.Value <= now && entry.Key != _activeSession) _seen.Remove(entry.Key);
+                if (entry.Value <= now && entry.Key != _activeLease) _seen.Remove(entry.Key);
             }
-            if (_seen.ContainsKey(id) || !(updates?.TryQueue(() => _queue.Writer.TryWrite(task)) ?? _queue.Writer.TryWrite(task))) return false;
-            _seen.Add(id, task.LeaseExpiresAt);
+            if (_seen.ContainsKey(task.LeaseToken) || !(updates?.TryQueue(() => _queue.Writer.TryWrite(task)) ?? _queue.Writer.TryWrite(task))) return false;
+            _seen.Add(task.LeaseToken, task.LeaseExpiresAt);
             return true;
         }
     }
@@ -57,7 +57,7 @@ public sealed partial class DownloadTaskWorker(
         {
             await foreach (var task in _queue.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
             {
-                lock (_gate) _activeSession = task.SessionId;
+                lock (_gate) _activeLease = task.LeaseToken;
                 try
                 {
                     await ExecuteAsync(task, stoppingToken).ConfigureAwait(false);
@@ -72,7 +72,7 @@ public sealed partial class DownloadTaskWorker(
                 }
                 finally
                 {
-                    lock (_gate) _activeSession = null;
+                    lock (_gate) _activeLease = null;
                     updates?.Complete();
                 }
             }
@@ -112,7 +112,7 @@ public sealed partial class DownloadTaskWorker(
         {
             await maintenance.CancelAsync().ConfigureAwait(false);
             await renewal.ConfigureAwait(false);
-            lock (_gate) _seen[task.SessionId] = lease.ExpiresAt;
+            lock (_gate) _seen[task.LeaseToken] = lease.ExpiresAt;
         }
     }
 
