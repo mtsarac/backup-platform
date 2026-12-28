@@ -97,7 +97,8 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     {
         ArgumentNullException.ThrowIfNull(source);
         RequirePlatformPermissions();
-        var root = ExistingRoot(source.RootDirectory);
+        var originalRoot = ExistingRoot(source.RootDirectory);
+        var root = originalRoot;
         var staging = ExistingRoot(stagingDirectory);
         if (IsWithin(root, staging) || Paths.Equals(root, staging)) throw new ArgumentException("Staging must be outside the backup source.");
         if (!Enum.IsDefined(source.SymlinkPolicy)) throw new ArgumentException("Unknown symbolic link policy.");
@@ -119,6 +120,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                 var relative = kind == SnapshotKind.Vss ? Path.GetRelativePath(nativeSource, root).Replace('\\', '/') : source.SnapshotRelativePath;
                 lease = await provider.CreateAsync(new SnapshotRequest(nativeSource, staging, "bp_" + Guid.NewGuid().ToString("N"), source.LvmSize), cancellationToken).ConfigureAwait(false);
                 root = CheckedPath(lease.Path, Normalize(relative, allowRoot: true));
+                policy = new FileSourcePolicy(RemapExclusions(excluded, originalRoot, root));
             }
             var rootReal = FileSourceBrowser.RealPath(root);
             var entries = new List<FileManifestEntry>();
@@ -793,6 +795,22 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         new(FileErrorClassification.Classify(error), relativePath, message, error);
     private static bool IsInternalTemp(string relative) => relative.Split('/').Any(segment =>
         segment.StartsWith(InternalWriteCheckPrefix, StringComparison.Ordinal) || segment.StartsWith(InternalRestorePrefix, StringComparison.Ordinal));
+
+    private static string[] RemapExclusions(IReadOnlyList<string> excluded, string originalRoot, string snapshotRoot)
+    {
+        var separator = Path.DirectorySeparatorChar;
+        return excluded.Select(entry =>
+        {
+            var wildcard = entry.EndsWith('*');
+            var plain = wildcard ? entry[..^1] : entry;
+            var tail = wildcard && (plain.EndsWith(separator) || plain.EndsWith('/')) ? separator.ToString() : "";
+            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(plain));
+            if (!FileSourceBrowser.IsUnder(full, originalRoot)) return entry;
+            var relative = Path.GetRelativePath(originalRoot, full);
+            var mapped = relative == "." ? snapshotRoot : Path.Combine(snapshotRoot, relative);
+            return wildcard ? mapped + tail + "*" : mapped;
+        }).ToArray();
+    }
 
     private static void CheckSelectedPaths(string root, IEnumerable<string> selected, FileSourcePolicy policy, bool preserveLinks = false)
     {

@@ -42,11 +42,13 @@ public sealed class VssSnapshotLifecycleTests
         Directory.CreateDirectory(folder);
         Directory.CreateDirectory(staging);
         await File.WriteAllTextAsync(Path.Combine(folder, "a.txt"), "content");
+        await File.WriteAllTextAsync(Path.Combine(folder, "agent-secret.bin"), "secret");
+        var missingPermissions = new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupProvider([new WindowsVssSnapshotProvider()], null);
+        var sut = new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupProvider([new WindowsVssSnapshotProvider()], new WindowsFilePermissions());
+        var source = new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupSource(folder, ["**"], [], SnapshotKind: SnapshotKind.Vss,
+            ExcludedPaths: [Path.Combine(folder, "agent*")]);
         try
         {
-            var missingPermissions = new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupProvider([new WindowsVssSnapshotProvider()], null);
-            var sut = new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupProvider([new WindowsVssSnapshotProvider()], new WindowsFilePermissions());
-            var source = new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupSource(folder, ["**"], [], SnapshotKind: SnapshotKind.Vss);
             await Assert.ThrowsAsync<InvalidOperationException>(() => missingPermissions.CreateBackupAsync(source, staging, null, default));
             var (manifest, _) = await sut.CreateBackupAsync(source, staging, null, default);
             Assert.Equal("a.txt", Assert.Single(manifest.Files).RelativePath);

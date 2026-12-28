@@ -362,6 +362,7 @@ $stage = "$store.enrollment-$([Guid]::NewGuid().ToString('N'))"
 $registered = $true
 $addedBackupRight = $false
 $addedBackupOperators = $false
+$completed = $false
 try {
 Grant-BackupAgentRight $serviceSid.Value 'SeBackupPrivilege'
 $addedBackupRight = $true

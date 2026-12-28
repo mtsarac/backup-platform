@@ -4,6 +4,7 @@ using System.Text.Json;
 using BackupPlatform.BackupProviders.Abstractions;
 using BackupPlatform.BackupProviders.FileSystem;
 using BackupPlatform.Agent.Core.Backup;
+using BackupPlatform.SnapshotProviders.Abstractions;
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.StorageProviders.Abstractions;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -654,6 +655,46 @@ public sealed class FileSystemBackupProviderTests
             Assert.Equal(2L * 1024 * 1024, large);
         }
         finally { Directory.Delete(source, recursive: true); }
+    }
+
+    [Fact]
+    public async Task Snapshot_backup_applies_exclusions_relative_to_the_snapshot_root()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "bp-snap-exclude-" + Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(root, "source");
+        var staging = Path.Combine(root, "staging");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(staging);
+        await File.WriteAllTextAsync(Path.Combine(source, "agent-identity.bin"), "secret");
+        await File.WriteAllTextAsync(Path.Combine(source, "keep.txt"), "keep");
+        try
+        {
+            var provider = new CopySnapshotProvider(Path.Combine(root, "snapshots"));
+            var sut = new FileSystemBackupProvider([provider], OperatingSystem.IsWindows() ? new RecordingWindowsPermissions() : null);
+            var backupSource = new FileSystemBackupSource(source, ["**"], [], SnapshotKind: SnapshotKind.Btrfs,
+                ExcludedPaths: [Path.Combine(source, "agent*")]);
+            var (manifest, _) = await sut.CreateBackupAsync(backupSource, staging, null, default);
+            Assert.Equal(["keep.txt"], manifest.Files.Select(entry => entry.RelativePath).Order().ToArray());
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private sealed class CopySnapshotProvider(string snapshotDirectory) : ISnapshotProvider
+    {
+        public SnapshotKind Kind => SnapshotKind.Btrfs;
+
+        public Task<SnapshotLease> CreateAsync(SnapshotRequest request, CancellationToken cancellationToken)
+        {
+            var path = Path.Combine(snapshotDirectory, request.Name);
+            Directory.CreateDirectory(path);
+            foreach (var file in Directory.GetFiles(request.Source))
+                File.Copy(file, Path.Combine(path, Path.GetFileName(file)));
+            return Task.FromResult(new SnapshotLease(path, () =>
+            {
+                Directory.Delete(path, recursive: true);
+                return Task.CompletedTask;
+            }));
+        }
     }
 
     private sealed class RecordingWindowsPermissions : IWindowsFilePermissions
