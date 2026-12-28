@@ -912,6 +912,21 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     private const int InMemoryFileLimit = 1024 * 1024;
     internal static FileStream OpenConfinedSource(string path, string rootReal, FileSourcePolicy policy)
     {
+        if (OperatingSystem.IsWindows())
+        {
+            var (backupStream, real) = WindowsBackupAccess.OpenForBackupRead(path);
+            try
+            {
+                if (!FileSourceBrowser.IsUnder(real, WindowsBackupAccess.NormalizeFinalPath(rootReal)) || !policy.IsAllowed(real))
+                    throw new UnauthorizedAccessException("The opened source file resolved outside the backup source.");
+                return backupStream;
+            }
+            catch
+            {
+                backupStream.Dispose();
+                throw;
+            }
+        }
         var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
         if (!OperatingSystem.IsLinux()) return stream;
         try

@@ -6,6 +6,53 @@ param(
     [string] $Instance
 )
 
+function Ensure-BackupAgentAccountRights {
+    if ('BackupAgentAccountRights' -as [type]) { return }
+    Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class BackupAgentAccountRights {
+    [StructLayout(LayoutKind.Sequential)] struct U { public ushort Length, MaximumLength; public IntPtr Buffer; }
+    [StructLayout(LayoutKind.Sequential)] struct O { public uint Length; public IntPtr RootDirectory, ObjectName; public uint Attributes; public IntPtr SecurityDescriptor, SecurityQualityOfService; }
+    [DllImport("advapi32.dll")] static extern uint LsaOpenPolicy(ref U s, ref O a, uint access, out IntPtr policy);
+    [DllImport("advapi32.dll")] static extern uint LsaClose(IntPtr policy);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern uint LsaAddAccountRights(IntPtr policy, IntPtr sid, U[] rights, uint count);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern uint LsaRemoveAccountRights(IntPtr policy, IntPtr sid, bool all, U[] rights, uint count);
+    [DllImport("advapi32.dll")] static extern bool ConvertStringSidToSid(string sid, out IntPtr result);
+    [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr handle);
+    public static void Set(string sidString, string right, bool revoke) {
+        IntPtr sid;
+        if (!ConvertStringSidToSid(sidString, out sid)) throw new Win32Exception(Marshal.GetLastWin32Error());
+        IntPtr policy = IntPtr.Zero;
+        IntPtr buffer = IntPtr.Zero;
+        try {
+            U system = new U();
+            O attributes = new O();
+            attributes.Length = (uint)Marshal.SizeOf(typeof(O));
+            uint status = LsaOpenPolicy(ref system, ref attributes, 0x0811, out policy);
+            if (status != 0) throw new Win32Exception((int)status);
+            byte[] bytes = Encoding.Unicode.GetBytes(right);
+            buffer = Marshal.AllocHGlobal(bytes.Length + 2);
+            Marshal.Copy(bytes, 0, buffer, bytes.Length);
+            Marshal.WriteInt16(buffer, bytes.Length, 0);
+            U value = new U();
+            value.Length = (ushort)bytes.Length;
+            value.MaximumLength = (ushort)(bytes.Length + 2);
+            value.Buffer = buffer;
+            status = revoke ? LsaRemoveAccountRights(policy, sid, false, new U[] { value }, 1) : LsaAddAccountRights(policy, sid, new U[] { value }, 1);
+            if (status != 0 && !(revoke && status == 0xC0000034u)) throw new Win32Exception((int)status);
+        } finally {
+            if (buffer != IntPtr.Zero) Marshal.FreeHGlobal(buffer);
+            if (policy != IntPtr.Zero) LsaClose(policy);
+            LocalFree(sid);
+        }
+    }
+}
+'@
+}
+function Revoke-BackupAgentRight([string] $Sid, [string] $Right) { Ensure-BackupAgentAccountRights; [BackupAgentAccountRights]::Set($Sid, $Right, $true) }
 $ErrorActionPreference = 'Stop'
 if ($Instance -and $Instance -cnotmatch '\A[a-z0-9][a-z0-9-]{0,15}\z') { throw 'Instance must be 1-16 lowercase letters, digits or hyphens and start with a letter or digit.' }
 $suffix = if ($Instance) { "-$Instance" } else { '' }
@@ -75,6 +122,8 @@ if ($service) {
     $service.Dispose()
     & sc.exe delete $ServiceName | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Windows Service removal failed.' }
+    try { Revoke-BackupAgentRight ((New-Object Security.Principal.NTAccount "NT SERVICE\$ServiceName").Translate([Security.Principal.SecurityIdentifier]).Value) 'SeBackupPrivilege' }
+    catch { Write-Warning "The SeBackupPrivilege right of NT SERVICE\$ServiceName could not be removed; check local security policy." }
 }
 if ([Diagnostics.EventLog]::SourceExists($ServiceName)) { Remove-EventLog -Source $ServiceName }
 if ($RemoveIdentity) {

@@ -9,6 +9,9 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 AgentMtlsPasswordFile.Install();
+#if AGENT_PLATFORM_WINDOWS
+if (OperatingSystem.IsWindows()) BackupPlatform.BackupProviders.FileSystem.WindowsBackupAccess.SetEnabled(true);
+#endif
 if (args.Length >= 2 && args[0] == "--exec-unprivileged")
 {
     if (OperatingSystem.IsWindows() || !ClearAmbientCapabilities())
