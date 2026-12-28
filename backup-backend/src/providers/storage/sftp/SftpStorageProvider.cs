@@ -9,7 +9,11 @@ using Renci.SshNet.Sftp;
 
 namespace BackupPlatform.StorageProviders.Sftp;
 
-public sealed class SftpStorageProvider : IStorageProvider
+public sealed record SftpFolderEntry(string Name, string Path, bool CanOpen);
+
+public sealed record SftpFolderListing(string LoginFolder, string CurrentFolder, string ResolvedBaseDirectory, IReadOnlyList<SftpFolderEntry> Entries, bool Truncated);
+
+public sealed class SftpStorageProvider : IStorageProvider, IDefaultFolderProvider
 {
     public static StorageProviderId ProviderId { get; } = new("sftp");
 
@@ -20,6 +24,7 @@ public sealed class SftpStorageProvider : IStorageProvider
         StorageCapabilityIds.Resume,
         StorageCapabilityIds.VerifyAbsence
     ]);
+    public const int MaximumFolderEntries = 500;
 
     private const int StreamBufferSize = 64 * 1024;
     private const int CheckpointIntervalBytes = 8 * 1024 * 1024;
@@ -29,6 +34,8 @@ public sealed class SftpStorageProvider : IStorageProvider
     private readonly SftpNetworkOptions _network;
     private readonly SftpPathResolver _pathResolver;
     private readonly SftpSessionManager _sessionManager;
+    private readonly SemaphoreSlim _baseGate = new(1, 1);
+    private volatile string? _resolvedBaseDirectory;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _keyedLocks = new(StringComparer.Ordinal);
 
     public SftpStorageProvider(
@@ -52,6 +59,137 @@ public sealed class SftpStorageProvider : IStorageProvider
     public StorageTopology Topology => StorageTopology.BackendRelayed;
 
     public StorageCapabilities Capabilities => SftpCapabilities;
+    public async Task<string> GetResolvedBaseDirectoryAsync(CancellationToken cancellationToken)
+    {
+        await EnsureBaseDirectoryAsync(cancellationToken).ConfigureAwait(false);
+        return _resolvedBaseDirectory!;
+    }
+
+    private async Task<string> ResolveCheckedRemotePathAsync(StorageObjectKey key, CancellationToken cancellationToken)
+    {
+        await EnsureBaseDirectoryAsync(cancellationToken).ConfigureAwait(false);
+        return _pathResolver.ResolveCheckedRemotePath(key);
+    }
+
+    private async Task EnsureBaseDirectoryAsync(CancellationToken cancellationToken)
+    {
+        if (_resolvedBaseDirectory is not null) return;
+        await _baseGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_resolvedBaseDirectory is not null) return;
+            string resolved;
+            if (!string.IsNullOrWhiteSpace(_options.RemoteBaseDirectory))
+            {
+                resolved = SftpConfiguration.NormalizeRemoteBaseDirectory(_options.RemoteBaseDirectory);
+            }
+            else
+            {
+                var loginFolder = await _sessionManager.ResolveLoginFolderAsync(cancellationToken).ConfigureAwait(false);
+                resolved = SftpConfiguration.ResolveRemoteBaseDirectory(null, loginFolder);
+            }
+            _pathResolver.SetRemoteBaseDirectory(resolved);
+            _resolvedBaseDirectory = resolved;
+        }
+        finally { _baseGate.Release(); }
+    }
+    public async Task<string> EnsureDefaultFolderAsync(CancellationToken cancellationToken)
+    {
+        await EnsureBaseDirectoryAsync(cancellationToken).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(_options.RemoteBaseDirectory)) return _resolvedBaseDirectory!;
+        var resolved = _resolvedBaseDirectory!;
+        var parent = resolved[..^SftpConfiguration.DefaultFolderName.Length].TrimEnd('/');
+        if (parent.Length == 0) parent = "/";
+        try { await CreateFolderAsync(parent, SftpConfiguration.DefaultFolderName, cancellationToken).ConfigureAwait(false); }
+        catch (StorageException ex) when (ex.Kind == StorageFailureKind.AlreadyExists) { }
+        return resolved;
+    }
+
+    public async Task<SftpFolderListing> ListFoldersAsync(string folder, CancellationToken cancellationToken)
+    {
+        await EnsureBaseDirectoryAsync(cancellationToken).ConfigureAwait(false);
+        var normalized = SftpConfiguration.NormalizeFolderPath(folder);
+        using var client = await _sessionManager.CreateConnectedClientAsync(cancellationToken).ConfigureAwait(false);
+        var loginFolder = await ReadLoginFolderAsync(client, cancellationToken).ConfigureAwait(false);
+        var entries = new List<SftpFolderEntry>();
+        var truncated = false;
+        try
+        {
+            await foreach (var item in client.ListDirectoryAsync(normalized, cancellationToken).ConfigureAwait(false))
+            {
+                if (item.Name is "." or ".." || !item.IsDirectory || item.IsSymbolicLink) continue;
+                if (entries.Count == MaximumFolderEntries) { truncated = true; break; }
+                var path = normalized == "/" ? "/" + item.Name : normalized + "/" + item.Name;
+                var canOpen = item.OwnerCanExecute || item.GroupCanExecute || item.OthersCanExecute;
+                entries.Add(new SftpFolderEntry(item.Name, path, canOpen));
+            }
+        }
+        catch (SftpPathNotFoundException ex)
+        {
+            throw new StorageException(StorageFailureKind.NotFound, "SFTP folder does not exist.", ex);
+        }
+        catch (SftpPermissionDeniedException ex)
+        {
+            throw new StorageException(StorageFailureKind.AccessDenied, "SFTP folder cannot be listed.", ex);
+        }
+        catch (Exception ex) when (ex is not StorageException and not OperationCanceledException)
+        {
+            throw SftpExceptionMapper.Map(ex, "Failed to list SFTP folders.");
+        }
+        return new SftpFolderListing(loginFolder, normalized, _resolvedBaseDirectory!, entries, truncated);
+    }
+
+    public async Task<SftpFolderEntry> CreateFolderAsync(string parent, string name, CancellationToken cancellationToken)
+    {
+        await EnsureBaseDirectoryAsync(cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrEmpty(name) || name.Contains('/'))
+            throw new ArgumentException("SFTP folder name must be a single segment.", nameof(name));
+        var normalizedParent = SftpConfiguration.NormalizeFolderPath(parent);
+        var path = SftpConfiguration.NormalizeFolderPath(normalizedParent == "/" ? "/" + name : normalizedParent + "/" + name);
+        using var client = await _sessionManager.CreateConnectedClientAsync(cancellationToken).ConfigureAwait(false);
+        var current = string.Empty;
+        foreach (var segment in (normalizedParent == "/" ? string.Empty : normalizedParent).Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            current += "/" + segment;
+            try
+            {
+                var attrs = await client.GetAttributesAsync(current, cancellationToken).ConfigureAwait(false);
+                if (attrs.IsSymbolicLink) throw new StorageException(StorageFailureKind.AccessDenied, "SFTP folder path traverses a symbolic link.");
+            }
+            catch (SftpPathNotFoundException ex)
+            {
+                throw new StorageException(StorageFailureKind.NotFound, "SFTP parent folder does not exist.", ex);
+            }
+        }
+        try
+        {
+            await client.CreateDirectoryAsync(path, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SftpPermissionDeniedException ex)
+        {
+            throw new StorageException(StorageFailureKind.AccessDenied, "SFTP folder cannot be created.", ex);
+        }
+        catch (Exception ex) when (ex is not StorageException and not OperationCanceledException)
+        {
+            try
+            {
+                var attrs = await client.GetAttributesAsync(path, cancellationToken).ConfigureAwait(false);
+                if (attrs.IsDirectory) throw new StorageException(StorageFailureKind.AlreadyExists, "SFTP folder already exists.");
+            }
+            catch (SftpPathNotFoundException) { }
+            throw SftpExceptionMapper.Map(ex, "Failed to create SFTP folder.");
+        }
+        return new SftpFolderEntry(name, path, true);
+    }
+
+    private static async Task<string> ReadLoginFolderAsync(SftpClient client, CancellationToken cancellationToken)
+    {
+        await foreach (var item in client.ListDirectoryAsync(".", cancellationToken).ConfigureAwait(false))
+        {
+            if (item.Name == "." && !string.IsNullOrWhiteSpace(item.FullName)) return SftpSessionManager.Canonicalize(item.FullName);
+        }
+        throw new StorageException(StorageFailureKind.Io, "SFTP server did not report the login folder.");
+    }
 
     public async Task<StorageObjectMetadata> PutAsync(
         StorageObjectKey key,
@@ -76,7 +214,7 @@ public sealed class SftpStorageProvider : IStorageProvider
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        var finalRemotePath = _pathResolver.ResolveCheckedRemotePath(key);
+        var finalRemotePath = await ResolveCheckedRemotePathAsync(key, cancellationToken).ConfigureAwait(false);
         var tempRemotePath = SftpPathResolver.DeterministicTempPath(finalRemotePath);
 
         var keyLock = _keyedLocks.GetOrAdd(finalRemotePath, _ => new SemaphoreSlim(1, 1));
@@ -281,7 +419,7 @@ public sealed class SftpStorageProvider : IStorageProvider
         ArgumentNullException.ThrowIfNull(key);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var finalRemotePath = _pathResolver.ResolveCheckedRemotePath(key);
+        var finalRemotePath = await ResolveCheckedRemotePathAsync(key, cancellationToken).ConfigureAwait(false);
         using var client = await _sessionManager.CreateConnectedClientAsync(cancellationToken).ConfigureAwait(false);
 
         try
@@ -304,7 +442,7 @@ public sealed class SftpStorageProvider : IStorageProvider
         ArgumentNullException.ThrowIfNull(key);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var finalRemotePath = _pathResolver.ResolveCheckedRemotePath(key);
+        var finalRemotePath = await ResolveCheckedRemotePathAsync(key, cancellationToken).ConfigureAwait(false);
         using var client = await _sessionManager.CreateConnectedClientAsync(cancellationToken).ConfigureAwait(false);
 
         try
@@ -340,7 +478,7 @@ public sealed class SftpStorageProvider : IStorageProvider
         ArgumentNullException.ThrowIfNull(expected);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var finalRemotePath = _pathResolver.ResolveCheckedRemotePath(key);
+        var finalRemotePath = await ResolveCheckedRemotePathAsync(key, cancellationToken).ConfigureAwait(false);
         using var client = await _sessionManager.CreateConnectedClientAsync(cancellationToken).ConfigureAwait(false);
 
         return await VerifyInternalAsync(client, key, finalRemotePath, expected, cancellationToken).ConfigureAwait(false);
@@ -351,7 +489,7 @@ public sealed class SftpStorageProvider : IStorageProvider
         ArgumentNullException.ThrowIfNull(key);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var finalRemotePath = _pathResolver.ResolveCheckedRemotePath(key);
+        var finalRemotePath = await ResolveCheckedRemotePathAsync(key, cancellationToken).ConfigureAwait(false);
         var client = await _sessionManager.CreateConnectedClientAsync(cancellationToken).ConfigureAwait(false);
 
         try
@@ -383,7 +521,7 @@ public sealed class SftpStorageProvider : IStorageProvider
         ArgumentNullException.ThrowIfNull(key);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var finalRemotePath = _pathResolver.ResolveCheckedRemotePath(key);
+        var finalRemotePath = await ResolveCheckedRemotePathAsync(key, cancellationToken).ConfigureAwait(false);
         var keyLock = _keyedLocks.GetOrAdd(finalRemotePath, _ => new SemaphoreSlim(1, 1));
         await keyLock.WaitAsync(cancellationToken).ConfigureAwait(false);
 
@@ -440,7 +578,7 @@ public sealed class SftpStorageProvider : IStorageProvider
         if (providerState != CheckpointState)
             throw new StorageException(StorageFailureKind.InvalidConfiguration, "Invalid retained upload identity.");
 
-        var finalRemotePath = _pathResolver.ResolveCheckedRemotePath(key);
+        var finalRemotePath = await ResolveCheckedRemotePathAsync(key, cancellationToken).ConfigureAwait(false);
         var keyLock = _keyedLocks.GetOrAdd(finalRemotePath, _ => new SemaphoreSlim(1, 1));
         await keyLock.WaitAsync(cancellationToken).ConfigureAwait(false);
 

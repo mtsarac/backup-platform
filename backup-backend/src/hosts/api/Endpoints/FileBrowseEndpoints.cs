@@ -83,9 +83,7 @@ public static class FileBrowseEndpoints
             new Dictionary<string, object?>
             {
                 ["computer"] = agent.Agent.HostName,
-                ["name"] = name,
-                ["reference"] = request.Reference,
-                ["relativePath"] = relativePath
+                ["reference"] = request.Reference
             }));
         await context.SaveChangesAsync(cancellationToken);
         if (status.Status == "pending")

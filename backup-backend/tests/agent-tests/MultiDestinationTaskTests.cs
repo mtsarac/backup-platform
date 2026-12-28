@@ -295,17 +295,17 @@ public sealed class MultiDestinationTaskTests
     }
 
     [Fact]
-    public async Task Direct_destination_creates_agent_direct_provider_and_fails_closed_if_remote_base_directory_missing()
+    public async Task Direct_sftp_without_remote_base_directory_still_denies_metadata_addresses()
     {
         using var handler = new FakeHttpHandler();
         handler.Respond = (_, _) => Task.FromResult(FakeHttpHandler.Json(HttpStatusCode.OK, """
             {
                 "providerType": "sftp",
-                "host": "sftp.test",
+                "host": "169.254.169.254",
                 "port": 22,
                 "username": "user",
                 "authenticationType": "password",
-                "hostKeyFingerprint": "SHA256:abc",
+                "hostKeyFingerprint": "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
                 "password": "pass"
             }
             """));
@@ -322,8 +322,7 @@ public sealed class MultiDestinationTaskTests
 
         Assert.Equal(StorageTopology.AgentDirect, provider.Topology);
         var failure = await Assert.ThrowsAsync<StorageException>(() => provider.GetMetadataAsync(new StorageObjectKey("a/b"), default));
-        Assert.Equal(StorageFailureKind.InvalidConfiguration, failure.Kind);
-        Assert.Contains("remote base directory", failure.Message);
+        Assert.Equal(StorageFailureKind.NetworkDenied, failure.Kind);
     }
 
     [Fact]

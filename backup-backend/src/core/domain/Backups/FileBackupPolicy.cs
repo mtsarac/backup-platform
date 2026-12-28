@@ -14,16 +14,29 @@ public sealed record FileBackupPolicy
         foreach (var path in Paths) ValidatePath(path, allowRoot: true);
         foreach (var pattern in Includes.Concat(Excludes))
         {
-            ValidatePath(pattern, allowRoot: false);
+            ValidatePath(pattern, allowRoot: false, allowEscapes: true);
         }
         return this;
     }
 
-    public static void ValidatePath(string path, bool allowRoot)
+    public static void ValidatePath(string path, bool allowRoot, bool allowEscapes = false)
     {
         if (allowRoot && path == ".") return;
-        if (string.IsNullOrWhiteSpace(path) || path.Length > 1024 || path.StartsWith('/') || path.Contains('\\') || path.Contains(':') || path.Any(char.IsControl)
+        if (string.IsNullOrWhiteSpace(path) || path.Length > 1024 || path.StartsWith('/') || path.Contains(':') || path.Any(char.IsControl)
+            || (!allowEscapes && path.Contains('\\'))
+            || (allowEscapes && !IsValidEscapedPattern(path))
             || path.Split('/').Any(part => part is "" or "." or "..")) throw new ArgumentException("File paths and filters must be confined relative forward-slash paths.");
+    }
+
+    public static bool IsValidEscapedPattern(string pattern)
+    {
+        for (var index = 0; index < pattern.Length; index++)
+        {
+            if (pattern[index] != '\\') continue;
+            if (index + 1 >= pattern.Length || pattern[index + 1] is not ('*' or '?' or '[' or ']' or '\\')) return false;
+            index++;
+        }
+        return true;
     }
 
     public bool Equals(FileBackupPolicy? other) => other is not null && SymlinkPolicy == other.SymlinkPolicy

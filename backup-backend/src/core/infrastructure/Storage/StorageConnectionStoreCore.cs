@@ -246,6 +246,16 @@ internal sealed class StorageConnectionStoreCore(Func<TenantId?, PlatformDbConte
         return new(StorageConnectionOutcome.Changed, record);
     }
 
+    internal async Task RecordSftpFolderCreatedAsync(Guid id, TenantId tenantId, StorageActor actor, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var tenantContext = open(tenantId);
+        await using var transaction = await tenantContext.Database.BeginTransactionAsync(cancellationToken);
+        var context = tenantContext.PlatformSide();
+        context.RecordAudit(Audit(now, actor, StorageConnectionAuditActions.SftpFolderCreated, tenantId, id, new Dictionary<string, object?>()));
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     private static async Task<bool> HasReferencesAsync(PlatformDbContext context, TenantId owner, Guid id, CancellationToken cancellationToken)
     {
         if (await context.BackupReplicas.AnyAsync(replica => replica.TenantId == owner && replica.StorageConnectionId == id, cancellationToken))

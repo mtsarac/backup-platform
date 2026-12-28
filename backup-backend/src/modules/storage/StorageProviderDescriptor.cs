@@ -105,7 +105,7 @@ public static class BuiltInStorageProviders
             new("port", "Port", StorageFieldKind.Number, false, 5),
             new("username", "Username", StorageFieldKind.Text, true, 128),
             new("authenticationType", "Authentication type", StorageFieldKind.Text, true, 16),
-            new("remoteBaseDirectory", "Remote base directory", StorageFieldKind.Text, true, 512),
+            new("remoteBaseDirectory", "Remote base directory", StorageFieldKind.Text, false, 512),
             new("hostKeyFingerprint", "SSH host key fingerprint (SHA256)", StorageFieldKind.Text, true, 64)
         ],
         [new("password", "Password", false), new("privateKey", "SSH private key", false), new("passphrase", "Private key passphrase", false)],

@@ -28,4 +28,8 @@ internal sealed class StorageConnectionStoreFacade(DbContextOptions<PlatformDbCo
         For(tenantScope).MutateAsync(id, tenantScope, mutation, actor, now, cancellationToken);
     public Task<StorageConnectionResult> DeleteAsync(Guid id, TenantId? tenantScope, StorageActor actor, DateTimeOffset now, CancellationToken cancellationToken) =>
         For(tenantScope).DeleteAsync(id, tenantScope, actor, now, cancellationToken);
+
+    public Task RecordSftpFolderCreatedAsync(Guid id, TenantId tenantId, StorageActor actor, DateTimeOffset now, CancellationToken cancellationToken) =>
+        new PostgreSqlStorageConnectionStore(options, new MutableTenantContext(tenantId), _time, NullLogger<PostgreSqlStorageConnectionStore>.Instance)
+            .RecordSftpFolderCreatedAsync(id, tenantId, actor, now, cancellationToken);
 }

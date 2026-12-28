@@ -31,4 +31,7 @@ public sealed class PostgreSqlStorageConnectionStore(
 
     public Task<StorageConnectionResult> DeleteAsync(Guid id, TenantId? tenantScope, StorageActor actor, DateTimeOffset now, CancellationToken cancellationToken) =>
         core.DeleteAsync(id, Scoped(tenantScope), actor, now, cancellationToken);
+
+    public Task RecordSftpFolderCreatedAsync(Guid id, TenantId tenantId, StorageActor actor, DateTimeOffset now, CancellationToken cancellationToken) =>
+        core.RecordSftpFolderCreatedAsync(id, tenantId, actor, now, cancellationToken);
 }

@@ -1,3 +1,4 @@
+
 using System.Security.Cryptography;
 using BackupPlatform.Agent.Core.Backup;
 using BackupPlatform.BackupProviders.Abstractions.Database;
@@ -143,7 +144,7 @@ public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver crede
             if (files.Paths is null || files.Paths.Count is < 1 or > 256 || files.Includes is null || files.Excludes is null || files.Includes.Count > 256 || files.Excludes.Count > 256
                 || files.SymlinkPolicy is not ("Skip" or "Preserve")) throw new ArgumentException("Invalid file selection.");
             foreach (var path in files.Paths) ValidateRelativePath(path, allowRoot: true);
-            foreach (var pattern in files.Includes.Concat(files.Excludes)) ValidateRelativePath(pattern, allowRoot: false);
+            foreach (var pattern in files.Includes.Concat(files.Excludes)) ValidateRelativePath(pattern, allowRoot: false, allowEscapes: true);
         }
         else if (configuration.Files is not null) throw new ArgumentException("File selection is not valid for a database backup.");
 
@@ -185,11 +186,24 @@ public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver crede
             throw new ArgumentException("Authentication requires either integrated security or a named local credential.");
         }
     }
-    private static void ValidateRelativePath(string path, bool allowRoot)
+    private static void ValidateRelativePath(string path, bool allowRoot, bool allowEscapes = false)
     {
         if (allowRoot && path == ".") return;
-        if (string.IsNullOrWhiteSpace(path) || path.Length > 1024 || path.StartsWith('/') || path.Contains('\\') || path.Contains(':') || path.Any(char.IsControl)
+        if (string.IsNullOrWhiteSpace(path) || path.Length > 1024 || path.StartsWith('/') || path.Contains(':') || path.Any(char.IsControl)
+            || (!allowEscapes && path.Contains('\\'))
+            || (allowEscapes && !IsValidEscapedPattern(path))
             || path.Split('/').Any(part => part is "" or "." or "..")) throw new ArgumentException("File paths and filters must be confined relative forward-slash paths.");
+    }
+
+    private static bool IsValidEscapedPattern(string pattern)
+    {
+        for (var index = 0; index < pattern.Length; index++)
+        {
+            if (pattern[index] != '\\') continue;
+            if (index + 1 >= pattern.Length || pattern[index + 1] is not ('*' or '?' or '[' or ']' or '\\')) return false;
+            index++;
+        }
+        return true;
     }
 
     internal static bool HasValidAuthentication(bool integratedSecurity, string? credentialReference) =>

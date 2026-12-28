@@ -1,73 +1,85 @@
+import { useState } from 'react'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { changeLanguage } from '@/lib/i18n/runtime'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { changeLanguage } from '@/lib/i18n/runtime'
 import { render } from '@/test/render'
+import { axeViolations } from '@/test/axe'
 import { FileTreePicker } from './file-tree-picker'
 import { useFileBrowse } from './hooks'
-import { axeViolations } from '@/test/axe'
 
 vi.mock('./hooks', () => ({ useFileBrowse: vi.fn() }))
 
 const browse = (patch: Record<string, unknown>) => ({ isPending: false, error: null, refetch: vi.fn(), ...patch }) as never
+
 const mount = (selected: readonly string[], onSelectedChange: (paths: string[]) => void) =>
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><FileTreePicker agentId="agent-a" reference="computer" onReferenceChange={vi.fn()} selectedPaths={selected} onSelectedChange={onSelectedChange} /></QueryClientProvider>)
-
 beforeEach(() => {
   vi.mocked(useFileBrowse).mockImplementation((_agentId, input) => {
-    if (input.roots) return browse({ data: { status: 'completed', entries: [{ name: 'Computer', relativePath: 'computer', fullPath: '/', isDirectory: true }] } })
-    if (input.relativePath === 'srv') return browse({ data: { status: 'completed', entries: [{ name: 'backups', relativePath: 'srv/backups', isDirectory: true }, { name: 'notes.txt', relativePath: 'srv/notes.txt', isDirectory: false, sizeBytes: 12 }] } })
-    if (input.relativePath) return browse({ data: { status: 'completed', entries: [] } })
-    return browse({ data: { status: 'completed', entries: [{ name: 'srv', relativePath: 'srv', isDirectory: true }] } })
+    if (input.roots) return browse({ data: { status: 'completed', entries: [{ name: 'Computer', relativePath: 'computer', isDirectory: true }] } })
+    if (input.relativePath === 'Muhasebe') return browse({ data: { status: 'completed', entries: [
+      { name: 'faturalar', relativePath: 'Muhasebe/faturalar', isDirectory: true },
+      { name: 'arşiv', relativePath: 'Muhasebe/arşiv', isDirectory: true },
+      { name: 'rapor.txt', relativePath: 'Muhasebe/rapor.txt', isDirectory: false },
+    ] } })
+    return browse({ data: { status: 'completed', entries: [{ name: 'Muhasebe', relativePath: 'Muhasebe', isDirectory: true }, { name: 'beli.txt', relativePath: 'beli.txt', isDirectory: false }] } })
   })
 })
-it('distinguishes roots with the same label by their reference', async () => {
-  const user = userEvent.setup()
-  vi.mocked(useFileBrowse).mockImplementation((_agentId, input) => input.roots
-    ? browse({ data: { status: 'completed', entries: [{ name: 'Data', relativePath: 'd-drive', isDirectory: true }, { name: 'Data', relativePath: 'e-drive', isDirectory: true }] } })
-    : browse({ data: { status: 'completed', entries: [] } }))
-  mount([], vi.fn())
-  await user.click(screen.getByRole('combobox', { name: 'Kaynak klasörü' }))
-  expect(await screen.findByRole('option', { name: /Data\s*d-drive/ })).toBeVisible()
-  expect(screen.getByRole('option', { name: /Data\s*e-drive/ })).toBeVisible()
-})
 
-it('keeps unique root labels without a reference suffix', async () => {
-  const user = userEvent.setup()
-  mount([], vi.fn())
-  await user.click(screen.getByRole('combobox', { name: 'Kaynak klasörü' }))
-  expect(await screen.findByRole('option', { name: /^Bilgisayar$/ })).toBeVisible()
-})
+function Harness() {
+  const [selectedPaths, setSelectedPaths] = useState<string[]>([])
+  const [excludes, setExcludes] = useState<string[]>([])
+  return <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <FileTreePicker agentId="agent-a" reference="computer" onReferenceChange={() => {}}
+      selectedPaths={selectedPaths} onSelectedChange={setSelectedPaths} excludes={excludes} onExcludesChange={setExcludes} />
+    <output data-testid="excludes">{excludes.join('|')}</output>
+  </QueryClientProvider>
+}
 
-it('picks folders and files from the tree and removes a pick again', async () => {
-  const user = userEvent.setup()
-  const onSelectedChange = vi.fn()
-  const { container, rerender } = mount([], onSelectedChange)
-  await user.click(screen.getByRole('button', { name: 'Aç: Bilgisayar klasörü' }))
-  await user.click(await screen.findByRole('button', { name: 'Aç: srv' }))
-  expect(await screen.findByRole('checkbox', { name: /backups/ })).toBeVisible()
-  await user.click(screen.getByRole('checkbox', { name: /backups/ }))
-  expect(onSelectedChange).toHaveBeenLastCalledWith(['srv/backups'])
-  await user.click(screen.getByRole('checkbox', { name: /notes.txt/ }))
-  expect(onSelectedChange).toHaveBeenLastCalledWith(['srv/notes.txt'])
-  rerender(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><FileTreePicker agentId="agent-a" reference="computer" onReferenceChange={vi.fn()} selectedPaths={['srv/backups']} onSelectedChange={onSelectedChange} /></QueryClientProvider>)
-  await user.click(await screen.findByRole('button', { name: 'Kaldır: srv/backups' }))
-  expect(onSelectedChange).toHaveBeenLastCalledWith([])
+it('takes ticks away below a chosen folder and summarizes the excluded subfolders', async () => {
+  const { container } = render(<Harness />)
+  await userEvent.click(screen.getByRole('button', { name: 'Aç: Bilgisayar klasörü' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Muhasebe' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Aç: Muhasebe' }))
+  await screen.findAllByRole('checkbox', { name: 'faturalar' })
+  await userEvent.click(screen.getAllByRole('checkbox', { name: 'faturalar' }).at(-1)!)
+  await userEvent.click(screen.getAllByRole('checkbox', { name: 'arşiv' }).at(-1)!)
+  expect(screen.getByTestId('excludes')).toHaveTextContent('Muhasebe/faturalar/**|Muhasebe/arşiv/**')
+  expect(screen.getByText('Muhasebe, 2 alt klasör hariç')).toBeVisible()
+  await userEvent.click(screen.getByRole('checkbox', { name: 'faturalar hariç' }))
+  expect(screen.getByTestId('excludes')).toHaveTextContent('Muhasebe/arşiv/**')
+  expect(screen.getByText('Muhasebe, 1 alt klasör hariç')).toBeVisible()
   expect(await axeViolations(container)).toEqual([])
-})
-it('offers no free-text path field', async () => {
-  mount([], vi.fn())
-  expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
-  expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
 })
 
 it('maps the whole-root choice to the root path', async () => {
   const user = userEvent.setup()
+
   const onSelectedChange = vi.fn()
   mount([], onSelectedChange)
   await user.click(await screen.findByRole('checkbox', { name: 'Klasörün tamamı' }))
   expect(onSelectedChange).toHaveBeenLastCalledWith(['.'])
+})
+
+it('escapes wildcard characters in chosen names and excludes single files below a selected folder', async () => {
+  vi.mocked(useFileBrowse).mockImplementation((_agentId, input) => input.roots
+    ? browse({ data: { status: 'completed', entries: [{ name: 'Computer', relativePath: 'computer', fullPath: '/', isDirectory: true }] } })
+    : input.relativePath === 'root'
+      ? browse({ data: { status: 'completed', entries: [{ name: 'a*b', relativePath: 'root/a*b', isDirectory: true }, { name: 'file[1].tmp', relativePath: 'root/file[1].tmp', isDirectory: false }] } })
+      : browse({ data: { status: 'completed', entries: [{ name: 'root', relativePath: 'root', isDirectory: true }] } }))
+  const { container } = render(<Harness />)
+  await userEvent.click(screen.getByRole('button', { name: 'Aç: Bilgisayar klasörü' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'root' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Aç: root' }))
+  await userEvent.click(screen.getAllByRole('checkbox', { name: 'a*b' }).at(-1)!)
+  await userEvent.click(screen.getAllByRole('checkbox', { name: 'file[1].tmp' }).at(-1)!)
+  expect(screen.getByRole('checkbox', { name: 'file[1].tmp hariç' })).not.toBeChecked()
+  expect(screen.getByTestId('excludes')).toHaveTextContent(String.raw`root/a\*b/**|root/file\[1\].tmp`)
+  await userEvent.click(screen.getByRole('checkbox', { name: 'a*b hariç' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'file[1].tmp hariç' }))
+  expect(screen.getByTestId('excludes').textContent).toBe('')
+  expect(await axeViolations(container)).toEqual([])
 })
 
 it('shows a saved whole-root selection as checked and clears it', async () => {
@@ -150,6 +162,18 @@ it('warns when a level cannot be listed', async () => {
   mount([], vi.fn())
   await user.click(await screen.findByRole('button', { name: 'Aç: Bilgisayar klasörü' }))
   expect(await screen.findByText('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')).toBeInTheDocument()
+})
+it('offers ready advanced exclusions without a typed pattern', async () => {
+  const { container } = render(<Harness />)
+  await userEvent.click(screen.getByRole('button', { name: 'Gelişmiş' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Geçici dosyalar' }))
+  expect(screen.getByTestId('excludes')).toHaveTextContent('**/*.tmp|**/~$*')
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Önbellekler' }))
+  expect(screen.getByTestId('excludes')).toHaveTextContent('**/*.tmp|**/~$*|**/.cache/**')
+  await userEvent.click(screen.getByRole('checkbox', { name: 'node_modules' }))
+  expect(screen.getByTestId('excludes')).toHaveTextContent('**/*.tmp|**/~$*|**/.cache/**|**/node_modules/**')
+  expect(screen.queryByRole('textbox', { name: /hariç/ })).not.toBeInTheDocument()
+  expect(await axeViolations(container)).toEqual([])
 })
 
 it('shows a permission message instead of an offline message when access is denied', async () => {

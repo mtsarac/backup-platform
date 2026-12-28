@@ -166,6 +166,12 @@ internal sealed class InMemoryStorageConnectionStore(EventLog? log = null) : ISt
         return Task.FromResult(new StorageConnectionResult(StorageConnectionOutcome.Changed, Record(connection)));
     }
 
+    public Task RecordSftpFolderCreatedAsync(Guid id, TenantId tenantId, StorageActor actor, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        Audit.Add(new CapturedAudit(id, tenantId, StorageConnectionAuditActions.SftpFolderCreated, new Dictionary<string, object?>(), actor.Kind, false));
+        return Task.CompletedTask;
+    }
+
     private StorageConnection? Locate(Guid id, TenantId? tenantScope) =>
         _connections.TryGetValue(id, out var connection) && (tenantScope is null || connection.TenantId == tenantScope) ? connection : null;
 

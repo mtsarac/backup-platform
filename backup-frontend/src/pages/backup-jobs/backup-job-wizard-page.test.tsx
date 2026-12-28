@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { BackupJobWizardPage } from './backup-job-wizard-page'
 import { saveBackupJob } from '@/features/backup-jobs/api'
 import { ApiError } from '@/lib/api/client'
-import { createTenantConnection, getTenantConnections, getTenantProviders, testTenantConnection } from '@/features/storage-connections/api'
+import { createTenantConnection, getTenantConnections, getTenantProviders, testTenantConnection , getSftpFolders } from '@/features/storage-connections/api'
 import { dialogCatalog, dialogConnection, passedTest } from '@/test/wizard-dialog-fixtures'
 import { catalog, makeConnection, makeManaged } from '@/features/storage-connections/test-fixtures'
 import { getAgents } from '@/features/agents/api'
@@ -112,6 +112,7 @@ beforeEach(() => {
   vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection(), makeManaged()] })
   vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
   vi.mocked(getTenantProviders).mockResolvedValue({ items: catalog })
+  vi.mocked(getSftpFolders).mockResolvedValue({ loginFolder: '/home/ali', currentFolder: '/', resolvedBaseDirectory: '/home/ali/backup-platform', truncated: false, entries: [] })
 })
 describe('iş formu', () => {
   const pinned = {
@@ -958,7 +959,6 @@ describe('destination creation through the real dialog', () => {
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByLabelText('Sunucu adresi'), 'sftp.example.com')
     await user.type(within(dialog).getByLabelText('Kullanıcı adı'), 'backup')
-    await user.type(within(dialog).getByLabelText('Yedeklerin saklanacağı klasör'), '/backups')
     await user.type(within(dialog).getByLabelText('Sunucunun güvenlik parmak izi (SHA256)'), 'SHA256:trusted')
     await user.type(within(dialog).getByLabelText('Parola'), 'secret')
     await user.click(within(dialog).getByRole('button', { name: 'Bağlantıyı ekle' }))
