@@ -155,7 +155,8 @@ internal sealed class DownloadStoreCore(Func<TenantId?, PlatformDbContext> open,
             if (busy) return null;
         }
         var session = await LockSessionAsync(context, sessionId, cancellationToken);
-        if (session is null || (transition.ExpectedAgentId is { } expectedAgent && session.AgentId != expectedAgent)) return null;
+        if (session is null || (transition.ExpectedAgentId is { } expectedAgent && session.AgentId != expectedAgent) ||
+            (transition.ExpectedReplicaId is { } expectedReplica && session.ReplicaId != expectedReplica)) return null;
         if (requiresActiveAuthorization)
         {
             if (session.ShareId is { } shareId)

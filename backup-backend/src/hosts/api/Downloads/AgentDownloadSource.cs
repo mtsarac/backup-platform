@@ -44,13 +44,19 @@ public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConne
         if (sessions.Any(session => session.LeaseOwner is not null && session.LeaseExpiresAt > time.GetUtcNow())) return null;
         foreach (var session in sessions)
         {
-            if (session.LeaseOwner is not null || await ValidateAsync(agent, session, cancellationToken) is null) continue;
+            if (session.LeaseOwner is not null || await ResolveSourceAsync(agent, session, cancellationToken) is not { } source) continue;
+            var (artifact, replica) = source;
+            if (replica.VerificationState != "Verified")
+            {
+                if (session.IsAutomaticReplica && replica.VerificationMethod is BackupReplica.MissingVerificationMethod or BackupReplica.DamagedVerificationMethod)
+                    await SwitchOrFailAsync(session, replica.VerificationMethod == BackupReplica.DamagedVerificationMethod
+                        ? DownloadAgentFailureCodes.IntegrityMismatch : DownloadAgentFailureCodes.SourceMissing, cancellationToken);
+                continue;
+            }
             var owner = Guid.NewGuid();
             var claimed = await store.TransitionAsync(session.Id, new DownloadTransition(DownloadState.Preparing, DownloadState.Preparing,
-                null, owner.ToString("D"), time.GetUtcNow(), LeaseDuration, ExpectedAgentId: agent.AgentId.Value), cancellationToken);
+                null, owner.ToString("D"), time.GetUtcNow(), LeaseDuration, ExpectedAgentId: agent.AgentId.Value, ExpectedReplicaId: replica.Id), cancellationToken);
             if (claimed is null) continue;
-            var artifact = (await store.GetArtifactAsync(agent.TenantId, session.ArtifactId, cancellationToken))!;
-            var replica = artifact.Replicas.Single(item => item.Id == claimed.ReplicaId);
             return new DownloadTaskSnapshot
             {
                 SessionId = claimed.Id, TenantId = claimed.TenantId.Value, ArtifactId = claimed.ArtifactId, ReplicaId = claimed.ReplicaId,
@@ -151,10 +157,10 @@ public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConne
         var session = await store.GetAsync(agent.TenantId, sessionId, cancellationToken);
         if (session is null || session.State is not (DownloadState.Preparing or DownloadState.Streaming) || session.LeaseOwner != leaseToken.ToString("D")
             || !session.IsPinned(time.GetUtcNow())) return null;
-        return await ValidateAsync(agent, session, cancellationToken);
+        return await ResolveSourceAsync(agent, session, cancellationToken) is { Replica.VerificationState: "Verified" } ? session : null;
     }
 
-    private async Task<DownloadSession?> ValidateAsync(AgentIdentity agent, DownloadSession session, CancellationToken cancellationToken)
+    private async Task<(BackupArtifact Artifact, BackupReplica Replica)?> ResolveSourceAsync(AgentIdentity agent, DownloadSession session, CancellationToken cancellationToken)
     {
         if (session.TenantId != agent.TenantId || session.AgentId != agent.AgentId.Value) return null;
         var artifact = await store.GetArtifactAsync(agent.TenantId, session.ArtifactId, cancellationToken);
@@ -162,10 +168,10 @@ public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConne
         return artifact is not null && replica is not null && replica.TenantId == session.TenantId && replica.ArtifactId == session.ArtifactId
             && (StorageProviderTypes.AgentTransfer(replica.StorageProvider) || replica.OwningAgentId == session.AgentId && replica.ExecutionLocation == BackupStorageExecutionLocation.Agent)
             && replica.Status is not (BackupReplicaStatus.Deleting or BackupReplicaStatus.Deleted)
-            && replica.VerificationState == "Verified" && replica.StorageProvider == session.StorageProvider
+            && replica.StorageProvider == session.StorageProvider
             && replica.StorageTarget == session.StorageTarget && replica.Key == session.Key && replica.Checksum == session.Checksum
             && replica.SizeBytes == session.SizeBytes && artifact.ArtifactChecksum == session.Checksum && artifact.SizeBytes == session.SizeBytes
-            && replica.ChecksumAlgorithm == "sha256" && artifact.ChecksumAlgorithm == "sha256" ? session : null;
+            && replica.ChecksumAlgorithm == "sha256" && artifact.ChecksumAlgorithm == "sha256" ? (artifact, replica) : null;
     }
 
     private static string SafeFailure(string? failure) => failure switch

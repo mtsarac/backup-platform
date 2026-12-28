@@ -75,6 +75,11 @@ public sealed class AutomaticReplicaFallbackTests(PostgreSqlFixture fixture) : I
         var firstTask = await DownloadAgentApiTests.ClaimAsync(scenario);
         Assert.Equal("automatic-a", firstTask.GetProperty("storageKey").GetString());
         var firstLease = firstTask.GetProperty("leaseToken").GetGuid();
+        using var queuedPreparation = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads", new { });
+        Assert.Equal(HttpStatusCode.OK, queuedPreparation.StatusCode);
+        var queuedId = AgentWorld.ReadJson(queuedPreparation).GetProperty("sessionId").GetGuid();
+        var tenant = scenario.Backup.Backup.Setup.Tenant.Id;
+        Assert.Equal(firstId, (await scenario.Store().GetAsync(tenant, queuedId, default))!.ReplicaId);
         using var failed = await AgentAsync(scenario, sessionId, "complete", new { leaseToken = firstLease, status = "Failed", failureCode = DownloadAgentFailureCodes.SourceMissing });
         Assert.Equal(HttpStatusCode.NoContent, failed.StatusCode);
 
@@ -108,6 +113,10 @@ public sealed class AutomaticReplicaFallbackTests(PostgreSqlFixture fixture) : I
         });
         Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
         Assert.Equal(DownloadState.Completed, (await scenario.Store().GetAsync(scenario.Backup.Backup.Setup.Tenant.Id, sessionId, default))!.State);
+        using var pollAfterCompletion = await scenario.World.PollAsync(scenario.Backup.Agent);
+        Assert.Equal(HttpStatusCode.OK, pollAfterCompletion.StatusCode);
+        var queued = (await scenario.Store().GetAsync(tenant, queuedId, default))!;
+        Assert.Equal(secondId, queued.ReplicaId);
     }
 
     [Fact]

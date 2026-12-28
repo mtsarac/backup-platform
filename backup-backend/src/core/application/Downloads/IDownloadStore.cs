@@ -10,7 +10,8 @@ public sealed record DownloadCreateCommand(TenantId TenantId, Guid ArtifactId, G
     string? SelectedPathsJson = null, string? SelectedPathsSalt = null, bool IsAutomaticReplica = false);
 public sealed record DownloadRefusalCommand(TenantId TenantId, Guid ArtifactId, Guid UserId, Guid? ShareId, string Reason, DateTimeOffset Now, bool IsPlatformAdmin = false, Guid? SessionId = null);
 public sealed record DownloadTransition(DownloadState ExpectedState, DownloadState State, string? ExpectedOwner, string? Owner,
-    DateTimeOffset Now, TimeSpan? LeaseDuration = null, long Bytes = 0, string? FailureCode = null, long? SentBytes = null, Guid? ExpectedAgentId = null);
+    DateTimeOffset Now, TimeSpan? LeaseDuration = null, long Bytes = 0, string? FailureCode = null, long? SentBytes = null,
+    Guid? ExpectedAgentId = null, Guid? ExpectedReplicaId = null);
 
 public interface IDownloadStore
 {
