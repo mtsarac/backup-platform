@@ -143,7 +143,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         if (request.Mode == DatabaseRestoreMode.IsolatedVerification)
             return Task.FromResult(Failed("unsupported", "File archives are verified by their manifest; database verification mode does not apply."));
         return Task.FromResult(CheckRestoreTarget(CheckSource(connection, credential, request.DatabaseName, forRestore: true),
-            request.Files, null, null));
+            request.Files, null));
     }
 
     public async Task<RestoreInspectionResult> InspectBackupAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, RestoreInspectionRequest request, CancellationToken cancellationToken)
@@ -189,24 +189,10 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
     public Task<RestorePlanResult> PlanRestoreAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, RestorePlanRequest request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var folders = FilterSourceFolders(request.Inspection.SourceFolders, request.Files?.Paths);
         var report = request.Mode == DatabaseRestoreMode.IsolatedVerification ? Failed("unsupported", "Database verification mode is unavailable for file archives.")
             : CheckRestoreTarget(CheckSource(connection, credential, request.DatabaseName, forRestore: true),
-                request.Files, folders, request.Inspection.EngineDetails);
+                request.Files, request.Inspection.EngineDetails);
         return Task.FromResult(new RestorePlanResult(report, report.CanProceed ? new([], new(Instance, null, null, false, null)) : null));
-    }
-
-    private static IReadOnlyList<string>? FilterSourceFolders(IReadOnlyList<string>? sourceFolders, IReadOnlyList<string>? selectedPaths)
-    {
-        if (sourceFolders is null || selectedPaths is not { Count: > 0 }) return sourceFolders;
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        return sourceFolders.Where(folder => selectedPaths.Any(path =>
-        {
-            var normalized = path.Replace('\\', '/').Trim('/');
-            return normalized.Length == 0 || normalized == "."
-                || folder.Equals(normalized, comparison)
-                || folder.StartsWith(normalized + "/", comparison);
-        })).ToArray();
     }
 
     public async Task<DatabaseRestoreResult> ExecuteRestoreAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, DatabaseRestoreRequest request,
@@ -244,7 +230,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
     }
 
     private BackupPreCheckReport CheckRestoreTarget(BackupPreCheckReport report, FileRestoreSelection? files,
-        IReadOnlyList<string>? manifestFolders, IReadOnlyDictionary<string, string>? inspectionMetadata = null)
+        IReadOnlyDictionary<string, string>? inspectionMetadata = null)
     {
         if (!report.CanProceed) return report;
         var items = report.Items.ToList();
@@ -291,6 +277,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         }
         return new(items);
     }
+
     private static string ReadyRestoreSubfolder(TimeProvider clock, string jobName)
     {
         var name = new string(jobName.Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' or '.' ? ch : '_').Take(60).ToArray());
