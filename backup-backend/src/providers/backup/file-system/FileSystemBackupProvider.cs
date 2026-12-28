@@ -157,7 +157,12 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                 if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(archivePath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                 await using var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
                 var queue = new Queue<(string Relative, string FullPath)>();
-                queue.Enqueue(("", root));
+                if (root.StartsWith(@"\\?\GLOBALROOT\", StringComparison.OrdinalIgnoreCase) && selectedPaths.Count > 0)
+                {
+                    foreach (var segment in selectedPaths.Select(path => path.Split('/')[0]).Distinct(Paths))
+                        queue.Enqueue((segment, CheckedPath(root, segment)));
+                }
+                else queue.Enqueue(("", root));
                 while (queue.TryDequeue(out var directory))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -799,17 +804,22 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     private static string[] RemapExclusions(IReadOnlyList<string> excluded, string originalRoot, string snapshotRoot)
     {
         var separator = Path.DirectorySeparatorChar;
-        return excluded.Select(entry =>
+        var realRoot = FileSourceBrowser.RealPath(originalRoot);
+        var mapped = new List<string>();
+        foreach (var entry in excluded)
         {
             var wildcard = entry.EndsWith('*');
             var plain = wildcard ? entry[..^1] : entry;
             var tail = wildcard && (plain.EndsWith(separator) || plain.EndsWith('/')) ? separator.ToString() : "";
             var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(plain));
-            if (!FileSourceBrowser.IsUnder(full, originalRoot)) return entry;
-            var relative = Path.GetRelativePath(originalRoot, full);
-            var mapped = relative == "." ? snapshotRoot : Path.Combine(snapshotRoot, relative);
-            return wildcard ? mapped + tail + "*" : mapped;
-        }).ToArray();
+            var parent = Path.GetDirectoryName(full);
+            var entryPath = parent is null ? full : Path.Combine(FileSourceBrowser.RealPath(parent), Path.GetFileName(full));
+            if (!FileSourceBrowser.IsUnder(entryPath, realRoot)) continue;
+            var relative = Path.GetRelativePath(realRoot, entryPath);
+            var snapshotEntry = relative == "." ? snapshotRoot : Path.Combine(snapshotRoot, relative);
+            mapped.Add(wildcard ? snapshotEntry + tail + "*" : snapshotEntry);
+        }
+        return [.. mapped];
     }
 
     private static void CheckSelectedPaths(string root, IEnumerable<string> selected, FileSourcePolicy policy, bool preserveLinks = false)

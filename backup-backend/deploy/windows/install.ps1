@@ -480,7 +480,10 @@ if ($EnableVss) {
     Write-Host "$ServiceName identity verified and service started as $account. The backend will show Online after heartbeat and capability sync."
 }
 finally {
-    if ($addedBackupRight -and -not $completed) { Revoke-BackupAgentRight $serviceSid.Value 'SeBackupPrivilege' }
+    if ($addedBackupRight -and -not $completed -and -not $script:PreviousService) {
+        try { Revoke-BackupAgentRight $serviceSid.Value 'SeBackupPrivilege' }
+        catch { Write-Warning "The SeBackupPrivilege right of $account could not be removed; check local security policy." }
+    }
     if ($addedBackupOperators -and -not $completed) {
         & net.exe localgroup $backupOperators $account /delete | Out-Null
         if ($LASTEXITCODE -ne 0) {

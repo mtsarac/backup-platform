@@ -128,4 +128,36 @@ public sealed class VssSnapshotLifecycleTests
         }
         finally { try { Directory.Delete(ledger, true); } catch (UnauthorizedAccessException) { } }
     }
+
+    [WindowsAdminFact]
+    public async Task A_vss_drive_root_backs_up_one_chosen_folder_and_omits_excluded_entries()
+    {
+        Assert.True(BackupPlatform.BackupProviders.FileSystem.WindowsBackupAccess.SetEnabled(true));
+        var drive = Path.GetPathRoot(Environment.SystemDirectory)!;
+        var folder = Path.Combine(drive, "bp1247-vss-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "keep.txt"), "keep");
+        await File.WriteAllTextAsync(Path.Combine(folder, "agent-secret.bin"), "secret");
+        var staging = Path.Combine(Path.GetTempPath(), "bp-vss-staging-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(staging);
+        try
+        {
+            var relative = Path.GetRelativePath(drive, folder).Replace('\\', '/');
+            var defaults = BackupPlatform.BackupProviders.FileSystem.FileBrowseDefaults.WholeComputer().Values
+                .First(root => root.RootDirectory.Equals(drive, StringComparison.OrdinalIgnoreCase)).ExcludedPaths ?? [];
+            var source = new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupSource(drive, ["**"], [],
+                SelectedPaths: [relative], SnapshotKind: SnapshotKind.Vss, SnapshotSource: drive,
+                ExcludedPaths: [.. defaults, Path.Combine(folder, "agent*")]);
+            var sut = new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupProvider(
+                [new WindowsVssSnapshotProvider()], new WindowsFilePermissions());
+            var (manifest, _) = await sut.CreateBackupAsync(source, staging, null, default);
+            Assert.Equal([relative + "/keep.txt"], manifest.Files.Where(entry => !entry.IsDirectory).Select(entry => entry.RelativePath).Order().ToArray());
+            Assert.Empty(manifest.Skipped ?? []);
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+            Directory.Delete(staging, true);
+        }
+    }
 }

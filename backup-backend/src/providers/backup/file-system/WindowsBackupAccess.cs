@@ -14,11 +14,13 @@ public static class WindowsBackupAccess
     private const uint SeBackupPrivilege = 17;
     private const uint PrivilegeEnabled = 0x00000002;
     private const uint GenericRead = 0x80000000;
+    private const uint FileShareRead = 1;
     private const uint OpenExisting = 3;
     private const uint FileFlagBackupSemantics = 0x02000000;
     private const uint FileFlagOverlapped = 0x40000000;
-    private const uint FileShareRead = 1;
     private const int ErrorAccessDenied = 5;
+    private const int ErrorFileNotFound = 2;
+    private const int ErrorPathNotFound = 3;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Luid
@@ -105,19 +107,25 @@ public static class WindowsBackupAccess
 
     public static (FileStream Stream, string RealPath) OpenForBackupRead(string path)
     {
-        var handle = CreateFile(path, GenericRead, FileShareRead, IntPtr.Zero, OpenExisting, FileFlagBackupSemantics | FileFlagOverlapped, IntPtr.Zero);
+        var nativePath = ExtendedPath(path);
+        var handle = CreateFile(nativePath, GenericRead, FileShareRead, IntPtr.Zero, OpenExisting, FileFlagBackupSemantics | FileFlagOverlapped, IntPtr.Zero);
         if (handle.IsInvalid)
         {
             var error = Marshal.GetLastWin32Error();
             handle.Dispose();
-            throw error == ErrorAccessDenied
-                ? new UnauthorizedAccessException($"Access to '{path}' was denied.")
-                : new IOException($"Opening '{path}' for backup read failed with Win32 error {error}.");
+            var hresult = unchecked((int)(0x80070000u | (uint)error));
+            throw error switch
+            {
+                ErrorAccessDenied => new UnauthorizedAccessException($"Access to '{path}' was denied.") { HResult = hresult },
+                ErrorFileNotFound => new FileNotFoundException($"The source file '{path}' is no longer available.", path) { HResult = hresult },
+                ErrorPathNotFound => new DirectoryNotFoundException($"The source folder of '{path}' is no longer available.") { HResult = hresult },
+                _ => new IOException($"Opening '{path}' for backup read failed with Win32 error {error}.") { HResult = hresult }
+            };
         }
         try
         {
-            var real = path.StartsWith(@"\\?\GLOBALROOT\", StringComparison.OrdinalIgnoreCase)
-                ? NormalizeFinalPath(Path.GetFullPath(path))
+            var real = nativePath.StartsWith(@"\\?\GLOBALROOT\", StringComparison.OrdinalIgnoreCase)
+                ? NormalizeFinalPath(Path.GetFullPath(nativePath))
                 : NormalizeFinalPath(FinalPath(handle));
             return (new FileStream(handle, FileAccess.Read, 64 * 1024, isAsync: true), real);
         }
@@ -126,6 +134,13 @@ public static class WindowsBackupAccess
             handle.Dispose();
             throw;
         }
+    }
+
+    private static string ExtendedPath(string path)
+    {
+        if (path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal)) return path;
+        if (path.StartsWith(@"\\", StringComparison.Ordinal)) return @"\\?\UNC\" + path[2..];
+        return Path.IsPathFullyQualified(path) ? @"\\?\" + path : path;
     }
 
     private static string FinalPath(SafeFileHandle handle)

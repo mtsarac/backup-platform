@@ -1,5 +1,8 @@
 using System.IO.Compression;
 using System.Security.AccessControl;
+using BackupPlatform.Agent.Platform.Windows.Vss;
+using BackupPlatform.Contracts.Backups;
+using BackupPlatform.SnapshotProviders.Abstractions;
 using System.Text.Json;
 using BackupPlatform.BackupProviders.FileSystem;
 
@@ -159,5 +162,39 @@ public sealed class WindowsBackupPrivilegeTests
         Assert.Empty(Directory.GetFileSystemEntries(target));
         await Provider().RestoreAsync(archivePath, target, false, ["😀.txt"], null, default);
         Assert.Equal("emoji", File.ReadAllText(Path.Combine(target, "😀.txt")));
+    }
+
+    [WindowsAdminFact]
+    public async Task A_path_longer_than_260_characters_is_backed_up()
+    {
+        Assert.True(WindowsBackupAccess.SetEnabled(true));
+        using var dir = new TestDirectory();
+        using var staging = new TestDirectory();
+        var current = dir.Root;
+        while (current.Length < 280) current = Path.Combine(current, new string('a', 40));
+        Directory.CreateDirectory(current);
+        var file = Path.Combine(current, "deep.txt");
+        Assert.True(file.Length > 260);
+        File.WriteAllText(file, "deep");
+        var (manifest, _) = await Provider().CreateBackupAsync(new FileSystemBackupSource(dir.Root, ["**"], []), staging.Root, null, default);
+        Assert.Contains(manifest.Files, entry => entry.RelativePath.EndsWith("/deep.txt", StringComparison.Ordinal) && !entry.IsDirectory);
+        Assert.Empty(manifest.Skipped ?? []);
+    }
+
+    [WindowsAdminFact]
+    public async Task A_file_held_open_by_another_handle_is_listed_as_locked()
+    {
+        Assert.True(WindowsBackupAccess.SetEnabled(true));
+        using var dir = new TestDirectory();
+        using var staging = new TestDirectory();
+        var file = Path.Combine(dir.Root, "locked.txt");
+        File.WriteAllText(file, "locked");
+        await File.WriteAllTextAsync(Path.Combine(dir.Root, "keep.txt"), "keep");
+        using var holder = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var error = await Assert.ThrowsAsync<IOException>(() => Task.Run(() => { _ = WindowsBackupAccess.OpenForBackupRead(file); }));
+        Assert.Equal(unchecked((int)0x80070020), error.HResult);
+        var (manifest, _) = await Provider().CreateBackupAsync(new FileSystemBackupSource(dir.Root, ["**"], []), staging.Root, null, default);
+        Assert.Equal("keep.txt", Assert.Single(manifest.Files).RelativePath);
+        Assert.Contains(manifest.Skipped ?? [], entry => entry.RelativePath == "locked.txt" && entry.Reason == "Locked");
     }
 }
