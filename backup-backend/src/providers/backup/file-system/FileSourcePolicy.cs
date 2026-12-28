@@ -10,21 +10,29 @@ public sealed class FileSourcePolicy(IReadOnlyList<string>? excluded)
         .ToArray();
     private readonly string[] _blockedPrefixes = (excluded ?? [])
         .Where(entry => !string.IsNullOrWhiteSpace(entry) && entry.EndsWith('*'))
-        .Select(entry => entry[..^1])
+        .Select(entry => ResolvePrefix(entry[..^1]))
         .ToArray();
+
+    internal static string ResolvePrefix(string path)
+    {
+        var trimmed = Path.TrimEndingDirectorySeparator(path);
+        var parent = Path.GetDirectoryName(trimmed);
+        return string.IsNullOrEmpty(parent) ? trimmed : Path.Combine(FileSourceBrowser.RealPath(parent), Path.GetFileName(trimmed));
+    }
 
 
     public bool IsAllowed(string fullPath) => !IsTextExcluded(fullPath);
 
     public bool IsAllowedRealPath(string path) => IsAllowed(FileSourceBrowser.RealPath(path));
 
-    public bool CanUseAsOwnDisk(string fullPath, string? readyStorageDirectory = null)
+    public bool CanUseAsOwnDisk(string fullPath, string? readyStorageDirectory = null, string? diskFolder = null)
     {
         var resolved = FileSourceBrowser.RealPath(fullPath);
-        if (!string.IsNullOrWhiteSpace(readyStorageDirectory))
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (var allowed in new[] { readyStorageDirectory, diskFolder })
         {
-            var ready = FileSourceBrowser.RealPath(readyStorageDirectory);
-            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (string.IsNullOrWhiteSpace(allowed)) continue;
+            var ready = FileSourceBrowser.RealPath(allowed);
             if (resolved.Equals(ready, comparison) || resolved.StartsWith(ready + Path.DirectorySeparatorChar, comparison)) return true;
         }
         return IsAllowed(resolved) && !AgentFolderPolicy.IsForbidden(resolved);

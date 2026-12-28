@@ -17,6 +17,34 @@ public sealed class FileBrowseDefaultsTests
         Assert.Contains("/opt/backup-platform-agent*", root.Value.ExcludedPaths!);
         Assert.Contains("/var/lib/backup-platform-agent*", root.Value.ExcludedPaths!);
     }
+    [Fact]
+    public void Active_swap_files_are_left_out()
+    {
+        var excluded = FileBrowseDefaults.LinuxExcluded("Filename\tType\tSize\tUsed\tPriority\n/swap.img file 1048572 0 -2\n/swapfile file 2097152 0 -3\n");
+        Assert.Contains("/swap.img", excluded);
+        Assert.Contains("/swapfile", excluded);
+    }
+
+    [Fact]
+    public void Configured_disk_folder_is_excluded_from_file_sources_and_accepted_as_own_disk()
+    {
+        var root = Directory.CreateTempSubdirectory("bp-disk-folder-").FullName;
+        var disk = Path.Combine(root, "disk", "backup-platform");
+        Directory.CreateDirectory(disk);
+        var previous = Environment.GetEnvironmentVariable("Agent__Backup__DiskFolder");
+        try
+        {
+            Environment.SetEnvironmentVariable("Agent__Backup__DiskFolder", disk);
+            Assert.Contains(disk, FileBrowseDefaults.LinuxExcluded());
+            var narrowed = new Dictionary<string, FileSystemRoot> { ["computer-0"] = new(root, ExcludedPaths: FileBrowseDefaults.LinuxExcluded()) };
+            Assert.Equal(disk, FileSourceBrowser.ResolveAllowedDiskPath(narrowed, disk, null, disk));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("Agent__Backup__DiskFolder", previous);
+            Directory.Delete(root, true);
+        }
+    }
 
     [Fact]
     public void Explicit_file_sources_merge_platform_exclusions()

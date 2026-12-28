@@ -2287,6 +2287,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Dosyalar yedekleme programının hazır geri yükleme klasörüne konur; yedeklendikleri yerdeki dosyalara dokunulmaz. Yönetici dosyaları buradan kopyalar.": {"tr":"Dosyalar yedekleme programının hazır geri yükleme klasörüne konur; yedeklendikleri yerdeki dosyalara dokunulmaz. Yönetici dosyaları buradan kopyalar.","en":"Files are placed in the agent's ready restore folder; files at their original location are untouched. An administrator copies them from there."},
   "Hazır klasör": {"tr":"Hazır klasör","en":"Ready folder"},
   "Dosyalar şu klasörde: {0}": { tr: "Dosyalar şu klasörde: {0}", en: "Files are in this folder: {0}" },
+  "Kopyalanan dosyaların sahibi root olur; gerekirse sahibini değiştirin.": { tr: "Kopyalanan dosyaların sahibi root olur; gerekirse sahibini değiştirin.", en: "The copied files belong to root; change the owner if needed." },
   "{0} boş": { tr: "{0} boş", en: "{0} free" },
   "Hedef göreli klasör": {"tr":"Hedef göreli klasör","en":"Target relative folder"},
   "Geri yükleme kapsamı": {"tr":"Geri yükleme kapsamı","en":"Restore scope"},

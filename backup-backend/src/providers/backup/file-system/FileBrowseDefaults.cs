@@ -6,11 +6,28 @@ public static class FileBrowseDefaults
 {
     public const string LinuxRootReference = "computer";
 
-    public static IReadOnlyList<string> LinuxExcluded() =>
-    [
-        "/proc", "/sys", "/dev", "/run", "/tmp", "/var/tmp", "/lost+found",
-        "/etc/backup-platform-agent*", "/opt/backup-platform-agent*", "/var/lib/backup-platform-agent*"
-    ];
+    public static IReadOnlyList<string> LinuxExcluded(string? procSwaps = null)
+    {
+        var entries = new List<string>
+        {
+            "/proc", "/sys", "/dev", "/run", "/tmp", "/var/tmp", "/lost+found",
+            "/etc/backup-platform-agent*", "/opt/backup-platform-agent*", "/var/lib/backup-platform-agent*"
+        };
+        var diskFolder = Environment.GetEnvironmentVariable("Agent__Backup__DiskFolder");
+        if (!string.IsNullOrWhiteSpace(diskFolder)) entries.Add(diskFolder);
+        foreach (var line in (procSwaps ?? TryReadProcSwaps()).Split('\n').Skip(1))
+        {
+            var name = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            if (name?.StartsWith('/') == true) entries.Add(name);
+        }
+        return entries;
+    }
+
+    private static string TryReadProcSwaps()
+    {
+        try { return OperatingSystem.IsLinux() ? File.ReadAllText("/proc/swaps") : ""; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return ""; }
+    }
 
     public static IReadOnlyList<string> WindowsExcluded()
     {

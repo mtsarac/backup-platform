@@ -30,7 +30,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         var items = report.Items.ToList();
         if (!OperatingSystem.IsWindows() && Environment.UserName.StartsWith("backup-agent", StringComparison.Ordinal) && !HasBackupReadCapability())
             items.Add(new("file-system.capability", BackupPreCheckStatus.Failed, "agent-capability-missing",
-                "This agent cannot read every file on the computer. Install the agent again.", BackupFailureCause.InvalidConfiguration));
+                "This agent cannot read every file on the computer. Remove it with its identity and install it again.", BackupFailureCause.InvalidConfiguration));
         if (request.Staging is not { Kind: StagingMappingKind.SameHost } staging || !new AgentStagingDirectory(staging.AgentDirectory).Inspect().CanWrite)
             items.Add(new("file-system.staging", BackupPreCheckStatus.Failed, "staging-invalid", "File backups require writable same-host staging.", BackupFailureCause.StagingInvalid));
         else if (report.CanProceed && request.Files is { } selection)
@@ -198,6 +198,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
     public async Task<DatabaseRestoreResult> ExecuteRestoreAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, DatabaseRestoreRequest request,
         IProgress<RestoreProgress>? progress, CancellationToken cancellationToken)
     {
+        string? restoredFolder = null;
         var clock = request.Clock ?? time;
         var started = clock.GetUtcNow();
         try
@@ -209,7 +210,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             deadline.CancelAfter(request.RestoreTimeout);
             var folder = ReadyRestoreSubfolder(request.Clock ?? time, request.DatabaseName);
             var readyRoot = readyRestoreDirectory ?? throw new InvalidOperationException("The agent has no ready restore folder; install the agent again.");
-            var restoredFolder = Path.Combine(readyRoot, folder);
+            restoredFolder = Path.Combine(readyRoot, folder);
             await archives.RestoreAsync(path, readyRoot, false, request.Files?.Paths,
                 new InlineProgress<long>(bytes => progress?.Report(new(RestoreExecutionStage.Restoring, null, bytes, null, clock.GetUtcNow()))), deadline.Token,
                 folder).ConfigureAwait(false);
@@ -223,8 +224,17 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             var (kind, reason, cause) = cancelled
                 ? (RestoreFailureKind.Cancelled, "cancelled", BackupFailureCause.Unclassified)
                 : RestoreFailureOf(rootError);
+            var message = "File restore did not complete; inspect retained rollback data if rollback was incomplete.";
+            if (restoredFolder is not null && Directory.Exists(restoredFolder))
+            {
+                try { Directory.Delete(restoredFolder, recursive: true); }
+                catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+                {
+                    message += $" The ready folder '{restoredFolder}' could not be removed.";
+                }
+            }
             return new(cancelled ? DatabaseRestoreStatus.Cancelled : DatabaseRestoreStatus.Failed,
-                new(kind, RestoreExecutionStage.Restoring, reason, "File restore did not complete; inspect retained rollback data if rollback was incomplete.", cause),
+                new(kind, RestoreExecutionStage.Restoring, reason, message, cause),
                 error is AggregateException ? DatabaseRestoreTargetState.Unknown : DatabaseRestoreTargetState.NotModified, null, started, clock.GetUtcNow(), started, null, [], []);
         }
     }
@@ -278,10 +288,10 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         return new(items);
     }
 
-    private static string ReadyRestoreSubfolder(TimeProvider clock, string jobName)
+    internal static string ReadyRestoreSubfolder(TimeProvider clock, string jobName)
     {
         var name = new string(jobName.Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' or '.' ? ch : '_').Take(60).ToArray());
-        return $"{clock.GetUtcNow():yyyyMMdd-HHmmss}-{name}";
+        return $"{clock.GetUtcNow():yyyyMMdd-HHmmss}-{name}-{Guid.NewGuid().ToString("N")[..6]}";
     }
 
     public static bool HasBackupReadCapability()

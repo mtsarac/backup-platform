@@ -597,6 +597,43 @@ public sealed class FileSystemErrorHandlingTests
         }
         finally { Directory.Delete(temp, recursive: true); }
     }
+    [Fact]
+    public void Ready_restore_subfolder_ends_with_a_short_random_part()
+    {
+        var first = FileSystemBackupEngine.ReadyRestoreSubfolder(TimeProvider.System, "job");
+        var second = FileSystemBackupEngine.ReadyRestoreSubfolder(TimeProvider.System, "job");
+        Assert.NotEqual(first, second);
+        Assert.Matches(@"^\d{8}-\d{6}-job-[0-9a-f]{6}$", first);
+    }
+
+    [Fact]
+    public async Task ExecuteRestoreAsync_deletes_the_created_folder_when_restore_fails()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "bp-ready-fail-" + Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(temp, "source");
+        var staging = Path.Combine(temp, "staging");
+        var ready = Path.Combine(temp, "ready");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(staging);
+        Directory.CreateDirectory(ready);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(source, "doc.txt"), "payload");
+            var archives = new FileSystemBackupProvider([], null);
+            var (_, archivePath) = await archives.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default);
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(source) }, archives, TimeProvider.System, readyRestoreDirectory: ready);
+            var inspection = await engine.InspectBackupAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestoreInspectionRequest(new DatabaseServerPath(archivePath), false, agentFile: new AgentPath(archivePath)), default);
+            var plan = await engine.PlanRestoreAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestorePlanRequest("files", DatabaseRestoreMode.NewDatabase, false, inspection.Inspection!), default);
+            var result = await engine.ExecuteRestoreAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new DatabaseRestoreRequest("files", [new DatabaseRestoreStep(new DatabaseServerPath(archivePath), inspection.Inspection!, new AgentPath(archivePath))],
+                    DatabaseRestoreMode.NewDatabase, false, plan.Plan!), new ThrowingProgress<RestoreProgress>(new IOException("boom")), default);
+            Assert.Equal(DatabaseRestoreStatus.Failed, result.Status);
+            Assert.Empty(Directory.GetDirectories(ready));
+        }
+        finally { Directory.Delete(temp, recursive: true); }
+    }
     [LinuxFact]
     public void ChooseStagingBase_stops_after_candidate_limit()
     {

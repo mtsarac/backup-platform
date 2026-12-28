@@ -168,8 +168,8 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
     public static bool PathAllowed(IReadOnlyDictionary<string, FileSystemRoot>? roots, string fullPath) =>
         ResolveAllowed(roots, fullPath) is not null;
 
-    public static bool DiskPathAllowed(IReadOnlyDictionary<string, FileSystemRoot>? roots, string fullPath, string? readyStorageDirectory = null) =>
-        ResolveAllowedDiskPath(roots, fullPath, readyStorageDirectory) is not null;
+    public static bool DiskPathAllowed(IReadOnlyDictionary<string, FileSystemRoot>? roots, string fullPath, string? readyStorageDirectory = null, string? diskFolder = null) =>
+        ResolveAllowedDiskPath(roots, fullPath, readyStorageDirectory, diskFolder) is not null;
 
     public static string? ResolveAllowed(IReadOnlyDictionary<string, FileSystemRoot>? roots, string fullPath)
     {
@@ -186,22 +186,17 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
         return null;
     }
 
-    public static string? ResolveAllowedDiskPath(IReadOnlyDictionary<string, FileSystemRoot>? roots, string fullPath, string? readyStorageDirectory = null)
+    public static string? ResolveAllowedDiskPath(IReadOnlyDictionary<string, FileSystemRoot>? roots, string fullPath, string? readyStorageDirectory = null, string? diskFolder = null)
     {
         var candidate = RealPath(fullPath);
-        if (!string.IsNullOrWhiteSpace(readyStorageDirectory))
-        {
-            var ready = RealPath(readyStorageDirectory);
-            if (IsUnder(candidate, ready) && new FileSourcePolicy(null).CanUseAsOwnDisk(candidate, readyStorageDirectory))
-                return candidate;
-        }
+        if (new FileSourcePolicy(null).CanUseAsOwnDisk(candidate, readyStorageDirectory, diskFolder)) return candidate;
         if (roots is null) return null;
         foreach (var root in roots.Values)
         {
             if (string.IsNullOrWhiteSpace(root.RootDirectory)) continue;
             var basePath = RealPath(root.RootDirectory);
             if (!IsUnder(candidate, basePath)) continue;
-            if (new FileSourcePolicy(root.ExcludedPaths).CanUseAsOwnDisk(candidate, readyStorageDirectory)) return candidate;
+            if (new FileSourcePolicy(root.ExcludedPaths).CanUseAsOwnDisk(candidate, readyStorageDirectory, diskFolder)) return candidate;
         }
         return null;
     }

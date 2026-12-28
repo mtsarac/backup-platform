@@ -91,6 +91,24 @@ public sealed class FileSourcePolicyTests
         Assert.False(policy.IsAllowed(parent + "/agent-b/identity"));
         Assert.True(policy.IsAllowed("/etc/hostname"));
     }
+    [LinuxFact]
+    public void Wildcard_exclusions_follow_a_linked_parent_folder()
+    {
+        var root = Directory.CreateTempSubdirectory("bp-linked-prefix-").FullName;
+        var real = Path.Combine(root, "real-var-lib");
+        var link = Path.Combine(root, "var-lib");
+        Directory.CreateDirectory(Path.Combine(real, "backup-platform-agent", "identity"));
+        Directory.CreateSymbolicLink(link, real);
+        try
+        {
+            var policy = new FileSourcePolicy([Path.Combine(link, "backup-platform-agent*")]);
+            var file = FileSourceBrowser.RealPath(Path.Combine(link, "backup-platform-agent", "identity", "agent-identity.json"));
+            Assert.False(policy.IsAllowed(file));
+            Assert.Equal(Path.Combine(real, "backup-platform-agent"),
+                BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.ResolvePrefix(Path.Combine(link, "backup-platform-agent")));
+        }
+        finally { Directory.Delete(root, true); }
+    }
 
     [LinuxFact]
     public async Task Special_files_in_a_source_are_skipped_instead_of_failing_the_backup()

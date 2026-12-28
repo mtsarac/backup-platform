@@ -27,8 +27,9 @@ public static class AgentFolderPolicy
             }
             return false;
         }
-        foreach (var prefix in LinuxPrefixes)
+        foreach (var raw in LinuxPrefixes)
         {
+            var prefix = ResolvePrefix(raw);
             if (!candidate.StartsWith(prefix, StringComparison.Ordinal)) continue;
             if (candidate.Length == prefix.Length || candidate[prefix.Length] is '/' or '-')
             {
@@ -43,6 +44,11 @@ public static class AgentFolderPolicy
             }
         }
         return false;
+    }
+    internal static string ResolvePrefix(string path)
+    {
+        var parent = Path.GetDirectoryName(path);
+        return string.IsNullOrEmpty(parent) ? path : Path.Combine(ResolveRealPath(parent), Path.GetFileName(path));
     }
 
     private static string ResolveRealPath(string path)
