@@ -125,6 +125,7 @@ app.MapRestoreEndpoints();
 app.MapTenantMemberEndpoints();
 app.MapRestoreTaskEndpoints();
 app.MapDownloadEndpoints();
+app.MapBackupFileBrowseEndpoints();
 app.MapArtifactEncryptionEndpoints();
 app.MapAgentDownloadEndpoints();
 app.MapAgentStorageTransferEndpoints();

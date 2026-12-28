@@ -725,8 +725,18 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         return new PagedResult<PlatformAuditItem>(
             page.Items.Select(row => new PlatformAuditItem(
                 row.Event.Id, row.Event.At, row.Event.ActorUserId, row.ActorName, row.Event.ActorKind, row.Event.Action,
-                row.Event.TenantId, row.TenantName, row.Event.TargetType, row.Event.TargetId, row.Event.DetailsJson)).ToList(),
+                row.Event.TenantId, row.TenantName, row.Event.TargetType, row.Event.TargetId, RedactSelectedPaths(row.Event.DetailsJson))).ToList(),
             page.TotalCount, page.Page, page.PageSize);
+    }
+
+    private static string RedactSelectedPaths(string details)
+    {
+        if (!details.Contains("selectedPaths", StringComparison.Ordinal)) return details;
+        using var document = System.Text.Json.JsonDocument.Parse(details);
+        var root = document.RootElement.EnumerateObject()
+            .Where(property => property.Name != "selectedPaths")
+            .ToDictionary(property => property.Name, property => property.Value.Clone());
+        return System.Text.Json.JsonSerializer.Serialize(root);
     }
 
     private static string Id(TenantId id) => id.Value.ToString("D");

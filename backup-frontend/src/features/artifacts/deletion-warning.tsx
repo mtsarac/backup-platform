@@ -16,7 +16,7 @@ export function DeletionWarning({ checking, check, refused }: { checking: boolea
   return <div ref={warningRef} tabIndex={-1} className="rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
     <Notice tone="warning" role="alert" title={last ? lastTitle : tx('Diğer yedeklerin yerinde olduğu şu an doğrulanamıyor')}>
       {refused && <p className="font-medium">{tx('Silinmedi: siz bu pencereyi açtıktan sonra durum değişti. Uyarıyı okuyup yeniden onaylayın.')}</p>}
-      {last ? <p>{tx('Silerseniz bir sonraki yedek çalışana kadar bu işte geri yüklenecek bir yedek kalmaz.')}</p>
+      {last ? <p>{tx('Silerseniz bu işte eksiksiz geri yüklenebilecek bir yedek kalmaz.')}</p>
         : <p>{check.reason === 'agent_offline' ? tx('Yedekleme bilgisayarı çevrimdışı.') : tx('Depolama alanından doğrulama alınamıyor.')}{' '}{tx('Diğer yedekler kullanılamıyorsa, bu silme sonrası bir sonraki yedek çalışana kadar geri yüklenecek bir yedek kalmaz.')}</p>}
     </Notice>
   </div>

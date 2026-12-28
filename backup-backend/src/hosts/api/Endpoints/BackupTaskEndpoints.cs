@@ -109,6 +109,7 @@ public static class BackupTaskEndpoints
     private static async Task<IResult> CompleteAsync(Guid attemptId, BackupTaskCompletionRequest request, ICurrentAgent agent,
         BackupOrchestrator service, CancellationToken cancellationToken)
     {
+        if (!BackupInputValidation.IsValidSkippedFilesShape(request.SkippedFiles)) return Invalid();
         try { return Mutation(await service.CompleteAsync(agent.Identity!, attemptId, request, cancellationToken)); }
         catch (ArgumentException)
         {

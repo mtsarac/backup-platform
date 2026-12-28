@@ -121,4 +121,94 @@ public sealed class FileFailureCompletionApiTests(PostgreSqlFixture fixture) : I
             Assert.Equal(expectedCode, view.GetProperty("failureCode").GetString());
         }
     }
+
+    [Fact]
+    public async Task A_successful_file_backup_with_skipped_files_roundtrips_over_http()
+    {
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
+        await BackupStoreHarness.EnsureConnectionAsync(scenario.World.Database, scenario.Setup.Tenant.Id, "local");
+        using var created = await scenario.CreateJobRawAsync(new
+        {
+            name = "Files",
+            agentId = scenario.Agent.AgentId,
+            configuration = new BackupExecutionConfiguration
+            {
+                Engine = "file-system", Database = "files", Host = "localhost", IntegratedSecurity = true,
+                Destinations = [BackupTestDestinations.Local(location: "Backend")], EncryptionPolicy = "Off",
+                Files = new BackupFileSelection { Includes = ["**"], SymlinkPolicy = "Skip" }
+            }
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var jobId = AgentWorld.ReadJson(created).GetProperty("id").GetGuid();
+        var runId = await scenario.StartRunAsync(jobId);
+        var claim = await scenario.ClaimAsync();
+        await scenario.StartAttemptAsync(claim);
+        var now = scenario.Clock.GetUtcNow();
+        var success = scenario.SuccessRequest(claim, database: "files");
+        var completion = new BackupTaskCompletionRequest
+        {
+            LeaseToken = claim.LeaseToken,
+            Status = "Succeeded",
+            Artifact = success.Artifact! with
+            {
+                SourceMetadataJson = JsonSerializer.Serialize(new
+                {
+                    engine = "file-system", databaseName = "files", backupType = "Full",
+                    backupStartedAt = now.AddSeconds(-10), backupFinishedAt = now.AddSeconds(-5),
+                    backupVerification = new { state = "Passed", method = "manifest-sha256-readback" }
+                })
+            },
+            Destinations = success.Destinations,
+            SkippedFiles = new(250_000,
+            [
+                new("12:30.log", "AccessDenied"),
+                new(@"docs/literal\name", "Locked"),
+                new("../escape.txt", "Vanished"),
+                new("docs/secret.txt", "Unexpected"),
+                new("docs/old.txt", "Vanished")
+            ])
+        };
+        foreach (var invalid in new BackupPlatform.Contracts.Backups.BackupSkippedFiles[]
+                 { new(1, null!), new(1, [null!]), new(0, []), new(1, [new("a", "Other"), new("b", "Other")]) })
+        {
+            using var rejected = await scenario.CompleteRawAsync(claim, completion with { SkippedFiles = invalid });
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+            Assert.Equal("Running", BackupApiScenario.StatusOf(await scenario.RunAsync(runId)));
+        }
+
+        using var response = await scenario.CompleteRawAsync(claim, completion);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        using var replay = await scenario.CompleteRawAsync(claim, completion);
+        Assert.Equal(HttpStatusCode.NoContent, replay.StatusCode);
+
+        var run = await scenario.RunAsync(runId);
+        Assert.Equal("Succeeded", BackupApiScenario.StatusOf(run));
+        var skipped = run.GetProperty("skippedFiles");
+        Assert.Equal(250_000, skipped.GetProperty("count").GetInt32());
+        Assert.Equal(new[] { "12:30.log", @"docs/literal\name", "docs/old.txt" },
+            skipped.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("path").GetString()));
+        Assert.Equal("AccessDenied", skipped.GetProperty("items")[0].GetProperty("reason").GetString());
+        var session = await scenario.SessionAsync();
+        using var historyResponse = await session.SendAsync(HttpMethod.Get, $"/api/tenants/{scenario.Setup.Tenant.Id.Value}/backup-jobs/{jobId}/history");
+        Assert.Equal(HttpStatusCode.OK, historyResponse.StatusCode);
+        var history = AgentWorld.ReadJson(historyResponse);
+        Assert.Equal(250_000, history.GetProperty("items")[0].GetProperty("skippedFiles").GetProperty("count").GetInt32());
+
+        var emptySanitizedRunId = await scenario.StartRunAsync(jobId);
+        var emptyClaim = await scenario.ClaimAsync();
+        await scenario.StartAttemptAsync(emptyClaim);
+        var emptySuccess = scenario.SuccessRequest(emptyClaim, database: "files");
+        var emptyCompletion = completion with
+        {
+            LeaseToken = emptyClaim.LeaseToken,
+            Artifact = emptySuccess.Artifact! with { SourceMetadataJson = completion.Artifact!.SourceMetadataJson },
+            Destinations = emptySuccess.Destinations,
+            SkippedFiles = new(1, [])
+        };
+        using var emptyResponse = await scenario.CompleteRawAsync(emptyClaim, emptyCompletion);
+        Assert.Equal(HttpStatusCode.NoContent, emptyResponse.StatusCode);
+        var emptyRun = await scenario.RunAsync(emptySanitizedRunId);
+        Assert.Equal(1, emptyRun.GetProperty("skippedFiles").GetProperty("count").GetInt32());
+        Assert.Empty(emptyRun.GetProperty("skippedFiles").GetProperty("items").EnumerateArray());
+    }
 }

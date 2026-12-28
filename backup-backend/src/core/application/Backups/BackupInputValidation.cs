@@ -111,7 +111,7 @@ public static class BackupInputValidation
 
     private const int MaxDestinations = 16;
 
-    public static bool IsValidCompletion(BackupTaskCompletionRequest request, BackupConfiguration configuration, string backupType)
+    public static bool IsValidCompletion(BackupTaskCompletionRequest request, BackupConfiguration configuration, string backupType, string? agentPlatform = null)
     {
         if (request.LeaseToken == Guid.Empty || request.Destinations is not { Count: <= MaxDestinations } || request.Destinations.Any(d => d is null)) return false;
         if (request.StagingNeededBytes is not null || request.StagingAvailableBytes is not null)
@@ -128,6 +128,11 @@ public static class BackupInputValidation
                 || request.FailureDetail.StartsWith('/') || request.FailureDetail.StartsWith('\\')
                 || request.FailureDetail.Replace('\\', '/').Split('/').Any(segment => segment == ".."))
                 return false;
+        }
+        if (request.SkippedFiles is { } skipped)
+        {
+            if (request.Status != "Succeeded" || configuration.Engine != DatabaseEngines.FileSystem
+                || !IsValidSkippedFilesShape(skipped)) return false;
         }
         if (request.Status == "Paused") return request.Artifact is null && request.Destinations.Count == 0 &&
             request.FailureCode is "Operator" or "TimeRule" or "PausedByNetworkError";
@@ -158,6 +163,17 @@ public static class BackupInputValidation
             a.Replicas.Select(r => (r.StorageProvider, r.StorageTarget, r.Key)).Distinct().Count() == a.Replicas.Count &&
             a.Replicas.Select(r => Destination(snapshot, r.StorageProvider, r.StorageConnectionId)).Distinct().Count() == a.Replicas.Count &&
             ValidDestinations(request.Destinations, snapshot, a);
+    }
+    public static bool IsValidSkippedFilesShape(BackupPlatform.Contracts.Backups.BackupSkippedFiles? skipped) =>
+        skipped is null || (skipped.Count >= 1 && skipped.Items is not null && skipped.Items.Count <= skipped.Count
+            && skipped.Items.All(item => item is not null));
+
+    public static bool ValidSkippedEntry(BackupPlatform.Contracts.Backups.BackupSkippedFileEntry? entry, string? agentPlatform)
+    {
+        if (entry is null || string.IsNullOrWhiteSpace(entry.Path) || entry.Path.Length > 1024
+            || !BackupEntryNames.IsValid(entry.Path) || agentPlatform == "windows" && (entry.Path.StartsWith('\\') || entry.Path.Contains(':'))) return false;
+        if (agentPlatform == "windows" && entry.Path.Replace('\\', '/').Split('/').Any(segment => segment is "" or "." or "..")) return false;
+        return entry.Reason is "AccessDenied" or "Locked" or "Vanished" or "Changed" or "InvalidName" or "FolderAccessDenied" or "Other";
     }
 
     private static BackupDestination? Destination(IReadOnlyList<BackupDestination> snapshot, string? provider, Guid? connectionId)

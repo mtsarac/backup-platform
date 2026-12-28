@@ -207,4 +207,5 @@ public sealed record DatabaseBackupPipelineResult
 
     public IReadOnlyList<BackupStageRecord> Stages { get; init; } = [];
     public DatabaseBackupChainMetadata? ChainMetadata { get; init; }
+    public SkippedFilesReport? SkippedFiles { get; init; }
 }

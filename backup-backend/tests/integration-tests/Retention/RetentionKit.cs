@@ -31,7 +31,8 @@ internal static class RetentionKit
 
     public static async Task<SeededBackup> SeedAsync(
         BackupStoreHarness harness, StoreAgent agent, BackupJob job, DateTimeOffset acceptedAt,
-        string storageProvider = "local", string storageTarget = "local", string? key = null, string? sourceMetadataJson = null)
+        string storageProvider = "local", string storageTarget = "local", string? key = null, string? sourceMetadataJson = null,
+        BackupPlatform.Domain.Backups.BackupSkippedFiles? skippedFiles = null)
     {
         var store = harness.Store();
         var run = await harness.StartRunAsync(store, job, Guid.NewGuid().ToString("N"), acceptedAt - TimeSpan.FromMinutes(5));
@@ -47,7 +48,7 @@ internal static class RetentionKit
         var completion = new Completion("Succeeded", null, new BackupArtifactResult(100, BackupStoreHarness.SourceHash, BackupStoreHarness.ArtifactHash,
             "sha256", agentReportedAt, sourceMetadataJson ?? "{\"DatabaseName\":\"Database\"}", "{\"CopyOnly\":true}",
             [new BackupReplicaResult(storageProvider, storageTarget, storedKey, 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", agentReportedAt, agentReportedAt)]));
-        await BackupStoreHarness.CompleteAsync(store, claim, completion, acceptedAt);
+        await BackupStoreHarness.CompleteAsync(store, claim, completion with { SkippedFiles = skippedFiles }, acceptedAt);
         await using var context = harness.Database.CreatePlatformContext();
         var artifact = context.BackupArtifacts.Where(candidate => candidate.AttemptId == attemptId).Select(candidate => candidate.Id).Single();
         var replica = context.BackupReplicas.Where(candidate => candidate.ArtifactId == artifact).Select(candidate => candidate.Id).Single();

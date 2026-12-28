@@ -37,7 +37,7 @@ public sealed class FileSystemErrorHandlingTests
     }
 
     [LinuxFact]
-    public async Task Unreadable_file_during_backup_reports_FileAccessDenied_and_relative_FailureDetail()
+    public async Task An_unreadable_file_is_left_out_and_the_backup_succeeds_with_skipped_detail()
     {
         if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
         using var harness = new PipelineHarness();
@@ -46,6 +46,8 @@ public sealed class FileSystemErrorHandlingTests
         Directory.CreateDirectory(sub);
         var secret = Path.Combine(sub, "key.pem");
         await File.WriteAllTextAsync(secret, "secret");
+        await File.WriteAllTextAsync(Path.Combine(source, "ok1.txt"), "ok");
+        await File.WriteAllTextAsync(Path.Combine(source, "ok2.txt"), "ok");
         File.SetUnixFileMode(secret, UnixFileMode.None);
         try
         {
@@ -56,10 +58,10 @@ public sealed class FileSystemErrorHandlingTests
                 Files = new FileBackupSelection([], ["**"], [], "Skip")
             });
             var result = await engine.ExecuteFullBackupAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance, request, null, default);
-            Assert.Equal(FullBackupStatus.Failed, result.Status);
-            Assert.Equal(BackupFailureCause.FileAccessDenied, result.Failure!.Cause);
-            Assert.Equal("file-access-denied", result.Failure.ReasonCode);
-            Assert.Equal("private/key.pem", result.Failure.FailureDetail);
+            Assert.Equal(FullBackupStatus.Succeeded, result.Status);
+            var manifest = await archives.InspectAsync(result.StagedFile!.AgentPath.Value, default);
+            Assert.Equal(["ok1.txt", "ok2.txt"], manifest.Files.Where(entry => !entry.IsDirectory).Select(entry => entry.RelativePath).Order().ToArray());
+            Assert.Equal(("private/key.pem", "AccessDenied"), Assert.Single(manifest.Skipped ?? []) is { } skipped ? (skipped.RelativePath, skipped.Reason) : default);
         }
         finally
         {
@@ -69,7 +71,7 @@ public sealed class FileSystemErrorHandlingTests
     }
 
     [LinuxFact]
-    public async Task Unreadable_subfolder_during_precheck_reports_FileAccessDenied_and_relative_FailureDetail()
+    public async Task An_unreadable_subfolder_is_left_out_as_one_line_and_the_backup_succeeds()
     {
         if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
         using var harness = new PipelineHarness();
@@ -77,20 +79,22 @@ public sealed class FileSystemErrorHandlingTests
         var lockedDir = Path.Combine(source, "restricted");
         Directory.CreateDirectory(lockedDir);
         await File.WriteAllTextAsync(Path.Combine(lockedDir, "a.txt"), "data");
+        await File.WriteAllTextAsync(Path.Combine(source, "ok1.txt"), "ok");
+        await File.WriteAllTextAsync(Path.Combine(source, "ok2.txt"), "ok");
         File.SetUnixFileMode(lockedDir, UnixFileMode.None);
         try
         {
             var archives = new FileSystemBackupProvider([], null);
             var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(source) }, archives, TimeProvider.System);
-            var pipeline = new DatabaseBackupPipeline([engine], [harness.Storage], new PassThroughArtifactPreparer(), NullLogger<DatabaseBackupPipeline>.Instance);
-            var request = new DatabaseBackupPipelineRequest(engine.Engine, new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
-                "files", harness.Staging, StorageProviderId.Local, new StorageObjectKey("files"),
-                new FullBackupOptions { Files = new FileBackupSelection([], ["**"], [], "Skip") });
-            var result = await pipeline.RunFullBackupAsync(request, null, default);
-            Assert.Equal(DatabaseBackupStatus.Failed, result.Status);
-            Assert.Equal(BackupFailureCause.FileAccessDenied, result.Failure!.Cause);
-            Assert.Equal("file-access-denied", result.Failure.ReasonCode);
-            Assert.Equal("restricted", result.Failure.FailureDetail);
+            var request = new FullBackupRequest("files", harness.Staging, "backup.zip", new FullBackupOptions
+            {
+                Files = new FileBackupSelection([], ["**"], [], "Skip")
+            });
+            var result = await engine.ExecuteFullBackupAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance, request, null, default);
+            Assert.Equal(FullBackupStatus.Succeeded, result.Status);
+            var manifest = await archives.InspectAsync(result.StagedFile!.AgentPath.Value, default);
+            Assert.Equal(["ok1.txt", "ok2.txt"], manifest.Files.Where(entry => !entry.IsDirectory).Select(entry => entry.RelativePath).Order().ToArray());
+            Assert.Equal(("restricted", "FolderAccessDenied"), Assert.Single(manifest.Skipped ?? []) is { } skipped ? (skipped.RelativePath, skipped.Reason) : default);
         }
         finally
         {
@@ -327,7 +331,7 @@ public sealed class FileSystemErrorHandlingTests
     }
 
     [LinuxFact]
-    public async Task Locked_file_during_backup_reports_FileLocked_and_relative_FailureDetail()
+    public async Task Locked_file_is_left_out_with_Locked_reason_and_the_backup_succeeds()
     {
         if (OperatingSystem.IsWindows()) return;
         using var harness = new PipelineHarness();
@@ -336,6 +340,8 @@ public sealed class FileSystemErrorHandlingTests
         Directory.CreateDirectory(sub);
         var file = Path.Combine(sub, "data.bin");
         await File.WriteAllBytesAsync(file, [1, 2, 3, 4]);
+        await File.WriteAllTextAsync(Path.Combine(source, "ok1.txt"), "ok");
+        await File.WriteAllTextAsync(Path.Combine(source, "ok2.txt"), "ok");
         try
         {
             using var holder = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
@@ -346,10 +352,10 @@ public sealed class FileSystemErrorHandlingTests
                 Files = new FileBackupSelection([], ["**"], [], "Skip")
             });
             var result = await engine.ExecuteFullBackupAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance, request, null, default);
-            Assert.Equal(FullBackupStatus.Failed, result.Status);
-            Assert.Equal(BackupFailureCause.FileLocked, result.Failure!.Cause);
-            Assert.Equal("file-locked", result.Failure.ReasonCode);
-            Assert.Equal("locked/data.bin", result.Failure.FailureDetail);
+            Assert.Equal(FullBackupStatus.Succeeded, result.Status);
+            var manifest = await archives.InspectAsync(result.StagedFile!.AgentPath.Value, default);
+            Assert.Equal(["ok1.txt", "ok2.txt"], manifest.Files.Where(entry => !entry.IsDirectory).Select(entry => entry.RelativePath).Order().ToArray());
+            Assert.Equal(("locked/data.bin", "Locked"), Assert.Single(manifest.Skipped ?? []) is { } skipped ? (skipped.RelativePath, skipped.Reason) : default);
         }
         finally
         {
@@ -499,6 +505,29 @@ public sealed class FileSystemErrorHandlingTests
             FailureDetail = "sub/file.txt"
         };
         Assert.Equal(expected, BackupInputValidation.IsValidCompletion(request, config, BackupTypes.Full));
+    }
+
+    [Fact]
+    public void BackupInputValidation_rejects_SkippedFiles_on_other_engines_and_unsafe_entries()
+    {
+        var fileConfig = new BackupConfiguration("file-system", "files", "localhost", null, true, null, true, false, "default", "", true, "Preferred", "Preferred")
+        {
+            Destinations = [new BackupDestination("local", null, true)],
+            Files = new FileBackupPolicy()
+        };
+        var postgresConfig = fileConfig with { Engine = "postgres", Files = null };
+        var request = new BackupTaskCompletionRequest
+        {
+            LeaseToken = Guid.NewGuid(),
+            Status = "Failed",
+            FailureCode = BackupFailureCodes.FileAccessDenied,
+            SkippedFiles = new(1, [new("docs/a.txt", "AccessDenied")])
+        };
+        Assert.False(BackupInputValidation.IsValidCompletion(request, fileConfig, BackupTypes.Full));
+        Assert.False(BackupInputValidation.IsValidCompletion(request with { Status = "Succeeded", FailureCode = null }, postgresConfig, BackupTypes.Full));
+        Assert.False(BackupInputValidation.ValidSkippedEntry(new("../escape.txt", "AccessDenied"), "linux"));
+        Assert.True(BackupInputValidation.ValidSkippedEntry(new("docs/\u202Ea.txt", "AccessDenied"), "linux"));
+        Assert.False(BackupInputValidation.ValidSkippedEntry(new("docs/a.txt", "Unexpected"), "linux"));
     }
 
     [Theory]

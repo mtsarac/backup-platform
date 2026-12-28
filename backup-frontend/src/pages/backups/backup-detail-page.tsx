@@ -1,6 +1,6 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { statusLabel } from '@/lib/status'
-import { useState, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
 import { ArrowLeft, History } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { QueryState } from '@/components/data/query-state'
@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Card } from '@/components/ui/card'
+import { Dialog, DialogBody, DialogFooter, DialogPopup } from '@/components/ui/dialog-parts'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Fact, Facts, Section } from '@/components/ui/section'
@@ -29,10 +30,14 @@ import { ReplicaRepair } from '@/features/backups/replica-repair'
 import { SizeAnomalyComparison } from '@/features/backups/size-anomaly'
 import type { BackupAttempt, BackupRun } from '@/features/backups/types'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
+import { AuthContext } from '@/features/auth/auth-context'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { describeFailure, type ErrorScope } from '@/lib/api/failure-messages'
+import { SkippedFilesBadge, SkippedFilesList } from '@/features/backups/skipped-files'
 import { formatBytes, formatDateTime, formatDuration, formatNumber, formatPercent, formatSeconds } from '@/lib/format'
 import { ArtifactActions } from '@/features/artifacts/artifact-actions'
+import { ArtifactDownload } from '@/features/artifacts/artifact-download'
+import { BackupFileBrowser } from '@/features/artifacts/backup-file-browser'
 import { ArtifactRetention, ArtifactSummary } from '@/features/artifacts/artifact-details'
 import { ArtifactTechnical } from '@/features/artifacts/artifact-technical'
 import { ArtifactVerificationSection } from '@/features/restores/verification'
@@ -56,7 +61,7 @@ function FailureDetailLine({ detail }: { detail?: string | null }) {
   return <p className="break-words text-sm text-foreground">{tx('Okunamayan dosya veya klasör: {0}', { '0': detail })}</p>
 }
 
-type Tab = 'summary' | 'attempts' | 'chain' | 'replication' | 'files' | 'restoreTest' | 'technical'
+type Tab = 'summary' | 'browse' | 'attempts' | 'chain' | 'replication' | 'files' | 'restoreTest' | 'technical'
 
 function runTechnicalItems(run: BackupRun): TechnicalItem[] {
   const { retry, retention } = run
@@ -213,6 +218,7 @@ function BackupDetail({ id }: { id: string }) {
   useLanguage()
   const large = useLargeScreen()
   const { tenantId } = useTenant()
+  const auth = useContext(AuthContext)
   const navigate = useNavigate()
   const { search } = useLocation()
   const query = useBackup(id)
@@ -220,6 +226,8 @@ function BackupDetail({ id }: { id: string }) {
   const [notice, setNotice] = useState('')
   const [tab, setTab] = useState<Tab>('summary')
   const [confirmCancel, setConfirmCancel] = useState(false)
+  const [showWholeDownload, setShowWholeDownload] = useState(false)
+  const [wholeDownloadOpened, setWholeDownloadOpened] = useState(false)
   const run = query.data
   const artifact = run?.attempts.flatMap(attempt => attempt.artifacts).at(-1)
   const replication = run?.replication ?? artifact?.replication
@@ -250,16 +258,17 @@ function BackupDetail({ id }: { id: string }) {
     }
   }
 
+  const isFileBackup = run?.configuration.engine === 'file-system'
   const tabs: { value: Tab; label: string }[] = [
     { value: 'summary', label: tx('Özet') },
+    ...(isFileBackup ? [{ value: 'browse' as const, label: tx('Dosyalar') }] : []),
     { value: 'attempts', label: run ? tx('Denemeler ({0})', { '0': run.attempts.length }) : tx('Denemeler') },
     ...(run?.chain ? [{ value: 'chain' as const, label: tx('Zincir') }] : []),
     { value: 'replication', label: tx('Kopyalar') },
-    { value: 'files', label: tx('Dosya işlemleri') },
+    { value: 'files', label: tx('Yedek işlemleri') },
     { value: 'restoreTest', label: tx('Geri yükleme testi') },
     { value: 'technical', label: tx('Teknik ayrıntılar') },
   ]
-  const isFileBackup = run?.configuration.engine === 'file-system'
   const failureScope: ErrorScope | undefined = isFileBackup ? 'fileBackup' : undefined
   const latest = run?.attempts.at(-1)
   const failureCode = run && (run.reasonCode ?? run.retry.lastFailureCode ?? (run.status === 'AgentLost' ? 'AgentLost' : null))
@@ -286,7 +295,7 @@ function BackupDetail({ id }: { id: string }) {
         <div className="min-w-0 space-y-1">
           <Link className={`inline-flex items-center gap-1 text-sm md:hidden ${linkClass}`} to={`/tenants/${tenantId}/backup-runs${search}`}><ArrowLeft aria-hidden="true" className="size-4" />{tx('Geçmişe dön')}</Link>
           <h2 className="break-words text-lg font-semibold text-foreground">{run?.jobName ?? tx('Yedekleme denemesi')}</h2>
-          {run && <div className="flex flex-wrap items-center gap-2"><StatusBadge status={run.status} />{tab !== 'replication' && <ReplicationBadge replication={run.replication} />}</div>}
+          {run && <div className="flex flex-wrap items-center gap-2"><StatusBadge status={run.status} /><SkippedFilesBadge skipped={run.skippedFiles} />{tab !== 'replication' && <ReplicationBadge replication={run.replication} />}</div>}
         </div>
         {run && large && <div className="flex flex-wrap items-center gap-2">
           {restoreLink && <Link className={buttonVariants()} to={restoreLink}>{tx('Geri yükle')}</Link>}
@@ -329,6 +338,7 @@ function BackupDetail({ id }: { id: string }) {
               {run.status === 'RetryPending' && <Notice tone="warning">{tx("Otomatik yeniden deneme bekleniyor. Sonraki deneme:")}{' '}{formatDateTime(run.retry.nextAttemptAt)}. {describeFailure(run.retry.lastFailureCode, failureScope).what}</Notice>}
               {run.status === 'CancellationRequested' && <Notice tone="warning">{tx("İptal istendi; yedekleme denemesi henüz iptal edilmiş değildir. Yedekleme bilgisayarı sonucu bildirdiğinde durum güncellenir.")}</Notice>}
               {run.status === 'Paused' && <Notice tone="warning">{run.pauseReason === 'PausedByNetworkError' ? tx('Ağ kesintisi nedeniyle aktarım duraklatıldı. Bağlantıyı kontrol edip Devam Et ile sürdürün.') : tx('Aktarım duraklatıldı. Hazırlanmış yedek korunur; Devam Et ile aynı baytlardan sürdürülür.')}</Notice>}
+              {run.skippedFiles && run.skippedFiles.count > 0 && <Notice tone="warning"><SkippedFilesList skipped={run.skippedFiles} /></Notice>}
               {isActiveRun(run.status) && latest && <Section title={tx("Güncel deneme")} description={tx("{0}. deneme · {1}", { "0": latest.number, "1": progressStageLabel(latest.progressStage) })}><AttemptProgress attempt={latest} /></Section>}
               <Section title={tx("Yedekleme denemesi özeti")}>
                 <Facts columns={2}>
@@ -344,6 +354,31 @@ function BackupDetail({ id }: { id: string }) {
                 </Facts>
               </Section>
             </>}
+            {tab === 'browse' && isFileBackup && (auth?.user?.role === 'PlatformAdmin'
+              ? <Notice tone="info">{tx('Platform yöneticileri yedek içeriğini görüntüleyemez veya indiremez.')}</Notice>
+              : artifact
+                ? <>
+                  <BackupFileBrowser
+                    tenantId={tenantId}
+                    artifact={artifact}
+                    mode="download"
+                    onDownloadWholeBackup={artifact.state === 'Available' ? () => { setWholeDownloadOpened(true); setShowWholeDownload(true) } : undefined}
+                  />
+                  {wholeDownloadOpened && artifact.state === 'Available' && (
+                    <Dialog.Root open={showWholeDownload} onOpenChange={next => { if (!next) setShowWholeDownload(false) }} disablePointerDismissal>
+                      <Dialog.Portal keepMounted>
+                        <Dialog.Backdrop className="fixed inset-0 z-40 bg-scrim" />
+                        <DialogPopup aria-label={tx('Tüm yedeği indir')} className="max-w-5xl">
+                          <DialogBody className="py-6 **:data-[slot=card]:max-w-none **:data-[slot=card]:border-0 **:data-[slot=card]:bg-transparent **:data-[slot=card]:p-0">
+                            <ArtifactDownload tenantId={tenantId} artifactId={artifact.id} eligible={artifact.state === 'Available'} hidden={!showWholeDownload} defaultDecrypt />
+                          </DialogBody>
+                          <DialogFooter><Dialog.Close render={<Button type="button" variant="outline" />}>{tx('Kapat')}</Dialog.Close></DialogFooter>
+                        </DialogPopup>
+                      </Dialog.Portal>
+                    </Dialog.Root>
+                  )}
+                </>
+                : <Card padding="none"><EmptyState icon={History} message={tx("Bu denemede kayıtlı yedek dosyası yok.")} /></Card>)}
             {tab === 'attempts' && <AttemptsTable attempts={run.attempts} onSummary={() => setTab('summary')} scope={failureScope} />}
             {tab === 'chain' && run.chain && <>
               <p className="text-sm text-muted-foreground">{tx("Zincir, tam, fark ve işlem günlüğü yedeklerinin birlikte geri yüklendiği dizidir.")}{run.chain.admissionState === 'Closed' && <> {tx("Yeni bir tam yedek sonraki zinciri başlattı; bu zincir kapandı.")}</>}</p>
@@ -355,6 +390,7 @@ function BackupDetail({ id }: { id: string }) {
               {!replication && <Card padding="none"><EmptyState message={tx("Kopya bilgisi yok.")} /></Card>}
             </>}
             {tab === 'files' && (artifact ? <div className="grid items-start gap-6 lg:grid-cols-2">
+              {run.skippedFiles && run.skippedFiles.count > 0 && <Notice tone="warning" className="lg:col-span-2">{tx('Bu yedekte {0} dosya alınamadı.', { '0': formatNumber(run.skippedFiles.count) })}</Notice>}
               <ArtifactSummary artifact={artifact} />
               {!deletionInProgress(artifact) && <ArtifactRetention artifact={artifact} />}
               <div className={deletionInProgress(artifact) ? 'min-w-0' : 'min-w-0 lg:col-span-2'}><ArtifactActions id={artifact.id} /></div>

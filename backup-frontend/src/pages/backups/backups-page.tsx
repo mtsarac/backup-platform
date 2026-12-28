@@ -22,6 +22,7 @@ import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { restoreStatuses } from '@/features/restores/presentation'
 import { statusLabel } from '@/lib/status'
+import { SkippedFilesBadge } from '@/features/backups/skipped-files'
 import { usePlanAccess } from '@/features/subscription/plan-access'
 import { PlanAccessNotice } from '@/features/subscription/plan-access-notice'
 
@@ -70,7 +71,7 @@ export function BackupsPage() {
     { key: 'jobName', sortable: true, card: 'title', header: tx('Başlık'), wrap: true, render: (entry) => <Button type="button" variant="link" size="sm" className="h-auto justify-start whitespace-normal text-left" onClick={() => navigate(entry.kind === 'backup' ? `/tenants/${tenantId}/backup-runs/${entry.id}${search}` : `/tenants/${tenantId}/restores/${entry.id}`)}>{entry.title}</Button> },
     { key: 'computer', header: tx('Bilgisayar'), wrap: true, render: (entry) => entry.computer },
     { key: 'kind', header: tx('Tür'), render: (entry) => <Badge>{entry.kind === 'backup' ? tx('Yedekleme') : tx('Geri yükleme')}</Badge> },
-    { key: 'status', sortable: true, card: 'status', header: tx('Durum'), render: (entry) => <div className="flex flex-col items-start gap-1"><StatusBadge status={entry.status} />{entry.kind === 'backup' && entry.run && <><SizeAnomalyBadge run={entry.run} /><SizeAnomalyComparison run={entry.run} /></>}</div> },
+    { key: 'status', sortable: true, card: 'status', header: tx('Durum'), render: (entry) => <div className="flex flex-col items-start gap-1"><StatusBadge status={entry.status} />{entry.kind === 'backup' && entry.run && <><SkippedFilesBadge skipped={entry.run.skippedFiles} /><SizeAnomalyBadge run={entry.run} /><SizeAnomalyComparison run={entry.run} /></>}</div> },
     { key: 'size', sortable: true, numeric: true, header: tx('Boyut'), render: (entry) => entry.sizeBytes === null ? '-' : formatBytes(entry.sizeBytes) },
     { key: 'duration', sortable: true, numeric: true, header: tx('Süre'), render: (entry) => formatDuration(entry.startedAt, entry.completedAt) },
   ]
