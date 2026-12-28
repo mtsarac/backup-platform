@@ -48,18 +48,12 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
 
     public (long TotalBytes, long LargeFileBytes) EstimateStaging(string sourceDirectory,
         BackupPlatform.BackupProviders.Abstractions.Database.FileBackupSelection selection, CancellationToken cancellationToken,
-        IReadOnlyList<string>? excludedPaths = null) =>
-        EstimateStagingCore(sourceDirectory, selection, cancellationToken, excludedPaths);
-
-    private static (long TotalBytes, long LargeFileBytes) EstimateStagingCore(string sourceDirectory,
-        BackupPlatform.BackupProviders.Abstractions.Database.FileBackupSelection selection, CancellationToken cancellationToken,
-        IReadOnlyList<string>? excludedPaths)
+        IReadOnlyList<string>? excludedPaths = null)
     {
         var root = ExistingRoot(sourceDirectory);
         var policy = new FileSourcePolicy(excludedPaths);
-
-        var includes = CompileGlobs(selection.Includes.Count == 0 ? ["**"] : selection.Includes);
         var excludes = CompileGlobs(selection.Excludes);
+        var includes = CompileGlobs(selection.Includes.Count == 0 ? ["**"] : selection.Includes);
         var selected = (selection.Paths.Count > 0 ? selection.Paths : ["."]).Select(path => Normalize(path, allowRoot: true)).Distinct(Paths).ToArray();
         CheckSelectedPaths(root, selected, policy);
         var queue = new Queue<(string Relative, string FullPath)>();
@@ -98,11 +92,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         return (total, large);
     }
 
-    public Task<(FileBackupManifest Manifest, string StagedArchivePath)> CreateBackupAsync(FileSystemBackupSource source,
-        string stagingDirectory, IProgress<long>? progress, CancellationToken cancellationToken) =>
-        CreateBackupCoreAsync(source, stagingDirectory, progress, cancellationToken);
-
-    private async Task<(FileBackupManifest Manifest, string StagedArchivePath)> CreateBackupCoreAsync(FileSystemBackupSource source,
+    public async Task<(FileBackupManifest Manifest, string StagedArchivePath)> CreateBackupAsync(FileSystemBackupSource source,
         string stagingDirectory, IProgress<long>? progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -935,7 +925,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                 real = Path.TrimEndingDirectorySeparator(Encoding.UTF8.GetString(buffer, 0, (int)length));
             }
             finally { ArrayPool<byte>.Shared.Return(buffer); }
-            if (!real.StartsWith(rootReal + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !policy.IsAllowed(real))
+            if (!FileSourceBrowser.IsUnder(real, rootReal) || !policy.IsAllowed(real))
                 throw new UnauthorizedAccessException("The opened source file resolved outside the backup source.");
             return stream;
         }

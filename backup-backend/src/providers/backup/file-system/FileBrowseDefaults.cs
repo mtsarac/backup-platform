@@ -23,7 +23,6 @@ public static class FileBrowseDefaults
         return roots.SelectMany(root => new[] { Path.Combine(root, "BackupAgent*"), Path.Combine(root, "BackupAgentData*") }).ToArray();
     }
 
-    public static IReadOnlyList<string> ExcludedFor(bool isWindows) => isWindows ? WindowsExcluded() : LinuxExcluded();
 
     public static IReadOnlyDictionary<string, FileSystemRoot> Resolve(
         IReadOnlyDictionary<string, FileSystemRoot> configured, IReadOnlyList<string>? narrowed, out IReadOnlyList<string> problems)
@@ -102,11 +101,4 @@ public static class FileBrowseDefaults
         }.Concat(WindowsExcluded()).Where(path => !string.IsNullOrWhiteSpace(path)).ToArray();
     }
 
-    internal static bool MatchesWildcard(string candidate, string pattern, StringComparison comparison)
-    {
-        var prefix = pattern.EndsWith('*') ? pattern[..^1] : pattern;
-        return pattern.EndsWith('*')
-            ? candidate.StartsWith(prefix, comparison)
-            : candidate.Equals(pattern, comparison) || candidate.StartsWith(prefix + Path.DirectorySeparatorChar, comparison);
-    }
 }

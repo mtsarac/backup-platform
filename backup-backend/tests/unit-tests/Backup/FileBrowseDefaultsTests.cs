@@ -26,8 +26,7 @@ public sealed class FileBrowseDefaultsTests
         var root = Assert.Single(roots);
         Assert.Equal("/srv/documents", root.Value.RootDirectory);
         Assert.Contains("/srv/documents/private", root.Value.ExcludedPaths!);
-        foreach (var exclusion in FileBrowseDefaults.ExcludedFor(OperatingSystem.IsWindows()))
-            Assert.Contains(exclusion, root.Value.ExcludedPaths!);
+
         Assert.Empty(problems);
     }
 

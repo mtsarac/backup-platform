@@ -13,7 +13,6 @@ public sealed class FileSourcePolicy(IReadOnlyList<string>? excluded)
         .Select(entry => entry[..^1])
         .ToArray();
 
-    public static FileSourcePolicy For(FileSystemRoot root) => new(root.ExcludedPaths);
 
     public bool IsAllowed(string fullPath) => !IsTextExcluded(fullPath);
 

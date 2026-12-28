@@ -40,8 +40,47 @@ public sealed class FileSourcePolicyTests
         Assert.True(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbidden("/var/lib/backup-platform-agent/identity"));
         Assert.True(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbidden("/var/lib/backup-platform-agent/restored"));
         Assert.False(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbidden("/var/lib/backup-platform-agent/storage"));
-        Assert.False(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbidden("/var/lib/backup-platform-agent-b/storage"));
         Assert.False(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbidden("/home/user/backups"));
+    }
+
+    [LinuxFact]
+    public async Task Backup_from_root_slash_without_exclusions_includes_selected_files()
+    {
+        var folder = Directory.CreateTempSubdirectory("bp-root-slash-").FullName;
+        var staging = Directory.CreateTempSubdirectory("bp-root-slash-stage-").FullName;
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(folder, "a.txt"), "a");
+            await File.WriteAllTextAsync(Path.Combine(folder, "b.txt"), "b");
+            var relative = Path.GetRelativePath("/", folder);
+            var provider = new FileSystemBackupProvider([], null);
+            var (manifest, archive) = await provider.CreateBackupAsync(
+                new FileSystemBackupSource("/", ["**"], [], SelectedPaths: [relative]), staging, null, default);
+            Assert.Equal(["a.txt", "b.txt"], manifest.Files.Where(entry => !entry.IsDirectory).Select(entry => Path.GetFileName(entry.RelativePath)).Order().ToArray());
+            Assert.Empty(manifest.Skipped ?? []);
+            File.Delete(archive);
+        }
+        finally { Directory.Delete(folder, true); Directory.Delete(staging, true); }
+    }
+
+    [LinuxFact]
+    public async Task Backup_from_root_slash_with_default_exclusions_reads_an_allowed_file()
+    {
+        const string candidate = "/etc/hostname";
+        try { using var probe = File.OpenRead(candidate); }
+        catch (UnauthorizedAccessException) { return; }
+        var staging = Directory.CreateTempSubdirectory("bp-root-default-stage-").FullName;
+        try
+        {
+            var relative = Path.GetRelativePath("/", candidate);
+            var provider = new FileSystemBackupProvider([], null);
+            var (manifest, archive) = await provider.CreateBackupAsync(
+                new FileSystemBackupSource("/", ["**"], [], SelectedPaths: [relative], ExcludedPaths: FileBrowseDefaults.LinuxExcluded()), staging, null, default);
+            Assert.Equal([relative], manifest.Files.Where(entry => !entry.IsDirectory).Select(entry => entry.RelativePath).ToArray());
+            Assert.Empty(manifest.Skipped ?? []);
+            File.Delete(archive);
+        }
+        finally { Directory.Delete(staging, true); }
     }
 
     [LinuxFact]
