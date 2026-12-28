@@ -655,13 +655,19 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         ArgumentNullException.ThrowIfNull(patterns);
         return patterns.Select(pattern =>
         {
-            if (string.IsNullOrWhiteSpace(pattern) || pattern.Length > 1024 || pattern.Contains('\\') || pattern.StartsWith('/') || pattern.Split('/').Any(segment => segment == ".."))
+            if (string.IsNullOrWhiteSpace(pattern) || pattern.Length > 1024 || pattern.StartsWith('/') || pattern.Split('/').Any(segment => segment == ".."))
                 throw new ArgumentException("Filters must be relative forward-slash wildcard patterns.");
             var expression = new StringBuilder("^");
             for (var index = 0; index < pattern.Length; index++)
             {
                 var character = pattern[index];
-                if (character == '*' && index + 1 < pattern.Length && pattern[index + 1] == '*')
+                if (character == '\\')
+                {
+                    if (index + 1 >= pattern.Length || pattern[index + 1] is not ('*' or '?' or '[' or ']' or '\\'))
+                        throw new ArgumentException("Filters may only escape *, ?, [, ] and \\.");
+                    expression.Append(Regex.Escape(pattern[++index].ToString()));
+                }
+                else if (character == '*' && index + 1 < pattern.Length && pattern[index + 1] == '*')
                 {
                     index++;
                     if (index + 1 < pattern.Length && pattern[index + 1] == '/') { index++; expression.Append("(?:.*/)?"); }

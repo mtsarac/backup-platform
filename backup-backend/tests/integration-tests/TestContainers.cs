@@ -31,6 +31,7 @@ internal static class TestContainers
     private static readonly Lazy<string> ZonedStagingDirectory = new(CreateMsSqlStagingDirectory);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<MsSqlServer>> ZonedSql = new(StringComparer.Ordinal);
     private static readonly Lazy<SftpServer> Sftp = new(StartSftp);
+    private static readonly Lazy<SftpServer> SftpHome = new(StartSftpWithHome);
     private static readonly Lazy<S3TargetServer> S3 = new(StartS3);
 
     public static string PostgresAdministrativeConnectionString =>
@@ -41,6 +42,7 @@ internal static class TestContainers
     public static MsSqlServer MsSqlRestoreTarget => MsSqlSecond.Value;
 
     public static MsSqlServer AgentHostMsSqlServer => AgentHostSql.Value;
+    public static SftpServer SftpHomeServer => SftpHome.Value;
 
     public static MsSqlServer AgentHostMsSqlServerInZone(string zone) =>
         ZonedSql.GetOrAdd(zone, key => new Lazy<MsSqlServer>(() => InAgentHostDirectory(StartMsSql(ZonedStagingDirectory.Value, key, ZonedNetwork)))).Value;
@@ -114,18 +116,45 @@ internal static class TestContainers
             .WithNetwork(Network)
             .WithPortBinding(22, assignRandomHostPort: true)
             .WithCommand($"{SftpUser}:{SftpPassword}:::upload")
-            .WithResourceMapping(System.Text.Encoding.UTF8.GetBytes("#!/bin/sh\necho 'PerSourcePenalties no' >> /etc/ssh/sshd_config\n"), FilePath.Of("/etc/sftp.d/10-no-penalties.sh"),
+            .WithResourceMapping(System.Text.Encoding.UTF8.GetBytes("#!/bin/sh\necho 'PerSourcePenalties no' >> /etc/ssh/sshd_config\ncat >> /etc/ssh/sshd_config <<CONF\nMatch User testuser\n  ForceCommand internal-sftp -d /upload\nCONF\n"), FilePath.Of("/etc/sftp.d/20-chroot-home.sh"),
                 fileMode: UnixFileModes.UserRead | UnixFileModes.UserWrite | UnixFileModes.UserExecute | UnixFileModes.GroupRead | UnixFileModes.OtherRead)
             .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Server listening on"))
             .Build());
         var port = container.GetMappedPublicPort(22);
         return new SftpServer(container.Hostname, port, SftpUser, SftpPassword, HostKeyFingerprint(container.Hostname, port), "/upload");
     }
+    private static SftpServer StartSftpWithHome()
+    {
+        var container = Start(() => new ContainerBuilder(SftpImage)
+            .WithNetwork(Network)
+            .WithPortBinding(22, assignRandomHostPort: true)
+            .WithCommand("testuser:testpass:::upload", "homeuser:homepass:::upload")
+            .WithResourceMapping(System.Text.Encoding.UTF8.GetBytes(
+                "#!/bin/sh\nchown homeuser:users /home/homeuser\ncat >> /etc/ssh/sshd_config <<CONF\nMatch User homeuser\n  ChrootDirectory none\nMatch all\n  ChrootDirectory %h\nCONF\n"),
+                FilePath.Of("/etc/sftp.d/10-homeuser.sh"),
+                fileMode: UnixFileModes.UserRead | UnixFileModes.UserWrite | UnixFileModes.UserExecute | UnixFileModes.GroupRead | UnixFileModes.OtherRead)
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Server listening on"))
+            .Build());
+        var port = container.GetMappedPublicPort(22);
+        return new SftpServer(container.Hostname, port, "homeuser", "homepass", HostKeyFingerprint(container.Hostname, port, "homeuser", "homepass"), "/home/homeuser/upload");
+    }
 
     private static string HostKeyFingerprint(string host, int port)
     {
         string? fingerprint = null;
         using var client = new SftpClient(host, port, SftpUser, SftpPassword);
+        client.HostKeyReceived += (_, e) =>
+        {
+            fingerprint = "SHA256:" + Convert.ToBase64String(SHA256.HashData(e.HostKey)).TrimEnd('=');
+            e.CanTrust = true;
+        };
+        client.Connect();
+        return fingerprint ?? throw new InvalidOperationException("The SFTP server presented no host key.");
+    }
+    private static string HostKeyFingerprint(string host, int port, string user, string password)
+    {
+        string? fingerprint = null;
+        using var client = new SftpClient(host, port, user, password);
         client.HostKeyReceived += (_, e) =>
         {
             fingerprint = "SHA256:" + Convert.ToBase64String(SHA256.HashData(e.HostKey)).TrimEnd('=');

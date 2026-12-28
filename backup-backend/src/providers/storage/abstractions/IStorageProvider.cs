@@ -173,6 +173,10 @@ public sealed class StorageException : Exception
     public StorageObjectKey? RemainingObjectKey { get; }
 }
 
+public interface IDefaultFolderProvider
+{
+    Task<string> EnsureDefaultFolderAsync(CancellationToken cancellationToken);
+}
 public interface IStorageProvider
 {
     StorageProviderId Id { get; }

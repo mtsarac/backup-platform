@@ -114,8 +114,6 @@ public sealed class SftpSessionManager
 
             if (!hostKeyValidated)
             {
-                client.Disconnect();
-                client.Dispose();
                 throw new StorageException(StorageFailureKind.HostKeyMismatch, "SFTP host key does not match configured fingerprint.");
             }
 
@@ -145,5 +143,22 @@ public sealed class SftpSessionManager
             }
             throw SftpExceptionMapper.Map(ex, "Failed to establish SFTP connection.");
         }
+    }
+
+    public async Task<string> ResolveLoginFolderAsync(CancellationToken cancellationToken)
+    {
+        using var client = await CreateConnectedClientAsync(cancellationToken).ConfigureAwait(false);
+        await foreach (var item in client.ListDirectoryAsync(".", cancellationToken).ConfigureAwait(false))
+        {
+            if (item.Name == "." && !string.IsNullOrWhiteSpace(item.FullName)) return Canonicalize(item.FullName);
+        }
+        throw new StorageException(StorageFailureKind.Io, "SFTP server did not report the login folder.");
+    }
+    internal static string Canonicalize(string path)
+    {
+        var trimmed = path.TrimEnd('/');
+        if (trimmed.EndsWith("/.", StringComparison.Ordinal)) trimmed = trimmed[..^2].TrimEnd('/');
+        if (trimmed is "" or ".") return "/";
+        return trimmed.StartsWith('/') ? trimmed : "/" + trimmed;
     }
 }

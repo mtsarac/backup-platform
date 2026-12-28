@@ -489,12 +489,8 @@ public static class AgentStorageTransferEndpoints
             {
                 return Results.Conflict(new AgentApiError { Error = "invalid_configuration", Message = "SFTP connection authenticationType is required." });
             }
+            var remoteBaseDir = config.GetValueOrDefault("remoteBaseDirectory") ?? string.Empty;
 
-            var remoteBaseDir = config.GetValueOrDefault("remoteBaseDirectory");
-            if (string.IsNullOrWhiteSpace(remoteBaseDir))
-            {
-                return Results.Conflict(new AgentApiError { Error = "invalid_configuration", Message = "SFTP connection remoteBaseDirectory is required." });
-            }
 
             var reference = connection.SecretReference;
             if (reference is null || !reference.StartsWith($"sc-{connection.Id:N}-", StringComparison.Ordinal))

@@ -36,7 +36,7 @@ function SourceFields({ form }: { form: JobFormState }) {
   const { values, errors, set, setConfiguration, agent, job } = form
   const { configuration } = values
   const { text } = fieldKit(errors)
-  const group = { configuration, errors, onChange: setConfiguration, portDraft: values.portDraft, onPortDraft: (draft?: string) => set({ portDraft: draft }), agentId: values.agentId, browseSupported: agent?.capabilities?.some(item => item.identifier === FILE_BROWSE_CAPABILITY && item.support === 'Supported') ?? false }
+  const group = { configuration, errors, onChange: setConfiguration, portDraft: values.portDraft, onPortDraft: (draft?: string) => set({ portDraft: draft }), agentId: values.agentId, agentStatus: agent?.operationalStatus, browseSupported: agent?.capabilities?.some(item => item.identifier === FILE_BROWSE_CAPABILITY && item.support === 'Supported') ?? false }
   return <div className="space-y-4">
     <FormGrid>
       {text('name', tx('İş adı'), values.name, name => set({ name }), false, true)}

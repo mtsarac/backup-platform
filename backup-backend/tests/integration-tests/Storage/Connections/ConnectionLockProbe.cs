@@ -52,6 +52,9 @@ internal sealed class ConnectionLockProbe(IStorageConnectionPlatformStore store)
         return store.DeleteAsync(id, tenantScope, actor, now, cancellationToken);
     }
 
+    public Task RecordSftpFolderCreatedAsync(Guid id, TenantId tenantId, StorageActor actor, DateTimeOffset now, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("The connection lock probe drives connection mutations only.");
+
     public void Dispose()
     {
         _release.Set();

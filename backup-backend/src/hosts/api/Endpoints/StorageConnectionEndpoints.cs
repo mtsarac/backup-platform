@@ -1,3 +1,8 @@
+using BackupPlatform.Api.Backups;
+using BackupPlatform.SecretProviders.Abstractions;
+using BackupPlatform.Domain.Audit;
+using BackupPlatform.Infrastructure.Persistence;
+using BackupPlatform.StorageProviders.Sftp;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Identity;
 using BackupPlatform.Application.Tenancy;
@@ -54,6 +59,11 @@ public sealed record StorageTestSummaryResponse(
 
 public sealed record StorageTestRunResponse(
     [property: JsonConverter(typeof(JsonStringEnumConverter<StorageTestStatus>))] StorageTestStatus Status, string? Code, string Message, DateTimeOffset TestedAt, double DurationMs);
+public sealed record SftpFolderEntryResponse(string Name, string Path, bool CanOpen);
+
+public sealed record SftpFolderListingResponse(string LoginFolder, string CurrentFolder, string ResolvedBaseDirectory, IReadOnlyList<SftpFolderEntryResponse> Entries, bool Truncated);
+
+public sealed record CreateSftpFolderRequest(string? Parent, string? Name);
 
 public sealed record StorageConnectionPermissionsResponse(bool CanEdit, bool CanSetQuotaScope, bool CanToggle, bool CanDelete, bool CanManageSecret, bool CanTest);
 
@@ -101,6 +111,10 @@ public static class StorageConnectionEndpoints
         tenant.MapPost("/storage-connections", CreateForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionResponse>(StatusCodes.Status201Created);
         tenant.MapPut("/storage-connections/{id:guid}", UpdateForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionResponse>();
         tenant.MapPut("/storage-connections/{id:guid}/secret", SetSecretForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionResponse>();
+        tenant.MapGet("/storage-connections/{id:guid}/sftp-folders", ListSftpFoldersAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess)
+            .RequireRateLimiting(AgentRateLimitOptions.Policies.SftpFolderListing).Produces<SftpFolderListingResponse>();
+        tenant.MapPost("/storage-connections/{id:guid}/sftp-folders", CreateSftpFolderAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess)
+            .RequireRateLimiting(AgentRateLimitOptions.Policies.SftpFolderListing).Produces<SftpFolderEntryResponse>();
         tenant.MapDelete("/storage-connections/{id:guid}/secret", ClearSecretForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionResponse>();
         tenant.MapPost("/storage-connections/{id:guid}/test", TestForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionTestResponse>();
         tenant.MapGet("/storage-connections/{id:guid}/capacity", GetCapacityForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageCapacityResponse>();
@@ -482,5 +496,64 @@ public static class StorageConnectionEndpoints
         var capacity = await service.ProbeForTenantAsync(record.Connection.TenantId, id, cancellationToken);
         return capacity is null ? Results.NotFound(new { error = "storage_connection_not_found" })
             : capacity.Status == "Pending" ? Results.Json(capacity, statusCode: StatusCodes.Status202Accepted) : Results.Ok(capacity);
+    }
+
+    private static async Task<SftpStorageProvider?> SftpProviderAsync(
+        Guid id, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth,
+        IStorageConnectionStore store, SftpConnectionProviderFactory factory, ISecretProvider secrets, CancellationToken cancellationToken)
+    {
+        var scope = await TenantScopeAsync(tenant, user, centralAuth, cancellationToken);
+        var record = await store.FindAsync(id, scope.TenantId, cancellationToken);
+        if (record is null || record.Connection.ProviderType != StorageProviderTypes.Sftp) return null;
+        if (!scope.CanManage) throw new UnauthorizedAccessException();
+        return (SftpStorageProvider)factory.Create(record.Connection, secrets);
+    }
+
+    private static IResult MapSftpFailure(StorageException error) => error.Kind switch
+    {
+        StorageFailureKind.AccessDenied => Results.Json(new { error = "access_denied" }, statusCode: StatusCodes.Status403Forbidden),
+        StorageFailureKind.NotFound => Results.Json(new { error = "not_found" }, statusCode: StatusCodes.Status404NotFound),
+        StorageFailureKind.AlreadyExists => Results.Json(new { error = "already_exists" }, statusCode: StatusCodes.Status409Conflict),
+        _ => Results.Json(new { error = "sftp_unavailable" }, statusCode: StatusCodes.Status502BadGateway)
+    };
+
+    private static async Task<IResult> ListSftpFoldersAsync(
+        Guid id, string? folder, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth,
+        IStorageConnectionStore store, SftpConnectionProviderFactory factory, ISecretProvider secrets, CancellationToken cancellationToken)
+    {
+        SftpStorageProvider provider;
+        try { provider = await SftpProviderAsync(id, tenant, user, centralAuth, store, factory, secrets, cancellationToken) ?? null!; }
+        catch (UnauthorizedAccessException) { return Results.Forbid(); }
+        if (provider is null) return Results.NotFound();
+        try
+        {
+            var listing = await provider.ListFoldersAsync(folder ?? "/", cancellationToken);
+            return Results.Ok(new SftpFolderListingResponse(listing.LoginFolder, listing.CurrentFolder, listing.ResolvedBaseDirectory,
+                listing.Entries.Select(entry => new SftpFolderEntryResponse(entry.Name, entry.Path, entry.CanOpen)).ToArray(), listing.Truncated));
+        }
+        catch (ArgumentException) { return Results.BadRequest(new { error = "invalid_request" }); }
+        catch (StorageException error) { return MapSftpFailure(error); }
+    }
+
+    private static async Task<IResult> CreateSftpFolderAsync(
+        Guid id, CreateSftpFolderRequest? request, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth,
+        IStorageConnectionStore store, SftpConnectionProviderFactory factory, ISecretProvider secrets,
+        TimeProvider time, CancellationToken cancellationToken)
+    {
+        if (!user.IsAuthenticated || user.UserId is not { } userId) return Results.Unauthorized();
+        SftpStorageProvider provider;
+        try { provider = await SftpProviderAsync(id, tenant, user, centralAuth, store, factory, secrets, cancellationToken) ?? null!; }
+        catch (UnauthorizedAccessException) { return Results.Forbid(); }
+        if (provider is null) return Results.NotFound();
+        if (request?.Name is null) return Results.BadRequest(new { error = "invalid_request" });
+        var actorKind = await centralAuth.IsPlatformAdminAsync(userId, cancellationToken) ? AuditActorKind.PlatformAdmin : AuditActorKind.UserAdmin;
+        try
+        {
+            var created = await provider.CreateFolderAsync(request.Parent ?? "/", request.Name, cancellationToken);
+            await store.RecordSftpFolderCreatedAsync(id, tenant.TenantId!, new StorageActor(userId, actorKind), time.GetUtcNow(), cancellationToken);
+            return Results.Ok(new SftpFolderEntryResponse(created.Name, created.Path, created.CanOpen));
+        }
+        catch (ArgumentException) { return Results.BadRequest(new { error = "invalid_request" }); }
+        catch (StorageException error) { return MapSftpFailure(error); }
     }
 }

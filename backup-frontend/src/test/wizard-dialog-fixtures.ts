@@ -10,7 +10,7 @@ export const dialogCatalog: ProviderDescriptor[] = [
     tenantCreatable: true, testMode: 'AgentSide', capabilities: ['storage.read', 'storage.delete'],
     configFields: [
       text('host', 'Host', true, 253), text('port', 'Port', false, 5), text('username', 'Username', true, 128),
-      text('authenticationType', 'Authentication type', true, 16), text('remoteBaseDirectory', 'Remote base directory', true, 512),
+      text('authenticationType', 'Authentication type', true, 16), text('remoteBaseDirectory', 'Remote base directory', false, 512),
       text('hostKeyFingerprint', 'SSH host key fingerprint (SHA256)', true, 64),
     ],
     secretFields: [{ name: 'password', label: 'Password', required: false }],
