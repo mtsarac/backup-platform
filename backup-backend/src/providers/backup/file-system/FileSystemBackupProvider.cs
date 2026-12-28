@@ -97,7 +97,8 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     {
         ArgumentNullException.ThrowIfNull(source);
         RequirePlatformPermissions();
-        var root = ExistingRoot(source.RootDirectory);
+        var originalRoot = ExistingRoot(source.RootDirectory);
+        var root = originalRoot;
         var staging = ExistingRoot(stagingDirectory);
         if (IsWithin(root, staging) || Paths.Equals(root, staging)) throw new ArgumentException("Staging must be outside the backup source.");
         if (!Enum.IsDefined(source.SymlinkPolicy)) throw new ArgumentException("Unknown symbolic link policy.");
@@ -119,6 +120,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                 var relative = kind == SnapshotKind.Vss ? Path.GetRelativePath(nativeSource, root).Replace('\\', '/') : source.SnapshotRelativePath;
                 lease = await provider.CreateAsync(new SnapshotRequest(nativeSource, staging, "bp_" + Guid.NewGuid().ToString("N"), source.LvmSize), cancellationToken).ConfigureAwait(false);
                 root = CheckedPath(lease.Path, Normalize(relative, allowRoot: true));
+                policy = new FileSourcePolicy(RemapExclusions(excluded, originalRoot, root));
             }
             var rootReal = FileSourceBrowser.RealPath(root);
             var entries = new List<FileManifestEntry>();
@@ -794,6 +796,27 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     private static bool IsInternalTemp(string relative) => relative.Split('/').Any(segment =>
         segment.StartsWith(InternalWriteCheckPrefix, StringComparison.Ordinal) || segment.StartsWith(InternalRestorePrefix, StringComparison.Ordinal));
 
+    private static string[] RemapExclusions(IReadOnlyList<string> excluded, string originalRoot, string snapshotRoot)
+    {
+        var separator = Path.DirectorySeparatorChar;
+        var realRoot = FileSourceBrowser.RealPath(originalRoot);
+        var mapped = new List<string>();
+        foreach (var entry in excluded)
+        {
+            var wildcard = entry.EndsWith('*');
+            var plain = wildcard ? entry[..^1] : entry;
+            var tail = wildcard && (plain.EndsWith(separator) || plain.EndsWith('/')) ? separator.ToString() : "";
+            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(plain));
+            var parent = Path.GetDirectoryName(full);
+            var entryPath = parent is null ? full : Path.Combine(FileSourceBrowser.RealPath(parent), Path.GetFileName(full));
+            if (!FileSourceBrowser.IsUnder(entryPath, realRoot)) continue;
+            var relative = Path.GetRelativePath(realRoot, entryPath);
+            var snapshotEntry = relative == "." ? snapshotRoot : Path.Combine(snapshotRoot, relative);
+            mapped.Add(wildcard ? snapshotEntry + tail + "*" : snapshotEntry);
+        }
+        return [.. mapped];
+    }
+
     private static void CheckSelectedPaths(string root, IEnumerable<string> selected, FileSourcePolicy policy, bool preserveLinks = false)
     {
         foreach (var path in selected)
@@ -912,6 +935,21 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     private const int InMemoryFileLimit = 1024 * 1024;
     internal static FileStream OpenConfinedSource(string path, string rootReal, FileSourcePolicy policy)
     {
+        if (OperatingSystem.IsWindows())
+        {
+            var (backupStream, real) = WindowsBackupAccess.OpenForBackupRead(path);
+            try
+            {
+                if (!FileSourceBrowser.IsUnder(real, WindowsBackupAccess.NormalizeFinalPath(rootReal)) || !policy.IsAllowed(real))
+                    throw new UnauthorizedAccessException("The opened source file resolved outside the backup source.");
+                return backupStream;
+            }
+            catch
+            {
+                backupStream.Dispose();
+                throw;
+            }
+        }
         var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
         if (!OperatingSystem.IsLinux()) return stream;
         try

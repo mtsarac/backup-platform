@@ -202,8 +202,8 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
     }
 
     internal static bool IsUnder(string candidate, string root) =>
-        candidate.Equals(root, NameComparison) || (!OperatingSystem.IsWindows() && root == "/")
-        || candidate.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, NameComparison);
+        candidate.Equals(root, NameComparison)
+        || candidate.StartsWith(Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar, NameComparison);
 
     public static string RealPath(string path)
     {

@@ -4,6 +4,7 @@ using System.Text.Json;
 using BackupPlatform.BackupProviders.Abstractions;
 using BackupPlatform.BackupProviders.FileSystem;
 using BackupPlatform.Agent.Core.Backup;
+using BackupPlatform.SnapshotProviders.Abstractions;
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.StorageProviders.Abstractions;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -654,6 +655,69 @@ public sealed class FileSystemBackupProviderTests
             Assert.Equal(2L * 1024 * 1024, large);
         }
         finally { Directory.Delete(source, recursive: true); }
+    }
+
+    [Fact]
+    public void OpenConfinedSource_under_the_default_root_with_real_exclusions_reads_the_chosen_file()
+    {
+        var roots = FileBrowseDefaults.WholeComputer();
+        var root = OperatingSystem.IsWindows()
+            ? roots.Values.First(candidate => candidate.RootDirectory.Equals(Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase))
+            : roots[FileBrowseDefaults.LinuxRootReference];
+        var selected = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "bp1247-default-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(selected);
+        var file = Path.Combine(selected, "keep.txt");
+        File.WriteAllText(file, "keep");
+        try
+        {
+            Assert.NotNull(FileSourceBrowser.ResolveAllowed(roots, file));
+            Assert.True(FileSourceBrowser.IsUnder(Path.TrimEndingDirectorySeparator(file), root.RootDirectory));
+            var policy = new FileSourcePolicy(root.ExcludedPaths);
+            using var stream = FileSystemBackupProvider.OpenConfinedSource(file, FileSourceBrowser.RealPath(root.RootDirectory), policy);
+            using var reader = new StreamReader(stream);
+            Assert.Equal("keep", reader.ReadToEnd());
+        }
+        finally { Directory.Delete(selected, recursive: true); }
+    }
+
+    [Fact]
+    public async Task Snapshot_backup_applies_exclusions_relative_to_the_snapshot_root()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "bp-snap-exclude-" + Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(root, "source");
+        var staging = Path.Combine(root, "staging");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(staging);
+        await File.WriteAllTextAsync(Path.Combine(source, "agent-identity.bin"), "secret");
+        await File.WriteAllTextAsync(Path.Combine(source, "keep.txt"), "keep");
+        try
+        {
+            var provider = new CopySnapshotProvider();
+            var sut = new FileSystemBackupProvider([provider], OperatingSystem.IsWindows() ? new RecordingWindowsPermissions() : null);
+            var backupSource = new FileSystemBackupSource(source, ["**"], [], SnapshotKind: SnapshotKind.Btrfs,
+                ExcludedPaths: [Path.Combine(source, "agent*")]);
+            var (manifest, _) = await sut.CreateBackupAsync(backupSource, staging, null, default);
+            Assert.Equal(["keep.txt"], manifest.Files.Select(entry => entry.RelativePath).Order().ToArray());
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private sealed class CopySnapshotProvider : ISnapshotProvider
+    {
+        public SnapshotKind Kind => SnapshotKind.Btrfs;
+
+        public Task<SnapshotLease> CreateAsync(SnapshotRequest request, CancellationToken cancellationToken)
+        {
+            var path = Path.Combine(request.SnapshotDirectory, request.Name);
+            Directory.CreateDirectory(path);
+            foreach (var file in Directory.GetFiles(request.Source))
+                File.Copy(file, Path.Combine(path, Path.GetFileName(file)));
+            return Task.FromResult(new SnapshotLease(path, () =>
+            {
+                Directory.Delete(path, recursive: true);
+                return Task.CompletedTask;
+            }));
+        }
     }
 
     private sealed class RecordingWindowsPermissions : IWindowsFilePermissions

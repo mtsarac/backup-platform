@@ -28,7 +28,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         cancellationToken.ThrowIfCancellationRequested();
         var report = CheckSource(connection, credential, request.DatabaseName);
         var items = report.Items.ToList();
-        if (!OperatingSystem.IsWindows() && Environment.UserName.StartsWith("backup-agent", StringComparison.Ordinal) && !HasBackupReadCapability())
+        if (!HasBackupReadCapability() && (OperatingSystem.IsWindows() || Environment.UserName.StartsWith("backup-agent", StringComparison.Ordinal)))
             items.Add(new("file-system.capability", BackupPreCheckStatus.Failed, "agent-capability-missing",
                 "This agent cannot read every file on the computer. Remove it with its identity and install it again.", BackupFailureCause.InvalidConfiguration));
         if (request.Staging is not { Kind: StagingMappingKind.SameHost } staging || !new AgentStagingDirectory(staging.AgentDirectory).Inspect().CanWrite)
@@ -296,7 +296,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
 
     public static bool HasBackupReadCapability()
     {
-        if (OperatingSystem.IsWindows()) return true;
+        if (OperatingSystem.IsWindows()) return WindowsBackupAccess.HasPrivilege();
         try { return HasBackupReadCapability(File.ReadAllText("/proc/self/status")); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException) { return false; }
     }
