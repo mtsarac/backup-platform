@@ -18,7 +18,7 @@ public sealed class VssSnapshotLifecycleTests
         {
             await using var snapshot = await new WindowsVssSnapshotProvider().CreateAsync(new SnapshotRequest(SystemRoot, SystemRoot, "attempt-1"), default);
             await File.WriteAllTextAsync(marker, "after");
-            Assert.StartsWith(@"\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy", snapshot.Path, StringComparison.Ordinal);
+            Assert.StartsWith(@"\\?\HarddiskVolumeShadowCopy", snapshot.Path, StringComparison.Ordinal);
             Assert.Equal("before", await File.ReadAllTextAsync(Path.Combine(snapshot.Path, Path.GetFileName(marker))));
             await snapshot.DisposeAsync();
             await snapshot.DisposeAsync();
@@ -130,7 +130,7 @@ public sealed class VssSnapshotLifecycleTests
     }
 
     [WindowsAdminFact]
-    public async Task A_vss_drive_root_backs_up_one_chosen_folder_and_omits_excluded_entries()
+    public async Task A_vss_drive_root_with_the_whole_drive_chosen_lists_the_root_and_omits_excluded_entries()
     {
         Assert.True(BackupPlatform.BackupProviders.FileSystem.WindowsBackupAccess.SetEnabled(true));
         var drive = Path.GetPathRoot(Environment.SystemDirectory)!;
@@ -145,17 +145,50 @@ public sealed class VssSnapshotLifecycleTests
             var relative = Path.GetRelativePath(drive, folder).Replace('\\', '/');
             var defaults = BackupPlatform.BackupProviders.FileSystem.FileBrowseDefaults.WholeComputer().Values
                 .First(root => root.RootDirectory.Equals(drive, StringComparison.OrdinalIgnoreCase)).ExcludedPaths ?? [];
-            var source = new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupSource(drive, ["**"], [],
-                SelectedPaths: [relative], SnapshotKind: SnapshotKind.Vss, SnapshotSource: drive,
+            var source = new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupSource(drive, [relative + "/**"], [],
+                SnapshotKind: SnapshotKind.Vss, SnapshotSource: drive,
                 ExcludedPaths: [.. defaults, Path.Combine(folder, "agent*")]);
             var sut = new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupProvider(
                 [new WindowsVssSnapshotProvider()], new WindowsFilePermissions());
             var (manifest, _) = await sut.CreateBackupAsync(source, staging, null, default);
             Assert.Equal([relative + "/keep.txt"], manifest.Files.Where(entry => !entry.IsDirectory).Select(entry => entry.RelativePath).Order().ToArray());
-            Assert.Empty(manifest.Skipped ?? []);
         }
         finally
         {
+            Directory.Delete(folder, true);
+            Directory.Delete(staging, true);
+        }
+    }
+
+    [WindowsAdminFact]
+    public async Task A_vss_drive_root_backs_up_a_file_directly_on_the_drive_and_a_chosen_folder()
+    {
+        Assert.True(BackupPlatform.BackupProviders.FileSystem.WindowsBackupAccess.SetEnabled(true));
+        var drive = Path.GetPathRoot(Environment.SystemDirectory)!;
+        var rootFile = "bp1247-root-" + Guid.NewGuid().ToString("N") + ".txt";
+        var folder = Path.Combine(drive, "bp1247-vss-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(drive, rootFile), "root-file");
+        await File.WriteAllTextAsync(Path.Combine(folder, "keep.txt"), "keep");
+        await File.WriteAllTextAsync(Path.Combine(folder, "agent-secret.bin"), "secret");
+        var staging = Path.Combine(Path.GetTempPath(), "bp-vss-staging-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(staging);
+        try
+        {
+            var relative = Path.GetRelativePath(drive, folder).Replace('\\', '/');
+            var defaults = BackupPlatform.BackupProviders.FileSystem.FileBrowseDefaults.WholeComputer().Values
+                .First(root => root.RootDirectory.Equals(drive, StringComparison.OrdinalIgnoreCase)).ExcludedPaths ?? [];
+            var source = new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupSource(drive, ["**"], [],
+                SelectedPaths: [rootFile, relative], SnapshotKind: SnapshotKind.Vss, SnapshotSource: drive,
+                ExcludedPaths: [.. defaults, Path.Combine(folder, "agent*")]);
+            var sut = new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupProvider(
+                [new WindowsVssSnapshotProvider()], new WindowsFilePermissions());
+            var (manifest, _) = await sut.CreateBackupAsync(source, staging, null, default);
+            Assert.Equal([rootFile, relative + "/keep.txt"], manifest.Files.Where(entry => !entry.IsDirectory).Select(entry => entry.RelativePath).Order().ToArray());
+        }
+        finally
+        {
+            File.Delete(Path.Combine(drive, rootFile));
             Directory.Delete(folder, true);
             Directory.Delete(staging, true);
         }

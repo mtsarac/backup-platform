@@ -205,7 +205,14 @@ public sealed class WindowsVssSnapshotProvider : ISnapshotProvider, ISnapshotSwe
             Check(components.PrepareForBackup(out var prepare), "prepare"); Await(prepare, "prepare");
             Check(components.DoSnapshotSet(out var take), "take snapshot"); Await(take, "take snapshot");
             Check(components.GetSnapshotProperties(snapshot, out var properties), "read snapshot");
-            try { return Marshal.PtrToStringUni(properties.SnapshotDeviceObject) is { Length: > 0 } device ? device + "\\" : throw new SnapshotException(SnapshotFailureKind.Failed, "VSS returned no snapshot device."); }
+            try
+            {
+                var device = Marshal.PtrToStringUni(properties.SnapshotDeviceObject);
+                const string globalRootDevice = @"\\?\GLOBALROOT\Device\";
+                if (device is null || !device.StartsWith(globalRootDevice, StringComparison.OrdinalIgnoreCase))
+                    throw new SnapshotException(SnapshotFailureKind.Failed, "VSS returned no snapshot device.");
+                return @"\\?\" + device[globalRootDevice.Length..] + "\\";
+            }
             finally { VssNative.FreeSnapshotProperties(ref properties); }
         }
 

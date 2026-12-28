@@ -157,12 +157,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                 if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(archivePath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                 await using var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
                 var queue = new Queue<(string Relative, string FullPath)>();
-                if (root.StartsWith(@"\\?\GLOBALROOT\", StringComparison.OrdinalIgnoreCase) && selectedPaths.Count > 0)
-                {
-                    foreach (var segment in selectedPaths.Select(path => path.Split('/')[0]).Distinct(Paths))
-                        queue.Enqueue((segment, CheckedPath(root, segment)));
-                }
-                else queue.Enqueue(("", root));
+                queue.Enqueue(("", root));
                 while (queue.TryDequeue(out var directory))
                 {
                     cancellationToken.ThrowIfCancellationRequested();

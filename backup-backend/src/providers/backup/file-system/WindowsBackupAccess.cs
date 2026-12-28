@@ -124,7 +124,7 @@ public static class WindowsBackupAccess
         }
         try
         {
-            var real = nativePath.StartsWith(@"\\?\GLOBALROOT\", StringComparison.OrdinalIgnoreCase)
+            var real = nativePath.StartsWith(@"\\?\HarddiskVolumeShadowCopy", StringComparison.OrdinalIgnoreCase)
                 ? NormalizeFinalPath(Path.GetFullPath(nativePath))
                 : NormalizeFinalPath(FinalPath(handle));
             return (new FileStream(handle, FileAccess.Read, 64 * 1024, isAsync: true), real);
