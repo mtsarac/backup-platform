@@ -89,7 +89,7 @@ beforeEach(async () => {
   setViewport(true)
   await changeLanguage('tr')
   vi.mocked(listBackupFiles).mockResolvedValue(rootListing)
-  vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-1', state: 'Ready', failureCode: null, transferredBytes: 0 })
+  vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-1', state: 'Ready', failureCode: null, transferredBytes: 0, direct: false })
 })
 
 afterEach(async () => {
@@ -384,7 +384,7 @@ it('shows skipped entries warning in browser and on prepared download, and handl
     fileCount: 1,
     skippedEntries: 3,
   })
-  vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-1', state: 'Completed', failureCode: null, transferredBytes: 1024 })
+  vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-1', state: 'Completed', failureCode: null, transferredBytes: 1024, direct: false })
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
 
   mount({ mode: 'download', onBrowseUnavailable })
@@ -424,9 +424,9 @@ it('shows the concurrent download limit reported by the status poll', async () =
     fileCount: 1,
     skippedEntries: 0,
   })
-  vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-429', state: 'Ready', failureCode: null, transferredBytes: 0 })
+  vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-429', state: 'Ready', failureCode: null, transferredBytes: 0, direct: false })
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {
-    vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-429', state: 'Failed', failureCode: 'too_many_downloads', transferredBytes: 0 })
+    vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-429', state: 'Failed', failureCode: 'too_many_downloads', transferredBytes: 0, direct: false })
   })
   mount({ mode: 'download' })
   fireEvent.click(await screen.findByRole('button', { name: 'rapor.txt dosyasını indir' }))

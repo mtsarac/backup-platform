@@ -72,7 +72,7 @@ export async function receiveDirectDownload(session: PreparedDownload, file: Dow
     const until = Date.now() + 45_000
     let answer: string | null = null
     while (!answer && Date.now() < until) {
-      const response = await apiRequest<DownloadSignal>(path, { signal })
+      const response = await apiRequest<DownloadSignal>(path, { signal, headers: { 'X-Download-Signal': '1' } })
       answer = response.sdp
       if (!answer) {
         const delay = Promise.withResolvers<void>()

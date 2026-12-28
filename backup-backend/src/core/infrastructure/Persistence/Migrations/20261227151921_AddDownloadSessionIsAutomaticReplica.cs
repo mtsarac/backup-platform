@@ -14,6 +14,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
             DECLARE
                 replica backup_replicas%ROWTYPE;
                 artifact backup_artifacts%ROWTYPE;
+                direct_binding boolean := TG_OP = 'INSERT' OR (OLD."State" = 'Preparing' AND OLD."IsAutomaticReplica");
             BEGIN
                 SELECT * INTO artifact FROM backup_artifacts WHERE "Id" = NEW."ArtifactId" AND "TenantId" = NEW."TenantId" FOR NO KEY UPDATE;
                 SELECT * INTO replica FROM backup_replicas WHERE "Id" = NEW."ReplicaId" AND "TenantId" = NEW."TenantId" AND "ArtifactId" = NEW."ArtifactId" FOR UPDATE;
@@ -24,10 +25,10 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                    OR NEW."StorageProvider" IS DISTINCT FROM replica."StorageProvider" OR NEW."StorageTarget" IS DISTINCT FROM replica."StorageTarget"
                    OR NEW."Key" IS DISTINCT FROM replica."Key"
                    OR NEW."AgentId" IS DISTINCT FROM (CASE WHEN replica."ExecutionLocation" = 'Agent' THEN replica."OwningAgentId"
-                                                       WHEN (TG_OP = 'INSERT' OR NEW."IsAutomaticReplica") AND replica."StorageProvider" IN ('sftp', 'google-drive', 's3') THEN NEW."AgentId"
+                                                       WHEN direct_binding AND replica."StorageProvider" IN ('sftp', 'google-drive', 's3') THEN NEW."AgentId"
                                                        ELSE NULL END)
-                   OR (replica."ExecutionLocation" <> 'Agent' AND (TG_OP = 'INSERT' OR NEW."IsAutomaticReplica") AND replica."StorageProvider" IN ('sftp', 'google-drive', 's3') AND NEW."AgentId" IS NULL)
-                   OR (TG_OP = 'UPDATE' AND replica."ExecutionLocation" <> 'Backend') THEN
+                   OR (replica."ExecutionLocation" <> 'Agent' AND direct_binding AND replica."StorageProvider" IN ('sftp', 'google-drive', 's3') AND NEW."AgentId" IS NULL)
+                   OR (TG_OP = 'UPDATE' AND replica."ExecutionLocation" <> 'Backend' AND NOT direct_binding) THEN
                     RAISE EXCEPTION 'An ineligible replica cannot be downloaded.' USING ERRCODE = '23514';
                 END IF;
                 RETURN NEW;
@@ -73,8 +74,8 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     RAISE EXCEPTION 'A released or expired download cannot reacquire its hold.' USING ERRCODE = '23514';
                 END IF;
                 IF NEW."ReplicaId" IS DISTINCT FROM OLD."ReplicaId" THEN
-                    IF OLD."State" = 'Preparing' AND NEW."IsAutomaticReplica" THEN
-                        IF OLD."TransferredBytes" <> 0 OR NEW."State" NOT IN ('Preparing', 'Ready') OR NEW."ReleasedAt" IS NOT NULL
+                    IF OLD."State" = 'Preparing' AND OLD."IsAutomaticReplica" THEN
+                        IF OLD."TransferredBytes" <> 0 OR NEW."TransferredBytes" <> 0 OR NEW."State" NOT IN ('Preparing', 'Ready') OR NEW."ReleasedAt" IS NOT NULL
                            OR NEW."LeaseOwner" IS NOT NULL OR NEW."LeaseExpiresAt" IS NOT NULL
                            OR NEW."ExpiresAt" IS DISTINCT FROM OLD."ExpiresAt" OR NEW."Filename" IS DISTINCT FROM OLD."Filename"
                            OR NEW."CreatedAt" IS DISTINCT FROM OLD."CreatedAt" THEN

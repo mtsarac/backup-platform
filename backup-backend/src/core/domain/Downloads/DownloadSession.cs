@@ -100,7 +100,9 @@ public sealed class DownloadSession : ITenantOwned
 
     public bool SwitchDirectReplica(BackupReplica newReplica, string? expectedOwner, Guid agentId, DateTimeOffset now)
     {
-        if (!IsAutomaticReplica || !IsPinned(now) || LeaseOwner != expectedOwner || TransferredBytes != 0 || State != DownloadState.Preparing) return false;
+        if (!IsAutomaticReplica || !IsPinned(now) || LeaseOwner != expectedOwner || TransferredBytes != 0 || State != DownloadState.Preparing ||
+            agentId == Guid.Empty || (newReplica.ExecutionLocation == BackupStorageExecutionLocation.Agent
+                ? newReplica.OwningAgentId != agentId : !StorageProviderTypes.AgentTransfer(newReplica.StorageProvider))) return false;
         if (newReplica.TenantId != TenantId || newReplica.ArtifactId != ArtifactId || newReplica.Status != BackupReplicaStatus.Available ||
             newReplica.VerificationState != "Verified" || newReplica.Checksum != Checksum || newReplica.SizeBytes != SizeBytes) return false;
         ReplicaId = newReplica.Id;
@@ -114,7 +116,6 @@ public sealed class DownloadSession : ITenantOwned
         FailureCode = null;
         return true;
     }
-
 
     public bool SwitchToBackendReplica(BackupReplica newReplica, string? expectedOwner, DateTimeOffset now)
     {

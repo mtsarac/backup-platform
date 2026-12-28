@@ -193,18 +193,22 @@ public sealed class ReplicationComplianceUnitTests
         Assert.Throws<ArgumentException>(() => artifact.AddReplica(Replica("a/b/c/d/two_20261010T000000Z_aaaaaaaa_FULL.bak")));
     }
 
-    [Fact]
-    public void An_artifact_lists_every_snapshot_destination_so_a_lost_copy_can_be_repaired()
+    [Theory]
+    [InlineData(BackupReplica.MissingVerificationMethod)]
+    [InlineData(BackupReplica.DamagedVerificationMethod)]
+    public void An_artifact_lists_every_snapshot_destination_so_a_lost_copy_can_be_repaired(string method)
     {
         var run = SucceededRun(2, "central", "sftp", "google-drive");
         var replicas = run.CurrentAttempt.Artifacts.Single().Replicas.ToArray();
-        replicas.Single(replica => replica.StorageProvider == "sftp").MarkMissing();
+        replicas.Single(replica => replica.StorageProvider == "sftp").MarkMissing(method);
 
         var health = BackupReplicationEvaluator.ForArtifact(run.Configuration, replicas);
 
         Assert.Equal(3, health.Destinations.Count);
         Assert.Equal("Failed", health.Destinations.Single(d => d.StorageProvider == "sftp").State);
         Assert.All(health.Destinations.Where(d => d.StorageProvider != "sftp"), d => Assert.Equal("Verified", d.State));
+        var runHealth = BackupReplicationEvaluator.ForAttempt(run.Configuration, run.CurrentAttempt)!;
+        Assert.Equal("Failed", runHealth.Destinations.Single(d => d.StorageProvider == "sftp").State);
     }
 
     [Fact]

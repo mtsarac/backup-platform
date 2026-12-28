@@ -10,12 +10,13 @@ namespace BackupPlatform.IntegrationTests;
 public sealed class AutomaticReplicaFallbackTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private const string Sdp = DownloadAgentApiTests.Sdp;
-    private static async Task<(Guid FirstId, Guid SecondId)> TwoDirectReplicasAsync(DownloadApiScenario scenario)
+    private static async Task<(Guid FirstId, Guid SecondId)> TwoDirectReplicasAsync(DownloadApiScenario scenario, bool agentOwnedSecond = false)
     {
         var tenant = scenario.Backup.Backup.Setup.Tenant.Id;
         var firstConnection = new StorageConnection(Guid.NewGuid(), tenant, "Automatic fallback SFTP A", StorageProviderTypes.Sftp,
             StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow());
-        var secondConnection = new StorageConnection(Guid.NewGuid(), tenant, "Automatic fallback S3 B", StorageProviderTypes.S3,
+        var secondProvider = agentOwnedSecond ? StorageProviderTypes.Local : StorageProviderTypes.S3;
+        var secondConnection = new StorageConnection(Guid.NewGuid(), tenant, "Automatic fallback B", secondProvider,
             StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow());
         await using (var context = scenario.World.Database.CreatePlatformContext())
         {
@@ -23,6 +24,9 @@ public sealed class AutomaticReplicaFallbackTests(PostgreSqlFixture fixture) : I
             await context.SaveChangesAsync();
         }
         var secondId = Guid.NewGuid();
+        Guid? owner = agentOwnedSecond ? scenario.Backup.Agent.AgentId : null;
+        var executionLocation = agentOwnedSecond ? "Agent" : "Backend";
+        var secondTarget = agentOwnedSecond ? StorageProviderTypes.Local : secondConnection.Id.ToString("D");
         await using (var context = scenario.World.Database.CreatePlatformContext())
         {
             await context.Database.ExecuteSqlInterpolatedAsync($"""
@@ -34,9 +38,9 @@ public sealed class AutomaticReplicaFallbackTests(PostgreSqlFixture fixture) : I
                 INSERT INTO backup_replicas ("Id", "TenantId", "ArtifactId", "StorageProvider", "StorageTarget", "StorageConnectionId", "Key",
                     "SizeBytes", "Checksum", "ChecksumAlgorithm", "VerificationState", "VerificationMethod", "Status", "ExecutionLocation",
                     "OwningAgentId", "VerifiedAt", "CreatedAt", "DeleteAttempts")
-                SELECT {secondId}, "TenantId", "ArtifactId", 's3', {secondConnection.Id.ToString("D")}, {secondConnection.Id}, 'automatic-b',
-                    "SizeBytes", "Checksum", "ChecksumAlgorithm", 'Verified', 'ServerSideChecksum', 'Available', 'Backend',
-                    NULL, "VerifiedAt", "CreatedAt", 0
+                SELECT {secondId}, "TenantId", "ArtifactId", {secondProvider}, {secondTarget}, {secondConnection.Id}, 'automatic-b',
+                    "SizeBytes", "Checksum", "ChecksumAlgorithm", 'Verified', 'ServerSideChecksum', 'Available', {executionLocation},
+                    {owner}, "VerifiedAt", "CreatedAt", 0
                 FROM backup_replicas WHERE "Id" = {scenario.ReplicaId}
                 """);
         }
@@ -52,11 +56,13 @@ public sealed class AutomaticReplicaFallbackTests(PostgreSqlFixture fixture) : I
         scenario.World.SendAgentAsync(HttpMethod.Post, $"/api/agent/downloads/{sessionId}/{operation}",
             scenario.Backup.Agent.CredentialId, scenario.Backup.Agent.Secret, body: body);
 
-    [Fact]
-    public async Task AutomaticDownloadSwitchesToHealthyCopyWhenAgentReportsMissingObject()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AutomaticDownloadSwitchesToHealthyCopyWhenAgentReportsMissingObject(bool agentOwnedSecond)
     {
         await using var scenario = await DownloadApiScenario.CreateAsync(fixture);
-        var (firstId, secondId) = await TwoDirectReplicasAsync(scenario);
+        var (firstId, secondId) = await TwoDirectReplicasAsync(scenario, agentOwnedSecond);
         using var prepared = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads", new { });
         Assert.Equal(HttpStatusCode.OK, prepared.StatusCode);
         var created = AgentWorld.ReadJson(prepared);
@@ -233,6 +239,10 @@ public sealed class AutomaticReplicaFallbackTests(PostgreSqlFixture fixture) : I
         Assert.Equal(DownloadState.Ready, session.State);
         Assert.Null(session.AgentId);
         Assert.Equal(scenario.ReplicaId, session.ReplicaId);
+        using var poll = await scenario.Admin.SendAsync(HttpMethod.Get, url, headers: [new("X-Download-Signal", "1")]);
+        Assert.Equal(HttpStatusCode.OK, poll.StatusCode);
+        Assert.Null(AgentWorld.ReadJson(poll).GetProperty("sdp").GetString());
+        Assert.Equal(DownloadState.Ready, (await scenario.Store().GetAsync(tenant, sessionId, default))!.State);
         using var browser = await scenario.Admin.GetAsync(url);
         Assert.Equal(HttpStatusCode.OK, browser.StatusCode);
         Assert.Equal("application/octet-stream", browser.Content.Headers.ContentType!.MediaType);
