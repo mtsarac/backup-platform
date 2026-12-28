@@ -135,7 +135,7 @@ const sampleTargets: RestoreTargetsResponse = {
       sourceAccess: 'CentralStorage',
       rejectionCode: null,
       rejectionMessage: null,
-      readyRestoreRelativeDirectory: '@ready-restore',
+
       readyRestorePath: '/var/lib/backup-platform-agent/restored',
     },
     {
@@ -1339,9 +1339,8 @@ describe('file archive restore', () => {
 
   const fileWizard = <Routes><Route path="/tenants/:tenantId/backup-runs/:id/restore" element={<RestoreWizardPage />} /><Route path="/tenants/:tenantId/restores/:id" element={<p>File restore started</p>} /></Routes>
   const next = () => fireEvent.click(screen.getByRole('button', { name: /Devam et/ }))
-  async function reachFileConfirmStep(overwrite = false) {
+  async function reachFileConfirmStep() {
     fireEvent.click(await screen.findByRole('button', { name: /Devam et/ }))
-    if (overwrite) fireEvent.click(screen.getByRole('checkbox', { name: 'Mevcut dosyaların üzerine yazmaya izin ver' }))
     next()
     await screen.findByRole('button', { name: 'Dosyaları geri yükle' })
   }
@@ -1394,76 +1393,25 @@ describe('file archive restore', () => {
     expect(screen.queryByRole('button', { name: 'Dosyaları geri yükle' })).not.toBeInTheDocument()
   })
 
-  it('shows no file source reference or target folder field and sends none from the user', async () => {
+  it('shows the ready restore folder and sends no target folder choice', async () => {
     renderWithClient(fileWizard, wizardUrl)
     fireEvent.click(await screen.findByRole('button', { name: /Devam et/ }))
     expect(screen.queryByLabelText(/Hedef dosya kaynağı referansı/)).not.toBeInTheDocument()
     expect(screen.queryByLabelText(/Hedef göreli klasör/)).not.toBeInTheDocument()
-    next()
-    await screen.findByRole('button', { name: 'Dosyaları geri yükle' })
-    expect(screen.queryByText('Hedef dosya kaynağı referansı')).not.toBeInTheDocument()
-    expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledWith('tenant-a', 'artifact-1', expect.objectContaining({
-      databaseName: 'SalesDB', mode: 'NewDatabase',
-      options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: null, relativeDirectory: '@ready-restore' } },
-    }), expect.any(String))
-  })
-
-  it('displays the agent ready restore path and falls back to restored when an older agent omits readyRestoreRelativeDirectory', async () => {
-    renderWithClient(fileWizard, wizardUrl)
-    fireEvent.click(await screen.findByRole('button', { name: /Devam et/ }))
     expect(screen.getByText('/var/lib/backup-platform-agent/restored')).toBeInTheDocument()
-    cleanup()
-
-    const legacyAgent = { ...sampleTargets.agents[0]!, readyRestoreRelativeDirectory: null, readyRestorePath: null }
-    vi.mocked(RestoreApi.getRestoreTargets).mockResolvedValue({ ...sampleTargets, engine: 'file-system', agents: [legacyAgent] })
-    renderWithClient(fileWizard, wizardUrl)
-    fireEvent.click(await screen.findByRole('button', { name: /Devam et/ }))
-    expect(screen.queryByText('/var/lib/backup-platform-agent/restored')).not.toBeInTheDocument()
-    next()
-    await screen.findByRole('button', { name: 'Dosyaları geri yükle' })
-    expect(RestoreApi.startRestorePrecheck).toHaveBeenLastCalledWith('tenant-a', 'artifact-1', expect.objectContaining({
-      databaseName: 'SalesDB', mode: 'NewDatabase',
-      options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: null, relativeDirectory: 'restored' } },
-    }), expect.any(String))
-  })
-
-  it('restores the whole directory to its original location, asking for the name only right before the overwrite starts', async () => {
-    renderWithClient(fileWizard, wizardUrl)
-    fireEvent.click(await screen.findByRole('button', { name: /Devam et/ }))
-    fireEvent.click(await screen.findByRole('radio', { name: 'Özgün konum' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Mevcut dosyaların üzerine yazmaya izin ver' }))
+    expect(screen.queryByRole('radio', { name: /konum/ })).not.toBeInTheDocument()
     next()
     await screen.findByRole('button', { name: 'Dosyaları geri yükle' })
     expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledWith('tenant-a', 'artifact-1', expect.objectContaining({
-      agentId: 'agent-1', databaseName: 'SalesDB', mode: 'ReplaceExistingDatabase',
-      target: expect.objectContaining({ host: 'localhost', port: null, integratedSecurity: true, databaseCredentialReference: null }),
+      databaseName: 'SalesDB', mode: 'NewDatabase',
       options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: null, relativeDirectory: '' } },
     }), expect.any(String))
     fireEvent.click(screen.getByRole('button', { name: 'Dosyaları geri yükle' }))
-    expect(RestoreApi.startRestore).not.toHaveBeenCalled()
-    const dialog = await screen.findByRole('alertdialog')
-    const confirm = within(dialog).getByRole('button', { name: /Üzerine yaz ve geri yükle/ })
-    const input = within(dialog).getByRole('textbox')
-    expect(confirm).toBeDisabled()
-    for (const wrong of ['wrong', 'salesdb', 'SalesDB ']) {
-      fireEvent.change(input, { target: { value: wrong } })
-      expect(confirm).toBeDisabled()
-    }
-    fireEvent.change(input, { target: { value: 'SalesDB' } })
-    fireEvent.click(confirm)
     await waitFor(() => expect(RestoreApi.startRestore).toHaveBeenCalledWith('tenant-a', 'artifact-1', expect.objectContaining({
-      precheckId: 'file-precheck', confirmOverwrite: 'SalesDB', options: expect.objectContaining({ files: { paths: null, relativeDirectory: '' } }),
+      precheckId: 'file-precheck', options: expect.objectContaining({ files: { paths: null, relativeDirectory: '' } }),
     }), expect.any(String)))
-    expect(await screen.findByText('File restore started')).toBeInTheDocument()
-  })
-
-  it('starts a restore that overwrites nothing without asking for a typed name', async () => {
-    renderWithClient(fileWizard, wizardUrl)
-    await reachFileConfirmStep()
-    fireEvent.click(screen.getByRole('button', { name: 'Dosyaları geri yükle' }))
-    await waitFor(() => expect(RestoreApi.startRestore).toHaveBeenCalledTimes(1))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
-    expect(vi.mocked(RestoreApi.startRestore).mock.calls[0]![2]!.confirmOverwrite).toBeUndefined()
+    expect(await screen.findByText('File restore started')).toBeInTheDocument()
   })
 
   it('restores only selected paths under the alternate folder and discards a check that no longer matches the settings', async () => {
@@ -1488,7 +1436,7 @@ describe('file archive restore', () => {
     next()
     await screen.findByRole('button', { name: 'Dosyaları geri yükle' })
     expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledWith('tenant-a', 'artifact-1', expect.objectContaining({
-      databaseName: 'SalesDB', mode: 'NewDatabase', options: expect.objectContaining({ files: { paths: ['reports', 'notes.txt'], relativeDirectory: '@ready-restore' } }),
+      databaseName: 'SalesDB', mode: 'NewDatabase', options: expect.objectContaining({ files: { paths: ['reports', 'notes.txt'], relativeDirectory: '' } }),
     }), expect.any(String))
 
     fireEvent.click(screen.getByRole('button', { name: /^← Geri/ }))
@@ -1500,7 +1448,7 @@ describe('file archive restore', () => {
     await waitFor(() => expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledTimes(2))
     fireEvent.click(await screen.findByRole('button', { name: 'Dosyaları geri yükle' }))
     await waitFor(() => expect(RestoreApi.startRestore).toHaveBeenCalledWith('tenant-a', 'artifact-1', expect.objectContaining({
-      databaseName: 'SalesDB', precheckId: 'file-precheck', options: expect.objectContaining({ files: { paths: ['other.txt'], relativeDirectory: '@ready-restore' } }),
+      databaseName: 'SalesDB', precheckId: 'file-precheck', options: expect.objectContaining({ files: { paths: ['other.txt'], relativeDirectory: '' } }),
     }), expect.any(String)))
   })
 
@@ -1567,20 +1515,7 @@ describe('file archive restore', () => {
       const calls = vi.mocked(RestoreApi.startRestore).mock.calls
       expect(calls[1]![3]!).not.toBe(calls[0]![3]!)
     })
-    it('keeps the same key when an overwrite is retried from its confirmation dialog', async () => {
-      vi.mocked(RestoreApi.startRestore).mockRejectedValueOnce(new TypeError('network down')).mockResolvedValueOnce(sampleRestore)
-      renderWithClient(fileWizard, wizardUrl)
-      await reachFileConfirmStep(true)
-      fireEvent.click(screen.getByRole('button', { name: 'Dosyaları geri yükle' }))
-      const dialog = await screen.findByRole('alertdialog')
-      fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'SalesDB' } })
-      fireEvent.click(within(dialog).getByRole('button', { name: /Üzerine yaz ve geri yükle/ }))
-      await waitFor(() => expect(within(dialog).getByRole('alert')).toBeInTheDocument())
-      fireEvent.click(within(dialog).getByRole('button', { name: /Tekrar dene/i }))
-      await waitFor(() => expect(RestoreApi.startRestore).toHaveBeenCalledTimes(2))
-      const calls = vi.mocked(RestoreApi.startRestore).mock.calls
-      expect(calls[1]![3]!).toBe(calls[0]![3]!)
-    })
+
   })
 
   it('keeps identifiers collapsed and copyable on every step', async () => {
@@ -1596,13 +1531,7 @@ describe('file archive restore', () => {
     expect((await technicalWith('Yedekleme bilgisayarı kimliği:')).getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
   })
 
-  it('disables original location when its source-agent mapping is unavailable', async () => {
-    vi.mocked(RestoreApi.getRestoreTargets).mockResolvedValue({ ...sampleTargets, engine: 'file-system', targets: [] })
-    renderWithClient(fileWizard, wizardUrl)
-    fireEvent.click(await screen.findByRole('button', { name: /Devam et/ }))
-    expect(await screen.findByRole('radio', { name: 'Özgün konum' })).toBeDisabled()
-    expect(screen.getByRole('radio', { name: 'Alternatif konum' })).toBeChecked()
-  })
+
 
   it('offers the chosen backup folders and works even when the source computer is offline, showing one alert at a time', async () => {
     const customerOnly = { ...sampleArtifact, replicas: sampleArtifact.replicas.map(replica => ({ ...replica, storageProvider: 'local' })) }

@@ -32,7 +32,7 @@ export function LocalTargetFields({ config, onConfig }: {
       ? <Notice tone="warning">{tx('Bu yedekleme bilgisayarı çevrimdışı. Disk ve klasör seçmek için bilgisayarı çevrimiçi yapın.')}</Notice>
       : !browsable
         ? <Notice tone="warning">{tx('Bu bilgisayardaki yedekleme programı klasör seçmek için çok eski. Programı güncelleyin.')}</Notice>
-        : <FolderPicker key={agentId} agentId={agentId} isWindows={agent.platform?.toLowerCase() === 'windows'} initial={currentFolder || undefined} canCreateFolder={canCreateFolder} requireWritable onPick={path => onConfig('volume', path ?? '')} />)}
+        : <FolderPicker key={agentId} agentId={agentId} isWindows={agent.platform?.toLowerCase() === 'windows'} initial={currentFolder || undefined} canCreateFolder={canCreateFolder} onPick={path => onConfig('volume', path ?? '')} />)}
     {agent && (offline || !browsable) && currentFolder && <p className="text-sm text-muted-foreground"><code className="min-w-0 break-words">{currentFolder}</code></p>}
   </>
 }

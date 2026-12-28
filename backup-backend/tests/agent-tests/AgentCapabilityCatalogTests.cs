@@ -38,16 +38,15 @@ public sealed class AgentCapabilityCatalogTests
     }
 
     [Fact]
-    public void Ready_restore_metadata_is_advertised_when_configured()
+    public void Ready_restore_path_is_advertised_when_configured()
     {
         var defaultCap = Assert.Single(AgentCapabilityCatalog.CreateDefault().Capabilities, c => c.Identifier == "file-system.restore.full");
-        Assert.False(defaultCap.Metadata!.ContainsKey("readyRestoreRelativeDirectory"));
         Assert.False(defaultCap.Metadata!.ContainsKey("readyRestorePath"));
 
         var withReady = AgentCapabilityCatalog.Create(sqlServer: true, centralUpload: true, readyRestorePath: "/var/lib/backup-platform-agent/restored");
         var restoreCap = Assert.Single(withReady.Capabilities, c => c.Identifier == "file-system.restore.full");
-        Assert.Equal("@ready-restore", restoreCap.Metadata!["readyRestoreRelativeDirectory"]);
-        Assert.Equal("/var/lib/backup-platform-agent/restored", restoreCap.Metadata["readyRestorePath"]);
+        Assert.Equal("/var/lib/backup-platform-agent/restored", restoreCap.Metadata!["readyRestorePath"]);
+        Assert.False(restoreCap.Metadata.ContainsKey("readyRestoreRelativeDirectory"));
     }
 
     [Fact]

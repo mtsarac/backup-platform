@@ -7,11 +7,10 @@ public sealed record FileSourceRootInfo(
     string DisplayName,
     bool IsAvailable,
     string FullPath,
-    bool CanWrite,
     long? TotalBytes = null,
     long? FreeBytes = null);
 
-public sealed record FileSourceEntryInfo(string Name, string RelativePath, bool IsDirectory, bool IsSymbolicLink, long? SizeBytes, bool CanWrite);
+public sealed record FileSourceEntryInfo(string Name, string RelativePath, bool IsDirectory, bool IsSymbolicLink, long? SizeBytes);
 
 public sealed record FileSourceListing(string Reference, string RelativePath, IReadOnlyList<FileSourceEntryInfo> Entries, bool Truncated);
 
@@ -34,7 +33,6 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
                 DisplayNameOf(pair.Value.RootDirectory),
                 available,
                 pair.Value.RootDirectory,
-                new FileSourcePolicy(pair.Value.ExcludedPaths).CanWriteDirectory(pair.Value.RootDirectory),
                 totalBytes,
                 freeBytes);
         })
@@ -65,7 +63,7 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
             throw;
         }
         var relative = normalized.Length == 0 ? name : normalized + "/" + name;
-        return new FileSourceEntryInfo(name, relative, true, false, null, policy.CanWriteDirectory(target));
+        return new FileSourceEntryInfo(name, relative, true, false, null);
     }
 
     public FileSourceListing List(string reference, string relativePath, CancellationToken cancellationToken)
@@ -86,7 +84,7 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (entries.Count >= MaximumEntriesPerDirectory) { truncated = true; break; }
-                if (!policy.CanShow(item.FullName)) continue;
+                if (!policy.IsAllowed(item.FullName)) continue;
                 var relative = normalized.Length == 0 ? item.Name : normalized + "/" + item.Name;
                 var isDirectory = (item.Attributes & FileAttributes.Directory) != 0;
                 var isLink = (item.Attributes & FileAttributes.ReparsePoint) != 0;
@@ -96,7 +94,7 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
                     try { size = new FileInfo(item.FullName).Length; }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException) { size = null; }
                 }
-                entries.Add(new(item.Name, relative, isDirectory, isLink, size, isDirectory && !isLink && policy.CanWriteDirectory(item.FullName)));
+                entries.Add(new(item.Name, relative, isDirectory, isLink, size));
             }
             entries.Sort((a, b) =>
             {
@@ -238,7 +236,7 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
         foreach (var part in relative.Split('/'))
         {
             result = Path.Combine(result, part);
-            if (!policy.CanShow(result))
+            if (!policy.IsAllowed(result))
                 throw new ArgumentException("The path is excluded from the file source.", nameof(relative));
             if (!Directory.Exists(result))
                 throw Coded(new ArgumentException("The directory does not exist inside the file source.", nameof(relative)), FolderGoneCode);

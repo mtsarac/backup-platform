@@ -10,6 +10,7 @@ import { QueryState } from '@/components/data/query-state'
 import { errorMessage, failureMessage } from '@/lib/api/failure-messages'
 import { formatBytes } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { browseFailureMessage } from './browse-error'
 import { joinAbsolutePath } from './folder-path'
 import { useCreateFileBrowseDirectory, useFileBrowse } from './hooks'
 import type { FileBrowseEntry } from './types'
@@ -31,12 +32,11 @@ function relativeUnderRoot(path: string, rootPath: string): string | null {
   return target.slice(root.length).replace(/^\/+/, '')
 }
 
-export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = false, requireWritable = false, onPick }: {
+export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = false, onPick }: {
   agentId: string
   isWindows: boolean
   initial?: string
   canCreateFolder?: boolean
-  requireWritable?: boolean
   onPick: (path: string | null) => void
 }) {
   useLanguage()
@@ -54,13 +54,14 @@ export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = fa
   const rootEntries = roots.data?.status === 'completed' ? roots.data.entries ?? [] : []
   const root = rootEntries.find(entry => entry.relativePath === reference)
   const rootPath = root?.fullPath ?? ''
-  const readyPath = requireWritable ? root?.readyStoragePath ?? null : null
+
+  const readyPath = root?.readyStoragePath ?? null
 
   useEffect(() => {
-    if (!readyPath || selected !== null) return
+    if (!readyPath || initial || selected !== null) return
     setSelected(readyPath)
     onPick(readyPath)
-  }, [readyPath, selected, onPick])
+  }, [readyPath, initial, selected, onPick])
 
   useEffect(() => {
     if (createdPath) newFolderButton.current?.focus()
@@ -131,15 +132,19 @@ export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = fa
       }))}
       value={reference} onChange={value => {
         setReference(value)
-        setSelected(readyPath)
+        setSelected(null)
         setSelectedRelativePath('')
-        onPick(readyPath)
+        setCreating(false)
+        setNewFolderName('')
+        setCreateError(null)
+        setCreatedPath(null)
+        onPick(null)
       }} />
     {roots.isPending && <p role="status" className="text-sm text-muted-foreground">{tx('Diskler yükleniyor…')}</p>}
     {(roots.error || roots.data?.status === 'failed') && <Notice tone="warning" action={<Button type="button" variant="outline" size="sm" onClick={() => void roots.refetch()}>{tx('Yeniden dene')}</Button>}>{tx('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')}</Notice>}
     {root && !rootPath && <Notice tone="warning">{tx('Bu kaynağın tam yolu bilinmiyor; disk için bu klasör seçilemez.')}</Notice>}
     {root && rootPath && <div role="tree" aria-label={tx('Klasörler')} tabIndex={0} className="max-h-80 overflow-y-auto rounded-lg border border-border p-1">
-      <TreeFolder agentId={agentId} isWindows={isWindows} rootPath={rootPath} reference={root.relativePath ?? ''} relativePath="" name={rootLabel(root)} depth={0} selected={selected} requireWritable={requireWritable} canWrite={root.canWrite} onSelect={selectFolder} />
+      <TreeFolder agentId={agentId} isWindows={isWindows} rootPath={rootPath} reference={root.relativePath ?? ''} relativePath="" name={rootLabel(root)} depth={0} selected={selected} onSelect={selectFolder} />
     </div>}
     {root && rootPath && creating && <div className="space-y-2 border-t border-border pt-3">
       <Field label={tx('Yeni klasör adı')} required hint={tx('Seçili klasörün içine yeni bir klasör ekler; yol yazmayın.')} error={createError ?? undefined}>
@@ -166,14 +171,10 @@ export function FolderPicker({ agentId, isWindows, initial, canCreateFolder = fa
       {selected && <code className="min-w-0 break-words text-sm text-muted-foreground">{selected}</code>}
     </div>
     {createdPath && <p role="status" className="text-sm text-muted-foreground">{tx('Klasör oluşturuldu: {0}', { '0': createdPath })}</p>}
-    {requireWritable && <div className="space-y-1">
-      <p className="text-sm text-muted-foreground">{tx('Başka bir klasöre yazmak için yönetici kurulumda izin verir.')}</p>
-      <code className="block break-all rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">{tx('{0} komutunu kopyalayın', { '0': isWindows ? '-WriteRoots DIR' : '--write-roots DIR' })}</code>
-    </div>}
   </div>
 }
 
-function TreeFolder({ agentId, isWindows, rootPath, reference, relativePath, name, depth, selected, requireWritable, canWrite, onSelect }: {
+function TreeFolder({ agentId, isWindows, rootPath, reference, relativePath, name, depth, selected, onSelect }: {
   agentId: string
   isWindows: boolean
   rootPath: string
@@ -182,8 +183,6 @@ function TreeFolder({ agentId, isWindows, rootPath, reference, relativePath, nam
   name: string
   depth: number
   selected: string | null
-  requireWritable: boolean
-  canWrite?: boolean | null
   onSelect: (path: string, relativePath: string) => void
 }) {
   useLanguage()
@@ -191,7 +190,6 @@ function TreeFolder({ agentId, isWindows, rootPath, reference, relativePath, nam
   const listing = useFileBrowse(agentId, { reference, relativePath }, expanded)
   const fullPath = joinAbsolutePath(rootPath, relativePath, isWindows)
   const folders = (listing.data?.entries ?? []).filter(entry => entry.isDirectory && !entry.isSymbolicLink)
-  const selectable = !requireWritable || canWrite !== false
   const label = relativePath ? tx('Kapat: {0}', { '0': name }) : tx('Kapat: {0} klasörü', { '0': name })
   const open = relativePath ? tx('Aç: {0}', { '0': name }) : tx('Aç: {0} klasörü', { '0': name })
   return <div role="treeitem" aria-expanded={expanded} aria-selected={selected === fullPath}>
@@ -199,7 +197,7 @@ function TreeFolder({ agentId, isWindows, rootPath, reference, relativePath, nam
       <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" aria-label={expanded ? label : open} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
         <ChevronRight aria-hidden="true" className={cn('size-4 transition-transform', expanded && 'rotate-90')} />
       </Button>
-      <Button type="button" variant="ghost" disabled={!selectable} onClick={() => onSelect(fullPath, relativePath)} className={cn('h-auto min-h-9 min-w-0 flex-1 justify-start gap-2 rounded-md px-2 text-left text-sm font-normal', selected === fullPath && 'bg-muted font-medium', !selectable && 'text-muted-foreground opacity-60')}>
+      <Button type="button" variant="ghost" onClick={() => onSelect(fullPath, relativePath)} className={cn('h-auto min-h-9 min-w-0 flex-1 justify-start gap-2 rounded-md px-2 text-left text-sm font-normal', selected === fullPath && 'bg-muted font-medium')}>
         <Folder aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 break-words">{name}</span>
       </Button>
@@ -207,11 +205,11 @@ function TreeFolder({ agentId, isWindows, rootPath, reference, relativePath, nam
     {expanded && <div role="group" className="space-y-0.5">
       <QueryState isPending={listing.isPending} error={listing.error} onRetry={() => void listing.refetch()}>
         {listing.data?.status === 'failed'
-          ? <Notice tone="warning">{tx('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')}</Notice>
+          ? <Notice tone="warning">{browseFailureMessage(listing.data?.errorCode)}</Notice>
           : folders.length === 0
             ? <p className="py-1 text-sm text-muted-foreground" style={{ paddingLeft: (depth + 1) * 16 }}>{tx('Bu klasörde alt klasör yok.')}</p>
             : folders.map(folder => <TreeFolder key={folder.relativePath} agentId={agentId} isWindows={isWindows} rootPath={rootPath} reference={reference}
-                relativePath={folder.relativePath ?? ''} name={folder.name ?? folder.relativePath ?? ''} depth={depth + 1} selected={selected} requireWritable={requireWritable} canWrite={folder.canWrite} onSelect={onSelect} />)}
+                relativePath={folder.relativePath ?? ''} name={folder.name ?? folder.relativePath ?? ''} depth={depth + 1} selected={selected} onSelect={onSelect} />)}
       </QueryState>
     </div>}
   </div>

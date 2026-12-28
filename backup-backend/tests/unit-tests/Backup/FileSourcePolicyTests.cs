@@ -71,18 +71,16 @@ public sealed class FileSourcePolicyTests
     }
 
     [LinuxFact]
-    public void Forbidden_targets_cover_all_agent_instances_but_allow_ready_folders()
+    public void Forbidden_folders_cover_all_agent_instances_but_allow_the_ready_storage_folder()
     {
-        Assert.True(FileBrowseDefaults.IsForbiddenTarget("/etc/backup-platform-agent/mtls-pfx.pass"));
-        Assert.True(FileBrowseDefaults.IsForbiddenTarget("/etc/backup-platform-agent-b/appsettings.json"));
-        Assert.True(FileBrowseDefaults.IsForbiddenTarget("/opt/backup-platform-agent/supervisor"));
-        Assert.True(FileBrowseDefaults.IsForbiddenTarget("/var/lib/backup-platform-agent/identity"));
-        Assert.False(FileBrowseDefaults.IsForbiddenTarget("/var/lib/backup-platform-agent/restored"));
-        Assert.True(FileBrowseDefaults.IsForbiddenTarget("/var/lib/backup-platform-agent/storage"));
-        Assert.False(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbiddenDiskTarget("/var/lib/backup-platform-agent/storage"));
-        Assert.True(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbiddenDiskTarget("/var/lib/backup-platform-agent/restored"));
-        Assert.False(FileBrowseDefaults.IsForbiddenTarget("/var/lib/backup-platform-agent-b/restored"));
-        Assert.False(FileBrowseDefaults.IsForbiddenTarget("/home/user/backups"));
+        Assert.True(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbidden("/etc/backup-platform-agent/mtls-pfx.pass"));
+        Assert.True(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbidden("/etc/backup-platform-agent-b/appsettings.json"));
+        Assert.True(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbidden("/opt/backup-platform-agent/supervisor"));
+        Assert.True(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbidden("/var/lib/backup-platform-agent/identity"));
+        Assert.True(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbidden("/var/lib/backup-platform-agent/restored"));
+        Assert.False(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbidden("/var/lib/backup-platform-agent/storage"));
+        Assert.False(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbidden("/var/lib/backup-platform-agent-b/storage"));
+        Assert.False(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbidden("/home/user/backups"));
     }
 
     [LinuxFact]
@@ -361,20 +359,17 @@ public sealed class FileSourcePolicyTests
     }
 
     [LinuxFact]
-    public void Symlink_to_agent_folder_is_refused_as_forbidden_target_and_disk_policy_separates_storage_and_restore()
+    public void Symlink_to_agent_folder_is_refused_as_forbidden_disk_and_ready_storage_is_allowed()
     {
         var root = Directory.CreateTempSubdirectory("bp-agent-link-").FullName;
         var link = Path.Combine(root, "to-agent");
         File.CreateSymbolicLink(link, "/opt/backup-platform-agent/supervisor");
         try
         {
-            Assert.True(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbiddenTarget(link));
+            Assert.True(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbidden(link));
             var policy = new FileSourcePolicy(FileBrowseDefaults.LinuxExcluded());
             Assert.True(policy.CanUseAsOwnDisk("/var/lib/backup-platform-agent/storage", "/var/lib/backup-platform-agent/storage"));
             Assert.False(policy.CanUseAsOwnDisk("/var/lib/backup-platform-agent/restored", "/var/lib/backup-platform-agent/storage"));
-            Assert.True(policy.CanRestoreTo("/var/lib/backup-platform-agent/restored"));
-            Assert.False(policy.CanRestoreTo("/var/lib/backup-platform-agent/storage"));
-            Assert.False(policy.CanRestoreTo(link));
         }
         finally { Directory.Delete(root, true); }
     }

@@ -65,10 +65,6 @@ public sealed class FileSourcePolicy
         if (_failClosed) throw new UnauthorizedAccessException("The excluded file-source paths could not be verified.");
     }
 
-    public bool CanRead(string fullPath) => IsAllowed(fullPath);
-
-    public bool CanShow(string fullPath) => IsAllowed(fullPath);
-
     public bool CanCreateDirectory(string fullPath)
     {
         if (_failClosed) return false;
@@ -79,11 +75,9 @@ public sealed class FileSourcePolicy
         return !failClosed && identities.All(identity => !_identities.Contains(identity));
     }
 
-    public bool CanRestoreTo(string fullPath) => !AgentFolderPolicy.IsForbiddenRestoreTarget(fullPath);
-
     public bool CanUseAsOwnDisk(string fullPath, string? readyStorageDirectory = null)
     {
-        if (AgentFolderPolicy.IsForbiddenDiskTarget(fullPath)) return false;
+        if (AgentFolderPolicy.IsForbidden(fullPath)) return false;
         var resolved = FileSourceBrowser.RealPath(fullPath);
         if (!string.IsNullOrWhiteSpace(readyStorageDirectory))
         {
@@ -94,6 +88,8 @@ public sealed class FileSourcePolicy
         }
         return CanCreateDirectory(resolved);
     }
+
+
 
     public bool IsAllowed(string fullPath)
     {
@@ -211,7 +207,6 @@ public sealed class FileSourcePolicy
         }
     }
 
-    [SupportedOSPlatform("linux")]
     [SupportedOSPlatform("linux")]
     internal bool IsEntryAllowed(SafeFileHandle parentDirectory, string name, string fullPath)
     {

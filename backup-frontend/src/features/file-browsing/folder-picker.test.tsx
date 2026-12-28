@@ -156,32 +156,38 @@ it('never shows a symbolic link and explains a root without an absolute path', a
   expect(screen.queryByRole('tree')).not.toBeInTheDocument()
   expect(await axeViolations(container)).toEqual([])
 })
-it('preselects the ready writable folder, disables folders without the right and leaves unknown folders selectable', async () => {
-  vi.mocked(useFileBrowse).mockImplementation((_agentId, input) => {
-    if (input.roots) return browse({ data: { status: 'completed', entries: [{ name: 'Computer', relativePath: 'computer', fullPath: '/', isDirectory: true, totalBytes: 2_000_000_000, freeBytes: 1_200_000_000, readyStoragePath: '/var/lib/backup-platform-agent/storage' }] } })
-    if (input.reference !== 'computer') return browse({ data: { status: 'completed', entries: [] } })
-    if (input.relativePath === '') return browse({ data: { status: 'completed', entries: [
-      { name: 'etc', relativePath: 'etc', isDirectory: true, canWrite: false },
-      { name: 'srv', relativePath: 'srv', isDirectory: true, canWrite: null },
-    ] } })
-    if (input.relativePath === 'srv') return browse({ data: { status: 'completed', entries: [] } })
-    return browse({ data: { status: 'completed', entries: [] } })
-  })
-  const picked = vi.fn()
-  const rendered = render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <FolderPicker agentId="agent-a" isWindows={false} requireWritable onPick={picked} />
-    </QueryClientProvider>,
-  )
+
+it('shows a permission message when opening a folder is denied and the offline message on unavailable', async () => {
+  vi.mocked(useFileBrowse).mockImplementation((_agentId, input) => input.roots
+    ? browse({ data: { status: 'completed', entries: [{ name: 'Computer', relativePath: 'computer', fullPath: '/', isDirectory: true }] } })
+    : browse({ data: { status: 'failed', errorCode: 'access_denied', entries: [] } }))
+  const { container, unmount } = mount(vi.fn())
   await userEvent.click(screen.getByRole('combobox', { name: 'Disk' }))
-  await userEvent.click(await screen.findByRole('option', { name: /Bilgisayar/ }))
+  await userEvent.click(await screen.findByRole('option', { name: 'Bilgisayar' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Aç: Bilgisayar klasörü' }))
+  expect(await screen.findByText('Bu klasörü açma izni yok.')).toBeVisible()
+  expect(await axeViolations(container)).toEqual([])
+  unmount()
+
+  vi.mocked(useFileBrowse).mockImplementation((_agentId, input) => input.roots
+    ? browse({ data: { status: 'completed', entries: [{ name: 'Computer', relativePath: 'computer', fullPath: '/', isDirectory: true }] } })
+    : browse({ data: { status: 'failed', errorCode: 'unavailable', entries: [] } }))
+  mount(vi.fn())
+  await userEvent.click(screen.getByRole('combobox', { name: 'Disk' }))
+  await userEvent.click(await screen.findByRole('option', { name: 'Bilgisayar' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Aç: Bilgisayar klasörü' }))
+  expect(await screen.findByText('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')).toBeVisible()
+})
+
+it('preselects the ready own-disk folder with its free space', async () => {
+  vi.mocked(useFileBrowse).mockImplementation((_agentId, input) => input.roots
+    ? browse({ data: { status: 'completed', entries: [{ name: 'Computer', relativePath: 'computer', fullPath: '/', isDirectory: true, freeBytes: 1_200_000_000, readyStoragePath: '/var/lib/backup-platform-agent/storage' }] } })
+    : browse({ data: { status: 'completed', entries: [] } }))
+  const picked = vi.fn()
+  const { container } = mount(picked)
+  await userEvent.click(screen.getByRole('combobox', { name: 'Disk' }))
+  await userEvent.click(await screen.findByRole('option', { name: 'Bilgisayar' }))
   expect(picked).toHaveBeenLastCalledWith('/var/lib/backup-platform-agent/storage')
   expect(screen.getByRole('button', { name: /Hazır klasör/ }).textContent).toContain('boş')
-  await userEvent.click(screen.getByRole('button', { name: 'Aç: Bilgisayar klasörü' }))
-  expect(screen.getByRole('button', { name: 'etc' })).toBeDisabled()
-  expect(screen.queryByText('Yazılamaz')).not.toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Aç: srv' }))
-  await userEvent.click(screen.getByRole('button', { name: 'srv' }))
-  expect(picked).toHaveBeenLastCalledWith('/srv')
-  expect(await axeViolations(rendered.container)).toEqual([])
+  expect(await axeViolations(container)).toEqual([])
 })

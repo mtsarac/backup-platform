@@ -2,56 +2,43 @@ namespace BackupPlatform.StorageProviders.Abstractions.FileSystem;
 
 public static class AgentFolderPolicy
 {
-    public static IReadOnlyList<string> LinuxAgentPrefixes { get; } =
+    private static readonly string[] LinuxPrefixes =
     [
         "/etc/backup-platform-agent", "/opt/backup-platform-agent", "/var/lib/backup-platform-agent"
     ];
 
-    public static IReadOnlyList<string> WindowsAgentPrefixes { get; } =
+    private static readonly string[] WindowsPrefixes =
     [
         "BackupAgent", "BackupAgentData"
     ];
 
-    public static bool IsForbiddenTarget(string fullPath) =>
-        IsForbidden(fullPath, allowRestored: true, allowStorage: true);
-
-    public static bool IsForbiddenRestoreTarget(string fullPath) =>
-        IsForbidden(fullPath, allowRestored: true, allowStorage: false);
-
-    public static bool IsForbiddenDiskTarget(string fullPath) =>
-        IsForbidden(fullPath, allowRestored: false, allowStorage: true);
-
-    private static bool IsForbidden(string fullPath, bool allowRestored, bool allowStorage)
+    public static bool IsForbidden(string fullPath)
     {
-        var candidatePath = ResolveRealPath(fullPath);
+        var candidate = ResolveRealPath(fullPath);
         if (OperatingSystem.IsWindows())
         {
-            var parts = candidatePath.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+            var parts = candidate.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
             for (var index = 0; index < parts.Length; index++)
             {
-                if (!WindowsAgentPrefixes.Any(prefix => parts[index].StartsWith(prefix, StringComparison.OrdinalIgnoreCase))) continue;
-                if (parts[index].StartsWith("BackupAgentData", StringComparison.OrdinalIgnoreCase) && index + 1 < parts.Length)
-                {
-                    if (allowRestored && parts[index + 1].Equals("restored", StringComparison.OrdinalIgnoreCase)) continue;
-                    if (allowStorage && parts[index + 1].Equals("storage", StringComparison.OrdinalIgnoreCase)) continue;
-                }
+                if (!WindowsPrefixes.Any(prefix => parts[index].StartsWith(prefix, StringComparison.OrdinalIgnoreCase))) continue;
+                if (parts[index].StartsWith("BackupAgentData", StringComparison.OrdinalIgnoreCase) && index + 1 < parts.Length
+                    && parts[index + 1].Equals("storage", StringComparison.OrdinalIgnoreCase)) continue;
                 return true;
             }
             return false;
         }
-        foreach (var prefix in LinuxAgentPrefixes)
+        foreach (var prefix in LinuxPrefixes)
         {
-            if (!candidatePath.StartsWith(prefix, StringComparison.Ordinal)) continue;
-            if (candidatePath.Length == prefix.Length || candidatePath[prefix.Length] is '/' or '-')
+            if (!candidate.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            if (candidate.Length == prefix.Length || candidate[prefix.Length] is '/' or '-')
             {
-                var tail = candidatePath[prefix.Length..];
+                var tail = candidate[prefix.Length..];
                 if (tail.StartsWith("-", StringComparison.Ordinal))
                 {
                     var slash = tail.IndexOf('/');
                     tail = slash >= 0 ? tail[slash..] : "";
                 }
-                if (allowRestored && tail.StartsWith("/restored", StringComparison.Ordinal)) continue;
-                if (allowStorage && tail.StartsWith("/storage", StringComparison.Ordinal)) continue;
+                if (tail.StartsWith("/storage", StringComparison.Ordinal)) continue;
                 return true;
             }
         }

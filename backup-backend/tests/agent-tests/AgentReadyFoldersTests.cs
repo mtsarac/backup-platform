@@ -8,18 +8,21 @@ namespace BackupPlatform.AgentTests;
 public sealed class AgentReadyFoldersTests
 {
     [LinuxFact]
-    public async Task Roots_report_the_ready_folders_derived_from_the_instance_staging_path()
+    public async Task Roots_report_the_ready_storage_folder_derived_from_the_instance_staging_path()
     {
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Agent:Backup:Staging:AgentDirectory"] = "/var/lib/backup-platform-agent-second/staging"
             }).Build();
+        var folders = AgentReadyFolders.From(config);
+        Assert.Equal("/var/lib/backup-platform-agent-second/storage", folders?.Storage);
+        Assert.Equal("/var/lib/backup-platform-agent-second/restored", folders?.Restore);
         var browser = new FileSourceBrowser(new Dictionary<string, FileSystemRoot>
         {
             ["computer"] = FileBrowseDefaults.WholeComputer()["computer"]
         });
-        var handler = new AgentFileBrowseHandler(browser, config);
+        var handler = new AgentFileBrowseHandler(browser, folders);
         var completion = await handler.HandleAsync(new FileBrowseTaskRequest
         {
             TaskId = Guid.NewGuid(), TenantId = Guid.NewGuid(), AgentId = Guid.NewGuid(), Kind = FileBrowseKinds.Roots
@@ -27,7 +30,6 @@ public sealed class AgentReadyFoldersTests
         Assert.True(completion.Succeeded);
         var root = Assert.Single(completion.Entries);
         Assert.Equal("/var/lib/backup-platform-agent-second/storage", root.ReadyStoragePath);
-        Assert.Equal("/var/lib/backup-platform-agent-second/restored", root.ReadyRestorePath);
     }
 
     [LinuxFact]

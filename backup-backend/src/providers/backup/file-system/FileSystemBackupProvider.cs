@@ -9,7 +9,6 @@ using System.Text.RegularExpressions;
 using BackupPlatform.BackupProviders.Abstractions;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.SnapshotProviders.Abstractions;
-using Microsoft.Win32.SafeHandles;
 
 namespace BackupPlatform.BackupProviders.FileSystem;
 
@@ -44,11 +43,22 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     private const UnixFileMode SafeModes = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
         | UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
         | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
-    public long EstimateSize(string sourceDirectory, BackupPlatform.BackupProviders.Abstractions.Database.FileBackupSelection selection, CancellationToken cancellationToken) =>
-        EstimateStaging(sourceDirectory, selection, cancellationToken).TotalBytes;
+    public long EstimateSize(string sourceDirectory, BackupPlatform.BackupProviders.Abstractions.Database.FileBackupSelection selection, CancellationToken cancellationToken,
+        IReadOnlyList<string>? excludedPaths = null) =>
+        EstimateStaging(sourceDirectory, selection, cancellationToken, excludedPaths).TotalBytes;
 
     public (long TotalBytes, long LargeFileBytes) EstimateStaging(string sourceDirectory,
-        BackupPlatform.BackupProviders.Abstractions.Database.FileBackupSelection selection, CancellationToken cancellationToken)
+        BackupPlatform.BackupProviders.Abstractions.Database.FileBackupSelection selection, CancellationToken cancellationToken,
+        IReadOnlyList<string>? excludedPaths = null)
+    {
+        return OperatingSystem.IsWindows()
+            ? FileSourcePolicy.WithBackupPrivilegeAsync(() => Task.FromResult(EstimateStagingCore(sourceDirectory, selection, cancellationToken, excludedPaths))).GetAwaiter().GetResult()
+            : EstimateStagingCore(sourceDirectory, selection, cancellationToken, excludedPaths);
+    }
+
+    private static (long TotalBytes, long LargeFileBytes) EstimateStagingCore(string sourceDirectory,
+        BackupPlatform.BackupProviders.Abstractions.Database.FileBackupSelection selection, CancellationToken cancellationToken,
+        IReadOnlyList<string>? excludedPaths)
     {
         var root = ExistingRoot(sourceDirectory);
         var policy = new FileSourcePolicy(excludedPaths);
@@ -56,7 +66,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         var includes = CompileGlobs(selection.Includes.Count == 0 ? ["**"] : selection.Includes);
         var excludes = CompileGlobs(selection.Excludes);
         var selected = (selection.Paths.Count > 0 ? selection.Paths : ["."]).Select(path => Normalize(path, allowRoot: true)).Distinct(Paths).ToArray();
-        CheckSelectedPaths(root, selected);
+        CheckSelectedPaths(root, selected, policy);
         var queue = new Queue<(string Relative, string FullPath)>();
         queue.Enqueue(("", root));
         long total = 0;
@@ -76,6 +86,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                 if ((item.Attributes & FileAttributes.ReparsePoint) != 0 || Excluded(relative, excludes) ||
                     !selected.Any(path => Covers(path, relative) || isDirectory && Covers(relative, path))) continue;
                 var path = Path.Combine(entry.FullPath, item.Name);
+                if (!policy.IsAllowed(path)) continue;
                 try
                 {
                     if (isDirectory) queue.Enqueue((relative, path));
@@ -90,86 +101,6 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
             }
         }
         return (total, large);
-    }
-
-    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
-    private static long EstimateSizeLinux(string root, FileSourcePolicy policy, Regex[] includes, Regex[] excludes, string[] selected, CancellationToken cancellationToken)
-    {
-        var stack = new Stack<(string Relative, string DirectoryPath, SafeFileHandle Handle)>();
-        try
-        {
-            try
-            {
-                stack.Push(("", root, policy.OpenDirectoryRoot(root)));
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
-            {
-                throw WrapFileAccessFailure(ex, null, "A source folder could not be read.");
-            }
-            long bytes = 0;
-            while (stack.TryPop(out var frame))
-            {
-                using (frame.Handle)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    foreach (var item in EnumerateDirectory(frame.DirectoryPath, frame.Relative))
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        var relative = frame.Relative.Length == 0 ? item.Name : frame.Relative + "/" + item.Name;
-                        _ = Normalize(relative);
-                        if (IsInternalTemp(relative)) continue;
-                        var isDirectory = (item.Attributes & FileAttributes.Directory) != 0;
-                        if ((item.Attributes & FileAttributes.ReparsePoint) != 0 || Excluded(relative, excludes) ||
-                            !AnyCovers(selected, relative, isDirectory)) continue;
-                        var fullPath = Path.Combine(frame.DirectoryPath, item.Name);
-                        try
-                        {
-                            if (isDirectory)
-                            {
-                                if (policy.TryOpenSubdirectory(frame.Handle, item.Name, fullPath, out var childHandle, out _))
-                                    stack.Push((relative, fullPath, childHandle!));
-                            }
-                            else if (Included(relative, includes) && AnyExactCovers(selected, relative)
-                                && policy.IsEntryAllowed(frame.Handle, item.Name, fullPath))
-                            {
-                                try
-                                {
-                                    var (stream, stat) = policy.OpenReadAt(frame.Handle, item.Name, fullPath);
-                                    using (stream) bytes = checked(bytes + stat.SizeBytes);
-                                }
-                                catch (NonRegularFileException) { }
-                            }
-                        }
-                        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
-                        {
-                            throw WrapFileAccessFailure(ex, relative, "A source file could not be read.");
-                        }
-                    }
-                }
-            }
-            return bytes;
-        }
-        finally
-        {
-            while (stack.TryPop(out var remaining)) remaining.Handle.Dispose();
-        }
-    }
-
-    private static bool AnyCovers(string[] selected, string relative, bool isDirectory)
-    {
-        for (var i = 0; i < selected.Length; i++)
-        {
-            var path = selected[i];
-            if (Covers(path, relative) || (isDirectory && Covers(relative, path))) return true;
-        }
-        return false;
-    }
-
-    private static bool AnyExactCovers(string[] selected, string relative)
-    {
-        for (var i = 0; i < selected.Length; i++)
-            if (Covers(selected[i], relative)) return true;
-        return false;
     }
 
 
@@ -188,7 +119,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         RequirePlatformPermissions();
         var root = ExistingRoot(source.RootDirectory);
         var staging = ExistingRoot(stagingDirectory);
-        if (IsWithin(root, staging)) throw new ArgumentException("Staging must be outside the backup source.");
+        if (IsWithin(root, staging) || Paths.Equals(root, staging)) throw new ArgumentException("Staging must be outside the backup source.");
         if (!Enum.IsDefined(source.SymlinkPolicy)) throw new ArgumentException("Unknown symbolic link policy.");
         var excluded = (source.ExcludedPaths ?? []).Concat([staging]).Distinct(Paths).ToArray();
         var policy = new FileSourcePolicy(excluded);
@@ -285,9 +216,10 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                             }
                             if (IsInternalTemp(relative)) continue;
                             var isDirectory = (item.Attributes & FileAttributes.Directory) != 0;
-                            if (Excluded(relative, excludes) || !Allowed(relative, isDirectory)) continue;
-                            var outcome = await ProcessEntryAsync(item, relative, Path.Combine(directoryPath, item.Name),
-                                root, staging, source, includes, archive, buffer, transferred, progress, queue, cancellationToken).ConfigureAwait(false);
+                            var itemPath = Path.Combine(directoryPath, item.Name);
+                            if (Excluded(relative, excludes) || !policy.IsAllowed(itemPath) || !Allowed(relative, isDirectory)) continue;
+                            var outcome = await ProcessEntryAsync(item, relative, itemPath,
+                                root, staging, source, includes, archive, buffer, transferred, progress, queue, policy, cancellationToken).ConfigureAwait(false);
                             transferred = outcome.Transferred;
                             if (outcome.Skipped is { } skip) { skipped.Add(skip); MarkCovered(relative); }
                             else if (outcome.Entry is { } entry)
@@ -368,8 +300,6 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     public void CheckTargetWritable(string targetDirectory, string relativeDirectory = "", string? failureRelativePath = null)
     {
         var root = ExistingRoot(targetDirectory);
-        if (!OperatingSystem.IsWindows() && FileBrowseDefaults.IsForbiddenTarget(FileSourceBrowser.RealPath(root)))
-            throw new FileAccessFailureException(FileFailureKind.AccessDenied, null, "The agent's own folders cannot be used as a restore target.");
         var (probeDir, existingRelative) = NearestExistingFolder(root, relativeDirectory);
         var detail = failureRelativePath ?? (existingRelative.Length == 0 ? null : existingRelative);
         var probe = Path.Combine(probeDir, InternalWriteCheckPrefix + Guid.NewGuid().ToString("N"));
@@ -486,7 +416,8 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     {
         RequirePlatformPermissions();
         var root = ExistingRoot(targetDirectory);
-        var checkedRoot = CheckedPath(root, Normalize(relativeDirectory, allowRoot: true));
+        root = CheckedPath(root, Normalize(relativeDirectory, allowRoot: true));
+        if (!Directory.Exists(root)) CreatePrivateDirectory(root);
         if (selectedFiles is { Count: 0 }) throw new ArgumentException("An explicit restore selection cannot be empty.", nameof(selectedFiles));
         await using var input = new FileStream(stagedArchivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous);
         using var archive = new ZipArchive(input, ZipArchiveMode.Read);
@@ -511,8 +442,10 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                     throw new PlatformNotSupportedException("Restoring Windows access restrictions requires the Windows platform adapter.");
                 windowsPermissions.ValidateAccessControl(descriptor);
             }
-            if (entry.IsSymlink) ValidateLink(checkedRoot, entry.RelativePath, entry.SymlinkTarget!, plannedLinks);
-            session.CheckTarget(entry.RelativePath, entry.IsDirectory, entry.IsSymlink, overwrite);
+            var target = CheckedPath(root, entry.RelativePath);
+            if (entry.IsSymlink) ValidateLink(root, entry.RelativePath, entry.SymlinkTarget!, plannedLinks);
+            if (!entry.IsDirectory && Directory.Exists(target)) throw new FileAccessFailureException(FileFailureKind.TargetExists, entry.RelativePath, "A restore file conflicts with a directory.");
+            if (File.Exists(target) && (entry.IsDirectory || !overwrite)) throw new FileAccessFailureException(FileFailureKind.TargetExists, entry.RelativePath, "An existing restore target cannot be overwritten.");
         }
         var mounts = LoadMounts();
         var stagingByVolume = new Dictionary<string, string>(Paths);
@@ -536,18 +469,18 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         try
         {
             long transferred = 0;
-            var stagedTokens = new List<string>();
             var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
             try
             {
+                var index = 0;
                 foreach (var entry in entries.Where(entry => !entry.IsDirectory && !entry.IsSymlink))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var zipEntry = archive.GetEntry(ContentPrefix + entry.RelativePath)!;
+                    var staged = Path.Combine(StagingFor(CheckedPath(root, entry.RelativePath)), "file-" + index++);
                     using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                     await using var from = zipEntry.Open();
-                    await using var to = session.OpenStageWrite(entry.RelativePath, out var stagedToken);
-                    stagedTokens.Add(stagedToken);
+                    await using var to = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous);
                     long copied = 0;
                     int count;
                     while ((count = await from.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) != 0)
@@ -564,59 +497,76 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                     await to.FlushAsync(cancellationToken).ConfigureAwait(false);
                     to.Flush(flushToDisk: true);
                     await to.DisposeAsync().ConfigureAwait(false);
-                    session.FinalizeStagedFile(stagedToken, entry.LastWriteTimeUtc, entry.UnixMode, entry.WindowsAccessControl);
+                    File.SetLastWriteTimeUtc(staged, entry.LastWriteTimeUtc.UtcDateTime);
+                    ApplyPermissions(staged, entry);
                 }
             }
             finally { ArrayPool<byte>.Shared.Return(buffer); }
             foreach (var entry in entries.Where(entry => entry.IsDirectory && !entry.IsSymlink).OrderBy(entry => entry.RelativePath.Length))
-                session.EnsureDirectories(entry.RelativePath, createdDirectories);
+                EnsureDirectories(root, entry.RelativePath, createdDirectories);
             var fileIndex = 0;
             foreach (var entry in entries.Where(entry => !entry.IsDirectory && !entry.IsSymlink).Concat(entries.Where(entry => entry.IsSymlink)))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var slash = entry.RelativePath.LastIndexOf('/');
-                if (slash >= 0) session.EnsureDirectories(entry.RelativePath[..slash], createdDirectories);
-                if (entry.IsSymlink) ValidateLink(checkedRoot, entry.RelativePath, entry.SymlinkTarget!, plannedLinks);
-                var appliedIndex = applied.Count;
-                applied.Add(new(entry.RelativePath, entry.IsDirectory, entry.IsSymlink, null, false));
-                string? backup;
+                if (slash >= 0) EnsureDirectories(root, entry.RelativePath[..slash], createdDirectories);
+                var target = CheckedPath(root, entry.RelativePath);
+                if (entry.IsSymlink) ValidateLink(root, entry.RelativePath, entry.SymlinkTarget!, plannedLinks);
+                string? backup = null;
+                if (File.Exists(target))
+                {
+                    if (!overwrite) throw new FileAccessFailureException(FileFailureKind.TargetExists, entry.RelativePath, "A restore target was created concurrently.");
+                    backup = Path.Combine(StagingFor(target), "old-" + applied.Count);
+                    File.Move(target, backup);
+                }
+                applied.Add((target, backup, false));
                 if (entry.IsSymlink)
                 {
-                    session.InstallSymbolicLink(entry.RelativePath, entry.SymlinkTarget!, entry.IsDirectory, overwrite, out backup);
+                    if (entry.IsDirectory) Directory.CreateSymbolicLink(target, entry.SymlinkTarget!);
+                    else File.CreateSymbolicLink(target, entry.SymlinkTarget!);
                 }
-                else
-                {
-                    session.InstallFile(stagedTokens[fileIndex++], entry.RelativePath, overwrite,
-                        entry.LastWriteTimeUtc, entry.UnixMode, entry.WindowsAccessControl, out backup);
-                }
-                applied[appliedIndex] = new(entry.RelativePath, entry.IsDirectory, entry.IsSymlink, backup, true);
+                else File.Move(Path.Combine(StagingFor(target), "file-" + fileIndex++), target);
+                applied[^1] = (target, backup, true);
             }
             foreach (var entry in entries.Where(entry => entry.IsDirectory && !entry.IsSymlink).OrderByDescending(entry => entry.RelativePath.Length))
             {
-                if (!createdDirectories.Contains(entry.RelativePath, Paths)) continue;
-                session.SetDirectoryMetadata(entry.RelativePath, entry.LastWriteTimeUtc, entry.UnixMode, entry.WindowsAccessControl);
+                var target = CheckedPath(root, entry.RelativePath);
+                if (!createdDirectories.Contains(target, Paths)) continue;
+                Directory.SetLastWriteTimeUtc(target, entry.LastWriteTimeUtc.UtcDateTime);
+                ApplyPermissions(target, entry);
             }
             removeStaging = true;
         }
         catch (Exception original)
         {
             var errors = new List<Exception> { original };
-            try { session.Rollback(applied, createdDirectories); }
-            catch (AggregateException rollbackErrors) { errors.AddRange(rollbackErrors.InnerExceptions); }
-            catch (Exception rollbackError) { errors.Add(rollbackError); }
+            foreach (var directory in createdDirectories)
+                try
+                {
+                    if (windowsPermissions is not null) windowsPermissions.CreatePrivateDirectory(directory);
+                    else SetMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                }
+                catch (Exception error) { errors.Add(error); }
+            foreach (var item in applied.AsEnumerable().Reverse())
+            {
+                try
+                {
+                    if (item.Installed)
+                    {
+                        if ((File.GetAttributes(item.Target) & FileAttributes.Directory) != 0) Directory.Delete(item.Target);
+                        else File.Delete(item.Target);
+                    }
+                    if (item.Backup is not null) File.Move(item.Backup, item.Target);
+                }
+                catch (Exception error) { errors.Add(error); }
+            }
+            foreach (var directory in createdDirectories.AsEnumerable().Reverse())
+                try { Directory.Delete(directory); } catch (Exception error) { errors.Add(error); }
             removeStaging = errors.Count == 1;
             if (!removeStaging) throw new AggregateException("Restore failed and rollback is incomplete; the owned staging directory retains original files.", errors);
             throw;
         }
-        finally { if (removeStaging) session.CleanupStaging(); }
-    }
-
-    private IRestoreTargetSession CreateRestoreSession(RestoreTargetSessionOptions options)
-    {
-        if (_createRestoreSession is not null) return _createRestoreSession(options);
-        return OperatingSystem.IsLinux() && options.WindowsPermissions is null
-            ? new LinuxRestoreTargetSession(options)
-            : new WindowsRestoreTargetSession(options, ChooseStagingBase);
+        finally { if (removeStaging) foreach (var directory in stagingByVolume.Values) Directory.Delete(directory, recursive: true); }
     }
 
     internal static IReadOnlyList<string> LoadMounts()
@@ -795,7 +745,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
     }
 
-    private static bool IsWithin(string root, string path) => Path.GetPathRoot(root) != root && path.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, PathComparison);
+    private static bool IsWithin(string root, string path) => path.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, PathComparison);
     private static string CheckedPath(string root, string relative, bool allowFinalLink = false)
     {
         var result = root;
@@ -841,7 +791,18 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
             throw new InvalidOperationException("Windows file backups require the Windows permissions adapter.");
     }
 
+    private void ApplyPermissions(string path, FileManifestEntry entry)
+    {
+        SetMode(path, entry.UnixMode);
+        if (entry.WindowsAccessControl is { } descriptor)
+            windowsPermissions!.ApplyAccessControl(path, entry.IsDirectory, descriptor);
+    }
+
     private UnixFileMode? Mode(string path) => OperatingSystem.IsWindows() || windowsPermissions is not null ? null : File.GetUnixFileMode(path) & SafeModes;
+    private static void SetMode(string path, UnixFileMode? mode)
+    {
+        if (!OperatingSystem.IsWindows() && mode is { } value) File.SetUnixFileMode(path, value & SafeModes);
+    }
     private void CreatePrivateDirectory(string path)
     {
         if (windowsPermissions is not null) windowsPermissions.CreatePrivateDirectory(path);
@@ -855,6 +816,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
 
     private static void CheckSelectedPaths(string root, IEnumerable<string> selected, FileSourcePolicy policy, bool preserveLinks = false)
     {
+        policy.EnsureVerified();
         foreach (var path in selected)
         {
             try
@@ -921,7 +883,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     private async Task<(long Transferred, FileManifestEntry? Entry, FileSkippedEntry? Skipped)> ProcessEntryAsync(
         FileSystemInfo item, string relative, string itemPath, string root, string staging, FileSystemBackupSource source,
         Regex[] includes, ZipArchive archive, byte[] buffer, long transferred,
-        IProgress<long>? progress, Queue<(string Relative, string FullPath)> queue, CancellationToken cancellationToken)
+        IProgress<long>? progress, Queue<(string Relative, string FullPath)> queue, FileSourcePolicy policy, CancellationToken cancellationToken)
     {
         var isDirectory = (item.Attributes & FileAttributes.Directory) != 0;
         try
@@ -944,7 +906,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
             var special = IsSpecialFile(itemPath);
             if (special.Special) return (transferred, null, special.Reason is null ? null : new(relative, special.Reason));
             return await CopyStableFileAsync(itemPath, relative, root, staging, archive, source.Compress, buffer,
-                transferred, progress, cancellationToken).ConfigureAwait(false);
+                transferred, progress, policy, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
         {
@@ -972,7 +934,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
 
     private async Task<(long Transferred, FileManifestEntry? Entry, FileSkippedEntry? Skipped)> CopyStableFileAsync(string path, string relative,
         string root, string staging, ZipArchive archive, bool compress, byte[] buffer, long transferred,
-        IProgress<long>? progress, CancellationToken cancellationToken)
+        IProgress<long>? progress, FileSourcePolicy policy, CancellationToken cancellationToken)
     {
         const int maxAttempts = 3;
         for (var attempt = 0; attempt < maxAttempts; attempt++)
@@ -994,7 +956,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                 using var hashCalculator = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 using var memory = small ? new MemoryStream() : null;
                 Stream input;
-                try { CheckedPath(root, relative); input = _openSourceFile(path, root); }
+                try { CheckedPath(root, relative); input = _openSourceFile is not null ? _openSourceFile(path, root) : policy.OpenRead(path).Stream; }
                 catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { return (transferred, null, new(relative, ClassifyReadFailure(ex))); }
                 await using (input.ConfigureAwait(false))
                 {

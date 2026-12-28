@@ -44,7 +44,6 @@ public sealed class AgentCapabilityCatalog
         Supported("file-system.backup.full"),
         Supported("file-system.restore.full", readyRestorePath is { Length: > 0 } ? new Dictionary<string, string>
         {
-            ["readyRestoreRelativeDirectory"] = "@ready-restore",
             ["readyRestorePath"] = readyRestorePath
         } : null),
         Supported("file-system.restore.precheck"),

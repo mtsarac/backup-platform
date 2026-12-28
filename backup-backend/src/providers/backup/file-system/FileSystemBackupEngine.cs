@@ -38,7 +38,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             try
             {
                 var access = new AgentStagingDirectory(staging.AgentDirectory).Inspect();
-                var (size, largeFileBytes) = archives.EstimateStaging(roots[request.DatabaseName].RootDirectory, selection, cancellationToken);
+                var (size, largeFileBytes) = archives.EstimateStaging(roots[request.DatabaseName].RootDirectory, selection, cancellationToken, roots[request.DatabaseName].ExcludedPaths);
                 var needed = Math.Ceiling(size * stagingSpaceMultiplier) + largeFileBytes;
                 if (access.FreeBytes is { } free && free < needed)
                     items.Add(new(BackupPreCheckIds.StagingDiskSpace, BackupPreCheckStatus.Failed, "staging-insufficient-space",
@@ -143,7 +143,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         if (request.Mode == DatabaseRestoreMode.IsolatedVerification)
             return Task.FromResult(Failed("unsupported", "File archives are verified by their manifest; database verification mode does not apply."));
         return Task.FromResult(CheckRestoreTarget(CheckSource(connection, credential, request.DatabaseName, forRestore: true),
-            request.Files, null, request.Mode == DatabaseRestoreMode.ReplaceExistingDatabase, roots[request.DatabaseName]));
+            request.Files, null, null));
     }
 
     public async Task<RestoreInspectionResult> InspectBackupAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, RestoreInspectionRequest request, CancellationToken cancellationToken)
@@ -192,8 +192,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         var folders = FilterSourceFolders(request.Inspection.SourceFolders, request.Files?.Paths);
         var report = request.Mode == DatabaseRestoreMode.IsolatedVerification ? Failed("unsupported", "Database verification mode is unavailable for file archives.")
             : CheckRestoreTarget(CheckSource(connection, credential, request.DatabaseName, forRestore: true),
-                roots[request.DatabaseName].RootDirectory, request.Files, request.Inspection.SourceFolders,
-                request.Mode == DatabaseRestoreMode.ReplaceExistingDatabase, request.Inspection.EngineDetails);
+                request.Files, folders, request.Inspection.EngineDetails);
         return Task.FromResult(new RestorePlanResult(report, report.CanProceed ? new([], new(Instance, null, null, false, null)) : null));
     }
 
@@ -222,12 +221,14 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             var path = request.Steps[0].AgentFile?.Value ?? throw new ArgumentException("Agent staging is required.");
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(request.RestoreTimeout);
-            var targetDirectory = RestoreTargetRoot(root, request.Files);
-            var targetRelative = RestoreTargetRelative(request.Files);
-            await archives.RestoreAsync(path, targetDirectory, request.Mode == DatabaseRestoreMode.ReplaceExistingDatabase, request.Files?.Paths,
+            var folder = ReadyRestoreSubfolder(request.Clock ?? time, request.DatabaseName);
+            var readyRoot = readyRestoreDirectory ?? throw new InvalidOperationException("The agent has no ready restore folder; install the agent again.");
+            var restoredFolder = Path.Combine(readyRoot, folder);
+            await archives.RestoreAsync(path, readyRoot, false, request.Files?.Paths,
                 new InlineProgress<long>(bytes => progress?.Report(new(RestoreExecutionStage.Restoring, null, bytes, null, clock.GetUtcNow()))), deadline.Token,
-                targetRelative).ConfigureAwait(false);
-            return new(DatabaseRestoreStatus.Succeeded, null, DatabaseRestoreTargetState.Online, "Restored", started, clock.GetUtcNow(), started, clock.GetUtcNow(), [], []);
+                folder).ConfigureAwait(false);
+            return new(DatabaseRestoreStatus.Succeeded, null, DatabaseRestoreTargetState.Online, "Restored", started, clock.GetUtcNow(), started, clock.GetUtcNow(), [],
+                [new BackupWarning("ready-restore", $"Restored to {restoredFolder}. Copy with: sudo cp -a \"{restoredFolder}/.\" \"<target>\"")]);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or OperationCanceledException or InvalidOperationException or PlatformNotSupportedException or AggregateException or System.Text.Json.JsonException)
         {
@@ -242,8 +243,8 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         }
     }
 
-    private BackupPreCheckReport CheckRestoreTarget(BackupPreCheckReport report, string rootDirectory, FileRestoreSelection? files,
-        IReadOnlyList<string>? manifestFolders, bool allowOverwriteFile, IReadOnlyDictionary<string, string>? inspectionMetadata = null)
+    private BackupPreCheckReport CheckRestoreTarget(BackupPreCheckReport report, FileRestoreSelection? files,
+        IReadOnlyList<string>? manifestFolders, IReadOnlyDictionary<string, string>? inspectionMetadata = null)
     {
         if (!report.CanProceed) return report;
         var items = report.Items.ToList();
@@ -265,21 +266,19 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         }
         try
         {
-            var relativeDirectory = files?.RelativeDirectory ?? "";
-            archives.CheckRestoreTargetPathsWritable(rootDirectory, relativeDirectory, chosen, manifestFolders, allowOverwriteFile: allowOverwriteFile);
-            items.Add(new("file-system.target-writable", BackupPreCheckStatus.Passed, "target-writable", "The restore target folder is writable."));
+            if (readyRestoreDirectory is not null)
+            {
+                archives.CheckTargetWritable(readyRestoreDirectory);
+                items.Add(new("file-system.target-writable", BackupPreCheckStatus.Passed, "target-writable", "The ready restore folder is writable."));
+            }
+            else items.Add(new("file-system.target-writable", BackupPreCheckStatus.Failed, RestoreReasonCodes.FileTargetNotWritable,
+                "The agent has no ready restore folder; install the agent again.", BackupFailureCause.InvalidConfiguration));
         }
         catch (FileAccessFailureException error)
         {
             var kind = error.Kind;
             var folder = FileErrorClassification.SanitizeRelativePath(error.RelativePath);
-            var isReadyTarget = files?.RelativeDirectory is { } dir && (dir == "@ready-restore" || dir.StartsWith("@ready-restore/", StringComparison.Ordinal));
-            var option = OperatingSystem.IsWindows() ? "-WriteRoots" : "--write-roots";
-            var message = kind == FileFailureKind.AccessDenied && !isReadyTarget && readyRestoreDirectory is not null
-                ? folder is not null
-                    ? $"The restore target folder '{folder}' cannot be written to. Use the ready restore folder '{readyRestoreDirectory}' or allow the target folder with {option}."
-                    : $"The restore target folder is not writable. Use the ready restore folder '{readyRestoreDirectory}' or allow the target folder with {option}."
-                : folder is not null ? $"The restore target folder '{folder}' cannot be written to." : RestoreMessageOf(kind);
+            var message = folder is not null ? $"The ready restore folder '{folder}' cannot be written to." : RestoreMessageOf(kind);
             items.Add(new("file-system.target-writable", BackupPreCheckStatus.Failed, RestoreReasonCodeOf(kind), message)
             {
                 FailureDetail = folder
@@ -291,6 +290,28 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             items.Add(new("file-system.target-writable", BackupPreCheckStatus.Failed, reasonCode, message));
         }
         return new(items);
+    }
+    private static string ReadyRestoreSubfolder(TimeProvider clock, string jobName)
+    {
+        var name = new string(jobName.Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' or '.' ? ch : '_').Take(60).ToArray());
+        return $"{clock.GetUtcNow():yyyyMMdd-HHmmss}-{name}";
+    }
+
+    public static bool HasBackupReadCapability()
+    {
+        if (OperatingSystem.IsWindows()) return true;
+        try { return HasBackupReadCapability(File.ReadAllText("/proc/self/status")); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException) { return false; }
+    }
+
+    public static bool HasBackupReadCapability(string procSelfStatus)
+    {
+        foreach (var line in procSelfStatus.Split('\n'))
+        {
+            if (!line.StartsWith("CapEff:", StringComparison.Ordinal)) continue;
+            return (Convert.ToUInt64(line["CapEff:".Length..].Trim(), 16) & (1UL << 2)) != 0;
+        }
+        return false;
     }
 
     private static string DirectParentFolder(string relativePath)

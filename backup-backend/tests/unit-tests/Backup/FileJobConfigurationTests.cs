@@ -44,7 +44,11 @@ public sealed class FileJobConfigurationTests
     [InlineData("12:30.log")]
     [InlineData(@"back\slash.txt")]
     public void Restore_selection_accepts_names_with_colons_and_backslashes(string name) =>
-        new FileRestorePolicy { Paths = [name], RelativeDirectory = "docs" }.Validate();
+        new FileRestorePolicy { Paths = [name] }.Validate();
+
+    [Fact]
+    public void Restore_selection_refuses_a_chosen_target_folder() =>
+        Assert.Throws<ArgumentException>(() => new FileRestorePolicy { RelativeDirectory = "docs" }.Validate());
 
     [Theory]
     [InlineData("/absolute.txt")]

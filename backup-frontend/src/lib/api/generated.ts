@@ -15560,13 +15560,11 @@ export interface components {
             /** Format: int64 */
             sizeBytes?: null | number;
             fullPath?: null | string;
-            canWrite?: null | boolean;
             /** Format: int64 */
             totalBytes?: null | number;
             /** Format: int64 */
             freeBytes?: null | number;
             readyStoragePath?: null | string;
-            readyRestorePath?: null | string;
         };
         FileBrowseStatus: {
             /** Format: uuid */
@@ -16703,7 +16701,6 @@ export interface components {
             /** @default false */
             canVerify: boolean;
             platform?: null | string;
-            readyRestoreRelativeDirectory?: null | string;
             readyRestorePath?: null | string;
         };
         RestoreTargetJob: {

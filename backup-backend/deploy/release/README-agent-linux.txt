@@ -38,11 +38,10 @@ Install as a service (recommended)
   Service rights: the installer creates a dedicated backup-agent user with CAP_DAC_READ_SEARCH as its only Linux capability
   for reading all local files during backups, while child tools (such as pg_dump and snapshot commands) run through the
   host wrapper with capabilities cleared, cleaned environment, and default signals restored. The service is confined with
-  ReadWritePaths to /opt/backup-platform-agent (where supervisor is root-owned), /var/lib/backup-platform-agent (ready
-  folders are /var/lib/backup-platform-agent/restored and /var/lib/backup-platform-agent/storage), plus any folders
-  explicitly passed with --write-roots DIR. Write roots require POSIX ACL support (checked before enrollment), reject
-  symlinks, group/world-writable segments, and root-owned segments inside home folders, keep missing write folders
-  non-fatal at service start, and remove the agent ACL on uninstall.
+  ReadWritePaths to /opt/backup-platform-agent (where supervisor is root-owned) and /var/lib/backup-platform-agent (ready
+  folders are /var/lib/backup-platform-agent/restored and /var/lib/backup-platform-agent/storage). File restores write only
+  into a new subfolder of restored; an administrator copies the files from there. Pass --disk-folder <mounted drive> to add
+  <drive>/backup-platform owned by the agent user to ReadWritePaths for own-disk backups on another drive.
   A second agent on the same host: add --instance NAME (1-16 lowercase letters, digits or hyphens) to the one-line installer, or pass
   NAME as a third argument to `install/install-agent.sh "$PWD/bin" <version> NAME`. It gets its own unit backup-platform-agent-NAME,
   account backup-agent-NAME and /opt, /var/lib and /etc directories ending in -NAME; the default agent is never touched. Use the

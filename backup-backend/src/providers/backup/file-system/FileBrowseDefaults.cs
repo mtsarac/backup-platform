@@ -83,8 +83,6 @@ public static class FileBrowseDefaults
         return roots;
     }
 
-    public static bool IsForbiddenTarget(string fullPath) => AgentFolderPolicy.IsForbiddenRestoreTarget(fullPath);
-
     private static IReadOnlyList<string> ExclusionsFor(string root)
     {
         if (!OperatingSystem.IsWindows()) return LinuxExcluded();
