@@ -30,6 +30,8 @@ public sealed class PasswordPolicy735Tests
     [InlineData("passw0rd", false, "password_common_or_breached")]
     [InlineData("1q2w3e4r", false, "password_common_or_breached")]
     [InlineData("zaq12wsx", false, "password_common_or_breached")]
+    [InlineData(" password ", false, "password_common_or_breached")]
+    [InlineData(" dragon  ", false, "password_too_short")]
     public void OwnPasswordRulesMinEightAndCommonBlocked(string password, bool expectedValid, string? expectedReason)
     {
         var valid = PasswordPolicy.Validate(password, out var reason);

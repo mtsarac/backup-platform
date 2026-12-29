@@ -27,7 +27,9 @@ public static class PasswordPolicy
             return false;
         }
 
-        if (password.Length < MinimumLength)
+        var trimmed = password.Trim();
+
+        if (trimmed.Length < MinimumLength)
         {
             failureReason = "password_too_short";
             return false;
@@ -39,7 +41,7 @@ public static class PasswordPolicy
             return false;
         }
 
-        if (BlockedPasswords.Value.Contains(password.Trim()))
+        if (BlockedPasswords.Value.Contains(trimmed))
         {
             failureReason = "password_common_or_breached";
             return false;
