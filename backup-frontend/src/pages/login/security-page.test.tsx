@@ -58,17 +58,27 @@ describe('SecurityPage', () => {
     expect(await screen.findByText('Şifreniz değiştirildi.')).toBeInTheDocument()
   })
 
-  it('marks a common password as not meeting the rule and refuses a mismatched confirmation', async () => {
-    apiMock.mockImplementation(async (path: string) => path === 'auth/security' ? { hasTotp: false, remainingRecoveryCodes: 0 } : {})
+  it('shows a common password refusal at the field and refuses a mismatched confirmation', async () => {
+    apiMock.mockImplementation(async (path: string) => {
+      if (path === 'auth/security') return { hasTotp: false, remainingRecoveryCodes: 0 }
+      if (path === 'auth/change-password') throw new client.ApiError(400, { error: 'password_common_or_breached' })
+      return {}
+    })
     mount()
     await screen.findByRole('heading', { name: 'Güvenlik ayarları' })
     await openPassword()
+    await userEvent.type(screen.getByLabelText(/^Mevcut şifre/), 'old-password')
     await userEvent.type(screen.getByLabelText(/^Yeni şifre$/), 'password')
-    expect(screen.getByRole('listitem', { name: 'Yaygın bir parola değil (karşılanmadı)' })).toBeInTheDocument()
+    expect(screen.queryByRole('listitem', { name: /Yaygın bir parola değil/ })).not.toBeInTheDocument()
     await userEvent.type(screen.getByLabelText(/^Yeni şifre \(tekrar\)/), 'different')
     expect(screen.getByText('Yeni şifreler eşleşmiyor.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Şifreyi değiştir' })).toBeDisabled()
-    expect(apiMock).not.toHaveBeenCalledWith('auth/change-password', expect.anything())
+    await userEvent.clear(screen.getByLabelText(/^Yeni şifre \(tekrar\)/))
+    await userEvent.type(screen.getByLabelText(/^Yeni şifre \(tekrar\)/), 'password')
+    await userEvent.click(screen.getByRole('button', { name: 'Şifreyi değiştir' }))
+    const field = screen.getByLabelText(/^Yeni şifre$/)
+    expect(await screen.findByText(/çok yaygın veya sızdırılmış/)).toBeInTheDocument()
+    expect(field).toHaveAttribute('aria-invalid', 'true')
   })
 
   it('says email recovery is unavailable when the account has no email', async () => {
