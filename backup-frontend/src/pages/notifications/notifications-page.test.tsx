@@ -23,7 +23,7 @@ const SECRET = 'whsec-very-secret-123'
 
 const policy = (overrides: Partial<NotificationPolicy> = {}): NotificationPolicy => ({
   enabled: false, eventTypes: ['backup_failed', 'agent_offline'], minimumSeverity: 'warning', channelKinds: ['email', 'webhook'], recoveryNotifications: true,
-  staleAfterHours: 48, agentOfflineAfterMinutes: 15, reminderIntervalHours: 24, maxNotificationsPerHour: 30, updatedAt: null,
+  agentOfflineAfterMinutes: 15, reminderIntervalHours: 24, maxNotificationsPerHour: 30, updatedAt: null,
   transports: { email: { available: true }, sms: { available: false } }, ...overrides,
 })
 const channel = (overrides: Partial<NotificationChannel> = {}): NotificationChannel => ({
@@ -105,7 +105,7 @@ describe('URL state', () => {
 describe('policy', () => {
   it('sends only the switch that was changed, so stored channels, events and thresholds survive', async () => {
     setFeatureFlags({ sms: true, sizeAnomaly: true })
-    vi.mocked(api.getPolicy).mockResolvedValue(policy({ eventTypes: ['backup_size_anomaly'], channelKinds: ['sms'], minimumSeverity: 'critical', staleAfterHours: 12 }))
+    vi.mocked(api.getPolicy).mockResolvedValue(policy({ eventTypes: ['backup_size_anomaly'], channelKinds: ['sms'], minimumSeverity: 'critical' }))
     vi.mocked(api.updatePolicy).mockResolvedValue(policy())
     const user = userEvent.setup()
     mount()

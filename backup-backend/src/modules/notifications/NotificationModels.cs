@@ -153,7 +153,7 @@ public sealed record LastDeliveryView(string Status, DateTimeOffset At, string? 
 
 public sealed record NotificationPolicyView(
     bool Enabled, IReadOnlyList<string> EventTypes, string MinimumSeverity, IReadOnlyList<string> ChannelKinds, bool RecoveryNotifications,
-    int StaleAfterHours, int AgentOfflineAfterMinutes, int ReminderIntervalHours, int MaxNotificationsPerHour, DateTimeOffset? UpdatedAt,
+    int AgentOfflineAfterMinutes, int ReminderIntervalHours, int MaxNotificationsPerHour, DateTimeOffset? UpdatedAt,
     bool EmailAvailable, bool SmsAvailable);
 
 public sealed record NotificationDeliveryView(
@@ -165,7 +165,7 @@ public sealed record NotificationTransportView(
 
 public sealed record PolicyCommand(
     bool? Enabled, IReadOnlyList<string>? EventTypes, string? MinimumSeverity, IReadOnlyList<string>? ChannelKinds, bool? RecoveryNotifications,
-    int? StaleAfterHours, int? AgentOfflineAfterMinutes, int? ReminderIntervalHours, int? MaxNotificationsPerHour,
+    int? AgentOfflineAfterMinutes, int? ReminderIntervalHours, int? MaxNotificationsPerHour,
     IReadOnlyList<string>? HiddenEventTypes = null, IReadOnlyList<NotificationChannelKind>? HiddenChannelKinds = null);
 
 public sealed record CreateChannelCommand(string? Kind, string? Name, string? Target, string? Authentication, string? Secret);

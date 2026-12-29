@@ -43,6 +43,13 @@ describe('Depolama', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yeniden dene' }))
     await waitFor(() => expect(storageApi.getTenantStorageQuota).toHaveBeenCalledTimes(1))
   })
+  it('shows the same committed percentage as the dashboard when space is reserved', async () => {
+    vi.mocked(storageApi.getTenantStorageQuota).mockResolvedValue({ ...quota, usedBytes: 5_000_000_000, reservedBytes: 2_000_000_000, remainingBytes: 3_000_000_000, state: 'Warning' })
+    mount()
+    const meter = await screen.findByRole('progressbar', { name: 'Depolama kullanımı' })
+    expect(meter).toHaveAttribute('aria-valuenow', '70')
+    expect(meter).toHaveAttribute('aria-valuetext', '7 GB / 10 GB ayrılmış (%70)')
+  })
   it('shows quota before connections and an actionable empty state', async () => {
     mount()
     expect(await screen.findByText(/Toplam boyut: 6,2 GB/)).toBeInTheDocument()

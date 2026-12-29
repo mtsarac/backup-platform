@@ -76,7 +76,7 @@ internal static class NotificationTestData
     {
         var policy = NotificationPolicy.Defaults(Tenant, now.AddDays(-30));
         policy.Update(true, NotificationEventTypes.Selectable, NotificationSeverity.Warning, [NotificationChannelKind.Email, NotificationChannelKind.Webhook],
-            recovery, 48, 15, reminderHours, perHour, now.AddDays(-30));
+            recovery, 15, reminderHours, perHour, now.AddDays(-30));
         adjust?.Invoke(policy);
         return policy;
     }

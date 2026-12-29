@@ -31,6 +31,8 @@ internal sealed class BackupHealthStoreCore(Func<TenantId?, PlatformDbContext> o
                 LastSuccess = db.BackupRuns.Where(run => run.TenantId == tenantId && run.JobId == job.Id && run.Status == BackupStatus.Succeeded && run.CompletedAt <= now)
                     .OrderByDescending(run => run.CompletedAt).ThenByDescending(run => run.Id)
                     .Select(run => new { run.CompletedAt, AttemptId = run.Attempts.Where(attempt => attempt.Number == run.CurrentAttemptNumber).Select(attempt => attempt.Id).First() }).FirstOrDefault(),
+                HasActiveRun = db.BackupRuns.Any(run => run.TenantId == tenantId && run.JobId == job.Id &&
+                    run.Status != BackupStatus.Succeeded && run.Status != BackupStatus.Failed && run.Status != BackupStatus.Cancelled && run.Status != BackupStatus.AgentLost),
                 LastVerification = (from restore in db.RestoreOperations
                     join artifact in db.BackupArtifacts on restore.ArtifactId equals artifact.Id
                     join attempt in db.BackupRunAttempts on artifact.AttemptId equals attempt.Id
@@ -65,7 +67,7 @@ internal sealed class BackupHealthStoreCore(Func<TenantId?, PlatformDbContext> o
                 var connectionId = destination.StorageConnectionId ?? connections.FirstOrDefault(connection => connection.IsDefault && connection.ProviderType == destination.StorageProvider)?.Id;
                 return connectionId is { } id ? snapshots.GetValueOrDefault(id) : null;
             }).ToArray();
-            return new BackupHealthEvidence(row.Job, row.LastSuccess?.CompletedAt, verified, row.LastVerification?.Status, row.LastVerification?.CompletedAt, capacity,
+            return new BackupHealthEvidence(row.Job, row.LastSuccess?.CompletedAt, row.HasActiveRun, verified, row.LastVerification?.Status, row.LastVerification?.CompletedAt, capacity,
                 row.ChainState);
         }).ToArray();
     }

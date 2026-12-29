@@ -38,7 +38,7 @@ public sealed class NotificationHostedWorkersIntegrationTests : IAsyncLifetime
         using var policy = await scenario.Admin.SendAsync(HttpMethod.Put, notifications + "/policy", new
         {
             enabled = true, eventTypes = new[] { "backup_failed" }, minimumSeverity = "warning", channelKinds = new[] { "email" }, recoveryNotifications = true,
-            staleAfterHours = 48, agentOfflineAfterMinutes = 15, reminderIntervalHours = 24, maxNotificationsPerHour = 30
+            agentOfflineAfterMinutes = 15, reminderIntervalHours = 24, maxNotificationsPerHour = 30
         });
         Assert.Equal(HttpStatusCode.OK, policy.StatusCode);
 

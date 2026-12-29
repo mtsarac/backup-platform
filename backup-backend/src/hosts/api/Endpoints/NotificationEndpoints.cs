@@ -22,7 +22,6 @@ public sealed class NotificationPolicyRequest
     public string? MinimumSeverity { get; init; }
     public IReadOnlyList<string>? ChannelKinds { get; init; }
     public bool? RecoveryNotifications { get; init; }
-    public int? StaleAfterHours { get; init; }
     public int? AgentOfflineAfterMinutes { get; init; }
     public int? ReminderIntervalHours { get; init; }
     public int? MaxNotificationsPerHour { get; init; }
@@ -95,7 +94,7 @@ public sealed record NotificationTransportsAvailability(NotificationTransportAva
 
 public sealed record NotificationPolicyResponse(
     bool Enabled, IReadOnlyList<string> EventTypes, string MinimumSeverity, IReadOnlyList<string> ChannelKinds, bool RecoveryNotifications,
-    int StaleAfterHours, int AgentOfflineAfterMinutes, int ReminderIntervalHours, int MaxNotificationsPerHour, DateTimeOffset? UpdatedAt,
+    int AgentOfflineAfterMinutes, int ReminderIntervalHours, int MaxNotificationsPerHour, DateTimeOffset? UpdatedAt,
     NotificationTransportsAvailability Transports);
 
 public sealed record NotificationTestResponse(Guid DeliveryId);
@@ -228,7 +227,7 @@ public static class NotificationEndpoints
         {
             var command = new PolicyCommand(
                 request.Enabled, request.EventTypes, request.MinimumSeverity, request.ChannelKinds, request.RecoveryNotifications,
-                request.StaleAfterHours, request.AgentOfflineAfterMinutes, request.ReminderIntervalHours, request.MaxNotificationsPerHour,
+                request.AgentOfflineAfterMinutes, request.ReminderIntervalHours, request.MaxNotificationsPerHour,
                 flags.IsEnabled(Features.SizeAnomaly) ? null : [NotificationEventTypes.BackupSizeAnomaly],
                 flags.IsEnabled(Features.Sms) ? null : [NotificationChannelKind.Sms]);
             var result = await service.UpdatePolicyAsync(tenant.TenantId!, command, TenantActor(user), cancellationToken);
@@ -237,7 +236,7 @@ public static class NotificationEndpoints
 
     private static NotificationPolicyResponse ToResponse(NotificationPolicyView view, FeatureFlags flags) => new(
         view.Enabled, view.EventTypes.Where(type => type != NotificationEventTypes.BackupSizeAnomaly || flags.IsEnabled(Features.SizeAnomaly)).ToList(), view.MinimumSeverity,
-        view.ChannelKinds.Where(kind => !SmsOff(flags, kind)).ToList(), view.RecoveryNotifications, view.StaleAfterHours, view.AgentOfflineAfterMinutes,
+        view.ChannelKinds.Where(kind => !SmsOff(flags, kind)).ToList(), view.RecoveryNotifications, view.AgentOfflineAfterMinutes,
         view.ReminderIntervalHours, view.MaxNotificationsPerHour, view.UpdatedAt,
         new NotificationTransportsAvailability(new NotificationTransportAvailability(view.EmailAvailable), new NotificationTransportAvailability(flags.IsEnabled(Features.Sms) && view.SmsAvailable)));
 

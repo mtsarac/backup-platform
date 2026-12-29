@@ -19365,13 +19365,6 @@
               "boolean"
             ]
           },
-          "staleAfterHours": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
           "agentOfflineAfterMinutes": {
             "type": [
               "null",
@@ -19402,7 +19395,6 @@
           "minimumSeverity",
           "channelKinds",
           "recoveryNotifications",
-          "staleAfterHours",
           "agentOfflineAfterMinutes",
           "reminderIntervalHours",
           "maxNotificationsPerHour",
@@ -19431,10 +19423,6 @@
           },
           "recoveryNotifications": {
             "type": "boolean"
-          },
-          "staleAfterHours": {
-            "type": "integer",
-            "format": "int32"
           },
           "agentOfflineAfterMinutes": {
             "type": "integer",

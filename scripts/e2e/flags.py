@@ -89,7 +89,7 @@ def smb_flag(t):
 def size_anomaly_flag(t):
     anomaly = "backup_size_anomaly"
     policy = lambda: t.call("GET", "/notifications/policy")
-    keys = ("enabled", "eventTypes", "minimumSeverity", "channelKinds", "recoveryNotifications", "staleAfterHours", "agentOfflineAfterMinutes", "reminderIntervalHours", "maxNotificationsPerHour")
+    keys = ("enabled", "eventTypes", "minimumSeverity", "channelKinds", "recoveryNotifications", "agentOfflineAfterMinutes", "reminderIntervalHours", "maxNotificationsPerHour")
     set_flags(sizeAnomaly=False)
     original = None
     try:

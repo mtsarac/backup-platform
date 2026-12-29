@@ -155,6 +155,29 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Changed_quota_thresholds_decide_the_mail_and_reserved_space_counts()
+    {
+        await using var smtp = new TestSmtpServer();
+        var quota = _world.Quota;
+        var policy = await quota.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, warning: 50, critical: 70);
+        var agent = await quota.AgentAsync(limitBytes: 10 * QuotaWorld.Gb, policyKey: policy.Key);
+        await _world.AddEmailAsync(agent.TenantId, "ops@example.com");
+        await _world.ConfigureSmtpAsync(smtp.Port);
+        await _world.EnableAsync(agent.TenantId, [NotificationEventTypes.QuotaCritical]);
+        await quota.Usage().GetQuotaStatusAsync(agent.TenantId, Now, default);
+
+        foreach (var (used, reserved) in new[] { (4 * QuotaWorld.Gb, QuotaWorld.Gb / 2), (4 * QuotaWorld.Gb, 1 * QuotaWorld.Gb), (6 * QuotaWorld.Gb, 1 * QuotaWorld.Gb) })
+        {
+            await quota.CorruptUsageAsync(agent.TenantId, used, reserved);
+            await _world.Engine().SweepAsync(default);
+            await _world.DeliverAsync();
+        }
+
+        Assert.Equal(["Depolama kotası uyarı: %50 kullanıldı", "Depolama kotası kritik: %70 kullanıldı"],
+            smtp.Messages.Select(raw => Subject(raw).Replace("[Backup Platform] ", "")).ToArray());
+    }
+
+    [Fact]
     public async Task Providers_that_are_down_end_as_failed_history_after_a_bounded_number_of_attempts_and_never_disturb_a_backup()
     {
         var smtp = new TestSmtpServer();
@@ -234,7 +257,7 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
         var agent = await OfflineAgentTenantAsync(smtp, hook);
         await SweepAfterAsync(TimeSpan.FromMinutes(20));
 
-        await _world.Admin().UpdatePolicyAsync(agent.TenantId, new PolicyCommand(false, ["agent_offline"], "warning", ["email", "webhook"], true, 48, 15, 24, 30), _world.Actor, default);
+        await _world.Admin().UpdatePolicyAsync(agent.TenantId, new PolicyCommand(false, ["agent_offline"], "warning", ["email", "webhook"], true, 15, 24, 30), _world.Actor, default);
         await _world.DeliverAsync();
 
         Assert.Empty(smtp.Messages);

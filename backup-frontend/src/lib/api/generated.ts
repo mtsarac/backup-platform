@@ -15723,8 +15723,6 @@ export interface components {
             channelKinds?: null | string[];
             recoveryNotifications?: null | boolean;
             /** Format: int32 */
-            staleAfterHours?: null | number;
-            /** Format: int32 */
             agentOfflineAfterMinutes?: null | number;
             /** Format: int32 */
             reminderIntervalHours?: null | number;
@@ -15737,8 +15735,6 @@ export interface components {
             minimumSeverity: string;
             channelKinds: string[];
             recoveryNotifications: boolean;
-            /** Format: int32 */
-            staleAfterHours: number;
             /** Format: int32 */
             agentOfflineAfterMinutes: number;
             /** Format: int32 */

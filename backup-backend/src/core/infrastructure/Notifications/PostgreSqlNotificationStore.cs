@@ -154,7 +154,7 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
             {
                 ["enabled"] = policy.Enabled, ["eventTypes"] = policy.EventTypes, ["minimumSeverity"] = policy.MinimumSeverity.ToString(),
                 ["channelKinds"] = policy.ChannelKinds.Select(kind => kind.ToString()).ToArray(), ["recoveryNotifications"] = policy.RecoveryNotifications,
-                ["staleAfterHours"] = policy.StaleAfterHours, ["agentOfflineAfterMinutes"] = policy.AgentOfflineAfterMinutes,
+                ["agentOfflineAfterMinutes"] = policy.AgentOfflineAfterMinutes,
                 ["reminderIntervalHours"] = policy.ReminderIntervalHours, ["maxNotificationsPerHour"] = policy.MaxNotificationsPerHour
             }));
         await context.SaveChangesAsync(cancellationToken);

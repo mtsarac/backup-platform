@@ -12,7 +12,7 @@ public sealed record BackupCapacityRisk(Guid ConnectionId, string ConnectionName
 public sealed record BackupRecentSizeAnomaly(Guid RunId, Guid JobId, string JobName, DateTimeOffset CompletedAt, long SizeBytes, long BaselineMeanBytes, double DeviationRatio);
 public sealed record BackupHealthSummary(DateTimeOffset EvaluatedAt, int TotalJobs, double? AverageScore, BackupHealthState? State, int Healthy, int Degraded, int Critical,
     IReadOnlyList<BackupJobHealth> Jobs, IReadOnlyList<BackupCapacityRisk> CapacityRisks, IReadOnlyList<BackupRecentSizeAnomaly> RecentSizeAnomalies, int RecentSizeAnomaliesTotal);
-public sealed record BackupHealthEvidence(BackupJob Job, DateTimeOffset? LastSucceededAt, int VerifiedReplicas, RestoreStatus? LatestVerificationStatus,
+public sealed record BackupHealthEvidence(BackupJob Job, DateTimeOffset? LastSucceededAt, bool HasActiveRun, int VerifiedReplicas, RestoreStatus? LatestVerificationStatus,
     DateTimeOffset? LatestVerificationAt, IReadOnlyList<StorageCapacitySnapshot?> DestinationCapacity, BackupChainAdmissionState? ChainState);
 
 public interface IBackupHealthReader

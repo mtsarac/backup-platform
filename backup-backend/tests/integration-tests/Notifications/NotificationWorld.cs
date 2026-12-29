@@ -56,7 +56,7 @@ internal sealed class InMemorySecretStore : ISecretStore
     }
 }
 
-internal sealed class NotificationWorld(PostgreSqlFixture database)
+internal sealed class NotificationWorld(PostgreSqlFixture database, DateTimeOffset? clockStart = null)
 {
     public static readonly NotificationOptions Loopback = new()
     {
@@ -65,7 +65,7 @@ internal sealed class NotificationWorld(PostgreSqlFixture database)
     };
 
     public PostgreSqlFixture Database { get; } = database;
-    public MutableClock Clock { get; } = new();
+    public MutableClock Clock { get; } = new(clockStart);
     public InMemorySecretStore Secrets { get; } = new();
     public FakeRecipientTokens Tokens { get; } = new();
     public QuotaWorld Quota { get; } = new(database);
@@ -102,10 +102,10 @@ internal sealed class NotificationWorld(PostgreSqlFixture database)
     public NotificationRecipientService Recipients() => new(Store(), Tokens, Clock);
 
     public async Task<NotificationPolicyView> EnableAsync(TenantId tenant, string[]? eventTypes = null, string severity = "warning", string[]? kinds = null,
-        bool recovery = true, int staleHours = 48, int offlineMinutes = 15, int reminderHours = 24, int perHour = 30)
+        bool recovery = true, int offlineMinutes = 15, int reminderHours = 24, int perHour = 30)
     {
         var result = await Admin().UpdatePolicyAsync(tenant, new PolicyCommand(true, eventTypes ?? [.. NotificationEventTypes.Selectable], severity, kinds ?? ["email", "webhook"], recovery,
-            staleHours, offlineMinutes, reminderHours, perHour), Actor, default);
+            offlineMinutes, reminderHours, perHour), Actor, default);
         Assert.True(result.Succeeded);
         return result.Value!;
     }

@@ -42,7 +42,7 @@ public sealed class NotificationEngineTests
         _session.Deliveries.Clear();
         _session.Events.Clear();
         _session.Conditions.Clear();
-        _session.Policy = EnabledPolicy(Start, policy => policy.Update(true, NotificationEventTypes.Selectable, NotificationSeverity.Warning, [NotificationChannelKind.Webhook], true, 48, 15, 24, 30, Start));
+        _session.Policy = EnabledPolicy(Start, policy => policy.Update(true, NotificationEventTypes.Selectable, NotificationSeverity.Warning, [NotificationChannelKind.Webhook], true, 15, 24, 30, Start));
         await ApplyAsync(Offline("agent_offline:a"));
 
         Assert.Equal(NotificationChannelKind.Webhook, Assert.Single(_session.Deliveries).ChannelKind);
@@ -131,11 +131,11 @@ public sealed class NotificationEngineTests
     [Fact]
     public async Task A_policy_that_is_off_or_does_not_list_the_type_or_severity_creates_no_event()
     {
-        _session.Policy = EnabledPolicy(Start, policy => policy.Update(true, [NotificationEventTypes.BackupStale], NotificationSeverity.Warning, [NotificationChannelKind.Email], true, 48, 15, 24, 30, Start));
+        _session.Policy = EnabledPolicy(Start, policy => policy.Update(true, [NotificationEventTypes.BackupStale], NotificationSeverity.Warning, [NotificationChannelKind.Email], true, 15, 24, 30, Start));
         await ApplyAsync(Offline("agent_offline:a"));
-        _session.Policy = EnabledPolicy(Start, policy => policy.Update(true, NotificationEventTypes.Selectable, NotificationSeverity.Critical, [NotificationChannelKind.Email], true, 48, 15, 24, 30, Start));
+        _session.Policy = EnabledPolicy(Start, policy => policy.Update(true, NotificationEventTypes.Selectable, NotificationSeverity.Critical, [NotificationChannelKind.Email], true, 15, 24, 30, Start));
         await ApplyAsync(Set(NotificationEventTypes.AgentOffline, true, Condition(NotificationEventTypes.AgentOffline, "agent_offline:w", NotificationSeverity.Warning)));
-        _session.Policy = EnabledPolicy(Start, policy => policy.Update(false, NotificationEventTypes.Selectable, NotificationSeverity.Info, [NotificationChannelKind.Email], true, 48, 15, 24, 30, Start));
+        _session.Policy = EnabledPolicy(Start, policy => policy.Update(false, NotificationEventTypes.Selectable, NotificationSeverity.Info, [NotificationChannelKind.Email], true, 15, 24, 30, Start));
         await ApplyAsync(Offline("agent_offline:b"));
 
         Assert.Empty(_session.Events);
@@ -197,7 +197,7 @@ public sealed class NotificationEngineTests
     [Fact]
     public async Task A_new_policy_admitting_a_waiting_condition_announces_it_without_waiting_for_the_next_change()
     {
-        _session.Policy = EnabledPolicy(Start, policy => policy.Update(false, NotificationEventTypes.Selectable, NotificationSeverity.Warning, [NotificationChannelKind.Email], true, 48, 15, 24, 30, Start));
+        _session.Policy = EnabledPolicy(Start, policy => policy.Update(false, NotificationEventTypes.Selectable, NotificationSeverity.Warning, [NotificationChannelKind.Email], true, 15, 24, 30, Start));
         await ApplyAsync(Offline("agent_offline:a"));
         Assert.Empty(_session.Events);
 

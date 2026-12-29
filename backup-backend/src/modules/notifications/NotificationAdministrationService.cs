@@ -26,7 +26,6 @@ public sealed class NotificationAdministrationService(
         var kinds = command.ChannelKinds?.Select(kind => ParseEnum<NotificationChannelKind>(kind, "channelKinds")).ToList();
         var types = command.EventTypes;
         if (types?.Any(type => !NotificationEventTypes.IsSelectable(type)) == true) throw new InvalidNotificationException("eventTypes", "invalid_value");
-        Check(command.StaleAfterHours, NotificationPolicy.MinimumStaleAfterHours, NotificationPolicy.MaximumStaleAfterHours, "staleAfterHours");
         Check(command.AgentOfflineAfterMinutes, NotificationPolicy.MinimumAgentOfflineMinutes, NotificationPolicy.MaximumAgentOfflineMinutes, "agentOfflineAfterMinutes");
         Check(command.ReminderIntervalHours, 0, NotificationPolicy.MaximumReminderIntervalHours, "reminderIntervalHours");
         Check(command.MaxNotificationsPerHour, NotificationPolicy.MinimumPerHour, Math.Min(NotificationPolicy.MaximumPerHour, options.MaxNotificationsPerHourCeiling), "maxNotificationsPerHour");
@@ -37,7 +36,6 @@ public sealed class NotificationAdministrationService(
             severity ?? policy.MinimumSeverity,
             kinds is null ? policy.ChannelKinds : [.. kinds, .. policy.ChannelKinds.Where(kind => command.HiddenChannelKinds?.Contains(kind) == true)],
             command.RecoveryNotifications ?? policy.RecoveryNotifications,
-            command.StaleAfterHours ?? policy.StaleAfterHours,
             command.AgentOfflineAfterMinutes ?? policy.AgentOfflineAfterMinutes,
             command.ReminderIntervalHours ?? policy.ReminderIntervalHours,
             command.MaxNotificationsPerHour ?? policy.MaxNotificationsPerHour,
@@ -51,7 +49,7 @@ public sealed class NotificationAdministrationService(
         var email = NotificationTransportRules.ReadEmail(await store.GetTransportAsync(NotificationTransports.Email, cancellationToken)) is not null && options.PublicBaseUrl is not null;
         var sms = NotificationTransportRules.ReadSms(await store.GetTransportAsync(NotificationTransports.Sms, cancellationToken)) is not null;
         return new NotificationPolicyView(policy.Enabled, policy.EventTypes, Lower(policy.MinimumSeverity), policy.ChannelKinds.Select(Lower).ToList(), policy.RecoveryNotifications,
-            policy.StaleAfterHours, policy.AgentOfflineAfterMinutes, policy.ReminderIntervalHours, policy.MaxNotificationsPerHour, hasRow ? policy.UpdatedAt : null, email, sms);
+            policy.AgentOfflineAfterMinutes, policy.ReminderIntervalHours, policy.MaxNotificationsPerHour, hasRow ? policy.UpdatedAt : null, email, sms);
     }
 
 
