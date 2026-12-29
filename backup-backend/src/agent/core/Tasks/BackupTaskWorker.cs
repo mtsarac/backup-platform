@@ -1,4 +1,3 @@
-using System.Threading.Channels;
 using BackupPlatform.Agent.Core.Backup;
 using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Identity;
@@ -11,14 +10,7 @@ namespace BackupPlatform.Agent.Core.Tasks;
 
 public sealed partial class BackupTaskWorker : IAgentTaskSink
 {
-    private readonly Channel<AgentTaskEnvelope> _queue = Channel.CreateBounded<AgentTaskEnvelope>(new BoundedChannelOptions(1)
-    {
-        FullMode = BoundedChannelFullMode.Wait,
-        SingleReader = true,
-        AllowSynchronousContinuations = false
-    });
-    private readonly object _gate = new();
-    private readonly Dictionary<Guid, DateTimeOffset> _seen = [];
+    private readonly LeasedTaskQueue<BackupTaskSnapshot> _queue;
     private readonly IBackupTaskClient _client;
     private readonly IAgentCredentialStore _identities;
     private readonly IDatabaseBackupPipeline _pipeline;
@@ -26,9 +18,6 @@ public sealed partial class BackupTaskWorker : IAgentTaskSink
     private readonly AgentSoftwareInfo _software;
     private readonly TimeProvider _time;
     private readonly ILogger<BackupTaskWorker> _logger;
-    private Guid? _activeLease;
-    private int _started;
-    private readonly AgentUpdateGate? _updates;
     private readonly IDeleteReplicaProviderResolver? _localCopies;
 
     public BackupTaskWorker(IBackupTaskClient client, IAgentCredentialStore identities, IDatabaseBackupPipeline pipeline,
@@ -42,7 +31,7 @@ public sealed partial class BackupTaskWorker : IAgentTaskSink
         _software = software;
         _time = timeProvider;
         _logger = logger;
-        _updates = updates;
+        _queue = new(timeProvider, updates, operation: "backup worker");
         _localCopies = localCopies;
     }
 
@@ -57,89 +46,23 @@ public sealed partial class BackupTaskWorker : IAgentTaskSink
         {
             return false;
         }
-        lock (_gate)
-        {
-            foreach (var pair in _seen)
-            {
-                if (pair.Value <= now && pair.Key != _activeLease)
-                {
-                    _seen.Remove(pair.Key);
-                }
-            }
-            if (_seen.ContainsKey(backup.LeaseToken) || !TryEnqueue(task))
-            {
-                return false;
-            }
-            _seen.Add(backup.LeaseToken, backup.LeaseExpiresAt);
-            return true;
-        }
+        return _queue.TryEnqueue(backup, backup.LeaseToken, backup.LeaseExpiresAt);
     }
 
-    private bool TryEnqueue(AgentTaskEnvelope task) =>
-        _updates?.TryQueue(() => Enqueue(task)) ?? Enqueue(task);
+    public Task RunAsync(CancellationToken stoppingToken) =>
+        _queue.RunAsync(ExecuteAsync, (task, exception) =>
+        {
+            using var scope = BeginLogScope(task);
+            _logger.LogWarning(new EventId(901), "Backup attempt stopped ({ExceptionType}).", exception.GetType().Name);
+        }, stoppingToken);
 
-    private bool Enqueue(AgentTaskEnvelope task) =>
-        _time is IAgentLoopObserver observer ? ObserveEnqueue(observer, task) : _queue.Writer.TryWrite(task);
-
-    private bool ObserveEnqueue(IAgentLoopObserver observer, AgentTaskEnvelope task) =>
-        observer.Signal("backup worker", () => _queue.Writer.TryWrite(task));
-
-    public async Task RunAsync(CancellationToken stoppingToken)
-    {
-        if (Interlocked.Exchange(ref _started, 1) != 0)
-        {
-            throw new InvalidOperationException("The task worker can only run once.");
-        }
-        _time.StartOperation("backup worker");
-        _time.EnterOperation("backup worker");
-        try
-        {
-            while (await _time.ObserveAsync("backup worker", _queue.Reader.WaitToReadAsync(stoppingToken).AsTask()).ConfigureAwait(false))
-            {
-                if (!_queue.Reader.TryRead(out var envelope))
-                {
-                    continue;
-                }
-                var task = envelope.Backup!;
-                using var logScope = _logger.BeginScope(new Dictionary<string, object> { ["JobId"] = task.JobId, ["RunId"] = task.RunId });
-                _logger.LogInformation(new EventId(900), "Backup attempt started.");
-                lock (_gate)
-                {
-                    _activeLease = task.LeaseToken;
-                }
-                try
-                {
-                    await ExecuteAsync(task, stoppingToken).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                {
-                    break;
-                }
-                catch (Exception exception)
-                {
-                    _logger.LogWarning(new EventId(901), "Backup attempt stopped ({ExceptionType}).", exception.GetType().Name);
-                }
-                finally
-                {
-                    lock (_gate)
-                    {
-                        _activeLease = null;
-                    }
-                    _updates?.Complete();
-                }
-            }
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-        }
-        finally
-        {
-            _time.EndOperation("backup worker");
-        }
-    }
+    private IDisposable? BeginLogScope(BackupTaskSnapshot task) =>
+        _logger.BeginScope(new Dictionary<string, object> { ["JobId"] = task.JobId, ["RunId"] = task.RunId });
 
     private async Task ExecuteAsync(BackupTaskSnapshot task, CancellationToken stoppingToken)
     {
+        using var scope = BeginLogScope(task);
+        _logger.LogInformation(new EventId(900), "Backup attempt started.");
         if (task.LeaseExpiresAt <= _time.GetUtcNow())
         {
             return;
@@ -187,10 +110,7 @@ public sealed partial class BackupTaskWorker : IAgentTaskSink
             await progressLifetime.CancelAsync().ConfigureAwait(false);
             await maintenance.CancelAsync().ConfigureAwait(false);
             await Task.WhenAll(renewal, reporting).ConfigureAwait(false);
-            lock (_gate)
-            {
-                _seen[task.LeaseToken] = lease.ExpiresAt;
-            }
+            _queue.RetainUntil(task.LeaseToken, lease.ExpiresAt);
         }
     }
 

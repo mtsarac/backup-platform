@@ -3,6 +3,7 @@ using BackupPlatform.Agent.Core.Backup;
 using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.Agent.Core.Tasks;
+using BackupPlatform.Agent.Core.Updates;
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
@@ -22,12 +23,12 @@ internal sealed class BackupTaskHarness : IAsyncDisposable
     public TaskCredentials Credentials { get; } = new();
     public BackupTaskWorker Worker { get; }
 
-    public BackupTaskHarness()
+    public BackupTaskHarness(AgentUpdateGate? updates = null)
     {
         Client = new TaskClient(Time);
         Worker = new BackupTaskWorker(Client, Store, Pipeline,
             new BackupTaskRequestFactory(Credentials, [StagingArea.SameHost(Path.GetTempPath())]),
-            new AgentSoftwareInfo("1.2.3", "linux", null, null), Time, NullLogger<BackupTaskWorker>.Instance);
+            new AgentSoftwareInfo("1.2.3", "linux", null, null), Time, NullLogger<BackupTaskWorker>.Instance, updates);
         Pipeline.Execute = (request, _, _) => Task.FromResult(Success(request));
     }
 

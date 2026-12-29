@@ -10,43 +10,10 @@ public sealed partial class RestoreTaskWorker
 {
     private static readonly TimeSpan ProgressInterval = TimeSpan.FromSeconds(2);
 
-    private async Task RenewLoopAsync(RestoreTaskSnapshot task, BackupTaskLease lease, CancellationTokenSource requestedCancel, CancellationToken cancellationToken)
-    {
-        _time.StartOperation("restore renewal");
-        _time.EnterOperation("restore renewal");
-        try
-        {
-            while (true)
-            {
-                await _time.ObserveAsync("restore renewal", Task.Delay(BackupTaskLease.RenewalInterval, _time, cancellationToken)).ConfigureAwait(false);
-                var response = await BackupTaskLease.CallAsync(_identities, null, identity => _client.RenewAsync(identity, task.AttemptId,
-                    new BackupTaskLeaseRequest { LeaseToken = task.LeaseToken }, cancellationToken), cancellationToken).ConfigureAwait(false);
-                if (response.IsSuccess)
-                {
-                    if (!lease.Renew(response.Value.LeaseExpiresAt))
-                    {
-                        return;
-                    }
-                    if (response.Value.CancellationRequested)
-                    {
-                        await requestedCancel.CancelAsync().ConfigureAwait(false);
-                    }
-                }
-                else if (!BackupTaskLease.IsRetryable(response.Failure))
-                {
-                    await lease.LoseAsync().ConfigureAwait(false);
-                    return;
-                }
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-        finally
-        {
-            _time.EndOperation("restore renewal");
-        }
-    }
+    private Task RenewLoopAsync(RestoreTaskSnapshot task, BackupTaskLease lease, CancellationTokenSource requestedCancel, CancellationToken cancellationToken) =>
+        lease.KeepRenewingAsync(() => BackupTaskLease.CallAsync(_identities, null, identity => _client.RenewAsync(identity, task.AttemptId,
+            new BackupTaskLeaseRequest { LeaseToken = task.LeaseToken }, cancellationToken), cancellationToken),
+            response => response.CancellationRequested ? requestedCancel.CancelAsync() : Task.CompletedTask, cancellationToken, "restore renewal");
 
     private async Task ReportLoopAsync(RestoreTaskSnapshot task, TaskProgress progress, CancellationToken cancellationToken)
     {

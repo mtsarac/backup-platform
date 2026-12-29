@@ -26,27 +26,6 @@ public sealed partial class DeleteReplicaTaskWorker
         }
     }
 
-    private async Task RenewLoopAsync(DeleteReplicaTaskSnapshot task, BackupTaskLease lease, CancellationToken cancellationToken)
-    {
-        try
-        {
-            while (true)
-            {
-                var remaining = lease.ExpiresAt - _time.GetUtcNow();
-                var delay = BackupTaskLease.RenewalDelay(remaining);
-                await Task.Delay(delay, _time, cancellationToken).ConfigureAwait(false);
-                if (!await AuthorizeAsync(task, lease, cancellationToken).ConfigureAwait(false))
-                {
-                    await lease.LoseAsync().ConfigureAwait(false);
-                    return;
-                }
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-    }
-
     private Task<AgentBackendResult<DeleteReplicaLeaseResponse>> RenewAsync(DeleteReplicaTaskSnapshot task, CancellationToken cancellationToken) =>
         BackupTaskLease.CallAsync(_identities, task.AgentId, identity => _client.RenewAsync(identity, task.ReplicaId, new DeleteReplicaLeaseRequest
         {

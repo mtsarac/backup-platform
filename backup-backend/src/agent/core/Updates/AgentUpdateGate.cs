@@ -1,10 +1,11 @@
 namespace BackupPlatform.Agent.Core.Updates;
 
-public sealed class AgentUpdateGate
+public sealed class AgentUpdateGate(bool startBlocked = false)
 {
     private readonly object _sync = new();
     private int _work;
-    private bool _updating;
+    private bool _updating = startBlocked;
+    private TaskCompletionSource? _drained;
 
     public bool TryQueue(Func<bool> enqueue)
     {
@@ -16,15 +17,30 @@ public sealed class AgentUpdateGate
         }
     }
 
-    public void Complete() { lock (_sync) { _work--; } }
-    public bool TryBeginUpdate()
+    public void Complete()
     {
         lock (_sync)
         {
-            if (_updating || _work != 0) return false;
-            _updating = true;
-            return true;
+            if (--_work == 0) _drained?.TrySetResult();
         }
     }
-    public void CancelUpdate() { lock (_sync) _updating = false; }
+
+    public Task BeginUpdateAsync(CancellationToken cancellationToken)
+    {
+        lock (_sync)
+        {
+            _updating = true;
+            return _work == 0 ? Task.CompletedTask
+                : (_drained ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task.WaitAsync(cancellationToken);
+        }
+    }
+
+    public void CancelUpdate()
+    {
+        lock (_sync)
+        {
+            _drained = null;
+            _updating = false;
+        }
+    }
 }

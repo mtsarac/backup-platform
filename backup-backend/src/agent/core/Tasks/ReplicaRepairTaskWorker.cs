@@ -1,4 +1,4 @@
-using System.Threading.Channels;
+using BackupPlatform.Agent.Core.Updates;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
@@ -11,25 +11,17 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
 {
     private const long ProgressStep = 10L * 1024 * 1024;
 
-    private readonly Channel<ReplicaRepairTaskSnapshot> _queue = Channel.CreateBounded<ReplicaRepairTaskSnapshot>(new BoundedChannelOptions(1)
-    {
-        FullMode = BoundedChannelFullMode.Wait,
-        SingleReader = true,
-        AllowSynchronousContinuations = false
-    });
-    private readonly object _gate = new();
-    private readonly Dictionary<Guid, DateTimeOffset> _seen = [];
+    private readonly LeasedTaskQueue<ReplicaRepairTaskSnapshot> _queue;
     private readonly IReplicaRepairTaskClient _client;
     private readonly IAgentCredentialStore _identities;
     private readonly ITaskStorageProviderFactory _providers;
     private readonly LocalVolumes? _volumes;
     private readonly TimeProvider _time;
     private readonly ILogger<ReplicaRepairTaskWorker> _logger;
-    private Guid? _active;
-    private int _started;
 
     public ReplicaRepairTaskWorker(IReplicaRepairTaskClient client, IAgentCredentialStore identities,
-        ITaskStorageProviderFactory providers, TimeProvider timeProvider, ILogger<ReplicaRepairTaskWorker> logger, LocalVolumes? volumes = null)
+        ITaskStorageProviderFactory providers, TimeProvider timeProvider, ILogger<ReplicaRepairTaskWorker> logger,
+        LocalVolumes? volumes = null, AgentUpdateGate? updates = null)
     {
         _volumes = volumes;
         _client = client;
@@ -37,6 +29,7 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
         _providers = providers;
         _time = timeProvider;
         _logger = logger;
+        _queue = new(timeProvider, updates);
     }
 
     public bool TryPublish(AgentTaskEnvelope envelope)
@@ -47,22 +40,7 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
         {
             return false;
         }
-        lock (_gate)
-        {
-            foreach (var pair in _seen)
-            {
-                if (pair.Value <= now && pair.Key != _active)
-                {
-                    _seen.Remove(pair.Key);
-                }
-            }
-            if (_seen.ContainsKey(task.LeaseToken) || !_queue.Writer.TryWrite(task))
-            {
-                return false;
-            }
-            _seen.Add(task.LeaseToken, task.LeaseExpiresAt);
-            return true;
-        }
+        return _queue.TryEnqueue(task, task.LeaseToken, task.LeaseExpiresAt);
     }
 
     private bool IsValid(ReplicaRepairTaskSnapshot task, DateTimeOffset now) =>
@@ -79,44 +57,10 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
                 ? source.StorageConnectionId == Guid.Empty && (LocalVolumes.IsNamedTarget(source.StorageTarget) || _volumes?.IsValidTarget(source.StorageTarget) == true)
                 : source.StorageConnectionId != Guid.Empty && AgentStorageProviders.External(source.StorageProvider)));
 
-    public async Task RunAsync(CancellationToken stoppingToken)
-    {
-        if (Interlocked.Exchange(ref _started, 1) != 0)
-        {
-            throw new InvalidOperationException("The repair worker can only run once.");
-        }
-        try
-        {
-            await foreach (var task in _queue.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
-            {
-                lock (_gate)
-                {
-                    _active = task.LeaseToken;
-                }
-                try
-                {
-                    await ExecuteAsync(task, stoppingToken).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                }
-                catch (Exception exception)
-                {
-                    _logger.LogWarning("Replica repair {OperationId} stopped ({ExceptionType}).", task.OperationId, exception.GetType().Name);
-                }
-                finally
-                {
-                    lock (_gate)
-                    {
-                        _active = null;
-                    }
-                }
-            }
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-        }
-    }
+    public Task RunAsync(CancellationToken stoppingToken) =>
+        _queue.RunAsync(ExecuteAsync, (task, exception) =>
+            _logger.LogWarning("Replica repair {OperationId} stopped ({ExceptionType}).", task.OperationId, exception.GetType().Name),
+            stoppingToken, reportCancellation: false);
 
     private async Task ExecuteAsync(ReplicaRepairTaskSnapshot task, CancellationToken stoppingToken)
     {
@@ -129,7 +73,7 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
             return;
         }
         using var maintenance = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-        var renewal = RenewLoopAsync(run, maintenance.Token);
+        var renewal = lease.KeepRenewingAsync(() => AuthorizeAsync(run, maintenance.Token), maintenance.Token, adaptive: true);
         try
         {
             if (await RepairAsync(run, lifetime.Token).ConfigureAwait(false) is { } completion)
@@ -141,10 +85,7 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
         {
             await maintenance.CancelAsync().ConfigureAwait(false);
             await renewal.ConfigureAwait(false);
-            lock (_gate)
-            {
-                _seen[task.LeaseToken] = lease.ExpiresAt;
-            }
+            _queue.RetainUntil(task.LeaseToken, lease.ExpiresAt);
         }
     }
 
