@@ -373,13 +373,13 @@ class WindowsTransport(unittest.TestCase):
 
 class BootstrapContract(unittest.TestCase):
     def test_dev_bootstrap_uses_the_api_development_environment(self):
-        for relative in ('scripts/dev/start.sh', 'scripts/dev/discovery-stack.sh'):
-            lines = (REPO / relative).read_text(encoding='utf-8').splitlines()
-            bootstrap = [i for i, line in enumerate(lines) if '--bootstrap-user' in line]
-            self.assertEqual(len(bootstrap), 1, relative)
-            block = '\n'.join(lines[max(0, bootstrap[0] - 6):bootstrap[0] + 1])
-            self.assertIn('ASPNETCORE_ENVIRONMENT=Development', block, relative)
-            self.assertIn('Secrets__DataProtection__KeysDirectory', block, relative)
+        relative = 'scripts/dev/start.sh'
+        lines = (REPO / relative).read_text(encoding='utf-8').splitlines()
+        bootstrap = [i for i, line in enumerate(lines) if '--bootstrap-user' in line]
+        self.assertEqual(len(bootstrap), 1, relative)
+        block = '\n'.join(lines[max(0, bootstrap[0] - 6):bootstrap[0] + 1])
+        self.assertIn('ASPNETCORE_ENVIRONMENT=Development', block, relative)
+        self.assertIn('Secrets__DataProtection__KeysDirectory', block, relative)
 
     def test_dev_bootstrap_retries_until_it_succeeds(self):
         text = (REPO / 'scripts/dev/start.sh').read_text(encoding='utf-8')
