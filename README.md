@@ -31,8 +31,8 @@ Backup Platform backs up files, PostgreSQL and Microsoft SQL Server databases fr
 
 | Area | What it does | Platforms and limits |
 |---|---|---|
-| Files | Backs up and restores folders and files, with include/exclude filters and symlink handling. The job wizard browses the agent's allowed roots with a folder picker. Snapshots: LVM, Btrfs and ZFS on Linux, VSS on Windows. | Linux and Windows. Each snapshot kind needs its OS tools and privileges. |
-| PostgreSQL | Logical, physical (WAL fetch) and streaming full backups. Logical copies restore into a new or replacement database; physical copies capture the whole cluster and are recovered offline, see [recovery instructions](e2e/README.md#postgresql-physical-and-streaming-copies). | Linux and Windows. Physical modes need PostgreSQL 13+ and matching client tools. |
+| Files | Backs up and restores folders and files, with include/exclude filters and symlink handling. The job wizard browses the agent's allowed roots with a folder picker. Windows VSS snapshots on Windows. | Linux and Windows. VSS needs its OS tools and privileges. |
+| PostgreSQL | Logical full backups. Logical copies restore into a new or replacement database. | Linux and Windows. Matching client tools required. |
 | SQL Server | Full backup and new or replacement database restore. Differential and log backups are not supported. | Windows. On Linux, SQL Server 2022 in a container with `Mapped` staging: bind mount the same directory into SQL Server and set the paths each side sees. The agent reports the engine unsupported without mapped staging. |
 | Discovery | Finds PostgreSQL and SQL Server instances and verifies credentials. | Linux and Windows. |
 | Scheduling and retention | Cron schedules, overlap policies, retention and bandwidth profiles. | |
@@ -116,7 +116,7 @@ A user can request deletion of their account from the account settings page. The
 
 ### Encryption and key custody
 
-Encryption is server managed. Every encrypted artifact is sealed to the tenant's wrap key, and the platform holds that key in its secret store (Database, Vault or AWS Secrets Manager). An operator who has both the stored backup files and the platform's keys can decrypt tenant backups: encryption protects copies at rest, not against the platform operator. An artifact can carry two optional recovery recipients: the platform recovery key, whose private key exists only as offline shares, and a tenant recovery key, whose private key the tenant keeps. The tenant recovery key is the customer's independent offline path and needs no running platform. A recovery key opens an artifact only when the artifact names it as a recipient. An artifact with no matching recovery recipient can be opened only with the platform's stored keys or a tenant key it was sealed to. The platform has no zero-knowledge mode.
+Encryption is server managed. Every encrypted artifact is sealed to the tenant's wrap key, and the platform holds that key encrypted in its database. An operator who has both the stored backup files and the platform's keys can decrypt tenant backups: encryption protects copies at rest, not against the platform operator. An artifact can carry two optional recovery recipients: the platform recovery key, whose private key exists only as offline shares, and a tenant recovery key, whose private key the tenant keeps. The tenant recovery key is the customer's independent offline path and needs no running platform. A recovery key opens an artifact only when the artifact names it as a recipient. An artifact with no matching recovery recipient can be opened only with the platform's stored keys or a tenant key it was sealed to. The platform has no zero-knowledge mode.
 
 ## Notifications and languages
 
@@ -129,8 +129,6 @@ The interface supports Turkish and English.
 * SMB storage is behind a feature flag. File backup, restore, fail-closed flag off and unfinished-upload cleanup passed against an encrypted share on a Windows 11 lab VM with a linux-x64 agent and synthetic files of up to 96 MiB ([record](docs/e2e/results/smb-windows-vm-share.md)). A NAS, a Windows Server share and a Windows agent are not covered by that record. Fencing covers only the issuance of new SMB credentials: a credential already issued keeps working until the account is changed on the SMB server, and the platform's stated expiry is advice to the agent that the server does not enforce ([access record](docs/e2e/results/smb-windows-vm-share-access.md)).
 * SMB from a Linux agent or the backend does not support DFS paths. Each request waits 60 seconds for its response and data moves in 1 MiB blocks, so an upload or a read-back slower than about 140 kbit/s per transfer cannot finish.
 * First-backup timing and some accessibility measurements are not covered.
-* ZFS snapshot file backup and restore, snapshot cleanup and a failed snapshot passed on one Fedora 44 VM with an OpenZFS pool on a disposable disk and central storage ([record](docs/e2e/results/zfs-snapshot-backup.md)). Other distributions and OpenZFS setups are not covered.
-* Physical PostgreSQL backups need offline cluster recovery; the logical restore workflow rejects them.
 * S3 and SMB expose no capacity or quota to the platform.
 
 ## Development and tests

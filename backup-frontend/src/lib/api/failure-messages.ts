@@ -54,7 +54,6 @@ const messages: Record<string, string> = {
   get ServerTlsUnavailable() { return tx('Sunucu şifreli bağlantıyı desteklemiyor. Sunucuya TLS ekleyin ya da "Bağlantıyı şifrele"yi kapatın (parolanız ağda açık gidebilir).') },
   get StorageAuthenticationFailed() { return tx("Storage kullanıcı adı veya parola/anahtar reddedildi. Bağlantının kimlik bilgilerini kontrol edin.") },
   get StorageHostKeyMismatch() { return tx("SFTP sunucusunun SSH anahtarı kayıtlı parmak iziyle uyuşmuyor; kimlik bilgisi gönderilmedi. Sunucuyu doğrulamadan parmak izini değiştirmeyin.") },
-  get WalSegmentRemoved() { return tx('PostgreSQL sunucusu, fiziksel yedeğin hâlâ ihtiyaç duyduğu WAL dosyalarını sildi. Yedekleme bilgisayarında PostgreSQL yedekleme modunu "Streaming" yapın ya da sunucuda wal_keep_size değerini artırın.') },
   get SnapshotFailed() { return tx("Kaynağın anlık görüntüsü (snapshot) alınamadı.") },
   get StagingInvalid() { return tx("Staging dizini veya SQL Server dosya eşlemesi geçersiz.") },
   get StagingDiskFull() { return tx("Yedekleme bilgisayarının geçici klasöründe yer kalmadı.") },

@@ -1,5 +1,5 @@
-"""FedoraSpecial gap scenarios (plan section 9 PG Physical/Streaming + RST-14, LVM snapshot, AGT-01/08/10/12). Names: gap/<id>...
-Run: python3 gap_fedora.py <group> [mode]   groups: pg-physical <Physical|Streaming>, recovery, lvm, agent, ...
+"""FedoraSpecial gap scenarios (plan section 9 RST-14, AGT-01/08/10/12). Names: gap/<id>...
+Run: python3 gap_fedora.py <group> [mode]   groups: recovery, agent, ...
 Throwaway objects are prefixed `gap-fedora-`; everything created is deleted at the end of each group. Secrets are only read in code, never printed."""
 import hashlib, json, re, subprocess, sys, time, uuid
 import api, lib, flows
@@ -49,20 +49,6 @@ def wait_idle(t, timeout=900):
         time.sleep(15)
     raise TimeoutError("fedora agent never became idle")
 
-
-def pg_mode(t, mode):
-    """Switches the agent-wide PostgreSQL BackupMode (restarts the Fedora agent); only when no run of that agent is live."""
-    wait_idle(t)
-    r = subprocess.run([sys.executable, str(api.ROOT / "scripts/e2e/pg-mode.py"), mode], capture_output=True, text=True)
-    print(r.stdout[-400:], r.stderr[-400:], flush=True)
-    assert r.returncode == 0, "pg-mode.py failed"
-    t0 = time.time()
-    while time.time() - t0 < 90:
-        a = t.agents()["fedora-e2e"]
-        if a.get("connectivity") == "online":
-            return
-        time.sleep(3)
-    raise AssertionError("fedora agent did not come back online")
 
 
 def db(sql):

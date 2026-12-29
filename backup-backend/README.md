@@ -25,7 +25,7 @@ src/
   providers/
     backup/          mssql, postgresql, file-system
     storage/         central, local, sftp, google-drive, s3, smb
-    secret/          data-protection (Database / Vault / AWS Secrets Manager)
+    secret/          data-protection (encrypted in the platform database)
   agent/             core, transport, platform-windows, platform-linux
 tests/               unit, architecture, agent, integration, windows
 deploy/              Agent installers and release README files
@@ -338,8 +338,7 @@ A feature that can be switched off is one line in `Features` (`src/core/contract
 | `sms` | off | SMS transport, secrets and channels are hidden or rejected; queued deliveries wait until re-enabled |
 | `smb` | off | SMB connections are hidden or rejected, new backup admissions and credential issuance are blocked, and SMB is not offered as a provider |
 | `sizeAnomaly` | off | runs are not evaluated, the health summary lists none, the `backup_size_anomaly` event cannot be selected |
-| `windowsVss` / `linuxSnapshots` | off | agent-side: the agent refuses to start with a file source whose `SnapshotKind` is `Vss` / `Lvm`, `Btrfs` or `Zfs` (set `Features__windowsVss=true` in the agent's environment). Windows VSS uses the native requester API and needs `NT SERVICE\BackupAgent` in Backup Operators (`install.ps1 -BinaryDirectory .\bin -EnableVss`, see `deploy/release/README-agent-windows.txt`); a missing membership is reported as `PermissionDenied`, other snapshot errors as `SnapshotFailed` / `InvalidConfiguration`, never as `StagingInvalid` |
-| `externalSecrets` | off | `Secrets:Provider` other than `Database` (Vault, AWS Secrets Manager) stops the API from starting. When on, completing a tenant deletion lists the tenant's database credentials, so the API identity also needs `list` on the Vault KV `metadata/<prefix>/` path or `secretsmanager:ListSecrets`; without it completion, forced or not, answers `secrets_unverifiable` |
+| `windowsVss` | off | agent-side: the agent refuses to start with a file source whose `SnapshotKind` is `Vss` (set `Features__windowsVss=true` in the agent's environment). Windows VSS uses the native requester API and needs `NT SERVICE\BackupAgent` in Backup Operators (`install.ps1 -BinaryDirectory .\bin -EnableVss`, see `deploy/release/README-agent-windows.txt`); a missing membership is reported as `PermissionDenied`, other snapshot errors as `SnapshotFailed` / `InvalidConfiguration`, never as `StagingInvalid` |
 | `replicaRepair` | **on** | policy exception so multi-destination repair keeps working; off removes the manual repair routes and stops automatic repair |
 | `mountedCentral` | off | internal-network option: off means a job with a central destination is refused unless its agent reports `storage.central-upload`, and a central backup completes only with the server's own size and SHA-256 evidence; on lets agents with a mounted central share keep writing without the upload protocol |
 
@@ -496,9 +495,9 @@ To run the real-agent tests against your own disposable SQL Server instead, set 
 On Linux, from the repository root, `scripts/database/with-disposable-databases.sh --restore -- ./scripts/integration/run-mssql-tests.sh --provider --agent --restore` provisions disposable servers through the variables above; see the scripts README for image prerequisites. A Docker host-port collision during Testcontainers startup is an environment bind failure, not a SQL authentication failure; the fixtures start each server again with a fresh container up to eight times before failing, so a failure that survives that points at a process or container occupying the reported host port. A SQL Server deadlock victim (error 1205) in fixture DDL is rerun the same way.
 
 Other integration test variables:
-- `BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY`: absolute directory containing runnable PostgreSQL 18 `pg_dump` and `pg_restore`; if unset, the process `PATH` is searched. Physical tests additionally need matching-major `pg_basebackup`, `pg_verifybackup`, and `pg_waldump`.
+- `BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY`: absolute directory containing runnable PostgreSQL 18 `pg_dump` and `pg_restore`; if unset, the process `PATH` is searched.
 - `BACKUP_PLATFORM_TEST_POSTGRES_OLD_TOOLS_DIRECTORY`: required absolute directory containing older `pg_dump` and `pg_restore` for compatibility-refusal tests (PostgreSQL 16 clients work against the test server).
-- Physical tests also require remote replication access for the test login in `pg_hba.conf`. Limit collection parallelism on high-core hosts to avoid exhausting the database connection limit.
+- Limit collection parallelism on high-core hosts to avoid exhausting the database connection limit.
 
 CI runs the unit, architecture and a fast subset of the agent tests in the Backend job, and the whole integration project in the Integration job; Windows tests run only through the manual `windows.yml`. For the helper scripts that start disposable databases and run the integration suites, see [scripts/README.md](../scripts/README.md).
 
@@ -590,9 +589,8 @@ symbolic link without ever entering it. An invalid entry (a bad name, a relative
 root, an unknown snapshot kind, or a snapshot whose feature is off) is logged
 and skipped at startup; it never stops the agent or its database backups.
 Include/exclude wildcards and symlink Skip/Preserve apply to
-that selection. Optional root settings are `SnapshotKind`, `SnapshotSource`,
-`SnapshotRelativePath`, and `LvmSize`; snapshot sources require the native tools
-and privileges described in [scripts/README.md](../scripts/README.md).
+that selection. Optional root settings are `SnapshotKind` and `SnapshotSource`;
+VSS snapshot sources require the native tools and privileges described in [scripts/README.md](../scripts/README.md).
 Without a snapshot, locked, unreadable, or changing files fail the backup rather
 than silently producing an incomplete artifact.
 

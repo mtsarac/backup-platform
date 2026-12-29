@@ -12,12 +12,6 @@ linux = {
     "Agent__Backup__FileSources__e2efiles__RootDirectory": "/srv/e2e/files",
     "Agent__Backup__CentralStorage__RootDirectory": "/mnt/e2e-share/central",
     "Agent__Backup__CentralStorage__TenantScope": "e2e-a",
-    "Features__linuxSnapshots": "true",
-    "Agent__Backup__FileSources__e2esnap__RootDirectory": "/srv/e2e-snap",
-    "Agent__Backup__FileSources__e2esnap__SnapshotKind": "Lvm",
-    "Agent__Backup__FileSources__e2esnap__SnapshotSource": "/dev/fedora/e2esnap",
-    "Agent__Backup__FileSources__e2esnap__SnapshotRelativePath": "tree",
-    "Agent__Backup__FileSources__e2esnap__LvmSize": "256M",
 }
 caps = "CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_SYS_RAWIO CAP_MKNOD CAP_SYS_NICE CAP_IPC_LOCK CAP_SYS_RESOURCE CAP_CHOWN CAP_FOWNER"
 unit = "[Service]\n" + "".join(f'Environment="{k}={v}"\n' for k, v in linux.items())

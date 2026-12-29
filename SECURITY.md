@@ -39,7 +39,7 @@ SMB access is issuance-only fencing within what an SMB server allows. The API re
 
 ## Encryption and key custody
 
-Encryption is server managed. The platform generates a wrap key per tenant, seals every encrypted artifact to it, and keeps it in the secret store (Database, Vault or AWS Secrets Manager). Normal restore and decrypted download decrypt with that key inside the platform.
+Encryption is server managed. The platform generates a wrap key per tenant, seals every encrypted artifact to it, and keeps it encrypted in the platform database. Normal restore and decrypted download decrypt with that key inside the platform.
 
 - An operator with access to the stored backup files and the platform's keys can decrypt tenant backups. Encryption protects backup copies at rest; it is not a boundary against the platform operator.
 - The platform recovery key is an optional recipient. Its private key exists only as offline shares (3 of 5 by default), and it opens artifacts for disaster recovery without the running platform.
@@ -58,10 +58,7 @@ Encryption is server managed. The platform generates a wrap key per tenant, seal
 
 ## Secret store deletion
 
-Secrets are stored through `ISecretStore` on the Database, Vault or AWS Secrets Manager provider. Owner decision (2026-12-07, #588): two removal operations with different guarantees.
-
-- `DestroyAsync` is irreversible on every provider and is used for retired tenant wrap keys and for the wrap keys of a purged tenant. Vault removes the secret through the `metadata` endpoint (all versions and metadata, nothing to `undelete`), AWS calls `DeleteSecret` with `ForceDeleteWithoutRecovery` (no `RestoreSecret`), the Database provider deletes the row.
-- `DeleteAsync` keeps its recovery semantics and is used for database logins and all other secrets. Vault soft-deletes the latest version, AWS schedules deletion with a 7 day recovery window, and writing the same reference again restores it.
+Secrets are stored through `ISecretStore`, encrypted in the platform database. Both removal operations delete the row: `DestroyAsync` for retired tenant wrap keys and the wrap keys of a purged tenant, `DeleteAsync` for database logins and all other secrets.
 
 ## Audit
 

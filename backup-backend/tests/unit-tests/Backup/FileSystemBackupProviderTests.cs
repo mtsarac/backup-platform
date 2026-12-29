@@ -694,7 +694,7 @@ public sealed class FileSystemBackupProviderTests
         {
             var provider = new CopySnapshotProvider();
             var sut = new FileSystemBackupProvider([provider], OperatingSystem.IsWindows() ? new RecordingWindowsPermissions() : null);
-            var backupSource = new FileSystemBackupSource(source, ["**"], [], SnapshotKind: SnapshotKind.Btrfs,
+            var backupSource = new FileSystemBackupSource(source, ["**"], [], SnapshotKind: SnapshotKind.Vss, SnapshotSource: source,
                 ExcludedPaths: [Path.Combine(source, "agent*")]);
             var (manifest, _) = await sut.CreateBackupAsync(backupSource, staging, null, default);
             Assert.Equal(["keep.txt"], manifest.Files.Select(entry => entry.RelativePath).Order().ToArray());
@@ -704,7 +704,7 @@ public sealed class FileSystemBackupProviderTests
 
     private sealed class CopySnapshotProvider : ISnapshotProvider
     {
-        public SnapshotKind Kind => SnapshotKind.Btrfs;
+        public SnapshotKind Kind => SnapshotKind.Vss;
 
         public Task<SnapshotLease> CreateAsync(SnapshotRequest request, CancellationToken cancellationToken)
         {

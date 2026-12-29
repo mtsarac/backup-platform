@@ -38,7 +38,7 @@ public static class AgentBackupServiceCollectionExtensions
         services.AddSingleton<IDatabaseRestoreProvider, SqlServerRestoreProvider>();
         var postgreSql = configuration.GetSection(AgentHostOptions.SectionName).GetSection(AgentBackupOptions.SectionName)
             .GetSection("PostgreSql").Get<AgentPostgreSqlOptions>();
-        var clientTools = new PostgreSqlProviderOptions(postgreSql?.ClientToolsDirectory, postgreSql?.BackupMode ?? PostgreSqlBackupMode.Logical, postgreSql?.StagingSpaceMultiplier ?? 2.0);
+        var clientTools = new PostgreSqlProviderOptions(postgreSql?.ClientToolsDirectory, postgreSql?.StagingSpaceMultiplier ?? 2.0);
         services.AddSingleton<IDatabaseBackupProvider>(provider => new PostgreSqlBackupProvider(
             provider.GetRequiredService<ILogger<PostgreSqlBackupProvider>>(), clientTools, provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IDatabaseRestoreProvider>(provider => new PostgreSqlRestoreProvider(
@@ -47,19 +47,9 @@ public static class AgentBackupServiceCollectionExtensions
         services.AddSingleton<IDatabaseBackupPipeline, DatabaseBackupPipeline>();
         services.AddSingleton<IDatabaseRestorePipeline, DatabaseRestorePipeline>();
         services.TryAddSingleton<StagingUsageRegistry>();
-        services.AddSingleton<BackupPlatform.SnapshotProviders.Abstractions.ISnapshotCommandRunner, BackupPlatform.SnapshotProviders.Abstractions.SnapshotCommandRunner>();
 #if AGENT_PLATFORM_WINDOWS
         services.AddSingleton<BackupPlatform.SnapshotProviders.Abstractions.ISnapshotProvider, BackupPlatform.Agent.Platform.Windows.Vss.WindowsVssSnapshotProvider>();
 #endif
-        foreach (var kind in Enum.GetValues<BackupPlatform.SnapshotProviders.Abstractions.SnapshotKind>())
-        {
-#if AGENT_PLATFORM_WINDOWS
-            if (kind == BackupPlatform.SnapshotProviders.Abstractions.SnapshotKind.Vss) continue;
-#endif
-            services.AddSingleton<BackupPlatform.SnapshotProviders.Abstractions.ISnapshotProvider>(provider =>
-                new BackupPlatform.SnapshotProviders.Abstractions.NativeSnapshotProvider(kind,
-                    provider.GetRequiredService<BackupPlatform.SnapshotProviders.Abstractions.ISnapshotCommandRunner>()));
-        }
         var configuredFileSources = configuration.GetSection("Agent:Backup:FileSources").Get<Dictionary<string, BackupPlatform.BackupProviders.FileSystem.FileSystemRoot>>();
         var narrowedBrowseRoots = configuration.GetSection("Agent:Backup:BrowseRoots").Get<string[]>();
         var flags = new FeatureFlags(key => configuration.GetValue<bool?>($"Features:{key}"));
@@ -249,17 +239,13 @@ internal static class AgentBackupOptionsValidation
             }
             if (pair.Value.SnapshotKind is { } kind && !Enum.IsDefined(kind))
             {
-                problems.Add(prefix + "FileSources snapshot kind must be Vss, Lvm, Btrfs or Zfs.");
+                problems.Add(prefix + "FileSources snapshot kind must be Vss.");
                 continue;
             }
-            if (pair.Value.SnapshotKind is { } configured && flags is not null)
+            if (pair.Value.SnapshotKind is not null && flags is not null && !flags.IsEnabled(Features.WindowsVss))
             {
-                var feature = configured == BackupPlatform.SnapshotProviders.Abstractions.SnapshotKind.Vss ? Features.WindowsVss : Features.LinuxSnapshots;
-                if (!flags.IsEnabled(feature))
-                {
-                    problems.Add($"{prefix}FileSources:{pair.Key} uses a {configured} snapshot, which needs Features:{feature.Key}=true.");
-                    continue;
-                }
+                problems.Add($"{prefix}FileSources:{pair.Key} uses a Vss snapshot, which needs Features:{Features.WindowsVss.Key}=true.");
+                continue;
             }
             valid[pair.Key] = pair.Value;
         }
@@ -276,8 +262,6 @@ internal static class AgentBackupOptionsValidation
         var prefix = $"{AgentHostOptions.SectionName}:{AgentBackupOptions.SectionName}:";
         if (options.PostgreSql?.ClientToolsDirectory is { } clientTools && !IsAbsolute(clientTools))
             yield return prefix + "PostgreSql:ClientToolsDirectory must be an absolute directory path.";
-        if (options.PostgreSql is { } pg && !Enum.IsDefined(pg.BackupMode))
-            yield return prefix + "PostgreSql:BackupMode must be Logical, Physical or Streaming.";
         if (options.PostgreSql is { } pgSpace && (!double.IsFinite(pgSpace.StagingSpaceMultiplier) || pgSpace.StagingSpaceMultiplier < 1))
             yield return prefix + "PostgreSql:StagingSpaceMultiplier must be a number of at least 1.";
         if (!double.IsFinite(options.FileStagingSpaceMultiplier) || options.FileStagingSpaceMultiplier < 1)
