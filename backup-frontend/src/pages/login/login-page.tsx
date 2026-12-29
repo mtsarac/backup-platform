@@ -110,7 +110,7 @@ export function LoginPage() {
     e.preventDefault()
     setError(null)
     setChangeFieldErrors({})
-    if (newPassword.length < 8) {
+    if (newPassword.trim().length < 8) {
       setChangeFieldErrors({ next: tx('Parola en az 8 karakter olmalıdır.') })
       return
     }
@@ -260,7 +260,7 @@ export function LoginPage() {
                   />
                 )}
               </Field>
-              <PasswordField label={tx('Yeni şifre')} required showRules error={changeFieldErrors.next} value={newPassword} onChange={setNewPassword} />
+              <PasswordField label={tx('Yeni şifre')} required showRules error={changeFieldErrors.next} value={newPassword} onChange={(value) => { setNewPassword(value); setChangeFieldErrors((errors) => ({ ...errors, next: undefined })) }} />
               <Field label={tx('Yeni şifre (tekrar)')} required error={changeFieldErrors.confirm}>
                 {(control) => (
                   <PasswordInput

@@ -20,7 +20,7 @@ export function PasswordField({ label, value, onChange, showRules = false, error
 }) {
   useLanguage()
   const rulesId = useId()
-  const longEnough = value.length >= MIN_PASSWORD_LENGTH
+  const longEnough = value.trim().length >= MIN_PASSWORD_LENGTH
   return <Field id={id} label={label} hint={hint} error={error} required={required}>
     {(control) => <>
       <PasswordInput {...control} aria-describedby={showRules ? [control['aria-describedby'], rulesId].filter(Boolean).join(' ') : control['aria-describedby']} autoComplete={autoComplete} required={required} value={value} onChange={(event) => onChange(event.target.value)} />

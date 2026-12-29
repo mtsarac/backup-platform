@@ -68,6 +68,9 @@ describe('email recovery screens', () => {
     expect(field).toHaveAttribute('aria-invalid', 'true')
     expect(screen.queryByText(/Beklenmeyen bir sorun/)).not.toBeInTheDocument()
     expect(screen.queryByText('Yaygın bir parola değil')).not.toBeInTheDocument()
+    await userEvent.type(field, 'x')
+    expect(screen.queryByText(/çok yaygın veya sızdırılmış/)).not.toBeInTheDocument()
+    expect(field).not.toHaveAttribute('aria-invalid', 'true')
   })
 
   it('toggles reset password visibility independently per field (#688)', async () => {
