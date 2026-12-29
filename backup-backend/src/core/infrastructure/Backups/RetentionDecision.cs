@@ -185,11 +185,9 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
 
         var target = rows.SingleOrDefault(row => row.Artifact.Id == artifactId);
         if (target is null || !Usable(target.Artifact, target.Replicas).Any()) return new(BackupDeleteWarning.None);
-        var downloadOnly = BackupArtifactEngine.IsPhysical(target.Artifact.SourceMetadataJson);
         var others = rows.Where(row => row != target
                 && string.Equals(row.Configuration.Database, target.Configuration.Database, StringComparison.OrdinalIgnoreCase)
-                && (!target.Complete || row.Complete)
-                && (downloadOnly || !BackupArtifactEngine.IsPhysical(row.Artifact.SourceMetadataJson)))
+                && (!target.Complete || row.Complete))
             .OrderByDescending(row => row.Artifact.CreatedAt)
             .SelectMany(row => Usable(row.Artifact, row.Replicas))
             .OrderBy(replica => replica.ExecutionLocation == BackupStorageExecutionLocation.Agent ? 0
@@ -209,7 +207,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
             unconfirmed ??= BackupDeletionCheck.StorageUnreachable;
         }
         return unconfirmed is null
-            ? new(BackupDeleteWarning.LastBackup, downloadOnly ? BackupDeletionCheck.DownloadOnly : null)
+            ? new(BackupDeleteWarning.LastBackup)
             : new(BackupDeleteWarning.OthersUnconfirmed, unconfirmed);
     }
 

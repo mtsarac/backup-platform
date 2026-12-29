@@ -369,7 +369,7 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
     }
 
     [Fact]
-    public async Task A_physical_job_with_a_year_of_daily_backups_keeps_thirty_days_and_the_newest_one()
+    public async Task A_job_with_a_year_of_daily_backups_keeps_thirty_days_and_the_newest_one()
     {
         await BackupStoreHarness.WithIsolatedDatabaseAsync(async harness =>
         {
@@ -377,8 +377,7 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
             var job = await RetentionKit.AddJobAsync(harness, agent, Keep(30));
             var days = new List<SeededBackup>();
             for (var day = 0; day < 365; day++)
-                days.Add(await RetentionKit.SeedAsync(harness, agent, job, T0.AddDays(day),
-                    sourceMetadataJson: "{\"Engine\":\"postgres\",\"DatabaseName\":\"Database\",\"details\":{\"archive-format\":\"physical-tar\"}}"));
+                days.Add(await RetentionKit.SeedAsync(harness, agent, job, T0.AddDays(day)));
             var retention = new RetentionWorld(harness.Database).Store();
 
             await retention.ApplyExpiredRetentionAsync(T0.AddDays(364), 100, default);

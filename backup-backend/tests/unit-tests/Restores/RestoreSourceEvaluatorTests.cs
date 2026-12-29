@@ -41,9 +41,8 @@ public sealed class RestoreSourceEvaluatorTests
     }
 
     [Theory]
-    [InlineData("physical-tar-gzip", RestoreSourceRejection.BackupTypeUnsupported)]
     [InlineData("custom", null)]
-    public void APhysicalPostgreSqlBaseBackupIsNotOfferedForRestore(string archiveFormat, RestoreSourceRejection? expected)
+    public void ACustomPostgreSqlArchiveIsOfferedForRestore(string archiveFormat, RestoreSourceRejection? expected)
     {
         var metadata = $"{{\"engine\":\"postgres\",\"details\":{{\"archive-format\":\"{archiveFormat}\"}}}}";
         var artifact = new BackupArtifact(Guid.NewGuid(), TenantId.New(), Guid.NewGuid(), 1000, Hash, Hash, "sha256", Now.AddDays(-1), metadata, "{}");

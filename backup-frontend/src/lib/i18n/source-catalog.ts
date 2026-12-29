@@ -21,7 +21,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı": { tr: "yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı", en: "a file or folder to back up could not be read because of missing permissions" },
   "yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı": { tr: "yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı", en: "a file to back up could not be read because another program is using it" },
   "dosya yedekleme işlemi tamamlanamadı": { tr: "dosya yedekleme işlemi tamamlanamadı", en: "the file backup could not be completed" },
-  "Bu, son yedek": { tr: "Bu, son yedek", en: "This is the last backup" },
   "Diğer yedekler kontrol ediliyor…": { tr: "Diğer yedekler kontrol ediliyor…", en: "Checking the other backups…" },
   "Bu, geri yüklenebilir son yedek": { tr: "Bu, geri yüklenebilir son yedek", en: "This is the last restorable backup" },
   "Silerseniz bu işte eksiksiz geri yüklenebilecek bir yedek kalmaz.": { tr: "Silerseniz bu işte eksiksiz geri yüklenebilecek bir yedek kalmaz.", en: "If you delete it, this job has no backup left that can be restored completely." },
