@@ -21,6 +21,9 @@ describe('PasswordField', () => {
     await userEvent.clear(input)
     await userEvent.type(input, 'password')
     expect(screen.getByRole('listitem', { name: /En az 8 karakter \(karşılandı\)$/ })).toBeInTheDocument()
+    await userEvent.clear(input)
+    await userEvent.type(input, '  kisa  ')
+    expect(screen.getByRole('listitem', { name: /En az 8 karakter \(karşılanmadı\)$/ })).toBeInTheDocument()
   })
 
   it('shows and hides the value', async () => {
