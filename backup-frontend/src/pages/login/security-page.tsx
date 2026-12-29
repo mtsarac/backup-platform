@@ -22,7 +22,8 @@ import { usePageTitle } from '@/hooks/use-page-title'
 import { focusOnMount } from '@/lib/focus-on-mount'
 import { DiscardDialog, UnsavedChangesGuard } from '@/features/backup-jobs/discard-changes-link'
 import type { RecoveryCodes, SecurityStatus, TotpSetup } from '@/features/auth/types'
-import { apiRequest } from '@/lib/api/client'
+import { ApiError, apiRequest } from '@/lib/api/client'
+import { describeError } from '@/lib/api/failure-messages'
 import { tx, useLanguage } from '@/lib/i18n'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 
@@ -343,6 +344,7 @@ function ChangePasswordCard({ onDirtyChange }: { onDirtyChange: (dirty: boolean)
   const [confirmation, setConfirmation] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const [passwordError, setPasswordError] = useState<string>()
   const [changed, setChanged] = useState(false)
   const mismatch = confirmation.length > 0 && newPassword !== confirmation
   const dirty = Boolean(currentPassword || newPassword || confirmation)
@@ -352,6 +354,7 @@ function ChangePasswordCard({ onDirtyChange }: { onDirtyChange: (dirty: boolean)
     if (pending || mismatch) return
     setPending(true)
     setError(null)
+    setPasswordError(undefined)
     setChanged(false)
     try {
       await apiRequest('auth/change-password', { method: 'POST', json: { currentPassword, newPassword } })
@@ -360,7 +363,9 @@ function ChangePasswordCard({ onDirtyChange }: { onDirtyChange: (dirty: boolean)
       setConfirmation('')
       setChanged(true)
     } catch (err) {
-      setError(err)
+      const code = err instanceof ApiError && err.status === 400 ? err.code : undefined
+      if (code === 'password_same_as_current' || code === 'password_common_or_breached' || code === 'password_too_short' || code === 'password_too_long' || code === 'password_required') setPasswordError(describeError(err).what)
+      else setError(err)
     } finally {
       setPending(false)
     }
@@ -371,7 +376,7 @@ function ChangePasswordCard({ onDirtyChange }: { onDirtyChange: (dirty: boolean)
     <Field label={tx('Mevcut şifre')} required>
       {control => <PasswordInput {...control} autoComplete="current-password" value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} required />}
     </Field>
-    <PasswordField label={tx('Yeni şifre')} required showRules value={newPassword} onChange={setNewPassword} />
+    <PasswordField label={tx('Yeni şifre')} required showRules error={passwordError} value={newPassword} onChange={setNewPassword} />
     <Field label={tx('Yeni şifre (tekrar)')} required error={mismatch ? tx('Yeni şifreler eşleşmiyor.') : undefined}>
       {control => <PasswordInput {...control} autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} required />}
     </Field>
