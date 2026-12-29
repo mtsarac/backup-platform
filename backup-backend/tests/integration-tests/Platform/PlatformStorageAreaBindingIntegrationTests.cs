@@ -2,6 +2,7 @@ using System.Net;
 using BackupPlatform.Api.Storage;
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Storage;
 using BackupPlatform.IntegrationTests.ManagedService;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -64,24 +65,21 @@ public sealed class PlatformStorageAreaBindingIntegrationTests(PostgreSqlFixture
         return reply.Json.GetProperty("id").GetGuid();
     }
 
-    private static StorageAreaAssignmentService AssignmentOf(AgentWorld world, out IServiceScope scope)
+    private async Task BindAsync(TenantId tenantId, Guid areaId)
     {
-        scope = world.Factory.Services.CreateScope();
-        return scope.ServiceProvider.GetRequiredService<StorageAreaAssignmentService>();
+        await using var context = fixture.CreatePlatformContext();
+        context.WorkspaceStorageBindings.Add(new WorkspaceStorageBinding(tenantId, areaId, DateTimeOffset.UtcNow));
+        await context.SaveChangesAsync();
     }
 
     [Fact]
     public async Task A_workspace_has_one_binding_and_a_bound_area_cannot_be_deleted()
     {
-        var (world, admin, account) = await StartAsync(fixture);
+        var (world, admin, _) = await StartAsync(fixture);
         await using var _ = world;
         var areaId = await CreateAreaAsync(admin, UniqueName());
         var tenant = await world.CreateTenantAsync();
-        var assignment = AssignmentOf(world, out var scope);
-        using var __ = scope;
-
-        var result = await assignment.AssignAsync(areaId, tenant.Tenant.Id, account.UserId, CancellationToken.None);
-        Assert.Equal(StorageAreaAssignmentOutcome.Assigned, result.Outcome);
+        await BindAsync(tenant.Tenant.Id, areaId);
         await using (var context = fixture.CreatePlatformContext())
         {
             var binding = await context.WorkspaceStorageBindings.SingleAsync(item => item.TenantId == tenant.Tenant.Id);
@@ -118,18 +116,17 @@ public sealed class PlatformStorageAreaBindingIntegrationTests(PostgreSqlFixture
     }
 
     [Fact]
-    public async Task An_assignment_refreshes_the_catalog_and_a_direct_binding_change_appears_within_the_interval()
+    public async Task A_direct_binding_change_appears_in_the_catalog_within_the_interval()
     {
-        var (world, admin, account) = await StartAsync(fixture);
+        var (world, admin, _) = await StartAsync(fixture);
         await using var _ = world;
         var first = await CreateAreaAsync(admin, UniqueName("First"));
         var second = await CreateAreaAsync(admin, UniqueName("Second"));
         var tenant = await world.CreateTenantAsync();
-        var assignment = AssignmentOf(world, out var scope);
-        using var __ = scope;
         var catalog = world.Factory.Services.GetRequiredService<StorageAreaCatalog>();
 
-        await assignment.AssignAsync(first, tenant.Tenant.Id, account.UserId, CancellationToken.None);
+        await BindAsync(tenant.Tenant.Id, first);
+        await catalog.RefreshAsync(CancellationToken.None);
 
         Assert.True(catalog.TryGetAreaForWorkspace(tenant.Tenant.Id.Value, out var bound));
         Assert.Equal(first, bound.Id);
@@ -147,26 +144,6 @@ public sealed class PlatformStorageAreaBindingIntegrationTests(PostgreSqlFixture
             await Task.Delay(200);
         }
         Assert.Fail("The binding change did not appear through the catalog within the refresh interval.");
-    }
-
-    [Fact]
-    public async Task Assign_unbound_binds_only_workspaces_without_a_binding()
-    {
-        var (world, admin, account) = await StartAsync(fixture);
-        await using var _ = world;
-        var first = await CreateAreaAsync(admin, UniqueName("First"));
-        var second = await CreateAreaAsync(admin, UniqueName("Second"));
-        var bound = await world.CreateTenantAsync();
-        var unbound = await world.CreateTenantAsync();
-        var assignment = AssignmentOf(world, out var scope);
-        using var __ = scope;
-
-        await assignment.AssignAsync(first, bound.Tenant.Id, account.UserId, CancellationToken.None);
-        await assignment.AssignUnboundAsync(second, account.UserId, CancellationToken.None);
-
-        await using var context = fixture.CreatePlatformContext();
-        Assert.Equal(first, (await context.WorkspaceStorageBindings.SingleAsync(item => item.TenantId == bound.Tenant.Id)).StorageAreaId);
-        Assert.Equal(second, (await context.WorkspaceStorageBindings.SingleAsync(item => item.TenantId == unbound.Tenant.Id)).StorageAreaId);
     }
 
     [Fact]
@@ -211,34 +188,4 @@ public sealed class PlatformStorageAreaBindingIntegrationTests(PostgreSqlFixture
         Assert.False(await context.Tenants.AnyAsync(tenant => tenant.Name == name));
     }
 
-    [Fact]
-    public async Task Assignment_operations_are_exposed_and_refuse_a_disabled_area()
-    {
-        var (world, admin, _) = await StartAsync(fixture);
-        await using var _ = world;
-        var areaId = await CreateAreaAsync(admin, UniqueName());
-        var bound = await world.CreateTenantAsync();
-        var unbound = await world.CreateTenantAsync();
-
-        var assigned = await CallAsync(admin, HttpMethod.Put, $"{AreasPath}/{areaId}/workspaces/{bound.Tenant.Id.Value}", new { });
-        Assert.Equal(HttpStatusCode.OK, assigned.Status);
-        Assert.Equal(1, assigned.Json.GetProperty("assignedWorkspaces").GetInt32());
-
-        var bulk = await CallAsync(admin, HttpMethod.Post, $"{AreasPath}/{areaId}/workspaces/assign-unbound", new { });
-        Assert.Equal(HttpStatusCode.OK, bulk.Status);
-        Assert.Equal(1, bulk.Json.GetProperty("assignedWorkspaces").GetInt32());
-
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            Assert.Equal(areaId, (await context.WorkspaceStorageBindings.SingleAsync(item => item.TenantId == bound.Tenant.Id)).StorageAreaId);
-            Assert.Equal(areaId, (await context.WorkspaceStorageBindings.SingleAsync(item => item.TenantId == unbound.Tenant.Id)).StorageAreaId);
-            Assert.Equal(2, await context.AuditEvents.CountAsync(item => item.Action == AuditActions.StorageAreaWorkspaceAssigned && item.TargetId == areaId.ToString("D")));
-        }
-
-        var disabled = await CallAsync(admin, HttpMethod.Put, $"{AreasPath}/{areaId}", new { enabled = false });
-        Assert.Equal(HttpStatusCode.OK, disabled.Status);
-        var refused = await CallAsync(admin, HttpMethod.Put, $"{AreasPath}/{areaId}/workspaces/{bound.Tenant.Id.Value}", new { });
-        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
-        Assert.Equal("area_disabled", refused.Json.GetProperty("error").GetString());
-    }
 }

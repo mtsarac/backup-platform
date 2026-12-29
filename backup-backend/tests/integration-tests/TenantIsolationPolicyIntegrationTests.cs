@@ -165,10 +165,8 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
         var b = await _kit.AddTenantAsync();
         await fixture.ExecuteAsync($"""
             INSERT INTO workspace_fences ("WorkspaceId", "AcquiredAt") VALUES ('{a.Value}', now()), ('{b.Value}', now());
-            INSERT INTO workspace_mount_access ("WorkspaceId", "EnabledAt") VALUES ('{a.Value}', now()), ('{b.Value}', now());
             """);
-        foreach (var table in new[] { "workspace_fences", "workspace_mount_access" })
-            await AssertTableIsolationAsync(table, "WorkspaceId", a.Value, b.Value);
+        await AssertTableIsolationAsync("workspace_fences", "WorkspaceId", a.Value, b.Value);
         await ProveExposureWithoutPolicyAsync("workspace_fences");
     }
 

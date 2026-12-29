@@ -422,10 +422,11 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
         Assert.Equal("path_overlaps", refused.Json.GetProperty("error").GetString());
     }
 
-    private static StorageAreaAssignmentService AssignmentOf(AgentWorld world, out IServiceScope scope)
+    private async Task BindAsync(TenantId tenantId, Guid areaId)
     {
-        scope = world.Factory.Services.CreateScope();
-        return scope.ServiceProvider.GetRequiredService<StorageAreaAssignmentService>();
+        await using var context = fixture.CreatePlatformContext();
+        context.WorkspaceStorageBindings.Add(new WorkspaceStorageBinding(tenantId, areaId, DateTimeOffset.UtcNow));
+        await context.SaveChangesAsync();
     }
 
     private static Task<ApiReply> GetAsync(BrowserSession admin, Guid id) =>
@@ -529,13 +530,11 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
     [Fact]
     public async Task Disabling_keeps_a_bound_area_serving_and_enabling_restores_the_flag()
     {
-        var (world, admin, account) = await StartAsync(fixture);
+        var (world, admin, _) = await StartAsync(fixture);
         await using var _ = world;
         var id = await CreateAreaAsync(admin, UniqueName());
         var tenant = await world.CreateTenantAsync();
-        var assignment = AssignmentOf(world, out var scope);
-        using var __ = scope;
-        Assert.Equal(StorageAreaAssignmentOutcome.Assigned, (await assignment.AssignAsync(id, tenant.Tenant.Id, account.UserId, CancellationToken.None)).Outcome);
+        await BindAsync(tenant.Tenant.Id, id);
         var catalog = world.Factory.Services.GetRequiredService<StorageAreaCatalog>();
         await catalog.RefreshAsync(CancellationToken.None);
 
@@ -556,14 +555,12 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
     [Fact]
     public async Task Delete_refuses_an_area_with_workspaces_and_removes_an_empty_one()
     {
-        var (world, admin, account) = await StartAsync(fixture);
+        var (world, admin, _) = await StartAsync(fixture);
         await using var _ = world;
         var populated = await CreateAreaAsync(admin, UniqueName());
         var empty = await CreateAreaAsync(admin, UniqueName());
         var tenant = await world.CreateTenantAsync();
-        var assignment = AssignmentOf(world, out var scope);
-        using var __ = scope;
-        await assignment.AssignAsync(populated, tenant.Tenant.Id, account.UserId, CancellationToken.None);
+        await BindAsync(tenant.Tenant.Id, populated);
 
         var refused = await DeleteAsync(admin, populated);
 
@@ -581,14 +578,12 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
     [Fact]
     public async Task Retarget_refuses_a_populated_area_and_canonicalizes_an_empty_one()
     {
-        var (world, admin, account) = await StartAsync(fixture);
+        var (world, admin, _) = await StartAsync(fixture);
         await using var _ = world;
         var populatedRoot = NewDirectory("retarget-populated");
         var populated = await CreateAreaAsync(admin, UniqueName(), populatedRoot);
         var tenant = await world.CreateTenantAsync();
-        var assignment = AssignmentOf(world, out var scope);
-        using var __ = scope;
-        await assignment.AssignAsync(populated, tenant.Tenant.Id, account.UserId, CancellationToken.None);
+        await BindAsync(tenant.Tenant.Id, populated);
         var target = NewDirectory("retarget-target");
 
         var refused = await EditAsync(admin, populated, new { rootDirectory = target });
@@ -714,13 +709,11 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
     [Fact]
     public async Task The_area_workspace_list_returns_the_bound_workspaces()
     {
-        var (world, admin, account) = await StartAsync(fixture);
+        var (world, admin, _) = await StartAsync(fixture);
         await using var _ = world;
         var id = await CreateAreaAsync(admin, UniqueName());
         var tenant = await world.CreateTenantAsync();
-        var assignment = AssignmentOf(world, out var scope);
-        using var __ = scope;
-        await assignment.AssignAsync(id, tenant.Tenant.Id, account.UserId, CancellationToken.None);
+        await BindAsync(tenant.Tenant.Id, id);
 
         var reply = await CallAsync(admin, HttpMethod.Get, $"{AreasPath}/{id}/workspaces");
 

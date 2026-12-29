@@ -4676,75 +4676,6 @@
         }
       }
     },
-    "/api/platform/storage/areas/{areaId}/workspaces/assign-unbound": {
-      "post": {
-        "tags": [
-          "PlatformStorageAreaEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "areaId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StorageAreaAssignmentResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/platform/storage/areas/{areaId}/workspaces/{workspaceId}": {
-      "put": {
-        "tags": [
-          "PlatformStorageAreaEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "areaId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "workspaceId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StorageAreaAssignmentResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/platform/storage/moves": {
       "post": {
         "tags": [
@@ -24211,18 +24142,6 @@
             "type": "string"
           },
           "copies": {
-            "type": "integer",
-            "format": "int32"
-          }
-        }
-      },
-      "StorageAreaAssignmentResponse": {
-        "required": [
-          "assignedWorkspaces"
-        ],
-        "type": "object",
-        "properties": {
-          "assignedWorkspaces": {
             "type": "integer",
             "format": "int32"
           }

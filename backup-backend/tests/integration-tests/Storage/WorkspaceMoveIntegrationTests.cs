@@ -97,7 +97,7 @@ public sealed class WorkspaceMoveIntegrationTests(PostgreSqlFixture fixture) : I
     }
 
     [Fact]
-    public async Task start_needs_confirmation_refuses_mount_access_and_a_second_move()
+    public async Task start_needs_confirmation_and_refuses_a_second_move()
     {
         var scenario = await CreateAsync();
         await using var world = scenario.World;
@@ -108,11 +108,6 @@ public sealed class WorkspaceMoveIntegrationTests(PostgreSqlFixture fixture) : I
 
         var unconfirmed = await engine.StartAsync(scenario.Workspace, scenario.Target.Id, scenario.Tenant.Account.UserId, false, CancellationToken.None);
         Assert.Equal(WorkspaceMoveCodes.MaintenanceNotConfirmed, unconfirmed.Code);
-
-        await gate.EnableMountAccessAsync(scenario.Workspace, CancellationToken.None);
-        var mounted = await engine.StartAsync(scenario.Workspace, scenario.Target.Id, scenario.Tenant.Account.UserId, true, CancellationToken.None);
-        Assert.Equal(WorkspaceMoveCodes.MountAccessActive, mounted.Code);
-        await gate.DisableMountAccessAsync(scenario.Workspace, CancellationToken.None);
 
         var started = await engine.StartAsync(scenario.Workspace, scenario.Target.Id, scenario.Tenant.Account.UserId, true, CancellationToken.None);
         Assert.True(started.Outcome == WorkspaceMoveOutcome.Started, started.Code);

@@ -11,7 +11,6 @@ const messages: Record<string, string> = {
   get storage_area_unavailable() { return tx('Depolama alanı kullanılamıyor. Platform yöneticisi bir depolama alanı eklemeli.') },
   get area_disabled() { return tx('Seçilen depolama alanı devre dışı. Etkin bir alan seçin.') },
   get workspace_busy() { return tx('Çalışma alanında süren bir yedekleme, geri yükleme veya açık bir yükleme oturumu var. İşlemler bitince yeniden deneyin.') },
-  get mount_access_active() { return tx('Çalışma alanına doğrudan disk erişimi açık. Erişimi kapatıp yeniden deneyin.') },
   get move_in_progress() { return tx('Bu çalışma alanı için zaten bir taşıma sürüyor.') },
   get previous_move_uncleaned() { return tx('Önceki başarısız taşımanın temizliği bitmedi. Temizliği yeniden deneyin.') },
   get same_area() { return tx('Kaynak ve hedef depolama alanı aynı.') },
