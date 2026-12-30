@@ -14,6 +14,7 @@ import { ArtifactActions } from '@/features/artifacts/artifact-actions'
 import { SharesPage } from '@/pages/shares/shares-page'
 import { PlatformSharesPage } from '@/pages/platform/platform-shares-page'
 import { ApiError, apiRequest } from '@/lib/api/client'
+import { formatDateTime } from '@/lib/format'
 import type * as ApiClient from '@/lib/api/client'
 import type { BackupArtifact } from '@/features/artifacts/types'
 import type { BackupShareView, DownloadAttemptView } from './types'
@@ -1128,6 +1129,9 @@ describe('Backup file shares on a phone', () => {
     </Routes></MemoryRouter></QueryClientProvider>)
     expect(await screen.findByText('Audit inspection')).toBeInTheDocument()
     expect(screen.getByText('Admin Alice')).toBeInTheDocument()
+    const card = screen.getByText('Admin Alice').closest('li')
+    expect(card).not.toBeNull()
+    expect(within(card!).getByText(formatDateTime(testShare.createdAtUtc))).toBeInTheDocument()
     for (const name of ['Paylaş', 'Paylaşım oluştur', 'Süreyi uzat', 'İptal et', /^İşlemler/]) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
   })
 })
