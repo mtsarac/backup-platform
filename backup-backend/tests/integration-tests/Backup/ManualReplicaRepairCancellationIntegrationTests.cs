@@ -253,7 +253,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         var claimed = await setup.RepairStore.ClaimDueRepairAsync("readmission-policy-change", now, TimeSpan.FromMinutes(10), default, tenantId);
         Assert.NotNull(claimed);
         var policy = await BackupPlatform.IntegrationTests.Quota.AdmissionTestKit.CreatePolicyAsync(World,
-            QuotaEnforcementMode.WarnOnly, QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
+            QuotaAccountingMode.LogicalArtifactBytes);
         await World.AssignAsync(tenantId, await World.PlanAsync(1000, policy));
         var gate = new RepairRowLockGate();
         var cancellationOptions = new DbContextOptionsBuilder<PlatformDbContext>(World.Options()).AddInterceptors(gate).Options;

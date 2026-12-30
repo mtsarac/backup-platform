@@ -3,7 +3,6 @@
 [![CI](https://github.com/mtsarac/backup-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/mtsarac/backup-platform/actions/workflows/ci.yml)
 ![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)
 ![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql)
-![Quartz.NET](https://img.shields.io/badge/Quartz.NET-Scheduling-orange)
 
 The backend solution behind Backup Platform: the multi-tenant ASP.NET Core API, background scheduler/workers, outward-polling database/filesystem agents, and modular domain/infrastructure providers. Open `BackupPlatform.sln`.
 
@@ -35,7 +34,7 @@ The architecture tests enforce the dependency direction between these layers, so
 
 ## How it fits together
 
-- PostgreSQL is the only source of truth for schedules, run state, leases, and concurrency. Quartz.NET only fires timers.
+- PostgreSQL is the only source of truth for schedules, run state, leases, and concurrency. The backup scheduler sweeps for due jobs and expires unclaimed runs.
 - Agents authenticate with an enrolled identity, poll for tasks, and renew a lease while they work. A stale agent cannot change a run that a newer one owns.
 - Backup and restore engines sit behind provider interfaces. Adding an engine means adding a provider and an agent capability, not changing the pipeline.
 - Secrets are stored encrypted with ASP.NET Data Protection and are not logged or returned by the API.
@@ -46,7 +45,7 @@ Subscription expiry starts a 90-day countdown (`subscription end + 90 days`). Te
 
 Storage packages are plans with decimal byte limits. Every deployment has the standard 1, 2, 5, 20 and 50 GB plans (1,000,000,000, 2,000,000,000, 5,000,000,000, 20,000,000,000 and 50,000,000,000 bytes). A platform administrator assigns or changes a package with `PUT /api/platform/tenants/{tenantId}/subscription` (`{"planId":"..."}`) and removes it with `DELETE` on the same path, which ends the subscription now: new backups are refused with `subscription_required`, and the deletion countdown above starts. Each step is audited (`subscription.assigned`, `subscription.changed`, `subscription.removed`) and the next backup run is admitted or refused against the new limit. The one limit per tenant covers every destination.
 
-A finite storage package is a hard limit across every destination. For a tenant whose plan has a finite limit, the effective quota policy counts all destinations and blocks new backups, central uploads, repairs and the cancellation of a pending backup deletion (`restore_exceeds_quota`) at the limit, whatever scope, `WarnOnly` or `None` the saved quota policy says; the accounting mode and the warning and critical thresholds still come from the policy. The saved scope and enforcement mode only apply to tenants with an unlimited plan. Quota policy responses carry `finitePackageBehavior: "AllDestinationsHardLimit"`, and the platform admin quota policy page and dialog say so in both languages. Projections computed before this rule are rebuilt by the usage maintenance sweep.
+A finite storage package is a hard limit across every destination. The quota policy sets the accounting mode and the warning and critical thresholds; every destination is counted, and new backups, central uploads, repairs and the cancellation of a pending backup deletion (`restore_exceeds_quota`) are refused at the limit. A tenant without a limit is never refused.
 
 Central storage areas are registered at runtime by a platform administrator and every workspace is bound to one area; see [central storage](../README.md#operations). Each tenant's folder under its area is named by its scope: `AllTenants` (true by default) derives one from the tenant id, and tenants listed in `TenantScopes` keep their configured scope. A configured scope may not be another tenant's id. With AllTenants false and no pinned scope, central uploads fail with a scope-not-configured reason instead of retrying. The storage sweep also covers these tenant directories.
 

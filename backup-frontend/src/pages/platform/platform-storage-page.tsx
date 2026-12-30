@@ -158,7 +158,6 @@ export function PlatformStoragePage() {
     { label: tx("Politika anahtarı"), value: row.policy.key },
     { label: tx("Politika sürümü"), value: String(row.policy.version) },
     { label: tx("Hesaplama modu"), value: row.accountingMode },
-    { label: tx("Uygulama modu"), value: row.enforcementMode },
     { label: tx("Uyarı eşiği (%)"), value: formatNumber(row.warningThreshold) },
     { label: tx("Kritik eşik (%)"), value: formatNumber(row.criticalThreshold) },
     { label: tx("Kullanılan (bayt)"), value: formatNumber(row.usedBytes) },

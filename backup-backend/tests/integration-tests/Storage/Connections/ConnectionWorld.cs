@@ -86,14 +86,14 @@ internal sealed class ConnectionWorld(PostgreSqlFixture database)
     }
 
     public static StorageConnection NewConnection(
-        TenantId tenantId, string name, string providerType, StorageOwnership ownership = StorageOwnership.TenantManaged, string? quotaScope = null) =>
-        new(Guid.NewGuid(), tenantId, name, providerType, ownership, quotaScope, null, isDefault: false, Now);
+        TenantId tenantId, string name, string providerType, StorageOwnership ownership = StorageOwnership.TenantManaged) =>
+        new(Guid.NewGuid(), tenantId, name, providerType, ownership, null, isDefault: false, Now);
 
     public async Task<StorageConnection> AddAsync(
-        TenantId tenantId, string name, string providerType, StorageOwnership ownership = StorageOwnership.TenantManaged, string? quotaScope = null)
+        TenantId tenantId, string name, string providerType, StorageOwnership ownership = StorageOwnership.TenantManaged)
     {
         var result = await Store().CreateAsync(
-            NewConnection(tenantId, name, providerType, ownership, quotaScope), null, await PlatformActorAsync(), new Dictionary<string, object?> { ["name"] = name }, Now, default);
+            NewConnection(tenantId, name, providerType, ownership), null, await PlatformActorAsync(), new Dictionary<string, object?> { ["name"] = name }, Now, default);
         Assert.Equal(StorageConnectionOutcome.Changed, result.Outcome);
         return result.Record!.Connection;
     }
@@ -163,25 +163,4 @@ internal sealed class ConnectionWorld(PostgreSqlFixture database)
         await command.ExecuteNonQueryAsync();
     }
 
-    public static async Task<(long Logical, long Physical)> OracleAsync(string connectionString, TenantId tenantId, string? providerType = null, string? ownership = null, string? quotaScope = null)
-    {
-        await using var connection = await RuntimeSession.OpenPlatformAsync(connectionString);
-        await using var command = new NpgsqlCommand("""
-            WITH r AS (
-              SELECT rep."ArtifactId", rep."SizeBytes" AS replica_bytes, art."SizeBytes" AS artifact_bytes
-              FROM backup_replicas rep
-              JOIN backup_artifacts art ON art."Id" = rep."ArtifactId" AND art."TenantId" = rep."TenantId"
-              JOIN storage_connections c ON c."Id" = rep."StorageConnectionId" AND c."TenantId" = rep."TenantId"
-              WHERE rep."TenantId" = @t AND rep."Status" <> 'Deleted'
-                AND (@p::text IS NULL OR c."ProviderType" = @p) AND (@o::text IS NULL OR c."Ownership" = @o) AND (@q::text IS NULL OR c."QuotaScope" = @q))
-            SELECT COALESCE((SELECT SUM(a."artifact_bytes") FROM (SELECT DISTINCT "ArtifactId", artifact_bytes FROM r) a), 0), COALESCE((SELECT SUM(replica_bytes) FROM r), 0)
-            """, connection);
-        command.Parameters.AddWithValue("t", tenantId.Value);
-        command.Parameters.AddWithValue("p", (object?)providerType ?? DBNull.Value);
-        command.Parameters.AddWithValue("o", (object?)ownership ?? DBNull.Value);
-        command.Parameters.AddWithValue("q", (object?)quotaScope ?? DBNull.Value);
-        await using var reader = await command.ExecuteReaderAsync();
-        await reader.ReadAsync();
-        return (reader.GetInt64(0), reader.GetInt64(1));
-    }
 }

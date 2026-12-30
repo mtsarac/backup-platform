@@ -10,34 +10,34 @@ public sealed class QuotaPolicyTests
     private static readonly DateTimeOffset Later = Now.AddHours(3);
 
     private static QuotaPolicy Create(
-        string key = "gold", string name = "Gold", QuotaAccountingMode accounting = QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule? scope = null,
-        QuotaEnforcementMode enforcement = QuotaEnforcementMode.BlockNewBackups, int warning = 80, int critical = 90, bool enabled = true) =>
-        new(QuotaPolicyId.New(), key, name, accounting, scope ?? QuotaScopeRule.All, enforcement, warning, critical, enabled, Now);
+        string key = "gold", string name = "Gold", QuotaAccountingMode accounting = QuotaAccountingMode.LogicalArtifactBytes,
+        int warning = 80, int critical = 90, bool enabled = true) =>
+        new(QuotaPolicyId.New(), key, name, accounting, warning, critical, enabled, Now);
 
     private static QuotaPolicy DefaultPolicy()
     {
-        var policy = new QuotaPolicy(QuotaPolicy.DefaultId, QuotaPolicy.DefaultKey, "Default", QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, QuotaEnforcementMode.BlockNewBackups, 80, 90, true, Now);
+        var policy = new QuotaPolicy(QuotaPolicy.DefaultId, QuotaPolicy.DefaultKey, "Default", QuotaAccountingMode.LogicalArtifactBytes, 80, 90, true, Now);
         typeof(QuotaPolicy).GetProperty(nameof(QuotaPolicy.IsDefault), BindingFlags.Instance | BindingFlags.Public)!.SetValue(policy, true);
         return policy;
     }
 
     private static bool Update(
-        QuotaPolicy policy, string name = "Gold", QuotaAccountingMode accounting = QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule? scope = null,
-        QuotaEnforcementMode enforcement = QuotaEnforcementMode.BlockNewBackups, int warning = 80, int critical = 90, bool enabled = true) =>
-        policy.Update(name, accounting, scope ?? QuotaScopeRule.All, enforcement, warning, critical, enabled, Later);
+        QuotaPolicy policy, string name = "Gold", QuotaAccountingMode accounting = QuotaAccountingMode.LogicalArtifactBytes,
+        int warning = 80, int critical = 90, bool enabled = true) =>
+        policy.Update(name, accounting, warning, critical, enabled, Later);
 
     private static InvalidManagedServiceRequestException Invalid(Action action) => Assert.Throws<InvalidManagedServiceRequestException>(action);
 
     [Fact]
     public void ANewPolicyStartsAtVersionOneWithUtcTimestampsAndIsNotTheDefault()
     {
-        var policy = new QuotaPolicy(QuotaPolicyId.New(), "gold", "  Gold   Plus ", QuotaAccountingMode.PhysicalReplicaBytes, QuotaScopeRule.All,
-            QuotaEnforcementMode.WarnOnly, 60, 95, false, new DateTimeOffset(2026, 10, 8, 14, 0, 0, TimeSpan.FromHours(2)));
+        var policy = new QuotaPolicy(QuotaPolicyId.New(), "gold", "  Gold   Plus ", QuotaAccountingMode.PhysicalReplicaBytes,
+            60, 95, false, new DateTimeOffset(2026, 10, 8, 14, 0, 0, TimeSpan.FromHours(2)));
 
         Assert.Equal(1, policy.Version);
         Assert.Equal("Gold Plus", policy.Name);
         Assert.Equal("gold plus", policy.NormalizedName);
-        Assert.Equal((QuotaAccountingMode.PhysicalReplicaBytes, QuotaEnforcementMode.WarnOnly, 60, 95, false), (policy.AccountingMode, policy.EnforcementMode, policy.WarningThresholdPercent, policy.CriticalThresholdPercent, policy.Enabled));
+        Assert.Equal((QuotaAccountingMode.PhysicalReplicaBytes, 60, 95, false), (policy.AccountingMode, policy.WarningThresholdPercent, policy.CriticalThresholdPercent, policy.Enabled));
         Assert.False(policy.IsDefault);
         Assert.Equal(Now, policy.CreatedAt);
         Assert.Equal(TimeSpan.Zero, policy.CreatedAt.Offset);
@@ -129,31 +129,21 @@ public sealed class QuotaPolicyTests
     {
         Assert.Equal("accountingMode", Invalid(() => Create(accounting: (QuotaAccountingMode)0)).Field);
         Assert.Equal("accountingMode", Invalid(() => Create(accounting: (QuotaAccountingMode)3)).Field);
-        Assert.Equal("enforcementMode", Invalid(() => Create(enforcement: (QuotaEnforcementMode)0)).Field);
-        Assert.Equal("enforcementMode", Invalid(() => Create(enforcement: (QuotaEnforcementMode)4)).Field);
-    }
-
-    [Fact]
-    public void ANullScopeIsRejected()
-    {
-        var error = Invalid(() => new QuotaPolicy(QuotaPolicyId.New(), "gold", "Gold", QuotaAccountingMode.LogicalArtifactBytes, null!, QuotaEnforcementMode.BlockNewBackups, 80, 90, true, Now));
-        Assert.Equal(("includedStorageScopes", "required"), (error.Field, error.Code));
     }
 
     [Fact]
     public void UpdateWithEveryValueCurrentReturnsFalseAndChangesNothing()
     {
-        var policy = Create(name: "Gold", scope: QuotaScopeRule.FromJson("""[{"kind":"providerType","values":["central","sftp"]}]"""));
+        var policy = Create(name: "Gold");
 
-        var changed = policy.Update(" Gold ", QuotaAccountingMode.LogicalArtifactBytes,
-            QuotaScopeRule.FromJson("""[{"kind":"providerType","values":["sftp","central"]}]"""), QuotaEnforcementMode.BlockNewBackups, 80, 90, true, Later);
+        var changed = policy.Update(" Gold ", QuotaAccountingMode.LogicalArtifactBytes, 80, 90, true, Later);
 
         Assert.False(changed);
         Assert.Equal(1, policy.Version);
         Assert.Equal(Now, policy.UpdatedAt);
     }
 
-    public static TheoryData<string> Changes => ["name", "accounting", "scope", "enforcement", "warning", "critical", "disable"];
+    public static TheoryData<string> Changes => ["name", "accounting", "warning", "critical", "disable"];
 
     [Theory]
     [MemberData(nameof(Changes))]
@@ -164,8 +154,6 @@ public sealed class QuotaPolicyTests
         {
             "name" => Update(policy, name: "Gold 2"),
             "accounting" => Update(policy, accounting: QuotaAccountingMode.PhysicalReplicaBytes),
-            "scope" => Update(policy, scope: QuotaScopeRule.FromJson("""[{"kind":"ownershipType","values":["PlatformManaged"]}]""")),
-            "enforcement" => Update(policy, enforcement: QuotaEnforcementMode.WarnOnly),
             "warning" => Update(policy, warning: 70),
             "critical" => Update(policy, critical: 95),
             _ => Update(policy, enabled: false)
@@ -178,8 +166,6 @@ public sealed class QuotaPolicyTests
         Assert.Equal("gold", policy.Key);
         Assert.Equal(change != "name" ? "Gold" : "Gold 2", policy.Name);
         Assert.Equal(change != "accounting" ? QuotaAccountingMode.LogicalArtifactBytes : QuotaAccountingMode.PhysicalReplicaBytes, policy.AccountingMode);
-        Assert.Equal(change != "enforcement" ? QuotaEnforcementMode.BlockNewBackups : QuotaEnforcementMode.WarnOnly, policy.EnforcementMode);
-        Assert.Equal(change != "scope", policy.IncludedStorageScopes.IncludesEverything);
         Assert.Equal(change == "warning" ? 70 : 80, policy.WarningThresholdPercent);
         Assert.Equal(change == "critical" ? 95 : 90, policy.CriticalThresholdPercent);
         Assert.Equal(change != "disable", policy.Enabled);

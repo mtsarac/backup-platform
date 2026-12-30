@@ -211,31 +211,60 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             var folder = ReadyRestoreSubfolder(request.Clock ?? time, request.DatabaseName);
             var readyRoot = readyRestoreDirectory ?? throw new InvalidOperationException("The agent has no ready restore folder; install the agent again.");
             restoredFolder = Path.Combine(readyRoot, folder);
-            await archives.RestoreAsync(path, readyRoot, false, request.Files?.Paths,
+            await archives.RestoreAsync(path, readyRoot, request.Files?.Paths,
                 new InlineProgress<long>(bytes => progress?.Report(new(RestoreExecutionStage.Restoring, null, bytes, null, clock.GetUtcNow()))), deadline.Token,
                 folder).ConfigureAwait(false);
             return new(DatabaseRestoreStatus.Succeeded, null, DatabaseRestoreTargetState.Online, "Restored", started, clock.GetUtcNow(), started, clock.GetUtcNow(), [],
                 [new BackupWarning("ready-restore", restoredFolder)]);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or OperationCanceledException or InvalidOperationException or PlatformNotSupportedException or AggregateException or System.Text.Json.JsonException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or OperationCanceledException or InvalidOperationException or PlatformNotSupportedException or System.IO.InvalidDataException or System.Text.Json.JsonException)
         {
             var cancelled = error is OperationCanceledException && cancellationToken.IsCancellationRequested;
-            var rootError = error is AggregateException aggregate ? aggregate.InnerExceptions.FirstOrDefault() ?? error : error;
             var (kind, reason, cause) = cancelled
                 ? (RestoreFailureKind.Cancelled, "cancelled", BackupFailureCause.Unclassified)
-                : RestoreFailureOf(rootError);
-            var message = "File restore did not complete; inspect retained rollback data if rollback was incomplete.";
-            if (restoredFolder is not null && Directory.Exists(restoredFolder))
-            {
-                try { Directory.Delete(restoredFolder, recursive: true); }
-                catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
-                {
-                    message += $" The ready folder '{restoredFolder}' could not be removed.";
-                }
-            }
+                : RestoreFailureOf(error);
+            var message = "File restore did not complete." + CleanupRestoredFolder(restoredFolder);
             return new(cancelled ? DatabaseRestoreStatus.Cancelled : DatabaseRestoreStatus.Failed,
                 new(kind, RestoreExecutionStage.Restoring, reason, message, cause),
-                error is AggregateException ? DatabaseRestoreTargetState.Unknown : DatabaseRestoreTargetState.NotModified, null, started, clock.GetUtcNow(), started, null, [], []);
+                DatabaseRestoreTargetState.NotModified, null, started, clock.GetUtcNow(), started, null, [], []);
+        }
+        catch
+        {
+            _ = CleanupRestoredFolder(restoredFolder);
+            throw;
+        }
+    }
+
+    private static string CleanupRestoredFolder(string? folder)
+    {
+        if (folder is null || !Directory.Exists(folder)) return string.Empty;
+        try
+        {
+            MakeRestoredFoldersWritable(folder);
+            Directory.Delete(folder, recursive: true);
+            return string.Empty;
+        }
+        catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+        {
+            return $" The ready folder '{folder}' could not be removed.";
+        }
+    }
+
+    private static void MakeRestoredFoldersWritable(string folder)
+    {
+        var pending = new Stack<string>();
+        pending.Push(folder);
+        while (pending.TryPop(out var current))
+        {
+            var attributes = File.GetAttributes(current);
+            if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
+            if (OperatingSystem.IsWindows())
+            {
+                if ((attributes & FileAttributes.ReadOnly) != 0) File.SetAttributes(current, attributes & ~FileAttributes.ReadOnly);
+            }
+            else File.SetUnixFileMode(current, File.GetUnixFileMode(current) | UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            foreach (var child in new DirectoryInfo(current).EnumerateDirectories())
+                if ((child.Attributes & FileAttributes.ReparsePoint) == 0) pending.Push(child.FullName);
         }
     }
 

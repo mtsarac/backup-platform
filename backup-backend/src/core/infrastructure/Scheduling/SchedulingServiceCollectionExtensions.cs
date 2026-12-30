@@ -1,19 +1,13 @@
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Infrastructure.Backups;
-using BackupPlatform.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Npgsql;
-using Quartz;
 
 namespace BackupPlatform.Infrastructure.Scheduling;
 
 public static class SchedulingServiceCollectionExtensions
 {
-    public const string QuartzSchema = "quartz";
-
     public static IServiceCollection AddBackupScheduling(this IServiceCollection services)
     {
         services.TryAddSingleton(provider =>
@@ -25,35 +19,7 @@ public static class SchedulingServiceCollectionExtensions
         services.AddScoped<IBackupScheduleStore, PostgreSqlBackupScheduleStore>();
         services.AddScoped<IBackupSchedulePlatformStore, PostgreSqlBackupSchedulePlatformStore>();
         services.AddScoped<BackupScheduleService>();
-        services.AddQuartz(quartz =>
-        {
-            quartz.ConfigureScheduler(scheduler =>
-            {
-                scheduler.InstanceName = "BackupPlatformScheduler";
-                scheduler.GenerateInstanceId = true;
-            });
-            quartz.UseDefaultThreadPool(4);
-            quartz.UsePersistentStore(store =>
-            {
-                store.UsePostgres(source => source.DataSourceFactory = provider => NpgsqlDataSource.Create(ConnectionString(provider)));
-                store.ConfigureStore(options =>
-                {
-                    options.TablePrefix = QuartzSchema + ".qrtz_";
-                    options.MisfireThreshold = TimeSpan.FromSeconds(10);
-                    options.StoreJobDataAsStrings = true;
-                });
-                store.UseClustering(cluster => cluster.CheckinInterval = TimeSpan.FromSeconds(10));
-            });
-        });
-        services.AddSingleton<IBackupScheduleCoordinator, QuartzBackupScheduleCoordinator>();
-        services.AddSingleton<BackupSchedulerRuntime>();
-        services.AddHostedService(provider => provider.GetRequiredService<BackupSchedulerRuntime>());
+        services.AddHostedService<BackupSchedulerRuntime>();
         return services;
-    }
-
-    private static string ConnectionString(IServiceProvider provider)
-    {
-        using var context = PlatformOperationsDbContext.Create(provider.GetRequiredService<DbContextOptions<PlatformDbContext>>());
-        return context.Database.GetConnectionString() ?? throw new InvalidOperationException("The platform database connection string is required by the scheduler.");
     }
 }

@@ -74,9 +74,9 @@ describe('platform mutations', () => {
     vi.mocked(api.updatePlatformConnection).mockResolvedValue(connection)
     const { wrapper, keys } = setup()
     const { result } = renderHook(() => usePlatformConnectionOps(), { wrapper })
-    result.current.update.mutate({ connection, input: { quotaScope: 'managed' } })
+    result.current.update.mutate({ connection, input: { name: 'Yeni' } })
     await waitFor(() => expect(keys().length).toBeGreaterThanOrEqual(7))
-    expect(api.updatePlatformConnection).toHaveBeenCalledWith('conn-local', { quotaScope: 'managed' })
+    expect(api.updatePlatformConnection).toHaveBeenCalledWith('conn-local', { name: 'Yeni' })
     expect(keys()).toEqual(expect.arrayContaining([
       ['platform', 'storage-connections', 'list'],
       ['platform', 'storage-connections', 'tenant'],

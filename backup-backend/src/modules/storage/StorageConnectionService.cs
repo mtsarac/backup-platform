@@ -12,10 +12,10 @@ using Microsoft.Extensions.Logging;
 namespace BackupPlatform.Storage;
 
 public sealed record CreateStorageConnectionCommand(
-    string? ProviderType, string? Name, string? Ownership, string? QuotaScope,
+    string? ProviderType, string? Name, string? Ownership,
     IReadOnlyDictionary<string, string>? Configuration, IReadOnlyDictionary<string, string>? Secret);
 
-public sealed record UpdateStorageConnectionCommand(string? Name, string? QuotaScope, IReadOnlyDictionary<string, string>? Configuration);
+public sealed record UpdateStorageConnectionCommand(string? Name, IReadOnlyDictionary<string, string>? Configuration);
 
 public sealed record StorageResult<T>(StorageConnectionOutcome Outcome, T? Value = default, string? Code = null) where T : class
 {
@@ -84,12 +84,6 @@ public sealed class StorageConnectionService(
         string name;
         try { name = StorageConnection.Names(command.Name).Display; }
         catch (ArgumentException) { throw new InvalidStorageConnectionException("name", string.IsNullOrWhiteSpace(command.Name) ? "required" : "invalid_value"); }
-        string? quotaScope = null;
-        if (command.QuotaScope is not null)
-        {
-            if (!scope.IsPlatform) throw new InvalidStorageConnectionException("quotaScope", "not_allowed");
-            quotaScope = ValidateQuotaScope(command.QuotaScope);
-        }
         var configuration = ValidateConfiguration(descriptor, command.Configuration);
         await VerifyLocalAgentAsync(tenantId, descriptor.ProviderType, configuration, cancellationToken);
         var secret = command.Secret is { Count: > 0 } || descriptor.ProviderType == StorageProviderTypes.Sftp
@@ -103,7 +97,7 @@ public sealed class StorageConnectionService(
             configuration["reauthorizationRequired"] = "true";
         var now = time.GetUtcNow();
         var id = Guid.NewGuid();
-        var connection = new StorageConnection(id, tenantId, name, descriptor.ProviderType, ownership, quotaScope, configuration, isDefault: false, now);
+        var connection = new StorageConnection(id, tenantId, name, descriptor.ProviderType, ownership, configuration, isDefault: false, now);
         string? reference = null;
         if (secret is not null)
         {
@@ -141,16 +135,7 @@ public sealed class StorageConnectionService(
         }
         var descriptor = catalog.Find(record.Connection.ProviderType);
         var permissions = PermissionsFor(scope, record.Connection, descriptor);
-        if (command.QuotaScope is not null && !scope.IsPlatform)
-        {
-            throw new InvalidStorageConnectionException("quotaScope", "not_allowed");
-        }
-        var changesDefinition = command.Name is not null || command.Configuration is not null;
-        if (changesDefinition && !permissions.CanEdit)
-        {
-            return new(StorageConnectionOutcome.Rejected, Code: Refusal(scope));
-        }
-        if (command.QuotaScope is not null && !permissions.CanSetQuotaScope)
+        if ((command.Name is not null || command.Configuration is not null) && !permissions.CanEdit)
         {
             return new(StorageConnectionOutcome.Rejected, Code: Refusal(scope));
         }
@@ -160,7 +145,6 @@ public sealed class StorageConnectionService(
             try { newName = StorageConnection.Names(command.Name).Display; }
             catch (ArgumentException) { throw new InvalidStorageConnectionException("name", string.IsNullOrWhiteSpace(command.Name) ? "required" : "invalid_value"); }
         }
-        var newScope = command.QuotaScope is null ? null : ValidateQuotaScope(command.QuotaScope);
         var newConfiguration = command.Configuration is null || descriptor is null ? null : ValidateConfiguration(descriptor, command.Configuration);
         if (command.Configuration is not null && descriptor is null)
         {
@@ -209,19 +193,7 @@ public sealed class StorageConnectionService(
                 details["changed"] = changed;
                 audit.Add(new StorageAuditEntry(StorageConnectionAuditActions.Updated, details));
             }
-            var quotaChanged = false;
-            if (newScope is not null)
-            {
-                var previous = connection.QuotaScope;
-                if (connection.ChangeQuotaScope(newScope, now))
-                {
-                    quotaChanged = true;
-                    var details = Details(connection);
-                    details["previousQuotaScope"] = previous;
-                    audit.Add(new StorageAuditEntry(StorageConnectionAuditActions.QuotaScopeChanged, details));
-                }
-            }
-            return audit.Count == 0 ? StorageMutationResult.NoChange : new StorageMutationResult(true, audit, quotaChanged);
+            return audit.Count == 0 ? StorageMutationResult.NoChange : new StorageMutationResult(true, audit);
         }, new StorageActor(actorId, scope.ActorKind), time.GetUtcNow(), cancellationToken);
         return Map(scope, result);
     }
@@ -502,14 +474,14 @@ public sealed class StorageConnectionService(
     {
         if (!scope.CanManage)
         {
-            return new(false, false, false, false, false, false);
+            return new(false, false, false, false, false);
         }
         var hasSecretFields = descriptor is { IsAvailable: true, SecretFields.Count: > 0 };
         var testable = descriptor is { IsAvailable: true };
         var platformManaged = connection.Ownership == StorageOwnership.PlatformManaged;
         return scope.IsPlatform
-            ? new(CanEdit: platformManaged, CanSetQuotaScope: true, CanToggle: true, CanDelete: platformManaged, CanManageSecret: platformManaged && hasSecretFields, CanTest: platformManaged && testable)
-            : new(CanEdit: !platformManaged, CanSetQuotaScope: false, CanToggle: !platformManaged, CanDelete: !platformManaged && !connection.AdministrativelyDisabled, CanManageSecret: !platformManaged && hasSecretFields, CanTest: !platformManaged && testable);
+            ? new(CanEdit: platformManaged, CanToggle: true, CanDelete: platformManaged, CanManageSecret: platformManaged && hasSecretFields, CanTest: platformManaged && testable)
+            : new(CanEdit: !platformManaged, CanToggle: !platformManaged, CanDelete: !platformManaged && !connection.AdministrativelyDisabled, CanManageSecret: !platformManaged && hasSecretFields, CanTest: !platformManaged && testable);
     }
 
     public StorageConnectionView ToView(StorageScope scope, StorageConnectionRecord record)
@@ -522,7 +494,7 @@ public sealed class StorageConnectionService(
         return new StorageConnectionView(
             connection.Id, connection.TenantId.Value, scope.IsPlatform ? record.TenantName : null, connection.Name, connection.ProviderType,
             descriptor?.DisplayName ?? connection.ProviderType, descriptor?.Availability ?? StorageProviderAvailability.Planned, connection.Ownership,
-            connection.QuotaScope, connection.Enabled, connection.IsDefault, EffectiveCapabilities(connection, descriptor), connection.Configuration, connection.HasSecret,
+            connection.Enabled, connection.IsDefault, EffectiveCapabilities(connection, descriptor), connection.Configuration, connection.HasSecret,
             connection.SecretFieldNames, connection.SecretUpdatedAt, lastTest, record.ReplicaCount, record.StoredBytes, connection.CreatedAt, connection.UpdatedAt,
             connection.StateChangedAt, PermissionsFor(scope, connection, descriptor), connection.AdministrativelyDisabled, connection.EffectiveEnabled);
     }
@@ -586,13 +558,6 @@ public sealed class StorageConnectionService(
             rejection = scope.IsPlatform ? StorageRejections.TenantManagedProvider : StorageRejections.PlatformManagedProvider;
         }
         return ownership;
-    }
-
-    private static string ValidateQuotaScope(string value)
-    {
-        var label = value.Trim();
-        if (!StorageQuotaScopes.IsValid(label)) throw new InvalidStorageConnectionException("quotaScope", "invalid_value");
-        return label;
     }
 
     public static Dictionary<string, string> ValidateConfiguration(StorageProviderDescriptor descriptor, IReadOnlyDictionary<string, string>? values)
@@ -672,7 +637,6 @@ public sealed class StorageConnectionService(
         ["name"] = connection.Name,
         ["providerType"] = connection.ProviderType,
         ["ownership"] = connection.Ownership.ToString(),
-        ["quotaScope"] = connection.QuotaScope,
         ["enabled"] = connection.Enabled,
         ["administrativelyDisabled"] = connection.AdministrativelyDisabled,
         ["effectiveEnabled"] = connection.EffectiveEnabled

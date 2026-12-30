@@ -278,7 +278,7 @@ public sealed class CentralStorageCapacityTests : IDisposable
         var client = new CentralStorageCapacityClient(options, new FixedStorages(Provider(areaRoot)),
             queryCapacity: path => { probed.Add(path); return (1000, 400, 600); });
         var connection = new StorageConnection(Guid.NewGuid(), tenant, "Central", "central",
-            StorageOwnership.PlatformManaged, StorageQuotaScopes.Managed, new Dictionary<string, string>(), true, DateTimeOffset.UtcNow);
+            StorageOwnership.PlatformManaged, new Dictionary<string, string>(), true, DateTimeOffset.UtcNow);
 
         var capacity = await client.QueryCapacityAsync(connection, CancellationToken.None);
 

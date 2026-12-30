@@ -43,23 +43,11 @@ public static class StorageProviderTypes
             || value.Length >= 3 && char.IsAsciiLetter(value[0]) && value[1] == ':' && value[2] is '\\' or '/');
 }
 
-public static class StorageQuotaScopes
-{
-    public const string Managed = "managed";
-    public const string Tenant = "tenant";
-    public const int MaximumLength = 64;
-
-    public static string DefaultFor(StorageOwnership ownership) => ownership == StorageOwnership.PlatformManaged ? Managed : Tenant;
-
-    public static bool IsValid(string? value) =>
-        value is { Length: >= 1 and <= MaximumLength } && value.All(character => character is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-') && value[0] != '-' && value[^1] != '-';
-}
-
-public sealed record DefaultStorageConnection(string ProviderType, string Name, StorageOwnership Ownership, string QuotaScope);
+public sealed record DefaultStorageConnection(string ProviderType, string Name, StorageOwnership Ownership);
 
 public static class StorageConnectionDefaults
 {
-    public static readonly DefaultStorageConnection Central = new(StorageProviderTypes.Central, "Managed Storage", StorageOwnership.PlatformManaged, StorageQuotaScopes.Managed);
+    public static readonly DefaultStorageConnection Central = new(StorageProviderTypes.Central, "Managed Storage", StorageOwnership.PlatformManaged);
 
     public static IReadOnlyList<DefaultStorageConnection> All { get; } = [Central];
 
@@ -80,21 +68,18 @@ public sealed class StorageConnection : ITenantOwned
         Name = null!;
         NormalizedName = null!;
         ProviderType = null!;
-        QuotaScope = null!;
         Configuration = NoConfiguration;
         SecretFieldNames = [];
     }
 
     public StorageConnection(
-        Guid id, TenantId tenantId, string name, string providerType, StorageOwnership ownership, string? quotaScope,
+        Guid id, TenantId tenantId, string name, string providerType, StorageOwnership ownership,
         IReadOnlyDictionary<string, string>? configuration, bool isDefault, DateTimeOffset now)
     {
         BackupGuard.Id(id);
         ArgumentNullException.ThrowIfNull(tenantId);
         if (!StorageProviderTypes.IsValid(providerType)) throw new ArgumentException("Invalid storage provider type.", nameof(providerType));
         if (!Enum.IsDefined(ownership)) throw new ArgumentException("Unknown storage ownership.", nameof(ownership));
-        var label = quotaScope ?? StorageQuotaScopes.DefaultFor(ownership);
-        if (!StorageQuotaScopes.IsValid(label)) throw new ArgumentException("Invalid quota scope.", nameof(quotaScope));
         var (display, normalized) = Names(name);
         Id = id;
         TenantId = tenantId;
@@ -102,7 +87,6 @@ public sealed class StorageConnection : ITenantOwned
         NormalizedName = normalized;
         ProviderType = providerType;
         Ownership = ownership;
-        QuotaScope = label;
         Configuration = Snapshot(configuration);
         SecretFieldNames = [];
         Enabled = true;
@@ -117,7 +101,6 @@ public sealed class StorageConnection : ITenantOwned
     public string NormalizedName { get; private set; }
     public string ProviderType { get; private set; }
     public StorageOwnership Ownership { get; private set; }
-    public string QuotaScope { get; private set; }
     public bool Enabled { get; private set; }
     public bool AdministrativelyDisabled { get; private set; }
     public bool EffectiveEnabled => Enabled && !AdministrativelyDisabled;
@@ -161,15 +144,6 @@ public sealed class StorageConnection : ITenantOwned
         if (next.Count == Configuration.Count && next.All(pair => Configuration.TryGetValue(pair.Key, out var current) && current == pair.Value)) return false;
         Configuration = next;
         InvalidateTest();
-        Touch(now);
-        return true;
-    }
-
-    public bool ChangeQuotaScope(string quotaScope, DateTimeOffset now)
-    {
-        if (!StorageQuotaScopes.IsValid(quotaScope)) throw new ArgumentException("Invalid quota scope.", nameof(quotaScope));
-        if (string.Equals(QuotaScope, quotaScope, StringComparison.Ordinal)) return false;
-        QuotaScope = quotaScope;
         Touch(now);
         return true;
     }

@@ -98,7 +98,7 @@ public static class RestoreInputValidation
     {
         var options = new RestoreOptions(!verification && (request?.TerminateActiveConnections ?? false), request?.VerifyChecksum ?? true, request?.VerifyBackup ?? true)
         {
-            Files = request?.Files is { } files ? new FileRestorePolicy { Paths = files.Paths, RelativeDirectory = files.RelativeDirectory } : null
+            Files = request?.Files is { } files ? new FileRestorePolicy { Paths = files.Paths } : null
         };
         try { options.Files?.Validate(); }
         catch (ArgumentException) { throw new InvalidRestoreRequestException("options.files"); }

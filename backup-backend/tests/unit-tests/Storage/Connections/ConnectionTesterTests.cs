@@ -93,7 +93,7 @@ public sealed class ConnectionTesterTests : IDisposable
     }
 
     private StorageConnection Connection() =>
-        new(Guid.NewGuid(), _tenant, "Managed Storage", StorageProviderTypes.Central, StorageOwnership.PlatformManaged, null, null, isDefault: true, Now);
+        new(Guid.NewGuid(), _tenant, "Managed Storage", StorageProviderTypes.Central, StorageOwnership.PlatformManaged, null, isDefault: true, Now);
 
     private CentralStorageProvider RealProvider(string? root = null) => new(new CentralStorageOptions(root ?? _root, "scope"));
 
@@ -212,7 +212,7 @@ public sealed class ConnectionTesterTests : IDisposable
     public async Task AnSftpHostKeyMismatchAndARejectedLoginAreDifferentCodesAndNeitherRepeatsTheProvidersInnerError(StorageFailureKind kind, string code)
     {
         var provider = new ScriptedProvider([StorageCapabilityIds.Delete]) { OnPut = _ => throw new StorageException(kind, "SFTP failed.", new InvalidOperationException("password=hunter2 key=-----BEGIN")) };
-        var connection = new StorageConnection(Guid.NewGuid(), _tenant, "Sftp", StorageProviderTypes.Sftp, StorageOwnership.TenantManaged, null, null, true, Now);
+        var connection = new StorageConnection(Guid.NewGuid(), _tenant, "Sftp", StorageProviderTypes.Sftp, StorageOwnership.TenantManaged, null, true, Now);
 
         var result = await new SftpConnectionTester((_, _) => provider).TestAsync(connection, _secrets, CancellationToken.None);
 
@@ -319,7 +319,7 @@ public sealed class ConnectionTesterTests : IDisposable
     public async Task AgentSideStorageIsNotTestableAndNeverSucceeds(string providerType)
     {
         var tester = new AgentSideConnectionTester(providerType);
-        var connection = new StorageConnection(Guid.NewGuid(), _tenant, "Local", providerType, StorageOwnership.TenantManaged, null, null, true, Now);
+        var connection = new StorageConnection(Guid.NewGuid(), _tenant, "Local", providerType, StorageOwnership.TenantManaged, null, true, Now);
 
         var result = await tester.TestAsync(connection, _secrets, CancellationToken.None);
 

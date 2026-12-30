@@ -56,7 +56,7 @@ internal static class SftpConnectionRules
         IReadOnlyList<string>? fieldNames = null)
     {
         var candidate = new StorageConnection(source.Id, source.TenantId, source.Name, source.ProviderType, source.Ownership,
-            source.QuotaScope, configuration, source.IsDefault, source.CreatedAt);
+            configuration, source.IsDefault, source.CreatedAt);
         if ((secretReference ?? source.SecretReference) is { } reference)
             candidate.AttachSecret(reference, fieldNames ?? source.SecretFieldNames, source.SecretUpdatedAt ?? source.CreatedAt);
         return candidate;

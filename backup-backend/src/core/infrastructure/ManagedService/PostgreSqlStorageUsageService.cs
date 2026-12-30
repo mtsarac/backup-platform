@@ -134,9 +134,9 @@ public sealed class PostgreSqlStorageUsageService(
     private static TenantStorageUsageListItem ResolveStanding(Standing row, QuotaPolicy defaultPolicy, DateTimeOffset now)
     {
         var entitlement = TenantEntitlement.Resolve(row.TenantId, row.Subscription, row.Plan, now);
-        var policy = (row.PlanPolicy ?? defaultPolicy).ForPackage(entitlement.StorageLimit is { IsUnlimited: false });
+        var policy = row.PlanPolicy ?? defaultPolicy;
         var stored = row.Usage;
-        var usageCurrent = stored is not null && new UsageRow(stored.UsedBytes, stored.ReservedBytes, stored.PolicyId, stored.PolicyVersion, stored.AccountingMode, stored.CalculatedAt, stored.Revision, stored.PackageEnforced).IsComputedUnder(policy);
+        var usageCurrent = stored is not null && new UsageRow(stored.UsedBytes, stored.ReservedBytes, stored.PolicyId, stored.PolicyVersion, stored.AccountingMode, stored.CalculatedAt, stored.Revision).IsComputedUnder(policy);
         var quota = TenantQuotaStatus.Resolve(entitlement, policy, stored?.UsedBytes ?? 0, stored?.ReservedBytes ?? 0, stored?.CalculatedAt ?? default) with
         {
             Plan = row.Plan is { } plan ? new TenantPlanSummary(plan.Name, plan.IsSystem, plan.SystemKey, row.Subscription!.EndsAt) : null

@@ -275,7 +275,7 @@ class Lab:
         return {"agentId": agent, "databaseName": "smblab", "mode": "NewDatabase",
                 "target": {"host": "localhost", "port": None, "integratedSecurity": True, "databaseCredentialReference": None,
                            "encrypt": False, "trustServerCertificate": False},
-                "options": {"files": {"relativeDirectory": directory}}}
+                "options": {"files": {}}}
 
 
 def start_lab(lab, record, criterion="C1"):

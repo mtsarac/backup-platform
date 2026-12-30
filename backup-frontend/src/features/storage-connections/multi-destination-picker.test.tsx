@@ -64,7 +64,6 @@ const dummyConnections: ConnectionView[] = [
     providerDisplayName: 'Local (Agent diski)',
     availability: 'Available',
     ownership: 'TenantManaged',
-    quotaScope: 'Default',
     enabled: true,
     administrativelyDisabled: false,
     effectiveEnabled: true,
@@ -80,7 +79,7 @@ const dummyConnections: ConnectionView[] = [
     createdAt: '',
     updatedAt: '',
     stateChangedAt: null,
-    permissions: { canEdit: true, canSetQuotaScope: false, canToggle: true, canDelete: false, canManageSecret: false, canTest: false }
+    permissions: { canEdit: true, canToggle: true, canDelete: false, canManageSecret: false, canTest: false }
   },
   {
     id: 'conn-sftp-1',
@@ -91,7 +90,6 @@ const dummyConnections: ConnectionView[] = [
     providerDisplayName: 'SFTP',
     availability: 'Available',
     ownership: 'TenantManaged',
-    quotaScope: 'Default',
     enabled: true,
     administrativelyDisabled: false,
     effectiveEnabled: true,
@@ -107,7 +105,7 @@ const dummyConnections: ConnectionView[] = [
     createdAt: '',
     updatedAt: '',
     stateChangedAt: null,
-    permissions: { canEdit: true, canSetQuotaScope: false, canToggle: true, canDelete: true, canManageSecret: true, canTest: true }
+    permissions: { canEdit: true, canToggle: true, canDelete: true, canManageSecret: true, canTest: true }
   }
 ]
 

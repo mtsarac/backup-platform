@@ -11,8 +11,8 @@ public sealed class StorageConnectionTests
 
     private static StorageConnection Create(
         string name = "Archive", string providerType = "fake", StorageOwnership ownership = StorageOwnership.TenantManaged,
-        string? quotaScope = null, IReadOnlyDictionary<string, string>? configuration = null) =>
-        new(Guid.NewGuid(), TenantId.New(), name, providerType, ownership, quotaScope, configuration, isDefault: false, T0);
+        IReadOnlyDictionary<string, string>? configuration = null) =>
+        new(Guid.NewGuid(), TenantId.New(), name, providerType, ownership, configuration, isDefault: false, T0);
 
 
     [Fact]
@@ -71,55 +71,15 @@ public sealed class StorageConnectionTests
         Assert.False(StorageProviderTypes.IsValid(null));
     }
 
-    [Theory]
-    [InlineData("managed", true)]
-    [InlineData("tenant", true)]
-    [InlineData("gold-tier-2", true)]
-    [InlineData("9", true)]
-    [InlineData("", false)]
-    [InlineData("Managed", false)]
-    [InlineData("-x", false)]
-    [InlineData("x-", false)]
-    [InlineData("a b", false)]
-    [InlineData("a_b", false)]
-    public void QuotaScopeGrammarMatchesTheSelectorLabelRule(string value, bool valid)
-    {
-        Assert.Equal(valid, StorageQuotaScopes.IsValid(value));
-    }
-
-    [Fact]
-    public void QuotaScopeLengthIsBoundedAt64AndNullIsInvalid()
-    {
-        Assert.True(StorageQuotaScopes.IsValid(new string('a', 64)));
-        Assert.False(StorageQuotaScopes.IsValid(new string('a', 65)));
-        Assert.False(StorageQuotaScopes.IsValid(null));
-    }
-
-    [Theory]
-    [InlineData(StorageOwnership.PlatformManaged, "managed")]
-    [InlineData(StorageOwnership.TenantManaged, "tenant")]
-    public void QuotaScopeDefaultsFromOwnershipWhenNotGiven(StorageOwnership ownership, string expected)
-    {
-        Assert.Equal(expected, StorageQuotaScopes.DefaultFor(ownership));
-        Assert.Equal(expected, Create(ownership: ownership).QuotaScope);
-    }
-
-    [Fact]
-    public void ExplicitQuotaScopeOverridesTheOwnershipDefault()
-    {
-        Assert.Equal("gold", Create(ownership: StorageOwnership.PlatformManaged, quotaScope: "gold").QuotaScope);
-    }
-
     [Fact]
     public void InvalidConstructorArgumentsAreRejected()
     {
         var tenant = TenantId.New();
 
-        Assert.Throws<ArgumentException>(() => new StorageConnection(Guid.Empty, tenant, "x", "fake", StorageOwnership.TenantManaged, null, null, false, T0));
-        Assert.Throws<ArgumentNullException>(() => new StorageConnection(Guid.NewGuid(), null!, "x", "fake", StorageOwnership.TenantManaged, null, null, false, T0));
-        Assert.Throws<ArgumentException>(() => new StorageConnection(Guid.NewGuid(), tenant, "x", "Bad Type", StorageOwnership.TenantManaged, null, null, false, T0));
-        Assert.Throws<ArgumentException>(() => new StorageConnection(Guid.NewGuid(), tenant, "x", "fake", (StorageOwnership)99, null, null, false, T0));
-        Assert.Throws<ArgumentException>(() => new StorageConnection(Guid.NewGuid(), tenant, "x", "fake", StorageOwnership.TenantManaged, "Bad Scope", null, false, T0));
+        Assert.Throws<ArgumentException>(() => new StorageConnection(Guid.Empty, tenant, "x", "fake", StorageOwnership.TenantManaged, null, false, T0));
+        Assert.Throws<ArgumentNullException>(() => new StorageConnection(Guid.NewGuid(), null!, "x", "fake", StorageOwnership.TenantManaged, null, false, T0));
+        Assert.Throws<ArgumentException>(() => new StorageConnection(Guid.NewGuid(), tenant, "x", "Bad Type", StorageOwnership.TenantManaged, null, false, T0));
+        Assert.Throws<ArgumentException>(() => new StorageConnection(Guid.NewGuid(), tenant, "x", "fake", (StorageOwnership)99, null, false, T0));
     }
 
 
@@ -292,30 +252,6 @@ public sealed class StorageConnectionTests
     }
 
     [Fact]
-    public void ChangeQuotaScopeReportsChangeOnlyWhenTheLabelDiffers()
-    {
-        var connection = Create(quotaScope: "tenant");
-
-        Assert.False(connection.ChangeQuotaScope("tenant", T1));
-        Assert.Equal(T0, connection.UpdatedAt);
-
-        Assert.True(connection.ChangeQuotaScope("gold", T1));
-        Assert.Equal("gold", connection.QuotaScope);
-        Assert.Equal(T1, connection.UpdatedAt);
-    }
-
-    [Fact]
-    public void ChangeQuotaScopeRejectsAnInvalidLabelWithoutChangingAnything()
-    {
-        var connection = Create(quotaScope: "tenant");
-
-        Assert.Throws<ArgumentException>(() => connection.ChangeQuotaScope("Not Valid", T1));
-
-        Assert.Equal("tenant", connection.QuotaScope);
-        Assert.Equal(T0, connection.UpdatedAt);
-    }
-
-    [Fact]
     public void SetEnabledToTheCurrentValueChangesNothingAndLeavesStateChangedAtUnset()
     {
         var connection = Create();
@@ -345,12 +281,11 @@ public sealed class StorageConnectionTests
     }
 
     [Fact]
-    public void RenameReconfigureAndQuotaChangesNeverTouchStateChangedAt()
+    public void RenameAndReconfigureNeverTouchStateChangedAt()
     {
         var connection = Create();
 
         connection.Rename("Other", T1);
-        connection.ChangeQuotaScope("gold", T1);
         connection.Reconfigure(new Dictionary<string, string> { ["a"] = "1" }, T1);
 
         Assert.Null(connection.StateChangedAt);
@@ -501,8 +436,8 @@ public sealed class StorageConnectionTests
     [Fact]
     public void TheOnlyDefaultConnectionIsCentralAndPlatformManaged()
     {
-        Assert.Equal(("central", "Managed Storage", StorageOwnership.PlatformManaged, "managed"),
-            (StorageConnectionDefaults.Central.ProviderType, StorageConnectionDefaults.Central.Name, StorageConnectionDefaults.Central.Ownership, StorageConnectionDefaults.Central.QuotaScope));
+        Assert.Equal(("central", "Managed Storage", StorageOwnership.PlatformManaged),
+            (StorageConnectionDefaults.Central.ProviderType, StorageConnectionDefaults.Central.Name, StorageConnectionDefaults.Central.Ownership));
         Assert.Equal([StorageConnectionDefaults.Central], StorageConnectionDefaults.All);
     }
 
@@ -523,13 +458,11 @@ public sealed class StorageConnectionTests
 
         Assert.False(connection.Rename(" Archive ", T1));
         Assert.False(connection.Reconfigure(null, T1));
-        Assert.False(connection.ChangeQuotaScope("tenant", T1));
         Assert.False(connection.SetEnabled(false, T1));
 
         Assert.Equal(disabledAt, connection.UpdatedAt);
         Assert.Equal(disabledAt, connection.StateChangedAt);
         Assert.Equal("Archive", connection.Name);
-        Assert.Equal("tenant", connection.QuotaScope);
         Assert.Empty(connection.Configuration);
         Assert.False(connection.Enabled);
     }

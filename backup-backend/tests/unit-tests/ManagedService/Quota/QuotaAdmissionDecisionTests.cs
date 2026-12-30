@@ -13,8 +13,8 @@ public sealed class QuotaAdmissionDecisionTests
     private static readonly DateTimeOffset Now = new(2026, 10, 8, 12, 0, 0, TimeSpan.Zero);
     private static readonly TenantId Tenant = TenantId.New();
 
-    private static QuotaPolicy Policy(QuotaEnforcementMode enforcement = QuotaEnforcementMode.BlockNewBackups, int warning = 80, int critical = 90) =>
-        new(QuotaPolicyId.New(), "test", "Test", QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, enforcement, warning, critical, true, Now);
+    private static QuotaPolicy Policy(int warning = 80, int critical = 90) =>
+        new(QuotaPolicyId.New(), "test", "Test", QuotaAccountingMode.LogicalArtifactBytes, warning, critical, true, Now);
 
     private static Plan PlanOf(long? limit) => new(PlanId.New(), "Plan", limit, null, true, Now);
 
@@ -35,8 +35,8 @@ public sealed class QuotaAdmissionDecisionTests
 
     private static TenantEntitlement Active(long? planLimit = Limit, StorageLimitOverride? limitOverride = null) => Entitlement("active", PlanOf(planLimit), limitOverride);
 
-    private static QuotaAdmissionDecision Decide(long used, long reserved = 0, long estimate = 0, QuotaEnforcementMode enforcement = QuotaEnforcementMode.BlockNewBackups, TenantEntitlement? entitlement = null) =>
-        QuotaAdmissionDecision.Decide(entitlement ?? Active(), Policy(enforcement), used, reserved, estimate);
+    private static QuotaAdmissionDecision Decide(long used, long reserved = 0, long estimate = 0, TenantEntitlement? entitlement = null) =>
+        QuotaAdmissionDecision.Decide(entitlement ?? Active(), Policy(), used, reserved, estimate);
 
     [Fact]
     public void TheDenialCodesAgreeWithTheDomainAndTheEntitlement()
@@ -133,20 +133,9 @@ public sealed class QuotaAdmissionDecisionTests
     }
 
     [Theory]
-    [InlineData(QuotaEnforcementMode.WarnOnly, QuotaState.OverQuota)]
-    [InlineData(QuotaEnforcementMode.None, QuotaState.Unlimited)]
-    public void NonBlockingEnforcementNeverDeniesAndReportsItsOwnState(QuotaEnforcementMode enforcement, QuotaState state)
-    {
-        var decision = Decide(used: 3 * Limit, reserved: Limit, estimate: Limit, enforcement: enforcement);
-        Assert.True(decision.Allowed);
-        Assert.Null(decision.DenialCode);
-        Assert.Equal(state, decision.State);
-    }
-
-    [Theory]
     [InlineData("override-unlimited")]
     [InlineData("plan-unlimited")]
-    public void AnUnlimitedTenantIsAlwaysAllowedEvenWhenBlockingIsOn(string kind)
+    public void AnUnlimitedTenantIsAlwaysAllowed(string kind)
     {
         var entitlement = kind == "override-unlimited" ? Active(Limit, StorageLimitOverride.Unlimited) : Active(null);
         var decision = Decide(used: long.MaxValue, reserved: long.MaxValue, estimate: long.MaxValue, entitlement: entitlement);
@@ -168,13 +157,10 @@ public sealed class QuotaAdmissionDecisionTests
         Assert.Equal("subscription_required", decision.DenialCode);
     }
 
-    [Theory]
-    [InlineData(QuotaEnforcementMode.BlockNewBackups)]
-    [InlineData(QuotaEnforcementMode.WarnOnly)]
-    [InlineData(QuotaEnforcementMode.None)]
-    public void TheSubscriptionIsCheckedBeforeAnyQuotaMode(QuotaEnforcementMode enforcement)
+    [Fact]
+    public void TheSubscriptionIsCheckedBeforeQuota()
     {
-        var decision = Decide(used: 5 * Limit, enforcement: enforcement, entitlement: Entitlement("suspended", PlanOf(Limit)));
+        var decision = Decide(used: 5 * Limit, entitlement: Entitlement("suspended", PlanOf(Limit)));
         Assert.False(decision.Allowed);
         Assert.Equal("subscription_required", decision.DenialCode);
     }
@@ -228,8 +214,8 @@ public sealed class TenantQuotaStatusTests
     private static readonly DateTimeOffset Now = new(2026, 10, 8, 12, 0, 0, TimeSpan.Zero);
     private static readonly TenantId Tenant = TenantId.New();
 
-    private static QuotaPolicy Policy(QuotaEnforcementMode enforcement = QuotaEnforcementMode.BlockNewBackups) =>
-        new(QuotaPolicyId.New(), "status-policy", "Status", QuotaAccountingMode.PhysicalReplicaBytes, QuotaScopeRule.All, enforcement, 70, 85, true, Now);
+    private static QuotaPolicy Policy() =>
+        new(QuotaPolicyId.New(), "status-policy", "Status", QuotaAccountingMode.PhysicalReplicaBytes, 70, 85, true, Now);
 
     private static TenantEntitlement Active(long? limit, StorageLimitOverride? limitOverride = null)
     {
@@ -249,7 +235,7 @@ public sealed class TenantQuotaStatusTests
         Assert.Equal(((long?)Limit, false), (status.LimitBytes, status.IsUnlimited));
         Assert.Equal((600_000_000L, 150_000_000L, (long?)250_000_000), (status.UsedBytes, status.ReservedBytes, status.RemainingBytes));
         Assert.Equal(QuotaState.Warning, status.State);
-        Assert.Equal((70, 85, QuotaAccountingMode.PhysicalReplicaBytes, QuotaEnforcementMode.BlockNewBackups), (status.WarningThresholdPercent, status.CriticalThresholdPercent, status.AccountingMode, status.EnforcementMode));
+        Assert.Equal((70, 85, QuotaAccountingMode.PhysicalReplicaBytes), (status.WarningThresholdPercent, status.CriticalThresholdPercent, status.AccountingMode));
         Assert.Equal((policy.Id, "status-policy", 1, Now), (status.PolicyId, status.PolicyKey, status.PolicyVersion, status.UsageCalculatedAt));
         Assert.True(status.NewBackupsAllowed);
         Assert.Null(status.DenialCode);
@@ -284,26 +270,6 @@ public sealed class TenantQuotaStatusTests
         Assert.Null(status.LimitBytes);
         Assert.Null(status.RemainingBytes);
         Assert.Equal(QuotaState.Unlimited, status.State);
-        Assert.True(status.NewBackupsAllowed);
-    }
-
-    [Fact]
-    public void WarnOnlyShowsOverQuotaButStillAllowsNewBackups()
-    {
-        var status = TenantQuotaStatus.Resolve(Active(Limit), Policy(QuotaEnforcementMode.WarnOnly), 2 * Limit, 0, Now);
-        Assert.Equal(QuotaState.OverQuota, status.State);
-        Assert.Equal(0L, status.RemainingBytes);
-        Assert.True(status.NewBackupsAllowed);
-        Assert.Null(status.DenialCode);
-    }
-
-    [Fact]
-    public void EnforcementNoneReportsUnlimitedStateButKeepsTheLimitAndRemaining()
-    {
-        var status = TenantQuotaStatus.Resolve(Active(Limit), Policy(QuotaEnforcementMode.None), 400_000_000, 0, Now);
-        Assert.Equal(QuotaState.Unlimited, status.State);
-        Assert.Equal((long?)Limit, status.LimitBytes);
-        Assert.Equal((long?)600_000_000, status.RemainingBytes);
         Assert.True(status.NewBackupsAllowed);
     }
 

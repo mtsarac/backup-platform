@@ -33,7 +33,7 @@ public sealed class ScheduleRaceTests(PostgreSqlFixture fixture) : IClassFixture
     }
 
     [Fact]
-    public async Task AQuartzRefireStormWithDriftingClocksStillCreatesOneRun()
+    public async Task ConcurrentEvaluationsWithDriftingClocksStillCreateOneRun()
     {
         var agent = await _kit.Runs.AddAgentAsync();
         await _kit.SeenAsync(agent, H(1, 10));
@@ -48,7 +48,7 @@ public sealed class ScheduleRaceTests(PostgreSqlFixture fixture) : IClassFixture
     }
 
     [Fact]
-    public async Task ASweepAReconciliationAndAWakeUpRacingOnTheSameJobCreateOneRun()
+    public async Task TwoSweepsRacingOnTheSameJobCreateOneRun()
     {
         var agent = await _kit.Runs.AddAgentAsync();
         await _kit.SeenAsync(agent, H(1, 1));
@@ -56,15 +56,10 @@ public sealed class ScheduleRaceTests(PostgreSqlFixture fixture) : IClassFixture
         {
             var job = await _kit.AddJobAsync(agent, overlap: BackupOverlapPolicy.Queue);
             var clock = new MutableClock(H(1, 1));
-            var sweeping = _kit.Service(clock);
-            var reconciling = _kit.Service(clock);
-            var woken = _kit.Service(clock);
-
-            await Task.WhenAll(
-                Task.Run(() => sweeping.SweepAsync(default)),
-                Task.Run(() => reconciling.ReconcileAsync(default)),
-                Task.Run(() => woken.EvaluateAsync(job.TenantId, job.Id, default)),
+            var reports = await Task.WhenAll(
+                Task.Run(() => _kit.Service(clock).SweepAsync(default)),
                 Task.Run(() => _kit.Service(clock).SweepAsync(default)));
+            Assert.All(reports, report => Assert.Empty(report.Errors));
 
             var run = Assert.Single(await _kit.RunsOfAsync(job));
             Assert.Equal(H(1), run.ScheduledOccurrence);
@@ -73,7 +68,7 @@ public sealed class ScheduleRaceTests(PostgreSqlFixture fixture) : IClassFixture
     }
 
     [Fact]
-    public async Task AScheduleEditRacingAWakeUpEitherRunsTheOldOccurrenceOnceOrNeverAndNeverReplaysThePast()
+    public async Task AScheduleEditRacingEvaluationEitherRunsTheOldOccurrenceOnceOrNeverAndNeverReplaysThePast()
     {
         var agent = await _kit.Runs.AddAgentAsync();
         await _kit.SeenAsync(agent, H(1, 5));
@@ -112,7 +107,7 @@ public sealed class ScheduleRaceTests(PostgreSqlFixture fixture) : IClassFixture
     }
 
     [Fact]
-    public async Task ADisableRacingAWakeUpEitherCreatesTheRunBeforeOrRecordsJobDisabledAndNothingStartsAfter()
+    public async Task ADisableRacingEvaluationEitherCreatesTheRunBeforeOrRecordsJobDisabledAndNothingStartsAfter()
     {
         var agent = await _kit.Runs.AddAgentAsync();
         await _kit.SeenAsync(agent, H(1, 5));

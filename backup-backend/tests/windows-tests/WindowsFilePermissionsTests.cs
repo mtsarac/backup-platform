@@ -43,7 +43,7 @@ public sealed class WindowsFilePermissionsTests
             var (manifest, archivePath) = await provider.CreateBackupAsync(new(source, ["**"], []), staging, null, default);
             Assert.All(manifest.Files, entry => Assert.NotNull(entry.WindowsAccessControl));
 
-            await provider.RestoreAsync(archivePath, target, false, null, null, default);
+            await provider.RestoreAsync(archivePath, target, null, null, default);
 
             foreach (var entry in manifest.Files)
             {

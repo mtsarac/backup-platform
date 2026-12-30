@@ -100,9 +100,8 @@ public sealed class CentralUploadSessionStore(DbContextOptions<PlatformDbContext
         if (!await TenantUsageEngine.LockTenantAsync(context, command.TenantId, cancellationToken)) return refused;
         if (await TenantUsageEngine.ReleaseStaleReservationsAsync(context, command.TenantId, command.Now, cancellationToken) > 0)
             await TenantUsageEngine.RefreshReservedAsync(context, command.TenantId, cancellationToken);
-        var policy = await TenantUsageEngine.ResolvePolicyAsync(context, command.TenantId, cancellationToken);
         var entitlement = await PostgreSqlTenantEntitlementReader.ResolveAsync(context, command.TenantId, command.Now, cancellationToken);
-        if (!policy.IncludedStorageScopes.IncludesEverything || entitlement.DenialCode(EntitlementOperation.StartNewBackupRun) is not null
+        if (entitlement.DenialCode(EntitlementOperation.StartNewBackupRun) is not null
             || entitlement.StorageLimit is null) return refused;
         if (entitlement.StorageLimit.Value.IsUnlimited)
         {
@@ -116,7 +115,6 @@ public sealed class CentralUploadSessionStore(DbContextOptions<PlatformDbContext
         {
             if (await context.QuotaReservations.AsNoTracking().AnyAsync(row => row.RunId == run.Id
                 && row.TenantId == command.TenantId && EF.Property<bool>(row, "TrackingOnly"), cancellationToken)) return refused;
-            if (policy.EnforcementMode != QuotaEnforcementMode.BlockNewBackups) return refused;
             var (granted, _) = await PostgreSqlBackupAdmissionPolicy.AdjustQuotaReservationAsync(context, command.TenantId, run,
                 command.AttemptId, totalSizeBytes, command.Now, cancellationToken);
             if (!granted) return new(CentralUploadOpen.QuotaExceeded);
@@ -189,13 +187,11 @@ public sealed class CentralUploadSessionStore(DbContextOptions<PlatformDbContext
         if (run is null || run.CurrentAttempt.Id != command.AttemptId || run.CurrentAttempt.Status != BackupStatus.Running
             || !run.CurrentAttempt.HasLease(command.LeaseToken, command.Now)) return false;
         if (!await TenantUsageEngine.LockTenantAsync(context, command.TenantId, cancellationToken)) return false;
-        var policy = await TenantUsageEngine.ResolvePolicyAsync(context, command.TenantId, cancellationToken);
         var entitlement = await PostgreSqlTenantEntitlementReader.ResolveAsync(context, command.TenantId, command.Now, cancellationToken);
-        if (!policy.IncludedStorageScopes.IncludesEverything || entitlement.DenialCode(EntitlementOperation.StartNewBackupRun) is not null
+        if (entitlement.DenialCode(EntitlementOperation.StartNewBackupRun) is not null
             || entitlement.StorageLimit is null) return false;
-        if (!entitlement.StorageLimit.Value.IsUnlimited && (policy.EnforcementMode != QuotaEnforcementMode.BlockNewBackups
-            || await context.QuotaReservations.AsNoTracking().AnyAsync(row => row.RunId == run.Id
-                && row.TenantId == command.TenantId && EF.Property<bool>(row, "TrackingOnly"), cancellationToken))) return false;
+        if (!entitlement.StorageLimit.Value.IsUnlimited && await context.QuotaReservations.AsNoTracking().AnyAsync(row => row.RunId == run.Id
+            && row.TenantId == command.TenantId && EF.Property<bool>(row, "TrackingOnly"), cancellationToken)) return false;
         var maximum = await TenantUsageEngine.ReadRunMaxArtifactBytesAsync(context, run, command.Now, cancellationToken);
         if (maximum is { } limit && bytesWritten > limit) return false;
         var state = publishing ? "Publishing" : "Open";

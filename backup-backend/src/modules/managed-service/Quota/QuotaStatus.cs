@@ -7,9 +7,9 @@ namespace BackupPlatform.ManagedService.Quota;
 public static class QuotaStateResolver
 {
     public static QuotaState Resolve(
-        EffectiveStorageLimit? limit, QuotaEnforcementMode enforcement, int warningPercent, int criticalPercent, long usedBytes, long reservedBytes)
+        EffectiveStorageLimit? limit, int warningPercent, int criticalPercent, long usedBytes, long reservedBytes)
     {
-        if (limit is not { IsUnlimited: false, Bytes: { } limitBytes } || enforcement == QuotaEnforcementMode.None)
+        if (limit is not { IsUnlimited: false, Bytes: { } limitBytes })
         {
             return QuotaState.Unlimited;
         }
@@ -43,12 +43,12 @@ public sealed record QuotaAdmissionDecision(bool Allowed, string? DenialCode, Qu
     {
         ArgumentNullException.ThrowIfNull(entitlement);
         ArgumentNullException.ThrowIfNull(policy);
-        var state = QuotaStateResolver.Resolve(entitlement.StorageLimit, policy.EnforcementMode, policy.WarningThresholdPercent, policy.CriticalThresholdPercent, usedBytes, reservedBytes);
+        var state = QuotaStateResolver.Resolve(entitlement.StorageLimit, policy.WarningThresholdPercent, policy.CriticalThresholdPercent, usedBytes, reservedBytes);
         if (entitlement.DenialCode(EntitlementOperation.StartNewBackupRun) is { } subscriptionCode)
         {
             return new QuotaAdmissionDecision(false, subscriptionCode, state);
         }
-        if (policy.EnforcementMode != QuotaEnforcementMode.BlockNewBackups || state == QuotaState.Unlimited)
+        if (state == QuotaState.Unlimited)
         {
             return new QuotaAdmissionDecision(true, null, state);
         }
@@ -65,22 +65,21 @@ public sealed record TenantPlanSummary(string Name, bool IsSystem, string? Syste
 
 public sealed record TenantQuotaStatus(
     TenantId TenantId, EntitlementStatus EntitlementStatus, long? LimitBytes, bool IsUnlimited, long UsedBytes, long ReservedBytes, long? RemainingBytes,
-    QuotaState State, int WarningThresholdPercent, int CriticalThresholdPercent, QuotaAccountingMode AccountingMode, QuotaEnforcementMode EnforcementMode,
-    QuotaPolicyId PolicyId, string PolicyKey, int PolicyVersion, DateTimeOffset UsageCalculatedAt, bool NewBackupsAllowed, string? DenialCode,
-    QuotaScopeRule IncludedStorageScopes)
+    QuotaState State, int WarningThresholdPercent, int CriticalThresholdPercent, QuotaAccountingMode AccountingMode,
+    QuotaPolicyId PolicyId, string PolicyKey, int PolicyVersion, DateTimeOffset UsageCalculatedAt, bool NewBackupsAllowed, string? DenialCode)
 {
     public TenantPlanSummary? Plan { get; init; }
 
     public static TenantQuotaStatus Resolve(TenantEntitlement entitlement, QuotaPolicy policy, long usedBytes, long reservedBytes, DateTimeOffset calculatedAt)
     {
         var limit = entitlement.StorageLimit;
-        var state = QuotaStateResolver.Resolve(limit, policy.EnforcementMode, policy.WarningThresholdPercent, policy.CriticalThresholdPercent, usedBytes, reservedBytes);
+        var state = QuotaStateResolver.Resolve(limit, policy.WarningThresholdPercent, policy.CriticalThresholdPercent, usedBytes, reservedBytes);
         var admission = QuotaAdmissionDecision.Decide(entitlement, policy, usedBytes, reservedBytes, 0);
         var limitBytes = limit is { IsUnlimited: false } ? limit.Value.Bytes : null;
         long? remaining = limitBytes is { } bytes ? Math.Max(0, bytes - QuotaStateResolver.Committed(usedBytes, reservedBytes)) : null;
         return new TenantQuotaStatus(
             entitlement.TenantId, entitlement.Status, limitBytes, limit is { IsUnlimited: true }, usedBytes, reservedBytes, remaining, state,
-            policy.WarningThresholdPercent, policy.CriticalThresholdPercent, policy.AccountingMode, policy.EnforcementMode,
-            policy.Id, policy.Key, policy.Version, calculatedAt, admission.Allowed, admission.DenialCode, policy.IncludedStorageScopes);
+            policy.WarningThresholdPercent, policy.CriticalThresholdPercent, policy.AccountingMode,
+            policy.Id, policy.Key, policy.Version, calculatedAt, admission.Allowed, admission.DenialCode);
     }
 }

@@ -57,12 +57,8 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
 
         var artifact = await context.BackupArtifacts.AsNoTracking().Include(a => a.Replicas)
             .SingleAsync(a => a.TenantId == operation.TenantId && a.Id == operation.ArtifactId, cancellationToken);
-        var connection = operation.StorageConnectionId == Guid.Empty
-            ? null
-            : await context.StorageConnections.AsNoTracking()
-                .SingleOrDefaultAsync(c => c.TenantId == operation.TenantId && c.Id == operation.StorageConnectionId, cancellationToken);
         return await PostgreSqlBackupAdmissionPolicy.AdmitReplicaRepairAsync(
-            context, operation.TenantId, artifact, operation.StorageProvider, operation.StorageConnectionId, connection, now, cancellationToken, reserveOn: operation);
+            context, operation.TenantId, artifact, now, cancellationToken, reserveOn: operation);
     }
 
     internal static ReplicaRepairAdmissionResult Denied(BackupAdmissionDecision decision) =>

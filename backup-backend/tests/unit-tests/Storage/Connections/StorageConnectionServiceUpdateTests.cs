@@ -8,8 +8,8 @@ public sealed class StorageConnectionServiceUpdateTests
 {
     private readonly ServiceHarness _h = new();
 
-    private static UpdateStorageConnectionCommand Update(string? name = null, string? quotaScope = null, IReadOnlyDictionary<string, string>? configuration = null) =>
-        new(name, quotaScope, configuration);
+    private static UpdateStorageConnectionCommand Update(string? name = null, IReadOnlyDictionary<string, string>? configuration = null) =>
+        new(name, configuration);
 
     private Task<StorageResult<StorageConnectionView>> TenantUpdate(Guid id, UpdateStorageConnectionCommand command) =>
         _h.Service.UpdateAsync(_h.TenantScope(), id, command, _h.Actor, CancellationToken.None);
@@ -22,22 +22,22 @@ public sealed class StorageConnectionServiceUpdateTests
 
 
     private static StorageConnection Connection(string providerType, StorageOwnership ownership) =>
-        new(Guid.NewGuid(), TenantId.New(), "c", providerType, ownership, null, null, false, ServiceHarness.Start);
+        new(Guid.NewGuid(), TenantId.New(), "c", providerType, ownership, null, false, ServiceHarness.Start);
 
     private static StorageConnectionPermissions Permissions(StorageScope scope, StorageOwnership ownership, StorageProviderDescriptor? descriptor) =>
         StorageConnectionService.PermissionsFor(scope, Connection(descriptor?.ProviderType ?? "unknown", ownership), descriptor);
 
-    private static readonly StorageConnectionPermissions None = new(false, false, false, false, false, false);
+    private static readonly StorageConnectionPermissions None = new(false, false, false, false, false);
 
     public static IEnumerable<object[]> PermissionCases()
     {
         var tenant = StorageScope.Tenant(TenantId.New(), true);
-        yield return [tenant, StorageOwnership.TenantManaged, TestProviders.FakeDescriptor, new StorageConnectionPermissions(true, false, true, true, true, true)];
-        yield return [tenant, StorageOwnership.TenantManaged, TestProviders.PlainDescriptor, new StorageConnectionPermissions(true, false, true, true, false, true)];
+        yield return [tenant, StorageOwnership.TenantManaged, TestProviders.FakeDescriptor, new StorageConnectionPermissions(true, true, true, true, true)];
+        yield return [tenant, StorageOwnership.TenantManaged, TestProviders.PlainDescriptor, new StorageConnectionPermissions(true, true, true, false, true)];
         yield return [tenant, StorageOwnership.PlatformManaged, TestProviders.PlatformOnlyDescriptor, None];
-        yield return [StorageScope.Platform, StorageOwnership.PlatformManaged, TestProviders.PlatformOnlyDescriptor, new StorageConnectionPermissions(true, true, true, true, true, true)];
-        yield return [StorageScope.Platform, StorageOwnership.PlatformManaged, BuiltInStorageProviders.Central, new StorageConnectionPermissions(true, true, true, true, false, true)];
-        yield return [StorageScope.Platform, StorageOwnership.TenantManaged, TestProviders.FakeDescriptor, new StorageConnectionPermissions(false, true, true, false, false, false)];
+        yield return [StorageScope.Platform, StorageOwnership.PlatformManaged, TestProviders.PlatformOnlyDescriptor, new StorageConnectionPermissions(true, true, true, true, true)];
+        yield return [StorageScope.Platform, StorageOwnership.PlatformManaged, BuiltInStorageProviders.Central, new StorageConnectionPermissions(true, true, true, false, true)];
+        yield return [StorageScope.Platform, StorageOwnership.TenantManaged, TestProviders.FakeDescriptor, new StorageConnectionPermissions(false, true, false, false, false)];
         yield return [StorageScope.Tenant(TenantId.New(), false), StorageOwnership.TenantManaged, TestProviders.FakeDescriptor, None];
         yield return [new StorageScope(null, false), StorageOwnership.PlatformManaged, TestProviders.PlatformOnlyDescriptor, None];
     }
@@ -83,7 +83,6 @@ public sealed class StorageConnectionServiceUpdateTests
         var audit = Assert.Single(_h.Store.Audit);
         Assert.Equal(StorageConnectionAuditActions.Updated, audit.Action);
         Assert.Equal(new[] { "name", "configuration", "configuration.host", "configuration.port" }, Assert.IsAssignableFrom<IEnumerable<string>>(audit.Details["changed"]));
-        Assert.False(audit.AffectsQuota);
     }
 
     [Fact]
@@ -172,99 +171,6 @@ public sealed class StorageConnectionServiceUpdateTests
     }
 
     [Fact]
-    public async Task PlatformCanSetTheQuotaScopeOfATenantManagedConnectionAndItIsAuditedAsAffectingQuota()
-    {
-        var connection = SeedFake();
-
-        var result = await PlatformUpdate(connection.Id, Update(quotaScope: "  gold  "));
-
-        Assert.Equal(StorageConnectionOutcome.Changed, result.Outcome);
-        Assert.Equal("gold", result.Value!.QuotaScope);
-        var audit = Assert.Single(_h.Store.Audit);
-        Assert.Equal(StorageConnectionAuditActions.QuotaScopeChanged, audit.Action);
-        Assert.Equal("tenant", audit.Details["previousQuotaScope"]);
-        Assert.Equal("gold", audit.Details["quotaScope"]);
-        Assert.True(audit.AffectsQuota);
-    }
-
-    [Fact]
-    public async Task QuotaScopeUpdateWithTheSameLabelIsUnchanged()
-    {
-        var connection = SeedFake();
-
-        var result = await PlatformUpdate(connection.Id, Update(quotaScope: "tenant"));
-
-        Assert.Equal(StorageConnectionOutcome.Unchanged, result.Outcome);
-        Assert.Empty(_h.Store.Audit);
-    }
-
-    [Fact]
-    public async Task InvalidQuotaScopeLabelIsRefused()
-    {
-        var connection = SeedFake();
-
-        var exception = await Assert.ThrowsAsync<InvalidStorageConnectionException>(() => PlatformUpdate(connection.Id, Update(quotaScope: "Not Valid")));
-
-        Assert.Equal(("quotaScope", "invalid_value"), (exception.Field, exception.Code));
-        Assert.Equal("tenant", connection.QuotaScope);
-    }
-
-    [Fact]
-    public async Task TenantSettingTheQuotaScopeIsNotAllowedEvenOnItsOwnConnectionAndBeforeAnyPermissionCheck()
-    {
-        var own = SeedFake();
-        var managed = _h.Seed(TestProviders.PlatformOnly, StorageOwnership.PlatformManaged, "Managed");
-
-        var onOwn = await Assert.ThrowsAsync<InvalidStorageConnectionException>(() => TenantUpdate(own.Id, Update(quotaScope: "gold")));
-        var onManaged = await Assert.ThrowsAsync<InvalidStorageConnectionException>(() => TenantUpdate(managed.Id, Update("X", "gold")));
-
-        Assert.Equal(("quotaScope", "not_allowed"), (onOwn.Field, onOwn.Code));
-        Assert.Equal(("quotaScope", "not_allowed"), (onManaged.Field, onManaged.Code));
-        Assert.Equal("tenant", own.QuotaScope);
-        Assert.Equal("managed", managed.QuotaScope);
-    }
-
-    [Fact]
-    public async Task APlatformUpdateOfTenantOwnedDefinitionRejectsTheWholeRequestEvenWhenItAlsoCarriesAnAllowedQuotaScope()
-    {
-        var connection = SeedFake("Archive");
-
-        var result = await PlatformUpdate(connection.Id, Update("Renamed", "gold"));
-
-        Assert.Equal((StorageConnectionOutcome.Rejected, StorageRejections.TenantManaged), (result.Outcome, result.Code));
-        Assert.Equal("Archive", connection.Name);
-        Assert.Equal("tenant", connection.QuotaScope);
-        Assert.Empty(_h.Store.Audit);
-    }
-
-    [Fact]
-    public async Task PlatformRenamingAndRescopingAPlatformConnectionWritesTwoAuditEntriesAndFlagsQuotaOnce()
-    {
-        var connection = _h.Seed(TestProviders.PlatformOnly, StorageOwnership.PlatformManaged, "Managed");
-
-        var result = await PlatformUpdate(connection.Id, Update("Managed 2", "gold"));
-
-        Assert.Equal(StorageConnectionOutcome.Changed, result.Outcome);
-        Assert.Equal([StorageConnectionAuditActions.Updated, StorageConnectionAuditActions.QuotaScopeChanged], _h.Store.Audit.Select(item => item.Action));
-        Assert.All(_h.Store.Audit, item => Assert.True(item.AffectsQuota));
-    }
-
-    [Fact]
-    public async Task RenamingAlonePlatformSideDoesNotFlagQuotaAndRescopingAloneEmitsNoUpdatedEntry()
-    {
-        var connection = _h.Seed(TestProviders.PlatformOnly, StorageOwnership.PlatformManaged, "Managed");
-
-        await PlatformUpdate(connection.Id, Update("Managed 2"));
-        var renameAudit = Assert.Single(_h.Store.Audit);
-        _h.Store.Audit.Clear();
-        await PlatformUpdate(connection.Id, Update(quotaScope: "gold"));
-        var rescopeAudit = Assert.Single(_h.Store.Audit);
-
-        Assert.Equal((StorageConnectionAuditActions.Updated, false), (renameAudit.Action, renameAudit.AffectsQuota));
-        Assert.Equal((StorageConnectionAuditActions.QuotaScopeChanged, true), (rescopeAudit.Action, rescopeAudit.AffectsQuota));
-    }
-
-    [Fact]
     public async Task ViewerScopeCannotChangeAnything()
     {
         var connection = SeedFake("Archive");
@@ -306,7 +212,6 @@ public sealed class StorageConnectionServiceUpdateTests
         Assert.Equal(ServiceHarness.Start.AddMinutes(7), second.Value!.StateChangedAt);
         var audit = Assert.Single(_h.Store.Audit);
         Assert.Equal(StorageConnectionAuditActions.Disabled, audit.Action);
-        Assert.False(audit.AffectsQuota);
     }
 
     [Fact]

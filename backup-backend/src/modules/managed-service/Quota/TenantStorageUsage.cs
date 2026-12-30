@@ -18,7 +18,6 @@ public sealed class TenantStorageUsage : ITenantOwned
     public QuotaAccountingMode AccountingMode { get; private set; }
     public QuotaPolicyId PolicyId { get; private set; }
     public int PolicyVersion { get; private set; }
-    public bool PackageEnforced { get; private set; }
     public long Revision { get; private set; }
 }
 

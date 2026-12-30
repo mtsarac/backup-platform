@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Backups;
-using BackupPlatform.IntegrationTests.Scheduling;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Xunit.Abstractions;
@@ -70,7 +69,6 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
         Assert.Equal(runs.Count, occurrences.Count(o => o.Outcome == BackupOccurrenceOutcome.RunCreated));
         Assert.Equal(runs.Count(r => Status(r) == "Succeeded"), await sql.FullBackupCountAsync());
         Assert.Equal(runs.Count(r => Status(r) == "Succeeded"), Directory.GetFiles(host.StorageDirectory, "*", SearchOption.AllDirectories).Length);
-        Assert.Empty(await QuartzNode.WakeUpsAsync(database, jobId));
         output.WriteLine("Scheduled smoke: occurrence {0:O}, run created {1:F1}s later by the scheduler, claimed by the real Agent.Host, MSSQL full backup Succeeded " +
             "(attempt trigger Scheduled), SHA256 source==artifact==replica; {2} run(s), {3} SQL backup(s).", occurrence, delay, runs.Count, await sql.FullBackupCountAsync());
     }
@@ -95,11 +93,9 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
             var created = await CreateJobAsync(tenant, agent, MsSqlManualAgentSmokeTests.Configuration(sql, sql.DatabaseName),
                 new { cronExpression = "*/15 * * * * *", timeZone = "UTC", missedRunGraceSeconds = 300 }, "Skip");
             jobId = created.GetProperty("id").GetGuid();
-            Assert.Single(await QuartzNode.WakeUpsAsync(database, jobId));
             shutdownAt = DateTimeOffset.UtcNow;
         }
         Assert.Equal(0, await RunCountAsync(jobId));
-        Assert.Single(await QuartzNode.WakeUpsAsync(database, jobId));
 
         await Task.Delay(TimeSpan.FromSeconds(32));
         var restartAt = DateTimeOffset.UtcNow;
