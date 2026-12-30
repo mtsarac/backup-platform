@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useUrlParams, oneOf, dayParam, pageParam, pageSizeParam, PAGE_SIZES, LIST_PAGE_SIZE } from './url-params'
 import type { SortDirection, SortState } from '@/components/data/data-list'
 
@@ -12,6 +13,7 @@ export interface ListConfig<K extends string = string, F extends Record<string, 
   pageSize?: number
   pageSizes?: readonly number[]
   pageKey?: string
+  local?: boolean
   pageSizeParam?: string
   paramPrefix?: string
 }
@@ -56,7 +58,20 @@ export function parseListState<K extends string, F extends Record<string, Filter
 }
 
 export function useListState<const F extends Record<string, FilterSpec> = Record<never, FilterSpec>, K extends string = string>(config: ListConfig<K, F>): ListState<K, F> {
-  const { get, update: write } = useUrlParams()
+  const { get: urlGet, update: urlWrite } = useUrlParams()
+  const [localParams, setLocalParams] = useState<Record<string, string>>({})
+  const get = (name: string) => config.local ? localParams[name] ?? '' : urlGet(name)
+  const write = (changes: Record<string, string | number | undefined>, options?: { replace?: boolean }) => {
+    if (!config.local) { urlWrite(changes, options); return }
+    setLocalParams(current => {
+      const next = { ...current }
+      for (const [key, value] of Object.entries(changes)) {
+        if (value === undefined || value === '') delete next[key]
+        else next[key] = String(value)
+      }
+      return next
+    })
+  }
   const pageKey = config.pageKey ?? 'page'
   const page = pageParam(get(pageKey))
   const update = (changes: Record<string, string | number>, options?: { replace?: boolean }) => write({ [pageKey]: '', ...changes }, options)
