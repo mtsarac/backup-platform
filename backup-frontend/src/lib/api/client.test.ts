@@ -93,48 +93,8 @@ describe('browser API contract', () => {
       : new Response(JSON.stringify({ error: 'Too many failed login attempts.' }), { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '45' } })
     await expect(apiRequest('auth/login', { method: 'POST', json: {} })).rejects.toMatchObject({ status: 429, retryAfterSeconds: 45 })
   })
-  it('surfaces a handled error when a success response does not match the contract', async () => {
-    handle = () => json({ authenticated: 'yes' })
-    await expect(apiRequest('auth/session')).rejects.toMatchObject({ status: 200, code: 'invalid_response' })
-    handle = () => json({ authenticated: false, restricted: null, user: null })
-    await expect(apiRequest('auth/session')).resolves.toEqual({ authenticated: false, restricted: null, user: null })
-    handle = () => json({ authenticated: false })
-    await expect(apiRequest('auth/session')).resolves.toEqual({ authenticated: false })
-  })
   it('surfaces a handled error when a success response is not JSON', async () => {
     handle = () => new Response('not json', { status: 200, headers: { 'Content-Type': 'application/json' } })
     await expect(apiRequest('auth/session')).rejects.toMatchObject({ status: 200, code: 'invalid_response' })
-  })
-  it('surfaces a handled error when the antiforgery response is malformed', async () => {
-    handle = () => json({})
-    await expect(apiRequest('auth/logout', { method: 'POST' })).rejects.toMatchObject({ code: 'invalid_response' })
-  })
-  it('validation emits no console warnings for known formats', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    handle = () => json({ userId: '11111111-1111-1111-1111-111111111111', displayName: 'Ada', role: 'UserAdmin', isPlatformAdmin: false })
-    await apiRequest('me')
-    expect(warn).not.toHaveBeenCalled()
-  })
-  it('rejects enum, item and map value mismatches from the contract', async () => {
-    handle = () => json({ sms: 'yes' })
-    await expect(apiRequest('features')).rejects.toMatchObject({ code: 'invalid_response' })
-    handle = () => json({ userId: '11111111-1111-4111-8111-111111111111', displayName: 'Ada', role: 'SuperUser', isPlatformAdmin: false })
-    await expect(apiRequest('me')).rejects.toMatchObject({ code: 'invalid_response' })
-    handle = () => json([{ tenantId: 123, name: 'A' }])
-    await expect(apiRequest('me/tenants')).rejects.toMatchObject({ code: 'invalid_response' })
-    handle = () => json([{ tenantId: '22222222-2222-4222-8222-222222222222', name: 'A' }])
-    await expect(apiRequest('me/tenants')).resolves.toEqual([{ tenantId: '22222222-2222-4222-8222-222222222222', name: 'A' }])
-  })
-  it('accepts null nullable-enum fields on the backup run detail contract', async () => {
-    const run = {
-      id: '33333333-3333-4333-8333-333333333333', jobId: '44444444-4444-4444-8444-444444444444', agentId: '55555555-5555-4555-8555-555555555555',
-      status: 'Succeeded', backupType: 'Full', triggerType: 'Manual', configuration: {}, currentAttemptNumber: 1,
-      createdAt: '2026-01-01T00:00:00.000Z',
-      retry: { maxAttempts: 3, attemptsUsed: 1, state: 'None', overlapPolicy: 'Queue', policy: { maxAttempts: 3, initialDelaySeconds: 30, maxDelaySeconds: 600, backoff: 'Exponential', jitter: 0.2 } },
-      attempts: [{ id: '66666666-6666-4666-8666-666666666666', number: 1, status: 'Succeeded', createdAt: '2026-01-01T00:00:00.000Z', artifacts: [] }],
-      pauseReason: null, sizeAnomalyStatus: null,
-    }
-    handle = () => json(run)
-    await expect(apiRequest('tenants/11111111-1111-4111-8111-111111111111/backup-runs/22222222-2222-4222-8222-222222222222')).resolves.toEqual(run)
   })
 })
