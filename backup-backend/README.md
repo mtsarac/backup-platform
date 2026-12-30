@@ -18,15 +18,16 @@ src/
     domain/          Entities and rules, no framework dependencies
     application/     Use cases and ports
     contracts/       DTOs shared by the API and the agent
+    encryption/      Encryption formats and recovery helpers
     infrastructure/  EF Core, PostgreSQL, migrations
-  modules/           Backend features: agents, audit, backups, identity,
-                     managed-service, notifications, scheduling, storage, tenancy
+  modules/           Backend features: agents, identity, managed-service,
+                     notifications, storage, tenancy
   providers/
-    backup/          mssql, postgresql, file-system
-    storage/         central, local, sftp, google-drive, s3, smb
-    secret/          data-protection (encrypted in the platform database)
-  agent/             core, transport, platform-windows, platform-linux
-tests/               unit, architecture, agent, integration, windows
+    backup/          abstractions, file-system, mssql, postgresql
+    storage/         abstractions, central, local, sftp, google-drive, s3, smb
+    secret/          abstractions, data-protection (encrypted in the platform database)
+  agent/             core, transport, direct-download, platform-windows, platform-linux
+tests/               unit, architecture, agent, integration, windows, windows-test-probe
 deploy/              Agent installers and release README files
 ```
 
@@ -49,7 +50,7 @@ A finite storage package is a hard limit across every destination. The quota pol
 
 Central storage areas are registered at runtime by a platform administrator and every workspace is bound to one area; see [central storage](../README.md#operations). Each tenant's folder under its area is named by its scope: `AllTenants` (true by default) derives one from the tenant id, and tenants listed in `TenantScopes` keep their configured scope. A configured scope may not be another tenant's id. With AllTenants false and no pinned scope, central uploads fail with a scope-not-configured reason instead of retrying. The storage sweep also covers these tenant directories.
 
-Storage areas are administered by a platform administrator at `GET` and `POST /api/platform/storage/areas`. The process-wide catalog reloads from the database immediately after an area write and every `Storage:Areas:CatalogRefreshSeconds` (default 60).
+Storage areas are administered by a platform administrator at `GET`, `POST`, `PUT` and `DELETE /api/platform/storage/areas`. The process-wide catalog reloads from the database immediately after an area write and every `Storage:Areas:CatalogRefreshSeconds` (default 60).
 
 ### Agent logs
 
@@ -113,7 +114,7 @@ Ordinary retention keeps the latest successful backup of each job that has an av
 
 Archiving also ends the job's unfinished runs in the same transaction: queued, retry-pending and paused runs become `Cancelled` and keep their earlier attempts as history. An attempt already leased or running is not interrupted; if it then fails or is lost, its run ends `Cancelled` instead of scheduling a retry (a success stays a success). Manual retries of an archived job's runs answer `409 retry_not_allowed` (`reason: job_archived`), and nothing of an archived job is dispatched to an agent.
 
-Disabling a job (`POST .../backup-jobs/{jobId}/disable`, `enabled: false` on an update, or revoking its agent) cancels its queued and retry-pending runs in the same transaction; they keep their earlier attempts. Failed runs are not retried while the job is disabled: the claim and the automatic retry scan skip it, and a manual retry answers `409 retry_not_allowed` (`reason: job_disabled`) until the job is enabled again. A run already executing (leased, running or paused) finishes; if it then fails or is lost, its run ends `Cancelled` instead of scheduling a retry.
+Disabling a job (`POST .../backup-jobs/{jobId}/disable`, or revoking its agent) cancels its queued and retry-pending runs in the same transaction; they keep their earlier attempts. Failed runs are not retried while the job is disabled: the claim and the automatic retry scan skip it, and a manual retry answers `409 retry_not_allowed` (`reason: job_disabled`) until the job is enabled again. A run already executing (leased, running or paused) finishes; if it then fails or is lost, its run ends `Cancelled` instead of scheduling a retry.
 
 `GET /api/tenants/{id}/backup-jobs/health-timeline?timeZone=Europe%2FIstanbul` returns `{timeZone, jobs: [{jobId, jobName, days: [{date, status, attemptCount}]}]}` for non-archived jobs in that tenant. The required IANA time zone determines each local calendar day; missing or invalid names return `400`. The 14 days run oldest first through today. `date` is `yyyy-MM-dd`, and `attemptCount` counts backup runs created that day. Status is `NoJob` before the job's local creation date, `NoBackup` for an empty day, `Succeeded` if any run succeeded, `Running` for an active run today when none succeeded, otherwise `Failed`. A successful run takes priority over a running or failed run on the same day.
 
@@ -167,13 +168,12 @@ The cross-site half rests on the browser session cookie: `__Host-BackupPlatform.
 
 ### Engine admission and SQL Server on Linux
 
-A backup run is admitted only if the job's agent reported `<engine>.backup.full` (`mssql`, `postgresql`, `file-system`) as Supported; otherwise the start answers `409 agent_engine_unsupported` and no run is created. A Windows agent always reports SQL Server. A **Linux agent reports SQL Server only with a valid `Mapped` staging area**: `Agent__Backup__Staging__Mapping=Mapped`, an existing, writable `AgentDirectory`, and a `ServerDirectory` (the same directory as the SQL Server process sees it) that differs from it. `SameHost` staging on Linux does not advertise SQL Server. This is capability only; the pre-check at the start of every SQL Server run still proves the login and that the server really sees the staging path (`server-unreachable`, `authentication-failed`, `staging-mapping-mismatch`, ...) and fails the run fast without an artifact.
+A backup run is admitted only if the job's agent reported `<engine>.backup.full` (`mssql`, `postgres`, `file-system`) as Supported; otherwise the start answers `409 agent_engine_unsupported` and no run is created. A Windows agent always reports SQL Server. A **Linux agent reports SQL Server only with a valid `Mapped` staging area**: `Agent__Backup__Staging__Mapping=Mapped`, an existing, writable `AgentDirectory`, and a `ServerDirectory` (the same directory as the SQL Server process sees it) that differs from it. `SameHost` staging on Linux does not advertise SQL Server. This is capability only; the pre-check at the start of every SQL Server run still proves the login and that the server really sees the staging path (`server-unreachable`, `authentication-failed`, `staging-mapping-mismatch`, ...) and fails the run fast without an artifact.
 
 ### Capacity task routing and history
 
 On-prem probes return HTTP 202 with `status: "Pending"` and a task identifier.
-New Agents advertise the `storage.capacity-probe` capability; task envelopes use
-`type: "capacity-probe"`. A Local connection targets its unique configured job
+Task envelopes use `type: "capacity-probe"`. A Local connection targets its unique configured job
 Agent, including jobs using the provider's default connection. Multiple distinct
 job writers are ambiguous and unavailable. Without a job writer, exactly one
 authorized compatible online Agent is required; an offline writer never falls
@@ -264,7 +264,7 @@ Package restore is locked: each project has a committed `packages.lock.json` (en
 
 In the container image `docker-entrypoint.sh` runs the EF migration bundle (`/app/efbundle`) before the API, retrying up to 30 times two seconds apart when `BACKUP_PLATFORM_MIGRATION_CONNECTION_STRING` is set and the bundle exists. If it never succeeds the script exits with status 1 and does not start the API; `EFBUNDLE` points the script at another bundle (`DockerEntrypointTests` uses this). The API itself connects with `BACKUP_PLATFORM_CONNECTION_STRING` as the restricted runtime role and refuses to start when that role is a superuser, inherits BYPASSRLS or DDL rights, owns protected tables, or holds unexpected privileges. It also refuses to start when a mapped table is missing from the inventory or a protected table has row level security disabled, not forced, or without its expected read and write policy. The release archive's backend never migrates by itself, see `deploy/release/README-backend.txt`.
 
-`--bootstrap-user` reads `BACKUP_PLATFORM_BOOTSTRAP_LOGIN`, `BACKUP_PLATFORM_BOOTSTRAP_EMAIL`, `BACKUP_PLATFORM_BOOTSTRAP_PASSWORD`, and `BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME`. It creates a platform administrator without tenant membership and refuses if one already exists. The password is the real sign-in password, must contain 12–1024 characters, and is never printed. Supply it through a protected environment or secret store, not command-line arguments. Other settings are listed in `.env.example`. The .NET tools do not load dotenv files, so export variables or use a secret store.
+`--bootstrap-user` reads `BACKUP_PLATFORM_BOOTSTRAP_LOGIN`, `BACKUP_PLATFORM_BOOTSTRAP_EMAIL`, `BACKUP_PLATFORM_BOOTSTRAP_PASSWORD`, and `BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME`. It creates a platform administrator without tenant membership and refuses if one already exists. The password is the real sign-in password, must contain 12–1024 characters, and is never printed. Supply it through a protected environment or secret store, not command-line arguments. The .NET tools do not load dotenv files, so export variables or use a secret store.
 
 When `Encryption:PlatformRecoveryKitDirectory` is set, `--bootstrap-user` writes the platform recovery kit there if neither a kit nor a configured recovery key exists; the API reads `recovery-public.pem` from it when `Encryption:PlatformRecoveryPublicKeyPem` is not set. See [DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md#install-and-the-recovery-kit).
 
@@ -293,7 +293,7 @@ and changed at `GET`/`PUT /api/platform/settings/audit-retention` (`{ "retention
 hourly; active shares and running downloads are never pruned. The security model is described in
 [SECURITY.md](../SECURITY.md).
 
-To enroll an agent, see "Connecting an agent" in the [root README](../README.md).
+To enroll an agent, see [Agents](../README.md#agents) in the root README.
 
 The `Dockerfile` builds the API image. The image runs as the non-root `app` user (uid 1654) and has a `HEALTHCHECK` that requests `/health/live` on port 5000; `/health/ready` is the traffic and deploy gate. `/app/dp-keys` belongs to `app`; a volume created by an older root-run image keeps root ownership and must be fixed once, for example `docker run --rm -u 0 -v <volume>:/v alpine chown -R 1654:1654 /v`. `docker-compose.yml` in the repository root starts it with PostgreSQL and the frontend (nginx, TLS); the one-time first-admin step is `docker compose run --build --rm bootstrap` (see the [root README](../README.md#quick-start)).
 
@@ -358,8 +358,7 @@ Same-site, deleted or failed copies do not satisfy the off-site requirement; a
 successful connection probe alone never establishes compliance. Site/media facts are snapshotted at run
 admission; changing a connection never rewrites an old run's compliance.
 Policy failure keeps every successfully verified copy available and accounted
-for while reporting the run failed. Agents must advertise `backup.three-two-one`
-and the relevant `storage.s3`/`storage.smb` capabilities.
+for while reporting the run failed.
 
 For hard storage limits, admission reserves an estimate from the previous artifact.
 After staging and hashing, the agent requests an atomic adjustment for the actual
@@ -410,7 +409,7 @@ SMB configuration is `host` and `share`; `username`, `password`, and optional
 never global `net use` credentials; apply SMB signing/encryption policy on the
 Windows client and NAS. Linux needs no mount privilege or `cifs-utils`: the agent
 uses a managed SMB client (SMBLibrary, LGPL-3.0, linked dynamically; see
-`THIRD-PARTY-SMBLIBRARY.txt`) over TCP 445 with NTLMv2 and SMB 2.1 to 3.1.1. SMB 3
+`src/providers/storage/smb/THIRD-PARTY-NOTICES.txt`) over TCP 445 with NTLMv2 and SMB 2.1 to 3.1.1. SMB 3
 encryption (AES-128-CCM) is used whenever the server offers or requires it; a
 server without encryption is accepted. Not supported on Linux: Kerberos-only
 servers and servers that allow only AES-GCM. Content is written to a hidden
@@ -480,7 +479,7 @@ Run from this directory.
 | MSSQL integration | `dotnet test tests/integration-tests -c Release --filter "FullyQualifiedName~IntegrationTests.MsSql\|FullyQualifiedName~BackupPipelineSmoke"` | Docker |
 | Windows | `dotnet test tests/windows-tests -c Release` | Windows host |
 
-**Frozen features' tests.** Tests of Windows VSS, Linux snapshots, SMS, backup size anomaly, external secrets and SMB carry `[Trait("Category", "Frozen")]` and are left out of every `dotnet test` run: `Directory.Build.props` points all test projects at `tests/default.runsettings` (`Category!=Frozen`), and a `--filter` you pass is combined with it. Run them on demand with `scripts/integration/run-frozen-tests.sh`, or per project with `dotnet test tests/unit-tests -p:IncludeFrozenTests=true --filter "Category=Frozen"` (the Windows VSS test: `tests/windows-tests`, on Windows). Replica repair stays on by default, so its tests are not frozen. A new test of a frozen feature takes the same trait.
+**Frozen features' tests.** Tests of Windows VSS, backup size anomaly and SMB carry `[Trait("Category", "Frozen")]` and are left out of every `dotnet test` run: `Directory.Build.props` points all test projects at `tests/default.runsettings` (`Category!=Frozen`), and a `--filter` you pass replaces that filter. Run them on demand with `scripts/integration/run-frozen-tests.sh`, or per project with `dotnet test tests/unit-tests -p:IncludeFrozenTests=true --filter "Category=Frozen"` (the Windows VSS test: `tests/windows-tests`, on Windows). Replica repair stays on by default, so its tests are not frozen. A new test of a frozen feature takes the same trait.
 
 The integration fixtures start their own PostgreSQL 18 Alpine, SQL Server 2025 (plus a second one for the cross-instance restore row) and SFTP (`atmoz/sftp`) containers with Testcontainers, and the real-Agent.Host smokes publish the agent from this repository once per test run (`dotnet publish` without the Go direct-download helper, which these tests never use). Docker and the .NET SDK are the only prerequisites; no variable has to be set.
 
@@ -495,7 +494,7 @@ Other integration test variables:
 - `BACKUP_PLATFORM_TEST_POSTGRES_OLD_TOOLS_DIRECTORY`: required absolute directory containing older `pg_dump` and `pg_restore` for compatibility-refusal tests (PostgreSQL 16 clients work against the test server).
 - Limit collection parallelism on high-core hosts to avoid exhausting the database connection limit.
 
-CI runs the unit, architecture and a fast subset of the agent tests in the Backend job, and the whole integration project in the Integration job; Windows tests run only through the manual `windows.yml`. For the helper scripts that start disposable databases and run the integration suites, see [scripts/README.md](../scripts/README.md).
+CI runs the unit, architecture and a fast subset of the agent tests in the Backend job, and pull requests run affected integration slices in guarded parts; the nightly workflow runs the complete integration suite in six parts. Windows tests run only through the manual `windows.yml`. For the helper scripts that start disposable databases and run the integration suites, see [scripts/README.md](../scripts/README.md).
 
 ## Windows file permissions
 
@@ -563,10 +562,13 @@ Configure agent-local roots, for example
 
 With no `FileSources`, the picker browses the whole computer: `/` on Linux and
 every ready fixed or removable drive on Windows, minus a fixed list of system
-and sensitive paths (`/proc`, `/sys`, `/dev`, `/run`, `/tmp`, `/var/tmp`,
-`/lost+found`, `/etc`, `/root`; on Windows the Windows, Program Files,
-ProgramData and Recovery trees, `$Recycle.Bin`, `System Volume Information` and
-the paging files). Narrow that default at install time with repeated
+and sensitive paths: on Linux `/proc`, `/sys`, `/dev`, `/run`, `/tmp`,
+`/var/tmp`, `/lost+found`, the agent's own directories
+(`/etc/backup-platform-agent*`, `/opt/backup-platform-agent*`,
+`/var/lib/backup-platform-agent*`), active swap files and the configured disk
+folder; on Windows the Windows, Program Files, Program Files (x86), ProgramData
+and Recovery trees, `$Recycle.Bin`, `System Volume Information`, the paging
+files and the agent's own directories. Narrow that default at install time with repeated
 `--file-roots DIR` (Linux installer) or `-FileRoots DIR` (Windows installer); the values
 are stored as `Agent__Backup__BrowseRoots__0=DIR`.
 
@@ -577,27 +579,27 @@ searched by name, and several folders and single files can be ticked in one
 job. Each row shows the name, its kind (folder, file or link) and, for files,
 its size. The selection is stored as the root reference plus root-relative
 paths, never an arbitrary host path, and the full root path is never shown.
-Listing needs an agent that advertises `file-system.browse`; with an older
-agent the wizard keeps the manual reference and relative-path fields. The
-backend re-validates every path and entry, the agent lists one directory level
+The backend re-validates every path and entry, the agent lists one directory level
 at a time (folders first), refuses traversal and absolute paths, and shows a
 symbolic link without ever entering it. An invalid entry (a bad name, a relative
 root, an unknown snapshot kind, or a snapshot whose feature is off) is logged
 and skipped at startup; it never stops the agent or its database backups.
 Include/exclude wildcards and symlink Skip/Preserve apply to
-that selection. Optional root settings are `SnapshotKind` and `SnapshotSource`;
-VSS snapshot sources require the native tools and privileges described in [scripts/README.md](../scripts/README.md).
+that selection. Optional root settings are `SnapshotKind`, `SnapshotSource` and
+`ExcludedPaths`; Windows VSS snapshot sources require the native tools and
+privileges described in [deploy/release/README-agent-windows.txt](deploy/release/README-agent-windows.txt).
 Without a snapshot, locked, unreadable, or changing files fail the backup rather
 than silently producing an incomplete artifact.
 
-Restore uses the original configured reference or another configured root plus a
-relative target directory. The wizard requires a successful precheck and explicit
-confirmation before overwriting. Selected files are manifest/checksum-verified
-before publication; changing the selection or destination invalidates precheck.
+File restore writes a new folder under the agent's ready restore folder and
+never overwrites an existing file. The wizard requires a successful precheck;
+replacing an existing database requires explicit confirmation. Selected files
+are manifest/checksum-verified before publication; changing the selection or
+destination invalidates precheck.
 Preserved symlinks must have confined relative targets without intermediate
 symlink components. Link chains are rejected rather than resolved, including
 chains planned by the selected manifest and paths hidden by `.`/`..` normalization.
-All selected links are checked before replacing any destination file.
+All selected links are checked before any file is restored.
 
 ## Sealed audit
 
