@@ -551,17 +551,16 @@ public abstract partial class FileSystemProviderContractTests : IDisposable
     }
 
     [SymlinkFact]
-    public async Task RootConfiguredAsASymlinkIsHonoured()
+    public async Task RootConfiguredAsASymlinkIsRefused()
     {
         var real = NewOutsideDirectory();
         var linkedRoot = NewTempPath();
         Directory.CreateSymbolicLink(linkedRoot, real);
         var provider = CreateProvider(linkedRoot);
 
-        await provider.PutAsync(new StorageObjectKey("via-link.bak"), new PatternStream(100), new StoragePutOptions(StorageOverwritePolicy.Fail), null, CancellationToken.None);
+        await ExpectFailure(StorageFailureKind.AccessDenied, () => provider.PutAsync(new StorageObjectKey("via-link.bak"), new PatternStream(100), new StoragePutOptions(StorageOverwritePolicy.Fail), null, CancellationToken.None), real);
 
-        Assert.True(await provider.ExistsAsync(new StorageObjectKey("via-link.bak"), CancellationToken.None));
-        Assert.Single(Directory.EnumerateFiles(real, "*", SearchOption.AllDirectories));
+        Assert.Empty(Directory.EnumerateFiles(real, "*", SearchOption.AllDirectories));
     }
 
     protected string PhysicalPath(string key) => Path.Combine([ObjectsDirectory, .. key.Split('/')]);

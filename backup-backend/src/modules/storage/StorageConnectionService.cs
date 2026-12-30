@@ -411,7 +411,7 @@ public sealed class StorageConnectionService(
             }
             catch (SecretUndecryptableException)
             {
-                test = new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.SecretUndecryptable, StorageTestMessages.For(StorageTestCodes.SecretUndecryptable));
+                test = new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.SecretUndecryptable);
             }
         }
         watch.Stop();
@@ -476,7 +476,7 @@ public sealed class StorageConnectionService(
     {
         if (descriptor is not { IsAvailable: true } || !_testers.TryGetValue(connection.ProviderType, out var tester))
         {
-            return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.ProviderNotImplemented, StorageTestMessages.For(StorageTestCodes.ProviderNotImplemented));
+            return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.ProviderNotImplemented);
         }
         try
         {
@@ -484,17 +484,17 @@ public sealed class StorageConnectionService(
         }
         catch (SecretUndecryptableException)
         {
-            return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.SecretUndecryptable, StorageTestMessages.For(StorageTestCodes.SecretUndecryptable));
+            return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.SecretUndecryptable);
         }
         catch (SecretUnavailableException)
         {
-            return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.SecretUnavailable, StorageTestMessages.For(StorageTestCodes.SecretUnavailable));
+            return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.SecretUnavailable);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             logger.LogWarning("Storage connection test for {ConnectionId} ({ProviderType}) failed unexpectedly ({ExceptionType}).",
                 connection.Id, connection.ProviderType, exception.GetType().Name);
-            return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.Unexpected, StorageTestMessages.For(StorageTestCodes.Unexpected));
+            return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.Unexpected);
         }
     }
 

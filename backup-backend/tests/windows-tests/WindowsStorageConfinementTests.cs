@@ -6,7 +6,7 @@ namespace BackupPlatform.Agent.Platform.Windows.Tests;
 public sealed class WindowsStorageConfinementTests
 {
     private sealed class GuardedProvider(string root, Func<Action>? beginWriteGuard = null)
-        : FileSystemStorageProvider(StorageProviderId.Local, StorageTopology.AgentDirect, root, beginWriteGuard: beginWriteGuard, confineWrites: true);
+        : FileSystemStorageProvider(StorageProviderId.Local, StorageTopology.AgentDirect, root, beginWriteGuard: beginWriteGuard);
 
     private static string TemporaryName(string finalName) => $".{TemporaryObjectName.Tag(finalName)}.{new string('a', 32)}.partial";
 

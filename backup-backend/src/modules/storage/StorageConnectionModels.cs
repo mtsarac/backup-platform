@@ -58,7 +58,7 @@ public sealed record StorageConnectionView(
     StorageTestSummary? LastTest, int ReplicaCount, long StoredBytes, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? StateChangedAt,
     StorageConnectionPermissions Permissions, bool AdministrativelyDisabled, bool EffectiveEnabled);
 
-public sealed record StorageTestResult(StorageTestStatus Status, string? Code, string Message, string? ResolvedFolder = null);
+public sealed record StorageTestResult(StorageTestStatus Status, string? Code, string? ResolvedFolder = null);
 
 public sealed record StorageTestOutcome(StorageConnectionView Connection, StorageTestSummary Test, double DurationMilliseconds);
 

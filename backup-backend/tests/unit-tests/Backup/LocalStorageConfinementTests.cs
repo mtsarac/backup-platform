@@ -8,7 +8,7 @@ namespace BackupPlatform.UnitTests.Backup;
 public sealed class LocalStorageConfinementTests
 {
     private sealed class GuardedProvider(string root, Func<Action> beginWriteGuard)
-        : FileSystemStorageProvider(StorageProviderId.Local, StorageTopology.AgentDirect, root, beginWriteGuard: beginWriteGuard, confineWrites: true);
+        : FileSystemStorageProvider(StorageProviderId.Local, StorageTopology.AgentDirect, root, beginWriteGuard: beginWriteGuard);
 
     private static (string Parent, string Root, string Outside) Directories()
     {

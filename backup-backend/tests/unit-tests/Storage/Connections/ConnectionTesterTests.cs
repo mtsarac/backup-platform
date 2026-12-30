@@ -179,8 +179,6 @@ public sealed class ConnectionTesterTests : IDisposable
 
         Assert.Equal(StorageTestStatus.Failed, result.Status);
         Assert.Equal(StorageTestCodes.InvalidConfiguration, result.Code);
-        Assert.DoesNotContain(missing, result.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain(_root, result.Message, StringComparison.Ordinal);
     }
 
     [UnwritableDirectoryFact]
@@ -218,8 +216,6 @@ public sealed class ConnectionTesterTests : IDisposable
 
         Assert.Equal(StorageTestStatus.Failed, result.Status);
         Assert.Equal(code, result.Code);
-        Assert.DoesNotContain("hunter2", result.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("BEGIN", result.Message, StringComparison.Ordinal);
         Assert.NotEqual(StorageTestMessages.For(StorageTestCodes.HostKeyMismatch), StorageTestMessages.For(StorageTestCodes.AuthenticationFailed));
         Assert.Contains("host key", StorageTestMessages.For(StorageTestCodes.HostKeyMismatch), StringComparison.OrdinalIgnoreCase);
     }
@@ -287,7 +283,7 @@ public sealed class ConnectionTesterTests : IDisposable
     [InlineData(StorageFailureKind.NotFound, StorageTestCodes.IoError)]
     [InlineData(StorageFailureKind.AlreadyExists, StorageTestCodes.IoError)]
     [InlineData(StorageFailureKind.Unexpected, StorageTestCodes.Unexpected)]
-    public async Task StorageFailuresMapToStableCodesAndTheSafeMessageIsKept(StorageFailureKind kind, string expectedCode)
+    public async Task StorageFailuresMapToStableCodes(StorageFailureKind kind, string expectedCode)
     {
         var provider = new ScriptedProvider([StorageCapabilityIds.Delete]) { OnPut = _ => throw new StorageException(kind, "safe message") };
 
@@ -295,7 +291,6 @@ public sealed class ConnectionTesterTests : IDisposable
 
         Assert.Equal(StorageTestStatus.Failed, result.Status);
         Assert.Equal(expectedCode, result.Code);
-        Assert.Equal("safe message", result.Message);
     }
 
     [Fact]
@@ -326,7 +321,6 @@ public sealed class ConnectionTesterTests : IDisposable
         Assert.Equal(providerType, tester.ProviderType);
         Assert.Equal(StorageTestStatus.NotTestable, result.Status);
         Assert.Equal(StorageTestCodes.AgentSideStorage, result.Code);
-        Assert.Equal(StorageTestMessages.For(StorageTestCodes.AgentSideStorage), result.Message);
     }
 
     [Theory]

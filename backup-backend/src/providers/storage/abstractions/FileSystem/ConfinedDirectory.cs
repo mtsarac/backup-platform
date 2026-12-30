@@ -314,24 +314,37 @@ internal sealed class ConfinedDirectory : IDisposable
         if (descriptor < 0)
         {
             var error = Marshal.GetLastPInvokeError();
+            ThrowIfSymlink(parent, segment, error);
             if (error != 2 || !create)
             {
                 throw Unix.MapWalkError(error);
             }
 
-            if (Unix.MkDirAt(parent, segment, 448) != 0 && Marshal.GetLastPInvokeError() != 17)
+            if (Unix.MkDirAt(parent, segment, 448) != 0)
             {
-                throw Unix.MapWalkError(Marshal.GetLastPInvokeError());
+                var createError = Marshal.GetLastPInvokeError();
+                if (createError != 17) throw Unix.MapWalkError(createError);
+                if (Unix.IsSymlink(parent, segment)) throw Unix.LinkError();
             }
 
             descriptor = Unix.OpenAt(parent, segment, DirectoryFlags, 0);
             if (descriptor < 0)
             {
-                throw Unix.MapWalkError(Marshal.GetLastPInvokeError());
+                var reopenError = Marshal.GetLastPInvokeError();
+                ThrowIfSymlink(parent, segment, reopenError);
+                throw Unix.MapWalkError(reopenError);
             }
         }
 
         _handles.Add(Unix.Wrap(descriptor));
+    }
+
+    private static void ThrowIfSymlink(SafeFileHandle parent, string segment, int error)
+    {
+        if (error == 20 && Unix.IsSymlink(parent, segment))
+        {
+            throw Unix.LinkError();
+        }
     }
 
     private void WalkWindows(string segment, bool create, bool fullAccess)
@@ -412,9 +425,15 @@ internal sealed class ConfinedDirectory : IDisposable
         internal static Exception MapError(int error) => error switch
         {
             2 => new StorageException(StorageFailureKind.NotFound, "The stored object does not exist."),
-            1 or 13 or 20 or 40 => new StorageException(StorageFailureKind.AccessDenied, "The storage location contains a link, which is never followed."),
+            1 or 13 or 40 => LinkError(),
             _ => new IOException("The storage could not be opened.", error)
         };
+
+        internal static bool IsSymlink(SafeFileHandle directory, string name) =>
+            StatX(directory, name, 0x100, 0x1, out var status) == 0 && (status.Mode & 0xf000) == 0xa000;
+
+        internal static Exception LinkError() =>
+            new StorageException(StorageFailureKind.AccessDenied, "The storage location contains a link, which is never followed.");
 
         internal static Exception MapWalkError(int error) => error switch
         {
