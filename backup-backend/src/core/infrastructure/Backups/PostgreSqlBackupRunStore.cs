@@ -96,7 +96,6 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
         var before = BackupAudit.Capture(job);
         update.ObserveBeforeUpdate?.Invoke(job);
         job.Update(update.Name, update.AgentId, update.Configuration, update.RetryPolicy ?? job.RetryPolicy, update.OverlapPolicy ?? job.OverlapPolicy);
-        update.ApplyUnderLock?.Invoke(job);
         context.Entry(job).State = EntityState.Modified;
         await using var login = await StoredLogins.TryHoldAsync(context, job.Configuration.DatabaseCredentialReference, cancellationToken)
             ?? throw LoginExpired();

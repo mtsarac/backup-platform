@@ -13,17 +13,15 @@ public sealed partial class RestoreTaskWorker
     private Task RenewLoopAsync(RestoreTaskSnapshot task, BackupTaskLease lease, CancellationTokenSource requestedCancel, CancellationToken cancellationToken) =>
         lease.KeepRenewingAsync(() => BackupTaskLease.CallAsync(_identities, null, identity => _client.RenewAsync(identity, task.AttemptId,
             new BackupTaskLeaseRequest { LeaseToken = task.LeaseToken }, cancellationToken), cancellationToken),
-            response => response.CancellationRequested ? requestedCancel.CancelAsync() : Task.CompletedTask, cancellationToken, "restore renewal");
+            response => response.CancellationRequested ? requestedCancel.CancelAsync() : Task.CompletedTask, cancellationToken);
 
     private async Task ReportLoopAsync(RestoreTaskSnapshot task, TaskProgress progress, CancellationToken cancellationToken)
     {
-        _time.StartOperation("restore progress");
-        _time.EnterOperation("restore progress");
         try
         {
             while (true)
             {
-                await _time.ObserveAsync("restore progress", Task.Delay(ProgressInterval, _time, cancellationToken)).ConfigureAwait(false);
+                await Task.Delay(ProgressInterval, _time, cancellationToken).ConfigureAwait(false);
                 if (progress.Take() is not { } current)
                 {
                     continue;
@@ -39,10 +37,6 @@ public sealed partial class RestoreTaskWorker
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
-        finally
-        {
-            _time.EndOperation("restore progress");
-        }
     }
 
     private async Task CompleteAsync(RestoreTaskSnapshot task, RestoreTaskCompletionRequest completion, CancellationToken cancellationToken)
@@ -51,7 +45,7 @@ public sealed partial class RestoreTaskWorker
             ? DatabaseRestoreTargetState.Unknown : DatabaseRestoreTargetState.NotModified;
         await ResultDelivery.SendAsync(
             report => BackupTaskLease.CallAsync(_identities, null, identity => _client.CompleteAsync(identity, task.AttemptId, report, cancellationToken), cancellationToken),
-            delay => _time.ObserveAsync("restore worker", Task.Delay(delay, _time, cancellationToken)),
+            delay => Task.Delay(delay, _time, cancellationToken),
             _logger, cancellationToken, completion,
             blamesAgent => [RestoreTaskResultMapper.Failure(completion.LeaseToken,
                 blamesAgent ? RestoreAgentFailureCodes.ResultRefused : RestoreAgentFailureCodes.ResultNotAccepted, state)]).ConfigureAwait(false);

@@ -20,17 +20,15 @@ public sealed partial class BackupTaskWorker
                 if (response.PauseRequested) await requestedPause.CancelAsync().ConfigureAwait(false);
                 if (response.TimeRulePauseRequested) await timeRulePause.CancelAsync().ConfigureAwait(false);
                 if (response.CancellationRequested) await requestedCancel.CancelAsync().ConfigureAwait(false);
-            }, cancellationToken, "backup renewal");
+            }, cancellationToken);
 
     private async Task ReportLoopAsync(BackupTaskSnapshot task, TaskProgress progress, CancellationToken cancellationToken)
     {
-        _time.StartOperation("backup progress");
-        _time.EnterOperation("backup progress");
         try
         {
             while (true)
             {
-                await _time.ObserveAsync("backup progress", Task.Delay(ProgressInterval, _time, cancellationToken)).ConfigureAwait(false);
+                await Task.Delay(ProgressInterval, _time, cancellationToken).ConfigureAwait(false);
                 if (progress.Take() is not { } current)
                 {
                     continue;
@@ -46,17 +44,13 @@ public sealed partial class BackupTaskWorker
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
-        finally
-        {
-            _time.EndOperation("backup progress");
-        }
     }
 
     private async Task CompleteAsync(BackupTaskSnapshot task, BackupTaskCompletionRequest completion, CancellationToken cancellationToken)
     {
         var accepted = await ResultDelivery.SendAsync(
             report => BackupTaskLease.CallAsync(_identities, null, identity => _client.CompleteAsync(identity, task.AttemptId, report, cancellationToken), cancellationToken),
-            delay => _time.ObserveAsync("backup worker", Task.Delay(delay, _time, cancellationToken)),
+            delay => Task.Delay(delay, _time, cancellationToken),
             _logger, cancellationToken,
             completion,
             blamesAgent => [new BackupTaskCompletionRequest
@@ -169,7 +163,7 @@ internal sealed class BackupTaskLease : IDisposable
     }
 
     public Task KeepRenewingAsync(Func<Task<AgentBackendResult<BackupTaskLeaseResponse>>> renew,
-        Func<BackupTaskLeaseResponse, Task> onRenewed, CancellationToken cancellationToken, string? operation = null) =>
+        Func<BackupTaskLeaseResponse, Task> onRenewed, CancellationToken cancellationToken) =>
         KeepRenewingAsync(async () =>
         {
             var response = await renew().ConfigureAwait(false);
@@ -177,32 +171,22 @@ internal sealed class BackupTaskLease : IDisposable
             if (!Renew(response.Value.LeaseExpiresAt)) return false;
             await onRenewed(response.Value).ConfigureAwait(false);
             return true;
-        }, cancellationToken, operation: operation);
+        }, cancellationToken);
 
-    public async Task KeepRenewingAsync(Func<Task<bool>> renew, CancellationToken cancellationToken, bool adaptive = false, string? operation = null)
+    public async Task KeepRenewingAsync(Func<Task<bool>> renew, CancellationToken cancellationToken, bool adaptive = false)
     {
-        if (operation is not null)
-        {
-            _time.StartOperation(operation);
-            _time.EnterOperation(operation);
-        }
         try
         {
             while (true)
             {
                 var delay = adaptive ? RenewalDelay(ExpiresAt - _time.GetUtcNow()) : RenewalInterval;
-                var wait = Task.Delay(delay, _time, cancellationToken);
-                await (operation is null ? wait : _time.ObserveAsync(operation, wait)).ConfigureAwait(false);
+                await Task.Delay(delay, _time, cancellationToken).ConfigureAwait(false);
                 if (await renew().ConfigureAwait(false)) continue;
                 await LoseAsync().ConfigureAwait(false);
                 return;
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
-        finally
-        {
-            if (operation is not null) _time.EndOperation(operation);
-        }
     }
 
     public Task LoseAsync() => _expiry.CancelAsync();

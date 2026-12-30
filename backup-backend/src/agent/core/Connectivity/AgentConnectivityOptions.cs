@@ -8,7 +8,6 @@ public sealed class AgentConnectivityOptions
     public static readonly TimeSpan MaximumHeartbeatInterval = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan MinimumPollInterval = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan MaximumPollInterval = TimeSpan.FromMinutes(10);
-    public static readonly TimeSpan MaximumPushFallbackDelay = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan MaximumReconnectDelay = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan MinimumPollSpacingLowerBound = TimeSpan.FromSeconds(1);
     public static readonly TimeSpan MinimumPollSpacingUpperBound = TimeSpan.FromMinutes(1);
@@ -17,9 +16,6 @@ public sealed class AgentConnectivityOptions
 
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(30);
 
-    public bool PollWhilePushConnected { get; set; }
-
-    public TimeSpan PushFallbackDelay { get; set; } = TimeSpan.FromSeconds(20);
 
     public TimeSpan ReconnectBaseDelay { get; set; } = TimeSpan.FromSeconds(1);
 
@@ -32,7 +28,6 @@ public sealed class AgentConnectivityOptions
         var problems = new List<string>();
         CheckRange(problems, nameof(HeartbeatInterval), HeartbeatInterval, MinimumHeartbeatInterval, MaximumHeartbeatInterval);
         CheckRange(problems, nameof(PollInterval), PollInterval, MinimumPollInterval, MaximumPollInterval);
-        CheckRange(problems, nameof(PushFallbackDelay), PushFallbackDelay, TimeSpan.Zero, MaximumPushFallbackDelay);
         CheckRange(problems, nameof(MinimumPollSpacing), MinimumPollSpacing, MinimumPollSpacingLowerBound, MinimumPollSpacingUpperBound);
         var baseValid = ReconnectBaseDelay > TimeSpan.Zero && ReconnectBaseDelay <= MaximumReconnectDelay;
         if (!baseValid)

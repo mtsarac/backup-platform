@@ -416,10 +416,7 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
                         && context.BackupRunAttempts.Any(attempt => attempt.TenantId == artifact.TenantId && attempt.Id == artifact.AttemptId && attempt.AgentId == identity.AgentId))
                     || context.BackupReplicas.Any(source => source.TenantId == r.TenantId && source.Id == r.SourceReplicaId
                         && source.ExecutionLocation == BackupStorageExecutionLocation.Agent && source.OwningAgentId == agentId))
-                && (r.NextRetryAt == null || r.NextRetryAt <= now), cancellationToken)
-            || !await context.AgentCapabilities.AsNoTracking().AnyAsync(record => record.TenantId == identity.TenantId && record.AgentId == identity.AgentId
-                && record.Identifier == ReplicaLifecycleProtocol.Capability
-                && record.Support == BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, cancellationToken))
+                && (r.NextRetryAt == null || r.NextRetryAt <= now), cancellationToken))
             return null;
 
         await using var tx = await context.Database.BeginTransactionAsync(cancellationToken);

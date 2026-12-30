@@ -17,7 +17,7 @@ import { linkClass } from '@/components/ui/form-styles'
 import { useAgents } from '@/features/agents/hooks'
 import { useDiscoveryAgents, useDiscoveryInstances } from '@/features/discovery/hooks'
 import { AccessPill } from '@/features/discovery/access-pill'
-import { engineLabels, supportsDiscovery } from '@/features/discovery/status'
+import { engineLabels } from '@/features/discovery/status'
 import type { DiscoveryInstanceSummary } from '@/features/discovery/types'
 import { compareDate, compareNumber, compareText } from '@/features/lists/compare'
 import { ListToolbar } from '@/features/lists/list-toolbar'
@@ -27,7 +27,6 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 import { isForbidden } from '@/lib/api/client'
 import { statusLabel } from '@/lib/status'
 import { discoveryInstancePath } from '@/lib/routes'
-import { awaitingCapabilities, CAPABILITY_POLL_MS } from '@/features/first-backup/first-backup-model'
 import { AddedComputerGuide } from './added-computer-guide'
 import { ComputerScanCard } from './computer-scan-card'
 
@@ -43,7 +42,7 @@ const eligibleDatabases = (item: DiscoveryInstanceSummary) => item.access === 'A
 export function DiscoveryPage() {
   useLanguage()
   const { tenantId } = useTenant()
-  const agents = useAgents(tenantId, false, list => awaitingCapabilities(list) ? CAPABILITY_POLL_MS : false)
+  const agents = useAgents(tenantId)
   const location = useLocation()
   const navigate = useNavigate()
   const [added] = useState(() => (location.state as { addedAgentId?: string } | null)?.addedAgentId ?? '')
@@ -78,12 +77,11 @@ export function DiscoveryPage() {
     tieBreak: (a, b) => compareText(a.displayName, b.displayName) || compareText(a.id, b.id),
   })
   const computersPath = `/tenants/${tenantId}/agents`
-  const awaiting = guided && awaitingCapabilities(agentList)
   const addedComputer = agentList.find(item => item.agentId === added)
-  const firstScanPending = (agentId ? statuses.scanningFor(agentId) : statuses.scanning) || awaiting || (guided && addedComputer?.connectivity === 'online' && supportsDiscovery(addedComputer.capabilities) && !statuses.data?.items.some(item => item.agentId === added && item.lastScanAt))
+  const firstScanPending = (agentId ? statuses.scanningFor(agentId) : statuses.scanning) || (guided && addedComputer?.connectivity === 'online' && !statuses.data?.items.some(item => item.agentId === added && item.lastScanAt))
   const scans = agentList.map(agent => {
     const status = statuses.data?.items.find(item => item.agentId === agent.agentId)
-    const needsAttention = !supportsDiscovery(agent.capabilities) || agent.connectivity !== 'online' || !status || !status.enabled || status.scanState !== 'Idle' || status.lastOutcome !== 'Completed'
+    const needsAttention = agent.connectivity !== 'online' || !status || !status.enabled || status.scanState !== 'Idle' || status.lastOutcome !== 'Completed'
     return { agent, status, needsAttention }
   })
   const columns: Column<DiscoveryInstanceSummary>[] = [
@@ -99,7 +97,6 @@ export function DiscoveryPage() {
   else if (agents.error || statuses.error) body = <ErrorNotice error={agents.error || statuses.error} />
   else if (agents.isPending) body = <QueryState isPending error={null} />
   else if (agents.isSuccess && agentList.length === 0) body = <Card padding="none"><EmptyState icon={Radar} message={tx("Henüz yedekleme bilgisayarı yok; veritabanları bir yedekleme bilgisayarında aranır.")} /></Card>
-  else if (agents.isSuccess && !awaiting && !agentList.some(item => supportsDiscovery(item.capabilities))) body = <Card padding="none"><EmptyState icon={Radar} message={tx("Yedekleme bilgisayarlarınızdaki program veritabanı bulmayı desteklemiyor; programı güncelleyin veya veritabanını yedekleme işinde elle girin.")} /></Card>
   else body = <>
     <div className="space-y-4">{scans.filter(scan => scan.needsAttention).map(({ agent, status }) => <ComputerScanCard key={agent.agentId} agent={agent} status={status} />)}</div>
     <QueryState isPending={instances.isPending} error={instances.error}>

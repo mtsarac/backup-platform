@@ -32,7 +32,7 @@ public sealed class MsSqlCapabilitySyncSmokeTests(PostgreSqlFixture database, IT
             return (response.StatusCode, body.TryGetProperty("code", out var code) ? code.GetString()! : "");
         }
 
-        Assert.Equal((HttpStatusCode.Conflict, "agent_multi_destination_unsupported"), await TryStartAsync());
+        Assert.Equal((HttpStatusCode.Conflict, "agent_engine_unsupported"), await TryStartAsync());
 
         await using var host = await AgentHostSmokeProcess.StartAsync(world, agent, output.WriteLine);
         var watch = Stopwatch.StartNew();

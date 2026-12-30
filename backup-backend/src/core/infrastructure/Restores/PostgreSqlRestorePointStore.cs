@@ -30,21 +30,19 @@ internal static class RestorePointMemberQuery
         var downloadable = false;
         await foreach (var source in rows.AsAsyncEnumerable().WithCancellation(cancellationToken))
         {
-            if (BackupRetrievability.CanBeRestored(source, job.AgentId, job.Revoked, job.Direct, now)) return false;
+            if (BackupRetrievability.CanBeRestored(source, job.AgentId, job.Revoked, directStorage: true, now)) return false;
             downloadable |= BackupRetrievability.CanBeDownloaded(source, job.AgentId, job.Revoked, now);
         }
         return downloadable;
     }
 
-    private sealed record JobAccess(AgentId AgentId, bool Revoked, bool Direct);
+    private sealed record JobAccess(AgentId AgentId, bool Revoked);
 
     private static Task<JobAccess?> ReadJobAsync(PlatformDbContext context, TenantId tenantId, Guid jobId, CancellationToken cancellationToken) =>
         context.BackupJobs.AsNoTracking()
             .Where(job => job.TenantId == tenantId && job.Id == jobId)
             .Select(job => new JobAccess(job.AgentId,
-                context.Agents.Any(agent => agent.TenantId == tenantId && agent.Id == job.AgentId && agent.Status == AgentStatus.Revoked),
-                context.AgentCapabilities.Any(capability => capability.TenantId == tenantId && capability.AgentId == job.AgentId
-                    && capability.Identifier == TaskStorageProtocol.DirectCapability && capability.Support == CapabilitySupport.Supported)))
+                context.Agents.Any(agent => agent.TenantId == tenantId && agent.Id == job.AgentId && agent.Status == AgentStatus.Revoked)))
             .SingleOrDefaultAsync(cancellationToken);
 
     internal static async Task<IReadOnlyList<RestoreChainMember>> LoadAsync(PlatformDbContext context, TenantId tenantId, Guid jobId,
@@ -105,7 +103,7 @@ internal static class RestorePointMemberQuery
                 copy.Status, copy.DeleteAfter, copy.VerificationState, copy.VerifiedAt, copy.ChecksumAlgorithm,
                 copy.ChecksumLength, copy.ExecutionLocation, copy.OwningAgentId, copy.StorageProvider, copy.StorageTarget, copy.StorageConnectionId,
                 copy.Checksum, copy.SizeBytes, copy.ArtifactChecksum, copy.ArtifactSizeBytes, copy.ArtifactChecksumAlgorithm));
-            var restorable = sources.Any(source => BackupRetrievability.CanBeRestored(source, job.AgentId, job.Revoked, job.Direct, now));
+            var restorable = sources.Any(source => BackupRetrievability.CanBeRestored(source, job.AgentId, job.Revoked, directStorage: true, now));
             return new RestoreChainMember
             {
                 ArtifactId = row.ArtifactId,

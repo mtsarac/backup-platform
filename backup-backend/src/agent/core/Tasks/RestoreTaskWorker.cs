@@ -31,7 +31,7 @@ public sealed partial class RestoreTaskWorker : IAgentTaskSink
         _software = software;
         _time = timeProvider;
         _logger = logger;
-        _queue = new(timeProvider, updates, operation: "restore worker");
+        _queue = new(timeProvider, updates);
     }
 
     public bool TryPublish(AgentTaskEnvelope task)

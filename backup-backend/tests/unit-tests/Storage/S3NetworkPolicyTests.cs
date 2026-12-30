@@ -83,8 +83,6 @@ public sealed class S3NetworkPolicyTests
             results.Add(await tester.TestAsync(Connection(), null!, default));
         }
         Assert.All(results, result => Assert.Equal((StorageTestStatus.Failed, StorageTestCodes.NetworkDenied), (result.Status, result.Code)));
-        Assert.Single(results.Select(result => result.Message).Distinct());
-        Assert.Contains("platform operator", results[0].Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

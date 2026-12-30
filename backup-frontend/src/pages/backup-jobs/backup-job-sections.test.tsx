@@ -60,7 +60,7 @@ beforeEach(() => {
   vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
   vi.mocked(getBackupJobHealth).mockResolvedValue(healthyJobHealth)
   vi.mocked(getHealthTimeline).mockResolvedValue({ timeZone: 'UTC', jobs: [] })
-  vi.mocked(getAgents).mockResolvedValue([{ agentId: 'agent-a', hostName: 'Ofis', connectivity: 'online', operationalStatus: 'Online', platform: 'Linux', capabilities: [{ identifier: 'file-system.browse', support: 'Supported' }] }] as never)
+  vi.mocked(getAgents).mockResolvedValue([{ agentId: 'agent-a', hostName: 'Ofis', connectivity: 'online', operationalStatus: 'Online', platform: 'Linux', capabilities: [] }] as never)
   vi.mocked(getBackups).mockResolvedValue({ items: [], totalCount: 1, page: 1, pageSize: 1 })
   vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection()] })
   vi.mocked(getTenantProviders).mockResolvedValue({ items: catalog })
@@ -121,7 +121,7 @@ describe('editing a section in place', () => {
     save()
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
     expect(sentBody().configuration.encryptionPolicy).toBe('Off')
-    expect(sentBody().plan).toBeNull()
+    expect(sentBody().plan).toBeUndefined()
     expect(sentBody().retention).toBeUndefined()
   })
 

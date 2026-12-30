@@ -32,7 +32,7 @@ public sealed class SecretLeakageTests
 
         public Rig(Uri pushBaseUri, FakeHttpHandler handler, LogLevel level)
         {
-            Time = new DeterministicTimeProvider();
+            Time = new DeterministicTimeProvider { QuietPeriod = TimeSpan.FromMilliseconds(100) };
             Logs = new CaptureLoggerProvider();
             Handler = handler;
             var services = new ServiceCollection();

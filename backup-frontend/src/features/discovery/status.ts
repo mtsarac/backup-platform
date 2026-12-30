@@ -1,9 +1,7 @@
 import { tx } from '@/lib/i18n'
-import type { AgentCapability } from '@/features/agents/types'
 import { ApiError } from '@/lib/api/client'
 import type { DiscoveryAgentStatus, DiscoveryDatabase, DiscoveryInstanceSummary } from './types'
 
-export const DISCOVERY_CAPABILITY = 'discovery.database-inventory'
 export const SCAN_POLL_MS = 3000
 const RESCAN_COOLDOWN_MS = 10_000
 export const isRescanCoolingDown = (status: Pick<DiscoveryAgentStatus, 'scanState' | 'lastScanAt'> | undefined) =>
@@ -57,7 +55,6 @@ export function reasonText(code: string | null | undefined) {
   return [code, plainReasonText(code)].filter(Boolean).join(' · ')
 }
 
-export const supportsDiscovery = (capabilities: readonly AgentCapability[] | undefined) => Boolean(capabilities?.some(item => item.identifier === DISCOVERY_CAPABILITY && item.support === 'Supported'))
 export const isScanActive = (items: readonly Pick<DiscoveryAgentStatus, 'scanState'>[] | undefined) => Boolean(items?.some(item => item.scanState !== 'Idle'))
 
 type InstanceAddress = Pick<DiscoveryInstanceSummary, 'engine' | 'host' | 'port' | 'instanceName'>

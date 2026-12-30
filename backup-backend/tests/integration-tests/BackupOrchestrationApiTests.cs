@@ -329,7 +329,7 @@ public sealed class BackupOrchestrationApiTests(PostgreSqlFixture fixture) : ICl
         var setup = await world.CreateTenantAsync();
         await world.EntitleAsync(setup.Tenant);
         var agent = await world.EnrollAsync(setup);
-        var withoutEngine = AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(BackupTaskProtocol.MultiDestinationCapability));
+        var withoutEngine = AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport("postgres.backup.full"));
         using (var sync = await world.SyncCapabilitiesAsync(agent, withoutEngine)) Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
         var root = $"/api/tenants/{setup.Tenant.Id.Value}";
         var job = Job(agent.AgentId);
@@ -343,7 +343,7 @@ public sealed class BackupOrchestrationApiTests(PostgreSqlFixture fixture) : ICl
         using var runs = await setup.Admin.SendAsync(HttpMethod.Get, root + $"/backup-jobs/{jobId}/runs");
         Assert.Empty(AgentWorld.ReadJson(runs).GetProperty("items").EnumerateArray());
 
-        var reported = AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(BackupTaskProtocol.MultiDestinationCapability), AgentWorld.CapabilityReport(engine + ".backup.full"));
+        var reported = AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(engine + ".backup.full"));
         using (var sync = await world.SyncCapabilitiesAsync(agent, reported)) Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
         using var started = await StartAsync(setup.Admin, root, jobId, "engine-supported");
         Assert.Equal(HttpStatusCode.OK, started.StatusCode);
@@ -356,7 +356,7 @@ public sealed class BackupOrchestrationApiTests(PostgreSqlFixture fixture) : ICl
         var setup = await world.CreateTenantAsync();
         await world.EntitleAsync(setup.Tenant);
         var agent = await world.EnrollAsync(setup);
-        var legacy = AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(BackupTaskProtocol.MultiDestinationCapability));
+        var legacy = AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport("mssql.backup.full"));
         using (var sync = await world.SyncCapabilitiesAsync(agent, legacy)) Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
         var root = $"/api/tenants/{setup.Tenant.Id.Value}";
         var job = Job(agent.AgentId);
@@ -369,8 +369,7 @@ public sealed class BackupOrchestrationApiTests(PostgreSqlFixture fixture) : ICl
         using var refused = await StartAsync(setup.Admin, root, jobId, "files-unsupported");
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         Assert.Equal("agent_engine_unsupported", AgentWorld.ReadJson(refused).GetProperty("code").GetString());
-        var capable = AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(BackupTaskProtocol.MultiDestinationCapability),
-            AgentWorld.CapabilityReport("file-system.backup.full"));
+        var capable = AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport("file-system.backup.full"));
         using (var sync = await world.SyncCapabilitiesAsync(agent, capable)) Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
         using var started = await StartAsync(setup.Admin, root, jobId, "files-supported");
         Assert.Equal(HttpStatusCode.OK, started.StatusCode);

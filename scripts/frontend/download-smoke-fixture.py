@@ -85,16 +85,10 @@ def backup(options):
         agents = document if isinstance(document, list) else document.get('items', [])
         agent = next((item for item in agents if item.get('hostName') == options.agent_name and item.get('connectivity') == 'online'), None)
         if agent:
-            agent_id = agent.get('agentId', agent.get('id'))
-            _, detail = api.call('GET', path + f'/agents/{agent_id}')
-            caps = detail.get('capabilities', [])
-            if any(c.get('identifier') == 'backup.multi-destination' and c.get('support') == 'Supported' for c in caps):
-                break
+            break
         time.sleep(1)
     else:
-        if agent is None:
-            raise FixtureFailure('Actual enrolled Agent was not found.')
-        raise FixtureFailure('Actual Agent multi-destination capability was not ready before the timeout.')
+        raise FixtureFailure('Actual enrolled Agent was not found.')
     agent_id = agent.get('agentId', agent.get('id'))
     configuration = {'engine': 'mssql', 'host': options.sql_host, 'port': options.sql_port, 'database': options.database,
                      'databaseCredentialReference': shared.store_sql_login(api, path, agent_id, options.sql_login_file), 'trustServerCertificate': True,

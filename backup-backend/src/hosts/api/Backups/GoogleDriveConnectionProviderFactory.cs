@@ -20,8 +20,7 @@ public sealed class GoogleDriveConnectionProviderFactory(
     ILogger<GoogleDriveConnectionProviderFactory>? logger = null)
 {
     private readonly GoogleDrivePlatformOptions _platform = platformOptions?.Value ?? new();
-    private readonly Lazy<GoogleDriveStagingStore> _stagingStore = new(() =>
-        new(Directory.CreateTempSubdirectory("backup-platform-drive-probes-").FullName));
+    private readonly string _stagingDirectory = Path.Combine(Path.GetTempPath(), "backup-platform-drive-probes-" + Guid.NewGuid().ToString("N"));
 
     public async Task<string> GetAccessTokenAsync(StorageConnection connection, ISecretProvider secrets, CancellationToken cancellationToken)
     {
@@ -68,7 +67,7 @@ public sealed class GoogleDriveConnectionProviderFactory(
                 tokenManager.GetAccessTokenAsync,
                 catalog,
                 logger is null ? null : finding => logger.LogWarning("Google Drive reliability finding: {Kind}", finding.Kind),
-                _stagingStore.Value);
+                new GoogleDriveStagingStore(_stagingDirectory));
         }
         catch (StorageException)
         {

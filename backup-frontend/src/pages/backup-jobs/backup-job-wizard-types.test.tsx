@@ -69,7 +69,7 @@ const confirmCopyOnly = async () => {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(getAgents).mockResolvedValue([{ agentId: 'agent-a', hostName: 'SQL Agent', operationalStatus: 'Online', connectivity: 'online', capabilities: [{ identifier: 'discovery.database-inventory', support: 'Supported' }] }] as never)
+  vi.mocked(getAgents).mockResolvedValue([{ agentId: 'agent-a', hostName: 'SQL Agent', operationalStatus: 'Online', connectivity: 'online', capabilities: [] }] as never)
   vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
   vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection(), makeManaged()] })
   vi.mocked(getTenantProviders).mockResolvedValue({ items: catalog })

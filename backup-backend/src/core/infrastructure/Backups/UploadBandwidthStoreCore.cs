@@ -109,11 +109,6 @@ internal sealed class UploadBandwidthStoreCore(Func<TenantId?, PlatformDbContext
             || assignment.Scope == UploadBandwidthScope.Job && assignment.ScopeId == jobId), cancellationToken);
     }
 
-    internal static Task<bool> SupportsAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId, CancellationToken cancellationToken) =>
-        context.AgentCapabilities.AsNoTracking().AnyAsync(record => record.TenantId == tenantId && record.AgentId == agentId
-            && record.Identifier == BackupPlatform.Contracts.Backups.BackupTaskProtocol.UploadBandwidthLimitCapability
-            && record.Support == BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, cancellationToken);
-
     private static async Task<Guid?> RunningJobAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId, Guid attemptId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken) =>
         leaseToken == Guid.Empty ? null : await (from attempt in context.BackupRunAttempts.AsNoTracking()
                                                  join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }

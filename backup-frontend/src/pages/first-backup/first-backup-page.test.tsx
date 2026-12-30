@@ -57,7 +57,7 @@ const detail = makeDetail({ databases: [makeDatabase({ name: 'Muhasebe' }), make
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
-  vi.mocked(getAgents).mockResolvedValue([{ ...supportedAgent, connectivity: 'online', capabilities: [...supportedAgent.capabilities, { identifier: 'file-system.browse', support: 'Supported' }] }] as never)
+  vi.mocked(getAgents).mockResolvedValue([{ ...supportedAgent, connectivity: 'online' }] as never)
   vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection()] })
   vi.mocked(getTenantProviders).mockResolvedValue({ items: catalog })
   vi.mocked(getSftpFolders).mockResolvedValue({ loginFolder: '/home/ali', currentFolder: '/', resolvedBaseDirectory: '/home/ali/backup-platform', truncated: false, entries: [] })

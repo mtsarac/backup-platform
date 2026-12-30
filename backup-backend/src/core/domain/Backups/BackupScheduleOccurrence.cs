@@ -31,12 +31,9 @@ public static class BackupAdmissionDenialCodes
     public const string SubscriptionRequired = "subscription_required";
     public const string QuotaExceeded = "quota_exceeded";
     public const string QuotaSizeUnknown = "quota_size_unknown";
-    public const string QuotaBoundedUploadUnsupported = "quota_bounded_upload_unsupported";
     public const string StorageConnectionDisabled = "storage_connection_disabled";
     public const string StorageConnectionUnavailable = "storage_connection_unavailable";
     public const string MultiDestinationExecutionNotSupported = "multi_destination_execution_not_supported";
-    public const string AgentMultiDestinationUnsupported = "agent_multi_destination_unsupported";
-    public const string AgentDirectStorageUnsupported = "agent_direct_storage_unsupported";
     public const string AgentCentralUploadUnsupported = "agent_central_upload_unsupported";
     public const string DestinationCombinationUnsupported = "destination_combination_unsupported";
     public const string ThreeTwoOneUnsatisfied = "three_two_one_unsatisfied";
@@ -56,7 +53,7 @@ public static class BackupAdmissionDenialCodes
     public const string CopyOnlyConfirmationRequired = "copy_only_confirmation_required";
 
     public static bool IsKnown(string? code) => code is SubscriptionRequired or QuotaExceeded or QuotaSizeUnknown or StorageConnectionDisabled or StorageConnectionUnavailable
-        or MultiDestinationExecutionNotSupported or AgentMultiDestinationUnsupported or AgentDirectStorageUnsupported or AgentCentralUploadUnsupported or AgentEngineUnsupported or DestinationCombinationUnsupported or ThreeTwoOneUnsatisfied or QuotaBoundedUploadUnsupported
+        or MultiDestinationExecutionNotSupported or AgentCentralUploadUnsupported or AgentEngineUnsupported or DestinationCombinationUnsupported or ThreeTwoOneUnsatisfied
         or SystemDatabaseMaster or SystemDatabaseTempdb or SystemDatabaseModel or DatabaseSnapshot or ChainCopyOnly or ChainJobExists or ChainRequired or ChainAnchorMissing
         or RecoveryModelSimple or RecoveryModelUnknown or AgentBackupTypeUnsupported or BackupTypeNotInPlan or CopyOnlyConfirmationRequired;
 }

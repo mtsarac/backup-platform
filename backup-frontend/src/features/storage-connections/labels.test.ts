@@ -41,7 +41,7 @@ describe('presentation helpers', () => {
     expect(capabilityLabel('storage.teleport')).toBe('storage.teleport')
   })
 
-  it.each(['ok', 'agent_side_storage', 'storage_not_configured', 'provider_not_implemented', 'secret_unavailable', 'secret_undecryptable', 'access_denied', 'invalid_configuration', 'insufficient_space', 'integrity_mismatch', 'not_supported', 'io_error', 'unexpected'])('maps test code %s to Turkish, not the English backend text', (code) => {
+  it.each(['ok', 'agent_side_storage', 'storage_not_configured', 'provider_not_implemented', 'secret_unavailable', 'secret_undecryptable', 'access_denied', 'folder_is_link', 'invalid_configuration', 'insufficient_space', 'integrity_mismatch', 'not_supported', 'io_error', 'unexpected'])('maps test code %s to Turkish, not the English backend text', (code) => {
     const text = testMessage({ code, message: 'English backend sentence.' })
     expect(text).not.toBe('English backend sentence.')
     expect(text).toMatch(/[ıİşŞğĞüÜöÖçÇ]|\./)
@@ -58,6 +58,17 @@ describe('presentation helpers', () => {
       expect(testMessage({ code: 'network_denied', message: '' })).toContain('platform yöneticisinden izin isteyin')
       changeLanguage('en')
       expect(testMessage({ code: 'network_denied', message: '' })).toContain('Ask the platform operator')
+    } finally {
+      changeLanguage('tr')
+    }
+  })
+
+  it('explains a linked folder in both languages instead of calling it a permission error', () => {
+    try {
+      changeLanguage('tr')
+      expect(testMessage({ code: 'folder_is_link', message: '' })).toBe('Klasör bir bağlantı; gerçek klasörü girin.')
+      changeLanguage('en')
+      expect(testMessage({ code: 'folder_is_link', message: '' })).toBe('The folder is a link; enter the real folder.')
     } finally {
       changeLanguage('tr')
     }

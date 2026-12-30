@@ -180,7 +180,7 @@ public sealed class BackupRetentionService(
         {
             var code = exception.Kind switch
             {
-                StorageFailureKind.AccessDenied or StorageFailureKind.AuthenticationFailed => BackupDeleteFailureCodes.AccessDenied,
+                StorageFailureKind.AccessDenied or StorageFailureKind.AuthenticationFailed or StorageFailureKind.FolderIsLink => BackupDeleteFailureCodes.AccessDenied,
                 StorageFailureKind.NetworkDenied => BackupDeleteFailureCodes.NetworkDenied,
                 StorageFailureKind.HostKeyMismatch => BackupDeleteFailureCodes.HostKeyMismatch,
                 StorageFailureKind.InvalidConfiguration or StorageFailureKind.NotFound or StorageFailureKind.NetworkUnavailable or StorageFailureKind.Timeout => BackupDeleteFailureCodes.StorageUnavailable,

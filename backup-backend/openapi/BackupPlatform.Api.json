@@ -11254,74 +11254,6 @@
         }
       }
     },
-    "/api/agent/downloads/{sessionId}/content": {
-      "post": {
-        "tags": [
-          "BackupPlatform.Api"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/agent/tasks/{attemptId}/storage/content": {
-      "put": {
-        "tags": [
-          "AgentStorageTransferEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "AgentStorageTransferEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "AgentStorageTransferEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/agent/tasks/{attemptId}/storage/metadata": {
-      "get": {
-        "tags": [
-          "AgentStorageTransferEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/agent/tasks/{attemptId}/storage/verify": {
-      "post": {
-        "tags": [
-          "AgentStorageTransferEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/api/agent/tasks/{attemptId}/storage/access": {
       "post": {
         "tags": [
@@ -11613,42 +11545,6 @@
               "format": "uuid"
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/agent/restore-tasks/{attemptId}/storage/content": {
-      "get": {
-        "tags": [
-          "AgentStorageTransferEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/agent/restore-tasks/{attemptId}/storage/metadata": {
-      "get": {
-        "tags": [
-          "AgentStorageTransferEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/agent/restore-tasks/{attemptId}/storage/verify": {
-      "post": {
-        "tags": [
-          "AgentStorageTransferEndpoints"
         ],
         "responses": {
           "200": {
@@ -16170,13 +16066,6 @@
             ],
             "format": "int32"
           },
-          "duration": {
-            "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "reason": {
             "type": [
               "null",
@@ -16283,13 +16172,6 @@
               "integer"
             ],
             "format": "int32"
-          },
-          "duration": {
-            "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
-            "type": [
-              "null",
-              "string"
-            ]
           },
           "reason": {
             "type": [
@@ -17899,40 +17781,12 @@
       "ExtendBackupShareRequest": {
         "type": "object",
         "properties": {
-          "expiresAtUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "durationHours": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
           "additionalHours": {
             "type": [
               "null",
               "integer"
             ],
             "format": "int32"
-          },
-          "duration": {
-            "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "extension": {
-            "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },
@@ -25572,32 +25426,6 @@
             "type": [
               "null",
               "string"
-            ]
-          },
-          "plan": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/BackupPlanRequest"
-              }
-            ]
-          },
-          "retention": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/BackupRetentionPolicyRequest"
-              }
-            ]
-          },
-          "enabled": {
-            "type": [
-              "null",
-              "boolean"
             ]
           },
           "version": {

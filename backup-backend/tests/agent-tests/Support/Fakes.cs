@@ -52,22 +52,28 @@ internal sealed class FakeBackendClient(TimeProvider time) : IAgentBackendClient
     public Func<int, AgentLocalIdentity, string?, AgentBackendResult<AgentPollResponse>> OnPoll { get; set; } =
         (n, _, _) => AgentBackendResult<AgentPollResponse>.Success(new AgentPollResponse { Cursor = $"cursor-{n}", NextPollAfterSeconds = 0 });
 
+    public Func<int, AgentLocalIdentity, CancellationToken, Task>? BeforeHeartbeat { get; set; }
+
+    public Func<int, AgentLocalIdentity, string?, CancellationToken, Task>? BeforePoll { get; set; }
+
     public IReadOnlyList<HeartbeatCall> Heartbeats => _heartbeats.ToArray();
 
     public IReadOnlyList<PollCall> Polls => _polls.ToArray();
 
-    public Task<AgentBackendResult<AgentHeartbeatResponse>> SendHeartbeatAsync(AgentLocalIdentity identity, AgentHeartbeatRequest request, CancellationToken cancellationToken)
+    public async Task<AgentBackendResult<AgentHeartbeatResponse>> SendHeartbeatAsync(AgentLocalIdentity identity, AgentHeartbeatRequest request, CancellationToken cancellationToken)
     {
+        if (BeforeHeartbeat is { } gate) await gate(_heartbeats.Count + 1, identity, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         _heartbeats.Enqueue(new HeartbeatCall(time.GetUtcNow(), identity.Current.CredentialId, identity.Current.Secret, request));
-        return Task.FromResult(OnHeartbeat(_heartbeats.Count, identity));
+        return OnHeartbeat(_heartbeats.Count, identity);
     }
 
-    public Task<AgentBackendResult<AgentPollResponse>> PollAsync(AgentLocalIdentity identity, string? cursor, CancellationToken cancellationToken)
+    public async Task<AgentBackendResult<AgentPollResponse>> PollAsync(AgentLocalIdentity identity, string? cursor, CancellationToken cancellationToken)
     {
+        if (BeforePoll is { } gate) await gate(_polls.Count + 1, identity, cursor, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         _polls.Enqueue(new PollCall(time.GetUtcNow(), identity.Current.CredentialId, cursor));
-        return Task.FromResult(OnPoll(_polls.Count, identity, cursor));
+        return OnPoll(_polls.Count, identity, cursor);
     }
 }
 
@@ -77,6 +83,8 @@ internal sealed class FakePushChannel(TimeProvider time) : IAgentPushChannel
     private int _stops;
 
     public Func<int, AgentLocalIdentity, AgentPushConnectResult> OnConnect { get; set; } = (_, _) => AgentPushConnectResult.Connected;
+
+    public Func<int, AgentLocalIdentity, CancellationToken, Task>? BeforeConnect { get; set; }
 
     public AgentLocalIdentity? LastIdentity { get; private set; }
 
@@ -88,13 +96,14 @@ internal sealed class FakePushChannel(TimeProvider time) : IAgentPushChannel
 
     public bool Disposed { get; private set; }
 
-    public Task<AgentPushConnectResult> ConnectAsync(AgentLocalIdentity identity, IAgentPushChannelListener listener, CancellationToken cancellationToken)
+    public async Task<AgentPushConnectResult> ConnectAsync(AgentLocalIdentity identity, IAgentPushChannelListener listener, CancellationToken cancellationToken)
     {
+        if (BeforeConnect is { } gate) await gate(_connects.Count + 1, identity, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         Listener = listener;
         LastIdentity = identity;
         _connects.Enqueue(time.GetUtcNow());
-        return Task.FromResult(OnConnect(_connects.Count, identity));
+        return OnConnect(_connects.Count, identity);
     }
 
     public Task StopAsync(CancellationToken cancellationToken)

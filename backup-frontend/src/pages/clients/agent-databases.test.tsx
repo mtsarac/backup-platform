@@ -21,7 +21,7 @@ const olderStale = makeInstance({ id: 'inst-3', displayName: 'Daha eski sunucu',
 
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const router = createMemoryRouter([{ path: '/', element: <AgentDatabases agentId={supportedAgent.agentId} supported /> }], { initialEntries: ['/'] })
+  const router = createMemoryRouter([{ path: '/', element: <AgentDatabases agentId={supportedAgent.agentId} /> }], { initialEntries: ['/'] })
   return render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
 }
 

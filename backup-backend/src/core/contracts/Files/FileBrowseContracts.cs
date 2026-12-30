@@ -6,8 +6,6 @@ namespace BackupPlatform.Contracts.Files;
 public static class FileBrowseProtocol
 {
     public const string TaskType = "file-browse";
-    public const string Capability = "file-system.browse";
-    public const string CreateDirectoryCapability = "file-system.create-directory";
     public const int MaximumRelativePathLength = 1024;
     public const int MaximumDirectoryNameLength = 255;
     public const int MaximumEntries = 1000;

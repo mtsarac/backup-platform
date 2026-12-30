@@ -37,7 +37,7 @@ public sealed class GoogleDriveStorageProviderTests : IDisposable
     }
 
     [Fact]
-    public async Task Put_ReadsBackBeforePublishing_AndSupportsReadDelete()
+    public async Task Put_DoesNotReadBack_AndSupportsReadVerifyDelete()
     {
         var server = new FakeDrive();
         var catalog = new InMemoryGoogleDriveFileCatalog();
@@ -45,13 +45,15 @@ public sealed class GoogleDriveStorageProviderTests : IDisposable
         var bytes = RandomNumberGenerator.GetBytes(512 * 1024);
         var result = await Put(provider, bytes);
         Assert.Equal(bytes.Length, result.SizeBytes);
-        Assert.True(server.Readbacks > 0);
+        Assert.Equal(0, server.Readbacks);
+        Assert.Equal(StorageVerificationStatus.Verified,
+            (await provider.VerifyAsync(_key, new(bytes.Length, Digest(bytes)), default)).Status);
+        Assert.Equal(1, server.Readbacks);
         await using var read = await provider.OpenReadAsync(_key, default);
         using var output = new MemoryStream();
         await read.CopyToAsync(output);
         Assert.Equal(bytes, output.ToArray());
-        Assert.Equal(StorageVerificationStatus.Verified,
-            (await provider.VerifyAsync(_key, new(bytes.Length, Digest(bytes)), default)).Status);
+        Assert.Equal(2, server.Readbacks);
         Assert.True(await provider.DeleteAsync(_key, default));
         Assert.False(await provider.ExistsAsync(_key, default));
         Assert.Empty(Directory.EnumerateFiles(_directory));
@@ -249,17 +251,19 @@ public sealed class GoogleDriveStorageProviderTests : IDisposable
     }
 
     [Fact]
-    public async Task Resume_DetectsPrefixThatDoesNotMatchTheArtifactBeforePublishing()
+    public async Task Resume_CompletesThenVerificationRejectsCorruptedUpload()
     {
         var server = new FakeDrive { LoseChunkReply = true };
         var bytes = RandomNumberGenerator.GetBytes(512 * 1024);
         var recorded = new List<StorageTransferCheckpoint>();
-        await Assert.ThrowsAsync<StorageException>(() => PutCheckpointed(Provider(server), bytes, recorded));
+        var provider = Provider(server);
+        await Assert.ThrowsAsync<StorageException>(() => PutCheckpointed(provider, bytes, recorded));
         server.CorruptNextUpload = true;
 
-        var failure = await Assert.ThrowsAsync<StorageException>(() => PutCheckpointed(Provider(server), bytes, recorded, recorded[^1]));
+        await PutCheckpointed(provider, bytes, recorded, recorded[^1]);
 
-        Assert.Equal(StorageFailureKind.IntegrityMismatch, failure.Kind);
+        var verification = await provider.VerifyAsync(_key, new(bytes.Length, Digest(bytes)), default);
+        Assert.Equal(StorageVerificationStatus.ChecksumMismatch, verification.Status);
     }
 
     [Theory]
@@ -328,7 +332,7 @@ public sealed class GoogleDriveStorageProviderTests : IDisposable
         await Put(Provider(server));
         await Put(Provider(server));
         Assert.Equal(1, server.SessionsCreated);
-        Assert.True(server.Readbacks >= 2);
+        Assert.Equal(1, server.Readbacks);
     }
 
     [Fact]
@@ -352,20 +356,15 @@ public sealed class GoogleDriveStorageProviderTests : IDisposable
     }
 
     [Fact]
-    public async Task Put_ReplacementReadbackMismatchKeepsGoodCatalogAndBytes()
+    public async Task Put_DamagedUploadIsRejectedByVerification()
     {
-        var server = new FakeDrive();
-        var catalog = new InMemoryGoogleDriveFileCatalog();
-        var provider = Provider(server, catalog);
+        var server = new FakeDrive { CorruptNextUpload = true };
+        var provider = Provider(server);
         await Put(provider);
-        var original = (await catalog.FindAsync(_tenant, _connection, _key.Value, default))!;
-        server.CorruptNextUpload = true;
-        var failure = await Assert.ThrowsAsync<StorageException>(() => Put(provider, [5, 6, 7, 8], StorageOverwritePolicy.Replace));
-        Assert.Equal(StorageFailureKind.IntegrityMismatch, failure.Kind);
-        Assert.Equal(original.FileId, (await catalog.FindAsync(_tenant, _connection, _key.Value, default))!.FileId);
-        Assert.Equal(StorageVerificationStatus.Verified,
-            (await provider.VerifyAsync(_key, new(Bytes.Length, Digest(Bytes)), default)).Status);
-        Assert.Equal(0, server.DeleteRequests);
+        Assert.Equal(0, server.Readbacks);
+        var verification = await provider.VerifyAsync(_key, new(Bytes.Length, Digest(Bytes)), default);
+        Assert.Equal(StorageVerificationStatus.ChecksumMismatch, verification.Status);
+        Assert.Equal(1, server.Readbacks);
     }
 
     [Fact]
@@ -454,50 +453,17 @@ public sealed class GoogleDriveStorageProviderTests : IDisposable
     }
 
     [Fact]
-    public async Task Put_ReadbackMismatchRetainsCleanupLocator_WithoutPublishingVerifiedChecksum()
-    {
-        var server = new FakeDrive { CorruptNextUpload = true };
-        var catalog = new InMemoryGoogleDriveFileCatalog();
-        var provider = Provider(server, catalog);
-        var failure = await Assert.ThrowsAsync<StorageException>(() => Put(provider));
-        Assert.Equal(StorageFailureKind.IntegrityMismatch, failure.Kind);
-        Assert.True(failure.ObjectMayRemain);
-        Assert.Equal(_key, failure.RemainingObjectKey);
-        var retained = await catalog.FindAsync(_tenant, _connection, _key.Value, default);
-        Assert.NotNull(retained);
-        Assert.Null(retained.Checksum);
-        var readbacks = server.Readbacks;
-        Assert.True(await provider.DeleteAsync(failure.RemainingObjectKey!, default));
-        Assert.Equal(readbacks, server.Readbacks);
-        Assert.False(await provider.DeleteAsync(_key, default));
-        Assert.Empty(server.Files);
-    }
-
-    [Fact]
     public async Task Delete_UncatalogedCorruptOwnedObject_DoesNotRequireVerification()
     {
         var server = new FakeDrive { CorruptNextUpload = true };
-        await Assert.ThrowsAsync<StorageException>(() => Put(Provider(server)));
-        var restarted = Provider(server);
-        var readbacks = server.Readbacks;
-        Assert.True(await restarted.DeleteAsync(_key, default));
-        Assert.Equal(readbacks, server.Readbacks);
-        Assert.Empty(server.Files);
-    }
-
-    [Fact]
-    public async Task Put_CancelledReadback_PreservesCancellationAndCleanupLocator()
-    {
-        using var cancellation = new CancellationTokenSource();
-        var server = new FakeDrive { OnReadback = cancellation.Cancel };
         var catalog = new InMemoryGoogleDriveFileCatalog();
         var provider = Provider(server, catalog);
-        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Put(provider, token: cancellation.Token));
-        var retained = Assert.IsType<StorageException>(exception.Data[nameof(StorageException)]);
-        Assert.True(retained.ObjectMayRemain);
-        Assert.Equal(_key, retained.RemainingObjectKey);
-        Assert.Null((await catalog.FindAsync(_tenant, _connection, _key.Value, default))!.Checksum);
-        Assert.True(await provider.DeleteAsync(retained.RemainingObjectKey!, default));
+        await Put(provider);
+        var record = (await catalog.FindAsync(_tenant, _connection, _key.Value, default))!;
+        await catalog.DeleteAsync(_tenant, _connection, _key.Value, record.FileId, default);
+        var readbacks = server.Readbacks;
+        Assert.True(await Provider(server, catalog).DeleteAsync(_key, default));
+        Assert.Equal(readbacks, server.Readbacks);
         Assert.Empty(server.Files);
     }
 
@@ -691,7 +657,6 @@ public sealed class GoogleDriveStorageProviderTests : IDisposable
         public string? FailureReason { get; set; }
         public RetryConditionHeaderValue? RetryAfter { get; set; }
         public Action? OnOffsetQuery { get; set; }
-        public Action? OnReadback { get; set; }
         public Func<CancellationToken, Task>? BeforeChunk { get; set; }
         public Func<CancellationToken, Task>? BeforeInitiation { get; set; }
         public void Duplicate(string id) => Files.Add(id + "-duplicate", Files[id]);
@@ -818,7 +783,6 @@ public sealed class GoogleDriveStorageProviderTests : IDisposable
                     {
                         if (RejectReadback) throw new InvalidOperationException("Media readback unavailable.");
                         Readbacks++;
-                        OnReadback?.Invoke();
                         token.ThrowIfCancellationRequested();
                         return new(HttpStatusCode.OK) { Content = new ByteArrayContent(data.Bytes) };
                     }

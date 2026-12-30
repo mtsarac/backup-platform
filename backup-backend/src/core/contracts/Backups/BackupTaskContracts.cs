@@ -2,12 +2,7 @@ namespace BackupPlatform.Contracts.Backups;
 
 public static class BackupTaskProtocol
 {
-    public const string MultiDestinationCapability = "backup.multi-destination";
-    public const string QuotaBoundedUploadCapability = "backup.quota-bounded-upload";
     public const string CentralUploadCapability = "storage.central-upload";
-    public const string QuotaDecisionCapability = "backup.quota-decision";
-
-    public const string UploadBandwidthLimitCapability = "backup.upload-bandwidth-limit";
 }
 
 public sealed record BackupExecutionConfiguration

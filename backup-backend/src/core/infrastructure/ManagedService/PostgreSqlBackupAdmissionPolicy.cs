@@ -73,12 +73,6 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
                 .Select(job => job.Configuration).SingleAsync(cancellationToken);
             if (await TenantUsageEngine.CountCopiesAsync(context, request.TenantId, configuration, policy, request.Now, cancellationToken) is null)
                 return BackupAdmissionDecision.Denied(BackupAdmissionDenialCodes.QuotaSizeUnknown);
-            var agentId = await context.BackupJobs.AsNoTracking().Where(job => job.TenantId == request.TenantId && job.Id == request.JobId)
-                .Select(job => job.AgentId).SingleAsync(cancellationToken);
-            if (!await TenantUsageEngine.SupportsQuotaBoundedUploadAsync(context, request.TenantId, agentId, cancellationToken,
-                BackupPlatform.Contracts.Backups.BackupTaskProtocol.QuotaDecisionCapability))
-                return BackupAdmissionDecision.Denied(BackupAdmissionDenialCodes.QuotaBoundedUploadUnsupported);
-            return BackupAdmissionDecision.Admitted;
         }
         var decision = QuotaAdmissionDecision.Decide(entitlement, policy, usage.UsedBytes, usage.ReservedBytes, estimate ?? 0);
         if (!decision.Allowed)
@@ -88,13 +82,6 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
                 request.TenantId, decision.DenialCode, decision.State, usage.UsedBytes, usage.ReservedBytes, estimate, entitlement.StorageLimit!.Value.Bytes,
                 policy.Key, policy.Version, request.TriggerType, request.RunId);
             return BackupAdmissionDecision.Denied(decision.DenialCode!);
-        }
-        if (estimate is > 0)
-        {
-            var agentId = await context.BackupJobs.AsNoTracking().Where(job => job.TenantId == request.TenantId && job.Id == request.JobId)
-                .Select(job => job.AgentId).SingleAsync(cancellationToken);
-            if (!await TenantUsageEngine.SupportsQuotaBoundedUploadAsync(context, request.TenantId, agentId, cancellationToken))
-                return BackupAdmissionDecision.Denied(BackupAdmissionDenialCodes.QuotaBoundedUploadUnsupported);
         }
         if (estimate is > 0 && await TenantUsageEngine.InsertReservationAsync(context, request.TenantId, request.RunId, estimate.Value, request.Now, quota.ReservationTimeToLive, cancellationToken) > 0)
         {
