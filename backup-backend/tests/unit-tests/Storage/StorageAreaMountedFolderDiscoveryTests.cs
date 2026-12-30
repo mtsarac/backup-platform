@@ -22,7 +22,6 @@ public sealed class StorageAreaMountedFolderDiscoveryTests
             "27 21 8:1 / /app/dp-keys rw,relatime - ext4 /dev/sda1 rw",
             "28 21 8:1 / /app/agent-ca rw,relatime - ext4 /dev/sda1 rw",
             "29 21 8:1 / /app/recovery-kit rw,relatime - ext4 /dev/sda1 rw",
-            "30 21 8:1 / /app/gdrive-staging rw,relatime - ext4 /dev/sda1 rw",
             "31 21 8:1 / /app/agent-updates rw,relatime - ext4 /dev/sda1 rw",
             "32 21 8:1 / /var/lib/postgresql/data rw,relatime - ext4 /dev/sda1 rw",
             "33 21 8:16 / /mnt/backups rw,relatime - ext4 /dev/sdb1 rw"
@@ -31,7 +30,7 @@ public sealed class StorageAreaMountedFolderDiscoveryTests
         var excluded = new[]
         {
             "/app/dp-keys", "/app/agent-ca", "/app/recovery-kit",
-            "/app/gdrive-staging", "/app/agent-updates", "/var/lib/postgresql"
+            "/app/agent-updates", "/var/lib/postgresql"
         };
 
         var result = await StorageAreaMountedFolderDiscovery.DiscoverFromLinesAsync(

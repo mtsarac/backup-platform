@@ -52,7 +52,6 @@ services:
       # Passkeys need the relying party id (the public name, no scheme or port) and an explicit origin; without them the API answers 503 passkeys_not_configured.
       Authentication__Passkeys__RelyingPartyId: ${PUBLIC_HOST}
       Authentication__Passkeys__Origins__0: https://${PUBLIC_HOST}
-      GoogleDrive__StagingDirectory: /app/gdrive-staging
       # Metrics are off by default. No metrics port is published by this stack; scrape it from inside the compose network.
       Metrics__Enabled: ${METRICS_ENABLED:-false}
       Metrics__Token: ${METRICS_TOKEN:-}
@@ -68,7 +67,6 @@ services:
         condition: service_healthy
     volumes:
       - ${DATA_DIR}/dp-keys:/app/dp-keys
-      - ${DATA_DIR}/gdrive-staging:/app/gdrive-staging
       - ${DATA_DIR}/issuer.pfx:/run/agent-ca/issuer.pfx:ro
       - ${DATA_DIR}/agent-updates:/app/agent-updates
       - ${DATA_DIR}/data-protection.pfx:/run/data-protection/certificate.pfx:ro

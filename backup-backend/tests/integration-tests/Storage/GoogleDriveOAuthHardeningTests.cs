@@ -505,8 +505,7 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
     }
 
     private GoogleDriveConnectionProviderFactory Factory(HttpClient http, ISecretStore secrets, IOptions<GoogleDrivePlatformOptions>? options = null) =>
-        new(http, options ?? PlatformOptions, new InMemoryGoogleDriveFileCatalog(), secrets, DbOptions,
-            new GoogleDriveFileStagingStore(options ?? PlatformOptions, TimeProvider.System, NullLogger<GoogleDriveFileStagingStore>.Instance));
+        new(http, options ?? PlatformOptions, new InMemoryGoogleDriveFileCatalog(), secrets, DbOptions);
     private GoogleDriveOAuthService OAuth(HttpClient http, ISecretStore secrets) =>
         new(http, PlatformOptions, DbOptions, secrets, TimeProvider.System, NullLogger<GoogleDriveOAuthService>.Instance);
 

@@ -84,7 +84,6 @@ if ! dev_pid_alive api; then
     : > "$BP_DEV_HOME/log/api.log"
     GoogleDrive__ClientId=$(jq -r .web.client_id "$google_json") GoogleDrive__ClientSecret=$(jq -r .web.client_secret "$google_json") \
     GoogleDrive__RedirectUri="$BP_DEV_API_URL/api/platform/google-drive/oauth/callback" GoogleDrive__FrontendOrigin="$BP_DEV_FRONTEND_URL" \
-    GoogleDrive__StagingDirectory="$BP_DEV_HOME/gdrive-staging" \
     Secrets__DataProtection__KeysDirectory="$BP_DEV_HOME/dp-keys" \
     AgentDistribution__PackagesDirectory="$BP_DEV_HOME/agent-dist" \
     AgentDistribution__PublicBaseUrl="https://${BP_DEV_PUBLIC_HOST:-localhost}:$BP_DEV_API_HTTPS_PORT" \
@@ -93,7 +92,6 @@ if ! dev_pid_alive api; then
     Backups__Retention__MinimumDeleteGracePeriod=00:00:01 Backups__Retention__DefaultDeleteGracePeriod=00:00:10 Backups__Retention__ScanInterval=00:00:05 \
         dev_spawn api dotnet "$BP_DEV_API_DLL"
 fi
-mkdir -p "$BP_DEV_HOME/gdrive-staging"; chmod 700 "$BP_DEV_HOME/gdrive-staging"
 dev_wait_http "$BP_DEV_API_TLS_URL/api/auth/antiforgery" 90 --cacert "$BP_DEV_HOME/cert.pem" || { tail -n 20 "$BP_DEV_HOME/log/api.log" >&2; fail 'API did not become ready.'; }
 printf 'API ready (%s, %s)\n' "$BP_DEV_API_URL" "$BP_DEV_API_TLS_URL"
 
