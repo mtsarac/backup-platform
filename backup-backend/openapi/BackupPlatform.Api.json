@@ -16170,13 +16170,6 @@
             ],
             "format": "int32"
           },
-          "duration": {
-            "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "reason": {
             "type": [
               "null",
@@ -16283,13 +16276,6 @@
               "integer"
             ],
             "format": "int32"
-          },
-          "duration": {
-            "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
-            "type": [
-              "null",
-              "string"
-            ]
           },
           "reason": {
             "type": [
@@ -17899,40 +17885,12 @@
       "ExtendBackupShareRequest": {
         "type": "object",
         "properties": {
-          "expiresAtUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "durationHours": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
           "additionalHours": {
             "type": [
               "null",
               "integer"
             ],
             "format": "int32"
-          },
-          "duration": {
-            "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "extension": {
-            "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },
@@ -25572,32 +25530,6 @@
             "type": [
               "null",
               "string"
-            ]
-          },
-          "plan": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/BackupPlanRequest"
-              }
-            ]
-          },
-          "retention": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/BackupRetentionPolicyRequest"
-              }
-            ]
-          },
-          "enabled": {
-            "type": [
-              "null",
-              "boolean"
             ]
           },
           "version": {

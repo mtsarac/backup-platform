@@ -106,11 +106,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         string? previousReference = null;
         var command = new BackupJobUpdate(request.Name, new AgentId(request.AgentId), ToDomain(request.Configuration),
             request.RetryPolicy is null ? null : ToDomain(request.RetryPolicy),
-            request.OverlapPolicy is null ? null : ToDomain(request.OverlapPolicy), ObserveBeforeUpdate: previous =>
-            {
-                previousReference = previous.Configuration.DatabaseCredentialReference;
-                wasCopyOnly = previous.Configuration.CopyOnly;
-            }, BackupVersion.Parse(request.Version));
+            request.OverlapPolicy is null ? null : ToDomain(request.OverlapPolicy), ObserveBeforeUpdate: previous => previousReference = previous.Configuration.DatabaseCredentialReference, BackupVersion.Parse(request.Version));
         var job = await store.UpdateJobAsync(tenantId, jobId, command, cancellationToken, actor, now);
         if (job is null) return null;
         return new BackupJobUpdated(ToView(job, now), previousReference is not null && previousReference != job.Configuration.DatabaseCredentialReference ? previousReference : null);
