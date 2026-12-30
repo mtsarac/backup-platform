@@ -114,12 +114,6 @@ describe('Backup dosyaları', () => {
     expect(dialog).not.toHaveTextContent('409')
   })
 
-  it('says last backup without restorable for a backup that can only be downloaded', async () => {
-    request.mockImplementation(async (path) => path.endsWith('/delete-check') ? { warning: 'last_backup', reason: 'download_only' } : answering(path, artifact()))
-    const { dialog } = await openDeletion()
-    expect(await within(dialog).findByText('Bu, son yedek')).toBeInTheDocument()
-  })
-
   it('asks the server again each time the dialog opens, also with the cache time of the app', async () => {
     let checks = 0
     request.mockImplementation(async (path) => {

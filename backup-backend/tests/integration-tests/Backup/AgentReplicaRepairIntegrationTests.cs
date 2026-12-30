@@ -77,6 +77,25 @@ public sealed class AgentReplicaRepairIntegrationTests
     });
 
     [Fact]
+    public Task An_agent_repair_claim_left_unstarted_is_offered_again_after_recovery() => WithIsolatedDatabaseAsync(async kit =>
+    {
+        var (agent, _) = await SeedAsync(kit, "sftp");
+        await CapabilityAsync(kit, agent, CapabilitySupport.Supported);
+        var store = Store(kit);
+        var identity = Identity(agent);
+        var first = Assert.IsType<ReplicaRepairOperation>(await store.ClaimAgentRepairAsync(identity, T0, RepairLease, default));
+        Assert.Null(await store.ClaimAgentRepairAsync(identity, T0.AddMinutes(1), RepairLease, default));
+
+        var expiredAt = T0 + RepairLease;
+        var retryDelay = TimeSpan.FromSeconds(10);
+        Assert.Equal(1, await store.RecoverStaleRepairsAsync(expiredAt, retryDelay, default));
+        var second = Assert.IsType<ReplicaRepairOperation>(
+            await Store(kit).ClaimAgentRepairAsync(identity, expiredAt + retryDelay, RepairLease, default));
+        Assert.Equal(first.Id, second.Id);
+        Assert.NotEqual(first.LeaseToken, second.LeaseToken);
+    });
+
+    [Fact]
     public Task BackendClaimsExcludeSftpAndDriveButDefaultClaimRemainsCompatible() => WithIsolatedDatabaseAsync(async kit =>
     {
         var (agent, operations) = await SeedAsync(kit, "sftp", "google-drive", "central");

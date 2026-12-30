@@ -12,15 +12,10 @@ public enum WorkspaceFenceOutcome
 {
     Acquired,
     AlreadyFenced,
-    Busy,
-    MountAccessActive
+    Busy
 }
 
 public interface IWorkspaceOperationLease : IAsyncDisposable
-{
-}
-
-public interface IWorkspaceMountAccessLease : IAsyncDisposable
 {
 }
 
@@ -34,9 +29,4 @@ public interface IWorkspaceOperationGate
 
     Task ReleaseAsync(TenantId workspaceId, CancellationToken cancellationToken);
 
-    Task EnableMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken);
-
-    Task DisableMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken);
-
-    Task<IWorkspaceMountAccessLease?> TryEnterMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken);
 }

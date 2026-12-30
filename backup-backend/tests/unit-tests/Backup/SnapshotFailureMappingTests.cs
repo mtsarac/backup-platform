@@ -84,7 +84,7 @@ public sealed class SnapshotFailureMappingTests
         try
         {
             var sut = new FileSystemBackupProvider([new Denied()], null);
-            var source = new FileSystemBackupSource(Path.Combine(temp, "source"), ["**"], [], SnapshotKind: SnapshotKind.Lvm, SnapshotSource: "/dev/vg/lv", LvmSize: "1G");
+            var source = new FileSystemBackupSource(Path.Combine(temp, "source"), ["**"], [], SnapshotKind: SnapshotKind.Vss, SnapshotSource: Path.GetPathRoot(temp));
             var error = await Assert.ThrowsAsync<SnapshotException>(() => sut.CreateBackupAsync(source, Path.Combine(temp, "staging"), null, default));
             Assert.Equal(SnapshotFailureKind.AccessDenied, error.Kind);
             Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(temp, "staging")));
@@ -94,7 +94,7 @@ public sealed class SnapshotFailureMappingTests
 
     private sealed class Denied : ISnapshotProvider
     {
-        public SnapshotKind Kind => SnapshotKind.Lvm;
+        public SnapshotKind Kind => SnapshotKind.Vss;
         public Task<SnapshotLease> CreateAsync(SnapshotRequest request, CancellationToken cancellationToken) =>
             throw new SnapshotException(SnapshotFailureKind.AccessDenied, "denied");
     }

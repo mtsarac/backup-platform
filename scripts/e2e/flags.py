@@ -1,6 +1,6 @@
 """Feature flags: every flagged feature answers 404 / is absent while its flag is off and works once the operator turns it on.
-sms, smb, sizeAnomaly, replicaRepair (default ON) and externalSecrets are API flags: bp-api is recreated with Features__<key> flipped
-(e2e/compose/docker-compose.e2e.override.yml reads E2E_FEATURE_<KEY>) and always put back to the product defaults. windowsVss and linuxSnapshots are agent flags: the
+sms, smb, sizeAnomaly and replicaRepair (default ON) are API flags: bp-api is recreated with Features__<key> flipped
+(e2e/compose/docker-compose.e2e.override.yml reads E2E_FEATURE_<KEY>) and always put back to the product defaults. windowsVss is an agent flag: the
 agent host refuses to start with a file source configured for that snapshot kind. Run: python3 flags.py [filter]"""
 import os, subprocess, sys, time, uuid, requests, api, lib
 from lib import scenario
@@ -8,7 +8,7 @@ from lib import scenario
 COMPOSE = ["docker", "compose", "-p", "bpe2e", "--env-file", ".env.e2e", "-f", "docker-compose.yml", "-f", "e2e/compose/docker-compose.e2e.override.yml"]
 GATEWAY = {"enabled": True, "endpoint": "https://sms.e2e.test/send", "authentication": "none"}
 PHONE = "+905551230000"
-DEFAULTS = {"sms": False, "smb": False, "sizeAnomaly": False, "externalSecrets": False, "replicaRepair": True}
+DEFAULTS = {"sms": False, "smb": False, "sizeAnomaly": False, "replicaRepair": True}
 
 def features():
     return requests.get(f"{api.BASE}/api/features", verify=False, timeout=5).json()
@@ -122,30 +122,11 @@ def repair_flag(t):
     assert listing().status_code == 200, "repair routes did not come back"
     return {"offStatus": 404}
 
-@scenario("flags/external-secrets-off-refuses-provider")
-def external_secrets_flag(t):
-    """Secrets:Provider=Vault is the external-secrets feature; with the flag off the api must refuse to start rather than quietly keep secrets elsewhere."""
-    def logs(): return subprocess.run(["docker", "logs", "bp-api"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
-    recreate_api({"E2E_SECRETS_PROVIDER": "Vault", "E2E_FEATURE_EXTERNALSECRETS": "false"})
-    try:
-        end = time.time() + 90
-        while time.time() < end and "externalSecrets" not in logs(): time.sleep(3)
-        assert "Features:externalSecrets" in logs(), "the api did not report the missing externalSecrets flag"
-        try: ok = features().get("externalSecrets") is False
-        except (requests.RequestException, ValueError): ok = False
-        assert not ok, "the api serves requests with an external secrets provider while the flag is off"
-    finally:
-        set_flags()
-    return {"offStatus": "refused at startup"}
-
-AGENT_SNAPSHOTS = {"windowsVss": "Vss", "linuxSnapshots": "Btrfs"}
+AGENT_SNAPSHOTS = {"windowsVss": "Vss"}
 
 def agent_start(host, kind):
     """Starts the agent host in the foreground with a snapshot file source configured; returns its console output (it must exit at startup validation)."""
-    env = {"Agent__Backup__FileSources__flagtest__RootDirectory": "/srv/e2e/files" if host == "fedora" else r"C:\e2e\files", "Agent__Backup__FileSources__flagtest__SnapshotKind": kind}
-    if host == "fedora":
-        exports = " ".join(f"{k}='{v}'" for k, v in env.items())
-        return lib.fedora(f"cd /opt/backup-platform-agent/current && sudo -u backup-agent env {exports} timeout 60 ./BackupPlatform.Agent.Host 2>&1 | head -40")[1]
+    env = {"Agent__Backup__FileSources__flagtest__RootDirectory": r"C:\e2e\files", "Agent__Backup__FileSources__flagtest__SnapshotKind": kind}
     extra = ",".join(f"'{k}={v}'" for k, v in env.items())
     return lib.win(f"""$k='HKLM:\\SYSTEM\\CurrentControlSet\\Services\\BackupAgent'; $orig=@((Get-ItemProperty $k).Environment); $since=Get-Date
 try {{
@@ -158,19 +139,13 @@ try {{
   Restart-Service BackupAgent; Start-Sleep 3; 'service restored: ' + (Get-Service BackupAgent).Status
 }}""", timeout=300)[1]
 
-@scenario("flags/linux-snapshots-off-refuses-btrfs-source")
-def linux_snapshots_flag(t):
-    out = agent_start("fedora", AGENT_SNAPSHOTS["linuxSnapshots"])
-    assert "Features:linuxSnapshots" in out, f"the fedora agent did not refuse a Btrfs file source while linuxSnapshots is off: {out[-600:]}"
-    return {"offStatus": "refused at startup"}
-
 @scenario("flags/windows-vss-off-refuses-vss-source")
 def windows_vss_flag(t):
     out = agent_start("win", AGENT_SNAPSHOTS["windowsVss"])
     assert "Features:windowsVss" in out and "service restored: Running" in out, f"the windows agent did not refuse a Vss file source while windowsVss is off (or was not restored): {out[-600:]}"
     return {"offStatus": "refused at startup"}
 
-SCENARIOS = [sms_flag, smb_flag, size_anomaly_flag, repair_flag, external_secrets_flag, linux_snapshots_flag, windows_vss_flag]
+SCENARIOS = [sms_flag, smb_flag, size_anomaly_flag, repair_flag, windows_vss_flag]
 
 if __name__ == "__main__":
     t = lib.Tenant("a")

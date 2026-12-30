@@ -1,4 +1,3 @@
-using System.Threading.Channels;
 using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.Contracts.Agents;
@@ -16,17 +15,8 @@ public sealed partial class DownloadTaskWorker(
     ITaskStorageProviderFactory? storageFactory = null, TimeSpan? offerWaitTimeout = null) : IAgentTaskSink
 {
     private readonly TimeSpan _offerWaitTimeout = offerWaitTimeout ?? TimeSpan.FromMinutes(2);
-    private readonly Channel<DownloadTaskSnapshot> _queue = Channel.CreateBounded<DownloadTaskSnapshot>(new BoundedChannelOptions(1)
-    {
-        SingleReader = true,
-        FullMode = BoundedChannelFullMode.Wait,
-        AllowSynchronousContinuations = false
-    });
+    private readonly LeasedTaskQueue<DownloadTaskSnapshot> _queue = new(time, updates);
     private readonly IReadOnlyDictionary<StorageProviderId, IStorageProvider> _providers = providers.ToDictionary(provider => provider.Id);
-    private readonly Dictionary<Guid, DateTimeOffset> _seen = [];
-    private readonly object _gate = new();
-    private Guid? _activeLease;
-    private int _started;
 
     public bool TryPublish(AgentTaskEnvelope envelope)
     {
@@ -38,49 +28,12 @@ public sealed partial class DownloadTaskWorker(
         {
             return false;
         }
-        lock (_gate)
-        {
-            foreach (var entry in _seen)
-            {
-                if (entry.Value <= now && entry.Key != _activeLease) _seen.Remove(entry.Key);
-            }
-            if (_seen.ContainsKey(task.LeaseToken) || !(updates?.TryQueue(() => _queue.Writer.TryWrite(task)) ?? _queue.Writer.TryWrite(task))) return false;
-            _seen.Add(task.LeaseToken, task.LeaseExpiresAt);
-            return true;
-        }
+        return _queue.TryEnqueue(task, task.LeaseToken, task.LeaseExpiresAt);
     }
 
-    public async Task RunAsync(CancellationToken stoppingToken)
-    {
-        if (Interlocked.Exchange(ref _started, 1) != 0) throw new InvalidOperationException("The download worker can only run once.");
-        try
-        {
-            await foreach (var task in _queue.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
-            {
-                lock (_gate) _activeLease = task.LeaseToken;
-                try
-                {
-                    await ExecuteAsync(task, stoppingToken).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                {
-                    break;
-                }
-                catch (Exception exception)
-                {
-                    logger.LogWarning("Download session {SessionId} stopped ({ExceptionType}).", task.SessionId, exception.GetType().Name);
-                }
-                finally
-                {
-                    lock (_gate) _activeLease = null;
-                    updates?.Complete();
-                }
-            }
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-        }
-    }
+    public Task RunAsync(CancellationToken stoppingToken) =>
+        _queue.RunAsync(ExecuteAsync, (task, exception) =>
+            logger.LogWarning("Download session {SessionId} stopped ({ExceptionType}).", task.SessionId, exception.GetType().Name), stoppingToken);
 
     private async Task ExecuteAsync(DownloadTaskSnapshot task, CancellationToken stoppingToken)
     {
@@ -112,7 +65,7 @@ public sealed partial class DownloadTaskWorker(
         {
             await maintenance.CancelAsync().ConfigureAwait(false);
             await renewal.ConfigureAwait(false);
-            lock (_gate) _seen[task.LeaseToken] = lease.ExpiresAt;
+            _queue.RetainUntil(task.LeaseToken, lease.ExpiresAt);
         }
     }
 

@@ -1,4 +1,4 @@
-using System.Threading.Channels;
+using BackupPlatform.Agent.Core.Updates;
 using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.BackupProviders.Abstractions.Database;
@@ -10,25 +10,16 @@ namespace BackupPlatform.Agent.Core.Tasks;
 
 public sealed class RestoreCleanupWorker : IAgentTaskSink
 {
-    private readonly Channel<RestoreCleanupSnapshot> _queue = Channel.CreateBounded<RestoreCleanupSnapshot>(new BoundedChannelOptions(1)
-    {
-        FullMode = BoundedChannelFullMode.Wait,
-        SingleReader = true,
-        AllowSynchronousContinuations = false
-    });
-    private readonly object _gate = new();
-    private readonly Dictionary<Guid, DateTimeOffset> _seen = [];
+    private readonly LeasedTaskQueue<RestoreCleanupSnapshot> _queue;
     private readonly IRestoreTaskClient _client;
     private readonly IAgentCredentialStore _identities;
     private readonly IReadOnlyDictionary<DatabaseEngineId, IRestoreVerificationProvider> _providers;
     private readonly RestoreTaskRequestFactory _requests;
     private readonly TimeProvider _time;
     private readonly ILogger<RestoreCleanupWorker> _logger;
-    private Guid? _active;
-    private int _started;
 
     public RestoreCleanupWorker(IRestoreTaskClient client, IAgentCredentialStore identities, IEnumerable<IDatabaseRestoreProvider> providers, RestoreTaskRequestFactory requests,
-        TimeProvider timeProvider, ILogger<RestoreCleanupWorker> logger)
+        TimeProvider timeProvider, ILogger<RestoreCleanupWorker> logger, AgentUpdateGate? updates = null)
     {
         _client = client;
         _identities = identities;
@@ -36,6 +27,7 @@ public sealed class RestoreCleanupWorker : IAgentTaskSink
         _requests = requests;
         _time = timeProvider;
         _logger = logger;
+        _queue = new(timeProvider, updates, operation: "restore cleanup");
     }
 
     public bool TryPublish(AgentTaskEnvelope envelope)
@@ -47,73 +39,12 @@ public sealed class RestoreCleanupWorker : IAgentTaskSink
         {
             return false;
         }
-        lock (_gate)
-        {
-            foreach (var pair in _seen)
-            {
-                if (pair.Value <= now && pair.Key != _active)
-                {
-                    _seen.Remove(pair.Key);
-                }
-            }
-            if (_seen.ContainsKey(id) || !_queue.Writer.TryWrite(task))
-            {
-                return false;
-            }
-            _seen.Add(id, task.LeaseExpiresAt);
-            return true;
-        }
+        return _queue.TryEnqueue(task, id, task.LeaseExpiresAt);
     }
 
-    public async Task RunAsync(CancellationToken stoppingToken)
-    {
-        if (Interlocked.Exchange(ref _started, 1) != 0)
-        {
-            throw new InvalidOperationException("The cleanup worker can only run once.");
-        }
-        _time.StartOperation("restore cleanup");
-        _time.EnterOperation("restore cleanup");
-        try
-        {
-            while (await _time.ObserveAsync("restore cleanup", _queue.Reader.WaitToReadAsync(stoppingToken).AsTask()).ConfigureAwait(false))
-            {
-                if (!_queue.Reader.TryRead(out var task))
-                {
-                    continue;
-                }
-                lock (_gate)
-                {
-                    _active = task.LeaseToken;
-                }
-                try
-                {
-                    await ExecuteAsync(task, stoppingToken).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                {
-                    break;
-                }
-                catch (Exception exception)
-                {
-                    _logger.LogWarning("Cleanup of restore {OperationId} stopped ({ExceptionType}).", task.OperationId, exception.GetType().Name);
-                }
-                finally
-                {
-                    lock (_gate)
-                    {
-                        _active = null;
-                    }
-                }
-            }
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-        }
-        finally
-        {
-            _time.EndOperation("restore cleanup");
-        }
-    }
+    public Task RunAsync(CancellationToken stoppingToken) =>
+        _queue.RunAsync(ExecuteAsync, (task, exception) =>
+            _logger.LogWarning("Cleanup of restore {OperationId} stopped ({ExceptionType}).", task.OperationId, exception.GetType().Name), stoppingToken);
 
     private async Task ExecuteAsync(RestoreCleanupSnapshot task, CancellationToken stoppingToken)
     {

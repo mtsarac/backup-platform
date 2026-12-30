@@ -4778,22 +4778,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("BackupPlatform.Domain.Storage.WorkspaceMountAccess", b =>
-                {
-                    b.Property<Guid>("WorkspaceId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("EnabledAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("WorkspaceId");
-
-                    b.ToTable("workspace_mount_access", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_workspace_mount_access_workspace", "\"WorkspaceId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
-                        });
-                });
-
             modelBuilder.Entity("BackupPlatform.Domain.Storage.WorkspaceMove", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6558,15 +6542,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("BackupPlatform.Domain.Storage.WorkspaceFence", b =>
-                {
-                    b.HasOne("BackupPlatform.Domain.Tenancy.Tenant", null)
-                        .WithMany()
-                        .HasForeignKey("WorkspaceId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("BackupPlatform.Domain.Storage.WorkspaceMountAccess", b =>
                 {
                     b.HasOne("BackupPlatform.Domain.Tenancy.Tenant", null)
                         .WithMany()

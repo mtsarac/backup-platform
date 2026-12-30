@@ -74,27 +74,6 @@ public sealed class WorkspaceFenceIntegrationTests(PostgreSqlFixture fixture) : 
     }
 
     [Fact]
-    public async Task mount_access_blocks_the_fence_until_disabled_and_drained()
-    {
-        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
-        var gate = scenario.World.Factory.Services.GetRequiredService<IWorkspaceOperationGate>();
-        var workspace = scenario.Setup.Tenant.Id;
-
-        await gate.EnableMountAccessAsync(workspace, CancellationToken.None);
-        Assert.Equal(WorkspaceFenceOutcome.MountAccessActive, await gate.AcquireAsync(workspace, CancellationToken.None));
-
-        var mountAccess = await gate.TryEnterMountAccessAsync(workspace, CancellationToken.None);
-        Assert.NotNull(mountAccess);
-        await gate.DisableMountAccessAsync(workspace, CancellationToken.None);
-
-        Assert.Equal(WorkspaceFenceOutcome.MountAccessActive, await gate.AcquireAsync(workspace, CancellationToken.None));
-        await mountAccess!.DisposeAsync();
-
-        Assert.Equal(WorkspaceFenceOutcome.Acquired, await gate.AcquireAsync(workspace, CancellationToken.None));
-        await gate.ReleaseAsync(workspace, CancellationToken.None);
-    }
-
-    [Fact]
     public async Task restart_restores_a_recorded_fence_before_serving_poll()
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.Agent.Core.Tasks;
+using BackupPlatform.Agent.Core.Updates;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Contracts.Restores;
@@ -34,7 +35,7 @@ internal sealed class ReplicaRepairHarness : IAsyncDisposable
     public Guid TargetConnection { get; } = Guid.NewGuid();
     public ReplicaRepairTaskWorker Worker { get; }
 
-    public ReplicaRepairHarness(string targetProvider = "sftp")
+    public ReplicaRepairHarness(string targetProvider = "sftp", AgentUpdateGate? updates = null)
     {
         Client = new RepairClient(Time, Events);
         Source1 = new MemoryRepairProvider("sftp", "source1", Events);
@@ -48,7 +49,7 @@ internal sealed class ReplicaRepairHarness : IAsyncDisposable
         Storage.Register(Source2Connection, Source2);
         Storage.Register(TargetConnection, Target);
         Worker = new ReplicaRepairTaskWorker(Client, Store, Storage, Time, NullLogger<ReplicaRepairTaskWorker>.Instance,
-            new LocalVolumes(LocalSource, new Dictionary<string, IStorageProvider>()));
+            new LocalVolumes(LocalSource, new Dictionary<string, IStorageProvider>()), updates);
     }
 
     public AgentTaskEnvelope Envelope(string targetProvider = "sftp") => Wrap(Snapshot(targetProvider));

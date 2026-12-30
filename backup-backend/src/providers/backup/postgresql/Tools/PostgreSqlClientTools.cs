@@ -4,9 +4,7 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.BackupProviders.PostgreSql.Tools;
 
-public enum PostgreSqlBackupMode { Logical, Physical, Streaming }
-
-public sealed record PostgreSqlProviderOptions(string? ClientToolsDirectory = null, PostgreSqlBackupMode BackupMode = PostgreSqlBackupMode.Logical, double StagingSpaceMultiplier = 2.0);
+public sealed record PostgreSqlProviderOptions(string? ClientToolsDirectory = null, double StagingSpaceMultiplier = 2.0);
 
 internal enum PostgreSqlToolStatus
 {
@@ -28,8 +26,7 @@ internal sealed partial class PostgreSqlClientTools(PostgreSqlProviderOptions op
 {
     public const string PgDump = "pg_dump";
     public const string PgRestore = "pg_restore";
-    public const string PgBaseBackup = "pg_basebackup";
-    public const string PgVerifyBackup = "pg_verifybackup";
+
 
     private static readonly TimeSpan VersionTimeout = TimeSpan.FromSeconds(15);
     private readonly ConcurrentDictionary<string, PostgreSqlToolInfo> _resolved = new(StringComparer.Ordinal);
