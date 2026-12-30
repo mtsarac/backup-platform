@@ -5501,7 +5501,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/tenants/{tenantId}/storage-connections/{id}/sftp-folders": {
+    "/api/tenants/{tenantId}/storage-connections/{id}/folders": {
         parameters: {
             query?: never;
             header?: never;
@@ -5527,7 +5527,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SftpFolderListingResponse"];
+                        "application/json": components["schemas"]["StorageFolderListingResponse"];
                     };
                 };
             };
@@ -5544,7 +5544,7 @@ export interface paths {
             };
             requestBody?: {
                 content: {
-                    "application/json": null | components["schemas"]["CreateSftpFolderRequest"];
+                    "application/json": null | components["schemas"]["CreateStorageFolderRequest"];
                 };
             };
             responses: {
@@ -5554,7 +5554,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SftpFolderEntryResponse"];
+                        "application/json": components["schemas"]["StorageFolderEntryResponse"];
                     };
                 };
             };
@@ -14016,10 +14016,6 @@ export interface components {
             durationHours?: null | number;
             reason?: null | string;
         };
-        CreateSftpFolderRequest: {
-            parent: null | string;
-            name: null | string;
-        };
         CreateStorageConnectionRequest: {
             providerType?: null | string;
             name?: null | string;
@@ -14030,6 +14026,10 @@ export interface components {
             secret?: null | {
                 [key: string]: string;
             };
+        };
+        CreateStorageFolderRequest: {
+            parent: null | string;
+            name: null | string;
         };
         CredentialPropertiesOutput: {
             rk?: boolean;
@@ -15767,18 +15767,6 @@ export interface components {
         SetAgentEnrollmentRequest: {
             enabled?: boolean;
         };
-        SftpFolderEntryResponse: {
-            name: string;
-            path: string;
-            canOpen: boolean;
-        };
-        SftpFolderListingResponse: {
-            loginFolder: string;
-            currentFolder: string;
-            resolvedBaseDirectory: string;
-            entries: components["schemas"]["SftpFolderEntryResponse"][];
-            truncated: boolean;
-        };
         SmsTransportRequest: {
             enabled?: null | boolean;
             provider?: null | string;
@@ -16054,6 +16042,18 @@ export interface components {
         };
         /** @enum {unknown} */
         StorageFieldKind: "Text" | "Number" | "Boolean";
+        StorageFolderEntryResponse: {
+            name: string;
+            path: string;
+            canOpen: boolean;
+        };
+        StorageFolderListingResponse: {
+            loginFolder: string;
+            currentFolder: string;
+            resolvedBaseDirectory: string;
+            entries: components["schemas"]["StorageFolderEntryResponse"][];
+            truncated: boolean;
+        };
         /** @enum {unknown} */
         StorageLimitOverrideKind: "none" | "limited" | "unlimited";
         StorageLimitOverrideRequest: {

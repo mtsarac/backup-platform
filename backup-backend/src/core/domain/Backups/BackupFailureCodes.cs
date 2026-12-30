@@ -25,6 +25,8 @@ public static class BackupFailureCodes
     public const string StorageInsufficientSpace = "StorageInsufficientSpace";
     public const string StorageAuthenticationFailed = "StorageAuthenticationFailed";
     public const string StorageHostKeyMismatch = "StorageHostKeyMismatch";
+    public const string StorageUnsupportedSecurity = "StorageUnsupportedSecurity";
+    public const string StorageShareNotFound = "StorageShareNotFound";
     public const string EncryptionRequired = "EncryptionRequired";
     public const string ServerCertificateUntrusted = "ServerCertificateUntrusted";
     public const string ServerTlsUnavailable = "ServerTlsUnavailable";
@@ -68,6 +70,8 @@ public static class BackupFailureCodes
         [StorageInsufficientSpace] = false,
         [StorageAuthenticationFailed] = false,
         [StorageHostKeyMismatch] = false,
+        [StorageUnsupportedSecurity] = false,
+        [StorageShareNotFound] = false,
         [EncryptionRequired] = false,
         [ServerCertificateUntrusted] = false,
         [ServerTlsUnavailable] = false,

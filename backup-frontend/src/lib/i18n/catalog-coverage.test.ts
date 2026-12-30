@@ -27,7 +27,7 @@ function unquote(quoted: string): string {
   })
 }
 const verbatim: readonly string[] = ['localhost', 'RESTORE VERIFYONLY', 'Europe/Istanbul', 'https://backup.example.com', 'managed', 'central, local', 'managed, tenant', 'MSSQL', 'PostgreSQL', 'Windows', 'Linux', 'central', 'local', 'TR', 'EN']
-const backendSupplied: readonly string[] = ['Disk adı (agent\'ta tanımlı)', 'Private key passphrase', 'Hesap adı', 'S3-compatible object storage', 'SMB / NAS (encrypted SMB 3)', 'Physical site / failure domain', 'Media class (disk, object-storage, tape)', 'HTTPS endpoint', 'Signing region', 'Object Lock (COMPLIANCE or GOVERNANCE)', 'WORM retention days', 'Session token', 'NAS host', 'Share name', 'Domain']
+const backendSupplied: readonly string[] = ['Disk adı (agent\'ta tanımlı)', 'Private key passphrase', 'Hesap adı', 'S3-compatible object storage', 'Physical site / failure domain', 'Media class (disk, object-storage, tape)', 'HTTPS endpoint', 'Signing region', 'Object Lock (COMPLIANCE or GOVERNANCE)', 'WORM retention days', 'Session token', 'NAS host', 'Share name', 'Folder', 'Domain']
 
 function txLiterals(source: string): string[] {
   const found: string[] = []
@@ -86,7 +86,7 @@ describe('English catalog text', () => {
   const stopwords = (text: string, list: RegExp) => new Set(text.toLowerCase().match(list) ?? []).size
   const englishStop = /\b(the|and|was|not|with|for|could|must|your|this|that|from|has|have|cannot|will|please|enter|select|are)\b/g
   const turkishStop = /\b(ve|veya|bir|bu|için|ile|değil|olarak|daha|gibi|olan|henüz|önce|sonra|tüm|lütfen|girin|seçin)\b/g
-  const sameInBoth = /^(backup-platform|TR|EN|Platform|Webhook|Windows|Linux|PostgreSQL WAL \/ PITR|Microsoft SQL Server|PostgreSQL|Google Drive|5 GB|Plan|SQL Server|Windows Server 2025|Test|Normal|SFTP|SHA256|STARTTLS|Docker|SMS|mssql|postgres|[{}0-9 .:·\u2013|/-]+)$/
+  const sameInBoth = /^(backup-platform|TR|EN|Platform|Webhook|Windows|Linux|PostgreSQL WAL \/ PITR|Microsoft SQL Server|PostgreSQL|Google Drive|5 GB|Plan|SQL Server|Windows Server 2025|Test|Normal|SFTP|SMB \/ NAS|SHA256|STARTTLS|Docker|SMS|mssql|postgres|[{}0-9 .:·\u2013|/-]+)$/
 
   it('has no Turkish text that is English, no English text that is Turkish, and no copy-pasted pair', () => {
     const entries = Object.entries(sourceCatalog)

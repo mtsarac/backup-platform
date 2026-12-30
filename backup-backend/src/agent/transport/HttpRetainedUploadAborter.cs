@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text.Json;
 using BackupPlatform.Agent.Core.Backup;
 using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Identity;
@@ -30,11 +32,29 @@ public sealed class HttpRetainedUploadAborter(HttpClient http, AgentBackendEndpo
         try
         {
             using var response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode) throw new StorageException(StorageFailureKind.AccessDenied, "The backend refused abort access.");
+            if (!response.IsSuccessStatusCode)
+            {
+                if (upload.StorageProvider == AgentStorageProviders.Smb && response.StatusCode == HttpStatusCode.Conflict
+                    && await IsCleanupFailureAsync(response, cancellationToken).ConfigureAwait(false)) return;
+                throw new StorageException(StorageFailureKind.AccessDenied, "The backend refused abort access.");
+            }
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException)
         {
             throw new StorageException(StorageFailureKind.NetworkUnavailable, "The backend is unavailable.", exception);
+        }
+    }
+
+    private static async Task<bool> IsCleanupFailureAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
+            return document.RootElement.TryGetProperty("error", out var error) && error.GetString() == "cleanup_failed";
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 }

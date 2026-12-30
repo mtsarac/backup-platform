@@ -13,7 +13,7 @@ import { failureMessage } from '@/lib/api/failure-messages'
 import { getRestore, getRestores, getRestoreTargets, startRestoreVerification } from '@/features/restores/api'
 import { getDiscoveryAgents, getDiscoveryInstance, getDiscoveryInstances, rescanDiscoveryAgent } from '@/features/discovery/api'
 import { makeDatabase, makeDetail, makeInstance, makeStatus, supportedAgent } from '@/features/discovery/test-fixtures'
-import { createTenantConnection, getTenantConnections, getTenantProviders, testTenantConnection , getSftpFolders } from '@/features/storage-connections/api'
+import { createTenantConnection, getTenantConnections, getTenantProviders, testTenantConnection , getStorageFolders } from '@/features/storage-connections/api'
 import { dialogCatalog, dialogConnection, passedTest } from '@/test/wizard-dialog-fixtures'
 import { setViewportWidth } from '@/test/viewport'
 import { catalog, makeConnection } from '@/features/storage-connections/test-fixtures'
@@ -60,7 +60,7 @@ beforeEach(() => {
   vi.mocked(getAgents).mockResolvedValue([{ ...supportedAgent, connectivity: 'online' }] as never)
   vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection()] })
   vi.mocked(getTenantProviders).mockResolvedValue({ items: catalog })
-  vi.mocked(getSftpFolders).mockResolvedValue({ loginFolder: '/home/ali', currentFolder: '/', resolvedBaseDirectory: '/home/ali/backup-platform', truncated: false, entries: [] })
+  vi.mocked(getStorageFolders).mockResolvedValue({ loginFolder: '/home/ali', currentFolder: '/', resolvedBaseDirectory: '/home/ali/backup-platform', truncated: false, entries: [] })
   vi.mocked(getDiscoveryAgents).mockResolvedValue({ items: [makeStatus()] })
   vi.mocked(rescanDiscoveryAgent).mockResolvedValue(makeStatus())
   vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [makeInstance()] })

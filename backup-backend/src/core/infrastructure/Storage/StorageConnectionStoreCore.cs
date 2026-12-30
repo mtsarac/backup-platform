@@ -49,7 +49,6 @@ internal sealed class StorageConnectionStoreCore(Func<TenantId?, PlatformDbConte
         ArgumentNullException.ThrowIfNull(filter);
         await using var context = open(filter.TenantId);
         var rows = Records(context);
-        if (filter.ExcludeSmb) rows = rows.Where(row => row.Connection.ProviderType != StorageProviderTypes.Smb);
         if (filter.Ownership is { } ownership)
         {
             rows = rows.Where(row => row.Connection.Ownership == ownership);
@@ -159,7 +158,7 @@ internal sealed class StorageConnectionStoreCore(Func<TenantId?, PlatformDbConte
         }
         if (connection.ProviderType is StorageProviderTypes.S3 or StorageProviderTypes.Smb)
         {
-            string[] fields = connection.ProviderType == StorageProviderTypes.S3 ? ["endpoint", "bucket", "region"] : ["host", "share"];
+            string[] fields = connection.ProviderType == StorageProviderTypes.S3 ? ["endpoint", "bucket", "region"] : ["host", "share", "folder"];
             var movesStorage = fields.Any(field => previousConfiguration.GetValueOrDefault(field) != connection.Configuration.GetValueOrDefault(field));
             var clearsCredentials = previousSecret is not null && connection.SecretReference is null;
             if ((movesStorage || clearsCredentials) && await HasReferencesAsync(context, owner, id, cancellationToken))
@@ -241,12 +240,12 @@ internal sealed class StorageConnectionStoreCore(Func<TenantId?, PlatformDbConte
         return new(StorageConnectionOutcome.Changed, record);
     }
 
-    internal async Task RecordSftpFolderCreatedAsync(Guid id, TenantId tenantId, StorageActor actor, DateTimeOffset now, CancellationToken cancellationToken)
+    internal async Task RecordFolderCreatedAsync(Guid id, TenantId tenantId, StorageActor actor, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var tenantContext = open(tenantId);
         await using var transaction = await tenantContext.Database.BeginTransactionAsync(cancellationToken);
         var context = tenantContext.PlatformSide();
-        context.RecordAudit(Audit(now, actor, StorageConnectionAuditActions.SftpFolderCreated, tenantId, id, new Dictionary<string, object?>()));
+        context.RecordAudit(Audit(now, actor, StorageConnectionAuditActions.FolderCreated, tenantId, id, new Dictionary<string, object?>()));
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }

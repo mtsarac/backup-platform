@@ -96,6 +96,10 @@ public enum BackupFailureCause
 
     StorageHostKeyMismatch,
 
+    StorageUnsupportedSecurity,
+
+    StorageShareNotFound,
+
     ServerCertificateUntrusted,
     ServerTlsUnavailable,
 

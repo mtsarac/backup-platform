@@ -168,7 +168,8 @@
           "BackupPlatform.StorageProviders.Central": "[1.0.0, )",
           "BackupPlatform.StorageProviders.GoogleDrive": "[1.0.0, )",
           "BackupPlatform.StorageProviders.Local": "[1.0.0, )",
-          "BackupPlatform.StorageProviders.Sftp": "[1.0.0, )"
+          "BackupPlatform.StorageProviders.Sftp": "[1.0.0, )",
+          "BackupPlatform.StorageProviders.Smb": "[1.0.0, )"
         }
       },
       "backupplatform.agent.platform.linux": {

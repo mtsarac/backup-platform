@@ -1,6 +1,8 @@
 using System.Buffers;
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Reflection;
 using BackupPlatform.StorageProviders.Abstractions;
 using SMBLibrary;
 using SMBLibrary.Client;
@@ -18,7 +20,7 @@ internal interface ISmbSession : IDisposable
 }
 
 internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProviderId id,
-    Func<SmbCredential, CancellationToken, Task<ISmbSession>>? open = null, TimeProvider? time = null)
+    Func<SmbCredential, CancellationToken, Task<ISmbSession>>? open = null, TimeProvider? time = null, SmbNetworkOptions? network = null)
 {
     private const int BlockSize = 1024 * 1024;
     private const AccessMask ReadAttributes = (AccessMask)0x80;
@@ -27,7 +29,8 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
     internal static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(60);
     internal static readonly TimeSpan CancelGrace = TimeSpan.FromSeconds(10);
     private readonly TimeProvider _time = time ?? TimeProvider.System;
-    private readonly string[] _prefix = ["tenants", options.TenantId.ToString("N"), "connections", options.ConnectionId.ToString("N")];
+    private readonly SmbNetworkOptions _network = network ?? new SmbNetworkOptions();
+    private readonly string[] _prefix = options.Prefix;
 
     public async Task<StorageObjectMetadata> PutAsync(StorageObjectKey key, Stream content, StoragePutOptions put, IProgress<long>? progress, SmbCredential credential, CancellationToken token)
     {
@@ -125,8 +128,67 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
         return true;
     }
 
+    public async Task EnsureDirectoriesAsync(string[] directories, SmbCredential credential, bool create, CancellationToken token)
+    {
+        using var session = await OpenSessionAsync(credential, token).ConfigureAwait(false);
+        EnsureDirectories(session, directories, create);
+    }
+
+    public async Task<bool> DirectoryExistsAsync(string[] segments, SmbCredential credential, CancellationToken token)
+    {
+        using var session = await OpenSessionAsync(credential, token).ConfigureAwait(false);
+        return Probe(session, Join(segments)) is { IsDirectory: true };
+    }
+
+    public async Task<(IReadOnlyList<StorageFolderEntry> Entries, bool Truncated)> ListFoldersAsync(string folder, SmbCredential credential, CancellationToken token)
+    {
+        using var session = await OpenSessionAsync(credential, token).ConfigureAwait(false);
+        var segments = SmbFolderPath.Segments(folder);
+        var path = segments.Length == 0 ? string.Empty : Join(segments);
+        object handle = null!;
+        var status = Call(session, () => session.Store.CreateFile(out handle, out _, path, AccessMask.GENERIC_READ | AccessMask.SYNCHRONIZE, SmbAttributes.Directory,
+            ShareAccess.Read | ShareAccess.Write | ShareAccess.Delete, CreateDisposition.FILE_OPEN,
+            CreateOptions.FILE_DIRECTORY_FILE | CreateOptions.FILE_OPEN_REPARSE_POINT, null));
+        if (status is NTStatus.STATUS_OBJECT_NAME_NOT_FOUND or NTStatus.STATUS_OBJECT_PATH_NOT_FOUND or NTStatus.STATUS_NOT_A_DIRECTORY)
+            throw new StorageException(StorageFailureKind.NotFound, "The SMB folder does not exist.");
+        Check(status);
+        try
+        {
+            CheckNotLink(session, handle);
+            List<QueryDirectoryFileInformation> batch = null!;
+            var queryStatus = Call(session, () => session.Store.QueryDirectory(out batch, handle, "*", FileInformationClass.FileDirectoryInformation));
+            if (queryStatus is not (NTStatus.STATUS_SUCCESS or NTStatus.STATUS_NO_MORE_FILES or NTStatus.STATUS_NO_SUCH_FILE)) Check(queryStatus);
+            var entries = new List<StorageFolderEntry>();
+            var truncated = false;
+            foreach (var item in batch ?? [])
+            {
+                if (item is not FileDirectoryInformation info) continue;
+                var name = info.FileName;
+                if (string.IsNullOrEmpty(name) || name is "." or "..") continue;
+                if (!info.FileAttributes.HasFlag(SmbAttributes.Directory) || info.FileAttributes.HasFlag(SmbAttributes.ReparsePoint)) continue;
+                if (entries.Count == IFolderBrowser.MaximumFolderEntries) { truncated = true; break; }
+                entries.Add(new StorageFolderEntry(name, SmbFolderPath.Join([.. segments, name]), true));
+            }
+            return (entries, truncated);
+        }
+        finally { Release(session, handle); }
+    }
+
+    public async Task<SmbCapacity> GetCapacityAsync(SmbCredential credential, CancellationToken token)
+    {
+        using var session = await OpenSessionAsync(credential, token).ConfigureAwait(false);
+        FileSystemInformation information = null!;
+        Check(Call(session, () => session.Store.GetFileSystemInformation(out information, FileSystemInformationClass.FileFsSizeInformation)));
+        var size = (FileFsSizeInformation)information;
+        var unit = checked((long)size.BytesPerSector * (long)size.SectorsPerAllocationUnit);
+        var total = checked((long)size.TotalAllocationUnits * unit);
+        var free = checked((long)size.AvailableAllocationUnits * unit);
+        if (total <= 0 || free < 0 || free > total) throw new StorageException(StorageFailureKind.Io, "The SMB share reported an invalid capacity.");
+        return new SmbCapacity(total, total - free, free);
+    }
+
     private async Task<ISmbSession> OpenSessionAsync(SmbCredential credential, CancellationToken token) =>
-        open is null ? await SmbSession.OpenAsync(options, credential, token).ConfigureAwait(false) : await open(credential, token).ConfigureAwait(false);
+        open is null ? await SmbSession.OpenAsync(options, credential, _network, token).ConfigureAwait(false) : await open(credential, token).ConfigureAwait(false);
 
     private string[] Segments(StorageObjectKey key)
     {
@@ -210,14 +272,19 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
             Check(status);
             try
             {
-                FileInformation result = null!;
-                Check(Call(session, () => session.Store.GetFileInformation(out result, handle, FileInformationClass.FileBasicInformation)));
-                if (((FileBasicInformation)result).FileAttributes.HasFlag(SmbAttributes.ReparsePoint))
-                    throw new StorageException(StorageFailureKind.FolderIsLink, "The folder is a link; enter the real folder.");
+                CheckNotLink(session, handle);
             }
             finally { Release(session, handle); }
         }
         return true;
+    }
+
+    private static void CheckNotLink(ISmbSession session, object handle)
+    {
+        FileInformation result = null!;
+        Check(Call(session, () => session.Store.GetFileInformation(out result, handle, FileInformationClass.FileBasicInformation)));
+        if (((FileBasicInformation)result).FileAttributes.HasFlag(SmbAttributes.ReparsePoint))
+            throw new StorageException(StorageFailureKind.FolderIsLink, "The folder is a link; enter the real folder.");
     }
 
     private readonly record struct FileStat(long Length, DateTime Modified, bool IsDirectory);
@@ -312,33 +379,52 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
             or NTStatus.STATUS_ACCOUNT_EXPIRED or NTStatus.STATUS_PASSWORD_EXPIRED or NTStatus.STATUS_ACCOUNT_RESTRICTION
             or NTStatus.STATUS_INVALID_LOGON_HOURS or NTStatus.STATUS_LOGON_TYPE_NOT_GRANTED or NTStatus.STATUS_PASSWORD_MUST_CHANGE
             => new(StorageFailureKind.AuthenticationFailed, "The SMB credentials were rejected."),
-        NTStatus.STATUS_BAD_NETWORK_NAME => new(StorageFailureKind.InvalidConfiguration, "The SMB share was not found on the server."),
+        NTStatus.STATUS_BAD_NETWORK_NAME => new(StorageFailureKind.ShareNotFound, "The SMB share was not found on the server."),
         NTStatus.STATUS_ACCESS_DENIED or NTStatus.STATUS_SHARING_VIOLATION => new(StorageFailureKind.AccessDenied, "The SMB share refused access."),
         NTStatus.STATUS_OBJECT_NAME_NOT_FOUND or NTStatus.STATUS_OBJECT_PATH_NOT_FOUND or NTStatus.STATUS_NO_SUCH_FILE => new(StorageFailureKind.NotFound, "The stored object does not exist."),
         NTStatus.STATUS_OBJECT_NAME_COLLISION => AlreadyExists(),
         NTStatus.STATUS_DISK_FULL => new(StorageFailureKind.InsufficientSpace, "The SMB share has no space left."),
+        NTStatus.STATUS_NOT_SUPPORTED
+            => new(StorageFailureKind.UnsupportedSecurity, "The share requires a sign-in or encryption method this platform does not support."),
         NTStatus.STATUS_IO_TIMEOUT or NTStatus.STATUS_INVALID_SMB or NTStatus.STATUS_USER_SESSION_DELETED => ConnectionLost(),
         _ => new(StorageFailureKind.Io, "The SMB share could not be read or written.")
     };
 
     internal sealed class SmbSession : ISmbSession
     {
+        private static readonly FieldInfo? SigningRequiredField = typeof(SMB2Client).GetField("m_signingRequired", BindingFlags.Instance | BindingFlags.NonPublic);
         private readonly SMB2Client _client;
         internal SmbSession(SMB2Client client, ISMBFileStore store) { _client = client; Store = store; }
+
+        private static FieldInfo SigningField() =>
+            SigningRequiredField ?? throw new InvalidOperationException("SMBLibrary SMB2Client no longer has the m_signingRequired field; update the SMB signing enforcement.");
+
+        private static void SetSigningRequired(SMB2Client client) => SigningField().SetValue(client, true);
+
+        private static bool SigningRequired(SMB2Client client) => SigningField().GetValue(client) is true;
         public ISMBFileStore Store { get; }
         public uint MaxWriteSize => _client.MaxWriteSize;
         public uint MaxReadSize => _client.MaxReadSize;
         public bool Aborted { get; private set; }
 
-        public static async Task<SmbSession> OpenAsync(SmbStorageOptions options, SmbCredential credential, CancellationToken token)
+        public static async Task<SmbSession> OpenAsync(SmbStorageOptions options, SmbCredential credential, SmbNetworkOptions network, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            var address = await ResolveAsync(options.Host, token).ConfigureAwait(false);
+            var address = await SmbNetworkValidator.ResolveAsync(options.Host, network, token).ConfigureAwait(false);
             var client = new SMB2Client((int)RequestTimeout.TotalMilliseconds, enableSMB311Support: true, resolveDfsNamespace: false);
             try
             {
-                if (!await ConnectAsync(() => client.Connect(address, SMBTransportType.DirectTCPTransport), client.Disconnect, TimeProvider.System, token).ConfigureAwait(false)) throw new StorageException(StorageFailureKind.NetworkUnavailable, "The SMB server could not be reached or negotiated a supported protocol (SMB 2.1 or newer).");
-                Check(client.Login(credential.Domain ?? string.Empty, credential.Username, credential.Password, AuthenticationMethod.NTLMv2));
+                if (!await ConnectAsync(() => client.Connect(address, SMBTransportType.DirectTCPTransport), client.Disconnect, TimeProvider.System, token).ConfigureAwait(false))
+                    throw !await ReachableAsync(address, token).ConfigureAwait(false)
+                        ? new StorageException(StorageFailureKind.NetworkUnavailable, "The SMB server could not be reached.")
+                        : new StorageException(StorageFailureKind.UnsupportedSecurity, "The SMB server needs a sign-in or encryption method this platform does not support.");
+                SetSigningRequired(client);
+                var login = client.Login(credential.Domain ?? string.Empty, credential.Username, credential.Password, AuthenticationMethod.NTLMv2);
+                if (login == NTStatus.STATUS_INVALID_PARAMETER)
+                    throw new StorageException(StorageFailureKind.UnsupportedSecurity, "The share requires a sign-in or encryption method this platform does not support.");
+                Check(login);
+                if (!SigningRequired(client))
+                    throw new StorageException(StorageFailureKind.UnsupportedSecurity, "The share does not sign the SMB session.");
                 var store = client.TreeConnect(options.Share, out var status);
                 Check(status);
                 if (store is not SMB2FileStore) throw new StorageException(StorageFailureKind.InvalidConfiguration, "DFS shares are not supported.");
@@ -363,15 +449,16 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
             return await pending.ConfigureAwait(false);
         }
 
-        private static async Task<IPAddress> ResolveAsync(string host, CancellationToken token)
+        private static async Task<bool> ReachableAsync(IPAddress address, CancellationToken token)
         {
-            if (IPAddress.TryParse(host, out var literal)) return literal;
             try
             {
-                var addresses = await Dns.GetHostAddressesAsync(host, token).ConfigureAwait(false);
-                return addresses.FirstOrDefault(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork) ?? addresses.First();
+                using var client = new TcpClient();
+                await client.ConnectAsync(address, 445, token).AsTask().WaitAsync(TimeSpan.FromSeconds(5), token).ConfigureAwait(false);
+                return true;
             }
-            catch (System.Net.Sockets.SocketException exception) { throw new StorageException(StorageFailureKind.NetworkUnavailable, "The SMB host name could not be resolved.", exception); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception exception) when (exception is SocketException or TimeoutException or OperationCanceledException) { return false; }
         }
 
         public void Abort()

@@ -231,7 +231,8 @@ public static class AgentStorageTransferEndpoints
 
     private static async Task<IResult> GetAbortAccessAsync(
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore store,
-        IStorageConnectionPlatformStore connections, TerminalTransferCleanup cleanup, IBackupStorageResolver storages, IAccessGrantAuditor auditor,
+        IStorageConnectionPlatformStore connections, TerminalTransferCleanup cleanup, IBackupStorageResolver storages,
+        NetworkStorageConnectionProviderFactory network, ISecretProvider secrets, IAccessGrantAuditor auditor,
         CancellationToken cancellationToken)
     {
         if (agent.Identity is null) return Results.Unauthorized();
@@ -265,11 +266,29 @@ public static class AgentStorageTransferEndpoints
         if (!ManagedBackupLayout.TryParseStorageKey(key, out var layout) || layout is null || layout.IsPartial
             || layout.TenantId != agent.Identity.TenantId.Value || layout.AttemptId != attemptId || layout.RunId != claim.Run.Id || layout.JobId != claim.Run.JobId)
             return Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "The upload does not belong to the attempt." });
-        var provider = storages.Resolve(agent.Identity.TenantId, destination.StorageProvider, connectionId.ToString("D"));
+        IStorageProvider? provider;
+        try
+        {
+            provider = destination.StorageProvider == StorageProviderTypes.Smb
+                ? network.Create(connection, secrets)
+                : storages.Resolve(agent.Identity.TenantId, destination.StorageProvider, connectionId.ToString("D"));
+        }
+        catch (StorageException)
+        {
+            await auditor.CleanupAsync(agent.Identity.TenantId, attemptId, connectionId, claim.Run.Id, "failed", "storage_unavailable", cancellationToken);
+            return failure;
+        }
         if (provider is null) return failure;
         try
         {
             await provider.AbortTransferAsync(new StorageObjectKey(key), request.Headers[TaskStorageProtocol.ProviderStateHeader].ToString(), cancellationToken);
+        }
+        catch (SecretUndecryptableException)
+        {
+            await StorageSecretReauthorizationMarker.MarkAsync(
+                request.HttpContext.RequestServices.GetRequiredService<DbContextOptions<PlatformDbContext>>(), connection);
+            await auditor.CleanupAsync(agent.Identity.TenantId, attemptId, connectionId, claim.Run.Id, "failed", "authentication_failed", cancellationToken);
+            return failure;
         }
         catch (StorageException)
         {
@@ -358,13 +377,6 @@ public static class AgentStorageTransferEndpoints
         GoogleDriveConnectionProviderFactory driveFactory, IAccessGrantAuditor auditor, CancellationToken cancellationToken)
     {
         var connection = grant.Destination;
-        if (connection.ProviderType == StorageProviderTypes.Smb &&
-            !request.HttpContext.RequestServices.GetRequiredService<FeatureFlags>().IsEnabled(Features.Smb))
-        {
-            await auditor.RefusedAsync(new AccessGrantRefusal(AccessGrantRefusalReason.FeatureDisabled, grant.Operation,
-                grant.TenantId, grant.AgentId, connection.Id, grant.RunId, grant.OperationId), cancellationToken);
-            return Results.NotFound(new { error = "feature_disabled" });
-        }
         request.HttpContext.Response.Headers.CacheControl = "no-store";
 
         async Task<IResult> IssuedAsync(TaskStorageAccessResponse response)
@@ -420,7 +432,7 @@ public static class AgentStorageTransferEndpoints
                 return await IssuedAsync(new TaskStorageAccessResponse
                 {
                     ProviderType = connection.ProviderType, Configuration = connection.Configuration,
-                    Username = fields.GetValueOrDefault("username"),
+                    Username = connection.Configuration.GetValueOrDefault("username"),
                     Password = fields.GetValueOrDefault("password"), Domain = fields.GetValueOrDefault("domain"),
                     ExpiresAt = grant.ExpiresAt, Path = path
                 });

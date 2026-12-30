@@ -20,8 +20,7 @@ internal enum AccessGrantRefusalReason
 {
     LeaseConflict,
     DestinationMismatch,
-    Expiry,
-    FeatureDisabled
+    Expiry
 }
 
 internal sealed record AccessGrantAudit(

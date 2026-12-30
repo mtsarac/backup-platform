@@ -55,6 +55,33 @@ public sealed class DownloadAgentApiTests(PostgreSqlFixture fixture) : IClassFix
     }
 
     [Fact]
+    public async Task SmbReplicaDownloadIsServedDirectlyByAnOnlineAgentWhileTheShareIsUnreachable()
+    {
+        await using var scenario = await DownloadApiScenario.CreateAsync(fixture);
+        var connectionId = Guid.NewGuid();
+        await using (var context = scenario.World.Database.CreatePlatformContext())
+        {
+            context.StorageConnections.Add(new StorageConnection(connectionId, scenario.Backup.Backup.Setup.Tenant.Id, "Download smb", StorageProviderTypes.Smb,
+                StorageOwnership.TenantManaged, new Dictionary<string, string> { ["host"] = "10.255.255.1", ["share"] = "backups", ["username"] = "backup" },
+                false, scenario.Backup.Clock.GetUtcNow()));
+            await context.SaveChangesAsync();
+            await context.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE backup_replicas SET "StorageProvider" = 'smb', "StorageTarget" = {connectionId.ToString("D")}, "StorageConnectionId" = {connectionId} WHERE "Id" = {scenario.ReplicaId}
+                """);
+        }
+        using var heartbeat = await scenario.World.HeartbeatAsync(scenario.Backup.Agent);
+        Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
+        var created = await scenario.CreateSessionAsync();
+        Assert.True(created.GetProperty("direct").GetBoolean());
+        var session = await scenario.Store().GetAsync(scenario.Backup.Backup.Setup.Tenant.Id, created.GetProperty("sessionId").GetGuid(), default);
+        Assert.Equal(scenario.Backup.Agent.AgentId, session!.AgentId);
+        Assert.Equal(StorageProviderTypes.Smb, session.StorageProvider);
+        var task = await ClaimAsync(scenario);
+        Assert.Equal(StorageProviderTypes.Smb, task.GetProperty("storageProvider").GetString());
+        Assert.Equal(connectionId.ToString("D"), task.GetProperty("storageTarget").GetString());
+    }
+
+    [Fact]
     public async Task DirectSessionUsesSingleBrowserOfferFencedAgentAnswerAndMetadataCompletionWithoutBackendPayload()
     {
         await using var scenario = await DownloadApiScenario.CreateAsync(fixture, agentLocal: true);

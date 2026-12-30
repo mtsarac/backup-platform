@@ -56,6 +56,34 @@ public sealed class StorageCapacityAgentHostSmokeTests(PostgreSqlFixture fixture
             capacity.GetProperty("totalBytes").GetInt64(), capacity.GetProperty("freeBytes").GetInt64());
     }
 
+    [Fact]
+    public async Task PublishedAgent_ProbesRealSmbShareCapacity()
+    {
+        var smb = TestContainers.SmbServer;
+        await using var world = await AgentWorld.CreateAsync(fixture, clock: new MutableClock(live: true), kestrel: true);
+        var setup = await world.CreateTenantAsync();
+        var agent = await world.EnrollAsync(setup);
+        var reference = "capacity-smb-" + Guid.NewGuid().ToString("N");
+        var connection = await StorageCapacityProbeIntegrationTests.AddConnectionAsync(world, setup, "smb", new()
+        {
+            ["host"] = smb.Host, ["share"] = smb.Share, ["username"] = smb.User
+        });
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            (await db.StorageConnections.SingleAsync(c => c.Id == connection)).AttachSecret(reference, ["password"], world.Clock.GetUtcNow());
+            await db.SaveChangesAsync();
+        }
+        await world.Factory.Services.GetRequiredService<BackupPlatform.SecretProviders.Abstractions.ISecretStore>()
+            .SetAsync(new BackupPlatform.SecretProviders.Abstractions.SecretReference(reference),
+                new BackupPlatform.SecretProviders.Abstractions.SecretValue(JsonSerializer.Serialize(new Dictionary<string, string> { ["password"] = smb.Password })), default);
+        await using var host = await AgentHostSmokeProcess.StartAsync(world, agent, output.WriteLine);
+        var capacity = await ProbeAndWaitAsync(setup, host, connection);
+        Assert.Contains(capacity.GetProperty("status").GetString(), new[] { "Available", "Warning", "Critical" });
+        Assert.True(capacity.GetProperty("totalBytes").GetInt64() > 0);
+        Assert.True(capacity.GetProperty("freeBytes").GetInt64() > 0);
+        output.WriteLine("Actual Agent.Host SMB share capacity: total={0}, free={1}.", capacity.GetProperty("totalBytes").GetInt64(), capacity.GetProperty("freeBytes").GetInt64());
+    }
+
     private static async Task<JsonElement> ProbeAndWaitAsync(TenantSetup setup, AgentHostSmokeProcess host, Guid connection)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));

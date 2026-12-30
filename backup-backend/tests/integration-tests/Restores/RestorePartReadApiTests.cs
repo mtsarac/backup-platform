@@ -315,8 +315,8 @@ public sealed class RestorePartReadApiTests(PostgreSqlFixture fixture) : IClassF
     {
         await using var chain = await ArrangeAsync();
         var connection = await ConnectAsync(chain, StorageProviderTypes.Smb,
-            new() { ["host"] = "nas.example.test", ["share"] = "backups" },
-            new() { ["username"] = "backup", ["password"] = "test-secret" });
+            new() { ["host"] = "nas.example.test", ["share"] = "backups", ["username"] = "backup" },
+            new() { ["password"] = "test-secret" });
         await MoveLogCopyAsync(chain, StorageProviderTypes.Smb, connection, ManagedKey(chain));
 
         using var response = await CallAsync(chain, Access, chain.Log.Backup.ArtifactId);

@@ -8,7 +8,6 @@ public static class Features
     public static IReadOnlyList<Feature> All => all;
 
     public static readonly Feature Sms = Register("sms", enabledByDefault: false);
-    public static readonly Feature Smb = Register("smb", enabledByDefault: false);
     public static readonly Feature WindowsVss = Register("windowsVss", enabledByDefault: false);
     public static readonly Feature ReplicaRepair = Register("replicaRepair", enabledByDefault: true);
 

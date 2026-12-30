@@ -117,6 +117,8 @@ public static class FailedRunDigest
         BackupFailureCodes.StorageScopeNotConfigured => tr ? "merkezi depolama kapsamı tanımlı değil, platform yöneticisinin ayarlaması gerekiyor" : "the central storage scope is not configured and the platform administrator must fix it",
         BackupFailureCodes.StorageAuthenticationFailed => tr ? "depolama kayıtlı kimlik bilgilerini reddetti" : "the backup storage rejected the stored credentials",
         BackupFailureCodes.StorageHostKeyMismatch => tr ? "depolama sunucusunun kimliği kayıtlı olanla eşleşmiyor" : "the storage server identity does not match the saved one",
+        BackupFailureCodes.StorageUnsupportedSecurity => tr ? "paylaşım desteklenmeyen bir oturum açma veya şifreleme yöntemi istiyor" : "the share needs a sign-in or encryption method the platform does not support",
+        BackupFailureCodes.StorageShareNotFound => tr ? "paylaşım sunucuda bulunamadı" : "the share was not found on the server",
         BackupFailureCodes.EncryptionRequired => tr ? "iş şifreleme istiyor ama yedek şifrelenmedi" : "the job requires encryption but the backup was not encrypted",
         BackupFailureCodes.ServerCertificateUntrusted => tr ? "veritabanı sunucusunun sertifikası doğrulanamadı" : "the database server certificate could not be verified",
         BackupFailureCodes.ServerTlsUnavailable => tr ? "veritabanı sunucusu şifreli bağlantı sunmuyor" : "the database server does not offer an encrypted connection",

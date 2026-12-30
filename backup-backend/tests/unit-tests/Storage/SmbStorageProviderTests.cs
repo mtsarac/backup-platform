@@ -5,7 +5,6 @@ using Xunit;
 
 namespace BackupPlatform.UnitTests.Storage;
 
-[Trait("Category", "Frozen")]
 public sealed class SmbStorageProviderTests
 {
     [Theory]
@@ -14,7 +13,7 @@ public sealed class SmbStorageProviderTests
     [InlineData("host", "backup;delete")]
     public void Invalid_network_targets_fail_without_authentication(string host, string share)
     {
-        var error = Assert.Throws<StorageException>(() => new SmbStorageProvider(new(host, share, Guid.NewGuid(), Guid.NewGuid()),
+        var error = Assert.Throws<StorageException>(() => new SmbStorageProvider(new(host, share, null, Guid.NewGuid(), Guid.NewGuid()),
             _ => throw new InvalidOperationException("Credentials must not be loaded."), null));
         Assert.Equal(StorageFailureKind.InvalidConfiguration, error.Kind);
     }
@@ -22,7 +21,7 @@ public sealed class SmbStorageProviderTests
     [Fact]
     public async Task Credential_injection_is_rejected_before_connecting()
     {
-        var provider = new SmbStorageProvider(new("nas.example", "backups", Guid.NewGuid(), Guid.NewGuid()),
+        var provider = new SmbStorageProvider(new("nas.example", "backups", null, Guid.NewGuid(), Guid.NewGuid()),
             _ => ValueTask.FromResult(new SmbCredential("user", "secret\nusername=admin")), null);
         var error = await Assert.ThrowsAsync<StorageException>(() => provider.ExistsAsync(new("backup.bak"), default));
         Assert.Equal(StorageFailureKind.AuthenticationFailed, error.Kind);
@@ -33,7 +32,7 @@ public sealed class SmbStorageProviderTests
     public async Task A_key_outside_the_run_scope_is_refused_before_any_credential_is_loaded()
     {
         var provider = new SmbStorageProvider(
-            new("nas.example", "backups", Guid.NewGuid(), Guid.NewGuid(), ["tenant", "job", "run", "attempt"]),
+            new("nas.example", "backups", null, Guid.NewGuid(), Guid.NewGuid(), ["tenant", "job", "run", "attempt"]),
             _ => throw new InvalidOperationException("Credentials must not be loaded."), null);
         var error = await Assert.ThrowsAsync<StorageException>(
             () => provider.ExistsAsync(new("tenant/job/another-run/attempt/backup.bak"), default));
@@ -50,7 +49,7 @@ public sealed class SmbStorageProviderTests
         var database = string.Concat(Enumerable.Repeat("şğü_数据", length))[..length];
         var file = BackupPlatform.Contracts.Backups.ManagedBackupLayout.StagedFileName(database, DateTimeOffset.UnixEpoch, Guid.NewGuid())
             + (encrypted ? ".bpe" : "");
-        var provider = new SmbStorageProvider(new("nas.example", "backups", Guid.NewGuid(), Guid.NewGuid()),
+        var provider = new SmbStorageProvider(new("nas.example", "backups", null, Guid.NewGuid(), Guid.NewGuid()),
             _ => ValueTask.FromResult(new SmbCredential("user", "secret\nusername=admin")), null);
 
         var error = await Assert.ThrowsAsync<StorageException>(
@@ -65,7 +64,7 @@ public sealed class SmbStorageProviderTests
     [InlineData(".other.bak.0123456789abcdef0123456789abcdef.partial")]
     public async Task Aborting_refuses_a_name_that_is_not_a_retained_upload_of_the_key(string name)
     {
-        var provider = new SmbStorageProvider(new("nas.example", "backups", Guid.NewGuid(), Guid.NewGuid()),
+        var provider = new SmbStorageProvider(new("nas.example", "backups", null, Guid.NewGuid(), Guid.NewGuid()),
             _ => throw new InvalidOperationException("Credentials must not be loaded."), null);
 
         var error = await Assert.ThrowsAsync<StorageException>(() => provider.AbortTransferAsync(new("backup.bak"), name, default));
@@ -76,11 +75,12 @@ public sealed class SmbStorageProviderTests
     [Theory]
     [InlineData(NTStatus.STATUS_LOGON_FAILURE, StorageFailureKind.AuthenticationFailed)]
     [InlineData(NTStatus.STATUS_ACCOUNT_DISABLED, StorageFailureKind.AuthenticationFailed)]
-    [InlineData(NTStatus.STATUS_BAD_NETWORK_NAME, StorageFailureKind.InvalidConfiguration)]
+    [InlineData(NTStatus.STATUS_BAD_NETWORK_NAME, StorageFailureKind.ShareNotFound)]
     [InlineData(NTStatus.STATUS_ACCESS_DENIED, StorageFailureKind.AccessDenied)]
     [InlineData(NTStatus.STATUS_OBJECT_NAME_NOT_FOUND, StorageFailureKind.NotFound)]
     [InlineData(NTStatus.STATUS_OBJECT_NAME_COLLISION, StorageFailureKind.AlreadyExists)]
     [InlineData(NTStatus.STATUS_DISK_FULL, StorageFailureKind.InsufficientSpace)]
+    [InlineData(NTStatus.STATUS_NOT_SUPPORTED, StorageFailureKind.UnsupportedSecurity)]
     public void Server_status_maps_to_a_distinguishable_failure(NTStatus status, StorageFailureKind expected) =>
         Assert.Equal(expected, SmbUserSpaceStore.Map(status).Kind);
 }

@@ -227,7 +227,7 @@ public sealed class ConnectionTesterTests : IDisposable
         var provider = new ScriptedProvider([StorageCapabilityIds.Delete]) { OnPut = _ => throw new StorageException(kind, "SFTP failed.", new InvalidOperationException("password=hunter2 key=-----BEGIN")) };
         var connection = new StorageConnection(Guid.NewGuid(), _tenant, "Sftp", StorageProviderTypes.Sftp, StorageOwnership.TenantManaged, null, true, Now);
 
-        var result = await new SftpConnectionTester((_, _) => provider).TestAsync(connection, _secrets, CancellationToken.None);
+        var result = await new ProviderRoundTripConnectionTester(StorageProviderTypes.Sftp, (_, _) => provider).TestAsync(connection, _secrets, CancellationToken.None);
 
         Assert.Equal(StorageTestStatus.Failed, result.Status);
         Assert.Equal(code, result.Code);

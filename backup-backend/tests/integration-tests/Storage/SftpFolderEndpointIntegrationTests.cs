@@ -62,7 +62,7 @@ public sealed class SftpFolderEndpointIntegrationTests(PostgreSqlFixture fixture
         var anotherId = AgentWorld.ReadJson(another).GetProperty("id").GetGuid();
 
         using var listed = await world.Admin.SendAsync(HttpMethod.Get,
-            $"{world.TenantRoot}/storage-connections/{id}/sftp-folders?folder=/home/homeuser");
+            $"{world.TenantRoot}/storage-connections/{id}/folders?folder=/home/homeuser");
         Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
         using var body = JsonDocument.Parse(await listed.Content.ReadAsStringAsync());
         Assert.Equal("/home/homeuser/backup-platform", body.RootElement.GetProperty("resolvedBaseDirectory").GetString());
@@ -70,10 +70,10 @@ public sealed class SftpFolderEndpointIntegrationTests(PostgreSqlFixture fixture
         Assert.Contains(body.RootElement.GetProperty("entries").EnumerateArray(), entry => entry.GetProperty("name").GetString() == "upload");
 
         using var second = await world.Admin.SendAsync(HttpMethod.Get,
-            $"{world.TenantRoot}/storage-connections/{id}/sftp-folders?folder=/home/homeuser");
+            $"{world.TenantRoot}/storage-connections/{id}/folders?folder=/home/homeuser");
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
         using var limited = await world.Admin.SendAsync(HttpMethod.Get,
-            $"/api/tenants/{world.Tenant.Id.Value:N}/storage-connections/{anotherId}/sftp-folders?folder=/home/homeuser");
+            $"/api/tenants/{world.Tenant.Id.Value:N}/storage-connections/{anotherId}/folders?folder=/home/homeuser");
         Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
 
         await using var context = fixture.CreatePlatformContext();
@@ -114,13 +114,13 @@ public sealed class SftpFolderEndpointIntegrationTests(PostgreSqlFixture fixture
             });
         Assert.Equal(HttpStatusCode.Created, connection.StatusCode);
         var id = AgentWorld.ReadJson(connection).GetProperty("id").GetGuid();
-        using var created = await admin.SendAsync(HttpMethod.Post, $"{world.TenantRoot}/storage-connections/{id}/sftp-folders",
+        using var created = await admin.SendAsync(HttpMethod.Post, $"{world.TenantRoot}/storage-connections/{id}/folders",
             new { parent = "/home/homeuser/upload", name = $"test-{Guid.NewGuid():N}" });
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
 
         await using var context = fixture.CreatePlatformContext();
         var audit = await context.AuditEvents.AsNoTracking()
-            .SingleAsync(row => row.Action == StorageConnectionAuditActions.SftpFolderCreated && row.TargetId == id.ToString("D"));
+            .SingleAsync(row => row.Action == StorageConnectionAuditActions.FolderCreated && row.TargetId == id.ToString("D"));
         Assert.Equal(world.Tenant.Id, audit.TenantId);
         Assert.Equal(account.UserId, audit.ActorUserId);
         Assert.Equal(AuditActorKind.PlatformAdmin, audit.ActorKind);
