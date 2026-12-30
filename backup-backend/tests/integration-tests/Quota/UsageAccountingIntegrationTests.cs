@@ -252,6 +252,7 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
         await BackupStoreHarness.StartAttemptAsync(store, claim!, QuotaWorld.T0);
         var completion = QuotaWorld.Success(2 * Gb, UsageTestKit.AllThree, QuotaWorld.T0);
         var command = BackupStoreHarness.Command(claim!, QuotaWorld.T0);
+        await BackupStoreHarness.PublishCentralAsync(store, claim!, completion, QuotaWorld.T0);
 
         Assert.Equal(BackupMutationResult.Accepted, await store.CompleteAttemptAsync(command, completion, default));
         await _world.AssertUsedAsync(agent.TenantId, 2 * Gb);

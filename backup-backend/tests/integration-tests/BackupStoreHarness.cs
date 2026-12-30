@@ -125,10 +125,14 @@ internal sealed class BackupStoreHarness(PostgreSqlFixture database)
     public static async Task CompleteAsync(RunStoreFacade store, BackupClaim claim, Completion completion, DateTimeOffset at) =>
         Assert.Equal(BackupMutationResult.Accepted, await store.CompleteAttemptAsync(Command(claim, at), completion, default));
 
+    public static Task PublishCentralAsync(RunStoreFacade store, BackupClaim claim, Completion completion, DateTimeOffset at) =>
+        completion.Artifact?.Replicas.FirstOrDefault(replica => replica.StorageProvider == "central") is { } central
+            ? PublishCentralUploadAsync(store.Options, claim.Run.TenantId, claim.Run.Id, claim.Attempt.Id, central.Key, central.SizeBytes, central.Checksum, at)
+            : Task.CompletedTask;
+
     public static async Task CompleteWithCentralAsync(RunStoreFacade store, BackupClaim claim, Completion completion, DateTimeOffset at)
     {
-        if (completion.Artifact?.Replicas.FirstOrDefault(replica => replica.StorageProvider == "central") is { } central)
-            await PublishCentralUploadAsync(store.Options, claim.Run.TenantId, claim.Run.Id, claim.Attempt.Id, central.Key, central.SizeBytes, central.Checksum, at);
+        await PublishCentralAsync(store, claim, completion, at);
         await CompleteAsync(store, claim, completion, at);
     }
 
