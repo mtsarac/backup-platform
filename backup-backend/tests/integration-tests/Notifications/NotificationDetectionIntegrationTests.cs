@@ -1,3 +1,4 @@
+using BackupPlatform.Application.Backups;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.IntegrationTests.Quota;
@@ -239,6 +240,87 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
         var events = await _world.EventsAsync(agent.TenantId);
         Assert.Equal([NotificationPhase.Raised, NotificationPhase.Recovered], events.Select(e => e.Phase));
         Assert.Equal((NotificationSeverity.Critical, "insufficient"), (events[0].Severity, events[0].Facts["status"]));
+    }
+
+    private static BackupPlatform.Application.Backups.BackupCompletion SizedSuccess(long sizeBytes, DateTimeOffset at)
+    {
+        var request = Success(at);
+        return request with { Artifact = request.Artifact! with { SizeBytes = sizeBytes, Replicas = [request.Artifact!.Replicas[0] with { SizeBytes = sizeBytes }] } };
+    }
+
+    private async Task<Guid> CompleteRunAsync(StoreAgent agent, BackupJob job, long sizeBytes, DateTimeOffset at)
+    {
+        var store = Kit.Store();
+        var started = await store.StartRunAsync(agent.TenantId, job.Id, $"run-{Guid.NewGuid():N}", at, default);
+        Assert.Equal(BackupStartOutcome.Started, started.Outcome);
+        var claim = (await ClaimAsync(store, agent, at))!;
+        await StartAttemptAsync(store, claim, at);
+        await CompleteAsync(store, claim, SizedSuccess(sizeBytes, at), at);
+        return started.Run!.Id;
+    }
+
+    [Fact]
+    public async Task A_full_backup_smaller_than_half_of_the_previous_full_one_is_warned_once_with_both_sizes()
+    {
+        var (agent, job) = await AgentWithJobAsync([NotificationEventTypes.BackupSizeSmall]);
+        await CompleteRunAsync(agent, job, 10_000_000_000L, Now.AddSeconds(1));
+        _world.Clock.Advance(TimeSpan.FromSeconds(2));
+        Assert.Equal(0, await SweepAsync());
+
+        var small = await CompleteRunAsync(agent, job, 4_000_000_000L, Now.AddSeconds(1));
+        _world.Clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(1, await SweepAsync());
+        Assert.Equal(0, await SweepAsync());
+
+        var e = Assert.Single(await _world.EventsAsync(agent.TenantId));
+        Assert.Equal((NotificationEventTypes.BackupSizeSmall, NotificationPhase.Raised, NotificationSeverity.Warning, "Database"), (e.Type, e.Phase, e.Severity, e.SubjectName));
+        Assert.Equal($"{NotificationEventTypes.BackupSizeSmall}:{small:N}", e.DedupKey);
+        Assert.Equal("10000000000", e.Facts["previousSizeBytes"]);
+        Assert.Equal("4000000000", e.Facts["sizeBytes"]);
+        Assert.Single(await _world.DeliveriesAsync(agent.TenantId));
+    }
+
+    [Fact]
+    public async Task A_full_backup_at_least_half_of_the_previous_full_one_is_not_warned()
+    {
+        var (agent, job) = await AgentWithJobAsync([NotificationEventTypes.BackupSizeSmall]);
+        await CompleteRunAsync(agent, job, 10_000_000_000L, Now.AddSeconds(1));
+        await CompleteRunAsync(agent, job, 6_000_000_000L, Now.AddSeconds(2));
+        _world.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        Assert.Equal(0, await SweepAsync());
+        Assert.Empty(await _world.EventsAsync(agent.TenantId));
+    }
+
+    [Fact]
+    public async Task A_failed_run_between_two_full_backups_is_ignored()
+    {
+        var (agent, job) = await AgentWithJobAsync([NotificationEventTypes.BackupSizeSmall]);
+        await CompleteRunAsync(agent, job, 10_000_000_000L, Now.AddSeconds(1));
+        await FailRunAsync(agent, job, Now.AddSeconds(2));
+        await CompleteRunAsync(agent, job, 4_000_000_000L, Now.AddSeconds(3));
+        _world.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        Assert.Equal(1, await SweepAsync());
+        var e = Assert.Single(await _world.EventsAsync(agent.TenantId));
+        Assert.Equal("10000000000", e.Facts["previousSizeBytes"]);
+        Assert.Equal("4000000000", e.Facts["sizeBytes"]);
+    }
+
+    [Theory]
+    [InlineData(BackupTypes.Differential)]
+    [InlineData(BackupTypes.TransactionLog)]
+    public async Task A_small_other_backup_type_after_a_large_full_backup_is_not_compared(string backupType)
+    {
+        var (agent, job) = await AgentWithJobAsync([NotificationEventTypes.BackupSizeSmall]);
+        await CompleteRunAsync(agent, job, 10_000_000_000L, Now.AddSeconds(1));
+        var small = await CompleteRunAsync(agent, job, 4_000_000_000L, Now.AddSeconds(2));
+        await using (var context = _database.CreatePlatformContext())
+            await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE backup_runs SET \"BackupType\" = {backupType} WHERE \"Id\" = {small}");
+        _world.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        Assert.Equal(0, await SweepAsync());
+        Assert.Empty(await _world.EventsAsync(agent.TenantId));
     }
 
     private async Task SetReplicaStatusAsync(StoreAgent agent, string status)

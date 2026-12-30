@@ -7,7 +7,7 @@ import { ErrorNotice } from '@/components/ui/notice'
 import { Sheet, SheetClose, SheetDescription, SheetPopup, SheetTitle } from '@/components/ui/sheet'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { apiRequest } from '@/lib/api/client'
-import { formatDateTime } from '@/lib/format'
+import { formatBytes, formatDateTime } from '@/lib/format'
 import { tx, useLanguage } from '@/lib/i18n'
 import { deviceName } from '@/pages/login/device-name'
 import type { InAppNotification } from './types'
@@ -53,7 +53,7 @@ function describe(item: InAppNotification): string {
   if (item.type === 'quota_critical') return tx('Yedekleme depolama alanı sınırın %{0} düzeyinde ({1}).', { '0': facts.percent ?? unknown, '1': quotaStateWord(facts.state) })
   if (item.type === 'replica_degraded') return tx('"{0}" işinin son yedeği için gereken {1} doğrulanmış kopyadan yalnızca {2} tanesi var.', { '0': name, '1': facts.required ?? unknown, '2': facts.verified ?? unknown })
   if (item.type === 'storage_capacity_critical') return tx('"{0}" depolama hedefi %{1} doluluğa ulaştı (%90 kritik eşik aşıldı).', { '0': name, '1': facts.percent ?? unknown })
-  if (item.type === 'backup_size_anomaly') return tx('"{0}" işinin yedeği başarıyla tamamlandı ancak boyutu olağandışı: {1} bayt (son ortalama {2} bayt, %{3} değişim). Bu yalnızca bir uyarıdır, yedeği geçersiz kılmaz.', { '0': name, '1': facts.sizeBytes ?? unknown, '2': facts.baselineBytes ?? unknown, '3': facts.deviationPercent ?? unknown })
+  if (item.type === 'backup_size_small') return tx('"{0}" işinin yeni tam yedeği {1} boyutunda; önceki tam yedek {2} boyutundaydı.', { '0': name, '1': formatBytes(Number(facts.sizeBytes)), '2': formatBytes(Number(facts.previousSizeBytes)) })
   if (item.type === 'backup_share_created') return tx('"{0}" için bir yedek paylaşımı oluşturuldu.', { '0': name })
   if (item.type === 'backup_share_extended') return tx('"{0}" için bir yedek paylaşımının süresi uzatıldı.', { '0': name })
   if (item.type === 'backup_share_revoked') return tx('"{0}" için bir yedek paylaşımı iptal edildi.', { '0': name })

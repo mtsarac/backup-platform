@@ -283,7 +283,7 @@ public sealed class TenantIsolationPolicyIntegrationTests(PostgreSqlFixture fixt
         Assert.Equal(PostgresErrorCodes.CheckViolation, (await DeniedAsync(connection, null, true,
             $"UPDATE public.\"backup_destination_outcomes\" SET \"ExecutionLocation\" = 'Unknown' WHERE \"Id\" = '{rows.OutcomeA}'")).SqlState);
         Assert.Equal(PostgresErrorCodes.CheckViolation, (await DeniedAsync(connection, null, true,
-            $"UPDATE public.\"backup_runs\" SET \"SizeAnomalyStatus\" = 'Unknown' WHERE \"Id\" = '{rows.RunA}'")).SqlState);
+            $"UPDATE public.\"backup_runs\" SET \"OverlapPolicy\" = 'Unknown' WHERE \"Id\" = '{rows.RunA}'")).SqlState);
     }
 
     [Fact]

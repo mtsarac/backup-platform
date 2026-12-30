@@ -66,7 +66,7 @@ public sealed class MultiDestinationTaskTests
         new(new TaskCredentials(), [StagingArea.SameHost(Path.GetTempPath())], storage ?? new RecordingFactory());
 
     [Fact]
-    public async Task The_request_carries_every_snapshot_destination_with_a_relay_provider_per_backend_relayed_one()
+    public async Task The_request_carries_every_snapshot_destination_with_a_storage_provider_per_destination()
     {
         var storage = new RecordingFactory();
 
@@ -76,9 +76,9 @@ public sealed class MultiDestinationTaskTests
         Assert.Equal(2, request.RequiredVerifiedReplicas);
         Assert.Equal(123L, request.MaxArtifactBytes);
         Assert.Equal([Central, Sftp, Drive], request.Destinations.Select(d => d.ConnectionId!.Value));
-        Assert.Null(request.Destinations[0].StorageOverride);
-        Assert.Equal(["sftp", "google-drive"], storage.Destinations.Select(d => d.StorageProvider));
-        Assert.Equal([Sftp, Drive], storage.Destinations.Select(d => d.StorageConnectionId!.Value));
+        Assert.NotNull(request.Destinations[0].StorageOverride);
+        Assert.Equal(["central", "sftp", "google-drive"], storage.Destinations.Select(d => d.StorageProvider));
+        Assert.Equal([Central, Sftp, Drive], storage.Destinations.Select(d => d.StorageConnectionId!.Value));
         Assert.Single(request.Destinations, d => d.IsPrimary);
     }
 

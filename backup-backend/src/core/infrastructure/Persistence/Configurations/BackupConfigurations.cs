@@ -130,17 +130,12 @@ internal sealed class BackupRunConfiguration : IEntityTypeConfiguration<BackupRu
             table.HasCheckConstraint("ck_backup_runs_retry_schedule", "(\"Status\" = 8) = (\"NextAttemptAt\" IS NOT NULL)");
             table.HasCheckConstraint("ck_backup_runs_retry_state", "\"RetryState\" BETWEEN 0 AND 3 AND ((\"Status\" = 8) = (\"RetryState\" = 1))");
             table.HasCheckConstraint("ck_backup_runs_overlap", "\"OverlapPolicy\" IN ('Skip','Queue')");
-            table.HasCheckConstraint("ck_backup_runs_size_anomaly_status", "\"SizeAnomalyStatus\" IS NULL OR \"SizeAnomalyStatus\" IN ('BaselinePending','Normal','SizeAnomalyWarning')");
         });
         builder.Property(run => run.IdempotencyKey).HasMaxLength(128).IsRequired();
         builder.Property(run => run.TriggerType).HasMaxLength(16).IsRequired();
         builder.Property(run => run.TerminalReason).HasMaxLength(128);
         builder.Property(run => run.OverlapPolicy).HasConversion<string>().HasMaxLength(16).IsRequired();
         builder.Property(run => run.RetryState).HasConversion<int>();
-        builder.Ignore(run => run.IsSizeAnomaly);
-        builder.Property(run => run.SizeAnomalyStatus).HasMaxLength(32);
-        builder.Property(run => run.SizeAnomalyDeviationRatio);
-        builder.Property(run => run.SizeAnomalyBaselineBytes);
         var skippedFiles = builder.Property(run => run.SkippedFiles).HasConversion(
                 value => value == null ? null : System.Text.Json.JsonSerializer.Serialize(value),
                 text => text == null ? null : System.Text.Json.JsonSerializer.Deserialize<BackupSkippedFiles>(text));
@@ -172,7 +167,6 @@ internal sealed class BackupRunConfiguration : IEntityTypeConfiguration<BackupRu
         builder.HasIndex(run => new { run.NextAttemptAt, run.Id }).HasFilter("\"Status\" = 8");
         builder.HasIndex(run => new { run.TenantId, run.JobId, run.BackupType, run.ScheduledOccurrence }).IsUnique().HasFilter("\"ScheduledOccurrence\" IS NOT NULL");
         builder.HasIndex(run => new { run.ClaimDeadline, run.Id }).HasFilter("\"Status\" = 1 AND \"ClaimDeadline\" IS NOT NULL");
-        builder.HasIndex(run => new { run.TenantId, run.SizeAnomalyStatus, run.CompletedAt });
         builder.HasIndex(run => new { run.TenantId, run.JobId, run.CompletedAt }).HasDatabaseName("ix_backup_runs_last_success").HasFilter("\"Status\" = 4");
     }
 }

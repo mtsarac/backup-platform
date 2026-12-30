@@ -20,7 +20,7 @@ public sealed class NotificationMessageFormatterTests
         for (var padding = 0; padding < 10; padding++)
         {
             var name = new string('b', 80 + padding) + string.Concat(Enumerable.Repeat("😀", 20));
-            var work = Work(NotificationChannelKind.Sms, "+905551112233", type: NotificationEventTypes.BackupSizeAnomaly, subjectName: name);
+            var work = Work(NotificationChannelKind.Sms, "+905551112233", type: NotificationEventTypes.BackupSizeSmall, subjectName: name);
 
             var shortText = NotificationMessageFormatter.Render(work.Event).Short;
 
@@ -29,16 +29,17 @@ public sealed class NotificationMessageFormatterTests
     }
 
     [Theory]
-    [InlineData(NotificationLanguage.Turkish, "1,5 GB (son ortalama 200 MB, ")]
-    [InlineData(NotificationLanguage.English, "1.5 GB compared with a recent average of 200 MB ")]
-    public void Size_anomaly_shows_readable_sizes(NotificationLanguage language, string expected)
+    [InlineData(NotificationLanguage.Turkish, "200 MB boyutunda; bir önceki tam yedek 1,5 GB boyutundaydı")]
+    [InlineData(NotificationLanguage.English, "is 200 MB; the previous full backup was 1.5 GB")]
+    public void Size_warning_shows_both_readable_sizes(NotificationLanguage language, string expected)
     {
-        var work = Work(NotificationChannelKind.Email, "a@example.com", type: NotificationEventTypes.BackupSizeAnomaly,
-            facts: new Dictionary<string, string> { ["sizeBytes"] = "1500000000", ["baselineBytes"] = "200000000", ["deviationPercent"] = "650" });
+        var work = Work(NotificationChannelKind.Email, "a@example.com", type: NotificationEventTypes.BackupSizeSmall,
+            facts: new Dictionary<string, string> { ["sizeBytes"] = "200000000", ["previousSizeBytes"] = "1500000000" });
 
         var text = NotificationMessageFormatter.Render(work.Event, language).Text;
 
         Assert.Contains(expected, text);
+        Assert.DoesNotContain("200000000", text);
         Assert.DoesNotContain("1500000000", text);
     }
 

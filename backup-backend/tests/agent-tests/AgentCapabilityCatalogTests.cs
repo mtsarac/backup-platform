@@ -17,24 +17,13 @@ public sealed class AgentCapabilityCatalogTests
         var unsupported = catalog.Capabilities.Where(c => c.Support == AgentCapabilitySupportNames.Unsupported).Select(c => c.Identifier).Order(StringComparer.Ordinal);
         Assert.Equal(
             ["backup.multi-destination", "backup.quota-bounded-upload", "backup.quota-decision", "backup.three-two-one", "backup.upload-bandwidth-limit", "discovery.database-inventory", "file-system.backup.full", "file-system.browse", "file-system.create-directory", "file-system.restore.discovery", "file-system.restore.full", "file-system.restore.precheck", "mssql.backup.checksum", "mssql.backup.compression", "mssql.backup.copy-only", "mssql.backup.differential", "mssql.backup.full", "mssql.backup.log", "mssql.restore.database", "mssql.restore.discovery", "mssql.restore.precheck", "mssql.restore.verification", "mssql.restore.verify-only",
-             "postgres.backup.checksum", "postgres.backup.compression", "postgres.backup.copy-only", "postgres.backup.full", "postgres.restore.discovery", "postgres.restore.full", "postgres.restore.precheck", "postgres.restore.verification", "postgres.restore.verify", "replica.agent-lifecycle", "storage.agent-direct", "storage.capacity-probe", "storage.download.direct-v1", "storage.s3", "storage.smb"], supported);
+             "postgres.backup.checksum", "postgres.backup.compression", "postgres.backup.copy-only", "postgres.backup.full", "postgres.restore.discovery", "postgres.restore.full", "postgres.restore.precheck", "postgres.restore.verification", "postgres.restore.verify", "replica.agent-lifecycle", "storage.agent-direct", "storage.capacity-probe", "storage.central-upload", "storage.download.direct-v1", "storage.s3", "storage.smb"], supported);
         Assert.Equal(["postgres.backup.differential", "postgres.backup.incremental", "postgres.backup.wal"], unsupported);
-        Assert.Equal(41, catalog.Capabilities.Count);
+        Assert.Equal(42, catalog.Capabilities.Count);
         Assert.All(catalog.Capabilities.Where(c => c.Support == AgentCapabilitySupportNames.Supported),
             c => Assert.Equal("agent", Assert.Single(c.Metadata!, entry => entry.Key == "scope").Value));
         Assert.Equal(AgentCapabilityRevision.Compute(catalog.Capabilities), catalog.Revision);
         Assert.True(catalog.Revision.Length <= 64);
-    }
-
-    [Fact]
-    public void Central_upload_is_advertised_only_when_the_agent_is_set_up_for_it()
-    {
-        const string id = "storage.central-upload";
-
-        Assert.DoesNotContain(AgentCapabilityCatalog.CreateDefault().Capabilities, c => c.Identifier == id);
-        var enabled = AgentCapabilityCatalog.Create(sqlServer: true, centralUpload: true);
-        Assert.Equal(AgentCapabilitySupportNames.Supported, Assert.Single(enabled.Capabilities, c => c.Identifier == id).Support);
-        Assert.NotEqual(AgentCapabilityCatalog.CreateDefault().Revision, enabled.Revision);
     }
 
     [Fact]
@@ -43,7 +32,7 @@ public sealed class AgentCapabilityCatalogTests
         var defaultCap = Assert.Single(AgentCapabilityCatalog.CreateDefault().Capabilities, c => c.Identifier == "file-system.restore.full");
         Assert.False(defaultCap.Metadata!.ContainsKey("readyRestorePath"));
 
-        var withReady = AgentCapabilityCatalog.Create(sqlServer: true, centralUpload: true, readyRestorePath: "/var/lib/backup-platform-agent/restored");
+        var withReady = AgentCapabilityCatalog.Create(sqlServer: true, readyRestorePath: "/var/lib/backup-platform-agent/restored");
         var restoreCap = Assert.Single(withReady.Capabilities, c => c.Identifier == "file-system.restore.full");
         Assert.Equal("/var/lib/backup-platform-agent/restored", restoreCap.Metadata!["readyRestorePath"]);
         Assert.False(restoreCap.Metadata.ContainsKey("readyRestoreRelativeDirectory"));

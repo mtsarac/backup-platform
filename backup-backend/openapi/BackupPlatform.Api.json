@@ -13945,9 +13945,7 @@
           "degraded",
           "critical",
           "jobs",
-          "capacityRisks",
-          "recentSizeAnomalies",
-          "recentSizeAnomaliesTotal"
+          "capacityRisks"
         ],
         "type": "object",
         "properties": {
@@ -13999,16 +13997,6 @@
             "items": {
               "$ref": "#/components/schemas/BackupCapacityRisk"
             }
-          },
-          "recentSizeAnomalies": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BackupRecentSizeAnomaly"
-            }
-          },
-          "recentSizeAnomaliesTotal": {
-            "type": "integer",
-            "format": "int32"
           }
         }
       },
@@ -14626,47 +14614,6 @@
           }
         }
       },
-      "BackupRecentSizeAnomaly": {
-        "required": [
-          "runId",
-          "jobId",
-          "jobName",
-          "completedAt",
-          "sizeBytes",
-          "baselineMeanBytes",
-          "deviationRatio"
-        ],
-        "type": "object",
-        "properties": {
-          "runId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "jobId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "jobName": {
-            "type": "string"
-          },
-          "completedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "sizeBytes": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "baselineMeanBytes": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "deviationRatio": {
-            "type": "number",
-            "format": "double"
-          }
-        }
-      },
       "BackupReplicationView": {
         "required": [
           "requiredVerifiedReplicas",
@@ -15255,30 +15202,6 @@
               }
             ]
           },
-          "sizeAnomalyStatus": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/BackupSizeAnomalyView"
-              }
-            ]
-          },
-          "sizeAnomalyDeviationRatio": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "sizeAnomalyBaselineBytes": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int64"
-          },
           "chain": {
             "oneOf": [
               {
@@ -15304,9 +15227,6 @@
                 "$ref": "#/components/schemas/BackupSkippedFilesView"
               }
             ]
-          },
-          "isSizeAnomaly": {
-            "type": "boolean"
           },
           "pauseReason": {
             "oneOf": [
@@ -15489,14 +15409,6 @@
             ]
           }
         }
-      },
-      "BackupSizeAnomalyView": {
-        "enum": [
-          "BaselinePending",
-          "Normal",
-          "SizeAnomalyWarning",
-          null
-        ]
       },
       "BackupSkippedFileEntry": {
         "required": [

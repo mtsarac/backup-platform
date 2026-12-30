@@ -224,19 +224,18 @@ public static class NotificationEndpoints
         await service.GetPolicyAsync(tenant.TenantId!, cancellationToken) is { } view ? Results.Ok(ToResponse(view, flags)) : Failure(NotificationOutcome.TenantNotFound);
 
     private static Task<IResult> PutPolicyAsync(NotificationPolicyRequest request, FeatureFlags flags, ITenantContext tenant, ICurrentUser user, NotificationAdministrationService service, CancellationToken cancellationToken) =>
-        (request.EventTypes?.Contains(NotificationEventTypes.BackupSizeAnomaly) == true && !flags.IsEnabled(Features.SizeAnomaly)) || request.ChannelKinds?.Any(kind => SmsOff(flags, kind)) == true ? Task.FromResult(FeatureDisabled) : GuardAsync(async () =>
+        request.ChannelKinds?.Any(kind => SmsOff(flags, kind)) == true ? Task.FromResult(FeatureDisabled) : GuardAsync(async () =>
         {
             var command = new PolicyCommand(
                 request.Enabled, request.EventTypes, request.MinimumSeverity, request.ChannelKinds, request.RecoveryNotifications,
                 request.StaleAfterHours, request.AgentOfflineAfterMinutes, request.ReminderIntervalHours, request.MaxNotificationsPerHour,
-                flags.IsEnabled(Features.SizeAnomaly) ? null : [NotificationEventTypes.BackupSizeAnomaly],
-                flags.IsEnabled(Features.Sms) ? null : [NotificationChannelKind.Sms]);
+                HiddenChannelKinds: flags.IsEnabled(Features.Sms) ? null : [NotificationChannelKind.Sms]);
             var result = await service.UpdatePolicyAsync(tenant.TenantId!, command, TenantActor(user), cancellationToken);
             return result.Succeeded ? Results.Ok(ToResponse(result.Value!, flags)) : Failure(result.Outcome);
         });
 
     private static NotificationPolicyResponse ToResponse(NotificationPolicyView view, FeatureFlags flags) => new(
-        view.Enabled, view.EventTypes.Where(type => type != NotificationEventTypes.BackupSizeAnomaly || flags.IsEnabled(Features.SizeAnomaly)).ToList(), view.MinimumSeverity,
+        view.Enabled, view.EventTypes, view.MinimumSeverity,
         view.ChannelKinds.Where(kind => !SmsOff(flags, kind)).ToList(), view.RecoveryNotifications, view.StaleAfterHours, view.AgentOfflineAfterMinutes,
         view.ReminderIntervalHours, view.MaxNotificationsPerHour, view.UpdatedAt,
         new NotificationTransportsAvailability(new NotificationTransportAvailability(view.EmailAvailable), new NotificationTransportAvailability(flags.IsEnabled(Features.Sms) && view.SmsAvailable)));

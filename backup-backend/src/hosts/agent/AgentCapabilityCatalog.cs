@@ -26,7 +26,7 @@ public sealed class AgentCapabilityCatalog
 
     public static AgentCapabilityCatalog CreateDefault() => Create(sqlServer: true);
 
-    public static AgentCapabilityCatalog Create(bool sqlServer, bool centralUpload = false, string? readyRestorePath = null)
+    public static AgentCapabilityCatalog Create(bool sqlServer, string? readyRestorePath = null)
     {
         Func<string, AgentCapabilityReport> sql = sqlServer ? Supported : Unsupported;
         return new(
@@ -68,7 +68,7 @@ public sealed class AgentCapabilityCatalog
         Supported(BackupTaskProtocol.MultiDestinationCapability),
         Supported(BackupTaskProtocol.QuotaBoundedUploadCapability),
         Supported(BackupTaskProtocol.QuotaDecisionCapability),
-        .. centralUpload ? (AgentCapabilityReport[])[Supported(BackupTaskProtocol.CentralUploadCapability)] : [],
+        Supported(BackupTaskProtocol.CentralUploadCapability),
         Supported(BackupTaskProtocol.UploadBandwidthLimitCapability),
         Supported(DiscoveryProtocol.Capability),
         Supported(BackupPlatform.Contracts.Storage.CapacityProbeProtocol.Capability),

@@ -256,12 +256,12 @@ public sealed class NotificationApiIntegrationTests : IAsyncLifetime
         var world = await AgentWorld.CreateAsync(fixture, configureServices: services =>
         {
             services.RemoveAll<FeatureFlags>();
-            services.AddSingleton(new FeatureFlags(key => key is "sms" or "sizeAnomaly" ? enabled : true));
+            services.AddSingleton(new FeatureFlags(key => key is "sms" ? enabled : true));
         });
         await using var _ = world;
         var setup = await world.CreateTenantAsync();
         var path = Notifications(setup) + "/policy";
-        await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, new { eventTypes = new[] { "backup_failed", "backup_size_anomaly" }, minimumSeverity = "critical", channelKinds = new[] { "email", "sms" }, staleAfterHours = 12, agentOfflineAfterMinutes = 30, reminderIntervalHours = 0, maxNotificationsPerHour = 5 }), HttpStatusCode.OK);
+        await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, new { eventTypes = new[] { "backup_failed" }, minimumSeverity = "critical", channelKinds = new[] { "email", "sms" }, staleAfterHours = 12, agentOfflineAfterMinutes = 30, reminderIntervalHours = 0, maxNotificationsPerHour = 5 }), HttpStatusCode.OK);
 
         enabled = featuresOnAtSave;
         await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, new { recoveryNotifications = false }), HttpStatusCode.OK);
@@ -270,7 +270,7 @@ public sealed class NotificationApiIntegrationTests : IAsyncLifetime
         var stored = await ReadAsync(await setup.Admin.GetAsync(path), HttpStatusCode.OK);
 
         string[] List(string name) => stored.GetProperty(name).EnumerateArray().Select(item => item.GetString()!).ToArray();
-        Assert.Equal(featuresOnAtSave ? ["backup_failed"] : ["backup_failed", "backup_size_anomaly"], List("eventTypes"));
+        Assert.Equal(["backup_failed"], List("eventTypes"));
         Assert.Equal(featuresOnAtSave ? ["email"] : ["email", "sms"], List("channelKinds"));
         Assert.False(stored.GetProperty("recoveryNotifications").GetBoolean());
         Assert.Equal("critical", stored.GetProperty("minimumSeverity").GetString());

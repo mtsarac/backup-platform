@@ -47,8 +47,7 @@ public sealed class BackupExecutionCompositionTests
             Backup = new AgentBackupOptions
             {
                 Staging = new AgentBackupStagingOptions { Mapping = StagingMappingKind.Mapped, ServerDirectory = @"D:\SqlStaging", AgentDirectory = Path.Combine(Root, "s") },
-                LocalStorage = new AgentLocalStorageOptions { RootDirectory = Path.Combine(Root, "l") },
-                CentralStorage = new AgentCentralStorageOptions { RootDirectory = Path.Combine(Root, "c"), TenantScope = "0b1f6c2e-8d0a-4f7e-9a53-2f4c1d9d7a10" }
+                LocalStorage = new AgentLocalStorageOptions { RootDirectory = Path.Combine(Root, "l") }
             }
         };
 
@@ -60,15 +59,6 @@ public sealed class BackupExecutionCompositionTests
     [InlineData("relative/pg-tools")]
     public void PostgreSqlClientToolsDirectoryMustBeAbsoluteWhenSet(string directory) =>
         Assert.Contains("PostgreSql:ClientToolsDirectory", Fail(("Agent:Backup:PostgreSql:ClientToolsDirectory", directory)), StringComparison.Ordinal);
-
-    [LinuxFact]
-    public void MountRequiredAgentNeedsStableMountIdentity()
-    {
-        Assert.Contains("ExpectedMountSource", Fail(
-            ("Agent:Backup:CentralStorage:RootDirectory", Path.Combine(Root, "c")),
-            ("Agent:Backup:CentralStorage:TenantScope", "tenant-a"),
-            ("Agent:Backup:CentralStorage:RequireMount", "true")), StringComparison.Ordinal);
-    }
 
     [Fact]
     public void TheRelationBetweenServerAndAgentStagingDirectoriesIsNeverGuessed()
@@ -87,18 +77,11 @@ public sealed class BackupExecutionCompositionTests
     }
 
     [Fact]
-    public void RelativeDirectoriesAndInvalidTenantScopesAreRejectedByName()
+    public void RelativeDirectoriesAreRejectedByName()
     {
         Assert.Contains("Staging:AgentDirectory must be an absolute path", Fail(
             ("Agent:Backup:Staging:Mapping", "SameHost"), ("Agent:Backup:Staging:AgentDirectory", "relative/staging")), StringComparison.Ordinal);
         Assert.Contains("LocalStorage:RootDirectory must be an absolute path", Fail(("Agent:Backup:LocalStorage:RootDirectory", "relative")), StringComparison.Ordinal);
-        Assert.Contains("CentralStorage:RootDirectory must be an absolute path", Fail(
-            ("Agent:Backup:CentralStorage:TenantScope", "tenant-a")), StringComparison.Ordinal);
-        foreach (var scope in new[] { "Tenant-A", "a/b", "..", "tenant one" })
-        {
-            Assert.Contains("CentralStorage:TenantScope must be one lowercase", Fail(
-                ("Agent:Backup:CentralStorage:RootDirectory", Path.Combine(Root, "c")), ("Agent:Backup:CentralStorage:TenantScope", scope)), StringComparison.Ordinal);
-        }
     }
 
     [Fact]
@@ -212,28 +195,6 @@ public sealed class BackupExecutionCompositionTests
             public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
                 logs.Add(formatter(state, exception));
         }
-    }
-
-    [Theory]
-    [InlineData(null, true)]
-    [InlineData("true", true)]
-    [InlineData("false", false)]
-    public void CentralUploadIsAdvertisedUnlessTheAgentOptsOut(string? setting, bool advertised)
-    {
-        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Agent:Backend:BaseUri"] = "https://backup.example.test/",
-            ["Agent:Backup:LocalStorage:RootDirectory"] = Path.Combine(Root, "l")
-        });
-        if (setting is not null) builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Agent:Backup:CentralUpload"] = setting });
-        builder.Services.AddLogging();
-        builder.Services.AddAgentHost(builder.Configuration);
-        using var host = builder.Build();
-
-        var capabilities = host.Services.GetRequiredService<AgentCapabilityCatalog>().Capabilities;
-
-        Assert.Equal(advertised, capabilities.Any(capability => capability.Identifier == "storage.central-upload"));
     }
 }
 

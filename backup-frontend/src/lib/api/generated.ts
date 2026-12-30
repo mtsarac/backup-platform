@@ -13790,9 +13790,6 @@ export interface components {
             critical: number;
             jobs: components["schemas"]["BackupJobHealth"][];
             capacityRisks: components["schemas"]["BackupCapacityRisk"][];
-            recentSizeAnomalies: components["schemas"]["BackupRecentSizeAnomaly"][];
-            /** Format: int32 */
-            recentSizeAnomaliesTotal: number;
         };
         BackupHealthTimelineView: {
             timeZone: string;
@@ -13931,21 +13928,6 @@ export interface components {
             leaseToken?: string;
             /** Format: int64 */
             sizeBytes?: number;
-        };
-        BackupRecentSizeAnomaly: {
-            /** Format: uuid */
-            runId: string;
-            /** Format: uuid */
-            jobId: string;
-            jobName: string;
-            /** Format: date-time */
-            completedAt: string;
-            /** Format: int64 */
-            sizeBytes: number;
-            /** Format: int64 */
-            baselineMeanBytes: number;
-            /** Format: double */
-            deviationRatio: number;
         };
         BackupReplicationView: {
             /** Format: int32 */
@@ -14117,15 +14099,9 @@ export interface components {
             jobName?: null | string;
             agentName?: null | string;
             replication?: null | components["schemas"]["BackupReplicationView"];
-            sizeAnomalyStatus?: null | components["schemas"]["BackupSizeAnomalyView"];
-            /** Format: double */
-            sizeAnomalyDeviationRatio?: null | number;
-            /** Format: int64 */
-            sizeAnomalyBaselineBytes?: null | number;
             chain?: null | components["schemas"]["BackupRunChainView"];
             failureDetail?: null | string;
             skippedFiles?: null | components["schemas"]["BackupSkippedFilesView"];
-            isSizeAnomaly?: boolean;
             pauseReason?: null | components["schemas"]["BackupPauseReasonView"];
             pauseRequested?: boolean;
         };
@@ -14173,8 +14149,6 @@ export interface components {
             createdByDisplayName?: null | string;
             tenantName?: null | string;
         };
-        /** @enum {unknown} */
-        BackupSizeAnomalyView: "BaselinePending" | "Normal" | "SizeAnomalyWarning" | null;
         BackupSkippedFileEntry: {
             path: string;
             reason: string;

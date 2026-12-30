@@ -9,9 +9,6 @@ public enum BackupRunViewStatus { Pending, Leased, Running, Paused, RetryPending
 public enum BackupTriggerView { Manual, Scheduled, Retry, ManualRetry, AutomaticRetry }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum BackupSizeAnomalyView { BaselinePending, Normal, SizeAnomalyWarning }
-
-[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum BackupHealthState { Healthy, Degraded, Critical }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]

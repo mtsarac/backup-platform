@@ -234,7 +234,6 @@ BackupPlatform.IntegrationTests.Storage.Connections.TurkishNameKeysApiIntegratio
 BackupPlatform.IntegrationTests.Storage.GoogleDriveIntegrationTests 18.7
 BackupPlatform.IntegrationTests.Storage.GoogleDriveOAuthHardeningTests 3.8
 BackupPlatform.IntegrationTests.Storage.LocalStorageProviderTests 0.9
-BackupPlatform.IntegrationTests.Storage.MountedCentralGateIntegrationTests 4.0
 BackupPlatform.IntegrationTests.Storage.MultiDestinationRelayAuthorizationTests 36.7
 BackupPlatform.IntegrationTests.Storage.S3AbortCleanupIntegrationTests 10.2
 BackupPlatform.IntegrationTests.Storage.S3MultipartGrantIntegrationTests 3.9

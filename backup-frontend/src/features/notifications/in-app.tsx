@@ -27,7 +27,7 @@ import { useLargeScreen } from '@/hooks/use-large-screen'
 
 type Tone = 'error' | 'warning' | 'neutral'
 const failureTypes = new Set(['backup_failed', 'agent_offline', 'quota_critical', 'storage_capacity_critical', 'replica_degraded'])
-const warningTypes = new Set(['backup_stale', 'backup_size_anomaly', 'backup_deletion_warning'])
+const warningTypes = new Set(['backup_stale', 'backup_size_small', 'backup_deletion_warning'])
 
 function describeType(type: string): { tone: Tone; Icon: LucideIcon } {
   if (type.startsWith('security_')) return { tone: 'warning', Icon: ShieldAlert }

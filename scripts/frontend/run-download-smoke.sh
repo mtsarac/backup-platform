@@ -73,7 +73,6 @@ export Agent__Connectivity__HeartbeatInterval=00:00:05 Agent__Connectivity__Poll
 export Agent__Backup__Staging__Mapping=Mapped
 export Agent__Backup__Staging__ServerDirectory=$BACKUP_PLATFORM_TEST_MSSQL_STAGING_SERVER_DIR
 export Agent__Backup__Staging__AgentDirectory=$BACKUP_PLATFORM_TEST_MSSQL_STAGING_AGENT_DIR
-export Agent__Backup__CentralStorage__RootDirectory=$central_root Agent__Backup__CentralStorage__TenantScope=$scope
 (cd "$work/linux-agent" && exec ./BackupPlatform.Agent.Host) >"$work/linux-agent.log" 2>&1 &
 agent_pid=$!
 fixture=(python3 "$REPO_ROOT/scripts/frontend/download-smoke-fixture.py" --server "$server" --certificate "$certificate" --state "$state")

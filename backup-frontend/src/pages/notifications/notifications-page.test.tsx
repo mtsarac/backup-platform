@@ -104,8 +104,8 @@ describe('URL state', () => {
 
 describe('policy', () => {
   it('sends only the switch that was changed, so stored channels, events and thresholds survive', async () => {
-    setFeatureFlags({ sms: true, sizeAnomaly: true })
-    vi.mocked(api.getPolicy).mockResolvedValue(policy({ eventTypes: ['backup_size_anomaly'], channelKinds: ['sms'], minimumSeverity: 'critical', staleAfterHours: 12 }))
+    setFeatureFlags({ sms: true })
+    vi.mocked(api.getPolicy).mockResolvedValue(policy({ eventTypes: ['backup_size_small'], channelKinds: ['sms'], minimumSeverity: 'critical', staleAfterHours: 12 }))
     vi.mocked(api.updatePolicy).mockResolvedValue(policy())
     const user = userEvent.setup()
     mount()
@@ -146,7 +146,7 @@ describe('policy', () => {
     mount()
     await screen.findByLabelText('Bildirimler etkin')
     expect(screen.getByLabelText('Düzelme bildirimleri gönder')).toBeInTheDocument()
-    for (const hidden of ['SMS', 'Boyut anomalisi', /güncel değil eşiği/, /Asgari önem/, /Hatırlatma aralığı/]) expect(screen.queryByLabelText(hidden)).not.toBeInTheDocument()
+    for (const hidden of ['SMS', /güncel değil eşiği/, /Asgari önem/, /Hatırlatma aralığı/]) expect(screen.queryByLabelText(hidden)).not.toBeInTheDocument()
     expect(screen.queryByText('Teknik ayrıntılar')).not.toBeInTheDocument()
   })
 })

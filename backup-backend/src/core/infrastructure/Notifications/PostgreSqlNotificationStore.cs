@@ -326,12 +326,6 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
         return true;
     }
 
-    internal static async Task RecordOccurrenceAsync(PlatformDbContext context, TenantId tenantId, NotificationObservation observation, NotificationOptions options, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var session = await OpenLifecycleSessionAsync(context, tenantId, TimeProvider.System, cancellationToken);
-        await NotificationEngine.ApplyOccurrenceAsync(session, observation, options, now);
-    }
-
     internal static async Task<INotificationSession> OpenLifecycleSessionAsync(PlatformDbContext context, TenantId tenantId, TimeProvider clock, CancellationToken cancellationToken)
     {
         if (context.Database.CurrentTransaction is null) throw new InvalidOperationException("A lifecycle observation requires an existing transaction.");

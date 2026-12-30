@@ -1,5 +1,4 @@
 using BackupPlatform.Application.Backups;
-using BackupPlatform.Contracts.Flags;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Agents;
 using BackupPlatform.Domain.Identity;
@@ -12,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-internal sealed class BackupHealthStoreCore(Func<TenantId, PlatformDbContext> open, AgentConnectivityOptions connectivity, FeatureFlags? flags = null)
+internal sealed class BackupHealthStoreCore(Func<TenantId, PlatformDbContext> open, AgentConnectivityOptions connectivity)
 {
     internal async Task<IReadOnlyList<BackupHealthEvidence>> ReadAsync(TenantId tenantId, Guid? jobId, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -78,26 +77,6 @@ internal sealed class BackupHealthStoreCore(Func<TenantId, PlatformDbContext> op
                     snapshot.TotalBytes, snapshot.UsedBytes, snapshot.FreeBytes, snapshot.ReportedAt);
             }).Where(risk => risk.Status is StorageCapacityStatus.Warning or StorageCapacityStatus.Critical)
             .OrderBy(risk => risk.Status == StorageCapacityStatus.Critical ? 0 : 1).ThenBy(risk => risk.ConnectionName).ThenBy(risk => risk.ConnectionId).ToArray();
-    }
-
-    internal async Task<(IReadOnlyList<BackupRecentSizeAnomaly> Items, int Total)> ReadRecentSizeAnomaliesAsync(TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        if (!(flags?.IsEnabled(Features.SizeAnomaly) ?? true)) return ([], 0);
-        await using var db = open(tenantId);
-        var since = now.AddDays(-7);
-        var warnings = from run in db.BackupRuns.AsNoTracking()
-            join job in db.BackupJobs on run.JobId equals job.Id
-            where run.TenantId == tenantId && job.TenantId == tenantId && job.ArchivedAt == null && run.Status == BackupStatus.Succeeded &&
-                run.SizeAnomalyStatus == BackupSizeAnomalyStatuses.SizeAnomalyWarning && run.CompletedAt >= since && run.CompletedAt <= now
-            select new { Run = run, JobName = job.Name };
-        var total = await warnings.CountAsync(cancellationToken);
-        var items = await warnings.OrderByDescending(row => row.Run.CompletedAt).ThenByDescending(row => row.Run.Id).Take(20)
-            .Select(row => new BackupRecentSizeAnomaly(row.Run.Id, row.Run.JobId, row.JobName, row.Run.CompletedAt!.Value,
-                row.Run.Attempts.Where(attempt => attempt.TenantId == tenantId && attempt.Number == row.Run.CurrentAttemptNumber)
-                    .SelectMany(attempt => attempt.Artifacts).Where(artifact => artifact.TenantId == tenantId).Sum(artifact => artifact.SizeBytes),
-                row.Run.SizeAnomalyBaselineBytes!.Value, row.Run.SizeAnomalyDeviationRatio!.Value))
-            .ToListAsync(cancellationToken);
-        return (items, total);
     }
 
     private async Task<Dictionary<Guid, StorageCapacitySnapshot>> LatestSnapshotsAsync(PlatformDbContext db, TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)

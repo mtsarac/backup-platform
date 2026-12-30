@@ -6,7 +6,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { setFeatureFlags } from '@/features/feature-flags/feature-flags'
 import { ApiError, apiRequest } from '@/lib/api/client'
 import { errorMessage } from '@/lib/api/failure-messages'
 import { makeRun } from '@/features/backups/test-data'
@@ -44,7 +43,6 @@ function renderDetail() {
 }
 
 beforeEach(() => {
-  setFeatureFlags({ sizeAnomaly: true })
   vi.clearAllMocks()
   state.query.data = makeRun()
   state.query.error = null
@@ -165,25 +163,6 @@ describe('run detail controls and attention', () => {
     const details = screen.getByRole('region', { name: 'Yedekleme denemesi ayrıntıları' })
     expect(within(details).queryByText('Sonraki deneme')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Yeniden dene' })).not.toBeInTheDocument()
-  })
-
-  it('shows a yellow advisory and historical comparison without treating a successful backup as failed', () => {
-    state.query.data = makeRun({ status: 'Succeeded', isSizeAnomaly: true, sizeAnomalyStatus: 'SizeAnomalyWarning', sizeAnomalyBaselineBytes: 5_000_000_000, sizeAnomalyDeviationRatio: -0.5 })
-    renderDetail()
-    expect(screen.queryByText('Boyut anomalisi')).not.toBeInTheDocument()
-    expect(screen.getByText(/Geçmiş ortalama: 5 GB/)).toHaveTextContent('-%50')
-    expect(screen.getByText('Yedek başarıyla tamamlandı. Boyut uyarısı yedeği geçersiz kılmaz; beklenmeyen veri değişikliklerini inceleyin.')).toBeInTheDocument()
-    expect(screen.getAllByText('Başarılı').length).toBeGreaterThan(0)
-    expect(screen.queryByText('Çalıştırma başarısız oldu')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Yeniden dene' })).not.toBeInTheDocument()
-  })
-
-  it('distinguishes cold-start metadata from missing measurements', () => {
-    state.query.data = makeRun({ status: 'Succeeded', sizeAnomalyStatus: 'BaselinePending' })
-    renderDetail()
-    expect(screen.getByText('Karşılaştırma için en az 3 önceki başarılı yedek gerekir.')).toBeInTheDocument()
-    expect(screen.queryByText('Boyut anomalisi')).not.toBeInTheDocument()
-    expect(screen.queryByText(/Geçmiş ortalama:/)).not.toBeInTheDocument()
   })
 
   it('resets the selected tab and cancellation confirmation when navigating to another run', async () => {
