@@ -414,10 +414,18 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
                 Engine = "file-system", Database = "customerfiles", Host = "localhost", Port = null, IntegratedSecurity = true,
                 DatabaseCredentialReference = null, CopyOnly = true, ChecksumPolicy = "Required",
                 Files = new FileBackupPolicy { Paths = ["docs"], Includes = ["**"], Excludes = [], SymlinkPolicy = "Skip" }
-            }, Now), default))!;
+            }, Now, overlapPolicy: BackupOverlapPolicy.Queue), default))!;
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agent.AgentId, agent.TenantId,
+                "file-system.backup.full", BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "fixture", BackupStoreHarness.T0));
+            await context.SaveChangesAsync();
+        }
         var runs = new List<BackupRun>();
         for (var i = 0; i < 16; i++) runs.Add(await kit.StartRunAsync(store, files, $"batch-{i}", Now.AddSeconds(i)));
         runs.Add(await kit.StartRunAsync(store, job, "batch-16", Now.AddSeconds(16)));
+        await using (var context = fixture.CreatePlatformContext())
+            await context.AgentCapabilities.Where(row => row.AgentId == agent.AgentId && row.Identifier == "file-system.backup.full").ExecuteDeleteAsync();
         Assert.Null(await BackupStoreHarness.ClaimAsync(store, agent, Now));
         await GrantCapabilityAsync(new Seed(agent.TenantId, agent.AgentId, job.Id), "file-system.backup.full");
         Assert.Equal(runs[0].Id, (await BackupStoreHarness.ClaimAsync(store, agent, Now))!.Run.Id);

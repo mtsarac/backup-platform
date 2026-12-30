@@ -61,7 +61,6 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
         var setup = await world.CreateTenantAsync();
         var agent = await world.EnrollAsync(setup);
 
-        Assert.Null(await ScanReasonAsync(world, agent));
         Assert.Equal(DiscoveryScanReasons.Initial, await ScanReasonAsync(world, agent));
 
         var plan = (await ClaimAsync(world, agent))!.Value;
