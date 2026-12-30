@@ -27,7 +27,7 @@ import { AgentDatabases } from './agent-databases'
 import { BandwidthLimitRow } from '@/features/upload-bandwidth/bandwidth-limit-section'
 import { useBandwidthTechnicalItems } from '@/features/upload-bandwidth/hooks'
 import { AgentDisks } from './agent-disks'
-import { AgentJobs } from './agent-jobs'
+import { BackupJobList } from '@/pages/backup-jobs/backup-jobs-page'
 import { AgentSources } from './agent-sources'
 
 const tabs = [
@@ -86,7 +86,7 @@ function AgentDetailContent({ tenantId, id }: { tenantId: string; id: string }) 
         {tab === 'databases' && (agent.status === 'Revoked'
           ? <Notice tone="info">{tx('Bilgisayar iptal edildiği için veritabanı listesi gösterilmiyor.')}</Notice>
           : <AgentDatabases agentId={id} supported={supportsDiscovery(agent.capabilities)} />)}
-        {tab === 'jobs' && <AgentJobs agentId={id} />}
+        {tab === 'jobs' && <BackupJobList agentId={id} />}
         {tab === 'sources' && <AgentSources agentId={id} />}
         {tab === 'disks' && <AgentDisks agentId={id} isWindows={agent.platform === 'Windows'} />}
         {tab === 'activity' && <AgentLogs tenantId={tenantId} agentId={id} />}
