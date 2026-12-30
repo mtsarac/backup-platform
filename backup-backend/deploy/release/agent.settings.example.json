@@ -1,5 +1,5 @@
 {
-  "_comment": "Example only: copy the parts you need into bin/appsettings.json, or supply the same keys as environment variables (Agent__Backup__Staging__AgentDirectory, ...). Contains no secrets: SQL Server credentials are injected as BACKUP_AGENT_SECRET_<reference> environment variables, never stored here.",
+  "_comment": "Example only: copy the parts you need into bin/appsettings.json, or supply the same keys as environment variables (Agent__Backup__Staging__AgentDirectory, ...). Contains no secrets: SQL Server credentials are stored in the platform and fetched by the agent for each task, never stored here.",
   "Agent": {
     "Backend": {
       "BaseUri": "https://backup.example.com/"

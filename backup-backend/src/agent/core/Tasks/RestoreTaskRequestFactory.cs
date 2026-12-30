@@ -212,7 +212,7 @@ public sealed class RestoreTaskRequestFactory(
         && string.Equals(source.ChecksumAlgorithm, "sha256", StringComparison.Ordinal)
         && ((source.Access, source.StorageProvider, source.StorageExecutionLocation) is
             ("AgentLocal", "local", "Agent") or ("CentralStorage", "central", "Backend")
-            || (source.Access, source.StorageProvider, source.StorageExecutionLocation) is ("BackendRelayed" or "AgentDirect", AgentStorageProviders.Sftp or AgentStorageProviders.GoogleDrive or AgentStorageProviders.S3 or AgentStorageProviders.Smb, "Backend" or "Agent")
+            || (source.Access, source.StorageProvider, source.StorageExecutionLocation) is ("AgentDirect", AgentStorageProviders.Sftp or AgentStorageProviders.GoogleDrive or AgentStorageProviders.S3 or AgentStorageProviders.Smb, "Backend" or "Agent")
             && Guid.TryParse(source.StorageTarget, out var connectionId) && connectionId != Guid.Empty
             && storageFactory is not null);
 
