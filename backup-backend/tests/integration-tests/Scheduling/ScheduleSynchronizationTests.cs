@@ -249,7 +249,7 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
     }
 
     [Fact]
-    public async Task AnotherTenantsJobIsInvisibleToScheduleChangesAndOccurrenceHistory()
+    public async Task AnotherTenantsJobIsInvisibleToScheduleChanges()
     {
         var owner = await _kit.Runs.AddAgentAsync();
         var stranger = await _kit.Runs.AddAgentAsync();
@@ -258,7 +258,6 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
 
         Assert.Null(await service.ChangePlanAsync(stranger.TenantId, job.Id, Request("5 * * * *"), default));
         Assert.Null(await service.SetEnabledAsync(stranger.TenantId, job.Id, false, default));
-        Assert.Null(await service.ListOccurrencesAsync(stranger.TenantId, job.Id, 10, default));
         var untouched = await _kit.JobAsync(job);
         Assert.True(untouched.Enabled);
         Assert.Equal("0 * * * *", untouched.FullEntry.Schedule.CronExpression);

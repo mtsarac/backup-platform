@@ -95,7 +95,7 @@ app.MapUserEndpoints();
 app.MapAgentEndpoints();
 app.MapAgentLogEndpoints();
 app.MapAgentUpdateEndpoints();
-app.MapAuditReportingEndpoints();
+app.MapAuditIntegrityEndpoint();
 app.MapAgentAdministrationEndpoints();
 app.MapDiscoveryEndpoints();
 app.MapFileBrowseEndpoints();

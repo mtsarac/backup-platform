@@ -12,14 +12,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-internal sealed class BackupHealthStoreCore(Func<TenantId?, PlatformDbContext> open, AgentConnectivityOptions connectivity, FeatureFlags? flags = null)
+internal sealed class BackupHealthStoreCore(Func<TenantId, PlatformDbContext> open, AgentConnectivityOptions connectivity, FeatureFlags? flags = null)
 {
-    internal async Task<TenantId?> FindJobTenantAsync(Guid jobId, CancellationToken cancellationToken)
-    {
-        await using var db = open(null);
-        return await db.BackupJobs.AsNoTracking().Where(job => job.Id == jobId).Select(job => job.TenantId).SingleOrDefaultAsync(cancellationToken);
-    }
-
     internal async Task<IReadOnlyList<BackupHealthEvidence>> ReadAsync(TenantId tenantId, Guid? jobId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var db = open(tenantId);

@@ -26,7 +26,7 @@ internal sealed class ScheduleKit(PostgreSqlFixture database)
 
     public BackupScheduleService Service(TimeProvider time, IBackupScheduleCoordinator? coordinator = null, RecordingSignal? signal = null,
         BackupSchedulingOptions? options = null, BackupExecutionOptions? limits = null) =>
-        new(Store(), Store(), Runs.Store(limits), Runs.Store(limits), coordinator ?? new RecordingCoordinator(), signal ?? new RecordingSignal(), time, options ?? new BackupSchedulingOptions(),
+        new(Store(), Store(), Runs.Store(limits), coordinator ?? new RecordingCoordinator(), signal ?? new RecordingSignal(), time, options ?? new BackupSchedulingOptions(),
             NullLogger<BackupScheduleService>.Instance);
 
     public async Task<BackupJob> AddJobAsync(StoreAgent agent, string cron = "0 * * * *", string zone = "UTC", TimeSpan? grace = null,
@@ -65,8 +65,14 @@ internal sealed class ScheduleKit(PostgreSqlFixture database)
         await command.ExecuteNonQueryAsync();
     }
 
-    public async Task<IReadOnlyList<BackupScheduleOccurrence>> OccurrencesAsync(BackupJob job) =>
-        (await Store().ListOccurrencesAsync(job.TenantId, job.Id, 200, default)).OrderBy(occurrence => occurrence.ScheduledAt).ToArray();
+    public async Task<IReadOnlyList<BackupScheduleOccurrence>> OccurrencesAsync(BackupJob job)
+    {
+        await using var context = Database.CreatePlatformContext();
+        return (await context.BackupScheduleOccurrences.AsNoTracking()
+            .Where(occurrence => occurrence.TenantId == job.TenantId && occurrence.JobId == job.Id)
+            .OrderByDescending(occurrence => occurrence.ScheduledAt).Take(200).ToListAsync())
+            .OrderBy(occurrence => occurrence.ScheduledAt).ToArray();
+    }
 
     public async Task<IReadOnlyList<BackupRun>> RunsOfAsync(BackupJob job) =>
         (await Runs.Store().ListRunsAsync(job.TenantId, job.Id, 200, default)).OrderBy(run => run.CreatedAt).ThenBy(run => run.Id).ToArray();

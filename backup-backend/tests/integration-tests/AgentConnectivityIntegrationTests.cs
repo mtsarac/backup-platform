@@ -114,12 +114,11 @@ public sealed class AgentConnectivityIntegrationTests(PostgreSqlFixture fixture)
     }
 
     [Fact]
-    public async Task SummaryAndFiltersCountOnlineOfflineUnknownAndLifecycleBucketsPerTenant()
+    public async Task FiltersCountOnlineOfflineUnknownAndLifecycleBucketsPerTenant()
     {
         var clock = new MutableClock();
         await using var world = await AgentWorld.CreateAsync(fixture, clock: clock);
         var setup = await world.CreateTenantAsync();
-        var other = await world.CreateTenantAsync();
         var stale = await world.EnrollAsync(setup);
         using (await world.HeartbeatAsync(stale)) { }
         clock.Advance(TimeSpan.FromMinutes(5));
@@ -128,14 +127,6 @@ public sealed class AgentConnectivityIntegrationTests(PostgreSqlFixture fixture)
         var revoked = await world.EnrollAsync(setup);
         using (await world.HeartbeatAsync(fresh)) { }
         using (await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/agents/{revoked.AgentId}/revoke")) { }
-        var foreign = await world.EnrollAsync(other);
-        using (await world.HeartbeatAsync(foreign)) { }
-
-        using var summary = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/agents/connectivity-summary");
-        var counts = AgentWorld.ReadJson(summary);
-        Assert.Equal((1, 1, 1, 0, 1, 4),
-            (counts.GetProperty("online").GetInt32(), counts.GetProperty("offline").GetInt32(), counts.GetProperty("unknown").GetInt32(),
-             counts.GetProperty("disabled").GetInt32(), counts.GetProperty("revoked").GetInt32(), counts.GetProperty("total").GetInt32()));
 
         async Task<Guid[]> Ids(string filter)
         {
@@ -148,11 +139,6 @@ public sealed class AgentConnectivityIntegrationTests(PostgreSqlFixture fixture)
         Assert.Equal(new[] { silent.AgentId, revoked.AgentId }.Order().ToArray(), await Ids("unknown"));
         using var bad = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/agents?connectivity=all");
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
-
-        using var otherSummary = await other.Admin.GetAsync($"/api/tenants/{other.Tenant.Id.Value}/agents/connectivity-summary");
-        Assert.Equal(1, AgentWorld.ReadJson(otherSummary).GetProperty("online").GetInt32());
-        using var crossTenant = await other.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/agents/connectivity-summary");
-        Assert.Equal(HttpStatusCode.Forbidden, crossTenant.StatusCode);
     }
 
     [Fact]
@@ -164,10 +150,8 @@ public sealed class AgentConnectivityIntegrationTests(PostgreSqlFixture fixture)
         await world.GrantAsync(setup.Tenant, viewer);
         var session = await world.SignInAsync(viewer);
         using var list = await session.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/agents");
-        using var summary = await session.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/agents/connectivity-summary");
-        using var anonymous = await world.Anonymous.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/agents/connectivity-summary");
+        using var anonymous = await world.Anonymous.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/agents");
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, summary.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
     }
 

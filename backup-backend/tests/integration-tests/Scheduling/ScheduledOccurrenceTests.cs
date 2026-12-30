@@ -38,8 +38,7 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         var occurrence = Assert.Single(await _kit.OccurrencesAsync(job));
         Assert.Equal((H(1), BackupOccurrenceOutcome.RunCreated, run.Id, H(1, 20)), (occurrence.ScheduledAt, occurrence.Outcome, occurrence.RunId, occurrence.DecidedAt));
         Assert.Equal(BackupOccurrenceReasons.RunCreated, occurrence.Reason);
-        var view = BackupScheduleService.ToView(occurrence);
-        Assert.Equal(20 * 60, view.DelaySeconds);
+        Assert.Equal(20 * 60, (occurrence.DecidedAt - occurrence.ScheduledAt).TotalSeconds);
     }
 
     [Fact]
