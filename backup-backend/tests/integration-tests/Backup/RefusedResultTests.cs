@@ -212,7 +212,7 @@ public sealed class RefusedResultTests(PostgreSqlFixture fixture) : IClassFixtur
         using var http = agent.Http;
         var client = new HttpDeleteReplicaTaskClient(http, agent.Endpoint, scenario.Clock);
         var gate = new AgentUpdateGate();
-        await gate.BeginUpdateAsync(default);
+        Assert.True(gate.TryBeginUpdate());
         var before = new DeleteReplicaTaskWorker(client, agent, agent, scenario.Clock, NullLogger<DeleteReplicaTaskWorker>.Instance, updates: gate);
         var first = await agent.PollAsync("delete-replica");
         Assert.False(before.TryPublish(first));

@@ -242,16 +242,13 @@ public sealed class AgentUpdateServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Pending_update_drains_queued_work_and_refuses_new_work_until_abort()
+    public void Activation_defers_for_queued_work_and_blocks_new_work_until_restart_or_abort()
     {
         var gate = new AgentUpdateGate();
         Assert.True(gate.TryQueue(() => true));
-        var update = gate.BeginUpdateAsync(CancellationToken.None);
-        Assert.False(update.IsCompleted);
-        for (var attempt = 0; attempt < 10; attempt++)
-            Assert.False(gate.TryQueue(() => throw new InvalidOperationException("Must not enqueue while draining.")));
+        Assert.False(gate.TryBeginUpdate());
         gate.Complete();
-        await update.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(gate.TryBeginUpdate());
         Assert.False(gate.TryQueue(() => throw new InvalidOperationException("Must not enqueue during update.")));
         gate.CancelUpdate();
         Assert.True(gate.TryQueue(() => true));

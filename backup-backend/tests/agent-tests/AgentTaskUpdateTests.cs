@@ -22,13 +22,13 @@ public sealed class AgentTaskUpdateTests
     {
         var gate = new AgentUpdateGate();
         var (worker, run, offer, _, _) = Create("browse", gate, new RunningTask());
-        for (var slot = 0; slot < 4; slot++) Assert.True(worker.TryPublish(offer()));
+        Assert.True(worker.TryPublish(offer()));
+        Assert.False(gate.TryBeginUpdate());
+        for (var slot = 1; slot < 4; slot++) Assert.True(worker.TryPublish(offer()));
         Assert.False(worker.TryPublish(offer()));
-        var update = gate.BeginUpdateAsync(default);
-        Assert.False(update.IsCompleted);
 
         await run(new CancellationToken(canceled: true));
-        await update.WaitAsync(Timeout);
+        Assert.True(gate.TryBeginUpdate());
     }
 
     [Theory]
@@ -40,7 +40,7 @@ public sealed class AgentTaskUpdateTests
     [InlineData("capacity")]
     [InlineData("browse")]
     [InlineData("cleanup")]
-    public async Task Pending_update_drains_running_work_and_refuses_duplicate_and_new_deliveries(string kind)
+    public async Task Update_defers_while_each_kind_runs_but_does_not_reserve_the_gate(string kind)
     {
         var gate = new AgentUpdateGate();
         var hold = new RunningTask();
@@ -54,17 +54,18 @@ public sealed class AgentTaskUpdateTests
             Assert.True(worker.TryPublish(first));
             await hold.Entered.Task.WaitAsync(Timeout);
             Assert.False(worker.TryPublish(first));
-            var update = gate.BeginUpdateAsync(stopping.Token);
-            Assert.False(update.IsCompleted);
+            Assert.False(gate.TryBeginUpdate());
+            if (expire is null)
+            {
+                Assert.True(worker.TryPublish(offer()));
+                hold.Release.TrySetResult();
+            }
+            else expire();
+            await Wait.UntilAsync(gate.TryBeginUpdate, "update admission after task finishes", Timeout);
             var refused = offer();
             Assert.False(worker.TryPublish(refused));
-            Assert.False(worker.TryPublish(offer()));
-            if (expire is null) hold.Release.TrySetResult();
-            else expire();
-            await update.WaitAsync(Timeout);
-            Assert.False(worker.TryPublish(refused));
             gate.CancelUpdate();
-            Assert.True(worker.TryPublish(expire is null ? refused : offer()));
+            Assert.True(worker.TryPublish(refused));
         }
         finally
         {

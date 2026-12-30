@@ -26,7 +26,12 @@ public static class AgentAutoUpdateRegistration
     public static IServiceCollection AddAgentAutoUpdates(this IServiceCollection services, IConfiguration configuration)
     {
         var enabled = configuration["Agent:Updates:SettingsFile"];
-        services.AddSingleton(_ => new AgentUpdateGate(startBlocked: !string.IsNullOrEmpty(enabled)));
+        services.AddSingleton(_ =>
+        {
+            var gate = new AgentUpdateGate();
+            if (!string.IsNullOrEmpty(enabled)) gate.TryBeginUpdate();
+            return gate;
+        });
         if (enabled is { Length: > 0 })
         {
             services.AddSingleton(AgentUpdateCommands.ReadSettings(enabled));
@@ -84,11 +89,10 @@ internal sealed class AgentUpdateHostedService(IAgentUpdateClient client, IAgent
         var target = AgentUpdateService.ValidateManifest(manifest, platform, settings.TrustedKeys);
         if (!AgentUpdateService.CanonicalVersion(InstalledVersion(), out var current)
             || !AgentUpdatePolicy.IsEligible(current, target)) return false;
-        if (!AgentUpdateService.NeedsDownload(Path.Combine(settings.Root, "releases"), manifest.Payload.Version)) return false;
+        if (!AgentUpdateService.NeedsDownload(Path.Combine(settings.Root, "releases"), manifest.Payload.Version) || !gate.TryBeginUpdate()) return false;
         var restart = false;
         try
         {
-            await gate.BeginUpdateAsync(token).ConfigureAwait(false);
             AgentUpdateService.AssertNoLinks(settings.Staging);
             Directory.CreateDirectory(settings.Staging);
             var package = Path.Combine(settings.Staging, "package");
