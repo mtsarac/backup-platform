@@ -227,9 +227,11 @@ public sealed class CentralUploadSessionTests(PostgreSqlFixture fixture) : IClas
         var sessions = new CentralUploadSessionStore(fixture.Options);
         Assert.Equal(CentralUploadOpen.Refused, (await sessions.OpenOrResumeAsync(
             command with { TenantId = TenantId.New() }, key, 1024, 0, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5), CancellationToken.None)).Outcome);
-        var opened = await sessions.OpenOrResumeAsync(command, key, 1024, 0, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5), CancellationToken.None);
-        Assert.Equal(CentralUploadOpen.Opened, opened.Outcome);
-        var id = opened.SessionId;
+        var opened = await Task.WhenAll(
+            sessions.OpenOrResumeAsync(command, key, 1024, 0, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5), CancellationToken.None),
+            sessions.OpenOrResumeAsync(command, key, 1024, 0, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5), CancellationToken.None));
+        Assert.Equal([CentralUploadOpen.Opened, CentralUploadOpen.Busy], opened.Select(ticket => ticket.Outcome).Order());
+        var id = opened.Single(ticket => ticket.Outcome == CentralUploadOpen.Opened).SessionId;
         Assert.True(await sessions.ExtendAsync(command, id, 3, TimeSpan.FromMinutes(5), CancellationToken.None));
         Assert.False(await sessions.ExtendAsync(command, id, 2, TimeSpan.FromMinutes(5), CancellationToken.None));
         await using (var scope = scenario.World.Factory.Services.CreateAsyncScope())

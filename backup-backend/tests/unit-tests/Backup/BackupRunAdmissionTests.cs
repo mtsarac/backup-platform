@@ -82,5 +82,4 @@ public sealed class BackupRunAdmissionTests
             BackupRunAdmission.DecideForManualRun(Facts() with { PlanEnablesChain = true, AnotherChainJob = true }).Code);
         Assert.True(BackupRunAdmission.DecideForManualRun(Facts() with { PlanEnablesChain = false, AnotherChainJob = true }).IsAdmitted);
     }
-
 }

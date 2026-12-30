@@ -139,5 +139,4 @@ public sealed class MsSqlStagingPreCheckIntegrationTests(MsSqlFixture fixture)
 
         Assert.DoesNotContain(report.Items, item => item.CheckId.StartsWith("staging.", StringComparison.Ordinal));
     }
-
 }
