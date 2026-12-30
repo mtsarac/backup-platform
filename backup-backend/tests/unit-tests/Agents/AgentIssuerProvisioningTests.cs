@@ -90,6 +90,53 @@ public sealed class AgentIssuerProvisioningTests : IDisposable
     }
 
     [Fact]
+    public async Task A_missing_certificate_file_comes_back_with_the_same_thumbprint()
+    {
+        using var output = new StringWriter();
+        var generated = await AgentIssuerProvisioning.EnsureAsync(_directory, null, output);
+        var pfxPath = Path.Combine(_directory, AgentIssuerProvisioning.IssuerFileName);
+        var certificatePath = Path.Combine(_directory, AgentIssuerProvisioning.CertificateFileName);
+        var pfxBefore = await File.ReadAllBytesAsync(pfxPath);
+        File.Delete(certificatePath);
+
+        var restored = await AgentIssuerProvisioning.EnsureAsync(_directory, null, output);
+
+        Assert.Equal(AgentIssuerProvisioningOutcome.AlreadyPresent, restored.Outcome);
+        Assert.Equal(generated.Thumbprint, restored.Thumbprint);
+        using var certificate = X509Certificate2.CreateFromPem(await File.ReadAllTextAsync(certificatePath));
+        Assert.Equal(generated.Thumbprint, certificate.Thumbprint);
+        Assert.Equal(pfxBefore, await File.ReadAllBytesAsync(pfxPath));
+    }
+
+    [Fact]
+    public async Task A_damaged_issuer_pfx_stops_and_is_never_replaced()
+    {
+        var pfxPath = Path.Combine(_directory, AgentIssuerProvisioning.IssuerFileName);
+        await File.WriteAllTextAsync(pfxPath, "not a certificate");
+        await File.WriteAllTextAsync(Path.Combine(_directory, AgentIssuerProvisioning.PasswordFileName), "pw");
+        var damaged = await File.ReadAllBytesAsync(pfxPath);
+        using var output = new StringWriter();
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => AgentIssuerProvisioning.EnsureAsync(_directory, null, output));
+
+        Assert.Contains("missing or damaged", failure.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(damaged, await File.ReadAllBytesAsync(pfxPath));
+        Assert.False(File.Exists(Path.Combine(_directory, AgentIssuerProvisioning.CertificateFileName)));
+    }
+
+    [Fact]
+    public async Task An_empty_generated_password_file_stops_provisioning()
+    {
+        using var output = new StringWriter();
+        await AgentIssuerProvisioning.EnsureAsync(_directory, null, output);
+        await File.WriteAllTextAsync(Path.Combine(_directory, AgentIssuerProvisioning.PasswordFileName), "");
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => AgentIssuerProvisioning.EnsureAsync(_directory, null, output));
+
+        Assert.Contains("has no password", failure.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task AnExplicitlyConfiguredIssuerIsNeverProvisionedOver()
     {
         using var output = new StringWriter();

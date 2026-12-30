@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 
 namespace BackupPlatform.Api.Security;
 
@@ -27,12 +28,13 @@ public static class AgentIssuerProvisioning
         var certificatePath = Path.Combine(directory, CertificateFileName);
         if (File.Exists(issuerPath))
         {
-            if (ResolvePassword(directory) is null)
-                throw new InvalidOperationException($"The agent mTLS issuer at {issuerPath} has no password. Restore {PasswordFileName} or supply an explicit issuer.");
-            var thumbprint = File.Exists(certificatePath)
-                ? X509Certificate2.CreateFromPem(await File.ReadAllTextAsync(certificatePath, cancellationToken)).Thumbprint
-                : null;
-            await output.WriteLineAsync($"Existing agent mTLS issuer{(thumbprint is null ? "" : $" {thumbprint}")} in {directory}; nothing was regenerated.");
+            var existingPassword = ResolvePassword(directory)
+                ?? throw new InvalidOperationException($"The agent mTLS issuer at {issuerPath} has no password. Restore {PasswordFileName} or supply an explicit issuer.");
+            using var issuer = LoadIssuer(issuerPath, existingPassword);
+            var thumbprint = issuer.Thumbprint;
+            if (!File.Exists(certificatePath))
+                await PrivateFile.WriteAsync(certificatePath, Encoding.UTF8.GetBytes(issuer.ExportCertificatePem()), cancellationToken);
+            await output.WriteLineAsync($"Existing agent mTLS issuer {thumbprint} in {directory}; nothing was regenerated.");
             return new(AgentIssuerProvisioningOutcome.AlreadyPresent, thumbprint);
         }
         if (File.Exists(certificatePath))
@@ -47,12 +49,31 @@ public static class AgentIssuerProvisioning
         using var ca = request.CreateSelfSigned(now.AddDays(-1), now.AddYears(10));
         var password = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
         PrivateFile.EnsureDirectory(directory);
-        await PrivateFile.WriteAsync(Path.Combine(directory, PasswordFileName), System.Text.Encoding.UTF8.GetBytes(password), cancellationToken);
+        await PrivateFile.WriteAsync(Path.Combine(directory, PasswordFileName), Encoding.UTF8.GetBytes(password), cancellationToken);
         await PrivateFile.WriteAsync(issuerPath, ca.Export(X509ContentType.Pfx, password), cancellationToken);
-        await PrivateFile.WriteAsync(certificatePath, System.Text.Encoding.UTF8.GetBytes(ca.ExportCertificatePem()), cancellationToken);
+        await PrivateFile.WriteAsync(certificatePath, Encoding.UTF8.GetBytes(ca.ExportCertificatePem()), cancellationToken);
         await output.WriteLineAsync($"Agent mTLS issuer CA {ca.Thumbprint} generated in {directory}: agent certificates issued by the platform chain to it.");
         await output.WriteLineAsync("Back up the whole directory with the server data; losing it means every enrolled agent must re-enroll against a new issuer.");
         return new(AgentIssuerProvisioningOutcome.Generated, ca.Thumbprint);
+    }
+
+    internal static X509Certificate2 LoadIssuer(string path, string password)
+    {
+        X509Certificate2 issuer;
+        try
+        {
+            issuer = X509CertificateLoader.LoadPkcs12FromFile(path, password, X509KeyStorageFlags.EphemeralKeySet);
+        }
+        catch (Exception exception) when (exception is CryptographicException or IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException($"The agent mTLS issuer at {path} is missing or damaged.", exception);
+        }
+        if (!issuer.HasPrivateKey || issuer.Extensions.OfType<X509BasicConstraintsExtension>().SingleOrDefault()?.CertificateAuthority != true)
+        {
+            issuer.Dispose();
+            throw new InvalidOperationException("The mTLS issuer must be a CA certificate with a private key.");
+        }
+        return issuer;
     }
 
     public static string? ResolvePassword(string? directory)
@@ -61,7 +82,11 @@ public static class AgentIssuerProvisioning
         if (!string.IsNullOrWhiteSpace(directory))
         {
             var path = Path.Combine(directory, PasswordFileName);
-            if (File.Exists(path)) return File.ReadAllText(path).Trim();
+            if (File.Exists(path))
+            {
+                var filePassword = File.ReadAllText(path).Trim();
+                if (filePassword.Length > 0) return filePassword;
+            }
         }
         return null;
     }

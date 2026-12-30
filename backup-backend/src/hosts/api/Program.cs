@@ -88,6 +88,7 @@ if (isServing && app.Configuration.GetValue<bool>("AgentSecurity:Mtls:Enabled"))
     var issuerDirectory = app.Configuration[AgentIssuerProvisioning.DirectoryKey];
     if (!string.IsNullOrWhiteSpace(issuerDirectory))
         await AgentIssuerProvisioning.EnsureAsync(issuerDirectory, app.Configuration["AgentSecurity:Mtls:IssuerPfxPath"], Console.Out);
+    _ = app.Services.GetRequiredService<AgentCertificateAuthority>();
 }
 
 if (isBootstrap)

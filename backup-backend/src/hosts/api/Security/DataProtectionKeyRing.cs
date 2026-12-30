@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
 
 namespace BackupPlatform.Api.Security;
 
@@ -81,10 +82,17 @@ public static class DataProtectionKeyRing
         await PrivateFile.WriteAsync(certificatePath, certificate.Export(X509ContentType.Pfx, password), cancellationToken);
     }
 
-    public static Task<bool> StoredSecretsExistAsync(string connectionString, CancellationToken cancellationToken = default)
+    public static async Task<bool> StoredSecretsExistAsync(string connectionString, CancellationToken cancellationToken = default)
     {
         var options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(connectionString).Options;
-        return new PostgreSqlSecretCiphertextRepository(options, TimeProvider.System).AnyAsync(cancellationToken);
+        try
+        {
+            return await new PostgreSqlSecretCiphertextRepository(options, TimeProvider.System).AnyAsync(cancellationToken);
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UndefinedTable)
+        {
+            throw new InvalidOperationException("The database tables are missing; run the database migrations first.", exception);
+        }
     }
 
     private static string ReadGeneratedPassword(string directory, string certificatePath)

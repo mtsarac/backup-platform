@@ -10,6 +10,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Npgsql;
 
 namespace BackupPlatform.IntegrationTests;
 
@@ -34,6 +35,131 @@ public sealed class DataProtectionProvisioningIntegrationTests(PostgreSqlFixture
         var previous = values.Keys.ToDictionary(name => name, Environment.GetEnvironmentVariable);
         foreach (var (name, value) in values) Environment.SetEnvironmentVariable(name, value);
         return () => { foreach (var (name, value) in previous) Environment.SetEnvironmentVariable(name, value); };
+    }
+
+    private static Dictionary<string, string?> IssuerSettings(string issuerDirectory, string issuerPfxPath = "") => new()
+    {
+        ["AgentSecurity:Mtls:Enabled"] = "true",
+        ["AgentSecurity:Mtls:IssuerDirectory"] = issuerDirectory,
+        ["AgentSecurity:Mtls:IssuerPfxPath"] = issuerPfxPath
+    };
+
+    private async Task<InvalidOperationException> StartFailureAsync(Dictionary<string, string?> settings, Dictionary<string, string?> environment)
+    {
+        var restore = SetEnvironment(environment);
+        try
+        {
+            await using var factory = new AuthApiFactory(fixture.ConnectionString, configuration: settings, environment: "Testing");
+            return Assert.Throws<InvalidOperationException>(() =>
+            {
+                using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+            });
+        }
+        finally
+        {
+            restore();
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Damaged_issuer_stops_the_start(bool supplied)
+    {
+        var root = Directory.CreateTempSubdirectory("bp-issuer-damaged-").FullName;
+        try
+        {
+            var issuerDirectory = Path.Combine(root, "agent-ca");
+            var suppliedPath = Path.Combine(root, "supplied.pfx");
+            if (supplied)
+                await File.WriteAllTextAsync(suppliedPath, "not a certificate");
+            else
+            {
+                Directory.CreateDirectory(issuerDirectory);
+                await File.WriteAllTextAsync(Path.Combine(issuerDirectory, AgentIssuerProvisioning.IssuerFileName), "not a certificate");
+                await File.WriteAllTextAsync(Path.Combine(issuerDirectory, AgentIssuerProvisioning.PasswordFileName), "pw");
+            }
+            var failure = await StartFailureAsync(
+                IssuerSettings(supplied ? "" : issuerDirectory, supplied ? suppliedPath : ""),
+                new Dictionary<string, string?>
+                {
+                    ["AgentSecurity__Mtls__Enabled"] = "true",
+                    ["AGENT_MTLS_ISSUER_PASSWORD"] = supplied ? "pw" : null,
+                    ["AgentSecurity__Mtls__IssuerDirectory"] = supplied ? null : issuerDirectory,
+                    ["AgentSecurity__Mtls__IssuerPfxPath"] = supplied ? suppliedPath : null
+                });
+
+            Assert.Contains("missing or damaged", failure.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Empty_generated_password_stops_the_start()
+    {
+        var root = Directory.CreateTempSubdirectory("bp-issuer-empty-password-").FullName;
+        try
+        {
+            var issuerDirectory = Path.Combine(root, "agent-ca");
+            await AgentIssuerProvisioning.EnsureAsync(issuerDirectory, null, TextWriter.Null);
+            await File.WriteAllTextAsync(Path.Combine(issuerDirectory, AgentIssuerProvisioning.PasswordFileName), "");
+            var failure = await StartFailureAsync(
+                IssuerSettings(issuerDirectory),
+                new Dictionary<string, string?>
+                {
+                    ["AgentSecurity__Mtls__Enabled"] = "true",
+                    ["AGENT_MTLS_ISSUER_PASSWORD"] = null,
+                    ["AgentSecurity__Mtls__IssuerDirectory"] = issuerDirectory,
+                    ["AgentSecurity__Mtls__IssuerPfxPath"] = null
+                });
+
+            Assert.Contains("has no password", failure.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Missing_database_tables_ask_to_run_migrations()
+    {
+        var administrative = new NpgsqlConnectionStringBuilder(PostgreSqlFixture.GetAdministrativeConnectionString()) { Pooling = false }.ConnectionString;
+        var database = "bp1266_missing_tables_" + Guid.NewGuid().ToString("N");
+        await using (var connection = new NpgsqlConnection(administrative))
+        {
+            await connection.OpenAsync();
+            await using (var create = new NpgsqlCommand($"CREATE DATABASE \"{database}\" OWNER \"{PostgreSqlFixture.OwnerRole}\"", connection))
+                await create.ExecuteNonQueryAsync();
+            await using (var grant = new NpgsqlCommand($"GRANT CONNECT ON DATABASE \"{database}\" TO \"{PostgreSqlFixture.RuntimeRole}\"", connection))
+                await grant.ExecuteNonQueryAsync();
+        }
+        try
+        {
+            var runtime = new NpgsqlConnectionStringBuilder(administrative)
+            {
+                Database = database,
+                Username = PostgreSqlFixture.RuntimeRole,
+                Password = PostgreSqlFixture.RuntimePassword,
+                Pooling = false
+            }.ConnectionString;
+
+            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => DataProtectionKeyRing.StoredSecretsExistAsync(runtime));
+
+            Assert.Contains("run the database migrations first", failure.Message, StringComparison.OrdinalIgnoreCase);
+            var missingDatabase = new NpgsqlConnectionStringBuilder(runtime) { Database = database + "_missing" }.ConnectionString;
+            await Assert.ThrowsAnyAsync<NpgsqlException>(() => DataProtectionKeyRing.StoredSecretsExistAsync(missingDatabase));
+        }
+        finally
+        {
+            await using var connection = new NpgsqlConnection(administrative);
+            await connection.OpenAsync();
+            await using var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{database}\" WITH (FORCE)", connection);
+            await drop.ExecuteNonQueryAsync();
+        }
     }
 
     [Fact]

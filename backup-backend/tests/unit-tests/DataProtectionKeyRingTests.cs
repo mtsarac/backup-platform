@@ -176,6 +176,31 @@ public sealed class DataProtectionKeyRingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_read_only_key_folder_names_the_folder_and_write_access()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var readOnly = Directory.CreateTempSubdirectory("dpkeys_ro_").FullName;
+        try
+        {
+            File.SetUnixFileMode(readOnly, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            var configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["Secrets:DataProtection:KeysDirectory"] = readOnly })
+                .Build();
+
+            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                DataProtectionKeyRing.ProvisionAsync(configuration, new FakeEnvironment("Production"), _ => Task.FromResult(false)));
+
+            Assert.Contains(readOnly, failure.Message);
+            Assert.Contains("API user needs write access", failure.Message);
+        }
+        finally
+        {
+            File.SetUnixFileMode(readOnly, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(readOnly, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Configure_without_a_provisioned_certificate_refuses_to_start()
     {
         Assert.Throws<InvalidOperationException>(() => Provider(null, environment: "Production"));
