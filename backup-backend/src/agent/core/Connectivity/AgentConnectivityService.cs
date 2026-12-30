@@ -33,14 +33,10 @@ public sealed partial class AgentConnectivityService
     private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(
         new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
 
-    private AgentConnectivitySnapshot _snapshot;
-    private bool _running;
     private int _started;
     private AgentLocalIdentity? _identity;
     private string _backendHost;
 
-    private bool _pushUp;
-    private long _pushDownSince;
     private bool _catchUpRequested;
     private bool _hintRequested;
     private Restriction? _restriction;
@@ -91,21 +87,8 @@ public sealed partial class AgentConnectivityService
         _logger = logger;
         _backendHost = client.BackendBaseUri.Host;
         _effectiveHeartbeatInterval = options.HeartbeatInterval;
-        _snapshot = new AgentConnectivitySnapshot { EffectiveHeartbeatInterval = options.HeartbeatInterval };
     }
 
-    public AgentConnectivitySnapshot Current
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _snapshot;
-            }
-        }
-    }
-
-    public event Action<AgentConnectivitySnapshot>? Changed;
 
     public Task RunAsync(CancellationToken stoppingToken) =>
         _time is IAgentLoopObserver ? ObserveRunAsync(stoppingToken) : RunCoreAsync(stoppingToken);
@@ -138,15 +121,8 @@ public sealed partial class AgentConnectivityService
         {
             return;
         }
-        lock (_gate)
-        {
-            _running = true;
-            _pushUp = false;
-            _pushDownSince = _time.GetTimestamp();
-        }
-        Update(static s => s);
         LogStarted(_identity.AgentId, _backendHost, AgentProtocol.Current.ToString(),
-            _options.HeartbeatInterval, _options.PollInterval, _options.PushFallbackDelay);
+            _options.HeartbeatInterval, _options.PollInterval);
 
         using var loops = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
         _time.StartOperation("heartbeat");
@@ -240,12 +216,6 @@ public sealed partial class AgentConnectivityService
             {
             }
         }
-        lock (_gate)
-        {
-            _running = false;
-            _pushUp = false;
-        }
-        Update(static s => s with { PollingActive = false });
         LogStopped(_identity?.AgentId ?? Guid.Empty);
     }
 
@@ -291,32 +261,6 @@ public sealed partial class AgentConnectivityService
         }
     }
 
-    private void Update(Func<AgentConnectivitySnapshot, AgentConnectivitySnapshot> change)
-    {
-        AgentConnectivitySnapshot next;
-        lock (_gate)
-        {
-            var candidate = change(_snapshot);
-            var state = !_running ? AgentChannelState.Stopped
-                : _restriction is { } restriction ? restriction.Kind
-                : _pushUp ? AgentChannelState.Connected
-                : AgentChannelState.Connecting;
-            next = candidate with { State = state, EffectiveHeartbeatInterval = _effectiveHeartbeatInterval };
-            if (next == _snapshot)
-            {
-                return;
-            }
-            _snapshot = next;
-        }
-        try
-        {
-            Changed?.Invoke(next);
-        }
-        catch (Exception exception)
-        {
-            LogUnexpected("status listener", exception.GetType().Name);
-        }
-    }
 
     private void SetRestriction(AgentChannelState kind, string? action, string reason)
     {
@@ -325,7 +269,6 @@ public sealed partial class AgentConnectivityService
         {
             _restriction = new Restriction(kind, After(Now, delay), ++_restrictionSequence);
         }
-        Update(static s => s);
         SignalWake();
         LogRestricted(_identity?.AgentId ?? Guid.Empty, kind, action ?? "none", reason, delay, _backendHost,
             AgentProtocol.Current.ToString());
@@ -346,7 +289,6 @@ public sealed partial class AgentConnectivityService
         {
             return;
         }
-        Update(static s => s);
         SignalWake();
         LogRecovered(_identity?.AgentId ?? Guid.Empty, cleared.Kind);
     }

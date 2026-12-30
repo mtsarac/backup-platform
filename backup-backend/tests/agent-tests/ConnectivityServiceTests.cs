@@ -8,6 +8,14 @@ namespace BackupPlatform.AgentTests;
 
 public sealed class ConnectivityServiceTests
 {
+    private static void AssertRestricted(ConnectivityHarness h, AgentChannelState state) =>
+        Assert.Contains(h.Logs.Entries, e => e.Message.Contains($"ChannelState={state} ", StringComparison.Ordinal));
+
+    private static void AssertRecovered(ConnectivityHarness h, AgentChannelState state) =>
+        Assert.Contains(h.Logs.Entries, e => e.Message.Contains($"Connectivity recovered from {state}", StringComparison.Ordinal));
+
+    private static void AssertNoHeartbeatFailures(ConnectivityHarness h) =>
+        Assert.DoesNotContain(h.Logs.Entries, e => e.Message.Contains("Heartbeat failed", StringComparison.Ordinal));
     private static IReadOnlyList<double> Gaps(IReadOnlyList<DateTimeOffset> times) =>
         times.Zip(times.Skip(1), (a, b) => (b - a).TotalSeconds).ToList();
 
@@ -62,48 +70,17 @@ public sealed class ConnectivityServiceTests
 
 
     [Fact]
-    public async Task Connected_push_channel_stops_polling_after_one_catch_up_poll()
+    public async Task Polling_runs_even_while_the_push_channel_is_connected()
     {
         await using var h = new ConnectivityHarness(random: 0);
         await h.StartAndDrainAsync();
 
-        Assert.Equal(AgentChannelState.Connected, h.Snapshot.State);
-        Assert.False(h.Snapshot.PollingActive);
         Assert.Single(h.Client.Polls);
 
         await h.AdvanceAsync(TimeSpan.FromMinutes(5));
 
-        Assert.Single(h.Client.Polls);
-        Assert.Equal(AgentChannelState.Connected, h.Snapshot.State);
-    }
-
-    [Fact]
-    public async Task Polling_starts_only_after_push_stayed_unavailable_longer_than_the_fallback_delay()
-    {
-        await using var h = new ConnectivityHarness();
-        h.Channel.OnConnect = (_, _) => PushFailed();
-        await h.StartAndDrainAsync();
-
-        await h.AdvanceSecondsAsync(19);
-        Assert.Empty(h.Client.Polls);
-        Assert.False(h.Snapshot.PollingActive);
-        Assert.Equal(AgentChannelState.Connecting, h.Snapshot.State);
-
-        await h.AdvanceSecondsAsync(2);
-        Assert.True(h.Snapshot.PollingActive);
-        Assert.Single(h.Client.Polls);
-    }
-
-    [Fact]
-    public async Task Zero_fallback_delay_polls_from_the_start()
-    {
-        await using var h = new ConnectivityHarness(new AgentConnectivityOptions { PushFallbackDelay = TimeSpan.Zero });
-        h.Channel.OnConnect = (_, _) => PushFailed();
-
-        await h.StartAndDrainAsync();
-
-        Assert.True(h.Snapshot.PollingActive);
-        Assert.Single(h.Client.Polls);
+        Assert.Equal(11, h.Client.Polls.Count);
+        Assert.Contains(h.Logs.Entries, e => e.Message.Contains("Push channel connected", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -113,7 +90,7 @@ public sealed class ConnectivityServiceTests
         h.Channel.OnConnect = (_, _) => PushFailed();
         await h.StartAndDrainAsync();
 
-        await h.AdvanceAsync(TimeSpan.FromMinutes(3));
+        await h.AdvanceAsync(TimeSpan.FromSeconds(170));
 
         var polls = h.Client.Polls;
         Assert.Equal(6, polls.Count);
@@ -131,12 +108,9 @@ public sealed class ConnectivityServiceTests
         h.Client.OnPoll = (_, _, _) => AgentBackendResult<AgentPollResponse>.Success(new AgentPollResponse { Cursor = "c", NextPollAfterSeconds = 90 });
         await h.StartAndDrainAsync();
 
-        await h.AdvanceAsync(TimeSpan.FromSeconds(100));
+        await h.AdvanceAsync(TimeSpan.FromSeconds(89));
         Assert.Single(h.Client.Polls);
-
-        await h.AdvanceAsync(TimeSpan.FromSeconds(9));
-        Assert.Single(h.Client.Polls);
-        await h.AdvanceAsync(TimeSpan.FromSeconds(1));
+        await h.AdvanceAsync(TimeSpan.FromSeconds(2));
         Assert.Equal(2, h.Client.Polls.Count);
         Assert.Equal(TimeSpan.FromSeconds(90), h.Client.Polls[1].At - h.Client.Polls[0].At);
     }
@@ -164,14 +138,12 @@ public sealed class ConnectivityServiceTests
             : AgentBackendResult<AgentPollResponse>.Success(new AgentPollResponse { Cursor = "c" });
         await h.StartAndDrainAsync();
 
-        await h.AdvanceAsync(TimeSpan.FromSeconds(130));
+        await h.AdvanceAsync(TimeSpan.FromSeconds(119));
         Assert.Single(h.Client.Polls);
-        Assert.Equal(1, h.Snapshot.ConsecutivePollFailures);
-
-        await h.AdvanceAsync(TimeSpan.FromSeconds(20));
+        Assert.Contains(h.Logs.Entries, e => e.Message.Contains("Poll failed", StringComparison.Ordinal));
+        await h.AdvanceAsync(TimeSpan.FromSeconds(2));
         Assert.Equal(2, h.Client.Polls.Count);
         Assert.Equal(TimeSpan.FromSeconds(120), h.Client.Polls[1].At - h.Client.Polls[0].At);
-        Assert.Equal(0, h.Snapshot.ConsecutivePollFailures);
     }
 
     [Fact]
@@ -190,26 +162,7 @@ public sealed class ConnectivityServiceTests
     }
 
     [Fact]
-    public async Task Restored_push_channel_returns_polling_to_idle()
-    {
-        await using var h = new ConnectivityHarness();
-        h.Channel.OnConnect = (n, _) => n <= 7 ? PushFailed() : AgentPushConnectResult.Connected;
-        await h.StartAndDrainAsync();
-
-        await h.AdvanceAsync(TimeSpan.FromSeconds(45));
-        Assert.True(h.Snapshot.PollingActive);
-
-        await h.AdvanceAsync(TimeSpan.FromSeconds(30));
-        Assert.Equal(AgentChannelState.Connected, h.Snapshot.State);
-        Assert.False(h.Snapshot.PollingActive);
-
-        var pollsWhenRestored = h.Client.Polls.Count;
-        await h.AdvanceAsync(TimeSpan.FromMinutes(5));
-        Assert.Equal(pollsWhenRestored, h.Client.Polls.Count);
-    }
-
-    [Fact]
-    public async Task Connection_loss_activates_polling_after_the_fallback_delay_and_reconnection_stops_it()
+    public async Task Push_reconnection_does_not_stop_polling()
     {
         await using var h = new ConnectivityHarness(random: 0);
         await h.StartAndDrainAsync();
@@ -217,24 +170,13 @@ public sealed class ConnectivityServiceTests
 
         h.Channel.Listener!.OnReconnecting(null);
         await h.DrainAsync();
-        Assert.Equal(AgentChannelState.Connecting, h.Snapshot.State);
-
-        await h.AdvanceAsync(TimeSpan.FromSeconds(19));
-        Assert.False(h.Snapshot.PollingActive);
-        await h.AdvanceAsync(TimeSpan.FromSeconds(2));
-        Assert.True(h.Snapshot.PollingActive);
-
-        await h.AdvanceAsync(TimeSpan.FromSeconds(12));
+        await h.AdvanceAsync(TimeSpan.FromSeconds(30));
         Assert.Equal(2, h.Client.Polls.Count);
 
-        h.Channel.Listener!.OnReconnected();
-        await h.AdvanceAsync(TimeSpan.FromSeconds(3));
-
-        Assert.Equal(AgentChannelState.Connected, h.Snapshot.State);
-        Assert.False(h.Snapshot.PollingActive);
-        Assert.Equal(3, h.Client.Polls.Count);
-        await h.AdvanceAsync(TimeSpan.FromMinutes(2));
-        Assert.Equal(3, h.Client.Polls.Count);
+        h.Channel.Listener.OnReconnected();
+        await h.AdvanceAsync(TimeSpan.FromSeconds(30));
+        Assert.True(h.Client.Polls.Count >= 3);
+        Assert.Contains(h.Logs.Entries, e => e.Message.Contains("Push channel restored", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -249,7 +191,6 @@ public sealed class ConnectivityServiceTests
 
         Assert.Equal(2, h.Channel.ConnectTimes.Count);
         Assert.NotSame(firstListener, h.Channel.Listener);
-        Assert.Equal(AgentChannelState.Connected, h.Snapshot.State);
     }
 
     [Fact]
@@ -295,7 +236,6 @@ public sealed class ConnectivityServiceTests
             Assert.Equal(TimeSpan.FromMilliseconds(ceiling * 0.999 * 1000).TotalSeconds, gaps[i]);
         }
         Assert.Equal(h.Channel.ConnectTimes.Count - 1, gaps.Count);
-        Assert.Equal(gaps.Count, h.Snapshot.ConsecutivePushFailures - 1);
     }
 
     [Fact]
@@ -309,7 +249,7 @@ public sealed class ConnectivityServiceTests
 
         Assert.Equal(4, h.Channel.ConnectTimes.Count);
         Assert.All(h.Channel.ConnectTimes, time => Assert.Equal(startedAt, time));
-        Assert.Equal(AgentChannelState.Connected, h.Snapshot.State);
+        Assert.Contains(h.Logs.Entries, e => e.Message.Contains("Push channel connected", StringComparison.Ordinal));
         Assert.Single(h.Client.Polls);
     }
 
@@ -327,15 +267,14 @@ public sealed class ConnectivityServiceTests
             : Fail<AgentHeartbeatResponse>(AgentBackendFailureKind.Unauthorized);
         await StartWithAdmissionsAsync(h, "heartbeat", "push");
 
-        Assert.Equal(AgentChannelState.Unauthorized, h.Snapshot.State);
+        AssertRestricted(h, AgentChannelState.Unauthorized);
         var loadsAfterStart = h.Store.LoadCount;
         h.Store.Identity = rotated;
 
         await h.AdvanceAsync(TimeSpan.FromSeconds(59));
-        Assert.Equal(AgentChannelState.Unauthorized, h.Snapshot.State);
         Assert.Single(h.Channel.ConnectTimes);
         Assert.Single(h.Client.Heartbeats);
-        Assert.Empty(h.Client.Polls);
+        Assert.Single(h.Client.Polls);
         Assert.Equal(loadsAfterStart, h.Store.LoadCount);
 
         await h.AdvanceAsync(TimeSpan.FromSeconds(5));
@@ -343,7 +282,7 @@ public sealed class ConnectivityServiceTests
         Assert.True(h.Store.LoadCount > loadsAfterStart);
         Assert.Equal(rotated.Current.CredentialId, h.Client.Heartbeats[^1].CredentialId);
         Assert.Equal(rotated.Current.CredentialId, h.Channel.LastIdentity!.Current.CredentialId);
-        Assert.Equal(AgentChannelState.Connected, h.Snapshot.State);
+        AssertRecovered(h, AgentChannelState.Unauthorized);
     }
 
     [Fact]
@@ -358,7 +297,7 @@ public sealed class ConnectivityServiceTests
 
         await h.AdvanceAsync(TimeSpan.FromMinutes(5));
 
-        Assert.Equal(AgentChannelState.Unauthorized, h.Snapshot.State);
+        AssertRestricted(h, AgentChannelState.Unauthorized);
         Assert.Equal(6, h.Channel.ConnectTimes.Count);
         Assert.All(Gaps(h.Channel.ConnectTimes), gap => Assert.Equal(60, gap));
         Assert.All(Gaps(h.Client.Heartbeats.Select(x => x.At).ToList()), gap => Assert.Equal(60, gap));
@@ -368,19 +307,17 @@ public sealed class ConnectivityServiceTests
     [Fact]
     public async Task Rejected_poll_credential_also_pauses_polling()
     {
-        await using var h = new ConnectivityHarness(random: 0.5);
+        await using var h = new ConnectivityHarness(random: 0);
         h.Channel.OnConnect = (_, _) => PushFailed();
         h.Client.OnPoll = (_, _, _) => Fail<AgentPollResponse>(AgentBackendFailureKind.Unauthorized);
         await h.StartAndDrainAsync();
 
-        await h.AdvanceAsync(TimeSpan.FromSeconds(60));
+        await h.AdvanceAsync(TimeSpan.FromSeconds(59));
+        AssertRestricted(h, AgentChannelState.Unauthorized);
+        Assert.Single(h.Client.Polls);
 
-        Assert.Equal(AgentChannelState.Unauthorized, h.Snapshot.State);
-        Assert.Single(h.Client.Polls);
-        var connectsAtPause = h.Channel.ConnectTimes.Count;
-        await h.AdvanceAsync(TimeSpan.FromSeconds(15));
-        Assert.Equal(connectsAtPause, h.Channel.ConnectTimes.Count);
-        Assert.Single(h.Client.Polls);
+        await h.AdvanceSecondsAsync(1);
+        Assert.Equal(2, h.Client.Polls.Count);
     }
 
     [Fact]
@@ -396,10 +333,10 @@ public sealed class ConnectivityServiceTests
 
         await h.AdvanceAsync(TimeSpan.FromSeconds(59));
 
-        Assert.Equal(AgentChannelState.ProtocolIncompatible, h.Snapshot.State);
+        AssertRestricted(h, AgentChannelState.ProtocolIncompatible);
         Assert.Single(h.Channel.ConnectTimes);
         Assert.Single(h.Client.Heartbeats);
-        Assert.Empty(h.Client.Polls);
+        Assert.Single(h.Client.Polls);
         Assert.Contains(AgentErrorActions.UpgradeAgent, h.Logs.AllText, StringComparison.Ordinal);
 
         await h.AdvanceAsync(TimeSpan.FromSeconds(5));
@@ -422,7 +359,7 @@ public sealed class ConnectivityServiceTests
     public async Task Credential_rejection_keeps_all_loops_paused_regardless_of_an_admitted_success(
         string rejector, string successfulOperation, bool rejectionFirst)
     {
-        await using var h = new ConnectivityHarness(new AgentConnectivityOptions { PushFallbackDelay = TimeSpan.Zero }, random: 0);
+        await using var h = new ConnectivityHarness(random: 0);
         h.Channel.OnConnect = (_, _) => rejector == "push"
             ? PushFailed(AgentBackendFailureKind.Unauthorized)
             : AgentPushConnectResult.Connected;
@@ -455,20 +392,12 @@ public sealed class ConnectivityServiceTests
             return Task.CompletedTask;
         };
         h.Start();
-        var restricted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        h.Service.Changed += snapshot =>
-        {
-            if (snapshot.State == AgentChannelState.Unauthorized)
-            {
-                restricted.TrySetResult();
-            }
-        };
         await Task.WhenAll(rejectorReady.Task, successReady.Task).WaitAsync(TimeSpan.FromSeconds(10));
         h.Time.OnAdmission = null;
         if (rejectionFirst)
         {
             releaseRejector.SetResult();
-            await restricted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.UntilAsync(() => h.Logs.Entries.Any(e => e.Message.Contains("ChannelState=Unauthorized ", StringComparison.Ordinal)), "credential restriction");
             releaseSuccess.SetResult();
         }
         else
@@ -476,10 +405,10 @@ public sealed class ConnectivityServiceTests
             releaseSuccess.SetResult();
             await h.Time.WaitForCheckpointAsync(successfulOperation);
             releaseRejector.SetResult();
-            await restricted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.UntilAsync(() => h.Logs.Entries.Any(e => e.Message.Contains("ChannelState=Unauthorized ", StringComparison.Ordinal)), "credential restriction");
         }
         await h.DrainAsync();
-        Assert.Equal(AgentChannelState.Unauthorized, h.Snapshot.State);
+        AssertRestricted(h, AgentChannelState.Unauthorized);
         var heartbeats = h.Client.Heartbeats.Count;
         var connects = h.Channel.ConnectTimes.Count;
         var polls = h.Client.Polls.Count;
@@ -489,7 +418,7 @@ public sealed class ConnectivityServiceTests
         Assert.Equal(heartbeats, h.Client.Heartbeats.Count);
         Assert.Equal(connects, h.Channel.ConnectTimes.Count);
         Assert.Equal(polls, h.Client.Polls.Count);
-        Assert.Equal(AgentChannelState.Unauthorized, h.Snapshot.State);
+        AssertRestricted(h, AgentChannelState.Unauthorized);
 
         await h.AdvanceSecondsAsync(1);
 
@@ -506,7 +435,7 @@ public sealed class ConnectivityServiceTests
     [Fact]
     public async Task Every_loop_probes_each_shared_retry_window_when_all_three_reject_the_credential()
     {
-        await using var h = new ConnectivityHarness(new AgentConnectivityOptions { PushFallbackDelay = TimeSpan.Zero }, random: 0);
+        await using var h = new ConnectivityHarness(random: 0);
         h.Channel.OnConnect = (_, _) => PushFailed(AgentBackendFailureKind.Unauthorized);
         h.Client.OnHeartbeat = (_, _) => Fail<AgentHeartbeatResponse>(AgentBackendFailureKind.Unauthorized);
         h.Client.OnPoll = (_, _, _) => Fail<AgentPollResponse>(AgentBackendFailureKind.Unauthorized);
@@ -514,7 +443,7 @@ public sealed class ConnectivityServiceTests
         await StartWithAdmissionsAsync(h, "heartbeat", "push", "poll");
         await h.AdvanceAsync(TimeSpan.FromMinutes(5));
 
-        Assert.Equal(AgentChannelState.Unauthorized, h.Snapshot.State);
+        AssertRestricted(h, AgentChannelState.Unauthorized);
         Assert.Equal(6, h.Channel.ConnectTimes.Count);
         Assert.Equal(6, h.Client.Heartbeats.Count);
         Assert.Equal(6, h.Client.Polls.Count);
@@ -530,7 +459,7 @@ public sealed class ConnectivityServiceTests
         await h.StartAndDrainAsync();
         h.Client.OnHeartbeat = (_, _) => Fail<AgentHeartbeatResponse>(AgentBackendFailureKind.Unauthorized);
         await h.AdvanceSecondsAsync(30);
-        Assert.Equal(AgentChannelState.Unauthorized, h.Snapshot.State);
+        AssertRestricted(h, AgentChannelState.Unauthorized);
         var heartbeats = h.Client.Heartbeats.Count;
         var polls = h.Client.Polls.Count;
 
@@ -540,7 +469,7 @@ public sealed class ConnectivityServiceTests
         await h.DrainAsync();
         await h.AdvanceSecondsAsync(59);
 
-        Assert.Equal(AgentChannelState.Unauthorized, h.Snapshot.State);
+        AssertRestricted(h, AgentChannelState.Unauthorized);
         Assert.Single(h.Channel.ConnectTimes);
         Assert.Equal(heartbeats, h.Client.Heartbeats.Count);
         Assert.Equal(polls, h.Client.Polls.Count);
@@ -558,7 +487,7 @@ public sealed class ConnectivityServiceTests
         var beats = h.Client.Heartbeats;
         Assert.InRange(beats.Count, 9, 11);
         Assert.All(Gaps(beats.Select(b => b.At).ToList()), gap => Assert.Equal(31.5, gap));
-        Assert.NotNull(h.Snapshot.LastSuccessfulHeartbeatUtc);
+        Assert.Contains(h.Logs.Entries, e => e.Message.Contains("Heartbeat acknowledged", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -573,8 +502,8 @@ public sealed class ConnectivityServiceTests
         var gaps = Gaps(h.Client.Heartbeats.Select(b => b.At).ToList());
         Assert.InRange(h.Client.Heartbeats.Count, 10, 11);
         Assert.All(gaps, gap => Assert.Equal(30, gap));
-        Assert.True(h.Snapshot.ConsecutiveHeartbeatFailures >= 10);
-        Assert.Null(h.Snapshot.LastSuccessfulHeartbeatUtc);
+        Assert.Contains(h.Logs.Entries, e => e.Message.Contains("Heartbeat failed", StringComparison.Ordinal));
+        Assert.DoesNotContain(h.Logs.Entries, e => e.Message.Contains("Heartbeat acknowledged", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -608,7 +537,6 @@ public sealed class ConnectivityServiceTests
 
         await h.AdvanceAsync(TimeSpan.FromSeconds(125));
 
-        Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), h.Snapshot.EffectiveHeartbeatInterval);
         var beats = h.Client.Heartbeats;
         Assert.All(Gaps(beats.Select(b => b.At).ToList()), gap => Assert.Equal(expectedSeconds, gap));
         Assert.Equal(125 / expectedSeconds + 1, beats.Count);
@@ -708,7 +636,7 @@ public sealed class ConnectivityServiceTests
         Assert.True(h.Client.Heartbeats.Count >= 4);
         Assert.Equal(h.Client.Heartbeats.Count, h.Capabilities.SyncCount);
         Assert.All(Gaps(h.Client.Heartbeats.Select(b => b.At).ToList()), gap => Assert.Equal(30, gap));
-        Assert.Equal(0, h.Snapshot.ConsecutiveHeartbeatFailures);
+        AssertNoHeartbeatFailures(h);
         Assert.Contains(h.Logs.Entries, e => e.Level >= Microsoft.Extensions.Logging.LogLevel.Warning
             && (e.Message.Contains("Capability sync did not complete", StringComparison.Ordinal) || e.Message.Contains("capability sync", StringComparison.Ordinal)));
         Assert.DoesNotContain(TestIdentity.Secret, h.Logs.AllText, StringComparison.Ordinal);
@@ -779,8 +707,7 @@ public sealed class ConnectivityServiceTests
         await h.StopAsync();
 
         Assert.True(started.Elapsed < TimeSpan.FromSeconds(5));
-        Assert.Equal(AgentChannelState.Stopped, h.Snapshot.State);
-        Assert.False(h.Snapshot.PollingActive);
+        Assert.Contains(h.Logs.Entries, e => e.Message.Contains("Agent connectivity stopped", StringComparison.Ordinal));
         Assert.True(h.Channel.StopCount >= 1);
         var heartbeats = h.Client.Heartbeats.Count;
         var polls = h.Client.Polls.Count;
@@ -803,7 +730,7 @@ public sealed class ConnectivityServiceTests
         await h.AdvanceAsync(TimeSpan.FromSeconds(3));
 
         Assert.False(h.Run.IsCompleted);
-        Assert.Equal(AgentChannelState.Connected, h.Snapshot.State);
+        Assert.Contains(h.Logs.Entries, e => e.Message.Contains("Push channel connected", StringComparison.Ordinal));
         Assert.Equal(2, h.Channel.ConnectTimes.Count);
     }
 }

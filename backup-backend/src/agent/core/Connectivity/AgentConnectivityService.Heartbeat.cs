@@ -33,8 +33,6 @@ public sealed partial class AgentConnectivityService
                         else LogClockSkewResolved(identity.AgentId);
                     }
                 }
-                var acknowledgedAt = _time.GetUtcNow();
-                Update(s => s with { ConsecutiveHeartbeatFailures = 0, LastSuccessfulHeartbeatUtc = acknowledgedAt });
                 LogHeartbeatSucceeded(identity.AgentId, result.Value.ServerTime);
                 if (result.Value.CapabilitySyncRequested)
                 {
@@ -50,7 +48,6 @@ public sealed partial class AgentConnectivityService
             {
                 failures++;
                 var failure = result.Failure;
-                Update(s => s with { ConsecutiveHeartbeatFailures = failures });
                 delay = _backoff.AddJitter(_effectiveHeartbeatInterval);
                 switch (failure.Kind)
                 {

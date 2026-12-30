@@ -55,8 +55,6 @@ public sealed class OptionsValidationTests
     [InlineData(nameof(AgentConnectivityOptions.HeartbeatInterval), 301)]
     [InlineData(nameof(AgentConnectivityOptions.PollInterval), 4)]
     [InlineData(nameof(AgentConnectivityOptions.PollInterval), 601)]
-    [InlineData(nameof(AgentConnectivityOptions.PushFallbackDelay), -1)]
-    [InlineData(nameof(AgentConnectivityOptions.PushFallbackDelay), 601)]
     [InlineData(nameof(AgentConnectivityOptions.ReconnectBaseDelay), 0)]
     [InlineData(nameof(AgentConnectivityOptions.ReconnectBaseDelay), -5)]
     [InlineData(nameof(AgentConnectivityOptions.ReconnectMaxDelay), 901)]
@@ -77,8 +75,6 @@ public sealed class OptionsValidationTests
     [InlineData(nameof(AgentConnectivityOptions.HeartbeatInterval), 300)]
     [InlineData(nameof(AgentConnectivityOptions.PollInterval), 5)]
     [InlineData(nameof(AgentConnectivityOptions.PollInterval), 600)]
-    [InlineData(nameof(AgentConnectivityOptions.PushFallbackDelay), 0)]
-    [InlineData(nameof(AgentConnectivityOptions.PushFallbackDelay), 600)]
     [InlineData(nameof(AgentConnectivityOptions.ReconnectMaxDelay), 900)]
     public void Range_boundaries_are_inclusive(string property, int seconds)
     {
@@ -135,15 +131,13 @@ public sealed class OptionsValidationTests
             o.CredentialStoreDirectory = "relative";
             o.Connectivity.HeartbeatInterval = TimeSpan.FromSeconds(1);
             o.Connectivity.PollInterval = TimeSpan.FromHours(1);
-            o.Connectivity.PushFallbackDelay = TimeSpan.FromHours(1);
             o.Connectivity.ReconnectBaseDelay = TimeSpan.Zero;
             o.Connectivity.ReconnectMaxDelay = TimeSpan.FromHours(1);
         });
 
-        Assert.Equal(7, result.Failures!.Count());
+        Assert.Equal(6, result.Failures!.Count());
         Assert.Contains(result.Failures!, f => f.StartsWith("Agent:Connectivity:HeartbeatInterval", StringComparison.Ordinal));
         Assert.Contains(result.Failures!, f => f.StartsWith("Agent:Connectivity:PollInterval", StringComparison.Ordinal));
-        Assert.Contains(result.Failures!, f => f.StartsWith("Agent:Connectivity:PushFallbackDelay", StringComparison.Ordinal));
         Assert.Contains(result.Failures!, f => f.StartsWith("Agent:Connectivity:ReconnectBaseDelay", StringComparison.Ordinal));
         Assert.Contains(result.Failures!, f => f.StartsWith("Agent:Connectivity:ReconnectMaxDelay", StringComparison.Ordinal));
     }
@@ -158,7 +152,6 @@ public sealed class OptionsValidationTests
             ("Agent:CredentialStoreDirectory", AbsoluteDirectory),
             ("Agent:Connectivity:HeartbeatInterval", "00:00:15"),
             ("Agent:Connectivity:PollInterval", "00:01:00"),
-            ("Agent:Connectivity:PushFallbackDelay", "00:00:05"),
             ("Agent:Connectivity:ReconnectBaseDelay", "00:00:02"),
             ("Agent:Connectivity:ReconnectMaxDelay", "00:02:00")));
         using var provider = services.BuildServiceProvider();
@@ -169,7 +162,6 @@ public sealed class OptionsValidationTests
         Assert.Equal(AbsoluteDirectory, options.CredentialStoreDirectory);
         Assert.Equal(TimeSpan.FromSeconds(15), options.Connectivity.HeartbeatInterval);
         Assert.Equal(TimeSpan.FromMinutes(1), options.Connectivity.PollInterval);
-        Assert.Equal(TimeSpan.FromSeconds(5), options.Connectivity.PushFallbackDelay);
         Assert.Equal(TimeSpan.FromSeconds(2), options.Connectivity.ReconnectBaseDelay);
         Assert.Equal(TimeSpan.FromMinutes(2), options.Connectivity.ReconnectMaxDelay);
     }

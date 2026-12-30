@@ -25,7 +25,6 @@ public sealed partial class AgentConnectivityService
                 var connectedAt = Now;
                 MarkPushUp(identity.AgentId, restored: false, connectAttempt);
                 await _time.ObserveAsync("push", session.Ended, cancellationToken).ConfigureAwait(false);
-                MarkPushDown();
                 await _channel.StopAsync(cancellationToken).ConfigureAwait(false);
                 failure = session.EndFailure;
                 if (_time.GetElapsedTime(connectedAt) >= _options.ReconnectMaxDelay)
@@ -44,8 +43,6 @@ public sealed partial class AgentConnectivityService
                 continue;
             }
 
-            var failed = attempt + 1;
-            Update(s => s with { ConsecutivePushFailures = failed });
             var delay = TimeSpan.Zero;
             switch (failure?.Kind)
             {
@@ -92,11 +89,9 @@ public sealed partial class AgentConnectivityService
     {
         lock (_gate)
         {
-            _pushUp = true;
             _catchUpRequested = true;
         }
         ClearRestriction(attemptSequence);
-        Update(static s => s with { ConsecutivePushFailures = 0 });
         SignalWake();
         if (restored)
         {
@@ -108,20 +103,6 @@ public sealed partial class AgentConnectivityService
         }
     }
 
-    private void MarkPushDown()
-    {
-        lock (_gate)
-        {
-            if (!_pushUp)
-            {
-                return;
-            }
-            _pushUp = false;
-            _pushDownSince = Now;
-        }
-        Update(static s => s);
-        SignalWake();
-    }
 
     private sealed class PushSession(AgentConnectivityService owner, long attemptSequence) : IAgentPushChannelListener
     {
@@ -155,7 +136,6 @@ public sealed partial class AgentConnectivityService
             {
                 return;
             }
-            owner.MarkPushDown();
             owner.LogPushLost(owner.Identity.AgentId, reason?.Description ?? "connection lost");
         }
 

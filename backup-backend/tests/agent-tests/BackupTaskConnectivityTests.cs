@@ -26,7 +26,7 @@ public sealed class BackupTaskConnectivityTests
         var options = new AgentConnectivityOptions
         {
             HeartbeatInterval = TimeSpan.FromSeconds(5), PollInterval = TimeSpan.FromSeconds(5),
-            MinimumPollSpacing = TimeSpan.FromSeconds(1), PollWhilePushConnected = true
+            MinimumPollSpacing = TimeSpan.FromSeconds(1)
         };
         var connectivity = new AgentConnectivityService(harness.Store, backend, push,
             new AgentSoftwareInfo("1.2.3", "linux", null, null), new TestCapabilitySource(), options,
@@ -41,7 +41,6 @@ public sealed class BackupTaskConnectivityTests
             Assert.Single(harness.Pipeline.Calls);
             await harness.Time.AdvanceAsync(TimeSpan.FromSeconds(20));
             Assert.True(backend.Polls.Count >= 3 && backend.Heartbeats.Count >= 3);
-            Assert.Equal(AgentChannelState.Connected, connectivity.Current.State);
             Assert.Single(harness.Pipeline.Calls);
             Assert.Empty(harness.Client.Completions);
             release.SetResult();
