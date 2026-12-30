@@ -374,11 +374,20 @@ class BootstrapContract(unittest.TestCase):
         self.assertIn('! -f $BP_DEV_HOME/platform-admin-bootstrapped', gate)
         self.assertIn('no platform administrator exists', text)
 
-    def test_production_compose_bootstrap_has_data_protection_certificate(self):
-        text = (REPO / 'deploy/docker-compose.prod.yml').read_text(encoding='utf-8')
-        self.assertGreaterEqual(text.count('Secrets__DataProtection__CertificatePath: /run/data-protection/certificate.pfx'), 2)
-        self.assertGreaterEqual(text.count('Secrets__DataProtection__CertificatePassword:'), 2)
-        self.assertGreaterEqual(text.count('${DATA_PROTECTION_CERT_FILE:?set DATA_PROTECTION_CERT_FILE in .env.prod}:/run/data-protection/certificate.pfx:ro'), 2)
+    def test_production_compose_files_share_optional_certificate_settings(self):
+        for relative in ('deploy/docker-compose.prod.yml', 'deploy/docker-compose.traefik.yml'):
+            text = (REPO / relative).read_text(encoding='utf-8')
+            self.assertIn('AgentSecurity__Mtls__IssuerDirectory: /app/agent-ca', text, relative)
+            self.assertIn('Secrets__DataProtection__KeysDirectory: /app/dp-keys', text, relative)
+            self.assertIn('Secrets__DataProtection__CertificatePath: ${DATA_PROTECTION_CERT_FILE:-}', text, relative)
+            self.assertIn('Secrets__DataProtection__CertificatePassword: ${DATA_PROTECTION_CERT_PASSWORD:-}', text, relative)
+            self.assertIn('AgentSecurity__Mtls__IssuerPfxPath: ${AGENT_MTLS_ISSUER_PFX_PATH:-}', text, relative)
+            self.assertIn('AGENT_MTLS_ISSUER_PASSWORD: ${AGENT_MTLS_ISSUER_PASSWORD:-}', text, relative)
+            self.assertNotIn('DATA_PROTECTION_CERT_PASSWORD:?', text, relative)
+            self.assertNotIn('DATA_PROTECTION_CERT_FILE:?', text, relative)
+            self.assertNotIn('AGENT_MTLS_ISSUER_PASSWORD:?', text, relative)
+            self.assertNotIn('run/data-protection/certificate.pfx', text, relative)
+            self.assertNotIn('run/agent-ca/issuer.pfx', text, relative)
 
 class MetricsContract(unittest.TestCase):
     def test_no_compose_file_publishes_the_api_metrics_port(self):

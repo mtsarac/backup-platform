@@ -20,6 +20,12 @@ internal sealed class SecretCiphertextRecord
 
 public sealed class PostgreSqlSecretCiphertextRepository(DbContextOptions<PlatformDbContext> options, TimeProvider time) : ISecretCiphertextRepository
 {
+    public async Task<bool> AnyAsync(CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        return await context.Set<SecretCiphertextRecord>().AsNoTracking().AnyAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prefix);

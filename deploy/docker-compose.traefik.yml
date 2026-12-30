@@ -38,13 +38,14 @@ services:
       Authentication__ClientCertificateHeader__Name: X-Forwarded-Tls-Client-Cert
       Authentication__ClientCertificateHeader__Format: Traefik
       AgentSecurity__Mtls__Enabled: "true"
-      AgentSecurity__Mtls__IssuerPfxPath: /run/agent-ca/issuer.pfx
+      AgentSecurity__Mtls__IssuerDirectory: /app/agent-ca
+      AgentSecurity__Mtls__IssuerPfxPath: ${AGENT_MTLS_ISSUER_PFX_PATH:-}
       AgentSecurity__Mtls__Lifetime: ${AGENT_MTLS_LIFETIME:-}
       AgentSecurity__Mtls__RequireCertificate: ${AGENT_MTLS_REQUIRE_CERTIFICATE:-false}
-      AGENT_MTLS_ISSUER_PASSWORD: ${AGENT_MTLS_ISSUER_PASSWORD:?set AGENT_MTLS_ISSUER_PASSWORD}
+      AGENT_MTLS_ISSUER_PASSWORD: ${AGENT_MTLS_ISSUER_PASSWORD:-}
       Secrets__DataProtection__KeysDirectory: /app/dp-keys
-      Secrets__DataProtection__CertificatePath: /run/data-protection/certificate.pfx
-      Secrets__DataProtection__CertificatePassword: ${DATA_PROTECTION_CERT_PASSWORD:?set DATA_PROTECTION_CERT_PASSWORD}
+      Secrets__DataProtection__CertificatePath: ${DATA_PROTECTION_CERT_FILE:-}
+      Secrets__DataProtection__CertificatePassword: ${DATA_PROTECTION_CERT_PASSWORD:-}
       GoogleDrive__ClientId: ${GOOGLE_CLIENT_ID:-}
       GoogleDrive__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
       GoogleDrive__RedirectUri: ${GOOGLE_REDIRECT_URI:-}
@@ -67,9 +68,8 @@ services:
         condition: service_healthy
     volumes:
       - ${DATA_DIR}/dp-keys:/app/dp-keys
-      - ${DATA_DIR}/issuer.pfx:/run/agent-ca/issuer.pfx:ro
+      - ${DATA_DIR}/agent-ca:/app/agent-ca
       - ${DATA_DIR}/agent-updates:/app/agent-updates
-      - ${DATA_DIR}/data-protection.pfx:/run/data-protection/certificate.pfx:ro
       - recovery_kit:/app/recovery-kit
     networks: [default, traefik-net]
     labels:
@@ -91,8 +91,6 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       BACKUP_PLATFORM_CONNECTION_STRING: Host=postgres;Port=5432;Database=backup_platform;Username=backup_platform_owner;Password=${POSTGRES_OWNER_PASSWORD:?set POSTGRES_OWNER_PASSWORD};Maximum Pool Size=20;Minimum Pool Size=0;Connection Idle Lifetime=30
       BACKUP_PLATFORM_MIGRATION_CONNECTION_STRING: Host=postgres;Port=5432;Database=backup_platform;Username=backup_platform_owner;Password=${POSTGRES_OWNER_PASSWORD:?set POSTGRES_OWNER_PASSWORD};Maximum Pool Size=20;Minimum Pool Size=0;Connection Idle Lifetime=30
-      Secrets__DataProtection__CertificatePath: /run/data-protection/certificate.pfx
-      Secrets__DataProtection__CertificatePassword: ${DATA_PROTECTION_CERT_PASSWORD:?set DATA_PROTECTION_CERT_PASSWORD}
       BACKUP_PLATFORM_BOOTSTRAP_LOGIN: ${BOOTSTRAP_ADMIN_LOGIN:-}
       BACKUP_PLATFORM_BOOTSTRAP_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
       BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME: ${BOOTSTRAP_ADMIN_NAME:-}
@@ -100,7 +98,6 @@ services:
       Encryption__PlatformRecoveryKitDirectory: /app/recovery-kit
     command: ["--bootstrap-user"]
     volumes:
-      - ${DATA_DIR}/data-protection.pfx:/run/data-protection/certificate.pfx:ro
       - recovery_kit:/app/recovery-kit
     depends_on:
       postgres:

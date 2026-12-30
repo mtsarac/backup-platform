@@ -34,12 +34,6 @@ internal static class BootstrapCommand
             var recovery = services.GetRequiredService<ArtifactRecoveryOptions>();
             await PlatformRecoveryKit.EnsureAsync(kitDirectory, recovery, writer);
         }
-        var issuerDirectory = configuration[AgentIssuerProvisioning.DirectoryKey];
-        if (!string.IsNullOrWhiteSpace(issuerDirectory))
-        {
-            await AgentIssuerProvisioning.EnsureAsync(issuerDirectory, configuration["AgentSecurity:Mtls:IssuerPfxPath"], writer);
-        }
-
         var options = services.GetRequiredService<DbContextOptions<PlatformDbContext>>();
         var userId = await UserBootstrapper.CreateInitialUserAsync(options, values[LoginVariable], values[DisplayNameVariable],
             values[EmailVariable], values[PasswordVariable], CancellationToken.None);
