@@ -195,7 +195,7 @@ Moving a workspace between areas requires an explicit maintenance confirmation f
 
 Email stays off until three things are set: `Notifications__PublicBaseUrl` on the API, the platform email transport (SMTP host, port, security, sender and optional login) saved by a PlatformAdmin under Platform settings (Platform ayarları), Notifications (Bildirimler), and a verified recipient. Credentials require TLS. Without `Notifications__PublicBaseUrl`, channel tests answer `409 transport_not_configured` and deliveries fail with `public_url_not_configured`. Confirmation and unsubscribe links use `{PublicBaseUrl}/verify-email` and `{PublicBaseUrl}/reset-password`.
 
-Platform alerts use the same email transport for active PlatformAdmins and can also use a platform `webhook` transport configured in the same settings page. The webhook secret stays in the secret store; delivery records are redacted. Private notification destinations require `Notifications__AllowedPrivateNetworks` CIDR entries. Alert settings can be tuned from the platform alert settings API and, for reminders, the hourly cap and recovery notices, override the defaults below.
+Platform alerts use the same email transport for active PlatformAdmins and can also use a platform `webhook` transport configured in the same settings page. The webhook secret stays in the secret store; delivery records are redacted. Private notification destinations require `Notifications__AllowedPrivateNetworks` CIDR entries. Reminder intervals, the hourly cap and recovery notices come from the `Monitoring__*` settings and are not editable at runtime.
 
 ## Certificates
 

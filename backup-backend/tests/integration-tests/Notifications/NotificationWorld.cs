@@ -101,11 +101,9 @@ internal sealed class NotificationWorld(PostgreSqlFixture database)
 
     public NotificationRecipientService Recipients() => new(Store(), Tokens, Clock);
 
-    public async Task<NotificationPolicyView> EnableAsync(TenantId tenant, string[]? eventTypes = null, string severity = "warning", string[]? kinds = null,
-        bool recovery = true, int staleHours = 48, int offlineMinutes = 15, int reminderHours = 24, int perHour = 30)
+    public async Task<NotificationPolicyView> EnableAsync(TenantId tenant, bool recovery = true)
     {
-        var result = await Admin().UpdatePolicyAsync(tenant, new PolicyCommand(true, eventTypes ?? [.. NotificationEventTypes.Selectable], severity, kinds ?? ["email", "webhook"], recovery,
-            staleHours, offlineMinutes, reminderHours, perHour), Actor, default);
+        var result = await Admin().UpdatePolicyAsync(tenant, new PolicyCommand(true, recovery), Actor, default);
         Assert.True(result.Succeeded);
         return result.Value!;
     }

@@ -87,5 +87,12 @@ public sealed class PostgreSqlStorageCapacitySnapshotStore(DbContextOptions<Plat
         await db.StorageCapacitySnapshots
             .Where(s => s.TenantId == saved.TenantId && s.ConnectionId == saved.ConnectionId && s.ReportedAt < cutoff && s.Id != saved.Id && s.Id != newestMeasured)
             .ExecuteDeleteAsync(cancellationToken);
+        var taskCutoff = saved.ReportedAt.AddDays(-30);
+        await db.StorageCapacityTasks
+            .Where(task => task.TenantId == saved.TenantId && task.ConnectionId == saved.ConnectionId && task.CompletedAt < taskCutoff)
+            .Where(task => !db.StorageCapacityTasks.Any(sibling => sibling.TenantId == task.TenantId &&
+                sibling.ConnectionId == task.ConnectionId && sibling.RoundId == task.RoundId &&
+                (sibling.CompletedAt == null || sibling.CompletedAt >= taskCutoff)))
+            .ExecuteDeleteAsync(cancellationToken);
     }
 }

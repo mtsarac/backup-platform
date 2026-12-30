@@ -48,10 +48,7 @@ internal sealed class PlatformAlertDeliveryConfiguration : IEntityTypeConfigurat
             table.HasCheckConstraint("ck_platform_alert_deliveries_severity", $"\"Severity\" IN ({NotificationMapping.Severities})");
             table.HasCheckConstraint("ck_platform_alert_deliveries_transport", "\"Transport\" IN ('email','webhook')");
             table.HasCheckConstraint("ck_platform_alert_deliveries_attempts", "\"AttemptCount\" >= 0");
-            table.HasCheckConstraint("ck_platform_alert_deliveries_state",
-                "(\"Status\" = 'Pending' AND \"NextAttemptAt\" IS NOT NULL AND \"LeaseOwner\" IS NULL AND \"CompletedAt\" IS NULL) OR " +
-                "(\"Status\" = 'InProgress' AND \"LeaseOwner\" IS NOT NULL AND \"LeaseExpiresAt\" IS NOT NULL AND \"CompletedAt\" IS NULL) OR " +
-                "(\"Status\" IN ('Sent','Failed','Suppressed','Cancelled') AND \"NextAttemptAt\" IS NULL AND \"LeaseOwner\" IS NULL AND \"CompletedAt\" IS NOT NULL)");
+            table.HasCheckConstraint("ck_platform_alert_deliveries_state", NotificationMapping.DeliveryStateConstraint);
         });
         builder.HasKey(delivery => delivery.Id);
         builder.Property(delivery => delivery.Id).ValueGeneratedNever();

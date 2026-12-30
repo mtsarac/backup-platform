@@ -32,7 +32,10 @@ public sealed class ShareRevocationCancellationWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var tasks = new List<Task>(2) { ReconcileLoopAsync(stoppingToken) };
+        var tasks = new List<Task>(2)
+        {
+            PeriodicLoop.WaitFirstAsync(options.ReconciliationInterval, TimeProvider.System, logger, "Share revocation reconciliation failed.", ReconcileOnceAsync, stoppingToken)
+        };
         if (options.EnableListenNotify)
         {
             tasks.Add(ListenLoopAsync(stoppingToken));
@@ -59,32 +62,6 @@ public sealed class ShareRevocationCancellationWorker(
             {
                 registry.CancelShare(shareId);
             }
-        }
-    }
-
-    private async Task ReconcileLoopAsync(CancellationToken stoppingToken)
-    {
-        using var timer = new PeriodicTimer(options.ReconciliationInterval);
-        try
-        {
-            while (await timer.WaitForNextTickAsync(stoppingToken))
-            {
-                try
-                {
-                    await ReconcileOnceAsync(stoppingToken);
-                }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                {
-                    break;
-                }
-                catch (Exception exception)
-                {
-                    logger.LogWarning("Share revocation reconciliation failed with {ExceptionType}.", exception.GetType().Name);
-                }
-            }
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
         }
     }
 

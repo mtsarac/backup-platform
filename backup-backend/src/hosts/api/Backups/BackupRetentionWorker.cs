@@ -9,27 +9,12 @@ public sealed class BackupRetentionWorker(IServiceScopeFactory scopes, BackupRet
         if (!options.Enabled) return;
         var loops = new List<Task>
         {
-            RunLoopAsync("retention cycle", options.ScanInterval, token => RunRetentionOnceAsync(token), stoppingToken),
-            RunLoopAsync("schedule occurrence pruning", options.ScheduleOccurrencePruneInterval, token => RunPruneOnceAsync(token), stoppingToken)
+            PeriodicLoop.RunAsync(options.ScanInterval, time, logger, "The backup retention cycle failed; it will run again on its next tick.", token => RunRetentionOnceAsync(token), stoppingToken),
+            PeriodicLoop.RunAsync(options.ScheduleOccurrencePruneInterval, time, logger, "The backup schedule occurrence pruning failed; it will run again on its next tick.", token => RunPruneOnceAsync(token), stoppingToken)
         };
-        if (options.StorageSweepEnabled) loops.Add(RunLoopAsync("storage sweep", options.StorageSweepInterval, token => RunStorageSweepOnceAsync(token), stoppingToken));
+        if (options.StorageSweepEnabled)
+            loops.Add(PeriodicLoop.RunAsync(options.StorageSweepInterval, time, logger, "The backup storage sweep failed; it will run again on its next tick.", token => RunStorageSweepOnceAsync(token), stoppingToken));
         await Task.WhenAll(loops);
-    }
-
-    private async Task RunLoopAsync(string name, TimeSpan interval, Func<CancellationToken, Task> iteration, CancellationToken stoppingToken)
-    {
-        using var timer = new PeriodicTimer(interval, time);
-        try
-        {
-            do
-            {
-                try { await iteration(stoppingToken); }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-                catch (Exception exception) { logger.LogError(exception, "The backup {Loop} failed; it will run again on its next tick.", name); }
-            }
-            while (await timer.WaitForNextTickAsync(stoppingToken));
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }
 
     public async Task<RetentionCycleResult> RunRetentionOnceAsync(CancellationToken cancellationToken)
@@ -71,22 +56,10 @@ public sealed class AuditAndShareHistoryPruningWorker(
     TimeProvider time,
     ILogger<AuditAndShareHistoryPruningWorker> logger) : BackgroundService
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (!options.Enabled) return;
-        using var timer = new PeriodicTimer(TimeSpan.FromHours(1), time);
-        try
-        {
-            do
-            {
-                try { await RunOnceAsync(stoppingToken); }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-                catch (Exception exception) { logger.LogError(exception, "Audit and share history pruning failed; it will run again on its next tick."); }
-            }
-            while (await timer.WaitForNextTickAsync(stoppingToken));
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        options.Enabled
+            ? PeriodicLoop.RunAsync(TimeSpan.FromHours(1), time, logger, "Audit and share history pruning failed; it will run again on its next tick.", token => RunOnceAsync(token), stoppingToken)
+            : Task.CompletedTask;
 
     public async Task<AuditHistoryPruneResult> RunOnceAsync(CancellationToken cancellationToken)
     {

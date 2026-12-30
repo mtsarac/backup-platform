@@ -28,7 +28,6 @@ public sealed class PlatformAlertService(
             collection.CancelAfter(CollectionTimeout);
             var document = await status.CollectAsync(collection.Token);
             var observations = PlatformAlertEvaluator.Evaluate(document.Areas, document.Agents.Silent, document.Certificates, document.StoppedDeletions, notifications.PublicBaseUrl);
-            var settings = await store.GetSettingsAsync(Defaults, cancellationToken);
             var now = time.GetUtcNow();
             var deliveryNow = await session.GetNowAsync();
             var transports = await ResolveTransportsAsync(session);
@@ -38,7 +37,7 @@ public sealed class PlatformAlertService(
             foreach (var key in new[] { PlatformAlertDelivery.EmailTransport, PlatformAlertDelivery.WebhookTransport })
                 if (!transports.Any(transport => transport.Name == key))
                     await session.CancelPendingAsync(key, "transport_disabled", deliveryNow);
-            var reminder = TimeSpan.FromHours(settings.ReminderHours);
+            var reminder = TimeSpan.FromHours(options.ReminderHours);
             var count = 0;
             foreach (var kind in CoveredKinds)
             {
@@ -55,7 +54,7 @@ public sealed class PlatformAlertService(
                         session.AddCondition(condition);
                     }
                     var admitted = observation.Deliverable && transports.Any(transport => transport.Recipients.Count > 0);
-                    var recoveryAdmitted = settings.RecoveryNotificationsEnabled && transports.Any(transport => transport.Recipients.Count > 0);
+                    var recoveryAdmitted = options.RecoveryNotificationsEnabled && transports.Any(transport => transport.Recipients.Count > 0);
                     var decision = observation.IsActive
                         ? condition.ObserveActive(observation, admitted, reminder, now)
                         : condition.ObserveResolved(recoveryAdmitted, observation.Count, now);
@@ -63,23 +62,23 @@ public sealed class PlatformAlertService(
                     {
                         await session.CancelOutstandingAsync(condition.Key, condition.Activations, "condition_recovered", deliveryNow);
                         var delivered = await session.DeliveredDestinationsAsync(condition.Key, condition.Activations);
-                        count += await EnqueueAsync(session, settings, DeliveredTransports(transports, delivered), counters, condition, decision,
+                        count += await EnqueueAsync(session, DeliveredTransports(transports, delivered), counters, condition, decision,
                             observation.Title, observation.Body, NotificationSeverity.Info, deliveryNow);
                     }
                     else if (decision is PlatformAlertDecision.Raise or PlatformAlertDecision.Remind)
                     {
-                        count += await EnqueueAsync(session, settings, transports, counters, condition, decision, observation.Title, observation.Body, observation.Severity, deliveryNow);
+                        count += await EnqueueAsync(session, transports, counters, condition, decision, observation.Title, observation.Body, observation.Severity, deliveryNow);
                     }
                 }
                 var ended = (await session.ListActiveConditionsAsync(kind)).Where(condition => !seen.Contains(condition.Key)).ToList();
                 foreach (var condition in ended)
                 {
-                    var recoveryAdmitted = settings.RecoveryNotificationsEnabled && transports.Any(transport => transport.Recipients.Count > 0);
+                    var recoveryAdmitted = options.RecoveryNotificationsEnabled && transports.Any(transport => transport.Recipients.Count > 0);
                     if (condition.ObserveResolved(recoveryAdmitted, 0, now) != PlatformAlertDecision.Recover) continue;
                     await session.CancelOutstandingAsync(condition.Key, condition.Activations, "condition_recovered", deliveryNow);
                     var delivered = await session.DeliveredDestinationsAsync(condition.Key, condition.Activations);
                     var (title, body) = PlatformAlertEvaluator.Recovered(condition.Kind, condition.Key, condition.SubjectName, notifications.PublicBaseUrl);
-                    count += await EnqueueAsync(session, settings, DeliveredTransports(transports, delivered), counters, condition, PlatformAlertDecision.Recover,
+                    count += await EnqueueAsync(session, DeliveredTransports(transports, delivered), counters, condition, PlatformAlertDecision.Recover,
                         title, body, NotificationSeverity.Info, deliveryNow);
                 }
             }
@@ -95,7 +94,6 @@ public sealed class PlatformAlertService(
         return store.PruneAsync(cutoff, cutoff, cancellationToken);
     }
 
-    public PlatformAlertSettingsDefaults Defaults => new(options.ReminderHours, options.AlertHourlyCap, options.RecoveryNotificationsEnabled);
 
     private static IReadOnlyList<TransportTarget> DeliveredTransports(
         IReadOnlyList<TransportTarget> transports, IReadOnlySet<(string Transport, string Recipient)> delivered) =>
@@ -117,7 +115,7 @@ public sealed class PlatformAlertService(
     }
 
     private async Task<int> EnqueueAsync(
-        IPlatformAlertSession session, PlatformAlertSettings settings, IReadOnlyList<TransportTarget> transports, IReadOnlyDictionary<string, CapCounter> counters,
+        IPlatformAlertSession session, IReadOnlyList<TransportTarget> transports, IReadOnlyDictionary<string, CapCounter> counters,
         PlatformAlertCondition condition, PlatformAlertDecision decision, string title, string body, NotificationSeverity severity, DateTimeOffset now)
     {
         var eventKey = condition.EventKey(decision);
@@ -129,7 +127,7 @@ public sealed class PlatformAlertService(
             {
                 var idempotencyKey = PlatformAlertDelivery.KeyOf(eventKey, recipient, transport.Name);
                 if (await session.DeliveryExistsAsync(idempotencyKey)) continue;
-                var suppressed = counter.Recent >= settings.HourlyCap;
+                var suppressed = counter.Recent >= options.AlertHourlyCap;
                 if (suppressed) condition.RecordSuppressed();
                 else counter.Recent++;
                 session.AddDelivery(new PlatformAlertDelivery(Guid.NewGuid(), condition.Key, eventKey, recipient, transport.Name,

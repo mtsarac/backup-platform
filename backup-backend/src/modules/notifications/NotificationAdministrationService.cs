@@ -22,25 +22,10 @@ public sealed class NotificationAdministrationService(
 
     public async Task<NotificationResult<NotificationPolicyView>> UpdatePolicyAsync(TenantId tenantId, PolicyCommand command, NotificationActor actor, CancellationToken cancellationToken)
     {
-        var severity = command.MinimumSeverity is null ? (NotificationSeverity?)null : ParseEnum<NotificationSeverity>(command.MinimumSeverity, "minimumSeverity");
-        var kinds = command.ChannelKinds?.Select(kind => ParseEnum<NotificationChannelKind>(kind, "channelKinds")).ToList();
-        var types = command.EventTypes;
-        if (types?.Any(type => !NotificationEventTypes.IsSelectable(type)) == true) throw new InvalidNotificationException("eventTypes", "invalid_value");
-        Check(command.StaleAfterHours, NotificationPolicy.MinimumStaleAfterHours, NotificationPolicy.MaximumStaleAfterHours, "staleAfterHours");
-        Check(command.AgentOfflineAfterMinutes, NotificationPolicy.MinimumAgentOfflineMinutes, NotificationPolicy.MaximumAgentOfflineMinutes, "agentOfflineAfterMinutes");
-        Check(command.ReminderIntervalHours, 0, NotificationPolicy.MaximumReminderIntervalHours, "reminderIntervalHours");
-        Check(command.MaxNotificationsPerHour, NotificationPolicy.MinimumPerHour, Math.Min(NotificationPolicy.MaximumPerHour, options.MaxNotificationsPerHourCeiling), "maxNotificationsPerHour");
         var now = time.GetUtcNow();
         var result = await store.UpdatePolicyAsync(tenantId, actor, policy => policy.Update(
             command.Enabled ?? policy.Enabled,
-            types is null ? policy.EventTypes : [.. types, .. policy.EventTypes.Where(type => command.HiddenEventTypes?.Contains(type) == true)],
-            severity ?? policy.MinimumSeverity,
-            kinds is null ? policy.ChannelKinds : [.. kinds, .. policy.ChannelKinds.Where(kind => command.HiddenChannelKinds?.Contains(kind) == true)],
             command.RecoveryNotifications ?? policy.RecoveryNotifications,
-            command.StaleAfterHours ?? policy.StaleAfterHours,
-            command.AgentOfflineAfterMinutes ?? policy.AgentOfflineAfterMinutes,
-            command.ReminderIntervalHours ?? policy.ReminderIntervalHours,
-            command.MaxNotificationsPerHour ?? policy.MaxNotificationsPerHour,
             now), cancellationToken);
         if (result is null) return new(NotificationOutcome.TenantNotFound);
         return new(result.Value.Changed ? NotificationOutcome.Changed : NotificationOutcome.Unchanged, await ToViewAsync(result.Value.Policy, true, cancellationToken));
@@ -50,8 +35,7 @@ public sealed class NotificationAdministrationService(
     {
         var email = NotificationTransportRules.ReadEmail(await store.GetTransportAsync(NotificationTransports.Email, cancellationToken)) is not null && options.PublicBaseUrl is not null;
         var sms = NotificationTransportRules.ReadSms(await store.GetTransportAsync(NotificationTransports.Sms, cancellationToken)) is not null;
-        return new NotificationPolicyView(policy.Enabled, policy.EventTypes, Lower(policy.MinimumSeverity), policy.ChannelKinds.Select(Lower).ToList(), policy.RecoveryNotifications,
-            policy.StaleAfterHours, policy.AgentOfflineAfterMinutes, policy.ReminderIntervalHours, policy.MaxNotificationsPerHour, hasRow ? policy.UpdatedAt : null, email, sms);
+        return new NotificationPolicyView(policy.Enabled, policy.RecoveryNotifications, hasRow ? policy.UpdatedAt : null, email, sms);
     }
 
 
@@ -266,11 +250,6 @@ public sealed class NotificationAdministrationService(
         value is not null && !value.All(char.IsDigit) && Enum.TryParse<T>(value, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed)
             ? parsed
             : throw new InvalidNotificationException(field, value is null ? "required" : "invalid_value");
-
-    private static void Check(int? value, int minimum, int maximum, string field)
-    {
-        if (value < minimum || value > maximum) throw new InvalidNotificationException(field, "out_of_range");
-    }
 }
 
 public sealed record TestRequestView(Guid DeliveryId);

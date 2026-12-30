@@ -26,7 +26,6 @@ public sealed class FeatureFlagsApiIntegrationTests(PostgreSqlFixture fixture) :
             (HttpMethod.Post, env.TenantRoot + "/notifications/channels", new { kind = "sms", name = "Mobile", target = "+15551234567" }),
             (HttpMethod.Post, $"{env.TenantRoot}/backup-artifacts/{artifact}/repairs", new { }),
             (HttpMethod.Get, $"{env.TenantRoot}/backup-artifacts/{artifact}/repairs", null),
-            (HttpMethod.Put, env.TenantRoot + "/notifications/policy", new { eventTypes = new[] { "backup_size_anomaly" } }),
         })
         {
             using var response = await env.Admin.SendAsync(method, path, body);

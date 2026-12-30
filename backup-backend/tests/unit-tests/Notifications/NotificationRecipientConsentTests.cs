@@ -130,7 +130,7 @@ public sealed class NotificationConfirmationEngineTests
     {
         var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(Start);
         var engine = new NotificationEngine(new FakeNotificationStore(), new StubSource(), new NotificationOptions(), time, Microsoft.Extensions.Logging.Abstractions.NullLogger<NotificationEngine>.Instance);
-        var session = new InMemorySession { Policy = EnabledPolicy(Start, policy => policy.Update(true, NotificationEventTypes.Selectable, NotificationSeverity.Warning, [NotificationChannelKind.Email], true, 48, 15, 24, 30, Start)) };
+        var session = new InMemorySession { Policy = EnabledPolicy(Start) };
         var channel = Email(confirmed: false);
         session.Channels.Add(channel);
         var offline = Set(NotificationEventTypes.AgentOffline, true, Condition(NotificationEventTypes.AgentOffline, "agent_offline:a"));

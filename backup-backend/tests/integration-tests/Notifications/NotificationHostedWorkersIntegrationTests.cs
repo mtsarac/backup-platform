@@ -35,11 +35,7 @@ public sealed class NotificationHostedWorkersIntegrationTests : IAsyncLifetime
         using var channel = await scenario.Admin.SendAsync(HttpMethod.Post, notifications + "/channels", new { kind = "email", name = "Ops", target = "ops@example.com" });
         Assert.Equal(HttpStatusCode.Created, channel.StatusCode);
         var channelPath = $"{notifications}/channels/{JsonDocument.Parse(await channel.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetGuid()}";
-        using var policy = await scenario.Admin.SendAsync(HttpMethod.Put, notifications + "/policy", new
-        {
-            enabled = true, eventTypes = new[] { "backup_failed" }, minimumSeverity = "warning", channelKinds = new[] { "email" }, recoveryNotifications = true,
-            staleAfterHours = 48, agentOfflineAfterMinutes = 15, reminderIntervalHours = 24, maxNotificationsPerHour = 30
-        });
+        using var policy = await scenario.Admin.SendAsync(HttpMethod.Put, notifications + "/policy", new { enabled = true, recoveryNotifications = true });
         Assert.Equal(HttpStatusCode.OK, policy.StatusCode);
 
         await WaitForMessagesAsync(smtp, 1);

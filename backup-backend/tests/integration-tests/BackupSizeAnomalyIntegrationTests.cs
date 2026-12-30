@@ -7,6 +7,7 @@ using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.IntegrationTests.Notifications;
+using BackupPlatform.Notifications;
 using BackupPlatform.UnitTests.Notifications.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -60,7 +61,7 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         var tenant = scenario.Setup.Tenant.Id;
         var job = await scenario.CreateJobAsync();
         await _world.AddEmailAsync(tenant);
-        await _world.EnableAsync(tenant, [NotificationEventTypes.BackupSizeAnomaly]);
+        await _world.EnableAsync(tenant);
         for (var index = 0; index < 3; index++)
         {
             var baseline = await CompleteHttpAsync(scenario, job, 1000);
@@ -147,7 +148,7 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         var agent = await kit.AddAgentAsync();
         var job = await kit.AddJobAsync(agent);
         await _world.AddEmailAsync(agent.TenantId);
-        await _world.EnableAsync(agent.TenantId, [NotificationEventTypes.BackupSizeAnomaly]);
+        await _world.EnableAsync(agent.TenantId);
         for (var index = 0; index < 3; index++) await CompleteStoreAsync(agent, job, 1000);
         var store = kit.Store();
         var now = _world.Clock.GetUtcNow();
@@ -186,7 +187,7 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         var agent = await kit.AddAgentAsync();
         var job = await kit.AddJobAsync(agent);
         await _world.AddEmailAsync(agent.TenantId);
-        await _world.EnableAsync(agent.TenantId, [NotificationEventTypes.BackupSizeAnomaly]);
+        await _world.EnableAsync(agent.TenantId);
         for (var index = 0; index < 3; index++) await CompleteStoreAsync(agent, job, 1000);
         var log = new CapturedLogger();
         var store = new RunStoreFacade(
@@ -221,7 +222,7 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         var agent = await kit.AddAgentAsync();
         var job = await kit.AddJobAsync(agent);
         await _world.AddEmailAsync(agent.TenantId);
-        await _world.EnableAsync(agent.TenantId, [NotificationEventTypes.BackupSizeAnomaly]);
+        await _world.EnableAsync(agent.TenantId);
         for (var index = 0; index < 3; index++) await CompleteStoreAsync(agent, job, 1000);
         var store = new RunStoreFacade(
             new DbContextOptionsBuilder<BackupPlatform.Infrastructure.Persistence.PlatformDbContext>().UseNpgsql(_database.ConnectionString).Options,
@@ -264,7 +265,7 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         await _world.AddEmailAsync(agent.TenantId);
         await _world.ConfigureSmtpAsync(smtp.Port);
         await _world.AddWebhookAsync(agent.TenantId, hook.Url());
-        await _world.EnableAsync(agent.TenantId, [NotificationEventTypes.BackupSizeAnomaly]);
+        await _world.EnableAsync(agent.TenantId);
         for (var index = 0; index < 3; index++) await CompleteStoreAsync(agent, job, 1000);
         var run = await CompleteStoreAsync(agent, job, 500);
         Assert.Equal(2, (await _world.DeliveriesAsync(agent.TenantId)).Count);
@@ -286,7 +287,7 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         await using var scenario = await BackupApiScenario.CreateAsync(_database, clock: _world.Clock);
         var job = await scenario.CreateJobAsync();
         await _world.AddEmailAsync(scenario.Setup.Tenant.Id);
-        await _world.EnableAsync(scenario.Setup.Tenant.Id, [NotificationEventTypes.BackupSizeAnomaly]);
+        await _world.EnableAsync(scenario.Setup.Tenant.Id);
         foreach (var bytes in new long[] { 1000, 1000, 4000 }) await CompleteHttpAsync(scenario, job, bytes);
         var completed = await CompleteHttpAsync(scenario, job, 3000);
         var run = await scenario.RunAsync(completed.Claim.RunId);
@@ -297,18 +298,18 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Policy_filtered_warning_is_still_persisted_and_observation_source_can_later_announce_it_once()
+    public async Task A_size_warning_while_the_policy_is_off_is_still_persisted_and_announced_once_it_is_switched_on()
     {
         var kit = _world.Quota.Harness;
         var agent = await kit.AddAgentAsync();
-        var job = await kit.AddJobAsync(agent);
+        var job = await kit.AddJobAsync(agent, createdAt: _world.Clock.GetUtcNow());
         await _world.AddEmailAsync(agent.TenantId);
-        await _world.EnableAsync(agent.TenantId, [NotificationEventTypes.BackupSizeAnomaly], severity: "critical");
+        await _world.Admin().UpdatePolicyAsync(agent.TenantId, new PolicyCommand(false, true), _world.Actor, default);
         for (var index = 0; index < 3; index++) await CompleteStoreAsync(agent, job, 1000);
         var run = await CompleteStoreAsync(agent, job, 500);
         Assert.True((await kit.Store().GetRunAsync(agent.TenantId, run.Id, default))!.IsSizeAnomaly);
         Assert.Empty(await _world.EventsAsync(agent.TenantId));
-        await _world.EnableAsync(agent.TenantId, [NotificationEventTypes.BackupSizeAnomaly]);
+        await _world.EnableAsync(agent.TenantId);
         Assert.Equal(1, await _world.Engine().SweepAsync(default));
         Assert.Equal(0, await _world.Engine().SweepAsync(default));
         Assert.Single(await _world.EventsAsync(agent.TenantId));
@@ -329,7 +330,7 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         await _world.AddEmailAsync(tenant);
         await _world.ConfigureSmtpAsync(smtp.Port);
         await _world.AddWebhookAsync(tenant, hook.Url());
-        await _world.EnableAsync(tenant, [NotificationEventTypes.StorageCapacityCritical, NotificationEventTypes.BackupSizeAnomaly]);
+        await _world.EnableAsync(tenant);
         var baselineRuns = new List<JsonElement>();
         for (var index = 0; index < 3; index++)
         {
