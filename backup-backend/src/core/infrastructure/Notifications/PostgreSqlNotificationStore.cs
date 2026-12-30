@@ -423,18 +423,15 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
     public async Task<bool> CompleteAsync(Guid deliveryId, string owner, int attempt, DeliveryResult result, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = Open();
-        var terminal = result.Status != NotificationDeliveryStatus.Pending;
-        DateTimeOffset? next = terminal ? null : result.NextAttemptAt ?? now;
-        DateTimeOffset? sentAt = result.Status == NotificationDeliveryStatus.Sent ? now : null;
-        DateTimeOffset? completedAt = terminal ? now : null;
+        var completion = NotificationDeliveryTransitions.Complete(result.Status, result.Code, result.NextAttemptAt, now);
         var rows = await context.NotificationDeliveries
             .Where(delivery => delivery.Id == deliveryId && delivery.Status == NotificationDeliveryStatus.InProgress && delivery.LeaseOwner == owner && delivery.AttemptCount == attempt)
             .ExecuteUpdateAsync(set => set
-                .SetProperty(delivery => delivery.Status, result.Status)
-                .SetProperty(delivery => delivery.ErrorCode, result.Code)
-                .SetProperty(delivery => delivery.NextAttemptAt, next)
-                .SetProperty(delivery => delivery.SentAt, sentAt)
-                .SetProperty(delivery => delivery.CompletedAt, completedAt)
+                .SetProperty(delivery => delivery.Status, completion.Status)
+                .SetProperty(delivery => delivery.ErrorCode, completion.ErrorCode)
+                .SetProperty(delivery => delivery.NextAttemptAt, completion.NextAttemptAt)
+                .SetProperty(delivery => delivery.SentAt, completion.SentAt)
+                .SetProperty(delivery => delivery.CompletedAt, completion.CompletedAt)
                 .SetProperty(delivery => delivery.LeaseOwner, (string?)null)
                 .SetProperty(delivery => delivery.LeaseExpiresAt, (DateTimeOffset?)null)
                 .SetProperty(delivery => delivery.UpdatedAt, now), cancellationToken);

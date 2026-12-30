@@ -109,7 +109,7 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
     }
 
     public async Task<bool> CompleteAsync(
-        Guid deliveryId, string owner, NotificationDeliveryStatus status, string? code, DateTimeOffset? nextAttemptAt, DateTimeOffset now, CancellationToken cancellationToken)
+        Guid deliveryId, string owner, int attempt, NotificationDeliveryStatus status, string? code, DateTimeOffset? nextAttemptAt, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = Open();
         if (status == NotificationDeliveryStatus.Pending
@@ -124,18 +124,15 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
             status = NotificationDeliveryStatus.Cancelled;
             code = "condition_recovered";
         }
-        var terminal = status != NotificationDeliveryStatus.Pending;
-        DateTimeOffset? next = terminal ? null : nextAttemptAt ?? now;
-        DateTimeOffset? sentAt = status == NotificationDeliveryStatus.Sent ? now : null;
-        DateTimeOffset? completedAt = terminal ? now : null;
+        var completion = NotificationDeliveryTransitions.Complete(status, code, nextAttemptAt, now);
         var rows = await context.PlatformAlertDeliveries
-            .Where(delivery => delivery.Id == deliveryId && delivery.Status == NotificationDeliveryStatus.InProgress && delivery.LeaseOwner == owner)
+            .Where(delivery => delivery.Id == deliveryId && delivery.Status == NotificationDeliveryStatus.InProgress && delivery.LeaseOwner == owner && delivery.AttemptCount == attempt)
             .ExecuteUpdateAsync(set => set
-                .SetProperty(delivery => delivery.Status, status)
-                .SetProperty(delivery => delivery.ErrorCode, code)
-                .SetProperty(delivery => delivery.NextAttemptAt, next)
-                .SetProperty(delivery => delivery.SentAt, sentAt)
-                .SetProperty(delivery => delivery.CompletedAt, completedAt)
+                .SetProperty(delivery => delivery.Status, completion.Status)
+                .SetProperty(delivery => delivery.ErrorCode, completion.ErrorCode)
+                .SetProperty(delivery => delivery.NextAttemptAt, completion.NextAttemptAt)
+                .SetProperty(delivery => delivery.SentAt, completion.SentAt)
+                .SetProperty(delivery => delivery.CompletedAt, completion.CompletedAt)
                 .SetProperty(delivery => delivery.LeaseOwner, (string?)null)
                 .SetProperty(delivery => delivery.LeaseExpiresAt, (DateTimeOffset?)null)
                 .SetProperty(delivery => delivery.UpdatedAt, now), cancellationToken);

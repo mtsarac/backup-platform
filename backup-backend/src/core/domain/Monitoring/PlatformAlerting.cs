@@ -255,13 +255,14 @@ public sealed class PlatformAlertDelivery
     {
         if (status is not (NotificationDeliveryStatus.Pending or NotificationDeliveryStatus.Sent or NotificationDeliveryStatus.Failed))
             throw new ArgumentOutOfRangeException(nameof(status));
-        Status = status;
-        ErrorCode = code;
-        NextAttemptAt = status == NotificationDeliveryStatus.Pending ? nextAttemptAt : null;
+        var completion = NotificationDeliveryTransitions.Complete(status, code, nextAttemptAt, now);
+        Status = completion.Status;
+        ErrorCode = completion.ErrorCode;
+        NextAttemptAt = completion.NextAttemptAt;
         LeaseOwner = null;
         LeaseExpiresAt = null;
-        CompletedAt = status == NotificationDeliveryStatus.Pending ? null : now;
-        if (status == NotificationDeliveryStatus.Sent) SentAt = now;
+        CompletedAt = completion.CompletedAt;
+        SentAt = completion.SentAt ?? SentAt;
         UpdatedAt = BackupGuard.Timestamp(now);
     }
 }

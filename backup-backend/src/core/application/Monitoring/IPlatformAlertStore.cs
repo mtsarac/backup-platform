@@ -49,6 +49,6 @@ public interface IPlatformAlertStore
     Task<IReadOnlyList<PlatformAlertDelivery>> ListDeliveriesAsync(CancellationToken cancellationToken);
 
     Task<IReadOnlyList<PlatformAlertDeliveryWork>> ClaimDueAsync(string owner, string transport, DateTimeOffset now, int batchSize, TimeSpan lease, int maxAttempts, CancellationToken cancellationToken);
-    Task<bool> CompleteAsync(Guid deliveryId, string owner, NotificationDeliveryStatus status, string? code, DateTimeOffset? nextAttemptAt, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<bool> CompleteAsync(Guid deliveryId, string owner, int attempt, NotificationDeliveryStatus status, string? code, DateTimeOffset? nextAttemptAt, DateTimeOffset now, CancellationToken cancellationToken);
     Task<int> PruneAsync(DateTimeOffset conditionCutoff, DateTimeOffset deliveryCutoff, CancellationToken cancellationToken);
 }
