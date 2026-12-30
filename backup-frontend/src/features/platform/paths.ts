@@ -9,6 +9,7 @@ export const platformPaths = {
   notificationTransports: '/platform/notification-transports',
   failedDeliveries: '/platform/failed-deliveries',
   agentSettings: '/platform/agent-settings',
+  recoveryFile: '/platform/recovery-file',
   quotaPolicies: '/platform/quota-policies',
   users: '/platform/users',
   agents: (tenantId?: string) => tenantId ? `/platform/agents?tenantId=${encodeURIComponent(tenantId)}` : '/platform/agents',

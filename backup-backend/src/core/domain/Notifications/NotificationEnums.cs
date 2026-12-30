@@ -66,6 +66,7 @@ public static class NotificationEventTypes
     public const string SecurityRecoveryUsed = "security_recovery_used";
     public const string SecurityEmailChanged = "security_email_changed";
     public const string SecuritySuspiciousLogin = "security_suspicious_login";
+    public const string SecurityRecoveryFileRenewed = "security_recovery_file_renewed";
 
     public static bool IsSecurity(string? value) => value is not null && value.StartsWith("security_", StringComparison.Ordinal);
 

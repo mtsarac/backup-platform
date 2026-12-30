@@ -36,9 +36,9 @@ public interface ITenantWrapKeyPlatformStore : ITenantWrapKeyOperations
 
 public sealed record PlatformRecoveryKey(int Version, string KeyId, byte[] PublicKeySpki);
 
-public sealed class ArtifactRecoveryOptions(PlatformRecoveryKey? platformRecovery)
+public interface IPlatformRecoveryKeyProvider
 {
-    public PlatformRecoveryKey? PlatformRecovery { get; } = platformRecovery;
+    Task<PlatformRecoveryKey?> GetAsync(CancellationToken cancellationToken);
 }
 
 public sealed record TenantRecoveryKeyInfo(int Version, string KeyId, byte[] PublicKeySpki, DateTimeOffset CreatedAt);

@@ -377,6 +377,7 @@ const messages: Record<string, string> = {
   get invalid_password() { return tx("Parola geçersiz.") },
   get current_password_required() { return tx("Mevcut şifrenizi girin.") },
   get current_password_incorrect() { return tx("Mevcut şifreniz hatalı.") },
+  get platform_recovery_unavailable() { return tx("Platform kurtarma anahtarı okunamıyor; şu anda yeni bir kurtarma dosyası oluşturulamaz.") },
   get invalid_verification_code() { return tx("Doğrulama kodu hatalı veya süresi dolmuş.") },
   get security_verification_failed() { return tx("Güvenlik doğrulaması için mevcut şifrenizi veya geçerli bir TOTP kodunu girin.") },
   get invalid_setup_token() { return tx("TOTP kurulumu geçersiz veya süresi dolmuş. Kurulumu yeniden başlatın.") },

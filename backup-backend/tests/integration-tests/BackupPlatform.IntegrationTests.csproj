@@ -35,6 +35,7 @@
     <ProjectReference Include="../../src/agent/transport/BackupPlatform.Agent.Transport.csproj" Aliases="AgentTransport" />
     <ProjectReference Include="../../src/hosts/agent/BackupPlatform.Agent.Host.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../src/hosts/api/BackupPlatform.Api.csproj" />
+    <ProjectReference Include="../../src/tools/bp-decrypt/BackupPlatform.BpDecrypt.csproj" Aliases="BpDecrypt" />
     <ProjectReference Include="../../src/providers/backup/abstractions/BackupPlatform.BackupProviders.Abstractions.csproj" />
     <ProjectReference Include="../../src/providers/backup/mssql/BackupPlatform.BackupProviders.MSSQL.csproj" />
     <ProjectReference Include="../../src/providers/backup/postgresql/BackupPlatform.BackupProviders.PostgreSql.csproj" />

@@ -5,6 +5,8 @@ using BackupPlatform.Application.Identity;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Identity;
+using BackupPlatform.SecretProviders.Abstractions;
 
 namespace BackupPlatform.Api.Endpoints;
 
@@ -13,7 +15,7 @@ public sealed class TenantRecoveryKeyRequest
     public string? PublicKeyPem { get; init; }
 }
 
-public sealed record PlatformRecoveryResponse(bool Configured, string? KeyId, int? KeyVersion);
+public sealed record PlatformRecoveryResponse(string State, string? KeyId, int? KeyVersion);
 
 public sealed record TenantRecoveryKeyResponse(string KeyId, int KeyVersion, DateTimeOffset CreatedAt);
 
@@ -24,7 +26,14 @@ public sealed record TenantEncryptionResponse(PlatformRecoveryResponse PlatformR
 
 public sealed record PlatformEncryptionStatusResponse(PlatformRecoveryStatusResponse PlatformRecovery);
 
-public sealed record PlatformRecoveryStatusResponse(bool Configured, string? KeyId);
+public sealed record PlatformRecoveryStatusResponse(string State, string? KeyId);
+
+public sealed class IssueRecoveryFileRequest
+{
+    public string? CurrentPassword { get; init; }
+}
+
+public sealed record RecoveryFileResponse(string File, string Code, string KeyId, bool Created);
 
 public sealed record WrapKeyResponse(
     int Version, string KeyId, [property: JsonConverter(typeof(JsonStringEnumConverter<Domain.Backups.TenantWrapKeyState>))] Domain.Backups.TenantWrapKeyState State,
@@ -41,6 +50,7 @@ public static class ArtifactEncryptionEndpoints
     public static IEndpointRouteBuilder MapArtifactEncryptionEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/api/platform/encryption/status", GetPlatformEncryptionStatus).RequireAuthorization(AuthorizationPolicies.PlatformAdmin).Produces<PlatformEncryptionStatusResponse>();
+        endpoints.MapPost("/api/platform/encryption/recovery-file", IssueRecoveryFileAsync).RequireAuthorization(AuthorizationPolicies.PlatformAdmin).Produces<RecoveryFileResponse>();
 
         var platform = endpoints.MapGroup("/api/platform/tenants/{tenantId:guid}/wrap-keys").RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
         platform.MapGet("", ListWrapKeysAsync).Produces<WrapKeyListResponse>();
@@ -56,8 +66,56 @@ public static class ArtifactEncryptionEndpoints
 
     private static WrapKeyResponse ToResponse(TenantWrapKeyView key) => new(key.Version, key.KeyId, key.State, key.CreatedAt, key.ArtifactCount);
 
-    private static IResult GetPlatformEncryptionStatus(ArtifactRecoveryOptions platform) =>
-        Results.Ok(new PlatformEncryptionStatusResponse(new PlatformRecoveryStatusResponse(platform.PlatformRecovery is not null, platform.PlatformRecovery?.KeyId)));
+    private static async Task<IResult> GetPlatformEncryptionStatus(IPlatformRecoveryKeyProvider recovery, CancellationToken cancellationToken)
+    {
+        var (state, key) = await PlatformRecoveryStateAsync(recovery, cancellationToken);
+        return Results.Ok(new PlatformEncryptionStatusResponse(new PlatformRecoveryStatusResponse(state, key?.KeyId)));
+    }
+
+    private static async Task<(string State, PlatformRecoveryKey? Key)> PlatformRecoveryStateAsync(IPlatformRecoveryKeyProvider recovery, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var key = await recovery.GetAsync(cancellationToken);
+            return key is null ? ("not_configured", null) : ("configured", key);
+        }
+        catch (SecretUnavailableException)
+        {
+            return ("unavailable", null);
+        }
+    }
+
+    private static async Task<IResult> IssueRecoveryFileAsync(IssueRecoveryFileRequest? request, HttpContext context, IIdentityStore identityStore, PasswordHashService passwordHasher,
+        ILoginThrottle throttle, BackupPlatform.Api.Backups.PlatformMasterKeyService masterKey, CancellationToken cancellationToken)
+    {
+        if (!BrowserAuthentication.TryGetSession(context.User, out var userId, out _) || userId is not { } user) return Results.Unauthorized();
+        if (string.IsNullOrWhiteSpace(request?.CurrentPassword))
+            return Results.Json(new { error = "current_password_required" }, statusCode: StatusCodes.Status400BadRequest);
+        var credential = await identityStore.FindCredentialByUserIdAsync(user, cancellationToken);
+        if (credential is null) return Results.Unauthorized();
+        var account = credential.NormalizedLoginIdentifier;
+        var ip = context.Connection.RemoteIpAddress?.ToString();
+        if (await throttle.RetryAfterAsync("login", account, ip, cancellationToken) is { } wait)
+        {
+            context.Response.Headers.RetryAfter = ((int)Math.Ceiling(wait.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return Results.Json(new { error = "too_many_attempts" }, statusCode: StatusCodes.Status429TooManyRequests);
+        }
+        if (passwordHasher.Verify(user, credential.PasswordHash, request.CurrentPassword) == Microsoft.AspNetCore.Identity.PasswordVerificationResult.Failed)
+        {
+            await throttle.FailedAsync("login", account, ip, cancellationToken);
+            return Results.Json(new { error = "current_password_incorrect" }, statusCode: StatusCodes.Status400BadRequest);
+        }
+        await throttle.SucceededAsync("login", account, ip, cancellationToken);
+        try
+        {
+            var handover = await masterKey.IssueAsync(user, cancellationToken);
+            return Results.Ok(new RecoveryFileResponse(handover.File, handover.Code, handover.KeyId, handover.Created));
+        }
+        catch (SecretUnavailableException)
+        {
+            return Results.Json(new { error = "platform_recovery_unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+    }
 
     private static IResult TenantNotFound() => Results.NotFound(new { error = "tenant_not_found" });
 
@@ -88,11 +146,11 @@ public static class ArtifactEncryptionEndpoints
         };
     }
 
-    private static async Task<IResult> GetTenantEncryptionAsync(ITenantContext tenant, ITenantWrapKeyStore keys, ITenantRecoveryKeyStore recovery, ArtifactRecoveryOptions platform,
+    private static async Task<IResult> GetTenantEncryptionAsync(ITenantContext tenant, ITenantWrapKeyStore keys, ITenantRecoveryKeyStore recovery, IPlatformRecoveryKeyProvider platform,
         CancellationToken cancellationToken) => Results.Ok(await ViewAsync(tenant.TenantId!, keys, recovery, platform, cancellationToken));
 
     private static async Task<IResult> SetRecoveryKeyAsync(TenantRecoveryKeyRequest? request, ITenantContext tenant, ICurrentUser user, ITenantWrapKeyStore keys, ITenantRecoveryKeyStore recovery,
-        ArtifactRecoveryOptions platform, CancellationToken cancellationToken)
+        IPlatformRecoveryKeyProvider platform, CancellationToken cancellationToken)
     {
         try
         {
@@ -111,12 +169,13 @@ public static class ArtifactEncryptionEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<TenantEncryptionResponse> ViewAsync(TenantId tenantId, ITenantWrapKeyStore keys, ITenantRecoveryKeyStore recovery, ArtifactRecoveryOptions platform, CancellationToken cancellationToken)
+    private static async Task<TenantEncryptionResponse> ViewAsync(TenantId tenantId, ITenantWrapKeyStore keys, ITenantRecoveryKeyStore recovery, IPlatformRecoveryKeyProvider platform, CancellationToken cancellationToken)
     {
         var tenantKey = await recovery.GetAsync(tenantId, cancellationToken);
         var active = (await keys.ListAsync(tenantId, cancellationToken)).FirstOrDefault(key => key.State == Domain.Backups.TenantWrapKeyState.Active);
+        var (platformState, platformKey) = await PlatformRecoveryStateAsync(platform, cancellationToken);
         return new TenantEncryptionResponse(
-            new PlatformRecoveryResponse(platform.PlatformRecovery is not null, platform.PlatformRecovery?.KeyId, platform.PlatformRecovery?.Version),
+            new PlatformRecoveryResponse(platformState, platformKey?.KeyId, platformKey?.Version),
             tenantKey is null ? null : new TenantRecoveryKeyResponse(tenantKey.KeyId, tenantKey.Version, tenantKey.CreatedAt),
             active is null ? null : new TenantActiveWrapKeyResponse(active.Version, active.KeyId, active.State));
     }

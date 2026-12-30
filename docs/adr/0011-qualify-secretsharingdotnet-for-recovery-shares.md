@@ -1,6 +1,6 @@
 # 0011: Qualify SecretSharingDotNet 1.1.0 for recovery-key shares
 
-Status: Accepted, with the integration obligations recorded below.
+Status: Superseded by ADR 0016. Accepted, with the integration obligations recorded below; the share scheme, the library and `bp-recovery` are removed.
 
 ## Context
 

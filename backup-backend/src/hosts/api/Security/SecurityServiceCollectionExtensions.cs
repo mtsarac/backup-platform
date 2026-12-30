@@ -163,7 +163,8 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<ITenantWrapKeyPlatformStore, PostgreSqlTenantWrapKeyPlatformStore>();
         services.AddScoped<ITenantRecoveryKeyStore, PostgreSqlTenantRecoveryKeyStore>();
         services.AddScoped<ITenantRecoveryKeyPlatformStore, PostgreSqlTenantRecoveryKeyPlatformStore>();
-        services.TryAddSingleton(provider => BackupPlatform.Api.Backups.ArtifactRecoveryConfiguration.Load(provider.GetRequiredService<IConfiguration>()));
+        services.TryAddSingleton<BackupPlatform.Api.Backups.PlatformMasterKeyService>();
+        services.TryAddSingleton<IPlatformRecoveryKeyProvider>(provider => provider.GetRequiredService<BackupPlatform.Api.Backups.PlatformMasterKeyService>());
         services.AddScoped<BackupOrchestrator>();
         services.AddScoped<IUploadBandwidthStore, PostgreSqlUploadBandwidthStore>();
         services.AddScoped<IUploadBandwidthPlatformStore, PostgreSqlUploadBandwidthPlatformStore>();

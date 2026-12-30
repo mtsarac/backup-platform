@@ -4,6 +4,7 @@
     <ProjectReference Include="..\domain\BackupPlatform.Domain.csproj" />
     <ProjectReference Include="..\contracts\BackupPlatform.Contracts.csproj" />
     <ProjectReference Include="..\..\providers\storage\abstractions\BackupPlatform.StorageProviders.Abstractions.csproj" />
+    <ProjectReference Include="..\..\providers\secret\abstractions\BackupPlatform.SecretProviders.Abstractions.csproj" />
   </ItemGroup>
 
   <ItemGroup>

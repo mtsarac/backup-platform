@@ -11,7 +11,6 @@ public sealed class StorageAreaFolderPolicy(IConfiguration configuration)
         new("Secrets:DataProtection:KeysDirectory", false),
         new("Secrets:DataProtection:CertificatePath", true),
         new("Secrets:DataProtection:PreviousCertificatePaths", true),
-        new("Encryption:PlatformRecoveryKitDirectory", false),
         new("AgentSecurity:Mtls:IssuerDirectory", false),
         new("AgentSecurity:Mtls:IssuerPfxPath", true),
         new("AgentDistribution:PackagesDirectory", false),
@@ -36,7 +35,7 @@ public sealed class StorageAreaFolderPolicy(IConfiguration configuration)
 
     private static readonly string[] DefaultProductFolders =
     [
-        "/app/dp-keys", "/app/agent-ca", "/app/recovery-kit",
+        "/app/dp-keys", "/app/agent-ca",
         "/app/agent-dist", "/app/agent-updates", "/run/data-protection",
         "/var/lib/postgresql", "/var/lib/postgres"
     ];

@@ -107,6 +107,7 @@ public sealed class AccountMailer(IServiceScopeFactory scopes, NotificationOptio
         NotificationEventTypes.SecurityRecoveryRegenerated => tr ? "Hesabınızın kurtarma kodları yeniden oluşturuldu." : "Your account recovery codes were regenerated.",
         NotificationEventTypes.SecurityRecoveryUsed => tr ? "Hesabınıza giriş için bir kurtarma kodu kullanıldı." : "A recovery code was used to sign in to your account.",
         NotificationEventTypes.SecurityEmailChanged => tr ? "Hesabınızın e-posta adresi değiştirildi." : "Your account email address was changed.",
+        NotificationEventTypes.SecurityRecoveryFileRenewed => tr ? "Platform kurtarma dosyası ve kodu yenilendi." : "The platform recovery file and code were renewed.",
         _ => tr ? "Hesabınızda şüpheli bir giriş etkinliği algılandı." : "Suspicious sign-in activity was detected on your account."
     };
 

@@ -18,7 +18,8 @@ internal static class BackupClaimProcess
     private static string ClaimLockName(TenantId tenantId) => "backup-claim:" + tenantId.Value.ToString("N");
 
     internal static async Task<BackupClaim?> RunAsync(PlatformDbContext context, IDbContextTransaction transaction, BackupExecutionOptions limits,
-        TenantId tenantId, AgentId agentId, DateTimeOffset now, TimeSpan leaseDuration, Func<double> jitter, CancellationToken cancellationToken)
+        TenantId tenantId, AgentId agentId, DateTimeOffset now, TimeSpan leaseDuration, Func<double> jitter, CancellationToken cancellationToken,
+        Func<BackupRun, Task<bool>>? admitCandidate = null)
     {
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({ClaimLockName(tenantId)}, 0))", cancellationToken);
         if (!await ClaimAgentGate.AllowsAsync(context, tenantId, agentId, cancellationToken)) return null;
@@ -28,7 +29,7 @@ internal static class BackupClaimProcess
             await transaction.CommitAsync(cancellationToken);
             return null;
         }
-        var candidate = await ClaimCandidates.SelectAsync(context, tenantId, agentId, now, cancellationToken);
+        var candidate = await ClaimCandidates.SelectAsync(context, tenantId, agentId, now, cancellationToken, admitCandidate);
         if (candidate is null)
         {
             await transaction.CommitAsync(cancellationToken);
@@ -92,25 +93,35 @@ internal static class ClaimCandidates
     private const int BatchSize = 16;
 
     internal static async Task<ClaimCandidate?> SelectAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId,
-        DateTimeOffset now, CancellationToken cancellationToken)
+        DateTimeOffset now, CancellationToken cancellationToken, Func<BackupRun, Task<bool>>? admitCandidate = null)
     {
-        var candidateIds = await (from attempt in context.BackupRunAttempts
-                                  join run in context.BackupRuns on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
-                                  join job in context.BackupJobs on new { run.JobId, run.TenantId } equals new { JobId = job.Id, job.TenantId }
-                                  where attempt.TenantId == tenantId && attempt.AgentId == agentId && attempt.Status == BackupStatus.Pending && run.Status == BackupStatus.Pending && job.Enabled && job.ArchivedAt == null
-                                     && (run.ClaimDeadline == null || run.ClaimDeadline >= now || attempt.Number > 1 || attempt.LeasedAt != null)
-                                  orderby attempt.EligibleAt, run.CreatedAt, run.Id
-                                  select run.Id).Take(BatchSize).ToListAsync(cancellationToken);
         var rules = new ClaimCandidateRules(context, tenantId, agentId);
-        foreach (var candidateId in candidateIds)
+        var skippedByAdmission = false;
+        for (var offset = 0; ; offset += BatchSize)
         {
-            var candidate = await BackupRunQueries.Runs(context).SingleAsync(run => run.TenantId == tenantId && run.Id == candidateId, cancellationToken);
-            if (!await rules.HasEnabledJobAsync(candidate.JobId, cancellationToken)) continue;
-            if (!await rules.EngineIsSupportedAsync(candidate, cancellationToken)) continue;
-            var bound = await TenantUsageEngine.ReadRunMaxArtifactBytesAsync(context, candidate, now, cancellationToken);
-            return new ClaimCandidate(candidate, bound);
+            var candidateIds = await (from attempt in context.BackupRunAttempts
+                                      join run in context.BackupRuns on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
+                                      join job in context.BackupJobs on new { run.JobId, run.TenantId } equals new { JobId = job.Id, job.TenantId }
+                                      where attempt.TenantId == tenantId && attempt.AgentId == agentId && attempt.Status == BackupStatus.Pending && run.Status == BackupStatus.Pending && job.Enabled && job.ArchivedAt == null
+                                         && (run.ClaimDeadline == null || run.ClaimDeadline >= now || attempt.Number > 1 || attempt.LeasedAt != null)
+                                      orderby attempt.EligibleAt, run.CreatedAt, run.Id
+                                      select run.Id).Skip(offset).Take(BatchSize).ToListAsync(cancellationToken);
+            if (candidateIds.Count == 0) return null;
+            foreach (var candidateId in candidateIds)
+            {
+                var candidate = await BackupRunQueries.Runs(context).SingleAsync(run => run.TenantId == tenantId && run.Id == candidateId, cancellationToken);
+                if (!await rules.HasEnabledJobAsync(candidate.JobId, cancellationToken)) continue;
+                if (!await rules.EngineIsSupportedAsync(candidate, cancellationToken)) continue;
+                if (admitCandidate is not null && candidate.Configuration.EncryptionPolicy != "Off" && !await admitCandidate(candidate))
+                {
+                    skippedByAdmission = true;
+                    continue;
+                }
+                var bound = await TenantUsageEngine.ReadRunMaxArtifactBytesAsync(context, candidate, now, cancellationToken);
+                return new ClaimCandidate(candidate, bound);
+            }
+            if (!skippedByAdmission || candidateIds.Count < BatchSize) return null;
         }
-        return null;
     }
 }
 

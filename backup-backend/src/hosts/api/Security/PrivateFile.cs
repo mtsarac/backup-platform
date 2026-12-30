@@ -13,9 +13,13 @@ internal static class PrivateFile
             if (!OperatingSystem.IsWindows())
                 File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (UnauthorizedAccessException exception)
         {
             throw new InvalidOperationException($"The API user needs write access to the folder {path}.", exception);
+        }
+        catch (IOException exception)
+        {
+            throw new InvalidOperationException($"The folder {path} could not be created.", exception);
         }
     }
 
@@ -30,10 +34,14 @@ internal static class PrivateFile
                 await stream.WriteAsync(contents, cancellationToken);
             File.Move(temporary, path, overwrite: true);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (UnauthorizedAccessException exception)
         {
             var folder = Path.GetDirectoryName(path) ?? path;
             throw new InvalidOperationException($"The API user needs write access to the folder {folder}.", exception);
+        }
+        catch (IOException exception)
+        {
+            throw new InvalidOperationException($"The file {path} could not be written.", exception);
         }
     }
 }

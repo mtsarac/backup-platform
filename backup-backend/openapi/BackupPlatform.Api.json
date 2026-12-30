@@ -178,6 +178,41 @@
         }
       }
     },
+    "/api/platform/encryption/recovery-file": {
+      "post": {
+        "tags": [
+          "ArtifactEncryptionEndpoints"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/IssueRecoveryFileRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryFileResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agent/restore-tasks/{attemptId}/artifact-key": {
       "post": {
         "tags": [
@@ -18060,6 +18095,17 @@
           }
         }
       },
+      "IssueRecoveryFileRequest": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "JsonElement": { },
       "LastDeliveryView": {
         "required": [
@@ -19446,14 +19492,14 @@
       },
       "PlatformRecoveryResponse": {
         "required": [
-          "configured",
+          "state",
           "keyId",
           "keyVersion"
         ],
         "type": "object",
         "properties": {
-          "configured": {
-            "type": "boolean"
+          "state": {
+            "type": "string"
           },
           "keyId": {
             "type": [
@@ -19472,13 +19518,13 @@
       },
       "PlatformRecoveryStatusResponse": {
         "required": [
-          "configured",
+          "state",
           "keyId"
         ],
         "type": "object",
         "properties": {
-          "configured": {
-            "type": "boolean"
+          "state": {
+            "type": "string"
           },
           "keyId": {
             "type": [
@@ -20139,6 +20185,29 @@
         "properties": {
           "recoveryCode": {
             "type": "string"
+          }
+        }
+      },
+      "RecoveryFileResponse": {
+        "required": [
+          "file",
+          "code",
+          "keyId",
+          "created"
+        ],
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "keyId": {
+            "type": "string"
+          },
+          "created": {
+            "type": "boolean"
           }
         }
       },

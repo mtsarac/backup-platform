@@ -7,13 +7,20 @@ public sealed class DataProtectionSecretStore(IDataProtectionProvider protection
 {
     private const string Purpose = "BackupPlatform.SecretProviders.DataProtection.v1";
 
-    public async ValueTask<SecretValue> ResolveAsync(SecretReference reference, CancellationToken cancellationToken)
+    public static string ProtectValue(IDataProtectionProvider protection, SecretReference reference, string value)
     {
+        ArgumentNullException.ThrowIfNull(protection);
         ArgumentNullException.ThrowIfNull(reference);
-        var ciphertext = await repository.GetAsync(reference.Name, cancellationToken).ConfigureAwait(false) ?? throw new SecretUnavailableException();
+        return protection.CreateProtector(Purpose, reference.Name).Protect(value);
+    }
+
+    public static string UnprotectValue(IDataProtectionProvider protection, SecretReference reference, string ciphertext)
+    {
+        ArgumentNullException.ThrowIfNull(protection);
+        ArgumentNullException.ThrowIfNull(reference);
         try
         {
-            return new SecretValue(Protector(reference).Unprotect(ciphertext));
+            return protection.CreateProtector(Purpose, reference.Name).Unprotect(ciphertext);
         }
         catch (System.Security.Cryptography.CryptographicException)
         {
@@ -21,11 +28,18 @@ public sealed class DataProtectionSecretStore(IDataProtectionProvider protection
         }
     }
 
+    public async ValueTask<SecretValue> ResolveAsync(SecretReference reference, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        var ciphertext = await repository.GetAsync(reference.Name, cancellationToken).ConfigureAwait(false) ?? throw new SecretUnavailableException();
+        return new SecretValue(UnprotectValue(protection, reference, ciphertext));
+    }
+
     public Task SetAsync(SecretReference reference, SecretValue value, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(value);
-        return repository.SetAsync(reference.Name, Protector(reference).Protect(value.Reveal()), cancellationToken);
+        return repository.SetAsync(reference.Name, ProtectValue(protection, reference, value.Reveal()), cancellationToken);
     }
 
     public Task<bool> DeleteAsync(SecretReference reference, CancellationToken cancellationToken)
@@ -46,5 +60,4 @@ public sealed class DataProtectionSecretStore(IDataProtectionProvider protection
         return await repository.GetAsync(reference.Name, cancellationToken).ConfigureAwait(false) is not null;
     }
 
-    private IDataProtector Protector(SecretReference reference) => protection.CreateProtector(Purpose, reference.Name);
 }

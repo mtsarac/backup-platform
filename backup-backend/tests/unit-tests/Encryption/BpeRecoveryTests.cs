@@ -6,7 +6,8 @@ namespace BackupPlatform.UnitTests.Encryption;
 
 public sealed class BpeRecoveryTests
 {
-    private static readonly BpeRecoveryCeremony Ceremony = BpeRecoveryKey.Generate(4096, 3, 5);
+    private static readonly RSA Master = RSA.Create(4096);
+    private static readonly string MasterPrivatePem = Master.ExportPkcs8PrivateKeyPem();
     private static readonly RSA TenantA = RSA.Create(4096);
     private static readonly RSA TenantB = RSA.Create(4096);
     private static readonly RSA TenantRecovery = RSA.Create(4096);
@@ -14,7 +15,7 @@ public sealed class BpeRecoveryTests
     private static RSA RecoveryPublic()
     {
         var rsa = RSA.Create();
-        rsa.ImportFromPem(Ceremony.PublicKeyPem);
+        rsa.ImportFromPem(Master.ExportSubjectPublicKeyInfoPem());
         return rsa;
     }
 
@@ -45,9 +46,9 @@ public sealed class BpeRecoveryTests
         var artifact = await SealAsync(RandomNumberGenerator.GetBytes(3000), TenantA);
 
         await Assert.ThrowsAsync<BpeFormatException>(() => OpenAsync(artifact, TenantB));
-        Assert.Throws<BpeShareException>(() => BpeRecoveryKey.FromShares([.. Ceremony.Shares.Take(2)]));
-        var other = BpeRecoveryKey.Generate(4096, 3, 5);
-        using var wrongRecovery = BpeRecoveryKey.FromShares([.. other.Shares.Take(3)]);
+        var code = RecoveryFile.GenerateCode();
+        var wrongFile = RecoveryFile.Encrypt(TenantRecovery, code);
+        using var wrongRecovery = RecoveryFile.Import(wrongFile, code);
         await Assert.ThrowsAsync<BpeFormatException>(() => OpenAsync(artifact, wrongRecovery));
     }
 
@@ -56,8 +57,9 @@ public sealed class BpeRecoveryTests
     {
         var data = RandomNumberGenerator.GetBytes(3000);
         var artifact = await SealAsync(data, TenantA);
+        var code = RecoveryFile.GenerateCode();
 
-        using var recovery = BpeRecoveryKey.FromShares([Ceremony.Shares[4], Ceremony.Shares[1], Ceremony.Shares[2]]);
+        using var recovery = RecoveryFile.Import(RecoveryFile.Encrypt(Master, code), code);
 
         Assert.Equal(data, await OpenAsync(artifact, recovery));
     }
@@ -104,17 +106,45 @@ public sealed class BpeRecoveryTests
     }
 
     [Fact]
-    public void CeremonyReturnsTheKeyIdOfThePublicKeyAndOnlyShares()
+    public void GeneratedCodeHasAtLeast128BitsAndNoLookalikes()
     {
-        using var recovery = RecoveryPublic();
+        var code = RecoveryFile.GenerateCode();
+        var groups = code.Split('-');
 
-        Assert.Equal(BpeFormat.KeyId(recovery), Ceremony.KeyId);
-        Assert.Equal(5, Ceremony.Shares.Count);
-        Assert.Equal(3, Ceremony.Threshold);
-        Assert.DoesNotContain("PRIVATE", Ceremony.PublicKeyPem);
+        Assert.All(groups, group => Assert.Equal(4, group.Length));
+        var characters = string.Concat(groups);
+        Assert.DoesNotContain(characters, character => character is '0' or '1' or 'I' or 'O');
+        Assert.All(characters, character => Assert.True(char.IsAsciiLetterUpper(character) || char.IsAsciiDigit(character)));
+        Assert.True(characters.Length * Math.Log2(32) >= 128);
+        Assert.NotEqual(code, RecoveryFile.GenerateCode());
     }
 
     [Fact]
-    public void RecoveryKeysBelowThe4096BitFloorAreRejected() =>
-        Assert.Throws<ArgumentOutOfRangeException>(() => BpeRecoveryKey.Generate(3072));
+    public void EncryptedRecoveryFileIsStandardPkcs8PemAndAcceptsAnyCodeFormat()
+    {
+        var code = RecoveryFile.GenerateCode();
+        var file = RecoveryFile.Encrypt(Master, code);
+
+        Assert.StartsWith("-----BEGIN ENCRYPTED PRIVATE KEY-----", file);
+        Assert.DoesNotContain(MasterPrivatePem, file);
+        Assert.DoesNotContain("BEGIN PRIVATE KEY", file);
+        var typed = " " + string.Join("  ", code.ToLowerInvariant().Replace("-", " _ ").ToCharArray()) + "\n";
+        using var imported = RecoveryFile.Import(file, typed);
+
+        Assert.Equal(Master.ExportSubjectPublicKeyInfo(), imported.ExportSubjectPublicKeyInfo());
+    }
+
+    [Fact]
+    public void WrongOrMissingCodeCannotOpenTheRecoveryFile()
+    {
+        var code = RecoveryFile.GenerateCode();
+        var file = RecoveryFile.Encrypt(Master, code);
+
+        var missing = Assert.Throws<RecoveryFileException>(() => RecoveryFile.Import(file, " "));
+        var wrong = Assert.Throws<RecoveryFileException>(() => RecoveryFile.Import(file, RecoveryFile.GenerateCode()));
+
+        Assert.Contains("recovery code is required", missing.Message);
+        Assert.Contains("wrong", wrong.Message);
+        Assert.DoesNotContain(code, wrong.Message);
+    }
 }

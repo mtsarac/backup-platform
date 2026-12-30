@@ -111,6 +111,11 @@ public static class BackupTaskEndpoints
     {
         if (!BackupInputValidation.IsValidSkippedFilesShape(request.SkippedFiles)) return Invalid();
         try { return Mutation(await service.CompleteAsync(agent.Identity!, attemptId, request, cancellationToken)); }
+        catch (SecretUnavailableException)
+        {
+            return Results.Json(new AgentApiError { Error = "platform_recovery_unavailable", Message = "The platform recovery key is unavailable." },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
         catch (ArgumentException)
         {
             await service.EndRefusedAsync(agent.Identity!, attemptId, request.LeaseToken, BackupFailureCodes.ResultRefused, cancellationToken);

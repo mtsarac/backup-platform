@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using BackupPlatform.BackupProviders.Abstractions.Database;
+using BackupPlatform.Domain.Backups;
 using BackupPlatform.Encryption;
 using BackupPlatform.IntegrationTests.PostgreSql;
 using BackupPlatform.StorageProviders.Abstractions;
@@ -20,13 +21,13 @@ public sealed class StorageOnlyRecoveryIntegrationTests(PostgreSqlProviderFixtur
     }
 
     [Fact]
-    public async Task ACustomerArtifactFromCentralStorageAloneIsOpenedByTheSharesAndRestored()
+    public async Task ACustomerArtifactFromCentralStorageAloneIsOpenedByTheRecoveryFileAndRestored()
     {
         var source = await provider.DatabaseAsync(populated: true);
         var dump = await provider.DumpAsync(source);
-        var ceremony = BpeRecoveryKey.Generate();
-        using var platformRecovery = RSA.Create();
-        platformRecovery.ImportFromPem(ceremony.PublicKeyPem);
+        using var platformRecovery = RSA.Create(4096);
+        var code = RecoveryFile.GenerateCode();
+        var recoveryFile = RecoveryFile.Encrypt(platformRecovery, code);
         var storage = new CentralStorageProvider(new CentralStorageOptions(_root, "tenant-a"));
         var key = new StorageObjectKey("backups/customer.dump.bpe");
 
@@ -44,7 +45,7 @@ public sealed class StorageOnlyRecoveryIntegrationTests(PostgreSqlProviderFixtur
 
         File.Delete(dump.AgentPath.Value);
         Assert.True(await storage.ExistsAsync(key, CancellationToken.None));
-        using var recoveredKey = BpeRecoveryKey.FromShares([ceremony.Shares[0], ceremony.Shares[2], ceremony.Shares[4]]);
+        using var recoveredKey = RecoveryFile.Import(recoveryFile, code);
         var recoveredPath = Path.Combine(_root, "customer.dump");
         await using (var stored = await storage.OpenReadAsync(key, CancellationToken.None))
         await using (var plaintext = File.Create(recoveredPath))

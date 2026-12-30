@@ -181,6 +181,7 @@
         "dependencies": {
           "BackupPlatform.Contracts": "[1.0.0, )",
           "BackupPlatform.Domain": "[1.0.0, )",
+          "BackupPlatform.SecretProviders.Abstractions": "[1.0.0, )",
           "BackupPlatform.StorageProviders.Abstractions": "[1.0.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )"
         }

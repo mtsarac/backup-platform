@@ -3,87 +3,50 @@
 How to bring the platform and customer backups back after a breach, a failed drive or the total loss of the server.
 Two independent things are needed:
 
-1. **The recovery kit** (offline key shares) opens encrypted backup artifacts without the running platform.
+1. **The recovery file and its recovery code** open encrypted backup artifacts without the running platform.
 2. **A platform database backup plus the Data Protection key ring** rebuilds the platform itself (accounts, tenants,
-   jobs, storage connections).
+   jobs, storage connections, and the master key).
 
 Losing either one narrows what can be recovered, so keep both.
 
-## What the recovery key is
+## What the master key is
 
-`bp-recovery generate` creates an RSA-4096 key pair and splits the private key into Shamir shares (3 of 5 by default).
-Only the public key goes onto the platform, as `Encryption:PlatformRecoveryPublicKeyPem` or as `recovery-public.pem` in
-`Encryption:PlatformRecoveryKitDirectory`. The private key never exists in one piece except while shares are combined on an isolated machine.
+The platform has one platform recovery key pair, the master key. The API creates it on the first use of the recovery
+file action under Platform settings (the setup screen will use the same service). Its private half is kept encrypted
+in the platform secret store and is never shown or handed out in the clear. Its public half is the `platform-recovery`
+recipient of every encrypted artifact. The artifact format does not change.
 
-Share files use the qualified SecretSharingDotNet format behind a `BPSHARE2:` version marker. A kit written by an
-earlier release (`BPSHARE1:`) is deliberately not readable: keep that kit and its matching old `bp-recovery` binary
-until every artifact sealed to its key is retired, and regenerate a new kit for this release. The reset procedure is
-below.
+A recovery file is the master private key as a standard password-encrypted PKCS#8 PEM. The password is the recovery
+code: 160 bits of server randomness in eight groups of four characters without look-alike characters. It is shown once
+and never stored or logged. Input ignores case, spaces and separators.
 
 Every encrypted artifact header names its recipients by key id. A backup can carry up to three:
 
 | Recipient | Opened by | Purpose |
 |---|---|---|
 | `tenant-wrap` | The platform's wrap key (online) | Normal restore and download |
-| `platform-recovery` | The offline recovery shares | Operator disaster recovery |
+| `platform-recovery` | The master key, through a recovery file and code | Operator disaster recovery |
 | `tenant-recovery` | The tenant's own recovery key | The tenant, without the platform |
 
-The recovery key is a last resort. It opens artifacts, not the platform database, and it is not needed while the
+The master key is a last resort. It opens artifacts, not the platform database, and it is not needed while the
 platform's own keys are available.
 
-## Install and the recovery kit
+## Install and the recovery file
 
-The documented install (`docker compose ... run --rm bootstrap`) generates the platform recovery key when neither a
-key nor a kit exists yet, and writes a 3-of-5 kit to the `recovery_kit` volume (`Encryption__PlatformRecoveryKitDirectory`
-is `/app/recovery-kit` in the compose files). The API reads `recovery-public.pem` from that directory when
-`Encryption__PlatformRecoveryPublicKeyPem` is not set; an explicitly configured PEM wins. An existing kit is never
-regenerated, because its shares are the only way to open artifacts already sealed to it.
+The bootstrap step creates the first PlatformAdmin and nothing else; it creates no recovery key. Sign in as
+PlatformAdmin, open Platform settings (Platform ayarları) and the Recovery file (Kurtarma dosyası) page, confirm your
+password and download the file. Keep the file and the code in different places, both offline and apart from the server.
+The first use creates the master key. Until then, newly encrypted artifacts have no `platform-recovery` recipient and
+the panel warns about it.
 
-Once the stack is running, copy the shares to offline media and remove them from the server:
+Renewing from the same page asks for the PlatformAdmin's current password and makes a new file and a new code for the
+same master key. The renewal is audited and raises an account security notice. The newest file and code open all
+backups, old and new. An old file with its old code still works too: renewal does not revoke an earlier pair and does
+not rotate the master key.
 
-```sh
-docker compose cp api:/app/recovery-kit ./recovery-kit
-docker compose exec api sh -c 'rm -f /app/recovery-kit/recovery-share-*.bpshare'
-docker compose exec api ls /app/recovery-kit
-```
+## Keep for disaster recovery
 
-The listing must show only `recovery-public.pem`. An earlier form of the removal command, without `sh -c`, reported success
-and removed nothing: if you used it, run the two `exec` commands on that server now.
-
-For a production deployment prefix all three commands with
-`docker compose -f deploy/docker-compose.prod.yml --env-file .env.prod` (or use the Traefik compose file). Hand each
-share to a different custodian and keep `recovery-public.pem` where the platform reads it.
-
-## Deliberate recovery kit reset
-
-The `BPSHARE2:` format is a deliberate reset, not a migration. The platform has no reader for `BPSHARE1:` shares, no
-compatibility code and no automatic conversion: an old share file is refused explicitly instead of being misread.
-Shares minted for a new RSA key also cannot recover artifacts sealed to the old key, because every artifact header
-names its recipients by key id.
-
-The reset is a procedure, not an upgrade step:
-
-1. On an isolated machine, generate the new kit with `bp-recovery generate --out-dir new-kit` and distribute the new
-   shares.
-2. Install `recovery-public.pem` where the platform reads it and, when the key version is recorded, increment
-   `Encryption__PlatformRecoveryKeyVersion`.
-3. Drill the new kit with `bp-recovery verify` against a newly written artifact.
-
-Preproduction data is disposable, so a preproduction install can reset and discard the old kit with no further work.
-
-For any artifact you retain, keep its matching old kit and the old `bp-recovery` executable that reads those shares
-until the artifact is retired: restored, re-backed up under the new key, or deleted. The new release ships a new
-`bp-recovery` that refuses old shares, so copy the old executable aside before upgrading. Owner approval is required
-before resetting any retained data, including the old shares, the old kit or the artifacts they open.
-
-Bootstrap keeps its existing behavior: it creates a kit only when neither a key nor a kit exists, writes share files
-owner-only, and returns early when a key is configured or a kit is already present. An externally configured
-`Encryption__PlatformRecoveryPublicKeyPem` wins over the kit directory.
-
-## Keep in the recovery kit
-
-- [ ] Every share (`recovery-share-N-of-M.bpshare`) with a different custodian, offline, in separate places
-- [ ] `recovery-public.pem` and the threshold and share count
+- [ ] The recovery file (`.pem`) in one place and its recovery code in another, offline, in separate places
 - [ ] Regular `pg_dump` backups of the platform database
 - [ ] The Data Protection key ring (`Secrets__DataProtection__KeysDirectory`) and its certificate (`.pfx` and password)
 - [ ] Storage connection settings and provider credentials for every storage target
@@ -91,7 +54,9 @@ owner-only, and returns early when a key is configured or a kit is already prese
 - [ ] The deployment `.env` file and the release image tag that matches the database backup
 
 Without the Data Protection ring and certificate, stored storage credentials in the database stay unreadable, even
-when the database itself is restored.
+when the database itself is restored, and the master key kept in the secret store cannot be read back. The API still
+starts and reports the platform recovery key as unavailable; new encrypted backups are refused until it is readable
+again, while existing backups still open with the recovery file and code.
 
 ## Dev stack key ring
 
@@ -99,25 +64,23 @@ The non-compose dev stack (`scripts/dev/start.sh`) keeps its Data Protection key
 (default `~/.local/share/backup-platform-dev/dp-keys`), and the certificate that encrypts it at `$BP_DEV_HOME/cert.pfx`
 with its password in `$BP_DEV_HOME/secrets.env` (mode 0600). Back these up together with a dump of the
 `backup_platform_dev` database: the ring, the certificate and the password are a set, and a database backup alone
-cannot read back any stored secret (Google Drive refresh tokens, storage credentials, database logins) when the
-ring is later lost or replaced. Nothing recreates a lost ring; affected connections are then flagged
-`reauthorizationRequired` in the UI and must be reconnected or have their credentials re-entered. Never delete
-or regenerate `$BP_DEV_HOME/dp-keys` while the dev database holds secrets sealed by it.
+cannot read back any stored secret (the master key, Google Drive refresh tokens, storage credentials, database logins)
+when the ring is later lost or replaced. Nothing recreates a lost ring; affected connections are then flagged
+`reauthorizationRequired` in the UI and must be reconnected or have their credentials re-entered, and a lost master key
+must be replaced by creating a new one when that flow is available. Never delete or regenerate `$BP_DEV_HOME/dp-keys`
+while the dev database holds secrets sealed by it.
 
 ## Drill before you need it
 
-A drill proves that the shares in the kit open a real artifact. It writes no plaintext.
+There is no separate verify tool. A drill decrypts a copy of a real artifact with only the recovery file and its code:
 
 ```sh
-bp-recovery verify --public recovery-public.pem --share recovery-share-1-of-5.bpshare \
-  --share recovery-share-3-of-5.bpshare --share recovery-share-5-of-5.bpshare \
-  --artifact customer-backup.bpe
+bp-decrypt --in customer-backup.bpe --out customer-backup.dump --recovery-file recovery-file.pem
 ```
 
-Expected output: `OK: 3 shares reconstruct recovery key <id> and open customer-backup.bpe.`
-
-Without `--artifact` the tool only checks that the shares reconstruct the configured public key. Run the drill
-after every custodian or share change, and at least once a year.
+`bp-decrypt` asks for the recovery code (or reads it from standard input); it never accepts the code as a command-line
+argument. A missing or wrong code opens nothing and says so plainly. Delete the plaintext when the drill is done. Run
+the drill after every renewal and at least once a year.
 
 ## Rebuild the platform on a new server
 
@@ -131,31 +94,28 @@ after every custodian or share change, and at least once a year.
 
 3. Put the Data Protection key ring back at `Secrets__DataProtection__KeysDirectory` and mount the same
    certificate at `Secrets__DataProtection__CertificatePath`.
-4. Restore `recovery-public.pem` into the `recovery_kit` volume, or configure the recovery public key so new backups
-   keep a platform recovery recipient:
-
-   ```sh
-   Encryption__PlatformRecoveryPublicKeyPem="$(cat recovery-public.pem)"
-   Encryption__PlatformRecoveryKeyVersion=1
-   ```
-
-5. Restore the TLS material and `.env`, point `BACKUP_PLATFORM_CONNECTION_STRING` at the restored database, and
-   start the stack.
-6. Sign in as a PlatformAdmin and check tenants, storage connections and backup history. Retry a storage
+4. Restore the TLS material and `.env`, point `BACKUP_PLATFORM_CONNECTION_STRING` at the restored database, and
+   start the stack. The restored database already holds the master key in the secret store, so new backups keep
+   their platform recovery recipient without any setting.
+5. Sign in as a PlatformAdmin and check tenants, storage connections and backup history. Retry a storage
    connection test before restoring anything.
-7. Restore customer backups from the UI, or use the offline path below when the platform keys are gone.
+6. Restore customer backups from the UI, or use the offline path below when the platform keys are gone.
 
 If the platform's wrap key or Data Protection ring is lost, the platform cannot restore encrypted artifacts by
-itself. That is when the recovery shares take over.
+itself. That is when the recovery file takes over.
 
-## Last resort: open backups offline with the recovery shares
+## Last resort: open backups offline with the recovery file
 
-The `bp-decrypt` tool needs no backend, network or database, only the artifact and either a private key or the shares.
+The `bp-decrypt` tool needs no backend, network or database, only the artifact, a recovery file and its code, or a
+tenant's own private key.
 
 ```sh
-bp-decrypt --in customer-backup.bpe --out customer-backup.dump \
-  --share recovery-share-1-of-5.bpshare --share recovery-share-3-of-5.bpshare --share recovery-share-5-of-5.bpshare
+bp-decrypt --in customer-backup.bpe --out customer-backup.dump --recovery-file recovery-file.pem
+bp-decrypt --in customer-backup.bpe --out customer-backup.dump --key tenant-private-key.pem
 ```
+
+Enter the code when asked, or pipe it on standard input (`printf '%s\n' "$CODE" | bp-decrypt ...`). Never pass the
+code as an argument: it would appear in the process list. Case, spaces and separators are ignored.
 
 Work on an isolated machine, then restore the plaintext with the engine's own tool:
 
@@ -163,23 +123,20 @@ Work on an isolated machine, then restore the plaintext with the engine's own to
 - SQL Server: `RESTORE DATABASE <target> FROM DISK = 'customer-backup.bak'`
 - File backups: unpack the archive into the original root
 
-Delete the plaintext and any temporary directory when the restore is verified. If the shares must be combined into
-one private key for a tool that needs a PEM, `bp-recovery combine --out key.pem --share ...` writes it once, warns
-on stderr, and the file must be shredded afterwards.
+Delete the plaintext and any temporary directory when the restore is verified.
 
 ## When the database and its dump are both gone
 
 The platform rows (tenants, jobs, storage settings, history) cannot be rebuilt, but the customer data can: the
-artifacts in storage plus the shares are enough.
+artifacts in storage plus the recovery file and its code are enough.
 
 1. Collect the artifacts from every storage target, keeping their relative paths: the `<scope>/...` folders under each registered central storage area root, or the SFTP, S3 or SMB replica.
 2. Each `.bpe` artifact describes itself well enough to restore without the platform. Its header lists the
-   recipient key ids, and the recovery key must be one of them (`bp-decrypt` names every recipient when the
+   recipient key ids, and the master key must be one of them (`bp-decrypt` names every recipient when the
    supplied key does not match). After decryption the engine archive carries its own header, for example the
    PostgreSQL custom-format header with the source database name.
-3. For each artifact, run `bp-decrypt` with the shares, then restore the plaintext with the engine tool as above.
-4. Rebuild the platform empty (bootstrap a PlatformAdmin), recreate tenants, enroll agents and re-add storage
-   connections, then start new backups. The old history, shares and job definitions are lost with the database.
+3. For each artifact, run `bp-decrypt` with the recovery file and code, then restore the plaintext with the engine tool as above.
+4. Rebuild the platform empty (bootstrap a PlatformAdmin), create a new recovery file and code under Platform settings, recreate tenants, enroll agents and re-add storage connections, then start new backups. The old history, shares and job definitions are lost with the database.
 
 ## After a breach: rotate the keys
 
@@ -187,23 +144,20 @@ A stolen key opens every backup sealed to it, including backups made before the 
 the stolen key from opening new backups. It does not re-seal old artifacts, so treat everything already sealed to
 the stolen key as exposed.
 
-### Platform recovery key
+### Platform master key
 
-1. On an isolated machine, run `bp-recovery generate --out-dir new-kit` and distribute the new shares.
-2. Set `Encryption__PlatformRecoveryPublicKeyPem` to the new `recovery-public.pem` and increment
-   `Encryption__PlatformRecoveryKeyVersion`, then restart the API.
-3. Every encrypted artifact written from now on names the new key id. The old shares cannot open them; the test
-   `RotatingThePlatformRecoveryKeyKeepsOldBackupsOpenableAndLocksTheStolenKeyOutOfNewOnes` proves both directions.
-4. Keep the old shares while artifacts sealed to the old key still matter: they are the only way to open them.
-   Restore those artifacts, back them up again under the new key, then destroy the old shares.
-5. Drill the new kit with `bp-recovery verify --public new-kit/recovery-public.pem --share ... --artifact <new artifact>`.
+The master key stays in the secret store on the server, and this release has no master key rotation. Renewing the
+recovery file and code does not change the key and does not revoke an old file with its old code. If the master key
+or a recovery file and its code leaked, treat every backup that names `platform-recovery` as exposed and destroy the
+leaked file and code.
 
 ### Tenant keys
 
 - **Tenant wrap key** (`POST /api/platform/tenants/{tenantId}/wrap-keys/rotate`, PlatformAdmin): the new key becomes
   Active and the previous one DecryptOnly. New artifacts seal to the new version and the old key cannot open them
   (`RotatingTheTenantWrapKeyLocksTheStolenOldKeyOutOfNewArtifacts`). Retiring the old version destroys its private
-  half, so retire only after its artifacts have expired or been restored and re-backed up.
+  half and removes it from the normal online restore and download path. It no longer removes the server's ability to
+  open those backups: the master key stays in the secret store and is a recipient of every encrypted artifact.
 - **Tenant recovery key** (`PUT /api/tenants/{tenantId}/encryption/recovery-key`, tenant administrator): replacing it
   bumps the version. Artifacts keep naming the version they were sealed to, and a stolen old key cannot open new
   ones (`ReplacingTheTenantRecoveryKeyLocksTheStolenOldKeyOutOfNewArtifacts`).
@@ -212,7 +166,9 @@ the stolen key as exposed.
 
 ## What this does not cover
 
-- The recovery key does not recover user passwords, sessions or API keys: those live in the platform database.
-- A backup with no `platform-recovery` recipient cannot be opened with the shares. Older artifacts may predate the
-  key; check the recipient list with `bp-decrypt` (it names every recipient when the supplied key does not match).
-- Shares held by one person or one place are one compromise away from being lost together.
+- The recovery file does not recover user passwords, sessions or API keys: those live in the platform database.
+- A backup with no `platform-recovery` recipient cannot be opened with the recovery file. Older artifacts may predate
+  the key, and artifacts written before the master key was created have no platform recovery recipient; check the
+  recipient list with `bp-decrypt` (it names every recipient when the supplied key does not match).
+- The master key cannot be rotated in this release, and an old recovery file with its old code keeps working after
+  renewal. Keeping a file and its code in one place makes both easy to lose or steal together.

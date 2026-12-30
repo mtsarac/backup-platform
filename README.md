@@ -37,7 +37,7 @@ Backup Platform backs up files, PostgreSQL and Microsoft SQL Server databases fr
 | Discovery | Finds PostgreSQL and SQL Server instances and verifies credentials. | Linux and Windows. |
 | Scheduling and retention | Cron schedules, overlap policies, retention and bandwidth profiles. | |
 | Replicas and restore | Replica repair, restore prechecks, verification, cancellation and error handling. | |
-| Encryption and sharing | New jobs encrypt before storage by default with platform-managed keys, and the platform recovery key opens copies offline. Shares can be created, revoked and downloaded by ticket or SFTP. | |
+| Encryption and sharing | New jobs encrypt before storage by default with platform-managed keys, and the recovery file and code open copies offline. Shares can be created, revoked and downloaded by ticket or SFTP. | |
 | Agent lifecycle | Enrollment, mTLS certificates, revocation, reinstall and signed updates. | Linux x64/arm64 and Windows x64 packages. |
 
 ## Storage
@@ -74,7 +74,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-The bootstrap account is created once. The example passwords are public and must not be reused. The HTTPS UI defaults to `https://localhost:5173`; trust a self-signed certificate only after verifying it. The bootstrap step creates the platform recovery key in `recovery_kit`; the API creates the agent mTLS issuer CA in `agent_ca` on first start. Back up `agent_ca` with the server data, copy the recovery shares out and delete them from the server as shown in [deploy/README.md](deploy/README.md#start), leaving only `recovery-public.pem`. See [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md#install-and-the-recovery-kit).
+The bootstrap account is created once. The example passwords are public and must not be reused. The HTTPS UI defaults to `https://localhost:5173`; trust a self-signed certificate only after verifying it. The bootstrap step creates the first PlatformAdmin only; the API creates the agent mTLS issuer CA in `agent_ca` on first start. Sign in as PlatformAdmin and create the recovery file and code under Platform settings as shown in [deploy/README.md](deploy/README.md#start). Back up `agent_ca` with the server data. See [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md#install-and-the-recovery-file).
 
 ### Production
 
@@ -111,13 +111,13 @@ Central storage (Managed Storage) lives on the API host. Agents upload each cent
 
 `UserAdmin` operates within its tenant. `PlatformAdmin` has platform-wide administrative access, including access to tenant operations; this is audited, not a tenant-isolation boundary against the platform operator. Tenant isolation and platform access are audited.
 
-The system supports passwords, TOTP and recovery codes, passkeys, session management and email-based password recovery. Agent identities use client certificates when mTLS is configured; enrollment keys are single-use. Backups are encrypted before storage by default with platform-managed keys, and a tenant recovery key opens the copies sealed to it offline. Protect proxy trust, signing keys, database backups, certificates, data-protection keys and provider credentials as production secrets. See [SECURITY.md](SECURITY.md). Rebuilding a lost server or opening backups with the offline recovery key is covered in [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md).
+The system supports passwords, TOTP and recovery codes, passkeys, session management and email-based password recovery. Agent identities use client certificates when mTLS is configured; enrollment keys are single-use. Backups are encrypted before storage by default with platform-managed keys, and a tenant recovery key opens the copies sealed to it offline. Protect proxy trust, signing keys, database backups, certificates, data-protection keys and provider credentials as production secrets. See [SECURITY.md](SECURITY.md). Rebuilding a lost server or opening backups offline with the recovery file and code is covered in [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md).
 
 A user can request deletion of their account from the account settings page. The account is disabled immediately, its sessions are revoked, and a background sweep deletes it 30 days later; a PlatformAdmin can cancel the request within that window. The frontend also serves a privacy page.
 
 ### Encryption and key custody
 
-Encryption is server managed. Every encrypted artifact is sealed to the tenant's wrap key, and the platform holds that key encrypted in its database. An operator who has both the stored backup files and the platform's keys can decrypt tenant backups: encryption protects copies at rest, not against the platform operator. An artifact can carry two optional recovery recipients: the platform recovery key, whose private key exists only as offline shares, and a tenant recovery key, whose private key the tenant keeps. The tenant recovery key is the customer's independent offline path and needs no running platform. A recovery key opens an artifact only when the artifact names it as a recipient. An artifact with no matching recovery recipient can be opened only with the platform's stored keys or a tenant key it was sealed to. The platform has no zero-knowledge mode.
+Encryption is server managed. Every encrypted artifact is sealed to the tenant's wrap key, and the platform holds that key encrypted in its database. An operator who has both the stored backup files and the platform's keys can decrypt tenant backups: encryption protects copies at rest, not against the platform operator. An artifact can carry two optional recovery recipients: the platform recovery key, called the master key, whose private half stays encrypted in the secret store and is handed out only inside an encrypted recovery file with its code, and a tenant recovery key, whose private key the tenant keeps. The tenant recovery key is the customer's independent offline path and needs no running platform. A recovery key opens an artifact only when the artifact names it as a recipient. An artifact with no matching recovery recipient can be opened only with the platform's stored keys or a tenant key it was sealed to. The platform has no zero-knowledge mode.
 
 ## Notifications and languages
 

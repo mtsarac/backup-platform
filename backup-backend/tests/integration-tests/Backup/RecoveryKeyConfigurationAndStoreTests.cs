@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using BackupPlatform.Api.Backups;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Identity;
@@ -7,7 +6,6 @@ using BackupPlatform.Domain.Tenancy;
 using BackupPlatform.Encryption;
 using BackupPlatform.Infrastructure.Backups;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 
 namespace BackupPlatform.IntegrationTests.Backup;
 
@@ -83,53 +81,6 @@ public sealed class RecoveryKeyConfigurationAndStoreTests(PostgreSqlFixture fixt
     {
         var pem = PublicPem(4096, out _);
         Assert.Equal("not_a_public_key", Refused(pem + "\n" + PublicPem(4096, out _)).Code);
-    }
-
-
-    private static IConfiguration Config(params (string Key, string? Value)[] values) =>
-        new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build();
-
-    [Fact]
-    public void WithoutAConfiguredKeyThereIsNoPlatformRecoveryRecipient()
-    {
-        Assert.Null(ArtifactRecoveryConfiguration.Load(Config()).PlatformRecovery);
-        Assert.Null(ArtifactRecoveryConfiguration.Load(Config((ArtifactRecoveryConfiguration.PemKey, "  "))).PlatformRecovery);
-    }
-
-    [Fact]
-    public void AConfiguredPublicKeyBecomesTheRecipientWithItsVersionAndDerivedId()
-    {
-        var pem = PublicPem(4096, out var keyId);
-
-        var key = ArtifactRecoveryConfiguration.Load(Config((ArtifactRecoveryConfiguration.PemKey, pem), (ArtifactRecoveryConfiguration.VersionKey, "4"))).PlatformRecovery!;
-
-        Assert.Equal((4, keyId), (key.Version, key.KeyId));
-        Assert.Equal(keyId, BpeKeyId.FromSpki(key.PublicKeySpki));
-    }
-
-    [Fact]
-    public void AnEnvironmentStylePemWithEscapedNewlinesIsAccepted()
-    {
-        var pem = PublicPem(4096, out var keyId).Replace("\r", "").Replace("\n", "\\n");
-
-        Assert.Equal(keyId, ArtifactRecoveryConfiguration.Load(Config((ArtifactRecoveryConfiguration.PemKey, pem))).PlatformRecovery!.KeyId);
-    }
-
-    [Fact]
-    public void AnUnusableConfiguredKeyFailsStartupWithoutTheKeyInTheMessage()
-    {
-        using var rsa = RSA.Create(4096);
-        var privatePem = rsa.ExportPkcs8PrivateKeyPem();
-
-        var privateFailure = Assert.Throws<InvalidOperationException>(() => ArtifactRecoveryConfiguration.Load(Config((ArtifactRecoveryConfiguration.PemKey, privatePem))));
-        var weakFailure = Assert.Throws<InvalidOperationException>(() => ArtifactRecoveryConfiguration.Load(Config((ArtifactRecoveryConfiguration.PemKey, PublicPem(2048, out _)))));
-        var versionFailure = Assert.Throws<InvalidOperationException>(() => ArtifactRecoveryConfiguration.Load(
-            Config((ArtifactRecoveryConfiguration.PemKey, PublicPem(4096, out _)), (ArtifactRecoveryConfiguration.VersionKey, "0"))));
-
-        Assert.Contains("private_key_rejected", privateFailure.Message);
-        Assert.Contains("too_weak", weakFailure.Message);
-        Assert.DoesNotContain(privatePem[40..100], privateFailure.Message);
-        Assert.Contains("must be at least 1", versionFailure.Message);
     }
 
 

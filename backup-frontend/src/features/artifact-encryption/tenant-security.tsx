@@ -53,14 +53,15 @@ export function TenantSecurity({ tenantId, tenantName, editable }: { tenantId: s
         {data && <>
           <SettingRow name={tx('Çalışma alanı kurtarma anahtarı')} value={data.tenantRecovery ? tx('Kurtarma anahtarı eklenmiş') : tx('Kurtarma anahtarı eklenmemiş')}
             action={canEdit && opener('recovery', tx('Değiştir'), tx('Çalışma alanı kurtarma anahtarı'))} />
-          {data.platformRecovery.configured && <SettingRow name={tx('Platform kurtarma anahtarı')} value={tx('Platform kurtarma anahtarı hazır')} />}
+          {data.platformRecovery.state === 'configured' && <SettingRow name={tx('Platform kurtarma anahtarı')} value={tx('Platform kurtarma anahtarı hazır')} />}
         </>}
       </SettingRows>
       {keys.error && <QueryState forbiddenMessage={platformOnlyMessage} isPending={false} error={keys.error} />}
       <QueryState forbiddenMessage={() => tx('Tenant kurtarma anahtarını yalnızca bu çalışma alanının üyeleri görüntüleyebilir ve yönetebilir; platform yöneticisi yetkisi bunu kapsamaz.')} isPending={encryption.isPending} error={encryption.error}>
         {data && <>
           {data.wrapKey?.state === 'Retired' && <Notice tone="warning">{tx('Şifreli yedekler için anahtar desteği gerekiyor')}</Notice>}
-          {!data.platformRecovery.configured && <Notice tone="warning">{tx('Platform kurtarma anahtarı yapılandırılmamış: yeni şifreli yedekler yalnızca uygulamanın anahtarıyla ve varsa çalışma alanının kurtarma anahtarıyla açılabilir. Uygulamanın anahtarı kaybolursa bu dosyalar açılamayabilir.')}</Notice>}
+          {data.platformRecovery.state === 'not_configured' && <Notice tone="warning">{tx('Platform kurtarma anahtarı yapılandırılmamış: yeni şifreli yedekler yalnızca uygulamanın anahtarıyla ve varsa çalışma alanının kurtarma anahtarıyla açılabilir. Uygulamanın anahtarı kaybolursa bu dosyalar açılamayabilir.')}</Notice>}
+          {data.platformRecovery.state === 'unavailable' && <Notice tone="warning">{tx('Platform kurtarma anahtarı okunamıyor; yeni şifreli yedekler reddedilir.')}</Notice>}
           <TechnicalDetails items={recoveryKeyDetails(data, true)} />
         </>}
       </QueryState>

@@ -318,6 +318,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/encryption/recovery-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["IssueRecoveryFileRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecoveryFileResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/restore-tasks/{attemptId}/artifact-key": {
         parameters: {
             query?: never;
@@ -14568,6 +14607,9 @@ export interface components {
                 [key: string]: string;
             };
         };
+        IssueRecoveryFileRequest: {
+            currentPassword?: null | string;
+        };
         JsonElement: unknown;
         LastDeliveryView: {
             status: string;
@@ -14947,13 +14989,13 @@ export interface components {
             loginIdentifier: null | string;
         };
         PlatformRecoveryResponse: {
-            configured: boolean;
+            state: string;
             keyId: null | string;
             /** Format: int32 */
             keyVersion: null | number;
         };
         PlatformRecoveryStatusResponse: {
-            configured: boolean;
+            state: string;
             keyId: null | string;
         };
         PlatformSummaryResponse: {
@@ -15137,6 +15179,12 @@ export interface components {
         };
         RecoveryCodeVerificationRequest: {
             recoveryCode?: string;
+        };
+        RecoveryFileResponse: {
+            file: string;
+            code: string;
+            keyId: string;
+            created: boolean;
         };
         RegenerateRecoveryCodesRequest: {
             currentPassword?: null | string;

@@ -8,7 +8,7 @@ export function makeWrapKey(overrides: Partial<WrapKey> = {}): WrapKey {
 
 export function makeTenantEncryption(overrides: Partial<TenantEncryption> = {}): TenantEncryption {
   return {
-    platformRecovery: { configured: true, keyId: 'b'.repeat(32), keyVersion: 1 },
+    platformRecovery: { state: 'configured', keyId: 'b'.repeat(32), keyVersion: 1 },
     tenantRecovery: null,
     wrapKey: { version: 2, keyId, state: 'Active' },
     ...overrides,

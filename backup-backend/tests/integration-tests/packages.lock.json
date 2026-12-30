@@ -760,6 +760,7 @@
         "dependencies": {
           "BackupPlatform.Contracts": "[1.0.0, )",
           "BackupPlatform.Domain": "[1.0.0, )",
+          "BackupPlatform.SecretProviders.Abstractions": "[1.0.0, )",
           "BackupPlatform.StorageProviders.Abstractions": "[1.0.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )"
         }
@@ -805,8 +806,7 @@
       "backupplatform.encryption": {
         "type": "Project",
         "dependencies": {
-          "BackupPlatform.Contracts": "[1.0.0, )",
-          "SecretSharingDotNet": "[1.2.0, )"
+          "BackupPlatform.Contracts": "[1.0.0, )"
         }
       },
       "backupplatform.identity": {
@@ -936,6 +936,12 @@
           "BackupPlatform.Contracts": "[1.0.0, )",
           "BackupPlatform.Domain": "[1.0.0, )",
           "BackupPlatform.Identity": "[1.0.0, )"
+        }
+      },
+      "bp-decrypt": {
+        "type": "Project",
+        "dependencies": {
+          "BackupPlatform.Encryption": "[1.0.0, )"
         }
       },
       "Cronos": {
@@ -1204,12 +1210,6 @@
         "dependencies": {
           "System.Drawing.Common": "8.0.34"
         }
-      },
-      "SecretSharingDotNet": {
-        "type": "CentralTransitive",
-        "requested": "[1.2.0, )",
-        "resolved": "1.2.0",
-        "contentHash": "5Y3Fwst1EYqKh7zWr/CS75T++2+JptCm/OXulvMlwqcf6w1kvodZC32ThmtYaQhkLBusnNa/JFkUxdj80Mzt7Q=="
       },
       "SMBLibrary": {
         "type": "CentralTransitive",

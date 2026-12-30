@@ -40,6 +40,7 @@ import {
   NotificationsPage,
   NotificationAdministration, PlatformNotificationTransportsPage,
   PlatformAgentSettingsPage,
+  PlatformRecoveryFilePage,
   EncryptionPage,
   SettingsLayout,
   ProfileSettingsPage,
@@ -120,6 +121,7 @@ export const platformRoutes = <>
     <Route path="notification-transports" element={<PlatformNotificationTransportsPage />} />
     <Route path="failed-deliveries" element={<NotificationAdministration />} />
     <Route path="agent-settings" element={<PlatformAgentSettingsPage />} />
+    <Route path="recovery-file" element={<PlatformRecoveryFilePage />} />
   </Route>
   <Route path="*" element={<NotFound />} />
 </>
