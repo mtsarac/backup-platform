@@ -3650,7 +3650,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "{0} (karşılanmadı)": {"tr": "{0} (karşılanmadı)", "en": "{0} (not met)"},
   "Parola kuralları": {"tr": "Parola kuralları", "en": "Password rules"},
   "En az 8 karakter": {"tr": "En az 8 karakter", "en": "At least 8 characters"},
-  "Yaygın bir parola değil": {"tr": "Yaygın bir parola değil", "en": "Not a common password"},
   "Parola gereklidir.": {"tr": "Parola gereklidir.", "en": "A password is required."},
   "Parola en az 8 karakter olmalıdır.": {"tr": "Parola en az 8 karakter olmalıdır.", "en": "Password must be at least 8 characters."},
   "Parola en fazla 1024 karakter olabilir.": {"tr": "Parola en fazla 1024 karakter olabilir.", "en": "Password can be at most 1024 characters."},

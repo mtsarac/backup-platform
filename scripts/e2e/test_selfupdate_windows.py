@@ -51,7 +51,7 @@ class WindowsUpdatePackage(unittest.TestCase):
         self.assertEqual(payload['downloadUrl'], 'https://example.invalid/api/agent/updates/packages/win-x64/0.0.1')
         from datetime import datetime
         timestamp = int(datetime.fromisoformat(payload['publishedAt']).timestamp())
-        canonical = f"win-x64:0.0.1:0.0.0:{payload['packageSha256']}:7:{payload['downloadUrl']}:{timestamp}".encode()
+        canonical = f"win-x64:0.0.1:{payload['packageSha256']}:7:{payload['downloadUrl']}:{timestamp}".encode()
         signature = base64.b64decode(manifest['signatureBase64'])
         self.assertEqual(len(signature), 64)
         key.public_key().verify(utils.encode_dss_signature(int.from_bytes(signature[:32], 'big'), int.from_bytes(signature[32:], 'big')), canonical, ec.ECDSA(hashes.SHA256()))

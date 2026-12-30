@@ -5,8 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "generate:api": "bun install --cwd codegen --frozen-lockfile && bun codegen/node_modules/.bin/openapi-typescript ../backup-backend/openapi/BackupPlatform.Api.json -o src/lib/api/generated.ts && bun scripts/generate-api-contract.ts",
-    "generate:contract": "bun scripts/generate-api-contract.ts",
+    "generate:api": "bun install --cwd codegen --frozen-lockfile && bun codegen/node_modules/.bin/openapi-typescript ../backup-backend/openapi/BackupPlatform.Api.json -o src/lib/api/generated.ts",
     "typecheck": "tsc -b",
     "build": "tsc -b && vite build && bun scripts/check-icon-versions.ts && bun scripts/check-bundle-size.mjs",
     "lint": "oxlint",
@@ -22,7 +21,7 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "ky": "^2.3.0",
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.8",
@@ -37,15 +36,15 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "axe-core": "^4.14.1",
     "jsdom": "^31.3.0",
-    "oxlint": "^1.98.0",
+    "oxlint": "^1.99.0",
     "playwright-core": "^1.66.1",
     "shadcn": "^4.24.1",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.1.2",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }

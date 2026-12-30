@@ -58,17 +58,30 @@ describe('SecurityPage', () => {
     expect(await screen.findByText('Şifreniz değiştirildi.')).toBeInTheDocument()
   })
 
-  it('marks a common password as not meeting the rule and refuses a mismatched confirmation', async () => {
-    apiMock.mockImplementation(async (path: string) => path === 'auth/security' ? { hasTotp: false, remainingRecoveryCodes: 0 } : {})
+  it('shows a common password refusal at the field and refuses a mismatched confirmation', async () => {
+    apiMock.mockImplementation(async (path: string) => {
+      if (path === 'auth/security') return { hasTotp: false, remainingRecoveryCodes: 0 }
+      if (path === 'auth/change-password') throw new client.ApiError(400, { error: 'password_common_or_breached' })
+      return {}
+    })
     mount()
     await screen.findByRole('heading', { name: 'Güvenlik ayarları' })
     await openPassword()
+    await userEvent.type(screen.getByLabelText(/^Mevcut şifre/), 'old-password')
     await userEvent.type(screen.getByLabelText(/^Yeni şifre$/), 'password')
-    expect(screen.getByRole('listitem', { name: 'Yaygın bir parola değil (karşılanmadı)' })).toBeInTheDocument()
+    expect(screen.queryByRole('listitem', { name: /Yaygın bir parola değil/ })).not.toBeInTheDocument()
     await userEvent.type(screen.getByLabelText(/^Yeni şifre \(tekrar\)/), 'different')
     expect(screen.getByText('Yeni şifreler eşleşmiyor.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Şifreyi değiştir' })).toBeDisabled()
-    expect(apiMock).not.toHaveBeenCalledWith('auth/change-password', expect.anything())
+    await userEvent.clear(screen.getByLabelText(/^Yeni şifre \(tekrar\)/))
+    await userEvent.type(screen.getByLabelText(/^Yeni şifre \(tekrar\)/), 'password')
+    await userEvent.click(screen.getByRole('button', { name: 'Şifreyi değiştir' }))
+    const field = screen.getByLabelText(/^Yeni şifre$/)
+    expect(await screen.findByText(/çok yaygın veya sızdırılmış/)).toBeInTheDocument()
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    await userEvent.type(field, 'x')
+    expect(screen.queryByText(/çok yaygın veya sızdırılmış/)).not.toBeInTheDocument()
+    expect(field).not.toHaveAttribute('aria-invalid', 'true')
   })
 
   it('says email recovery is unavailable when the account has no email', async () => {
@@ -359,21 +372,23 @@ describe('SecurityPage', () => {
     expect(await screen.findByText('Şifreniz değiştirildi.')).toBeInTheDocument()
   })
 
-  it('shows a wrong current password error on the password card', async () => {
+  it('shows a wrong current password error at the current password field', async () => {
     setViewportWidth(1023)
     apiMock.mockImplementation(async (path) => {
       if (path === 'auth/security') return { hasTotp: false, remainingRecoveryCodes: 0 }
-      if (path === 'auth/change-password') throw new client.ApiError(400, { error: 'current_password_incorrect' })
+      if (path === 'auth/change-password') throw new client.ApiError(400, { error: 'invalid_password' })
       return {}
     })
     mount()
     await screen.findByRole('heading', { name: 'Güvenlik ayarları' })
     await openPassword()
-    await userEvent.type(screen.getByLabelText(/^Mevcut şifre/), 'wrong-password')
+    const current = screen.getByLabelText(/^Mevcut şifre/)
+    await userEvent.type(current, 'wrong-password')
     await userEvent.type(screen.getByLabelText(/^Yeni şifre$/), 'a-strong-password')
     await userEvent.type(screen.getByLabelText(/^Yeni şifre \(tekrar\)/), 'a-strong-password')
     await userEvent.click(screen.getByRole('button', { name: 'Şifreyi değiştir' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Mevcut şifreniz hatalı.')
+    expect(await screen.findByText('Parola geçersiz.')).toBeInTheDocument()
+    expect(current).toHaveAttribute('aria-invalid', 'true')
   })
 
   it('asks before "back" throws away a typed password', async () => {

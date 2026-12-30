@@ -11,22 +11,19 @@ function Harness({ showRules = true, error }: { showRules?: boolean; error?: str
 }
 
 describe('PasswordField', () => {
-  it('ticks the length rule live and flags a common password', async () => {
+  it('ticks the length rule live and has no common password mark', async () => {
     render(<Harness />)
     const input = screen.getByLabelText(/Yeni şifre/)
     expect(screen.getByText('En az 8 karakter')).toBeInTheDocument()
-    expect(screen.getByText('Yaygın bir parola değil')).toBeInTheDocument()
+    expect(screen.queryByText('Yaygın bir parola değil')).not.toBeInTheDocument()
     await userEvent.type(input, 'kisa')
     expect(screen.getByRole('listitem', { name: /En az 8 karakter \(karşılanmadı\)$/ })).toBeInTheDocument()
-    expect(screen.getByRole('listitem', { name: /Yaygın bir parola değil \(karşılandı\)$/ })).toBeInTheDocument()
     await userEvent.clear(input)
     await userEvent.type(input, 'password')
     expect(screen.getByRole('listitem', { name: /En az 8 karakter \(karşılandı\)$/ })).toBeInTheDocument()
-    expect(screen.getByRole('listitem', { name: /Yaygın bir parola değil \(karşılanmadı\)$/ })).toBeInTheDocument()
     await userEvent.clear(input)
-    await userEvent.type(input, 'passwordx')
-    expect(screen.getByRole('listitem', { name: /En az 8 karakter \(karşılandı\)$/ })).toBeInTheDocument()
-    expect(screen.getByRole('listitem', { name: /Yaygın bir parola değil \(karşılandı\)$/ })).toBeInTheDocument()
+    await userEvent.type(input, '  kisa  ')
+    expect(screen.getByRole('listitem', { name: /En az 8 karakter \(karşılanmadı\)$/ })).toBeInTheDocument()
   })
 
   it('shows and hides the value', async () => {
