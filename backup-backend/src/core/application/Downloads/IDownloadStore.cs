@@ -40,7 +40,6 @@ public interface IDownloadPlatformStore
 public interface IAgentDownloadSource
 {
     Task<string?> GetUnavailableReasonAsync(TenantId tenantId, BackupReplica replica, CancellationToken cancellationToken);
-    Task<Stream> OpenReadAsync(DownloadSession session, CancellationToken cancellationToken);
     Task ReleaseAsync(Guid sessionId, CancellationToken cancellationToken);
     Task<Guid?> SelectAgentAsync(TenantId tenantId, BackupReplica replica, CancellationToken cancellationToken) => Task.FromResult(replica.OwningAgentId);
 }

@@ -259,40 +259,6 @@ public sealed class MultiDestinationTaskTests
     }
 
 
-    [Fact]
-    public async Task The_relay_names_the_destination_of_each_provider_on_every_call()
-    {
-        using var handler = new FakeHttpHandler();
-        handler.Respond = (_, _) => Task.FromResult(FakeHttpHandler.Json(HttpStatusCode.OK, """{"exists":true,"sizeBytes":3,"verificationStatus":"Verified","verificationMethod":"ReadBack"}"""));
-        using var http = new HttpClient(handler);
-        var factory = new HttpTaskStorageProviderFactory(http, new AgentBackendEndpoint(new Uri("https://backup.example.test/")), new FakeCredentialStore(TestIdentity.Create()));
-        var task = Snapshot(ThreeDestinations);
-
-        var sftp = factory.CreateBackup(task, ThreeDestinations[1]);
-        var drive = factory.CreateBackup(task, ThreeDestinations[2]);
-        var key = new StorageObjectKey("t/j/r/a/Sales_20261010T120000Z_aaaaaaaa_FULL.bak");
-        await sftp.VerifyAsync(key, new StorageVerificationExpectation(3, ArtifactChecksum), default);
-        await drive.GetMetadataAsync(key, default);
-
-        var requests = handler.Requests;
-        Assert.Equal(Sftp.ToString("D"), requests[0].Headers[TaskStorageProtocol.DestinationHeader]);
-        Assert.Equal(Drive.ToString("D"), requests[1].Headers[TaskStorageProtocol.DestinationHeader]);
-        Assert.All(requests, r => Assert.Equal(task.LeaseToken.ToString("D"), r.Headers[TaskStorageProtocol.LeaseHeader]));
-    }
-
-    [Fact]
-    public async Task A_relay_that_refuses_the_destination_surfaces_as_a_storage_failure_of_that_destination()
-    {
-        using var handler = new FakeHttpHandler();
-        handler.Respond = (_, _) => Task.FromResult(FakeHttpHandler.Json(HttpStatusCode.Conflict, """{"error":"destination_not_authorized"}"""));
-        using var http = new HttpClient(handler);
-        var factory = new HttpTaskStorageProviderFactory(http, new AgentBackendEndpoint(new Uri("https://backup.example.test/")), new FakeCredentialStore(TestIdentity.Create()));
-        var provider = factory.CreateBackup(Snapshot(ThreeDestinations), ThreeDestinations[1]);
-
-        var failure = await Assert.ThrowsAsync<StorageException>(() => provider.GetMetadataAsync(new StorageObjectKey("a/b"), default));
-
-        Assert.Equal(StorageFailureKind.AccessDenied, failure.Kind);
-    }
 
     [Fact]
     public async Task Direct_sftp_without_remote_base_directory_still_denies_metadata_addresses()

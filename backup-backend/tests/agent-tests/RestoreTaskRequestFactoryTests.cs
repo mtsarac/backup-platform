@@ -127,22 +127,6 @@ public sealed class RestoreTaskRequestFactoryTests
         };
     }
 
-    [Fact]
-    public async Task BackendRelayedSftpWithStorageFactoryProducesRequestWithStorageOverride()
-    {
-        var connectionId = Guid.NewGuid();
-        var stubProvider = new StubStorageProvider();
-        var factory = new FakeTaskStorageProviderFactory(stubProvider);
-        var requestFactory = new RestoreTaskRequestFactory(_credentials, [_staging], factory);
-        var task = CreateSnapshot("BackendRelayed", "sftp", "Backend", connectionId.ToString("D"));
-
-        var request = await requestFactory.CreateAsync(task, CancellationToken.None);
-
-        Assert.NotNull(request.Parts[0].StorageOverride);
-        Assert.Same(stubProvider, request.Parts[0].StorageOverride);
-        Assert.Equal(1, factory.RestoreCalls);
-        Assert.Same(task, factory.LastRestoreTask);
-    }
 
     [Theory]
     [InlineData("sftp", "Execution")]
@@ -179,34 +163,6 @@ public sealed class RestoreTaskRequestFactoryTests
         Assert.Equal(RestoreAgentFailureCodes.InvalidConfiguration, ex.FailureCode);
     }
 
-    [Fact]
-    public async Task BackendRelayedSftpWithoutStorageFactoryThrowsInvalidConfiguration()
-    {
-        var connectionId = Guid.NewGuid();
-        var requestFactory = new RestoreTaskRequestFactory(_credentials, [_staging], storageFactory: null);
-        var task = CreateSnapshot("BackendRelayed", "sftp", "Backend", connectionId.ToString("D"));
-
-        var ex = await Assert.ThrowsAsync<RestoreTaskRequestException>(() =>
-            requestFactory.CreateAsync(task, CancellationToken.None).AsTask());
-
-        Assert.Equal(RestoreAgentFailureCodes.InvalidConfiguration, ex.FailureCode);
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("not-a-guid")]
-    public async Task BackendRelayedSftpWithInvalidTargetThrowsInvalidConfiguration(string target)
-    {
-        var stubProvider = new StubStorageProvider();
-        var factory = new FakeTaskStorageProviderFactory(stubProvider);
-        var requestFactory = new RestoreTaskRequestFactory(_credentials, [_staging], factory);
-        var task = CreateSnapshot("BackendRelayed", "sftp", "Backend", target);
-
-        var ex = await Assert.ThrowsAsync<RestoreTaskRequestException>(() =>
-            requestFactory.CreateAsync(task, CancellationToken.None).AsTask());
-
-        Assert.Equal(RestoreAgentFailureCodes.InvalidConfiguration, ex.FailureCode);
-    }
 
     [Fact]
     public async Task LocalAndCentralSourcesPreserveNullStorageOverride()

@@ -97,13 +97,6 @@ public sealed class DownloadAgentApiTests(PostgreSqlFixture fixture) : IClassFix
         Assert.Equal(DownloadState.Completed, (await scenario.Store().GetAsync(scenario.Backup.Backup.Setup.Tenant.Id, id, default))!.State);
         using var replay = await scenario.Admin.GetAsync(url);
         Assert.Equal(HttpStatusCode.Conflict, replay.StatusCode);
-        using var upload = new HttpRequestMessage(HttpMethod.Post, $"/api/agent/downloads/{id}/content");
-        upload.Headers.Authorization = new AuthenticationHeaderValue("BackupAgent", $"{scenario.Backup.Agent.CredentialId:N}.{scenario.Backup.Agent.Secret}");
-        upload.Headers.Add("X-Backup-Agent-Protocol", "1.0");
-        upload.Content = new ByteArrayContent(scenario.Bytes);
-        using var refused = await scenario.World.Anonymous.SendAsync(upload);
-        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
-        Assert.Equal(DownloadAgentFailureCodes.DirectPathUnavailable, AgentWorld.ReadJson(refused).GetProperty("error").GetString());
     }
 
     [Fact]

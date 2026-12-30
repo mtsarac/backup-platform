@@ -3244,7 +3244,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Kaynak dosyaya erişilemedi.": {"tr":"Kaynak dosyaya erişilemedi.","en":"The source file could not be accessed."},
   "Bu depolama için henüz kapasite ölçümü yok.": {"tr":"Bu depolama için henüz kapasite ölçümü yok.","en":"There is no capacity measurement for this storage yet."},
   "Bu depolama türü yedekleme bilgisayarından aktarımı desteklemiyor.": {"tr":"Bu depolama türü yedekleme bilgisayarından aktarımı desteklemiyor.","en":"This storage type does not support transfer from the backup computer."},
-  "Bu hedef için yedekleme bilgisayarından doğrudan aktarım gerekir.": {"tr":"Bu hedef için yedekleme bilgisayarından doğrudan aktarım gerekir.","en":"This destination requires direct transfer from the backup computer."},
   "Yedekleme denemesi henüz bitmedi.": {"tr":"Yedekleme denemesi henüz bitmedi.","en":"The backup attempt has not finished yet."},
   "Paylaşım bulunamadı.": {"tr":"Paylaşım bulunamadı.","en":"The share was not found."},
   "Paylaşımın süresi dolmuş.": {"tr":"Paylaşımın süresi dolmuş.","en":"The share has expired."},

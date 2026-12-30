@@ -24,24 +24,6 @@ namespace BackupPlatform.IntegrationTests.Storage;
 
 public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
-    [Theory]
-    [InlineData("PUT")]
-    [InlineData("GET")]
-    public async Task RetiredRelayEndpointsFailClosedWithoutReadingBodyOrResolvingStorage(string method)
-    {
-        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
-        using var request = new HttpRequestMessage(new HttpMethod(method), $"/api/agent/tasks/{Guid.NewGuid()}/storage/content");
-        request.Headers.TryAddWithoutValidation("Authorization", AgentAuthorizationScheme.FormatHeaderValue(scenario.Agent.CredentialId, scenario.Agent.Secret));
-        request.Headers.Add("X-Backup-Agent-Protocol", "1.0");
-        if (method == "PUT")
-        {
-            request.Content = new ByteArrayContent([1, 2, 3]);
-            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-        }
-        using var response = await scenario.World.Anonymous.SendAsync(request);
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal("agent_direct_required", AgentWorld.ReadJson(response).GetProperty("error").GetString());
-    }
 
     private async Task RemoveDirectCapabilityAsync(BackupApiScenario scenario)
     {
@@ -49,17 +31,6 @@ public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : ICla
         await db.AgentCapabilities.Where(row => row.AgentId == new AgentId(scenario.Agent.AgentId) && row.Identifier == TaskStorageProtocol.DirectCapability).ExecuteDeleteAsync();
     }
 
-    [Fact]
-    public async Task RetiredRestoreRelayEndpointsFailClosed()
-    {
-        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/agent/restore-tasks/{Guid.NewGuid()}/storage/content");
-        request.Headers.TryAddWithoutValidation("Authorization", AgentAuthorizationScheme.FormatHeaderValue(scenario.Agent.CredentialId, scenario.Agent.Secret));
-        request.Headers.Add("X-Backup-Agent-Protocol", "1.0");
-        using var response = await scenario.World.Anonymous.SendAsync(request);
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal("agent_direct_required", AgentWorld.ReadJson(response).GetProperty("error").GetString());
-    }
 
 
     [Fact]

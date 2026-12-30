@@ -147,14 +147,9 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
             Stream? stream = null;
             try
             {
-                if (candidate.ExecutionLocation == BackupStorageExecutionLocation.Agent)
-                    stream = await agentSource.OpenReadAsync(session, cancellationToken);
-                else
-                {
-                    var provider = storage.Resolve(session.TenantId, session.StorageProvider, session.StorageTarget);
-                    if (provider is null || !provider.Capabilities.Supports(StorageCapabilityIds.Read)) continue;
-                    stream = await provider.OpenReadAsync(new StorageObjectKey(session.Key), cancellationToken);
-                }
+                var provider = storage.Resolve(session.TenantId, session.StorageProvider, session.StorageTarget);
+                if (provider is null || !provider.Capabilities.Supports(StorageCapabilityIds.Read)) continue;
+                stream = await provider.OpenReadAsync(new StorageObjectKey(session.Key), cancellationToken);
                 if (verifyFull && stream.CanSeek) await VerifyAsync(stream, session, cancellationToken);
                 return (stream, session);
             }
