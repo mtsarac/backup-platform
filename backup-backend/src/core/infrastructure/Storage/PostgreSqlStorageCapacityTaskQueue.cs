@@ -136,7 +136,8 @@ public sealed class PostgreSqlStorageCapacityTaskQueue(DbContextOptions<Platform
         if (connectionId is null) return BackupMutationResult.NotFound;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await LockAsync(db, identity.TenantId, connectionId.Value, cancellationToken);
-        var task = await db.StorageCapacityTasks.SingleAsync(t => t.Id == taskId && t.TenantId == identity.TenantId, cancellationToken);
+        var task = await db.StorageCapacityTasks.SingleOrDefaultAsync(t => t.Id == taskId && t.TenantId == identity.TenantId, cancellationToken);
+        if (task is null) return BackupMutationResult.NotFound;
         if (request.Result is null) return BackupMutationResult.Conflict;
         var result = request.Result with { ErrorMessage = null };
         if (task.AgentId != identity.AgentId.Value || task.LeaseToken != request.LeaseToken || request.LeaseToken == Guid.Empty

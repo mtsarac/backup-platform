@@ -160,6 +160,40 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
     }
 
     [Fact]
+    public async Task Saving_a_snapshot_prunes_only_capacity_rounds_entirely_outside_the_replay_window()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture, configureServices: services =>
+        {
+            services.RemoveAll<IGoogleDriveCapacityClient>();
+            services.AddSingleton<IGoogleDriveCapacityClient>(new FakeGoogleDriveCapacityClient(100, 10, 90));
+        });
+        var setup = await world.CreateTenantAsync();
+        var first = await world.EnrollAsync(setup);
+        var second = await world.EnrollAsync(setup, installationId: Guid.NewGuid());
+        var connectionId = await AddConnectionAsync(world, setup, StorageProviderTypes.GoogleDrive, new() { ["folderId"] = "folder-123" });
+        var now = world.Clock.GetUtcNow();
+        var old = new StorageCapacityTask(setup.Tenant.Id, connectionId, first.AgentId, now.AddDays(-32));
+        old.Complete(now.AddDays(-31), null);
+        var recent = new StorageCapacityTask(setup.Tenant.Id, connectionId, first.AgentId, now.AddDays(-31));
+        recent.Complete(now.AddDays(-30).AddSeconds(1), null);
+        var early = new StorageCapacityTask(setup.Tenant.Id, connectionId, first.AgentId, now.AddDays(-32));
+        early.Complete(now.AddDays(-31), null);
+        var unfinished = new StorageCapacityTask(setup.Tenant.Id, connectionId, second.AgentId, now.AddDays(-32), early.RoundId);
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            db.StorageCapacityTasks.AddRange(old, recent, early, unfinished);
+            await db.SaveChangesAsync();
+        }
+
+        using var probe = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
+        Assert.Equal(HttpStatusCode.OK, probe.StatusCode);
+
+        await using var check = fixture.CreatePlatformContext();
+        var kept = await check.StorageCapacityTasks.Where(task => task.ConnectionId == connectionId).Select(task => task.Id).ToListAsync();
+        Assert.Equal(new[] { recent.Id, early.Id, unfinished.Id }.Order(), kept.Order());
+    }
+
+    [Fact]
     public async Task PruningNeverRemovesTheOnlyMeasuredSnapshotWhenTheLatestProbeFailed()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
