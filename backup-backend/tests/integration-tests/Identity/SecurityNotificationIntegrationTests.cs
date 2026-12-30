@@ -235,19 +235,4 @@ public sealed class SecurityNotificationIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal(20, mailer.Notices.Count);
         Assert.Equal(0, handled);
     }
-
-    [Fact]
-    public async Task SecurityCategory_CannotBeSelectedOrDisabledInATenantPolicy()
-    {
-        var (world, _) = await CreateWorldAsync();
-        await using var _1 = world;
-        var setup = await world.CreateTenantAsync();
-        using var response = await setup.Admin.SendAsync(HttpMethod.Put, $"/api/tenants/{setup.Tenant.Id.Value}/notifications/policy",
-            new { enabled = false, eventTypes = new[] { NotificationEventTypes.SecurityPasswordChanged }, minimumSeverity = "critical" });
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-
-        var now = world.Clock.GetUtcNow();
-        await WithStoreAsync(world, store => store.ChangePasswordAsync(setup.Account.UserId, "another-hash", Guid.Empty, now, default));
-        Assert.Contains(NotificationEventTypes.SecurityPasswordChanged, await TypesForAsync(setup.Account.UserId));
-    }
 }

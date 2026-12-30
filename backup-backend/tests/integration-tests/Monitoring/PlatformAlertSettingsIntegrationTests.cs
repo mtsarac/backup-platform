@@ -1,8 +1,6 @@
 using System.Net;
-using System.Text.Json;
 using BackupPlatform.Api.Backups;
 using BackupPlatform.Api.Monitoring;
-using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,7 +10,6 @@ namespace BackupPlatform.IntegrationTests.Monitoring;
 
 public sealed class PlatformAlertSettingsIntegrationTests
 {
-    private const string SettingsPath = "/api/platform/alert-settings";
     private const string StatusPath = "/api/platform/system-status";
 
     private static async Task<(PostgreSqlFixture Fixture, AgentWorld World, Account Account, BrowserSession Admin)> IsolatedWorldAsync(
@@ -23,50 +20,6 @@ public sealed class PlatformAlertSettingsIntegrationTests
         var world = await AgentWorld.CreateAsync(isolated, configureServices: configure);
         var account = await world.SeedUserAsync(platformAdmin: true);
         return (isolated, world, account, await world.SignInAsync(account));
-    }
-
-    [Fact]
-    public async Task A_platform_admin_reads_and_changes_alert_settings_and_the_change_is_audited()
-    {
-        var (isolated, world, account, admin) = await IsolatedWorldAsync();
-        await using var _ = isolated;
-        await using var __ = world;
-
-        using (var initial = await admin.GetAsync(SettingsPath))
-        {
-            Assert.Equal(HttpStatusCode.OK, initial.StatusCode);
-            var document = AgentWorld.ReadJson(initial);
-            Assert.Equal((24, 20, true), (document.GetProperty("reminderHours").GetInt32(),
-                document.GetProperty("hourlyCap").GetInt32(), document.GetProperty("recoveryNotificationsEnabled").GetBoolean()));
-        }
-
-        using (var changed = await admin.SendAsync(HttpMethod.Put, SettingsPath,
-            new { reminderHours = 6, hourlyCap = 5, recoveryNotificationsEnabled = false }))
-        {
-            Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
-            var document = AgentWorld.ReadJson(changed);
-            Assert.Equal((6, 5, false), (document.GetProperty("reminderHours").GetInt32(),
-                document.GetProperty("hourlyCap").GetInt32(), document.GetProperty("recoveryNotificationsEnabled").GetBoolean()));
-        }
-
-        await using (var context = isolated.CreatePlatformContext())
-        {
-            var audit = Assert.Single(await context.AuditEvents.AsNoTracking()
-                .Where(item => item.Action == "platform_alert_settings.changed").ToListAsync());
-            Assert.Equal((AuditActorKind.PlatformAdmin, account.UserId), (audit.ActorKind, audit.ActorUserId));
-            Assert.Contains("hourlyCap", audit.DetailsJson);
-        }
-
-        using (var invalid = await admin.SendAsync(HttpMethod.Put, SettingsPath, new { reminderHours = -1 }))
-        {
-            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
-        }
-
-        var setup = await world.CreateTenantAsync();
-        using (var forbidden = await setup.Admin.GetAsync(SettingsPath))
-        {
-            Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
-        }
     }
 
     [Fact]

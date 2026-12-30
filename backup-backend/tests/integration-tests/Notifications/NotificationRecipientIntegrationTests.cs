@@ -77,7 +77,7 @@ public sealed class NotificationRecipientIntegrationTests : IAsyncLifetime
     public async Task An_alert_skips_an_unconfirmed_address_and_goes_out_once_it_confirms()
     {
         var tenant = await TenantAsync();
-        await _world.EnableAsync(tenant, [NotificationEventTypes.AgentOffline], kinds: ["email"]);
+        await _world.EnableAsync(tenant);
         var channel = await _world.AddEmailAsync(tenant, confirm: false);
         var engine = _world.Engine(new FixedSource(_world.Clock.GetUtcNow));
 

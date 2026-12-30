@@ -1,11 +1,8 @@
 using System.Net;
 using System.Text.Json;
-using BackupPlatform.Contracts.Flags;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Domain.Tenancy;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace BackupPlatform.IntegrationTests.Notifications;
 
@@ -44,7 +41,7 @@ public sealed class NotificationApiIntegrationTests : IAsyncLifetime
         using var channels = await admin.GetAsync(Notifications(setup) + "/channels");
         using var deliveries = await admin.GetAsync(Notifications(setup) + "/deliveries");
         using var create = await admin.SendAsync(HttpMethod.Post, Notifications(setup) + "/channels", new { kind = "email", name = "Ops", target = "ops@example.com" });
-        using var put = await admin.SendAsync(HttpMethod.Put, Notifications(setup) + "/policy", new { enabled = false, eventTypes = new[] { "backup_failed" }, minimumSeverity = "warning", channelKinds = new[] { "email" }, recoveryNotifications = true, staleAfterHours = 48, agentOfflineAfterMinutes = 15, reminderIntervalHours = 24, maxNotificationsPerHour = 30 });
+        using var put = await admin.SendAsync(HttpMethod.Put, Notifications(setup) + "/policy", new { enabled = false, recoveryNotifications = true });
 
         Assert.Equal(HttpStatusCode.OK, policy.StatusCode);
         Assert.Equal(HttpStatusCode.OK, channels.StatusCode);
@@ -214,7 +211,7 @@ public sealed class NotificationApiIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_policy_defaults_to_on_round_trips_and_rejects_values_outside_the_contract()
+    public async Task The_policy_defaults_to_on_and_round_trips_the_two_switches()
     {
         var (world, setup) = await CreateAsync();
         await using var _ = world;
@@ -222,60 +219,14 @@ public sealed class NotificationApiIntegrationTests : IAsyncLifetime
 
         var initial = await ReadAsync(await setup.Admin.GetAsync(path), HttpStatusCode.OK);
         Assert.True(initial.GetProperty("enabled").GetBoolean());
-        Assert.Equal(NotificationEventTypes.Selectable.Count, initial.GetProperty("eventTypes").GetArrayLength());
-        Assert.Equal((48, 15, 24, 30), (initial.GetProperty("staleAfterHours").GetInt32(), initial.GetProperty("agentOfflineAfterMinutes").GetInt32(),
-            initial.GetProperty("reminderIntervalHours").GetInt32(), initial.GetProperty("maxNotificationsPerHour").GetInt32()));
+        Assert.True(initial.GetProperty("recoveryNotifications").GetBoolean());
         Assert.False(initial.GetProperty("transports").GetProperty("email").GetProperty("available").GetBoolean());
         Assert.Equal(JsonValueKind.Null, initial.GetProperty("updatedAt").ValueKind);
 
-        var body = new { enabled = true, eventTypes = new[] { "agent_offline", "quota_critical" }, minimumSeverity = "critical", channelKinds = new[] { "email" }, recoveryNotifications = false, staleAfterHours = 24, agentOfflineAfterMinutes = 30, reminderIntervalHours = 0, maxNotificationsPerHour = 10 };
-        var saved = await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, body), HttpStatusCode.OK);
+        var saved = await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, new { enabled = true, recoveryNotifications = false }), HttpStatusCode.OK);
         Assert.True(saved.GetProperty("enabled").GetBoolean());
-        Assert.Equal("critical", saved.GetProperty("minimumSeverity").GetString());
-        Assert.Equal(["agent_offline", "quota_critical"], saved.GetProperty("eventTypes").EnumerateArray().Select(item => item.GetString()));
+        Assert.False(saved.GetProperty("recoveryNotifications").GetBoolean());
         Assert.Equal(JsonValueKind.String, saved.GetProperty("updatedAt").ValueKind);
-
-        foreach (var (field, bad) in new (string, object)[]
-        {
-            ("staleAfterHours", new { body.enabled, body.eventTypes, body.minimumSeverity, body.channelKinds, body.recoveryNotifications, staleAfterHours = 0, body.agentOfflineAfterMinutes, body.reminderIntervalHours, body.maxNotificationsPerHour }),
-            ("eventTypes", new { body.enabled, eventTypes = new[] { "nope" }, body.minimumSeverity, body.channelKinds, body.recoveryNotifications, body.staleAfterHours, body.agentOfflineAfterMinutes, body.reminderIntervalHours, body.maxNotificationsPerHour }),
-            ("minimumSeverity", new { body.enabled, body.eventTypes, minimumSeverity = "urgent", body.channelKinds, body.recoveryNotifications, body.staleAfterHours, body.agentOfflineAfterMinutes, body.reminderIntervalHours, body.maxNotificationsPerHour })
-        })
-        {
-            var error = await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, bad), HttpStatusCode.BadRequest);
-            Assert.Equal(field, error.GetProperty("field").GetString());
-        }
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task A_policy_save_changes_only_what_it_sends_and_keeps_what_the_screen_cannot_show(bool featuresOnAtSave)
-    {
-        var enabled = true;
-        var world = await AgentWorld.CreateAsync(fixture, configureServices: services =>
-        {
-            services.RemoveAll<FeatureFlags>();
-            services.AddSingleton(new FeatureFlags(key => key is "sms" ? enabled : true));
-        });
-        await using var _ = world;
-        var setup = await world.CreateTenantAsync();
-        var path = Notifications(setup) + "/policy";
-        await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, new { eventTypes = new[] { "backup_failed" }, minimumSeverity = "critical", channelKinds = new[] { "email", "sms" }, staleAfterHours = 12, agentOfflineAfterMinutes = 30, reminderIntervalHours = 0, maxNotificationsPerHour = 5 }), HttpStatusCode.OK);
-
-        enabled = featuresOnAtSave;
-        await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, new { recoveryNotifications = false }), HttpStatusCode.OK);
-        await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, new { eventTypes = new[] { "backup_failed" }, channelKinds = new[] { "email" } }), HttpStatusCode.OK);
-        enabled = true;
-        var stored = await ReadAsync(await setup.Admin.GetAsync(path), HttpStatusCode.OK);
-
-        string[] List(string name) => stored.GetProperty(name).EnumerateArray().Select(item => item.GetString()!).ToArray();
-        Assert.Equal(["backup_failed"], List("eventTypes"));
-        Assert.Equal(featuresOnAtSave ? ["email"] : ["email", "sms"], List("channelKinds"));
-        Assert.False(stored.GetProperty("recoveryNotifications").GetBoolean());
-        Assert.Equal("critical", stored.GetProperty("minimumSeverity").GetString());
-        Assert.Equal((12, 30, 0, 5), (stored.GetProperty("staleAfterHours").GetInt32(), stored.GetProperty("agentOfflineAfterMinutes").GetInt32(),
-            stored.GetProperty("reminderIntervalHours").GetInt32(), stored.GetProperty("maxNotificationsPerHour").GetInt32()));
     }
 
     [Fact]

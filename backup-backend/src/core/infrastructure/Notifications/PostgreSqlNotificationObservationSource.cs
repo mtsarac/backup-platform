@@ -23,7 +23,7 @@ public sealed class PostgreSqlNotificationObservationSource(
     public async Task<IReadOnlyList<ObservationSet>> CollectAsync(NotificationPolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var sets = new List<ObservationSet>();
-        foreach (var type in policy.EventTypes)
+        foreach (var type in NotificationEventTypes.Selectable)
         {
             try
             {
@@ -146,7 +146,7 @@ public sealed class PostgreSqlNotificationObservationSource(
     private async Task<IReadOnlyList<NotificationObservation>> StaleJobsAsync(NotificationPolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        var threshold = TimeSpan.FromHours(policy.StaleAfterHours);
+        var threshold = TimeSpan.FromHours(NotificationPolicy.DefaultStaleAfterHours);
         var jobs = await context.BackupJobs.AsNoTracking().Where(job => job.TenantId == policy.TenantId && job.Enabled)
             .Select(job => new { job.Id, job.Name, job.CreatedAt }).ToListAsync(cancellationToken);
         var lastSuccess = await context.BackupRuns.AsNoTracking().Where(run => run.TenantId == policy.TenantId && run.Status == BackupStatus.Succeeded)
@@ -166,7 +166,7 @@ public sealed class PostgreSqlNotificationObservationSource(
     private async Task<IReadOnlyList<NotificationObservation>> OfflineAgentsAsync(NotificationPolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        var threshold = TimeSpan.FromMinutes(policy.AgentOfflineAfterMinutes) is var configured && configured > connectivity.OfflineTimeout ? configured : connectivity.OfflineTimeout;
+        var threshold = TimeSpan.FromMinutes(NotificationPolicy.DefaultAgentOfflineAfterMinutes) is var configured && configured > connectivity.OfflineTimeout ? configured : connectivity.OfflineTimeout;
         var cutoff = now - threshold;
         var seen = await context.AgentConnectivity.AsNoTracking().Where(record => record.TenantId == policy.TenantId && record.LastSeenAt < cutoff)
             .Select(record => new { record.AgentId, record.LastSeenAt }).ToListAsync(cancellationToken);

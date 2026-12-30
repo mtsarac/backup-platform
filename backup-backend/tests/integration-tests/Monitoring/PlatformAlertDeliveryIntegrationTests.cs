@@ -354,4 +354,26 @@ public sealed class PlatformAlertDeliveryIntegrationTests
             Assert.Contains("sona erdi", MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[1]))).Subject);
         });
     }
+
+    [Fact]
+    public async Task A_completion_from_an_older_claim_attempt_is_ignored()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot(areas: PlatformAlertWorld.Area(StorageCapacityStatus.Critical)) };
+            await world.Service(source).SweepAsync(default);
+            await world.MakePendingDeliveriesDueAsync();
+            var store = world.Store();
+            var now = await store.GetNowAsync(default);
+            var work = Assert.Single(await store.ClaimDueAsync("owner-1", PlatformAlertDelivery.EmailTransport, now, 10, TimeSpan.FromMinutes(1), 3, default));
+            var later = now.AddMinutes(2);
+
+            Assert.False(await store.CompleteAsync(work.DeliveryId, "owner-1", work.Attempt + 1, NotificationDeliveryStatus.Sent, null, null, later, default));
+            Assert.True(await store.CompleteAsync(work.DeliveryId, "owner-1", work.Attempt, NotificationDeliveryStatus.Sent, null, null, later, default));
+            Assert.Equal(NotificationDeliveryStatus.Sent, Assert.Single(await world.DeliveriesAsync()).Status);
+        });
+    }
 }

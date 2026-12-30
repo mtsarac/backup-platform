@@ -344,7 +344,6 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<BackupPlatform.Api.Monitoring.IPlatformStatusSnapshotSource>(provider => provider.GetRequiredService<BackupPlatform.Api.Monitoring.SystemStatusService>());
         services.AddScoped<BackupPlatform.Application.Monitoring.IPlatformAlertStore, BackupPlatform.Infrastructure.Notifications.PostgreSqlPlatformAlertStore>();
         services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertService>();
-        services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertSettingsService>();
         services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertMailer>();
         services.AddScoped<BackupPlatform.Api.Monitoring.IPlatformAlertSender, BackupPlatform.Api.Monitoring.PlatformAlertEmailSender>();
         services.AddScoped<BackupPlatform.Api.Monitoring.IPlatformAlertSender, BackupPlatform.Api.Monitoring.PlatformAlertWebhookSender>();

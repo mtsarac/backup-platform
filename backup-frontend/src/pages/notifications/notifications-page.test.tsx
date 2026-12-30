@@ -10,7 +10,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/features/notifications/api'
 import type { NotificationChannel, NotificationDelivery, NotificationPolicy } from '@/features/notifications/types'
-import { setFeatureFlags } from '@/features/feature-flags/feature-flags'
 import { ApiError } from '@/lib/api/client'
 import { DeliveriesPage, NotificationsPage } from './notifications-page'
 
@@ -22,8 +21,7 @@ vi.mock('@/features/notifications/api')
 const SECRET = 'whsec-very-secret-123'
 
 const policy = (overrides: Partial<NotificationPolicy> = {}): NotificationPolicy => ({
-  enabled: false, eventTypes: ['backup_failed', 'agent_offline'], minimumSeverity: 'warning', channelKinds: ['email', 'webhook'], recoveryNotifications: true,
-  staleAfterHours: 48, agentOfflineAfterMinutes: 15, reminderIntervalHours: 24, maxNotificationsPerHour: 30, updatedAt: null,
+  enabled: false, recoveryNotifications: true, updatedAt: null,
   transports: { email: { available: true }, sms: { available: false } }, ...overrides,
 })
 const channel = (overrides: Partial<NotificationChannel> = {}): NotificationChannel => ({
@@ -103,9 +101,7 @@ describe('URL state', () => {
 })
 
 describe('policy', () => {
-  it('sends only the switch that was changed, so stored channels, events and thresholds survive', async () => {
-    setFeatureFlags({ sms: true })
-    vi.mocked(api.getPolicy).mockResolvedValue(policy({ eventTypes: ['backup_size_small'], channelKinds: ['sms'], minimumSeverity: 'critical', staleAfterHours: 12 }))
+  it('sends only the switch that was changed', async () => {
     vi.mocked(api.updatePolicy).mockResolvedValue(policy())
     const user = userEvent.setup()
     mount()
@@ -135,18 +131,19 @@ describe('policy', () => {
     expect(screen.getByLabelText('Bildirimler etkin')).toBeChecked()
   })
 
-  it('lists the stored events, not every event, on the view-only layout', async () => {
+  it('lists the notification events on the view-only layout without exposing feature-disabled events', async () => {
     setViewport(false)
     mount()
-    expect(await screen.findByText('Olaylar:')).toBeInTheDocument()
-    expect(screen.getByText('Olaylar:').nextElementSibling?.textContent?.split(', ')).toHaveLength(2)
+    const events = await screen.findByText('Olaylar:')
+    expect(events.nextElementSibling).toHaveTextContent(/başarısız/i)
+    expect(events.nextElementSibling).not.toHaveTextContent(/boyut anomalisi/i)
   })
 
   it('shows only the enabled and recovery switches', async () => {
     mount()
     await screen.findByLabelText('Bildirimler etkin')
     expect(screen.getByLabelText('Düzelme bildirimleri gönder')).toBeInTheDocument()
-    for (const hidden of ['SMS', /güncel değil eşiği/, /Asgari önem/, /Hatırlatma aralığı/]) expect(screen.queryByLabelText(hidden)).not.toBeInTheDocument()
+    for (const hidden of ['SMS', 'Boyut anomalisi', /güncel değil eşiği/, /Asgari önem/, /Hatırlatma aralığı/]) expect(screen.queryByLabelText(hidden)).not.toBeInTheDocument()
     expect(screen.queryByText('Teknik ayrıntılar')).not.toBeInTheDocument()
   })
 })

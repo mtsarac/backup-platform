@@ -83,15 +83,16 @@ internal sealed class QuotaWorld(PostgreSqlFixture database)
         return agent;
     }
 
-    public Task<BackupJob> JobAsync(StoreAgent agent, BackupOverlapPolicy overlap = BackupOverlapPolicy.Queue, BackupStorageExecutionLocation location = BackupStorageExecutionLocation.Backend) =>
-        AddJobAsync(agent, overlap, location);
+    public Task<BackupJob> JobAsync(StoreAgent agent, BackupOverlapPolicy overlap = BackupOverlapPolicy.Queue,
+        BackupStorageExecutionLocation location = BackupStorageExecutionLocation.Backend, DateTimeOffset? createdAt = null) =>
+        AddJobAsync(agent, overlap, location, createdAt);
 
-    private async Task<BackupJob> AddJobAsync(StoreAgent agent, BackupOverlapPolicy overlap, BackupStorageExecutionLocation location)
+    private async Task<BackupJob> AddJobAsync(StoreAgent agent, BackupOverlapPolicy overlap, BackupStorageExecutionLocation location, DateTimeOffset? createdAt)
     {
         var provider = location == BackupStorageExecutionLocation.Agent ? "local" : "central";
         var connection = await BackupStoreHarness.EnsureConnectionAsync(Database, agent.TenantId, provider);
         var configuration = BackupStoreHarness.Configuration(provider, location, connection.Id);
-        var job = new BackupJob(Guid.NewGuid(), agent.TenantId, "Database", agent.AgentId, configuration, T0, null, overlap);
+        var job = new BackupJob(Guid.NewGuid(), agent.TenantId, "Database", agent.AgentId, configuration, createdAt ?? T0, null, overlap);
         return (await RunStore().CreateJobAsync(job, default))!;
     }
 

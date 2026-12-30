@@ -152,10 +152,7 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
         context.RecordAudit(AuditEvent.Record(time.GetUtcNow(), actor.UserId, actor.Kind, NotificationAuditActions.PolicyUpdated, tenantId, NotificationAuditActions.PolicyTarget,
             policy.Id.ToString("D"), new Dictionary<string, object?>
             {
-                ["enabled"] = policy.Enabled, ["eventTypes"] = policy.EventTypes, ["minimumSeverity"] = policy.MinimumSeverity.ToString(),
-                ["channelKinds"] = policy.ChannelKinds.Select(kind => kind.ToString()).ToArray(), ["recoveryNotifications"] = policy.RecoveryNotifications,
-                ["staleAfterHours"] = policy.StaleAfterHours, ["agentOfflineAfterMinutes"] = policy.AgentOfflineAfterMinutes,
-                ["reminderIntervalHours"] = policy.ReminderIntervalHours, ["maxNotificationsPerHour"] = policy.MaxNotificationsPerHour
+                ["enabled"] = policy.Enabled, ["recoveryNotifications"] = policy.RecoveryNotifications
             }));
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -406,7 +403,7 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
             var e = events[delivery.EventId];
             channels.TryGetValue(delivery.ChannelId, out var channel);
             policies.TryGetValue(delivery.TenantId, out var policy);
-            var policyAllows = e.Phase == NotificationPhase.Test || policy is { Enabled: true } && policy.ChannelKinds.Contains(delivery.ChannelKind);
+            var policyAllows = e.Phase == NotificationPhase.Test || policy is { Enabled: true };
             DeliverySkip? skip = channel is null || channel.TenantId != delivery.TenantId ? new(NotificationDeliveryStatus.Cancelled, NotificationDeliveryCodes.ChannelRemoved)
                 : !channel.Enabled ? new(NotificationDeliveryStatus.Suppressed, NotificationDeliveryCodes.ChannelDisabled)
                 : channel.AwaitsConfirmation && e.Type != NotificationEventTypes.RecipientVerification ? new(NotificationDeliveryStatus.Suppressed, NotificationDeliveryCodes.RecipientUnverified)
@@ -420,18 +417,15 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
     public async Task<bool> CompleteAsync(Guid deliveryId, string owner, int attempt, DeliveryResult result, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = Open();
-        var terminal = result.Status != NotificationDeliveryStatus.Pending;
-        DateTimeOffset? next = terminal ? null : result.NextAttemptAt ?? now;
-        DateTimeOffset? sentAt = result.Status == NotificationDeliveryStatus.Sent ? now : null;
-        DateTimeOffset? completedAt = terminal ? now : null;
+        var completion = NotificationDeliveryTransitions.Complete(result.Status, result.Code, result.NextAttemptAt, now);
         var rows = await context.NotificationDeliveries
             .Where(delivery => delivery.Id == deliveryId && delivery.Status == NotificationDeliveryStatus.InProgress && delivery.LeaseOwner == owner && delivery.AttemptCount == attempt)
             .ExecuteUpdateAsync(set => set
-                .SetProperty(delivery => delivery.Status, result.Status)
-                .SetProperty(delivery => delivery.ErrorCode, result.Code)
-                .SetProperty(delivery => delivery.NextAttemptAt, next)
-                .SetProperty(delivery => delivery.SentAt, sentAt)
-                .SetProperty(delivery => delivery.CompletedAt, completedAt)
+                .SetProperty(delivery => delivery.Status, completion.Status)
+                .SetProperty(delivery => delivery.ErrorCode, completion.ErrorCode)
+                .SetProperty(delivery => delivery.NextAttemptAt, completion.NextAttemptAt)
+                .SetProperty(delivery => delivery.SentAt, completion.SentAt)
+                .SetProperty(delivery => delivery.CompletedAt, completion.CompletedAt)
                 .SetProperty(delivery => delivery.LeaseOwner, (string?)null)
                 .SetProperty(delivery => delivery.LeaseExpiresAt, (DateTimeOffset?)null)
                 .SetProperty(delivery => delivery.UpdatedAt, now), cancellationToken);

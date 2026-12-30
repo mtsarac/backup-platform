@@ -5,21 +5,8 @@ namespace BackupPlatform.Api.Backups;
 
 public sealed class BackupRetryWorker(IServiceScopeFactory scopes, BackupExecutionOptions options, TimeProvider time, ILogger<BackupRetryWorker> logger) : BackgroundService
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        using var timer = new PeriodicTimer(options.RetryScanInterval, time);
-        try
-        {
-            do
-            {
-                try { await ScanAsync(stoppingToken); }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-                catch (Exception exception) { logger.LogError(exception, "Unable to start due backup retries."); }
-            }
-            while (await timer.WaitForNextTickAsync(stoppingToken));
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        PeriodicLoop.RunAsync(options.RetryScanInterval, time, logger, "Unable to start due backup retries; it will run again on its next tick.", token => ScanAsync(token), stoppingToken);
 
     public async Task<int> ScanAsync(CancellationToken cancellationToken)
     {

@@ -98,11 +98,12 @@ internal sealed class BackupStoreHarness(PostgreSqlFixture database)
         return new StoreAgent(tenantId, await AddAgentToAsync(tenantId));
     }
 
-    public async Task<BackupJob> AddJobAsync(StoreAgent agent, BackupOverlapPolicy overlap = BackupOverlapPolicy.Queue, BackupRetryPolicy? retry = null)
+    public async Task<BackupJob> AddJobAsync(StoreAgent agent, BackupOverlapPolicy overlap = BackupOverlapPolicy.Queue, BackupRetryPolicy? retry = null,
+        DateTimeOffset? createdAt = null)
     {
         var connection = await EnsureConnectionAsync(Database, agent.TenantId, "local");
         var job = new BackupJob(Guid.NewGuid(), agent.TenantId, "Database", agent.AgentId,
-            Configuration("local", BackupStorageExecutionLocation.Backend, connection.Id), T0, retry, overlap);
+            Configuration("local", BackupStorageExecutionLocation.Backend, connection.Id), createdAt ?? T0, retry, overlap);
         return (await Store().CreateJobAsync(job, default))!;
     }
 

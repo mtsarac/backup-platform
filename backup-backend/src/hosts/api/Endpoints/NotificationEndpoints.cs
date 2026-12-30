@@ -18,14 +18,7 @@ namespace BackupPlatform.Api.Endpoints;
 public sealed class NotificationPolicyRequest
 {
     public bool? Enabled { get; init; }
-    public IReadOnlyList<string>? EventTypes { get; init; }
-    public string? MinimumSeverity { get; init; }
-    public IReadOnlyList<string>? ChannelKinds { get; init; }
     public bool? RecoveryNotifications { get; init; }
-    public int? StaleAfterHours { get; init; }
-    public int? AgentOfflineAfterMinutes { get; init; }
-    public int? ReminderIntervalHours { get; init; }
-    public int? MaxNotificationsPerHour { get; init; }
 }
 
 public sealed class CreateNotificationChannelRequest
@@ -94,8 +87,7 @@ public sealed record NotificationTransportAvailability(bool Available);
 public sealed record NotificationTransportsAvailability(NotificationTransportAvailability Email, NotificationTransportAvailability Sms);
 
 public sealed record NotificationPolicyResponse(
-    bool Enabled, IReadOnlyList<string> EventTypes, string MinimumSeverity, IReadOnlyList<string> ChannelKinds, bool RecoveryNotifications,
-    int StaleAfterHours, int AgentOfflineAfterMinutes, int ReminderIntervalHours, int MaxNotificationsPerHour, DateTimeOffset? UpdatedAt,
+    bool Enabled, bool RecoveryNotifications, DateTimeOffset? UpdatedAt,
     NotificationTransportsAvailability Transports);
 
 public sealed record NotificationTestResponse(Guid DeliveryId);
@@ -224,20 +216,15 @@ public static class NotificationEndpoints
         await service.GetPolicyAsync(tenant.TenantId!, cancellationToken) is { } view ? Results.Ok(ToResponse(view, flags)) : Failure(NotificationOutcome.TenantNotFound);
 
     private static Task<IResult> PutPolicyAsync(NotificationPolicyRequest request, FeatureFlags flags, ITenantContext tenant, ICurrentUser user, NotificationAdministrationService service, CancellationToken cancellationToken) =>
-        request.ChannelKinds?.Any(kind => SmsOff(flags, kind)) == true ? Task.FromResult(FeatureDisabled) : GuardAsync(async () =>
+        GuardAsync(async () =>
         {
-            var command = new PolicyCommand(
-                request.Enabled, request.EventTypes, request.MinimumSeverity, request.ChannelKinds, request.RecoveryNotifications,
-                request.StaleAfterHours, request.AgentOfflineAfterMinutes, request.ReminderIntervalHours, request.MaxNotificationsPerHour,
-                HiddenChannelKinds: flags.IsEnabled(Features.Sms) ? null : [NotificationChannelKind.Sms]);
+            var command = new PolicyCommand(request.Enabled, request.RecoveryNotifications);
             var result = await service.UpdatePolicyAsync(tenant.TenantId!, command, TenantActor(user), cancellationToken);
             return result.Succeeded ? Results.Ok(ToResponse(result.Value!, flags)) : Failure(result.Outcome);
         });
 
     private static NotificationPolicyResponse ToResponse(NotificationPolicyView view, FeatureFlags flags) => new(
-        view.Enabled, view.EventTypes, view.MinimumSeverity,
-        view.ChannelKinds.Where(kind => !SmsOff(flags, kind)).ToList(), view.RecoveryNotifications, view.StaleAfterHours, view.AgentOfflineAfterMinutes,
-        view.ReminderIntervalHours, view.MaxNotificationsPerHour, view.UpdatedAt,
+        view.Enabled, view.RecoveryNotifications, view.UpdatedAt,
         new NotificationTransportsAvailability(new NotificationTransportAvailability(view.EmailAvailable), new NotificationTransportAvailability(flags.IsEnabled(Features.Sms) && view.SmsAvailable)));
 
 

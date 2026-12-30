@@ -7,33 +7,19 @@ namespace BackupPlatform.Infrastructure.Scheduling;
 
 internal sealed class BackupSchedulerRuntime(IServiceScopeFactory scopes, BackupSchedulingOptions options, TimeProvider time, ILogger<BackupSchedulerRuntime> logger) : BackgroundService
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (!options.Enabled) return;
-        using var timer = new PeriodicTimer(options.ReconcileInterval, time);
-        try
-        {
-            do { await SweepOnceAsync(stoppingToken); }
-            while (await timer.WaitForNextTickAsync(stoppingToken));
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        options.Enabled
+            ? PeriodicLoop.RunAsync(options.ReconcileInterval, time, logger, "The scheduling sweep failed; it will run again on its next tick.", SweepOnceAsync, stoppingToken)
+            : Task.CompletedTask;
 
     public override Task StopAsync(CancellationToken cancellationToken) => base.StopAsync(CancellationToken.None);
 
     private async Task SweepOnceAsync(CancellationToken cancellationToken)
     {
-        try
-        {
-            await using var scope = scopes.CreateAsyncScope();
-            var report = await scope.ServiceProvider.GetRequiredService<BackupScheduleService>().SweepAsync(cancellationToken);
-            foreach (var error in report.Errors) logger.LogError(error, "A scheduling sweep step failed.");
-            if (report.JobsEvaluated + report.RunsExpired != 0)
-                logger.LogInformation("Scheduling sweep: {Evaluated} jobs evaluated, {Created} runs created, {Expired} unclaimed runs expired.", report.JobsEvaluated, report.RunsCreated, report.RunsExpired);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            logger.LogError(exception, "The scheduling sweep failed.");
-        }
+        await using var scope = scopes.CreateAsyncScope();
+        var report = await scope.ServiceProvider.GetRequiredService<BackupScheduleService>().SweepAsync(cancellationToken);
+        foreach (var error in report.Errors) logger.LogError(error, "A scheduling sweep step failed.");
+        if (report.JobsEvaluated + report.RunsExpired != 0)
+            logger.LogInformation("Scheduling sweep: {Evaluated} jobs evaluated, {Created} runs created, {Expired} unclaimed runs expired.", report.JobsEvaluated, report.RunsCreated, report.RunsExpired);
     }
 }

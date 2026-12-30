@@ -83,7 +83,7 @@ public sealed class PlatformOperationsContextTests
     [
         "core/infrastructure/Backups/BackupShareQueries.cs",
         "core/infrastructure/Backups/PostgreSqlBackupShareStore.cs",
-        "core/infrastructure/Discovery/DiscoveryStoreCore.cs",
+        "core/infrastructure/Discovery/PostgreSqlDiscoveryStore.cs",
         "core/infrastructure/Persistence/PlatformDbContext.cs",
         "core/infrastructure/Storage/StorageConnectionStoreCore.cs",
     ];

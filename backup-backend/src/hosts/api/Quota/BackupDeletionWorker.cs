@@ -4,33 +4,10 @@ namespace BackupPlatform.Api.Quota;
 
 public sealed class BackupDeletionWorker(IServiceScopeFactory scopes, BackupDeletionOptions options, TimeProvider time, ILogger<BackupDeletionWorker> logger) : BackgroundService
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (!options.Enabled) return;
-        using var timer = new PeriodicTimer(options.Interval, time);
-        try
-        {
-            do
-            {
-                try
-                {
-                    await RunOnceAsync(stoppingToken);
-                }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                {
-                    break;
-                }
-                catch (Exception exception)
-                {
-                    logger.LogError(exception, "The backup deletion pass failed; it will run again on its next tick.");
-                }
-            }
-            while (await timer.WaitForNextTickAsync(stoppingToken));
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-        }
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        options.Enabled
+            ? PeriodicLoop.RunAsync(options.Interval, time, logger, "The backup deletion pass failed; it will run again on its next tick.", token => RunOnceAsync(token), stoppingToken)
+            : Task.CompletedTask;
 
     public async Task<BackupDeletionReport> RunOnceAsync(CancellationToken cancellationToken)
     {

@@ -25,12 +25,12 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     private BackupStoreHarness Kit => _world.Quota.Harness;
     private DateTimeOffset Now => _world.Clock.GetUtcNow();
 
-    private async Task<(StoreAgent Agent, BackupJob Job)> AgentWithJobAsync(string[]? types = null)
+    private async Task<(StoreAgent Agent, BackupJob Job)> AgentWithJobAsync(bool stale = false)
     {
         var agent = await Kit.AddAgentAsync();
-        var job = await Kit.AddJobAsync(agent, retry: new BackupRetryPolicy { MaxAttempts = 1 });
+        var job = await Kit.AddJobAsync(agent, retry: new BackupRetryPolicy { MaxAttempts = 1 }, createdAt: stale ? T0 : Now);
         await _world.AddEmailAsync(agent.TenantId);
-        await _world.EnableAsync(agent.TenantId, types);
+        await _world.EnableAsync(agent.TenantId);
         return (agent, job);
     }
 
@@ -48,7 +48,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task A_failed_run_is_announced_once_with_only_a_stable_code_and_older_failures_stay_history()
     {
-        var (agent, job) = await AgentWithJobAsync([NotificationEventTypes.BackupFailed]);
+        var (agent, job) = await AgentWithJobAsync();
         var tenant = agent.TenantId;
         await FailRunAsync(agent, job, Now.AddHours(-2));
         await FailRunAsync(agent, job, Now.AddMinutes(5));
@@ -66,7 +66,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task Concurrent_sweeps_on_several_nodes_announce_each_fact_exactly_once()
     {
-        var (agent, job) = await AgentWithJobAsync([NotificationEventTypes.BackupFailed, NotificationEventTypes.AgentOffline]);
+        var (agent, job) = await AgentWithJobAsync();
         await _world.HeartbeatAsync(agent, Now.AddHours(-3));
         await FailRunAsync(agent, job, Now.AddMinutes(1));
         await FailRunAsync(agent, job, Now.AddMinutes(2));
@@ -85,7 +85,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task An_agent_that_goes_silent_is_announced_after_the_threshold_and_its_return_is_announced_once()
     {
-        var (agent, _) = await AgentWithJobAsync([NotificationEventTypes.AgentOffline]);
+        var (agent, _) = await AgentWithJobAsync();
         var start = Now;
         await _world.HeartbeatAsync(agent, start);
 
@@ -109,7 +109,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task A_revoked_or_never_seen_agent_is_not_reported_offline()
     {
-        var (agent, _) = await AgentWithJobAsync([NotificationEventTypes.AgentOffline]);
+        var (agent, _) = await AgentWithJobAsync();
         await Kit.AddAgentToAsync(agent.TenantId);
         await _world.HeartbeatAsync(agent, Now.AddHours(-5));
         await using (var context = _database.CreatePlatformContext())
@@ -122,7 +122,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task An_offline_agent_that_is_revoked_ends_its_condition_silently_while_another_agents_real_return_is_still_announced()
     {
-        var (revoked, _) = await AgentWithJobAsync([NotificationEventTypes.AgentOffline]);
+        var (revoked, _) = await AgentWithJobAsync();
         var returning = new StoreAgent(revoked.TenantId, await Kit.AddAgentToAsync(revoked.TenantId));
         await _world.HeartbeatAsync(revoked, Now);
         await _world.HeartbeatAsync(returning, Now);
@@ -146,7 +146,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task A_stale_job_that_is_disabled_ends_its_condition_silently_and_one_that_succeeds_again_is_announced()
     {
-        var (agent, job) = await AgentWithJobAsync([NotificationEventTypes.BackupStale]);
+        var (agent, job) = await AgentWithJobAsync(stale: true);
         Assert.Equal(1, await SweepAsync());
 
         await using (var context = _database.CreatePlatformContext())
@@ -193,7 +193,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task A_job_without_a_recent_success_is_reported_stale_and_a_new_success_resolves_it()
     {
-        var (agent, job) = await AgentWithJobAsync([NotificationEventTypes.BackupStale]);
+        var (agent, job) = await AgentWithJobAsync(stale: true);
         Assert.Equal(1, await SweepAsync());
         Assert.Equal(0, await SweepAsync());
 
@@ -213,7 +213,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task A_disabled_job_is_never_called_stale()
     {
-        var (agent, job) = await AgentWithJobAsync([NotificationEventTypes.BackupStale]);
+        var (agent, job) = await AgentWithJobAsync(stale: true);
         await using (var context = _database.CreatePlatformContext())
             await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE backup_jobs SET \"Enabled\" = false WHERE \"Id\" = {job.Id}");
 
@@ -223,7 +223,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task A_latest_backup_that_lost_its_verified_copies_is_reported_until_they_are_back()
     {
-        var (agent, job) = await AgentWithJobAsync([NotificationEventTypes.ReplicaDegraded]);
+        var (agent, job) = await AgentWithJobAsync();
         var store = Kit.Store();
         await Kit.StartRunAsync(store, job, "ok", Now);
         var claim = await ClaimAsync(store, agent, Now);
@@ -262,7 +262,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task A_full_backup_smaller_than_half_of_the_previous_full_one_is_warned_once_with_both_sizes()
     {
-        var (agent, job) = await AgentWithJobAsync([NotificationEventTypes.BackupSizeSmall]);
+        var (agent, job) = await AgentWithJobAsync();
         await CompleteRunAsync(agent, job, 10_000_000_000L, Now.AddSeconds(1));
         _world.Clock.Advance(TimeSpan.FromSeconds(2));
         Assert.Equal(0, await SweepAsync());
@@ -283,7 +283,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task A_full_backup_at_least_half_of_the_previous_full_one_is_not_warned()
     {
-        var (agent, job) = await AgentWithJobAsync([NotificationEventTypes.BackupSizeSmall]);
+        var (agent, job) = await AgentWithJobAsync();
         await CompleteRunAsync(agent, job, 10_000_000_000L, Now.AddSeconds(1));
         await CompleteRunAsync(agent, job, 6_000_000_000L, Now.AddSeconds(2));
         _world.Clock.Advance(TimeSpan.FromMinutes(1));
@@ -295,16 +295,17 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task A_failed_run_between_two_full_backups_is_ignored()
     {
-        var (agent, job) = await AgentWithJobAsync([NotificationEventTypes.BackupSizeSmall]);
+        var (agent, job) = await AgentWithJobAsync();
         await CompleteRunAsync(agent, job, 10_000_000_000L, Now.AddSeconds(1));
         await FailRunAsync(agent, job, Now.AddSeconds(2));
         await CompleteRunAsync(agent, job, 4_000_000_000L, Now.AddSeconds(3));
         _world.Clock.Advance(TimeSpan.FromMinutes(1));
 
-        Assert.Equal(1, await SweepAsync());
-        var e = Assert.Single(await _world.EventsAsync(agent.TenantId));
+        await SweepAsync();
+        var e = Assert.Single(await _world.EventsAsync(agent.TenantId), item => item.Type == NotificationEventTypes.BackupSizeSmall);
         Assert.Equal("10000000000", e.Facts["previousSizeBytes"]);
         Assert.Equal("4000000000", e.Facts["sizeBytes"]);
+        Assert.Equal(0, await SweepAsync());
     }
 
     [Theory]
@@ -312,7 +313,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     [InlineData(BackupTypes.TransactionLog)]
     public async Task A_small_other_backup_type_after_a_large_full_backup_is_not_compared(string backupType)
     {
-        var (agent, job) = await AgentWithJobAsync([NotificationEventTypes.BackupSizeSmall]);
+        var (agent, job) = await AgentWithJobAsync();
         await CompleteRunAsync(agent, job, 10_000_000_000L, Now.AddSeconds(1));
         var small = await CompleteRunAsync(agent, job, 4_000_000_000L, Now.AddSeconds(2));
         await using (var context = _database.CreatePlatformContext())
@@ -338,7 +339,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
         foreach (var agent in new[] { tight, roomy })
         {
             await _world.AddEmailAsync(agent.TenantId);
-            await _world.EnableAsync(agent.TenantId, [NotificationEventTypes.QuotaCritical]);
+            await _world.EnableAsync(agent.TenantId);
         }
         var store = quota.RunStore();
         await quota.PublishAsync(store, tight, await quota.JobAsync(tight), 9_500_000_000, [new ReplicaSpec("central", "default")], Now);
@@ -358,14 +359,15 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
         var quota = _world.Quota;
         var agent = await quota.AgentAsync(limitBytes: 10 * QuotaWorld.Gb);
         await _world.AddEmailAsync(agent.TenantId);
-        await _world.EnableAsync(agent.TenantId, [NotificationEventTypes.QuotaCritical]);
+        await _world.EnableAsync(agent.TenantId);
         var store = quota.RunStore();
-        var job = await quota.JobAsync(agent);
+        var earlierJob = await quota.JobAsync(agent, createdAt: Now);
+        var job = await quota.JobAsync(agent, createdAt: Now);
         var central = new[] { new ReplicaSpec("central", "default") };
 
         async Task<List<string>> StatesAsync() => [.. (await _world.EventsAsync(agent.TenantId)).Where(e => e.Phase == NotificationPhase.Raised).Select(e => e.Facts["state"])];
 
-        await quota.PublishAsync(store, agent, job, 7_900_000_000, central, Now);
+        await quota.PublishAsync(store, agent, earlierJob, 7_900_000_000, central, Now);
         Assert.Equal(0, await SweepAsync());
         await quota.PublishAsync(store, agent, job, 100_000_000, central, Now);
         Assert.Equal(1, await SweepAsync());
@@ -388,21 +390,10 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Only_the_event_types_the_policy_lists_are_looked_for()
-    {
-        var (agent, job) = await AgentWithJobAsync([NotificationEventTypes.AgentOffline]);
-        await FailRunAsync(agent, job, Now.AddMinutes(1));
-        _world.Clock.Advance(TimeSpan.FromMinutes(10));
-
-        Assert.Equal(0, await SweepAsync());
-        Assert.Empty(await _world.EventsAsync(agent.TenantId));
-    }
-
-    [Fact]
     public async Task Another_tenants_facts_never_become_this_tenants_notifications()
     {
-        var (agentA, jobA) = await AgentWithJobAsync([NotificationEventTypes.BackupFailed]);
-        var (agentB, _) = await AgentWithJobAsync([NotificationEventTypes.BackupFailed]);
+        var (agentA, jobA) = await AgentWithJobAsync();
+        var (agentB, _) = await AgentWithJobAsync();
         await FailRunAsync(agentA, jobA, Now.AddMinutes(1));
         _world.Clock.Advance(TimeSpan.FromMinutes(10));
 
@@ -416,7 +407,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task A_policy_that_is_switched_off_stops_detection_and_a_disabled_channel_receives_nothing_new()
     {
-        var (agent, job) = await AgentWithJobAsync([NotificationEventTypes.BackupFailed]);
+        var (agent, job) = await AgentWithJobAsync();
         var channel = (await _world.Admin().ListChannelsAsync(agent.TenantId, default))!.Single();
         await _world.Admin().SetEnabledAsync(agent.TenantId, channel.Id, false, _world.Actor, default);
         await FailRunAsync(agent, job, Now.AddMinutes(1));
@@ -425,7 +416,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
         Assert.Equal(0, await SweepAsync());
         await _world.Admin().SetEnabledAsync(agent.TenantId, channel.Id, true, _world.Actor, default);
         Assert.Equal(1, await SweepAsync());
-        await _world.Admin().UpdatePolicyAsync(agent.TenantId, new PolicyCommand(false, ["backup_failed"], "warning", ["email"], true, 48, 15, 24, 30), _world.Actor, default);
+        await _world.Admin().UpdatePolicyAsync(agent.TenantId, new PolicyCommand(false, true), _world.Actor, default);
         await FailRunAsync(agent, job, Now.AddMinutes(1));
         Assert.Equal(0, await SweepAsync());
     }
