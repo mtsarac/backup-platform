@@ -32,7 +32,7 @@ public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<Platfor
             SELECT "Id" AS "Value" FROM backup_replicas
             WHERE "TenantId" = {identity.TenantId.Value} AND "Status" = 'Deleting'
               AND (("OwningAgentId" = {identity.AgentId.Value} AND "ExecutionLocation" = 'Agent')
-                   OR "ExecutionLocation" = 'Backend' AND "StorageProvider" IN ('sftp', 'google-drive')))
+                   OR "ExecutionLocation" = 'Backend' AND "StorageProvider" IN ('sftp', 'google-drive'))
               AND ("DeleteLeaseToken" IS NULL OR "DeleteLeaseExpiresAt" <= {now})
               AND NOT EXISTS (SELECT 1 FROM restore_replica_pins pin WHERE pin."ReplicaId" = backup_replicas."Id" AND pin."ReleasedAt" IS NULL)
               AND NOT EXISTS (SELECT 1 FROM replica_repair_operations repair WHERE repair."SourceReplicaId" = backup_replicas."Id" AND repair."TenantId" = backup_replicas."TenantId" AND repair."Status" IN ('Pending', 'InProgress'))

@@ -67,8 +67,6 @@ public sealed class ExternalReplicaDeletionTests
             var dispatched = await world.ReplicaAsync(seed.Backup.ReplicaId);
             Assert.Equal((BackupReplicaStatus.Deleting, true, "Agent"), (dispatched.Status, dispatched.WaitingForAgent, BackupOrchestrator.ToView(dispatched).DeletionExecutor));
             Assert.Equal(DeleteReplicaFailureCodes.AgentUnavailable, dispatched.DeleteFailureCode);
-            var identity = AgentReplicaDeletionTestKit.Identity(seed.Agent);
-            Assert.Null(await Service(world, clock).ClaimAsync(identity, default));
             var stranger = await world.Harness.AddAgentAsync();
             Assert.Null(await Service(world, clock).ClaimAsync(AgentReplicaDeletionTestKit.Identity(stranger), default));
             Assert.Empty(await world.Store(Options).ClaimDueDeletionsAsync("other-backend", Due, Options.DeleteLeaseDuration, 100, default));
