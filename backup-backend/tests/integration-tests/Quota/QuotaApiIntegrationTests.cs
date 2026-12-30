@@ -699,7 +699,7 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
 
         var planId = await CreatePlanAsync(platform, bytes: 5 * Gb);
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(platform, HttpMethod.Put, SubscriptionPath(tenantId.Value), new { planId })).Status);
-        var agent = new StoreAgent(tenantId, new AgentId(scenario.Agent.AgentId));
+        var agent = new StoreAgent(tenantId, await _quota.Harness.AddAgentToAsync(tenantId));
         await _quota.PublishAsync(_quota.RunStore(), agent, await _quota.JobAsync(agent), 5_500_000_000, Central, Stamp());
         using (var denied = await scenario.StartRawAsync(jobId, "key-2"))
             AssertDenied(denied, "quota_exceeded");
