@@ -15,6 +15,7 @@ interface TableGridProps<T> {
   sort?: SortState
   expansion?: { isExpanded: (row: T) => boolean; render: (row: T) => ReactNode }
   className?: string
+  list?: boolean
 }
 
 function SortHeader<T>({ column, sort }: { column: Column<T>; sort: SortState }) {
@@ -32,8 +33,8 @@ function ariaSort<T>(column: Column<T>, sort?: SortState) {
   return sort.direction === 'asc' ? 'ascending' : 'descending'
 }
 
-function headClass<T>(column: Column<T>) {
-  return cn('h-control', column.card === 'actions' && 'w-20 sticky right-0 bg-card text-right', column.width, column.key === '__select' && 'w-[calc(var(--control-target)+1.5rem)]', column.numeric && 'text-right')
+function headClass<T>(column: Column<T>, list: boolean) {
+  return cn('h-control', column.card === 'actions' && `w-20 sticky right-0 ${list ? 'bg-muted' : 'bg-card'} text-right`, column.width, column.key === '__select' && 'w-[calc(var(--control-target)+1.5rem)]', column.numeric && 'text-right')
 }
 
 function cellClass<T>(column: Column<T>) {
@@ -62,7 +63,7 @@ function useOverflow() {
   return { box, ...state }
 }
 
-export function TableGrid<T>({ rows, columns, keyExtractor, caption, sort, expansion, className }: TableGridProps<T>) {
+export function TableGrid<T>({ rows, columns, keyExtractor, caption, sort, expansion, className, list = false }: TableGridProps<T>) {
   useLanguage()
   const { box, more } = useOverflow()
   return <Card data-slot="data-table" padding="none" className={cn('overflow-hidden', className)}>
@@ -70,10 +71,10 @@ export function TableGrid<T>({ rows, columns, keyExtractor, caption, sort, expan
     <div ref={box} role="group" aria-label={caption} tabIndex={0} className="min-w-0 overflow-x-auto [scrollbar-gutter:stable] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
       <Table aria-label={caption} className="table-fixed">
         <TableHeader>
-          <TableRow className="hover:bg-transparent">
+          <TableRow className={cn('hover:bg-transparent', list && 'border-b border-border bg-muted text-left text-sm text-muted-foreground')}>
             {columns.map(column => (
-              <TableHead key={column.key} aria-sort={ariaSort(column, sort)} className={headClass(column)}>
-                {column.card === 'actions' ? <span className="sr-only">{column.header}</span> : column.sortable && sort ? <SortHeader column={column} sort={sort} /> : <span className="block truncate">{column.header}</span>}
+              <TableHead key={column.key} aria-sort={ariaSort(column, sort)} className={headClass(column, list)}>
+                {column.card === 'actions' && !list ? <span className="sr-only">{column.header}</span> : column.sortable && sort ? <SortHeader column={column} sort={sort} /> : <span className="block truncate">{column.header}</span>}
               </TableHead>
             ))}
           </TableRow>

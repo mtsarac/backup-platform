@@ -94,7 +94,7 @@ export function DataList<T>({ rows, columns, keyExtractor, emptyMessage, emptyIc
         ? <div className={cn(cardClass, className)}><EmptyState icon={emptyIcon} message={emptyMessage} onClearFilters={onClearFilters} /></div>
         : <>
           {!large && sort && <SortMenu options={columns.filter(column => column.sortable).map(column => ({ key: column.key, label: String(column.header) }))} sort={sort} />}
-          {large ? <TableGrid rows={rows} columns={columns} keyExtractor={keyExtractor} className={className} caption={caption} sort={sort} /> : <Cards rows={rows} columns={columns} keyExtractor={keyExtractor} className={className} caption={caption} />}
+          {large ? <TableGrid rows={rows} columns={columns} keyExtractor={keyExtractor} className={className} caption={caption} sort={sort} list /> : <Cards rows={rows} columns={columns} keyExtractor={keyExtractor} className={className} caption={caption} />}
         </>}
     </div>
   )

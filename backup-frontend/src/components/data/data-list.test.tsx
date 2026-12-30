@@ -28,6 +28,15 @@ describe('DataList', () => {
     expect(screen.getAllByRole('columnheader').map(header => header.textContent)).toContain('Şifreleme')
   })
 
+  it('shows the grey header row and visible actions heading on a large screen', () => {
+    setViewport(true)
+    render(<DataList rows={jobs} columns={columns} keyExtractor={job => job.id} emptyMessage="Hiç iş yok." />)
+    const actionHeader = screen.getByRole('columnheader', { name: 'İşlemler' })
+    expect(actionHeader).toHaveClass('bg-muted')
+    expect(actionHeader.closest('tr')).toHaveClass('bg-muted')
+    expect(actionHeader.querySelector('.sr-only')).toBeNull()
+  })
+
   it('lets unbroken long values in wrap columns break anywhere so the table cannot overflow', () => {
     setViewport(true)
     const long = 'e2e.s2.e2e-s2-settings-8p5r4@example.test'
