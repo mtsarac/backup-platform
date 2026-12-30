@@ -82,7 +82,7 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
         using var handler = new TokenHandler { TokenError = invalidGrant ? "invalid_grant" : "invalid_client" };
         using var http = new HttpClient(handler);
         var factory = Factory(http, secrets);
-        var service = Service(secrets, [new GoogleDriveConnectionTester(factory.Create)]);
+        var service = Service(secrets, [new GoogleDriveConnectionTester((connection, secretsProvider) => factory.Create(connection, secretsProvider))]);
 
         var result = await service.TestAsync(StorageScope.Tenant(connection.TenantId, canManage: true), connection.Id, UserId.New(), default);
 

@@ -316,7 +316,8 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<IStorageConnectionTester>(provider =>
         {
             var factory = provider.GetRequiredService<BackupPlatform.Api.Backups.GoogleDriveConnectionProviderFactory>();
-            return new GoogleDriveConnectionTester((connection, secrets) => factory.Create(connection, secrets));
+            return new GoogleDriveConnectionTester((connection, secrets) =>
+                factory.Create(connection, secrets, new BackupPlatform.StorageProviders.GoogleDrive.InMemoryGoogleDriveFileCatalog()));
         });
         services.AddScoped<StorageConnectionService>();
         services.AddScoped<BackupPlatform.Storage.IStorageCapacitySnapshotStore, BackupPlatform.Infrastructure.Storage.PostgreSqlStorageCapacitySnapshotStore>();

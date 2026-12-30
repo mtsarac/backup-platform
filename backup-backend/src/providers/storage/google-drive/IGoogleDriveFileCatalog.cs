@@ -18,8 +18,6 @@ public interface IGoogleDriveFileCatalog
 
     Task SaveAsync(Guid tenantId, Guid connectionId, string storageKey, GoogleDriveFileRecord record, CancellationToken cancellationToken);
 
-    Task DeleteAsync(Guid tenantId, Guid connectionId, string storageKey, string expectedFileId, CancellationToken cancellationToken);
-
     Task<IReadOnlyList<GoogleDriveCatalogEntry>> ListAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken);
 
     Task ReportFindingAsync(Guid tenantId, Guid connectionId, GoogleDriveReconciliationFinding finding, CancellationToken cancellationToken);
@@ -41,15 +39,6 @@ public sealed class InMemoryGoogleDriveFileCatalog : IGoogleDriveFileCatalog
     {
         cancellationToken.ThrowIfCancellationRequested();
         _records[(tenantId, connectionId, storageKey)] = record;
-        return Task.CompletedTask;
-    }
-
-    public Task DeleteAsync(Guid tenantId, Guid connectionId, string storageKey, string expectedFileId, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var key = (tenantId, connectionId, storageKey);
-        if (_records.TryGetValue(key, out var record) && record.FileId == expectedFileId)
-            _records.TryRemove(new KeyValuePair<(Guid, Guid, string), GoogleDriveFileRecord>(key, record));
         return Task.CompletedTask;
     }
 

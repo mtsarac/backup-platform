@@ -38,7 +38,6 @@ public static class AgentStorageTransferEndpoints
         backup.MapPost("/intent", RecordDirectIntentAsync);
         backup.MapGet("/catalog", GetBackupStorageCatalogAsync);
         backup.MapPost("/catalog", SaveBackupStorageCatalogAsync);
-        backup.MapDelete("/catalog", DeleteBackupStorageCatalogAsync);
         backup.MapS3MultipartGrantEndpoints();
 
         var restore = endpoints.MapGroup("/api/agent/restore-tasks/{attemptId:guid}/storage")
@@ -335,21 +334,6 @@ public static class AgentStorageTransferEndpoints
         if (CatalogKeyConflict(body.StorageKey, attemptId, fence.Connection!.TenantId.Value, fence.RunId!.Value, fence.JobId!.Value) is { } conflict) return conflict;
         var record = new GoogleDriveFileRecord(body.Record.FileId, body.Record.ParentFolderId, body.Record.FileName, body.Record.SizeBytes, body.Record.Checksum, body.Record.Md5Checksum);
         await catalog.SaveAsync(fence.Connection!.TenantId.Value, fence.Connection!.Id, body.StorageKey, record, cancellationToken);
-        return Results.Ok();
-    }
-
-    private static async Task<IResult> DeleteBackupStorageCatalogAsync(
-        Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore store,
-        IStorageConnectionPlatformStore connections, IGoogleDriveFileCatalog catalog, CancellationToken cancellationToken)
-    {
-        var fence = await FenceDirectBackupAccessAsync(attemptId, request, agent, store, connections, "google-drive", cancellationToken);
-        if (fence.Result is not null) return fence.Result;
-        var key = request.Query["key"].ToString();
-        var expectedFileId = request.Query["expectedFileId"].ToString();
-        if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(expectedFileId))
-            return Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "Missing key or expectedFileId query parameter." });
-        if (CatalogKeyConflict(key, attemptId, fence.Connection!.TenantId.Value, fence.RunId!.Value, fence.JobId!.Value) is { } conflict) return conflict;
-        await catalog.DeleteAsync(fence.Connection!.TenantId.Value, fence.Connection!.Id, key, expectedFileId, cancellationToken);
         return Results.Ok();
     }
 

@@ -737,15 +737,6 @@ public sealed class HttpTaskStorageProviderFactory(
                 throw new StorageException(StorageFailureKind.AccessDenied, "Failed to save Google Drive catalog record.");
         }
 
-        public async Task DeleteAsync(Guid tenantId, Guid targetConnectionId, string storageKey, string expectedFileId, CancellationToken cancellationToken)
-        {
-            var relative = $"api/agent/tasks/{attemptId:D}/storage/catalog?key={Uri.EscapeDataString(storageKey)}&expectedFileId={Uri.EscapeDataString(expectedFileId)}";
-            using var request = CreateRequest(HttpMethod.Delete, relative);
-            using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-                throw new StorageException(StorageFailureKind.AccessDenied, "Failed to delete Google Drive catalog record.");
-        }
-
         public Task<IReadOnlyList<GoogleDriveCatalogEntry>> ListAsync(Guid tenantId, Guid targetConnectionId, CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<GoogleDriveCatalogEntry>>([]);
 
