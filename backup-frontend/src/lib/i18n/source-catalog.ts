@@ -1,4 +1,5 @@
 export const sourceCatalog: Record<string, { tr: string; en: string }> = {
+  "Klasör bir bağlantı; gerçek klasörü girin.": { tr: "Klasör bir bağlantı; gerçek klasörü girin.", en: "The folder is a link; enter the real folder." },
   "Hesaplama modu: {0}": { tr: "Hesaplama modu: {0}", en: "Accounting mode: {0}" },
   "Değişiklikler bu politikayı kullanan tenant’ların kullanımını yeniden hesaplatabilir.": { tr: "Değişiklikler bu politikayı kullanan tenant’ların kullanımını yeniden hesaplatabilir.", en: "Changes may recalculate usage for tenants that use this policy." },
   "Kotayı hesaplama yöntemini ve kullanım eşiklerini tanımlayın.": { tr: "Kotayı hesaplama yöntemini ve kullanım eşiklerini tanımlayın.", en: "Define the quota accounting method and usage thresholds." },

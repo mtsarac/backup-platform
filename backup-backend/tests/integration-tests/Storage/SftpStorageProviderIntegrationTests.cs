@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using BackupPlatform.IntegrationTests.Backup;
 using BackupPlatform.StorageProviders.Abstractions;
 using BackupPlatform.StorageProviders.Sftp;
 using Xunit;
@@ -64,6 +65,63 @@ public sealed class SftpStorageProviderIntegrationTests
         var existsAfter = await provider.ExistsAsync(key, CancellationToken.None);
         Assert.False(existsAfter);
         Assert.False(await provider.DeleteAsync(key, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Put_DoesNotReadTheUploadBack_AndVerificationReadsItOnce()
+    {
+        var tenantId = Guid.NewGuid();
+        await using var forwarder = new TcpForwarder(Host, Port);
+        forwarder.Start();
+        var options = new SftpStorageOptions(forwarder.Host, forwarder.Port, Username, "password", BaseDir, Fingerprint, tenantId, Guid.NewGuid());
+        var network = new SftpNetworkOptions(allowedPrivateNetworks: AllowedNetworks);
+        var credentials = new Func<CancellationToken, ValueTask<SftpCredential>>(_ => ValueTask.FromResult(new SftpCredential(Password, null, null)));
+        var provider = new SftpStorageProvider(options, credentials, network);
+        var key = new StorageObjectKey($"{tenantId:N}/job1/run1/attempt1/readback.bak");
+        var content = RandomNumberGenerator.GetBytes(512 * 1024);
+        var checksum = ContentChecksum.Sha256(SHA256.HashData(content));
+        var beforePut = forwarder.ServerToClientBytes;
+
+        using (var upload = new MemoryStream(content))
+        {
+            await provider.PutAsync(key, upload, new StoragePutOptions(StorageOverwritePolicy.Fail, checksum, content.Length), null, CancellationToken.None);
+        }
+
+        Assert.InRange(forwarder.ServerToClientBytes - beforePut, 0, 64 * 1024);
+        var beforeVerify = forwarder.ServerToClientBytes;
+        var verification = await provider.VerifyAsync(key, new StorageVerificationExpectation(content.Length, checksum), CancellationToken.None);
+        Assert.Equal(StorageVerificationStatus.Verified, verification.Status);
+        Assert.InRange(forwarder.ServerToClientBytes - beforeVerify, content.Length, content.Length + 64 * 1024);
+        await provider.DeleteAsync(key, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task DamagedUploadIsRejectedByVerification()
+    {
+        var tenantId = Guid.NewGuid();
+        var options = new SftpStorageOptions(Host, Port, Username, "password", BaseDir, Fingerprint, tenantId, Guid.NewGuid());
+        var network = new SftpNetworkOptions(allowedPrivateNetworks: AllowedNetworks);
+        var credentials = new Func<CancellationToken, ValueTask<SftpCredential>>(_ => ValueTask.FromResult(new SftpCredential(Password, null, null)));
+        var provider = new SftpStorageProvider(options, credentials, network);
+        var key = new StorageObjectKey($"{tenantId:N}/damaged/object.bak");
+        var content = RandomNumberGenerator.GetBytes(64 * 1024);
+        var checksum = ContentChecksum.Sha256(SHA256.HashData(content));
+        using (var upload = new MemoryStream(content))
+        {
+            await provider.PutAsync(key, upload, new StoragePutOptions(StorageOverwritePolicy.Fail, checksum, content.Length), null, CancellationToken.None);
+        }
+
+        var remotePath = new SftpPathResolver(options).ResolveCheckedRemotePath(key);
+        using (var client = await new SftpSessionManager(options, credentials, network).CreateConnectedClientAsync(CancellationToken.None))
+        using (var remote = await client.OpenAsync(remotePath, FileMode.Open, FileAccess.Write, CancellationToken.None))
+        {
+            remote.WriteByte((byte)(content[0] ^ 1));
+            await remote.FlushAsync(CancellationToken.None);
+        }
+
+        var verification = await provider.VerifyAsync(key, new StorageVerificationExpectation(content.Length, checksum), CancellationToken.None);
+        Assert.Equal(StorageVerificationStatus.ChecksumMismatch, verification.Status);
+        await provider.DeleteAsync(key, CancellationToken.None);
     }
 
     [Fact]

@@ -4,7 +4,6 @@ using BackupPlatform.Domain.Storage;
 using BackupPlatform.SecretProviders.Abstractions;
 using BackupPlatform.StorageProviders.Abstractions;
 
-
 namespace BackupPlatform.Storage;
 
 public static class StorageTestCodes
@@ -17,6 +16,7 @@ public static class StorageTestCodes
     public const string SecretUnavailable = "secret_unavailable";
     public const string SecretUndecryptable = "secret_undecryptable";
     public const string AccessDenied = "access_denied";
+    public const string FolderIsLink = "folder_is_link";
     public const string InvalidConfiguration = "invalid_configuration";
     public const string InsufficientSpace = "insufficient_space";
     public const string IoError = "io_error";
@@ -42,30 +42,18 @@ public sealed class AgentSideConnectionTester(string providerType) : IStorageCon
     public string ProviderType { get; } = providerType;
 
     public Task<StorageTestResult> TestAsync(StorageConnection connection, ISecretProvider secrets, CancellationToken cancellationToken) =>
-        Task.FromResult(new StorageTestResult(StorageTestStatus.NotTestable, StorageTestCodes.AgentSideStorage,
-            "This storage is reached by the agent, not by the platform; it is checked by the agent when a backup runs."));
+        Task.FromResult(new StorageTestResult(StorageTestStatus.NotTestable, StorageTestCodes.AgentSideStorage));
 }
 
-public sealed class CentralConnectionTester(IBackupStorageResolver resolver) : IStorageConnectionTester
+internal static class ConnectionProbe
 {
-    private const string ProbeDirectory = "connection-tests";
-
-    public string ProviderType => StorageProviderTypes.Central;
-
-    public async Task<StorageTestResult> TestAsync(StorageConnection connection, ISecretProvider secrets, CancellationToken cancellationToken)
+    public static async Task<StorageTestResult> RunAsync(IStorageProvider provider, StorageObjectKey key, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(connection);
-        var provider = resolver.Resolve(connection.TenantId, StorageProviderTypes.Central, StorageProviderTypes.Central);
-        if (provider is null)
-        {
-            return Failed(StorageTestCodes.StorageNotConfigured, "The platform has no central storage configured for this tenant.");
-        }
         if (!provider.Capabilities.Supports(StorageCapabilityIds.Delete))
         {
-            return Failed(StorageTestCodes.NotSupported, "The storage cannot delete, so a probe could not be cleaned up.");
+            return new(StorageTestStatus.Failed, StorageTestCodes.NotSupported);
         }
         var content = RandomNumberGenerator.GetBytes(64);
-        var key = new StorageObjectKey($"{ProbeDirectory}/{Guid.NewGuid():N}.probe");
         var checksum = ContentChecksum.Sha256(SHA256.HashData(content));
         var written = false;
         try
@@ -78,19 +66,15 @@ public sealed class CentralConnectionTester(IBackupStorageResolver resolver) : I
             var verification = await provider.VerifyAsync(key, new StorageVerificationExpectation(content.Length, checksum), cancellationToken).ConfigureAwait(false);
             if (verification.Status != StorageVerificationStatus.Verified)
             {
-                return Failed(StorageTestCodes.IntegrityMismatch, "The probe object did not read back as written.");
+                return new(StorageTestStatus.Failed, StorageTestCodes.IntegrityMismatch);
             }
             await provider.DeleteAsync(key, cancellationToken).ConfigureAwait(false);
             written = false;
             if (await provider.ExistsAsync(key, cancellationToken).ConfigureAwait(false))
             {
-                return Failed(StorageTestCodes.IoError, "The probe object still exists after deletion.");
+                return new(StorageTestStatus.Failed, StorageTestCodes.IoError);
             }
-            return new StorageTestResult(StorageTestStatus.Succeeded, StorageTestCodes.Ok, "Wrote, verified and deleted a probe object.");
-        }
-        catch (StorageException exception)
-        {
-            return Failed(CentralConnectionTester.CodeFor(exception.Kind), exception.Message);
+            return new(StorageTestStatus.Succeeded, StorageTestCodes.Ok);
         }
         finally
         {
@@ -102,11 +86,10 @@ public sealed class CentralConnectionTester(IBackupStorageResolver resolver) : I
         }
     }
 
-    private static StorageTestResult Failed(string code, string message) => new(StorageTestStatus.Failed, code, message);
-
-    internal static string CodeFor(StorageFailureKind kind) => kind switch
+    public static string CodeFor(StorageFailureKind kind) => kind switch
     {
         StorageFailureKind.AccessDenied => StorageTestCodes.AccessDenied,
+        StorageFailureKind.FolderIsLink => StorageTestCodes.FolderIsLink,
         StorageFailureKind.InvalidConfiguration => StorageTestCodes.InvalidConfiguration,
         StorageFailureKind.InsufficientSpace => StorageTestCodes.InsufficientSpace,
         StorageFailureKind.IntegrityMismatch => StorageTestCodes.IntegrityMismatch,
@@ -121,6 +104,29 @@ public sealed class CentralConnectionTester(IBackupStorageResolver resolver) : I
     };
 }
 
+public sealed class CentralConnectionTester(IBackupStorageResolver resolver) : IStorageConnectionTester
+{
+    public string ProviderType => StorageProviderTypes.Central;
+
+    public async Task<StorageTestResult> TestAsync(StorageConnection connection, ISecretProvider secrets, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        var provider = resolver.Resolve(connection.TenantId, StorageProviderTypes.Central, StorageProviderTypes.Central);
+        if (provider is null)
+        {
+            return new(StorageTestStatus.Failed, StorageTestCodes.StorageNotConfigured);
+        }
+        try
+        {
+            return await ConnectionProbe.RunAsync(provider, new StorageObjectKey($"connection-tests/{Guid.NewGuid():N}.probe"), cancellationToken).ConfigureAwait(false);
+        }
+        catch (StorageException exception)
+        {
+            return new(StorageTestStatus.Failed, ConnectionProbe.CodeFor(exception.Kind));
+        }
+    }
+}
+
 public sealed class SftpConnectionTester(Func<StorageConnection, ISecretProvider, IStorageProvider> factory) : IStorageConnectionTester
 {
     public string ProviderType => StorageProviderTypes.Sftp;
@@ -133,60 +139,34 @@ public sealed class SftpConnectionTester(Func<StorageConnection, ISecretProvider
         {
             provider = factory(connection, secrets);
         }
-        catch (StorageException ex)
+        catch (StorageException exception)
         {
-            return new StorageTestResult(StorageTestStatus.Failed, CodeFor(ex.Kind), ex.Message);
+            return new(StorageTestStatus.Failed, ConnectionProbe.CodeFor(exception.Kind));
         }
         catch (Exception)
         {
-            return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.InvalidConfiguration, "The storage connection configuration is invalid.");
+            return new(StorageTestStatus.Failed, StorageTestCodes.InvalidConfiguration);
         }
-
-        var content = RandomNumberGenerator.GetBytes(64);
         var key = new StorageObjectKey($"tenants/{connection.TenantId.Value:N}/connection-tests/{Guid.NewGuid():N}.probe");
-        var checksum = ContentChecksum.Sha256(SHA256.HashData(content));
-        var written = false;
         try
         {
-            await using (var stream = new MemoryStream(content, writable: false))
+            var result = await ConnectionProbe.RunAsync(provider, key, cancellationToken).ConfigureAwait(false);
+            if (result.Status != StorageTestStatus.Succeeded)
             {
-                await provider.PutAsync(key, stream, new StoragePutOptions(StorageOverwritePolicy.Fail, checksum, content.Length), null, cancellationToken).ConfigureAwait(false);
-            }
-            written = true;
-            var verification = await provider.VerifyAsync(key, new StorageVerificationExpectation(content.Length, checksum), cancellationToken).ConfigureAwait(false);
-            if (verification.Status != StorageVerificationStatus.Verified)
-            {
-                return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.IntegrityMismatch, "The probe object did not read back as written.");
-            }
-            await provider.DeleteAsync(key, cancellationToken).ConfigureAwait(false);
-            written = false;
-            if (await provider.ExistsAsync(key, cancellationToken).ConfigureAwait(false))
-            {
-                return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.IoError, "The probe object still exists after deletion.");
+                return result;
             }
             var resolved = provider is IDefaultFolderProvider defaults ? await defaults.EnsureDefaultFolderAsync(cancellationToken).ConfigureAwait(false) : null;
-            return new StorageTestResult(StorageTestStatus.Succeeded, StorageTestCodes.Ok, "Wrote, verified and deleted a probe object.", resolved);
+            return result with { ResolvedFolder = resolved };
         }
-        catch (StorageException ex) when (ex.Kind == StorageFailureKind.NetworkDenied)
+        catch (StorageException exception) when (exception.Kind == StorageFailureKind.NetworkDenied)
         {
-            return new StorageTestResult(StorageTestStatus.NotTestable, StorageTestCodes.AgentSideStorage,
-                "This storage is on a private network; it is reached by the agent and checked by the agent when a backup runs.");
+            return new(StorageTestStatus.NotTestable, StorageTestCodes.AgentSideStorage);
         }
-        catch (StorageException ex)
+        catch (StorageException exception)
         {
-            return new StorageTestResult(StorageTestStatus.Failed, CodeFor(ex.Kind), ex.Message);
-        }
-        finally
-        {
-            if (written)
-            {
-                try { await provider.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false); }
-                catch (StorageException) { }
-            }
+            return new(StorageTestStatus.Failed, ConnectionProbe.CodeFor(exception.Kind));
         }
     }
-
-    private static string CodeFor(StorageFailureKind kind) => CentralConnectionTester.CodeFor(kind);
 }
 
 public sealed class GoogleDriveConnectionTester(Func<StorageConnection, ISecretProvider, IStorageProvider> factory) : IStorageConnectionTester
@@ -198,62 +178,30 @@ public sealed class GoogleDriveConnectionTester(Func<StorageConnection, ISecretP
         ArgumentNullException.ThrowIfNull(connection);
         if (!connection.HasSecret)
         {
-            return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.SecretUnavailable, "Google Drive account is not connected. Reauthorization required.");
+            return new(StorageTestStatus.Failed, StorageTestCodes.SecretUnavailable);
         }
-
         IStorageProvider provider;
         try
         {
             provider = factory(connection, secrets);
         }
-        catch (StorageException ex)
+        catch (StorageException exception)
         {
-            return new StorageTestResult(StorageTestStatus.Failed, CodeFor(ex.Kind), ex.Message);
+            return new(StorageTestStatus.Failed, ConnectionProbe.CodeFor(exception.Kind));
         }
         catch (Exception)
         {
-            return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.InvalidConfiguration, "The storage connection configuration is invalid.");
+            return new(StorageTestStatus.Failed, StorageTestCodes.InvalidConfiguration);
         }
-
-        var content = RandomNumberGenerator.GetBytes(64);
-        var key = new StorageObjectKey($"{connection.TenantId.Value:N}/connection-tests/{Guid.NewGuid():N}.probe");
-        var checksum = ContentChecksum.Sha256(SHA256.HashData(content));
-        var written = false;
         try
         {
-            await using (var stream = new MemoryStream(content, writable: false))
-            {
-                await provider.PutAsync(key, stream, new StoragePutOptions(StorageOverwritePolicy.Fail, checksum, content.Length), null, cancellationToken).ConfigureAwait(false);
-            }
-            written = true;
-            var verification = await provider.VerifyAsync(key, new StorageVerificationExpectation(content.Length, checksum), cancellationToken).ConfigureAwait(false);
-            if (verification.Status != StorageVerificationStatus.Verified)
-            {
-                return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.IntegrityMismatch, "The probe object did not read back as written.");
-            }
-            await provider.DeleteAsync(key, cancellationToken).ConfigureAwait(false);
-            written = false;
-            if (await provider.ExistsAsync(key, cancellationToken).ConfigureAwait(false))
-            {
-                return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.IoError, "The probe object still exists after deletion.");
-            }
-            return new StorageTestResult(StorageTestStatus.Succeeded, StorageTestCodes.Ok, "Verified Google Drive credentials, folder access, upload, read-back and deletion.");
+            return await ConnectionProbe.RunAsync(provider, new StorageObjectKey($"{connection.TenantId.Value:N}/connection-tests/{Guid.NewGuid():N}.probe"), cancellationToken).ConfigureAwait(false);
         }
-        catch (StorageException ex)
+        catch (StorageException exception)
         {
-            return new StorageTestResult(StorageTestStatus.Failed, CodeFor(ex.Kind), ex.Message);
-        }
-        finally
-        {
-            if (written)
-            {
-                try { await provider.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false); }
-                catch (StorageException) { }
-            }
+            return new(StorageTestStatus.Failed, ConnectionProbe.CodeFor(exception.Kind));
         }
     }
-
-    private static string CodeFor(StorageFailureKind kind) => CentralConnectionTester.CodeFor(kind);
 }
 
 public sealed class S3ConnectionTester(Func<StorageConnection, ISecretProvider, IStorageProvider> factory, TimeSpan? timeout = null) : IStorageConnectionTester
@@ -268,21 +216,19 @@ public sealed class S3ConnectionTester(Func<StorageConnection, ISecretProvider, 
         try
         {
             if (factory(connection, secrets) is not IS3AccessChecker checker)
-                return new(StorageTestStatus.Failed, StorageTestCodes.IoError, "The S3 provider cannot verify bucket access.");
+            {
+                return new(StorageTestStatus.Failed, StorageTestCodes.IoError);
+            }
             await checker.CheckAccessAsync(limit.Token);
-            return new(StorageTestStatus.Succeeded, StorageTestCodes.AccessVerified, StorageTestMessages.For(StorageTestCodes.AccessVerified));
-        }
-        catch (StorageException error) when (error.Kind == StorageFailureKind.NetworkDenied)
-        {
-            return new(StorageTestStatus.Failed, StorageTestCodes.NetworkDenied, StorageTestMessages.For(StorageTestCodes.NetworkDenied));
+            return new(StorageTestStatus.Succeeded, StorageTestCodes.AccessVerified);
         }
         catch (StorageException error)
         {
-            return new(StorageTestStatus.Failed, CentralConnectionTester.CodeFor(error.Kind), error.Message);
+            return new(StorageTestStatus.Failed, ConnectionProbe.CodeFor(error.Kind));
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new(StorageTestStatus.Failed, StorageTestCodes.Timeout, StorageTestMessages.For(StorageTestCodes.Timeout));
+            return new(StorageTestStatus.Failed, StorageTestCodes.Timeout);
         }
     }
 }

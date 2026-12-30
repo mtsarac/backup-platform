@@ -15,8 +15,8 @@ public sealed record LocalStorageOptions
 
 public sealed class LocalStorageProvider : FileSystemStorageProvider
 {
-    public LocalStorageProvider(LocalStorageOptions options, bool confineWrites = false)
-        : base(StorageProviderId.Local, StorageTopology.AgentDirect, Validate(options ?? throw new ArgumentNullException(nameof(options))).RootDirectory, confineWrites: confineWrites)
+    public LocalStorageProvider(LocalStorageOptions options)
+        : base(StorageProviderId.Local, StorageTopology.AgentDirect, Validate(options ?? throw new ArgumentNullException(nameof(options))).RootDirectory)
     {
     }
 

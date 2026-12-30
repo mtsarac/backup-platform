@@ -38,12 +38,12 @@ internal sealed class VaultTester : IStorageConnectionTester
     {
         if (connection.SecretReference is null)
         {
-            return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.InvalidConfiguration, "No credentials.");
+            return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.InvalidConfiguration);
         }
         var value = await secrets.ResolveAsync(new SecretReference(connection.SecretReference), cancellationToken);
         return value.Reveal().Length > 0
-            ? new StorageTestResult(StorageTestStatus.Succeeded, StorageTestCodes.Ok, "Resolved the credentials.")
-            : new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.SecretUnavailable, "Empty.");
+            ? new StorageTestResult(StorageTestStatus.Succeeded, StorageTestCodes.Ok)
+            : new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.SecretUnavailable);
     }
 }
 

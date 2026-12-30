@@ -149,7 +149,8 @@ public enum StorageFailureKind
     NetworkUnavailable,
 
     QuotaExceeded,
-    ScopeNotConfigured
+    ScopeNotConfigured,
+    FolderIsLink
 }
 
 public sealed class StorageException : Exception
