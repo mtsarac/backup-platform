@@ -14,7 +14,7 @@ public sealed class HttpRetainedUploadAborter(HttpClient http, AgentBackendEndpo
     public async Task AbortAsync(Guid attemptId, RetainedUpload upload, CancellationToken cancellationToken)
     {
         if (upload.StorageProvider == AgentStorageProviders.GoogleDrive) return;
-        if (upload.StorageProvider is not (AgentStorageProviders.S3 or AgentStorageProviders.Sftp or AgentStorageProviders.Smb))
+        if (upload.StorageProvider is not (AgentStorageProviders.S3 or AgentStorageProviders.Sftp or AgentStorageProviders.Smb or AgentStorageProviders.Ftp))
             throw new StorageException(StorageFailureKind.NotSupported, "The journaled upload cannot be removed for this storage.");
         if (!ManagedBackupLayout.TryParseStorageKey(upload.Key, out var layout) || layout is null || layout.AttemptId != attemptId)
             throw new StorageException(StorageFailureKind.InvalidConfiguration, "The journaled upload key does not belong to the attempt.");
@@ -34,7 +34,7 @@ public sealed class HttpRetainedUploadAborter(HttpClient http, AgentBackendEndpo
             using var response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                if (upload.StorageProvider == AgentStorageProviders.Smb && response.StatusCode == HttpStatusCode.Conflict
+                if (upload.StorageProvider is AgentStorageProviders.Smb or AgentStorageProviders.Ftp && response.StatusCode == HttpStatusCode.Conflict
                     && await IsCleanupFailureAsync(response, cancellationToken).ConfigureAwait(false)) return;
                 throw new StorageException(StorageFailureKind.AccessDenied, "The backend refused abort access.");
             }

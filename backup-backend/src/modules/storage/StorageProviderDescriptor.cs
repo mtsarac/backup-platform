@@ -142,7 +142,21 @@ public static class BuiltInStorageProviders
             new("folder", "Folder", StorageFieldKind.Text, false, 512), new("username", "Username", StorageFieldKind.Text, true, 128)],
         [new("password", "Password", true), new("domain", "Domain", false)], StorageTestMode.AgentSide);
 
-    public static IReadOnlyList<StorageProviderDescriptor> All { get; } = [Local, Central, Sftp, GoogleDrive, S3, Smb];
+    public static StorageProviderDescriptor Ftp { get; } = new(
+        StorageProviderTypes.Ftp, "FTP / FTPS", StorageProviderAvailability.Available, StorageTopology.AgentDirect, BackupStorageExecutionLocation.Backend,
+        ["storage.read", "storage.delete", "storage.atomic-publish", "storage.verify-absence"], [StorageOwnership.TenantManaged],
+        tenantCreatable: true, platformCreatable: false, maxConnectionsPerTenant: null,
+        [
+            new("host", "Host", StorageFieldKind.Text, true, 253),
+            new("port", "Port", StorageFieldKind.Number, false, 5),
+            new("username", "Username", StorageFieldKind.Text, true, 128),
+            new("folder", "Folder", StorageFieldKind.Text, false, 512),
+            new("encryption", "Encryption (FTPS or none)", StorageFieldKind.Text, true, 16),
+            new("certificateFingerprint", "Certificate fingerprint (SHA256)", StorageFieldKind.Text, false, 64)
+        ],
+        [new("password", "Password", true)], StorageTestMode.AgentSide);
+
+    public static IReadOnlyList<StorageProviderDescriptor> All { get; } = [Local, Central, Sftp, GoogleDrive, S3, Smb, Ftp];
 }
 
 

@@ -1,0 +1,241 @@
+using System.Security.Cryptography;
+using BackupPlatform.StorageProviders.Abstractions;
+using BackupPlatform.StorageProviders.Ftp;
+using Xunit;
+
+namespace BackupPlatform.IntegrationTests.Storage;
+
+public sealed class FtpStorageProviderIntegrationTests
+{
+    private static FtpStorageOptions Options(FtpServer server, string? password = null, string? folder = null, bool tls = false, string? fingerprint = null,
+        Guid? tenant = null, Guid? connection = null, IReadOnlyList<string>? scope = null) =>
+        new(server.Host, 21, server.User, folder, tls ? FtpEncryptionModes.Ftps : FtpEncryptionModes.None,
+            tls ? fingerprint ?? server.Fingerprint : null, tenant ?? Guid.NewGuid(), connection ?? Guid.NewGuid(), scope);
+
+    private static FtpStorageProvider Provider(FtpServer server, string? password = null, string? folder = null, bool tls = false, string? fingerprint = null,
+        Guid? tenant = null, Guid? connection = null, IReadOnlyList<string>? scope = null) =>
+        new(Options(server, password, folder, tls, fingerprint, tenant, connection, scope),
+            _ => ValueTask.FromResult(new FtpCredential(password ?? server.Password)),
+            new FtpNetworkOptions([$"{server.Host}/32"]));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Ftp_lifecycle_put_verify_read_delete_and_no_replace_against_real_server(bool tls)
+    {
+        var certificate = tls ? TestContainers.CreateFtpCertificate() : null;
+        await using var server = TestContainers.StartFtp(tls, certificate);
+        var tenant = Guid.NewGuid();
+        var connection = Guid.NewGuid();
+        var provider = Provider(server, tls: tls, tenant: tenant, connection: connection);
+
+        Assert.Equal("/backup-platform", await provider.EnsureDefaultFolderAsync(default));
+        var key = new StorageObjectKey($"{tenant:N}/job/run/attempt/backup.bak");
+        byte[] content = RandomNumberGenerator.GetBytes(2 * 1024 * 1024);
+        var checksum = ContentChecksum.Sha256(SHA256.HashData(content));
+        using (var upload = new MemoryStream(content))
+        {
+            var metadata = await provider.PutAsync(key, upload, new StoragePutOptions(StorageOverwritePolicy.Fail, checksum, content.Length), null, default);
+            Assert.Equal(content.Length, metadata.SizeBytes);
+            Assert.Equal(checksum, metadata.Checksum);
+        }
+        Assert.True(await provider.ExistsAsync(key, default));
+        Assert.Equal(content.Length, (await provider.GetMetadataAsync(key, default))!.SizeBytes);
+        Assert.Equal(StorageVerificationStatus.Verified,
+            (await provider.VerifyAsync(key, new StorageVerificationExpectation(content.Length, checksum), default)).Status);
+        await using (var read = await provider.OpenReadAsync(key, default))
+        {
+            using var copy = new MemoryStream();
+            await read.CopyToAsync(copy);
+            Assert.Equal(content, copy.ToArray());
+        }
+        using (var second = new MemoryStream(content))
+        {
+            var duplicate = await Assert.ThrowsAsync<StorageException>(() =>
+                provider.PutAsync(key, second, new StoragePutOptions(StorageOverwritePolicy.Replace, checksum, content.Length), null, default));
+            Assert.Equal(StorageFailureKind.AlreadyExists, duplicate.Kind);
+        }
+        var chosen = Provider(server, tls: tls, folder: "/", tenant: tenant, connection: connection);
+        await chosen.EnsureDefaultFolderAsync(default);
+        var chosenKey = new StorageObjectKey($"{tenant:N}/job/run/attempt/chosen.bak");
+        using (var upload = new MemoryStream(content))
+            await chosen.PutAsync(chosenKey, upload, new StoragePutOptions(StorageOverwritePolicy.Fail, checksum, content.Length), null, default);
+        Assert.False(await provider.ExistsAsync(chosenKey, default));
+        Assert.Equal(StorageVerificationStatus.Verified, (await chosen.VerifyAsync(chosenKey, new StorageVerificationExpectation(content.Length, checksum), default)).Status);
+
+        Assert.True(await provider.DeleteAsync(key, default));
+        Assert.False(await provider.ExistsAsync(key, default));
+        Assert.False(await provider.DeleteAsync(key, default));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Folder_browser_lists_and_creates_folders_against_real_server(bool tls)
+    {
+        var certificate = tls ? TestContainers.CreateFtpCertificate() : null;
+        await using var server = TestContainers.StartFtp(tls, certificate);
+        var provider = (IFolderBrowser)Provider(server, tls: tls, folder: "/");
+        var name = "folders-" + Guid.NewGuid().ToString("N")[..8];
+        var created = await provider.CreateFolderAsync("/", name, default);
+        Assert.Equal((name, "/" + name), (created.Name, created.Path));
+        var listing = await provider.ListFoldersAsync("/", default);
+        Assert.Equal(("/", "/"), (listing.LoginFolder, listing.CurrentFolder));
+        Assert.Contains(listing.Entries, entry => entry.Name == name && entry.Path == "/" + name && entry.CanOpen);
+        var duplicate = await Assert.ThrowsAsync<StorageException>(() => provider.CreateFolderAsync("/", name, default));
+        Assert.Equal(StorageFailureKind.AlreadyExists, duplicate.Kind);
+        var missing = await Assert.ThrowsAsync<StorageException>(() => provider.ListFoldersAsync("/missing-folder", default));
+        Assert.Equal(StorageFailureKind.NotFound, missing.Kind);
+        await Assert.ThrowsAsync<ArgumentException>(() => provider.CreateFolderAsync("/", "../escape", default));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cancelled_upload_never_publishes_the_final_name(bool tls)
+    {
+        var certificate = tls ? TestContainers.CreateFtpCertificate() : null;
+        await using var server = TestContainers.StartFtp(tls, certificate);
+        var tenant = Guid.NewGuid();
+        var provider = Provider(server, tls: tls, tenant: tenant, connection: Guid.NewGuid());
+        await provider.EnsureDefaultFolderAsync(default);
+        var key = new StorageObjectKey($"{tenant:N}/job/run/attempt/cancelled.bak");
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        string? providerState = null;
+        using var cancel = new CancellationTokenSource();
+        using var stream = new PausingStream(RandomNumberGenerator.GetBytes(2 * 1024 * 1024), started, release);
+        var upload = provider.PutAsync(key, stream, new StoragePutOptions(StorageOverwritePolicy.Fail)
+        {
+            RecordCheckpointAsync = (checkpoint, _) => { providerState = checkpoint.ProviderState; return Task.CompletedTask; }
+        }, null, cancel.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        cancel.Cancel();
+        release.TrySetResult();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => upload.WaitAsync(TimeSpan.FromSeconds(60)));
+        Assert.False(await provider.ExistsAsync(key, default));
+        Assert.NotNull(providerState);
+        await provider.AbortTransferAsync(key, providerState!, default);
+        Assert.False(await provider.ExistsAsync(key, default));
+    }
+
+    [Fact]
+    public async Task Ftps_accepts_only_the_confirmed_fingerprint_and_reports_untrusted_or_changed_certificates()
+    {
+        var first = TestContainers.CreateFtpCertificate();
+        var firstServer = TestContainers.StartFtp(true, first);
+        await using (firstServer)
+        {
+            var key = new StorageObjectKey($"{Guid.NewGuid():N}/job/run/attempt/cert.bak");
+            using (var content = new MemoryStream(RandomNumberGenerator.GetBytes(64 * 1024)))
+                await Provider(firstServer, tls: true).PutAsync(key, content, new StoragePutOptions(StorageOverwritePolicy.Fail), null, default);
+            var untrusted = await Assert.ThrowsAsync<StorageException>(() => Provider(firstServer, tls: true, fingerprint: "").ExistsAsync(key, default));
+            Assert.Equal(StorageFailureKind.CertificateUntrusted, untrusted.Kind);
+            var wrong = await Assert.ThrowsAsync<StorageException>(() => Provider(firstServer, tls: true, fingerprint: TestContainers.CreateFtpCertificate().Fingerprint).ExistsAsync(key, default));
+            Assert.Equal(StorageFailureKind.CertificateMismatch, wrong.Kind);
+        }
+        var second = TestContainers.CreateFtpCertificate();
+        var secondServer = TestContainers.StartFtp(true, second);
+        await using (secondServer)
+        {
+            var changed = await Assert.ThrowsAsync<StorageException>(() =>
+                Provider(secondServer, tls: true, fingerprint: first.Fingerprint).ExistsAsync(new StorageObjectKey("object.bak"), default));
+            Assert.Equal(StorageFailureKind.CertificateMismatch, changed.Kind);
+        }
+    }
+
+    [Fact]
+    public async Task Ftps_against_a_server_without_tls_fails_instead_of_falling_back_to_plain()
+    {
+        await using var server = TestContainers.StartFtp(false);
+        var provider = Provider(server, tls: true, fingerprint: TestContainers.CreateFtpCertificate().Fingerprint);
+        var error = await Assert.ThrowsAsync<StorageException>(() =>
+            provider.PutAsync(new StorageObjectKey("object.bak"), new MemoryStream([1, 2, 3]), new StoragePutOptions(StorageOverwritePolicy.Fail), null, default));
+        Assert.Equal(StorageFailureKind.TlsNotOffered, error.Kind);
+    }
+
+    [Fact]
+    public async Task Wrong_password_missing_folder_and_full_disk_fail_with_distinct_failures()
+    {
+        await using (var server = TestContainers.StartFtp(false))
+        {
+            var key = new StorageObjectKey($"{Guid.NewGuid():N}/job/run/attempt/backup.bak");
+            var badPassword = await Assert.ThrowsAsync<StorageException>(() => Provider(server, password: "not-the-password").PutAsync(key,
+                new MemoryStream([1, 2, 3]), new StoragePutOptions(StorageOverwritePolicy.Fail), null, default));
+            Assert.Equal(StorageFailureKind.AuthenticationFailed, badPassword.Kind);
+            Assert.DoesNotContain("not-the-password", badPassword.ToString(), StringComparison.Ordinal);
+
+            var missingFolder = Provider(server, folder: "/missing");
+            var missing = await Assert.ThrowsAsync<StorageException>(() => missingFolder.PutAsync(key, new MemoryStream([1, 2, 3]),
+                new StoragePutOptions(StorageOverwritePolicy.Fail), null, default));
+            Assert.Equal(StorageFailureKind.FolderNotFound, missing.Kind);
+            Assert.Equal(StorageFailureKind.FolderNotFound, (await Assert.ThrowsAsync<StorageException>(() => missingFolder.EnsureDefaultFolderAsync(default))).Kind);
+        }
+        await using (var smallServer = TestContainers.StartFtp(false, small: true))
+        {
+            var small = Provider(smallServer);
+            await small.EnsureDefaultFolderAsync(default);
+            var key = new StorageObjectKey($"{Guid.NewGuid():N}/job/run/attempt/backup.bak");
+            using var tooLarge = new MemoryStream(RandomNumberGenerator.GetBytes(2 * 1024 * 1024));
+            var full = await Assert.ThrowsAsync<StorageException>(() =>
+                small.PutAsync(key, tooLarge, new StoragePutOptions(StorageOverwritePolicy.Fail), null, default));
+            Assert.Equal(StorageFailureKind.InsufficientSpace, full.Kind);
+            Assert.False(await small.ExistsAsync(key, default));
+        }
+    }
+
+    [Fact]
+    public async Task Server_requiring_tls_session_reuse_fails_with_its_own_failure()
+    {
+        var certificate = TestContainers.CreateFtpCertificate();
+        await using var server = TestContainers.StartFtp(true, certificate, requireSessionReuse: true);
+        var provider = Provider(server, tls: true);
+        await provider.EnsureDefaultFolderAsync(default);
+        var key = new StorageObjectKey($"{Guid.NewGuid():N}/job/run/attempt/backup.bak");
+        var error = await Assert.ThrowsAsync<StorageException>(() =>
+            provider.PutAsync(key, new MemoryStream(RandomNumberGenerator.GetBytes(64 * 1024)), new StoragePutOptions(StorageOverwritePolicy.Fail), null, default));
+        Assert.Equal(StorageFailureKind.TlsSessionReuseRequired, error.Kind);
+    }
+
+    private sealed class PausingStream(byte[] content, TaskCompletionSource firstWritten, TaskCompletionSource release) : Stream
+    {
+        private int _offset;
+        private int _reads;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => content.Length;
+        public override long Position { get => _offset; set => throw new NotSupportedException(); }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_reads == 0)
+            {
+                _reads++;
+                var count = Math.Min(buffer.Length, content.Length);
+                content.AsSpan(0, count).CopyTo(buffer.Span);
+                _offset = count;
+                return count;
+            }
+            if (_reads == 1)
+            {
+                _reads++;
+                firstWritten.TrySetResult();
+                await release.Task.WaitAsync(cancellationToken);
+                var count = Math.Min(buffer.Length, content.Length - _offset);
+                if (count <= 0) return 0;
+                content.AsSpan(_offset, count).CopyTo(buffer.Span);
+                _offset += count;
+                return count;
+            }
+            return 0;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer.AsMemory(offset, count)).GetAwaiter().GetResult();
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+}

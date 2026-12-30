@@ -241,6 +241,55 @@ public sealed class S3AbortCleanupIntegrationTests(PostgreSqlFixture fixture) : 
         finally { staging.Delete(true); }
     }
 
+    [Fact]
+    public async Task Abort_cleanup_releases_agent_staging_when_the_server_cannot_reach_the_ftp_server()
+    {
+        var configuration = new Dictionary<string, string?> { ["Backups:Ftp:AllowedPrivateNetworks:0"] = "127.0.0.0/8" };
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture, configuration: configuration, kestrel: true);
+        var tenant = scenario.Setup.Tenant.Id;
+        var connectionId = Guid.NewGuid();
+        var reference = "sc-" + connectionId.ToString("N") + "-abort";
+        await scenario.World.Factory.Services.GetRequiredService<ISecretStore>().SetAsync(new SecretReference(reference),
+            new SecretValue(JsonSerializer.Serialize(new Dictionary<string, string> { ["password"] = "unused" })), default);
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            var connection = new StorageConnection(connectionId, tenant, "Abort FTP", StorageProviderTypes.Ftp, StorageOwnership.TenantManaged,
+                new Dictionary<string, string> { ["host"] = "127.0.0.254", ["port"] = "21", ["username"] = "backup", ["encryption"] = "ftps" }, false, DateTimeOffset.UtcNow);
+            connection.AttachSecret(reference, ["password"], DateTimeOffset.UtcNow);
+            db.StorageConnections.Add(connection);
+            await db.SaveChangesAsync();
+        }
+        var (jobId, claim) = await StartAndFailDirectAsync(scenario, StorageProviderTypes.Ftp, connectionId);
+        await ReleaseLeaseAsync(claim);
+        var staging = Directory.CreateTempSubdirectory("bp-ftp-abort-");
+        try
+        {
+            var artifactName = ManagedBackupLayout.StagedFileName("Sales", DateTimeOffset.UtcNow, Guid.NewGuid());
+            var stagedPath = Path.Combine(staging.FullName, artifactName);
+            await File.WriteAllBytesAsync(stagedPath, new byte[32]);
+            File.SetLastWriteTimeUtc(stagedPath, DateTime.UtcNow.AddDays(-1));
+            var scope = ManagedBackupLayout.AttemptScope(tenant.Value, jobId, claim.RunId, claim.AttemptId);
+            var key = $"{scope}/{artifactName}";
+            var journal = Path.Combine(staging.FullName, $"transfer-{claim.AttemptId:N}.json");
+            await File.WriteAllTextAsync(journal, JsonSerializer.Serialize(new
+            {
+                Artifact = new { FileName = artifactName },
+                SourceFile = new { FileName = artifactName },
+                Uploads = new[] { new RetainedUpload(StorageProviderTypes.Ftp, connectionId, key, TemporaryObjectName.Unique(artifactName)) }
+            }));
+            using var http = AbortHttpClient();
+            var aborter = Aborter(scenario, http);
+            var cleaner = new StagingCleaner(new AgentStagingDirectory(new AgentPath(staging.FullName)), new StagingUsageRegistry(), TimeProvider.System,
+                NullLogger<StagingCleaner>.Instance, (_, _) => Task.FromResult(true), aborter);
+
+            await cleaner.RunAsync(new StagingCleanupOptions { MinimumAge = TimeSpan.Zero }, default);
+
+            Assert.False(File.Exists(journal));
+            Assert.False(File.Exists(stagedPath));
+        }
+        finally { staging.Delete(true); }
+    }
+
     private async Task EnsureS3CapabilityAsync(BackupApiScenario scenario)
     {
         await using var capabilities = fixture.CreatePlatformContext();

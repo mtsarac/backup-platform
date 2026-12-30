@@ -24,7 +24,7 @@ src/
                      notifications, storage, tenancy
   providers/
     backup/          abstractions, file-system, mssql, postgresql
-    storage/         abstractions, central, local, sftp, google-drive, s3, smb
+    storage/         abstractions, central, local, sftp, google-drive, s3, smb, ftp
     secret/          abstractions, data-protection (encrypted in the platform database)
   agent/             core, transport, direct-download, platform-windows, platform-linux
 tests/               unit, architecture, agent, integration, windows, windows-test-probe
@@ -181,7 +181,7 @@ Agent never substitutes its own host filesystem's capacity.
 
 SFTP login and host-key failures are reported apart, in the connection test and in a run. The client sends no credentials until the server's key matches the pinned `hostKeyFingerprint`. A key that does not match gives the test code `host_key_mismatch` and the run failure code `StorageHostKeyMismatch` (reason `storage-host-key-mismatch`); a server that refuses the user, password or key gives `authentication_failed` and `StorageAuthenticationFailed` (reason `storage-authentication-failed`). Neither is retried, and neither message carries a credential, the fingerprint or the library's exception text. `PermissionDenied` stays for a missing permission (for example on the remote directory). `AuthenticationFailed` is the database login only.
 
-S3 exposes no capacity or quota to the platform, so its probe and GET return
+S3 and FTP expose no capacity or quota to the platform, so their probe and GET return
 `status: "NotMeasurable"` immediately: nothing is queued to an Agent and no
 snapshot is stored. SMB capacity is measured by an online Agent from the share's
 file system (total, used and free bytes). Capacity whose total or used/free amount is unknown is
@@ -344,7 +344,7 @@ Enable `configuration.enforceThreeTwoOne`, set `sourceSite`, and require at leas
 three verified replicas. Connections accept optional `site` and `mediaClass`
 (`disk`, `object-storage`, or `tape`). Site labels are operator-supplied physical
 failure domains, not inferred from a hostname or ownership. Defaults are disk
-for Local/Central/SFTP/SMB and object-storage for S3/Drive. A remote site counts
+for Local/Central/SFTP/SMB/FTP and object-storage for S3/Drive. A remote site counts
 only when a stored replica independently passes checksum read-back verification.
 Same-site, deleted or failed copies do not satisfy the off-site requirement; a
 successful connection probe alone never establishes compliance. Site/media facts are snapshotted at run
@@ -435,6 +435,27 @@ real boundary, not the response expiry. A dedicated account with write access
 only to the backup folder is recommended, not required. Server permissions and
 session behavior are exercised only in the manual Windows-share lab
 (`docs/e2e/PLAN.md`), not in CI.
+
+FTP configuration is `host`, optional `port` (default `21`), `username`, optional
+`folder` (default `/backup-platform`), `encryption` (`ftps` or `none`) and an
+optional `certificateFingerprint`; the only secret field is `password`. FTPS is
+explicit TLS on both the control and data connections and never falls back to
+plain FTP; plain FTP is offered with a visible warning. A filled fingerprint pins
+exactly that SHA-256 certificate; an empty one requires a system-trusted
+certificate whose host name matches. The FTP client is FluentFTP (MIT, see
+`src/providers/storage/ftp/THIRD-PARTY-NOTICES.txt`), uses passive mode only and
+ignores the server's advertised data-connection address in favour of the already
+checked control host. CR, LF and NUL are refused in user names, passwords,
+folders and file names; connection tests, backups, restores, downloads, repairs
+and deletions report certificate, TLS-not-offered, missing-folder, authentication
+and session-reuse failures as distinct codes. FTPS servers that require TLS
+session reuse on the data connection are not supported and fail with their own
+message. Private networks need `Backups:Ftp:AllowedPrivateNetworks` on the API
+(empty by default) and accept `Agent:Backup:Ftp:AllowedPrivateNetworks` on
+agents, which allow private networks by default. Capacity is not measurable.
+Connection tests and folder browsing use the same provider; changing host, port
+or folder is refused while backups reference the connection, and a changed
+fingerprint is live-tested before it is saved.
 
 ## Agent Auto-Update and Deployment
 

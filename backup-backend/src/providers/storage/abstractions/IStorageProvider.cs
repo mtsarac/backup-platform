@@ -152,7 +152,12 @@ public enum StorageFailureKind
     ScopeNotConfigured,
     FolderIsLink,
     UnsupportedSecurity,
-    ShareNotFound
+    ShareNotFound,
+    FolderNotFound,
+    TlsNotOffered,
+    CertificateUntrusted,
+    CertificateMismatch,
+    TlsSessionReuseRequired
 }
 
 public sealed class StorageException : Exception

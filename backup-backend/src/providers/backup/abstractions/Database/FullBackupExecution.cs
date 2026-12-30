@@ -100,6 +100,16 @@ public enum BackupFailureCause
 
     StorageShareNotFound,
 
+    StorageFolderNotFound,
+
+    StorageTlsNotOffered,
+
+    StorageCertificateUntrusted,
+
+    StorageCertificateMismatch,
+
+    StorageTlsSessionReuseRequired,
+
     ServerCertificateUntrusted,
     ServerTlsUnavailable,
 

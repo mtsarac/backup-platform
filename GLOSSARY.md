@@ -51,7 +51,7 @@ _Avoid_: HaltFlag, WaitStatus
 ### Direct Storage Transfers
 
 **AgentDirect**:
-Artifact payload I/O performed by the agent against SFTP, Google Drive, S3 or SMB. The backend brokers authorization, tasks, leases, quota and metadata; it is not an external-storage payload relay.
+Artifact payload I/O performed by the agent against SFTP, Google Drive, S3, SMB or FTP. The backend brokers authorization, tasks, leases, quota and metadata; it is not an external-storage payload relay.
 _Avoid_: BackendRelay, ProxyUpload
 
 ### Accounts & Access

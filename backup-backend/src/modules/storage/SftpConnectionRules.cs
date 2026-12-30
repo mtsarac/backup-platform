@@ -26,14 +26,9 @@ internal static class SftpConnectionRules
                 || directory.Split('/').Any(segment => segment is "." or "..")) Invalid("remoteBaseDirectory");
             if (directory.Length > 1) values["remoteBaseDirectory"] = directory.TrimEnd('/');
         }
-        var fingerprint = values["hostKeyFingerprint"];
-        if (!fingerprint.StartsWith("SHA256:", StringComparison.Ordinal)) Invalid("hostKeyFingerprint");
-        var encoded = fingerprint[7..];
-        Span<byte> decoded = stackalloc byte[32];
-        var padded = encoded.PadRight((encoded.Length + 3) / 4 * 4, '=');
-        if (!Convert.TryFromBase64String(padded, decoded, out var length) || length != 32
-            || Convert.ToBase64String(decoded).TrimEnd('=') != encoded.TrimEnd('=')) Invalid("hostKeyFingerprint");
-        values["hostKeyFingerprint"] = "SHA256:" + encoded.TrimEnd('=');
+        if (!BackupPlatform.StorageProviders.Abstractions.StorageFingerprint.TryCanonicalizeConnectionValue(values["hostKeyFingerprint"], out var canonical))
+            Invalid("hostKeyFingerprint");
+        values["hostKeyFingerprint"] = canonical;
     }
 
     public static void ValidateSecret(IReadOnlyDictionary<string, string> configuration, IReadOnlyDictionary<string, string> values)

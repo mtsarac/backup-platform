@@ -56,6 +56,11 @@ const messages: Record<string, string> = {
   get StorageHostKeyMismatch() { return tx("SFTP sunucusunun SSH anahtarı kayıtlı parmak iziyle uyuşmuyor; kimlik bilgisi gönderilmedi. Sunucuyu doğrulamadan parmak izini değiştirmeyin.") },
   get StorageUnsupportedSecurity() { return tx("Paylaşım, platformun desteklemediği bir oturum açma veya şifreleme yöntemi gerektiriyor.") },
   get StorageShareNotFound() { return tx("Paylaşım sunucuda bulunamadı. Paylaşım adını kontrol edin.") },
+  get StorageFolderNotFound() { return tx("FTP klasörü sunucuda bulunamadı. Klasör yolunu kontrol edin.") },
+  get StorageTlsNotOffered() { return tx("FTP sunucusu TLS sunmuyor. Düz FTP'ye geçilmez.") },
+  get StorageCertificateUntrusted() { return tx("FTP sunucusunun sertifikası güvenilir değil. Onaylamak için SHA256 parmak izini girin.") },
+  get StorageCertificateMismatch() { return tx("FTP sunucusunun sertifikası kayıtlı parmak iziyle uyuşmuyor. Sertifika değişmiş olabilir; yeni parmak izini girmeden önce sunucuyu doğrulayın.") },
+  get StorageTlsSessionReuseRequired() { return tx("FTPS sunucusu veri bağlantısında TLS oturumu yeniden kullanımı istiyor; bu platform bunu desteklemiyor.") },
   get SnapshotFailed() { return tx("Kaynağın anlık görüntüsü (snapshot) alınamadı.") },
   get StagingInvalid() { return tx("Staging dizini veya SQL Server dosya eşlemesi geçersiz.") },
   get StagingDiskFull() { return tx("Yedekleme bilgisayarının geçici klasöründe yer kalmadı.") },
@@ -246,6 +251,11 @@ const messages: Record<string, string> = {
   get authentication_failed() { return tx("Kimlik doğrulaması başarısız.") },
   get unsupported_security() { return tx("Paylaşım, platformun desteklemediği bir oturum açma veya şifreleme yöntemi gerektiriyor.") },
   get storage_share_not_found() { return tx("Paylaşım sunucuda bulunamadı. Paylaşım adını kontrol edin.") },
+  get storage_folder_not_found() { return tx("FTP klasörü sunucuda bulunamadı. Klasör yolunu kontrol edin.") },
+  get tls_not_offered() { return tx("FTP sunucusu TLS sunmuyor. Düz FTP'ye geçilmez.") },
+  get certificate_untrusted() { return tx("FTP sunucusunun sertifikası güvenilir değil. Onaylamak için SHA256 parmak izini girin.") },
+  get certificate_mismatch() { return tx("FTP sunucusunun sertifikası kayıtlı parmak iziyle uyuşmuyor. Sertifika değişmiş olabilir; yeni parmak izini girmeden önce sunucuyu doğrulayın.") },
+  get tls_session_reuse_required() { return tx("FTPS sunucusu veri bağlantısında TLS oturumu yeniden kullanımı istiyor; bu platform bunu desteklemiyor.") },
   get invalid_configuration() { return tx("Bağlantı ayarı geçersiz.") },
   get timeout() { return tx("Zaman aşımına uğradı.") },
   get network_denied() { return tx("Sunucuya erişim ağ güvenlik politikası tarafından engellendi.") },
@@ -590,7 +600,7 @@ const actionSentence = (action: FailureAction): string => ({
 
 const codeClasses: Record<Exclude<FailureAction, 'retry'>, readonly string[]> = {
   checkComputer: ['DatabaseUnavailable', 'OperationTimedOut', 'AgentLost', 'agent_unavailable', 'StorageUnavailable', 'storage_unavailable', 'timeout', 'network_unavailable', 'network_denied', 'ConnectionFailed', 'connection_failed', 'unreachable', 'scan_timeout', 'download_agent_unavailable', 'LeaseLost', 'dns_failed', 'connect_failed', 'smtp_unavailable'],
-  fixCredentials: ['AuthenticationFailed', 'PermissionDenied', 'StorageAuthenticationFailed', 'StorageHostKeyMismatch', 'authentication_failed', 'permission_denied', 'host_key_mismatch', 'access_denied', 'secret_unavailable', 'secret_missing', 'smtp_auth_failed', 'credentials_required', 'credential_unavailable', 'rotation_test_failed', 'InvalidConfiguration', 'invalid_configuration', 'DatabaseNotFound', 'restore-role-privilege'],
+  fixCredentials: ['AuthenticationFailed', 'PermissionDenied', 'StorageAuthenticationFailed', 'StorageHostKeyMismatch', 'StorageCertificateUntrusted', 'StorageCertificateMismatch', 'authentication_failed', 'permission_denied', 'host_key_mismatch', 'certificate_untrusted', 'certificate_mismatch', 'access_denied', 'secret_unavailable', 'secret_missing', 'smtp_auth_failed', 'credentials_required', 'credential_unavailable', 'rotation_test_failed', 'InvalidConfiguration', 'invalid_configuration', 'DatabaseNotFound', 'restore-role-privilege'],
   manageStorage: ['quota_exceeded', 'QuotaExceeded', 'quota_size_unknown', 'insufficient_space', 'StorageInsufficientSpace'],
   backupNow: ['ScheduleGraceExpired'],
 }

@@ -708,6 +708,7 @@
         "dependencies": {
           "BackupPlatform.Agent.Core": "[1.0.0, )",
           "BackupPlatform.Contracts": "[1.0.0, )",
+          "BackupPlatform.StorageProviders.Ftp": "[1.0.0, )",
           "BackupPlatform.StorageProviders.GoogleDrive": "[1.0.0, )",
           "BackupPlatform.StorageProviders.S3": "[1.0.0, )",
           "BackupPlatform.StorageProviders.Sftp": "[1.0.0, )",
@@ -738,6 +739,7 @@
           "BackupPlatform.SecretProviders.DataProtection": "[1.0.0, )",
           "BackupPlatform.Storage": "[1.0.0, )",
           "BackupPlatform.StorageProviders.Central": "[1.0.0, )",
+          "BackupPlatform.StorageProviders.Ftp": "[1.0.0, )",
           "BackupPlatform.StorageProviders.GoogleDrive": "[1.0.0, )",
           "BackupPlatform.StorageProviders.Local": "[1.0.0, )",
           "BackupPlatform.StorageProviders.S3": "[1.0.0, )",
@@ -888,6 +890,13 @@
           "BackupPlatform.StorageProviders.Abstractions": "[1.0.0, )"
         }
       },
+      "backupplatform.storageproviders.ftp": {
+        "type": "Project",
+        "dependencies": {
+          "BackupPlatform.StorageProviders.Abstractions": "[1.0.0, )",
+          "FluentFTP": "[55.1.0, )"
+        }
+      },
       "backupplatform.storageproviders.googledrive": {
         "type": "Project",
         "dependencies": {
@@ -956,6 +965,12 @@
         "dependencies": {
           "Microsoft.Bcl.Memory": "9.0.14"
         }
+      },
+      "FluentFTP": {
+        "type": "CentralTransitive",
+        "requested": "[55.1.0, )",
+        "resolved": "55.1.0",
+        "contentHash": "RXA6WEaziJiSt/lrOxbpxfkOyTY1YaeQiCKzsVoQQxEwcoI0dtoTzGiqS47mrqq3zBuETMwaVjI7FLTCcJC80w=="
       },
       "MailKit": {
         "type": "CentralTransitive",

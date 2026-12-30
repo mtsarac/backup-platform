@@ -33,7 +33,7 @@ export function ReplicaRepair({ artifact, replication }: { artifact: BackupArtif
   const canRepair = sources.length > 0
   const repairable = (target: ReplicationDestination) => !['DeletePending', 'Deleting', 'DeleteFailed'].includes(target.replicaStatus ?? '')
     && sources.some((replica) => (target.storageConnectionId ? replica.storageConnectionId !== target.storageConnectionId : replica.storageProvider !== target.storageProvider)
-      && (target.storageProvider !== 'local' || ['sftp', 'google-drive', 's3', 'smb'].includes(replica.storageProvider)))
+      && (target.storageProvider !== 'local' || ['sftp', 'google-drive', 's3', 'smb', 'ftp'].includes(replica.storageProvider)))
   const nameOf = (target: ReplicationDestination) => (target.storageConnectionId ? names.get(target.storageConnectionId) : undefined) ?? storageProviderLabel(target.storageProvider)
   const finishedShown = watched?.status === 'Succeeded' || watched?.status === 'Cancelled' || watched?.status === 'Failed'
 

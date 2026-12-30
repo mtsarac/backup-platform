@@ -156,9 +156,14 @@ internal sealed class StorageConnectionStoreCore(Func<TenantId?, PlatformDbConte
             if ((movesStorage || clearsCredentials) && await HasReferencesAsync(context, owner, id, cancellationToken))
                 return new(StorageConnectionOutcome.Rejected, Code: "connection_in_use");
         }
-        if (connection.ProviderType is StorageProviderTypes.S3 or StorageProviderTypes.Smb)
+        if (connection.ProviderType is StorageProviderTypes.S3 or StorageProviderTypes.Smb or StorageProviderTypes.Ftp)
         {
-            string[] fields = connection.ProviderType == StorageProviderTypes.S3 ? ["endpoint", "bucket", "region"] : ["host", "share", "folder"];
+            string[] fields = connection.ProviderType switch
+            {
+                StorageProviderTypes.S3 => ["endpoint", "bucket", "region"],
+                StorageProviderTypes.Ftp => ["host", "port", "folder"],
+                _ => ["host", "share", "folder"]
+            };
             var movesStorage = fields.Any(field => previousConfiguration.GetValueOrDefault(field) != connection.Configuration.GetValueOrDefault(field));
             var clearsCredentials = previousSecret is not null && connection.SecretReference is null;
             if ((movesStorage || clearsCredentials) && await HasReferencesAsync(context, owner, id, cancellationToken))

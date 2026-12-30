@@ -217,6 +217,7 @@ describe('unknown failure code', () => {
 describe('backend codes that had no mapping', () => {
   const codes = [
     'authentication_failed', 'invalid_configuration', 'folder_is_link', 'storage_share_not_found', 'unsupported_security', 'timeout', 'network_denied', 'network_unavailable', 'secret_unavailable', 'host_key_mismatch', 'insufficient_space',
+    'storage_folder_not_found', 'tls_not_offered', 'certificate_untrusted', 'certificate_mismatch', 'tls_session_reuse_required',
     'delivery_not_failed', 'feature_disabled',
     'dns_failed', 'connect_failed', 'no_sender', 'send_failed', 'authentication_none', 'port_not_allowed', 'insecure_authentication', 'incomplete_configuration', 'invalid_recipient', 'public_url_not_configured', 'transport_unavailable', 'insecure_endpoint', 'redirect_not_followed', 'invalid_endpoint', 'secret_missing', 'smtp_auth_failed', 'smtp_rejected', 'smtp_temporary', 'smtp_tls_failed', 'smtp_tls_unavailable', 'smtp_unavailable', 'http_400', 'http_429', 'http_500',
     'credential_unavailable', 'provider_unavailable', 'scan_failed', 'scan_timeout', 'too_many_databases',

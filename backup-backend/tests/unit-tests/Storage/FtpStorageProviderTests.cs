@@ -1,0 +1,136 @@
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using BackupPlatform.Domain.Storage;
+using BackupPlatform.Storage;
+using BackupPlatform.StorageProviders.Abstractions;
+using BackupPlatform.StorageProviders.Ftp;
+using FluentFTP.Exceptions;
+
+namespace BackupPlatform.UnitTests.Storage;
+
+public sealed class FtpStorageProviderTests
+{
+    private static readonly string Fingerprint = "SHA256:" + Convert.ToBase64String(SHA256.HashData([1, 2, 3, 4, 5])).TrimEnd('=');
+
+    private static FtpStorageOptions Options(string? username = "ftpuser", string? folder = null, string encryption = FtpEncryptionModes.Ftps,
+        string? fingerprint = null, IReadOnlyList<string>? scope = null) =>
+        new("ftp.example.internal", 21, username ?? string.Empty, folder, encryption, fingerprint, Guid.NewGuid(), Guid.NewGuid(), scope);
+
+    [Theory]
+    [InlineData("bad\nname")]
+    [InlineData("bad\rname")]
+    [InlineData("bad\0name")]
+    public void Validate_Rejects_LineBreaksInUserName(string username) =>
+        Assert.Equal(StorageFailureKind.InvalidConfiguration, Assert.Throws<StorageException>(() => Options(username: username).Validate()).Kind);
+
+    [Theory]
+    [InlineData("/bad\nfolder")]
+    [InlineData("/bad\0folder")]
+    [InlineData("relative")]
+    [InlineData("/bad/../escape")]
+    public void Validate_Rejects_UnsafeFolders(string folder) =>
+        Assert.Equal(StorageFailureKind.InvalidConfiguration, Assert.Throws<StorageException>(() => Options(folder: folder).Validate()).Kind);
+
+    [Fact]
+    public void Validate_NormalizesDefaultFolderAndRejectsInvalidEncryptionAndFingerprint()
+    {
+        Assert.Equal("/backup-platform", Options().Validate().EffectiveFolder);
+        Assert.Equal(StorageFailureKind.InvalidConfiguration, Assert.Throws<StorageException>(() => Options(encryption: "sslv3").Validate()).Kind);
+        Assert.Equal(StorageFailureKind.InvalidConfiguration, Assert.Throws<StorageException>(() => Options(fingerprint: "not-base64!").Validate()).Kind);
+        Assert.Equal(StorageFailureKind.InvalidConfiguration, Assert.Throws<StorageException>(() => Options(scope: ["../escape"]).Validate()).Kind);
+        Assert.Equal(Fingerprint, Options(fingerprint: Fingerprint).Validate().CertificateFingerprint);
+    }
+
+    [Theory]
+    [InlineData("bad\nuser")]
+    [InlineData("bad\0user")]
+    public void ConnectionRules_Reject_LineBreaksInUserName(string username)
+    {
+        var values = new Dictionary<string, string> { ["host"] = "ftp.example.internal", ["username"] = username, ["encryption"] = "ftps" };
+        var error = Assert.Throws<InvalidStorageConnectionException>(() => StorageConnectionService.ValidateConfiguration(BuiltInStorageProviders.Ftp, values));
+        Assert.Equal("configuration.username", error.Field);
+    }
+
+    [Theory]
+    [InlineData("/nested\nfolder")]
+    [InlineData("relative")]
+    [InlineData("/bad/../escape")]
+    public void ConnectionRules_Reject_UnsafeFolders(string folder)
+    {
+        var values = new Dictionary<string, string> { ["host"] = "ftp.example.internal", ["username"] = "ftpuser", ["encryption"] = "ftps", ["folder"] = folder };
+        var error = Assert.Throws<InvalidStorageConnectionException>(() => StorageConnectionService.ValidateConfiguration(BuiltInStorageProviders.Ftp, values));
+        Assert.Equal("configuration.folder", error.Field);
+    }
+
+    [Fact]
+    public void ConnectionRules_DefaultPortNormalizeFolderAndFingerprint()
+    {
+        var values = new Dictionary<string, string>
+        {
+            ["host"] = "ftp.example.internal", ["username"] = "ftpuser", ["encryption"] = "ftps", ["folder"] = "/backups/",
+            ["certificateFingerprint"] = Fingerprint + "="
+        };
+        var validated = StorageConnectionService.ValidateConfiguration(BuiltInStorageProviders.Ftp, values);
+        Assert.Equal("21", validated["port"]);
+        Assert.Equal("/backups", validated["folder"]);
+        Assert.Equal(Fingerprint, validated["certificateFingerprint"]);
+    }
+
+    [Fact]
+    public void ConnectionRules_Reject_FingerprintWithPlainFtpAndBadFingerprint()
+    {
+        var withPrint = new Dictionary<string, string> { ["host"] = "ftp.example.internal", ["username"] = "ftpuser", ["encryption"] = "none", ["certificateFingerprint"] = Fingerprint };
+        Assert.Equal("configuration.certificateFingerprint", Assert.Throws<InvalidStorageConnectionException>(() => StorageConnectionService.ValidateConfiguration(BuiltInStorageProviders.Ftp, withPrint)).Field);
+        var badPrint = new Dictionary<string, string> { ["host"] = "ftp.example.internal", ["username"] = "ftpuser", ["encryption"] = "ftps", ["certificateFingerprint"] = "SHA256:abc" };
+        Assert.Equal("configuration.certificateFingerprint", Assert.Throws<InvalidStorageConnectionException>(() => StorageConnectionService.ValidateConfiguration(BuiltInStorageProviders.Ftp, badPrint)).Field);
+    }
+
+    [Theory]
+    [InlineData("bad\npassword")]
+    [InlineData("bad\0password")]
+    public async Task Provider_Rejects_LineBreaksInPassword(string password)
+    {
+        var provider = new FtpStorageProvider(new FtpStorageOptions("127.0.0.1", 21, "ftpuser", null, FtpEncryptionModes.None, null, Guid.NewGuid(), Guid.NewGuid()),
+            _ => ValueTask.FromResult(new FtpCredential(password)), new FtpNetworkOptions(["127.0.0.0/8"]));
+        var error = await Assert.ThrowsAsync<StorageException>(() => provider.ExistsAsync(new StorageObjectKey("object.bak"), default));
+        Assert.Equal(StorageFailureKind.AuthenticationFailed, error.Kind);
+        Assert.DoesNotContain(password, error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Provider_Rejects_InvalidKeyAndForeignScopeWithoutConnecting()
+    {
+        var provider = new FtpStorageProvider(Options(scope: ["job", "run"]), _ => ValueTask.FromResult(new FtpCredential("secret")),
+            new FtpNetworkOptions(["127.0.0.0/8"]));
+        Assert.Throws<ArgumentException>(() => new StorageObjectKey("job/run/bad\nname"));
+        var foreign = await Assert.ThrowsAsync<StorageException>(() => provider.ExistsAsync(new StorageObjectKey("other/run/object.bak"), default));
+        Assert.Equal(StorageFailureKind.AccessDenied, foreign.Kind);
+    }
+
+    [Fact]
+    public async Task Provider_Rejects_PrivateHostWhenAllowlistIsEmpty()
+    {
+        var provider = new FtpStorageProvider(new FtpStorageOptions("127.0.0.1", 21, "ftpuser", null, FtpEncryptionModes.None, null, Guid.NewGuid(), Guid.NewGuid()),
+            _ => ValueTask.FromResult(new FtpCredential("secret")), new FtpNetworkOptions());
+        var error = await Assert.ThrowsAsync<StorageException>(() => provider.ExistsAsync(new StorageObjectKey("object.bak"), default));
+        Assert.Equal(StorageFailureKind.NetworkDenied, error.Kind);
+    }
+
+    [Fact]
+    public void ExceptionMapper_ProducesDistinctFailureKinds()
+    {
+        Assert.Equal(StorageFailureKind.TlsNotOffered, FtpExceptionMapper.Map(new FtpSecurityNotAvailableException("AUTH TLS command failed.")).Kind);
+        Assert.Equal(StorageFailureKind.AuthenticationFailed, FtpExceptionMapper.Map(new FtpAuthenticationException("530", "Login incorrect.")).Kind);
+        Assert.Equal(StorageFailureKind.InsufficientSpace, FtpExceptionMapper.Map(new FtpCommandException("552", "Disk full.")).Kind);
+        Assert.Equal(StorageFailureKind.AccessDenied, FtpExceptionMapper.Map(new FtpCommandException("550", "Permission denied.")).Kind);
+        Assert.Equal(StorageFailureKind.NotFound, FtpExceptionMapper.Map(new FtpCommandException("550", "Failed to open file.")).Kind);
+        Assert.Equal(StorageFailureKind.AlreadyExists, FtpExceptionMapper.Map(new FtpCommandException("550", "File already exists.")).Kind);
+        Assert.Equal(StorageFailureKind.TlsSessionReuseRequired, FtpExceptionMapper.Map(new FtpCommandException("522", "SSL connection failed: session reuse required")).Kind);
+        Assert.Equal(StorageFailureKind.TlsSessionReuseRequired, FtpExceptionMapper.Map(new IOException("session reuse required")).Kind);
+        Assert.Equal(StorageFailureKind.NetworkUnavailable, FtpExceptionMapper.Map(new SocketException((int)SocketError.ConnectionRefused)).Kind);
+        Assert.Equal(StorageFailureKind.Timeout, FtpExceptionMapper.Map(new TimeoutException("Timed out.")).Kind);
+        var certificate = new StorageException(StorageFailureKind.CertificateMismatch, "changed");
+        Assert.Same(certificate, FtpExceptionMapper.Map(new AuthenticationException("handshake failed"), certificate));
+    }
+}

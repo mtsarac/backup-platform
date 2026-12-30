@@ -12,6 +12,7 @@ using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Contracts.Restores;
 using BackupPlatform.StorageProviders.Abstractions;
+using BackupPlatform.StorageProviders.Ftp;
 using BackupPlatform.StorageProviders.Smb;
 
 namespace BackupPlatform.Agent.Transport;
@@ -21,7 +22,7 @@ public sealed class HttpTaskStorageProviderFactory(
     AgentBackendEndpoint endpoint,
     IAgentCredentialStore identities,
     string? stagingDirectory = null, SftpNetworkOptions? sftpNetwork = null, SmbNetworkOptions? smbNetwork = null,
-    TimeProvider? time = null, HttpClient? storageHttp = null) : ITaskStorageProviderFactory
+    TimeProvider? time = null, HttpClient? storageHttp = null, FtpNetworkOptions? ftpNetwork = null) : ITaskStorageProviderFactory
 {
     private readonly string? _stagingDirectory = stagingDirectory ?? Path.Combine(Path.GetTempPath(), "backup-platform-staging");
     private readonly HttpClient _storageHttp = storageHttp ?? http;
@@ -31,7 +32,7 @@ public sealed class HttpTaskStorageProviderFactory(
         if (destination.Direct && AgentStorageProviders.External(destination.StorageProvider) && destination.StorageConnectionId is { } connectionId)
         {
             return new DirectTaskStorageProvider(http, _storageHttp, endpoint, identities, task.AttemptId, task.LeaseToken,
-                connectionId, task.TenantId, destination.StorageProvider, _stagingDirectory, null, sftpNetwork: sftpNetwork, smbNetwork: smbNetwork, time: time);
+                connectionId, task.TenantId, destination.StorageProvider, _stagingDirectory, null, sftpNetwork: sftpNetwork, smbNetwork: smbNetwork, time: time, ftpNetwork: ftpNetwork);
         }
         if (destination.StorageProvider == AgentStorageProviders.Central)
             return new CentralUploadProvider(http, endpoint, identities, task.AttemptId, task.LeaseToken, task.ResumeTransfer);
@@ -45,14 +46,14 @@ public sealed class HttpTaskStorageProviderFactory(
         if (part.Source.Access == "AgentDirect" && AgentStorageProviders.External(part.Source.StorageProvider) && Guid.TryParse(part.Source.StorageTarget, out var connectionId))
         {
             return new DirectTaskStorageProvider(http, _storageHttp, endpoint, identities, task.AttemptId, task.LeaseToken,
-                connectionId, task.TenantId, part.Source.StorageProvider, _stagingDirectory, new(task.OperationId, part.ArtifactId), sftpNetwork: sftpNetwork, smbNetwork: smbNetwork, time: time);
+                connectionId, task.TenantId, part.Source.StorageProvider, _stagingDirectory, new(task.OperationId, part.ArtifactId), sftpNetwork: sftpNetwork, smbNetwork: smbNetwork, time: time, ftpNetwork: ftpNetwork);
         }
         throw new StorageException(StorageFailureKind.InvalidConfiguration, "The restore source is not a supported direct or central storage target.");
     }
 
     public IStorageProvider CreateScoped(DirectStorageScope scope) =>
         new DirectTaskStorageProvider(http, _storageHttp, endpoint, identities, Guid.Empty, scope.LeaseToken, scope.ConnectionId, scope.TenantId,
-            scope.ProviderType, _stagingDirectory, null, scope.AccessPath, sftpNetwork, smbNetwork, time);
+            scope.ProviderType, _stagingDirectory, null, scope.AccessPath, sftpNetwork, smbNetwork, time, ftpNetwork);
 
     private sealed record RestoreRead(Guid OperationId, Guid ArtifactId)
     {
@@ -300,7 +301,7 @@ public sealed class HttpTaskStorageProviderFactory(
     private sealed class DirectTaskStorageProvider(
         HttpClient http, HttpClient storageHttp, AgentBackendEndpoint endpoint, IAgentCredentialStore identities,
         Guid attemptId, Guid lease, Guid connectionId, Guid tenantId, string providerType,
-        string? stagingDirectory, RestoreRead? restoreRead, string? scopedAccessPath = null, SftpNetworkOptions? sftpNetwork = null, SmbNetworkOptions? smbNetwork = null, TimeProvider? time = null) : IStorageProvider, IScopedDriveRecordSource
+        string? stagingDirectory, RestoreRead? restoreRead, string? scopedAccessPath = null, SftpNetworkOptions? sftpNetwork = null, SmbNetworkOptions? smbNetwork = null, TimeProvider? time = null, FtpNetworkOptions? ftpNetwork = null) : IStorageProvider, IScopedDriveRecordSource
     {
         private readonly SemaphoreSlim _initLock = new(1, 1);
         private IStorageProvider? _targetProvider;
@@ -424,6 +425,22 @@ public sealed class HttpTaskStorageProviderFactory(
                         }, smbNetwork);
                     return _targetProvider;
                 }
+                if (access.ProviderType == AgentStorageProviders.Ftp)
+                {
+                    var config = access.Configuration ?? throw new StorageException(StorageFailureKind.InvalidConfiguration, "Missing FTP storage configuration.");
+                    var scope = RunScope(access.Path, tenantId, connectionId);
+                    var credential = new ExpiringAccessCredential(FetchAccessAsync, time ?? TimeProvider.System, access);
+                    var port = int.TryParse(config.GetValueOrDefault("port"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : 21;
+                    var options = new FtpStorageOptions(config["host"], port, config.GetValueOrDefault("username") ?? access.Username ?? string.Empty,
+                        config.GetValueOrDefault("folder"), config.GetValueOrDefault("encryption") ?? FtpEncryptionModes.Ftps,
+                        config.GetValueOrDefault("certificateFingerprint"), tenantId, connectionId, scope);
+                    _targetProvider = new FtpStorageProvider(options, async token =>
+                    {
+                        var grant = await credential.GetAsync(token).ConfigureAwait(false);
+                        return new FtpCredential(grant.Password ?? string.Empty);
+                    }, ftpNetwork);
+                    return _targetProvider;
+                }
                 if (access.ProviderType == AgentStorageProviders.Sftp)
                 {
                     if (access.AuthenticationType is not (SftpConfiguration.AuthTypePassword or SftpConfiguration.AuthTypePrivateKey))
@@ -508,7 +525,7 @@ public sealed class HttpTaskStorageProviderFactory(
         {
             var root = $"tenants/{tenantId:N}/connections/{connectionId:N}";
             if (path is null || !path.StartsWith(root + "/", StringComparison.Ordinal))
-                throw new StorageException(StorageFailureKind.InvalidConfiguration, "The SMB access grant has no run-scoped path.");
+                throw new StorageException(StorageFailureKind.InvalidConfiguration, "The storage access grant has no run-scoped path.");
             return path[(root.Length + 1)..].Split('/', StringSplitOptions.RemoveEmptyEntries);
         }
 

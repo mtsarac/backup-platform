@@ -12,6 +12,7 @@
     <ProjectReference Include="..\..\providers\storage\google-drive\BackupPlatform.StorageProviders.GoogleDrive.csproj" />
     <ProjectReference Include="..\..\providers\storage\s3\BackupPlatform.StorageProviders.S3.csproj" />
     <ProjectReference Include="..\..\providers\storage\smb\BackupPlatform.StorageProviders.Smb.csproj" />
+    <ProjectReference Include="..\..\providers\storage\ftp\BackupPlatform.StorageProviders.Ftp.csproj" />
   </ItemGroup>
 
   <ItemGroup>

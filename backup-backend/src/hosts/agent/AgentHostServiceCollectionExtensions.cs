@@ -83,6 +83,13 @@ public static class AgentHostServiceCollectionExtensions
             return section.GetSection("AllowedPrivateNetworks").Exists() ? bound
                 : new BackupPlatform.StorageProviders.Smb.SmbNetworkOptions([.. BackupPlatform.StorageProviders.Smb.SmbNetworkOptions.AgentDefaultPrivateNetworks]);
         });
+        services.AddSingleton(provider =>
+        {
+            var section = configuration.GetSection("Agent:Backup:Ftp");
+            var bound = section.Get<BackupPlatform.StorageProviders.Ftp.FtpNetworkOptions>() ?? new BackupPlatform.StorageProviders.Ftp.FtpNetworkOptions();
+            return section.GetSection("AllowedPrivateNetworks").Exists() ? bound
+                : new BackupPlatform.StorageProviders.Ftp.FtpNetworkOptions([.. BackupPlatform.StorageProviders.Ftp.FtpNetworkOptions.AgentDefaultPrivateNetworks]);
+        });
         services.AddSingleton<BackupPlatform.Contracts.Storage.IStorageCapacityProbeExecutor, Storage.SftpCapacityProbeExecutor>();
         services.AddSingleton<BackupPlatform.Contracts.Storage.IStorageCapacityProbeExecutor, Storage.SmbCapacityProbeExecutor>();
         services.AddSingleton<CapacityProbeTaskWorker>();

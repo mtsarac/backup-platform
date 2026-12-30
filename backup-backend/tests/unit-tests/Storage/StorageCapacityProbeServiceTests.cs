@@ -25,10 +25,12 @@ public sealed class StorageCapacityProbeServiceTests
     public void Unknown_capacity_is_never_reported_as_available(long? total, long? used, long? free, string expected) =>
         Assert.Equal(expected, StorageCapacityStatus.Evaluate(total, used, free));
 
-    [Fact]
-    public async Task S3_reports_not_measurable_without_storing_a_snapshot_or_asking_an_agent()
+    [Theory]
+    [InlineData(StorageProviderTypes.S3)]
+    [InlineData(StorageProviderTypes.Ftp)]
+    public async Task S3_and_FTP_report_not_measurable_without_storing_a_snapshot_or_asking_an_agent(string provider)
     {
-        var world = new World(StorageProviderTypes.S3);
+        var world = new World(provider);
 
         var probed = await world.Service.ProbeAsync(world.Tenant, world.Connection.Id, default);
         var read = await world.Service.GetCapacityAsync(world.Tenant, world.Connection.Id, default);
@@ -61,7 +63,7 @@ public sealed class StorageCapacityProbeServiceTests
     [Fact]
     public async Task A_provider_with_no_probe_at_all_is_stored_as_unavailable()
     {
-        var world = new World("ftp");
+        var world = new World("unknown-provider");
 
         var response = await world.Service.ProbeAsync(world.Tenant, world.Connection.Id, default);
 
