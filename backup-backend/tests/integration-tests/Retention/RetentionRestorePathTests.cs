@@ -11,6 +11,7 @@ using BackupPlatform.Domain.Storage;
 using BackupPlatform.Infrastructure.Backups;
 using BackupPlatform.Infrastructure.Restores;
 using BackupPlatform.StorageProviders.Abstractions;
+using BackupPlatform.StorageProviders.Sftp;
 using BackupPlatform.StorageProviders.Smb;
 using Completion = BackupPlatform.Application.Backups.BackupCompletion;
 using WireChain = BackupPlatform.Contracts.Backups.BackupChainMetadata;
@@ -495,22 +496,33 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
             Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(kept.ReplicaId)).Status);
     });
 
-    [Fact]
-    public Task Smb_backups_expire_with_the_agent_online_even_when_the_server_cannot_reach_the_share() => RetentionServiceWorld.RunAsync(async world =>
+    [Theory]
+    [InlineData("sftp")]
+    [InlineData("smb")]
+    public Task Private_network_backups_expire_with_the_agent_online_even_when_the_server_cannot_reach_the_target(string provider) => RetentionServiceWorld.RunAsync(async world =>
     {
         var harness = world.Harness;
         var agent = await harness.AddAgentAsync();
         var job = await RetentionKit.AddJobAsync(harness, agent, RetentionKit.Policy(enabled: true, keepFor: TimeSpan.FromDays(30), grace: TimeSpan.FromHours(1)));
         var now = T0.AddDays(61);
-        var oldest = await RetentionKit.SeedAsync(harness, agent, job, now.AddDays(-60), storageProvider: "smb", storageTarget: "nas");
-        var middle = await RetentionKit.SeedAsync(harness, agent, job, now.AddDays(-40), storageProvider: "smb", storageTarget: "nas");
-        var newest = await RetentionKit.SeedAsync(harness, agent, job, now.AddDays(-1), storageProvider: "smb", storageTarget: "nas");
-        world.Resolver.Add(new StorageProviderId("smb"), "nas", null,
-            new SmbStorageProvider(new SmbStorageOptions("192.168.50.1", "backups", null, agent.TenantId.Value, Guid.NewGuid()),
-                _ => ValueTask.FromResult(new SmbCredential("backup", "secret")), new SmbNetworkOptions()));
-        await SeenAsync(harness, agent, now);
+        var oldest = await RetentionKit.SeedAsync(harness, agent, job, now.AddDays(-60), storageProvider: provider, storageTarget: "nas");
+        var middle = await RetentionKit.SeedAsync(harness, agent, job, now.AddDays(-40), storageProvider: provider, storageTarget: "nas");
+        var newest = await RetentionKit.SeedAsync(harness, agent, job, now.AddDays(-1), storageProvider: provider, storageTarget: "nas");
+        IStorageProvider storage = provider == "smb"
+            ? new SmbStorageProvider(new SmbStorageOptions("192.168.50.1", "backups", null, agent.TenantId.Value, Guid.NewGuid()),
+                _ => ValueTask.FromResult(new SmbCredential("backup", "secret")), new SmbNetworkOptions())
+            : new SftpStorageProvider(new SftpStorageOptions("192.168.50.1", 22, "backup", "password", "/backups", Convert.ToBase64String(new byte[32]),
+                agent.TenantId.Value, Guid.NewGuid()), _ => ValueTask.FromResult(new SftpCredential("secret", null, null)), new SftpNetworkOptions());
+        world.Resolver.Add(new StorageProviderId(provider), "nas", null, storage);
         var store = new RetentionStoreFacade(world.DbOptions(), null, new StorageObjectProbe(world.Resolver, NullLogger<StorageObjectProbe>.Instance));
 
+        await store.ApplyExpiredRetentionAsync(now, 100, default);
+
+        Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(oldest.ReplicaId)).Status);
+        Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(middle.ReplicaId)).Status);
+        Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(newest.ReplicaId)).Status);
+
+        await SeenAsync(harness, agent, now);
         await store.ApplyExpiredRetentionAsync(now, 100, default);
 
         Assert.Equal(BackupReplicaStatus.DeletePending, (await world.ReplicaAsync(oldest.ReplicaId)).Status);
